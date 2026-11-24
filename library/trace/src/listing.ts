@@ -8,6 +8,7 @@
 export {
   ADOPTED_AT_HEADER,
   BACKGROUND_SOURCES,
+  isBackgroundSource,
   listCategory,
   listingMarksOf,
   listingViewOf,
