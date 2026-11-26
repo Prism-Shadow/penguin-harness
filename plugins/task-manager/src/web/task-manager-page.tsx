@@ -422,13 +422,7 @@ export function TaskManagerPage() {
  * tree tables. Each button keeps the exact column width class so header and body cells stay
  * right-aligned across desktop and mobile viewports.
  */
-function MetricSortHeaders({
-  sort,
-  onSort,
-}: {
-  sort: SortState;
-  onSort: (key: SortKey) => void;
-}) {
+function MetricSortHeaders({ sort, onSort }: { sort: SortState; onSort: (key: SortKey) => void }) {
   const words = S.tasks;
   const cols: readonly { key: SortKey; label: string; width: string }[] = [
     { key: "status", label: words.colStatus, width: COL_STATUS },

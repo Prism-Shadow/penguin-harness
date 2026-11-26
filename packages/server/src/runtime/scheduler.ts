@@ -114,7 +114,7 @@ export abstract class ScheduleSessionCreator {
      * `deny-all`, which asks nobody either.
      */
     approvalMode?: "allow-all" | "deny-all";
-    source?: "schedule" | "workbench";
+    source?: "schedule" | "workbench" | PageSource;
     client?: "workbench";
   }): Promise<{ sessionId: string }>;
 }

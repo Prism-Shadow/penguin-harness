@@ -703,9 +703,7 @@ describe("taskRoutes actions (kill session & signal process)", () => {
         }>;
       }>;
     };
-    const sessionsById = new Map(
-      body.users[0]!.sessions.map((s) => [s.sessionId, s]),
-    );
+    const sessionsById = new Map(body.users[0]!.sessions.map((s) => [s.sessionId, s]));
     expect(sessionsById.get("s-parent")?.processes).toMatchObject([
       {
         id: "tc-run-sub",

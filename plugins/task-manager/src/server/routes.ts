@@ -16,11 +16,7 @@
 import { hostname } from "node:os";
 import { Hono } from "hono";
 import type { Context } from "hono";
-import {
-  errorBody,
-  type AppEnv,
-  type PendingApproval,
-} from "@prismshadow/penguin-server/plugin";
+import { errorBody, type AppEnv, type PendingApproval } from "@prismshadow/penguin-server/plugin";
 import type { ToolCallListing } from "@prismshadow/penguin-core";
 import {
   NO_TOKENS,
