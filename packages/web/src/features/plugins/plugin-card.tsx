@@ -401,6 +401,14 @@ export function PluginCard(props: PluginCardProps) {
     (t) => t.key === props.defaultTargetKey && !usedBy.includes(t.key) && heldOf(t) === null,
   );
   const preselect = preferred ?? firstFree;
+  // Two agents the popover lists under one name on one server are told apart by their ids; a
+  // machine's is told apart by its machine already.
+  const listedAs = (t: InstallTarget) => `${agentDisplayName(t.agent)}\u0000${t.machine?.label ?? ""}`;
+  const namesakes = new Set(
+    reachable
+      .map(listedAs)
+      .filter((label, i, all) => all.indexOf(label) !== i),
+  );
   /** The popover's agents: the pre-selected one first, then the rest in the list's order. */
   const choices: AgentChoice[] = [
     ...(preselect !== undefined ? [preselect] : []),
@@ -410,7 +418,7 @@ export function PluginCard(props: PluginCardProps) {
     return {
       key: t.key,
       agentId: t.agent.agentId,
-      name: duplicateNames.has(name) ? `${name} (${t.agent.agentId})` : name,
+      name: namesakes.has(listedAs(t)) ? `${name} (${t.agent.agentId})` : name,
       avatarSrc: avatarSrc(t.agent.agentId, t.machine?.machineId ?? null),
       machine: t.machine?.label ?? null,
       added: usedBy.includes(t.key),
@@ -432,6 +440,14 @@ export function PluginCard(props: PluginCardProps) {
           (t) => t.machine?.live !== false && pluginComplete(plugin, installed.get(t.key)),
         ));
 
+  /** An agent as the popover lists it, its machine after it: how the install's words name it. */
+  const spoken = (key: string) => {
+    const choice = choices.find((c) => c.key === key);
+    if (choice === undefined) return nameOf(key);
+    return choice.machine === null
+      ? choice.name
+      : `${choice.name} ${S.chat.machineTag(choice.machine)}`;
+  };
   const openPopover = (at: "main" | "bar") => {
     setChosen(new Set(preselect !== undefined ? [preselect.key] : []));
     setPopover(at);
@@ -450,7 +466,7 @@ export function PluginCard(props: PluginCardProps) {
                 key,
                 agentId: t.agent.agentId,
                 machineId: t.machine?.machineId ?? null,
-                name: nameOf(key),
+                name: spoken(key),
                 ...(t.machine !== null ? { machineLabel: t.machine.label } : {}),
               },
             ];
