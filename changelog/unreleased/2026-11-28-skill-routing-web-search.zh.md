@@ -3,6 +3,7 @@
 - **Date:** 2026-11-28
 - **Type:** fix
 - **Scope:** `multimodal-tools`, `browser-automation`, `docs`
+- **PR:** [#1946](https://github.com/Prism-Shadow/penguin-harness/pull/1946)
 
 [English](2026-11-28-skill-routing-web-search.md)
 
