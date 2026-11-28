@@ -69,7 +69,7 @@ describe("the button through an install", () => {
       en.plugins.downloading(30),
       en.plugins.installModel.stepShort.loading,
       en.plugins.installModel.stepShort.adding,
-      en.plugins.quickAction,
+      en.skills.quickInvoke,
     ]);
     expect(actions[2]!.label).toBe("30%");
     expect(actions.map((a) => a.kind)).toEqual([
@@ -137,7 +137,7 @@ describe("the button through an install", () => {
     expect(install).toContain("100%");
     expect(install).toContain(en.plugins.installModel.stepShort.adding);
     expect(actionSizes(pluginAction({ ...landed, agents: 1, canQuickStart: true }))).toEqual([
-      en.plugins.quickAction,
+      en.skills.quickInvoke,
     ]);
   });
 });

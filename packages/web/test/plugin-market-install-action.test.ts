@@ -53,7 +53,7 @@ const ACTION = '[data-plugin="charts"] [data-install-button]';
 /** The words on show: the label the button stacks over its other, invisible ones. */
 const LABEL = `${ACTION} > span.grid > span:first-child`;
 const INSTALL = en.skills.install;
-const QUICK = en.plugins.quickAction;
+const QUICK = en.skills.quickInvoke;
 const ADDING = en.plugins.installModel.stepShort.adding;
 const action = () => document.querySelector<HTMLButtonElement>(ACTION);
 const label = () => document.querySelector<HTMLElement>(LABEL)?.textContent;

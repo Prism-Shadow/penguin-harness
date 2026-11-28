@@ -363,7 +363,7 @@ describe("the button's versioned actions", () => {
     for (const surface of ["card", "page"] as const) {
       const installed = new Map([["alice", has]]);
       const ready = card(libraryRow, false, { ...current, surface, targets, installed, usage });
-      expect(actionWords(ready)).toBe(en.plugins.quickAction);
+      expect(actionWords(ready)).toBe(en.skills.quickInvoke);
       expect(actionOf(ready)?.tag).toContain(en.plugins.quickStartOn("alice"));
       // The current agent lacks it: quick start opens on the one that has it, never Install.
       const other = card(libraryRow, false, {

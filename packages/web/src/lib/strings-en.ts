@@ -3666,7 +3666,6 @@ export const en: Strings = {
       n === 0 ? "not used yet" : n === 1 ? "used by 1 agent" : `used by ${n} agents`,
     marketAgentInstalls: (n: number): string => `Installed on ${n} ${n === 1 ? "Agent" : "Agents"}`,
     marketServerInstalled: "Installed on server",
-    quickAction: "Quick start",
     noQuickAction: "This plugin has no quick-start example.",
     packageUpdateBody: (name: string, from: string, to: string) =>
       `Update ${name} in the plugin library from v${from} to v${to}. You can then update the Agents that use it.`,

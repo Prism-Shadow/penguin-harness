@@ -3843,7 +3843,6 @@ export const zh = {
     usedByAgents: (n: number): string => (n === 0 ? "未被使用" : `${n} 个 Agent 在用`),
     marketAgentInstalls: (n: number): string => `${n} 个 Agent 已装`,
     marketServerInstalled: "服务端已装",
-    quickAction: "快速调用",
     noQuickAction: "这个插件没有快速调用示例。",
     packageUpdateBody: (name: string, from: string, to: string) =>
       `将插件库中的 ${name} 从 v${from} 更新到 v${to}。完成后，可将新版本应用到使用它的 Agent。`,

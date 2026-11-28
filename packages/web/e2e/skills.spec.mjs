@@ -4,11 +4,11 @@
  *   plugins as store cards under tabs — All first, then one per category (the category name
  *   follows the UI language — when the server ships a Chinese group name it's "Agent 自进化 /
  *   办公效率 / 软件开发 / AI 应用开发", falling back to English by default); a category tab narrows the grid and
- *   names itself in the address; a card's button counts the Agents using it; a plugin's page
- *   opens at its own address, its icon the plugin's custom icon (its icon.svg, served by URL and
- *   drawn as a mask in the text colour, never inlined; not the book fallback), and Back returns
- *   to the market;
- * - the install steps' Agents page: an Agent row + Install / Installed
+ *   names itself in the address; a card's button starts a plugin an Agent has, and its facts count
+ *   the Agents using it; a plugin's page opens at its own address, its icon the plugin's custom
+ *   icon (its icon.svg, served by URL and drawn as a mask in the text colour, never inlined; not
+ *   the book fallback), and Back returns to the market;
+ * - the plugin's agents list, from its page's count: an Agent row + Install / Installed
  *   and explicit owner-only Uninstall action, with optimistic updates on install/uninstall; its first row,
  *   「新建空白 Agent」, opens Create Agent over it prefilled with the plugin, and the Agent it
  *   creates joins the list installed while the list stays open;
@@ -135,11 +135,11 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
     await expect(card(s)).toBeVisible();
   }
   await search.fill("");
-  // The card's button reports how many Agents use the package on the server.
+  // The card's button starts the plugin on the Agent that has it; its facts count the Agents.
   await page.getByRole("tab", { name: OFFICE_TAB }).click();
   const facts = card("data-analysis");
-  const installAction = facts.getByRole("button", { name: /个 Agent 已装 · 数据分析$/ });
-  await expect(installAction).toBeEnabled();
+  await expect(facts.getByRole("button", { name: "快速开始 · 数据分析" })).toBeEnabled();
+  await expect(facts.locator('[data-store="used-by"]')).toContainText(/个 Agent 在用/);
   await allTab.click();
   const plugins = (await (await page.request.get(BASE + "/api/plugins")).json()).groups.flatMap(
     (group) => group.plugins,
@@ -181,10 +181,10 @@ test("skills: library list and cards -> manage-install Modal -> quick-invoke pre
   await allTab.click();
   await expect(card("default-rsi-toolkit")).toBeVisible();
 
-  // The install steps show each Agent and its available action.
-  await page.getByRole("tab", { name: OFFICE_TAB }).click();
-  await installAction.click();
-  const dialog = page.getByRole("dialog").filter({ hasText: "选择智能体" });
+  // The plugin's agents list, from its page's count, shows each Agent and its available action.
+  await page.goto(`${BASE}/plugins/data-analysis`);
+  await page.getByRole("button", { name: /个 Agent 已装$/ }).click();
+  const dialog = page.getByRole("dialog", { name: "数据分析 的智能体" });
   // The default Agent already carries the plugin. The helper can install it.
   const uninstallDefault = page.getByRole("button", { name: "卸载 default_agent" });
   const installHelper = page.getByRole("button", { name: "添加给 Helper Agent" });

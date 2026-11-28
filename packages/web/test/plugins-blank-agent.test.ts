@@ -162,7 +162,7 @@ describe("installing a plugin on a new blank Agent", () => {
     await click(create());
     await waitFor(() => dialogs().length === UNDER);
     // Never Install again: the new Agent carries it, and the button ends on its quick start.
-    await waitFor(() => hasButton(`${en.plugins.quickAction} · Charts`));
+    await waitFor(() => hasButton(`${en.skills.quickInvoke} · Charts`));
     expect(whereIs(router)).toBe(detailPath(CHARTS));
   });
 

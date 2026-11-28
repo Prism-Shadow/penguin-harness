@@ -171,7 +171,7 @@ export function pluginAction(input: PluginActionInputs): PluginAction {
       return { kind: "open", label: S.plugins.openApp, disabled: false, primary: false };
     }
     if (input.canQuickStart) {
-      return { kind: "quick", label: S.plugins.quickAction, disabled: false, primary: false };
+      return { kind: "quick", label: S.skills.quickInvoke, disabled: false, primary: false };
     }
     return {
       kind: "agents",
