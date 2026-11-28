@@ -62,7 +62,8 @@ describe("the button through an install", () => {
       { ...landed, module: "active", agents: 1, canQuickStart: true, status: "installed" },
     ];
     const actions = states.map(pluginAction);
-    expect(actions.map((a) => a.label)).toEqual([
+    // What is heard: a download says it is one, where the button shows its percent alone.
+    expect(actions.map((a) => a.name ?? a.label)).toEqual([
       en.skills.install,
       en.plugins.installModel.stepShort.checking,
       en.plugins.downloading(30),
@@ -70,6 +71,7 @@ describe("the button through an install", () => {
       en.plugins.installModel.stepShort.adding,
       en.plugins.quickAction,
     ]);
+    expect(actions[2]!.label).toBe("30%");
     expect(actions.map((a) => a.kind)).toEqual([
       "install",
       "running",
@@ -132,7 +134,7 @@ describe("the button through an install", () => {
 
   it("holds room for every step where a press can start an install, and no more once settled", () => {
     const install = actionSizes(pluginAction(base));
-    expect(install).toContain(en.plugins.downloading(100));
+    expect(install).toContain("100%");
     expect(install).toContain(en.plugins.installModel.stepShort.adding);
     expect(actionSizes(pluginAction({ ...landed, agents: 1, canQuickStart: true }))).toEqual([
       en.plugins.quickAction,

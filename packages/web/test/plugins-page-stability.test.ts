@@ -92,8 +92,9 @@ const GPU_HELPER = {
 /** The machine's `helper`, as the dialog's buttons name it. */
 const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
 
-// Installed counts are the first of the card's facts, beside its button.
-const COUNT = '[data-plugin="charts"] [data-store="meta"] > span > span:first-child';
+// Installed counts are among the card's facts, beside its button: the agent glyph and the count,
+// with the words for a screen reader.
+const COUNT = '[data-plugin="charts"] [data-store="used-by"] .sr-only';
 const textOf = (selector: string) => document.querySelector(selector)?.textContent?.trim() ?? null;
 const counts = () => watchText(COUNT, (node) => node.textContent?.trim() ?? "");
 const offlineNotice = () =>

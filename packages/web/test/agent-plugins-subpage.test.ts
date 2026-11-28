@@ -364,7 +364,7 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     const before = asked();
     await click(button(en.agentPlugins.openMarket));
     await waitFor(() => whereIs(router) === "/plugins");
-    const count = '[data-plugin="notes-kit"] [data-store="meta"] > span > span:first-child';
+    const count = '[data-plugin="notes-kit"] [data-store="used-by"] .sr-only';
     await waitFor(
       () => document.querySelector(count)?.textContent?.trim() === en.plugins.usedByAgents(1),
     );

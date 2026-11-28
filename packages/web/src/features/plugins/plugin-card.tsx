@@ -58,6 +58,8 @@ import {
   ConfirmModal,
   Dropdown,
   GlyphIcon,
+  ICON_GAP,
+  ICON_SIZE,
   ICONS,
   InstallButton,
   Menu,
@@ -621,7 +623,7 @@ export function PluginCard(props: PluginCardProps) {
         running={action.kind === "running"}
         progress={progressBar}
         disabled={action.disabled || (action.kind === "server" && props.onShowPage === undefined)}
-        aria-label={`${action.label} · ${title}`}
+        aria-label={`${action.name ?? action.label} · ${title}`}
         {...(popsOver(action.kind)
           ? { "aria-haspopup": "dialog" as const, "aria-expanded": popover === at }
           : {})}
@@ -1073,13 +1075,32 @@ export function PluginCard(props: PluginCardProps) {
     );
   }
 
-  // The card's line of facts: where it came from (a machine), who uses it when the button does
-  // not say so, and its category outside its own section.
-  const facts = [
-    row.origin?.label,
-    count > 0 && action.kind !== "agents" ? S.plugins.usedByAgents(count) : undefined,
-    props.showCategory ? categoryTitle : undefined,
-  ].filter((fact): fact is string => fact !== undefined && fact !== "");
+  // The line of facts: where it came from (a machine), who uses it when the button does not say
+  // so, and its category outside its own section. On a card, narrower than a row, who uses it is
+  // the agent glyph and the count, its words on hover and for a screen reader.
+  const usedWords = count > 0 && action.kind !== "agents" ? S.plugins.usedByAgents(count) : undefined;
+  const facts: ReactNode[] = [
+    ...(row.origin?.label ? [row.origin.label] : []),
+    ...(usedWords === undefined
+      ? []
+      : surface === "row"
+        ? [usedWords]
+        : [
+            <span
+              key="used-by"
+              data-store="used-by"
+              data-tooltip={usedWords}
+              className={`inline-flex items-center ${ICON_GAP.tight}`}
+            >
+              <GlyphIcon d={ICONS.robot} size={ICON_SIZE.rowMark} />
+              <span aria-hidden className="tabular-nums">
+                {count}
+              </span>
+              <span className="sr-only">{usedWords}</span>
+            </span>,
+          ]),
+    ...(props.showCategory && categoryTitle !== "" ? [categoryTitle] : []),
+  ];
   return (
     <StoreCard
       layout={surface === "row" ? "row" : "card"}
@@ -1108,14 +1129,20 @@ export function PluginCard(props: PluginCardProps) {
         ? {
             meta: (
               <span className="flex min-w-0 gap-3">
-                {facts.map((fact, i) => (
-                  <span
-                    key={i}
-                    className={i === facts.length - 1 ? "min-w-0 truncate" : "shrink-0"}
-                  >
-                    {fact}
-                  </span>
-                ))}
+                {facts.map((fact, i) =>
+                  typeof fact === "string" ? (
+                    <span
+                      key={i}
+                      className={i === facts.length - 1 ? "min-w-0 truncate" : "shrink-0"}
+                    >
+                      {fact}
+                    </span>
+                  ) : (
+                    <span key={i} className="flex shrink-0">
+                      {fact}
+                    </span>
+                  ),
+                )}
               </span>
             ),
           }

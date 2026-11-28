@@ -7,7 +7,8 @@
  * In order, the first that holds:
  *
  * - **running** — an install of it (or a server change) is under way: the step it is at, in the
- *   button's one-line words, over the install's staged bar; a press says more, in the popover.
+ *   button's one-line words — a download only its percent, the bar and the cover saying the rest
+ *   — over the install's staged bar; a press says more, in the popover.
  * - **failed** — its last install stopped: Retry, which runs again what had not happened, with the
  *   same choice of agents, without asking again.
  * - **package-update** — an admin, and the sources offer a newer release of the package this
@@ -68,6 +69,8 @@ export type PluginActionKind =
 export interface PluginAction {
   kind: PluginActionKind;
   label: string;
+  /** The words a screen reader hears, where the label shortens them (a download's percent). */
+  name?: string;
   /** The button runs nothing: pending, or another plugin's server change is running. */
   disabled: boolean;
   /** Why it is held, said on hover. */
@@ -118,9 +121,21 @@ export interface PluginActionInputs {
 export function pluginAction(input: PluginActionInputs): PluginAction {
   const run = input.run;
   if (run?.phase === "running") {
+    const words = installStepWords(
+      run.progress,
+      run.stage,
+      true,
+      false,
+      run.attach === null ? null : "",
+    );
+    const total = run.attach === null ? run.progress?.total : null;
     return {
       kind: "running",
-      label: installStepWords(run.progress, run.stage, true, false, run.attach === null ? null : ""),
+      label:
+        run.progress != null && total != null && total > 0
+          ? percentOf(run.progress.received, total)
+          : words,
+      name: words,
       disabled: false,
       primary: false,
     };
@@ -189,6 +204,10 @@ export function pluginAction(input: PluginActionInputs): PluginAction {
   return { kind: "install", label: S.skills.install, disabled: held, primary: true };
 }
 
+/** A download's amount on the button: its percent alone. */
+const percentOf = (received: number, total: number) =>
+  `${Math.floor((received / total) * 100)}%`;
+
 /** Whether a press on this state can start an install, so the button holds room for its steps. */
 const RUNS: ReadonlySet<PluginActionKind> = new Set([
   "running",
@@ -214,7 +233,8 @@ export function actionSizes(action: PluginAction): string[] {
     words.installing,
     words.loading,
     words.adding,
-    S.plugins.downloading(100),
+    S.plugins.downloading(null),
+    percentOf(1, 1),
     S.common.retry,
   ];
 }
