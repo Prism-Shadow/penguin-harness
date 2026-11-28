@@ -403,10 +403,12 @@ describe("skills api", () => {
     const body = (await res.json()) as AgentSkillsResponse;
     // loadPreinstalledSkills keeps loadLibrarySkills' name sort, matching the installed-list ordering.
     expect(body.skills.map((s) => s.name)).toEqual(preinstalledSkillNames());
-    // The externally shipped defaults keep their Skill names. Optional Apps are absent.
+    // The externally shipped defaults keep their Skill names. Optional Apps are absent, and so
+    // is Firecrawl, which ships with the build but is not preinstalled.
     expect(body.skills.map((s) => s.name)).toEqual(
-      expect.arrayContaining(["a2ui", "plugin-porting", "firecrawl"]),
+      expect.arrayContaining(["a2ui", "plugin-porting"]),
     );
+    expect(body.skills.map((s) => s.name)).not.toContain("firecrawl");
     expect(body.skills.map((s) => s.name)).not.toContain("remote-claude-code");
     expect(body.skills.map((s) => s.name)).not.toContain("humanizer");
     // The installed list likewise passes through the Chinese and short descriptions
