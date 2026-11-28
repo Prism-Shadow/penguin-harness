@@ -3,6 +3,7 @@
 - **Date:** 2026-11-28
 - **Type:** feature
 - **Scope:** `plugins`, `skills`, `docs`
+- **PR:** [#1949](https://github.com/Prism-Shadow/penguin-harness/pull/1949)
 
 [English](2026-11-28-skill-deep-research.md)
 
