@@ -3,6 +3,7 @@
 - **Date:** 2026-11-28
 - **Type:** process
 - **Scope:** `scripts`
+- **PR:** [#1944](https://github.com/Prism-Shadow/penguin-harness/pull/1944)
 
 [English](2026-11-28-pin-benchmark-repo.md)
 
