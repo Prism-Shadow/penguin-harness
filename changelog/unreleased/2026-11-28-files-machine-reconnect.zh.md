@@ -3,6 +3,7 @@
 - **Date:** 2026-11-28
 - **Type:** feature
 - **Scope:** `web`, `ui`, `ui-gallery`
+- **PR:** [#1947](https://github.com/Prism-Shadow/penguin-harness/pull/1947)
 
 [English](2026-11-28-files-machine-reconnect.md)
 
