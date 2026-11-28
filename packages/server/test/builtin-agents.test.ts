@@ -9,7 +9,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { loadPreinstalledPlugins } from "@prismshadow/penguin-core";
-import { apiClient, createTestApp, provisionUser, type TestApp } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  PRESET_WORKBENCH_HOOK_MS,
+  provisionUser,
+  type TestApp,
+} from "./helpers.js";
 
 interface AgentsResponse {
   agents: Array<{ agentId: string; name?: string; description?: string }>;
@@ -29,7 +35,7 @@ describe("built-in Agent provisioning", () => {
     t = await createTestApp({ preinstallRsiWorkbench: true });
     const reg = await provisionUser(t.app, "owner1");
     owner = apiClient(t.app, reg.cookie);
-  });
+  }, PRESET_WORKBENCH_HOOK_MS);
   afterEach(async () => {
     await t.cleanup();
   });

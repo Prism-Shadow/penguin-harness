@@ -491,6 +491,12 @@ export function replacementsFor(
   return out;
 }
 
+/**
+ * The budget of a hook that boots apps with `preinstallRsiWorkbench`: every Project they create
+ * installs and type-checks the workbench, about 13 s each on the Windows runner (see the option).
+ */
+export const PRESET_WORKBENCH_HOOK_MS = process.platform === "win32" ? 180_000 : 30_000;
+
 export async function createTestApp(options: TestAppOptions = {}): Promise<TestApp> {
   const { beforeSeed, config, durableDatabase, ...rest } = options;
   const root = await makeTempRoot();
