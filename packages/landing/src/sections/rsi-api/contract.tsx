@@ -1,9 +1,9 @@
 /**
  * `#contract` section for `/rsi-api`: interactive contract browser mirroring `AmspRecords`
  * with 11 standard methods + 4 core models across 6 groups, native `<select>` on `< md`,
- * structured callouts (`VerificationProof` 8-step checklist, `SessionSnapshot` 3-branch revision
- * merge, `RsiError` 6 recovery actions), syntax-highlighted JSON, and a 5-column responsive
- * field table.
+ * de-nested hairline callouts (`VerificationProof` 8-step checklist, `SessionSnapshot` 3-branch
+ * revision merge, `RsiError` 6 recovery actions), syntax-highlighted JSON, and a 5-column
+ * responsive field table.
  */
 import { useId, useState } from "react";
 import { highlightSiteCode, SiteCodeBlock } from "@prismshadow/penguin-ui/site";
@@ -116,15 +116,13 @@ function ContractDetail({ doc }: { doc: RsiCatalogDoc }) {
     <article>
       <h3 className="font-mono text-xl font-semibold tracking-tight">{doc.id}</h3>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
-        <span className={`rounded-sm px-2 py-0.5 font-medium ${tone.ground} ${tone.ink}`}>
-          {C.kinds[doc.kind]}
-        </span>
+      <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1.5 text-xs text-gray-600 dark:text-gray-300">
         {doc.httpMethod && doc.route && (
           <span className="rounded-sm bg-gray-100 px-2 py-0.5 font-mono text-gray-900 dark:bg-gray-800 dark:text-gray-100">
             {doc.httpMethod} {doc.route}
           </span>
         )}
+        <span className={`font-medium ${tone.ink}`}>{C.kinds[doc.kind]}</span>
         <span>
           <span className="text-gray-500 dark:text-gray-400">{C.meta.provider}: </span>
           {C.providers[doc.provider]}
@@ -167,17 +165,14 @@ function ContractDetail({ doc }: { doc: RsiCatalogDoc }) {
 function ProofChecklistCallout() {
   const P = S.rsiApi.contract.proofChecklist;
   return (
-    <div className="mt-5 rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900">
+    <div className="mt-5 border-y border-gray-200 py-4 dark:border-gray-800">
       <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{P.title}</h4>
       <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-300">{P.subtitle}</p>
-      <ol className="mt-3 grid gap-2.5 sm:grid-cols-2">
+      <ol className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
         {PROOF_CHECKLIST_STEPS.map((entry) => {
           const copy = P.steps[entry.id];
           return (
-            <li
-              key={entry.id}
-              className="rounded-md border border-gray-200 bg-white p-2.5 dark:border-gray-800 dark:bg-gray-950"
-            >
+            <li key={entry.id} className="min-w-0">
               <div className="flex items-baseline gap-2">
                 <span className="font-mono text-xs font-semibold text-brand-700 tabular-nums dark:text-brand-300">
                   {entry.step}.
@@ -186,7 +181,7 @@ function ProofChecklistCallout() {
                   {copy.title}
                 </span>
               </div>
-              <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-300">
+              <p className="mt-0.5 pl-5 text-xs leading-5 text-gray-600 dark:text-gray-300">
                 {copy.detail}
               </p>
             </li>
@@ -200,16 +195,13 @@ function ProofChecklistCallout() {
 function RevisionMergeCallout() {
   const M = S.rsiApi.contract.revisionMerge;
   return (
-    <div className="mt-5 rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900">
+    <div className="mt-5 border-y border-gray-200 py-4 dark:border-gray-800">
       <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{M.title}</h4>
       <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-300">{M.subtitle}</p>
-      <div className="mt-3 space-y-2">
+      <div className="mt-3 divide-y divide-gray-200 dark:divide-gray-800">
         {REVISION_MERGE_BRANCHES.map((branch) => (
-          <div
-            key={branch.id}
-            className="rounded-md border border-gray-200 bg-white p-3 text-xs dark:border-gray-800 dark:bg-gray-950"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div key={branch.id} className="py-2.5 text-xs first:pt-0 last:pb-0">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="font-mono font-semibold text-brand-700 dark:text-brand-300">
                 {branch.relation}
               </span>
@@ -233,27 +225,22 @@ function RevisionMergeCallout() {
 function ErrorRecoveryCallout() {
   const E = S.rsiApi.contract.errorRecovery;
   return (
-    <div className="mt-5 rounded-lg border border-gray-200 bg-gray-50 p-4 dark:border-gray-800 dark:bg-gray-900">
+    <div className="mt-5 border-y border-gray-200 py-4 dark:border-gray-800">
       <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">{E.title}</h4>
       <p className="mt-1 text-xs leading-5 text-gray-600 dark:text-gray-300">{E.subtitle}</p>
-      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+      <div className="mt-3 grid gap-x-6 gap-y-3 sm:grid-cols-2">
         {ERROR_RECOVERY_ACTIONS.map((entry) => {
           const copy = E.actions[entry.id];
           return (
-            <div
-              key={entry.id}
-              className="rounded-md border border-gray-200 bg-white p-3 text-xs dark:border-gray-800 dark:bg-gray-950"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
+            <div key={entry.id} className="min-w-0 text-xs">
+              <div className="flex flex-wrap items-baseline justify-between gap-1.5">
                 <span className="font-semibold text-gray-900 dark:text-gray-100">{copy.label}</span>
-                <span className="rounded-sm bg-gray-100 px-1.5 py-0.5 text-gray-600 dark:bg-gray-800 dark:text-gray-300">
-                  {E.actors[entry.actor]}
-                </span>
+                <span className="text-gray-500 dark:text-gray-400">{E.actors[entry.actor]}</span>
               </div>
-              <p className="mt-1 font-mono text-gray-500 dark:text-gray-400">
+              <p className="mt-0.5 font-mono text-gray-500 dark:text-gray-400">
                 {entry.codes.join(", ")}
               </p>
-              <p className="mt-1 leading-5 text-gray-600 dark:text-gray-300">{copy.guidance}</p>
+              <p className="mt-0.5 leading-5 text-gray-600 dark:text-gray-300">{copy.guidance}</p>
             </div>
           );
         })}

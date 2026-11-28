@@ -2,7 +2,7 @@
  * Hero 3-scenario live protocol loop player for `/rsi-api`, mirroring `StreamPlayer`:
  * tabs pick `verified_push`, `partial_gaps`, or `conflict_rollback`; the left pane lists wire
  * calls (`GET`/`POST`/gate) as they arrive, while the right pane folds live source capability,
- * 5-domain visibility, gaps vs sync state, `v0 -> v1` score bars, 8-step proof count, conflict
+ * trace completeness, gaps vs sync state, `v0 -> v1` score bars, 8-step proof count, conflict
  * detection, and write/rollback receipts.
  *
  * Every finished scenario renders invisibly in the same grid cell so switching tabs or stepping
@@ -10,7 +10,7 @@
  */
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
-import { SitePill, SitePlaybackButton } from "@prismshadow/penguin-ui/site";
+import { SitePlaybackButton } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
 import { ALL_DOMAINS, RSI_SCENARIOS } from "../lib/rsi-api-demo";
 import {
@@ -186,7 +186,7 @@ function PlayerPanel({
     <div className="flex h-full flex-col">
       <div className="border-b border-gray-200 bg-white/70 px-3 py-2 font-mono text-xs leading-5 text-gray-700 dark:border-gray-800 dark:bg-gray-950/60 dark:text-gray-300">
         {contextLines.map((line) => (
-          <p key={line} className="truncate">
+          <p key={line} className="whitespace-pre-wrap break-words sm:truncate">
             {line}
           </p>
         ))}
@@ -204,7 +204,7 @@ function PlayerPanel({
 
         <section className="min-w-0 bg-gray-50 px-3 pt-2 pb-2 dark:bg-gray-900">
           <h3 className={PANE_LABEL}>{P.stateLabel}</h3>
-          <div className="mt-1.5 space-y-2 text-xs">
+          <div className="mt-1.5">
             <AssembledState state={state} />
           </div>
         </section>
@@ -242,21 +242,23 @@ function WireStepRow({ line }: { line: RsiStepLine }) {
 function AssembledState({ state }: { state: RsiReplayState }) {
   const P = S.rsiApi.player;
   return (
-    <>
+    <div className="divide-y divide-gray-200 text-xs dark:divide-gray-800">
       {state.source && (
-        <div className="rounded-md border border-gray-200 bg-white px-2.5 py-1.5 dark:border-gray-800 dark:bg-gray-950">
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <div className="py-2 first:pt-0 last:pb-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-1.5">
             <span className="text-gray-500 dark:text-gray-400">{P.sourceLabel}</span>
-            <SitePill tone="brand-outline">{P.accessLevels[state.source.accessLevel]}</SitePill>
+            <span className="font-medium text-brand-700 dark:text-brand-300">
+              {P.accessLevels[state.source.accessLevel]}
+            </span>
           </div>
-          <p className="mt-1 font-mono text-gray-900 dark:text-gray-100">
+          <p className="mt-0.5 font-mono text-gray-900 dark:text-gray-100">
             {state.source.sourceId} ({state.source.harnessType})
           </p>
         </div>
       )}
 
       {state.visibility && (
-        <div className="rounded-md border border-gray-200 bg-white px-2.5 py-1.5 dark:border-gray-800 dark:bg-gray-950">
+        <div className="py-2 first:pt-0 last:pb-0">
           <p className="text-gray-500 dark:text-gray-400">{P.domainsLabel}</p>
           <div className="mt-1 flex flex-wrap gap-1">
             {ALL_DOMAINS.map((domain) => {
@@ -280,7 +282,7 @@ function AssembledState({ state }: { state: RsiReplayState }) {
       )}
 
       {(state.omittedFields.length > 0 || state.gaps.length > 0) && (
-        <div className="rounded-md border border-gray-200 bg-white px-2.5 py-1.5 dark:border-gray-800 dark:bg-gray-950">
+        <div className="py-2 first:pt-0 last:pb-0">
           {state.omittedFields.length > 0 && (
             <p className="text-gray-700 dark:text-gray-200">
               <span className="text-gray-500 dark:text-gray-400">{P.omittedLabel}: </span>
@@ -302,8 +304,8 @@ function AssembledState({ state }: { state: RsiReplayState }) {
       )}
 
       {state.sync && (
-        <div className="rounded-md border border-gray-200 bg-white px-2.5 py-1.5 dark:border-gray-800 dark:bg-gray-950">
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <div className="py-2 first:pt-0 last:pb-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-1.5">
             <span className="text-gray-500 dark:text-gray-400">{P.syncLabel}</span>
             <span className="font-medium text-gray-900 tabular-nums dark:text-gray-100">
               {P.syncStates[state.sync.state]}
@@ -311,7 +313,7 @@ function AssembledState({ state }: { state: RsiReplayState }) {
             </span>
           </div>
           {state.sync.pendingCount !== null && state.sync.pendingCount > 0 && (
-            <p className="mt-1 font-mono text-amber-700 tabular-nums dark:text-amber-300">
+            <p className="mt-0.5 font-mono text-amber-700 tabular-nums dark:text-amber-300">
               {P.pendingLabel(state.sync.pendingCount)}
               {state.sync.hookStatus ? ` / ${state.sync.hookStatus}` : ""}
             </p>
@@ -320,12 +322,14 @@ function AssembledState({ state }: { state: RsiReplayState }) {
       )}
 
       {state.proof && (
-        <div className="rounded-md border border-gray-200 bg-white px-2.5 py-1.5 dark:border-gray-800 dark:bg-gray-950">
-          <div className="flex flex-wrap items-center justify-between gap-1.5">
+        <div className="py-2 first:pt-0 last:pb-0">
+          <div className="flex flex-wrap items-baseline justify-between gap-1.5">
             <span className="text-gray-500 dark:text-gray-400">{P.proofLabel}</span>
-            <SitePill tone="teal">{state.proof.gateDecision}</SitePill>
+            <span className="font-mono font-semibold text-emerald-700 dark:text-emerald-300">
+              {state.proof.gateDecision}
+            </span>
           </div>
-          <p className="mt-1 font-medium text-emerald-700 tabular-nums dark:text-emerald-300">
+          <p className="mt-0.5 font-medium text-emerald-700 tabular-nums dark:text-emerald-300">
             {P.proofStepsCount(state.proof.stepsPassed, state.proof.stepsTotal)}
           </p>
           <p className="mt-0.5 font-mono text-gray-700 tabular-nums dark:text-gray-300">
@@ -347,23 +351,25 @@ function AssembledState({ state }: { state: RsiReplayState }) {
       )}
 
       {state.conflict && (
-        <div className={`rounded-md px-2.5 py-1.5 ${RSI_ERROR_TONE.ground}`}>
-          <p className={`font-semibold ${RSI_ERROR_TONE.ink}`}>
-            {P.conflictLabel}: <span className="font-mono">{state.conflict.code}</span>
-          </p>
-          <p className="mt-0.5 font-mono text-gray-700 dark:text-gray-200">
-            {P.conflictDetail(state.conflict.expectedBaseHash, state.conflict.actualCurrentHash)}
-          </p>
-          {state.conflict.resolvedByPullHash && (
-            <p className="mt-0.5 font-mono text-emerald-700 dark:text-emerald-300">
-              {P.refreshedLabel(state.conflict.resolvedByPullHash)}
+        <div className="py-2 first:pt-0 last:pb-0">
+          <div className={`rounded-md px-2.5 py-2 ${RSI_ERROR_TONE.ground}`}>
+            <p className={`font-semibold ${RSI_ERROR_TONE.ink}`}>
+              {P.conflictLabel}: <span className="font-mono">{state.conflict.code}</span>
             </p>
-          )}
+            <p className="mt-0.5 font-mono text-gray-700 dark:text-gray-200">
+              {P.conflictDetail(state.conflict.expectedBaseHash, state.conflict.actualCurrentHash)}
+            </p>
+            {state.conflict.resolvedByPullHash && (
+              <p className="mt-0.5 font-mono text-emerald-700 dark:text-emerald-300">
+                {P.refreshedLabel(state.conflict.resolvedByPullHash)}
+              </p>
+            )}
+          </div>
         </div>
       )}
 
       {state.receipt && (state.receipt.backupId || state.receipt.restored.length > 0) && (
-        <div className="rounded-md border border-gray-200 bg-white px-2.5 py-1.5 dark:border-gray-800 dark:bg-gray-950">
+        <div className="py-2 first:pt-0 last:pb-0">
           <p className="text-gray-500 dark:text-gray-400">{P.receiptLabel}</p>
           <p className="mt-0.5 font-mono text-gray-900 dark:text-gray-100">
             {state.receipt.backupId ? `${P.backupLabel}: ${state.receipt.backupId}` : ""}
@@ -376,7 +382,7 @@ function AssembledState({ state }: { state: RsiReplayState }) {
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }
 

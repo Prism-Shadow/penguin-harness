@@ -1,7 +1,7 @@
 /**
  * `#quickstart` section for `/rsi-api`: 2-step external Adapter guide mirroring `AmspQuickstart`
- * (Step 1 connection topology comparison + bind/token security note; Step 2 keyboard-accessible
- * `curl` / `typescript` tabs plus compact `CopyRsiPromptButton`).
+ * (Step 1 hairline two-column connection topology comparison + bind/token security note; Step 2
+ * keyboard-accessible `curl` / `typescript` tabs plus compact `CopyRsiPromptButton`).
  */
 import { useId, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
@@ -62,14 +62,11 @@ export function RsiApiQuickstart() {
       <ol className="mx-auto max-w-4xl space-y-12">
         <QuickstartStep index={1} title={Q.step1.title}>
           <p className="text-sm leading-6 text-gray-600 dark:text-gray-300">{Q.step1.subtitle}</p>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid divide-y divide-gray-200 border-y border-gray-200 sm:grid-cols-2 sm:divide-x sm:divide-y-0 dark:divide-gray-800 dark:border-gray-800">
             {RSI_TOPOLOGIES.map((topology) => {
               const copy = Q.step1.topologies[topology.id];
               return (
-                <div
-                  key={topology.id}
-                  className="rounded-lg border border-gray-200 bg-white p-4 dark:border-gray-800 dark:bg-gray-950"
-                >
+                <div key={topology.id} className="py-4 sm:px-5 sm:first:pl-0 sm:last:pr-0">
                   <h4 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
                     {copy.name}
                   </h4>
@@ -87,7 +84,7 @@ export function RsiApiQuickstart() {
                       </span>
                     </span>
                   </div>
-                  <p className="mt-2 text-xs leading-5 text-gray-600 dark:text-gray-300">
+                  <p className="mt-2 text-sm leading-6 text-gray-600 dark:text-gray-300">
                     {copy.summary}
                   </p>
                 </div>

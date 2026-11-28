@@ -6,18 +6,85 @@
  * - Emerald flow (5, 6): `VerificationProof` 8-step gate -> `skills.push/rollback` -> live skills
  * - Slate dashed flow: inbound platform pull (`traces.list/pull`) -> shared merge rules
  *
- * Reacts live to `level` (`white_box` | `gray_box` | `black_box`): `gray_box` tints conditional
- * hook/writeback paths amber; `black_box` pauses and dims hook push & skill writeback with `501`
- * badges while read + benchmark evaluation remain active. Respects `SitePlaybackButton` and
+ * Reacts live to `level` (`white_box` | `gray_box` | `black_box`) and `activeStep` (`1..6` focus
+ * cross-highlighting from the step ledger below). Respects `SitePlaybackButton` and
  * `usePrefersReducedMotion()`.
  */
 import { useEffect, useId, useRef, useState } from "react";
 import { SitePlaybackButton } from "@prismshadow/penguin-ui/site";
 import { S } from "../lib/strings";
-import type { AccessLevel } from "../lib/rsi-api-protocol";
+import type { AccessLevel, ArchitectureStepId } from "../lib/rsi-api-protocol";
 import { usePrefersReducedMotion } from "../lib/reduced-motion";
 
 type FlowTone = "collect" | "optimize" | "writeback" | "pull" | "conditional" | "blocked";
+
+type DiagramNodeId =
+  | "harnessRuntime"
+  | "observerHook"
+  | "sessionsLogs"
+  | "liveSkills"
+  | "unifiedReader"
+  | "tracesPush"
+  | "tracesPull"
+  | "skillsOps"
+  | "receiver"
+  | "historyImport"
+  | "rsiStore"
+  | "frozenBenchmark"
+  | "offlineOpt"
+  | "proofGate";
+
+type DiagramEdgeId =
+  | "realtimeEvents"
+  | "historyRead"
+  | "readerToPush"
+  | "readerToPull"
+  | "pushEdge"
+  | "pullEdge"
+  | "ackEdge"
+  | "sameMerge"
+  | "freezeEdge"
+  | "optimizeEdge"
+  | "candidateEdge"
+  | "proofEdge"
+  | "skillIoEdge";
+
+const STEP_HIGHLIGHTS: Record<
+  ArchitectureStepId,
+  { nodes: ReadonlySet<DiagramNodeId>; edges: ReadonlySet<DiagramEdgeId> }
+> = {
+  1: {
+    nodes: new Set(["harnessRuntime", "unifiedReader", "tracesPull", "historyImport"]),
+    edges: new Set(["readerToPull", "pullEdge"]),
+  },
+  2: {
+    nodes: new Set(["sessionsLogs", "unifiedReader", "tracesPull", "historyImport", "rsiStore"]),
+    edges: new Set(["historyRead", "readerToPull", "pullEdge", "sameMerge"]),
+  },
+  3: {
+    nodes: new Set([
+      "harnessRuntime",
+      "observerHook",
+      "unifiedReader",
+      "tracesPush",
+      "receiver",
+      "rsiStore",
+    ]),
+    edges: new Set(["realtimeEvents", "readerToPush", "pushEdge", "ackEdge"]),
+  },
+  4: {
+    nodes: new Set(["rsiStore", "frozenBenchmark"]),
+    edges: new Set(["freezeEdge"]),
+  },
+  5: {
+    nodes: new Set(["liveSkills", "skillsOps", "frozenBenchmark", "offlineOpt"]),
+    edges: new Set(["skillIoEdge", "optimizeEdge", "candidateEdge"]),
+  },
+  6: {
+    nodes: new Set(["offlineOpt", "proofGate", "skillsOps", "liveSkills"]),
+    edges: new Set(["candidateEdge", "proofEdge", "skillIoEdge"]),
+  },
+};
 
 const STROKE_BY_TONE: Record<FlowTone, string> = {
   collect: "stroke-brand-600 dark:stroke-brand-400",
@@ -75,7 +142,6 @@ function wrapLinesByPx(text: string, maxPx: number, bold = false, maxLines = 3):
       pieces.push({ text: word, joinSpace: pieces.length > 0 });
       continue;
     }
-    // Split runs containing CJK into atomic CJK glyphs + contiguous ASCII chunks so lines break cleanly.
     const subtokens = word.match(/[\u3000-\u9fff\uff00-\uffef]|[!-~]+/g) ?? [word];
     subtokens.forEach((sub, idx) => {
       pieces.push({ text: sub, joinSpace: idx === 0 && pieces.length > 0 });
@@ -116,6 +182,7 @@ interface NodeBoxProps {
   titleClass?: string;
   lineClass?: string;
   muted?: boolean;
+  dimmed?: boolean;
 }
 
 function NodeBox({
@@ -129,6 +196,7 @@ function NodeBox({
   titleClass = "fill-gray-900 dark:fill-gray-100",
   lineClass = "fill-gray-600 dark:fill-gray-300",
   muted = false,
+  dimmed = false,
 }: NodeBoxProps) {
   const cx = x + w / 2;
   const maxPx = w - 20;
@@ -139,7 +207,7 @@ function NodeBox({
   const startY = y + h / 2 - ((totalLines - 1) * stepY) / 2;
 
   return (
-    <g className={muted ? "opacity-45" : undefined}>
+    <g className={`rsi-arch-node ${dimmed ? "rsi-arch-dim" : muted ? "opacity-45" : ""}`}>
       <rect x={x} y={y} width={w} height={h} rx={8} className={boxClass} strokeWidth={1.25} />
       {titleLines.map((part, idx) => (
         <text
@@ -178,6 +246,7 @@ interface FlowEdgeProps {
   markerEndId: string;
   markerStartId?: string;
   active: boolean;
+  dimmed?: boolean;
   still: boolean;
   slow?: boolean;
   durSec?: number;
@@ -197,6 +266,7 @@ function FlowEdge({
   markerEndId,
   markerStartId,
   active,
+  dimmed = false,
   still,
   slow = false,
   durSec = 2.6,
@@ -220,7 +290,7 @@ function FlowEdge({
   const labelBoxW = Math.max(44, Math.ceil(maxLinePx + 16));
 
   return (
-    <g className={active ? undefined : "opacity-60"}>
+    <g className={`rsi-arch-edge ${dimmed ? "rsi-arch-dim" : active ? "" : "opacity-60"}`}>
       <path
         d={d}
         fill="none"
@@ -233,7 +303,7 @@ function FlowEdge({
         markerStart={bidirectional && markerStartId ? `url(#${markerStartId})` : undefined}
       />
 
-      {active && !still && (
+      {active && !still && !dimmed && (
         <circle r={4} className={`rsi-arch-pulse ${pulseFill}`}>
           <animateMotion
             dur={`${durSec}s`}
@@ -300,7 +370,13 @@ function FlowEdge({
   );
 }
 
-export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
+export function RsiArchitectureDiagram({
+  level,
+  activeStep = null,
+}: {
+  level: AccessLevel;
+  activeStep?: ArchitectureStepId | null;
+}) {
   const A = S.rsiApi.architecture;
   const D = A.diagram;
   const still = usePrefersReducedMotion();
@@ -322,6 +398,10 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
   const writeTone: FlowTone = isBlack ? "blocked" : isGray ? "conditional" : "writeback";
   const hookActive = !isBlack;
   const writeActive = !isBlack;
+
+  const focus = activeStep !== null ? STEP_HIGHLIGHTS[activeStep] : null;
+  const nodeDimmed = (id: DiagramNodeId) => focus !== null && !focus.nodes.has(id);
+  const edgeDimmed = (id: DiagramEdgeId) => focus !== null && !focus.edges.has(id);
 
   const markerId = (tone: FlowTone, kind: "end" | "start" = "end") => `${uid}-${tone}-${kind}`;
 
@@ -545,6 +625,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             title={D.harnessRuntime.title}
             line={D.harnessRuntime.line}
             boxClass={neutralCard}
+            dimmed={nodeDimmed("harnessRuntime")}
           />
           <NodeBox
             x={22}
@@ -555,6 +636,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             line={D.observerHook.line}
             boxClass={neutralCard}
             muted={isBlack}
+            dimmed={nodeDimmed("observerHook")}
           />
           <NodeBox
             x={22}
@@ -564,6 +646,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             title={D.sessionsLogs.title}
             line={D.sessionsLogs.line}
             boxClass={neutralCard}
+            dimmed={nodeDimmed("sessionsLogs")}
           />
           <NodeBox
             x={22}
@@ -574,6 +657,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             line={D.liveSkills.line}
             boxClass={writeCard}
             muted={isBlack}
+            dimmed={nodeDimmed("liveSkills")}
           />
 
           {/* L2 Nodes */}
@@ -585,6 +669,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             title={D.unifiedReader.title}
             line={D.unifiedReader.line}
             boxClass={adapterCard}
+            dimmed={nodeDimmed("unifiedReader")}
           />
           <NodeBox
             x={520}
@@ -595,6 +680,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             line={D.tracesPush.line}
             boxClass={adapterCard}
             muted={isBlack}
+            dimmed={nodeDimmed("tracesPush")}
           />
           <NodeBox
             x={520}
@@ -604,6 +690,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             title={D.tracesPull.title}
             line={D.tracesPull.line}
             boxClass={adapterCard}
+            dimmed={nodeDimmed("tracesPull")}
           />
           <NodeBox
             x={358}
@@ -614,6 +701,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             line={D.skillsOps.line}
             boxClass={writeCard}
             muted={isBlack}
+            dimmed={nodeDimmed("skillsOps")}
           />
 
           {/* L3 Nodes */}
@@ -626,6 +714,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             line={D.receiver.line}
             boxClass={adapterCard}
             muted={isBlack}
+            dimmed={nodeDimmed("receiver")}
           />
           <NodeBox
             x={802}
@@ -635,10 +724,11 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             title={D.historyImport.title}
             line={D.historyImport.line}
             boxClass={adapterCard}
+            dimmed={nodeDimmed("historyImport")}
           />
 
           {/* L3 Cylinder: rsi_* store */}
-          <g>
+          <g className={`rsi-arch-node ${nodeDimmed("rsiStore") ? "rsi-arch-dim" : ""}`}>
             <path
               d="M992 80 V160 A71 12 0 0 0 1134 160 V80 Z"
               className={optimizeCard}
@@ -670,7 +760,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
               <text
                 key={`sb-${idx}`}
                 x={1063}
-                y={storeStartY + (storeTitleLines.length + idx) * storeStepY}
+                y={storeStartY + storeTitleLines.length * storeStepY + idx * storeStepY}
                 textAnchor="middle"
                 dominantBaseline="central"
                 fontSize={12}
@@ -689,6 +779,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             title={D.frozenBenchmark.title}
             line={D.frozenBenchmark.line}
             boxClass={optimizeCard}
+            dimmed={nodeDimmed("frozenBenchmark")}
           />
           <NodeBox
             x={1182}
@@ -698,6 +789,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             title={D.offlineOpt.title}
             line={D.offlineOpt.line}
             boxClass={optimizeCard}
+            dimmed={nodeDimmed("offlineOpt")}
           />
           <NodeBox
             x={958}
@@ -708,6 +800,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             line={D.proofGate.line}
             boxClass={gateCard}
             muted={isBlack}
+            dimmed={nodeDimmed("proofGate")}
           />
 
           {/* Animated Edges */}
@@ -716,6 +809,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             tone={hookTone}
             markerEndId={markerId(hookTone)}
             active={hookActive}
+            dimmed={edgeDimmed("realtimeEvents")}
             still={still}
             durSec={2.1}
             label={D.realtimeEvents}
@@ -728,6 +822,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             tone="collect"
             markerEndId={markerId("collect")}
             active
+            dimmed={edgeDimmed("historyRead")}
             still={still}
             durSec={2.4}
             beginSec={0.3}
@@ -741,6 +836,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             tone={hookTone}
             markerEndId={markerId(hookTone)}
             active={hookActive}
+            dimmed={edgeDimmed("readerToPush")}
             still={still}
             durSec={1.6}
           />
@@ -749,6 +845,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             tone="collect"
             markerEndId={markerId("collect")}
             active
+            dimmed={edgeDimmed("readerToPull")}
             still={still}
             durSec={1.6}
             beginSec={0.5}
@@ -758,6 +855,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             tone={hookTone}
             markerEndId={markerId(hookTone)}
             active={hookActive}
+            dimmed={edgeDimmed("pushEdge")}
             still={still}
             durSec={2.2}
             beginSec={0.4}
@@ -773,6 +871,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             tone="pull"
             markerEndId={markerId("pull")}
             active
+            dimmed={edgeDimmed("pullEdge")}
             still={still}
             slow
             durSec={3.0}
@@ -786,6 +885,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             tone={hookTone}
             markerEndId={markerId(hookTone)}
             active={hookActive}
+            dimmed={edgeDimmed("ackEdge")}
             still={still}
             durSec={1.5}
             label={D.ackEdge}
@@ -798,6 +898,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             tone="pull"
             markerEndId={markerId("pull")}
             active
+            dimmed={edgeDimmed("sameMerge")}
             still={still}
             slow
             durSec={2.8}
@@ -812,6 +913,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             tone="optimize"
             markerEndId={markerId("optimize")}
             active
+            dimmed={edgeDimmed("freezeEdge")}
             still={still}
             durSec={1.8}
             beginSec={0.2}
@@ -825,6 +927,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             tone="optimize"
             markerEndId={markerId("optimize")}
             active
+            dimmed={edgeDimmed("optimizeEdge")}
             still={still}
             durSec={1.6}
             beginSec={0.4}
@@ -838,6 +941,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             tone="optimize"
             markerEndId={markerId("optimize")}
             active
+            dimmed={edgeDimmed("candidateEdge")}
             still={still}
             durSec={2.3}
             beginSec={0.7}
@@ -851,6 +955,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             tone={writeTone}
             markerEndId={markerId(writeTone)}
             active={writeActive}
+            dimmed={edgeDimmed("proofEdge")}
             still={still}
             durSec={2.5}
             beginSec={0.9}
@@ -868,6 +973,7 @@ export function RsiArchitectureDiagram({ level }: { level: AccessLevel }) {
             markerStartId={markerId(writeTone, "start")}
             bidirectional
             active={writeActive}
+            dimmed={edgeDimmed("skillIoEdge")}
             still={still}
             durSec={2.2}
             beginSec={1.1}

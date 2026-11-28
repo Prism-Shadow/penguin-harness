@@ -14,7 +14,7 @@ export function RsiApiHero() {
   const R = S.rsiApi;
   return (
     <section className="relative overflow-hidden">
-      <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 pt-12 pb-14 sm:px-6 sm:pt-16 lg:pt-2 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+      <div className="relative mx-auto grid max-w-7xl grid-cols-1 items-center gap-10 px-4 py-14 sm:px-6 sm:py-16 lg:min-h-[calc(100svh-8rem)] lg:py-12 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
         <div className="min-w-0">
           <p className="anim-rise flex items-center gap-3">
             <RsiApiMark className="h-10 w-10 shrink-0" />
@@ -22,13 +22,13 @@ export function RsiApiHero() {
           </p>
 
           <h1
-            className="anim-rise mt-8 text-3xl leading-tight font-semibold tracking-tight text-balance break-keep [overflow-wrap:break-word] sm:text-4xl"
+            className="anim-rise mt-8 text-4xl leading-tight font-semibold tracking-tight text-balance break-keep [overflow-wrap:break-word] sm:text-5xl"
             style={{ animationDelay: "60ms" }}
           >
             {R.headline}
           </h1>
           <p
-            className="anim-rise mt-5 text-base leading-7 text-pretty text-gray-600 sm:text-xl sm:leading-7 dark:text-gray-300"
+            className="anim-rise mt-5 max-w-[54ch] text-base leading-7 text-pretty text-gray-600 sm:text-xl sm:leading-7 dark:text-gray-300"
             style={{ animationDelay: "120ms" }}
           >
             {R.subline}
