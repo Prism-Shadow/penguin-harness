@@ -5096,8 +5096,6 @@ export const zh = {
     /** The row's title doubles as its status, the work-group header's idiom (`workRunning` / `workDone`): 压缩中 / 清空中 while the step runs, 压缩完毕 / 清空完毕 once it settles. With mode and state both in the title nothing is left for a detail line on either side — a `summarize` shows its summary in its own expandable body — so only `compactionFailed` keeps the detail slot, carrying the one thing a title cannot. */
     compactionRunning: (mode: string): string => (mode === "discard" ? "清空中" : "压缩中"),
     compactionDone: (mode: string): string => (mode === "discard" ? "清空完毕" : "压缩完毕"),
-    /** The summarize row's middle body section, present when the compaction took tool rounds: the hand-off files it read and wrote, one tool row each. */
-    compactionWork: "工作",
     /** The summarize row's last body section (the first reuses `thinking`): the summary the compaction request wrote. */
     compactionResult: "压缩结果",
     /** The section in the result's place when a compaction completed without a full summary (a model switch's Trace hand-over included): why there is no summary, the Trace file the note names, and the note the next context opens with. */
