@@ -1010,7 +1010,7 @@ export class Agent {
     });
 
     // A compaction the user quit out of (a compaction_begin with no end — the process died
-    // mid-request) is simply a **failed** compaction: close the span with a `failed`
+    // mid-request) is simply an abandoned compaction: close the span with a `retryable`
     // compaction_end before any new record lands, and discard whatever half-summary it had
     // written — nothing is reconstructed from it (the original context is intact and the
     // standing threshold makes the compaction up at the next trigger). Closing the span is

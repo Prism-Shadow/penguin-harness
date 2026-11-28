@@ -8,7 +8,7 @@
  */
 import path from "node:path";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/amsp/records";
-import type { CompactionToolGate, CompactionToolVerdict } from "../engine/compaction-policy.js";
+import type { CompactionToolGate, CompactionToolVerdict } from "../engine/index.js";
 import { EDIT_FILE_NAME } from "../environment/tools/edit-file.js";
 import { READ_FILE_NAME } from "../environment/tools/read-file.js";
 import { WRITE_FILE_NAME } from "../environment/tools/write-file.js";
