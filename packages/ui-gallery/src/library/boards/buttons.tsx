@@ -4,8 +4,8 @@
  * button), the inline icon button at the end of a stats line, the composer's dictation button in
  * its three states and the microphone meter beside it, the keyboard hint, and the floating ball on
  * a stage of its own, where it drags, docks to either edge and tucks away; and the install button
- * at rest, through an install's steps (a staged bar along its edge, its width held), failed and
- * done.
+ * at rest, through an install's steps (a staged bar along its edge, its width held) to adding it
+ * to its agents, stopped (Retry over the bar where it stopped) and done.
  */
 import { useEffect, useState, type MouseEvent } from "react";
 import {
@@ -324,18 +324,21 @@ function InstallSpecimens() {
     t.installChecking,
     t.installDownloading,
     t.installStarting,
+    t.installAdding,
     t.installRetry,
   ];
   const stages = [
     { key: "check", weight: 1 },
     { key: "fetch", weight: 3 },
     { key: "start", weight: 1 },
+    { key: "agents", weight: 1 },
   ];
-  const bar = (current: number, value?: number) => (
+  const bar = (current: number, value?: number, stopped = false) => (
     <StagedProgress
       stages={stages}
       current={current}
       {...(value !== undefined ? { value } : {})}
+      status={stopped ? "stopped" : "running"}
       size="xs"
       label={t.installProgress}
     />
@@ -346,7 +349,8 @@ function InstallSpecimens() {
       <InstallButton label={t.installChecking} sizes={sizes} running progress={bar(0)} />
       <InstallButton label={t.installDownloading} sizes={sizes} running progress={bar(1, 0.42)} />
       <InstallButton label={t.installStarting} sizes={sizes} running progress={bar(2)} />
-      <InstallButton label={t.installRetry} sizes={sizes} />
+      <InstallButton label={t.installAdding} sizes={sizes} running progress={bar(3)} />
+      <InstallButton label={t.installRetry} sizes={sizes} progress={bar(1, 0.62, true)} />
       <InstallButton label={t.installOpen} sizes={sizes} variant="secondary" />
       <InstallButton label={t.installIdle} sizes={sizes} size="md" />
     </div>

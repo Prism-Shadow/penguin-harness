@@ -689,10 +689,11 @@ export const zh = {
       shortcuts: [["Ctrl", "K"], ["Ctrl", "`"], ["Esc"]] as readonly (readonly string[])[],
       install: "安装按钮",
       installHint:
-        "可安装之物的唯一按钮：平时写下一步，安装中写当前步骤并带分段进度条，各状态下宽度都按最长的文字留出。",
+        "可安装之物的唯一按钮：平时写下一步，安装中写当前步骤并带分段进度条（下载时只写百分比），安装中断时在停下处的进度条上写「重试」，各状态下宽度都按最长的文字留出。",
       installIdle: "安装",
       installChecking: "查找中…",
-      installDownloading: "下载中 42%",
+      installDownloading: "42%",
+      installAdding: "添加中…",
       installStarting: "启动中…",
       installRetry: "重试",
       installOpen: "打开",

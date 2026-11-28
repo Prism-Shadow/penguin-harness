@@ -1,11 +1,12 @@
 /**
  * The install button holds its box through an install, as only a real engine can measure: the
  * buttons board (`lib.html?topic=buttons`) shows one install button at rest, at each step of an
- * install (a staged bar along its edge) and failed, all given the same labels to hold room for.
+ * install (a staged bar along its edge) and stopped (Retry over the bar where it stopped), all
+ * given the same labels to hold room for.
  *
  * - Given those specimens at the small rung, every one is the same width and height: a button
- *   that becomes a progress control, or a failed one, moves nothing beside it.
- * - Each keeps its words on one line, and the bar of a running one lies inside its box.
+ *   that becomes a progress control, or a stopped one, moves nothing beside it.
+ * - Each keeps its words on one line, and the bar of a running or stopped one lies inside its box.
  */
 import { test, expect } from "@playwright/test";
 

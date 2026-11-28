@@ -679,10 +679,11 @@ export const en: GalleryStrings = {
       shortcuts: [["Ctrl", "K"], ["Ctrl", "`"], ["Esc"]],
       install: "Install button",
       installHint:
-        "One button for a thing to install: the next action at rest, the step and a staged bar while the install runs, as wide as its widest label in every state.",
+        "One button for a thing to install: the next action at rest, the step and a staged bar while the install runs (a download only its percent), Retry over the bar where a stopped install stopped, as wide as its widest label in every state.",
       installIdle: "Install",
       installChecking: "Looking up…",
-      installDownloading: "Downloading 42%",
+      installDownloading: "42%",
+      installAdding: "Adding…",
       installStarting: "Starting…",
       installRetry: "Retry",
       installOpen: "Open",
