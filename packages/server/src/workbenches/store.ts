@@ -291,8 +291,12 @@ export async function hasExactEntry(baseDir: string, name: string): Promise<bool
   try {
     const entries = await fs.readdir(baseDir);
     return entries.includes(name);
-  } catch {
-    return false;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    // Only treat genuine absence as false; rethrow transient I/O errors so callers never evict
+    // a live workbench on EACCES/EMFILE (R6 Major #7).
+    if (code === "ENOENT" || code === "ENOTDIR") return false;
+    throw err;
   }
 }
 
@@ -342,9 +346,10 @@ export async function restoreSourceFromDir(
   await removeLeftovers(folder.dir, RESTORE_STAGING);
   const staging = await fs.mkdtemp(path.join(folder.dir, RESTORE_STAGING));
   const incoming = path.join(staging, "new");
-  const aside = path.join(staging, "old");
+  // Put originals in non-GC recovery storage BEFORE the first move so neither a crash nor a
+  // double failure can have a later restore's `removeLeftovers` delete the only originals (R6 #14).
+  const aside = await fs.mkdtemp(path.join(folder.dir, RESTORE_PRESERVED_PREFIX));
   await fs.mkdir(incoming);
-  await fs.mkdir(aside);
   const undoOps: Array<() => Promise<void>> = [];
   const move = async (from: string, to: string, trackDestDirs: boolean) => {
     const destParent = path.dirname(to);
@@ -381,27 +386,18 @@ export async function restoreSourceFromDir(
           await op();
         }
       } catch (undo) {
-        let preservedAt = aside;
-        const rescueDir = path.join(
-          folder.dir,
-          `${RESTORE_PRESERVED_PREFIX}${randomBytes(6).toString("hex")}`,
-        );
-        try {
-          await fs.rename(aside, rescueDir);
-          preservedAt = rescueDir;
-          await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
-        } catch {
-          // Keep original staging directory if rescue rename fails.
-        }
+        await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
         throw new AggregateError(
           [err, undo],
-          `The restore failed and the previous files could not all be put back; they are kept in ${preservedAt}.`,
+          `The restore failed and the previous files could not all be put back; they are kept in ${aside}.`,
         );
       }
     }
+    await fs.rm(aside, { recursive: true, force: true }).catch(() => undefined);
     await fs.rm(staging, { recursive: true, force: true });
     throw err;
   }
+  await fs.rm(aside, { recursive: true, force: true }).catch(() => undefined);
   await fs.rm(staging, { recursive: true, force: true });
 }
 

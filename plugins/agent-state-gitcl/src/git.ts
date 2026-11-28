@@ -31,6 +31,10 @@ const ISOLATED_CONFIG_ARGS = [
   "-c",
   "i18n.commitEncoding=utf-8",
   "-c",
+  "core.fsync=objects,reference",
+  "-c",
+  "core.fsyncMethod=batch",
+  "-c",
   "gc.auto=0",
 ];
 

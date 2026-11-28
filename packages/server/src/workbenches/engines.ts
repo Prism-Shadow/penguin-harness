@@ -22,8 +22,10 @@ import {
   type ClassCtx,
   type Slot,
 } from "@prismshadow/penguin-core/kernel";
+import { pathToFileURL } from "node:url";
 import type { GitEngine, GitEngineSource } from "@prismshadow/penguin-core/plugin";
 import type { Log, Paths } from "../hmr/capabilities.js";
+import { committedAssetsDir, pluginBases, resolvePluginPackage } from "../plugin/loader.js";
 
 export interface AgentStateEnginesSlots {
   /** One engine: its name here, its source bound by the contributor. */
@@ -50,7 +52,7 @@ export class EngineChoice implements AgentStateEngines {
 
   constructor(
     contributions: ReadonlyArray<{ id: string; name: string; source: GitEngineSource }>,
-    opts: { root: string; log: (line: string) => void },
+    opts: { root: string; assetsDir?: string | null; log: (line: string) => void },
   ) {
     for (const { id, name, source } of contributions) {
       this.order.push(id);
@@ -74,8 +76,29 @@ export class EngineChoice implements AgentStateEngines {
             return;
           }
           if (typeof engine.open !== "function") {
-            this.without.set(id, "incompatible engine (missing GitEngine.open)");
-            say("incompatible engine (missing GitEngine.open)");
+            // If an active data-root copy of `@penguinharness/agent-state-git` predates the
+            // unified `GitEngine.open()` contract, fall back to the compatible bundled copy
+            // (preserving explicit administrator declines because declined plugins are absent
+            // from `contributions`, R6 Major #16).
+            void this.tryBundledFallback(id, name, opts)
+              .then((fallback) => {
+                if (fallback !== null) {
+                  this.ready.set(id, fallback);
+                  say(`installed override lacked GitEngine.open; using bundled ${fallback.name}`);
+                } else {
+                  this.without.set(id, "incompatible engine (missing GitEngine.open)");
+                  say("incompatible engine (missing GitEngine.open)");
+                }
+              })
+              .catch((fbErr: unknown) => {
+                this.without.set(
+                  id,
+                  `incompatible engine (missing GitEngine.open; bundled fallback failed: ${messageOf(fbErr)})`,
+                );
+                say(
+                  `incompatible engine (missing GitEngine.open; bundled fallback failed: ${messageOf(fbErr)})`,
+                );
+              });
             return;
           }
           this.ready.set(id, engine);
@@ -87,6 +110,31 @@ export class EngineChoice implements AgentStateEngines {
         },
       );
     }
+  }
+
+  private async tryBundledFallback(
+    id: string,
+    name: string,
+    opts: { root: string; assetsDir?: string | null; log: (line: string) => void },
+  ): Promise<GitEngine | null> {
+    if (id !== "agent-state-git.engine" && name !== "agent-state-git") return null;
+    const assetsDir =
+      opts.assetsDir !== undefined
+        ? opts.assetsDir
+        : await committedAssetsDir(opts.root).catch(() => null);
+    const builtinBases = pluginBases(undefined, assetsDir).filter((b) => b.builtin);
+    const found = resolvePluginPackage("@penguinharness/agent-state-git", builtinBases);
+    if (found === null) return null;
+    const pkgEntry = path.join(found.dir, "dist", "index.js");
+    const mod = (await import(pathToFileURL(pkgEntry).href)) as {
+      openGitEngine?: GitEngineSource;
+    };
+    if (typeof mod.openGitEngine !== "function") return null;
+    const engine = await mod.openGitEngine({
+      cacheDir: path.join(opts.root, "cache", id),
+      log: (line) => opts.log(line),
+    });
+    return engine && typeof engine.open === "function" ? engine : null;
   }
 
   current(): GitEngine {

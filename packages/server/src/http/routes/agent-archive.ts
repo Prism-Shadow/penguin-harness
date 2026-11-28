@@ -26,7 +26,7 @@ import {
   zipTopDirectory,
 } from "@prismshadow/penguin-library-agent/agent-zip";
 import { refuseSystemAgentChange } from "../../services/system-agent.js";
-import { migrateWorkbenches } from "../../workbenches/migrate.js";
+import { migrateWorkbenches, withAgentStateAccess } from "../../workbenches/migrate.js";
 import { ensureWorkbenchLinkTarget } from "../../workbenches/migrate-state.js";
 import type { AgentStateEngines } from "../../workbenches/engines.js";
 import { HttpError } from "../errors.js";
@@ -54,9 +54,13 @@ export function agentArchiveRoutes(deps: AgentArchiveRouteDeps): Hono<AppEnv> {
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     await deps.agentConfig.requireExists(projectId, agentId);
     await refuseSystemAgentChange(deps.agentConfig, projectId, agentId, "export");
-    // Workbenches still in an older layout move into agent_state/ first, so the package has them.
-    await migrateWorkbenches(agentDir(deps.root, projectId, agentId), () => deps.engines.current());
-    const zip = await exportAgent(deps, projectId, agentId, c.req.query() as AgentArchiveQuery);
+    // Hold admission across BOTH migration AND export byte reads so an archive overwrite can never
+    // interleave and produce a mixed ZIP (R6 Major #2).
+    const dir = agentDir(deps.root, projectId, agentId);
+    const zip = await withAgentStateAccess(dir, async () => {
+      await migrateWorkbenches(dir, () => deps.engines.current());
+      return exportAgent(deps, projectId, agentId, c.req.query() as AgentArchiveQuery);
+    });
     const day = formatLocalDate(deps.now()).replaceAll("-", "");
     return new Response(new Uint8Array(zip), {
       headers: {

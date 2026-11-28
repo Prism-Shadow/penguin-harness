@@ -232,6 +232,14 @@ function wrapRepo(handle: NativeRepo): GitRepo {
           whenSeconds: input.when.seconds,
           whenOffsetMinutes: input.when.offset,
         };
+        // Preflight full refname with the exact native validator BEFORE staging objects or
+        // invoking `beforeMoveRef` (R6 Minor #25).
+        try {
+          handle.validateRefName(refName);
+        } catch (err) {
+          wrapGitError(err);
+        }
+
         const change = input.change;
         const changeKind = change.kind;
         const files =
@@ -239,8 +247,12 @@ function wrapRepo(handle: NativeRepo): GitRepo {
             ? change.files === null
               ? undefined
               : change.files.map(toNativeFile)
-            : change.upsert.map(toNativeFile);
+            : change.kind === "patch"
+              ? change.upsert.map(toNativeFile)
+              : undefined;
         const remove = change.kind === "patch" ? [...change.remove] : undefined;
+        const graftTree =
+          change.kind === "graft" && change.tree !== null ? String(change.tree) : undefined;
         const beforeMoveRef = input.beforeMoveRef;
 
         let preparedCommit: string;
@@ -253,6 +265,7 @@ function wrapRepo(handle: NativeRepo): GitRepo {
               changeKind,
               files,
               remove,
+              graftTree,
               message,
               author,
               committer,

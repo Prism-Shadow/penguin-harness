@@ -47,7 +47,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import { isNewSemanticId, NEW_ID_RULE, SEMANTIC_ID_RULE } from "./ids.js";
-import { migrateWorkbenches } from "../workbenches/migrate.js";
+import { migrateWorkbenches, withAgentStateAccess } from "../workbenches/migrate.js";
 import type { AgentStateEngines } from "../workbenches/engines.js";
 import { agentAvatarRev } from "@prismshadow/penguin-library-agent/agent-avatar";
 import { isWorkbenchId, workbenchesDir } from "../workbenches/store.js";
@@ -601,10 +601,15 @@ export class AgentService implements AgentLifecycle {
    */
   async updatePlugin(projectId: string, agentId: string, pluginName: string): Promise<void> {
     const plugins = resolveLibraryPlugins(this.library, [pluginName]);
-    await this.migrateWorkbenches(projectId, agentId);
-    for (const plugin of plugins) {
-      await installPlugin(this.root, projectId, agentId, plugin);
-    }
+    // Hold shared Agent admission across migration AND all plugin filesystem writes so an archive
+    // swap or deletion cannot interleave (R6 Major #1).
+    await withAgentStateAccess(agentDir(this.root, projectId, agentId), async () => {
+      await this.agentConfig.requireExists(projectId, agentId);
+      await this.migrateWorkbenches(projectId, agentId);
+      for (const plugin of plugins) {
+        await installPlugin(this.root, projectId, agentId, plugin);
+      }
+    });
   }
 
   /** Number of memory topic files: regular `*.md` files (minus each scope's MEMORY.md index) summed over the scope directories under memory/ (0 if the directory doesn't exist). */

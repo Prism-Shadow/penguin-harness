@@ -8,7 +8,12 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { convertWorkflows } from "../src/workbenches/migrate.js";
+import {
+  acquireAgentStateLease,
+  convertWorkflows,
+  whileAgentMigrationHeld,
+  withAgentStateAccess,
+} from "../src/workbenches/migrate.js";
 import { readFolder } from "../src/workbenches/store.js";
 
 let dir: string;
@@ -127,5 +132,43 @@ describe("one-time Workbench migration", () => {
     await expect(convertWorkflows(dir)).rejects.toThrow("Invalid workbench history");
     expect(await fs.stat(old)).toBeTruthy();
     await expect(fs.stat(path.join(dir, "workbenches"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("retains live ancestor admission tokens across completed nested scopes and notifies stream leases on exclusive hold (R7 #3/#4)", async () => {
+    let exclusiveDone = false;
+    let leaseCanceled = false;
+    let continuationPromise!: Promise<string>;
+    let releaseContinuation!: () => void;
+    const waitContinuation = new Promise<void>((r) => {
+      releaseContinuation = r;
+    });
+
+    await withAgentStateAccess(dir, async () => {
+      // Inner child scope schedules a continuation and exits while outer is still alive.
+      await withAgentStateAccess(dir, async () => {
+        continuationPromise = waitContinuation.then(() =>
+          withAgentStateAccess(dir, async () => "reentered"),
+        );
+      });
+      // Exclusive hold begins waiting now while outer is live.
+      const exclusivePromise = whileAgentMigrationHeld(dir, async () => {
+        exclusiveDone = true;
+      });
+      // Release the continuation: it must see the still-live outer ancestor token and NOT deadlock.
+      releaseContinuation();
+      expect(await continuationPromise).toBe("reentered");
+      expect(exclusiveDone).toBe(false);
+      // Acquire a cancelable stream lease while exclusive hold is draining: must cancel & release.
+      const lease = acquireAgentStateLease(dir, () => {
+        leaseCanceled = true;
+        lease.release();
+      });
+      void exclusivePromise;
+    });
+
+    // Give exclusive hold a turn to finish after outer released.
+    await new Promise((r) => setTimeout(r, 30));
+    expect(leaseCanceled).toBe(true);
+    expect(exclusiveDone).toBe(true);
   });
 });

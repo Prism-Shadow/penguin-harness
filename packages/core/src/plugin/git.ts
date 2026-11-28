@@ -53,6 +53,14 @@ export type GitTreeChange =
       kind: "patch";
       upsert: readonly GitCommitFile[];
       remove: readonly GitRelPath[];
+    }
+  | {
+      /**
+       * Grafts an existing tree object OID directly at `prefix` (preserving exact modes and all
+       * entry types without extracting or buffering bytes), or removes `prefix` when `tree` is null.
+       */
+      kind: "graft";
+      tree: GitOid | null;
     };
 
 export interface GitCommitInput {

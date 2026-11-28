@@ -17,6 +17,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  agentDir,
   hooksDir,
   listInstalledMcpServers,
   listInstalledWorkbenches,
@@ -25,6 +26,7 @@ import {
   skillsDir,
   uninstallPluginMcpServers,
 } from "@prismshadow/penguin-core";
+import { withAgentStateAccess } from "../workbenches/migrate.js";
 import type { InstalledMcpServer } from "@prismshadow/penguin-core";
 import type { PluginUninstallResponse } from "../api/types.js";
 import type { Workbenches } from "../mechanisms/workbenches.js";
@@ -109,50 +111,53 @@ export async function uninstallAgentPlugin(
     }
   };
 
-  // Named before any write, so a write that fails can say which parts it left.
-  const held = await pluginPartsOn(deps, projectId, agentId, name);
-  for (const id of held.workbenches) {
-    const done = await attempt("workbench", [id], () =>
-      deps.workbenches.remove(projectId, agentId, id).then(
-        () => true,
-        (err: unknown) => {
-          // Removed by someone else since the receipts were read: nothing left to do.
-          if (err instanceof WorkbenchNotFound) return false;
-          throw err;
-        },
-      ),
-    );
-    if (done) removed.workbenches.push(id);
-  }
-
-  if (held.mcpServers.length > 0) {
-    await attempt("mcpServer", held.mcpServers, async () => {
-      removed.mcpServers.push(
-        ...(await uninstallPluginMcpServers(deps.root, projectId, agentId, name)),
+  // Hold shared Agent admission from receipt snapshot through ALL filesystem removals so an
+  // archive swap cannot replace a workbench between receipt read and removal (R6 Major #1).
+  return withAgentStateAccess(agentDir(deps.root, projectId, agentId), async () => {
+    const held = await pluginPartsOn(deps, projectId, agentId, name);
+    for (const id of held.workbenches) {
+      const done = await attempt("workbench", [id], () =>
+        deps.workbenches.remove(projectId, agentId, id).then(
+          () => true,
+          (err: unknown) => {
+            // Removed by someone else since the receipts were read: nothing left to do.
+            if (err instanceof WorkbenchNotFound) return false;
+            throw err;
+          },
+        ),
       );
-      return true;
-    });
-  }
+      if (done) removed.workbenches.push(id);
+    }
 
-  // A hook package is a folder holding hooks.json, as the hooks routes count one.
-  if (held.hook) {
-    const done = await attempt("hook", [name], async () => {
-      await removeHook(deps.root, projectId, agentId, name);
-      return true;
-    });
-    if (done) removed.hooks.push(name);
-  }
+    if (held.mcpServers.length > 0) {
+      await attempt("mcpServer", held.mcpServers, async () => {
+        removed.mcpServers.push(
+          ...(await uninstallPluginMcpServers(deps.root, projectId, agentId, name)),
+        );
+        return true;
+      });
+    }
 
-  // A Skill is a folder holding SKILL.md, as the listing counts one.
-  for (const skill of held.skills) {
-    const done = await attempt("skill", [skill], async () => {
-      await removeSkill(deps.root, projectId, agentId, skill);
-      return true;
-    });
-    if (done) removed.skills.push(skill);
-  }
+    // A hook package is a folder holding hooks.json, as the hooks routes count one.
+    if (held.hook) {
+      const done = await attempt("hook", [name], async () => {
+        await removeHook(deps.root, projectId, agentId, name);
+        return true;
+      });
+      if (done) removed.hooks.push(name);
+    }
 
-  const touched = Object.values(removed).some((parts) => parts.length > 0) || failed.length > 0;
-  if (!touched) return null;
-  return failed.length > 0 ? { removed, failed } : { removed };
+    // A Skill is a folder holding SKILL.md, as the listing counts one.
+    for (const skill of held.skills) {
+      const done = await attempt("skill", [skill], async () => {
+        await removeSkill(deps.root, projectId, agentId, skill);
+        return true;
+      });
+      if (done) removed.skills.push(skill);
+    }
+
+    const touched = Object.values(removed).some((parts) => parts.length > 0) || failed.length > 0;
+    if (!touched) return null;
+    return failed.length > 0 ? { removed, failed } : { removed };
+  });
 }

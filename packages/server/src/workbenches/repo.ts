@@ -143,6 +143,15 @@ async function writeWhole(
 /** The write in progress per repository, across instances: the next one starts once it settles. */
 const writing = new Map<string, Promise<unknown>>();
 
+/** Maps `workbenches/<id>` in `<agentDir>/agent_state/.git` to its pending replay journal path (R6 #12). */
+function pendingReplayMarkerPath(gitdir: string, rel: string): string | null {
+  if (!rel.startsWith("workbenches/")) return null;
+  const id = rel.slice("workbenches/".length);
+  if (!id || id.includes("/")) return null;
+  const agentDir = path.dirname(path.dirname(gitdir));
+  return path.join(agentDir, ".workbench-migration", "pending-history", id);
+}
+
 export class AgentStateRepo {
   private readonly gitdir: string;
   private readonly now: () => Date;
@@ -190,7 +199,7 @@ export class AgentStateRepo {
     rel: string,
     files: SourceFile[],
     subject: string,
-    opts: { at?: Date; by?: VersionAuthor } = {},
+    opts: { at?: Date; by?: VersionAuthor; allowDuringPendingReplay?: boolean } = {},
   ): Promise<{ commit: string; changed: boolean }> {
     const kept = files.filter((f) => !hasGitName(f.rel));
     if (kept.length < files.length) {
@@ -198,6 +207,18 @@ export class AgentStateRepo {
       this.log(`${rel}: left out of history, git refuses the name: ${names.join(", ")}`);
     }
     return this.serial(async () => {
+      if (!opts.allowDuringPendingReplay) {
+        const pendingMarker = pendingReplayMarkerPath(this.gitdir, rel);
+        if (pendingMarker !== null) {
+          const pendingExists = await fs.promises.lstat(pendingMarker).then(
+            () => true,
+            () => false,
+          );
+          if (pendingExists) {
+            throw new Error(`legacy history replay is still pending for ${rel}`);
+          }
+        }
+      }
       if (!(await this.exists())) await this.create();
       return this.withRepo(async (repo) => {
         const head = await repo.resolveHead();
@@ -235,14 +256,13 @@ export class AgentStateRepo {
 
   /**
    * Commits a tree without `rel`; nothing when HEAD lacks it (or there is no repository).
-   * Retries on `CAS_CONFLICT` against a fresh tip so concurrent external updates to unrelated
-   * subtrees cannot leave a deleted workbench's old history attached to a reused ID (R5 Minor #32).
+   * Retries on `CAS_CONFLICT` with bounded backoff so transient external locks do not fail DELETE.
    */
   removePath(rel: string, subject: string, opts: { by?: VersionAuthor } = {}): Promise<void> {
     return this.serial(async () => {
       if (!(await this.exists())) return;
       await this.withRepo(async (repo) => {
-        for (let attempt = 0; attempt < 6; attempt += 1) {
+        for (let attempt = 0; attempt < 8; attempt += 1) {
           const head = await repo.resolveHead();
           if (head.commit === null) return;
           const listed = await repo.listTree(head.commit, rel);
@@ -254,8 +274,9 @@ export class AgentStateRepo {
             if (
               err instanceof Error &&
               (err as { code?: unknown }).code === "CAS_CONFLICT" &&
-              attempt + 1 < 6
+              attempt + 1 < 8
             ) {
+              await new Promise((r) => setTimeout(r, 15 * (attempt + 1)));
               continue;
             }
             throw err;
@@ -266,72 +287,86 @@ export class AgentStateRepo {
   }
 
   /**
-   * Returns the full 40-hex HEAD commit OID if HEAD currently contains subtree `rel`, else null.
-   * Used by delayed legacy migration replay to journal the exact prior committed tip (R5 Major #28).
+   * Returns `{ commit, tree }` for subtree `rel` at current HEAD, or `null` if HEAD lacks `rel`.
+   * Used by journaled legacy migration replay (R6 Majors #12 & #13).
    */
-  async headCommitWithSubtree(rel: string): Promise<string | null> {
+  async headSubtreeInfo(rel: string): Promise<{ commit: string; tree: string } | null> {
     if (!(await this.exists())) return null;
     return this.withRepo(async (repo) => {
       const head = await repo.resolveHead();
       if (head.commit === null) return null;
-      const listed = await repo.listTree(head.commit, rel);
-      return listed === null ? null : head.commit;
+      const rows = await repo.walkHistory({
+        fromCommit: head.commit,
+        prefix: rel,
+        limit: 1,
+        maxWalk: 1,
+      });
+      if (rows.length === 0) return null;
+      return { commit: head.commit, tree: rows[0]!.tree };
     });
   }
 
   /**
-   * Restores the exact committed subtree of `rel` from `sourceCommit` onto current HEAD (no-op if
-   * HEAD already holds that exact subtree). Never reads mutable disk state (R5 Major #28).
+   * Grafts `sourceTree` (exact Git tree OID, preserving all file modes & entry types with zero
+   * extraction/buffering) at `rel` via CAS, ONLY if current HEAD's subtree at `rel` still matches
+   * `expectedCurrentTree` (when specified) so compensation can NEVER rewind a newer live commit
+   * (R6 Majors #12 & #13).
    */
-  restoreSubtreeFromCommit(rel: string, sourceCommit: string, subject: string): Promise<void> {
+  graftSubtree(
+    rel: string,
+    sourceTree: string | null,
+    subject: string,
+    opts: { expectedCurrentTree?: string | null } = {},
+  ): Promise<boolean> {
     return this.serial(async () => {
-      if (!(await this.exists())) return;
-      const tmp = await fs.promises.mkdtemp(path.join(os.tmpdir(), "agent-state-restore-tip-"));
-      try {
-        await this.withRepo(async (repo) => {
-          const srcEntries = await repo.listTree(sourceCommit, rel);
-          if (srcEntries === null) return;
+      if (!(await this.exists())) return false;
+      return this.withRepo(async (repo) => {
+        for (let attempt = 0; attempt < 8; attempt += 1) {
           const head = await repo.resolveHead();
-          if (head.commit !== null) {
-            const srcRows = await repo.walkHistory({
-              fromCommit: sourceCommit,
-              prefix: rel,
-              limit: 1,
-              maxWalk: 1,
-            });
-            const headRows = await repo.walkHistory({
-              fromCommit: head.commit,
-              prefix: rel,
-              limit: 1,
-              maxWalk: 1,
-            });
-            if (
-              srcRows.length > 0 &&
-              headRows.length > 0 &&
-              srcRows[0]!.tree === headRows[0]!.tree
-            ) {
-              return;
-            }
+          const currentRows =
+            head.commit !== null
+              ? await repo.walkHistory({
+                  fromCommit: head.commit,
+                  prefix: rel,
+                  limit: 1,
+                  maxWalk: 1,
+                })
+              : [];
+          const currentTree = currentRows.length > 0 ? currentRows[0]!.tree : null;
+          if (currentTree === sourceTree) return true;
+          // If a newer non-replay live commit replaced the replay-owned subtree, preserve it!
+          if (opts.expectedCurrentTree !== undefined && currentTree !== opts.expectedCurrentTree) {
+            return false;
           }
-          const extracted = await repo.extractTree({
-            commitOid: sourceCommit,
-            prefix: rel,
-            destDir: tmp,
-          });
-          const files = await Promise.all(
-            extracted.files.map(async (fileRel) => ({
-              rel: fileRel,
-              source: {
-                kind: "bytes" as const,
-                body: await fs.promises.readFile(path.join(tmp, fileRel)),
+          const when = this.now();
+          try {
+            await repo.commit({
+              ref: head.ref,
+              parent: head.commit,
+              prefix: rel,
+              change: { kind: "graft", tree: sourceTree },
+              message: `${subject}\n`,
+              ...versionIdentities(this.gitdir, this.identity, undefined),
+              when: {
+                seconds: Math.floor(when.getTime() / 1000),
+                offset: 0 - when.getTimezoneOffset(),
               },
-            })),
-          );
-          await repo.commit(this.commitOf(head, rel, files, subject, this.now(), undefined));
-        });
-      } finally {
-        await fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
-      }
+            });
+            return true;
+          } catch (err) {
+            if (
+              err instanceof Error &&
+              (err as { code?: unknown }).code === "CAS_CONFLICT" &&
+              attempt + 1 < 8
+            ) {
+              await new Promise((r) => setTimeout(r, 15 * (attempt + 1)));
+              continue;
+            }
+            throw err;
+          }
+        }
+        return false;
+      });
     });
   }
 

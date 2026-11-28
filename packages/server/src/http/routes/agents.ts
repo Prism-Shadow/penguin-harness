@@ -61,7 +61,7 @@ export interface AgentsRouteDeps {
   sessionService: SessionService;
   sessionsRepo: SessionIndex;
   traceIndex: TraceIndex;
-  workbenches: Pick<Workbenches, "releaseAgent">;
+  workbenches: Pick<Workbenches, "whileReleased">;
   /** Users' unsent drafts, which go with the Agent's Sessions. */
   drafts: Pick<UserDraftsStore, "deleteByAgent">;
 }

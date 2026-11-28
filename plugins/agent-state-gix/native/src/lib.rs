@@ -11,7 +11,7 @@
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use gix::objs::Write as _;
@@ -687,6 +687,7 @@ fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
     }
     let git_dir = repo.git_dir();
     let mut last = first;
+    let mut saw_exact_packed_witness = false;
     for _attempt in 0..3 {
         let fresh = gix::open_opts(git_dir, gix::open::Options::isolated()).map_err(|e| {
             git_err(
@@ -698,17 +699,29 @@ fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
         if !still_unborn {
             return Ok(info);
         }
-        // Also check freshly read packed-refs directly in case pack-and-prune published the branch
+        // Check freshly read packed-refs directly in case pack-and-prune published the branch
         // right between `fresh.head()`'s packed snapshot and its loose lookup.
         let packed = read_fresh_packed_refs(git_dir, fresh.object_hash())?;
         if packed
             .iter()
             .any(|(name, _)| name.as_slice() == info.ref_name.as_bytes())
         {
+            saw_exact_packed_witness = true;
             last = info;
             continue;
         }
         return Ok(info);
+    }
+    // Never falsely report unborn when an exact packed-refs entry was positively witnessed
+    // (e.g., shadowed by a conflicting loose ref path / ENOTDIR, R6 Minor #26).
+    if saw_exact_packed_witness {
+        return Err(git_err(
+            "INVALID_REF",
+            format!(
+                "HEAD referent {} exists in packed-refs but could not be resolved",
+                last.ref_name
+            ),
+        ));
     }
     Ok(last)
 }
@@ -1064,12 +1077,14 @@ pub struct RepoCommitFileInput {
 pub struct RepoCommitInput {
     pub parent: Option<String>,
     pub prefix: String,
-    /// "replace" or "patch"
+    /// "replace", "patch", or "graft"
     pub change_kind: String,
     /// For "replace": None removes prefix; Some(list) replaces prefix. For "patch": files to upsert.
     pub files: Option<Vec<RepoCommitFileInput>>,
     /// For "patch": relative paths under prefix to remove.
     pub remove: Option<Vec<String>>,
+    /// For "graft": existing tree OID to graft directly at prefix (None removes prefix).
+    pub graft_tree: Option<String>,
     pub message: String,
     pub author: IdentityInput,
     pub committer: IdentityInput,
@@ -1132,6 +1147,7 @@ struct OwnedRepoCommitInput {
     change_kind: String,
     files: Option<Vec<OwnedRepoCommitFileInput>>,
     remove: Option<Vec<String>>,
+    graft_tree: Option<String>,
     message: String,
     author: IdentityInput,
     committer: IdentityInput,
@@ -1155,6 +1171,7 @@ impl From<RepoCommitInput> for OwnedRepoCommitInput {
                     .collect()
             }),
             remove: v.remove,
+            graft_tree: v.graft_tree,
             message: v.message,
             author: v.author,
             committer: v.committer,
@@ -1187,7 +1204,9 @@ fn prepare_commit_sync(
         None => gix::hash::ObjectId::empty_tree(repo.object_hash()),
     };
 
-    let foundation = if input.change_kind == "replace" && input.prefix.is_empty() {
+    let foundation = if (input.change_kind == "replace" || input.change_kind == "graft")
+        && input.prefix.is_empty()
+    {
         gix::hash::ObjectId::empty_tree(repo.object_hash())
     } else {
         parent_tree
@@ -1197,6 +1216,7 @@ fn prepare_commit_sync(
     let writing_under_prefix = match input.change_kind.as_str() {
         "replace" => input.files.as_ref().map_or(false, |xs| !xs.is_empty()),
         "patch" => input.files.as_ref().map_or(false, |xs| !xs.is_empty()),
+        "graft" => input.graft_tree.is_some(),
         _ => false,
     };
     if parent.is_some() && !input.prefix.is_empty() && writing_under_prefix {
@@ -1321,6 +1341,30 @@ fn prepare_commit_sync(
                 }
             }
         }
+        "graft" => {
+            if !input.prefix.is_empty() && parent.is_some() {
+                editor
+                    .remove(input.prefix.as_str())
+                    .map_err(|e| git_err("IO_ERROR", format!("cannot clear {}: {e}", input.prefix)))?;
+            }
+            if let Some(ref tree_hex) = input.graft_tree {
+                let graft_oid = oid_of(tree_hex).map_err(|e| git_err("INVALID_OID", e.reason))?;
+                let _tree = repo.find_tree(graft_oid).map_err(|e| {
+                    git_err("INVALID_OID", format!("graft tree {graft_oid} is not a valid tree: {e}"))
+                })?;
+                if !input.prefix.is_empty() {
+                    editor
+                        .upsert(
+                            input.prefix.as_str(),
+                            gix::object::tree::EntryKind::Tree,
+                            graft_oid,
+                        )
+                        .map_err(|e| {
+                            git_err("IO_ERROR", format!("cannot graft tree at {}: {e}", input.prefix))
+                        })?;
+                }
+            }
+        }
         other => {
             return Err(git_err(
                 "INVALID_PATH",
@@ -1329,10 +1373,17 @@ fn prepare_commit_sync(
         }
     }
 
-    let tree_id = editor
-        .write()
-        .map_err(|e| git_err("IO_ERROR", format!("cannot write tree: {e}")))?
-        .detach();
+    let tree_id = if input.change_kind == "graft" && input.prefix.is_empty() {
+        match input.graft_tree.as_deref() {
+            Some(tree_hex) => oid_of(tree_hex).map_err(|e| git_err("INVALID_OID", e.reason))?,
+            None => gix::hash::ObjectId::empty_tree(repo.object_hash()),
+        }
+    } else {
+        editor
+            .write()
+            .map_err(|e| git_err("IO_ERROR", format!("cannot write tree: {e}")))?
+            .detach()
+    };
 
     let commit_obj = gix::objs::Commit {
         tree: tree_id,
@@ -1403,6 +1454,19 @@ fn read_loose_ref_under_lock(
             format!("cannot read loose ref {}: {e}", ref_path.display()),
         )
     })?;
+    let hex_len = object_hash.len_in_hex();
+    if !bytes.starts_with(b"ref:") {
+        // Match Git's `parse_loose_ref_contents` delimiter check: exact hex OID followed ONLY by
+        // optional ASCII whitespace (rejecting e.g. `<oid>!` that gix-ref 0.70 accepts, R6 Major #22).
+        if bytes.len() < hex_len
+            || !bytes[..hex_len].iter().all(|b| b.is_ascii_hexdigit())
+            || !bytes[hex_len..]
+                .iter()
+                .all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
+        {
+            return Ok(LooseRefState::Invalid);
+        }
+    }
     match gix::refs::file::loose::Reference::try_from_path(full_name.clone(), &bytes, object_hash) {
         Ok(loose_ref) => match loose_ref.target {
             gix::refs::Target::Object(oid) => Ok(LooseRefState::Object(oid)),
@@ -1625,7 +1689,7 @@ fn dir_has_only_empty_subdirs(dir: &Path) -> Result<bool> {
     Ok(true)
 }
 
-fn remove_empty_dir_tree(dir: &Path) -> Result<()> {
+fn collect_and_remove_empty_dir_tree(dir: &Path, removed: &mut Vec<PathBuf>) -> Result<()> {
     let entries = fs::read_dir(dir).map_err(|e| {
         git_err(
             "IO_ERROR",
@@ -1640,14 +1704,40 @@ fn remove_empty_dir_tree(dir: &Path) -> Result<()> {
             )
         })?;
         let p = entry.path();
-        remove_empty_dir_tree(&p)?;
+        collect_and_remove_empty_dir_tree(&p, removed)?;
     }
     fs::remove_dir(dir).map_err(|e| {
         git_err(
             "IO_ERROR",
             format!("cannot remove empty ref directory {}: {e}", dir.display()),
         )
-    })
+    })?;
+    removed.push(dir.to_path_buf());
+    Ok(())
+}
+
+fn validate_full_ref_name(ref_name: &str) -> Result<gix::refs::FullName> {
+    if !ref_name.starts_with("refs/") {
+        return Err(git_err(
+            "INVALID_REF",
+            format!("ref name must start with refs/: {ref_name}"),
+        ));
+    }
+    let full_name: gix::refs::FullName = ref_name
+        .try_into()
+        .map_err(|e| git_err("INVALID_REF", format!("invalid ref name {ref_name}: {e}")))?;
+    let _ = std::str::from_utf8(full_name.as_bstr().as_ref())
+        .map_err(|_| git_err("INVALID_REF", format!("ref name is not valid UTF-8: {ref_name}")))?;
+    Ok(full_name)
+}
+
+fn fsync_dir_best_effort(dir: &Path) {
+    #[cfg(unix)]
+    if let Ok(d) = fs::File::open(dir) {
+        let _ = d.sync_all();
+    }
+    #[cfg(not(unix))]
+    let _ = dir;
 }
 
 fn cas_ref_sync(
@@ -1658,16 +1748,7 @@ fn cas_ref_sync(
 ) -> Result<()> {
     use gix::refs::FullName;
 
-    // Never allow non-ref repository metadata paths like `info/exclude` (Major #10).
-    if !ref_name.starts_with("refs/") {
-        return Err(git_err(
-            "INVALID_REF",
-            format!("ref name must start with refs/: {ref_name}"),
-        ));
-    }
-    let full_name: FullName = ref_name
-        .try_into()
-        .map_err(|e| git_err("INVALID_REF", format!("invalid ref name {ref_name}: {e}")))?;
+    let full_name: FullName = validate_full_ref_name(ref_name)?;
     let new_id = oid_of(new_commit).map_err(|e| git_err("INVALID_OID", e.reason))?;
     let expected_oid = match expected_parent {
         Some(hex) => Some(oid_of(hex).map_err(|e| git_err("INVALID_OID", e.reason))?),
@@ -1824,19 +1905,38 @@ fn cas_ref_sync(
         }
     }
 
-    if remove_empty_dir {
-        remove_empty_dir_tree(&ref_path)?;
-    }
-
+    // Write, flush, and fsync the lockfile BEFORE removing any pre-existing empty loose dir
+    // hierarchy so ENOSPC/write failure never mutates the existing directory tree (R6 #24 & #27).
     lock_file
         .write_all(format!("{new_id}\n").as_bytes())
         .map_err(|e| git_err("IO_ERROR", format!("cannot write lock for {ref_name}: {e}")))?;
     lock_file
         .flush()
         .map_err(|e| git_err("IO_ERROR", format!("cannot flush lock for {ref_name}: {e}")))?;
+    lock_file
+        .sync_all()
+        .map_err(|e| git_err("IO_ERROR", format!("cannot fsync lock for {ref_name}: {e}")))?;
     drop(lock_file);
-    fs::rename(&lock_path, &ref_path)
-        .map_err(|e| git_err("IO_ERROR", format!("cannot publish {ref_name}: {e}")))?;
+
+    let mut removed_empty_dirs: Vec<PathBuf> = Vec::new();
+    if remove_empty_dir {
+        if let Err(err) = collect_and_remove_empty_dir_tree(&ref_path, &mut removed_empty_dirs) {
+            for d in removed_empty_dirs.iter().rev() {
+                let _ = fs::create_dir(d);
+            }
+            return Err(err);
+        }
+    }
+
+    if let Err(e) = fs::rename(&lock_path, &ref_path) {
+        for d in removed_empty_dirs.iter().rev() {
+            let _ = fs::create_dir(d);
+        }
+        return Err(git_err("IO_ERROR", format!("cannot publish {ref_name}: {e}")));
+    }
+    if let Some(parent_dir) = ref_path.parent() {
+        fsync_dir_best_effort(parent_dir);
+    }
     guard.armed = false;
     created_dirs.armed = false;
     Ok(())
@@ -2111,6 +2211,12 @@ impl NativeRepo {
             new_commit,
             expected_parent,
         }))
+    }
+
+    #[napi]
+    pub fn validate_ref_name(&self, ref_name: String) -> Result<()> {
+        let _ = validate_full_ref_name(&ref_name)?;
+        Ok(())
     }
 
     #[napi]

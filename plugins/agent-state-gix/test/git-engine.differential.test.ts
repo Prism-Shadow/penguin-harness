@@ -692,5 +692,172 @@ describe.skipIf(native === null)("GitEngine differential testing: gix <-> gitcl"
         await Promise.all([rGix.close(), rGitcl.close()]);
       }
     });
+
+    it("graft preserves exact subtree OID and 100755 modes across gix and gitcl (R7 #13)", async () => {
+      const gixDir = path.join(root, "graft-gix.git");
+      const gitclDir = path.join(root, "graft-gitcl.git");
+      await Promise.all([initBare(gixDir), initBare(gitclDir)]);
+
+      const rGix = await gix.open(gixDir);
+      const rGitcl = await gitcl.open(gitclDir);
+      try {
+        const script = await writeDiskSource("run.sh", "#!/bin/sh\necho hi\n");
+        const doc = await writeDiskSource("note.txt", "v2\n");
+        const c1Input: GitCommitInput = {
+          ref: "refs/heads/main",
+          parent: null,
+          prefix: "workbenches/app",
+          change: {
+            kind: "replace",
+            files: [{ rel: "bin/run.sh", source: { kind: "file", path: script }, mode: "100755" }],
+          },
+          message: "v1 executable\n",
+          author: { name: "Test", email: "test@example.com" },
+          committer: { name: "Test", email: "test@example.com" },
+          when: { seconds: 1700000100, offset: 0 },
+        };
+        const [c1Gix, c1Gitcl] = await Promise.all([rGix.commit(c1Input), rGitcl.commit(c1Input)]);
+        expect(c1Gix).toBe(c1Gitcl);
+        const h1 = await rGix.walkHistory({
+          fromCommit: c1Gix,
+          prefix: "workbenches/app",
+          limit: 1,
+          maxWalk: 1,
+        });
+        const origSubtree = h1[0]!.tree;
+
+        const c2Input: GitCommitInput = {
+          ...c1Input,
+          parent: c1Gix,
+          change: {
+            kind: "replace",
+            files: [{ rel: "note.txt", source: { kind: "file", path: doc }, mode: "100644" }],
+          },
+          message: "v2 overwrite\n",
+          when: { seconds: 1700000200, offset: 0 },
+        };
+        const [c2Gix, c2Gitcl] = await Promise.all([rGix.commit(c2Input), rGitcl.commit(c2Input)]);
+        expect(c2Gix).toBe(c2Gitcl);
+
+        const c3Input: GitCommitInput = {
+          ...c1Input,
+          parent: c2Gix,
+          change: { kind: "graft", tree: origSubtree },
+          message: "v3 graft back\n",
+          when: { seconds: 1700000300, offset: 0 },
+        };
+        const [c3Gix, c3Gitcl] = await Promise.all([rGix.commit(c3Input), rGitcl.commit(c3Input)]);
+        expect(c3Gix).toBe(c3Gitcl);
+        const [lGix, lGitcl] = await Promise.all([
+          rGix.listTree(c3Gix, "workbenches/app"),
+          rGitcl.listTree(c3Gitcl, "workbenches/app"),
+        ]);
+        expect(lGix).toEqual([{ rel: "bin/run.sh", mode: "100755", oid: expect.any(String) }]);
+        expect(lGitcl).toEqual(lGix);
+      } finally {
+        await Promise.all([rGix.close(), rGitcl.close()]);
+      }
+    });
+
+    it("rejects high-bit / trailing-garbage loose ref bytes, invalid refnames pre-hook, and reftable repos (R7 #22/#23/#25/#28)", async () => {
+      const gixDir = path.join(root, "strict-gix.git");
+      const gitclDir = path.join(root, "strict-gitcl.git");
+      await Promise.all([initBare(gixDir), initBare(gitclDir)]);
+
+      const rGix = await gix.open(gixDir);
+      const rGitcl = await gitcl.open(gitclDir);
+      try {
+        // #25: invalid refname rejected BEFORE beforeMoveRef hook runs
+        let hookCalled = 0;
+        const badRefInput: GitCommitInput = {
+          ref: "refs/heads/bad.lock",
+          parent: null,
+          prefix: "workbenches/x",
+          change: { kind: "replace", files: [] },
+          message: "bad ref\n",
+          author: { name: "Test", email: "test@example.com" },
+          committer: { name: "Test", email: "test@example.com" },
+          when: { seconds: 1700000400, offset: 0 },
+          beforeMoveRef: () => {
+            hookCalled += 1;
+          },
+        };
+        await expect(rGix.commit(badRefInput)).rejects.toMatchObject({ code: "INVALID_REF" });
+        await expect(rGitcl.commit(badRefInput)).rejects.toMatchObject({ code: "INVALID_REF" });
+        expect(hookCalled).toBe(0);
+
+        // #28: loose namespace conflict returns CAS_CONFLICT
+        const baseInput: GitCommitInput = {
+          ...badRefInput,
+          ref: "refs/heads/topic",
+          beforeMoveRef: undefined,
+        };
+        const [tGix, tGitcl] = await Promise.all([
+          rGix.commit(baseInput),
+          rGitcl.commit(baseInput),
+        ]);
+        expect(tGix).toBe(tGitcl);
+        const childInput: GitCommitInput = { ...baseInput, ref: "refs/heads/topic/child" };
+        await expect(rGix.commit(childInput)).rejects.toMatchObject({ code: "CAS_CONFLICT" });
+        await expect(rGitcl.commit(childInput)).rejects.toMatchObject({ code: "CAS_CONFLICT" });
+
+        // #22: corrupt high-bit byte in loose ref must fail (never alias ASCII hex)
+        const corruptBytes = Buffer.from(`${tGix}!\n`, "latin1");
+        corruptBytes[0] = corruptBytes[0]! | 0x80;
+        await Promise.all([
+          fs.writeFile(path.join(gixDir, "refs/heads/topic"), corruptBytes),
+          fs.writeFile(path.join(gitclDir, "refs/heads/topic"), corruptBytes),
+        ]);
+        const nextInput: GitCommitInput = { ...baseInput, parent: tGix, message: "should fail\n" };
+        await expect(rGix.commit(nextInput)).rejects.toMatchObject({ code: "CAS_CONFLICT" });
+        await expect(rGitcl.commit(nextInput)).rejects.toMatchObject({ code: "CAS_CONFLICT" });
+
+        // #29: >4 MiB commit message is drained cleanly by walkHistory
+        const bigMsg = `${"a".repeat(4 * 1024 * 1024 + 1024)}\n`;
+        const bigInput: GitCommitInput = {
+          ...baseInput,
+          ref: "refs/heads/bigmsg",
+          parent: null,
+          message: bigMsg,
+        };
+        const [b1Gix, b1Gitcl] = await Promise.all([
+          rGix.commit(bigInput),
+          rGitcl.commit(bigInput),
+        ]);
+        expect(b1Gix).toBe(b1Gitcl);
+        const b2Input: GitCommitInput = {
+          ...bigInput,
+          parent: b1Gix,
+          change: {
+            kind: "replace",
+            files: [{ rel: "f.txt", source: { kind: "bytes", body: Buffer.from("ok") } }],
+          },
+          message: "small tip\n",
+        };
+        const [b2Gix, b2Gitcl] = await Promise.all([rGix.commit(b2Input), rGitcl.commit(b2Input)]);
+        expect(b2Gix).toBe(b2Gitcl);
+        const [wGix, wGitcl] = await Promise.all([
+          rGix.walkHistory({ fromCommit: b2Gix, prefix: "workbenches/x", limit: 1, maxWalk: 1 }),
+          rGitcl.walkHistory({
+            fromCommit: b2Gitcl,
+            prefix: "workbenches/x",
+            limit: 1,
+            maxWalk: 1,
+          }),
+        ]);
+        expect(wGitcl).toEqual(wGix);
+      } finally {
+        await Promise.all([rGix.close(), rGitcl.close()]);
+      }
+
+      // #23: reftable repo rejected at open()
+      const reftableDir = path.join(root, "reftable-test.git");
+      await initBare(reftableDir);
+      await fs.writeFile(
+        path.join(reftableDir, "config"),
+        "[core]\n\trepositoryformatversion = 1\n\tbare = true\n[extensions]\n\trefStorage = reftable\n",
+      );
+      await expect(gitcl.open(reftableDir)).rejects.toMatchObject({ code: "IO_ERROR" });
+    });
   });
 });

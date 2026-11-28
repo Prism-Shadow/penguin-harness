@@ -47,11 +47,10 @@ const MAX_BATCH_HEADER_BYTES = 1024;
  * so Rust (`agent-state-gix`) and Node (`agent-state-gitcl` / `agent-state-git`) always hit the
  * exact same lockfile regardless of `TMPDIR`/`TMP`/`TEMP` differences (R5 Major #18).
  */
-async function extractLockPathFor(destDir: string): Promise<string> {
-  const canonical = await fs.realpath(destDir);
+function extractLockPathForCanonical(canonical: string, displayDest: string): string {
   const parent = path.dirname(canonical);
   if (parent === canonical) {
-    throw gitError("DEST_NOT_EMPTY", `${destDir} has no parent directory for reservation lock`);
+    throw gitError("DEST_NOT_EMPTY", `${displayDest} has no parent directory for reservation lock`);
   }
   const keyStr =
     process.platform === "win32" || process.platform === "darwin"
@@ -59,6 +58,45 @@ async function extractLockPathFor(destDir: string): Promise<string> {
       : canonical;
   const digest = createHash("sha1").update(keyStr, "utf8").digest("hex");
   return path.join(parent, `.penguin-extract-lock-${digest}.lock`);
+}
+
+/**
+ * Strictly validate 40 raw ASCII hex bytes (accepting valid uppercase hex and rejecting ANY byte
+ * with high bit set that `Buffer.toString("ascii")` would silently mask, R6 Major #22).
+ */
+function parseStrictHexOidBytes(buf: Buffer, start = 0, len = 40): string | null {
+  if (start < 0 || len !== 40 || start + len > buf.length) return null;
+  let out = "";
+  for (let i = start; i < start + len; i += 1) {
+    const b = buf[i]!;
+    if (b >= 0x30 && b <= 0x39) {
+      out += String.fromCharCode(b);
+    } else if (b >= 0x61 && b <= 0x66) {
+      out += String.fromCharCode(b);
+    } else if (b >= 0x41 && b <= 0x46) {
+      out += String.fromCharCode(b + 0x20);
+    } else {
+      return null;
+    }
+  }
+  return out;
+}
+
+function isGitError(err: unknown): err is GitError {
+  return err instanceof Error && typeof (err as { code?: unknown }).code === "string";
+}
+
+async function fsyncDirBestEffort(dir: string): Promise<void> {
+  if (process.platform === "win32") return;
+  let dh: fs.FileHandle | null = null;
+  try {
+    dh = await fs.open(dir, "r");
+    await dh.sync();
+  } catch {
+    // Some filesystems do not support fsync on directory FDs.
+  } finally {
+    await dh?.close().catch(() => undefined);
+  }
 }
 
 interface PackedRefEntry {
@@ -114,9 +152,9 @@ async function readPackedRefsStrict(
       if (!prevWasRef || line.length !== 41) {
         throw gitError(errCode, "malformed packed-refs: invalid peeled line");
       }
-      const peeledOid = line.subarray(1).toString("ascii");
-      if (!OID_RE.test(peeledOid)) {
-        throw gitError(errCode, `malformed packed-refs: invalid peeled oid ${peeledOid}`);
+      const peeledOid = parseStrictHexOidBytes(line, 1, 40);
+      if (peeledOid === null) {
+        throw gitError(errCode, "malformed packed-refs: invalid peeled oid");
       }
       prevWasRef = false;
       continue;
@@ -124,9 +162,9 @@ async function readPackedRefsStrict(
     if (line.length < 42 || line[40] !== 0x20) {
       throw gitError(errCode, "malformed packed-refs: expected '<oid> <refname>'");
     }
-    const oid = line.subarray(0, 40).toString("ascii");
-    if (!OID_RE.test(oid)) {
-      throw gitError(errCode, `malformed packed-refs: invalid oid ${oid}`);
+    const oid = parseStrictHexOidBytes(line, 0, 40);
+    if (oid === null) {
+      throw gitError(errCode, "malformed packed-refs: invalid oid");
     }
     const nameBytes = line.subarray(41);
     if (nameBytes.length === 0 || nameBytes.includes(0)) {
@@ -196,7 +234,7 @@ async function createRefParentDirs(
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code;
         if (code !== "ENOENT") {
-          if (err instanceof Error && err.name === "GitError") throw err;
+          if (isGitError(err)) throw err;
           if (code === "ENOTDIR") {
             throw gitError("CAS_CONFLICT", `ref namespace conflict for ${refName}`, err);
           }
@@ -249,11 +287,12 @@ async function dirHasOnlyEmptySubdirs(dir: string): Promise<boolean> {
   return true;
 }
 
-async function removeEmptyDirTree(dir: string): Promise<void> {
+async function removeEmptyDirTreeTracked(dir: string, removed: string[]): Promise<void> {
   for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
-    await removeEmptyDirTree(path.join(dir, entry.name));
+    await removeEmptyDirTreeTracked(path.join(dir, entry.name), removed);
   }
   await fs.rmdir(dir);
+  removed.push(dir);
 }
 
 type LooseRefUnderLock =
@@ -280,8 +319,8 @@ async function readLooseRefUnderLock(refPath: string): Promise<LooseRefUnderLock
     return { kind: "symbolic" };
   }
   if (raw.length < 40) return { kind: "invalid" };
-  const hex = raw.subarray(0, 40).toString("ascii");
-  if (!OID_RE.test(hex)) return { kind: "invalid" };
+  const hex = parseStrictHexOidBytes(raw, 0, 40);
+  if (hex === null) return { kind: "invalid" };
   for (let i = 40; i < raw.length; i += 1) {
     const b = raw[i]!;
     if (b !== 0x20 && b !== 0x09 && b !== 0x0d && b !== 0x0a) {
@@ -570,16 +609,12 @@ class BatchCheck {
       );
     });
     if (!child.stdin || !child.stdout || !child.stderr) {
-      onFail(new Error("spawn did not initialize stdio pipes"));
-      return { child, gen };
-    }
-    child.stdin.on("error", onFail);
-    child.stdout.on("error", onFail);
-    child.stderr.on("error", onFail);
-    child.stderr.resume();
-    if (!child.stdin || !child.stdout || !child.stderr) {
-      onFail(new Error("spawn did not initialize stdio pipes"));
-      return { child, gen };
+      const pipeErr = gitError(
+        "IO_ERROR",
+        "cat-file --batch-check spawn did not initialize stdio pipes",
+      );
+      this.retire(gen, pipeErr);
+      throw pipeErr;
     }
     child.stdin.on("error", onFail);
     child.stdout.on("error", onFail);
@@ -751,6 +786,17 @@ class BatchCatFile {
         gitError("IO_ERROR", `cat-file --batch exited unexpectedly (${signal ?? `code ${code}`})`),
       );
     });
+    if (!child.stdin || !child.stdout || !child.stderr) {
+      const pipeErr = gitError("IO_ERROR", "cat-file --batch spawn did not initialize stdio pipes");
+      this.retire(gen, pipeErr);
+      throw pipeErr;
+    }
+    // Always attach pipe error handlers and drain stderr so EPIPE/pipe faults settle active work
+    // cleanly as IO_ERROR instead of crashing Node (R6 Major #19).
+    child.stdin.on("error", onFail);
+    child.stdout.on("error", onFail);
+    child.stderr.on("error", onFail);
+    child.stderr.resume();
     child.stdout.on("data", (chunk: Buffer) => {
       if (gen !== this.generation) return;
       try {
@@ -767,38 +813,49 @@ class BatchCatFile {
   }
 
   /**
-   * Read a small Git object (such as a commit header) directly via the persistent `cat-file --batch`
-   * stream without writing to disk, returning `null` when missing (used by lazy `walkHistory`, R5 Minor #24).
+   * Stream a Git commit object's header block (up to `\n\n`, capped at `maxHeaderBytes`) while
+   * draining and discarding arbitrarily large commit message bodies in O(1) memory (R6 Minor #29).
    */
-  readObject(
+  readCommitHeader(
     spec: string,
-    maxBytes = 4 * 1024 * 1024,
-  ): Promise<{ type: string; body: Buffer } | null> {
+    maxHeaderBytes = 256 * 1024,
+  ): Promise<{ type: string; header: Buffer } | null> {
     const task = this.tail.then(
       () =>
-        new Promise<{ type: string; body: Buffer } | null>((resolve, reject) => {
+        new Promise<{ type: string; header: Buffer } | null>((resolve, reject) => {
           if (this.closed) {
             reject(gitError("IO_ERROR", "GitRepo has been closed"));
             return;
           }
-          const { child, gen } = this.ensureChild();
+          let child: ChildProcessWithoutNullStreams;
+          let gen: number;
+          try {
+            ({ child, gen } = this.ensureChild());
+          } catch (err) {
+            reject(err);
+            return;
+          }
           if (gen !== this.generation) {
             reject(gitError("IO_ERROR", "cat-file --batch failed to start"));
             return;
           }
-          const chunks: Buffer[] = [];
+          const headerChunks: Buffer[] = [];
+          let headerBytes = 0;
+          let headerDone = false;
+          let prevEndedWithLf = false;
           let objType = "";
           let remaining = 0;
-          let expectedSize = 0;
           let state: "header" | "body" | "lf" = "header";
           let settled = false;
           const origOnData = child.stdout.listeners("data")[0] as
             ((chunk: Buffer) => void) | undefined;
-          // Temporarily pause BatchCat's file-extraction active slot (serialized by `this.tail`).
           const cleanup = () => {
             child.stdout.off("data", onData);
             child.off("close", onClose);
             child.off("error", onErr);
+            child.stdin.off("error", onErr);
+            child.stdout.off("error", onErr);
+            child.stderr.off("error", onErr);
             if (origOnData) child.stdout.on("data", origOnData);
           };
           const failLocal = (err: Error) => {
@@ -809,7 +866,7 @@ class BatchCatFile {
             reject(err);
           };
           const onClose = () =>
-            failLocal(gitError("IO_ERROR", "cat-file --batch closed during readObject"));
+            failLocal(gitError("IO_ERROR", "cat-file --batch closed during readCommitHeader"));
           const onErr = (err: Error) =>
             failLocal(gitError("IO_ERROR", `cat-file --batch failed: ${err.message}`, err));
           const onData = (chunk: Buffer) => {
@@ -840,15 +897,15 @@ class BatchCatFile {
                   return;
                 }
                 const size = Number(parts[2]);
-                if (!Number.isSafeInteger(size) || size < 0 || size > maxBytes) {
+                if (!Number.isSafeInteger(size) || size < 0) {
                   failLocal(
                     gitError("REPO_CORRUPT", `invalid object size ${parts[2]} for ${spec}`),
                   );
                   return;
                 }
                 objType = parts[1]!;
-                expectedSize = size;
                 remaining = size;
+                headerDone = objType !== "commit";
                 state = "body";
               }
               if (state === "body") {
@@ -857,9 +914,34 @@ class BatchCatFile {
                 } else {
                   if (this.buf.length === 0) return;
                   const take = Math.min(remaining, this.buf.length);
-                  chunks.push(Buffer.from(this.buf.subarray(0, take)));
+                  const slice = this.buf.subarray(0, take);
                   this.buf = this.buf.subarray(take);
                   remaining -= take;
+                  if (!headerDone) {
+                    // Check for `\n\n` boundary across chunk seams without buffering message body.
+                    if (prevEndedWithLf && slice.length > 0 && slice[0] === 0x0a) {
+                      headerDone = true;
+                    } else {
+                      const sep = slice.indexOf(Buffer.from("\n\n"));
+                      const keep = sep === -1 ? slice : slice.subarray(0, sep);
+                      headerBytes += keep.length;
+                      if (headerBytes > maxHeaderBytes) {
+                        failLocal(
+                          gitError(
+                            "REPO_CORRUPT",
+                            `commit header exceeded ${maxHeaderBytes} bytes for ${spec}`,
+                          ),
+                        );
+                        return;
+                      }
+                      if (keep.length > 0) headerChunks.push(Buffer.from(keep));
+                      if (sep !== -1) {
+                        headerDone = true;
+                      } else {
+                        prevEndedWithLf = slice[slice.length - 1] === 0x0a;
+                      }
+                    }
+                  }
                   if (remaining > 0) return;
                   state = "lf";
                 }
@@ -876,8 +958,11 @@ class BatchCatFile {
                 }
                 settled = true;
                 cleanup();
-                const body = chunks.length === 1 ? chunks[0]! : Buffer.concat(chunks, expectedSize);
-                resolve({ type: objType, body });
+                const header =
+                  headerChunks.length === 1
+                    ? headerChunks[0]!
+                    : Buffer.concat(headerChunks, headerBytes);
+                resolve({ type: objType, header });
                 return;
               }
             }
@@ -886,14 +971,16 @@ class BatchCatFile {
           child.stdout.on("data", onData);
           child.once("close", onClose);
           child.once("error", onErr);
+          child.stdin.once("error", onErr);
+          child.stdout.once("error", onErr);
+          child.stderr.once("error", onErr);
           if (this.buf.length > 0) {
             const existing = this.buf;
             this.buf = Buffer.alloc(0);
             onData(existing);
           }
           if (!settled) {
-            child.stdin.write(`${spec}
-`);
+            child.stdin.write(`${spec}\n`);
           }
         }),
     );
@@ -1145,13 +1232,10 @@ async function hashDiskFileSafely(
       throw gitError("SOURCE_CHANGED", `source changed during open: ${filePath}`);
     }
 
-    // Stream regular files through Git's regular-file path (O(1) memory in both Node and Git,
-    // R5 Minors #25 & #26): on Unix pass the already-verified O_NOFOLLOW descriptor as fd 3
-    // (`/dev/fd/3`) so symlink swaps are impossible and Git streams directly via `fstat` size;
-    // on Windows keep `fh` open across `hash-object -- <filePath>` and re-verify dev/ino/size/mtime.
+    // Stream directly from the already-opened, fstat-verified `fh.fd` as Git's stdin on BOTH
+    // Unix AND Windows (`hash-object -w --stdin --no-filters`, zero pathname reopen, zero JS
+    // buffering, R6 Major #20) with `core.fsync=objects,reference` enabled (R6 Major #24).
     const NULL_CONFIG = process.platform === "win32" ? "NUL" : "/dev/null";
-    const useDevFd = process.platform !== "win32";
-    const targetArg = useDevFd ? "/dev/fd/3" : filePath;
     const hashArgs = [
       "--git-dir",
       gitdir,
@@ -1172,18 +1256,21 @@ async function hashDiskFileSafely(
       "-c",
       "i18n.commitEncoding=utf-8",
       "-c",
+      "core.fsync=objects,reference",
+      "-c",
+      "core.fsyncMethod=batch",
+      "-c",
       "gc.auto=0",
       "hash-object",
       "-w",
+      "--stdin",
       "--no-filters",
-      "--",
-      targetArg,
     ];
     const oid = await new Promise<string>((resolve, reject) => {
       const child = spawn(git.program, hashArgs, {
         env: isolatedEnv(git),
         windowsHide: true,
-        stdio: useDevFd ? ["ignore", "pipe", "pipe", fh.fd] : ["ignore", "pipe", "pipe"],
+        stdio: [fh.fd, "pipe", "pipe"],
       });
       const stdout: Buffer[] = [];
       const stderr: Buffer[] = [];
@@ -1605,14 +1692,29 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           commit: string;
           rootTree: string;
           firstParent: string | null;
-          committerTime: number;
+          committerLine: string | null;
+        };
+
+        const parseCommitterTime = (node: CommitNode): number => {
+          if (node.committerLine === null) {
+            throw gitError("REPO_CORRUPT", `commit ${node.commit} missing committer header`);
+          }
+          const m = /\s(-?\d+)\s+[+-]\d{4}$/.exec(node.committerLine);
+          if (!m) {
+            throw gitError("REPO_CORRUPT", `invalid committer line in commit ${node.commit}`);
+          }
+          const ts = Number(m[1]);
+          if (!Number.isSafeInteger(ts)) {
+            throw gitError("REPO_CORRUPT", `invalid committer timestamp in commit ${node.commit}`);
+          }
+          return ts;
         };
 
         const readCommit = async (
           oid: string,
           missingIsNull: boolean,
         ): Promise<CommitNode | null> => {
-          const obj = await batchCat.readObject(oid);
+          const obj = await batchCat.readCommitHeader(oid);
           if (obj === null) {
             if (missingIsNull) return null;
             throw gitError("REPO_CORRUPT", `missing commit object ${oid}`);
@@ -1620,13 +1722,10 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           if (obj.type !== "commit") {
             throw gitError("REPO_CORRUPT", `object ${oid} is ${obj.type}, expected commit`);
           }
-          const raw = obj.body;
-          const headerEnd = raw.indexOf(Buffer.from("\n\n"));
-          const headerBuf = headerEnd === -1 ? raw : raw.subarray(0, headerEnd);
-          const headerLines = headerBuf.toString("utf8").split("\n");
+          const headerLines = obj.header.toString("utf8").split("\n");
           let rootTree: string | null = null;
           let firstParent: string | null = null;
-          let committerTime: number | null = null;
+          let committerLine: string | null = null;
           for (const line of headerLines) {
             if (line.startsWith("tree ") && rootTree === null) {
               const cand = line.slice(5);
@@ -1641,24 +1740,16 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
               }
               firstParent = cand;
             } else if (line.startsWith("committer ")) {
-              const m = /\s(-?\d+)\s+[+-]\d{4}$/.exec(line);
-              if (!m) {
-                throw gitError("REPO_CORRUPT", `invalid committer line in commit ${oid}`);
-              }
-              const ts = Number(m[1]);
-              if (!Number.isSafeInteger(ts)) {
-                throw gitError("REPO_CORRUPT", `invalid committer timestamp in commit ${oid}`);
-              }
-              committerTime = ts;
+              committerLine = line;
             }
           }
-          if (rootTree === null || committerTime === null) {
-            throw gitError("REPO_CORRUPT", `commit ${oid} missing tree or committer header`);
+          if (rootTree === null) {
+            throw gitError("REPO_CORRUPT", `commit ${oid} missing tree header`);
           }
           if (shallowSet.has(oid)) {
             firstParent = null;
           }
-          return { commit: oid, rootTree, firstParent, committerTime };
+          return { commit: oid, rootTree, firstParent, committerLine };
         };
 
         // Resolve subtree OIDs via persistent batch-check (O(1) subprocesses instead of O(N)).
@@ -1702,11 +1793,12 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
         for (let step = 0; step < opts.maxWalk && out.length < opts.limit; step += 1) {
           if (currTree === null) break;
           oldestVisited = curr;
+          const currTime = parseCommitterTime(curr);
           if (curr.firstParent === null) {
             out.push({
               commit: curr.commit,
               tree: currTree,
-              committerTime: curr.committerTime,
+              committerTime: currTime,
             });
             break;
           }
@@ -1716,7 +1808,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             out.push({
               commit: curr.commit,
               tree: currTree,
-              committerTime: curr.committerTime,
+              committerTime: currTime,
             });
           }
           if (parentTree === null) break;
@@ -1728,7 +1820,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           out.push({
             commit: oldestVisited.commit,
             tree: startTree,
-            committerTime: oldestVisited.committerTime,
+            committerTime: parseCommitterTime(oldestVisited),
           });
         }
         return out;
@@ -1768,9 +1860,10 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           await fs.mkdir(opts.destDir, { recursive: true });
         }
 
-        // Reserve destination outside the extracted namespace so tracked files named
-        // `.penguin-extract.lock` never collide with extraction's own lock (Major #14).
-        const lockPath = await extractLockPathFor(opts.destDir);
+        // Resolve destination ONCE via realpath and use that single canonical directory for lock,
+        // emptiness check, AND every extracted output path (R6 Major #21).
+        const canonicalDest = await fs.realpath(opts.destDir);
+        const lockPath = extractLockPathForCanonical(canonicalDest, opts.destDir);
         let lockFh: fs.FileHandle;
         try {
           lockFh = await fs.open(lockPath, "wx");
@@ -1783,7 +1876,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
         }
 
         try {
-          const existing = await fs.readdir(opts.destDir);
+          const existing = await fs.readdir(canonicalDest);
           if (existing.length > 0) {
             throw gitError("DEST_NOT_EMPTY", `${opts.destDir} is not empty`);
           }
@@ -1815,7 +1908,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           for (const entry of selected) {
             // Create parent dirs non-recursively so case-insensitive FS directory merges fail loudly (Major #13).
             const parts = entry.rel.split("/");
-            let curDir = opts.destDir;
+            let curDir = canonicalDest;
             let curRel = "";
             for (let i = 0; i < parts.length - 1; i += 1) {
               const part = parts[i]!;
@@ -1915,7 +2008,8 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             }
           }
           const loadParent =
-            expectedParent !== null && !(change.kind === "replace" && prefix === "");
+            expectedParent !== null &&
+            !((change.kind === "replace" || change.kind === "graft") && prefix === "");
           if (loadParent) {
             const rt = await runGit(git, gitdir, ["read-tree", expectedParent!], {
               env: indexEnv,
@@ -2004,6 +2098,57 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
                 pushUtf8Line(`${f.mode} ${f.oid}\t${joinPrefix(prefix, f.rel)}\0`);
               }
             }
+          } else if (change.kind === "graft") {
+            if (loadParent && prefix !== "") {
+              for (const raw of await listIndexedUnder(prefix)) {
+                pushRawDelete(raw);
+              }
+            }
+            if (change.tree !== null) {
+              if (!OID_RE.test(change.tree)) {
+                throw gitError("INVALID_OID", `invalid graft tree oid: ${change.tree}`);
+              }
+              const graftInfo = await batchCheck.query(change.tree);
+              if (graftInfo === null || graftInfo.type !== "tree") {
+                throw gitError("INVALID_OID", `graft oid ${change.tree} is not a tree`);
+              }
+              if (prefix !== "") {
+                await assertNoTrackedAncestorFile(false);
+                const lsGraft = await runGit(git, gitdir, ["ls-tree", "-r", "-z", change.tree], {
+                  env: indexEnv,
+                });
+                const prefixBytes = Buffer.from(`${prefix}/`, "utf8");
+                let pos = 0;
+                while (pos < lsGraft.stdout.length) {
+                  const nul = lsGraft.stdout.indexOf(0, pos);
+                  if (nul === -1) break;
+                  const tab = lsGraft.stdout.indexOf(0x09, pos);
+                  if (tab === -1 || tab >= nul) {
+                    throw gitError(
+                      "REPO_CORRUPT",
+                      `malformed ls-tree output for graft tree ${change.tree}`,
+                    );
+                  }
+                  const meta = lsGraft.stdout.subarray(pos, tab).toString("ascii").split(" ");
+                  const mode = meta[0];
+                  const oid = meta[2];
+                  const rawRel = lsGraft.stdout.subarray(tab + 1, nul);
+                  if (!mode || !oid) {
+                    throw gitError(
+                      "REPO_CORRUPT",
+                      `malformed ls-tree metadata for graft tree ${change.tree}`,
+                    );
+                  }
+                  indexChunks.push(
+                    Buffer.from(`${mode} ${oid}\t`, "ascii"),
+                    prefixBytes,
+                    rawRel,
+                    Buffer.from([0]),
+                  );
+                  pos = nul + 1;
+                }
+              }
+            }
           } else {
             for (const rel of change.remove) {
               if (!isSafeRelPath(rel)) throw gitError("INVALID_PATH", `unsafe remove path: ${rel}`);
@@ -2038,8 +2183,17 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             }
           }
 
-          const wt = await runGit(git, gitdir, ["write-tree"], { env: indexEnv });
-          treeOid = wt.stdout.toString("ascii").trim();
+          if (change.kind === "graft" && prefix === "") {
+            if (change.tree !== null) {
+              treeOid = change.tree;
+            } else {
+              const wt = await runGit(git, gitdir, ["write-tree"], { env: indexEnv });
+              treeOid = wt.stdout.toString("ascii").trim();
+            }
+          } else {
+            const wt = await runGit(git, gitdir, ["write-tree"], { env: indexEnv });
+            treeOid = wt.stdout.toString("ascii").trim();
+          }
 
           // Write commit object via `hash-object -t commit -w --stdin` so valid identities like
           // `Example Inc.` are preserved verbatim identically to gix and fast-import (Major #20).
@@ -2193,13 +2347,32 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             }
           }
 
-          if (removeEmptyDir) {
-            await removeEmptyDirTree(refPath);
-          }
+          // Write and fsync the lockfile BEFORE removing pre-existing empty loose dirs so write/ENOSPC
+          // failures never mutate the existing hierarchy, and restore removed dirs if rename fails (R6 #24 & #27).
           await lockFh.writeFile(`${commitOid}\n`, "ascii");
+          await lockFh.sync();
           await lockFh.close();
           lockFh = null;
-          await fs.rename(lockPath, refPath);
+          const removedEmptyDirs: string[] = [];
+          if (removeEmptyDir) {
+            try {
+              await removeEmptyDirTreeTracked(refPath, removedEmptyDirs);
+            } catch (rmErr) {
+              for (const d of removedEmptyDirs.reverse()) {
+                await fs.mkdir(d).catch(() => undefined);
+              }
+              throw rmErr;
+            }
+          }
+          try {
+            await fs.rename(lockPath, refPath);
+          } catch (renErr) {
+            for (const d of removedEmptyDirs.reverse()) {
+              await fs.mkdir(d).catch(() => undefined);
+            }
+            throw renErr;
+          }
+          await fsyncDirBestEffort(path.dirname(refPath));
           published = true;
         } finally {
           if (lockFh !== null) {
@@ -2246,15 +2419,51 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
   };
 }
 
+async function assertSupportedFilesSha1Repo(git: GitProgram, gitdir: string): Promise<void> {
+  try {
+    await fs.stat(path.join(gitdir, "HEAD"));
+  } catch (err) {
+    throw gitError("IO_ERROR", `cannot open bare repository ${gitdir}`, err);
+  }
+  // Reject unsupported ref backends (e.g. reftable) and non-SHA-1 object formats upfront at open()
+  // so manual files-backend CAS can never silently write invisible loose refs (R6 Major #23).
+  const refFmt = await runGit(
+    git,
+    gitdir,
+    ["config", "--local", "--get", "extensions.refStorage"],
+    {
+      allowNonZero: true,
+    },
+  );
+  const refStorage = refFmt.status === 0 ? refFmt.stdout.toString("utf8").trim().toLowerCase() : "";
+  if (refStorage !== "" && refStorage !== "files") {
+    throw gitError("IO_ERROR", `unsupported repository ref storage backend: ${refStorage}`);
+  }
+  const hasReftableDir = await fs
+    .lstat(path.join(gitdir, "reftable"))
+    .then((st) => st.isDirectory())
+    .catch(() => false);
+  if (hasReftableDir) {
+    throw gitError("IO_ERROR", `unsupported reftable repository at ${gitdir}`);
+  }
+  const objFmt = await runGit(
+    git,
+    gitdir,
+    ["config", "--local", "--get", "extensions.objectFormat"],
+    { allowNonZero: true },
+  );
+  const objectFormat =
+    objFmt.status === 0 ? objFmt.stdout.toString("utf8").trim().toLowerCase() : "";
+  if (objectFormat !== "" && objectFormat !== "sha1") {
+    throw gitError("IO_ERROR", `unsupported repository object format: ${objectFormat}`);
+  }
+}
+
 export function gitclGitEngine(git: GitProgram, version: string): GitEngine {
   return {
     name: `git ${version} (cli plumbing)`,
     async open(gitdir: string): Promise<GitRepo> {
-      try {
-        await fs.stat(path.join(gitdir, "HEAD"));
-      } catch (err) {
-        throw gitError("IO_ERROR", `cannot open bare repository ${gitdir}`, err);
-      }
+      await assertSupportedFilesSha1Repo(git, gitdir);
       return openPlumbingRepo(git, gitdir);
     },
   };

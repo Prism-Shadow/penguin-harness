@@ -44,7 +44,7 @@
     "access": "public"
   },
   "scripts": {
-    "build:native": "cargo build --release --manifest-path native/Cargo.toml && node scripts/stage-native.mjs",
+    "build:native": "node scripts/stage-native.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json && tsup"

@@ -273,6 +273,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // Hold agent admission across BOTH migration AND plugin filesystem installation so an archive
     // overwrite never races with plugin install recreating `agent_state/workbenches` (R5 Major #1).
     await withAgentStateAccess(agentDir(root, projectId, agentId), async () => {
+      await deps.agentConfigService.requireExists(projectId, agentId);
       await migrateWorkbenches(agentDir(root, projectId, agentId), () => deps.engines.current());
       await refusingTakenNames(async () => {
         await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
@@ -320,14 +321,17 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const name = requireValidId(c, "name");
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
-    // Workbenches in the layout before Agent State are found where they move to.
-    await migrateWorkbenches(agentDir(root, projectId, agentId), () => deps.engines.current());
-    const result = await uninstallAgentPlugin(
-      { root, library: deps.library, workbenches: deps.workbenches },
-      projectId,
-      agentId,
-      name,
-    );
+    // Hold shared Agent admission across BOTH migration and uninstall (R6 Major #1).
+    const result = await withAgentStateAccess(agentDir(root, projectId, agentId), async () => {
+      await deps.agentConfigService.requireExists(projectId, agentId);
+      await migrateWorkbenches(agentDir(root, projectId, agentId), () => deps.engines.current());
+      return uninstallAgentPlugin(
+        { root, library: deps.library, workbenches: deps.workbenches },
+        projectId,
+        agentId,
+        name,
+      );
+    });
     if (result === null) {
       throw new HttpError(
         404,

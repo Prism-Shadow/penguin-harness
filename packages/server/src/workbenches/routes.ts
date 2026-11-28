@@ -596,8 +596,21 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
             },
           );
         }
-        await writeWorkbenchSource(dir, parsed.files);
-        return deps.workbenches.reloadIfEnabled(projectId, agentId, id, by(c)).catch(notFound);
+        // Run existence check, source publish, AND reload inside ONE canonical-ID workbench FIFO
+        // slot so ZIP uploads never interleave with App Center manifest writes or rollbacks (R6 #6).
+        return deps.workbenches.withWorkbenchSlot(projectId, agentId, id, async () => {
+          if (!overwrite && (await isFile(path.join(dir, "package.json")))) {
+            throw new HttpError(
+              409,
+              "workbench_exists",
+              `Workbench already exists: ${id}`,
+              undefined,
+              { workbenchId: id },
+            );
+          }
+          await writeWorkbenchSource(dir, parsed.files);
+          return deps.workbenches.reloadIfEnabled(projectId, agentId, id, by(c)).catch(notFound);
+        });
       }),
     );
     return c.json({ workbench } satisfies WorkbenchArchiveInstallResponse, 201);
@@ -697,13 +710,13 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const file = await deps.workbenches.uiFile(projectId, agentId, id, decodeURIComponent(rel));
     if (file === null)
       throw new HttpError(404, "not_found", "No such file in the workbench's ui/.");
-    const body = await fs.readFile(file.path);
+    // Serve the exact bytes read inside Agent admission — never re-reading outside the hold (R6 #2).
+    const body = file.bytes;
     const headers = {
       "content-type": MIME[path.extname(file.path).toLowerCase()] ?? "application/octet-stream",
       "cache-control": "no-cache",
     };
-    if (file.compiled === null) return c.body(body, 200, headers);
-    // The page's own folder depth as the browser sees it: the path segments it was asked by.
+    if (file.compiled === null) return c.body(new Uint8Array(body), 200, headers);
     const depth = rel.split("/").length - 1;
     return c.body(withUiRuntime(body.toString("utf8"), depth, file.compiled), 200, headers);
   });

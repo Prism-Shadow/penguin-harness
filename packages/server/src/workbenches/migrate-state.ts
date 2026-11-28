@@ -52,6 +52,8 @@ export interface StateMigrationOptions {
   log?: (line: string) => void;
   /** The old folders were just written by the server itself, so none needs to settle. */
   settled?: boolean;
+  /** Specific converted entry names exempted from the settle wait (R6 Minor #17). */
+  settledEntries?: ReadonlySet<string>;
   /** The deployment's Agent State engine, which records the imported versions (./repo.ts). */
   engine: GitEngine | (() => GitEngine);
 }
@@ -100,7 +102,9 @@ interface PendingHistoryJournal {
   source: string;
   backup: string;
   phase: "pending" | "replaying" | "restoring";
-  priorCommit: string | null;
+  priorTree: string | null;
+  replayTree: string | null;
+  legacyPlaintext?: boolean;
 }
 
 async function writePendingJournal(
@@ -130,7 +134,8 @@ function parsePendingJournal(raw: string): PendingHistoryJournal | null {
           source: obj.source,
           backup: obj.backup,
           phase: obj.phase,
-          priorCommit: typeof obj.priorCommit === "string" ? obj.priorCommit : null,
+          priorTree: typeof obj.priorTree === "string" ? obj.priorTree : null,
+          replayTree: typeof obj.replayTree === "string" ? obj.replayTree : null,
         };
       }
     } catch {
@@ -142,8 +147,34 @@ function parsePendingJournal(raw: string): PendingHistoryJournal | null {
     source: trimmed,
     backup: trimmed,
     phase: "pending",
-    priorCommit: null,
+    priorTree: null,
+    replayTree: null,
+    legacyPlaintext: true,
   };
+}
+
+/**
+ * For a legacy plaintext marker whose original source is gone, locate an unambiguous single backup
+ * under `journal/backup/workbenches-history` matching `id` or `id-<n>` (R6 Minor #18).
+ */
+async function resolveLegacyPlaintextBackup(
+  journal: string,
+  id: string,
+): Promise<
+  { status: "found"; path: string } | { status: "missing" } | { status: "ambiguous"; count: number }
+> {
+  const backupBase = path.join(journal, "backup", "workbenches-history");
+  let names: string[];
+  try {
+    names = await fs.readdir(backupBase);
+  } catch {
+    return { status: "missing" };
+  }
+  const re = new RegExp(`^${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:-\d+)?$`);
+  const matches = names.filter((n) => re.test(n)).sort();
+  if (matches.length === 0) return { status: "missing" };
+  if (matches.length === 1) return { status: "found", path: path.join(backupBase, matches[0]!) };
+  return { status: "ambiguous", count: matches.length };
 }
 
 async function createCompatibilityLink(
@@ -253,7 +284,7 @@ async function retryPendingHistoryImports(
       continue;
     }
     // Check the exact journaled backup destination first, then the original source path (never
-    // blindly falling back to an older canonical backup when a numbered dest was chosen, R5 Major #29).
+    // blindly falling back to an older canonical backup when a numbered dest was chosen).
     const candidates = [state.backup, state.source]
       .map((relPath) => path.resolve(agentDir, relPath))
       .filter((abs) => abs.startsWith(`${resolvedAgent}${path.sep}`));
@@ -262,6 +293,21 @@ async function retryPendingHistoryImports(
       if (await exists(cand)) {
         resolvedSource = cand;
         break;
+      }
+    }
+    if (resolvedSource === null && state.legacyPlaintext) {
+      const legacy = await resolveLegacyPlaintextBackup(journal, id);
+      if (legacy.status === "found") {
+        resolvedSource = legacy.path;
+      } else if (legacy.status === "ambiguous") {
+        const key = `pending-ambiguous:${markerPath}`;
+        if (!reported.has(key)) {
+          reported.add(key);
+          log(
+            `[workbenches] ${id}: legacy pending marker retained (${legacy.count} ambiguous backups in journal)`,
+          );
+        }
+        continue;
       }
     }
     if (resolvedSource === null && state.phase !== "restoring") {
@@ -278,27 +324,40 @@ async function retryPendingHistoryImports(
     }
     try {
       const rel = `workbenches/${id}`;
-      // Phase 1: capture & journal exact prior committed tip BEFORE replaying any legacy row (R5 Major #28).
+      // Phase 1: capture & journal exact prior subtree OID BEFORE any legacy replay write (R6 #12 & #13).
       if (state.phase === "pending") {
-        const priorCommit = await repo.headCommitWithSubtree(rel);
-        state = { ...state, phase: "replaying", priorCommit };
+        const prior = await repo.headSubtreeInfo(rel);
+        state = {
+          source: state.source,
+          backup: state.backup,
+          phase: "replaying",
+          priorTree: prior?.tree ?? null,
+          replayTree: null,
+        };
         await writePendingJournal(pendingDir, id, markerPath, state);
       }
-      // Phase 2: replay legacy versions, then advance journal to "restoring" BEFORE clearing.
+      // Phase 2: replay legacy versions while pending marker blocks competing live commits to `rel`,
+      // then record the replay-owned subtree OID before transitioning to "restoring" (R6 #12).
       if (state.phase === "replaying") {
         if (resolvedSource !== null) {
           await importVersions(repo, id, resolvedSource, log);
         }
-        state = { ...state, phase: "restoring" };
+        const afterReplay = await repo.headSubtreeInfo(rel);
+        state = {
+          ...state,
+          phase: "restoring",
+          replayTree: afterReplay?.tree ?? null,
+        };
         await writePendingJournal(pendingDir, id, markerPath, state);
       }
-      // Phase 3: restore the exact journaled prior committed subtree (not mutable disk!) even if
-      // retry saw 0 newly imported commits after an interruption right before compensation (R5 Major #28).
-      if (state.phase === "restoring" && state.priorCommit !== null) {
-        await repo.restoreSubtreeFromCommit(
+      // Phase 3: restore the exact prior Git tree OID via tree graft ONLY if HEAD's subtree at `rel`
+      // is still the replay-owned subtree — never rewinding any newer live commit (R6 #12 & #13).
+      if (state.phase === "restoring" && state.priorTree !== null) {
+        await repo.graftSubtree(
           rel,
-          state.priorCommit,
+          state.priorTree,
           `workbench ${id}: restore tip after legacy history import`,
+          { expectedCurrentTree: state.replayTree ?? undefined },
         );
       }
     } catch (err) {
@@ -380,9 +439,9 @@ export async function migrateWorkbenchesIntoState(
       once(dir, `[workbenches] ${dir} left in place: its id is taken in agent_state/workbenches`);
       continue;
     }
-    // Still being written: a later access looks again.
-    if (opts.settled !== true && !(await (folder ? sourceSettled(folder) : entrySettled(dir))))
-      continue;
+    // Still being written: a later access looks again. Exempt ONLY explicitly converted entries (R6 #17).
+    const entryExempt = opts.settled === true || opts.settledEntries?.has(entry.name) === true;
+    if (!entryExempt && !(await (folder ? sourceSettled(folder) : entrySettled(dir)))) continue;
     if (folder === null) {
       others.push(dir);
       continue;
@@ -415,37 +474,45 @@ export async function migrateWorkbenchesIntoState(
     } catch (err) {
       engineErr = err;
     }
+    const settledMarkerPath = path.join(journal, CONVERSION_SETTLE_MARKER);
+    const remainingExempt = new Set(opts.settledEntries ?? []);
+    const consumeExempt = async (name: string) => {
+      if (!remainingExempt.delete(name)) return;
+      if (remainingExempt.size === 0) {
+        await fs.rm(settledMarkerPath, { force: true }).catch(() => undefined);
+      } else {
+        await fs
+          .writeFile(
+            settledMarkerPath,
+            JSON.stringify({ entries: [...remainingExempt].sort() }) + "\n",
+          )
+          .catch(() => undefined);
+      }
+    };
+
     for (const folder of ready) {
-      let imported = false;
       const copies = path.join(history, folder.id);
       const hasHistory = await exists(copies);
-      try {
-        if (repo !== null) {
-          await importVersions(repo, folder.id, copies, log);
-          imported = true;
-        } else if (await exists(path.join(copies, "versions.json"))) {
-          log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(engineErr)}`);
-        } else {
-          imported = true;
-        }
-      } catch (err) {
-        log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(err)}`);
-      }
-      // Choose exact backup destination AND journal it write-ahead BEFORE moving the live folder
-      // or renaming history so interruption at any step recovers the exact backup path (R5 Major #29).
+      const hasVersionsJson = hasHistory && (await exists(path.join(copies, "versions.json")));
       const pendingDir = path.join(journal, PENDING_HISTORY_DIR);
       const markerPath = path.join(pendingDir, folder.id);
       const historyBackupDir = path.join(backupDir, "workbenches-history");
       let chosenBackupDest: string | null = null;
       let wroteMarker = false;
-      if (hasHistory && !imported) {
+
+      // Always write the journal BEFORE the very first replay write on the initial path too so an
+      // interrupted initial import can never be captured as the "prior" tip on retry (R6 Major #12).
+      if (hasVersionsJson) {
         try {
           chosenBackupDest = await chooseBackupDest(copies, historyBackupDir);
+          const rel = `workbenches/${folder.id}`;
+          const prior = repo !== null ? await repo.headSubtreeInfo(rel).catch(() => null) : null;
           await writePendingJournal(pendingDir, folder.id, markerPath, {
             source: path.relative(agentDir, copies),
             backup: path.relative(agentDir, chosenBackupDest),
-            phase: "pending",
-            priorCommit: null,
+            phase: repo !== null ? "replaying" : "pending",
+            priorTree: prior?.tree ?? null,
+            replayTree: null,
           });
           wroteMarker = true;
         } catch (err) {
@@ -455,13 +522,16 @@ export async function migrateWorkbenchesIntoState(
           continue;
         }
       }
+
       try {
         await fs.rename(folder.dir, path.join(target, folder.id));
+        await consumeExempt(folder.id);
       } catch (err) {
         if (wroteMarker) await fs.rm(markerPath, { force: true }).catch(() => undefined);
         log(`[workbenches] ${folder.dir} not moved: ${messageOf(err)}`);
         continue;
       }
+
       if (!hasHistory) continue;
       try {
         if (chosenBackupDest !== null && !(await exists(chosenBackupDest))) {
@@ -469,11 +539,15 @@ export async function migrateWorkbenchesIntoState(
         } else {
           const nextDest = await chooseBackupDest(copies, historyBackupDir);
           if (wroteMarker) {
+            const existingState = parsePendingJournal(
+              await fs.readFile(markerPath, "utf8").catch(() => ""),
+            );
             await writePendingJournal(pendingDir, folder.id, markerPath, {
               source: path.relative(agentDir, copies),
               backup: path.relative(agentDir, nextDest),
-              phase: "pending",
-              priorCommit: null,
+              phase: existingState?.phase ?? "pending",
+              priorTree: existingState?.priorTree ?? null,
+              replayTree: existingState?.replayTree ?? null,
             });
           }
           await fs.rename(copies, nextDest);
@@ -567,6 +641,7 @@ async function importVersions(
     }
     const res = await repo.commitPath(rel, files, `workbench ${id} @${version.folder.revision}`, {
       at: version.at,
+      allowDuringPendingReplay: true,
     });
     if (res.changed) committed += 1;
     recorded.add(version.folder.revision);
