@@ -29,6 +29,7 @@ import { useStore } from "zustand/react";
 import type { InstalledPluginsResponse, PluginItem } from "@prismshadow/penguin-server/api";
 import { toastAttention, toastSuccess, type Failure } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
+import { ApiError } from "../../api/client";
 import { apiErrorText } from "../../lib/api-error";
 import { toastInstall, type ModuleOutcome } from "../../lib/agent-plugin-install";
 import { failureOf, toldFailure } from "../../lib/failure";
@@ -36,7 +37,7 @@ import { notifyPluginsChanged } from "../../lib/project-change-events";
 import { S } from "../../lib/strings";
 import { toastApiError, toastFailure } from "../../lib/toast-api-error";
 import { installOnAgent, isOutdatedMachine } from "./agent-plugin-writes";
-import type { AttachProgress, DownloadProgress } from "./install-progress";
+import type { AttachProgress, DownloadProgress, InstallStep } from "./install-progress";
 import {
   INDEX_KEY,
   LIBRARY_KEY,
@@ -61,6 +62,8 @@ export interface ServerChange {
   title: string;
   /** A package update: its own words, and a failure said in a toast rather than kept. */
   update?: boolean;
+  /** The bar's stages, when the caller draws one. */
+  stages?: readonly InstallStep[];
 }
 
 /** An install that stopped: why, and where the reports stood when it did. */
@@ -89,7 +92,8 @@ export interface AttachPlan {
   targets: readonly AttachTarget[];
   /**
    * The library plugin to add, read once the server has it (its library read again after an
-   * install); null when the library has no such plugin — a package of server modules alone.
+   * install); null when the package carries nothing for agents — server modules alone. Throws,
+   * with why, when the plugin is not there yet (a machine still fetching what it was handed).
    */
   plugin: () => Promise<PluginItem | null>;
   /**
@@ -109,8 +113,10 @@ export interface ServerRun {
   phase: "running" | "failed";
   /** The part running or stopped: the server's, or adding to the agents. */
   step: "server" | "agents";
-  /** The run has a server part: its bar has the server's stages. */
+  /** The run has a server part. */
   server: boolean;
+  /** The bar's stages, taken when the run started: they hold while the plugin's state moves. */
+  stages: readonly InstallStep[] | null;
   stage: api.InstallStage | null;
   progress: DownloadProgress | null;
   /** Adding to the agents: how many have it, of how many; null before that part. */
@@ -148,6 +154,8 @@ export interface InstallRequest {
   server: { version?: string } | null;
   /** The agents to add it to; null for a plugin of server modules alone. */
   attach: AttachPlan | null;
+  /** The bar's stages for this install (install-progress.ts `installPlan`). */
+  stages: readonly InstallStep[];
 }
 
 const SEP = "\u0000";
@@ -258,7 +266,12 @@ function settleList(projectId: string, next: InstalledPluginsResponse, startedAt
 /** A fresh run in the store. */
 function fresh(
   change: Pick<ServerChange, "projectId" | "machineId" | "specifier" | "install" | "update">,
-  parts: { server: boolean; plan: AttachPlan | null; startedAt: number },
+  parts: {
+    server: boolean;
+    plan: AttachPlan | null;
+    stages: readonly InstallStep[] | null;
+    startedAt: number;
+  },
 ): ServerRun {
   const attaching = !parts.server && parts.plan !== null;
   return {
@@ -270,6 +283,7 @@ function fresh(
     phase: "running",
     step: attaching ? "agents" : "server",
     server: parts.server,
+    stages: parts.stages,
     stage: null,
     progress: null,
     attach: attaching ? { added: 0, total: parts.plan!.targets.length } : null,
@@ -340,7 +354,7 @@ export async function runServerChange(
   if (runningChange(change.projectId) !== null) return false;
   const key = runKey(change.projectId, change.machineId, change.specifier);
   const startedAt = Date.now();
-  put(key, fresh(change, { server: true, plan: null, startedAt }));
+  put(key, fresh(change, { server: true, plan: null, stages: change.stages ?? null, startedAt }));
   // The server's last report, kept for a failure to say where the install stopped.
   const last = { stage: null as api.InstallStage | null, progress: null as DownloadProgress | null };
   try {
@@ -414,7 +428,10 @@ export async function runInstall(
   };
   const startedAt = Date.now();
   const plan = request.attach !== null && request.attach.targets.length > 0 ? request.attach : null;
-  put(key, fresh(change, { server: request.server !== null, plan, startedAt }));
+  put(
+    key,
+    fresh(change, { server: request.server !== null, plan, stages: request.stages, startedAt }),
+  );
   let landed: InstalledPluginsResponse | null = null;
   if (request.server !== null) {
     const last = {
@@ -446,8 +463,14 @@ async function attach(
 ): Promise<boolean> {
   const total = plan.targets.length;
   patch(key, { step: "agents", stage: null, progress: null, attach: { added: 0, total } });
-  const plugin = await plan.plugin().catch(() => null);
   const change = { projectId: request.projectId, specifier: request.specifier };
+  let plugin: PluginItem | null;
+  try {
+    plugin = await plan.plugin();
+  } catch (error) {
+    failAttach(key, request, plan, hooks, [...plan.targets], error, null);
+    return false;
+  }
   if (plugin === null || !agentInstallable(plugin)) {
     // A package of server modules alone: the server's part was the whole install.
     put(key, null);
@@ -496,13 +519,41 @@ async function attach(
     return true;
   }
   const first = failed[0]!;
-  const names = failed.map((f) => f.target.name).join(S.todo.listSeparator);
-  const reason = isOutdatedMachine(first.error, first.target.machineId)
-    ? S.errors.byCode.machine_outdated
-    : apiErrorText(first.error);
+  failAttach(
+    key,
+    request,
+    plan,
+    hooks,
+    failed.map((f) => f.target),
+    isOutdatedMachine(first.error, first.target.machineId)
+      ? new Error(S.errors.byCode.machine_outdated)
+      : first.error,
+    plugin,
+  );
+  return false;
+}
+
+/** Why, in words: the server's for its answer, the app's own for what it found itself. */
+const reasonOf = (error: unknown): string =>
+  error instanceof ApiError || !(error instanceof Error) ? apiErrorText(error) : error.message;
+
+/**
+ * Keeps a run whose last stage did not happen for some of its agents: why, said as exactly that,
+ * and Retry adding the plugin to those agents alone, with the plugin it had found.
+ */
+function failAttach(
+  key: string,
+  request: InstallRequest,
+  plan: AttachPlan,
+  hooks: ServerChangeHooks,
+  targets: readonly AttachTarget[],
+  error: unknown,
+  plugin: PluginItem | null,
+): void {
+  const names = targets.map((t) => t.name).join(S.todo.listSeparator);
   const rest: AttachPlan = {
-    targets: failed.map((f) => f.target),
-    plugin: () => Promise.resolve(plugin),
+    targets,
+    plugin: plugin === null ? plan.plugin : () => Promise.resolve(plugin),
     commandsShown: plan.commandsShown,
   };
   patch(key, {
@@ -510,16 +561,15 @@ async function attach(
     step: "agents",
     plan: rest,
     failure: {
-      failure: failureOf(first.error, {
+      failure: failureOf(error, {
         what: "a plugin installed on the server could not be added to an agent",
-        text: S.plugins.installModel.attachFailed(request.title, names, reason),
+        text: S.plugins.installModel.attachFailed(request.title, names, reasonOf(error)),
       }),
       stage: null,
       progress: null,
     },
     retry: () => runInstall({ ...request, server: null, attach: rest }, hooks),
   });
-  return false;
 }
 
 /**
