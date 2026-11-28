@@ -3,7 +3,7 @@
 - **Date:** 2026-11-28
 - **Type:** feature
 - **Scope:** `skills`, `docs`
-- **PR:** [#PRNUM](https://github.com/Prism-Shadow/penguin-harness/pull/PRNUM)
+- **PR:** [#1948](https://github.com/Prism-Shadow/penguin-harness/pull/1948)
 
 [中文版](2026-11-28-skill-web-design.zh.md)
 
