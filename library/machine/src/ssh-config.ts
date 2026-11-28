@@ -133,7 +133,9 @@ export function machineIdentity(alias: string, user: string): string {
   return user === "" ? alias : `${user}@${alias}`;
 }
 
-/** A host block as the Machines page composes it: the alias, and what ssh needs to reach it. */
+/** A host block as the Machines page composes it: the alias, and what ssh needs to reach it.
+ * @pinnedKey "@prismshadow/penguin-server#SshHostEntry"
+ */
 export interface SshHostEntry {
   alias: string;
   hostName: string;
@@ -157,7 +159,9 @@ export function sameHostEntry(a: SshHostEntry, b: SshHostEntry): boolean {
   return said(a) === said(b);
 }
 
-/** Which field of an entry cannot be written, and why. */
+/** Which field of an entry cannot be written, and why.
+ * @pinnedKey "@prismshadow/penguin-server#SshHostProblem"
+ */
 export interface SshHostProblem {
   field: keyof SshHostEntry;
   why: "required" | "invalid";

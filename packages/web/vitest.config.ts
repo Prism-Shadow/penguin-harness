@@ -74,7 +74,8 @@ export default defineConfig({
     ],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,
-    // `vitest run --coverage`: branch and line coverage of the app's own source.
-    coverage: { provider: "v8", include: ["src/**"] },
+    // `vitest run --coverage`: branch and line coverage of the app's own source, and of the
+    // domain libraries' web halves the app compiles in.
+    coverage: { provider: "v8", include: ["src/**", "../../library/*/src/web/**"] },
   },
 });

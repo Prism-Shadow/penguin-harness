@@ -33,7 +33,13 @@
  */
 import { describe, expect, it } from "vitest";
 import ts from "typescript";
-import { expectEveryRootScanned, scanSources, type SourceFile } from "./helpers/roots";
+import {
+  appKeyOf,
+  expectEveryRootScanned,
+  isAppFile,
+  scanSources,
+  type SourceFile,
+} from "./helpers/roots";
 
 const SCAN = scanSources([".tsx", ".ts"]);
 
@@ -77,9 +83,11 @@ const EXCUSED_FILES: ReadonlyArray<readonly [string, string]> = [
 const TYPED = new Set(["Input", "Textarea", "PasswordInput", "TagInput"]);
 const COMMITS = /^(?:save|persist|write|submit|put|post|send|commit|onSave|onSubmit|onCommit)/;
 
-/** The files check 1 and 2 read: everything under features/, and the project dialogs. */
+/** The files check 1 and 2 read: everything under features/, and every compiled-in web half. */
 const inReach = (file: SourceFile) =>
-  file.root === "web" && file.rel.endsWith(".tsx") && file.rel.startsWith("features/");
+  isAppFile(file) &&
+  file.rel.endsWith(".tsx") &&
+  (file.root === "web" ? file.rel.startsWith("features/") : true);
 
 /** Each file is parsed once, however many checks read it. */
 const parsed = new WeakMap<SourceFile, ts.SourceFile>();
@@ -191,17 +199,15 @@ const callsAny = (sf: ts.SourceFile, names: ReadonlySet<string>): boolean => {
 const REGISTERS = new Set(["useFormDraft", "useUnsavedChanges"]);
 const TAKES_PART = new Set(["useFormDraft", "useUnsavedChanges", "useGuardedClose"]);
 
-/** The web modules taking part in the model, relative to packages/web/src; check 3 runs on each. */
-const FORM_MODULES: readonly string[] = SCAN.files
-  .filter(
-    (f) =>
-      f.root === "web" &&
-      f.rel.endsWith(".tsx") &&
-      !EXCUSED_FILES.some(([rel]) => rel === f.rel) &&
-      [...TAKES_PART].some((hook) => f.text.includes(`${hook}(`)) &&
-      callsAny(parse(f), TAKES_PART),
-  )
-  .map((f) => f.rel);
+/** The web modules taking part in the model, across every app root; check 3 runs on each. */
+const FORM_MODULES: readonly SourceFile[] = SCAN.files.filter(
+  (f) =>
+    isAppFile(f) &&
+    f.rel.endsWith(".tsx") &&
+    !EXCUSED_FILES.some(([rel]) => rel === appKeyOf(f.id)) &&
+    [...TAKES_PART].some((hook) => f.text.includes(`${hook}(`)) &&
+    callsAny(parse(f), TAKES_PART),
+);
 
 /** The scopes of the dialogs whose pages save on their own: Settings, and Project settings. */
 const SHELL_SCOPES = new Set(["SETTINGS_SCOPE", "PROJECT_SETTINGS_SCOPE"]);
@@ -244,7 +250,7 @@ function unguardedDialogs(file: SourceFile): string[] {
     const tag = jsxTag(node);
     if (tag !== "Modal" && tag !== "PagedDialog") return;
     const component = componentOf(node);
-    if (EXCUSED_DIALOGS.some(([f, c]) => f === file.rel && c === component)) return;
+    if (EXCUSED_DIALOGS.some(([f, c]) => f === appKeyOf(file.id) && c === component)) return;
     const onClose = attributeValue(attribute(node, "onClose"));
     if (onClose !== undefined && ts.isIdentifier(onClose) && guarded.has(onClose.text)) return;
     found.push(`${file.rel}:${lineOf(sf, node)} <${tag}> in ${component}`);
@@ -300,7 +306,6 @@ function shellScopeSaves(file: SourceFile): Array<{ where: string; held: boolean
   return found;
 }
 
-const webFile = (rel: string) => SCAN.files.find((f) => f.root === "web" && f.rel === rel);
 const listed = (list: ReadonlyArray<readonly [string, ...unknown[]]>, rel: string) =>
   list.some(([f]) => f === rel);
 
@@ -312,7 +317,7 @@ describe("the settings commit model in the source", () => {
   it("never commits typed input from the control's own handler", () => {
     const found = SCAN.files
       .filter(inReach)
-      .filter((f) => !listed(EXCUSED_FILES, f.rel))
+      .filter((f) => !listed(EXCUSED_FILES, appKeyOf(f.id)))
       .flatMap(handlerCommits);
     expect(found).toEqual([]);
   });
@@ -320,7 +325,7 @@ describe("the settings commit model in the source", () => {
   it("registers every form that offers Save or Create", () => {
     const found = SCAN.files
       .filter(inReach)
-      .filter((f) => !listed(EXCUSED_FILES, f.rel))
+      .filter((f) => !listed(EXCUSED_FILES, appKeyOf(f.id)))
       .filter((f) => {
         if (!mentionsSave(f, true)) return false;
         const sf = parse(f);
@@ -333,10 +338,7 @@ describe("the settings commit model in the source", () => {
   it("closes every dialog of a form module through the guard", () => {
     // The form modules are found: a renamed hook must not turn this check into a no-op.
     expect(FORM_MODULES.length).toBeGreaterThan(0);
-    const found = FORM_MODULES.flatMap((rel) => {
-      const file = webFile(rel);
-      return file === undefined ? [] : unguardedDialogs(file);
-    });
+    const found = FORM_MODULES.flatMap((file) => unguardedDialogs(file));
     expect(found).toEqual([]);
   });
 

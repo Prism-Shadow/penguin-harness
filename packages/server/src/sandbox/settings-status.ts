@@ -14,10 +14,9 @@
  */
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import type { PluginConfigNotice, PluginStatusReport } from "../api/types.js";
-import type { SettingsGroupStatus } from "../plugin/config-page.js";
+import type { PluginConfigNotice, PluginStatusCheck, PluginStatusReport } from "../api/types.js";
 import { resolveTable } from "../plugin/config.js";
-import { pluginHostFrom, pluginTitleOf } from "../plugin/host.js";
+import { pluginHostFrom, pluginTitleOf, type PluginHost } from "../plugin/host.js";
 import { sandboxDefaultsFor } from "../plugin/registry.js";
 import { Sandbox, SandboxModule } from "./service.js";
 import { requestedDimensions } from "@prismshadow/penguin-library-sandbox/dimensions";
@@ -28,13 +27,23 @@ import {
   sandboxEnabledOf,
 } from "@prismshadow/penguin-library-sandbox/policy";
 import {
-  backendChecks,
+  backendChecks as libraryBackendChecks,
   enforcementNotice,
   unavailableClosedTemp,
   unavailableNetworks,
 } from "@prismshadow/penguin-library-sandbox/status";
+import type { SettingsGroupStatus } from "../plugin/config-page.js";
 
-export { enforcementNotice };
+export { enforcementNotice, unavailableClosedTemp, unavailableNetworks };
+
+/**
+ * One line per registered backend, in routing order, as the harness words it: the backend's
+ * plugin's display name comes from the plugin host the contributor feeds (the library's read
+ * takes a title callback instead of the host itself).
+ */
+export function backendChecks(sandbox: Sandbox, host: PluginHost): PluginStatusCheck[] {
+  return libraryBackendChecks(sandbox, (specifier) => pluginTitleOf(host, specifier));
+}
 
 /**
  * The sandbox card's live notices: a warning when the saved policy needs isolation no usable
@@ -58,7 +67,7 @@ export class SandboxSettingsStatus {
       // Every backend on a line of its own, linked to its plugin's page; "check again" loads
       // the ones that failed again, as a save does.
       report: (): PluginStatusReport | undefined => {
-        const checks = backendChecks(sandbox, (specifier) => pluginTitleOf(host, specifier));
+        const checks = backendChecks(sandbox, host);
         return checks.length === 0 ? undefined : { checks, recheck: "check" };
       },
       actions: () =>

@@ -69,7 +69,7 @@ export class TerminalModule {
       assets: () => this.hmr.assetsDir() ?? null,
       unpackAssets: unpackedAssetsDir,
       maxOpen: () => readResourceLimit(this.settings, "terminalMaxOpen"),
-      beyond: (id) => this.remote.get(id) as TerminalSession | undefined,
+      beyond: (id) => this.remote.get(id) as unknown as TerminalSession | undefined,
       // `penguin` in a terminal is the one the Agent's commands get: this harness's own.
       pathFirst: () => {
         const dirs = this.sessionEnv.pathPrepend();

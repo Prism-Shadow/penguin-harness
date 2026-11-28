@@ -26,6 +26,7 @@
  * - **The user override rides the command line, never the config.** `-o User=…` selects the
  *   account for this connection; `~/.ssh/config` is read-only to us.
  */
+import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { RemotePlatform } from "./detect.js";
 import type { RemoteLayout } from "./layout.js";
 
@@ -44,6 +45,10 @@ export function cmdQuote(value: string): string {
   return `"${value}"`;
 }
 
+/**
+ * How to reach a machine over ssh, as the transport reads it.
+ * @pinnedKey "@prismshadow/penguin-server#RemoteTarget"
+ */
 export interface RemoteTarget {
   /** Alias as written in ~/.ssh/config — what the user picked. */
   alias: string;
@@ -63,12 +68,15 @@ export interface RemoteTarget {
   signal?: AbortSignal;
 }
 
-/** How a machine that signs in with a password gets it to ssh. */
-export interface PasswordLogin {
+/**
+ * How a machine that signs in with a password gets it to ssh.
+ */
+@Interface("@prismshadow/penguin-server#PasswordLogin")
+export abstract class PasswordLogin {
   /** The askpass helper: prints the password ssh's child environment carries. Holds no secret. */
-  askpass: string;
+  abstract get askpass(): string;
   /** The stored password now; null when none is stored any more. */
-  read: () => string | null;
+  abstract read(): string | null;
 }
 
 function connectionOptions(target: RemoteTarget): string[] {

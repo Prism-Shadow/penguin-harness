@@ -391,7 +391,7 @@ function copySettings(settings: SandboxSettings): SandboxSettings {
 export type SandboxBackend = ReturnType<Sandbox["backends"]>[number];
 
 /** Confinement: settings, the active confiner, and which backends are mounted. */
-@Interface()
+@Interface("@prismshadow/penguin-server#Sandbox")
 export abstract class Sandbox {
   /** Replaces the active settings (the config surface's write path). */
   abstract configure(settings: SandboxSettings): void;

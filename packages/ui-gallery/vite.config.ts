@@ -144,7 +144,7 @@ export default defineConfig({
     alias: [
       {
         find: "@prismshadow/penguin-web/internal",
-        replacement: new URL("../web/src/internal.ts", import.meta.url).pathname,
+        replacement: fileURLToPath(new URL("../web/src/internal.ts", import.meta.url)),
       },
     ],
   },

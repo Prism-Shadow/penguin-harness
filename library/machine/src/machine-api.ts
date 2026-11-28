@@ -9,8 +9,11 @@
  * refused as a preview-host call to /api.
  */
 import http from "node:http";
+import { Interface } from "@prismshadow/penguin-core/kernel";
 
-/** One answer from a machine's server, read whole. */
+/** One answer from a machine's server, read whole.
+ * @pinnedKey "@prismshadow/penguin-server#MachineAnswer"
+ */
 export interface MachineAnswer {
   status: number;
   text: string;
@@ -23,8 +26,9 @@ export interface MachineAnswer {
 }
 
 /** The machine's own API, reached through its tunnel as an authenticated caller. */
-export interface MachineApi {
-  request(
+@Interface("@prismshadow/penguin-server#MachineApi")
+export abstract class MachineApi {
+  abstract request(
     method: "GET" | "POST" | "PUT" | "PATCH",
     path: string,
     body?: unknown,
@@ -34,7 +38,7 @@ export interface MachineApi {
    * is megabytes, and the machine unpacks, boots and commits it before answering — a timeout
    * sized for a settings write would call a working upgrade dead halfway through.
    */
-  postBytes(
+  abstract postBytes(
     path: string,
     contentType: string,
     body: Buffer,

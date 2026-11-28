@@ -510,6 +510,29 @@ for (const project of projects) {
     if (kind === "component")
       componentKeyBySymbol.set(sym, `${moduleNameOf(node.getSourceFile().fileName)}#${className}`);
   }
+  /** Explicit interface keys (`@Interface("<module>#<Name>")`), by class symbol. */
+  const ifaceKeyBySymbol = new Map();
+  for (const sf of program.getSourceFiles()) {
+    if (!projectsFile(sf)) continue;
+    const file = path.relative(process.cwd(), sf.fileName);
+    const visit = (node) => {
+      if (ts.isClassDeclaration(node) && node.name) {
+        const call = decoratorCall(node, "Interface");
+        if (call && call.arguments.length > 0) {
+          const arg = call.arguments[0];
+          if (!ts.isStringLiteralLike(arg))
+            errors.push(
+              `${file}: @Interface key must be a string literal (got '${arg.getText()}')`,
+            );
+          else if (!arg.text.includes("#"))
+            errors.push(`${file}: @Interface key must be '<module>#<Name>' (got '${arg.text}')`);
+          else ifaceKeyBySymbol.set(checker.getSymbolAtLocation(node.name), arg.text);
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
   // The plugin declaration: `export default { modules: [...], replaces: [...] }`, or a
   // default-exported binding initialized to that literal (`const plugin: Plugin = {...}`).
   // Each element must be a module class of this package; anything else is refused. Only the
@@ -578,7 +601,9 @@ for (const project of projects) {
     if (keys.has(symbol)) return keys.get(symbol);
     const owner = exportingFile ?? decl.getSourceFile();
     const key =
-      componentKeyBySymbol.get(symbol) ?? `${moduleNameOf(owner.fileName)}#${symbol.getName()}`;
+      componentKeyBySymbol.get(symbol) ??
+      ifaceKeyBySymbol.get(symbol) ??
+      `${moduleNameOf(owner.fileName)}#${symbol.getName()}`;
     keys.set(symbol, key);
     pending.push({ symbol, decl, key });
     return key;
@@ -678,6 +703,25 @@ for (const project of projects) {
     if (!(symbol.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias))) return null;
     const suffix =
       args && args.length > 0 ? `<${args.map((a) => checker.typeToString(a)).join(",")}>` : "";
+    // A data type can pin its table key the way an interface class does with
+    // `@Interface("<module>#<Name>")` — a `@pinnedKey "<module>#<Name>"` tag on its
+    // declaration, which a moved type carries so the references already written into a
+    // published table keep pointing at it.
+    for (const tag of ts.getJSDocTags(decl) ?? []) {
+      if (tag.tagName.text !== "pinnedKey") continue;
+      const text = (tag.comment ?? "").trim().replace(/^["']|["']$/g, "");
+      if (args && args.length > 0) {
+        errors.push(`${where(decl)}: @pinnedKey does not apply to a generic type`);
+        return null;
+      }
+      if (!text.includes("#")) {
+        errors.push(
+          `${where(decl)}: @pinnedKey must be '<module>#<Name>' (got '${tag.comment ?? ""}')`,
+        );
+        return null;
+      }
+      return text;
+    }
     return `${moduleNameOf(decl.getSourceFile().fileName)}#${name}${suffix}`;
   }
 
@@ -896,6 +940,23 @@ for (const project of projects) {
     if (!prop) return null;
     const t = checker.getNonNullableType(checker.getTypeOfSymbol(prop));
     if (!t.isStringLiteral()) return null;
+    // A moved opaque can pin its identity the way an interface class pins its key — a
+    // `@pinnedKey "<module>#<Name>"` tag on the alias declaring the `Opaque<"Name", …>` —
+    // so the references a published table already wrote keep pointing at it.
+    const aliasDecl = type.aliasSymbol?.declarations?.[0];
+    if (aliasDecl) {
+      for (const tag of ts.getJSDocTags(aliasDecl) ?? []) {
+        if (tag.tagName.text !== "pinnedKey") continue;
+        const text = (tag.comment ?? "").trim().replace(/^["']|["']$/g, "");
+        if (!text.includes("#")) {
+          errors.push(
+            `${where(aliasDecl)}: @pinnedKey must be '<module>#<Name>' (got '${tag.comment ?? ""}')`,
+          );
+          break;
+        }
+        return text;
+      }
+    }
     const parts = type.isIntersection()
       ? type.types.filter((x) => !x.getProperty("__opaque") || x.getProperties().length > 1)
       : [type];
@@ -1219,7 +1280,7 @@ for (const project of projects) {
     ) {
       return keyOf(sym, decl);
     }
-    return `${moduleNameOf(declFile.fileName)}#${sym.getName()}`;
+    return ifaceKeyBySymbol.get(sym) ?? `${moduleNameOf(declFile.fileName)}#${sym.getName()}`;
   };
   /** The component a bare `@Use()` field is wired to: the one its type names, if any. */
   const componentOfType = (typeNode) => {

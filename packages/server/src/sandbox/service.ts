@@ -46,7 +46,10 @@ import type { Sandbox, SandboxSlots } from "@prismshadow/penguin-library-sandbox
 import { pluginHostFrom, pluginPackageOf } from "../plugin/host.js";
 
 export { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
-export type { Sandbox, SandboxSlots } from "@prismshadow/penguin-library-sandbox/service";
+// Sandbox stays a VALUE re-export: the class carries the interface table's decorations, and a
+// `@Use(SandboxModule) sandbox!: Sandbox` field's type reads it through this module's face.
+export { Sandbox } from "@prismshadow/penguin-library-sandbox/service";
+export type { SandboxSlots } from "@prismshadow/penguin-library-sandbox/service";
 
 @Module({
   context: {

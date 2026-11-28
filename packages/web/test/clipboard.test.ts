@@ -17,7 +17,7 @@
  *   127), the copy command takes over, still plain text alone.
  * - Guard: no other module writes to `navigator.clipboard` or imports `copy-to-clipboard`.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -327,15 +327,28 @@ describe("writeClipboard: the library's behaviour contract", () => {
   });
 });
 
-const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../src");
-const ENTRY = join(SRC, "lib", "clipboard.ts");
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
+const ENTRY = join(REPO_ROOT, "packages/web/src/lib/clipboard.ts");
 
-function sourceFiles(dir: string): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) return sourceFiles(full);
-    return /\.tsx?$/.test(entry.name) ? [full] : [];
-  });
+/** The app's own tree and every domain library web half it compiles in. */
+const ROOTS = [
+  join(REPO_ROOT, "packages/web/src"),
+  ...readdirSync(join(REPO_ROOT, "library"), { withFileTypes: true })
+    .filter(
+      (entry) =>
+        entry.isDirectory() && existsSync(join(REPO_ROOT, "library", entry.name, "src", "web")),
+    )
+    .map((entry) => join(REPO_ROOT, "library", entry.name, "src", "web")),
+];
+
+function sourceFiles(): string[] {
+  const walk = (dir: string): string[] =>
+    readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) return walk(full);
+      return /\.tsx?$/.test(entry.name) ? [full] : [];
+    });
+  return ROOTS.flatMap(walk);
 }
 
 /** Clipboard writes (`writeText` / `write`, optional chaining included); `readText` is not one. */
@@ -343,10 +356,10 @@ const CLIPBOARD_WRITE = /navigator\s*\.\s*clipboard[\s\S]{0,40}?\.\s*write(?:Tex
 const LIBRARY_IMPORT = /from\s+["']copy-to-clipboard["']|import\(\s*["']copy-to-clipboard["']\s*\)/;
 
 function offenders(pattern: RegExp): string[] {
-  return sourceFiles(SRC)
+  return sourceFiles()
     .filter((file) => file !== ENTRY)
     .filter((file) => pattern.test(readFileSync(file, "utf8")))
-    .map((file) => relative(SRC, file));
+    .map((file) => relative(REPO_ROOT, file));
 }
 
 describe("clipboard writes go through one entry", () => {

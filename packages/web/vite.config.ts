@@ -21,6 +21,7 @@
  */
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 import { dropNonWoff2FontSources, penguinUi } from "../ui/src/vite-plugin";
@@ -117,7 +118,7 @@ export default defineConfig({
     alias: [
       {
         find: "@prismshadow/penguin-web/internal",
-        replacement: new URL("./src/internal.ts", import.meta.url).pathname,
+        replacement: fileURLToPath(new URL("./src/internal.ts", import.meta.url)),
       },
     ],
   },

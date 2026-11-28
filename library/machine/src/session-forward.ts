@@ -260,7 +260,7 @@ export class SessionForward {
 }
 
 /** MachineSessionForward: what the machines module provides for the forward route below. */
-@Interface()
+@Interface("@prismshadow/penguin-server#MachineSessionForward")
 export abstract class MachineSessionForward {
   /**
    * Forwards `request` to the machine that holds `sessionId`, looking among the machines of

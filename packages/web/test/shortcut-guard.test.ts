@@ -19,6 +19,9 @@ const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const ROOTS: ReadonlyArray<readonly [string, string]> = [
   ["packages/web/src", fileURLToPath(new URL("../src", import.meta.url))],
   ["library/workspace/src/web", path.join(REPO_ROOT, "library/workspace/src/web")],
+  ["library/machine/src/web", path.join(REPO_ROOT, "library/machine/src/web")],
+  ["library/sandbox/src/web", path.join(REPO_ROOT, "library/sandbox/src/web")],
+  ["library/terminal/src/web", path.join(REPO_ROOT, "library/terminal/src/web")],
 ];
 const ALLOWED_DIR = "packages/web/src/lib/shortcuts";
 

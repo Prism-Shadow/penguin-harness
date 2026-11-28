@@ -30,6 +30,12 @@
 /* A shipped plugin's web half is compiled with the app (plugin-web.gen.ts) and keeps its source
    under its package's src/web/, so its class strings are scanned there. */
 @source "../../../plugins/*/src/web";
+/* The machine, sandbox, terminal and workspace halves moved into their library packages; their
+   markup carries class strings too, so their sources are scanned with the app's own. */
+@source "../../../library/machine/src/web";
+@source "../../../library/sandbox/src/web";
+@source "../../../library/terminal/src/web";
+@source "../../../library/workspace/src/web";
 
 /* Brand color scale (Google blue family): generates utility classes like bg-brand-600 / text-brand-300. */
 @theme {

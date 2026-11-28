@@ -17,23 +17,15 @@
  * every one of them anyway. A hot push builds a new registry along with the App, so streams
  * opened by the previous generation are no longer listed here — their own heartbeat is what
  * ends them, on the same schedule as any other.
+ *
+ * The mechanism moved to the trace library package beside `SseRevocation`
+ * (@prismshadow/penguin-library-trace/history-stream); this path keeps the server's own
+ * import surface.
  */
-import { Component, Interface } from "@prismshadow/penguin-core/kernel";
+export { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 
-/** LiveStreams: the mechanism LiveStreamRegistry implements. */
-@Interface()
-export abstract class LiveStreams {
-  /**
-   * Track a live stream for `userId`. The returned call removes it again and must run on
-   * every exit path of the connection — an entry left behind names a stream nobody can
-   * close, and its `end` would be called on a connection that is already gone.
-   */
-  abstract add(userId: string, end: () => void): () => void;
-  /** End every stream this user is holding open; returns how many were ended. */
-  abstract endForUser(userId: string): number;
-  /** How many streams this user is holding open. */
-  abstract countFor(userId: string): number;
-}
+import { Component } from "@prismshadow/penguin-core/kernel";
+import { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
 
 /** One tracked stream. An object rather than the bare callback, so two streams sharing a callback identity stay two entries. */
 interface TrackedStream {

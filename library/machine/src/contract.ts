@@ -79,6 +79,7 @@ export function apiSocketPath(): string {
  * the fact behind `MachineInfo.socket`. `since` is the instant the state was entered, so the
  * Machines page can say how long a machine has been dialling, failing or connected instead of
  * sending someone to the browser console for it.
+ * @pinnedKey "@prismshadow/penguin-server#MachineSocketFact"
  */
 export interface MachineSocketFact {
   /**
@@ -113,7 +114,9 @@ export interface MachineEvent {
   event: ServerEvent;
 }
 
-/** One `Host` entry of the server's `~/.ssh/config`, as the Machines page lists it. */
+/** One `Host` entry of the server's `~/.ssh/config`, as the Machines page lists it.
+ * @pinnedKey "@prismshadow/penguin-server#MachineInfo"
+ */
 export interface MachineInfo {
   /** `ssh:<alias>` — the id the install route is asked for. */
   id: string;
@@ -236,6 +239,7 @@ export interface MachineInfo {
 /**
  * One config sync to a machine: when it ended, whether every part of it reached the machine for
  * every Project using it, and what did not, in the far side's words.
+ * @pinnedKey "@prismshadow/penguin-server#MachineConfigSync"
  */
 export interface MachineConfigSync {
   /** ISO timestamp the sync ended. */
@@ -257,7 +261,9 @@ export interface MachineConfigSync {
   skipped: MachineSkippedModel[];
 }
 
-/** A model entry a machine would not take: its error code and its own words for why. */
+/** A model entry a machine would not take: its error code and its own words for why.
+ * @pinnedKey "@prismshadow/penguin-server#MachineSkippedModel"
+ */
 export interface MachineSkippedModel {
   projectId: string;
   provider: string;
@@ -273,7 +279,9 @@ export interface MachineSkippedModel {
   builtInHere?: true;
 }
 
-/** A model entry that takes `variable` from this server's environment. */
+/** A model entry that takes `variable` from this server's environment.
+ * @pinnedKey "@prismshadow/penguin-server#MachineEnvOnly"
+ */
 export interface MachineEnvOnly {
   projectId: string;
   provider: string;
@@ -288,6 +296,7 @@ export interface MachineEnvOnly {
  * (`POST …/machines/:machineId/stop-reconnecting`) — until a person asks for a Retry
  * (`POST …/machines/:machineId/reconnect`). After three failures in a row the connection check
  * runs on its own, and its answer is what the page shows as the explanation.
+ * @pinnedKey "@prismshadow/penguin-server#MachineReconnect"
  */
 export interface MachineReconnect {
   /** When this streak began: the moment the machine was found not connected, or the Retry that began it again. */
@@ -325,6 +334,7 @@ export interface MachineReconnect {
  * One machine's server state. There is deliberately no separate "ssh" status: ssh is the
  * transport, so a machine it cannot reach reads as `unreachable` with OpenSSH's own
  * diagnostic in `detail` rather than as two statuses a reader has to combine.
+ * @pinnedKey "@prismshadow/penguin-server#MachineServerStatus"
  */
 export interface MachineServerStatus {
   state: "running" | "stopped" | "unreachable";
@@ -341,6 +351,7 @@ export interface MachineServerStatus {
  * /api/machines while one runs. One at a time. `log` carries the far side's own words where
  * there are any: ssh's diagnostics and the remote installer's output say more about a
  * refused key or an unusable Node than a paraphrase would.
+ * @pinnedKey "@prismshadow/penguin-server#MachineJob"
  */
 export interface MachineJob {
   /**
@@ -503,6 +514,7 @@ export interface SshHostResponse extends Omit<SshHostRequest, "password"> {
  * its included files' too, with what each one's own block says about reaching it — the literal
  * lines, not what ssh resolves (no `ssh -G`): a `Host *` default or a `Match` block is not
  * applied. For the add dialog's rows; an option the block leaves out is absent.
+ * @pinnedKey "@prismshadow/penguin-server#SshHostSummary"
  */
 export interface SshHostSummary {
   alias: string;
@@ -532,12 +544,15 @@ export interface MachinesUseRequest {
   replaceProgram?: boolean;
 }
 
-/** Why one machine of a batch was not queued; the rest were. */
+/** Why one machine of a batch was not queued; the rest were.
+ * @pinnedKey "@prismshadow/penguin-server#MachineUseRefusal"
+ */
 export type MachineUseRefusal = "unknown-machine" | "self" | "no-image";
 
 /**
  * Why ssh could not get a session to a machine, read from its own diagnostic
  * (machines/ssh-failure.ts); `other` when it printed none of the ones with a fixed meaning.
+ * @pinnedKey "@prismshadow/penguin-server#MachineSshFailure"
  */
 export type MachineSshFailure =
   | "host-key-unknown"
@@ -560,6 +575,7 @@ export type MachineSourceReach = "ok" | "missing" | "unreachable";
  * One check of a machine (machines/diagnose.ts), as facts for the page to word. `pass` is
  * fine, `warn` works with a caveat, `fail` stops an install or a connect, `skip` could not be
  * asked (an earlier check failed, or it does not apply).
+ * @pinnedKey "@prismshadow/penguin-server#MachineCheck"
  */
 export type MachineCheck =
   /** A session came up (keys, or the stored password), as this account on that host. */
@@ -619,6 +635,7 @@ export type MachineCheck =
 /**
  * `POST /api/projects/:projectId/machines/:machineId/diagnose`: the checks, in order. Nothing
  * is written on the machine; 409 `job_running` while a job works on it.
+ * @pinnedKey "@prismshadow/penguin-server#MachineDiagnosis"
  */
 export interface MachineDiagnosis {
   machineId: string;

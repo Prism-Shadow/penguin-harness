@@ -264,7 +264,11 @@ const DIAGNOSABLE_STEPS = new Set([
 ]);
 
 /** Why an install was refused before any ssh ran. */
-type InstallRefusal = "busy" | "unknown-machine" | "no-image" | "self";
+/**
+ * Why a machine refuses an install of this build.
+ * @pinnedKey "@prismshadow/penguin-server#InstallRefusal"
+ */
+export type InstallRefusal = "busy" | "unknown-machine" | "no-image" | "self";
 /** Why a connect — or a stop, a restart, an uninstall — was refused before any ssh ran. */
 type ConnectRefusal = "busy" | "unknown-machine" | "not-installed" | "self" | "unsupported";
 /** Why a config sync was refused before any ssh ran: those, or a machine not connected. */
@@ -3673,7 +3677,7 @@ export class MachinesService {
   }
 }
 
-@Interface()
+@Interface("@prismshadow/penguin-server#Machines")
 export abstract class Machines {
   /**
    * The machines this server knows, answered for one Project: `installed` means installed

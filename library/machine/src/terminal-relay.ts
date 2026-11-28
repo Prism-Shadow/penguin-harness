@@ -24,7 +24,7 @@
 import type http from "node:http";
 import { WebSocket } from "ws";
 import type { RawData, WebSocket as WsSocket } from "ws";
-import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
+import { Component, Interface, Use, type Opaque } from "@prismshadow/penguin-core/kernel";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Machines } from "./service.js";
 
@@ -39,11 +39,13 @@ export interface RemoteTerminalRef {
 
 /**
  * A terminal session, as the relay sees one: opaque — the runtime reads the owner off it and
- * hands it back untouched (terminal/manager.ts's `Terminal` satisfies it structurally).
+ * hands it back untouched (terminal/manager.ts's `Terminal` satisfies it structurally). The
+ * underlying surface is exactly what the runtime's owner check reads. The `@pinnedKey` keeps
+ * the by-name identity the server's published table already wrote
+ * (`@prismshadow/penguin-server#TerminalSession`) after the move.
+ * @pinnedKey "@prismshadow/penguin-server#TerminalSession"
  */
-export interface RelayTerminal {
-  ownerUserId: string;
-}
+export type RelayTerminal = Opaque<"TerminalSession", { ownerUserId: string }>;
 
 /** `<terminalId>@<machineId>@<userId>`, or null for an ordinary (local) id. */
 export function parseRemoteTerminalRef(id: string): RemoteTerminalRef | null {
@@ -237,7 +239,7 @@ export async function relayTerminalStream(
  * RemoteTerminals: the mechanism TerminalRelay implements. The terminal manager asks it for
  * an id it does not hold, and the platform offers it every socket before serving a local pty.
  */
-@Interface()
+@Interface("@prismshadow/penguin-server#RemoteTerminals")
 export abstract class RemoteTerminals {
   /** The reference a remote id names, in the shape the runtime's owner check reads; undefined for a local id. */
   abstract get(id: string): RelayTerminal | undefined;

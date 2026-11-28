@@ -50,12 +50,16 @@ import type { SignIn } from "./login.js";
  * What a command in the session produced. `output` is stdout and stderr merged, with the
  * command's own trailing newline kept — the same shape execFile hands back, so a caller
  * parses one channel identically whichever way the command reached the machine.
+ * @pinnedKey "@prismshadow/penguin-server#ShellResult"
  */
 export interface ShellResult {
   code: number;
   output: string;
 }
 
+/**
+ * @pinnedKey "@prismshadow/penguin-server#ShellRunOptions"
+ */
 export interface ShellRunOptions {
   /** Bytes the command reads from its stdin, carried as a heredoc. */
   input?: Buffer;
@@ -74,7 +78,10 @@ export interface ShellRunOptions {
 /** What a command answers when the work it belongs to was cut; nobody reads it but that work. */
 export const STOPPED: ShellResult = { code: 255, output: "stopped before it finished" };
 
-/** The held session: the ssh child, and the loopback port its SOCKS listener is on. */
+/**
+ * The held session: the ssh child, and the loopback port its SOCKS listener is on.
+ * @pinnedKey "@prismshadow/penguin-server#ShellSession"
+ */
 export interface ShellSession {
   pid: number;
   socksPort: number;
@@ -157,12 +164,13 @@ function tell(machineAddress: string, up: boolean): void {
  * it the successor's host, so its drops reach the listeners of the generation that keeps the
  * machine connected, and a password saved there (forgetRefusal) is one it may sign in with again.
  */
-export interface ShellHost {
-  changed(machineAddress: string, up: boolean): void;
-  signInFor(
+@Interface("@prismshadow/penguin-server#ShellHost")
+export abstract class ShellHost {
+  abstract changed(machineAddress: string, up: boolean): void;
+  abstract signInFor(
     target: RemoteTarget,
   ): Promise<{ ok: true; signIn: SignIn } | { ok: false; detail: string }>;
-  noteSignIn(target: RemoteTarget, signIn: SignIn, said: string): boolean;
+  abstract noteSignIn(target: RemoteTarget, signIn: SignIn, said: string): boolean;
 }
 
 /** This generation's host: its listeners, and its login.ts. */
@@ -176,7 +184,13 @@ const HOST: ShellHost = { changed: tell, signInFor, noteSignIn };
  */
 export const SESSION_GROUP = "machineSession.v2";
 export const SESSION_SHAPE_ID = `${SESSION_GROUP}:shape`;
-export const MACHINE_SESSION_IFACE = "@prismshadow/penguin-library-machine#MachineSession";
+/**
+ * The MachineSession interface's key in the interface table. The class moved here from the
+ * server package, and a hot update names the group's contract by this key when it judges
+ * the sessions a leaving build handed over — so the moved class carries the key the
+ * server-published tables already wrote.
+ */
+export const MACHINE_SESSION_IFACE = "@prismshadow/penguin-server#MachineSession";
 const sessionResourceId = (address: string): string => `${SESSION_GROUP}:${address}`;
 
 /**
@@ -185,7 +199,7 @@ const sessionResourceId = (address: string): string => `${SESSION_GROUP}:${addre
  * a build whose sessions cannot be told a new password or a new host has a different shape and is
  * never adopted — its sessions are closed with their group and the machines held afresh.
  */
-@Interface()
+@Interface("@prismshadow/penguin-server#MachineSession")
 export abstract class MachineSession {
   abstract hold(): void;
   abstract held(): boolean;
