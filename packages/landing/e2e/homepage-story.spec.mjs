@@ -230,6 +230,7 @@ for (const [lang, width] of [
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), lang);
     await page.goto("/");
+    await expect(page.locator("#market")).toBeAttached();
     const anchors = await page
       .locator("main .section-anchor")
       .evaluateAll((els) => els.map((el) => el.id));

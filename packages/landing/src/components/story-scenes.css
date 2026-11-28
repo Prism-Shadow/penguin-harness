@@ -889,6 +889,7 @@
 }
 .vibe-composer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.5rem;
   margin-top: 0.75rem;
   padding: 0.75rem 0.75rem 0.625rem 1rem;
@@ -1092,6 +1093,7 @@
 }
 .desk-made li {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   overflow: hidden;
   border: 1px solid var(--scene-line);
   border-radius: 12px;
@@ -1129,6 +1131,7 @@
 }
 .art-slide {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 0.25rem;
   padding: 0.75rem 1rem 0.5rem;
@@ -1139,7 +1142,8 @@
 }
 .art-slide-topics {
   display: flex;
-  gap: 0.625rem;
+  flex-wrap: wrap;
+  gap: 0 0.625rem;
   color: var(--scene-muted);
   font-size: var(--text-xs);
 }
@@ -1839,6 +1843,13 @@
   font-weight: 600;
 }
 @media (max-width: 479.98px) {
+  .end-brand {
+    font-size: var(--text-2xl);
+  }
+  .end-brand img {
+    width: 40px;
+    height: 40px;
+  }
   .end-repo-link {
     font-size: var(--text-xs);
   }
