@@ -654,6 +654,8 @@ export const zh = {
 
     /** The dock header's "+" menu: panels and shells this dock can take a tab for. */
     addTab: "添加面板",
+    /** An open dock with no tabs: the list of what it opens (its accessible name). */
+    startPage: "启动页",
     /** A panel tab's × (its content closes; terminal tabs use terminal.killShell instead). */
     closeTab: "关闭面板",
     /** The dock header's ×: the dock hides, its tabs stay for the next open. */
@@ -4779,13 +4781,14 @@ export const zh = {
     statParenOpen: "（",
     statParenClose: "）",
     noSessions: "还没有 Session",
-    /** The routed conversation is on a machine with no connection held: not gone, just out of reach from here. */
+    /**
+     * The routed conversation is on a machine with no connection held: what stands in the
+     * transcript's place when the hub's copy of it has nothing to show. The machine's own state is
+     * on the input box (`machineCover`).
+     */
     offlineHistory: {
-      disconnected: (alias: string) => `${alias} 未连接。`,
-      cached: "正在显示上次同步的对话记录。",
       miss: "本地没有这段对话的缓存。连接恢复后会自动打开。",
       empty: "上次同步时还没有消息。",
-      refreshing: (alias: string) => `${alias} 已连接，正在更新对话记录。`,
       failed: "暂时无法读取本地对话记录。",
     },
     sessionOnOfflineMachine: (machine: string) => `这个对话在 ${machine} 上，当前没有连接。`,
@@ -4841,6 +4844,40 @@ export const zh = {
       openMachines: "去机器管理",
       details: "技术细节",
     },
+    /**
+     * The cover on the input box of a conversation whose machine is out of reach: what is
+     * happening, in one line over the machine's retry row (or the presses that stand in for it),
+     * then what that means for sending.
+     */
+    machineCover: {
+      /** The server is bringing the machine back, or no more is known than that it is out of reach. */
+      reconnecting: (alias: string) => `暂时连不上 ${alias}`,
+      /** The server stopped bringing it back (a person, the attempts, ssh, a refused password). */
+      stoppedTrying: (alias: string) => `连不上 ${alias}`,
+      stopped: (alias: string) => `${alias} 上的服务已停止`,
+      notConnected: (alias: string) => `${alias} 尚未连接`,
+      missing: "这个对话所在的机器不在当前 Project 的机器列表中",
+      /** A read gave up while the connection is held: the machine's server did not take it, or the machine sent nothing. */
+      noService: (alias: string) => `${alias} 上的服务没有响应`,
+      silent: (alias: string) => `${alias} 没有回应`,
+      /** A job on the machine, its connection down meanwhile, by what the job does. */
+      working: {
+        install: (alias: string) => `正在 ${alias} 上安装 PenguinHarness`,
+        restart: (alias: string) => `正在重启 ${alias} 上的服务`,
+        connect: (alias: string) => `正在启动 ${alias} 上的服务`,
+        stop: (alias: string) => `正在停止 ${alias} 上的服务`,
+        sync: (alias: string) => `正在向 ${alias} 同步配置`,
+      },
+      /** Back: the conversation is read afresh, and the input box returns when it is. */
+      refreshing: (alias: string) => `${alias} 已重新连接，正在更新对话记录`,
+      /**
+       * What it means for sending; `drafted`: something is typed or staged in the box; `cached`:
+       * the transcript shown is the copy kept from the last sync, not one read live.
+       */
+      note: (drafted: boolean, cached: boolean): string =>
+        (cached ? "对话记录来自上次同步。" : "") +
+        (drafted ? "连上之前不能发送消息，已输入的内容会保留。" : "连上之前不能发送消息。"),
+    },
     /** Above the composer while the conversation's machine reads as needing a restart. */
     machineRestartNeeded: {
       body: (alias: string) =>
@@ -4869,14 +4906,24 @@ export const zh = {
       /** The Trace panel bringing a machine's Trace file over before it opens it. */
       trace: (alias: string | null) =>
         alias === null ? "正在获取 Trace" : `正在从 ${alias} 获取 Trace`,
-      /** The machine is not connected and the server reconnects: the attempt, then the seconds. */
-      reconnecting: (attempt: number) => `与机器的连接已断开，正在重连（第 ${attempt} 次）`,
-      reconnectIn: (seconds: number, attempt: number) =>
-        `与机器的连接已断开，${seconds} 秒后重连（第 ${attempt} 次）`,
-      /** Connected, but the machine sent nothing for a while: the server asks it again. */
-      asking: (attempt: number) => `机器没有回应，正在重新请求（第 ${attempt} 次）`,
-      askIn: (seconds: number, attempt: number) =>
-        `机器没有回应，${seconds} 秒后重新请求（第 ${attempt} 次）`,
+      /**
+       * The server retries the machine, each sentence with the attempt out of the most it makes,
+       * then the seconds: not connected (it reconnects); connected, but the machine's server is
+       * not reached (`alias` null while the machine list has not answered); connected, and the
+       * machine sent nothing for a while (it asks again).
+       */
+      reconnecting: (attempt: number, max: number) =>
+        `与机器的连接已断开，正在重连（第 ${attempt}/${max} 次）`,
+      reconnectIn: (seconds: number, attempt: number, max: number) =>
+        `与机器的连接已断开，${seconds} 秒后重连（第 ${attempt}/${max} 次）`,
+      unreachable: (alias: string | null, attempt: number, max: number) =>
+        `连不上${alias === null ? "机器" : ` ${alias} `}上的服务，正在重试（第 ${attempt}/${max} 次）`,
+      unreachableIn: (alias: string | null, seconds: number, attempt: number, max: number) =>
+        `连不上${alias === null ? "机器" : ` ${alias} `}上的服务，${seconds} 秒后重试（第 ${attempt}/${max} 次）`,
+      asking: (attempt: number, max: number) =>
+        `机器没有回应，正在重新请求（第 ${attempt}/${max} 次）`,
+      askIn: (seconds: number, attempt: number, max: number) =>
+        `机器没有回应，${seconds} 秒后重新请求（第 ${attempt}/${max} 次）`,
       /**
        * Connected and beating, but nothing else from the machine for a minute (a route stuck over
        * there): nothing is retried, so no attempt and no countdown.
@@ -6812,6 +6859,7 @@ export const zh = {
       trace_body_not_found: "这段内容已不在这个对话的 Trace 中。",
       machine_refused: "机器拒绝了这次读取。",
       machine_no_answer: "机器没有回应。",
+      machine_unreachable: "连不上这台机器，已停止自动重试。",
       machine_not_found: "这台机器不在当前 Project 的机器列表中。",
       machine_outdated: "这台机器上的版本较旧，请在「机器管理」更新它。",
       plugin_not_installed: "这个 Agent 上已经没有这个插件的任何部件。",

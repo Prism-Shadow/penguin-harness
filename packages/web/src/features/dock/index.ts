@@ -2,6 +2,7 @@ export { docksOnScreen } from "./dock-state";
 
 export {
   clearDockPages,
+  closeDockPage,
   detachDockPage,
   dockActiveKey,
   openPanel,
@@ -51,6 +52,8 @@ export { dockViews } from "./dock-state";
 export { dockVersion } from "./dock-state";
 
 export { panelDock } from "./dock-state";
+
+export { isPanelOpen } from "./dock-state";
 
 export { subscribeDock } from "./dock-state";
 

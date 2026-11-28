@@ -572,6 +572,7 @@ export const en: Strings = {
     here: "This server",
 
     addTab: "Add panel",
+    startPage: "Start page",
     closeTab: "Close panel",
     hideDock: "Hide sidebar",
     moveToRight: "Move to the right",
@@ -4557,11 +4558,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
     noSessions: "No Sessions yet",
     /** The routed conversation is on a machine with no connection held: not gone, just out of reach from here. */
     offlineHistory: {
-      disconnected: (alias: string) => `${alias} is not connected.`,
-      cached: "Showing the conversation from the last sync.",
       miss: "No cached history is available. The conversation will open when the machine reconnects.",
       empty: "There were no messages at the last sync.",
-      refreshing: (alias: string) => `${alias} is connected. Updating the conversation.`,
       failed: "The cached conversation could not be read.",
     },
     sessionOnOfflineMachine: (machine: string) =>
@@ -4618,6 +4616,28 @@ Example: Optimize the current app's interface so complete beginners with no tech
       openMachines: "Go to Machines",
       details: "Technical details",
     },
+    machineCover: {
+      reconnecting: (alias: string) => `Can't reach ${alias} right now`,
+      stoppedTrying: (alias: string) => `Can't reach ${alias}`,
+      stopped: (alias: string) => `The server on ${alias} is stopped`,
+      notConnected: (alias: string) => `${alias} isn't connected`,
+      missing: "This conversation's machine isn't on this Project's machine list",
+      noService: (alias: string) => `The server on ${alias} isn't responding`,
+      silent: (alias: string) => `${alias} isn't answering`,
+      working: {
+        install: (alias: string) => `Installing PenguinHarness on ${alias}`,
+        restart: (alias: string) => `Restarting the server on ${alias}`,
+        connect: (alias: string) => `Starting the server on ${alias}`,
+        stop: (alias: string) => `Stopping the server on ${alias}`,
+        sync: (alias: string) => `Syncing the config to ${alias}`,
+      },
+      refreshing: (alias: string) => `${alias} is back. Updating the conversation`,
+      note: (drafted: boolean, cached: boolean): string =>
+        (cached ? "The conversation shown is from the last sync. " : "") +
+        (drafted
+          ? "Messages can't be sent until it's back. What you've typed is kept."
+          : "Messages can't be sent until it's back."),
+    },
     machineRestartNeeded: {
       body: (alias: string) =>
         `${alias} is on a different version, so this conversation won't update by itself. Go to Machines and restart it.`,
@@ -4647,16 +4667,24 @@ Example: Optimize the current app's interface so complete beginners with no tech
       /** The Trace panel bringing a machine's Trace file over before it opens it. */
       trace: (alias: string | null) =>
         alias === null ? "Fetching the Trace" : `Fetching the Trace from ${alias}`,
-      /** The machine is not connected and the server reconnects: the attempt, then the seconds. */
-      reconnecting: (attempt: number) =>
-        `Lost the connection to the machine, reconnecting (attempt ${attempt})`,
-      reconnectIn: (seconds: number, attempt: number) =>
-        `Lost the connection to the machine, reconnecting in ${seconds} s (attempt ${attempt})`,
-      /** Connected, but the machine sent nothing for a while: the server asks it again. */
-      asking: (attempt: number) =>
-        `The machine is not answering, asking again (attempt ${attempt})`,
-      askIn: (seconds: number, attempt: number) =>
-        `The machine is not answering, asking again in ${seconds} s (attempt ${attempt})`,
+      /**
+       * The server retries the machine, each sentence with the attempt out of the most it makes,
+       * then the seconds: not connected (it reconnects); connected, but the machine's server is
+       * not reached (`alias` null while the machine list has not answered); connected, and the
+       * machine sent nothing for a while (it asks again).
+       */
+      reconnecting: (attempt: number, max: number) =>
+        `Lost the connection to the machine, reconnecting (attempt ${attempt}/${max})`,
+      reconnectIn: (seconds: number, attempt: number, max: number) =>
+        `Lost the connection to the machine, reconnecting in ${seconds} s (attempt ${attempt}/${max})`,
+      unreachable: (alias: string | null, attempt: number, max: number) =>
+        `Can't reach the server on ${alias ?? "the machine"}, retrying (attempt ${attempt}/${max})`,
+      unreachableIn: (alias: string | null, seconds: number, attempt: number, max: number) =>
+        `Can't reach the server on ${alias ?? "the machine"}, retrying in ${seconds} s (attempt ${attempt}/${max})`,
+      asking: (attempt: number, max: number) =>
+        `The machine is not answering, asking again (attempt ${attempt}/${max})`,
+      askIn: (seconds: number, attempt: number, max: number) =>
+        `The machine is not answering, asking again in ${seconds} s (attempt ${attempt}/${max})`,
       /**
        * Connected and beating, but nothing else from the machine for a minute (a route stuck over
        * there): nothing is retried, so no attempt and no countdown.
@@ -6549,6 +6577,7 @@ Example: Optimize the current app's interface so complete beginners with no tech
       trace_body_not_found: "This part is no longer in the conversation's Trace.",
       machine_refused: "The machine refused this read.",
       machine_no_answer: "The machine didn't answer.",
+      machine_unreachable: "This machine can't be reached; automatic retries have stopped.",
       machine_not_found: "This machine is not on the Project's machine list.",
       machine_outdated: "The machine runs an older version; update it on the Machines page.",
       plugin_not_installed: "Nothing of this plugin is left on this agent.",
