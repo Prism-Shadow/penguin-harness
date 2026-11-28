@@ -3331,7 +3331,7 @@ export const en: Strings = {
       openPlugins: "Open Plugins",
       /** The install popover: the button that adds a plugin already on the server, its heading, and the list's label. */
       addToAgents: "Add to agent",
-      addTitle: (name: string) => `Add ${name} to an agent`,
+      addTitle: (name: string) => `Add ${name}`,
       addTo: "Add to",
       /** Where an install puts the plugin, in one line over its button. */
       whereServer:

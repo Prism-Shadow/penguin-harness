@@ -66,7 +66,7 @@ test("a plugin on the server is added to two Agents in one press, and each copy 
   const card = page.locator('article[data-plugin="' + name + '"]');
   // On the server and on no Agent: the button adds it, and its popover asks only which Agents.
   await card.getByRole("button", { name: "Add to agent · " + title, exact: true }).click();
-  const popover = page.getByRole("dialog", { name: "Add " + title + " to an agent", exact: true });
+  const popover = page.getByRole("dialog", { name: "Add " + title, exact: true });
   await expect(popover.locator('input[value="default_agent"]')).toBeChecked();
   await popover.locator('input[value="' + helper + '"]').check();
   expect(await holders()).toEqual([]);

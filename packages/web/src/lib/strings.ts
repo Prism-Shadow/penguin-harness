@@ -3533,7 +3533,7 @@ export const zh = {
       openPlugins: "打开插件页",
       /** The install popover: the button that adds a plugin already on the server, its heading, and the list's label. */
       addToAgents: "添加给智能体",
-      addTitle: (name: string) => `把 ${name} 添加给智能体`,
+      addTitle: (name: string) => `添加 ${name}`,
       addTo: "添加给",
       /** Where an install puts the plugin, in one line over its button. */
       whereServer: "装到这台服务器，所有项目共用；正在运行的智能体不受影响。",

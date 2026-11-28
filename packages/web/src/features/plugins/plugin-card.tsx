@@ -693,12 +693,16 @@ export function PluginCard(props: PluginCardProps) {
         ? words.whereMachine(row.origin.label)
         : words.whereServer;
   const anchor = popover === "bar" ? barAnchor : mainAnchor;
+  // The page's head starts with the button, so the popover opens towards the page; a card's and
+  // a bar's button ends its row, so the popover opens back over it.
+  const align = surface === "page" && popover === "main" ? "start" : "end";
   const popoverNode =
     popover === null ? null : action.kind === "running" && run !== null ? (
       <InstallPopover
         open
         onClose={closePopover}
         anchor={anchor}
+        align={align}
         title={title}
         mode="running"
         running={{
@@ -715,6 +719,7 @@ export function PluginCard(props: PluginCardProps) {
         open
         onClose={closePopover}
         anchor={anchor}
+        align={align}
         title={title}
         mode="ask"
         onAsk={() => props.onAskAdmin?.() ?? Promise.resolve()}
@@ -724,6 +729,7 @@ export function PluginCard(props: PluginCardProps) {
         open
         onClose={closePopover}
         anchor={anchor}
+        align={align}
         title={title}
         mode={action.kind}
         agents={agentContent || !contentsKnown ? choices : null}

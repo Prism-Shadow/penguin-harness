@@ -74,6 +74,8 @@ export type InstallPopoverProps = {
   open: boolean;
   onClose: () => void;
   anchor: RefObject<HTMLElement | null>;
+  /** Which of the button's edges it lines up with: the one away from the nearer side. */
+  align?: "start" | "end";
   /** The plugin's display name. */
   title: string;
 } & (
@@ -222,6 +224,7 @@ export function InstallPopover(props: InstallPopoverProps) {
       open={props.open}
       onClose={props.onClose}
       anchor={props.anchor}
+      align={props.align ?? "end"}
       label={heading}
     >
       <div className="space-y-3" data-install-popover={props.mode}>
