@@ -1026,7 +1026,9 @@ export function WorkspaceFinder({
     <MachineCover
       projectId={projectId}
       reading={{
-        alias: machineLabel(machines, machine) ?? machine,
+        alias:
+          machinesAccount.state?.machines.find((m) => !m.local && m.machineId === machine)
+            ?.alias ?? machine,
         connected: !listingAway,
         away: listingAway
           ? machineAway(machinesAccount.state, machinesAccount.settled, machine)
