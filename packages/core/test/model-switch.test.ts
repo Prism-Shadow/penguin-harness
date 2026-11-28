@@ -1249,6 +1249,30 @@ describe("in-session model switch", () => {
     }
   });
 
+  it("a switch whose compaction got no summary records its own handoff on the compaction's end, word for word", async () => {
+    const llmA = new ScriptedLLM(
+      [
+        { messages: [assistantText("answer one"), usage(50, 50)] },
+        { messages: [], outcome: { status: "fatal", errorCode: "rejected" } },
+      ],
+      "A",
+    );
+    const handoff = userText("[model_switch_from]\nhandoff\n[/model_switch_from]");
+    const engine = new ContextEngine({
+      llm: llmA,
+      environment: fakeEnvironment,
+      compaction: settings(),
+      openNextContext: () => ({ llm: new ScriptedLLM([], "B") }),
+    });
+    await collect(engine.run([userText("task one")], { approve: allowAll }));
+
+    const { all } = await collectWithReturn(engine.switchContext(undefined, handoff));
+
+    const end = compactionEvents(all)[1] as CompactionEndPayload;
+    expect(end).toMatchObject({ status: "completed", error_code: "rejected" });
+    expect(end.handoff).toEqual({ text: textOf(handoff) });
+  });
+
   it("an aborted compaction request keeps the old model too, and the compaction after it opens on that model", async () => {
     const llmA = new ScriptedLLM(
       [

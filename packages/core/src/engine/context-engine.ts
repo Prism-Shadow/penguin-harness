@@ -30,6 +30,7 @@ import {
 import { buildContextSummaryText } from "@prismshadow/amsp/markers";
 import type {
   AmspRecord,
+  CompactionEndPayload,
   CompactionMode,
   CompactionReason,
   StopReason,
@@ -69,6 +70,12 @@ const MAX_REFUSAL_HANDOFFS = 3;
 const typeOf = (msg: AmspRecord): string | undefined => (msg.payload as { type?: string }).type;
 
 const isText = (msg: AmspRecord): boolean => typeOf(msg) === "text";
+
+/** The text of a text record; "" for any other. */
+function textOf(msg: AmspRecord): string {
+  const text = (msg.payload as { text?: unknown }).text;
+  return typeof text === "string" ? text : "";
+}
 
 /** What one `run` holds for all of its turns. */
 interface RunContext {
@@ -1015,9 +1022,10 @@ export class ContextEngine {
    * Closes the running context behind a compaction span and opens the next; `how` says what
    * the next one opens with, null for a discard, which opens with nothing. The opener runs
    * first, so the Trace never records a completed compaction for a context that does not exist;
-   * then the span's `compaction_end` is written, then the opening is built — a hand-off note
-   * reads the closing file, its end included — then the next context is adopted and opens with
-   * it. An opener that throws ends the span `fatal` with its message and keeps the context.
+   * then the opening is built, then the span's `compaction_end` is written — a hand-off's
+   * carries the opening, so the opening comes first — then the next context is adopted and
+   * opens with it. An opener that throws ends the span `fatal` with its message and keeps the
+   * context.
    */
   private closeContext(span: CompactionSpan, how: null): AsyncGenerator<AmspRecord, Closed<null>>;
   private closeContext(
@@ -1036,37 +1044,42 @@ export class ContextEngine {
       yield* this.emit(compactionEnd({ ...span, status: "fatal", errorMessage: message }));
       return { kind: "failed", errorMessage: message };
     }
-    yield* this.emit(
-      compactionEnd({
-        ...span,
-        status: "completed",
-        ...(how?.kind === "handoff" ? how.error : {}),
-      }),
-    );
+    const end = {
+      ...span,
+      status: "completed" as const,
+      ...(how?.kind === "handoff" ? how.error : {}),
+    };
     // The opening names the file being closed: the next one opens only once it is adopted.
     const tracePath = this.trace.currentPath();
     let opening: AmspRecord | null = null;
+    let handoff: { text: string; tracePath?: string } | undefined;
     if (how?.kind === "summary") {
       opening = userText(buildContextSummaryText(how.summary, tracePath));
     } else if (how?.kind === "handoff") {
-      opening = how.note ?? (await this.handoffNote(how.template, tracePath));
+      // The note quotes the error pair of the very end that carries the note: the end is
+      // handed to the builder as it stands, then written with the hand-off on it.
+      opening = how.note ?? (await this.handoffNote(how.template, tracePath, compactionEnd(end)));
+      handoff = { text: textOf(opening), ...(tracePath !== undefined ? { tracePath } : {}) };
     }
+    yield* this.emit(compactionEnd({ ...end, ...(handoff ? { handoff } : {}) }));
     yield* this.adopt(next, opening);
     return { kind: "opened", opening };
   }
 
   /**
    * The hand-off note a context opens with when no summary could be had: the one
-   * `deps.buildHandoff` builds from the Trace file and `template`, or — without one, or when it
-   * throws — the bare note, which is pure string work, so this step cannot fail.
+   * `deps.buildHandoff` builds from the Trace file, `template` and `closing` — the span's
+   * `compaction_end`, not written yet — or, without a builder or when it throws, the bare note,
+   * which is pure string work, so this step cannot fail.
    */
   private async handoffNote(
     template: string | undefined,
     tracePath: string | undefined,
+    closing: AmspRecord<CompactionEndPayload>,
   ): Promise<AmspRecord> {
     if (this.deps.buildHandoff) {
       try {
-        return await this.deps.buildHandoff(template);
+        return await this.deps.buildHandoff(template, closing);
       } catch (err) {
         process.stderr.write(
           `[penguin] the compaction hand-off note could not be built: ${errorMessage(err)}; using the bare note.\n`,

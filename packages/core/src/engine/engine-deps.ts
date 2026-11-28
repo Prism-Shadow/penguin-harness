@@ -2,7 +2,7 @@
  * The contract between the engine and whoever composes it: what a `ContextEngine` is built
  * from, what a run is called with, and what a next context brings when it is opened.
  */
-import type { AmspRecord, TokenCounts } from "@prismshadow/amsp/records";
+import type { AmspRecord, CompactionEndPayload, TokenCounts } from "@prismshadow/amsp/records";
 import type {
   ApproveFn,
   EnvironmentInterface,
@@ -153,10 +153,15 @@ export interface ContextEngineDeps {
   /**
    * Builds the hand-off note a compaction opens the next context with when no summary could be
    * had: a user text record the composition layer derives from the Trace file being closed,
-   * filling `template` (CompactionSettings.handoffNote) when one is given. Absent or throwing,
-   * the engine writes a bare note of its own.
+   * filling `template` (CompactionSettings.handoffNote) when one is given. `closing` is the
+   * `compaction_end` the engine writes right after — it carries the note, so the note is built
+   * first — and is not in the file yet: a builder that quotes its error pair reads it from
+   * here. Absent or throwing, the engine writes a bare note of its own.
    */
-  buildHandoff?: (template?: string) => AmspRecord | Promise<AmspRecord>;
+  buildHandoff?: (
+    template: string | undefined,
+    closing: AmspRecord<CompactionEndPayload>,
+  ) => AmspRecord | Promise<AmspRecord>;
   /**
    * Live compaction settings, re-read at every point the engine consults them for a decision:
    * the post-request checkpoint (threshold and turn count), and the start of a compaction

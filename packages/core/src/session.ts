@@ -485,7 +485,7 @@ export class Session {
       ...(config.compaction ? { compaction: config.compaction } : {}),
       ...(config.readCompaction ? { readCompaction: config.readCompaction } : {}),
       ...(config.compactionToolGate ? { compactionToolGate: config.compactionToolGate } : {}),
-      buildHandoff: (template) => this.compactionHandoff(template),
+      buildHandoff: (template, closing) => this.compactionHandoff(template, closing),
       ...(config.initialEngineState ? { initialState: config.initialEngineState } : {}),
       // The engine assembles one input of its own — a steering message with images — and folds
       // it through the same converter `runTask` uses, failures included: a scratchpad that
@@ -1139,15 +1139,19 @@ export class Session {
 
   /**
    * The hand-off note (see ContextEngineDeps.buildHandoff), built from the running Trace file —
-   * the one being closed, since the rotation comes after it; an unreadable file gives the note
-   * without its digest.
+   * the one being closed, since the rotation comes after it — with `closing`, the
+   * `compaction_end` the engine writes next, behind its records: the note reads the file as a
+   * restart will find it. An unreadable file gives the note without its digest.
    */
-  private async compactionHandoff(template?: string): Promise<AmspRecord> {
+  private async compactionHandoff(
+    template: string | undefined,
+    closing: AmspRecord,
+  ): Promise<AmspRecord> {
     const tracePath = this.trace?.currentPath?.();
-    const records =
+    const written =
       tracePath !== undefined ? await readTraceTolerant(tracePath).catch(() => []) : [];
     return userText(
-      buildCompactionHandoff(records, {
+      buildCompactionHandoff([...written, closing], {
         ...(tracePath !== undefined ? { tracePath } : {}),
         ...(template !== undefined ? { template } : {}),
       }),
