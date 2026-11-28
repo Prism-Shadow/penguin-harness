@@ -55,7 +55,7 @@ const UPRIGHT_BELOW = 640;
 const TRAVEL_S = 1.8;
 const STAGE_DELAY_S = 0.45;
 
-const px = (n: number) => Math.round(n * 2) / 2;
+const px = (n: number) => Math.round(n);
 
 export function Workflows() {
   const c = S.workflows;
