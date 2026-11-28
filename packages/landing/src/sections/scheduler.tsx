@@ -125,9 +125,7 @@ export function Scheduler() {
               <div className="sched-meter">
                 <p className="sched-meter-head">
                   <span>{c.tokens}</span>
-                  <span className="sched-figure">
-                    {`${count(used)} / ${count(TOKEN_CAP)}`}
-                  </span>
+                  <span className="sched-figure">{`${count(used)} / ${count(TOKEN_CAP)}`}</span>
                 </p>
                 <div className="sched-bar">
                   {QUEUE.map((task, i) => {
@@ -171,7 +169,10 @@ export function Scheduler() {
                       } as CSSProperties
                     }
                   />
-                  <span className="sched-cap" style={{ "--cap-at": CPU_CAP_PCT / 100 } as CSSProperties}>
+                  <span
+                    className="sched-cap"
+                    style={{ "--cap-at": CPU_CAP_PCT / 100 } as CSSProperties}
+                  >
                     {`${c.cap} ${CPU_CAP_PCT}%`}
                   </span>
                 </div>

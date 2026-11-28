@@ -122,11 +122,7 @@ export function Workflows() {
             {NODES.map((node) => {
               const { x, y } = at(node);
               return (
-                <li
-                  key={node.app}
-                  style={{ left: x, top: y - ICON / 2 }}
-                  data-stage={node.stage}
-                >
+                <li key={node.app} style={{ left: x, top: y - ICON / 2 }} data-stage={node.stage}>
                   <StoryApp app={node.app} size={ICON} />
                 </li>
               );

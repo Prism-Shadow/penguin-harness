@@ -16,7 +16,13 @@ import "./story-scenes.css";
  * A scene's step: 0 … `last`, one per `tickMs` while `running`, then `rest` ticks on the last
  * step before the next replay.
  */
-export function useStepClock(running: boolean, reduced: boolean, last: number, tickMs: number, rest: number) {
+export function useStepClock(
+  running: boolean,
+  reduced: boolean,
+  last: number,
+  tickMs: number,
+  rest: number,
+) {
   const [count, setCount] = useState(0);
   useEffect(() => {
     setCount(0);

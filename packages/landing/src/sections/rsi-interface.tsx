@@ -70,7 +70,12 @@ export function RsiInterface() {
       >
         <div ref={box} className="rsi-field" style={fan ? { height: HEIGHT } : undefined}>
           {fan && (
-            <svg viewBox={`0 0 ${width} ${HEIGHT}`} width={width} height={HEIGHT} aria-hidden="true">
+            <svg
+              viewBox={`0 0 ${width} ${HEIGHT}`}
+              width={width}
+              height={HEIGHT}
+              aria-hidden="true"
+            >
               {[...inbound, ...outbound].map((d) => (
                 <path key={d} d={d} className="rsi-line" />
               ))}
@@ -88,7 +93,10 @@ export function RsiInterface() {
                 ))}
             </svg>
           )}
-          <ul className="rsi-apps" style={fan ? ({ "--rsi-apps-w": `${APPS_W}px` } as CSSProperties) : undefined}>
+          <ul
+            className="rsi-apps"
+            style={fan ? ({ "--rsi-apps-w": `${APPS_W}px` } as CSSProperties) : undefined}
+          >
             {APPS.map((a, i) => {
               const score = Math.round(a.from + ((a.to - a.from) * step) / LAST_STEP);
               return (
@@ -108,12 +116,20 @@ export function RsiInterface() {
             <div className="product-scene rsi-card">
               <strong>{c.iface}</strong>
               <span>
-                <img src={`${import.meta.env.BASE_URL}penguin-logo.svg`} alt="" width={18} height={18} />
+                <img
+                  src={`${import.meta.env.BASE_URL}penguin-logo.svg`}
+                  alt=""
+                  width={18}
+                  height={18}
+                />
                 Harness OS
               </span>
             </div>
           </div>
-          <ul className="rsi-algos" style={fan ? ({ "--rsi-algos-w": `${ALGOS_W}px` } as CSSProperties) : undefined}>
+          <ul
+            className="rsi-algos"
+            style={fan ? ({ "--rsi-algos-w": `${ALGOS_W}px` } as CSSProperties) : undefined}
+          >
             {TOOLKITS.map((name, i) => (
               <li key={name} style={fan ? { top: algoY(i) - ALGO_ROW / 2 } : undefined}>
                 <strong>{name}</strong>

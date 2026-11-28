@@ -35,7 +35,17 @@ const APP_ROWS = [52, 172, 292];
 const POOL_MAX = 560;
 const POOL_GAP = 120;
 
-function Sparkline({ points, upto, low, high }: { points: number[]; upto: number; low: number; high: number }) {
+function Sparkline({
+  points,
+  upto,
+  low,
+  high,
+}: {
+  points: number[];
+  upto: number;
+  low: number;
+  high: number;
+}) {
   const W = 200;
   const H = 44;
   const xy = (v: number, i: number) =>
@@ -43,12 +53,28 @@ function Sparkline({ points, upto, low, high }: { points: number[]; upto: number
   return (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
       <polyline points={points.map(xy).join(" ")} className="memory-spark-track" />
-      <polyline points={points.slice(0, upto + 1).map(xy).join(" ")} className="memory-spark-line" />
+      <polyline
+        points={points
+          .slice(0, upto + 1)
+          .map(xy)
+          .join(" ")}
+        className="memory-spark-line"
+      />
     </svg>
   );
 }
 
-function Metric({ label, value, tone, children }: { label: string; value: string; tone: string; children: ReactNode }) {
+function Metric({
+  label,
+  value,
+  tone,
+  children,
+}: {
+  label: string;
+  value: string;
+  tone: string;
+  children: ReactNode;
+}) {
   return (
     <div className={`memory-metric memory-metric-${tone}`}>
       <span>{label}</span>
@@ -89,9 +115,19 @@ export function SharedMemory() {
         role="group"
         aria-label={c.pool}
       >
-        <div ref={box} className="memory-field" style={{ "--pool-left": `${poolLeft}px` } as CSSProperties}>
+        <div
+          ref={box}
+          className="memory-field"
+          style={{ "--pool-left": `${poolLeft}px` } as CSSProperties}
+        >
           {wide && (
-            <svg viewBox={`0 0 ${width} 340`} width={width} height={340} aria-hidden="true" className="memory-lines">
+            <svg
+              viewBox={`0 0 ${width} 340`}
+              width={width}
+              height={340}
+              aria-hidden="true"
+              className="memory-lines"
+            >
               {[0, 1, 2].map((i) => (
                 <g key={i}>
                   <path d={line(i, false)} />
@@ -119,7 +155,11 @@ export function SharedMemory() {
           )}
           <ul className="memory-apps">
             {[...LEFT, ...RIGHT].map((app, i) => (
-              <li key={app} data-side={i < LEFT.length ? "left" : "right"} data-row={i % LEFT.length}>
+              <li
+                key={app}
+                data-side={i < LEFT.length ? "left" : "right"}
+                data-row={i % LEFT.length}
+              >
                 <StoryApp app={app} size={48} />
               </li>
             ))}

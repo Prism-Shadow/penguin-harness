@@ -212,7 +212,12 @@ export function PersonalOs() {
                 }
               >
                 <p className="desk-bar">
-                  <img src={`${import.meta.env.BASE_URL}penguin-logo.svg`} alt="" width={16} height={16} />
+                  <img
+                    src={`${import.meta.env.BASE_URL}penguin-logo.svg`}
+                    alt=""
+                    width={16}
+                    height={16}
+                  />
                   <span className="desk-who">{c.desks[i]!.who}</span>
                   <span className="desk-theme">{desk.pack.names[locale]}</span>
                 </p>

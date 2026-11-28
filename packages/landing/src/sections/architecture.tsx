@@ -104,20 +104,20 @@ function TuningArt({ version }: { version: number }) {
   );
 }
 
-function Column({
-  index,
-  art,
-}: {
-  index: number;
-  art: ReactNode;
-}) {
+function Column({ index, art }: { index: number; art: ReactNode }) {
   const c = S.architecture;
   const col = c.columns[index]!;
   return (
     <article className="arch-col">
       <p className="arch-kicker">{c.classic}</p>
       <p className="arch-concept">{col.concept}</p>
-      <SiteGlyph name="arrowDown" width={18} height={18} className="arch-arrow" aria-hidden="true" />
+      <SiteGlyph
+        name="arrowDown"
+        width={18}
+        height={18}
+        className="arch-arrow"
+        aria-hidden="true"
+      />
       <p className="arch-kicker">Super Harness</p>
       <h3 className="arch-impl">{col.impl}</h3>
       <p className="arch-desc">{col.desc}</p>

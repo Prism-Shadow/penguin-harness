@@ -230,9 +230,9 @@ for (const [lang, width] of [
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.addInitScript((lang) => localStorage.setItem("penguin-site.lang", lang), lang);
     await page.goto("/");
-    const anchors = await page.locator("main .section-anchor").evaluateAll((els) =>
-      els.map((el) => el.id),
-    );
+    const anchors = await page
+      .locator("main .section-anchor")
+      .evaluateAll((els) => els.map((el) => el.id));
     const story = [
       "cases",
       "harness-os",

@@ -18,7 +18,16 @@ const EDITOR_TABS = ["prompt.md", "agent.ts", "config.json"];
 const RELEASE = "v1.0";
 
 /** The personal OS's home screen before the new app joins it. */
-const HOME: readonly AppKey[] = ["docs", "legal", "slides", "support", "data", "mail", "board", "review"];
+const HOME: readonly AppKey[] = [
+  "docs",
+  "legal",
+  "slides",
+  "support",
+  "data",
+  "mail",
+  "board",
+  "review",
+];
 const NEW_APP: AppKey = "contracts";
 
 /** 0 empty composer, 1 typed, 2 building, 3 landed, 4 the personal OS lit. */
@@ -81,7 +90,12 @@ export function VibeCoding() {
           </p>
           <div className="product-scene vibe-card">
             <p className="vibe-bar">
-              <img src={`${import.meta.env.BASE_URL}penguin-logo.svg`} alt="" width={22} height={22} />
+              <img
+                src={`${import.meta.env.BASE_URL}penguin-logo.svg`}
+                alt=""
+                width={22}
+                height={22}
+              />
               <strong>PenguinHarness</strong>
               <span className="story-chip story-chip-blue" data-on={step >= 4 || undefined}>
                 <SiteGlyph name="house" width={13} height={13} aria-hidden="true" />
