@@ -61,12 +61,24 @@ const AMSP_META = {
   imageAlt: "AMSP: Agent Message Stream Protocol",
 };
 
+const RSI_API_META = {
+  title: "RSI API: Recursive Self-Improvement API",
+  description:
+    "Verifiable self-improvement across agent harnesses: capture traces, surface data gaps honestly, and write back skills only after benchmark proof clears the gate.",
+  image: "/og-rsi-api.png",
+  imageAlt: "RSI API: Recursive Self-Improvement API",
+};
+
 /**
- * Non-blog landing SPA pages: the desktop download page and the AMSP page. A page with `meta`
- * gets its own title, description and share card in its shell (route-shell.mjs).
+ * Non-blog landing SPA pages: the desktop download page, the AMSP page, and the RSI API page.
+ * A page with `meta` gets its own title, description and share card in its shell (route-shell.mjs).
  */
 export function pageRoutes() {
-  return [{ route: "/download/" }, { route: "/amsp/", meta: AMSP_META }];
+  return [
+    { route: "/download/" },
+    { route: "/amsp/", meta: AMSP_META },
+    { route: "/rsi-api/", meta: RSI_API_META },
+  ];
 }
 
 /**
