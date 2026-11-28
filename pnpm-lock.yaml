@@ -3030,7 +3030,7 @@ packages:
     version: 0.2.19
 
   '@penguinharness/ace-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-ace-rsi-toolkit-0.2.19-rc.2.tgz':
-    resolution: {integrity: sha512-rz64OdlNe0itJ0ia3728kph0+A0GDsWN+6HlPe9TO+PSaNondYuW+p6oADByHUQh8nYEjY3crA+3yJKO1SJLZQ==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-ace-rsi-toolkit-0.2.19-rc.2.tgz}
+    resolution: {integrity: sha512-+OKm8plcHWGB6wbnysJEPNt3MmuIIC4qzE+Vnc6IyOMvmSP3yyNOJ3prHTTEbkoA8/FG68GAmAzJiMkHdu4ywQ==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-ace-rsi-toolkit-0.2.19-rc.2.tgz}
     version: 0.2.19-rc.2
 
   '@penguinharness/agent-company@file:plugins/agent-company':
@@ -3044,11 +3044,11 @@ packages:
     engines: {node: '>=24'}
 
   '@penguinharness/ape-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-ape-rsi-toolkit-0.2.19-rc.2.tgz':
-    resolution: {integrity: sha512-tox7O2UMLG4qZoo87KiupyvGU/XI2X4PlHr93u2w/DIdjehAq8CWzgbYlUKqPznxam67oXbTyiwKZsFocYge8g==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-ape-rsi-toolkit-0.2.19-rc.2.tgz}
+    resolution: {integrity: sha512-qQ+6CQ2neGfq5OQPV+FW347f6thX53qqpnAJvGllbH3KfQ9vu2fssDyuGtUED9q+FhS/TEqGAJtghWKpsyCYLQ==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-ape-rsi-toolkit-0.2.19-rc.2.tgz}
     version: 0.2.19-rc.2
 
   '@penguinharness/awm-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-awm-rsi-toolkit-0.2.19-rc.2.tgz':
-    resolution: {integrity: sha512-IEMZBulLh69uxM9DMplWXrRlnnUSra0d18yNTIUTsA+xH/0dLu/d1K2ORCBIbDkzMuUaYNjAeLsr7c/atqqHWQ==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-awm-rsi-toolkit-0.2.19-rc.2.tgz}
+    resolution: {integrity: sha512-qPlE/FlVvAdLWnFGBXxMrShb/9EJ9b/ZHtcnIkBAJezSeuJ4lEBFU7QA0LYZp7Txugj7SSopcFmcalcqC3yxdA==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-awm-rsi-toolkit-0.2.19-rc.2.tgz}
     version: 0.2.19-rc.2
 
   '@penguinharness/browser-automation@file:plugins/browser-automation':
@@ -3085,11 +3085,11 @@ packages:
     engines: {node: '>=24'}
 
   '@penguinharness/openskill-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-openskill-rsi-toolkit-0.2.22-rc.2.tgz':
-    resolution: {integrity: sha512-PxElI6MSMxEmR/RYu5IuzwtQjNSjVKyT4aVAkoDOft8NKys+Ty1WfOQdOCBcZ6a0ZLVsrMeOjXQ4jdq6DEXNzA==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-openskill-rsi-toolkit-0.2.22-rc.2.tgz}
+    resolution: {integrity: sha512-hSd7DxZfMRVUcbJxI8wI8Jtz5kl8Cj+o/NJ+Ori+3RExPtuCOODE9KT6HDhxgcZdHDFQTyTxNzYBe1xJJhej4w==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-openskill-rsi-toolkit-0.2.22-rc.2.tgz}
     version: 0.2.22-rc.2
 
   '@penguinharness/opro-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-opro-rsi-toolkit-0.2.19-rc.2.tgz':
-    resolution: {integrity: sha512-2J/XqFFQ1AbNuppOF7Hrz4lMiyOfFt8n2mK1Pukmsq4v0+v3DOfPa2acJhq2duWsQLn2bWeZZx8go52HbuzbrA==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-opro-rsi-toolkit-0.2.19-rc.2.tgz}
+    resolution: {integrity: sha512-5Qh7IqYYB1HqDAjSlNANhSRK9cA8ADroWJfA3Cy9hmfROc+m+ZM4rGx0mxuiZUTUG75liYqwbuiG/Px83TMulg==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-opro-rsi-toolkit-0.2.19-rc.2.tgz}
     version: 0.2.19-rc.2
 
   '@penguinharness/penguin-support@file:plugins/penguin-support':
@@ -3103,11 +3103,11 @@ packages:
     version: 0.2.20-rc.1
 
   '@penguinharness/rrsi-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rrsi-rsi-toolkit-0.2.19-rc.2.tgz':
-    resolution: {integrity: sha512-ypVp1a5L30twEPzJenTPqyE1oDXoJFx6Uwobtqel/Q7M3VDMs7X9wvd1Obv8S72FiBAARj2K8uA+tQUBJVS/9Q==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rrsi-rsi-toolkit-0.2.19-rc.2.tgz}
+    resolution: {integrity: sha512-Tc5Fq+Ij+7v+LqHWeNh3+ACmgOiJRnd6yUNFjk1kqj9YJ+SG+scLGCaXXXsirHsKdH0quzE18ur3YwIs1KDvqA==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rrsi-rsi-toolkit-0.2.19-rc.2.tgz}
     version: 0.2.19-rc.2
 
   '@penguinharness/rsi-workbench@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rsi-workbench-0.2.0.tgz':
-    resolution: {integrity: sha512-MF/s5efGwl5Ssv1MivhnKJLWIIev45UWowe6HpoiXZLuirtjf9b/fc/wH3FeXKTSmzOqoRKLDXoa46AqcVw3BQ==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rsi-workbench-0.2.0.tgz}
+    resolution: {integrity: sha512-VwTIz5f12U6SWYJlqnyiLuTtxzi7xB2IHTweXu50q2nNqHmEkbnS4aqdsomn+JjcGcuJ9s+Iz8dv2rsRmG8hog==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rsi-workbench-0.2.0.tgz}
     version: 0.2.0
     engines: {node: '>=24'}
 
@@ -3116,11 +3116,11 @@ packages:
     version: 0.2.19
 
   '@penguinharness/skilladam-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-skilladam-rsi-toolkit-0.2.19-rc.2.tgz':
-    resolution: {integrity: sha512-geSORP2qoeEZtEFpXIXSL/mrn7X5hWU/7qqVo4cVkyUdEjhEY0O/3sZwKDYAK9JtjEMrf7UtaroXeIpMgsNamg==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-skilladam-rsi-toolkit-0.2.19-rc.2.tgz}
+    resolution: {integrity: sha512-P6MiFeUVTKu/e/ejqCWYn/LqG9p00+CX6/FdNLZiKJyjXiVixExoU4kHDeqZJ2A6dr98KldIOjbbYj04DI0SRg==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-skilladam-rsi-toolkit-0.2.19-rc.2.tgz}
     version: 0.2.19-rc.2
 
   '@penguinharness/skillopt-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-skillopt-rsi-toolkit-0.2.19-rc.2.tgz':
-    resolution: {integrity: sha512-q651jdaHawOQ1mwEQreb3SCPb54dmjjNeOObOtn+rp0YuaSbQdkSu+HtevXPFY7DCWQCG35yyTKg77sdJIzBCA==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-skillopt-rsi-toolkit-0.2.19-rc.2.tgz}
+    resolution: {integrity: sha512-Q5oTI9HWuFUTrNR9xHUTWkzSTESjbruYvM/P9XVNjxBz0bqNF0Ouacsf5V7LB5iDc8RqJrrdrPbi4HBIepOxGw==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-skillopt-rsi-toolkit-0.2.19-rc.2.tgz}
     version: 0.2.19-rc.2
 
   '@penguinharness/software-development@file:plugins/software-development':
@@ -3134,7 +3134,7 @@ packages:
     resolution: {directory: plugins/trace-lookup, type: directory}
 
   '@penguinharness/trace-rsi-toolkit@https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-trace-rsi-toolkit-0.2.19-rc.2.tgz':
-    resolution: {integrity: sha512-JCVv2AomLRmONqcCvq8NMpDxL4T7Mj21smTGycc0YZbWduNTQpVjU0336Pksm/Jfr/eTTpEQsE/bog9ORb9vkQ==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-trace-rsi-toolkit-0.2.19-rc.2.tgz}
+    resolution: {integrity: sha512-zFCDIFNDCLbbM5tEgmCAR++c9kSFzg1HBOZCoExR+nTTiG586Z5fCEoe4UTWZr7XdE8Oy9V+bu8r6jzUDIQU4w==, tarball: https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-trace-rsi-toolkit-0.2.19-rc.2.tgz}
     version: 0.2.19-rc.2
 
   '@penguinharness/use-bento-slides@file:plugins/use-bento-slides':
