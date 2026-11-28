@@ -4,10 +4,8 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
  * Merge queue: lets multiple concurrent producers push AmspRecord entries; a single
  * consumer pulls and yields them in push order. Finishes once all producers are done and
  * the queue is drained. It is the engine's merge point for a turn's concurrent streams
- * (the LLM consumer plus N tool executions — see /docs/message-flow § "The merge point:
- * MergeQueue"), and the same pump turns a context opener's published records into live
- * yields (see `pumpOpener`): the engine's post-compaction `openNextContext` and the Session's
- * first-run bootstrap deliver through one mechanism.
+ * (the LLM consumer plus N tool executions), and the same queue turns the records the
+ * Session's first-run bootstrap publishes into live yields (see `pumpOpener`).
  */
 export class MergeQueue {
   private items: AmspRecord[] = [];
@@ -57,8 +55,7 @@ export class MergeQueue {
  * moment it is published, the queue closes when the opener settles, and the opener's outcome
  * is `result`. A rejection is deferred to that promise (never reported as unhandled while the
  * queue is still being drained), so the caller pumps the queue to its end, then awaits
- * `result`. The engine's post-compaction open and the Session's first-run bootstrap are the
- * two pumps.
+ * `result`. The Session's first-run bootstrap is pumped this way.
  */
 export function pumpOpener<T>(open: (emit: (msg: AmspRecord) => void) => T | Promise<T>): {
   queue: MergeQueue;

@@ -61,9 +61,9 @@ import type {
   LLMOutcome,
   ThinkingLevelName,
 } from "../src/interfaces/index.js";
-import { ContextEngine } from "../src/engine/context-engine.js";
+import { ContextEngine } from "../src/engine/index.js";
 import { Session } from "../src/session.js";
-import type { CompactionSettings, CompactionToolGate } from "../src/engine/context-engine.js";
+import type { CompactionSettings, CompactionToolGate } from "../src/engine/index.js";
 import { GenerativeModel } from "../src/llm/index.js";
 import type { UniConfig, UniEvent, UniMessage } from "@prismshadow/mmsp";
 import {

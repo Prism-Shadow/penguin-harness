@@ -57,8 +57,8 @@ import type {
   LLMInterface,
   LLMOutcome,
 } from "../src/interfaces/index.js";
-import { ContextEngine } from "../src/engine/context-engine.js";
-import type { CompactionSettings } from "../src/engine/context-engine.js";
+import { ContextEngine } from "../src/engine/index.js";
+import type { CompactionSettings } from "../src/engine/index.js";
 import { ModelSwitchRefusedError, Session } from "../src/session.js";
 import type {
   ModelSwitchSupport,

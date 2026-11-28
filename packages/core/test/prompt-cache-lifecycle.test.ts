@@ -27,7 +27,7 @@ import { buildScheduledMessage } from "@prismshadow/amsp/markers";
 import { sessionMeta, userText } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import { Writer, readTrace, resumeTrace } from "../src/trace/index.js";
-import type { CompactionSettings, TraceSink } from "../src/engine/context-engine.js";
+import type { CompactionSettings, TraceSink } from "../src/engine/index.js";
 import { DETACHED_TOOL_NOTE_PREFIX } from "../src/interfaces/index.js";
 import type {
   EnvironmentInterface,

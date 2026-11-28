@@ -23,8 +23,8 @@ import {
 } from "@prismshadow/amsp/records";
 import type { AmspRecord, TextPayload } from "@prismshadow/amsp/records";
 import type { EnvironmentInterface, LLMInterface, LLMOutcome } from "../src/interfaces/index.js";
-import type { TraceSink } from "../src/engine/context-engine.js";
-import { ContextEngine } from "../src/engine/context-engine.js";
+import type { TraceSink } from "../src/engine/index.js";
+import { ContextEngine } from "../src/engine/index.js";
 
 /** Tools are never executed here: every call is either stopped before dispatch or absent. */
 const environment: EnvironmentInterface = {

@@ -47,7 +47,7 @@ import type {
 } from "@prismshadow/amsp/records";
 import { Environment } from "../src/environment/index.js";
 import { Writer, readTrace } from "../src/trace/index.js";
-import { ContextEngine, reconnectDelayMs } from "../src/engine/context-engine.js";
+import { ContextEngine, reconnectDelayMs } from "../src/engine/index.js";
 
 import { parseUserSteeringText } from "@prismshadow/amsp/markers";
 import { imagesToScratchpadPaths } from "../src/internal/session-support.js";

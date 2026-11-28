@@ -45,7 +45,7 @@ import type {
   LLMInterface,
   LLMOutcome,
 } from "../src/interfaces/index.js";
-import type { CompactionSettings, TraceSink } from "../src/engine/context-engine.js";
+import type { CompactionSettings, TraceSink } from "../src/engine/index.js";
 import { Session } from "../src/session.js";
 import type { SessionConfig } from "../src/session.js";
 import type { StopHook } from "../src/hooks/stop-hook.js";

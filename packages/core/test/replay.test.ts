@@ -64,7 +64,7 @@ import {
 } from "@prismshadow/amsp/markers";
 import { parseTraceLines, readTraceTolerant, resumeTrace } from "../src/trace/resume.js";
 import { buildCompactionHandoff } from "../src/engine/compaction-carry.js";
-import { ContextEngine } from "../src/engine/context-engine.js";
+import { ContextEngine } from "../src/engine/index.js";
 import { Environment } from "../src/environment/index.js";
 import { Writer, readTrace } from "../src/trace/index.js";
 import type { ApproveFn, EnvironmentInterface, LLMInterface } from "../src/interfaces/index.js";

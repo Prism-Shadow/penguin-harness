@@ -67,7 +67,7 @@ import { generateTitleWithLLM } from "./internal/session-title.js";
 import type { SessionTitleResult } from "./internal/session-title.js";
 import { readTraceTolerant } from "./trace/resume.js";
 import { buildCompactionHandoff } from "./engine/compaction-carry.js";
-import { compactAvailability, ContextEngine } from "./engine/context-engine.js";
+import { compactAvailability, ContextEngine } from "./engine/index.js";
 import type {
   CompactAvailability,
   CompactionSettings,
@@ -77,7 +77,7 @@ import type {
   OpenedContext,
   RunOptions,
   TraceSink,
-} from "./engine/context-engine.js";
+} from "./engine/index.js";
 
 /**
  * A context as the composition layer opens it for a Session: the engine's
@@ -131,9 +131,9 @@ export interface SessionConfig {
    * composition layer assembles them from the Agent State as it is then — and the records it
    * produced while opening (its MCP connect pair and tool_list_ready, through `opts.emit`).
    * The Session adopts the meta as its current one (`metaMessage`); the engine yields the
-   * records live, writes meta and records at the head of the rotated Trace file (streaming the
-   * meta as it writes it), and seeds
-   * the new LLM's cumulative session counts itself. Context compaction is unavailable if not
+   * records once the context is open, behind the `compaction_end`, writes meta and records at
+   * the head of the rotated Trace file (streaming the meta as it writes it), and keeps the
+   * Session's cumulative token counts itself. Context compaction is unavailable if not
    * provided. The hooks it answers with become the Session's (see
    * {@link SessionOpenedContext}).
    */
@@ -849,8 +849,8 @@ export class Session {
    * per-server outcomes; the wall time is the pair's timestamp difference), then the
    * `tool_list_ready` carrying the resolved toolset (split out of session_meta precisely
    * so the meta never has to wait for this phase) — and a merge queue turns them into
-   * live yields here while it runs: the same pump the engine's post-compaction opener
-   * uses, because opening the first context and opening a later one are one procedure.
+   * live yields here while it runs. Opening a later context is the same procedure, whose
+   * records the engine holds until that context is open.
    *
    * The records are yielded live, but their Trace writes are DEFERRED to the engine
    * (ContextEngineDeps.bootstrapRecords / toolList): the engine writes them right after

@@ -111,7 +111,7 @@ import type {
 } from "@prismshadow/amsp/records";
 import { SUBAGENT_NAME } from "./environment/tools/run-subagent.js";
 import { INPUT_SUBAGENT_NAME } from "./environment/tools/input-subagent.js";
-import type { CompactionSettings, OpenContextOptions } from "./engine/context-engine.js";
+import type { CompactionSettings, OpenContextOptions } from "./engine/index.js";
 import type {
   ApproveFn,
   CommandPolicyConfig,
@@ -1539,8 +1539,9 @@ export class Agent {
     // whatever MCP Servers are still pending on the Environment (publishing the connect
     // pair around the wait when there are any — at the first open that is every configured
     // server), resolves the toolset, publishes the toolset record, and builds the context's
-    // LLM object. The caller's `emit` decides where the records go live (the Session's
-    // first-run pump, or the engine's rotation pump).
+    // LLM object. The caller's `emit` decides when the records reach the stream: the Session's
+    // first-run pump yields them as they are published, the engine holds a rotation's until
+    // the context is open.
     const openAssembled = async (
       context: AssembledContext,
       emit: OpenContextOptions["emit"],
