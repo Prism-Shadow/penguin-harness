@@ -3,7 +3,7 @@
 - **Date:** 2026-11-28
 - **Type:** fix
 - **Scope:** `server`, `cli`, `desktop`, `docs`, `ci`
-- **PR:** [#PR](https://github.com/Prism-Shadow/penguin-harness/pull/PR)
+- **PR:** [#1945](https://github.com/Prism-Shadow/penguin-harness/pull/1945)
 
 [中文版](2026-11-28-firecrawl-not-preinstalled.zh.md)
 
