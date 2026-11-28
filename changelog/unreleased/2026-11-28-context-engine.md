@@ -3,7 +3,7 @@
 - **Date:** 2026-11-28
 - **Type:** feature
 - **Scope:** `core`, `amsp`, `web`, `trace`, `docs`
-- **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
+- **PR:** [#1950](https://github.com/Prism-Shadow/penguin-harness/pull/1950)
 - **Breaking:** yes — an embedder's own `ContextEngineDeps.buildHandoff` is called before `compaction_end` is written
 
 [中文版](2026-11-28-context-engine.zh.md)

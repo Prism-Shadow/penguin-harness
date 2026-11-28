@@ -3,7 +3,7 @@
 - **Date:** 2026-11-28
 - **Type:** feature
 - **Scope:** `core`, `amsp`, `web`, `trace`, `docs`
-- **PR:** [#0000](https://github.com/Prism-Shadow/penguin-harness/pull/0000)
+- **PR:** [#1950](https://github.com/Prism-Shadow/penguin-harness/pull/1950)
 - **Breaking:** yes — 嵌入方自己提供的 `ContextEngineDeps.buildHandoff` 改在 `compaction_end` 写下之前调用
 
 [English](2026-11-28-context-engine.md)
