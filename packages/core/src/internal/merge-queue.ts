@@ -47,6 +47,15 @@ export class MergeQueue {
       });
     }
   }
+
+  /** Yields every message in push order, until all producers are done and the queue is empty. */
+  async *drain(): AsyncGenerator<AmspRecord> {
+    for (;;) {
+      const msg = await this.next();
+      if (msg === null) return;
+      yield msg;
+    }
+  }
 }
 
 /**

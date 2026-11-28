@@ -75,15 +75,6 @@ export interface RequestResult extends Attempt {
   receivedContent: boolean;
 }
 
-/** Yields every record pushed to `queue` until its producers are done and it is empty. */
-export async function* drain(queue: MergeQueue): AsyncGenerator<AmspRecord> {
-  for (;;) {
-    const msg = await queue.next();
-    if (msg === null) return;
-    yield msg;
-  }
-}
-
 export async function* runRequest(
   host: RequestHost,
   input: AmspRecord[],
@@ -163,7 +154,7 @@ export async function* runRequest(
     }
   })();
 
-  yield* drain(queue);
+  yield* queue.drain();
   await drive;
 
   const ids = toolCalls.map((call) => call.payload.tool_call_id);

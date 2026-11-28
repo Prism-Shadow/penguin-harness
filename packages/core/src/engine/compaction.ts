@@ -32,7 +32,7 @@ import type { CompactionSettings, CompactionToolGate } from "./compaction-policy
 import type { ReconnectLadder } from "./reconnect.js";
 import { imageRejection } from "./refusal.js";
 import { hasInputImages, replaceInputImages } from "./rejected-images.js";
-import { drain, runRequest } from "./request.js";
+import { runRequest } from "./request.js";
 import type { RequestHost } from "./request.js";
 import { decideAndRun, interruptedOutput, outputsByCall, toolErrorOutput } from "./tool-calls.js";
 
@@ -235,7 +235,7 @@ async function* answerCalls(
       run.queue.removeProducer();
     }
   })();
-  yield* drain(run.queue);
+  yield* run.queue.drain();
   await drive;
   const found = outputsByCall(ids, run.outputs);
   const answered: AmspRecord[] = [];
