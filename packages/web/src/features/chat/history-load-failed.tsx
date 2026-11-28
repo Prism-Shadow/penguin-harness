@@ -19,12 +19,11 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { ICONS, LoadFailed, exceptionReport, isReportable } from "@prismshadow/penguin-ui";
-import { HistoryMachineRetry } from "./history-machine-retry";
+import { MachineRetry, machineAway } from "../machines";
 import { machineLink } from "../../lib/machine-link";
 import { machineForSession } from "../../lib/session-machines";
 import { S } from "../../lib/strings";
 import { useMachines } from "../../state/machines";
-import { machineAway } from "./machine-away";
 
 export function HistoryLoadFailed({
   projectId,
@@ -86,7 +85,7 @@ export function HistoryLoadFailed({
       action={{ label: S.chat.machineAway.openMachines, onClick: () => navigate("/machines") }}
       details={{ title: S.chat.machineAway.details, text: error }}
     >
-      {away.retry !== null && <HistoryMachineRetry projectId={projectId} away={away} />}
+      {away.retry !== null && <MachineRetry projectId={projectId} away={away} />}
     </LoadFailed>
   );
 }

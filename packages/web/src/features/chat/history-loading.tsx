@@ -39,12 +39,11 @@ import {
   useCountdown,
   useElapsedPast,
 } from "@prismshadow/penguin-ui";
-import { HistoryMachineRetry } from "./history-machine-retry";
+import { MachineRetry, machineAway } from "../machines";
 import { transferAmount } from "../../lib/history/transfer-amount";
 import { machineForSession } from "../../lib/session-machines";
 import { S } from "../../lib/strings";
 import { useMachines } from "../../state/machines";
-import { machineAway } from "./machine-away";
 
 /** How long a read may take before its progress replaces the skeleton. */
 const SKELETON_MS = 1_000;
@@ -191,7 +190,7 @@ export function HistoryLoading({
         />
         <div className="min-h-5 text-sm">
           {away !== null && away.retry !== null ? (
-            <HistoryMachineRetry projectId={projectId} away={away} />
+            <MachineRetry projectId={projectId} away={away} />
           ) : progress !== null && progress.waiting !== null ? (
             <LinkRetry
               waiting={progress.waiting}

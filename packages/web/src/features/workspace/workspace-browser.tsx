@@ -38,6 +38,16 @@
  * previews, which are iframes no handler on this side can hear, and inside the in-place
  * editor, where the native menu is how text gets pasted.
  *
+ * A Workspace on another machine waits for that machine while it is out of reach rather than
+ * failing: the listing and the file on screen stay (they are from before it dropped), a folder
+ * or a file asked for then waits, and what writes — upload, New, rename, delete, save, download —
+ * is held with the reason. The machine's own status (the machines module's `MachineCover`)
+ * stands in a band at the panel's foot, or as the panel's body while nothing was shown yet.
+ * Whether a failure is the machine out of reach or the machine's own answer is read from the
+ * machines account and the failure's code (`useMachineReach`); the machine's own answers — a path
+ * missing, a permission refused — are said as before. Once it is back, everything on screen is
+ * read afresh in place, the open editor's text untouched.
+ *
  * This file is the container: it lists, fetches, edits, uploads and guards. What the panel looks
  * like is the UI package's — the tree pane (`TreePane` over `FileTree`), the preview pane
  * (`PreviewPane`, with `WorkspaceFileEditor` in it while a file is edited), the draggable split
@@ -73,6 +83,7 @@ import {
   Input,
   FilesPanes,
   FilesToolbar,
+  PaneStatus,
   PreviewPane,
   ReaderFindBar,
   ReaderTools,
@@ -110,6 +121,7 @@ import { ApiError } from "../../api/client";
 import { filesApi, filesScopeKey, type FilesScope } from "../../api/workspace-files";
 
 import { useAuth } from "../../state/auth";
+import { useProjectIfAny } from "../../state/project";
 import { S } from "../../lib/strings";
 import { isDesktopShellWindow } from "../../lib/account-menu";
 import { useReaderFind } from "../../lib/reader-find";
@@ -163,6 +175,7 @@ import { restoreSelection } from "../../components/ui/text-selection";
 import { STAT_ICONS } from "../../lib/stat-icons";
 import { toneInk } from "../../lib/tone";
 import { setCloseGuard, tabKey } from "../dock";
+import { MachineCover, useMachineReach } from "../machines";
 import { WorkspaceTreeView } from "./workspace-tree-view";
 import { toastApiError } from "../../lib/toast-api-error";
 import { failureNode } from "../../lib/failure";
@@ -258,6 +271,14 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+/** `set` less `item`, the same set when it does not hold it. */
+function without(set: ReadonlySet<string>, item: string): ReadonlySet<string> {
+  if (!set.has(item)) return set;
+  const next = new Set(set);
+  next.delete(item);
+  return next;
+}
+
 /**
  * The tree row under a pointer, read off the row's data attributes — the drop hit test and
  * the context menu both resolve their target this way rather than through a handler per row,
@@ -290,7 +311,17 @@ function hitBlank(target: EventTarget | null): HTMLElement | null {
  * of the two it is rather than leaving a dead button with no explanation. A folder has no
  * version to wait for.
  */
-function FileActionVersionNote({ target }: { target: FileActionTarget | null }) {
+function FileActionVersionNote({
+  target,
+  held = null,
+}: {
+  target: FileActionTarget | null;
+  /** The machine is out of reach: why the action waits, in place of the version's state. */
+  held?: string | null;
+}) {
+  if (held !== null && target !== null) {
+    return <p className="text-xs text-fg-muted">{held}</p>;
+  }
   if (target === null || target.kind === "dir" || target.version !== null) return null;
   return (
     <p
@@ -300,6 +331,33 @@ function FileActionVersionNote({ target }: { target: FileActionTarget | null }) 
         ? S.files.actionVersionReading
         : (target.failed ?? S.files.actionVersionFailed)}
     </p>
+  );
+}
+
+/**
+ * An action the header offers on the file — a link while the machine answers — held while the
+ * machine is out of reach: the same square, disabled, with the reason in its hint.
+ */
+function HeldAction({
+  label,
+  held,
+  children,
+}: {
+  label: string;
+  held: string | null;
+  children: ReactNode;
+}) {
+  return (
+    <Tooltip label={held ?? label} extra placement="bottom" className="shrink-0">
+      <button
+        type="button"
+        aria-label={label}
+        disabled
+        className={`${iconActionClass} disabled:opacity-40`}
+      >
+        {children}
+      </button>
+    </Tooltip>
   );
 }
 
@@ -477,6 +535,18 @@ export function WorkspaceBrowser({
   filesRef.current = files;
   const scopeKeyRef = useRef(scopeKey);
   scopeKeyRef.current = scopeKey;
+  // The machine the files are on (null: this server). Back from out of reach, the panel reads
+  // what is on screen afresh (`backFromAway`, set once the loaders below exist).
+  const backFromAway = useRef<() => void>(() => {});
+  const reach = useMachineReach(files.machineId, () => backFromAway.current());
+  const reachRef = useRef(reach);
+  reachRef.current = reach;
+  const project = useProjectIfAny();
+  const projectId =
+    scope.kind === "workspace" ? scope.projectId : (project?.currentProject?.projectId ?? null);
+  /** Why an action that needs the machine is held while it is out of reach; null while it is not. */
+  const held = (action: string): string | null =>
+    reach.away && reach.alias !== null ? S.files.machine.held(action, reach.alias) : null;
   // A directory scope has no separate preview origin (its tokens name a Session), so its HTML
   // takes the same-origin sandbox the panel falls back to whenever isolation is off.
   const previewIsolated = serverPreviewIsolated && files.isolatablePreviews;
@@ -488,6 +558,8 @@ export function WorkspaceBrowser({
   /** Open directories (the root is always open and never listed here). */
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [loadingDirs, setLoadingDirs] = useState<ReadonlySet<string>>(() => new Set());
+  /** Folders opened while the machine was out of reach: their listings wait for it. */
+  const [heldDirs, setHeldDirs] = useState<ReadonlySet<string>>(() => new Set());
   const [rootError, setRootError] = useState<ReactNode>(null);
   /** The directory the breadcrumbs name and uploads land in: the selected file's, or the last folder clicked. */
   const [currentDir, setCurrentDir] = useState("");
@@ -505,6 +577,8 @@ export function WorkspaceBrowser({
     truncated: boolean;
   } | null>(null);
   const [searchError, setSearchError] = useState<ReactNode>(null);
+  /** Bumped to send the query in the box again (the machine back from out of reach). */
+  const [searchRound, setSearchRound] = useState(0);
   /** Which search each in-flight answer belongs to; an older one must not overwrite a newer. */
   const searchSeq = useRef(0);
   /** The directory last opened or closed, so the tree animates exactly that subtree once. */
@@ -605,6 +679,8 @@ export function WorkspaceBrowser({
   editorRef.current = editor;
   const currentDirRef = useRef(currentDir);
   currentDirRef.current = currentDir;
+  const selectedPathRef = useRef(selectedPath);
+  selectedPathRef.current = selectedPath;
   const previewRef = useRef(preview);
   previewRef.current = preview;
   const richViewRef = useRef(richView);
@@ -627,6 +703,7 @@ export function WorkspaceBrowser({
     setListings(new Map());
     setExpanded(new Set());
     setLoadingDirs(new Set());
+    setHeldDirs(new Set());
     setRootError(null);
     setCurrentDir("");
     setSelectedPath(null);
@@ -673,7 +750,8 @@ export function WorkspaceBrowser({
    * Fetches one directory's listing into the tree. Resolves true when it published; false
    * when it failed or was superseded (a newer request for the same directory, or a Session
    * switch). The root's failure shows in the tree; a nested directory that fails to list
-   * (deleted mid-turn) toasts and leaves the tree.
+   * (deleted mid-turn) toasts and leaves the tree. A request that never reached the machine
+   * says nothing of its own: the listing on screen stays, and a folder not listed yet waits.
    */
   const loadDir = useCallback(
     async (dir: string): Promise<boolean> => {
@@ -685,11 +763,18 @@ export function WorkspaceBrowser({
       try {
         const res = await files.list(dir);
         if (!current()) return false;
+        reachRef.current.answered();
         setListings((m) => new Map(m).set(dir, res.entries));
+        setHeldDirs((s) => without(s, dir));
         if (dir === "") setRootError(null);
         return true;
       } catch (err) {
         if (!current()) return false;
+        if (reachRef.current.caught(err)) {
+          if (dir !== "" && !listingsRef.current.has(dir)) setHeldDirs((s) => new Set(s).add(dir));
+          return false;
+        }
+        reachRef.current.answered();
         const text = err instanceof ApiError ? err.message : S.files.loadFailed;
         if (dir === "") {
           setRootError(failureNode(err, { text, ...privacyRef.current }));
@@ -743,7 +828,9 @@ export function WorkspaceBrowser({
    * Loads `filePath` into the preview. `refresh` re-reads a file already on screen (the
    * settled-turn refresh below): it must not touch the things that belong to the user's
    * hands — the rendered/source choice — and a failed re-read leaves what is on screen
-   * alone instead of replacing a working preview with "unsupported".
+   * alone instead of replacing a working preview with "unsupported". A file the machine is out
+   * of reach for is not presented: what is on screen stays, and a file chosen then waits in the
+   * preview's place until the machine is back (`backFromAway` opens it).
    */
   const previewPath = useCallback(
     async (filePath: string, opts?: { refresh?: boolean }) => {
@@ -762,6 +849,11 @@ export function WorkspaceBrowser({
         setRichView("rendered");
         setSourceError(null);
       }
+      // Served from the machine by URL, with nothing read here first: out of reach, there is
+      // nothing to draw yet.
+      const byUrl =
+        kind === "image" || kind === "pdf" || (kind === "html" && previewIsolatedRef.current);
+      if (byUrl && reachRef.current.away) return;
       if (kind === "image") {
         present({ path: filePath, name, kind: "image", nonce });
         return;
@@ -786,6 +878,7 @@ export function WorkspaceBrowser({
         // the srcDoc fallback rendered view of non-isolated HTML. A name that says nothing
         // about the type is sniffed: text opens as text, anything else stays a download.
         const result = await fetchTextPreview(files.fileUrl(filePath), kind === "unknown");
+        reachRef.current.answered();
         if (result === null) {
           if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
           return;
@@ -823,7 +916,9 @@ export function WorkspaceBrowser({
             toastInfo(S.files.unsavedRestored(name));
           }
         }
-      } catch {
+      } catch (err) {
+        if (reachRef.current.caught(err)) return;
+        reachRef.current.answered();
         // A re-read that fails (the Agent deleted the file mid-turn, a blip) keeps the
         // preview the user is looking at; only a fresh open reports it as unsupported.
         if (!refresh) present({ path: filePath, name, kind: "unsupported", nonce });
@@ -992,7 +1087,7 @@ export function WorkspaceBrowser({
       toastError(S.files.changedBeforeAction(baseName(path)));
     } else if (err instanceof ApiError && err.code === "target_exists" && to !== undefined) {
       toastError(S.files.targetExists(to));
-    } else {
+    } else if (!reachRef.current.caught(err)) {
       toastApiError(err, privacyRef.current);
     }
   };
@@ -1119,11 +1214,7 @@ export function WorkspaceBrowser({
   // never re-read — that would put the Agent's text under the user's hands — but silence until
   // the save would leave the user typing into a file that has already moved, so the editor says
   // so as soon as the turn lands, and the save's precondition turns into the conflict question.
-  const lastReloadSignal = useRef(reloadSignal);
-  useEffect(() => {
-    if (reloadSignal === lastReloadSignal.current) return;
-    lastReloadSignal.current = reloadSignal;
-    refreshAll();
+  const rereadOpen = useCallback(() => {
     const open = previewRef.current?.path ?? null;
     if (open === null) return;
     const editing = editorRef.current;
@@ -1178,7 +1269,28 @@ export function WorkspaceBrowser({
         // A failed probe says nothing; the save's precondition is the guarantee.
       }
     })();
-  }, [reloadSignal, refreshAll, previewPath]);
+  }, [previewPath]);
+
+  const lastReloadSignal = useRef(reloadSignal);
+  useEffect(() => {
+    if (reloadSignal === lastReloadSignal.current) return;
+    lastReloadSignal.current = reloadSignal;
+    refreshAll();
+    rereadOpen();
+  }, [reloadSignal, refreshAll, rereadOpen]);
+
+  // Back from out of reach: everything on screen is read afresh in place — the listing and every
+  // open folder (listed before, or waiting since), the open file as a finished turn re-reads it
+  // (an editor holding changes keeps them, and learns whether the file moved meanwhile), a file
+  // chosen while the machine was away, and the search in the box.
+  backFromAway.current = () => {
+    void loadDir("");
+    for (const dir of expandedRef.current) if (dir !== "") void loadDir(dir);
+    rereadOpen();
+    const chosen = selectedPathRef.current;
+    if (chosen !== null && previewRef.current?.path !== chosen) void previewPath(chosen);
+    setSearchRound((n) => n + 1);
+  };
 
   // External navigation command (clicking a file chip in a message / a file card): opens
   // the tree down to the target and previews it.
@@ -1235,6 +1347,8 @@ export function WorkspaceBrowser({
       // opening directory's rows may arrive with the listing rather than in this commit.
       setToggled((last) => ({ dir, open, serial: (last?.serial ?? 0) + 1 }));
       if (open && !listingsRef.current.has(dir)) void loadDir(dir);
+      // A closed folder waits for nothing: opened again, it asks again.
+      if (!open) setHeldDirs((s) => without(s, dir));
     },
     [loadDir],
   );
@@ -1265,17 +1379,19 @@ export function WorkspaceBrowser({
         .search(needle)
         .then((res) => {
           if (searchSeq.current !== run) return;
+          reachRef.current.answered();
           setSearchResult({ hits: res.hits, truncated: res.truncated });
           setSearchError(null);
         })
         .catch((e: unknown) => {
           if (searchSeq.current !== run) return;
           setSearchResult(null);
-          setSearchError(failureNode(e, privacyRef.current));
+          // Out of reach, the search waits with the rest and is sent again once it is back.
+          setSearchError(reachRef.current.caught(e) ? null : failureNode(e, privacyRef.current));
         });
     }, SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [query, files]);
+  }, [query, files, searchRound]);
 
   const openDirForFilter = useCallback(
     (dir: string) => {
@@ -1344,7 +1460,9 @@ export function WorkspaceBrowser({
             : p,
         );
       } catch (err) {
-        toastApiError(err, { text: S.files.loadFailed, ...privacyRef.current });
+        if (!reachRef.current.caught(err)) {
+          toastApiError(err, { text: S.files.loadFailed, ...privacyRef.current });
+        }
         return;
       }
     }
@@ -1405,7 +1523,8 @@ export function WorkspaceBrowser({
   /** A save asked for: by the ✓ (`leave`, back to the preview once written) or by the shortcut. */
   const requestSave = (leave = false): void => {
     const current = editorRef.current;
-    if (current === null || saving) return;
+    // Out of reach, the save waits: the ✓ says so, and the text stays where it is.
+    if (current === null || saving || reachRef.current.away) return;
     if (!isDirty(current)) {
       // Nothing to write: ✓ is done all the same, while the shortcut says why nothing happened.
       if (leave) leaveEditor();
@@ -1454,6 +1573,7 @@ export function WorkspaceBrowser({
         opts?.overwrite ? undefined : current.version,
       );
       if (scopeKeyRef.current !== key) return;
+      reachRef.current.answered();
       const stash = draftKey(key, current.path);
       if (leaveOnSave.current && editorRef.current?.draft === sent) {
         leaveEditor();
@@ -1496,6 +1616,9 @@ export function WorkspaceBrowser({
         setConflict({ name: baseName(current.path) });
         return;
       }
+      // The machine dropped under the write: nothing to report, the draft stays unsaved and the
+      // save is offered again once the machine is back.
+      if (reachRef.current.caught(err)) return;
       toastApiError(err, privacyRef.current);
     } finally {
       if (scopeKeyRef.current === key) setSaving(false);
@@ -1528,7 +1651,7 @@ export function WorkspaceBrowser({
       }
       toastSuccess(S.files.uploadedCount(uploaded.length));
     } catch (err) {
-      toastApiError(err, privacyRef.current);
+      if (!reachRef.current.caught(err)) toastApiError(err, privacyRef.current);
     } finally {
       if (scopeKeyRef.current === key) setUploading(null);
     }
@@ -1547,7 +1670,7 @@ export function WorkspaceBrowser({
    * against the real directory, not a stale or missing listing.
    */
   const stageUpload = async (picked: File[], dir: string): Promise<void> => {
-    if (uploadingRef.current !== null) return;
+    if (uploadingRef.current !== null || reachRef.current.away) return;
     const { accepted, rejected } = splitBySize(picked, WORKSPACE_UPLOAD_LIMIT_MB);
     if (rejected.length > 0) {
       toastError(
@@ -1624,7 +1747,7 @@ export function WorkspaceBrowser({
     } catch (err) {
       if (err instanceof ApiError && err.code === "target_exists") {
         toastError(S.files.targetExists(path));
-      } else {
+      } else if (!reachRef.current.caught(err)) {
         toastApiError(err, privacyRef.current);
       }
     } finally {
@@ -1642,7 +1765,7 @@ export function WorkspaceBrowser({
     try {
       await files.reveal(filePath);
     } catch (err) {
-      toastApiError(err, privacyRef.current);
+      if (!reachRef.current.caught(err)) toastApiError(err, privacyRef.current);
     }
   };
 
@@ -1870,7 +1993,15 @@ export function WorkspaceBrowser({
   const crumbs = crumbSegments.map((label) => ({ label }));
   const showTree = narrow ? selectedPath === null : treeVisible;
   const treeAlone = narrow && showTree;
-  const canEdit = preview !== null && editor === null && canEditPreview(preview);
+  // Out of reach, the file on screen is read-only: it is the text from before the machine dropped.
+  const canEdit = preview !== null && editor === null && canEditPreview(preview) && !reach.away;
+  /** The folders whose listing is on its way, or waits for the machine. */
+  const busyDirs = heldDirs.size === 0 ? loadingDirs : new Set([...loadingDirs, ...heldDirs]);
+  const uploadHeld = held(S.files.upload);
+  const newHeld = held(S.files.newMenu);
+  /** The menus' rows that reach the files wait with the reason. */
+  const menuHeld =
+    reach.away && reach.alias !== null ? S.files.machine.menuHeld(reach.alias) : null;
   /** A Markdown file in its rendered view: the reader, with nothing floating over it. */
   const markdownRendered = preview !== null && preview.kind === "md" && richView === "rendered";
   /** The source view is on screen: a text file, or Markdown/HTML with the toggle on Source. */
@@ -1928,11 +2059,13 @@ export function WorkspaceBrowser({
               <button
                 type="button"
                 aria-label={S.files.newMenu}
-                data-tooltip={S.files.newMenu}
+                data-tooltip={newHeld ?? S.files.newMenu}
+                data-tooltip-extra={newHeld !== null}
                 aria-haspopup="menu"
                 aria-expanded={newMenuOpen}
+                disabled={newHeld !== null}
                 onClick={() => setNewMenuOpen(!newMenuOpen)}
-                className={iconActionClass}
+                className={`${iconActionClass} disabled:opacity-40`}
               >
                 <GlyphIcon d={ICONS.plus} size={ICON_SIZE.iconButton} />
               </button>
@@ -1964,14 +2097,21 @@ export function WorkspaceBrowser({
               the glyph inside it is aria-hidden. While an upload runs the count is all the
               tooltip has left to say it with, so it goes there and the glyph becomes a
               spinner. */}
-          <Tooltip label={uploadLabel} placement="bottom" className="shrink-0">
+          <Tooltip
+            label={uploadHeld ?? uploadLabel}
+            extra={uploadHeld !== null}
+            placement="bottom"
+            className="shrink-0"
+          >
             <label
-              className={`${iconActionClass} focus-within:ring-2 focus-within:ring-gray-400/30`}
+              className={`${iconActionClass} focus-within:ring-2 focus-within:ring-gray-400/30 ${
+                uploadHeld !== null ? "opacity-40" : ""
+              }`}
             >
               <HiddenFileInput
                 multiple
                 onChange={onPick}
-                disabled={uploading !== null}
+                disabled={uploading !== null || uploadHeld !== null}
                 aria-label={uploadLabel}
               />
               {uploading !== null ? (
@@ -1985,7 +2125,13 @@ export function WorkspaceBrowser({
       }
       error={rootError ?? (rootListing === undefined ? null : searchError)}
       loading={rootError === null && rootListing === undefined}
-      pending={filter !== "" && searchResult === null ? S.files.searching : null}
+      pending={
+        filter !== "" && searchResult === null
+          ? reach.away
+            ? S.files.machine.searchLater
+            : S.files.searching
+          : null
+      }
       note={
         searchResult?.truncated === true ? S.files.searchTruncated(searchResult.hits.length) : null
       }
@@ -2014,6 +2160,7 @@ export function WorkspaceBrowser({
             {treeMenuTarget === "blank" ? (
               <WorkspaceNewMenuRows
                 labels={fileMenuLabels}
+                held={menuHeld}
                 onNewFile={() => {
                   closeTreeMenu();
                   beginCreate("file", "");
@@ -2027,6 +2174,7 @@ export function WorkspaceBrowser({
               <WorkspaceFileMenuRows
                 target={treeMenuTarget}
                 labels={fileMenuLabels}
+                held={menuHeld}
                 downloadHref={(path) => files.fileUrl(path, true)}
                 downloadName={baseName}
                 onCopyPath={(t) => {
@@ -2080,7 +2228,7 @@ export function WorkspaceBrowser({
         rows={rows}
         selectedPath={selectedPath}
         currentDir={currentDir}
-        loadingDirs={loadingDirs}
+        loadingDirs={busyDirs}
         dropTargetDir={drag.active ? drag.targetDir : null}
         scrollTo={scrollTo}
         rootEmpty={rootListing !== undefined && rootListing.length === 0}
@@ -2193,19 +2341,24 @@ export function WorkspaceBrowser({
             the name rather than riding a ⚠ beside it: the name is all an icon-only control
             has, and the tooltip shows the same words so the two cannot disagree. The tint is
             a second carrier, never the only one. */}
-        {/\.html?$/i.test(preview.name) && (
-          <Tooltip label={openInNewTabLabel} placement="bottom" className="shrink-0">
-            <a
-              href={files.previewUrl(preview.path)}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={openInNewTabLabel}
-              className={`${iconActionClass} ${previewIsolated ? "" : toneInk.attention}`}
-            >
+        {/\.html?$/i.test(preview.name) &&
+          (reach.away ? (
+            <HeldAction label={S.files.openInNewTab} held={held(S.files.openInNewTab)}>
               <GlyphIcon d={ICONS.externalLink} size={ICON_SIZE.iconButton} />
-            </a>
-          </Tooltip>
-        )}
+            </HeldAction>
+          ) : (
+            <Tooltip label={openInNewTabLabel} placement="bottom" className="shrink-0">
+              <a
+                href={files.previewUrl(preview.path)}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label={openInNewTabLabel}
+                className={`${iconActionClass} ${previewIsolated ? "" : toneInk.attention}`}
+              >
+                <GlyphIcon d={ICONS.externalLink} size={ICON_SIZE.iconButton} />
+              </a>
+            </Tooltip>
+          ))}
       </>
     );
 
@@ -2412,9 +2565,11 @@ export function WorkspaceBrowser({
             <GlyphIcon d={ICONS.cross} size={ICON_SIZE.iconButton} />
           </button>
         </Tooltip>
-        {/* No shortcut in its hint: the save shortcut saves and stays, this one leaves. */}
+        {/* No shortcut in its hint: the save shortcut saves and stays, this one leaves. Out of
+            reach, it waits with the reason; the text stays in the editor. */}
         <Tooltip
-          label={saving ? S.common.saving : S.files.saveAndClose}
+          label={saving ? S.common.saving : (held(S.files.saveAndClose) ?? S.files.saveAndClose)}
+          extra={reach.away}
           placement="bottom"
           className="shrink-0"
         >
@@ -2422,7 +2577,7 @@ export function WorkspaceBrowser({
             type="button"
             aria-label={S.files.saveAndClose}
             onClick={() => requestSave(true)}
-            disabled={saving}
+            disabled={saving || reach.away}
             className={`${iconActionClass} disabled:opacity-40`}
           >
             {saving ? (
@@ -2437,23 +2592,35 @@ export function WorkspaceBrowser({
       <>
         {richToggle}
         {canEdit && markdownRendered && editButton}
-        <Tooltip label={S.files.download} placement="bottom" className="shrink-0">
-          <a
-            href={files.fileUrl(preview.path, true)}
-            download={preview.name}
-            aria-label={S.files.download}
-            className={iconActionClass}
-          >
+        {reach.away ? (
+          <HeldAction label={S.files.download} held={held(S.files.download)}>
             <GlyphIcon d={ICONS.download} size={ICON_SIZE.iconButton} />
-          </a>
-        </Tooltip>
+          </HeldAction>
+        ) : (
+          <Tooltip label={S.files.download} placement="bottom" className="shrink-0">
+            <a
+              href={files.fileUrl(preview.path, true)}
+              download={preview.name}
+              aria-label={S.files.download}
+              className={iconActionClass}
+            >
+              <GlyphIcon d={ICONS.download} size={ICON_SIZE.iconButton} />
+            </a>
+          </Tooltip>
+        )}
         {isShellWindow && (
-          <Tooltip label={S.files.revealInFolder} placement="bottom" className="shrink-0">
+          <Tooltip
+            label={held(S.files.revealInFolder) ?? S.files.revealInFolder}
+            extra={reach.away}
+            placement="bottom"
+            className="shrink-0"
+          >
             <button
               type="button"
               aria-label={S.files.revealInFolder}
+              disabled={reach.away}
               onClick={() => void revealInFolder(preview.path)}
-              className={iconActionClass}
+              className={`${iconActionClass} disabled:opacity-40`}
             >
               <GlyphIcon d={ICONS.folderOpen} size={ICON_SIZE.iconButton} />
             </button>
@@ -2481,9 +2648,29 @@ export function WorkspaceBrowser({
             ) : undefined,
         }
       : shown === null
-        ? { kind: "opening" }
+        ? reach.away
+          ? // Chosen while the machine is out of reach: it opens once the machine is back.
+            { kind: "empty", title: S.files.machine.openLater }
+          : { kind: "opening" }
         : previewViewOf(shown);
   const selection = menuSelection;
+
+  /**
+   * The machine's status while it is out of reach or the panel reads afresh after it: the
+   * panel's body while nothing was listed yet, else a band at its foot under what stays.
+   */
+  const machineStatus = reach.reading !== null && (
+    <MachineCover
+      projectId={projectId}
+      reading={reach.reading}
+      copy={{
+        refreshing: S.files.machine.refreshing,
+        missing: S.files.machine.missing,
+        note: S.files.machine.note(rootListing !== undefined, dirty),
+      }}
+    />
+  );
+  const statusIsBody = machineStatus !== false && rootListing === undefined && rootError === null;
 
   const previewPane = (
     <PreviewPane
@@ -2559,6 +2746,7 @@ export function WorkspaceBrowser({
             <WorkspaceFileMenuRows
               target={{ path: shown.path, kind: "file" }}
               labels={fileMenuLabels}
+              held={menuHeld}
               downloadHref={(path) => files.fileUrl(path, true)}
               downloadName={baseName}
               onCopyPath={(t) => {
@@ -2643,28 +2831,42 @@ export function WorkspaceBrowser({
       )}
 
       {/* Wide, the tree and the handle beside it stay mounted and slide in and out of the panel's
-          left edge; narrow, one column holds the tree or the preview. */}
-      <FilesPanes
-        layout={layout}
-        treeAlone={showTree}
-        treeVisible={treeVisible}
-        tree={tree}
-        preview={previewPane}
-        dividerLabel={S.files.treeWidth}
-        onTreeWidthChange={setTreeWidthPref}
-        onTreeWidthCommit={writeTreeWidth}
-      >
-        {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
+          left edge; narrow, one column holds the tree or the preview. While the machine is out
+          of reach with nothing listed yet, its status is the body instead. */}
+      {!statusIsBody && (
+        <FilesPanes
+          layout={layout}
+          treeAlone={showTree}
+          treeVisible={treeVisible}
+          tree={tree}
+          preview={previewPane}
+          dividerLabel={S.files.treeWidth}
+          onTreeWidthChange={setTreeWidthPref}
+          onTreeWidthCommit={writeTreeWidth}
+        >
+          {/* Drop feedback: a dashed frame over the panel and a label naming the directory the
             files will land in. Pure feedback — it keeps the hit test on the rows underneath,
             which is how a folder row can be the target. */}
-        {drag.active && (
-          <DropOverlay
-            variant="frame"
-            glyph={ICONS.paperclip}
-            title={S.files.dropToUpload(dirLabel(drag.targetDir))}
-          />
-        )}
-      </FilesPanes>
+          {drag.active && (
+            <DropOverlay
+              variant="frame"
+              glyph={ICONS.paperclip}
+              title={uploadHeld ?? S.files.dropToUpload(dirLabel(drag.targetDir))}
+            />
+          )}
+        </FilesPanes>
+      )}
+      {/* One live region in both places, so a status is announced as it comes and changes; it
+          takes no focus, and gives a press's focus back to the tree when it goes. */}
+      <PaneStatus
+        placement={statusIsBody ? "body" : "band"}
+        returnFocus={() =>
+          rootRef.current?.querySelector<HTMLElement>('[role="tree"] [tabindex="0"]') ??
+          previewBodyRef.current
+        }
+      >
+        {machineStatus}
+      </PaneStatus>
 
       {/* The menu's picker. Not the app's HiddenFileInput: that one stays Tab-focusable because
           a <label> wraps and names it, and this one has no label — it is opened by a menu row
@@ -2686,6 +2888,7 @@ export function WorkspaceBrowser({
         tone="primary"
         confirmLabel={S.files.upload}
         cancelLabel={S.common.cancel}
+        confirmDisabled={reach.away}
         onClose={() => setPendingUpload(null)}
         onConfirm={() => {
           if (pendingUpload) void doUpload(pendingUpload.files, pendingUpload.dir);
@@ -2719,7 +2922,7 @@ export function WorkspaceBrowser({
         title={S.files.renameTitle}
         confirmLabel={S.files.renameConfirm}
         cancelLabel={S.common.cancel}
-        confirmDisabled={!actionReady(renameTarget) || renameDraft.trim() === ""}
+        confirmDisabled={!actionReady(renameTarget) || renameDraft.trim() === "" || reach.away}
         busy={fileActionBusy}
         tone="primary"
         onClose={() => setRenameTarget(null)}
@@ -2734,7 +2937,7 @@ export function WorkspaceBrowser({
           {...noAutofill}
           onChange={(e) => setRenameDraft(e.target.value)}
         />
-        <FileActionVersionNote target={renameTarget} />
+        <FileActionVersionNote target={renameTarget} held={held(S.files.renameConfirm)} />
       </ConfirmModal>
       {/* New text file or folder: a name under the directory it goes in. Enter creates, as the
           button does; a name the server finds taken leaves the dialog open on it. */}
@@ -2744,7 +2947,7 @@ export function WorkspaceBrowser({
         tone="primary"
         confirmLabel={S.files.createConfirm}
         cancelLabel={S.common.cancel}
-        confirmDisabled={newEntryName(createName) === ""}
+        confirmDisabled={newEntryName(createName) === "" || reach.away}
         busy={creating}
         onClose={() => setCreateTarget(null)}
         onConfirm={() => void applyCreate()}
@@ -2766,16 +2969,17 @@ export function WorkspaceBrowser({
           onKeyDown={(e) => {
             if (e.key !== "Enter" || e.nativeEvent.isComposing) return;
             e.preventDefault();
-            void applyCreate();
+            if (!reach.away) void applyCreate();
           }}
         />
+        {reach.away && <p className="text-xs text-fg-muted">{held(S.files.createConfirm)}</p>}
       </ConfirmModal>
       <ConfirmModal
         open={removeTarget !== null}
         title={S.files.deleteTitle}
         confirmLabel={S.common.delete}
         cancelLabel={S.common.cancel}
-        confirmDisabled={removeTarget?.version == null}
+        confirmDisabled={removeTarget?.version == null || reach.away}
         busy={fileActionBusy}
         onClose={() => setRemoveTarget(null)}
         onConfirm={() => void applyDelete()}
@@ -2783,7 +2987,7 @@ export function WorkspaceBrowser({
         <p className="text-sm text-gray-600 dark:text-gray-300">
           {S.files.deleteBody(removeTarget === null ? "" : baseName(removeTarget.path))}
         </p>
-        <FileActionVersionNote target={removeTarget} />
+        <FileActionVersionNote target={removeTarget} held={held(S.common.delete)} />
       </ConfirmModal>
       {/* Write-precondition conflict: the file changed after the editor opened it, so the
           save was refused with nothing written. Cancel keeps the draft and the editor. */}
@@ -2793,6 +2997,7 @@ export function WorkspaceBrowser({
         tone="primary"
         confirmLabel={S.files.overwriteAnyway}
         cancelLabel={S.common.cancel}
+        confirmDisabled={reach.away}
         onClose={() => setConflict(null)}
         onConfirm={() => void save({ overwrite: true })}
       >

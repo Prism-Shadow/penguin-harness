@@ -55,7 +55,7 @@ import {
 import { useChildSessions, useChildTranscript } from "./use-child-sessions";
 import { AgentTopologyView } from "./agent-topology-view";
 import { MessageStream, type StreamRenderContext } from "./message-stream";
-import { useListedAwayCover } from "./machine-cover";
+import { useListedAwayCover } from "../machines";
 import { useAgentSkills } from "./use-agent-skills";
 import type { ComposerReference } from "../../lib/workspace-tree";
 import { toastApiError } from "../../lib/toast-api-error";

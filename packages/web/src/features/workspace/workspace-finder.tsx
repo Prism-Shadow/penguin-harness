@@ -32,6 +32,12 @@
  * has no Workspace set yet (the sidebar's new-workspace button picks one after another from the
  * same place); with one set, it reopens revealing that folder in its parent.
  *
+ * A folder on another machine that cannot be listed because ssh cannot reach that machine (the
+ * machines account reads its link as reconnecting, stopped reconnecting or refused, and the
+ * listing came back `dir_not_found`) is the machine's state, not a missing folder: the machine's
+ * status (the machines module's `MachineCover`) stands in the list's place, and the folder is
+ * listed again once the machine is back.
+ *
  * Its look is the theme's: the places are navigation rows on the muted surface, the list's rows
  * are bands inset from the pane's edges on the same row radius, the address bar and the filter
  * wear the text-control look, and the toolbar is the dialog's head — laid straight into the
@@ -66,6 +72,7 @@ import {
   Modal,
   NavRow,
   NoticeStrip,
+  PaneStatus,
   Text,
   controlBase,
   isContextMenuKey,
@@ -87,6 +94,8 @@ import type { WorkspaceMachine } from "../../lib/workspace-machines";
 import { newEntryName } from "../../lib/workspace-tree";
 import { useSessions } from "../../state/sessions";
 import { useMachines } from "../../state/machines";
+import { machineLink } from "../../lib/machine-link";
+import { MachineCover, machineAway } from "../machines";
 import {
   EMPTY_HISTORY,
   TYPE_SELECT_RESET_MS,
@@ -499,6 +508,23 @@ export function WorkspaceFinder({
     const el = crumbsRef.current;
     if (el) el.scrollLeft = el.scrollWidth;
   }, [view.path, open]);
+
+  // A folder ssh could not list while ssh cannot reach the machine: the machine's state, said by
+  // its status; once ssh reaches it again the folder is listed again, and the status says so
+  // until it lands. A folder that still cannot be listed then is missing, and says so.
+  const link =
+    machine === null ? null : machineLink(machinesAccount.state, machinesAccount.settled, machine);
+  const sshAway =
+    link === "reconnecting" || link === "reconnectStopped" || link === "signInRefused";
+  const unlisted = view.error instanceof ApiError && view.error.code === "dir_not_found";
+  const listingAway = unlisted && sshAway;
+  const awayBefore = useRef(false);
+  useEffect(() => {
+    const was = awayBefore.current;
+    awayBefore.current = listingAway;
+    if (was && !listingAway && unlisted && open) load(view.path, { record: false });
+    // Keyed on the reading alone: the machine coming back is what reads the folder again.
+  }, [listingAway]);
 
   // Closed, render nothing: the finder stays mounted to keep its place, and every picker's
   // copy re-renders with the Sessions list, which changes far more often than it is opened.
@@ -996,6 +1022,25 @@ export function WorkspaceFinder({
 
   const permissionDenied =
     view.error instanceof ApiError && view.error.code === "dir_permission_denied";
+  const machineStatus = machine !== null && unlisted && (listingAway || loading) && (
+    <MachineCover
+      projectId={projectId}
+      reading={{
+        alias: machineLabel(machines, machine) ?? machine,
+        connected: !listingAway,
+        away: listingAway
+          ? machineAway(machinesAccount.state, machinesAccount.settled, machine)
+          : null,
+        stopped: null,
+        cached: false,
+      }}
+      copy={{
+        refreshing: S.files.machine.refreshing,
+        missing: S.files.machine.missing,
+        note: S.files.machine.note(false, false),
+      }}
+    />
+  );
   const hasRows = view.error === null && entries.length > 0;
 
   const sideRow = ({
@@ -1547,7 +1592,9 @@ export function WorkspaceFinder({
   );
 
   let body: ReactNode;
-  if (view.error !== null) {
+  if (machineStatus !== false) {
+    body = <PaneStatus placement="body">{machineStatus}</PaneStatus>;
+  } else if (view.error !== null) {
     // A refused folder says whose permission is missing and offers what can get it (see
     // deniedBox); any other failure names itself and offers Retry.
     const denied = permissionDenied

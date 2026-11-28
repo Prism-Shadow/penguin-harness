@@ -14,11 +14,20 @@
  * - Entries the caller `skip`s are never listed; with `stripFrontmatter`, a Markdown preview reads
  *   the body under a leading frontmatter block.
  * - Another directory is another browser: a changed scope starts over with nothing carried.
+ * - A directory on another machine waits for that machine while it is out of reach, as the Files
+ *   panel does: what is shown stays, a folder or a file asked for then waits, and the machine's
+ *   status stands under the browser (or in its place while nothing was listed yet); back, what
+ *   is on screen is read again.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactElement, ReactNode } from "react";
 import type { WorkspaceFileEntry } from "@prismshadow/penguin-server/api";
-import { FileBrowser, type FileBrowserPreview, type TreeToggle } from "@prismshadow/penguin-ui";
+import {
+  FileBrowser,
+  PaneStatus,
+  type FileBrowserPreview,
+  type TreeToggle,
+} from "@prismshadow/penguin-ui";
 import { filesApi, filesScopeKey, type FilesScope } from "../../api/workspace-files";
 import { formatBytes } from "../../lib/format";
 import { useReaderFind } from "../../lib/reader-find";
@@ -37,6 +46,8 @@ import {
   type TreeRow,
 } from "../../lib/workspace-tree";
 import { failureNode } from "../../lib/failure";
+import { useProjectIfAny } from "../../state/project";
+import { MachineCover, useMachineReach } from "../machines";
 
 export interface DirBrowserProps {
   /** The directory, as the Files panel addresses one. */
@@ -79,6 +90,11 @@ function DirBrowserBody({
   skipRef.current = skip;
   const leadRef = useRef(lead);
   leadRef.current = lead;
+  const backFromAway = useRef<() => void>(() => {});
+  const reach = useMachineReach(files.machineId, () => backFromAway.current());
+  const reachRef = useRef(reach);
+  reachRef.current = reach;
+  const project = useProjectIfAny();
 
   /** Listings by directory ("" is the root); a missing key means "not fetched yet". */
   const [listings, setListings] = useState<Listings>(() => new Map());
@@ -102,10 +118,13 @@ function DirBrowserBody({
       const seq = (dirRequest.current.get(dir) ?? 0) + 1;
       dirRequest.current.set(dir, seq);
       const current = (): boolean => dirRequest.current.get(dir) === seq;
+      /** The machine never got the request: the folder stays busy until it is back. */
+      let waits = false;
       setLoadingDirs((s) => new Set(s).add(dir));
       try {
         const res = await files.list(dir);
         if (!current()) return null;
+        reachRef.current.answered();
         const leftOut = skipRef.current;
         const entries =
           leftOut === undefined ? res.entries : res.entries.filter((entry) => !leftOut(entry));
@@ -114,10 +133,14 @@ function DirBrowserBody({
         return entries;
       } catch (error) {
         if (!current()) return null;
+        // The machine never got the request: what is listed stays, and the folder waits for it.
+        waits = reachRef.current.caught(error);
+        if (waits) return null;
+        reachRef.current.answered();
         setListError(failureNode(error, privacyOf(scope)));
         return null;
       } finally {
-        if (current()) {
+        if (current() && !waits) {
           setLoadingDirs((s) => {
             const next = new Set(s);
             next.delete(dir);
@@ -138,7 +161,8 @@ function DirBrowserBody({
       const base = { path, name, url, downloadUrl: files.fileUrl(path, true) };
       const request = ++previewRequest.current;
       if (kind === "image" || kind === "pdf") {
-        setPreview({ ...base, kind });
+        // Served from the machine by URL: out of reach, it waits rather than drawing broken.
+        setPreview(reachRef.current.away ? { ...base, kind, loading: true } : { ...base, kind });
         return;
       }
       const shown = kind === "md" ? "md" : "text";
@@ -146,6 +170,7 @@ function DirBrowserBody({
       try {
         const result = await fetchTextPreview(url, kind === "unknown");
         if (request !== previewRequest.current) return;
+        reachRef.current.answered();
         setPreview(
           result === null
             ? { ...base, kind: "unsupported" }
@@ -153,6 +178,9 @@ function DirBrowserBody({
         );
       } catch (error) {
         if (request !== previewRequest.current) return;
+        // Out of reach, the file waits where it would show, and opens once the machine is back.
+        if (reachRef.current.caught(error)) return;
+        reachRef.current.answered();
         setPreview({ ...base, kind: shown, error: failureNode(error, privacyOf(scope)) });
       }
     },
@@ -173,6 +201,14 @@ function DirBrowserBody({
       }
     });
   }, [loadDir, openFile]);
+
+  // Back from out of reach: the root and every open folder are listed again, and the file on
+  // screen (or waiting to open) is read again.
+  backFromAway.current = () => {
+    void loadDir("");
+    for (const dir of expanded) void loadDir(dir);
+    if (preview !== null) void openFile(preview.path);
+  };
 
   /** Opens or closes a directory; a first open fetches its listing. */
   const toggleDir = (dir: string): void => {
@@ -214,29 +250,49 @@ function DirBrowserBody({
       </span>
     );
 
-  return (
-    <FileBrowser
-      rows={flattenTree(listings, expanded)}
-      treeLabel={S.files.treeLabel}
-      selectedPath={preview?.path ?? null}
-      loadingDirs={loadingDirs}
-      toggled={toggled}
-      rowTrailing={rowTrailing}
-      treeLoading={listings.size === 0 && listError === null}
-      treeError={listError}
-      headerFallback={headerFallback}
-      preview={preview}
-      emptyPreview={S.files.selectFile}
-      emptyDirLabel={S.files.empty}
-      truncatedLabel={S.files.previewTruncated}
-      unsupportedLabel={S.files.previewUnsupported}
-      downloadLabel={S.files.download}
-      stripFrontmatter={stripFrontmatter}
-      resolveRef={resolveRef}
-      isFindKey={readerFind.isFindKey}
-      findShortcut={readerFind.findShortcut}
-      onToggleDir={toggleDir}
-      onOpenFile={openAndReveal}
+  const projectId =
+    scope.kind === "workspace" ? scope.projectId : (project?.currentProject?.projectId ?? null);
+  const status = reach.reading !== null && (
+    <MachineCover
+      projectId={projectId}
+      reading={reach.reading}
+      copy={{
+        refreshing: S.files.machine.refreshing,
+        missing: S.files.machine.missing,
+        note: S.files.machine.note(listings.size > 0, false),
+      }}
     />
+  );
+  const statusIsBody = status !== false && listings.size === 0 && listError === null;
+
+  return (
+    <>
+      {!statusIsBody && (
+        <FileBrowser
+          rows={flattenTree(listings, expanded)}
+          treeLabel={S.files.treeLabel}
+          selectedPath={preview?.path ?? null}
+          loadingDirs={loadingDirs}
+          toggled={toggled}
+          rowTrailing={rowTrailing}
+          treeLoading={listings.size === 0 && listError === null}
+          treeError={listError}
+          headerFallback={headerFallback}
+          preview={preview}
+          emptyPreview={S.files.selectFile}
+          emptyDirLabel={S.files.empty}
+          truncatedLabel={S.files.previewTruncated}
+          unsupportedLabel={S.files.previewUnsupported}
+          downloadLabel={S.files.download}
+          stripFrontmatter={stripFrontmatter}
+          resolveRef={resolveRef}
+          isFindKey={readerFind.isFindKey}
+          findShortcut={readerFind.findShortcut}
+          onToggleDir={toggleDir}
+          onOpenFile={openAndReveal}
+        />
+      )}
+      <PaneStatus placement={statusIsBody ? "body" : "band"}>{status}</PaneStatus>
+    </>
   );
 }

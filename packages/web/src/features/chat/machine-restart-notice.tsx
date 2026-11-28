@@ -12,7 +12,7 @@ import { useNavigate } from "react-router";
 import { Notice } from "@prismshadow/penguin-ui";
 import { S } from "../../lib/strings";
 import { useMachines } from "../../state/machines";
-import { machineRestartNeeded } from "./machine-away";
+import { machineRestartNeeded } from "../machines";
 
 export function MachineRestartNotice({ machineId }: { machineId: string }) {
   const machines = useMachines();

@@ -47,6 +47,7 @@ export * from "./components/feedback/skeleton/skeleton";
 export * from "./components/feedback/waiting/waiting";
 export * from "./components/feedback/empty-state/empty-state";
 export * from "./components/feedback/load-failed/load-failed";
+export * from "./components/feedback/pane-status/pane-status";
 
 // W1 — actions.
 export * from "./components/actions/close-button/close-button";
