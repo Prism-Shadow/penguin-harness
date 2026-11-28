@@ -1,476 +1,278 @@
 /**
- * A plugin's install steps: the decisions an install needs, one page each, in one dialog — the
- * way a phone's package installer pages through what it must ask before an app is ready. The
- * install itself happens on the plugin's button (its card's and its page's): the steps are where
- * that button goes when there is something to decide, and only then.
+ * A plugin's install, decided in one place and then run to the end: the popover its button opens
+ * (the UI package's `ConfirmPopover`, a sheet on a phone), the way a phone's store asks once and
+ * then fills the button until the app opens.
  *
- * The pages a plugin has, in order, are only those its install will take:
+ * The popover asks only what this install needs, and nothing else is there to read:
  *
- * - **On this server** — while the plugin is not on the server, or a server change of it runs or
- *   failed, or it is a plugin of server modules alone, or an admin's install it is (who may
- *   uninstall it from the server there): an admin installs it for the whole server
- *   (or enables a module the build ships), with what that does said before the press; a member
- *   asks an admin. While the install runs the page shows its staged bar and the step in words,
- *   and closing the dialog leaves it running on the button; when it fails the page says why,
- *   with Retry and the next places to look. Once the server has it, the page says so (and an
- *   admin can uninstall it from the server from here).
- * - **Choose agents** — for a plugin with something for Agents: who uses it, one Agent at a time,
- *   nothing added without a press (the owner's ask-first rule).
- * - **Ready** — once it was added to an Agent, or a server install finished: who has it, and the
- *   thing to do next (open its app, or its quick start).
+ * - **Install** (or **Add to agent**, when an admin put the plugin on the server and no agent has
+ *   it yet): the agents to add it to, one pre-selected — the agent of the conversation or the
+ *   Agent settings the person came from, else the Project's default agent — and the others
+ *   listed to tick as well, those that have it already marked as such; the new blank agent, once
+ *   the plugin is on the server; the command each of its stdio servers will run, when the plugin
+ *   brings one an agent lacks; where it installs, in one line, when the install puts it on a
+ *   server; and the one button. Nothing is added to an agent the person has not seen ticked
+ *   (ask first): the press is the confirmation, and from it the install runs without another
+ *   question, on the button and the cover.
+ * - **Ask**: a member, and the plugin is not on the server. Only an admin installs there: one
+ *   button tells an admin, and the popover then says it has.
+ * - **Running**: a press on a button whose install is under way says where it is — the staged bar
+ *   at full width, the step in a sentence, the amount — and that it cannot be stopped and carries
+ *   on whatever the person does next.
  *
- * The step indicator over the pages shows where the reader is once there are two pages or more;
- * Back and Next move between them, and the server step completing moves a dialog left open on to
- * the next page by itself. A member asking an admin, and a plugin the server already holds whose
- * steps were opened to manage it, have one page and no indicator.
+ * Closing it before the press starts nothing and stops nothing. The rest of what a plugin's
+ * agents need — removing it from one, updating one, setting up its MCP servers — is the agents
+ * list (plugin-card.tsx `AgentsDialog`), opened from the plugin's page.
  */
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode, type RefObject } from "react";
 
 import {
+  AgentAvatar,
   Button,
-  CloseButton,
+  ConfirmPopover,
   FailureText,
   GlyphIcon,
   ICON_SIZE,
   ICONS,
   InstallRing,
-  Modal,
-  StepIndicator,
 } from "@prismshadow/penguin-ui";
 import type { Failure } from "@prismshadow/penguin-ui";
-import type { InstallStage } from "../../api/endpoints";
 import { S } from "../../lib/strings";
 import { toneInk } from "../../lib/tone";
 import { InstallProgress } from "./install-bar";
-import {
-  installAmount,
-  installStepWords,
-  type DownloadProgress,
-  type InstallPhase,
-  type InstallStep,
-} from "./install-progress";
+import type { AttachProgress, DownloadProgress, InstallStep } from "./install-progress";
+import type { InstallStage } from "../../api/endpoints";
 
-/** What the server step is for this plugin and this reader. */
-export type ServerStep =
-  /** On the server already (or, for a module, running for this Project). */
-  | "done"
-  /** Not on the server: an admin installs it. */
-  | "install"
-  /** A server module the build ships, not run by this Project yet: an admin enables it. */
-  | "enable"
-  /** Not on the server, with Agent content or unread contents: a member asks an admin. */
-  | "ask"
-  /** Not on the server, server modules alone: a member cannot act. */
-  | "held"
-  /** Listed, but the selected machine has not reported a running module. */
-  | "unavailable";
+export type { ServerStep } from "./plugin-action";
+export type { InstallFailure } from "./server-installs";
 
-/** A server install that failed: why, and where the server's reports stood when it did. */
-export interface InstallFailure {
-  /** The words and, for a failure rather than a refusal, the report they offer. */
-  failure: Failure;
+/** An agent the popover lists. */
+export interface AgentChoice {
+  /** The install target's key. */
+  key: string;
+  agentId: string;
+  name: string;
+  /** The agent's own picture, when it has one. */
+  avatarSrc?: string | undefined;
+  /** The alias of the machine it lives on; null for this server. */
+  machine: string | null;
+  /** It has the whole plugin already: ticked, and not to be ticked off here. */
+  added: boolean;
+  /** Why it cannot take it right now (its machine is out of reach, its installs not read yet). */
+  held: string | null;
+}
+
+/** What a running install shows in the popover. */
+export interface RunningInstall {
+  plan: readonly InstallStep[];
   stage: InstallStage | null;
   progress: DownloadProgress | null;
+  attach: AttachProgress | null;
+  /** The step in a sentence, and the amount beside it when the server reports one. */
+  sentence: string;
+  amount: string | null;
 }
 
-/** One page of the steps. */
-export type InstallPage = "server" | "agents" | "done";
-
-/**
- * The pages an install of this plugin takes for this reader, in order (see the module comment):
- * the server's while it has something to do or say, the Agents' for a plugin with something for
- * them, and Ready wherever the steps end in something ready.
- */
-export function installPages(input: {
-  server: ServerStep;
-  /** Two for a plugin with Agent content, one for server modules alone. */
-  steps: 1 | 2;
-  /** A server change of the plugin is running, or its last install failed. */
-  serverRun: boolean;
-  /** The plugin's Agent part can be added before its Project module runs (a shipped hybrid). */
-  agentPackageAvailable?: boolean;
-  /** An admin may uninstall the plugin from the server, on its server page. */
-  removable?: boolean;
-}): InstallPage[] {
-  const { server, steps } = input;
-  // A member asking an admin has nothing past the server's page, unless the plugin's Agent part
-  // can be added before its module runs.
-  const asking = (server === "ask" || server === "held") && input.agentPackageAvailable !== true;
-  const pages: InstallPage[] = [];
-  if (server !== "done" || input.serverRun || steps === 1 || input.removable === true) {
-    pages.push("server");
-  }
-  if (steps === 2 && !asking && (server !== "unavailable" || input.agentPackageAvailable)) {
-    pages.push("agents");
-  }
-  if (
-    pages.includes("agents") ||
-    (steps === 1 && server !== "done" && !asking && server !== "unavailable")
-  ) {
-    pages.push("done");
-  }
-  return pages;
-}
-
-export interface InstallFlowProps {
+export type InstallPopoverProps = {
+  open: boolean;
+  onClose: () => void;
+  anchor: RefObject<HTMLElement | null>;
   /** The plugin's display name. */
   title: string;
-  icon: ReactNode;
-  /** The icon's edge in px, for the ring it wears while the install runs. */
-  iconSize: number;
-  /** The plugin's one-line description, shown before the install starts. */
-  description?: string | undefined;
-  version?: string | undefined;
-  /** Two steps for a plugin with Agent content, one for server modules alone. */
-  steps: 1 | 2;
-  /** The stages this install has, for this plugin and this reader (install-progress.ts). */
-  plan: readonly InstallStep[];
-  /** A published listing may omit the package contents until its archive is opened. */
-  contentsKnown: boolean;
-  server: ServerStep;
-  /** A shipped hybrid can install its Agent content under the existing module-request policy. */
-  agentPackageAvailable?: boolean;
-  moduleStatus?: string;
-  /** The server step is running. */
-  busy: boolean;
-  /** Another plugin's server change is running: one at a time. */
-  blocked: boolean;
-  /** The install is written for another machine, which takes it from this server. */
-  remote?: boolean;
-  progress?: DownloadProgress | null;
-  stage?: InstallStage | null;
-  /** The last server install of this plugin failed. */
-  failure?: InstallFailure | null;
-  onDismissFailure?: () => void;
-  onOpenSources?: () => void;
-  onImportFile?: () => void;
-  /** Installs (or, for `enable`, enables) it on the server. */
-  onServer: () => void;
-  /** Opens the administrator's confirmation of an uninstall from the server. */
-  onRemoveServer?: () => void;
-  machineLabel?: string;
-  /** Asks an admin to install it on the server (a member). */
-  onAsk: () => Promise<void>;
-  /** The Agents page's body. Null while the server's copy is not read yet. */
-  agents: ReactNode | null;
-  /** The Agents the plugin was added to while these steps were open, by name. */
-  added?: readonly string[];
-  /** What to do with the plugin once it is ready: open its app, or start its example. */
-  next?: { label: string; onClick: () => void } | null;
-  onClose: () => void;
-}
+} & (
+  | {
+      mode: "install" | "add";
+      /** The agents it can go on; null for a plugin of server modules alone. */
+      agents: readonly AgentChoice[] | null;
+      chosen: ReadonlySet<string>;
+      onChoose: (key: string, on: boolean) => void;
+      /** The new blank agent, once the plugin is on the server; absent before. */
+      onBlankAgent?: (() => void) | undefined;
+      /** What its stdio servers will run on the chosen agents' server; null when nothing. */
+      commands: ReactNode | null;
+      /** Where it installs, in one line, when the install puts it on a server; null otherwise. */
+      where: string | null;
+      onConfirm: () => void;
+    }
+  | { mode: "ask"; onAsk: () => Promise<void> }
+  | { mode: "running"; running: RunningInstall }
+);
 
-export function InstallFlow(props: InstallFlowProps) {
+export function InstallPopover(props: InstallPopoverProps) {
   const words = S.plugins.installModel;
-  const failed = props.failure != null && !props.busy;
-  const serverDone = props.server === "done";
-  // The pages are taken when the steps open and kept, so the server's page stays in the run
-  // (Back reaches it) after the install it ran is done.
-  const [pages] = useState(() =>
-    installPages({
-      server: props.server,
-      steps: props.steps,
-      serverRun: props.busy || failed,
-      ...(props.agentPackageAvailable ? { agentPackageAvailable: true } : {}),
-      ...(props.onRemoveServer !== undefined ? { removable: true } : {}),
-    }),
-  );
-  const [page, setPage] = useState<InstallPage>(() => {
-    if (pages[0] === "server" && (props.busy || failed)) return "server";
-    const toAgents =
-      pages.includes("agents") &&
-      (serverDone || (props.server === "held" && props.agentPackageAvailable));
-    return toAgents ? "agents" : pages[0]!;
-  });
-  /** The server install ran while these steps were open, or was running when they opened. */
-  const [ran, setRan] = useState(props.busy);
-  useEffect(() => {
-    if (props.busy) setRan(true);
-  }, [props.busy]);
-  // The server step completing moves the steps on by themselves.
-  useEffect(() => {
-    if (!ran || !serverDone || props.busy || page !== "server") return;
-    if (pages.includes("agents")) setPage("agents");
-    else if (pages.includes("done")) setPage("done");
-  }, [ran, serverDone, props.busy, page, pages]);
-
   const [asked, setAsked] = useState(false);
   const [asking, setAsking] = useState(false);
-  const ask = async () => {
-    setAsking(true);
-    try {
-      await props.onAsk();
-      setAsked(true);
-    } catch {
-      // The caller has said why (a toast); the page stays as it was, to try again.
-    } finally {
-      setAsking(false);
-    }
-  };
-
-  const added = props.added ?? [];
-  const index = pages.indexOf(page);
-  const stepNames: Record<InstallPage, string> = {
-    server: props.server === "ask" ? words.stepAsk : words.stepServer,
-    agents: words.stepAgents,
-    done: words.stepReady,
-  };
-  const phase: InstallPhase = props.busy ? "running" : failed ? "failed" : "before";
-  const sentence = installStepWords(props.progress, props.stage, false, props.remote === true);
-  const amount = installAmount(props.progress);
-  const mark = failed ? "failed" : page === "done" ? "done" : props.busy ? "running" : null;
-  const back = (to: InstallPage, label: string = words.back) => (
-    <Button size="sm" variant="ghost" onClick={() => setPage(to)}>
-      <GlyphIcon d={ICONS.arrowLeft} size={ICON_SIZE.rowLead} />
-      {label}
-    </Button>
-  );
-  const done = (
-    <Button size="sm" variant="primary" onClick={props.onClose}>
-      {words.finish}
-    </Button>
-  );
+  const heading =
+    props.mode === "running"
+      ? words.installingTitle(props.title)
+      : props.mode === "add"
+        ? words.addTitle(props.title)
+        : props.mode === "ask"
+          ? asked
+            ? words.askedTitle
+            : words.askTitle
+          : words.flowTitle(props.title);
 
   let body: ReactNode;
-  let foot: { start?: ReactNode; end?: ReactNode };
-  if (page === "server") {
-    const installing = props.server === "install" || props.server === "enable";
-    if (props.busy || failed) {
-      body = (
-        <div className="space-y-3 text-sm">
-          <div className="space-y-2" role="status">
-            <InstallProgress
-              plan={props.plan}
-              phase={phase}
-              stage={props.failure?.stage ?? props.stage}
-              progress={props.failure?.progress ?? props.progress}
-              label={words.progressLabel(props.title)}
-              valueText={props.busy ? sentence : undefined}
-            />
-            {props.busy && (
-              <p className="flex items-baseline justify-between gap-3 text-fg">
-                <span className="min-w-0 break-words">{sentence}</span>
-                {amount !== null && (
-                  <span className="shrink-0 tabular-nums text-fg-muted">{amount}</span>
-                )}
-              </p>
-            )}
-          </div>
-          {props.busy ? (
-            <p className="text-xs text-fg-muted">{words.noCancel}</p>
-          ) : (
-            <div className="space-y-1.5" data-testid="install-failure">
-              <h3 className="break-words font-semibold text-fg">
-                {words.failedTitle(props.title)}
-              </h3>
-              <p className="break-words text-fg-muted">
-                <FailureText failure={props.failure!.failure} />
-              </p>
-              <p className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-fg-muted">
-                <span>{words.failedHelp}</span>
-                {props.onOpenSources !== undefined && (
-                  <Button variant="link" size="sm" onClick={props.onOpenSources}>
-                    {words.sourcesSettings}
-                  </Button>
-                )}
-                {props.onImportFile !== undefined && (
-                  <Button variant="link" size="sm" onClick={props.onImportFile}>
-                    {words.importFromFile}
-                  </Button>
-                )}
-              </p>
-            </div>
-          )}
-        </div>
-      );
-      foot = props.busy
-        ? {
-            end: (
-              <Button size="sm" variant="secondary" onClick={props.onClose}>
-                {words.background}
-              </Button>
-            ),
-          }
-        : {
-            end: (
-              <>
-                {props.onDismissFailure !== undefined && (
-                  <Button size="sm" variant="ghost" onClick={props.onDismissFailure}>
-                    {words.dismiss}
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="primary"
-                  disabled={props.blocked}
-                  onClick={props.onServer}
-                >
-                  {S.common.retry}
-                </Button>
-              </>
-            ),
-          };
-    } else {
-      body = (
-        <div className="space-y-3 text-sm">
-          <div className="space-y-1">
-            {(serverDone || props.server === "ask") && (
-              <h3 className="font-semibold text-fg">
-                {serverDone ? words.ready : asked ? words.askedTitle : words.askTitle}
-              </h3>
-            )}
-            {installing && props.description && (
-              <p className="break-words text-fg">{props.description}</p>
-            )}
-            <p className="break-words text-fg-muted">
-              {props.server === "install" &&
-                (props.steps === 2
-                  ? words.prepareForAgents
-                  : props.contentsKnown
-                    ? words.prepareService
-                    : words.preparePackage)}
-              {props.server === "enable" && words.projectServiceHelp}
-              {props.server === "ask" && (asked ? words.asked : words.askBody)}
-              {props.server === "held" && words.adminOnly}
-              {props.server === "unavailable" && props.moduleStatus}
-              {serverDone &&
-                (props.agentPackageAvailable ? words.projectReady : words.serverDone(props.title))}
-            </p>
-          </div>
-          {installing && (
-            <details className="text-xs text-fg-muted">
-              <summary tabIndex={0} className="cursor-pointer">
-                {words.installDetails}
-              </summary>
-              <p className="mt-1">{S.plugins.applyConfirmWarning(true)}</p>
-            </details>
-          )}
-        </div>
-      );
-      const next = pages.includes("agents") && (serverDone || props.agentPackageAvailable);
-      foot = {
-        start:
-          serverDone && props.onRemoveServer ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={props.blocked}
-              onClick={props.onRemoveServer}
-            >
-              {words.uninstallServer}
-            </Button>
-          ) : undefined,
-        end: installing ? (
-          <Button size="sm" variant="primary" disabled={props.blocked} onClick={props.onServer}>
-            {props.server === "enable" ? words.enableNow : S.skills.install}
-          </Button>
-        ) : props.server === "ask" && !asked ? (
-          <Button size="sm" variant="primary" loading={asking} onClick={() => void ask()}>
-            {words.askAdmin}
-          </Button>
-        ) : next ? (
-          <Button size="sm" variant="primary" onClick={() => setPage("agents")}>
-            {words.next}
-          </Button>
-        ) : (
-          done
-        ),
-      };
-    }
-  } else if (page === "agents") {
+  if (props.mode === "running") {
+    const run = props.running;
     body = (
-      <div className="space-y-3">
-        <div className="space-y-1 text-sm">
-          <h3 className="font-semibold text-fg">{words.chooseAgent}</h3>
-          <p className="text-fg-muted">
-            {ran && added.length === 0 ? words.chooseAfterInstall : words.chooseAgentHelp}
-          </p>
-        </div>
-        {!serverDone && props.moduleStatus && (
-          <p className="text-xs text-fg-muted">{props.moduleStatus}</p>
-        )}
-        {props.agents ?? <p className="py-1.5 text-xs text-fg-muted">{S.common.loading}</p>}
+      <div className="space-y-2">
+        <InstallProgress
+          plan={run.plan}
+          phase="running"
+          stage={run.stage}
+          progress={run.progress}
+          attach={run.attach}
+          label={words.progressLabel(props.title)}
+          valueText={run.sentence}
+        />
+        <p className="flex items-baseline justify-between gap-3 text-sm text-fg">
+          <span className="min-w-0 break-words">{run.sentence}</span>
+          {run.amount !== null && (
+            <span className="shrink-0 tabular-nums text-fg-muted">{run.amount}</span>
+          )}
+        </p>
+        <p className="text-xs text-fg-muted">{words.noCancel}</p>
       </div>
     );
-    foot = {
-      start: pages.includes("server") ? back("server") : undefined,
-      end:
-        added.length > 0 ? (
-          <Button size="sm" variant="primary" onClick={() => setPage("done")}>
-            {words.next}
-          </Button>
-        ) : ran ? (
-          <Button size="sm" variant="ghost" onClick={props.onClose}>
-            {words.chooseLater}
-          </Button>
-        ) : undefined,
+  } else if (props.mode === "ask") {
+    const ask = async () => {
+      setAsking(true);
+      try {
+        await props.onAsk();
+        setAsked(true);
+      } catch {
+        // The caller has said why (a toast); the popover stays as it was, to try again.
+      } finally {
+        setAsking(false);
+      }
     };
-  } else {
     body = (
-      <section className="space-y-1 text-sm">
-        <h3 className="font-semibold text-fg">{words.doneTitle(props.title)}</h3>
-        <p className="break-words text-fg-muted">
-          {props.steps === 2 && added.length > 0
-            ? words.doneAgents(added.join(S.todo.listSeparator))
-            : props.steps === 2
-              ? words.chooseAgentHelp
-              : props.plan.includes("check")
-                ? words.doneService
-                : words.projectReady}
-        </p>
-      </section>
+      <div className="space-y-3">
+        <p className="text-sm text-fg-muted">{asked ? words.asked : words.askBody}</p>
+        {!asked && (
+          <div className="flex justify-end">
+            <Button
+              size="sm"
+              variant="primary"
+              data-autofocus
+              loading={asking}
+              onClick={() => void ask()}
+            >
+              {words.askAdmin}
+            </Button>
+          </div>
+        )}
+      </div>
     );
-    foot = {
-      start: pages.includes("agents") ? back("agents", words.addAnother) : undefined,
-      end:
-        props.next != null ? (
-          <>
-            <Button size="sm" variant="ghost" onClick={props.onClose}>
-              {words.finish}
-            </Button>
-            <Button size="sm" variant="primary" onClick={props.next.onClick}>
-              {props.next.label}
-            </Button>
-          </>
-        ) : (
-          done
-        ),
-    };
+  } else {
+    const agents = props.agents;
+    const fresh = agents?.filter((a) => props.chosen.has(a.key) && !a.added).length ?? 0;
+    // Adding to agents alone needs one ticked; an install also puts the plugin on the server.
+    const ready = props.mode === "install" || fresh > 0;
+    body = (
+      <div className="space-y-3">
+        {agents !== null && (
+          <div className="space-y-1.5">
+            <p className="text-xs text-fg-muted">{words.addTo}</p>
+            <ul
+              aria-label={words.addTo}
+              className="-mx-1.5 max-h-48 overflow-y-auto"
+              data-testid="install-agents"
+            >
+              {agents.map((agent) => (
+                <AgentChoiceRow
+                  key={agent.key}
+                  agent={agent}
+                  chosen={agent.added || props.chosen.has(agent.key)}
+                  onChoose={(on) => props.onChoose(agent.key, on)}
+                />
+              ))}
+            </ul>
+            {props.onBlankAgent !== undefined && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="-ml-1.5"
+                leading={<GlyphIcon d={ICONS.robotPlus} size={ICON_SIZE.rowLead} />}
+                onClick={props.onBlankAgent}
+              >
+                {S.plugins.blankAgent}
+              </Button>
+            )}
+          </div>
+        )}
+        {props.commands}
+        {props.where !== null && <p className="text-xs text-fg-muted">{props.where}</p>}
+        <div className="flex justify-end">
+          <Button
+            size="sm"
+            variant="primary"
+            data-autofocus
+            disabled={!ready}
+            onClick={props.onConfirm}
+          >
+            {props.mode === "add" ? words.add : S.skills.install}
+          </Button>
+        </div>
+      </div>
+    );
   }
 
   return (
-    <Modal open headerless title={words.flowTitle(props.title)} onClose={props.onClose}>
-      <div className="space-y-4" data-install-page={page}>
-        <div className="flex items-start gap-3">
-          <InstallIcon icon={props.icon} size={props.iconSize} mark={mark} />
-          <div className="min-w-0 flex-1 self-center">
-            <h2 className="break-words text-base font-semibold text-fg">{props.title}</h2>
-            <p className="flex flex-wrap gap-x-2 break-words text-xs text-fg-muted">
-              {props.version !== undefined && <span className="font-mono">v{props.version}</span>}
-              <span>
-                {props.machineLabel ? S.chat.machineTag(props.machineLabel) : words.thisServer}
-              </span>
-            </p>
-          </div>
-          <CloseButton onClose={props.onClose} />
-        </div>
-        {pages.length > 1 && (
-          <StepIndicator
-            steps={pages.map((key) => ({ key, label: stepNames[key] }))}
-            current={index}
-            label={words.stepsLabel}
-            doneText={words.stepDone}
-          />
-        )}
+    <ConfirmPopover
+      open={props.open}
+      onClose={props.onClose}
+      anchor={props.anchor}
+      label={heading}
+    >
+      <div className="space-y-3" data-install-popover={props.mode}>
+        <h2 className="break-words text-sm font-semibold text-fg">{heading}</h2>
         {body}
-        {(foot.start !== undefined || foot.end !== undefined) && (
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <div className="flex items-center gap-2">{foot.start}</div>
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">{foot.end}</div>
-          </div>
-        )}
       </div>
-    </Modal>
+    </ConfirmPopover>
+  );
+}
+
+/** One agent in the popover: ticked or not, its picture and name, its machine, what holds it. */
+function AgentChoiceRow({
+  agent,
+  chosen,
+  onChoose,
+}: {
+  agent: AgentChoice;
+  chosen: boolean;
+  onChoose: (on: boolean) => void;
+}) {
+  const off = agent.added || agent.held !== null;
+  return (
+    <li>
+      <label
+        className={`flex items-center gap-2 rounded-md px-1.5 py-1.5 text-sm text-fg ${
+          off ? "" : "hover:bg-control-hover"
+        } ${agent.held !== null ? "opacity-60" : ""}`}
+        {...(agent.held !== null ? { "data-tooltip": agent.held, "data-tooltip-extra": true } : {})}
+      >
+        <input
+          type="checkbox"
+          checked={chosen}
+          disabled={off}
+          onChange={(e) => onChoose(e.target.checked)}
+          className="shrink-0 accent-current"
+        />
+        <AgentAvatar id={agent.agentId} size={20} className="shrink-0 rounded" src={agent.avatarSrc} />
+        <span className="min-w-0 flex-1 truncate">{agent.name}</span>
+        {agent.machine !== null && (
+          <span className="max-w-[40%] shrink-0 truncate text-xs text-fg-muted">
+            {S.chat.machineTag(agent.machine)}
+          </span>
+        )}
+        {agent.added && (
+          <span className="shrink-0 text-xs text-fg-muted">{S.plugins.installModel.addedToAgent}</span>
+        )}
+      </label>
+    </li>
   );
 }
 
@@ -479,9 +281,9 @@ const RING_GAP_PX = 6;
 
 /**
  * A plugin's icon as the App Center draws an app being installed: dimmed under a turning ring
- * while the install runs, the attention mark on its corner when it failed, a check when it is
- * ready. The marks overhang the icon, so the layout around it is the same in every state. The
- * steps' head, the market's card and the plugin's page draw it alike.
+ * while the install runs, the attention mark on its corner when it stopped. The marks overhang
+ * the icon, so the layout around it is the same in every state. The market's list rows and the
+ * plugin's page draw it alike; a card draws the same over its cover.
  */
 export function InstallIcon({
   icon,
@@ -490,7 +292,7 @@ export function InstallIcon({
 }: {
   icon: ReactNode;
   size: number;
-  mark: "running" | "failed" | "done" | null;
+  mark: "running" | "failed" | null;
 }) {
   return (
     <span className="relative flex shrink-0" style={{ width: size, height: size }}>
@@ -501,17 +303,12 @@ export function InstallIcon({
           className="pointer-events-none absolute -left-1.5 -top-1.5 text-accent"
         />
       )}
-      {(mark === "failed" || mark === "done") && (
+      {mark === "failed" && (
         <span
           aria-hidden
-          className={`absolute -left-1.5 -top-1.5 rounded-full bg-canvas ${
-            mark === "failed" ? toneInk.attention : toneInk.success
-          }`}
+          className={`absolute -left-1.5 -top-1.5 rounded-full bg-canvas ${toneInk.attention}`}
         >
-          <GlyphIcon
-            d={mark === "failed" ? ICONS.triangleAlert : ICONS.checkCircle}
-            size={ICON_SIZE.rowLead}
-          />
+          <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.rowLead} />
         </span>
       )}
     </span>
@@ -519,23 +316,27 @@ export function InstallIcon({
 }
 
 /**
- * Why a server install failed, as a note under the plugin's head on its page, with what to do
- * next instead of a dead end: another registry or mirror in Plugin Sources, or a zip import (an
- * admin's). Attention ink with its mark, never red text; it stays until dismissed or the next
- * attempt.
+ * Why an install stopped, as a note under the plugin's head on its page, with what to do next
+ * instead of a dead end: another registry or mirror in Plugin Sources, or a zip import (an
+ * admin's), for a download that failed. Attention ink with its mark, never red text; it stays
+ * until dismissed or the next attempt. A plugin that reached the server and was not added to an
+ * agent says exactly that (`atAgents`), and only Retry helps there.
  */
 export function InstallFailureNote({
   failure,
+  atAgents = false,
   onOpenSources,
   onImportFile,
   onDismiss,
 }: {
   failure: Failure;
+  atAgents?: boolean;
   onOpenSources?: (() => void) | undefined;
   onImportFile?: (() => void) | undefined;
   onDismiss?: (() => void) | undefined;
 }) {
   const words = S.plugins.installModel;
+  const text = atAgents ? failure.text : words.failedNote(failure.text);
   return (
     <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1" data-testid="install-failure">
       <span className={`inline-flex min-w-0 items-baseline gap-1 ${toneInk.attention}`}>
@@ -545,15 +346,15 @@ export function InstallFailureNote({
           className="shrink-0 self-center"
         />
         <span className="min-w-0 break-words">
-          <FailureText failure={{ ...failure, text: words.failedNote(failure.text) }} />
+          <FailureText failure={{ ...failure, text }} />
         </span>
       </span>
-      {onOpenSources !== undefined && (
+      {!atAgents && onOpenSources !== undefined && (
         <Button variant="link" size="sm" onClick={onOpenSources}>
           {words.sourcesSettings}
         </Button>
       )}
-      {onImportFile !== undefined && (
+      {!atAgents && onImportFile !== undefined && (
         <Button variant="link" size="sm" onClick={onImportFile}>
           {words.importFromFile}
         </Button>
