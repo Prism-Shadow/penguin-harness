@@ -99,7 +99,7 @@ async function assertDoesNotExit(p: string): Promise<void> {
 
 /** An app with the owner's Project and a demo workbench (with or without an icon) in its default Agent. */
 async function workbenchApp(opts: { icon?: boolean } = {}) {
-  const t = await createTestApp();
+  const t = await createTestApp({ preinstallRsiWorkbench: true });
   const a = await provisionUser(t.app, "owner");
   const owner = apiClient(t.app, a.cookie);
   const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });

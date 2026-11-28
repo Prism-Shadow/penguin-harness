@@ -7,7 +7,12 @@ import { ConversationOutline } from "../conversation-outline";
 import { DraftView } from "./draft-view";
 import { GoalStatusBanner } from "../goal-banner";
 import { RouteOfflineNotice } from "../route-offline-notice";
-import { OfflineSessionHistory } from "../offline-session-history";
+import {
+  OFFLINE_CONTEXT,
+  OfflineHistoryNote,
+  OfflineSessionHistory,
+  offlineItems,
+} from "../offline-session-history";
 import { HistoryLoadFailed } from "../history-load-failed";
 import { HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
@@ -23,6 +28,9 @@ import { ChatDockProvider } from "../session/main-dock-context";
 import { PathCapsulesProvider } from "../../company";
 import { ArchivedSessionStub } from "../archived-session-stub";
 import type { MainChatView } from "./main-chat-view";
+
+/** The scroll-up backfill while the conversation's machine is out of reach. */
+const NO_LOAD = () => {};
 
 export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
   const {
@@ -69,6 +77,14 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
     input,
   } = scope;
   const showDocks = scope.hostsAppPanel || (scope.paneFocused && archivedRow === null);
+  // A conversation whose machine is out of reach (or was, and is being read afresh): its
+  // transcript stays where it is, read-only, and the input box carries the machine's state.
+  const offline = offlineHistory && (selected || routeSessionPending) ? offlineHistory : null;
+  const liveReady = !stream.loading && !stream.error;
+  const copy = offline !== null ? offlineItems(offline) : null;
+  // While the live read cannot show (held for the machine, reading again now that it is back,
+  // given up), the copy stands in — in the same stream, so the reader stays where they were.
+  const showCopy = copy !== null && !liveReady;
   return (
     <>
       <ChatDockProvider value={chatDock}>
@@ -90,10 +106,10 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
         >
           <div data-dock-bottom-area className="flex min-h-0 min-w-0 flex-1 flex-col">
             {/* The chat area, and the only region a dragged file may be dropped on (#311): it
-              covers the conversation and the composer in both branches below, and nothing else
-              — the sidebar, the mobile top bar, the toolbar above and the docked panels beside
-              it (terminal panes included) are all outside, where a file drop is inert (see
-              drop-zone.tsx). `relative` bounds the drop overlay to this column. */}
+                covers the conversation and the composer in both branches below, and nothing else
+                — the sidebar, the mobile top bar, the toolbar above and the docked panels beside
+                it (terminal panes included) are all outside, where a file drop is inert (see
+                drop-zone.tsx). `relative` bounds the drop overlay to this column. */}
             <ChatDropRegion className="relative flex min-h-0 min-w-0 flex-1 flex-col">
               {draft ? (
                 // Draft state: DraftView's vertically centered input card + Agent / Workspace
@@ -132,11 +148,11 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                         navigate("/chat");
                       }}
                     />
-                  ) : offlineHistory && (selected || routeSessionPending) ? (
-                    <OfflineSessionHistory {...offlineHistory} />
                   ) : selected ? (
                     <>
-                      {stream.error ? (
+                      {offline !== null ? (
+                        copy === null && <OfflineHistoryNote copy={offline.copy} />
+                      ) : stream.error ? (
                         // History failed to load: say why and offer the way on, instead of staying on
                         // a misleading empty state — for a conversation on a machine out of reach,
                         // the machine's state rather than the transport's error.
@@ -158,18 +174,20 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                         />
                       ) : null}
                       {/* A resumed pane reopens its stream. Keep the composer mounted while
-                        history loads so its unsent text, files and selection survive. */}
-                      <Activity mode={stream.loading || stream.error ? "hidden" : "visible"}>
+                          history loads so its unsent text, files and selection survive. */}
+                      <Activity mode={liveReady || showCopy ? "visible" : "hidden"}>
                         {/* The empty state shares the same structure as the message stream (message
-                         area + bottom input area). The first message leaves the composer in place. */}
+                           area + bottom input area). The first message leaves the composer in place. */}
                         {/* `relative`: the floating dock launcher below anchors to this body —
-                          the region between the toolbar and the composer — so clamping to
-                          it keeps the launcher off both. On a phone the ball rides over the
-                          transcript's right edge, so a Compact work group's head
-                          (ActivityGroup) ends its pager short of it through
-                          --activity-head-reserve. */}
+                            the region between the toolbar and the composer — so clamping to
+                            it keeps the launcher off both. On a phone the ball rides over the
+                            transcript's right edge, so a Compact work group's head
+                            (ActivityGroup) ends its pager short of it through
+                            --activity-head-reserve. */}
                         <div className="relative min-h-0 flex-1 max-sm:[--activity-head-reserve:62px]">
-                          {emptyChat ? (
+                          {showCopy && copy.length === 0 ? (
+                            <OfflineHistoryNote copy={{ items: copy }} />
+                          ) : emptyChat ? (
                             <div className="flex h-full items-center justify-center px-4">
                               <p className="text-lg font-medium text-gray-400 dark:text-gray-500">
                                 {S.chat.emptyGreeting}
@@ -182,9 +200,10 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               projectId={selected?.orgId !== undefined ? projectId : null}
                             >
                               <MessageStream
-                                items={allItems}
-                                version={stream.version}
-                                ctx={ctx}
+                                items={showCopy ? copy : allItems}
+                                // The copy's own count, apart from every live version.
+                                version={showCopy ? -1 - copy.length : stream.version}
+                                ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
                                 scrollElRef={streamScrollRef}
                                 // The selection menu's "Add to conversation": the excerpt is staged
                                 // in this composer as a chip, the same way the Files panel stages a
@@ -199,7 +218,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                   error: stream.older.error,
                                   errorCause: stream.older.errorCause,
                                   prependedCount: stream.prefixItems.length,
-                                  onLoad: stream.loadOlder,
+                                  // Nothing earlier is asked of a machine out of reach; the
+                                  // row above keeps its place, saying nothing, until it is back.
+                                  onLoad: offline === null ? stream.loadOlder : NO_LOAD,
                                   transfer: stream.transfer,
                                   beyondTail: stream.older.beyondTail,
                                 }}
@@ -207,20 +228,22 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                 // width; hides itself when the gutter is too narrow or the
                                 // pointer can't hover).
                                 outline={
-                                  <ConversationOutline
-                                    entries={outline}
-                                    turnOffset={stream.outlineOffset}
-                                    version={stream.version}
-                                    scrollRef={streamScrollRef}
-                                    running={stream.taskState !== "idle"}
-                                    fit={railFit}
-                                  />
+                                  !showCopy && (
+                                    <ConversationOutline
+                                      entries={outline}
+                                      turnOffset={stream.outlineOffset}
+                                      version={stream.version}
+                                      scrollRef={streamScrollRef}
+                                      running={stream.taskState !== "idle"}
+                                      fit={railFit}
+                                    />
+                                  )
                                 }
                               />
                             </PathCapsulesProvider>
                           )}
                           {/* The right dock's floating launcher: rides this body's right edge
-                            while that dock is hidden, and opens its panels in one click. */}
+                              while that dock is hidden, and opens its panels in one click. */}
                           {scope.paneFocused && <DockLauncher agentsPending={anySubagentPending} />}
                           <RequestFailureDialog
                             failure={failureShown}
@@ -230,6 +253,10 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             onClose={() => setFailureShown(null)}
                           />
                         </div>
+                      </Activity>
+                      {/* Its own Activity: the input box stands while the machine is out of
+                          reach, its cover saying where things stand, over the copy or a note. */}
+                      <Activity mode={liveReady || offline !== null ? "visible" : "hidden"}>
                         <div
                           ref={
                             bottomMount.open && bottomMount.view?.merged
@@ -241,12 +268,12 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                           <WallpaperSurface className="shrink-0 border-t border-gray-200 bg-canvas px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 md:pb-3 dark:border-gray-800">
                             <div className="mx-auto max-w-3xl">
                               {/* Goal banner docked above the composer: an in-flight goal's progress
-                              (restored on load while still active), or the terminal state reached
-                              during this page's lifetime. The stop button is the composer's
-                              regular stop (one abort ends the whole goal loop). */}
+                                (restored on load while still active), or the terminal state reached
+                                during this page's lifetime. The stop button is the composer's
+                                regular stop (one abort ends the whole goal loop). */}
                               {/* A conversation on a machine whose server needs a restart: its live
-                              updates stay away until then, and this says so instead of the
-                              stream retrying in silence. */}
+                                updates stay away until then, and this says so instead of the
+                                stream retrying in silence. */}
                               {!draft && pageMachineId !== null && (
                                 <MachineRestartNotice machineId={pageMachineId} />
                               )}
@@ -257,6 +284,10 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                         </div>
                       </Activity>
                     </>
+                  ) : offline !== null ? (
+                    // A link the list does not hold yet: the copy, and the cover where the
+                    // input box stands once the conversation is known.
+                    <OfflineSessionHistory {...offline} />
                   ) : routeSessionOffline ? (
                     <RouteOfflineNotice
                       owner={routeSessionOwner}

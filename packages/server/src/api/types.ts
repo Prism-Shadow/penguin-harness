@@ -5506,21 +5506,29 @@ export interface InstalledPluginsResponse {
 /**
  * What a backend's link can do. The shell cannot create tabs (the Web App's <webview> does) and
  * throttles and measures its guests; the extension creates, closes and focuses tabs itself and
- * has no cookie store the server may touch.
+ * has no cookie store the server may touch. A machine's hub link (the server that added it) is
+ * the extension's kind, but its tabs belong to Sessions and it hears the agents' activity.
  */
 export interface BrowserLinkCapabilities {
-  /** `open-tab`, `close-tab` and `activate-tab` are answered (chrome). */
+  /** `open-tab`, `close-tab` and `activate-tab` are answered (chrome, hub). */
   createsTabs: boolean;
   /** `throttle` and the `metrics` events (builtin). */
   throttles: boolean;
   /** `set-cookies` and `clear-data` (builtin). */
   cookieStore: boolean;
+  /** Each tab belongs to a Session, and an action sees only its own Session's (builtin, hub). */
+  sessionScoped: boolean;
+  /** `activity` is answered: the far side shows the agents at work itself (hub). */
+  hearsActivity: boolean;
 }
 
 /**
  * Why the agent browser cannot be driven. Built-in: not under the desktop shell, a shell too old
  * to host it, or no app window to host a new tab. Chrome: this user has no paired extension, it
- * is paired but not connected now, or an admin switched Chrome connections off server-wide.
+ * is paired but not connected now, or an admin switched Chrome connections off server-wide. On a
+ * machine (a server another one started as its machine): the browser is the person's own on the
+ * server that added it, and that server is not connected to this machine now
+ * (`hub_disconnected`).
  */
 export type BuiltinBrowserUnavailableReason =
   | "not_desktop"
@@ -5528,7 +5536,8 @@ export type BuiltinBrowserUnavailableReason =
   | "no_window"
   | "extension_not_paired"
   | "extension_disconnected"
-  | "extension_disabled";
+  | "extension_disabled"
+  | "hub_disconnected";
 
 /** One backend as GET /status lists it for the caller. */
 export interface BrowserBackendInfo {

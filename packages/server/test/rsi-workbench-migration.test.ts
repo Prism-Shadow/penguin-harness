@@ -96,7 +96,7 @@ async function restart(t: TestApp): Promise<{ t: TestApp; lines: string[] }> {
     if (typeof line === "string" && line.startsWith("[rsi-workbench]")) lines.push(line);
   });
   try {
-    return { t: await restartTestApp(t), lines };
+    return { t: await restartTestApp(t, { preinstallRsiWorkbench: true }), lines };
   } finally {
     spy.mockRestore();
   }
@@ -109,7 +109,7 @@ describe("the startup migration to the Self-Evolution Workbench", { timeout: 120
   let packageIndex: string;
 
   beforeAll(async () => {
-    const first = await createTestApp({ durableDatabase: true });
+    const first = await createTestApp({ durableDatabase: true, preinstallRsiWorkbench: true });
     root = first.root;
     const admin = apiClient(first.app, (await loginAdmin(first.app)).cookie);
     for (const projectId of [

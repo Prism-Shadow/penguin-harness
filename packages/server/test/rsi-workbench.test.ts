@@ -51,7 +51,7 @@ describe("the Self-Evolution Workbench of a new Project", { timeout: 120_000 }, 
 
   beforeAll(async () => {
     mock = await startMockLLM(() => "Evaluated.");
-    t = await createTestApp({ titles: { maybeGenerate: () => {} } });
+    t = await createTestApp({ preinstallRsiWorkbench: true, titles: { maybeGenerate: () => {} } });
     const ada = await provisionUser(t.app, "ada");
     owner = apiClient(t.app, ada.cookie);
     projectId = `${ada.user.userId}-default_project`;
