@@ -9,6 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Hono } from "hono";
 import type { AmspRecord } from "@prismshadow/penguin-core";
+import { usePreinstallExclusions } from "@prismshadow/penguin-core";
 import { bootAppDeps, createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
 import type { ModuleTree, ModuleClass } from "@prismshadow/penguin-core/kernel";
@@ -356,6 +357,12 @@ export interface TestAppOptions {
   /** The plugins this app boots with (their modules and replacements), as the runtime would have loaded them. */
   plugins?: PluginHost;
   /**
+   * Preinstall `rsi-workbench` on each new Project's default_agent, as production does. Off by
+   * default: the host type-checks its workbench per Project (~1.1 s, ~415 MB RSS). TODO: a
+   * server-side compile cache keyed by workbench revision (needs design) would make this free.
+   */
+  preinstallRsiWorkbench?: boolean;
+  /**
    * What a hot push carried, as the runtime reports it (`hmr.assetsDir()`): its `plugins/` prefix
    * is what makes a package built in. Set before the admin is seeded, so the adoption of
    * `default_project` already sees the build's shipped packages.
@@ -532,7 +539,9 @@ async function bootTestApp(
   root: string,
   options: Omit<TestAppOptions, "beforeSeed" | "config" | "durableDatabase">,
 ): Promise<TestApp> {
-  const { plugins, assetsDir, ...overrides } = options;
+  const { plugins, assetsDir, preinstallRsiWorkbench, ...overrides } = options;
+  // Library-wide, so it also covers the Projects this app creates later.
+  usePreinstallExclusions(preinstallRsiWorkbench === true ? [] : ["rsi-workbench"]);
   let boot: ServerBoot | undefined;
   try {
     boot = await bootAppDeps(

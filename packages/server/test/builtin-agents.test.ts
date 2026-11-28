@@ -26,7 +26,7 @@ describe("built-in Agent provisioning", () => {
   let owner: ReturnType<typeof apiClient>;
 
   beforeEach(async () => {
-    t = await createTestApp();
+    t = await createTestApp({ preinstallRsiWorkbench: true });
     const reg = await provisionUser(t.app, "owner1");
     owner = apiClient(t.app, reg.cookie);
   });
