@@ -2,10 +2,13 @@
  * The plugin market: every plugin as one store card (plugin-card.tsx) — the library's plugins
  * (Skills and/or a hook package, loaded by core from the @penguinharness/* packages and
  * installed on Agents) and the server modules a Project can ask for (the Agent Sandbox backends
- * and whatever the registry lists, installed on the server by an admin). A card's icon, name and
- * line open the plugin's own page (plugin-page.tsx, `/plugins/<name>`); its one button installs
- * it in place. What the market reads and does is use-plugin-market.tsx, which the plugin's page
- * shares.
+ * and whatever the registry lists, installed on the server by an admin). A card's cover, name
+ * and line open the plugin's own page (plugin-page.tsx, `/plugins/<name>`); its one button asks
+ * the one thing an install needs and runs it there. What the market reads and does is
+ * use-plugin-market.tsx, which the plugin's page shares.
+ *
+ * The page is a catalogue: its column grows with the screen (`catalog`), so a wide screen shows
+ * more cards rather than wider ones.
  *
  * - **The tabs**: "All", then one tab per section of the grouping (category unless the reader
  *   picks status or contents; no grouping, no tabs). The tab is in the URL (`?tab=<section>`),
@@ -303,7 +306,7 @@ export function PluginsPage() {
   // The scrollbar gutter stays reserved: a search that shortens the page below the viewport
   // would otherwise take the scrollbar with it and shift everything sideways as it is typed.
   return (
-    <PageFrame className="[scrollbar-gutter:stable]">
+    <PageFrame width="catalog" className="[scrollbar-gutter:stable]">
       <div ref={frameRef} hidden />
       {/* The options loaded plugins declare live on the Settings dialog's Plugins page, an
           admin's page; the header's Settings button opens the dialog there rather than sending

@@ -520,7 +520,7 @@ export const en: GalleryStrings = {
       dialogs: {
         title: "Dialogs",
         description:
-          "Modal, confirmation, paged dialog, drawer, bottom sheet, lightbox, command palette, and the surface that unfolds from its trigger.",
+          "Modal, confirmation, confirm popover, paged dialog, drawer, bottom sheet, lightbox, command palette, and the surface that unfolds from its trigger.",
       },
       tooltips: {
         title: "Tooltips",
@@ -959,6 +959,14 @@ export const en: GalleryStrings = {
       openSaveConfirm: "Save changes…",
       saveConfirmTitle: "Save these changes?",
       saveConfirmBody: "The agent uses the new settings from its next task.",
+      popover: "Confirm popover",
+      popoverAside:
+        "The one decision an action needs, beside the button that asked: under it, or over it when there is more room above, and a sheet on the bottom edge on a phone. Esc or a press outside closes it and hands focus back.",
+      openPopover: "Install",
+      popoverTitle: "Install Meeting notes",
+      popoverAddTo: "Add to",
+      popoverAgents: ["General Agent", "Docs Expert", "Research"],
+      popoverWhere: "Installs on this server for every Project.",
       paged: "Paged dialog",
       openPaged: "Open settings",
       pagedTitle: "Settings",
@@ -2623,8 +2631,12 @@ export const en: GalleryStrings = {
         "Cover cards with a bar of two one-line text actions: in the list each is one row — its icon tile, the title over the description, then the actions on the same row — two rows abreast wherever two fit.",
       store: "Store cards",
       storeHint:
-        "How the Web App's plugin market lists plugins: icon-led, no cover (the cover is the plugin's page), the name over two lines of description, a short line of facts and the one install button at the foot. In the list each is one ruled row, two abreast wherever two fit. The icons at the top end of the cover cards switch these too.",
+        "How the Web App's plugin market lists plugins: the cover across the top with the version in its corner, the name over one line of description, a short line of facts and the one install button at the foot. The first is installing (its cover dimmed under the turning ring, the step and the bar on its button), the last stopped (why, in place of its description), then the placeholder. In the list each is one ruled row led by its icon, two abreast wherever two fit. The icons at the top end of the cover cards switch these too.",
       storeFacts: "used by 2 agents",
+      storeDownloading: "Downloading 42%",
+      storeRetry: "Retry",
+      storeFailed: "Install failed: the connection closed before the download was complete.",
+      storeProgress: "Install progress",
       shortTitle: "Goal Mode",
       shortDescription: "Loop the session on an objective until it is done.",
       longTitle:

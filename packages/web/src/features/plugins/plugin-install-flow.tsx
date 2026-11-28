@@ -43,9 +43,6 @@ import { InstallProgress } from "./install-bar";
 import type { AttachProgress, DownloadProgress, InstallStep } from "./install-progress";
 import type { InstallStage } from "../../api/endpoints";
 
-export type { ServerStep } from "./plugin-action";
-export type { InstallFailure } from "./server-installs";
-
 /** An agent the popover lists. */
 export interface AgentChoice {
   /** The install target's key. */

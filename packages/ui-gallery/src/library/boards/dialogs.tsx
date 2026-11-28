@@ -1,17 +1,19 @@
 /**
- * 对话框: Modal, ConfirmModal in both tones, PagedDialog (a page longer than the dialog, with its
- * foot), Drawer, Sheet, the Lightbox and the
+ * 对话框: Modal, ConfirmModal in both tones, the ConfirmPopover hanging from the button that opens
+ * it (an install's one decision: which agents, one ticked; a sheet at phone width), PagedDialog (a
+ * page longer than the dialog, with its foot), Drawer, Sheet, the Lightbox and the
  * CommandPalette, each opened from a button (the lightbox from its thumbnail) and closed as the app
  * closes it. The palette's actions open the board's other dialogs, the way an app action opens its
  * own overlay once the palette has gone. Last, the UnfoldSurface: three folders in a short scroll
  * area, each unfolding in place from its icon, its apps travelling out of the previews.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   AppIconShape,
   Button,
   CommandPalette,
   ConfirmModal,
+  ConfirmPopover,
   Count,
   Drawer,
   ImageIcon,
@@ -213,6 +215,9 @@ export function DialogsBoard() {
           {t.saveConfirmBody}
         </ConfirmModal>
       </BoardGroup>
+      <BoardGroup title={t.popover} aside={t.popoverAside}>
+        <PopoverSpecimen />
+      </BoardGroup>
       <BoardGroup title={t.paged}>
         <div className="lib-row">
           <Button onClick={() => setPaged(true)}>{t.openPaged}</Button>
@@ -295,6 +300,66 @@ export function DialogsBoard() {
       <BoardGroup title={t.unfold} aside={t.unfoldAside}>
         <UnfoldDemo />
       </BoardGroup>
+    </div>
+  );
+}
+
+/** The confirm popover as an install asks its one decision: which agents, the first one ticked. */
+function PopoverSpecimen() {
+  const { S } = useGallery();
+  const t = S.library.dialogs;
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  const [ticked, setTicked] = useState<ReadonlySet<number>>(() => new Set([0]));
+  return (
+    <div className="lib-row">
+      <span ref={anchor} className="flex">
+        <Button
+          variant="primary"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {t.openPopover}
+        </Button>
+      </span>
+      <ConfirmPopover
+        open={open}
+        onClose={() => setOpen(false)}
+        anchor={anchor}
+        align="start"
+        label={t.popoverTitle}
+      >
+        <div className="space-y-3">
+          <h2 className="text-sm font-semibold text-fg">{t.popoverTitle}</h2>
+          <div className="space-y-1">
+            <p className="text-xs text-fg-muted">{t.popoverAddTo}</p>
+            {t.popoverAgents.map((name, i) => (
+              <label key={name} className="flex items-center gap-2 py-1 text-sm text-fg">
+                <input
+                  type="checkbox"
+                  checked={ticked.has(i)}
+                  onChange={(e) =>
+                    setTicked((now) => {
+                      const next = new Set(now);
+                      if (e.target.checked) next.add(i);
+                      else next.delete(i);
+                      return next;
+                    })
+                  }
+                />
+                {name}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-fg-muted">{t.popoverWhere}</p>
+          <div className="flex justify-end">
+            <Button size="sm" variant="primary" data-autofocus onClick={() => setOpen(false)}>
+              {t.openPopover}
+            </Button>
+          </div>
+        </div>
+      </ConfirmPopover>
     </div>
   );
 }
