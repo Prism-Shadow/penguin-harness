@@ -16,7 +16,7 @@
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { InstalledPluginsResponse } from "@prismshadow/penguin-server/api";
+import type { InstalledPluginsResponse, PluginItem } from "@prismshadow/penguin-server/api";
 import { mount, run, unmountAll } from "./helpers/dom";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
@@ -29,7 +29,6 @@ vi.mock("../src/features/plugins/agent-plugin-writes", () => ({
   installOnAgent: vi.fn(),
   isOutdatedMachine: () => false,
 }));
-import type { PluginItem } from "@prismshadow/penguin-server/api";
 import * as api from "../src/api/endpoints";
 import { ApiError } from "../src/api/client";
 import { installOnAgent } from "../src/features/plugins/agent-plugin-writes";
@@ -186,7 +185,11 @@ describe("an install, from its one confirmation to the end", () => {
       done = runInstall(request(), { selfId: "self" });
     });
     // The server's part is done: the run stands on its last stage, adding to the agent.
-    expect(runNow()).toMatchObject({ phase: "running", step: "agents", attach: { added: 0, total: 1 } });
+    expect(runNow()).toMatchObject({
+      phase: "running",
+      step: "agents",
+      attach: { added: 0, total: 1 },
+    });
     expect(installOnAgent).toHaveBeenCalledWith(
       { projectId: "A", agentId: "helper", machineId: null },
       ["notes"],

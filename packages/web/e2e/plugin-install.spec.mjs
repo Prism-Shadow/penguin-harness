@@ -265,6 +265,9 @@ for (const lang of ["en", "zh"]) {
       });
       expect(create.ok(), await create.text()).toBe(true);
     }
+    // A new Project's default Agent comes with Data Analysis: taken off it, no Agent has it, and
+    // the page's button installs it.
+    await page.request.delete(agents + "/default_agent/plugins/data-analysis");
     await page.setViewportSize({ width: 320, height: 720 });
     await page.addInitScript((id) => localStorage.setItem("penguin.lastProjectId", id), projectId);
     await page.goto("/plugins/data-analysis");

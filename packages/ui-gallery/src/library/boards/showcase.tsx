@@ -356,7 +356,9 @@ export function ShowcaseBoard() {
                 key={card.seed}
                 layout={layout === "list" ? "row" : "card"}
                 data-plugin={card.seed}
-                cover={<Cover seed={card.seed} hue={card.hue} icon={plugIcon(card.svg)} logo={LOGO} />}
+                cover={
+                  <Cover seed={card.seed} hue={card.hue} icon={plugIcon(card.svg)} logo={LOGO} />
+                }
                 icon={<LeadTile svg={card.svg} />}
                 version={card.version}
                 install={install}

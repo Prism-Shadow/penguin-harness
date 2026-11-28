@@ -32,11 +32,7 @@
  */
 import { S } from "../../lib/strings";
 import type { ModuleState, PluginStatus } from "./plugin-status";
-import {
-  installStepWords,
-  type AttachProgress,
-  type DownloadProgress,
-} from "./install-progress";
+import { installStepWords, type AttachProgress, type DownloadProgress } from "./install-progress";
 import type { InstallStage } from "../../api/endpoints";
 
 /** What the server's part of an install is for this plugin and this reader. */
@@ -205,8 +201,7 @@ export function pluginAction(input: PluginActionInputs): PluginAction {
 }
 
 /** A download's amount on the button: its percent alone. */
-const percentOf = (received: number, total: number) =>
-  `${Math.floor((received / total) * 100)}%`;
+const percentOf = (received: number, total: number) => `${Math.floor((received / total) * 100)}%`;
 
 /** Whether a press on this state can start an install, so the button holds room for its steps. */
 const RUNS: ReadonlySet<PluginActionKind> = new Set([

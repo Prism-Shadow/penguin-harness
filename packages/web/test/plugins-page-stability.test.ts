@@ -180,10 +180,7 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
 
     await run(() => gpu.release());
     await waitFor(() => textOf(COUNT) === USED_BY_2, 40);
-    expect(counted(usedBy.texts())).toEqual([
-      USED_BY_1,
-      USED_BY_2,
-    ]);
+    expect(counted(usedBy.texts())).toEqual([USED_BY_1, USED_BY_2]);
     expect(installsReads(server, null)).toBe(1);
   });
 

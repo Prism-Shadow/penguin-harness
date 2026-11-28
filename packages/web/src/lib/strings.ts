@@ -3473,12 +3473,13 @@ export const zh = {
       addToAgent: (name: string) => `添加给 ${name}`,
       addedToAgent: "已添加",
       askTitle: "需要管理员来安装",
-      askBody: "只有管理员能把插件装到这台服务器。请管理员安装，装好后你就能把它添加给自己的智能体。",
+      askBody:
+        "只有管理员能把插件装到这台服务器。请管理员安装，装好后你就能把它添加给自己的智能体。",
       askAdmin: "请管理员安装",
       askedTitle: "已经告诉管理员",
       asked: "装好后，回来把它添加给智能体。",
       finish: "完成",
-      /** The install sheet while the server works: one sentence per stage. */
+      /** An install under way, in its popover: one sentence per stage. */
       starting: "正在准备…",
       checking: "正在查找这款插件…",
       installing: "正在下载并安装…",

@@ -225,8 +225,7 @@ export function useRunningChange(projectId: string | null): ServerRun | null {
   return useStore(store, ({ runs }) =>
     projectId === null
       ? null
-      : (Object.values(runs).find((run) => run.projectId === projectId && holdsList(run)) ??
-        null),
+      : (Object.values(runs).find((run) => run.projectId === projectId && holdsList(run)) ?? null),
   );
 }
 
@@ -356,7 +355,10 @@ export async function runServerChange(
   const startedAt = Date.now();
   put(key, fresh(change, { server: true, plan: null, stages: change.stages ?? null, startedAt }));
   // The server's last report, kept for a failure to say where the install stopped.
-  const last = { stage: null as api.InstallStage | null, progress: null as DownloadProgress | null };
+  const last = {
+    stage: null as api.InstallStage | null,
+    progress: null as DownloadProgress | null,
+  };
   try {
     const next = await serverPart(key, change, hooks, startedAt, last);
     put(key, null);
@@ -502,7 +504,9 @@ async function attach(
   }
   // The counts, the update marks and the module's state are read off the Agent lists.
   if (took.some((t) => t.machineId === null)) void hooks.reloadAgents?.().catch(() => undefined);
-  for (const machineId of new Set(took.flatMap((t) => (t.machineId === null ? [] : [t.machineId])))) {
+  for (const machineId of new Set(
+    took.flatMap((t) => (t.machineId === null ? [] : [t.machineId])),
+  )) {
     hooks.reloadMachineAgents?.(machineId);
   }
   if (took.length > 0) {

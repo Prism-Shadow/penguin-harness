@@ -392,9 +392,8 @@ export function PluginCard(props: PluginCardProps) {
 
   // The agents it can go on from here. An install that puts it on this server reaches this
   // server's agents; a plugin already here, or a machine's card, every agent of the card's.
-  const reachable = serverPart && row.origin === undefined
-    ? targets.filter((t) => t.machine === null)
-    : targets;
+  const reachable =
+    serverPart && row.origin === undefined ? targets.filter((t) => t.machine === null) : targets;
   const heldOf = (t: InstallTarget) => heldRow(t, props.unknown, props.failed);
   const firstFree = reachable.find((t) => !usedBy.includes(t.key) && heldOf(t) === null);
   const preferred = reachable.find(
@@ -403,11 +402,10 @@ export function PluginCard(props: PluginCardProps) {
   const preselect = preferred ?? firstFree;
   // Two agents the popover lists under one name on one server are told apart by their ids; a
   // machine's is told apart by its machine already.
-  const listedAs = (t: InstallTarget) => `${agentDisplayName(t.agent)}\u0000${t.machine?.label ?? ""}`;
+  const listedAs = (t: InstallTarget) =>
+    `${agentDisplayName(t.agent)}\u0000${t.machine?.label ?? ""}`;
   const namesakes = new Set(
-    reachable
-      .map(listedAs)
-      .filter((label, i, all) => all.indexOf(label) !== i),
+    reachable.map(listedAs).filter((label, i, all) => all.indexOf(label) !== i),
   );
   /** The popover's agents: the pre-selected one first, then the rest in the list's order. */
   const choices: AgentChoice[] = [
@@ -620,13 +618,7 @@ export function PluginCard(props: PluginCardProps) {
   const sentence =
     run === null
       ? ""
-      : installStepWords(
-          run.progress,
-          run.stage,
-          false,
-          props.remoteInstall === true,
-          addingNames,
-        );
+      : installStepWords(run.progress, run.stage, false, props.remoteInstall === true, addingNames);
   // On the page the next action takes the accent; in a grid of many, every button is the quiet
   // one, as a store's list of Get buttons is, so the names lead and no row of fills shouts.
   const button = (size: "sm" | "md", accent: boolean, at: "main" | "bar") => (
@@ -1100,7 +1092,8 @@ export function PluginCard(props: PluginCardProps) {
   // The line of facts: where it came from (a machine), who uses it when the button does not say
   // so, and its category outside its own section. On a card, narrower than a row, who uses it is
   // the agent glyph and the count, its words on hover and for a screen reader.
-  const usedWords = count > 0 && action.kind !== "agents" ? S.plugins.usedByAgents(count) : undefined;
+  const usedWords =
+    count > 0 && action.kind !== "agents" ? S.plugins.usedByAgents(count) : undefined;
   const facts: ReactNode[] = [
     ...(row.origin?.label ? [row.origin.label] : []),
     ...(usedWords === undefined
@@ -1144,7 +1137,9 @@ export function PluginCard(props: PluginCardProps) {
       {...(failure !== null
         ? {
             alert:
-              run?.step === "agents" ? failure.failure.text : words.failedNote(failure.failure.text),
+              run?.step === "agents"
+                ? failure.failure.text
+                : words.failedNote(failure.failure.text),
           }
         : {})}
       {...(facts.length > 0

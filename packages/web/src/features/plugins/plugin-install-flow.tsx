@@ -262,7 +262,12 @@ function AgentChoiceRow({
           onChange={(e) => onChoose(e.target.checked)}
           className="shrink-0 accent-current"
         />
-        <AgentAvatar id={agent.agentId} size={20} className="shrink-0 rounded" src={agent.avatarSrc} />
+        <AgentAvatar
+          id={agent.agentId}
+          size={20}
+          className="shrink-0 rounded"
+          src={agent.avatarSrc}
+        />
         <span className="min-w-0 flex-1 truncate">{agent.name}</span>
         {agent.machine !== null && (
           <span className="max-w-[40%] shrink-0 truncate text-xs text-fg-muted">
@@ -270,7 +275,9 @@ function AgentChoiceRow({
           </span>
         )}
         {agent.added && (
-          <span className="shrink-0 text-xs text-fg-muted">{S.plugins.installModel.addedToAgent}</span>
+          <span className="shrink-0 text-xs text-fg-muted">
+            {S.plugins.installModel.addedToAgent}
+          </span>
         )}
       </label>
     </li>

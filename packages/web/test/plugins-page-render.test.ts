@@ -353,7 +353,11 @@ describe("the button's versioned actions", () => {
     }
   });
   it("ends on quick start, on the agent that carries the plugin, the market's current one first", () => {
-    const has = { skills: new Map([["data-analysis", "2026.10.04.1"]]), hooks: new Map(), mcp: new Map() };
+    const has = {
+      skills: new Map([["data-analysis", "2026.10.04.1"]]),
+      hooks: new Map(),
+      mcp: new Map(),
+    };
     const targets = ["alice", "bob"].map((id) => ({
       key: id,
       agent: { agentId: id, name: id } as AgentSummary,
