@@ -2,7 +2,7 @@
 
 PenguinHarness's own visual language, distilled from its landing page and Web App. Choose it as the direction when the user asks for the PenguinHarness look, or for a page that sits beside its site or docs. It is one complete direction among many, not the default: everything else in the workflow (study, flow, states, critique, the checklist) still applies.
 
-Inside the app, a Workbench page does not copy these values: it takes the live theme from the host (the `penguin-plugin` Skill's *Theme* section), which follows the user's theme pack, accent and light or dark choice.
+Inside the app, a Workbench page does not copy these values: it takes the live theme from the host, which follows the user's theme pack, accent and light or dark choice.
 
 The idea is **GitHub-style simplicity**: solid backgrounds, 1px borders instead of shadows, system fonts, one blue accent used sparingly. Depth comes from hairline borders, not shadows or gradients; dark mode is pure black, not navy. One packaged alternative exists, the **paper editorial** theme below, for a warm, print-like feel; pick one per product and never mix them.
 

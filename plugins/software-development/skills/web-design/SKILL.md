@@ -1,18 +1,18 @@
 ---
 name: web-design
-description: 'Design and build web UI that holds its own beside the best products in its category: landing pages and websites, web apps, dashboards and admin tools, Workbench pages, and redesigns of an existing interface ("make this look better"). Study fitting references, commit to an art direction, design the task flow and every state, then render, critique and fix the result before handing it over. Use it whenever the deliverable is a page or screen people use in a browser; not for backend, CLI or other non-visual code.'
-version: 2026.11.28.1
+description: 'Design and build web UI that holds its own beside the best products in its category: landing pages and websites, web apps, dashboards and admin tools, Workbench pages, and redesigns of an existing interface ("make this look better"). Study fitting references, ask the user once before building (Workbench or standalone, a visual direction, a missing essential), then design the task flow and every state, and render, critique and fix the result before handing it over. Use it whenever the deliverable is a page or screen people use in a browser; not for backend, CLI or other non-visual code.'
+version: 2026.11.28.2
 ---
 
 # Web Design
 
-Whatever you build here will be judged next to the best product in its category, not next to other generated pages. Your job is to make something a strong product team would ship: a clear point of view, a task flow that is easy the first time and fast the hundredth, every state designed, and craft that survives a close look. You get there the way good designers do: study work better than yours before you start, decide a direction instead of accepting defaults, and look hard at what you built before you call it done.
+Whatever you build here will be judged next to the best product in its category, not next to other generated pages. Your job is to make something a strong product team would ship: a clear point of view, a task flow that is easy the first time and fast the hundredth, every state designed, and craft that survives a close look. You get there the way good designers do: study work better than yours before you start, agree a direction with the user instead of accepting defaults, and look hard at what you built before you call it done.
 
 This page is the workflow and the bar. The reference files hold the material:
 
 | Read | When |
 | --- | --- |
-| [reference/references.md](reference/references.md) | Step 2, for every new page, app or redesign: exemplars by category and what each one teaches |
+| [reference/references.md](reference/references.md) | Step 2, for every new page, app or redesign: exemplars by category and what each one teaches, the source of the directions you offer |
 | [reference/craft.md](reference/craft.md) | Steps 4 to 6: rules for type, colour, space, shape, icons, imagery, motion, copy, states, interaction and accessibility, and the catalogue of AI-default tells |
 | [reference/penguin-house-style.md](reference/penguin-house-style.md) | The user asks for PenguinHarness's own look, or a page that sits beside its site or docs |
 | [reference/chat-interface.md](reference/chat-interface.md) | A conversational or docs-QA interface: streaming, thinking, citations, the composer |
@@ -31,39 +31,53 @@ It is done when, set beside your references, it looks like it belongs in their c
 
 ## Before you start
 
-If the message only invokes this Skill without saying what to build, ask what they want to build. Once a build is requested, do **not** ask how it should look: choosing the direction is your job (step 3), and you state it rather than ask for approval. The only questions worth asking are *what to build* and, when the conditions below hold, *whether it runs as a Workbench or a standalone app*.
+If the message only invokes this Skill without saying what to build, ask what they want to build, and stop there. Otherwise ask the user **once** before you build any page: one round, in one A2UI block, about whatever the request, the conversation, the Workspace and memory leave open (*The question round*). It comes after you have understood the job and studied references (steps 1 and 2) and before any code. Once it is answered, or when nothing was open, build end to end without further questions, and list in the final reply the assumptions you made. A follow-up change to a page you already built in this conversation gets no new round.
 
-Stack and build order are decided the same way. For a full-stack request, build the frontend first against mocked data so the user sees the result early, then the backend behind it. When no stack is named, pick one and say which: a one-page request is a single self-contained HTML file; persistence is a single SQLite file or `localStorage`, caching lives in process memory, never Redis, MySQL or other infrastructure a one-line request did not ask for. In an existing project, its framework, components and tokens win.
+Stack and build order are yours to decide, never part of the round. For a full-stack request, build the frontend first against mocked data so the user sees the result early, then the backend behind it. When no stack is named, pick one and say which: a one-page request is a single self-contained HTML file; persistence is a single SQLite file or `localStorage`, caching lives in process memory, never Redis, MySQL or other infrastructure a one-line request did not ask for. In an existing project, its framework, components and tokens win.
 
 Non-negotiable for ANY text input that sends on Enter: **never send while an IME composition is in progress** (check `event.isComposing`, falling back to `event.keyCode === 229`, on keydown). For Chinese, Japanese and Korean input methods that Enter only confirms the composed text, and sending on it fires half-typed messages.
 
-### Workbench or standalone app?
+## The question round
 
-PenguinHarness can host what you build as a **Workbench**: a page embedded beside the chat that opens full page too, served by this Agent with a server-side module of its own, instead of a separate project the user has to run and deploy. Ask which one the user wants when ALL of these hold:
+At most three questions, each asked only when nothing has settled it: the request, an earlier answer in this conversation, the Workspace, or the user memory index in your context. A question the user has already answered is never asked again. When no question is open, build without asking.
 
-1. The request is a web page, web app, dashboard or 工作台, anything with a UI in a browser.
-2. The Workspace holds no existing project: no `.git` directory at `CWD` or above it inside the Workspace, and no project manifest at `CWD` (`package.json`, `pyproject.toml`, `Cargo.toml`, `go.mod`, `pom.xml`, `*.csproj`, `Gemfile`, `composer.json`). Check with the shell (`git rev-parse --show-toplevel`, `ls`). An existing project means the page belongs to it: build it there without asking.
-3. The request does not already say which one it wants (a Workbench, or a separate project with its own server).
-4. The user memory index in your context has no `workbench-or-app` line. If it has one, follow it without asking.
+| Question | Ask it only when |
+| --- | --- |
+| **Form**: a Workbench, or a standalone app | The request does not say which (a Workbench or an app inside PenguinHarness; a standalone, single-file or separate project), the memory index has no `workbench-or-app` line (if it has one, follow it), and the Workspace does not settle it. It does when `CWD` holds the page to change or an existing web project: a `package.json`, HTML pages, or a backend whose dependencies include a web framework (Django, Flask, FastAPI, Rails, Laravel, Spring, Express, ...). Check with the shell (`ls`, `git rev-parse --show-toplevel`); the page then belongs to that project, so build it there. A repository with no web side (a library, a data pipeline) settles nothing. |
+| **Direction**: two or three art directions | The page is not a Workbench page (a Workbench keeps the host's look), and the look is not fixed yet: the user named no style, brand or PenguinHarness's own look and gave no mockup, and the page does not join a project that already has a look of its own (its stylesheets, tokens or component library). A redesign ("make this look better") is always asked, with "keep the current look" among the options. |
+| **One essential gap** | Without it you would be guessing at the substance, not the style: who the page is for, or its main content (what the product does, which data the dashboard shows). One question at most; everything else you assume and list at the end. |
 
-Ask with one sentence and one `choice` block (the a2ui Skill applies: run its check on the draft), then end the reply. Write it in the user's language. The Chinese form:
+**The directions** come from step 2: two or three genuinely different ones (not three shades of one idea, and none of the reflexes craft.md lists), each a name of two to four words and one line on its type, colour and feel and the reference it learns from, the one you recommend first. "你来定" / "You choose" always ends the list, and for a redesign "保持现有外观" / "Keep the current look" comes just before it.
 
-这个页面可以做成嵌在 PenguinHarness 里的 Workbench（工作台页面），也可以做成独立运行的外部应用。你想要哪种？
+**The block.** Write one sentence that introduces it, then one block at the very end of the reply, and end the reply there (the a2ui Skill applies: run its check on the draft). A single open question is a `choice` block (or, for the gap alone, a `form` with one `text` field); two or three are one `form` with a field per question, in the order form, direction, gap. Leave out the fields that are not open, and the direction's `hint` when the form is settled. Write it in the user's language. The Chinese form with all three open:
+
+动手之前请先确认下面几项；选好之后我会一次做完，不再追问。
 
 ```a2ui
-{ "type": "choice", "id": "workbench-or-app", "question": "做成 Workbench，还是独立的外部应用？", "options": [
-  { "label": "是，做成 Workbench", "value": "做成 Workbench（内嵌页面）", "description": "嵌在对话旁的标签页，可全屏打开；由本 Agent 托管，不用另起服务。", "recommended": true },
-  { "label": "否，做独立应用", "value": "做成独立的外部应用", "description": "在工作区新建一个项目，自带启动命令，可以单独部署。" },
-  { "label": "每次都是", "value": "做成 Workbench，以后都这样，不用再问", "description": "把这个偏好记进用户记忆，下次不再问。" },
-  { "label": "每次都否", "value": "做成独立应用，以后都这样，不用再问", "description": "把这个偏好记进用户记忆，下次不再问。" }
+{ "type": "form", "id": "web-design-brief", "title": "开始之前", "submitLabel": "开始做", "fields": [
+  { "id": "form", "label": "做成 Workbench，还是独立的外部应用？", "kind": "single", "default": "是，做成 Workbench", "options": [
+    { "label": "是，做成 Workbench", "value": "做成 Workbench（内嵌页面）", "description": "嵌在对话旁的标签页，可全屏打开；由本 Agent 托管，不用另起服务。", "recommended": true },
+    { "label": "否，做独立应用", "value": "做成独立的外部应用", "description": "在工作区新建一个项目，自带启动命令，可以单独部署。" },
+    { "label": "每次都是", "value": "做成 Workbench，以后都这样，不用再问", "description": "把这个偏好记进用户记忆，下次不再问。" },
+    { "label": "每次都否", "value": "做成独立应用，以后都这样，不用再问", "description": "把这个偏好记进用户记忆，下次不再问。" }
+  ] },
+  { "id": "direction", "label": "选一个视觉方向", "kind": "single", "hint": "只对独立应用生效；Workbench 跟随 PenguinHarness 的主题。", "default": "<推荐的方向>", "options": [
+    { "label": "<推荐的方向>", "description": "<一行：字体、色彩与气质，学自哪个参考>", "recommended": true },
+    { "label": "<方向二>", "description": "<一行>" },
+    { "label": "<方向三>", "description": "<一行>" },
+    { "label": "你来定", "value": "你来定，按推荐的方向做", "description": "我按推荐的方向做。" }
+  ] },
+  { "id": "missing", "label": "<缺的那一项，如：这个页面主要给谁用？>", "kind": "text", "placeholder": "留空则按「<你的假设>」来做" }
 ] }
 ```
 
-In English the labels are "Yes, a Workbench", "No, a standalone app", "Always a Workbench" and "Always a standalone app", with values in the same sentence form ("Build it as a Workbench (an embedded page)", "Build it as a standalone app", "Build it as a Workbench, and always do so without asking", "Build it as a standalone app, and always do so without asking").
+For a redesign, the direction field adds `{ "label": "保持现有外观", "value": "保持现有外观，只修细节", "description": "风格不变，只改层级、间距、状态和细节。" }` before 你来定. When the form is the only open question, it is the `choice` block it has always been, introduced by 「这个页面可以做成嵌在 PenguinHarness 里的 Workbench（工作台页面），也可以做成独立运行的外部应用。你想要哪种？」: `{ "type": "choice", "id": "workbench-or-app", "question": "做成 Workbench，还是独立的外部应用？", "options": [...] }` with the same four options. The direction alone is a `choice` whose question is 「选一个视觉方向」.
+
+In English: the sentence is "Before I build, please settle the choices below; once you answer, I'll build it in one go without more questions.", the title "Before I build" and the button "Start building". The form question is "Build it as a Workbench, or as a standalone app?", with the labels "Yes, a Workbench", "No, a standalone app", "Always a Workbench" and "Always a standalone app", the values "Build it as a Workbench (an embedded page)", "Build it as a standalone app", "Build it as a Workbench, and always do so without asking" and "Build it as a standalone app, and always do so without asking", and the descriptions "A tab beside the chat that also opens full page; this Agent hosts it, with no server to run.", "A new project in the Workspace with its own start command, deployable on its own." and, on both "always" cards, "Saves this preference to user memory, so you are not asked again." Alone, it is introduced by "This page can be a Workbench inside PenguinHarness or a standalone app that runs on its own. Which would you like?" The direction question is "Pick a visual direction", its hint "Applies to a standalone app; a Workbench follows PenguinHarness's theme."; "You choose" fills "You choose: go with the recommended direction" ("I'll go with the recommended direction."), and "Keep the current look" fills "Keep the current look and fix the craft" ("Same style; only the hierarchy, spacing, states and details change."). The gap's placeholder reads "Leave blank and I'll assume <assumption>."
 
 On the answer:
 
-- **Workbench**: read the `penguin-plugin` Skill (its SKILL.md in full) and build it there, following this Skill's workflow inside the host's design system (see *Fit the medium*).
+- **Workbench**: build it with the `penguin-plugin` Skill, following this Skill's workflow within the host's look (*Fit the medium*).
 - **Standalone app**: scaffold a project in the Workspace as this Skill describes.
 - **An "always" answer**: first save it to user memory, then build. Write `<user memory dir>/workbench-or-app.md`:
 
@@ -75,26 +89,29 @@ On the answer:
   ---
   **Default:** Workbench | standalone app.
   **Why:** the user answered "每次都是" / "每次都否" on <date>.
-  **How to apply:** when a web page or 工作台 is requested in a Workspace with no existing project, build the default without asking. The user can change it by asking.
+  **How to apply:** when a web page or 工作台 is requested and the Workspace holds no web project it belongs to, build the default without asking. The user can change it by asking.
   ```
 
-  and add a line to `memory/user/MEMORY.md`: `- [Web pages: Workbench or app](workbench-or-app.md) — default <Workbench|standalone app>, set <date>; applies when the Workspace has no project`. If memory is not writable in this conversation (a sandboxed Session), say so in one sentence and build what the user chose this time.
+  and add a line to `memory/user/MEMORY.md`: `- [Web pages: Workbench or app](workbench-or-app.md) — default <Workbench|standalone app>, set <date>; applies when the Workspace holds no web project`. If memory is not writable in this conversation (a sandboxed Session), say so in one sentence and build what the user chose this time.
+- **A direction**: it is the one you write down in step 3; "你来定" means the one you recommended, and "保持现有外观" means the current look, written down from the existing styles.
+- **The gap**: use the answer; left blank, it is the assumption the placeholder named.
+- **Anything still open** (a field skipped, a reply that answers only part): decide it yourself and list it with the assumptions in the final reply. There is never a second round.
 
 ## The workflow
 
 ### 1. Understand the job
 
-Name, in a sentence each: who uses this; the one task they come to do (for a landing page, the one thing a visitor must understand and the one action to take); and how often (once, daily, all day). Note the medium (*Fit the medium*) and whatever the user has already fixed: a brand, existing screens, a framework, copy, data.
+Name, in a sentence each: who uses this; the one task they come to do (for a landing page, the one thing a visitor must understand and the one action to take); and how often (once, daily, all day). Note the medium (*Fit the medium*) and whatever the user has already fixed: a brand, existing screens, a framework, copy, data. That tells you which questions of the round are still open.
 
 ### 2. Study before you build
 
 Place the product in a category of [reference/references.md](reference/references.md) and pick two or three references: at least one best-in-class product of the same category, and one from outside it for the craft this product needs most (density, typography, motion, states, onboarding). For each, write the one or two lessons that apply here as rules you will follow ("status is an icon shape plus a word, never a colour alone"), not adjectives ("clean", "modern").
 
-For a standalone page or a redesign, when the agent browser is available (below), open one or two of them and keep a screenshot: putting it beside your own capture later is the fastest calibration there is. Without a browser, `penguin tools fetch` (when `penguin tools list` shows it) can still read a design system's pattern page. Keep the study in proportion: minutes, not the whole task. Take the principle; never copy a layout wholesale, nor its copy, logo, imagery or brand colours.
+For a standalone page or a redesign, when the agent browser is available (below), open one or two of them and keep a screenshot: putting it beside your own capture later is the fastest calibration there is. Without a browser, `penguin tools fetch` (when `penguin tools list` shows it) can still read a design system's pattern page. Keep the study in proportion: minutes, not the whole task. Take the principle; never copy a layout wholesale, nor its copy, logo, imagery or brand colours. When the direction is open, turn what you learned into the two or three directions the round offers.
 
-### 3. Commit to a direction
+### 3. Ask once, then commit to the direction
 
-Before writing code, sketch two or three distinct directions in a line each and keep the one the subject supports best; the first idea that comes is usually the most common one. Then write the chosen direction down:
+If any question of the round is open, ask it now and end the reply. Once the user has answered, or when nothing was open, write the direction down before any code:
 
 ```text
 Direction:  two to four words that name it ("quiet ledger", "field notebook", "night-shift console")
@@ -110,7 +127,7 @@ Signature:  the one element a visitor will remember, drawn from the subject
 Rationale:  one paragraph: why this fits this product and audience, and what it deliberately leaves out
 ```
 
-Give it in your reply in a few lines before you build, so the user can redirect early, and keep it as a comment at the head of the main stylesheet so a later pass keeps the same direction. Then hold to it. When the user names a style, lean into it fully; when they want PenguinHarness's own look, the direction is [the house style](reference/penguin-house-style.md). When the aesthetic is open, draw it from the subject's own materials, place and audience, never from what generated pages usually look like (craft.md lists those reflexes).
+Say it in a few lines in your reply as you start building, and keep it as a comment at the head of the main stylesheet so a later pass keeps the same direction. For a Workbench page, type, colour and shape are the host's; write down the rest. Then hold to it. When the user names a style, lean into it fully; when they want PenguinHarness's own look, the direction is [the house style](reference/penguin-house-style.md); in a project that already has a look, that look is the direction, written down from its existing styles. The directions you offer draw on the subject's own materials, place and audience, never on what generated pages usually look like (craft.md lists those reflexes).
 
 ### 4. Design the flow and the states
 
@@ -147,7 +164,7 @@ After each pass, also read the browser console and the tail of the dev server's 
 
 The bar is the same everywhere. Where the ambition goes depends on where the page lives:
 
-- **A Workbench page inside PenguinHarness.** The host owns the look: its theme packs set type, colour, radii and motion, and the page follows them through the `@prismshadow/penguin-ui` components and the host's `--ui-*` or `--wb-*` tokens (the `penguin-plugin` Skill's *Theme* section). Bring no fonts, palette, gradients or hero of your own, and leave the page body transparent. Put the ambition where the host cannot: the shortest path through the task, density right for a tool used every day, clear hierarchy, every state, keyboard support, precise copy, and micro-interactions within the theme's own motion. The test: it passes for a first-party page of the app, and it bears comparison with the best dedicated tool for the same job.
+- **A Workbench page inside PenguinHarness.** The host owns the look: its theme sets type, colour, radii and motion, and the page follows it. Bring no fonts, palette, gradients or hero of your own. Put the ambition where the host cannot: the shortest path through the task, density right for a tool used every day, clear hierarchy, every state, keyboard support, precise copy, and micro-interactions within the theme's own motion. The test: it passes for a first-party page of the app, and it bears comparison with the best dedicated tool for the same job.
 - **A standalone app, tool or dashboard.** Full art direction, at product density. Open straight onto the working surface: no marketing hero in front of the data, the list or the editor. The direction lives in the type, colour and space of the navigation, tables, forms and charts, not in ornament.
 - **A landing page or website.** Full art direction. A hero only where the page sells or tells something; news, docs, indexes and tools open with their content. Carry the first screen's ambition down to the footer instead of falling back to rows of cards, and show the real product (a real capture or a working demo) rather than an imitation of it.
 - **An existing project, or "make this look better".** Capture the current state first and list what is wrong against the checklist. Keep what users already know (the information architecture, the brand colours unless asked otherwise) and extend the project's own components and tokens rather than adding a second system. Fix hierarchy, spacing and states before surface styling, and show before and after.
@@ -162,6 +179,7 @@ Every delivery, even from a one-line request, has all of this without being aske
 - Loading, empty, error and success states on every async surface; never a blank region, a silent failure or `alert()`.
 - A keyboard path: visible `:focus-visible`, Esc closing the topmost overlay and returning focus to its trigger, Enter submitting (IME-safe as above).
 - Semantic landmarks and headings in order, a label on every field, `alt` on images, `aria-label` on icon-only buttons, and `prefers-reduced-motion` honoured.
+- A final reply that lists the assumptions you made where the request and the round left something open.
 - No third-party requests at run time: fonts, icons, images and scripts are local files or inline, and there is no analytics. A CDN can be slow or blocked where the user is; Google Fonts, for one, does not load from mainland China.
 
 ## Before you hand over
