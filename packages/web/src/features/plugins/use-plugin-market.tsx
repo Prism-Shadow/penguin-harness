@@ -7,22 +7,23 @@
  * across the pages), the server uninstall, quick start and the bulk update — with the
  * confirmations they open (`dialogs`, which both pages mount).
  *
- * - A library plugin is installed per Agent, by any member, from its install steps, and
- *   uninstalled there by the Project owner; the update nudge appears when the server lists some
+ * - A library plugin is installed per Agent, by any member, from its install popover (the agents
+ *   chosen there, then one run to the end — server-installs.ts `runInstall`), and uninstalled
+ *   from its agents list by the Project owner; the update nudge appears when the server lists some
  *   Agent's copy as behind (`AgentSummary.pluginUpdates` — the market never compares versions
  *   itself), and the notice under the title updates every outdated plugin at once. Installed
  *   means the whole plugin: every one of its skills in the Agent's installed skills, its hook
  *   package (when it ships one) in the Agent's installed hooks, and each of its MCP servers among
  *   the Agent's servers as an entry it installed — which is why the market reads the three lists
- *   per Agent (agent-installs.ts). The steps list this server's Agents and each machine's own in
- *   one list, in the Agents page's order (lib/machine-agent-lists.ts `mixAgents`): a machine's
+ *   per Agent (agent-installs.ts). The lists of agents show this server's Agents and each
+ *   machine's own in one list, in the Agents page's order (lib/machine-agent-lists.ts `mixAgents`): a machine's
  *   Agent is installed on, read back from and updated on that machine, from that machine's
  *   library, and counts towards the card's "used by" and status — with what the machine last
  *   answered while it is out of reach. The update notice and the nav badge it answers are this
  *   server's alone.
  * - A server module is installed on the whole server for every Project, by an admin only (a
- *   member sees its button held). Installing or removing one re-assembles the App, so its server
- *   step says what the install does and, in small type below, what it costs.
+ *   member asks one from the popover). Installing or removing one re-assembles the App, so the
+ *   popover says in one line what the install does to the server before it runs.
  * - **Machines**: for an administrator of a Project with machines, the header's machine picker
  *   opens on "All machines" — this server's cards, then each machine's card that says something
  *   this server's does not, named after its machine — and narrows to this server or one machine;
@@ -78,6 +79,7 @@ import {
   rowBlocked,
   rowCurrentTarget,
   rowTargets,
+  runSpecifier,
 } from "./market-rows";
 import { viewedMachine } from "./viewed-machine";
 import { SettingsDialog } from "../settings";
@@ -85,7 +87,7 @@ import { pickDefaultAgent } from "../ai-create";
 import { pluginPickItems } from "../agents";
 import { appWindowPath } from "../../lib/app-center-path";
 import { ModuleApplyBody, libraryQuickStart } from "./plugin-card";
-import type { InstallTarget, PluginCardProps } from "./plugin-card";
+import type { InstallChoice, InstallTarget, PluginCardProps } from "./plugin-card";
 import { rowTitle } from "./plugin-marks";
 import { artOf, isSelected } from "./plugin-market";
 import {
@@ -128,6 +130,8 @@ import { toldFailure } from "../../lib/failure";
 import { pressOpensElsewhere } from "../../lib/shortcuts/link-press";
 import {
   dismissServerFailure,
+  retryServerRun,
+  runInstall,
   runKey,
   runServerChange,
   useRunningChange,
@@ -514,25 +518,68 @@ export function usePluginMarket() {
   };
 
   /**
-   * The install flow's server step (plugin-install-flow.tsx), an admin's: the flow itself says what
-   * installing on the server does, so it runs without a second confirm — the same install a
-   * module's own confirm runs, the version a market entry names included (a shipped module is a
-   * list edit, not a download). A machine's card lists it for that machine in this server's
-   * tables (market-rows.ts `moduleTarget`), and the machine downloads it when the list arrives.
+   * An install, as the popover settled it (plugin-install-flow.tsx): one run in the store
+   * (server-installs.ts `runInstall`) — the server's part when the plugin is not there, written
+   * as a module's own confirm writes it (the version a market entry names included; a shipped
+   * module is a list edit, not a download; a machine's card lists it for that machine in this
+   * server's tables, and the machine downloads it when the list arrives), then adding it to the
+   * agents chosen. The popover said what installing on the server does, so it runs without a
+   * second confirm. The library plugin to add is read once the server has it: this server's
+   * library again, or the machine's, which says so when it has not fetched it yet.
    */
-  const installServer = (row: PluginRow) => {
-    const machineId = moduleTarget(row, viewMachine);
-    if (row.module === undefined || projectId === null || machineId === undefined) return;
-    const release = row.module.shipped ? undefined : row.module.entry?.version;
-    void runDeploymentInstall({
-      specifier: row.module.specifier,
-      name: rowTitle(row, locale),
-      install: true,
-      shipped: row.module.shipped,
-      ...(release !== undefined ? { version: release } : {}),
-      projectId,
-      machineId,
-    });
+  const startInstall = (row: PluginRow, choice: InstallChoice) => {
+    const machineId = moduleTarget(row, viewMachine) ?? selfId;
+    if (projectId === null || machineId === undefined) return;
+    if (choice.server && !canApply({ projectId, machineId })) return;
+    const release = row.module?.shipped === false ? row.module.entry?.version : undefined;
+    const pkg = row.module?.specifier ?? row.library?.package;
+    const market = machineMarkets.find((m) => m.machineId === machineId);
+    const remote = row.origin !== undefined && row.origin.machineId !== selfId;
+    const known = row.library;
+    void runInstall(
+      {
+        projectId,
+        machineId,
+        specifier: runSpecifier(row),
+        title: rowTitle(row, locale),
+        server: choice.server ? (release !== undefined ? { version: release } : {}) : null,
+        attach:
+          choice.targets.length === 0
+            ? null
+            : {
+                targets: choice.targets,
+                commandsShown: choice.commandsShown,
+                plugin: async () => {
+                  if (known !== undefined && !choice.server) return known;
+                  const library = await api.getPluginLibrary(remote ? machineId : null);
+                  if (remote) market?.refresh();
+                  else pluginLibrary.accept(LIBRARY_KEY, library);
+                  const found = library.groups
+                    .flatMap((g) => g.plugins)
+                    .find((p) => (pkg !== undefined && p.package === pkg) || p.name === row.name);
+                  if (found !== undefined) return found;
+                  if (!remote || row.module?.entry?.offline?.library === false) return null;
+                  throw new Error(S.plugins.installModel.machineNotYet(row.origin!.label));
+                },
+              },
+        stages: choice.stages,
+      },
+      {
+        selfId,
+        rereadMachine:
+          market !== undefined
+            ? () => market.rereadRunning()
+            : async () => {
+                const machineKey = installedPluginsKey(projectId, machineId);
+                installedPlugins.invalidate(machineKey);
+                await installedPlugins
+                  .read(machineKey, () => api.getInstalledPlugins(projectId, machineId))
+                  .catch(() => undefined);
+              },
+        reloadAgents,
+        reloadMachineAgents,
+      },
+    );
   };
 
   /**
@@ -1003,18 +1050,27 @@ export function usePluginMarket() {
     const current = rowCurrentTarget(row, choices, currentAgent?.agentId, (t) =>
       row.library === undefined ? false : pluginComplete(row.library, installed.get(t.key)),
     );
+    // The agent an install pre-selects: the current one (the conversation's or the Agent
+    // settings' the person came from), else the Project's default agent.
+    const fallbackAgent = pickDefaultAgent(agents)?.agentId;
+    const preselect =
+      current ??
+      (row.origin === undefined
+        ? choices.find((t) => t.machine === null && t.agent.agentId === fallbackAgent)
+        : undefined);
     /** The machine a module change of this row is listed for, in this server's tables. */
     const rowMachine = moduleTarget(row, viewMachine);
     const live = row.origin?.live !== false;
     const ownPackage = offersPackageUpdate(row);
-    /** This row's server change, when its package's is running or failed on its machine. */
+    /** This row's install or server change, when one is running or stopped on its machine. */
+    const runMachine = rowMachine ?? selfId;
     const run =
-      row.module !== undefined && rowMachine !== undefined && projectId !== null
-        ? (runs[runKey(projectId, rowMachine, row.module.specifier)] ?? null)
+      runMachine !== undefined && projectId !== null
+        ? (runs[runKey(projectId, runMachine, runSpecifier(row))] ?? null)
         : null;
     const href = pageOf(row);
     return {
-      currentAgentId: current?.key,
+      ...(preselect !== undefined ? { defaultTargetKey: preselect.key } : {}),
       href,
       onOpen: (event) => {
         // A press with a modifier opens the page as the browser would (a new tab, a window).
@@ -1022,6 +1078,7 @@ export function usePluginMarket() {
         event.preventDefault();
         void navigate(href, { state: { fromMarket: true } });
       },
+      onShowPage: () => void navigate(href, { state: { fromMarket: true } }),
       art: artOf(market, row),
       selected: isSelected(market, row),
       onOpenApp: (appId) => void navigate(appWindowPath(appId)),
@@ -1040,21 +1097,20 @@ export function usePluginMarket() {
       pending:
         (row.module !== undefined && modulesPendingFor(row)) ||
         (row.library !== undefined && libraryPending),
-      canQuickStart: live && !!current,
       isAdmin,
       isOwner,
       projectId,
-      busy: run?.phase === "running",
-      progress: run?.phase === "running" ? run.progress : null,
-      stage: run?.phase === "running" ? run.stage : null,
-      failure: run?.phase === "failed" ? run.failure : null,
+      run,
       remoteInstall: rowMachine !== undefined && selfId !== undefined && rowMachine !== selfId,
       onDismissFailure: () => {
         if (run !== null) dismissServerFailure(run.projectId, run.machineId, run.specifier);
       },
       onOpenSources: () => setSettingsOpen(true),
       onImportFile: () => setImportOpen(true),
-      onInstallServer: () => installServer(row),
+      onInstall: (choice) => startInstall(row, choice),
+      onRetry: () => {
+        if (run !== null) void retryServerRun(run.projectId, run.machineId, run.specifier);
+      },
       onAskAdmin: () => askAdmin(row),
       ...(isAdmin && rowMachine !== undefined && live
         ? {
@@ -1072,7 +1128,8 @@ export function usePluginMarket() {
         pendingSpecifier ??
           (serverUninstalling ? (pendingServerUninstall?.specifier ?? null) : null),
       ),
-      onQuickStart: (plugin) => quickStartLibrary(plugin, current),
+      onQuickStart: (plugin, key) =>
+        quickStartLibrary(plugin, key === undefined ? current : targetOf(key)),
       onToggleInstall: toggleInstall,
       onUpdateOutdated: updateOutdated,
       // The update offer reads this server's own install, so only this server's cards make it.

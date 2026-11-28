@@ -212,3 +212,11 @@ export function rowBlocked(
 
 /** The card's package-update offer reads this server's own install: a machine's row has none. */
 export const offersPackageUpdate = (row: PluginRow): boolean => row.origin === undefined;
+
+/**
+ * The name a row's install or server change is kept under on its machine (server-installs.ts):
+ * its package, or a library plugin's name when it has none — the same before the plugin reaches
+ * the server and after, so a run is found by the row it became.
+ */
+export const runSpecifier = (row: PluginRow): string =>
+  row.module?.specifier ?? row.library?.package ?? row.name;
