@@ -15,6 +15,7 @@
     "ifaces:page": "pnpm gen:ifaces && node scripts/iface-page.mjs --in packages/server/src/ifaces.json --out dist-ifaces",
     "typecheck": "pnpm gen:ifaces && pnpm -r typecheck",
     "test": "pnpm -r test",
+    "bump:benchmarks": "node scripts/build-benchmarks.mjs --bump",
     "test:e2e": "pnpm --filter @prismshadow/penguin-core test:e2e",
     "build": "pnpm -r build && pnpm link:cli && node scripts/stage-dev-plugins.mjs",
     "link:cli": "node scripts/dev-cli-link/link.mjs",

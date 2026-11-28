@@ -113,3 +113,13 @@ Four things that each cost a round trip if you assume them away:
 fails there has usually caught a real environment assumption — a locale-dependent sort, a
 filesystem or Node-version difference. Report it and fix the assumption. Pinning the remote
 environment to make it green is the same mistake as a fake kinder than the real thing.
+
+## The built-in Benchmark catalogue
+
+`scripts/benchmarks.lock.json` pins the `penguin-harness-benchmark` commit a build fetches and
+lists, as `include` patterns, the packages that ship (everything else in that repository stays
+out). Builds never follow the repository's `main`. To take newer content, run
+`pnpm bump:benchmarks [<sha>]` (default: the current `main` head), review the diff of the lock
+file, and commit it in its own pull request. To ship another package, add its id or pattern to
+`include`; the build fails when a pattern matches nothing. `PENGUIN_BENCHMARKS_SOURCE=<packages dir>`
+builds from a local checkout instead, with the same include list.

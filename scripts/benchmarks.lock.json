@@ -1,0 +1,6 @@
+{
+  "repo": "https://github.com/Prism-Shadow/penguin-harness-benchmark.git",
+  "commit": "644799191790c9d5b1a12a35bd38e5b2fc9bc694",
+  "date": "2026-11-28",
+  "include": ["penguinharness-benchmark-sec-*", "penguinharness-benchmark-gdpevo-essential-*"]
+}
