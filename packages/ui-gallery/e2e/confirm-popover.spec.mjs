@@ -16,6 +16,8 @@ const open = async (page, width, height) => {
   await trigger.click();
   const panel = page.getByRole("dialog", { name: "Install Meeting notes", exact: true });
   await expect(panel).toBeVisible();
+  // Measured where it rests: its entrance slides and scales it in.
+  await panel.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
   return { trigger, panel };
 };
 
