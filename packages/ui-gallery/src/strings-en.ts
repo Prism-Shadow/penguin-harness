@@ -1022,12 +1022,6 @@ export const en: GalleryStrings = {
       subPageItems: ["Plugins", "Skills", "Hooks", "Workbenches"],
       subPageBody: (page) => `The “${page}” sub-page's content.`,
       subPageImport: "Import skill",
-      steps: "Step indicator",
-      stepsHint:
-        "Where a short run of pages stands: finished steps checked, the one on show in the body's ink. Only the steps the run takes are drawn.",
-      stepsLabel: "Install steps",
-      stepNames: ["On this server", "Choose agents", "Ready"],
-      stepDone: "done",
       subPageSearch: "Search plugins",
       subPageMarket: "Open the Plugins page",
       withButton: "With a button",

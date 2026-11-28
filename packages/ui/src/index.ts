@@ -106,6 +106,8 @@ export * from "./components/overlays/tooltip/tooltip";
 export * from "./components/overlays/esc-layers/esc-layers";
 export * from "./components/overlays/modal/modal";
 export * from "./components/overlays/confirm-modal/confirm-modal";
+// The one decision an action needs, asked beside the control that started it (a sheet on a phone).
+export * from "./components/overlays/confirm-popover/confirm-popover";
 export * from "./components/overlays/report-dialog/report-dialog";
 // The problem report kit: a report, its redaction and its GitHub link, the one rule for which
 // errors offer one, where reports open from, and the crash notice.
@@ -370,8 +372,6 @@ export * from "./components/data/fact-row/fact-row";
 // What a destructive action reaches, in its confirm: named up to a limit, the rest counted.
 export * from "./components/data/impact-list/impact-list";
 export * from "./components/navigation/sub-page-bar/sub-page-bar";
-// Where a short run of pages stands: the steps, the finished ones checked.
-export * from "./components/navigation/step-indicator/step-indicator";
 
 // A status page — a plugin's page in Settings: the strip at its head, the version element of a
 // program the subject installs beside itself (with its "Details" fold), and the checklist of its
@@ -384,7 +384,8 @@ export * from "./components/data/checklist/checklist";
 // grid, the selected carousel and its turn-taking, and a product page's parts.
 export * from "./components/showcase/cover";
 export * from "./components/showcase/cover-card";
-// The icon-led card a catalogue lists a thing with, its action in a fixed place, and its grid.
+// The card a catalogue lists a thing with — its cover, or its icon in a list — its action in a
+// fixed place, and its grid.
 export * from "./components/showcase/store-card";
 export * from "./components/showcase/showcase-layout-toggle";
 export * from "./components/showcase/carousel-rotation";
