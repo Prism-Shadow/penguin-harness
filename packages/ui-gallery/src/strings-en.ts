@@ -2465,6 +2465,12 @@ export const en: GalleryStrings = {
       boxServerStopped: (alias: string) => `The server on ${alias} is stopped`,
       boxNote: "Messages can't be sent until it's back. What you've typed is kept.",
       boxRefreshing: (alias: string) => `${alias} is back. Updating the conversation`,
+      inPane: "In the Files panel",
+      inPaneHint:
+        "While the machine the files are on is out of reach, the Files panel shows no error: the listing and the open file already on screen stay where they are, and the machine's state is a band at the panel's foot, with the same title, retry row and note as the input box; while no file was shown yet, the state is the panel's body. Once the machine is back, the band says the files are being updated and goes when they are.",
+      paneNote:
+        "What's shown is from before the connection dropped. Files can't be opened or changed until it's back.",
+      paneEmptyNote: "They'll show up as soon as it's back.",
       inChat: "In a conversation",
       inChatHint:
         'A model request being retried is a line of text in the conversation, the shape of "[Aborted]": a bracketed label, the attempt and the countdown, the cause in short with the HTTP status in parentheses, then bracketed text actions on the same line. Retry now and Stop retrying while it waits, Details on every state. A ladder that ran out, or was stopped during a wait, reads "[Failed]" and offers Retry as the last line; an error no retry can fix reads "[Error]". The provider\'s own words are in the details, not on the line. Earlier messages that failed to load get the same kind of line at the top.',
