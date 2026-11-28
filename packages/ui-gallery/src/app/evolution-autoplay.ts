@@ -278,14 +278,21 @@ export function installEvolutionAutoplay(
         timer = playback.schedule(advance, FRAME_POLL_MS);
       }
     } else if (destination === "replay") {
-      // Real Agent apps retain their page across visits. Leave the list ready for the next round.
+      // Real Agent apps retain their page across visits. Leave the list ready for the next round,
+      // and leave the window a poll later: the page reports its new place to the window's address
+      // (penguin:location), and a report landing after the viewer left would bring it back.
       const shownPage = workbenchPage();
-      if (shownPage) {
+      const back =
+        shownPage &&
         shownIn<HTMLButtonElement>(
           shownPage.page,
           "button",
           (button) => button.textContent?.trim() === words.backToList,
-        )?.click();
+        );
+      if (back) {
+        back.click();
+        timer = playback.schedule(advance, FRAME_POLL_MS);
+        return;
       }
       const button = [...doc.querySelectorAll<HTMLButtonElement>("button")].find(
         (candidate) =>
