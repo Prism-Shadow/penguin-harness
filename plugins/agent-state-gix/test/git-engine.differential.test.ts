@@ -754,6 +754,47 @@ describe.skipIf(native === null)("GitEngine differential testing: gix <-> gitcl"
         ]);
         expect(lGix).toEqual([{ rel: "bin/run.sh", mode: "100755", oid: expect.any(String) }]);
         expect(lGitcl).toEqual(lGix);
+
+        // Grafting tree: null removes the subtree and prunes empty ancestors identically.
+        const c4Input: GitCommitInput = {
+          ...c1Input,
+          parent: c3Gix,
+          change: { kind: "graft", tree: null },
+          message: "v4 graft delete\n",
+          when: { seconds: 1700000400, offset: 0 },
+        };
+        const [c4Gix, c4Gitcl] = await Promise.all([rGix.commit(c4Input), rGitcl.commit(c4Input)]);
+        expect(c4Gix).toBe(c4Gitcl);
+        expect(await rGix.listTree(c4Gix, "")).toEqual([]);
+        expect(await rGitcl.listTree(c4Gitcl, "")).toEqual([]);
+
+        // Grafting under a tracked ancestor file fails with INVALID_PATH on both engines.
+        const c5FileInput: GitCommitInput = {
+          ...c1Input,
+          parent: c4Gix,
+          prefix: "",
+          change: {
+            kind: "replace",
+            files: [{ rel: "workbenches", source: { kind: "file", path: doc }, mode: "100644" }],
+          },
+          message: "v5 blocker file\n",
+          when: { seconds: 1700000500, offset: 0 },
+        };
+        const [c5Gix, c5Gitcl] = await Promise.all([
+          rGix.commit(c5FileInput),
+          rGitcl.commit(c5FileInput),
+        ]);
+        expect(c5Gix).toBe(c5Gitcl);
+        const badGraft: GitCommitInput = {
+          ...c1Input,
+          parent: c5Gix,
+          prefix: "workbenches/app",
+          change: { kind: "graft", tree: origSubtree },
+          message: "v6 blocked graft\n",
+          when: { seconds: 1700000600, offset: 0 },
+        };
+        await expect(rGix.commit(badGraft)).rejects.toMatchObject({ code: "INVALID_PATH" });
+        await expect(rGitcl.commit(badGraft)).rejects.toMatchObject({ code: "INVALID_PATH" });
       } finally {
         await Promise.all([rGix.close(), rGitcl.close()]);
       }
@@ -778,7 +819,7 @@ describe.skipIf(native === null)("GitEngine differential testing: gix <-> gitcl"
           author: { name: "Test", email: "test@example.com" },
           committer: { name: "Test", email: "test@example.com" },
           when: { seconds: 1700000400, offset: 0 },
-          beforeMoveRef: () => {
+          beforeMoveRef: async () => {
             hookCalled += 1;
           },
         };

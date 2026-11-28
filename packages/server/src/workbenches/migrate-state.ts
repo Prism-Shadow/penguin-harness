@@ -155,7 +155,7 @@ function parsePendingJournal(raw: string): PendingHistoryJournal | null {
 
 /**
  * For a legacy plaintext marker whose original source is gone, locate an unambiguous single backup
- * under `journal/backup/workbenches-history` matching `id` or `id-<n>` (R6 Minor #18).
+ * under `journal/backup/workbenches-history` matching `id`, `id.<n>`, or `id-<n>` (R6 Minor #18).
  */
 async function resolveLegacyPlaintextBackup(
   journal: string,
@@ -170,7 +170,7 @@ async function resolveLegacyPlaintextBackup(
   } catch {
     return { status: "missing" };
   }
-  const re = new RegExp(`^${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:-\d+)?$`);
+  const re = new RegExp(`^${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[.-]\\d+)?$`);
   const matches = names.filter((n) => re.test(n)).sort();
   if (matches.length === 0) return { status: "missing" };
   if (matches.length === 1) return { status: "found", path: path.join(backupBase, matches[0]!) };
@@ -357,7 +357,7 @@ async function retryPendingHistoryImports(
           rel,
           state.priorTree,
           `workbench ${id}: restore tip after legacy history import`,
-          { expectedCurrentTree: state.replayTree ?? undefined },
+          { expectedCurrentTree: state.replayTree },
         );
       }
     } catch (err) {

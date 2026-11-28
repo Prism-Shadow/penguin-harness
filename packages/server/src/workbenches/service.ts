@@ -824,32 +824,77 @@ export class WorkbenchService implements Workbenches {
       if (res.stream === undefined) return res;
       const underlying = res.stream;
       let activeIter: AsyncIterator<Uint8Array | string> | null = null;
+      let pendingStep: Promise<unknown> | null = null;
+      let consumerClosing = false;
       let canceled = false;
+      let released = false;
+      let cancelDrainStarted = false;
+      const releaseLease = () => {
+        if (released) return;
+        released = true;
+        activeIter = null;
+        lease.release();
+      };
+      const drainAndRelease = () => {
+        if (released || cancelDrainStarted) return;
+        cancelDrainStarted = true;
+        const it = activeIter;
+        const inFlight = pendingStep;
+        const alreadyClosing = consumerClosing;
+        if (it === null && inFlight === null) {
+          releaseLease();
+          return;
+        }
+        // Release the lease ONLY after both iterator.return() AND any in-flight step settle,
+        // catching synchronous throws from iterator.return() so the lease can never be stranded.
+        void (async () => {
+          try {
+            if (it?.return && !alreadyClosing) {
+              try {
+                await it.return(undefined);
+              } catch {
+                // ignore iterator cleanup errors during forced cancellation
+              }
+            }
+          } finally {
+            if (inFlight !== null) {
+              try {
+                await inFlight;
+              } catch {
+                // ignore in-flight step error during forced cancellation
+              }
+            }
+            releaseLease();
+          }
+        })();
+      };
       const lease = acquireAgentStateLease(dir, () => {
         canceled = true;
-        const it = activeIter;
-        if (it !== null) {
-          void Promise.resolve(it.return?.(undefined)).catch(() => undefined);
-        }
-        lease.release();
+        drainAndRelease();
       });
       const wrappedStream: AsyncIterable<Uint8Array | string> = {
         [Symbol.asyncIterator](): AsyncIterator<Uint8Array | string> {
           if (canceled) {
-            lease.release();
+            if (!cancelDrainStarted) releaseLease();
             return {
               next: () => Promise.resolve({ done: true as const, value: undefined }),
               return: () => Promise.resolve({ done: true as const, value: undefined }),
             };
           }
-          const inner = underlying[Symbol.asyncIterator]();
+          let inner: AsyncIterator<Uint8Array | string>;
+          try {
+            inner = underlying[Symbol.asyncIterator]();
+          } catch (err) {
+            releaseLease();
+            throw err;
+          }
           activeIter = inner;
           let done = false;
           const finish = () => {
             if (done) return;
             done = true;
             activeIter = null;
-            lease.release();
+            if (!cancelDrainStarted) releaseLease();
           };
           return {
             async next() {
@@ -857,28 +902,47 @@ export class WorkbenchService implements Workbenches {
                 finish();
                 return { done: true as const, value: undefined };
               }
+              let p: Promise<IteratorResult<Uint8Array | string>> | null = null;
               try {
-                const step = await inner.next();
+                p = inner.next();
+                pendingStep = p;
+                const step = await p;
                 if (step.done) finish();
                 return step;
               } catch (err) {
                 finish();
                 throw err;
+              } finally {
+                if (p !== null && pendingStep === p) pendingStep = null;
               }
             },
             async return(value?: unknown) {
+              consumerClosing = true;
+              let p: Promise<IteratorResult<Uint8Array | string>> | null = null;
               try {
-                if (inner.return) return await inner.return(value);
+                if (inner.return) {
+                  p = inner.return(value);
+                  pendingStep = p;
+                  return await p;
+                }
                 return { done: true as const, value: undefined };
               } finally {
+                if (p !== null && pendingStep === p) pendingStep = null;
                 finish();
               }
             },
             async throw(err?: unknown) {
+              consumerClosing = true;
+              let p: Promise<IteratorResult<Uint8Array | string>> | null = null;
               try {
-                if (inner.throw) return await inner.throw(err);
+                if (inner.throw) {
+                  p = inner.throw(err);
+                  pendingStep = p;
+                  return await p;
+                }
                 throw err;
               } finally {
+                if (p !== null && pendingStep === p) pendingStep = null;
                 finish();
               }
             },

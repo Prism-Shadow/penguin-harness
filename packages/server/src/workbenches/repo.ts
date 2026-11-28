@@ -143,12 +143,12 @@ async function writeWhole(
 /** The write in progress per repository, across instances: the next one starts once it settles. */
 const writing = new Map<string, Promise<unknown>>();
 
-/** Maps `workbenches/<id>` in `<agentDir>/agent_state/.git` to its pending replay journal path (R6 #12). */
+/** Maps `workbenches/<id>` in `<agentDir>/agent_state.git` to its pending replay journal path (R6 #12). */
 function pendingReplayMarkerPath(gitdir: string, rel: string): string | null {
   if (!rel.startsWith("workbenches/")) return null;
   const id = rel.slice("workbenches/".length);
   if (!id || id.includes("/")) return null;
-  const agentDir = path.dirname(path.dirname(gitdir));
+  const agentDir = path.dirname(gitdir);
   return path.join(agentDir, ".workbench-migration", "pending-history", id);
 }
 

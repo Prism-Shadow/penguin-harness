@@ -2006,103 +2006,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
               );
             }
           }
-          const loadParent =
-            expectedParent !== null &&
-            !((change.kind === "replace" || change.kind === "graft") && prefix === "");
-          if (loadParent) {
-            const rt = await runGit(git, gitdir, ["read-tree", expectedParent!], {
-              env: indexEnv,
-              allowNonZero: true,
-            });
-            if (rt.status !== 0) {
-              throw gitError(
-                "REPO_CORRUPT",
-                `cannot read parent tree ${expectedParent}: ${rt.stderr}`,
-              );
-            }
-          }
-
-          const indexChunks: Buffer[] = [];
-          const pushRawDelete = (rawPath: Buffer) => {
-            indexChunks.push(Buffer.from(`0 ${ZERO_OID}\t`, "ascii"), rawPath, Buffer.from([0]));
-          };
-          const pushUtf8Line = (line: string) => {
-            indexChunks.push(Buffer.from(line, "utf8"));
-          };
-          let cachedIndexEntries: Buffer[] | null = null;
-          const getRawIndexEntries = async (): Promise<Buffer[]> => {
-            if (cachedIndexEntries !== null) return cachedIndexEntries;
-            const ls = await runGit(git, gitdir, ["ls-files", "-z"], { env: indexEnv });
-            const rawList: Buffer[] = [];
-            let pos = 0;
-            while (pos < ls.stdout.length) {
-              const nul = ls.stdout.indexOf(0, pos);
-              if (nul === -1) break;
-              const raw = ls.stdout.subarray(pos, nul);
-              pos = nul + 1;
-              if (raw.length > 0) rawList.push(raw);
-            }
-            cachedIndexEntries = rawList;
-            return rawList;
-          };
-          const listIndexedUnder = async (targetPrefix: string): Promise<Buffer[]> => {
-            const targetBuf = Buffer.from(targetPrefix, "utf8");
-            const slashBuf = Buffer.from(`${targetPrefix}/`, "utf8");
-            const out: Buffer[] = [];
-            // Keep raw path bytes without decoding UTF-8 so deleting/replacing a validly named
-            // subtree with non-UTF-8 descendants succeeds identically to native gix (Minor #7).
-            for (const raw of await getRawIndexEntries()) {
-              const exact = raw.length === targetBuf.length && raw.equals(targetBuf);
-              const under =
-                raw.length > slashBuf.length && raw.subarray(0, slashBuf.length).equals(slashBuf);
-              if (exact || under) {
-                out.push(raw);
-              }
-            }
-            return out;
-          };
-          const assertNoTrackedAncestorFile = async (includeSelf: boolean): Promise<void> => {
-            if (!loadParent || prefix === "") return;
-            const segs = prefix.split("/");
-            const limit = includeSelf ? segs.length : segs.length - 1;
-            if (limit <= 0) return;
-            const ancestors: Array<{ name: string; buf: Buffer }> = [];
-            let acc = "";
-            for (let i = 0; i < limit; i += 1) {
-              acc = acc === "" ? segs[i]! : `${acc}/${segs[i]!}`;
-              ancestors.push({ name: acc, buf: Buffer.from(acc, "utf8") });
-            }
-            for (const raw of await getRawIndexEntries()) {
-              for (const anc of ancestors) {
-                if (raw.length === anc.buf.length && raw.equals(anc.buf)) {
-                  throw gitError(
-                    "INVALID_PATH",
-                    `scoped edit under ${prefix} conflicts with tracked file at ${anc.name}`,
-                  );
-                }
-              }
-            }
-          };
-
-          if (change.kind === "replace") {
-            if (loadParent && prefix !== "") {
-              for (const raw of await listIndexedUnder(prefix)) {
-                pushRawDelete(raw);
-              }
-            }
-            if (change.files !== null) {
-              if (change.files.length > 0) await assertNoTrackedAncestorFile(false);
-              const hashed = await hashCommitFiles(change.files);
-              for (const f of hashed) {
-                pushUtf8Line(`${f.mode} ${f.oid}\t${joinPrefix(prefix, f.rel)}\0`);
-              }
-            }
-          } else if (change.kind === "graft") {
-            if (loadParent && prefix !== "") {
-              for (const raw of await listIndexedUnder(prefix)) {
-                pushRawDelete(raw);
-              }
-            }
+          if (change.kind === "graft") {
             if (change.tree !== null) {
               if (!OID_RE.test(change.tree)) {
                 throw gitError("INVALID_OID", `invalid graft tree oid: ${change.tree}`);
@@ -2111,85 +2015,244 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
               if (graftInfo === null || graftInfo.type !== "tree") {
                 throw gitError("INVALID_OID", `graft oid ${change.tree} is not a tree`);
               }
-              if (prefix !== "") {
-                await assertNoTrackedAncestorFile(false);
-                const lsGraft = await runGit(git, gitdir, ["ls-tree", "-r", "-z", change.tree], {
-                  env: indexEnv,
-                });
-                const prefixBytes = Buffer.from(`${prefix}/`, "utf8");
-                let pos = 0;
-                while (pos < lsGraft.stdout.length) {
-                  const nul = lsGraft.stdout.indexOf(0, pos);
-                  if (nul === -1) break;
-                  const tab = lsGraft.stdout.indexOf(0x09, pos);
-                  if (tab === -1 || tab >= nul) {
-                    throw gitError(
-                      "REPO_CORRUPT",
-                      `malformed ls-tree output for graft tree ${change.tree}`,
-                    );
-                  }
-                  const meta = lsGraft.stdout.subarray(pos, tab).toString("ascii").split(" ");
-                  const mode = meta[0];
-                  const oid = meta[2];
-                  const rawRel = lsGraft.stdout.subarray(tab + 1, nul);
-                  if (!mode || !oid) {
-                    throw gitError(
-                      "REPO_CORRUPT",
-                      `malformed ls-tree metadata for graft tree ${change.tree}`,
-                    );
-                  }
-                  indexChunks.push(
-                    Buffer.from(`${mode} ${oid}\t`, "ascii"),
-                    prefixBytes,
-                    rawRel,
-                    Buffer.from([0]),
+            }
+            type RawTreeEntry = { mode: string; type: string; oid: string; name: Buffer };
+            const readDirectTreeEntries = async (tOid: string | null): Promise<RawTreeEntry[]> => {
+              if (tOid === null) return [];
+              const ls = await runGit(git, gitdir, ["ls-tree", "-z", tOid]);
+              const entries: RawTreeEntry[] = [];
+              let pos = 0;
+              while (pos < ls.stdout.length) {
+                const nul = ls.stdout.indexOf(0, pos);
+                if (nul === -1) break;
+                const tab = ls.stdout.indexOf(0x09, pos);
+                if (tab === -1 || tab >= nul) {
+                  throw gitError("REPO_CORRUPT", `malformed ls-tree output for tree ${tOid}`);
+                }
+                const meta = ls.stdout.subarray(pos, tab).toString("ascii").split(" ");
+                const mode = meta[0];
+                const type = meta[1];
+                const oid = meta[2];
+                const name = ls.stdout.subarray(tab + 1, nul);
+                if (!mode || !type || !oid) {
+                  throw gitError("REPO_CORRUPT", `malformed ls-tree metadata for tree ${tOid}`);
+                }
+                entries.push({ mode, type, oid, name });
+                pos = nul + 1;
+              }
+              return entries;
+            };
+            const writeTreeWithMktree = async (entries: RawTreeEntry[]): Promise<string> => {
+              const chunks: Buffer[] = [];
+              for (const e of entries) {
+                chunks.push(
+                  Buffer.from(`${e.mode} ${e.type} ${e.oid}\t`, "ascii"),
+                  e.name,
+                  Buffer.from([0]),
+                );
+              }
+              const mk = await runGit(git, gitdir, ["mktree", "-z"], {
+                input: chunks.length > 0 ? Buffer.concat(chunks) : Buffer.alloc(0),
+              });
+              return mk.stdout.toString("ascii").trim();
+            };
+
+            if (prefix === "") {
+              treeOid = change.tree !== null ? change.tree : await writeTreeWithMktree([]);
+            } else {
+              let baseRootTreeOid: string | null = null;
+              if (expectedParent !== null) {
+                const baseTreeInfo = await batchCheck.query(`${expectedParent}^{tree}`);
+                if (baseTreeInfo === null || baseTreeInfo.type !== "tree") {
+                  throw gitError(
+                    "REPO_CORRUPT",
+                    `cannot resolve parent tree for ${expectedParent}`,
                   );
-                  pos = nul + 1;
+                }
+                baseRootTreeOid = baseTreeInfo.oid;
+              }
+              const segs = prefix.split("/");
+              const levels: RawTreeEntry[][] = [];
+              let curTreeOid: string | null = baseRootTreeOid;
+              let noopDelete = false;
+              for (let i = 0; i < segs.length; i += 1) {
+                const entries = await readDirectTreeEntries(curTreeOid);
+                levels.push(entries);
+                if (i < segs.length - 1) {
+                  const segBuf = Buffer.from(segs[i]!, "utf8");
+                  const match = entries.find((e) => e.name.equals(segBuf));
+                  if (!match) {
+                    if (change.tree === null) {
+                      noopDelete = true;
+                      break;
+                    }
+                    curTreeOid = null;
+                  } else if (match.type !== "tree") {
+                    if (change.tree !== null) {
+                      throw gitError(
+                        "INVALID_PATH",
+                        `scoped edit under ${prefix} conflicts with tracked file at ${segs.slice(0, i + 1).join("/")}`,
+                      );
+                    }
+                    noopDelete = true;
+                    break;
+                  } else {
+                    curTreeOid = match.oid;
+                  }
                 }
               }
-            }
-          } else {
-            for (const rel of change.remove) {
-              if (!isSafeRelPath(rel)) throw gitError("INVALID_PATH", `unsafe remove path: ${rel}`);
-              const full = joinPrefix(prefix, rel);
-              const matching = loadParent ? await listIndexedUnder(full) : [];
-              if (matching.length > 0) {
-                for (const raw of matching) pushRawDelete(raw);
+              if (noopDelete) {
+                treeOid = baseRootTreeOid ?? (await writeTreeWithMktree([]));
               } else {
-                pushUtf8Line(`0 ${ZERO_OID}\t${full}\0`);
+                // Attach the exact `change.tree` OID directly at `prefix` and rebuild only O(depth)
+                // ancestor trees via `git mktree -z` without ever expanding `change.tree` children.
+                let childOid: string | null = change.tree;
+                for (let i = segs.length - 1; i >= 0; i -= 1) {
+                  const segBuf = Buffer.from(segs[i]!, "utf8");
+                  const filtered = levels[i]!.filter((e) => !e.name.equals(segBuf));
+                  if (childOid !== null) {
+                    filtered.push({
+                      mode: "040000",
+                      type: "tree",
+                      oid: childOid,
+                      name: segBuf,
+                    });
+                  }
+                  if (filtered.length === 0 && i > 0) {
+                    childOid = null;
+                  } else {
+                    childOid = await writeTreeWithMktree(filtered);
+                  }
+                }
+                treeOid = childOid ?? (await writeTreeWithMktree([]));
               }
             }
-            if (change.upsert.length > 0) await assertNoTrackedAncestorFile(true);
-            const hashed = await hashCommitFiles(change.upsert);
-            for (const f of hashed) {
-              pushUtf8Line(`${f.mode} ${f.oid}\t${joinPrefix(prefix, f.rel)}\0`);
-            }
-          }
-
-          if (indexChunks.length > 0) {
-            const ui = await runGit(
-              git,
-              gitdir,
-              ["update-index", "--replace", "-z", "--index-info"],
-              {
-                input: Buffer.concat(indexChunks),
-                env: indexEnv,
-              },
-            );
-            // Never silently publish a commit if Git ignored any requested path (Major #18).
-            if (/Ignoring path/i.test(ui.stderr)) {
-              throw gitError("INVALID_PATH", `git update-index ignored path: ${ui.stderr}`);
-            }
-          }
-
-          if (change.kind === "graft" && prefix === "") {
-            if (change.tree !== null) {
-              treeOid = change.tree;
-            } else {
-              const wt = await runGit(git, gitdir, ["write-tree"], { env: indexEnv });
-              treeOid = wt.stdout.toString("ascii").trim();
-            }
           } else {
+            const loadParent =
+              expectedParent !== null && !(change.kind === "replace" && prefix === "");
+            if (loadParent) {
+              const rt = await runGit(git, gitdir, ["read-tree", expectedParent!], {
+                env: indexEnv,
+                allowNonZero: true,
+              });
+              if (rt.status !== 0) {
+                throw gitError(
+                  "REPO_CORRUPT",
+                  `cannot read parent tree ${expectedParent}: ${rt.stderr}`,
+                );
+              }
+            }
+
+            const indexChunks: Buffer[] = [];
+            const pushRawDelete = (rawPath: Buffer) => {
+              indexChunks.push(Buffer.from(`0 ${ZERO_OID}\t`, "ascii"), rawPath, Buffer.from([0]));
+            };
+            const pushUtf8Line = (line: string) => {
+              indexChunks.push(Buffer.from(line, "utf8"));
+            };
+            let cachedIndexEntries: Buffer[] | null = null;
+            const getRawIndexEntries = async (): Promise<Buffer[]> => {
+              if (cachedIndexEntries !== null) return cachedIndexEntries;
+              const ls = await runGit(git, gitdir, ["ls-files", "-z"], { env: indexEnv });
+              const rawList: Buffer[] = [];
+              let pos = 0;
+              while (pos < ls.stdout.length) {
+                const nul = ls.stdout.indexOf(0, pos);
+                if (nul === -1) break;
+                const raw = ls.stdout.subarray(pos, nul);
+                pos = nul + 1;
+                if (raw.length > 0) rawList.push(raw);
+              }
+              cachedIndexEntries = rawList;
+              return rawList;
+            };
+            const listIndexedUnder = async (targetPrefix: string): Promise<Buffer[]> => {
+              const targetBuf = Buffer.from(targetPrefix, "utf8");
+              const slashBuf = Buffer.from(`${targetPrefix}/`, "utf8");
+              const out: Buffer[] = [];
+              // Keep raw path bytes without decoding UTF-8 so deleting/replacing a validly named
+              // subtree with non-UTF-8 descendants succeeds identically to native gix (Minor #7).
+              for (const raw of await getRawIndexEntries()) {
+                const exact = raw.length === targetBuf.length && raw.equals(targetBuf);
+                const under =
+                  raw.length > slashBuf.length && raw.subarray(0, slashBuf.length).equals(slashBuf);
+                if (exact || under) {
+                  out.push(raw);
+                }
+              }
+              return out;
+            };
+            const assertNoTrackedAncestorFile = async (includeSelf: boolean): Promise<void> => {
+              if (!loadParent || prefix === "") return;
+              const segs = prefix.split("/");
+              const limit = includeSelf ? segs.length : segs.length - 1;
+              if (limit <= 0) return;
+              const ancestors: Array<{ name: string; buf: Buffer }> = [];
+              let acc = "";
+              for (let i = 0; i < limit; i += 1) {
+                acc = acc === "" ? segs[i]! : `${acc}/${segs[i]!}`;
+                ancestors.push({ name: acc, buf: Buffer.from(acc, "utf8") });
+              }
+              for (const raw of await getRawIndexEntries()) {
+                for (const anc of ancestors) {
+                  if (raw.length === anc.buf.length && raw.equals(anc.buf)) {
+                    throw gitError(
+                      "INVALID_PATH",
+                      `scoped edit under ${prefix} conflicts with tracked file at ${anc.name}`,
+                    );
+                  }
+                }
+              }
+            };
+
+            if (change.kind === "replace") {
+              if (loadParent && prefix !== "") {
+                for (const raw of await listIndexedUnder(prefix)) {
+                  pushRawDelete(raw);
+                }
+              }
+              if (change.files !== null && change.files.length > 0) {
+                await assertNoTrackedAncestorFile(false);
+                const hashed = await hashCommitFiles(change.files);
+                for (const f of hashed) {
+                  pushUtf8Line(`${f.mode} ${f.oid}\t${joinPrefix(prefix, f.rel)}\0`);
+                }
+              }
+            } else {
+              for (const rel of change.remove) {
+                if (!isSafeRelPath(rel))
+                  throw gitError("INVALID_PATH", `unsafe remove path: ${rel}`);
+                const full = joinPrefix(prefix, rel);
+                const matching = loadParent ? await listIndexedUnder(full) : [];
+                if (matching.length > 0) {
+                  for (const raw of matching) pushRawDelete(raw);
+                } else {
+                  pushUtf8Line(`0 ${ZERO_OID}\t${full}\0`);
+                }
+              }
+              if (change.upsert.length > 0) await assertNoTrackedAncestorFile(true);
+              const hashed = await hashCommitFiles(change.upsert);
+              for (const f of hashed) {
+                pushUtf8Line(`${f.mode} ${f.oid}\t${joinPrefix(prefix, f.rel)}\0`);
+              }
+            }
+
+            if (indexChunks.length > 0) {
+              const ui = await runGit(
+                git,
+                gitdir,
+                ["update-index", "--replace", "-z", "--index-info"],
+                {
+                  input: Buffer.concat(indexChunks),
+                  env: indexEnv,
+                },
+              );
+              // Never silently publish a commit if Git ignored any requested path (Major #18).
+              if (/Ignoring path/i.test(ui.stderr)) {
+                throw gitError("INVALID_PATH", `git update-index ignored path: ${ui.stderr}`);
+              }
+            }
+
             const wt = await runGit(git, gitdir, ["write-tree"], { env: indexEnv });
             treeOid = wt.stdout.toString("ascii").trim();
           }
