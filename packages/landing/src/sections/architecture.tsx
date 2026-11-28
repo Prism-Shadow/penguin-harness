@@ -64,9 +64,7 @@ function CallsArt() {
     <div className="arch-art arch-calls">
       <pre className="arch-schemas" aria-hidden="true">
         {TOOL_SCHEMAS}
-        <svg viewBox="0 0 100 20" preserveAspectRatio="none" className="arch-strike">
-          <path d="M2 16 L98 4" pathLength={1} />
-        </svg>
+        <span className="arch-strike" />
       </pre>
       <pre className="arch-shell">
         <span aria-hidden="true">$ </span>

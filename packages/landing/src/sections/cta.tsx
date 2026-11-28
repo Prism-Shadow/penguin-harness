@@ -1,7 +1,8 @@
 /**
  * The close, as the film's end card: the mark and the name, the claim, the line from a tool to a
  * personal OS, the formula, the repository with its stars and the systems it installs on, the
- * page's three actions (download, quick start, docs), and the film's last line.
+ * page's three actions (download, quick start, docs), and the film's last line. Like the film's,
+ * the card is night blue in either theme: it is the one dark surface the light page closes on.
  */
 import { Link } from "react-router";
 import { GitHubIcon, SiteGlyph } from "@prismshadow/penguin-ui/site";
@@ -17,8 +18,6 @@ const STARS = "3000+";
 
 export function Cta() {
   const c = S.cta;
-  const secondary =
-    "inline-flex h-11 items-center rounded-lg border border-gray-200 bg-white px-5 text-sm font-medium text-gray-900 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800";
   const formula = ["Super Harness", "=", "OS", "+", "Agent", "+", c.evolution];
   const systems = [
     { name: S.install.macos, Icon: MacOSIcon },
@@ -61,17 +60,14 @@ export function Cta() {
           ))}
         </ul>
         <div className="end-actions">
-          <Link
-            to="/download"
-            className="inline-flex h-11 items-center gap-2 rounded-lg bg-gray-900 px-5 text-sm font-medium text-white transition-colors hover:bg-gray-700 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-white"
-          >
+          <Link to="/download" className="end-action end-action-primary">
             <DownloadIcon className="h-4 w-4" />
             {c.download}
           </Link>
-          <Link to="/#quickstart" className={secondary}>
+          <Link to="/#quickstart" className="end-action">
             {c.quickstart}
           </Link>
-          <a href={DOCS_URL} className={secondary}>
+          <a href={DOCS_URL} className="end-action">
             {c.docs}
           </a>
         </div>

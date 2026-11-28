@@ -10,7 +10,7 @@ import { SiteGlyph } from "@prismshadow/penguin-ui/site";
 import { Spinner } from "../../../ui/src/components/icons/spinner/spinner";
 import { S } from "../lib/strings";
 import { Section } from "../components/section";
-import { AppMark, type AppKey } from "../components/application-diagrams";
+import { AppMark, appName, type AppKey } from "../components/application-diagrams";
 import { StoryApp, useStoryScene } from "../components/story-scene";
 
 /** The prompt.md's tabs and version: file names and a version, the same in every language. */
@@ -106,7 +106,7 @@ export function VibeCoding() {
                         </svg>
                       )}
                     </span>
-                    <span className="story-app-name">{w.apps[NEW_APP]}</span>
+                    <span className="story-app-name">{appName(NEW_APP)}</span>
                   </span>
                 )}
               </li>
