@@ -35,7 +35,6 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Badge,
   Button,
-  Cover,
   CloseButton,
   CopyButton,
   FailureText,
@@ -78,7 +77,7 @@ import { useLocale } from "../../state/locale";
 import { getLibraryPluginReadme, getPluginFiles, getPluginReadme } from "../../api/endpoints";
 import { ApiError } from "../../api/client";
 import { SkillTile } from "../skills";
-import { PluginCover, coverSource } from "./plugin-cover";
+import { PluginCover } from "./plugin-cover";
 import { PluginMcpSection } from "./plugin-mcp";
 import type { ModulePart, PluginRow } from "./plugin-groups";
 import {
@@ -379,8 +378,7 @@ export function PluginDetailSections({
 
 /**
  * Everything under a plugin's head, wherever it is drawn: the note on what this build cannot run
- * of it, the pictures (the cover first when `lead` is set, then the screenshots, each opening
- * large), the columns of sections beside the facts, and Files.
+ * of it, the screenshots (each opening large), the columns of sections beside the facts, and Files.
  */
 function PluginDetailBody({
   row,
@@ -392,7 +390,6 @@ function PluginDetailBody({
   art,
   quickStart,
   openWorkbench,
-  lead = false,
   repair,
 }: {
   row: PluginRow;
@@ -404,8 +401,6 @@ function PluginDetailBody({
   art: PluginArt | null;
   quickStart: PluginDetailQuickStart | null;
   openWorkbench?: ReadonlyMap<string, () => void>;
-  /** Lead the pictures with the curation's cover (the plugin's page; the dialog's hero has it). */
-  lead?: boolean;
   /** Fix with AI, beside what this build cannot run of the plugin; absent, none. */
   repair?: (() => void) | undefined;
 }) {
@@ -413,21 +408,16 @@ function PluginDetailBody({
   // The README's reader: its outline and find buttons sit in the section's title row.
   const readmeReader = useMarkdownReader(useReaderFind());
   const [shotOpen, setShotOpen] = useState<number | null>(null);
-  const cover = lead ? coverSource(art) : null;
-  const pictures: ProductShot[] = [
-    ...(cover !== null ? [{ src: cover.src, alt: title }] : []),
-    ...(art?.screenshots ?? []).map((shot) => {
-      const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
-      return {
-        src: shot.url,
-        ...(shot.thumbUrl !== undefined ? { thumb: shot.thumbUrl } : {}),
-        alt: caption || title,
-        ...(caption !== "" ? { caption } : {}),
-      };
-    }),
-  ];
-  const shots = cover !== null ? pictures.slice(1) : pictures;
-  const open = shotOpen === null ? undefined : pictures[shotOpen];
+  const shots: ProductShot[] = (art?.screenshots ?? []).map((shot) => {
+    const caption = localizedText(locale, shot.caption ?? "", shot.captionZh);
+    return {
+      src: shot.url,
+      ...(shot.thumbUrl !== undefined ? { thumb: shot.thumbUrl } : {}),
+      alt: caption || title,
+      ...(caption !== "" ? { caption } : {}),
+    };
+  });
+  const open = shotOpen === null ? undefined : shots[shotOpen];
   const parts = includedParts(row, locale, openWorkbench);
   const demo = quickStart;
   const note = rowNote(row);
@@ -446,25 +436,12 @@ function PluginDetailBody({
         </Notice>
       )}
 
-      {pictures.length > 0 && (
+      {shots.length > 0 && (
         <ProductSection title={S.plugins.detailScreenshots}>
           <ProductGallery
             shots={shots}
             label={S.plugins.detailScreenshots}
-            onOpen={(index) => setShotOpen(cover !== null ? index + 1 : index)}
-            {...(cover !== null
-              ? {
-                  lead: (
-                    <button
-                      type="button"
-                      aria-label={S.plugins.openCover(title)}
-                      onClick={() => setShotOpen(0)}
-                    >
-                      <Cover image={cover} rendition="full" seed={row.name} eager />
-                    </button>
-                  ),
-                }
-              : {})}
+            onOpen={(index) => setShotOpen(index)}
           />
         </ProductSection>
       )}
@@ -790,12 +767,14 @@ function usePluginReadme(row: PluginRow, machineId: string | null): ReadmeState 
 }
 
 /**
- * A plugin's own page, the way an app store lays out one app: the head — the icon (wearing the
- * install ring while a server install of it runs), the name, the one line, who made it with its
- * version, its tags — with the plugin's one button (`action`) and its secondary actions at the
- * head's end, where a reader looks for them; the reason a server install failed, under the head;
- * then the pictures (the cover first, then the screenshots), the sections beside the package's
- * facts, and Files.
+ * A plugin's own page, the way an app store lays out one app: the head is the UI package's
+ * `ProductHero` — the plugin's cover at its full rendition as the page's key art (the curation's
+ * picture, else the generated one), beside the icon (wearing the install ring while an install of
+ * it runs), "Selected" over the name when the curation selects it, the name with the package
+ * beneath a display name, the one line, the tags, the plugin's one button (`action`) with its
+ * secondary actions, and a line of facts (author, version, status, used by); the reason an install
+ * stopped, under the head; then the screenshots, the sections beside the package's facts, and
+ * Files.
  *
  * Once the head has scrolled away, a compact bar holds the icon, the name and the same button at
  * the top of the page, so the button is always in reach, and an install under way stays in view.
@@ -832,7 +811,7 @@ export function PluginPageView({
   compactAction: ReactNode;
   /** Beside the button: quick start, the Agents that carry it, the More menu. */
   secondary: readonly ReactNode[];
-  /** Under the head: why the last server install failed, with what to do next. */
+  /** Under the head: why the last install stopped, with what to do next. */
   note?: ReactNode;
 } & Omit<PluginDetailExtras, "actions">) {
   const { locale } = useLocale();
@@ -841,7 +820,7 @@ export function PluginPageView({
   const version = rowVersion(row);
   const { author } = rowDetails(row);
   const packageName = rowPackage(row);
-  const headRef = useRef<HTMLElement>(null);
+  const headRef = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
   useEffect(() => {
     const el = headRef.current;
@@ -854,13 +833,6 @@ export function PluginPageView({
     return () => observer.disconnect();
   }, []);
   const tags = [
-    ...(selected
-      ? [
-          <Badge key="selected" variant="soft">
-            {S.plugins.selected}
-          </Badge>,
-        ]
-      : []),
     ...pluginTags(row, { categoryTitle: head.categoryTitle }),
     // The hook points the package answers at: bare point names (`stop`, `user_prompt`) — identifiers, not copy.
     ...(row.library?.hooks ?? []).map((event) => (
@@ -888,31 +860,35 @@ export function PluginPageView({
           </div>
         )}
       </div>
-      <header ref={headRef} className="flex flex-wrap items-start gap-x-6 gap-y-4">
-        {icon}
-        <div className="min-w-0 flex-1 basis-60">
-          <h1 className="break-words text-2xl font-semibold text-fg">{title}</h1>
-          {packageName !== undefined && title !== row.name && (
-            <p className="mt-0.5 truncate font-mono text-xs text-fg-muted">{packageName}</p>
-          )}
-          <p className="mt-2 text-sm text-fg">{rowShortDescription(row, locale)}</p>
-          <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-fg-muted">
-            {author !== undefined && <span>{author}</span>}
-            {version !== undefined && <span className="font-mono">v{version}</span>}
-            {head.status}
-            {head.usedBy !== null && head.usedBy > 0 && (
-              <span>{S.plugins.usedByAgents(head.usedBy)}</span>
-            )}
-          </p>
-          {tags.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">{tags}</div>
-          )}
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:justify-end">
-          {action}
-          {secondary}
-        </div>
-      </header>
+      <div ref={headRef}>
+        <ProductHero
+          cover={<PluginCover row={row} art={art ?? null} rendition="full" eager />}
+          lead={icon}
+          {...(selected ? { eyebrow: S.plugins.selected } : {})}
+          title={title}
+          {...(packageName !== undefined && title !== row.name
+            ? { subtitleCode: packageName }
+            : {})}
+          tagline={rowShortDescription(row, locale)}
+          tags={tags}
+          actions={
+            <>
+              {action}
+              {secondary}
+            </>
+          }
+          facts={
+            <MetaLine>
+              {author !== undefined && <span className="min-w-0 truncate">{author}</span>}
+              {version !== undefined && <span className="shrink-0 font-mono">v{version}</span>}
+              {head.status}
+              {head.usedBy !== null && head.usedBy > 0 && (
+                <span className="min-w-0 truncate">{S.plugins.usedByAgents(head.usedBy)}</span>
+              )}
+            </MetaLine>
+          }
+        />
+      </div>
       {note !== undefined && <div className="mt-4 text-sm">{note}</div>}
       <PluginDetailBody
         row={row}
@@ -927,7 +903,6 @@ export function PluginPageView({
         art={art ?? null}
         quickStart={quickStart ?? null}
         {...(openWorkbench !== undefined ? { openWorkbench } : {})}
-        lead
         repair={repair}
       />
     </>

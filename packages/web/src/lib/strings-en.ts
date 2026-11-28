@@ -3267,41 +3267,18 @@ export const en: Strings = {
       uninstallServer: "Uninstall from server",
       enableModule: "Enable server module",
       disableModule: "Disable server module",
-      adminOnly: "Only an admin can change the server",
-      installAgent: "Install on Agent",
       flowTitle: (name: string) => `Install ${name}`,
-      backToServer: "Back to server",
-      toAgents: "Continue to Agents",
-      ready: "Ready on this server",
-      thisServer: "This server",
-      enableNow: "Enable",
-      installDetails: "How this affects the server",
       chooseAgent: "Choose an agent",
       chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one agent.",
-      chooseAfterInstall:
-        "The plugin is installed. Choose an agent to use it; until you add it to one, no agent has it.",
-      chooseLater: "Choose later",
-      addAnother: "Add to another agent",
-      prepareForAgents:
-        "All projects on this server share one copy. After installation, choose which agents can use it.",
-      preparePackage:
-        "All projects on this server share one copy. Install the plugin to see what it provides.",
-      prepareService:
-        "All projects on this server share one copy. This service runs without an agent installation.",
-      projectServiceOff: "This project’s service is off. You can still add the plugin to an agent.",
-      projectReady: "The plugin’s service is enabled for this project.",
-      projectServiceHelp:
-        "The plugin is already on this server. Enable its service for this project.",
       add: "Add",
       addToAgent: (name: string) => `Add to ${name}`,
       addedToAgent: "Added",
-      serverDone: (name: string) => `${name} is on the server, shared by every Project.`,
       askTitle: "An admin needs to install this",
       askBody:
-        "This plugin is not on this server yet, and only an admin can install it. Use the button below to let an admin know, then come back to choose an agent once it is installed.",
-      askAdmin: "Ask an admin to install",
+        "Only an admin can install plugins on this server. Ask one, and once it is there you can add it to your agent.",
+      askAdmin: "Ask an admin",
       askedTitle: "The admin has been told",
-      asked: "Once the admin has installed it, come back here to choose the agent that uses it.",
+      asked: "Once it is on the server, come back and add it to an agent.",
       finish: "Done",
       starting: "Getting ready…",
       checking: "Looking up the plugin…",
@@ -3315,17 +3292,12 @@ export const en: Strings = {
         installing: "Installing…",
         fromOffline: "Installing…",
         loading: "Starting…",
+        adding: "Adding…",
       },
       progressLabel: (name: string) => `Install progress of ${name}`,
       noCancel:
-        "An install cannot be stopped once it starts. If you close this window, it carries on in the background.",
-      background: "Continue in background",
+        "An install cannot be stopped once it starts. It carries on if you close this or leave the page.",
       doneTitle: (name: string) => `${name} is ready`,
-      doneAgents: (agents: string) => `Added to ${agents}.`,
-      doneService: "It is installed on this server, and this project can use it now.",
-      failedTitle: (name: string) => `${name} could not be installed`,
-      failedHelp:
-        "Try again. If it keeps failing, switch to another plugin source or import it from a file.",
       uninstallTitle: (name: string) => `Uninstall ${name} from the server`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0
@@ -3357,15 +3329,27 @@ export const en: Strings = {
       requestNotOnServer:
         "Not on the server yet: install it on the server from the Plugins page, then enable it.",
       openPlugins: "Open Plugins",
-      /** The install steps: their list's name, each step's name, and the moves between pages. */
-      stepsLabel: "Install steps",
-      stepServer: "On this server",
-      stepAsk: "Ask an admin",
-      stepAgents: "Choose agents",
-      stepReady: "Ready",
-      stepDone: "done",
-      back: "Back",
-      next: "Next",
+      /** The install popover: the button that adds a plugin already on the server, its heading, and the list's label. */
+      addToAgents: "Add to agent",
+      addTitle: (name: string) => `Add ${name} to an agent`,
+      addTo: "Add to",
+      /** Where an install puts the plugin, in one line over its button. */
+      whereServer:
+        "Installs on this server for every Project; agents already running are not interrupted.",
+      whereMachine: (machine: string) => `Installs on ${machine}, which downloads it itself.`,
+      whereEnable: "Enables its server module for this Project; nothing is downloaded.",
+      /** A running install, pressed: the popover's heading, and the last stage in a sentence. */
+      installingTitle: (name: string) => `Installing ${name}`,
+      adding: (agents: string) => `Adding it to ${agents}…`,
+      /** An install that reached the server and stopped before its agents. */
+      attachFailed: (name: string, agents: string, reason: string) =>
+        `${name} is on the server, but it could not be added to ${agents}: ${reason}`,
+      machineNotYet: (machine: string) =>
+        `${machine} has not downloaded it yet. Try again in a moment.`,
+      readCommandsFirst: (name: string) =>
+        `${name} is on the server. It runs a command for each agent, so add it from its button once you have read the command.`,
+      /** The list of every agent with the plugin's actions on each. */
+      agentsTitle: (name: string) => `Agents for ${name}`,
     },
     moduleInstall: {
       enabled: (said: string) => `${said}. Its server module is enabled.`,
@@ -3429,8 +3413,6 @@ export const en: Strings = {
     /** The page's More menu: its button's name and hover words. */
     moreActions: (name: string) => `More actions for ${name}`,
     moreActionsHint: "More actions",
-    /** The cover at the head of a plugin's pictures: what pressing it does. */
-    openCover: (name: string) => `Open the cover of ${name}`,
     /** A section of All: the press that opens its tab. */
     seeAll: "See all",
     /** The Installed view: its button, the way back, its two sections and what an empty one says. */
@@ -3688,8 +3670,7 @@ export const en: Strings = {
     noQuickAction: "This plugin has no quick-start example.",
     packageUpdateBody: (name: string, from: string, to: string) =>
       `Update ${name} in the plugin library from v${from} to v${to}. You can then update the Agents that use it.`,
-    /** The market explains quick start using the selected Agent’s installation. */
-    quickStartHint: "Open an example draft in a new chat with the current Agent.",
+    quickStartOn: (agent: string) => `Opens an example draft in a new chat with ${agent}`,
     quickStartInstallTitle: (plugin: string, agent: string) =>
       `Install ${plugin} on ${agent} to quick-start?`,
     quickStartAfterInstall: "Install this plugin before using Quick start.",
