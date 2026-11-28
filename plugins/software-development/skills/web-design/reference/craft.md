@@ -170,7 +170,7 @@ The look a generated page falls into when nobody decides anything. Every row is 
 | `transition: all 0.3s ease`, every card lifting and scaling on hover, everything fading up on scroll | Named properties, short durations, motion only where it explains |
 | Light grey text on white for a "subtle" look | Muted text that still measures 4.5:1 |
 | Dark mode as inverted colours with `#fff` text and a neon accent | Designed dark surfaces, softened accents, contrast measured again |
-| Cream and terracotta for anything "warm"; slate and neon purple for anything "tech"; paper, forest green and a serif for anything "calm" | A palette from the subject's own materials and place, chosen from several sketched directions |
+| Cream and terracotta for anything "warm"; slate and neon purple for anything "tech"; paper, forest green and a serif for anything "calm" | A palette from the subject's own materials and place, offered beside other directions |
 | A framework's stock look (its default greys, `indigo-600`, `rounded-xl`, one sans at every size) | Tokens set by the direction and used everywhere |
 | A footer of four columns of links that lead nowhere | The links that exist; a short footer is fine |
 

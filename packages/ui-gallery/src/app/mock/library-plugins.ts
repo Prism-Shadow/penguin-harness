@@ -714,7 +714,7 @@ export function marketPlugins(): {
         skill(
           "web-design",
           "Design and build web UI that holds its own beside the best products in its category: landing pages, web apps, dashboards and redesigns.",
-          "2026.11.28.1",
+          "2026.11.28.2",
         ),
       ]),
       libraryPlugin(claudeCodePkg, claudeCodeIcon, [
