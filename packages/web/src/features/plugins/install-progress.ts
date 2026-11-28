@@ -4,15 +4,16 @@
  *
  * The stages are the ones a person can tell apart, not the server's own: `check` (the registry is
  * asked about the name), `fetch` (the package is downloaded and installed, from whichever source
- * serves it), `start` (the server loads it) and `agents` (the person chooses who uses it). A plan
- * lists only the stages that will happen: enabling a plugin the build ships, and an install on
- * another machine (which fetches the package itself, later), only start; a plugin with nothing
- * for Agents has no `agents`; a package known to carry no server part has no `start`.
+ * serves it), `start` (the server loads it) and `agents` (the plugin is added to the agents the
+ * person chose before the install started). A plan lists only the stages that will happen:
+ * enabling a plugin the build ships, and an install on another machine (which fetches the package
+ * itself, later), only start; a plugin already on the server only `agents`; an install with no
+ * agent to add it to has no `agents`; a package known to carry no server part has no `start`.
  *
- * The server reports a stage and, for a release channel's download alone, an amount. The bar
- * shows the amount where there is one and a live mark where there is not; it never invents one.
- * Within one attempt it only moves forward (`furthest`): a report that would put it behind where
- * it stands is not drawn.
+ * The server reports a stage and, for a release channel's download alone, an amount; adding to
+ * agents reports how many of them have it. The bar shows the amount where there is one and a live
+ * mark where there is not; it never invents one. Within one attempt it only moves forward
+ * (`furthest`): a report that would put it behind where it stands is not drawn.
  */
 import type { ProgressStage, StagedProgressStatus } from "@prismshadow/penguin-ui";
 import type { InstallStage } from "../../api/endpoints";
@@ -41,7 +42,7 @@ export function installPlan(input: {
   remote?: boolean;
   /** Whether the package carries a server part to start; null while nobody has read it. */
   modules?: boolean | null;
-  /** The reader chooses Agents at the end. */
+  /** The plugin is added to agents at the end. */
   agents: boolean;
 }): InstallStep[] {
   const plan: InstallStep[] = [];
@@ -64,11 +65,27 @@ export interface InstallReading {
   value: number | null;
 }
 
-/** The server's report as a reading; null before it has said anything. */
+/** How far adding the plugin to the chosen agents has come. */
+export interface AttachProgress {
+  added: number;
+  total: number;
+}
+
+/**
+ * The report as a reading; null before anything is said. Adding to agents is the last stage, and
+ * counts how many have it once more than one was chosen.
+ */
 export function installReading(
   stage: InstallStage | null | undefined,
   progress: DownloadProgress | null | undefined,
+  attach: AttachProgress | null = null,
 ): InstallReading | null {
+  if (attach !== null) {
+    return {
+      step: "agents",
+      value: attach.total > 1 && attach.added > 0 ? attach.added / attach.total : null,
+    };
+  }
   if (progress != null) {
     const { received, total } = progress;
     return {
@@ -110,8 +127,8 @@ export function furthest(prev: BarPlace | null, next: BarPlace): BarPlace {
   return prev.value === null || next.value > prev.value ? next : prev;
 }
 
-/** What the flow is doing, as the bar draws it. */
-export type InstallPhase = "before" | "running" | "failed" | "agents" | "done";
+/** What the install is doing, as the bar draws it. */
+export type InstallPhase = "before" | "running" | "failed" | "done";
 
 export interface InstallBar {
   current: number;
@@ -120,9 +137,8 @@ export interface InstallBar {
 }
 
 /**
- * The bar for a phase. Running or failed, it stands where the server's reports put it, short of
- * the Agents' stage, which only the person completes; choosing Agents, every server stage is
- * full and the Agents' stage waits; done, the whole bar is full, and only then.
+ * The bar for a phase. Running or failed, it stands where the reports put it; done, the whole bar
+ * is full, and only then.
  */
 export function installBar(
   plan: readonly InstallStep[],
@@ -130,15 +146,10 @@ export function installBar(
   place: BarPlace | null,
 ): InstallBar {
   if (phase === "done") return { current: plan.length, status: "running" };
-  const agents = plan.indexOf("agents");
-  if (phase === "agents") {
-    return { current: agents === -1 ? plan.length : agents, status: "waiting" };
-  }
   if (phase === "before" || place === null) {
     return { current: 0, status: phase === "before" ? "waiting" : statusOf(phase) };
   }
-  const lastServer = (agents === -1 ? plan.length : agents) - 1;
-  const current = Math.min(place.current, Math.max(0, lastServer));
+  const current = Math.min(place.current, Math.max(0, plan.length - 1));
   return {
     current,
     ...(place.value !== null && current === place.current ? { value: place.value } : {}),
@@ -150,17 +161,20 @@ const statusOf = (phase: "running" | "failed"): StagedProgressStatus =>
   phase === "failed" ? "stopped" : "running";
 
 /**
- * The words a running server install shows: the step it is at, as a sentence. `short` is for a
- * card's one-line control, which a sentence would overflow; there a download carries its percent
- * in the words, since the control has no room for an amount beside them.
+ * The words a running install shows: the step it is at, as a sentence. `short` is for the
+ * plugin's one-line button, which a sentence would overflow; there a download carries its percent
+ * in the words, since the button has no room for an amount beside them. `adding` names the agents
+ * the plugin is being added to, once the server's part is done.
  */
 export function installStepWords(
   progress: DownloadProgress | null | undefined,
   stage: InstallStage | null | undefined,
   short = false,
   remote = false,
+  adding: string | null = null,
 ): string {
   const words = S.plugins.installModel;
+  if (adding !== null) return short ? words.stepShort.adding : words.adding(adding);
   if (progress != null) {
     if (!short) return words.downloadingNow;
     const total = progress.total;
