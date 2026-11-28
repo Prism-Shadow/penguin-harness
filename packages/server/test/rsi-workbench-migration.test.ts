@@ -102,7 +102,10 @@ async function restart(t: TestApp): Promise<{ t: TestApp; lines: string[] }> {
   }
 }
 
-describe("the startup migration to the Self-Evolution Workbench", { timeout: 120_000 }, () => {
+// Each Project it creates installs the preset workbench: about 13 s apiece on the Windows runner.
+const SUITE_MS = process.platform === "win32" ? 600_000 : 120_000;
+
+describe("the startup migration to the Self-Evolution Workbench", { timeout: SUITE_MS }, () => {
   let t: TestApp;
   let lines: string[];
   let root: string;
@@ -206,10 +209,10 @@ describe("the startup migration to the Self-Evolution Workbench", { timeout: 120
       ).run(name);
     }
     ({ t, lines } = await restart(first));
-  }, 120_000);
+  }, SUITE_MS);
   afterAll(async () => {
     await t?.cleanup();
-  });
+  }, SUITE_MS);
 
   it("replaces an unedited in-repo workbench with the package's, keeping its markers and switch", async () => {
     for (const agent of [DEFAULT, "evaluator"]) {

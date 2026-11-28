@@ -103,6 +103,7 @@ import {
   apiClient,
   createTestApp,
   loginAdmin,
+  PRESET_WORKBENCH_HOOK_MS,
   provisionUser,
   restartTestApp,
   waitFor,
@@ -338,11 +339,12 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
   /** The demo as its one load left it. */
   let wf: WorkbenchInfo;
 
-  // The shared fixture performs the first real compiler load: use the integration budget.
+  // The shared fixture performs the first real compiler load, beside the preset workbench every
+  // Project it creates installs: use that budget.
   beforeAll(async () => {
     ({ t, owner, ownerCookie, dir } = await workbenchApp());
     wf = await demoOf(owner);
-  }, 30_000);
+  }, PRESET_WORKBENCH_HOOK_MS);
   afterAll(async () => {
     await t.cleanup();
   });

@@ -187,7 +187,8 @@ describe("the Self-Evolution Workbench of a new Project", { timeout: 120_000 }, 
     });
     expect(prompt.status, await prompt.clone().text()).toBe(200);
     const built = (await prompt.json()) as { prompt: string; skills: string[] };
-    expect(built.prompt).toContain(path.join(dataDir(), "example-benchmark"));
+    // The package names the Benchmark's folder as the data folder, `/`, then its id, on every platform.
+    expect(built.prompt).toContain(`${dataDir()}/example-benchmark`);
 
     const created = await member.post(`/api/projects/${projectId}/agents/default_agent/sessions`, {
       approvalMode: "allow-all",
