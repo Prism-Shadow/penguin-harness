@@ -729,7 +729,7 @@ export function PluginCard(props: PluginCardProps) {
           : {})}
         commands={commands}
         where={where}
-        onConfirm={() => install(chosenKeys)}
+        onConfirm={() => install(agentContent || !contentsKnown ? chosenKeys : [])}
       />
     ) : null;
 
@@ -941,7 +941,13 @@ export function PluginCard(props: PluginCardProps) {
     }
     if (agentPackage && count > 0 && action.kind !== "agents") {
       secondary.push(
-        <Button key="agents" size="md" variant="secondary" onClick={() => setAgentsOpen(true)}>
+        <Button
+          key="agents"
+          size="md"
+          variant="secondary"
+          data-testid="plugin-agents-count"
+          onClick={() => setAgentsOpen(true)}
+        >
           {S.plugins.marketAgentInstalls(count)}
         </Button>,
       );
