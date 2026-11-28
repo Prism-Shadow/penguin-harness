@@ -350,6 +350,21 @@
      its own (the Web App's card is one, for its controls). */
   container: showcase-grid / inline-size;
 }
+/* The store grid (store-card.tsx): as many columns of at least 12rem as the column holds, never
+   fewer than two — a phone's column holds two narrow cards side by side rather than one tall one
+   — and gutters wide enough that each card reads as one thing, narrower on a phone. */
+.showcase-store-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(12rem, calc(50% - 0.625rem)), 1fr));
+  gap: 1.25rem;
+}
+@media (width < 40rem) {
+  .showcase-store-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(12rem, calc(50% - 0.375rem)), 1fr));
+    gap: 0.75rem;
+  }
+}
+
 /* A phone's single column: the card lies down — the cover a thumbnail beside the title and the
    description — so a list of thirty is a few screens long, not thirty covers tall. */
 @container showcase-grid (width < 29rem) {
@@ -908,20 +923,6 @@
     var(--showcase-line, color-mix(in srgb, currentColor 14%, transparent));
   border-radius: var(--showcase-radius-sm, 0.5rem);
   background: var(--showcase-surface-muted, color-mix(in srgb, currentColor 7%, transparent));
-}
-/* The lead is 16:9 where a shot is 16:10: a ninth wider than a shot's box keeps the two the same
-   height, so the row's pictures stand on one line. */
-.showcase-gallery-lead {
-  width: calc(min(24rem, 82%) * 10 / 9);
-}
-.showcase-gallery-lead > * {
-  display: block;
-  width: 100%;
-  overflow: clip;
-  padding: 0;
-  border: var(--showcase-line-w, 1px) solid
-    var(--showcase-line, color-mix(in srgb, currentColor 14%, transparent));
-  border-radius: var(--showcase-radius-sm, 0.5rem);
 }
 .showcase-gallery-open > img {
   display: block;

@@ -1,42 +1,57 @@
 /**
- * A store card: one thing in a catalogue the way an app store lists it — its icon, its name, a
- * line saying what it does and its one action button (`InstallButton`), with no cover. The cover
- * belongs to the thing's own page; a catalogue of covers is mostly pictures, and a reader looking
- * for one thing among many reads names. The Web App's plugin market lists its plugins with it.
+ * A store card: one thing in a catalogue the way an app store lists it, with its one action
+ * button (`InstallButton`) in a fixed place. The Web App's plugin market lists its plugins with it.
  *
- * Two layouts, both icon-led and both with the action in a fixed place:
+ * Two layouts:
  *
- * - `card`, in a grid: a framed card, the icon beside the name over a description of two lines
- *   (the box holds two lines whether the text fills them or not, so the cards of a row line up),
- *   and a foot under them — a short muted line of facts at its start, the action at its end.
+ * - `card`, in a grid: the thing's cover across the card's top (`Cover`, 16:9 at the card's
+ *   width), the version in a chip on the cover's top end corner, then the name and one line of
+ *   description, and a foot — a short muted line of facts at its start, the action at its end.
+ *   While an install of the thing runs, the cover is dimmed under the turning install ring (a
+ *   phone's home screen showing an app arriving); an install that stopped dims it under the
+ *   attention mark. Both are drawn over the cover, so nothing around it moves.
  * - `row`, in a list: one ruled line with no frame — the icon, the name over a one-line
  *   description, the facts and the action at the row's end, dropping under the text in a narrow
- *   column.
+ *   column. No cover: a list is for reading names.
  *
- * The icon, the name and the description are one opener — a link when the host gives an `href`
+ * The cover, the name and the description are one opener — a link when the host gives an `href`
  * (the thing's page has an address), a button otherwise. A press anywhere else on the card that is
  * not one of its controls opens it too, as every catalogue card does; the action sits outside the
- * opener, since a control wrapped around another hides it from assistive technology. The text gives
- * way and the icon and the action never do: the name truncates to one line (whole on hover), the
- * description clamps.
+ * opener, since a control wrapped around another hides it from assistive technology, and a press
+ * on it never opens the card. The text gives way and the action never does: the name and the
+ * description each keep to one line (whole on hover).
  *
  * `StoreGrid` lays the cards out by the width of the column it stands in: as many columns of at
- * least 15 rem as fit (one on a phone), the gutters wide enough that each card reads as one thing.
- * Its list layout stands the rows two abreast wherever two of at least 22 rem fit, one otherwise
- * (or always one, `one`): a row's floor is the larger of 22 rem and half the width less half the
+ * least 12 rem as fit, and never fewer than two, so a phone's column shows two narrow cards side
+ * by side; the gutters are wide enough that each card reads as one thing and no wider. Its list
+ * layout stands the rows two abreast wherever two of at least 22 rem fit, one otherwise (or
+ * always one, `one`): a row's floor is the larger of 22 rem and half the width less half the
  * gutter (and a pixel, so rounding never drops the second column).
  *
- * Props only: every word, the icon and the action are the caller's.
+ * Props only: every word, the cover, the icon and the action are the caller's.
  */
 import type { HTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
+import { ICON_SIZE } from "../../icon-scale";
+import { InstallRing } from "../icons/spinner/spinner";
+import { GlyphIcon } from "../icons/glyph-icon/glyph-icon";
+import { ICONS } from "../icons/icons";
 import { Card } from "../layout/card/card";
 
 export type StoreCardLayout = "card" | "row";
 
+/** Where an install of the thing stands, as the cover shows it: under way, or stopped. */
+export type StoreCardInstall = "running" | "failed";
+
 export interface StoreCardProps extends Omit<HTMLAttributes<HTMLElement>, "title" | "onClick"> {
   layout?: StoreCardLayout;
-  /** The thing's icon, drawn at the layout's size by the caller (`STORE_ICON_PX`). */
-  icon: ReactNode;
+  /** The card layout's lead: the thing's cover at its thumbnail rendition (`Cover`). */
+  cover?: ReactNode;
+  /** The row layout's lead: the thing's icon, drawn at `STORE_ROW_ICON_PX` by the caller. */
+  icon?: ReactNode;
+  /** The version as the caller writes it (`v1.2.0`): a chip on the cover's top end corner. */
+  version?: string;
+  /** An install of the thing under way, or stopped, drawn over the cover (card layout). */
+  install?: StoreCardInstall | null;
   title: string;
   /** The id behind a display name, on the title's hover. */
   titleHint?: string;
@@ -53,8 +68,11 @@ export interface StoreCardProps extends Omit<HTMLAttributes<HTMLElement>, "title
   children?: ReactNode;
 }
 
-/** The icon's edge in px, per layout: large enough to read a glyph, small enough to lead a line. */
-export const STORE_ICON_PX: Readonly<Record<StoreCardLayout, number>> = { card: 48, row: 36 };
+/** The row's icon edge in px: large enough to read a glyph, small enough to lead a line. */
+export const STORE_ROW_ICON_PX = 36;
+
+/** The install ring over a cover, in px: a tile's size, whatever the card's width. */
+const COVER_RING_PX = 44;
 
 /**
  * A press on the card's own surface: inside its box (not in a dialog it owns, which React hands
@@ -66,9 +84,32 @@ function bodyPress(event: MouseEvent<HTMLElement>): boolean {
   return target.closest("a, button, input, select, textarea, label, summary") === null;
 }
 
+/** What an install looks like over the cover: dimmed, and the ring or the attention mark on it. */
+function CoverInstall({ state }: { state: StoreCardInstall }) {
+  return (
+    <span
+      aria-hidden
+      data-store="install"
+      data-state={state}
+      className="absolute inset-0 grid place-items-center bg-canvas/60"
+    >
+      {state === "running" ? (
+        <InstallRing size={COVER_RING_PX} className="text-accent" />
+      ) : (
+        <span className="grid place-items-center rounded-full bg-canvas p-2 text-tone-attention-fg">
+          <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.sectionMark} />
+        </span>
+      )}
+    </span>
+  );
+}
+
 export function StoreCard({
   layout = "card",
+  cover,
   icon,
+  version,
+  install = null,
   title,
   titleHint,
   description,
@@ -81,52 +122,31 @@ export function StoreCard({
   ...rest
 }: StoreCardProps) {
   const row = layout === "row";
-  const text = (
-    <>
-      <span className="flex shrink-0">{icon}</span>
-      <span className="block min-w-0 flex-1">
-        <span
-          className="block truncate text-sm font-semibold text-fg"
-          {...(titleHint !== undefined
-            ? { "data-tooltip": titleHint, "data-tooltip-content": "code" }
-            : {})}
-        >
-          {title}
-        </span>
-        <span
-          className={`mt-0.5 text-xs leading-5 text-fg-muted ${
-            row ? "block truncate" : "line-clamp-2 min-h-10"
-          }`}
-        >
-          {description}
-        </span>
-      </span>
-    </>
+  const name = (
+    <span
+      className="block truncate text-sm font-semibold text-fg"
+      {...(titleHint !== undefined
+        ? { "data-tooltip": titleHint, "data-tooltip-content": "code" }
+        : {})}
+    >
+      {title}
+    </span>
   );
-  const openerClass = `flex min-w-0 flex-1 gap-3 text-left ${row ? "items-center" : "items-start"}`;
-  const opener =
+  const line = <span className="mt-0.5 block truncate text-xs text-fg-muted">{description}</span>;
+  const opener = (openerClass: string, body: ReactNode) =>
     href !== undefined ? (
       <a href={href} onClick={onOpen} className={`${openerClass} no-underline`}>
-        {text}
+        {body}
       </a>
     ) : (
       <button type="button" onClick={onOpen} className={openerClass}>
-        {text}
+        {body}
       </button>
     );
-  const foot = (meta != null || action != null) && (
-    <div
-      className={`flex min-w-0 items-center gap-3 ${
-        row ? "shrink-0 @max-[26rem]:basis-full" : "mt-3 justify-between"
-      }`}
-    >
-      {meta != null && (
-        <span className="min-w-0 truncate text-xs text-fg-muted" data-store="meta">
-          {meta}
-        </span>
-      )}
-      {action != null && <span className="ml-auto flex shrink-0">{action}</span>}
-    </div>
+  const facts = meta != null && (
+    <span className="min-w-0 truncate text-xs text-fg-muted" data-store="meta">
+      {meta}
+    </span>
   );
   const press = (event: MouseEvent<HTMLElement>) => {
     if (onOpen !== undefined && bodyPress(event)) onOpen(event);
@@ -140,8 +160,22 @@ export function StoreCard({
         onClick={press}
         className={`@container flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-muted py-3 ${className}`}
       >
-        {opener}
-        {foot}
+        {opener(
+          "flex min-w-0 flex-1 items-center gap-3 text-left",
+          <>
+            <span className="flex shrink-0">{icon}</span>
+            <span className="block min-w-0 flex-1">
+              {name}
+              {line}
+            </span>
+          </>,
+        )}
+        {(facts || action != null) && (
+          <div className="flex min-w-0 shrink-0 items-center gap-3 @max-[26rem]:basis-full">
+            {facts}
+            {action != null && <span className="ml-auto flex shrink-0">{action}</span>}
+          </div>
+        )}
         {children}
       </article>
     );
@@ -150,15 +184,33 @@ export function StoreCard({
     <Card
       {...rest}
       as="article"
-      padding="md"
+      padding="none"
       interactive
       data-store="card"
       data-layout="card"
       onClick={press}
-      className={`flex min-w-0 flex-col ${className}`}
+      className={`relative flex min-w-0 flex-col ${className}`}
     >
-      {opener}
-      {foot}
+      {/* The card clips its corners, so the opener's focus ring is drawn inside its edge. */}
+      {opener(
+        "flex min-w-0 flex-col text-left focus-visible:-outline-offset-2",
+        <>
+          <span className="relative block" data-store="cover">
+            {cover}
+            {install !== null && <CoverInstall state={install} />}
+          </span>
+          <span className="block min-w-0 px-3 pt-2.5">
+            {name}
+            {line}
+          </span>
+        </>,
+      )}
+      <div className="flex min-w-0 flex-1 items-end gap-2 px-3 pb-3 pt-2">
+        {facts}
+        {action != null && <span className="ml-auto flex shrink-0">{action}</span>}
+      </div>
+      {/* After the opener, so it paints over the cover; the opener takes its presses. */}
+      {version !== undefined && <span className="showcase showcase-card-version">{version}</span>}
       {children}
     </Card>
   );
@@ -184,12 +236,14 @@ export function StoreGrid({
       ref={ref}
       data-store="grid"
       data-layout={layout}
-      className={`grid ${
+      className={`${
         layout === "row"
-          ? one
-            ? "grid-cols-1"
-            : "grid-cols-[repeat(auto-fill,minmax(min(100%,max(22rem,calc(50%_-_var(--spacing)*3_-_1px))),1fr))] gap-x-6"
-          : "grid-cols-[repeat(auto-fill,minmax(min(100%,15rem),1fr))] gap-6"
+          ? `grid ${
+              one
+                ? "grid-cols-1"
+                : "grid-cols-[repeat(auto-fill,minmax(min(100%,max(22rem,calc(50%_-_var(--spacing)*3_-_1px))),1fr))] gap-x-6"
+            }`
+          : "showcase-store-grid"
       } ${className}`}
     >
       {children}
@@ -199,24 +253,25 @@ export function StoreGrid({
 
 /** A store card's placeholder while a catalogue is read: the same box, nothing in it. */
 export function StoreCardSkeleton({ layout = "card" }: { layout?: StoreCardLayout }) {
-  const icon = STORE_ICON_PX[layout];
   const bar = "block rounded bg-line-muted";
-  const body = (
-    <span className="flex min-w-0 flex-1 gap-3">
-      <span className={`${bar} shrink-0 rounded-lg`} style={{ width: icon, height: icon }} />
-      <span className="block min-w-0 flex-1 space-y-2 pt-1">
-        <span className={`${bar} h-3 w-1/2`} />
-        <span className={`${bar} h-2.5 w-5/6`} />
-      </span>
+  const text = (
+    <span className="block min-w-0 flex-1 space-y-2 pt-1">
+      <span className={`${bar} h-3 w-1/2`} />
+      <span className={`${bar} h-2.5 w-5/6`} />
     </span>
   );
   return layout === "row" ? (
-    <div aria-hidden className="flex border-b border-line-muted py-3">
-      {body}
+    <div aria-hidden className="flex gap-3 border-b border-line-muted py-3">
+      <span
+        className={`${bar} shrink-0 rounded-lg`}
+        style={{ width: STORE_ROW_ICON_PX, height: STORE_ROW_ICON_PX }}
+      />
+      {text}
     </div>
   ) : (
-    <Card aria-hidden padding="md" className="flex min-h-32 flex-col">
-      {body}
+    <Card aria-hidden padding="none" className="flex flex-col">
+      <span className="block aspect-video bg-line-muted" />
+      <span className="flex px-3 pb-10 pt-2.5">{text}</span>
     </Card>
   );
 }
