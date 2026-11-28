@@ -18,15 +18,17 @@ import { InfoPopover } from "../../overlays/info-popover/info-popover";
 
 /**
  * How wide the column grows: `sm` a settings-shaped page, `md` a detail page, `lg` a list page
- * (the default), `xl` a dashboard, `full` a board that takes the whole width.
+ * (the default), `xl` a dashboard, `catalog` a grid of cards whose columns grow with the screen
+ * (a wide screen shows more cards, not wider ones), `full` a board that takes the whole width.
  */
-export type PageWidth = "sm" | "md" | "lg" | "xl" | "full";
+export type PageWidth = "sm" | "md" | "lg" | "xl" | "catalog" | "full";
 
 const WIDTH: Record<PageWidth, string> = {
   sm: "mx-auto max-w-3xl",
   md: "mx-auto max-w-4xl",
   lg: "mx-auto max-w-5xl",
   xl: "mx-auto max-w-6xl",
+  catalog: "mx-auto max-w-[96rem]",
   full: "min-w-0",
 };
 

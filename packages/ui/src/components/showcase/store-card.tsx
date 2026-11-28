@@ -9,7 +9,8 @@
  *   description, and a foot — a short muted line of facts at its start, the action at its end.
  *   While an install of the thing runs, the cover is dimmed under the turning install ring (a
  *   phone's home screen showing an app arriving); an install that stopped dims it under the
- *   attention mark. Both are drawn over the cover, so nothing around it moves.
+ *   attention mark, and the line under the name says why (`alert`). Both are drawn over the
+ *   cover, so nothing around it moves.
  * - `row`, in a list: one ruled line with no frame — the icon, the name over a one-line
  *   description, the facts and the action at the row's end, dropping under the text in a narrow
  *   column. No cover: a list is for reading names.
@@ -56,6 +57,11 @@ export interface StoreCardProps extends Omit<HTMLAttributes<HTMLElement>, "title
   /** The id behind a display name, on the title's hover. */
   titleHint?: string;
   description: string;
+  /**
+   * What stands in for the description while it matters more — why an install stopped — in the
+   * attention ink, on the same one line.
+   */
+  alert?: string;
   /** A short line of facts at the foot's start (where it came from, who uses it); one line. */
   meta?: ReactNode;
   /** The card's one action (`InstallButton`), at the foot's end. */
@@ -113,6 +119,7 @@ export function StoreCard({
   title,
   titleHint,
   description,
+  alert,
   meta,
   action,
   href,
@@ -132,7 +139,16 @@ export function StoreCard({
       {title}
     </span>
   );
-  const line = <span className="mt-0.5 block truncate text-xs text-fg-muted">{description}</span>;
+  const line = (
+    <span
+      className={`mt-0.5 block truncate text-xs ${
+        alert !== undefined ? "text-tone-attention-fg" : "text-fg-muted"
+      }`}
+      {...(alert !== undefined ? { "data-store": "alert" } : {})}
+    >
+      {alert ?? description}
+    </span>
+  );
   const opener = (openerClass: string, body: ReactNode) =>
     href !== undefined ? (
       <a href={href} onClick={onOpen} className={`${openerClass} no-underline`}>
