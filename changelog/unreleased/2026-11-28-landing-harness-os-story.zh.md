@@ -3,6 +3,7 @@
 - **Date:** 2026-11-28
 - **Type:** feature
 - **Scope:** `landing`
+- **PR:** [#1951](https://github.com/Prism-Shadow/penguin-harness/pull/1951)
 
 [English](2026-11-28-landing-harness-os-story.md)
 
