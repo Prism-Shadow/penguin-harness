@@ -81,7 +81,7 @@ vi.mock("../src/features/plugins/plugin-card", () => ({
       h(
         "button",
         {
-          disabled: props.blocked || props.busy,
+          disabled: props.blocked || props.run?.phase === "running",
           onClick: () => props.onModuleApply(props.row.module?.state === "none"),
         },
         "apply",

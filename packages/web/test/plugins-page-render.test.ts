@@ -9,10 +9,11 @@
  *   for what it groups.
  * - A plugin's one button (its card's and its page's) reads Install for an admin while the server
  *   lacks a module, then the module's state; disabling or uninstalling the server copy is never on
- *   the card. A member's Install on a server-only market package is held, saying why; a member
- *   sees a shipped module's status on its page and nothing that changes it.
+ *   the card. A member's Install on a server-only market package asks an admin (nothing held); a
+ *   member sees a shipped module's status on its page and nothing that changes it.
  * - A library plugin offers Install, and on its page quick start; the button offers a package
- *   update first, then an update of Agents behind, then the Agents' count.
+ *   update first, then an update of Agents behind, then quick start on an agent that carries it,
+ *   else the Agents' count.
  * - A card names its category, except inside that category's own section; a package an admin
  *   installed on the server says so on its page where a shipped one says "built in".
  * - Export offers a library plugin's package and a server module's on this server, and nothing
@@ -41,7 +42,7 @@
  * - Installing a plugin with a stdio server asks first, and the question shows the command; an
  *   install of several plugins at once (a bulk update, a new Agent's plugins) names each plugin
  *   that runs one, with its commands.
- * - In the install flow, an Agent whose copy waits for vault values says which; its owner gets
+ * - In the agents list, an Agent whose copy waits for vault values says which; its owner gets
  *   Set up, a member is told the owner sets them. Only the owner may uninstall: a member reads
  *   "Installed" with no Uninstall behind it. Saving writes the vault with every existing
  *   key kept, the new values added, an empty field left out.
@@ -59,7 +60,7 @@ import {
 } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it } from "vitest";
-import type { PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
+import type { AgentSummary, PluginIndexEntry, PluginItem } from "@prismshadow/penguin-server/api";
 import {
   InstallRow,
   ModuleApplyBody,
@@ -217,10 +218,11 @@ const card = (row: PluginRow, isAdmin: boolean, overrides: Partial<PluginCardPro
     showCategory: true,
     targets: [],
     installed: new Map(),
-    canQuickStart: true,
     isAdmin,
-    busy: false,
+    run: null,
     blocked: false,
+    onInstall: () => undefined,
+    onRetry: () => undefined,
     onQuickStart: () => undefined,
     onToggleInstall: () => Promise.resolve(true),
     onUpdateOutdated: () => Promise.resolve(),
@@ -284,16 +286,17 @@ describe("a server module's button", () => {
     }
   });
 
-  it("holds a member's Install on a market package, saying only an admin changes the server", () => {
+  it("offers a member Install on a market package, which asks an admin rather than holding", () => {
     const row = moduleRow("none", false);
     row.module!.entry = {
       ...BWRAP,
       offline: { version: BWRAP.version, library: false, modules: true },
     };
     const action = actionOf(card(row, false))!;
-    expect(action.kind).toBe("held");
-    expect(action.tag).toContain('disabled=""');
-    expect(action.tag).toContain(`data-tooltip="${words.adminOnly}"`);
+    expect(action.kind).toBe("ask");
+    expect(action.tag).not.toContain('disabled=""');
+    expect(action.tag).toContain('aria-haspopup="dialog"');
+    expect(words.askBody).toBeTruthy();
   });
 
   it("shows a member its status on the page, and nothing that changes a module the build ships", () => {
@@ -322,7 +325,7 @@ describe("a library plugin", () => {
 });
 
 describe("the button's versioned actions", () => {
-  const current = { currentAgentId: "alice", showPackageUpdates: true };
+  const current = { defaultTargetKey: "alice", showPackageUpdates: true };
   it("offers an admin the verified package update first", () => {
     const newer = {
       ...BWRAP,
@@ -349,21 +352,34 @@ describe("the button's versioned actions", () => {
       ).toBe(en.plugins.marketAgentInstalls(1));
     }
   });
-  it("only enables the page's quick start on the Agent that carries it", () => {
-    const installed = new Map([
-      [
-        "alice",
-        { skills: new Map([["data-analysis", "2026.10.04.1"]]), hooks: new Map(), mcp: new Map() },
-      ],
-    ]);
+  it("ends on quick start, on the agent that carries the plugin, the market's current one first", () => {
+    const has = { skills: new Map([["data-analysis", "2026.10.04.1"]]), hooks: new Map(), mcp: new Map() };
+    const targets = ["alice", "bob"].map((id) => ({
+      key: id,
+      agent: { agentId: id, name: id } as AgentSummary,
+      machine: null,
+    }));
     const usage = { usedBy: ["alice"], behind: [], lastSeen: [] };
-    const ready = page(libraryRow, false, { ...current, installed, usage });
-    expect(actionWords(ready)).toBe("Installed on 1 Agent");
-    expect(ready).toContain(en.plugins.quickStartHint);
-    // Another Agent has it: the count alone, never Install beside it; the demo waits.
-    const other = page(libraryRow, false, { ...current, installed, usage, currentAgentId: "bob" });
-    expect(actionWords(other)).toBe("Installed on 1 Agent");
-    expect(other).toContain(en.plugins.quickStartAfterInstall);
+    for (const surface of ["card", "page"] as const) {
+      const installed = new Map([["alice", has]]);
+      const ready = card(libraryRow, false, { ...current, surface, targets, installed, usage });
+      expect(actionWords(ready)).toBe(en.plugins.quickAction);
+      expect(actionOf(ready)?.tag).toContain(en.plugins.quickStartOn("alice"));
+      // The current agent lacks it: quick start opens on the one that has it, never Install.
+      const other = card(libraryRow, false, {
+        ...current,
+        surface,
+        targets,
+        installed,
+        usage,
+        defaultTargetKey: "bob",
+      });
+      expect(actionOf(other)?.tag).toContain(en.plugins.quickStartOn("alice"));
+    }
+    // Counted but not read whole: the count, and the page's quick start waits.
+    const counted = page(libraryRow, false, { ...current, targets, usage });
+    expect(actionWords(counted)).toBe("Installed on 1 Agent");
+    expect(counted).toContain(en.plugins.quickStartAfterInstall);
   });
   it("distinguishes a running server plugin from a shipped or downloaded package", () => {
     for (const surface of ["card", "row"] as const) {

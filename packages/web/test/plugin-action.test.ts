@@ -1,22 +1,22 @@
 /**
- * A plugin's one button and the pages its install steps take (features/plugins/plugin-action.ts,
- * plugin-install-flow.tsx `installPages`): pure decisions.
+ * A plugin's one button (features/plugins/plugin-action.ts): pure decisions.
  *
  * - Given an admin's install of a plugin with Agent content, the button reads Install, then each
- *   step the server reports — looking up, downloading with its percent, starting — never Install
- *   again while it runs, and once the server has the plugin it reads Install again, which now
- *   opens choosing Agents; added to one, it reads the Agents' count. A plugin of server modules
+ *   step the install reports — looking up, downloading with its percent, starting, adding to the
+ *   agents — never Install while it runs, and once it has run to the end it reads what the plugin
+ *   is for: Quick start (Open for a workbench), never Install again. A plugin of server modules
  *   alone resolves to "Installed on server".
- * - Given a failed install, the button reads Retry; given a member and a plugin of server modules
- *   alone, Install is held with why.
- * - The install steps have a server page only while the server part is the reader's to decide,
- *   to watch, or to undo; an Agents page only for a plugin with something for Agents and a reader
- *   who can add it; and Ready only where the run ends in something ready. A member asking an admin
- *   has one page.
+ * - Given a plugin an admin put on the server and no agent has, the button reads "Add to agent",
+ *   not Install; a plugin the build ships reads Install.
+ * - Given a stopped install, the button reads Retry; given a member and a plugin not on the
+ *   server, Install, which asks an admin.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { pluginAction, type PluginActionInputs } from "../src/features/plugins/plugin-action";
-import { installPages } from "../src/features/plugins/plugin-install-flow";
+import {
+  actionSizes,
+  pluginAction,
+  type PluginActionInputs,
+} from "../src/features/plugins/plugin-action";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 
@@ -30,19 +30,25 @@ const base: PluginActionInputs = {
   server: "install",
   agentContent: true,
   onServer: false,
+  installedByAdmin: false,
   shippedHybrid: false,
   agents: 0,
   behind: 0,
   packageUpdate: null,
   canOpen: false,
+  canQuickStart: false,
   module: "none",
   status: "available",
 };
 const running = (over: Partial<NonNullable<PluginActionInputs["run"]>>) =>
-  ({ ...base, run: { phase: "running", stage: null, progress: null, ...over } }) as const;
+  ({
+    ...base,
+    run: { phase: "running", stage: null, progress: null, attach: null, ...over },
+  }) as const;
+const landed = { ...base, server: "done", onServer: true, installedByAdmin: true } as const;
 
 describe("the button through an install", () => {
-  it("names each step the server reports, never Install while it runs, and resolves to the next action", () => {
+  it("names each step, never Install while it runs, and ends on what the plugin is for", () => {
     const states: PluginActionInputs[] = [
       base,
       running({ stage: { stage: "checking" } }),
@@ -50,24 +56,19 @@ describe("the button through an install", () => {
         stage: { stage: "installing", source: "channel" },
         progress: { received: 3, total: 10 },
       }),
-      running({
-        stage: { stage: "installing", source: "channel" },
-        progress: { received: 8, total: 10 },
-      }),
       running({ stage: { stage: "loading" } }),
-      // The server has it: its library plugin is listed, on no Agent yet.
-      { ...base, server: "done", onServer: true, module: "active", status: "available" },
-      { ...base, server: "done", onServer: true, module: "active", agents: 1, status: "installed" },
+      running({ attach: { added: 0, total: 1 } }),
+      // Run to the end: on an agent, with a quick start.
+      { ...landed, module: "active", agents: 1, canQuickStart: true, status: "installed" },
     ];
     const actions = states.map(pluginAction);
     expect(actions.map((a) => a.label)).toEqual([
       en.skills.install,
       en.plugins.installModel.stepShort.checking,
       en.plugins.downloading(30),
-      en.plugins.downloading(80),
       en.plugins.installModel.stepShort.loading,
-      en.skills.install,
-      en.plugins.marketAgentInstalls(1),
+      en.plugins.installModel.stepShort.adding,
+      en.plugins.quickAction,
     ]);
     expect(actions.map((a) => a.kind)).toEqual([
       "install",
@@ -75,32 +76,48 @@ describe("the button through an install", () => {
       "running",
       "running",
       "running",
-      "install",
-      "agents",
+      "quick",
     ]);
-    // Under way the button stays pressable: it brings back the install's steps.
+    // Under way the button stays pressable: a press says more about the install.
     expect(actions.slice(1, 5).every((a) => !a.disabled)).toBe(true);
   });
 
-  it("resolves a plugin of server modules alone to its place on the server, and opens a workbench it can", () => {
+  it("opens a workbench, and counts the agents of a plugin with nothing to start", () => {
+    expect(pluginAction({ ...landed, agents: 2, canOpen: true, canQuickStart: true }).kind).toBe(
+      "open",
+    );
+    expect(pluginAction({ ...landed, agents: 2 }).label).toBe(en.plugins.marketAgentInstalls(2));
+  });
+
+  it("reads Add to agent for a plugin on the server that no agent has, and Install for one the build ships", () => {
+    expect(pluginAction(landed)).toMatchObject({
+      kind: "add",
+      label: en.plugins.installModel.addToAgents,
+    });
+    expect(pluginAction({ ...landed, installedByAdmin: false })).toMatchObject({
+      kind: "install",
+      label: en.skills.install,
+    });
+  });
+
+  it("resolves a plugin of server modules alone to its place on the server", () => {
     expect(
       pluginAction({ ...base, agentContent: false, server: "done", module: "active" }).label,
     ).toBe(en.plugins.marketServerInstalled);
-    expect(
-      pluginAction({ ...base, server: "done", onServer: true, agents: 2, canOpen: true }).kind,
-    ).toBe("open");
   });
 
-  it("reads Retry after a failure, and holds a member's Install of a server-only plugin", () => {
+  it("reads Retry after an install stopped, and Install for a member, which asks an admin", () => {
     expect(
-      pluginAction({ ...base, run: { phase: "failed", stage: null, progress: null } }).label,
-    ).toBe(en.common.retry);
-    const held = pluginAction({ ...base, isAdmin: false, agentContent: false, server: "held" });
-    expect([held.kind, held.disabled, held.hint]).toEqual([
-      "held",
-      true,
-      en.plugins.installModel.adminOnly,
-    ]);
+      pluginAction({
+        ...base,
+        run: { phase: "failed", stage: null, progress: null, attach: null },
+      }),
+    ).toMatchObject({ kind: "failed", label: en.common.retry, disabled: false });
+    expect(pluginAction({ ...base, isAdmin: false, server: "ask" })).toMatchObject({
+      kind: "ask",
+      label: en.skills.install,
+      disabled: false,
+    });
   });
 
   it("holds Install until this server has said what it holds, and while another change runs", () => {
@@ -109,39 +126,16 @@ describe("the button through an install", () => {
       disabled: true,
     });
     expect(pluginAction({ ...base, blocked: true }).disabled).toBe(true);
+    // Adding a plugin already here to an agent changes nothing on the server: nothing holds it.
+    expect(pluginAction({ ...landed, blocked: true }).disabled).toBe(false);
   });
-});
 
-describe("the pages an install's steps take", () => {
-  it("are the server's, the Agents' and Ready for an admin's install of a plugin with Agent content", () => {
-    expect(installPages({ server: "install", steps: 2, serverRun: false })).toEqual([
-      "server",
-      "agents",
-      "done",
-    ]);
-  });
-  it("skip the server where the server has it and nothing there is the reader's to undo", () => {
-    expect(installPages({ server: "done", steps: 2, serverRun: false })).toEqual([
-      "agents",
-      "done",
-    ]);
-    expect(installPages({ server: "done", steps: 2, serverRun: false, removable: true })).toEqual([
-      "server",
-      "agents",
-      "done",
-    ]);
-  });
-  it("keep the server's page while its install runs or failed", () => {
-    expect(installPages({ server: "done", steps: 2, serverRun: true })[0]).toBe("server");
-  });
-  it("are one page for a member asking an admin, and for a server module already in place", () => {
-    expect(installPages({ server: "ask", steps: 2, serverRun: false })).toEqual(["server"]);
-    expect(installPages({ server: "done", steps: 1, serverRun: false })).toEqual(["server"]);
-  });
-  it("end in Ready after a server module's own install", () => {
-    expect(installPages({ server: "install", steps: 1, serverRun: false })).toEqual([
-      "server",
-      "done",
+  it("holds room for every step where a press can start an install, and no more once settled", () => {
+    const install = actionSizes(pluginAction(base));
+    expect(install).toContain(en.plugins.downloading(100));
+    expect(install).toContain(en.plugins.installModel.stepShort.adding);
+    expect(actionSizes(pluginAction({ ...landed, agents: 1, canQuickStart: true }))).toEqual([
+      en.plugins.quickAction,
     ]);
   });
 });
