@@ -1207,7 +1207,7 @@ export interface RowHold {
 }
 
 /**
- * One Agent row in the install steps' Agents page: an Agent without the plugin shows "Install";
+ * One Agent row in the plugin's agents list: an Agent without the plugin shows "Install";
  * an installed copy shows its status and a separate removal action for the Project owner; a copy the server lists as behind additionally shows "Update" (reinstall =
  * update). Install and uninstall go through the page's optimistic updates, rolling back on
  * failure. Where the Agent carries the plugin's MCP servers, marks beside its name say what

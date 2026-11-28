@@ -689,7 +689,7 @@ export function usePluginMarket() {
     targets.some((t) => t.machine === null && unknown.has(t.key) && !unreadable.has(t.key));
 
   /**
-   * A blank Agent was created from a card's install flow, on this server: its installs
+   * A blank Agent was created from a plugin's popover or agents list, on this server: its installs
    * are read first and the Agent list after, so its row joins the list already reading Installed.
    * A failed list read is said; the Agent exists either way.
    */

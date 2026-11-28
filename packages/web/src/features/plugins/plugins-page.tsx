@@ -195,7 +195,7 @@ export function PluginsPage() {
   const shelved = activeTab === ALL_TAB && sections.length > 1 && !searching;
 
   // Keyed by the package, not the row: a market row becomes a library row once the server has
-  // it, and the card (with its open install steps) must stay mounted through that. A machine's
+  // it, and the card (with its open popover) must stay mounted through that. A machine's
   // card keeps its machine in the key, beside this server's card of the same package.
   const card = (row: PluginRow, surface: "card" | "row", showCategory: boolean) => (
     <PluginCard
