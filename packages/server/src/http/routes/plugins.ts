@@ -110,7 +110,7 @@ import {
   unscopedName,
   zipPluginPackage,
 } from "../../services/plugin-archive.js";
-import { migrateWorkbenches } from "../../workbenches/migrate.js";
+import { migrateWorkbenches, withAgentStateAccess } from "../../workbenches/migrate.js";
 import type { AgentStateEngines } from "../../workbenches/engines.js";
 import type { PluginLibrary } from "../../plugin/library-module.js";
 import { uninstallAgentPlugin } from "../../services/plugin-uninstall.js";
@@ -270,13 +270,15 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // leaving a half-installed state.
     const plugins = resolveLibraryPlugins(deps.library, names);
     const root = deps.config.root;
-    // Before the install: one that wrote a workbench into Agent State ahead of the move would
-    // take its id, and the Agent's existing folder, data included, would stay in the old place.
-    await migrateWorkbenches(agentDir(root, projectId, agentId), () => deps.engines.current());
-    await refusingTakenNames(async () => {
-      await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
-      await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
-      for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
+    // Hold agent admission across BOTH migration AND plugin filesystem installation so an archive
+    // overwrite never races with plugin install recreating `agent_state/workbenches` (R5 Major #1).
+    await withAgentStateAccess(agentDir(root, projectId, agentId), async () => {
+      await migrateWorkbenches(agentDir(root, projectId, agentId), () => deps.engines.current());
+      await refusingTakenNames(async () => {
+        await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
+        await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
+        for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
+      });
     });
     // Core reads hook packages when a model context opens: a conversation that is running
     // would keep the old set — or none — until its next compaction. Rebuilding the runtime

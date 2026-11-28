@@ -282,21 +282,58 @@ async function blockerOf(dir: string, rel: string): Promise<string | null> {
   return (await fs.lstat(target).catch(() => null))?.isDirectory() ? target : null;
 }
 
-const RESTORE_STAGING = `.restore${TMP_SUFFIX}`;
-
 /**
- * Makes the folder's source exactly `files`, or leaves it as it was. The version's files are
- * written aside first; then every current source file, and whatever stands where a file of the
- * version goes (a file where a directory now is, or the reverse), moves aside, and the new files
- * move in. A move that fails puts back everything moved so far. `state.json` and the dot entries
- * are not source and stay where they are. A version holding something other than source (one
- * recorded by hand can hold anything) is refused before anything is written. Should putting back
- * fail too, the previous files are kept in the staging folder the error names.
+ * Reads `id` below `baseDir` ONLY when `baseDir` actually contains an entry with exact spelling
+ * `id`. On case-insensitive volumes (macOS APFS / Windows NTFS), this prevents `Demo` and `demo`
+ * from opening the same physical folder under different FIFO keys and Git subtrees (R5 Major #8).
  */
+export async function hasExactEntry(baseDir: string, name: string): Promise<boolean> {
+  try {
+    const entries = await fs.readdir(baseDir);
+    return entries.includes(name);
+  } catch {
+    return false;
+  }
+}
+
+export async function readExactFolder(
+  baseDir: string,
+  workbenchId: string,
+): Promise<WorkbenchFolder | null> {
+  if (!(await hasExactEntry(baseDir, workbenchId))) return null;
+  return readFolder(path.join(baseDir, workbenchId), workbenchId);
+}
+
+const RESTORE_STAGING = `.restore${TMP_SUFFIX}`;
+/** Distinct prefix for failed-recovery backups so stale staging cleanup NEVER deletes them (R5 Major #30). */
+const RESTORE_PRESERVED_PREFIX = ".restore-preserved-";
+
+async function mkdirTracked(
+  dirPath: string,
+  stopAt: string,
+  undoOps: Array<() => Promise<void>>,
+): Promise<void> {
+  const missing: string[] = [];
+  let cur = path.resolve(dirPath);
+  const root = path.resolve(stopAt);
+  while (cur !== root && cur.startsWith(`${root}${path.sep}`)) {
+    if (await fs.lstat(cur).catch(() => null)) break;
+    missing.push(cur);
+    cur = path.dirname(cur);
+  }
+  for (const d of missing.reverse()) {
+    await fs.mkdir(d);
+    undoOps.push(async () => {
+      await fs.rmdir(d);
+    });
+  }
+}
+
 /**
  * Atomically swaps `folder`'s source files with the files populated into `incoming` by `populate`.
  * `state.json`, `node_modules/`, and dot entries stay untouched; on any rename failure all moved
- * files are put back (or kept in `aside` and reported in an `AggregateError`).
+ * files AND newly created directories are undone in exact reverse order (and if undo still fails,
+ * the previous files are moved to a preserved backup outside `RESTORE_STAGING` cleanup, R5 Major #30).
  */
 export async function restoreSourceFromDir(
   folder: WorkbenchFolder,
@@ -308,11 +345,19 @@ export async function restoreSourceFromDir(
   const aside = path.join(staging, "old");
   await fs.mkdir(incoming);
   await fs.mkdir(aside);
-  const moved: Array<{ from: string; to: string }> = [];
-  const move = async (from: string, to: string) => {
-    await fs.mkdir(path.dirname(to), { recursive: true });
+  const undoOps: Array<() => Promise<void>> = [];
+  const move = async (from: string, to: string, trackDestDirs: boolean) => {
+    const destParent = path.dirname(to);
+    if (trackDestDirs) {
+      await mkdirTracked(destParent, folder.dir, undoOps);
+    } else {
+      await fs.mkdir(destParent, { recursive: true });
+    }
     await fs.rename(from, to);
-    moved.push({ from, to });
+    undoOps.push(async () => {
+      await fs.mkdir(path.dirname(from), { recursive: true });
+      await fs.rename(to, from);
+    });
   };
   try {
     const incomingFiles = await populate(incoming);
@@ -322,24 +367,35 @@ export async function restoreSourceFromDir(
     for (const rel of folder.files) {
       const current = path.join(folder.dir, rel);
       if (await fs.lstat(current).catch(() => null))
-        await move(current, path.join(aside, String(set++)));
+        await move(current, path.join(aside, String(set++)), false);
     }
     for (const rel of incomingFiles) {
       const blocker = await blockerOf(folder.dir, rel);
-      if (blocker !== null) await move(blocker, path.join(aside, String(set++)));
-      await move(path.join(incoming, rel), path.join(folder.dir, rel));
+      if (blocker !== null) await move(blocker, path.join(aside, String(set++)), false);
+      await move(path.join(incoming, rel), path.join(folder.dir, rel), true);
     }
   } catch (err) {
-    if (moved.length > 0) {
+    if (undoOps.length > 0) {
       try {
-        for (const { from, to } of moved.reverse()) {
-          await fs.mkdir(path.dirname(from), { recursive: true });
-          await fs.rename(to, from);
+        for (const op of undoOps.reverse()) {
+          await op();
         }
       } catch (undo) {
+        let preservedAt = aside;
+        const rescueDir = path.join(
+          folder.dir,
+          `${RESTORE_PRESERVED_PREFIX}${randomBytes(6).toString("hex")}`,
+        );
+        try {
+          await fs.rename(aside, rescueDir);
+          preservedAt = rescueDir;
+          await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+        } catch {
+          // Keep original staging directory if rescue rename fails.
+        }
         throw new AggregateError(
           [err, undo],
-          `The restore failed and the previous files could not all be put back; they are kept in ${aside}.`,
+          `The restore failed and the previous files could not all be put back; they are kept in ${preservedAt}.`,
         );
       }
     }

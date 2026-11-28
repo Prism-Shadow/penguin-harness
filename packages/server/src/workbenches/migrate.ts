@@ -4,6 +4,7 @@
  * Compatibility owner: the Workbench maintainers. Keep through 0.2.x; remove when the minimum
  * supported data version is 0.3 and upgrades from Workflow builds no longer need conversion.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { GitEngine } from "@prismshadow/penguin-core/plugin";
@@ -125,14 +126,101 @@ async function convertHistory(base: string): Promise<void> {
   }
 }
 
+/** Persistent marker keeping converted workflows exempt from settle delay across restarts (R5 Minor #31). */
+export const CONVERSION_SETTLE_MARKER = "settled-from-conversion";
+
 /** The run in flight per Agent directory: every caller for one Agent awaits the same run. */
 const running = new Map<string, Promise<void>>();
-/** Per-Agent-dir hold gate preventing direct migrations from racing with archive swaps (Major #3). */
+/** Per-Agent-dir hold gate preventing migrations, ZIP uploads, plugin installs, or workbench ops from racing archive swaps (R5 Major #1). */
 const migrationHeld = new Map<string, Promise<void>>();
+/** Re-entrant AsyncLocalStorage mapping resolved agentDir -> live admission token. */
+const accessScope = new AsyncLocalStorage<ReadonlyMap<string, symbol>>();
+/** Currently live admission tokens; each nested child gets its own token (R5 Major #2). */
+const activeAccessTokens = new Set<symbol>();
+/** Count of ALL in-flight admitted ops (including unawaited re-entrant children) per agentDir. */
+const activeAccessOps = new Map<string, number>();
+/** Drain waiters notified whenever `activeAccessOps` for an agentDir reaches 0. */
+const accessDrainWaiters = new Map<string, Array<() => void>>();
+
+/** Run `fn` outside any active `withAgentStateAccess` scope (e.g., when registering fs watchers). */
+export function exitAgentStateAccess<T>(fn: () => T): T {
+  return accessScope.exit(fn);
+}
+
+/** Whether `agentDir` is currently held by an archive swap (`whileAgentMigrationHeld`). */
+export function isAgentStateHeld(agentDir: string): boolean {
+  return migrationHeld.has(path.resolve(agentDir));
+}
 
 /**
- * Prevents `migrateWorkbenches(agentDir, ...)` from starting while `work` runs (e.g. an Agent
- * State archive swap) and drains any already-running migration for `agentDir` first.
+ * Admits any Agent State / workbench filesystem operation (service ops, ZIP archive upload/export,
+ * plugin install, migration) under the shared per-Agent archive hold gate (R5 Majors #1 & #2).
+ *
+ * If called inside a still-live ancestor scope for the same `agentDir`, the child bypasses waiting
+ * behind a pending hold (avoiding self-deadlock) while STILL incrementing `activeAccessOps` and
+ * receiving its own independently expiring token — so unawaited children are always drained before
+ * `whileAgentMigrationHeld()` / `releaseAgent()` proceeds.
+ */
+export async function withAgentStateAccess<T>(agentDir: string, fn: () => Promise<T>): Promise<T> {
+  const key = path.resolve(agentDir);
+  const existingScope = accessScope.getStore();
+  const inheritedToken = existingScope?.get(key);
+  const hasLiveAncestor = inheritedToken !== undefined && activeAccessTokens.has(inheritedToken);
+  if (!hasLiveAncestor) {
+    for (let h = migrationHeld.get(key); h; h = migrationHeld.get(key)) await h;
+  }
+  const token = Symbol(key);
+  activeAccessTokens.add(token);
+  activeAccessOps.set(key, (activeAccessOps.get(key) ?? 0) + 1);
+  const nextScope = new Map(existingScope);
+  nextScope.set(key, token);
+  try {
+    return await accessScope.run(nextScope, fn);
+  } finally {
+    activeAccessTokens.delete(token);
+    const rem = (activeAccessOps.get(key) ?? 1) - 1;
+    if (rem <= 0) {
+      activeAccessOps.delete(key);
+      const waiters = accessDrainWaiters.get(key);
+      if (waiters) {
+        accessDrainWaiters.delete(key);
+        for (const resolve of waiters) resolve();
+      }
+    } else {
+      activeAccessOps.set(key, rem);
+    }
+  }
+}
+
+/** Waits until all admitted `withAgentStateAccess` operations and migrations on `agentDir` settle. */
+export async function drainAgentStateAccess(agentDir: string): Promise<void> {
+  const key = path.resolve(agentDir);
+  while (true) {
+    const active = running.get(key);
+    const opsCount = activeAccessOps.get(key) ?? 0;
+    if (!active && opsCount === 0) return;
+    const waiters: Array<Promise<unknown>> = [];
+    if (active) waiters.push(active);
+    if (opsCount > 0) {
+      waiters.push(
+        new Promise<void>((resolve) => {
+          let list = accessDrainWaiters.get(key);
+          if (!list) {
+            list = [];
+            accessDrainWaiters.set(key, list);
+          }
+          list.push(resolve);
+        }),
+      );
+    }
+    await Promise.allSettled(waiters);
+  }
+}
+
+/**
+ * Prevents `migrateWorkbenches`, workbench service ops, ZIP uploads, and plugin installs on
+ * `agentDir` from starting while `work` runs (e.g. an Agent State archive swap) and drains all
+ * already-running operations first (R5 Majors #1 & #2).
  */
 export async function whileAgentMigrationHeld<T>(
   agentDir: string,
@@ -143,8 +231,7 @@ export async function whileAgentMigrationHeld<T>(
   let release!: () => void;
   migrationHeld.set(key, new Promise<void>((r) => (release = r)));
   try {
-    const active = running.get(key);
-    if (active) await active.catch(() => undefined);
+    await drainAgentStateAccess(agentDir);
     return await work();
   } finally {
     migrationHeld.delete(key);
@@ -161,17 +248,22 @@ export async function migrateWorkbenches(
   agentDir: string,
   engine: GitEngine | (() => GitEngine),
 ): Promise<void> {
-  const key = path.resolve(agentDir);
-  for (let h = migrationHeld.get(key); h; h = migrationHeld.get(key)) await h;
-  const inFlight = running.get(key);
-  if (inFlight) return inFlight;
-  const run = (async () => {
-    // What the conversion has just published, the server wrote: no Agent is writing it.
-    const converted = await convertWorkflows(agentDir);
-    await migrateWorkbenchesIntoState(agentDir, { settled: converted, engine });
-  })().finally(() => running.delete(key));
-  running.set(key, run);
-  return run;
+  return withAgentStateAccess(agentDir, async () => {
+    const key = path.resolve(agentDir);
+    const inFlight = running.get(key);
+    if (inFlight) return inFlight;
+    const run = (async () => {
+      // What the conversion published, the server wrote: persist the settle exemption across
+      // restarts until the State move completes (R5 Minor #31).
+      const journal = path.join(agentDir, ".workbench-migration");
+      const converted = await convertWorkflows(agentDir);
+      const settleExempt =
+        converted || (await exists(path.join(journal, CONVERSION_SETTLE_MARKER)));
+      await migrateWorkbenchesIntoState(agentDir, { settled: settleExempt, engine });
+    })().finally(() => running.delete(key));
+    running.set(key, run);
+    return run;
+  });
 }
 
 /** True when this call published the converted folders. */
@@ -228,6 +320,7 @@ export async function convertWorkflows(agentDir: string): Promise<boolean> {
       await fs.rename(staged, target);
     }
   }
+  await fs.writeFile(path.join(journal, CONVERSION_SETTLE_MARKER), "1\n");
   await fs.writeFile(path.join(journal, "complete"), "1\n");
   return true;
 }

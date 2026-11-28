@@ -235,17 +235,103 @@ export class AgentStateRepo {
 
   /**
    * Commits a tree without `rel`; nothing when HEAD lacks it (or there is no repository).
+   * Retries on `CAS_CONFLICT` against a fresh tip so concurrent external updates to unrelated
+   * subtrees cannot leave a deleted workbench's old history attached to a reused ID (R5 Minor #32).
    */
   removePath(rel: string, subject: string, opts: { by?: VersionAuthor } = {}): Promise<void> {
     return this.serial(async () => {
       if (!(await this.exists())) return;
       await this.withRepo(async (repo) => {
-        const head = await repo.resolveHead();
-        if (head.commit === null) return;
-        const listed = await repo.listTree(head.commit, rel);
-        if (listed === null) return;
-        await repo.commit(this.commitOf(head, rel, null, subject, this.now(), opts.by));
+        for (let attempt = 0; attempt < 6; attempt += 1) {
+          const head = await repo.resolveHead();
+          if (head.commit === null) return;
+          const listed = await repo.listTree(head.commit, rel);
+          if (listed === null) return;
+          try {
+            await repo.commit(this.commitOf(head, rel, null, subject, this.now(), opts.by));
+            return;
+          } catch (err) {
+            if (
+              err instanceof Error &&
+              (err as { code?: unknown }).code === "CAS_CONFLICT" &&
+              attempt + 1 < 6
+            ) {
+              continue;
+            }
+            throw err;
+          }
+        }
       });
+    });
+  }
+
+  /**
+   * Returns the full 40-hex HEAD commit OID if HEAD currently contains subtree `rel`, else null.
+   * Used by delayed legacy migration replay to journal the exact prior committed tip (R5 Major #28).
+   */
+  async headCommitWithSubtree(rel: string): Promise<string | null> {
+    if (!(await this.exists())) return null;
+    return this.withRepo(async (repo) => {
+      const head = await repo.resolveHead();
+      if (head.commit === null) return null;
+      const listed = await repo.listTree(head.commit, rel);
+      return listed === null ? null : head.commit;
+    });
+  }
+
+  /**
+   * Restores the exact committed subtree of `rel` from `sourceCommit` onto current HEAD (no-op if
+   * HEAD already holds that exact subtree). Never reads mutable disk state (R5 Major #28).
+   */
+  restoreSubtreeFromCommit(rel: string, sourceCommit: string, subject: string): Promise<void> {
+    return this.serial(async () => {
+      if (!(await this.exists())) return;
+      const tmp = await fs.promises.mkdtemp(path.join(os.tmpdir(), "agent-state-restore-tip-"));
+      try {
+        await this.withRepo(async (repo) => {
+          const srcEntries = await repo.listTree(sourceCommit, rel);
+          if (srcEntries === null) return;
+          const head = await repo.resolveHead();
+          if (head.commit !== null) {
+            const srcRows = await repo.walkHistory({
+              fromCommit: sourceCommit,
+              prefix: rel,
+              limit: 1,
+              maxWalk: 1,
+            });
+            const headRows = await repo.walkHistory({
+              fromCommit: head.commit,
+              prefix: rel,
+              limit: 1,
+              maxWalk: 1,
+            });
+            if (
+              srcRows.length > 0 &&
+              headRows.length > 0 &&
+              srcRows[0]!.tree === headRows[0]!.tree
+            ) {
+              return;
+            }
+          }
+          const extracted = await repo.extractTree({
+            commitOid: sourceCommit,
+            prefix: rel,
+            destDir: tmp,
+          });
+          const files = await Promise.all(
+            extracted.files.map(async (fileRel) => ({
+              rel: fileRel,
+              source: {
+                kind: "bytes" as const,
+                body: await fs.promises.readFile(path.join(tmp, fileRel)),
+              },
+            })),
+          );
+          await repo.commit(this.commitOf(head, rel, files, subject, this.now(), undefined));
+        });
+      } finally {
+        await fs.promises.rm(tmp, { recursive: true, force: true }).catch(() => undefined);
+      }
     });
   }
 

@@ -32,7 +32,6 @@ export { keptFiles, locateGit, pinFor } from "./binary.js";
         shortDescriptionZh: "以原生 Git 记录 Workbench 版本。",
         icon: "icon.svg",
         preinstall: true,
-        preinstallExistingProjects: false,
       },
     ],
     // The engine; its id also names its directory under the data root's `cache/`.

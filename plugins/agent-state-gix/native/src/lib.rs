@@ -632,7 +632,7 @@ pub struct NativeHeadInfo {
     pub commit: Option<String>,
 }
 
-fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
+fn resolve_head_once(repo: &gix::Repository) -> Result<(NativeHeadInfo, bool)> {
     let head = repo
         .head()
         .map_err(|e| git_err("INVALID_REF", format!("cannot read HEAD: {e}")))?;
@@ -647,10 +647,13 @@ fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
         .map_err(|_| git_err("INVALID_REF", "HEAD symbolic referent is not valid UTF-8"))?
         .to_owned();
     if head.is_unborn() {
-        return Ok(NativeHeadInfo {
-            ref_name,
-            commit: None,
-        });
+        return Ok((
+            NativeHeadInfo {
+                ref_name,
+                commit: None,
+            },
+            true,
+        ));
     }
     let mut mutable = repo
         .find_reference(ref_name.as_str())
@@ -665,10 +668,49 @@ fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
             format!("{ref_name} ({id}) does not resolve to a commit object: {e}"),
         )
     })?;
-    Ok(NativeHeadInfo {
-        ref_name,
-        commit: Some(id.to_string()),
-    })
+    Ok((
+        NativeHeadInfo {
+            ref_name,
+            commit: Some(id.to_string()),
+        },
+        false,
+    ))
+}
+
+/// Reconfirm an apparently unborn HEAD with a freshly opened repository view (and fresh
+/// `packed-refs` scan) so concurrent `git pack-refs --prune` cannot cause a mixed stale-packed +
+/// pruned-loose view to report a born HEAD as unborn (R5 Major #17).
+fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
+    let (first, unborn) = resolve_head_once(repo)?;
+    if !unborn {
+        return Ok(first);
+    }
+    let git_dir = repo.git_dir();
+    let mut last = first;
+    for _attempt in 0..3 {
+        let fresh = gix::open_opts(git_dir, gix::open::Options::isolated()).map_err(|e| {
+            git_err(
+                "IO_ERROR",
+                format!("cannot refresh repository {}: {e}", git_dir.display()),
+            )
+        })?;
+        let (info, still_unborn) = resolve_head_once(&fresh)?;
+        if !still_unborn {
+            return Ok(info);
+        }
+        // Also check freshly read packed-refs directly in case pack-and-prune published the branch
+        // right between `fresh.head()`'s packed snapshot and its loose lookup.
+        let packed = read_fresh_packed_refs(git_dir, fresh.object_hash())?;
+        if packed
+            .iter()
+            .any(|(name, _)| name.as_slice() == info.ref_name.as_bytes())
+        {
+            last = info;
+            continue;
+        }
+        return Ok(info);
+    }
+    Ok(last)
 }
 
 #[napi(object)]
@@ -792,9 +834,17 @@ impl Drop for ExtractLockGuard {
     }
 }
 
+/// Anchor the extraction reservation lockfile directly beside the canonical destination directory
+/// (never depending on differing Rust vs Node temp-dir env vars like `TMPDIR`/`TMP`, R5 Major #18).
 fn extract_lock_path_for(dest: &Path) -> Result<std::path::PathBuf> {
     let canonical = fs::canonicalize(dest)
         .map_err(|e| git_err("IO_ERROR", format!("cannot canonicalize {}: {e}", dest.display())))?;
+    let Some(parent) = canonical.parent() else {
+        return Err(git_err(
+            "DEST_NOT_EMPTY",
+            format!("{} has no parent directory for reservation lock", dest.display()),
+        ));
+    };
     #[allow(unused_mut)]
     let mut key_str = canonical.to_string_lossy().into_owned();
     #[cfg(windows)]
@@ -817,19 +867,7 @@ fn extract_lock_path_for(dest: &Path) -> Result<std::path::PathBuf> {
         .try_finalize()
         .map_err(|e| git_err("IO_ERROR", format!("cannot hash lock key: {e}")))?
         .to_string();
-    let mut lock_dir = std::env::temp_dir();
-    #[cfg(unix)]
-    {
-        let uid = unsafe { libc::geteuid() };
-        lock_dir.push(format!("penguin-extract-locks-{uid}"));
-    }
-    #[cfg(not(unix))]
-    {
-        lock_dir.push("penguin-extract-locks");
-    }
-    fs::create_dir_all(&lock_dir)
-        .map_err(|e| git_err("IO_ERROR", format!("cannot create lock dir {}: {e}", lock_dir.display())))?;
-    Ok(lock_dir.join(format!("{digest}.lock")))
+    Ok(parent.join(format!(".penguin-extract-lock-{digest}.lock")))
 }
 
 fn extract_tree_sync(
@@ -1337,7 +1375,12 @@ enum LooseRefState {
     Invalid,
 }
 
-fn read_loose_ref_under_lock(ref_path: &Path) -> Result<LooseRefState> {
+/// Decode a loose ref file under lock using gitoxide's canonical loose-ref parser (R5 Minor #23).
+fn read_loose_ref_under_lock(
+    ref_path: &Path,
+    full_name: &gix::refs::FullName,
+    object_hash: gix::hash::Kind,
+) -> Result<LooseRefState> {
     let meta = match fs::symlink_metadata(ref_path) {
         Ok(m) => m,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(LooseRefState::Absent),
@@ -1360,25 +1403,21 @@ fn read_loose_ref_under_lock(ref_path: &Path) -> Result<LooseRefState> {
             format!("cannot read loose ref {}: {e}", ref_path.display()),
         )
     })?;
-    let trimmed = std::str::from_utf8(&bytes).ok().map(|s| s.trim_end_matches(['\r', '\n']));
-    let Some(text) = trimmed else {
-        return Ok(LooseRefState::Invalid);
-    };
-    if text.starts_with("ref:") {
-        return Ok(LooseRefState::Symbolic);
-    }
-    match gix::hash::ObjectId::from_hex(text.as_bytes()) {
-        Ok(oid) => Ok(LooseRefState::Object(oid)),
+    match gix::refs::file::loose::Reference::try_from_path(full_name.clone(), &bytes, object_hash) {
+        Ok(loose_ref) => match loose_ref.target {
+            gix::refs::Target::Object(oid) => Ok(LooseRefState::Object(oid)),
+            gix::refs::Target::Symbolic(_) => Ok(LooseRefState::Symbolic),
+        },
         Err(_) => Ok(LooseRefState::Invalid),
     }
 }
 
-/// Read packed-refs freshly from disk while holding `<ref>.lock` using gitoxide's canonical
-/// `gix::refs::packed::Buffer` parser (never a stale pre-lock snapshot) (Major #11).
+/// Read packed-refs freshly from disk using gitoxide's canonical `gix::refs::packed::Buffer`
+/// parser and preserve raw ref-name bytes so comparisons are byte-exact (R5 Major #15).
 fn read_fresh_packed_refs(
     git_dir: &Path,
     object_hash: gix::hash::Kind,
-) -> Result<Vec<(String, gix::hash::ObjectId)>> {
+) -> Result<Vec<(Vec<u8>, gix::hash::ObjectId)>> {
     let packed_path = git_dir.join("packed-refs");
     let bytes = match fs::read(&packed_path) {
         Ok(b) => b,
@@ -1404,11 +1443,153 @@ fn read_fresh_packed_refs(
         let r = item.map_err(|e| {
             git_err("REPO_CORRUPT", format!("malformed packed-refs entry: {e}"))
         })?;
-        let name = r.name.as_bstr().to_string();
+        let name_bytes = AsRef::<[u8]>::as_ref(r.name.as_bstr()).to_vec();
         let oid = r.target();
-        out.push((name, oid));
+        out.push((name_bytes, oid));
     }
     Ok(out)
+}
+
+/// Acquire `$GIT_DIR/packed-refs.lock` with bounded backoff so null-parent ref creation coordinates
+/// with concurrent `git pack-refs --prune` (matching Git's lock order: `packed-refs.lock` before
+/// `<ref>.lock`, R5 Major #11).
+fn acquire_packed_refs_lock(git_dir: &Path) -> Result<RefLockGuard> {
+    let lock_path = git_dir.join("packed-refs.lock");
+    for attempt in 0..100 {
+        match fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&lock_path)
+        {
+            Ok(_file) => {
+                return Ok(RefLockGuard {
+                    path: lock_path,
+                    armed: true,
+                });
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                if attempt + 1 == 100 {
+                    return Err(git_err(
+                        "CAS_CONFLICT",
+                        "packed-refs is locked by a concurrent writer",
+                    ));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            Err(e) => {
+                return Err(git_err(
+                    "IO_ERROR",
+                    format!("cannot lock packed-refs {}: {e}", lock_path.display()),
+                ));
+            }
+        }
+    }
+    Err(git_err("CAS_CONFLICT", "packed-refs is locked"))
+}
+
+/// Track newly created parent directories under `$GIT_DIR/refs/` and prune them on failure so a
+/// rejected child creation never leaves an empty directory blocking a packed ancestor (R5 Major #16).
+struct CreatedDirsGuard {
+    dirs: Vec<std::path::PathBuf>,
+    armed: bool,
+}
+impl Drop for CreatedDirsGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            for dir in self.dirs.iter().rev() {
+                let _ = fs::remove_dir(dir);
+            }
+        }
+    }
+}
+
+fn create_ref_parent_dirs(
+    git_dir: &Path,
+    ref_rel: &str,
+    ref_name: &str,
+) -> Result<CreatedDirsGuard> {
+    let mut created = CreatedDirsGuard {
+        dirs: Vec::new(),
+        armed: true,
+    };
+    let segs: Vec<&str> = ref_rel.split('/').collect();
+    let mut cur = git_dir.to_path_buf();
+    for seg in &segs[..segs.len().saturating_sub(1)] {
+        cur.push(seg);
+        match fs::symlink_metadata(&cur) {
+            Ok(m) => {
+                if m.file_type().is_symlink() || !m.is_dir() {
+                    return Err(git_err(
+                        "CAS_CONFLICT",
+                        format!(
+                            "ref namespace conflict for {ref_name}: {} is not a directory",
+                            cur.display()
+                        ),
+                    ));
+                }
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                match fs::create_dir(&cur) {
+                    Ok(()) => created.dirs.push(cur.clone()),
+                    Err(ce) if ce.kind() == io::ErrorKind::AlreadyExists => {
+                        let m = fs::symlink_metadata(&cur).map_err(|se| {
+                            git_err(
+                                "IO_ERROR",
+                                format!("cannot stat ref parent {}: {se}", cur.display()),
+                            )
+                        })?;
+                        if m.file_type().is_symlink() || !m.is_dir() {
+                            return Err(git_err(
+                                "CAS_CONFLICT",
+                                format!(
+                                    "ref namespace conflict for {ref_name}: {} is not a directory",
+                                    cur.display()
+                                ),
+                            ));
+                        }
+                    }
+                    Err(ce) if ce.kind() == io::ErrorKind::NotADirectory => {
+                        return Err(git_err(
+                            "CAS_CONFLICT",
+                            format!("ref namespace conflict for {ref_name}: {ce}"),
+                        ));
+                    }
+                    Err(ce) => {
+                        return Err(git_err(
+                            "IO_ERROR",
+                            format!("cannot create ref parent {}: {ce}", cur.display()),
+                        ));
+                    }
+                }
+            }
+            Err(e) => {
+                return Err(git_err(
+                    "IO_ERROR",
+                    format!("cannot stat ref parent {}: {e}", cur.display()),
+                ));
+            }
+        }
+    }
+    Ok(created)
+}
+
+fn packed_ref_conflicts_bytes(other: &[u8], ref_bytes: &[u8]) -> bool {
+    if other == ref_bytes {
+        return true;
+    }
+    if other.len() > ref_bytes.len()
+        && other.starts_with(ref_bytes)
+        && other[ref_bytes.len()] == b'/'
+    {
+        return true;
+    }
+    if ref_bytes.len() > other.len()
+        && ref_bytes.starts_with(other)
+        && ref_bytes[other.len()] == b'/'
+    {
+        return true;
+    }
+    false
 }
 
 /// Verify a directory under `refs/` contains only empty subdirectories (no loose refs / files /
@@ -1493,43 +1674,38 @@ fn cas_ref_sync(
         None => None,
     };
 
-    // Perform BOTH existing-ref CAS and creation CAS directly under Git's `<ref>.lock` so
-    // `packed-refs` is always read freshly from disk AFTER acquiring the lock (Major #11),
-    // creation strictly refuses any existing loose/packed ref or symref, and an empty former ref
-    // directory is removed before publish (Minor #9).
-    let ref_rel = full_name.as_bstr().to_string();
+    // Perform BOTH existing-ref CAS and creation CAS directly under Git's lockfile protocol.
+    // For null-parent creation, acquire `packed-refs.lock` BEFORE `<ref>.lock` (matching Git's
+    // `pack-refs --prune` lock order, R5 Major #11) and verify packed namespace BEFORE creating
+    // parent directories (and roll back any created parent dirs on failure, R5 Major #16).
+    let ref_bytes = full_name.as_bstr().as_ref();
+    let ref_rel = std::str::from_utf8(ref_bytes)
+        .map_err(|_| git_err("INVALID_REF", format!("ref name is not valid UTF-8: {ref_name}")))?;
     let git_dir = repo.git_dir();
-    let ref_path = git_dir.join(&ref_rel);
-    // Check ancestor ref paths explicitly (cross-platform D/F detection on Unix + Windows).
-    {
-        let mut anc = git_dir.to_path_buf();
-        let segs: Vec<&str> = ref_rel.split('/').collect();
-        for seg in &segs[..segs.len().saturating_sub(1)] {
-            anc.push(seg);
-            if let Ok(m) = fs::symlink_metadata(&anc) {
-                if m.file_type().is_symlink() || !m.is_dir() {
-                    return Err(git_err(
-                        "CAS_CONFLICT",
-                        format!("ref namespace conflict for {ref_name}: {} is not a directory", anc.display()),
-                    ));
-                }
+    let ref_path = git_dir.join(ref_rel);
+
+    let _packed_lock = if expected_oid.is_none() {
+        Some(acquire_packed_refs_lock(git_dir)?)
+    } else {
+        None
+    };
+
+    if expected_oid.is_none() {
+        let packed = read_fresh_packed_refs(git_dir, repo.object_hash())?;
+        for (other, _) in &packed {
+            if packed_ref_conflicts_bytes(other, ref_bytes) {
+                return Err(git_err(
+                    "CAS_CONFLICT",
+                    format!(
+                        "ref {ref_name} conflicts with existing packed ref {}",
+                        String::from_utf8_lossy(other)
+                    ),
+                ));
             }
         }
     }
-    if let Some(parent) = ref_path.parent() {
-        fs::create_dir_all(parent).map_err(|e| {
-            if e.kind() == io::ErrorKind::AlreadyExists
-                || e.kind() == io::ErrorKind::NotADirectory
-            {
-                git_err("CAS_CONFLICT", format!("ref namespace conflict for {ref_name}: {e}"))
-            } else {
-                git_err(
-                    "IO_ERROR",
-                    format!("cannot create ref parent {}: {e}", parent.display()),
-                )
-            }
-        })?;
-    }
+
+    let mut created_dirs = create_ref_parent_dirs(git_dir, ref_rel, ref_name)?;
     let lock_path = git_dir.join(format!("{ref_rel}.lock"));
     let mut lock_file = fs::OpenOptions::new()
         .write(true)
@@ -1547,7 +1723,8 @@ fn cas_ref_sync(
         armed: true,
     };
 
-    let loose = read_loose_ref_under_lock(&ref_path)?;
+    let loose = read_loose_ref_under_lock(&ref_path, &full_name, repo.object_hash())?;
+    let mut remove_empty_dir = false;
     match expected_oid {
         Some(old_id) => match loose {
             LooseRefState::Object(cur_oid) => {
@@ -1564,21 +1741,50 @@ fn cas_ref_sync(
                     format!("ref {ref_name} is symbolic (expected direct ref {old_id})"),
                 ));
             }
-            LooseRefState::Directory => {
-                return Err(git_err(
-                    "CAS_CONFLICT",
-                    format!("ref {ref_name} is a directory (expected {old_id})"),
-                ));
-            }
             LooseRefState::Invalid => {
                 return Err(git_err(
                     "CAS_CONFLICT",
                     format!("loose ref {ref_name} is invalid (expected {old_id})"),
                 ));
             }
+            LooseRefState::Directory => {
+                // An empty loose directory left by a prior pruned child ref must not block an
+                // update to a valid packed ancestor ref (R5 Major #16).
+                if !dir_has_only_empty_subdirs(&ref_path)? {
+                    return Err(git_err(
+                        "CAS_CONFLICT",
+                        format!("ref {ref_name} is a directory (expected {old_id})"),
+                    ));
+                }
+                let packed = read_fresh_packed_refs(git_dir, repo.object_hash())?;
+                let found = packed
+                    .iter()
+                    .find(|(name, _)| name.as_slice() == ref_bytes)
+                    .map(|(_, oid)| *oid);
+                match found {
+                    Some(cur_oid) if cur_oid == old_id => {
+                        remove_empty_dir = true;
+                    }
+                    Some(cur_oid) => {
+                        return Err(git_err(
+                            "CAS_CONFLICT",
+                            format!("packed ref {ref_name} is at {cur_oid} but expected {old_id}"),
+                        ));
+                    }
+                    None => {
+                        return Err(git_err(
+                            "CAS_CONFLICT",
+                            format!("ref {ref_name} is a directory (expected {old_id})"),
+                        ));
+                    }
+                }
+            }
             LooseRefState::Absent => {
                 let packed = read_fresh_packed_refs(git_dir, repo.object_hash())?;
-                let found = packed.iter().find(|(name, _)| name == &ref_rel).map(|(_, oid)| *oid);
+                let found = packed
+                    .iter()
+                    .find(|(name, _)| name.as_slice() == ref_bytes)
+                    .map(|(_, oid)| *oid);
                 match found {
                     Some(cur_oid) if cur_oid == old_id => {}
                     Some(cur_oid) => {
@@ -1597,7 +1803,6 @@ fn cas_ref_sync(
             }
         },
         None => {
-            let mut remove_empty_dir = false;
             match loose {
                 LooseRefState::Absent => {}
                 LooseRefState::Directory => {
@@ -1616,23 +1821,11 @@ fn cas_ref_sync(
                     ));
                 }
             }
-            let ref_slash = format!("{ref_rel}/");
-            let packed = read_fresh_packed_refs(git_dir, repo.object_hash())?;
-            for (other, _) in &packed {
-                if other == &ref_rel
-                    || other.starts_with(&ref_slash)
-                    || ref_rel.starts_with(&format!("{other}/"))
-                {
-                    return Err(git_err(
-                        "CAS_CONFLICT",
-                        format!("ref {ref_name} conflicts with existing packed ref {other}"),
-                    ));
-                }
-            }
-            if remove_empty_dir {
-                remove_empty_dir_tree(&ref_path)?;
-            }
         }
+    }
+
+    if remove_empty_dir {
+        remove_empty_dir_tree(&ref_path)?;
     }
 
     lock_file
@@ -1645,6 +1838,7 @@ fn cas_ref_sync(
     fs::rename(&lock_path, &ref_path)
         .map_err(|e| git_err("IO_ERROR", format!("cannot publish {ref_name}: {e}")))?;
     guard.armed = false;
+    created_dirs.armed = false;
     Ok(())
 }
 

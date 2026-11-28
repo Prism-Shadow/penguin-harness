@@ -91,7 +91,7 @@ export function runGit(
     const fail = (err: Error) => {
       if (pendingErr === null) pendingErr = err;
       try {
-        child.stdin.destroy();
+        child.stdin?.destroy();
       } catch {
         // ignore
       }
@@ -100,22 +100,25 @@ export function runGit(
       } catch {
         // ignore
       }
-      child.stdout.resume();
-      child.stderr.resume();
+      try {
+        child.stdout?.resume();
+      } catch {
+        // ignore
+      }
+      try {
+        child.stderr?.resume();
+      } catch {
+        // ignore
+      }
       if (closed || child.pid === undefined) {
         if (settled) return;
         settled = true;
         reject(pendingErr);
       }
     };
-    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
-    child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
-    child.stdout.on("error", fail);
-    child.stderr.on("error", fail);
+    // Always attach child error listener FIRST so EMFILE/ENFILE spawns without initialized stdio
+    // pipes reject cleanly instead of emitting an unhandled error event (R5 Major #19).
     child.on("error", fail);
-    child.stdin.on("error", (err: NodeJS.ErrnoException) => {
-      if (err.code !== "EPIPE") fail(err);
-    });
     child.on("close", (code, signal) => {
       closed = true;
       if (settled) return;
@@ -137,6 +140,17 @@ export function runGit(
         reject(new Error(`git ${args[0] ?? ""}: ${errText || `exit ${status}`}`));
       }
     });
+    if (!child.stdin || !child.stdout || !child.stderr) {
+      fail(new Error(`git ${args[0] ?? ""}: spawn did not initialize stdio pipes`));
+      return;
+    }
+    child.stdout.on("error", fail);
+    child.stderr.on("error", fail);
+    child.stdin.on("error", (err: NodeJS.ErrnoException) => {
+      if (err.code !== "EPIPE") fail(err);
+    });
+    child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk));
+    child.stderr.on("data", (chunk: Buffer) => stderr.push(chunk));
     if (opts.input !== undefined) child.stdin.end(opts.input);
     else child.stdin.end();
   });

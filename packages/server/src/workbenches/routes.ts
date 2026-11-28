@@ -91,13 +91,13 @@ import {
   workbenchArchiveName,
   writeWorkbenchSource,
 } from "./archive.js";
-import { migrateWorkbenches } from "./migrate.js";
+import { migrateWorkbenches, withAgentStateAccess } from "./migrate.js";
 import type { AgentStateEngines } from "./engines.js";
 import { withUiRuntime } from "./page-html.js";
 import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
-import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
+import { isWorkbenchId, readExactFolder, workbenchesDir } from "./store.js";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -576,20 +576,30 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       throw badRequest("The zip archive exceeds the 14MB limit.");
     }
     const parsed = parseWorkbenchArchive(archive);
-    const workbench = await oneAtATime(`${projectId}/${agentId}`, async () => {
-      const base = await folders(projectId, agentId);
-      // An id that differs from a folder's only in letter case is that folder.
-      const id = await folderNameFor(base, parsed.id);
-      const dir = path.join(base, id);
-      // Taken means what the listing means by a workbench: the folder has a package.json.
-      if (!overwrite && (await isFile(path.join(dir, "package.json")))) {
-        throw new HttpError(409, "workbench_exists", `Workbench already exists: ${id}`, undefined, {
-          workbenchId: id,
-        });
-      }
-      await writeWorkbenchSource(dir, parsed.files);
-      return deps.workbenches.reloadIfEnabled(projectId, agentId, id, by(c)).catch(notFound);
-    });
+    // Hold agent admission across migration, source write, AND reload so an archive overwrite can
+    // never race with a ZIP upload recreating `agent_state/workbenches` mid-swap (R5 Major #1).
+    const workbench = await withAgentStateAccess(agentDir(deps.root, projectId, agentId), () =>
+      oneAtATime(`${projectId}/${agentId}`, async () => {
+        const base = await folders(projectId, agentId);
+        // An id that differs from a folder's only in letter case is that folder.
+        const id = await folderNameFor(base, parsed.id);
+        const dir = path.join(base, id);
+        // Taken means what the listing means by a workbench: the folder has a package.json.
+        if (!overwrite && (await isFile(path.join(dir, "package.json")))) {
+          throw new HttpError(
+            409,
+            "workbench_exists",
+            `Workbench already exists: ${id}`,
+            undefined,
+            {
+              workbenchId: id,
+            },
+          );
+        }
+        await writeWorkbenchSource(dir, parsed.files);
+        return deps.workbenches.reloadIfEnabled(projectId, agentId, id, by(c)).catch(notFound);
+      }),
+    );
     return c.json({ workbench } satisfies WorkbenchArchiveInstallResponse, 201);
   });
 
@@ -598,11 +608,16 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   app.get("/:id/archive", async (c) => {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");
-    const folder = isWorkbenchId(id)
-      ? await readFolder(path.join(await folders(projectId, agentId), id), id)
-      : null;
-    if (folder === null) throw new HttpError(404, "not_found", `No such workbench: ${id}`);
-    const zip = zipSync(await collectWorkbenchArchive(folder));
+    const { folder, zip } = await withAgentStateAccess(
+      agentDir(deps.root, projectId, agentId),
+      async () => {
+        const f = isWorkbenchId(id)
+          ? await readExactFolder(await folders(projectId, agentId), id)
+          : null;
+        if (f === null) throw new HttpError(404, "not_found", `No such workbench: ${id}`);
+        return { folder: f, zip: zipSync(await collectWorkbenchArchive(f)) };
+      },
+    );
     return new Response(new Uint8Array(zip), {
       headers: {
         "Content-Type": "application/zip",

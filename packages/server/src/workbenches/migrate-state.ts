@@ -76,18 +76,75 @@ const exists = (file: string) =>
     },
   );
 
-/** Moves `source` into `dir` under its own name, or a numbered one when that is taken there. */
-async function backUp(source: string, dir: string): Promise<string> {
+/** Picks an unused backup path inside `dir` for `source` without renaming yet (R5 Major #29). */
+async function chooseBackupDest(source: string, dir: string): Promise<string> {
   await fs.mkdir(dir, { recursive: true });
   const name = path.basename(source);
   let dest = path.join(dir, name);
   for (let n = 1; await exists(dest); n++) dest = path.join(dir, `${name}.${n}`);
+  return dest;
+}
+
+/** Moves `source` into `dir` under its own name, or a numbered one when that is taken there. */
+async function backUp(source: string, dir: string): Promise<string> {
+  const dest = await chooseBackupDest(source, dir);
   await fs.rename(source, dest);
   return dest;
 }
 
 const LINK_PENDING_FILE = "link-pending";
 const PENDING_HISTORY_DIR = "pending-history";
+const CONVERSION_SETTLE_MARKER = "settled-from-conversion";
+
+interface PendingHistoryJournal {
+  source: string;
+  backup: string;
+  phase: "pending" | "replaying" | "restoring";
+  priorCommit: string | null;
+}
+
+async function writePendingJournal(
+  pendingDir: string,
+  id: string,
+  markerPath: string,
+  data: PendingHistoryJournal,
+): Promise<void> {
+  await fs.mkdir(pendingDir, { recursive: true });
+  const tmpMarker = path.join(pendingDir, `.${id}.penguin-tmp-${process.pid}-${Date.now()}`);
+  await fs.writeFile(tmpMarker, `${JSON.stringify(data)}\n`);
+  await fs.rename(tmpMarker, markerPath);
+}
+
+function parsePendingJournal(raw: string): PendingHistoryJournal | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("{")) {
+    try {
+      const obj = JSON.parse(trimmed) as Partial<PendingHistoryJournal>;
+      if (
+        typeof obj.source === "string" &&
+        typeof obj.backup === "string" &&
+        (obj.phase === "pending" || obj.phase === "replaying" || obj.phase === "restoring")
+      ) {
+        return {
+          source: obj.source,
+          backup: obj.backup,
+          phase: obj.phase,
+          priorCommit: typeof obj.priorCommit === "string" ? obj.priorCommit : null,
+        };
+      }
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  return {
+    source: trimmed,
+    backup: trimmed,
+    phase: "pending",
+    priorCommit: null,
+  };
+}
 
 async function createCompatibilityLink(
   old: string,
@@ -185,29 +242,31 @@ async function retryPendingHistoryImports(
       await fs.rm(markerPath, { force: true }).catch(() => undefined);
       continue;
     }
-    let backupSource: string;
+    let state: PendingHistoryJournal | null;
     try {
-      backupSource = (await fs.readFile(markerPath, "utf8")).trim();
+      state = parsePendingJournal(await fs.readFile(markerPath, "utf8"));
     } catch {
       continue;
     }
-    let resolvedSource = path.resolve(agentDir, backupSource);
-    if (
-      !resolvedSource.startsWith(`${resolvedAgent}${path.sep}`) ||
-      !(await exists(resolvedSource))
-    ) {
-      // If interrupted between `backUp` rename and updating the write-ahead marker, fall back to
-      // the canonical backup path for this workbench id (Major #7).
-      const fallbackBackup = path.resolve(journal, "backup", "workbenches-history", id);
-      if (
-        fallbackBackup.startsWith(`${resolvedAgent}${path.sep}`) &&
-        (await exists(fallbackBackup))
-      ) {
-        resolvedSource = fallbackBackup;
-      } else {
-        await fs.rm(markerPath, { force: true }).catch(() => undefined);
-        continue;
+    if (state === null) {
+      await fs.rm(markerPath, { force: true }).catch(() => undefined);
+      continue;
+    }
+    // Check the exact journaled backup destination first, then the original source path (never
+    // blindly falling back to an older canonical backup when a numbered dest was chosen, R5 Major #29).
+    const candidates = [state.backup, state.source]
+      .map((relPath) => path.resolve(agentDir, relPath))
+      .filter((abs) => abs.startsWith(`${resolvedAgent}${path.sep}`));
+    let resolvedSource: string | null = null;
+    for (const cand of candidates) {
+      if (await exists(cand)) {
+        resolvedSource = cand;
+        break;
       }
+    }
+    if (resolvedSource === null && state.phase !== "restoring") {
+      await fs.rm(markerPath, { force: true }).catch(() => undefined);
+      continue;
     }
     if (repo === null) {
       const key = `pending-engine:${markerPath}`;
@@ -219,22 +278,28 @@ async function retryPendingHistoryImports(
     }
     try {
       const rel = `workbenches/${id}`;
-      const hadRecordedBefore = (await repo.history(rel, { limit: 1, walk: 1 })).length > 0;
-      const importedCount = await importVersions(repo, id, resolvedSource, log);
-      // If live commits already existed before this delayed legacy import, re-commit the live
-      // workbench folder on top so HEAD never regresses to an older legacy revision (Major #8).
-      if (hadRecordedBefore && importedCount > 0) {
-        const liveDir = path.join(target, id);
-        const liveFolder = await readFolder(liveDir, id);
-        if (liveFolder !== null) {
-          const liveFiles = await readLoadedSource(liveFolder);
-          if (liveFiles === null) {
-            throw new Error(
-              `live workbench ${id} changed while restoring HEAD after history retry`,
-            );
-          }
-          await repo.commitPath(rel, liveFiles, `workbench ${id} @${liveFolder.revision}`);
+      // Phase 1: capture & journal exact prior committed tip BEFORE replaying any legacy row (R5 Major #28).
+      if (state.phase === "pending") {
+        const priorCommit = await repo.headCommitWithSubtree(rel);
+        state = { ...state, phase: "replaying", priorCommit };
+        await writePendingJournal(pendingDir, id, markerPath, state);
+      }
+      // Phase 2: replay legacy versions, then advance journal to "restoring" BEFORE clearing.
+      if (state.phase === "replaying") {
+        if (resolvedSource !== null) {
+          await importVersions(repo, id, resolvedSource, log);
         }
+        state = { ...state, phase: "restoring" };
+        await writePendingJournal(pendingDir, id, markerPath, state);
+      }
+      // Phase 3: restore the exact journaled prior committed subtree (not mutable disk!) even if
+      // retry saw 0 newly imported commits after an interruption right before compensation (R5 Major #28).
+      if (state.phase === "restoring" && state.priorCommit !== null) {
+        await repo.restoreSubtreeFromCommit(
+          rel,
+          state.priorCommit,
+          `workbench ${id}: restore tip after legacy history import`,
+        );
       }
     } catch (err) {
       const key = `pending-retry:${markerPath}:${messageOf(err)}`;
@@ -281,12 +346,18 @@ export async function migrateWorkbenchesIntoState(
     if (await exists(linkPending)) {
       await createCompatibilityLink(old, target, linkPending, once);
     }
+    await fs
+      .rm(path.join(journal, CONVERSION_SETTLE_MARKER), { force: true })
+      .catch(() => undefined);
     await retryPendingHistoryImports(agentDir, target, journal, opts, log);
     return;
   }
   if (kind.isSymbolicLink()) {
     await fs.mkdir(target, { recursive: true });
     await fs.rm(linkPending, { force: true }).catch(() => undefined);
+    await fs
+      .rm(path.join(journal, CONVERSION_SETTLE_MARKER), { force: true })
+      .catch(() => undefined);
     await retryPendingHistoryImports(agentDir, target, journal, opts, log);
     return;
   }
@@ -360,20 +431,22 @@ export async function migrateWorkbenchesIntoState(
       } catch (err) {
         log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(err)}`);
       }
-      // Write-ahead pending history marker BEFORE moving the live folder or backing up history so
-      // an interruption or marker write failure can never strand unimported history (Major #7).
+      // Choose exact backup destination AND journal it write-ahead BEFORE moving the live folder
+      // or renaming history so interruption at any step recovers the exact backup path (R5 Major #29).
       const pendingDir = path.join(journal, PENDING_HISTORY_DIR);
       const markerPath = path.join(pendingDir, folder.id);
+      const historyBackupDir = path.join(backupDir, "workbenches-history");
+      let chosenBackupDest: string | null = null;
       let wroteMarker = false;
       if (hasHistory && !imported) {
         try {
-          await fs.mkdir(pendingDir, { recursive: true });
-          const tmpMarker = path.join(
-            pendingDir,
-            `.${folder.id}.penguin-tmp-${process.pid}-${Date.now()}`,
-          );
-          await fs.writeFile(tmpMarker, `${path.relative(agentDir, copies)}\n`);
-          await fs.rename(tmpMarker, markerPath);
+          chosenBackupDest = await chooseBackupDest(copies, historyBackupDir);
+          await writePendingJournal(pendingDir, folder.id, markerPath, {
+            source: path.relative(agentDir, copies),
+            backup: path.relative(agentDir, chosenBackupDest),
+            phase: "pending",
+            priorCommit: null,
+          });
           wroteMarker = true;
         } catch (err) {
           log(
@@ -390,30 +463,33 @@ export async function migrateWorkbenchesIntoState(
         continue;
       }
       if (!hasHistory) continue;
-      let keptPath = copies;
       try {
-        keptPath = await backUp(copies, path.join(backupDir, "workbenches-history"));
+        if (chosenBackupDest !== null && !(await exists(chosenBackupDest))) {
+          await fs.rename(copies, chosenBackupDest);
+        } else {
+          const nextDest = await chooseBackupDest(copies, historyBackupDir);
+          if (wroteMarker) {
+            await writePendingJournal(pendingDir, folder.id, markerPath, {
+              source: path.relative(agentDir, copies),
+              backup: path.relative(agentDir, nextDest),
+              phase: "pending",
+              priorCommit: null,
+            });
+          }
+          await fs.rename(copies, nextDest);
+        }
       } catch (err) {
         log(`[workbenches] ${copies} kept in place: ${messageOf(err)}`);
-      }
-      if (wroteMarker && keptPath !== copies) {
-        try {
-          const tmpMarker = path.join(
-            pendingDir,
-            `.${folder.id}.penguin-tmp-${process.pid}-${Date.now()}`,
-          );
-          await fs.writeFile(tmpMarker, `${path.relative(agentDir, keptPath)}\n`);
-          await fs.rename(tmpMarker, markerPath);
-        } catch (err) {
-          log(
-            `[workbenches] ${folder.id}: pending history marker kept at original path: ${messageOf(err)}`,
-          );
-        }
       }
     }
     await fs.rmdir(history).catch(() => undefined);
   }
   await linkOldPlace(old, target, journal, linkPending, once);
+  if ((await fs.lstat(old).catch(() => null))?.isSymbolicLink()) {
+    await fs
+      .rm(path.join(journal, CONVERSION_SETTLE_MARKER), { force: true })
+      .catch(() => undefined);
+  }
   await retryPendingHistoryImports(agentDir, target, journal, opts, log);
 }
 

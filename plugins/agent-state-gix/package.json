@@ -2,7 +2,7 @@
   "name": "@penguinharness/agent-state-gix",
   "version": "0.1.0",
   "type": "module",
-  "description": "gitoxide for PenguinHarness Agent State history: the two engine steps in-process, in native code, no Git process.",
+  "description": "gitoxide for PenguinHarness Agent State history: full GitEngine / GitRepo in-process, in native code, no Git process.",
   "keywords": [
     "penguin-plugin",
     "penguinharness",
@@ -44,7 +44,7 @@
     "access": "public"
   },
   "scripts": {
-    "build:native": "cargo build --release --manifest-path native/Cargo.toml && cp native/target/release/libagent_state_gix.so native/index.node",
+    "build:native": "cargo build --release --manifest-path native/Cargo.toml && node scripts/stage-native.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json && tsup"

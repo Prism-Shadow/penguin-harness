@@ -4,12 +4,11 @@
  * It compiles against `@prismshadow/penguin-core/plugin` alone and contributes one engine to
  * the server's `AgentStateHistoryModule.engines` slot.
  *
- * The harness keeps every cheap step of the repository in-process — HEAD, whether a load changed
- * anything, the history walk — and hands an engine only the two steps that grow with a
- * workbench: writing a commit, and reading a version's files back. This one does both in native
- * code through gitoxide (./engine.ts), in-process — no Git process, no packaged Git to ship.
- * Its commits are the same bytes the real-Git engines write, so the repository never notices
- * which one wrote.
+ * Contributes `gixGitEngine` (implementing the unified `GitEngine` / `GitRepo` contract in
+ * `./git-engine.ts`): HEAD resolution, tree listing, history walks, tree extraction, and atomic
+ * CAS commits all run in native code through gitoxide, in-process — no Git process and no
+ * packaged Git to ship. Its commits are the same bytes the real-Git engines write, so the
+ * repository never notices which one wrote.
  */
 import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { GitEngineSource, Plugin } from "@prismshadow/penguin-core/plugin";
