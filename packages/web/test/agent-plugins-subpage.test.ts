@@ -364,10 +364,9 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     const before = asked();
     await click(button(en.agentPlugins.openMarket));
     await waitFor(() => whereIs(router) === "/plugins");
-    const count = '[data-plugin="notes-kit"] [data-install-button] > span.grid > span:first-child';
+    const count = '[data-plugin="notes-kit"] [data-store="meta"] > span > span:first-child';
     await waitFor(
-      () =>
-        document.querySelector(count)?.textContent?.trim() === en.plugins.marketAgentInstalls(1),
+      () => document.querySelector(count)?.textContent?.trim() === en.plugins.usedByAgents(1),
     );
     expect(asked()).toBe(before);
   });

@@ -153,6 +153,7 @@ describe("an install, from its one confirmation to the end", () => {
     name: "notes",
     package: "@acme/notes",
     source: "installed",
+    version: "1.0.0",
     description: "Notes.",
     skills: [{ name: "notes", description: "", version: "2026.11.28.1" }],
     hooks: [],

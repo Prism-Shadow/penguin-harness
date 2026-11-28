@@ -11,8 +11,8 @@
  *   helper has charts too); this server's helper is asked once.
  * - Given a machine whose Agent list fails, its helper remembered holding charts, the card keeps
  *   "used by 2 agents" with a hover that counts one as last seen, and the machine's row in the
- *   dialog is held with the failure; brought back, the machine is asked again and this server's
- *   Agents are not.
+ *   plugin's agents list is held with the failure; brought back, the machine is asked again and
+ *   this server's Agents are not.
  * - Given the machine blinks (reconnecting, then back) while the page is open, no status text
  *   changes and this server's Agents are not asked again.
  * - Given the page is left and entered again, its first paint shows the statuses it showed, and
@@ -36,6 +36,7 @@ import {
 } from "../src/lib/machine-cache";
 import { publishMachinesChanged } from "../src/state/machines";
 import { PluginsPage } from "../src/features/plugins/plugins-page";
+import { PluginPage } from "../src/features/plugins/plugin-page";
 import { AGENT_ID, PROJECT_ID, agentServer, mountAgentApp, topDialog } from "./helpers/agent-app";
 import type { AgentServer, FakeMachine } from "./helpers/agent-app";
 import {
@@ -92,8 +93,8 @@ const GPU_HELPER = {
 /** The machine's `helper`, as the dialog's buttons name it. */
 const MACHINE_HELPER = `${AGENT_ID} ${en.chat.machineTag("gpu-box")}`;
 
-// Installed counts are the card's button's words (the label on show over its stacked sizes).
-const COUNT = '[data-plugin="charts"] [data-install-button] > span.grid > span:first-child';
+// Installed counts are the first of the card's facts, beside its button.
+const COUNT = '[data-plugin="charts"] [data-store="meta"] > span > span:first-child';
 const textOf = (selector: string) => document.querySelector(selector)?.textContent?.trim() ?? null;
 const counts = () => watchText(COUNT, (node) => node.textContent?.trim() ?? "");
 const offlineNotice = () =>
@@ -110,8 +111,9 @@ const headerControls = () =>
 const pickerEntries = () =>
   [...document.querySelectorAll('[role="option"]')].map((o) => o.textContent?.trim() ?? "");
 
-const USED_BY_1 = en.plugins.marketAgentInstalls(1);
-const USED_BY_2 = en.plugins.marketAgentInstalls(2);
+const USED_BY_1 = en.plugins.usedByAgents(1);
+const USED_BY_2 = en.plugins.usedByAgents(2);
+const counted = (texts: string[]) => texts.filter((value) => value.startsWith("used by"));
 
 /** Reads of an Agent's installed plugins answered so far on that server (null: this one). */
 const installsReads = (server: AgentServer, machine: string | null) =>
@@ -143,7 +145,12 @@ async function serverWithCharts(onMachine: boolean) {
   return { server, machineInstalls };
 }
 
-const openPage = () => mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins" });
+const openPage = () =>
+  mountAgentApp(h(PluginsPage), {
+    route: "/plugins",
+    at: "/plugins",
+    extra: [{ path: "/plugins/:pluginName", element: h(PluginPage) }],
+  });
 
 /** Reads of the Project's machine list answered so far: how the page hears of a link change. */
 const machinesReads = (server: AgentServer) =>
@@ -174,11 +181,11 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     await openPage();
     await waitFor(() => textOf(COUNT) === USED_BY_1, 40);
     for (let i = 0; i < 5; i++) await settle();
-    expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_1]);
+    expect(counted(usedBy.texts())).toEqual([USED_BY_1]);
 
     await run(() => gpu.release());
     await waitFor(() => textOf(COUNT) === USED_BY_2, 40);
-    expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([
+    expect(counted(usedBy.texts())).toEqual([
       USED_BY_1,
       USED_BY_2,
     ]);
@@ -191,11 +198,14 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     rememberAgentInstalls(PROJECT_ID, "gpu1", AGENT_ID, machineInstalls!);
     server.failNext("gpu1", new RegExp(`^/api/projects/${PROJECT_ID}/agents$`));
     const usedBy = counts();
-    await openPage();
+    const router = await openPage();
     await waitFor(() => listReads(server, "gpu1") >= 1 && textOf(COUNT) === USED_BY_2, 40);
-    expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_2]);
+    expect(counted(usedBy.texts())).toEqual([USED_BY_2]);
 
-    await click(document.querySelector(COUNT)!);
+    // The plugin's agents: its page's count of them opens the list.
+    await run(() => router.navigate("/plugins/charts"));
+    await waitFor(() => hasButton(en.plugins.marketAgentInstalls(2)), 40);
+    await click(button(en.plugins.marketAgentInstalls(2)));
     const selectAgent = (key: string) =>
       click(topDialog().querySelector<HTMLInputElement>(`input[value="${key}"]`)!);
     await selectAgent(`gpu1/${AGENT_ID}`);
@@ -215,7 +225,7 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     await setReachable(server, true);
     await waitFor(() => listReads(server, "gpu1") > machineReads && !machineRow().disabled, 40);
     expect(installsReads(server, null)).toBe(localReads);
-    expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_2]);
+    expect(counted(usedBy.texts())).toEqual([USED_BY_2]);
   });
 
   it("changes no status text and asks this server nothing when the machine blinks", async () => {
@@ -229,7 +239,7 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     expect(offlineNotice()).toBe(true);
     await setReachable(server, true);
     await waitFor(() => !offlineNotice(), 40);
-    expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_2]);
+    expect(counted(usedBy.texts())).toEqual([USED_BY_2]);
     expect(installsReads(server, null)).toBe(localReads);
   });
 
@@ -249,7 +259,7 @@ describe("the plugin market while a machine connects, fails or blinks", () => {
     expect(textOf(COUNT)).toBe(USED_BY_2);
     await waitFor(() => installsReads(server, null) === localReads + 1, 40);
     for (let i = 0; i < 5; i++) await settle();
-    expect(usedBy.texts().filter((value) => value.startsWith("Installed on"))).toEqual([USED_BY_2]);
+    expect(counted(usedBy.texts())).toEqual([USED_BY_2]);
   });
 
   it("forgets what it remembered of a machine that leaves the Project's list", async () => {

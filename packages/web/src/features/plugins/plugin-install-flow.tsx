@@ -253,6 +253,7 @@ function AgentChoiceRow({
       >
         <input
           type="checkbox"
+          value={agent.key}
           checked={chosen}
           disabled={off}
           onChange={(e) => onChoose(e.target.checked)}

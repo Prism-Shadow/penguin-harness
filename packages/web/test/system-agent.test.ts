@@ -18,7 +18,7 @@
  *   other tab included: the overview names it from the dictionary and offers no save or export,
  *   and the Plugins tab lists the system apps the viewer sees, read-only, each opening its page:
  *   Machines is available to administrators.
- * - The plugin market's manage-installs list offers neither this server's system Agent nor a
+ * - The plugin market's install popover offers neither this server's system Agent nor a
  *   machine's.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -265,7 +265,7 @@ const CHARTS = {
   mcpServers: [],
 } as unknown as PluginItem;
 
-describe("the plugin market's manage-installs list", () => {
+describe("the plugin market's install popover", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   afterEach(async () => {
@@ -292,9 +292,9 @@ describe("the plugin market's manage-installs list", () => {
     await waitFor(() => hasButton(`${en.skills.install} · Charts`));
     await click(button(`${en.skills.install} · Charts`));
     const rows = () =>
-      [...topDialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(
-        (input) => input.value,
-      );
+      [
+        ...topDialog().querySelectorAll<HTMLInputElement>('[data-testid="install-agents"] input'),
+      ].map((input) => input.value);
     const machineDefault = "gpu1/default_agent";
     await waitFor(() => rows().includes(machineDefault));
     expect(rows()).toEqual([AGENT_ID, machineDefault]);
