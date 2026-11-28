@@ -958,7 +958,7 @@ export class WorkbenchService implements Workbenches {
     agentId: string,
     workbenchId: string,
     rel: string,
-  ): Promise<(WorkbenchUiFile & { bytes: Buffer }) | null> {
+  ): Promise<(WorkbenchUiFile & { bytesBase64: string }) | null> {
     if (!isWorkbenchId(workbenchId)) return null;
     return this.withAgentOp(projectId, agentId, async () => {
       await this.migrate(projectId, agentId);
@@ -972,10 +972,10 @@ export class WorkbenchService implements Workbenches {
       if (await isFile(onDisk)) {
         // Read the file bytes INSIDE admission so an archive overwrite cannot swap files between
         // lookup and route read (R6 Major #2).
-        const bytes = await fs.promises.readFile(onDisk);
-        if (!/\.html?$/i.test(rel)) return { path: onDisk, bytes, compiled: null };
+        const bytesBase64 = (await fs.promises.readFile(onDisk)).toString("base64");
+        if (!/\.html?$/i.test(rel)) return { path: onDisk, bytesBase64, compiled: null };
         const build = await this.uiBuild(projectId, agentId, workbenchId);
-        return { path: onDisk, bytes, compiled: build === null ? null : this.runtimeLinks() };
+        return { path: onDisk, bytesBase64, compiled: build === null ? null : this.runtimeLinks() };
       }
       // What a TSX page compiled to, from the instance that is serving.
       if (!rel.endsWith(".js")) return null;
@@ -983,8 +983,8 @@ export class WorkbenchService implements Workbenches {
       if (build === null) return null;
       const emitted = path.join(dir, BUILD_DIR, build, UI_DIR, rel);
       if (!(await isFile(emitted))) return null;
-      const bytes = await fs.promises.readFile(emitted);
-      return { path: emitted, bytes, compiled: null };
+      const bytesBase64 = (await fs.promises.readFile(emitted)).toString("base64");
+      return { path: emitted, bytesBase64, compiled: null };
     });
   }
 

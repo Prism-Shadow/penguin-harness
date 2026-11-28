@@ -252,7 +252,7 @@ export abstract class Workbenches {
     agentId: string,
     workbenchId: string,
     rel: string,
-  ): Promise<(WorkbenchUiFile & { bytes: Buffer }) | null>;
+  ): Promise<(WorkbenchUiFile & { bytesBase64: string }) | null>;
   /**
    * A file of the page runtime this server serves compiled pages with (React and the shared
    * components), under a workbench that exists; null otherwise.

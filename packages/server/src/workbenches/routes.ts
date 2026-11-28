@@ -711,7 +711,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     if (file === null)
       throw new HttpError(404, "not_found", "No such file in the workbench's ui/.");
     // Serve the exact bytes read inside Agent admission — never re-reading outside the hold (R6 #2).
-    const body = file.bytes;
+    const body = Buffer.from(file.bytesBase64, "base64");
     const headers = {
       "content-type": MIME[path.extname(file.path).toLowerCase()] ?? "application/octet-stream",
       "cache-control": "no-cache",
