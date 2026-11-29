@@ -63,8 +63,7 @@ function baseGitArgs(gitdir: string): string[] {
     "core.safecrlf=false",
     "-c",
     "core.symlinks=false",
-    "-c",
-    "core.protectNTFS=true",
+
     "-c",
     "commit.gpgsign=false",
     "-c",
@@ -159,12 +158,6 @@ function isSafeRelPath(rel: string): boolean {
   return rel
     .split("/")
     .every((seg) => seg !== "" && seg !== "." && seg !== ".." && seg.toLowerCase() !== ".git");
-}
-
-function joinPrefix(prefix: string, rel: string): string {
-  if (prefix === "") return rel;
-  if (rel === "") return prefix;
-  return `${prefix}/${rel}`;
 }
 
 function zoneOf(offset: number): string {
@@ -614,9 +607,20 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           input: Buffer.from(indexInfo, "utf8"),
           env: { GIT_INDEX_FILE: tmpIndex },
         });
-        await runGit(git, gitdir, ["--work-tree", opts.destDir, "checkout-index", "-a", "-f"], {
-          env: { GIT_INDEX_FILE: tmpIndex },
-        });
+        await runGit(
+          git,
+          gitdir,
+          [
+            "-c",
+            "core.protectNTFS=true",
+            "--work-tree",
+            opts.destDir,
+            "checkout-index",
+            "-a",
+            "-f",
+          ],
+          { env: { GIT_INDEX_FILE: tmpIndex } },
+        );
       } finally {
         await fs.rm(tmpIndex, { force: true }).catch(() => undefined);
       }
@@ -643,77 +647,191 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         }
       }
 
-      const tmpIndex = path.join(
-        os.tmpdir(),
-        `penguin-gitcli-idx-${crypto.randomBytes(8).toString("hex")}`,
-      );
-      let treeOid: string;
-      let commitOid: string;
-      try {
-        const indexEnv = { GIT_INDEX_FILE: tmpIndex };
-        const loadParent =
-          input.parent !== null && !(input.change.kind === "replace" && input.prefix === "");
-        if (loadParent) {
-          await runGit(git, gitdir, ["read-tree", input.parent!], { env: indexEnv });
+      const readTreeEntries = async (oid: string | null): Promise<RawTreeEntry[]> => {
+        if (oid === null) return [];
+        const obj = await batch.read(oid);
+        if (obj === null || obj.type !== "tree") {
+          throw gitError("REPO_CORRUPT", `tree ${oid} is missing`);
         }
+        return parseTree(oid, obj.body);
+      };
 
-        const indexLines: string[] = [];
-        if (input.change.kind === "replace") {
-          if (loadParent && input.prefix !== "") {
-            const ls = await runGit(git, gitdir, ["ls-files", "-z", "--", input.prefix], {
-              env: indexEnv,
-            });
-            for (const p of ls.stdout.toString("utf8").split("\0")) {
-              if (p !== "") indexLines.push(`0 ${ZERO_OID}\t${p}\0`);
-            }
-          }
-          if (input.change.files !== null) {
-            const hashed = await hashCommitFiles(input.change.files);
-            for (const f of hashed) {
-              indexLines.push(`${f.mode} ${f.oid}\t${joinPrefix(input.prefix, f.rel)}\0`);
-            }
-          }
-        } else {
-          for (const rel of input.change.remove) {
-            if (!isSafeRelPath(rel)) throw gitError("INVALID_PATH", `unsafe remove path: ${rel}`);
-            indexLines.push(`0 ${ZERO_OID}\t${joinPrefix(input.prefix, rel)}\0`);
-          }
-          const hashed = await hashCommitFiles(input.change.upsert);
-          for (const f of hashed) {
-            indexLines.push(`${f.mode} ${f.oid}\t${joinPrefix(input.prefix, f.rel)}\0`);
-          }
-        }
-
-        if (indexLines.length > 0) {
-          await runGit(git, gitdir, ["update-index", "-z", "--index-info"], {
-            input: Buffer.from(indexLines.join(""), "utf8"),
-            env: indexEnv,
-          });
-        }
-
-        const wt = await runGit(git, gitdir, ["write-tree"], { env: indexEnv });
-        treeOid = wt.stdout.toString("utf8").trim();
-
-        const when = `@${Math.trunc(input.when.seconds)} ${zoneOf(input.when.offset)}`;
-        const commitArgs =
-          input.parent !== null
-            ? ["commit-tree", treeOid, "-p", input.parent]
-            : ["commit-tree", treeOid];
-        const ct = await runGit(git, gitdir, commitArgs, {
-          input: Buffer.from(input.message, "utf8"),
-          env: {
-            GIT_AUTHOR_NAME: input.author.name,
-            GIT_AUTHOR_EMAIL: input.author.email,
-            GIT_AUTHOR_DATE: when,
-            GIT_COMMITTER_NAME: input.committer.name,
-            GIT_COMMITTER_EMAIL: input.committer.email,
-            GIT_COMMITTER_DATE: when,
-          },
+      const writeTreeObject = async (entries: RawTreeEntry[]): Promise<string> => {
+        const sorted = [...entries].sort((a, b) => {
+          const aTree = a.mode === "40000" || a.mode === "040000";
+          const bTree = b.mode === "40000" || b.mode === "040000";
+          return Buffer.compare(
+            Buffer.from(aTree ? `${a.name}/` : a.name, "utf8"),
+            Buffer.from(bTree ? `${b.name}/` : b.name, "utf8"),
+          );
         });
-        commitOid = ct.stdout.toString("utf8").trim();
-      } finally {
-        await fs.rm(tmpIndex, { force: true }).catch(() => undefined);
+        const chunks: Buffer[] = [];
+        for (const e of sorted) {
+          const mode = e.mode === "040000" ? "40000" : e.mode;
+          chunks.push(Buffer.from(`${mode} ${e.name}\0`, "utf8"), Buffer.from(e.oid, "hex"));
+        }
+        const res = await runGit(git, gitdir, ["hash-object", "-w", "-t", "tree", "--stdin"], {
+          input: Buffer.concat(chunks),
+        });
+        return res.stdout.toString("utf8").trim();
+      };
+
+      type BuildNode = Map<string, { mode: GitFileMode; oid: string } | BuildNode>;
+      const writeBuildNode = async (node: BuildNode): Promise<string | null> => {
+        if (node.size === 0) return null;
+        const entries: RawTreeEntry[] = [];
+        for (const [name, val] of node) {
+          if (val instanceof Map) {
+            const sub = await writeBuildNode(val);
+            if (sub !== null) entries.push({ mode: "40000", name, oid: sub });
+          } else {
+            entries.push({ mode: val.mode, name, oid: val.oid });
+          }
+        }
+        return entries.length === 0 ? null : writeTreeObject(entries);
+      };
+
+      const buildTreeFromFiles = async (
+        files: ReadonlyArray<{ rel: string; oid: string; mode: GitFileMode }>,
+      ): Promise<string | null> => {
+        if (files.length === 0) return null;
+        const root: BuildNode = new Map();
+        for (const f of files) {
+          const segs = f.rel.split("/");
+          let cur = root;
+          for (let i = 0; i < segs.length - 1; i++) {
+            const seg = segs[i]!;
+            const existing = cur.get(seg);
+            if (existing instanceof Map) {
+              cur = existing;
+            } else {
+              const next: BuildNode = new Map();
+              cur.set(seg, next);
+              cur = next;
+            }
+          }
+          cur.set(segs[segs.length - 1]!, { mode: f.mode, oid: f.oid });
+        }
+        return writeBuildNode(root);
+      };
+
+      const applyPatchTree = async (
+        baseOid: string | null,
+        upserts: ReadonlyArray<{ rel: string; oid: string; mode: GitFileMode }>,
+        removes: readonly string[],
+      ): Promise<string | null> => {
+        const entries = new Map<string, RawTreeEntry>();
+        for (const e of await readTreeEntries(baseOid)) entries.set(e.name, e);
+
+        const removeByHead = new Map<string, string[]>();
+        for (const rel of removes) {
+          const slash = rel.indexOf("/");
+          if (slash === -1) {
+            entries.delete(rel);
+          } else {
+            const head = rel.slice(0, slash);
+            const rest = rel.slice(slash + 1);
+            const list = removeByHead.get(head) ?? [];
+            list.push(rest);
+            removeByHead.set(head, list);
+          }
+        }
+
+        const upsertByHead = new Map<
+          string,
+          Array<{ rel: string; oid: string; mode: GitFileMode }>
+        >();
+        for (const f of upserts) {
+          const slash = f.rel.indexOf("/");
+          if (slash === -1) {
+            entries.set(f.rel, { mode: f.mode, name: f.rel, oid: f.oid });
+          } else {
+            const head = f.rel.slice(0, slash);
+            const rest = f.rel.slice(slash + 1);
+            const list = upsertByHead.get(head) ?? [];
+            list.push({ rel: rest, oid: f.oid, mode: f.mode });
+            upsertByHead.set(head, list);
+          }
+        }
+
+        const childHeads = new Set([...removeByHead.keys(), ...upsertByHead.keys()]);
+        for (const head of childHeads) {
+          const existing = entries.get(head);
+          const childBase =
+            existing !== undefined && (existing.mode === "40000" || existing.mode === "040000")
+              ? existing.oid
+              : null;
+          const nextOid = await applyPatchTree(
+            childBase,
+            upsertByHead.get(head) ?? [],
+            removeByHead.get(head) ?? [],
+          );
+          if (nextOid === null) entries.delete(head);
+          else entries.set(head, { mode: "40000", name: head, oid: nextOid });
+        }
+        return entries.size === 0 ? null : writeTreeObject([...entries.values()]);
+      };
+
+      const spliceTree = async (
+        baseOid: string | null,
+        prefixSegs: readonly string[],
+        newSubtreeOid: string | null,
+      ): Promise<string | null> => {
+        if (prefixSegs.length === 0) return newSubtreeOid;
+        const head = prefixSegs[0]!;
+        const entries = new Map<string, RawTreeEntry>();
+        for (const e of await readTreeEntries(baseOid)) entries.set(e.name, e);
+        const existing = entries.get(head);
+        const childBase =
+          existing !== undefined && (existing.mode === "40000" || existing.mode === "040000")
+            ? existing.oid
+            : null;
+        const nextChild = await spliceTree(childBase, prefixSegs.slice(1), newSubtreeOid);
+        if (nextChild === null) entries.delete(head);
+        else entries.set(head, { mode: "40000", name: head, oid: nextChild });
+        return entries.size === 0 ? null : writeTreeObject([...entries.values()]);
+      };
+
+      const parentRootTree = input.parent !== null ? await subtreeOid(input.parent, "") : null;
+      const prefixSegs = input.prefix === "" ? [] : input.prefix.split("/");
+      let nextSubtree: string | null;
+      if (input.change.kind === "replace") {
+        if (input.change.files === null) {
+          nextSubtree = null;
+        } else {
+          const hashed = await hashCommitFiles(input.change.files);
+          nextSubtree = await buildTreeFromFiles(hashed);
+        }
+      } else {
+        for (const rel of input.change.remove) {
+          if (!isSafeRelPath(rel)) throw gitError("INVALID_PATH", `unsafe remove path: ${rel}`);
+        }
+        const hashed = await hashCommitFiles(input.change.upsert);
+        const existingSubtree =
+          input.parent !== null ? await subtreeOid(input.parent, input.prefix) : null;
+        nextSubtree = await applyPatchTree(existingSubtree, hashed, input.change.remove);
       }
+
+      const spliced = await spliceTree(parentRootTree, prefixSegs, nextSubtree);
+      const treeOid = spliced ?? (await writeTreeObject([]));
+
+      const when = `@${Math.trunc(input.when.seconds)} ${zoneOf(input.when.offset)}`;
+      const commitArgs =
+        input.parent !== null
+          ? ["commit-tree", treeOid, "-p", input.parent]
+          : ["commit-tree", treeOid];
+      const ct = await runGit(git, gitdir, commitArgs, {
+        input: Buffer.from(input.message, "utf8"),
+        env: {
+          GIT_AUTHOR_NAME: input.author.name,
+          GIT_AUTHOR_EMAIL: input.author.email,
+          GIT_AUTHOR_DATE: when,
+          GIT_COMMITTER_NAME: input.committer.name,
+          GIT_COMMITTER_EMAIL: input.committer.email,
+          GIT_COMMITTER_DATE: when,
+        },
+      });
+      const commitOid = ct.stdout.toString("utf8").trim();
 
       if (input.beforeMoveRef !== undefined) {
         await input.beforeMoveRef({ commit: commitOid, tree: treeOid });

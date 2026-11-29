@@ -53,7 +53,7 @@ export interface StateMigrationOptions {
   /** The old folders were just written by the server itself, so none needs to settle. */
   settled?: boolean;
   /** The deployment's Agent State engine, which records the imported versions (./repo.ts). */
-  engine: GitEngine;
+  engine?: GitEngine;
 }
 
 /** One version a `versions.json` lists, readable, with the time it was recorded. */
@@ -159,18 +159,23 @@ export async function migrateWorkbenchesIntoState(
   }
   const history = path.join(agentDir, "workbenches-history");
   if (ready.length > 0) {
-    const repo = new AgentStateRepo({
-      gitdir: agentStateRepoDir(agentDir),
-      now: () => new Date(),
-      log: (line) => log(`[workbenches] ${line}`),
-      engine: opts.engine,
-    });
+    const repo =
+      opts.engine !== undefined
+        ? new AgentStateRepo({
+            gitdir: agentStateRepoDir(agentDir),
+            now: () => new Date(),
+            log: (line) => log(`[workbenches] ${line}`),
+            engine: opts.engine,
+          })
+        : null;
     await fs.mkdir(target, { recursive: true });
     for (const folder of ready) {
-      try {
-        await importVersions(repo, folder, path.join(history, folder.id), log);
-      } catch (err) {
-        log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(err)}`);
+      if (repo !== null) {
+        try {
+          await importVersions(repo, folder, path.join(history, folder.id), log);
+        } catch (err) {
+          log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(err)}`);
+        }
       }
       try {
         await fs.rename(folder.dir, path.join(target, folder.id));
