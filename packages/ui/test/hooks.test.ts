@@ -328,7 +328,10 @@ const ROOTS = {
   ...Object.fromEntries(
     existsSync(LIBRARIES_DIR)
       ? readdirSync(LIBRARIES_DIR, { withFileTypes: true })
-          .filter((entry) => entry.isDirectory() && existsSync(join(LIBRARIES_DIR, entry.name, "src", "web")))
+          .filter(
+            (entry) =>
+              entry.isDirectory() && existsSync(join(LIBRARIES_DIR, entry.name, "src", "web")),
+          )
           .map((entry) => [`library-${entry.name}`, join(LIBRARIES_DIR, entry.name, "src", "web")])
       : [],
   ),
@@ -397,9 +400,13 @@ describe("style hooks", () => {
   // Hooks are applied in markup; a .ts module that names one (a catalog entry) is data, not a host.
   // The web app is where the hosts live now, so its markup is checked alongside the package's —
   // and the domain packages' web halves, which render with the same hooks from their libraries.
-  const markup = [...Object.keys(ROOTS).flatMap((root) => filesOf(root))].filter((f) =>
-    f.name.endsWith(".tsx"),
-  );
+  // The gallery only frames the app's real components (it names HooksBoard and the boards' own
+  // hosts in its exhibits), so its markup stays out of the host checks.
+  const markup = [
+    ...Object.keys(ROOTS)
+      .filter((root) => root !== "gallery")
+      .flatMap((root) => filesOf(root)),
+  ].filter((f) => f.name.endsWith(".tsx"));
 
   it("find markup to check", () => {
     expect(markup.length).toBeGreaterThan(0);
