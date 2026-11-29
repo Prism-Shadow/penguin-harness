@@ -53,7 +53,9 @@
  * - Adding a host method since authoring does not break a workbench.
  * - An unreadable type table is refused; removing it installs fresh types and recovers.
  * - Several contributed tabs are exposed in order.
- * - A tab outside ui/, a closed contribution slot and a malformed tab are each refused.
+ * - A tab outside ui/, a tab whose renderer is not an iframe (the retired `builtin` one, say),
+ *   a closed contribution slot and a malformed tab are each refused, naming the contribution
+ *   where it is the tab's.
  * - Pages with no tab get a hint in the API and status file; adding a tab clears it.
  * - Its folders are at the agent level unless it names another. Installed from a plugin, it also
  *   has a server and a machine level, the same for every copy of the app, and removing one copy
@@ -103,6 +105,7 @@ import {
   apiClient,
   createTestApp,
   loginAdmin,
+  PRESET_WORKBENCH_HOOK_MS,
   provisionUser,
   restartTestApp,
   waitFor,
@@ -305,7 +308,7 @@ function packageJsonWithPenguinIcon(): string {
 
 /** An app with the owner's Project and the demo workbench written into its default Agent. */
 async function workbenchApp() {
-  const t = await createTestApp();
+  const t = await createTestApp({ preinstallRsiWorkbench: true });
   const a = await provisionUser(t.app, "owner");
   const owner = apiClient(t.app, a.cookie);
   const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
@@ -338,11 +341,12 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
   /** The demo as its one load left it. */
   let wf: WorkbenchInfo;
 
-  // The shared fixture performs the first real compiler load: use the integration budget.
+  // The shared fixture performs the first real compiler load, beside the preset workbench every
+  // Project it creates installs: use that budget.
   beforeAll(async () => {
     ({ t, owner, ownerCookie, dir } = await workbenchApp());
     wf = await demoOf(owner);
-  }, 30_000);
+  }, PRESET_WORKBENCH_HOOK_MS);
   afterAll(async () => {
     await t.cleanup();
   });
@@ -516,17 +520,24 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect(await res.json()).toMatchObject({ greeting: "hello", path: "/greet" });
   });
 
-  it("takes a new Project named after the data root's own folders, and refuses only projects", async () => {
-    const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
-    // Projects are folders of projects/ now: the data root's top level takes no id.
-    await fs.mkdir(path.join(t.root, "plugins"), { recursive: true });
-    for (const projectId of ["app", "run", "plugins"]) {
-      expect((await admin.post("/api/projects", { projectId, name: projectId })).status).toBe(201);
-    }
-    const res = await admin.post("/api/projects", { projectId: "projects", name: "projects" });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ error: { code: "invalid_project_id" } });
-  });
+  // Three new Projects, each installing the preset workbench of this suite's app.
+  it(
+    "takes a new Project named after the data root's own folders, and refuses only projects",
+    async () => {
+      const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+      // Projects are folders of projects/ now: the data root's top level takes no id.
+      await fs.mkdir(path.join(t.root, "plugins"), { recursive: true });
+      for (const projectId of ["app", "run", "plugins"]) {
+        expect((await admin.post("/api/projects", { projectId, name: projectId })).status).toBe(
+          201,
+        );
+      }
+      const res = await admin.post("/api/projects", { projectId: "projects", name: "projects" });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: { code: "invalid_project_id" } });
+    },
+    PRESET_WORKBENCH_HOOK_MS,
+  );
 
   it("refuses a new Agent under a name Windows reserves", async () => {
     for (const agentId of ["nul", "com1"]) {
@@ -1178,6 +1189,24 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(await reloadError()).toContain("renderer.iframe.src must be a file under ui/");
   });
 
+  it("refuses a tab whose renderer is not an iframe, naming it, and keeps the previous instance serving", async () => {
+    await list();
+    await writeContributions({
+      "WebModule.sessionTabs": [
+        TAB,
+        {
+          ...TAB,
+          id: "demo.evaluation",
+          key: "evaluation",
+          renderer: { builtin: "SelfEvolutionWorkbench" },
+        },
+      ],
+    });
+    const error = await reloadError();
+    expect(error).toContain("contribution 'demo.evaluation'");
+    expect(error).toContain("renderer must be");
+  });
+
   it("refuses a closed contribution slot and keeps the previous instance serving", async () => {
     await list();
     await writeContributions({
@@ -1188,7 +1217,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
           path: "/p",
           nav: "main",
           admin: false,
-          renderer: { builtin: "x" },
+          renderer: { iframe: { src: "/p.html", namespace: "demo" } },
         },
       ],
     });
