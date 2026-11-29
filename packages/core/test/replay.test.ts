@@ -64,7 +64,7 @@ import {
 } from "@prismshadow/amsp/markers";
 import { parseTraceLines, readTraceTolerant, resumeTrace } from "../src/trace/resume.js";
 import { buildCompactionHandoff } from "../src/engine/compaction-carry.js";
-import { ContextEngine } from "../src/engine/context-engine.js";
+import { ContextEngine } from "../src/engine/index.js";
 import { Environment } from "../src/environment/index.js";
 import { Writer, readTrace } from "../src/trace/index.js";
 import type { ApproveFn, EnvironmentInterface, LLMInterface } from "../src/interfaces/index.js";
@@ -1173,11 +1173,10 @@ describe("engine trace round-trip", () => {
         handoffNote: HANDOFF_NOTE,
       },
       openNextContext: () => ({ llm: llm2 }),
-      buildHandoff: async (template) => {
+      buildHandoff: async (template, closing) => {
         const path = trace.currentPath();
-        return userText(
-          buildCompactionHandoff(await readTrace(path), { tracePath: path, template }),
-        );
+        const file = [...(await readTrace(path)), closing];
+        return userText(buildCompactionHandoff(file, { tracePath: path, template }));
       },
     });
     const approve: ApproveFn = async () => "allow";
@@ -1263,11 +1262,10 @@ describe("engine trace round-trip", () => {
         handoffNote: HANDOFF_NOTE,
       },
       openNextContext: () => ({ llm: llm2 }),
-      buildHandoff: async (template) => {
+      buildHandoff: async (template, closing) => {
         const path = trace.currentPath();
-        return userText(
-          buildCompactionHandoff(await readTrace(path), { tracePath: path, template }),
-        );
+        const file = [...(await readTrace(path)), closing];
+        return userText(buildCompactionHandoff(file, { tracePath: path, template }));
       },
     });
     const approve: ApproveFn = async () => "allow";

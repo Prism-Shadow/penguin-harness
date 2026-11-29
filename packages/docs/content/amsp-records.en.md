@@ -219,7 +219,7 @@ Fifteen event payloads record the runtime events outside the model context:
 | `subagent` | A pointer in the parent Trace to a direct child Session |
 | `hook` | A hook's answer: the hook point, name, decision and the hook's own record |
 
-The vocabulary is closed: a record or field is added only when no existing record carries the fact and no reader can derive it. `task_begin` / `task_end` are one of its three stated exceptions (the others are `request_begin.thinking_level` and `session_update`). Before them no record said where a Task starts or whether it reached its end, and every reader derived both from the user's prompts.
+The vocabulary is closed: a record or field is added only when no existing record carries the fact and no reader can derive it. `task_begin` / `task_end` are one of its four stated exceptions (the others are `request_begin.thinking_level`, `session_update` and `compaction_end.handoff`). Before them no record said where a Task starts or whether it reached its end, and every reader derived both from the user's prompts.
 
 The Session writes one pair around each Task: one prompt's run, followed by the `hook` records of the stop hooks it consults. A Task that a stop hook's `continue` drives, such as a goal round, gets a pair of its own. A manual compaction and a model switch are not Tasks and get none. The payload is the type alone. How the Task ended is read from the records inside the pair (`abort`, a terminal `request_end` or `compaction_end`), and who started it from its input. A Task that throws writes no `task_end`, so an unclosed `task_begin` means the Task never reached its end. Where the records sit in the Trace is covered under [Trace design](/sessions-and-traces#trace-design).
 
@@ -391,6 +391,13 @@ interface CompactionEndPayload {
                               // request's hand-off)
   error_code?: ErrorCode;     // the last failure's cause and detail; on a completed end,
   error_message?: string;     // why there was no full summary
+  handoff?: {                 // on a completed end that carries the error pair:
+    text: string;             // the user text the next context opens with, whole (the
+                              // hand-off note's [context_summary] block, or a model
+                              // switch's [model_switch_from] block)
+    trace_path?: string;      // the closed Trace file's absolute path; absent when the
+                              // Session writes no Trace
+  };
 }
 
 interface AbortPayload {
@@ -426,7 +433,7 @@ interface HookPayload {
 
 A server that is skipped rather than contacted, because its entry references a vault key the agent lacks or because it needs an OAuth sign-in, appears in `results` as `fatal` with `mcp_needs_setup` or `mcp_sign_in_required`; its `error_message` names the missing keys, never a value. See [Vault references](/tools#vault-references).
 
-`compaction_end` never carries `retry_in_ms`: compaction retries are announced on the compaction request's own `request_end`, which stays in the Trace. A `completed` end may carry the error pair: the compaction completed without a full summary, and the pair says why. It is the one fact replay reads to rebuild that opening, the hand-off note, from the `compaction.handoff_note` template in force at resume, so a `completed` end without the pair replays exactly as before (see [Compaction](/agent-loop#when-no-summary-can-be-had)). A span may hold no request at all: when the provider refuses an ordinary request on a context that has completed a turn, its `request_end` is `retryable` with `error_code: "rejected"` and `retry_in_ms: 0`, and the `compaction_begin` / `compaction_end` pair that follows, `completed` with that error pair and no `attempt`, holds nothing between them; replay rebuilds the hand-off note from it (see [A refused request hands off](/agent-loop#a-refused-request-hands-off)). Only a `compaction_end` that is not `completed` can end a run. Older Traces may still spell an MCP connect failure or an abandoned compaction as `failed`, and carry a per-server `error` field instead of the error pair.
+`compaction_end` never carries `retry_in_ms`: compaction retries are announced on the compaction request's own `request_end`, which stays in the Trace. A `completed` end may carry the error pair: the compaction completed without a full summary, and the pair says why. It is the one fact replay reads to rebuild that opening, the hand-off note, from the `compaction.handoff_note` template in force at resume, so a `completed` end without the pair replays exactly as before (see [Compaction](/agent-loop#when-no-summary-can-be-had)). Such an end also carries `handoff`: the text the next context opened with and the path of the Trace file it closed, so a reader of the stream can show the hand-off at once instead of waiting for the next Trace file to open. Replay does not read `handoff`, and an end written before the field has none: its hand-off is the user text at the head of the next file. A span may hold no request at all: when the provider refuses an ordinary request on a context that has completed a turn, its `request_end` is `retryable` with `error_code: "rejected"` and `retry_in_ms: 0`, and the `compaction_begin` / `compaction_end` pair that follows, `completed` with that error pair and no `attempt`, holds nothing between them; replay rebuilds the hand-off note from it (see [A refused request hands off](/agent-loop#a-refused-request-hands-off)). Only a `compaction_end` that is not `completed` can end a run. Older Traces may still spell an MCP connect failure or an abandoned compaction as `failed`, and carry a per-server `error` field instead of the error pair.
 
 ## End reasons
 

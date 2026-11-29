@@ -18,7 +18,7 @@ import {
   ManagedSubagentSession,
   SubagentSessionManager,
 } from "../src/environment/tools/subagent/index.js";
-import { ContextEngine } from "../src/engine/context-engine.js";
+import { ContextEngine } from "../src/engine/index.js";
 import {
   requestEnd,
   assistantText,

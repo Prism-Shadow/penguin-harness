@@ -126,7 +126,7 @@ export { PLUGIN_CATEGORIES, groupPlugins, loadPluginGroups } from "./plugin/cate
 export type { PluginCategory, ResolvedPluginGroup } from "./plugin/categories.js";
 
 // Runtime entry points
-export { ContextEngine, reconnectDelayMs } from "./engine/context-engine.js";
+export { ContextEngine, reconnectDelayMs } from "./engine/index.js";
 export type {
   CompactAvailability,
   CompactionSettings,
@@ -138,7 +138,7 @@ export type {
   OpenedContext,
   RunOptions,
   TraceSink,
-} from "./engine/context-engine.js";
+} from "./engine/index.js";
 export { ModelSwitchRefusedError, Session } from "./session.js";
 export type {
   ModelSwitchOptions,

@@ -14,19 +14,23 @@
  * detail slot is left for the one thing a title cannot say — why a compaction failed, under
  * the bare mode word.
  *
- * The body follows the work group: **stacked disclosure rows, each with its own status icon
- * exactly like a thinking block** — "Thinking", what the compaction request thought ahead of
- * its summary (present only once any arrived; a model that does not think leaves no empty
- * row); "Work", the compaction's tool calls (see CompactionWork); and "Result", the summary
- * itself. Thinking and result carry the thinking block's own body (`md-body` through the shared
- * `StreamText`) and stream while the request writes them, revealed the way a reply is.
+ * The body follows the work group: **stacked rows, siblings under the head, each with its own
+ * status icon exactly like a thinking block** — "Thinking", what the compaction request thought
+ * ahead of its summary (present only once any arrived; a model that does not think leaves no
+ * empty row); one row per tool call the compaction made, the transcript's own tool row (a
+ * hand-off file being written, a call the harness refused); and "Result", the summary itself.
+ * The calls stand at the result's level, not inside a section of their own: what a compaction
+ * wrote is as much its outcome as the summary that names it. Thinking and result carry the
+ * thinking block's own body (`md-body` through the shared `StreamText`) and stream while the
+ * request writes them, revealed the way a reply is.
  *
  * Two layers, and the running row opens exactly one of them (ActivityGroup's expand policy):
- * while the compaction runs the banner is open, so the two section rows are on
+ * while the compaction runs the banner is open, so its rows are on
  * screen with their labels and their ticking times — the reader can see that they are there
- * and how long each is taking — while the sections themselves stay closed (DisclosureRow's
+ * and how long each is taking — while the rows themselves stay closed (DisclosureRow's
  * default), because their contents are the compaction's raw workings and not what the row is
- * for. Once the compaction settles the banner closes itself again, leaving the one-line
+ * for. A call waiting for an approval opens the banner too, and shows its buttons as any tool
+ * row does. Once the compaction settles the banner closes itself again, leaving the one-line
  * summary. The sections arrive in the order the request produces them: the thinking section
  * once any thinking lands, the result section only after that thinking finishes — its first
  * summary token is what settles the thinking section — so a running row never shows a result
@@ -40,8 +44,8 @@
  * to show.
  *
  * A compaction that completes without a full summary opens the next context with a hand-over
- * instead: the hand-off note, or a model switch's Trace hand-over. Its row is where that
- * hand-over shows, as a "Hand-off note" section in the result's place (see
+ * instead: the hand-off note, or a model switch's Trace hand-over, which its end carries. Its
+ * row is where that hand-over shows, as a "Hand-off note" section in the result's place (see
  * CompactionHandoverSection), under the same 压缩完毕 head with the degraded mark. A switch whose
  * current model could not be reached ran no compaction at all; its row is made from the hand-over
  * alone, so it settles without a wall time.
@@ -70,7 +74,7 @@ import {
 import { S } from "../../lib/strings";
 import { humanizeDuration } from "../../lib/format";
 import { approvalKey } from "../../lib/amsp/stream-model";
-import type { CompactionItem, ToolCallItem } from "../../lib/amsp/stream-model";
+import type { CompactionItem } from "../../lib/amsp/stream-model";
 import {
   compactionDegraded,
   compactionResultVisible,
@@ -132,54 +136,6 @@ function CompactionSection({
   );
 }
 
-/**
- * The compaction's tool calls under one section row, each the transcript's tool row. Closed by
- * default like its siblings, and open while a call waits for an approval — the buttons must be
- * reachable (keyed on that state, so the reader's own choice is back once nothing waits).
- */
-function CompactionWork({
-  cards,
-  ctx,
-  pending,
-}: {
-  cards: ToolCallItem[];
-  ctx: StreamRenderContext;
-  pending: boolean;
-}) {
-  const active = cards.some(
-    (c) => c.callStreaming || c.outputStreaming || (c.callComplete && !c.outputComplete),
-  );
-  const running = active || pending;
-  return (
-    <DisclosureRow
-      key={pending ? "work-pending" : "work"}
-      sticky
-      defaultOpen={pending}
-      activity={{ kind: "tool", state: running ? "running" : "done" }}
-      inFlight={active}
-      icon={
-        <StatusIcon
-          state={running ? "running" : "done"}
-          label={running ? S.chat.workRunning : S.chat.workDone}
-        />
-      }
-      label={S.chat.compactionWork}
-      trailing={
-        <span data-slot="detail" className="shrink-0 font-mono text-xs text-fg-muted">
-          {S.chat.workGroupSteps(cards.length)}
-        </span>
-      }
-    >
-      {/* Indented by the section's own mark, so the calls read as the section's, not as its siblings. */}
-      <div className="flex flex-col pl-6">
-        {cards.map((card) => (
-          <SessionToolCall key={card.id} item={card} ctx={ctx} />
-        ))}
-      </div>
-    </DisclosureRow>
-  );
-}
-
 export function CompactionBanner({
   item,
   ctx,
@@ -190,7 +146,7 @@ export function CompactionBanner({
   const summary = compactionSummaryText(item);
   const thinking = item.thinkingText?.trim() ? item.thinkingText : "";
   const work = item.work ?? [];
-  // A round's call waiting on the user: the row and its work section open for the buttons.
+  // A round's call waiting on the user: the row opens for the buttons.
   const pending = work.some((c) => ctx.pendingApprovals.has(approvalKey(ctx.origin, c.toolCallId)));
   // The chevron is stable for the whole life of a summarize compaction: present from the
   // start (before the first token arrives the result body is simply empty, as a thinking
@@ -218,11 +174,9 @@ export function CompactionBanner({
       ),
     });
   }
-  if (work.length > 0) {
-    rows.push({
-      key: "work",
-      content: <CompactionWork cards={work} ctx={ctx} pending={pending} />,
-    });
+  // Each call is a row of its own, beside the thinking above it and the result below.
+  for (const card of work) {
+    rows.push({ key: `call-${card.id}`, content: <SessionToolCall item={card} ctx={ctx} /> });
   }
   // A hand-over stands in the result's place: a row that has one completed without a full
   // summary, so it never shows a result section too.

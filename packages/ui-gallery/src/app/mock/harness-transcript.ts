@@ -13,8 +13,9 @@
  * 5. a reply the person interrupts, a `/compact` the provider refuses for the account's balance
  *    (`denied`) — the next context opens with the harness's Trace hand-off note instead — then
  *    a request the provider refuses for the same reason;
- * 6. the model switch that follows: its summarize compaction (thinking and result) and the
- *    divider the next context's `session_meta` draws;
+ * 6. the model switch that follows: its summarize compaction (thinking, the hand-off file it
+ *    wrote in the same reply, and result) and the divider the next context's `session_meta`
+ *    draws;
  * 7. a goal run on the new model: the round-1 protocol behind the person's objective, a steering
  *    message inside that round, the stop hook's injected round 2 — whose request the provider
  *    refuses as too long for a window smaller than the configured one, so the context is handed
@@ -105,6 +106,8 @@ export function orgDeskTimeline(now: number): { startedAt: number; endedAt: numb
 const AGENT_DIR = `/home/demo/.penguin/data/projects/${IDS.project}/agents/${IDS.agents.docs}`;
 const SCRATCHPAD = `${AGENT_DIR}/scratchpad/${IDS.sessions.harness}`;
 const DRAFT = `${SCRATCHPAD}/release-0.2.13-draft.md`;
+/** The hand-off file the switch's compaction writes: the three links and what replaced each. */
+const LINKS_HANDOFF = `${SCRATCHPAD}/handoff/links.md`;
 const GOAL_FILE = `${SCRATCHPAD}/GOAL.json`;
 const SYNC = { id: "proc-5c1e9a0b", cmd: "node scripts/sync-corpus.mjs" };
 const LINKS = { id: "proc-8d24f7b1", cmd: "node scripts/check-links.mjs --all" };
@@ -249,11 +252,13 @@ export function harnessTranscript(lang: Lang, now: number, ref: ModelRef): Trans
     `用户从发布说明助手交接过来，要修好 0.2.13 发布说明草稿（${DRAFT}）里的链接。
 - 语料库已同步：上游改了 hooks.md 和 mcp.md，sdk.md 改名为 agent-sdk.md。
 - 草稿里坏掉的三条：hooks#hook-events（现为 #hook-points）、hooks#matchers-legacy（并入 #matchers）、sdk.md（现为 agent-sdk.md）。
-- 不要改写 hooks.md 的导语。`,
+- 不要改写 hooks.md 的导语。
+- 三条链接及各自的替换记在 ${LINKS_HANDOFF}。`,
     `The user, handed over from Release Notes, wants the links in the 0.2.13 release-notes draft (${DRAFT}) fixed.
 - The corpus is synced: hooks.md and mcp.md changed upstream, and sdk.md was renamed agent-sdk.md.
 - Broken in the draft: hooks#hook-events (now #hook-points), hooks#matchers-legacy (merged into #matchers), sdk.md (now agent-sdk.md).
-- Do not rewrite the hooks.md intro.`,
+- Do not rewrite the hooks.md intro.
+- The three links and what replaced each are in ${LINKS_HANDOFF}.`,
   );
   const checkLinks = (description: string) => ({ cmd: LINKS.cmd, description });
   const rewriteIntro = L(
@@ -545,6 +550,7 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
       attempt: 1,
       error_code: "denied",
       error_message: "402 Insufficient Balance",
+      handoff: { text: handoffNote, trace_path: traceFile(id, startedAt, 1) },
     }),
 
     // ---- Task: the provider refuses the request ----------------------------------------------
@@ -583,9 +589,14 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
         "The next context needs the draft's path, the three broken links and what replaced each upstream, and that the user asked to leave the hooks.md intro alone.",
       ),
     ),
-    assistantText(b(741), markerBlock(MARKER_TAGS.summary, summary)),
+    assistantText(b(740), markerBlock(MARKER_TAGS.summary, summary)),
+    toolCall(b(741), "call_handoff_links", "write_file", {
+      file_path: LINKS_HANDOFF,
+      content: Object.values(BROKEN).join("\n"),
+    }),
     tokenUsage(b(741.1), 54_100, 8_900),
     requestEnd(b(741.1)),
+    toolOutput(b(741.2), "call_handoff_links", `Wrote ${LINKS_HANDOFF}`),
     event(b(741.3), {
       type: "compaction_end",
       reason: "manual",
@@ -686,6 +697,7 @@ Every other link in \`corpus/claude-code-docs/hooks.md\` still resolves.`,
       status: "completed",
       error_code: "rejected",
       error_message: TOO_LONG,
+      handoff: { text: refusalNote, trace_path: traceFile(id, b(741.4), 3) },
     }),
     meta(b(868), id, SWITCHED_MODEL, IDS.workspace),
     userText(b(868), refusalNote),

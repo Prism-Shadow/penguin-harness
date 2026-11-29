@@ -28,7 +28,7 @@ import {
   userText,
 } from "@prismshadow/amsp/records";
 import type { ApproveFn } from "../src/interfaces/index.js";
-import { ContextEngine } from "../src/engine/context-engine.js";
+import { ContextEngine } from "../src/engine/index.js";
 import { Writer, readTrace, resumeTrace } from "../src/trace/index.js";
 import {
   COMPACTION_PROMPT,

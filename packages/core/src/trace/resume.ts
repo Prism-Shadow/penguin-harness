@@ -116,7 +116,7 @@ export interface ResumeResult {
   /**
    * A `compaction_begin` in this file has no matching `compaction_end`: the user quit (or the
    * process died) while the compaction ran. That compaction simply **failed** — the resume
-   * path closes the span with a `failed` `compaction_end` before any new record lands, and
+   * path closes the span with a `retryable` `compaction_end` before any new record lands, and
    * its half-written summary is discarded rather than reconstructed (best-effort: the
    * original context is still intact, and the standing threshold makes the compaction up at
    * the next trigger). Closing the span is what keeps the conversation that follows visible:
@@ -417,7 +417,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   /** Whether we're between a matched pair of compaction events: the compaction prompt in this
    * span is not conversational input and must not be resent as-is if uncommitted. */
   let inCompaction = false;
-  /** The last compaction_begin still waiting for its end (null once matched): a non-null value at the end of the file is a compaction the user quit out of, closed as failed by the resume path (see ResumeResult.danglingCompaction). */
+  /** The last compaction_begin still waiting for its end (null once matched): a non-null value at the end of the file is a compaction the user quit out of, which the resume path closes (see ResumeResult.danglingCompaction). */
   let danglingBegin: AmspRecord<CompactionBeginPayload> | null = null;
   /** Ids of tool_calls that are committed (in history) and ids of outputs that are paired (in
    * history input). */

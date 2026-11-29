@@ -21,7 +21,7 @@ import type {
   EnvironmentInterface,
   GenerativeModelConfig,
 } from "../../../src/interfaces/index.js";
-import type { CompactionSettings } from "../../../src/engine/context-engine.js";
+import type { CompactionSettings } from "../../../src/engine/index.js";
 import type { RecordedRequest, ScriptedReply } from "./recording.js";
 import {
   DEFAULT_MIN_CACHEABLE_TOKENS,
