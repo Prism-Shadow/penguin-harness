@@ -113,6 +113,7 @@ export {
   loadPreinstalledPlugins,
   readLibraryPackage,
   readPackageCard,
+  usePreinstallExclusions,
 } from "./plugin/library-reader.js";
 export type {
   HookManifest,
