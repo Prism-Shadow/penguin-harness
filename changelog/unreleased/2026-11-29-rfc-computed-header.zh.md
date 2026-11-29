@@ -2,7 +2,8 @@
 
 - **Date:** 2026-11-29
 - **Type:** process
-- **Scope:** `landing`, `ci`, `tooling`
+- **Scope:** `landing`, `ci`, `tooling`, `skills`
+- **PR:** [#1984](https://github.com/Prism-Shadow/penguin-harness/pull/1984)
 
 [English](2026-11-29-rfc-computed-header.md)
 
