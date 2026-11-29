@@ -3,7 +3,7 @@
 - **Date:** 2026-11-29
 - **Type:** process
 - **Scope:** `server`
-- **PR:** PENDING
+- **PR:** [#1974](https://github.com/Prism-Shadow/penguin-harness/pull/1974)
 
 [English](2026-11-29-backward-compatibility.md)
 
