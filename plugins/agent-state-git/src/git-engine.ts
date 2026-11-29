@@ -1032,7 +1032,14 @@ class BatchCatFile {
       act.state = "body";
       act.writing = true;
       proc.stdout.pause();
-      const openTask = fs.open(act.targetPath, "wx", act.mode).then(
+      const openFlags =
+        process.platform === "win32"
+          ? "wx"
+          : fsSync.constants.O_WRONLY |
+            fsSync.constants.O_CREAT |
+            fsSync.constants.O_EXCL |
+            (fsSync.constants.O_NOFOLLOW ?? 0);
+      const openTask = fs.open(act.targetPath, openFlags, act.mode).then(
         async (fh) => {
           if (gen !== this.generation || this.active !== act) {
             await fh.close().catch(() => undefined);
@@ -1273,6 +1280,9 @@ async function hashDiskFileSafely(
       "--stdin",
       "--no-filters",
     ];
+    if (signal?.aborted) {
+      throw gitError("IO_ERROR", `hash-object aborted for ${filePath}`);
+    }
     const oid = await new Promise<string>((resolve, reject) => {
       const child = spawn(git.program, hashArgs, {
         env: isolatedEnv(git),
@@ -1284,6 +1294,18 @@ async function hashDiskFileSafely(
       let settled = false;
       let closed = false;
       let pendingErr: Error | null = null;
+      const destroyStdio = () => {
+        try {
+          child.stdout?.destroy();
+        } catch {
+          // ignore
+        }
+        try {
+          child.stderr?.destroy();
+        } catch {
+          // ignore
+        }
+      };
       const onAbort = () => {
         fail(gitError("IO_ERROR", `hash-object aborted for ${filePath}`));
       };
@@ -1297,16 +1319,7 @@ async function hashDiskFileSafely(
         } catch {
           // ignore
         }
-        try {
-          child.stdout?.resume();
-        } catch {
-          // ignore
-        }
-        try {
-          child.stderr?.resume();
-        } catch {
-          // ignore
-        }
+        destroyStdio();
         if (closed || child.pid === undefined) {
           cleanupAbort();
           if (settled) return;
@@ -1314,15 +1327,12 @@ async function hashDiskFileSafely(
           reject(pendingErr);
         }
       };
-      if (signal) {
-        if (signal.aborted) {
-          onAbort();
-          return;
-        }
-        signal.addEventListener("abort", onAbort, { once: true });
-      }
-      // Register child error listener FIRST (R5 Major #19).
+      // Register child error/exit/close listeners BEFORE AbortSignal so an already-aborted signal
+      // can NEVER miss `close` and hang `hashDiskFileSafely` / `close()` (R8 Plugin Major #2/#3).
       child.on("error", fail);
+      child.once("exit", () => {
+        if (pendingErr !== null) destroyStdio();
+      });
       child.on("close", (code, exitSignal) => {
         closed = true;
         cleanupAbort();
@@ -1349,6 +1359,13 @@ async function hashDiskFileSafely(
         }
         resolve(out);
       });
+      if (signal) {
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
       if (!child.stdout || !child.stderr) {
         fail(gitError("IO_ERROR", `hash-object spawn missing stdio pipes for ${filePath}`));
         return;
@@ -1598,9 +1615,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             throw gitError("INVALID_REF", `ref ${ref} resolved to invalid oid ${rawOid}`);
           }
           // Peel annotated tags (if any) strictly by OID (no ref DWIM).
-          const peeled = await runGit(
-            git,
-            gitdir,
+          const peeled = await runRepoGit(
             ["rev-parse", "--verify", "--quiet", `${rawOid}^{commit}`],
             { allowNonZero: true },
           );
@@ -1907,8 +1922,61 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           throw gitError("IO_ERROR", `cannot lock ${opts.destDir}: ${(err as Error).message}`, err);
         }
 
+        // Pin the canonical destination directory inode while locked (and traverse through
+        // `/proc/self/fd/<fd>` on Linux when available) so replacing `canonicalDest` with a
+        // symlink cannot redirect extraction into a different directory (R8 Plugin Major #4).
+        let destPinFh: fs.FileHandle | null = null;
+        let pinnedBase = canonicalDest;
+        let pinnedDev: number | bigint | null = null;
+        let pinnedIno: number | bigint | null = null;
+        if (process.platform !== "win32") {
+          try {
+            destPinFh = await fs.open(
+              canonicalDest,
+              fsSync.constants.O_RDONLY |
+                (fsSync.constants.O_DIRECTORY ?? 0) |
+                (fsSync.constants.O_NOFOLLOW ?? 0),
+            );
+            const st = await destPinFh.stat();
+            pinnedDev = st.dev;
+            pinnedIno = st.ino;
+            if (process.platform === "linux") {
+              const procPath = `/proc/self/fd/${destPinFh.fd}`;
+              const procOk = await fs
+                .stat(procPath)
+                .then((pst) => pst.dev === st.dev && pst.ino === st.ino)
+                .catch(() => false);
+              if (procOk) pinnedBase = procPath;
+            }
+          } catch (err) {
+            await destPinFh?.close().catch(() => undefined);
+            await fs.rm(lockPath, { force: true }).catch(() => undefined);
+            throw gitError(
+              "IO_ERROR",
+              `cannot pin ${opts.destDir}: ${(err as Error).message}`,
+              err,
+            );
+          }
+        }
+        const assertDestPinned = async () => {
+          if (pinnedBase !== canonicalDest || pinnedDev === null || pinnedIno === null) return;
+          const cur = await fs.lstat(canonicalDest).catch((err) => {
+            throw gitError(
+              "IO_ERROR",
+              `destination ${opts.destDir} disappeared during extraction`,
+              err,
+            );
+          });
+          if (!cur.isDirectory() || cur.dev !== pinnedDev || cur.ino !== pinnedIno) {
+            throw gitError(
+              "DEST_NOT_EMPTY",
+              `destination ${opts.destDir} was replaced during extraction`,
+            );
+          }
+        };
+
         try {
-          const existing = await fs.readdir(canonicalDest);
+          const existing = await fs.readdir(pinnedBase);
           if (existing.length > 0) {
             throw gitError("DEST_NOT_EMPTY", `${opts.destDir} is not empty`);
           }
@@ -1938,9 +2006,10 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           const createdDirs = new Set<string>();
 
           for (const entry of selected) {
+            await assertDestPinned();
             // Create parent dirs non-recursively so case-insensitive FS directory merges fail loudly (Major #13).
             const parts = entry.rel.split("/");
-            let curDir = canonicalDest;
+            let curDir = pinnedBase;
             let curRel = "";
             for (let i = 0; i < parts.length - 1; i += 1) {
               const part = parts[i]!;
@@ -1972,6 +2041,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
 
           return { files, totalBytes };
         } finally {
+          await destPinFh?.close().catch(() => undefined);
           await fs.rm(lockPath, { force: true }).catch(() => undefined);
         }
       });
@@ -2037,6 +2107,10 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
                 "INVALID_OID",
                 `parent ${expectedParent} is not a commit (${parentInfo.type})`,
               );
+            }
+            const parentTreeInfo = await batchCheck.query(`${expectedParent}^{tree}`);
+            if (parentTreeInfo === null || parentTreeInfo.type !== "tree") {
+              throw gitError("REPO_CORRUPT", `parent ${expectedParent} has no valid tree`);
             }
           }
           if (change.kind === "graft") {
@@ -2271,15 +2345,10 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             }
 
             if (indexChunks.length > 0) {
-              const ui = await runGit(
-                git,
-                gitdir,
-                ["update-index", "--replace", "-z", "--index-info"],
-                {
-                  input: Buffer.concat(indexChunks),
-                  env: indexEnv,
-                },
-              );
+              const ui = await runRepoGit(["update-index", "--replace", "-z", "--index-info"], {
+                input: Buffer.concat(indexChunks),
+                env: indexEnv,
+              });
               // Never silently publish a commit if Git ignored any requested path (Major #18).
               if (/Ignoring path/i.test(ui.stderr)) {
                 throw gitError("INVALID_PATH", `git update-index ignored path: ${ui.stderr}`);
@@ -2533,6 +2602,16 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
 }
 
 async function assertSupportedFilesSha1Repo(git: GitProgram, gitdir: string): Promise<void> {
+  // Reject `.git` redirection pointer files so open() never keeps a file path as gitdir (R8 Plugin Minor #1).
+  let dirStat;
+  try {
+    dirStat = await fs.stat(gitdir);
+  } catch (err) {
+    throw gitError("IO_ERROR", `cannot open bare repository ${gitdir}`, err);
+  }
+  if (!dirStat.isDirectory()) {
+    throw gitError("IO_ERROR", `cannot open bare repository ${gitdir}: not a directory`);
+  }
   // Let Git itself validate the repository layout (HEAD, objects/, refs/) instead of
   // hand-checking only `HEAD` (R7 Minor #18), while still accepting minimal bare repos created
   // without a `config` file (matching `gix::open_opts` and offline `packed.mjs`).

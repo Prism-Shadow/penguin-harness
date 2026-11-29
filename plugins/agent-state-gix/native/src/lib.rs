@@ -945,10 +945,77 @@ fn extract_tree_sync(
         })?;
     let _lock_guard = ExtractLockGuard { lock_path };
 
-    let mut rd = fs::read_dir(&canonical_dest)
-        .map_err(|e| git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")))?;
-    if rd.next().is_some() {
-        return Err(git_err("DEST_NOT_EMPTY", format!("{dest_dir} is not empty")));
+    // Pin the canonical destination directory inode BEFORE checking emptiness and perform all
+    // directory/file creation relative to this pinned descriptor on Unix (`openat`/`mkdirat` +
+    // `O_NOFOLLOW`) so renaming `canonical_dest` and replacing it with a symlink can never redirect
+    // extraction into a directory covered by another lock (R8 Plugin Major #4).
+    #[cfg(unix)]
+    let pinned_dest_dir = {
+        use std::os::unix::ffi::OsStrExt;
+        use std::os::unix::io::{FromRawFd, OwnedFd};
+        let c_path = std::ffi::CString::new(canonical_dest.as_os_str().as_bytes())
+            .map_err(|_| git_err("INVALID_PATH", format!("{dest_dir} contains NUL byte")))?;
+        let raw_fd = unsafe {
+            libc::open(
+                c_path.as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            )
+        };
+        if raw_fd < 0 {
+            let e = io::Error::last_os_error();
+            return Err(git_err("IO_ERROR", format!("cannot pin {dest_dir}: {e}")));
+        }
+        unsafe { OwnedFd::from_raw_fd(raw_fd) }
+    };
+    #[cfg(windows)]
+    let _pinned_dest_handle = {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_FLAG_BACKUP_SEMANTICS (0x02000000) opens a directory handle, preventing rename/replace while open.
+        fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(0x0200_0000)
+            .open(&canonical_dest)
+            .map_err(|e| git_err("IO_ERROR", format!("cannot pin {dest_dir}: {e}")))?
+    };
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::io::AsRawFd;
+        let dup_fd = unsafe { libc::fcntl(pinned_dest_dir.as_raw_fd(), libc::F_DUPFD_CLOEXEC, 0) };
+        if dup_fd < 0 {
+            let e = io::Error::last_os_error();
+            return Err(git_err("IO_ERROR", format!("cannot dup pinned fd for {dest_dir}: {e}")));
+        }
+        let dirp = unsafe { libc::fdopendir(dup_fd) };
+        if dirp.is_null() {
+            let e = io::Error::last_os_error();
+            unsafe { libc::close(dup_fd) };
+            return Err(git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")));
+        }
+        let mut non_empty = false;
+        loop {
+            let ent = unsafe { libc::readdir(dirp) };
+            if ent.is_null() {
+                break;
+            }
+            let name = unsafe { std::ffi::CStr::from_ptr((*ent).d_name.as_ptr()) }.to_bytes();
+            if name != b"." && name != b".." {
+                non_empty = true;
+                break;
+            }
+        }
+        unsafe { libc::closedir(dirp) };
+        if non_empty {
+            return Err(git_err("DEST_NOT_EMPTY", format!("{dest_dir} is not empty")));
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let mut rd = fs::read_dir(&canonical_dest)
+            .map_err(|e| git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")))?;
+        if rd.next().is_some() {
+            return Err(git_err("DEST_NOT_EMPTY", format!("{dest_dir} is not empty")));
+        }
     }
 
     let Some(tree_id) = subtree_oid(repo, commit_id, prefix)? else {
@@ -999,51 +1066,119 @@ fn extract_tree_sync(
             ));
         }
 
-        // Create parent directories one component at a time under `canonical_dest` without silently merging case-colliding spellings.
         let parts: Vec<&str> = entry.rel.split('/').collect();
-        let mut cur_dir = canonical_dest.clone();
-        let mut cur_rel = String::new();
-        for dir_part in &parts[..parts.len() - 1] {
-            if !cur_rel.is_empty() {
-                cur_rel.push('/');
-            }
-            cur_rel.push_str(dir_part);
-            cur_dir.push(dir_part);
-            if !created_dirs.contains(&cur_rel) {
-                fs::create_dir(&cur_dir).map_err(|e| {
-                    if e.kind() == io::ErrorKind::AlreadyExists {
-                        git_err(
-                            "INVALID_PATH",
-                            format!("directory case or path collision at {cur_rel}"),
-                        )
-                    } else {
-                        git_err("IO_ERROR", format!("cannot create directory {cur_rel}: {e}"))
-                    }
-                })?;
-                created_dirs.insert(cur_rel.clone());
-            }
-        }
-
-        let target = cur_dir.join(parts[parts.len() - 1]);
-        let mut open_opts = fs::OpenOptions::new();
-        open_opts.write(true).create_new(true);
         #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            open_opts.mode(if entry.mode == "100755" { 0o777 } else { 0o666 });
-        }
-        let mut f = open_opts.open(&target).map_err(|e| {
-            if e.kind() == io::ErrorKind::AlreadyExists {
-                git_err(
-                    "INVALID_PATH",
-                    format!("file case or path collision at {}", entry.rel),
-                )
-            } else {
-                git_err("IO_ERROR", format!("cannot create {}: {e}", target.display()))
+        let mut f: fs::File = {
+            use std::os::unix::io::{AsRawFd, FromRawFd, OwnedFd};
+            let mut held_parent: Option<OwnedFd> = None;
+            let mut cur_fd = pinned_dest_dir.as_raw_fd();
+            let mut cur_rel = String::new();
+            for dir_part in &parts[..parts.len() - 1] {
+                if !cur_rel.is_empty() {
+                    cur_rel.push('/');
+                }
+                cur_rel.push_str(dir_part);
+                let c_part = std::ffi::CString::new(*dir_part)
+                    .map_err(|_| git_err("INVALID_PATH", format!("NUL byte in {cur_rel}")))?;
+                if !created_dirs.contains(&cur_rel) {
+                    if unsafe { libc::mkdirat(cur_fd, c_part.as_ptr(), 0o777) } != 0 {
+                        let e = io::Error::last_os_error();
+                        if e.kind() == io::ErrorKind::AlreadyExists {
+                            return Err(git_err(
+                                "INVALID_PATH",
+                                format!("directory case or path collision at {cur_rel}"),
+                            ));
+                        }
+                        return Err(git_err(
+                            "IO_ERROR",
+                            format!("cannot create directory {cur_rel}: {e}"),
+                        ));
+                    }
+                    created_dirs.insert(cur_rel.clone());
+                }
+                let next_fd = unsafe {
+                    libc::openat(
+                        cur_fd,
+                        c_part.as_ptr(),
+                        libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                    )
+                };
+                if next_fd < 0 {
+                    let e = io::Error::last_os_error();
+                    return Err(git_err(
+                        "IO_ERROR",
+                        format!("cannot traverse directory {cur_rel}: {e}"),
+                    ));
+                }
+                let owned = unsafe { OwnedFd::from_raw_fd(next_fd) };
+                cur_fd = owned.as_raw_fd();
+                held_parent = Some(owned);
             }
-        })?;
+            let c_leaf = std::ffi::CString::new(parts[parts.len() - 1])
+                .map_err(|_| git_err("INVALID_PATH", format!("NUL byte in {}", entry.rel)))?;
+            let mode: libc::mode_t = if entry.mode == "100755" { 0o755 } else { 0o666 };
+            let file_fd = unsafe {
+                libc::openat(
+                    cur_fd,
+                    c_leaf.as_ptr(),
+                    libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                    mode as libc::c_uint,
+                )
+            };
+            drop(held_parent);
+            if file_fd < 0 {
+                let e = io::Error::last_os_error();
+                if e.kind() == io::ErrorKind::AlreadyExists {
+                    return Err(git_err(
+                        "INVALID_PATH",
+                        format!("file case or path collision at {}", entry.rel),
+                    ));
+                }
+                return Err(git_err("IO_ERROR", format!("cannot create {}: {e}", entry.rel)));
+            }
+            unsafe { fs::File::from_raw_fd(file_fd) }
+        };
+        #[cfg(not(unix))]
+        let mut f: fs::File = {
+            // Create parent directories one component at a time under `canonical_dest` without silently merging case-colliding spellings.
+            let mut cur_dir = canonical_dest.clone();
+            let mut cur_rel = String::new();
+            for dir_part in &parts[..parts.len() - 1] {
+                if !cur_rel.is_empty() {
+                    cur_rel.push('/');
+                }
+                cur_rel.push_str(dir_part);
+                cur_dir.push(dir_part);
+                if !created_dirs.contains(&cur_rel) {
+                    fs::create_dir(&cur_dir).map_err(|e| {
+                        if e.kind() == io::ErrorKind::AlreadyExists {
+                            git_err(
+                                "INVALID_PATH",
+                                format!("directory case or path collision at {cur_rel}"),
+                            )
+                        } else {
+                            git_err("IO_ERROR", format!("cannot create directory {cur_rel}: {e}"))
+                        }
+                    })?;
+                    created_dirs.insert(cur_rel.clone());
+                }
+            }
+            let target = cur_dir.join(parts[parts.len() - 1]);
+            let mut open_opts = fs::OpenOptions::new();
+            open_opts.write(true).create_new(true);
+            open_opts.open(&target).map_err(|e| {
+                if e.kind() == io::ErrorKind::AlreadyExists {
+                    git_err(
+                        "INVALID_PATH",
+                        format!("file case or path collision at {}", entry.rel),
+                    )
+                } else {
+                    git_err("IO_ERROR", format!("cannot create {}: {e}", entry.rel))
+                }
+            })?
+        };
         f.write_all(&obj.data)
-            .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", target.display())))?;
+            .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", entry.rel)))?;
         total_bytes += obj.data.len() as u64;
         files.push(entry.rel);
     }

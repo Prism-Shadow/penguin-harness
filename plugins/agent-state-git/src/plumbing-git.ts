@@ -90,8 +90,10 @@ export function runGit(
     signal?: AbortSignal;
   } = {},
 ): Promise<{ status: number; stdout: Buffer; stderr: string }> {
+  const makeAbortErr = () =>
+    Object.assign(new Error(`git ${args[0] ?? ""}: aborted`), { code: "IO_ERROR" as const });
   if (opts.signal?.aborted) {
-    return Promise.reject(new Error(`git ${args[0] ?? ""}: aborted`));
+    return Promise.reject(makeAbortErr());
   }
   return new Promise((resolve, reject) => {
     const child = startGit(git, gitdir, args, opts.env);
@@ -100,8 +102,25 @@ export function runGit(
     let settled = false;
     let closed = false;
     let pendingErr: Error | null = null;
+    const destroyStdio = () => {
+      try {
+        child.stdin?.destroy();
+      } catch {
+        // ignore
+      }
+      try {
+        child.stdout?.destroy();
+      } catch {
+        // ignore
+      }
+      try {
+        child.stderr?.destroy();
+      } catch {
+        // ignore
+      }
+    };
     const onAbort = () => {
-      fail(new Error(`git ${args[0] ?? ""}: aborted`));
+      fail(makeAbortErr());
     };
     const cleanupSignal = () => {
       opts.signal?.removeEventListener("abort", onAbort);
@@ -109,25 +128,13 @@ export function runGit(
     const fail = (err: Error) => {
       if (pendingErr === null) pendingErr = err;
       try {
-        child.stdin?.destroy();
-      } catch {
-        // ignore
-      }
-      try {
         child.kill("SIGKILL");
       } catch {
         // ignore
       }
-      try {
-        child.stdout?.resume();
-      } catch {
-        // ignore
-      }
-      try {
-        child.stderr?.resume();
-      } catch {
-        // ignore
-      }
+      // Destroy stdio pipes so an inherited grandchild holding stdout/stderr open can never keep
+      // `close` (and `GitRepo.close()`) pending after the direct child exits (R8 Plugin Major #3).
+      destroyStdio();
       if (closed || child.pid === undefined) {
         cleanupSignal();
         if (settled) return;
@@ -135,12 +142,11 @@ export function runGit(
         reject(pendingErr);
       }
     };
-    if (opts.signal) {
-      opts.signal.addEventListener("abort", onAbort, { once: true });
-    }
-    // Always attach child error listener FIRST so EMFILE/ENFILE spawns without initialized stdio
-    // pipes reject cleanly instead of emitting an unhandled error event (R5 Major #19).
+    // Always attach child error/exit/close listeners BEFORE registering AbortSignal (R8 Plugin Major #2/#3).
     child.on("error", fail);
+    child.once("exit", () => {
+      if (pendingErr !== null) destroyStdio();
+    });
     child.on("close", (code, signal) => {
       closed = true;
       cleanupSignal();
@@ -163,6 +169,13 @@ export function runGit(
         reject(new Error(`git ${args[0] ?? ""}: ${errText || `exit ${status}`}`));
       }
     });
+    if (opts.signal) {
+      if (opts.signal.aborted) {
+        onAbort();
+        return;
+      }
+      opts.signal.addEventListener("abort", onAbort, { once: true });
+    }
     if (!child.stdin || !child.stdout || !child.stderr) {
       fail(new Error(`git ${args[0] ?? ""}: spawn did not initialize stdio pipes`));
       return;

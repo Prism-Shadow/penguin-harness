@@ -36,10 +36,10 @@
  */
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
-import os from "node:os";
 import path from "node:path";
 import type { GitEngine } from "@prismshadow/penguin-core/plugin";
-import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
+import { withCrossProcessMigrationLock } from "./migrate.js";
+import { AgentStateRepo, agentStateRepoDir, ReplayPreemptedError, subtreeOidOf } from "./repo.js";
 import { isWorkbenchId, readFolder, readLoadedSource, type WorkbenchFolder } from "./store.js";
 
 /** How long an entry must have been left alone before it is moved. */
@@ -106,6 +106,8 @@ interface PendingHistoryJournal {
   phase: "pending" | "replaying" | "restoring";
   priorTree: string | null;
   replayTree: string | null;
+  /** All subtree OIDs intentionally written by OUR replay (journaled BEFORE each CAS, R8 Majors #2/#3). */
+  replayTrees?: string[];
   legacyPlaintext?: boolean;
 }
 
@@ -186,87 +188,17 @@ async function writePendingJournal(
     } else {
       await fs.rename(tmpMarker, markerPath);
     }
+    // Sync pendingDir AND newly created ancestor dirs (`.workbench-migration/` and `agentDir/`) so
+    // the entire journal path is durable on disk before any dependent move (R8 Server Major #6).
+    const journalDir = path.dirname(pendingDir);
     await fsyncDir(pendingDir);
+    await fsyncDir(journalDir);
+    await fsyncDir(path.dirname(journalDir));
   } catch (err) {
     if (fh !== null) await fh.close().catch(() => undefined);
     await fs.unlink(tmpMarker).catch(() => undefined);
     throw err;
   }
-}
-
-const MIGRATION_LOCK_STALE_MS = 120_000;
-
-function isPidAlive(pid: number): boolean {
-  if (!Number.isInteger(pid) || pid <= 0) return false;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (err) {
-    return codeOf(err) !== "ESRCH";
-  }
-}
-
-/**
- * Cross-process lockfile serializing `migrateWorkbenchesIntoState` per Agent directory so two
- * server processes cannot race on moves or delete each other's migration journals (R7 Major #4).
- */
-async function withCrossProcessMigrationLock<T>(
-  journal: string,
-  fn: () => Promise<T>,
-): Promise<T | null> {
-  await fs.mkdir(journal, { recursive: true });
-  const lockPath = path.join(journal, ".state-migrate.lock");
-  const token = `${process.pid}-${Date.now()}-${randomBytes(4).toString("hex")}`;
-  const content = `${JSON.stringify({ pid: process.pid, host: os.hostname(), at: Date.now(), token })}\n`;
-
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    let fh: fs.FileHandle | null = null;
-    try {
-      fh = await fs.open(lockPath, "wx");
-      await fh.writeFile(content, "utf8");
-      await fh.sync();
-      await fh.close();
-      fh = null;
-      await fsyncDir(journal);
-      try {
-        return await fn();
-      } finally {
-        const cur = await fs.readFile(lockPath, "utf8").catch(() => "");
-        if (cur.includes(`"token":"${token}"`)) {
-          await fs.unlink(lockPath).catch(() => undefined);
-        }
-      }
-    } catch (err) {
-      if (fh !== null) await fh.close().catch(() => undefined);
-      if (codeOf(err) !== "EEXIST") throw err;
-      const raw = await fs.readFile(lockPath, "utf8").catch(() => "");
-      let stale = false;
-      try {
-        const parsed = JSON.parse(raw) as { pid?: unknown; host?: unknown; at?: unknown };
-        const age =
-          typeof parsed.at === "number" ? Date.now() - parsed.at : Number.POSITIVE_INFINITY;
-        if (age > MIGRATION_LOCK_STALE_MS) {
-          stale = true;
-        } else if (
-          parsed.host === os.hostname() &&
-          typeof parsed.pid === "number" &&
-          !isPidAlive(parsed.pid)
-        ) {
-          stale = true;
-        }
-      } catch {
-        const st = await fs.lstat(lockPath).catch(() => null);
-        if (st !== null && Date.now() - st.mtimeMs > 5_000) stale = true;
-      }
-      if (stale && attempt === 0) {
-        await fs.unlink(lockPath).catch(() => undefined);
-        continue;
-      }
-      // Another live process currently owns migration for this Agent; skip without touching its journals.
-      return null;
-    }
-  }
-  return null;
 }
 
 function parsePendingJournal(raw: string): PendingHistoryJournal | null {
@@ -280,12 +212,18 @@ function parsePendingJournal(raw: string): PendingHistoryJournal | null {
         typeof obj.backup === "string" &&
         (obj.phase === "pending" || obj.phase === "replaying" || obj.phase === "restoring")
       ) {
+        const replayTree = typeof obj.replayTree === "string" ? obj.replayTree : null;
+        const rawTrees = Array.isArray(obj.replayTrees)
+          ? obj.replayTrees.filter((t): t is string => typeof t === "string")
+          : [];
+        if (replayTree !== null && !rawTrees.includes(replayTree)) rawTrees.push(replayTree);
         return {
           source: obj.source,
           backup: obj.backup,
           phase: obj.phase,
           priorTree: typeof obj.priorTree === "string" ? obj.priorTree : null,
-          replayTree: typeof obj.replayTree === "string" ? obj.replayTree : null,
+          replayTree,
+          replayTrees: rawTrees,
         };
       }
     } catch {
@@ -317,8 +255,11 @@ async function resolveLegacyPlaintextBackup(
   let names: string[];
   try {
     names = await fs.readdir(backupBase);
-  } catch {
-    return { status: "missing" };
+  } catch (err) {
+    const code = codeOf(err);
+    // Only treat genuine absence as missing; rethrow transient EIO/EACCES so the marker is retained (R8 Major #5).
+    if (code === "ENOENT" || code === "ENOTDIR") return { status: "missing" };
+    throw err;
   }
   const re = new RegExp(`^${id.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:[.-]\\d+)?$`);
   const matches = names.filter((n) => re.test(n)).sort();
@@ -469,7 +410,12 @@ async function retryPendingHistoryImports(
     }
     if (candidateStatFailed) continue;
     if (resolvedSource === null && state.legacyPlaintext) {
-      const legacy = await resolveLegacyPlaintextBackup(journal, id);
+      let legacy: Awaited<ReturnType<typeof resolveLegacyPlaintextBackup>>;
+      try {
+        legacy = await resolveLegacyPlaintextBackup(journal, id);
+      } catch {
+        continue;
+      }
       if (legacy.status === "found") {
         resolvedSource = legacy.path;
       } else if (legacy.status === "ambiguous") {
@@ -510,40 +456,56 @@ async function retryPendingHistoryImports(
           phase: "replaying",
           priorTree: prior?.tree ?? null,
           replayTree: null,
+          replayTrees: [],
         };
         await writePendingJournal(pendingDir, id, markerPath, state);
       }
-      // Phase 2: replay legacy versions while pending marker blocks competing live commits to `rel`.
-      // Record ONLY the exact subtree OID published by OUR OWN last successful CAS (never re-reading
-      // HEAD after replay, which could adopt a concurrent writer's tree — R7 Major #3).
+      // Phase 2: intent-ahead replay! Journal each deterministic target tree BEFORE calling
+      // `commitPath`, and pass `expectedCurrentTrees = [priorTree, ...replayTrees]` so an external
+      // Git writer can NEVER be overwritten and a crash right after CAS still knows the replay tree (R8 Majors #2/#3).
       if (state.phase === "replaying") {
-        if (resolvedSource !== null) {
-          await importVersions(repo, id, resolvedSource, log, async (committedTree) => {
-            state = {
-              ...state!,
-              backup: durableBackup,
-              replayTree: committedTree,
-            };
-            await writePendingJournal(pendingDir, id, markerPath, state);
-          });
+        const replayTrees = [...(state.replayTrees ?? [])];
+        if (state.replayTree !== null && !replayTrees.includes(state.replayTree)) {
+          replayTrees.push(state.replayTree);
         }
-        if (state.replayTree !== null) {
+        if (resolvedSource !== null) {
+          await importVersions(
+            repo,
+            id,
+            resolvedSource,
+            log,
+            async (targetTree) => {
+              if (!replayTrees.includes(targetTree)) replayTrees.push(targetTree);
+              state = {
+                ...state!,
+                backup: durableBackup,
+                replayTree: targetTree,
+                replayTrees: [...replayTrees],
+              };
+              await writePendingJournal(pendingDir, id, markerPath, state);
+            },
+            () => [state!.priorTree, ...replayTrees],
+          );
+        }
+        if (replayTrees.length > 0) {
           state = {
             ...state,
             backup: durableBackup,
             phase: "restoring",
+            replayTrees,
           };
           await writePendingJournal(pendingDir, id, markerPath, state);
         }
       }
       // Phase 3: restore the exact prior Git tree OID via tree graft ONLY if HEAD's subtree at `rel`
-      // still equals the exact tree published by our own replay — never rewinding a concurrent writer (R7 Major #3).
-      if (state.phase === "restoring" && state.priorTree !== null && state.replayTree !== null) {
+      // is one of the exact trees intentionally written by our own replay (R8 Majors #2/#3).
+      const ownedReplayTrees = state.replayTrees ?? (state.replayTree ? [state.replayTree] : []);
+      if (state.phase === "restoring" && state.priorTree !== null && ownedReplayTrees.length > 0) {
         await repo.graftSubtree(
           rel,
           state.priorTree,
           `workbench ${id}: restore tip after legacy history import`,
-          { expectedCurrentTree: state.replayTree },
+          { expectedCurrentTrees: ownedReplayTrees },
         );
       }
     } catch (err) {
@@ -878,7 +840,8 @@ async function importVersions(
   id: string,
   historyDir: string,
   log: (line: string) => void,
-  onCommit?: (tree: string) => Promise<void>,
+  onBeforeCommit?: (targetTree: string) => Promise<void>,
+  expectedTrees?: () => readonly (string | null)[],
 ): Promise<number> {
   const rel = `workbenches/${id}`;
   const versions = await oldVersions(historyDir, id, log);
@@ -890,24 +853,30 @@ async function importVersions(
   let committed = 0;
   for (const version of versions) {
     if (recorded.has(version.folder.revision)) continue;
-    const files = await readLoadedSource(version.folder);
+    // Strict reads ensure transient I/O failures throw and retry instead of committing a truncated
+    // version or silently skipping it (R8 Server Major #5).
+    const files = await readLoadedSource(version.folder, { strict: true });
     if (files === null) {
       log(`[workbenches] ${version.folder.dir} changed while it was read; not imported`);
       continue;
     }
-    let publishedTree: string | null = null;
-    const res = await repo.commitPath(rel, files, `workbench ${id} @${version.folder.revision}`, {
-      at: version.at,
-      allowDuringPendingReplay: true,
-      onCommittedTree: (tree) => {
-        publishedTree = tree;
-      },
-    });
-    if (res.changed) {
-      committed += 1;
-      if (publishedTree !== null) {
-        await onCommit?.(publishedTree);
+    const targetTree = subtreeOidOf(files);
+    const allowedBefore = expectedTrees?.();
+    await onBeforeCommit?.(targetTree);
+    try {
+      const res = await repo.commitPath(rel, files, `workbench ${id} @${version.folder.revision}`, {
+        at: version.at,
+        allowDuringPendingReplay: true,
+        ...(allowedBefore !== undefined ? { expectedCurrentTrees: allowedBefore } : {}),
+      });
+      if (res.changed) committed += 1;
+    } catch (err) {
+      if (err instanceof ReplayPreemptedError) {
+        // An external writer updated HEAD at `rel`: stop replaying immediately so we never overwrite it (R8 Major #3).
+        log(`[workbenches] ${id}: stopped legacy history replay to preserve newer live commit`);
+        break;
       }
+      throw err;
     }
     recorded.add(version.folder.revision);
   }
@@ -951,7 +920,7 @@ async function oldVersions(
       log(`[workbenches] ${id}: a versions.json entry is not a recorded version; not imported`);
       continue;
     }
-    const folder = await readFolder(path.join(dir, revision), id);
+    const folder = await readFolder(path.join(dir, revision), id, { strict: true });
     if (folder === null) {
       log(`[workbenches] ${id}: version ${revision} has no readable copy; not imported`);
       continue;

@@ -203,6 +203,7 @@ export class AgentStateRepo {
       at?: Date;
       by?: VersionAuthor;
       allowDuringPendingReplay?: boolean;
+      expectedCurrentTrees?: readonly (string | null)[];
       onCommittedTree?: (tree: string) => void;
     } = {},
   ): Promise<{ commit: string; changed: boolean }> {
@@ -215,10 +216,15 @@ export class AgentStateRepo {
       if (!opts.allowDuringPendingReplay) {
         const pendingMarker = pendingReplayMarkerPath(this.gitdir, rel);
         if (pendingMarker !== null) {
-          const pendingExists = await fs.promises.lstat(pendingMarker).then(
-            () => true,
-            () => false,
-          );
+          // Only treat confirmed ENOENT/ENOTDIR as absent; transient lstat errors fail closed (R8 Major #3).
+          let pendingExists = false;
+          try {
+            await fs.promises.lstat(pendingMarker);
+            pendingExists = true;
+          } catch (err) {
+            const code = (err as NodeJS.ErrnoException).code;
+            if (code !== "ENOENT" && code !== "ENOTDIR") throw err;
+          }
           if (pendingExists) {
             throw new Error(`legacy history replay is still pending for ${rel}`);
           }
@@ -227,24 +233,30 @@ export class AgentStateRepo {
       if (!(await this.exists())) await this.create();
       return this.withRepo(async (repo) => {
         const head = await repo.resolveHead();
+        let currentTree: string | null = null;
         if (head.commit !== null) {
-          const listed = await repo.listTree(head.commit, rel);
-          if (listed !== null && this.holdsExactly(this.filterEntries(head.commit, listed), kept)) {
-            // Also compare the RAW subtree OID so extra symlinks/gitlinks filtered out by
-            // `listTree` still trigger a clean replacement commit (Minor #1).
-            const headRows = await repo.walkHistory({
-              fromCommit: head.commit,
-              prefix: rel,
-              limit: 1,
-              maxWalk: 1,
-            });
-            const expectedTree = kept.length === 0 ? EMPTY_TREE_OID : treeOidOf(kept);
-            if (headRows.length > 0 && headRows[0]!.tree === expectedTree) {
-              return { commit: head.commit.slice(0, SHORT), changed: false };
-            }
-          }
+          const headRows = await repo.walkHistory({
+            fromCommit: head.commit,
+            prefix: rel,
+            limit: 1,
+            maxWalk: 1,
+          });
+          currentTree = headRows.length > 0 ? headRows[0]!.tree : null;
+        }
+        // Guard replay CAS against concurrent external writers before touching HEAD (R8 Major #3).
+        if (
+          opts.expectedCurrentTrees !== undefined &&
+          !opts.expectedCurrentTrees.includes(currentTree)
+        ) {
+          throw new ReplayPreemptedError(rel);
         }
         const committedTree = kept.length === 0 ? EMPTY_TREE_OID : treeOidOf(kept);
+        if (head.commit !== null && currentTree === committedTree) {
+          const listed = await repo.listTree(head.commit, rel);
+          if (listed !== null && this.holdsExactly(this.filterEntries(head.commit, listed), kept)) {
+            return { commit: head.commit.slice(0, SHORT), changed: false };
+          }
+        }
         const commit = await repo.commit(
           this.commitOf(
             head,
@@ -268,28 +280,40 @@ export class AgentStateRepo {
   removePath(rel: string, subject: string, opts: { by?: VersionAuthor } = {}): Promise<void> {
     return this.serial(async () => {
       if (!(await this.exists())) return;
-      await this.withRepo(async (repo) => {
-        for (let attempt = 0; attempt < 8; attempt += 1) {
-          const head = await repo.resolveHead();
-          if (head.commit === null) return;
-          const listed = await repo.listTree(head.commit, rel);
-          if (listed === null) return;
-          try {
-            await repo.commit(this.commitOf(head, rel, null, subject, this.now(), opts.by));
-            return;
-          } catch (err) {
-            if (
-              err instanceof Error &&
-              (err as { code?: unknown }).code === "CAS_CONFLICT" &&
-              attempt + 1 < 8
-            ) {
-              await new Promise((r) => setTimeout(r, 15 * (attempt + 1)));
-              continue;
+      let committed = false;
+      try {
+        await this.withRepo(async (repo) => {
+          for (let attempt = 0; attempt < 8; attempt += 1) {
+            const head = await repo.resolveHead();
+            if (head.commit === null) return;
+            const listed = await repo.listTree(head.commit, rel);
+            if (listed === null) return;
+            try {
+              await repo.commit(this.commitOf(head, rel, null, subject, this.now(), opts.by));
+              committed = true;
+              return;
+            } catch (err) {
+              if (
+                err instanceof Error &&
+                (err as { code?: unknown }).code === "CAS_CONFLICT" &&
+                attempt + 1 < 8
+              ) {
+                await new Promise((r) => setTimeout(r, 15 * (attempt + 1)));
+                continue;
+              }
+              throw err;
             }
-            throw err;
           }
+        });
+      } catch (err) {
+        // If `repo.commit()` already published the removal and only `repo.close()` failed, do NOT
+        // signal failure to DELETE (which would restore a folder whose history is already gone, R8 Major #11).
+        if (committed) {
+          this.log(`${rel}: repository close failed after removal commit: ${String(err)}`);
+          return;
         }
-      });
+        throw err;
+      }
     });
   }
 
@@ -323,7 +347,10 @@ export class AgentStateRepo {
     rel: string,
     sourceTree: string | null,
     subject: string,
-    opts: { expectedCurrentTree?: string | null } = {},
+    opts: {
+      expectedCurrentTree?: string | null;
+      expectedCurrentTrees?: readonly (string | null)[];
+    } = {},
   ): Promise<boolean> {
     return this.serial(async () => {
       if (!(await this.exists())) return false;
@@ -342,6 +369,12 @@ export class AgentStateRepo {
           const currentTree = currentRows.length > 0 ? currentRows[0]!.tree : null;
           if (currentTree === sourceTree) return true;
           // If a newer non-replay live commit replaced the replay-owned subtree, preserve it!
+          if (
+            opts.expectedCurrentTrees !== undefined &&
+            !opts.expectedCurrentTrees.includes(currentTree)
+          ) {
+            return false;
+          }
           if (opts.expectedCurrentTree !== undefined && currentTree !== opts.expectedCurrentTree) {
             return false;
           }
@@ -588,6 +621,20 @@ const EMPTY_TREE_OID = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 interface TreeNode {
   files: Map<string, string>;
   dirs: Map<string, TreeNode>;
+}
+
+/** Thrown by `commitPath` when `expectedCurrentTrees` detects a concurrent external write during replay. */
+export class ReplayPreemptedError extends Error {
+  constructor(rel: string) {
+    super(`replay preempted: subtree ${rel} was updated concurrently`);
+    this.name = "ReplayPreemptedError";
+  }
+}
+
+/** Computes the exact Git tree OID for `files` after excluding Git-refused names. */
+export function subtreeOidOf(files: readonly SourceFile[]): string {
+  const kept = files.filter((f) => !hasGitName(f.rel));
+  return kept.length === 0 ? EMPTY_TREE_OID : treeOidOf(kept);
 }
 
 /** Exact Git SHA-1 tree OID for a set of 100644 files (used to detect unfiltered non-blob entries). */

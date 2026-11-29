@@ -237,9 +237,17 @@ function respond(response: WorkbenchResponse, method?: string): Response {
     status === 304 ||
     (status >= 300 && status < 400);
   if (response.stream !== undefined && bodiless) {
-    // Nothing will read it, so whatever it holds open is released now.
-    const it = response.stream[Symbol.asyncIterator]();
-    void it.return?.(undefined);
+    // Nothing will read it, so whatever it holds open is released safely without unhandled rejections (R8 Minor #1).
+    try {
+      const it = response.stream[Symbol.asyncIterator]();
+      void Promise.resolve(it.return?.(undefined)).catch(() => undefined);
+    } catch {
+      // ignore synchronous iterator creation errors on bodiless/HEAD responses
+    }
+    if (method === "HEAD" && !headers.has("content-type")) {
+      headers.set("content-type", "application/octet-stream");
+    }
+    return new Response(null, { status, headers });
   }
   if (response.stream !== undefined && !bodiless) {
     if (!headers.has("content-type")) headers.set("content-type", "application/octet-stream");
@@ -253,7 +261,10 @@ function respond(response: WorkbenchResponse, method?: string): Response {
     const text = typeof response.body === "string" ? response.body : "";
     return new Response(bodiless ? null : text, { status, headers });
   }
-  if (bodiless) return new Response(null, { status, headers });
+  if (bodiless) {
+    if (method === "HEAD") headers.set("content-type", "application/json; charset=utf-8");
+    return new Response(null, { status, headers });
+  }
   headers.set("content-type", "application/json; charset=utf-8");
   return new Response(JSON.stringify(response.body ?? null), { status, headers });
 }

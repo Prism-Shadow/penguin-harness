@@ -6,6 +6,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import type { GitEngine } from "@prismshadow/penguin-core/plugin";
 import { migrateWorkbenchesIntoState } from "./migrate-state.js";
@@ -274,33 +275,137 @@ export async function withAgentPluginLock<T>(agentDir: string, fn: () => Promise
   return run;
 }
 
-/** Shared per-(agentDir, workbenchId) FIFO queue unifying WorkbenchService ops and plugin installs/uninstalls (R7 Major #10). */
+/**
+ * Single shared per-(agentDir, workbenchId) FIFO queue unifying WorkbenchService loads/reloads/
+ * rollbacks/deletes AND plugin installs/uninstalls in exact arrival order (R8 Server Major #13).
+ */
 const sharedWorkbenchQueues = new Map<string, Promise<unknown>>();
 const sharedWorkbenchScope = new AsyncLocalStorage<ReadonlySet<string>>();
+const sharedWorkbenchIdleHooks = new Map<string, Set<() => void>>();
+
+export function hasWorkbenchSlot(agentDir: string, workbenchId: string): boolean {
+  return sharedWorkbenchQueues.has(`${path.resolve(agentDir)}\0${workbenchId}`);
+}
+
+export async function drainAgentWorkbenchSlots(agentDir: string): Promise<void> {
+  const prefix = `${path.resolve(agentDir)}\0`;
+  while (true) {
+    const active = [...sharedWorkbenchQueues]
+      .filter(([k]) => k.startsWith(prefix))
+      .map(([, p]) => p);
+    if (active.length === 0) return;
+    await Promise.allSettled(active);
+  }
+}
 
 export async function withWorkbenchSlot<T>(
   agentDir: string,
   workbenchId: string,
   fn: () => Promise<T>,
+  onIdle?: () => void,
 ): Promise<T> {
   const slotKey = `${path.resolve(agentDir)}\0${workbenchId}`;
   const held = sharedWorkbenchScope.getStore();
   if (held?.has(slotKey)) return fn();
+  if (onIdle) {
+    let hooks = sharedWorkbenchIdleHooks.get(slotKey);
+    if (!hooks) {
+      hooks = new Set();
+      sharedWorkbenchIdleHooks.set(slotKey, hooks);
+    }
+    hooks.add(onIdle);
+  }
   const prior = sharedWorkbenchQueues.get(slotKey) ?? Promise.resolve();
   const nextScope = new Set(held);
   nextScope.add(slotKey);
   const wrapped = () => sharedWorkbenchScope.run(nextScope, fn);
   const run = prior.then(wrapped, wrapped);
-  const tail = run.then(
-    () => {
-      if (sharedWorkbenchQueues.get(slotKey) === tail) sharedWorkbenchQueues.delete(slotKey);
-    },
-    () => {
-      if (sharedWorkbenchQueues.get(slotKey) === tail) sharedWorkbenchQueues.delete(slotKey);
-    },
-  );
+  const onDone = () => {
+    if (sharedWorkbenchQueues.get(slotKey) === tail) {
+      sharedWorkbenchQueues.delete(slotKey);
+      const hooks = sharedWorkbenchIdleHooks.get(slotKey);
+      if (hooks) {
+        sharedWorkbenchIdleHooks.delete(slotKey);
+        for (const cb of hooks) {
+          try {
+            cb();
+          } catch {
+            // ignore idle cleanup error
+          }
+        }
+      }
+    }
+  };
+  const tail = run.then(onDone, onDone);
   sharedWorkbenchQueues.set(slotKey, tail);
   return run;
+}
+
+/** Re-entrant AsyncLocalStorage tracking which journal dirs THIS process already holds an OS kernel lock on. */
+const migrationLockScope = new AsyncLocalStorage<ReadonlySet<string>>();
+
+/**
+ * OS-kernel-enforced cross-process exclusive lock backed by Node's built-in `node:sqlite`
+ * (`BEGIN EXCLUSIVE` with `timeout: 0`, POSIX fcntl / Windows LockFileEx).
+ * Automatically released by the OS kernel on crash/SIGKILL — zero stale locks, zero PID/timeout
+ * stealing, zero unlink races (R8 Server Major #4).
+ */
+const MIGRATION_LOCK_WAIT_MS = 30_000;
+const MIGRATION_LOCK_POLL_MS = 25;
+
+export async function withCrossProcessMigrationLock<T>(
+  journal: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const key = path.resolve(journal);
+  const held = migrationLockScope.getStore();
+  if (held?.has(key)) return fn();
+
+  await fs.mkdir(journal, { recursive: true });
+  const lockPath = path.join(journal, ".migration-lock.sqlite");
+  const deadline = Date.now() + MIGRATION_LOCK_WAIT_MS;
+  while (true) {
+    let db: DatabaseSync | null = null;
+    try {
+      db = new DatabaseSync(lockPath, { timeout: 0 });
+      db.exec("BEGIN EXCLUSIVE");
+    } catch (err) {
+      try {
+        db?.close();
+      } catch {
+        // ignore
+      }
+      const errcode = (err as { errcode?: unknown }).errcode;
+      // SQLITE_BUSY (5) / SQLITE_LOCKED (6): another live process holds the OS kernel lock.
+      if (errcode === 5 || errcode === 6) {
+        if (Date.now() >= deadline) {
+          throw new Error(`timed out waiting for cross-process migration lock on ${journal}`);
+        }
+        await new Promise((r) => setTimeout(r, MIGRATION_LOCK_POLL_MS));
+        continue;
+      }
+      throw err;
+    }
+    try {
+      const nextHeld = new Set(held);
+      nextHeld.add(key);
+      try {
+        return await migrationLockScope.run(nextHeld, fn);
+      } finally {
+        try {
+          db.exec("COMMIT");
+        } catch {
+          try {
+            db.exec("ROLLBACK");
+          } catch {
+            // ignore
+          }
+        }
+      }
+    } finally {
+      db.close();
+    }
+  }
 }
 
 /** Acquires multiple per-workbench FIFO slots in canonical sorted order so concurrent callers never deadlock. */
@@ -416,16 +521,47 @@ export async function migrateWorkbenches(
     const inFlight = running.get(key);
     if (inFlight) return inFlight;
     const run = (async () => {
-      // Persist and consume per-entry settle exemptions ONLY for entries actually converted
-      // from workflows so unrelated newly created directories are never exempted (R6 Minor #17).
+      // Acquire the OS-kernel cross-process migration lock BEFORE BOTH convertWorkflows and
+      // migrateWorkbenchesIntoState whenever any legacy work exists (R8 Server Major #4).
       const journal = path.join(agentDir, ".workbench-migration");
-      const convertedEntries = await convertWorkflows(agentDir);
-      const markerPath = path.join(journal, CONVERSION_SETTLE_MARKER);
-      const persistedEntries = await readConvertedSettleEntries(markerPath);
-      for (const name of convertedEntries) persistedEntries.add(name);
-      await migrateWorkbenchesIntoState(agentDir, {
-        settledEntries: persistedEntries,
-        engine,
+      let oldWbStat: import("node:fs").Stats | null;
+      try {
+        oldWbStat = await fs.lstat(path.join(agentDir, "workbenches"));
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === "ENOENT" || code === "ENOTDIR") {
+          oldWbStat = null;
+        } else {
+          throw err;
+        }
+      }
+      const needsWork =
+        (await exists(path.join(agentDir, "workflows"))) ||
+        (await exists(path.join(agentDir, "workflows-history"))) ||
+        (await exists(path.join(journal, "ready"))) ||
+        (await exists(path.join(journal, "pending-history"))) ||
+        (await exists(path.join(journal, "link-pending"))) ||
+        (oldWbStat !== null && !oldWbStat.isSymbolicLink());
+      if (!needsWork) {
+        if (oldWbStat?.isSymbolicLink()) {
+          await fs.mkdir(path.join(agentDir, "agent_state", "workbenches"), { recursive: true });
+        }
+        await fs
+          .rm(path.join(journal, CONVERSION_SETTLE_MARKER), { force: true })
+          .catch(() => undefined);
+        return;
+      }
+      await withCrossProcessMigrationLock(journal, async () => {
+        // Persist and consume per-entry settle exemptions ONLY for entries actually converted
+        // from workflows so unrelated newly created directories are never exempted (R6 Minor #17).
+        const convertedEntries = await convertWorkflows(agentDir);
+        const markerPath = path.join(journal, CONVERSION_SETTLE_MARKER);
+        const persistedEntries = await readConvertedSettleEntries(markerPath);
+        for (const name of convertedEntries) persistedEntries.add(name);
+        await migrateWorkbenchesIntoState(agentDir, {
+          settledEntries: persistedEntries,
+          engine,
+        });
       });
     })().finally(() => running.delete(key));
     running.set(key, run);
