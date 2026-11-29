@@ -798,7 +798,9 @@ export function PluginCard(props: PluginCardProps) {
             addingNames,
           );
   // On the page the next action takes the accent; in a grid of many, every button is the quiet
-  // one, as a store's list of Get buttons is, so the names lead and no row of fills shouts.
+  // one, as a store's list of Get buttons is, so the names lead and no row of fills shouts. The
+  // page's head draws the run's full bar under its buttons, so its own button carries only words;
+  // a card's button, and the page's bar once the head has scrolled away, carry the small one.
   const button = (size: "sm" | "md", accent: boolean, at: "main" | "bar") => (
     <span ref={at === "main" ? mainAnchor : barAnchor} className="flex">
       <InstallButton
@@ -807,7 +809,7 @@ export function PluginCard(props: PluginCardProps) {
         sizes={actionSizes(action)}
         variant={accent && action.primary ? "primary" : "secondary"}
         running={action.kind === "running"}
-        progress={progressBar}
+        progress={surface === "page" && at === "main" ? undefined : progressBar}
         disabled={action.disabled || (action.kind === "server" && props.onShowPage === undefined)}
         aria-label={`${action.name ?? action.label} · ${title}`}
         {...(popsOver(action.kind)

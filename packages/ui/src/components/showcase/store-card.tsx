@@ -32,8 +32,10 @@
  *
  * Props only: every word, the cover, the icon and the action are the caller's.
  */
+import { useRef } from "react";
 import type { HTMLAttributes, MouseEvent, ReactNode, Ref } from "react";
 import { ICON_SIZE } from "../../icon-scale";
+import { useMeasuredWidth } from "../layout/measure/use-measured-width";
 import { InstallRing } from "../icons/spinner/spinner";
 import { GlyphIcon } from "../icons/glyph-icon/glyph-icon";
 import { ICONS } from "../icons/icons";
@@ -56,7 +58,8 @@ export interface StoreCardProps extends Omit<HTMLAttributes<HTMLElement>, "title
   install?: StoreCardInstall | null;
   /**
    * How far the install under way is, 0 to 1, when its amount is known (a download): the ring
-   * fills that far, the percent in it, as a phone store's ring does; unknown, the ring turns.
+   * fills that far, as a phone store's ring does, the button saying the percent; unknown, the
+   * ring turns.
    */
   installValue?: number | null;
   title: string;
@@ -83,8 +86,8 @@ export interface StoreCardProps extends Omit<HTMLAttributes<HTMLElement>, "title
 /** The row's icon edge in px: large enough to read a glyph, small enough to lead a line. */
 export const STORE_ROW_ICON_PX = 36;
 
-/** The install ring over a cover, in px: a tile's size, whatever the card's width. */
-const COVER_RING_PX = 52;
+/** The install ring over a cover, in px, until the cover has been measured. */
+const COVER_RING_PX = 76;
 
 /**
  * A press on the card's own surface: inside its box (not in a dialog it owns, which React hands
@@ -97,26 +100,37 @@ function bodyPress(event: MouseEvent<HTMLElement>): boolean {
 }
 
 /**
- * What an install looks like over the cover: dimmed, and the ring — with the percent in it while
- * the amount is known — or the attention mark on it.
+ * The generated cover's icon tile is this share of the cover's width (showcase.css
+ * `.showcase-art-tile`, 23cqw), and a circle through its rounded corners (24% radius) is this
+ * many times its side across.
+ */
+const COVER_TILE_SHARE = 0.23;
+const TILE_CIRCLE = 1.22;
+/** The ring stands this far outside the tile, as the App Center's does around an app's tile. */
+const RING_GAP_PX = 6;
+
+/**
+ * What an install looks like over the cover: dimmed, and the ring round the icon's tile — still
+ * and filling while the amount is known, turning while it is not; no words on it, the button
+ * says the percent — or the attention mark on it.
  */
 function CoverInstall({ state, value }: { state: StoreCardInstall; value: number | null }) {
+  const box = useRef<HTMLSpanElement>(null);
+  const width = useMeasuredWidth(box);
+  const ring =
+    width > 0
+      ? Math.round(width * COVER_TILE_SHARE * TILE_CIRCLE) + 2 * RING_GAP_PX
+      : COVER_RING_PX;
   return (
     <span
+      ref={box}
       aria-hidden
       data-store="install"
       data-state={state}
       className="absolute inset-0 grid place-items-center bg-canvas/60"
     >
       {state === "running" ? (
-        <span className="relative grid place-items-center">
-          <InstallRing size={COVER_RING_PX} value={value} className="text-accent" />
-          {value !== null && (
-            <span className="absolute text-xs font-semibold tabular-nums text-fg">
-              {Math.floor(Math.min(1, Math.max(0, value)) * 100)}%
-            </span>
-          )}
-        </span>
+        <InstallRing size={ring} value={value} className="text-accent" />
       ) : (
         <span className="grid place-items-center rounded-full bg-canvas p-2 text-tone-attention-fg">
           <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.sectionMark} />

@@ -35,11 +35,11 @@ way backwards.
   with the commands of any stdio server it brings and one line saying where it installs. After its
   one press the install runs without another question: looking up, the download's percent,
   installing and starting on the server, then adding it to the chosen agents, on the button's
-  words and staged bar while the card's cover dims under the install ring — filling with the
-  percent, centred, when the server reports the download's size. It ends on Open or Quick start.
+  words and staged bar while the card's cover dims under the install ring, which fills with the
+  download when the server reports its size (the button says the percent, once). It ends on Open or Quick start.
   Enabling a module the build ships, with nothing for agents, starts on the press.
-- Showed a run on the plugin's page under its buttons, the way a phone's store shows a download:
-  the staged bar, the step in words and the bytes ("12.3MB / 45.6MB") when the server reports
+- Showed a run on the plugin's page under its buttons, the way a phone's store shows a download
+  (the head's button then carries only its words, no small bar of its own): the staged bar, the step in words and the bytes ("12.3MB / 45.6MB") when the server reports
   them, or why it stopped; and under that a folded "Show log" — the machine install's log fold,
   now shared — with one timed line a step: what was looked up, which source served it, the bytes
   downloaded, the sha512 check, the files unpacked, the module started, each agent it was added to,
