@@ -3,6 +3,7 @@
 - **Date:** 2026-11-29
 - **Type:** fix
 - **Scope:** `server`
+- **PR:** [#1971](https://github.com/Prism-Shadow/penguin-harness/pull/1971)
 - **Issue:** [#1970](https://github.com/Prism-Shadow/penguin-harness/issues/1970)
 
 [English](2026-11-29-session-runtime-dispose-leak.md)
