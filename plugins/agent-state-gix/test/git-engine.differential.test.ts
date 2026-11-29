@@ -900,12 +900,28 @@ describe.skipIf(native === null)("GitEngine differential testing: gix <-> gitcl"
       );
       await expect(gitcl.open(reftableDir)).rejects.toMatchObject({ code: "IO_ERROR" });
 
-      // R7 Minor #18: directory containing only HEAD (not a valid bare repo) rejected at open() identically
+      // R7 Minor #18: directory containing only HEAD (not a valid bare repo) rejected at open() identically,
+      // while a minimal bare repo (objects/, refs/heads/, HEAD, no config) opens cleanly on both.
       const notBareDir = path.join(root, "not-bare-only-head");
       await fs.mkdir(notBareDir, { recursive: true });
       await fs.writeFile(path.join(notBareDir, "HEAD"), "ref: refs/heads/main\n");
       await expect(gix.open(notBareDir)).rejects.toMatchObject({ code: "IO_ERROR" });
       await expect(gitcl.open(notBareDir)).rejects.toMatchObject({ code: "IO_ERROR" });
+
+      const minimalBareDir = path.join(root, "minimal-bare-no-config.git");
+      await fs.mkdir(path.join(minimalBareDir, "objects"), { recursive: true });
+      await fs.mkdir(path.join(minimalBareDir, "refs/heads"), { recursive: true });
+      await fs.writeFile(path.join(minimalBareDir, "HEAD"), "ref: refs/heads/main\n");
+      const [mGix, mGitcl] = await Promise.all([
+        gix.open(minimalBareDir),
+        gitcl.open(minimalBareDir),
+      ]);
+      try {
+        expect(await mGix.resolveHead()).toEqual({ ref: "refs/heads/main", commit: null });
+        expect(await mGitcl.resolveHead()).toEqual({ ref: "refs/heads/main", commit: null });
+      } finally {
+        await Promise.all([mGix.close(), mGitcl.close()]);
+      }
 
       // R7 Minor #19: existing blob OID passed as commit parent or walkHistory start throws INVALID_OID identically
       const parityGixDir = path.join(root, "parity-err-gix.git");

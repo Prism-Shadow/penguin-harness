@@ -409,7 +409,7 @@ export async function whileAgentMigrationHeld<T>(
  */
 export async function migrateWorkbenches(
   agentDir: string,
-  engine: GitEngine | (() => GitEngine),
+  engine?: GitEngine | (() => GitEngine),
 ): Promise<void> {
   return withAgentStateAccess(agentDir, async () => {
     const key = path.resolve(agentDir);

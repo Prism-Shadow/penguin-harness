@@ -57,7 +57,7 @@ export interface StateMigrationOptions {
   /** Specific converted entry names exempted from the settle wait (R6 Minor #17). */
   settledEntries?: ReadonlySet<string>;
   /** The deployment's Agent State engine, which records the imported versions (./repo.ts). */
-  engine: GitEngine | (() => GitEngine);
+  engine?: GitEngine | (() => GitEngine);
 }
 
 /** One version a `versions.json` lists, readable, with the time it was recorded. */
@@ -402,13 +402,22 @@ async function retryPendingHistoryImports(
   let repo: AgentStateRepo | null = null;
   let engineErr: unknown = null;
   try {
-    const resolvedEngine = typeof opts.engine === "function" ? opts.engine() : opts.engine;
-    repo = new AgentStateRepo({
-      gitdir: agentStateRepoDir(agentDir),
-      now: () => new Date(),
-      log: (line) => log(`[workbenches] ${line}`),
-      engine: resolvedEngine,
-    });
+    const resolvedEngine =
+      opts.engine === undefined
+        ? undefined
+        : typeof opts.engine === "function"
+          ? opts.engine()
+          : opts.engine;
+    if (resolvedEngine !== undefined) {
+      repo = new AgentStateRepo({
+        gitdir: agentStateRepoDir(agentDir),
+        now: () => new Date(),
+        log: (line) => log(`[workbenches] ${line}`),
+        engine: resolvedEngine,
+      });
+    } else {
+      engineErr = new Error("no Agent State engine provided");
+    }
   } catch (err) {
     engineErr = err;
   }
@@ -670,13 +679,22 @@ export async function migrateWorkbenchesIntoState(
       let repo: AgentStateRepo | null = null;
       let engineErr: unknown = null;
       try {
-        const resolvedEngine = typeof opts.engine === "function" ? opts.engine() : opts.engine;
-        repo = new AgentStateRepo({
-          gitdir: agentStateRepoDir(agentDir),
-          now: () => new Date(),
-          log: (line) => log(`[workbenches] ${line}`),
-          engine: resolvedEngine,
-        });
+        const resolvedEngine =
+          opts.engine === undefined
+            ? undefined
+            : typeof opts.engine === "function"
+              ? opts.engine()
+              : opts.engine;
+        if (resolvedEngine !== undefined) {
+          repo = new AgentStateRepo({
+            gitdir: agentStateRepoDir(agentDir),
+            now: () => new Date(),
+            log: (line) => log(`[workbenches] ${line}`),
+            engine: resolvedEngine,
+          });
+        } else {
+          engineErr = new Error("no Agent State engine provided");
+        }
       } catch (err) {
         engineErr = err;
       }

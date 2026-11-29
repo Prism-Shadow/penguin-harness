@@ -2534,15 +2534,16 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
 }
 
 async function assertSupportedFilesSha1Repo(git: GitProgram, gitdir: string): Promise<void> {
-  // Let Git itself validate the bare repository layout (HEAD, objects/, refs/, config) instead of
-  // hand-checking only `HEAD` (R7 Minor #18).
-  const bareCheck = await runGit(git, gitdir, ["rev-parse", "--is-bare-repository"], {
+  // Let Git itself validate the repository layout (HEAD, objects/, refs/) instead of
+  // hand-checking only `HEAD` (R7 Minor #18), while still accepting minimal bare repos created
+  // without a `config` file (matching `gix::open_opts` and offline `packed.mjs`).
+  const repoCheck = await runGit(git, gitdir, ["rev-parse", "--git-dir"], {
     allowNonZero: true,
   });
-  if (bareCheck.status !== 0 || bareCheck.stdout.toString("utf8").trim() !== "true") {
+  if (repoCheck.status !== 0) {
     throw gitError(
       "IO_ERROR",
-      `cannot open bare repository ${gitdir}: ${bareCheck.stderr || "not a bare git repository"}`,
+      `cannot open bare repository ${gitdir}: ${repoCheck.stderr || "not a git repository"}`,
     );
   }
   // Reject unsupported ref backends (e.g. reftable) and non-SHA-1 object formats upfront at open()
