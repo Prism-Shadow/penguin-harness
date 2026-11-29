@@ -260,4 +260,4 @@ Every score can be traced back to the run that produced it.
 | `openskill-rsi-toolkit` | `openskill-rsi-toolkit` | OpenSkill RSI Toolkit: learn skills through research and virtual tests. |
 | `trace-rsi-toolkit` | `trace-rsi-toolkit` | Run TRACE: evolve a skill bank from contrasting trajectories and evaluate the frozen bank |
 
-How Skills are organized and installed is covered in [Skills](/skills).
+How Skills are organized and installed is covered in [Skills & Hooks](/skills).

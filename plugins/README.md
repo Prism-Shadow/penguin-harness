@@ -55,7 +55,8 @@ To raise one: release it in its repository, register the version in the index, t
 
 ## Documentation
 
-- [Skills & Plugins](https://penguin.ooo/docs/skills)
+- [Plugins](https://penguin.ooo/docs/plugins)
+- [Skills & Hooks](https://penguin.ooo/docs/skills)
 - [Goal Mode](https://penguin.ooo/docs/goal-mode)
 - [Self-Improvement](https://penguin.ooo/docs/self-improvement)
 

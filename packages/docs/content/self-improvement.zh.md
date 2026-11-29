@@ -260,4 +260,4 @@ zip 包不能含任何链接。`.tar.gz` 包只有在 `agent_state/` 是真实�
 | `openskill-rsi-toolkit` | `openskill-rsi-toolkit` | OpenSkill RSI 工具包：通过检索与虚拟测试学习技能。 |
 | `trace-rsi-toolkit` | `trace-rsi-toolkit` | 运行 TRACE：对比轨迹演化技能库，评测冻结后的技能 |
 
-Skill 如何组织和安装，见[技能与插件](/skills)。
+Skill 如何组织和安装，见[技能与钩子](/skills)。

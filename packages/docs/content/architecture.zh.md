@@ -91,7 +91,7 @@ CLI 和 Web App 经 HTTP 与 SSE 同 Server 通信。随产品交付的各个应
 | 审批模式持久化与手动决策 | Server | `server/src/runtime/approvals.ts` + SQLite |
 | 用量持久化与成本统计 | Server | `server/src/runtime/usage-recorder.ts`、`services/usage-service.ts` |
 | Agent 行为定义（Prompt 与运行时参数） | 文件层 | `agent_state/system_config.yaml`、`AGENTS.md`，见[配置参考](/configuration) |
-| Skill 与钩子 | 文件层 | `agent_state/skills/<name>/SKILL.md`、`agent_state/hooks/<name>/hooks.json`，见[技能与插件](/skills) |
+| Skill 与钩子 | 文件层 | `agent_state/skills/<name>/SKILL.md`、`agent_state/hooks/<name>/hooks.json`，见[技能与钩子](/skills) |
 | 密钥 | 文件层 | Vault：`agent_state/.vault.toml`；模型凭据：`.project_config.toml`（两者权限均为 0600） |
 | 模型表与默认模型 | 文件层 | `<project>/.project_config.toml` |
 | 运行历史（恢复的唯一事实来源） | 文件层 | `traces/<date>/<session>_<index>.jsonl`，见 [Session 与 Trace](/sessions-and-traces) |

@@ -276,7 +276,7 @@ A value written as `${KEY}`, where `KEY` names a variable on the agent's [Vault 
 
 To change a server, select **Edit** on its row. To remove it, select **Remove** and confirm; its tools stop being available from the next Session. For more about MCP servers, see [MCP Servers](/tools#mcp-servers).
 
-Installing a plugin that carries MCP servers adds them to this list too; see [Install a plugin on an agent](/skills#install-a-plugin-on-an-agent). Such a row shows a puzzle icon after the name, and pointing at it tells which plugin installed the server. **Edit** keeps the entry tied to its plugin and notes that reinstalling the plugin replaces it. **Remove** asks first and says that reinstalling the plugin on the agent's **Plugins** tab puts the server back.
+Installing a plugin that carries MCP servers adds them to this list too; see [Install a plugin on an agent](/plugins#install-a-plugin-on-an-agent). Such a row shows a puzzle icon after the name, and pointing at it tells which plugin installed the server. **Edit** keeps the entry tied to its plugin and notes that reinstalling the plugin replaces it. **Remove** asks first and says that reinstalling the plugin on the agent's **Plugins** tab puts the server back.
 
 A row may also show an icon for a server that cannot connect yet. A conversation skips that server, and its MCP connect row says why:
 
@@ -323,7 +323,7 @@ The **Workbenches** sub-page has **Enable workbenches**, which turns all of the 
 - **Export** downloads the source as a zip with one top-level folder named after the workbench id. It never carries `state.json`, hidden files or `node_modules`, and imports back unchanged.
 - **Import workbench** offers two ways. The recommended one: enter a web page, a GitHub repository or directory, a local path, an install command or a description in **Workbench source**, then select **Open a new chat**, or **Copy prompt** to use the prompt elsewhere. The agent reads every file, stops and tells you if anything looks unsafe, then installs the workbench on this agent and reloads it. The other way, under **Upload a workbench zip**, adds a workbench from a zip with `package.json` at its root, or inside exactly one top-level folder whose name is the workbench id. A zip that holds `state.json` at the top of the workbench, hidden files, `node_modules`, links, names git refuses or names Windows cannot use is refused before anything is written. If the agent already has a workbench with that id, you are asked before its source is overwritten; its data stays, versions that loaded can still be restored from **History**, and local edits that never loaded are lost. The workbench loads at once: a load that fails is reported with its error instead of the success message.
 
-The switches, the **Skills prompt** and uninstalling a plugin are for the Project owner; members see the switches' state. Any member can install and update a plugin, and import, export and remove parts. A workbench tab beside the chat offers **History** and **Remove** too. See [Workbench plugins](/skills#workbench-plugins).
+The switches, the **Skills prompt** and uninstalling a plugin are for the Project owner; members see the switches' state. Any member can install and update a plugin, and import, export and remove parts. A workbench tab beside the chat offers **History** and **Remove** too. See [Workbench plugins](/plugins#workbench-plugins).
 
 ## Memory tab
 
@@ -465,4 +465,4 @@ An agent's configuration and data live in its Agent State, the `agent_state/` fo
 - Memories are files under `agent_state/memory/`, with a `MEMORY.md` index for each group. For how memory is stored, see [Memory](/configuration#memory).
 - Vault variables are stored in `agent_state/.vault.toml`. For the file format, see [Vault](/configuration#vault).
 - Scheduled tasks are stored as TOML files under `agent_state/schedule/`, which you can also edit by hand. For the file format, see [Schedules](/configuration#schedules).
-- Workbenches are folders under `agent_state/workbenches/<id>/`. Their versions are commits in `agent_state.git/`, a bare git repository the server keeps beside `agent_state/`. See [Workbench plugins](/skills#workbench-plugins).
+- Workbenches are folders under `agent_state/workbenches/<id>/`. Their versions are commits in `agent_state.git/`, a bare git repository the server keeps beside `agent_state/`. See [Workbench plugins](/plugins#workbench-plugins).

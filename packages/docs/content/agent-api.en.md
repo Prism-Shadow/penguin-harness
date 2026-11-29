@@ -329,7 +329,7 @@ const reader = new SessionReader(transport, sessionId, {
 });
 ```
 
-A workbench page does not build this itself: it imports `../sdk/workbench.js`, which the server serves beside every workbench, and calls `followSession(sessionId)`. That module re-exports the browser build of the server answering, with `apiBase` and `transport` already set for its cookie door, for a workbench on another machine or behind a proxy prefix too, and adds `abortSession(sessionId)`. See [Workbench plugins](/skills#workbench-plugins).
+A workbench page does not build this itself: it imports `../sdk/workbench.js`, which the server serves beside every workbench, and calls `followSession(sessionId)`. That module re-exports the browser build of the server answering, with `apiBase` and `transport` already set for its cookie door, for a workbench on another machine or behind a proxy prefix too, and adds `abortSession(sessionId)`. See [Workbench plugins](/plugins#workbench-plugins).
 
 > [!WARNING]
 > A key in a page is readable by everyone who loads the page. Use a browser client for a tool only you and your team open, with the key entered at run time, or keep the key on a backend that calls the agent for the page.

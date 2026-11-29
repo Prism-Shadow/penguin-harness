@@ -94,19 +94,19 @@ See [Tools & Approval](/tools).
 
 A Skill is a set of reusable instructions: a directory with a `SKILL.md` file and any files it references. The system prompt lists only the name and description of each installed Skill, and the agent reads the full `SKILL.md` when a task calls for it.
 
-See [Skills & Plugins](/skills).
+See [Skills & Hooks](/skills).
 
 ### Plugin
 
-A plugin is what the plugin library installs. It ships Skills, a hook package, MCP servers, or a mix of them, and installing it on an agent puts them into that agent's Agent State. A server plugin is a different kind: an npm package of server modules, such as a sandbox backend, that a Project asks the server to run.
+A plugin is an npm package of penguin modules. Its contributions to `PluginLibraryModule` (Skills, a hook package, MCP servers, workbenches) land in an agent's Agent State; its server modules (such as a sandbox backend or a system app) land in the server's module tree. One package can carry both.
 
-See [Skills & Plugins](/skills).
+See [Plugins](/plugins).
 
 ### Hook package
 
 A hook package is a set of scripts that PenguinHarness runs at fixed points of the agent loop: when a prompt is submitted, before each tool call is approved, and when a Task ends. A hook can, for example, deny a tool call or start another Task to keep the agent working.
 
-See [Skills & Plugins](/skills#hook-packages).
+See [Skills & Hooks](/skills#hook-packages).
 
 ### MCP server
 

@@ -94,19 +94,19 @@ AMSP 记录是 PenguinHarness 各处通用的统一消息格式中的一条消�
 
 Skill 是一套可复用的指令：一个包含 `SKILL.md` 及其引用文件的目录。系统提示词里只列出每个已安装 Skill 的名称和描述，任务需要时，Agent 再读取完整的 `SKILL.md`。
 
-见[技能与插件](/skills)。
+见[技能与钩子](/skills)。
 
 ### 插件
 
-插件是插件库安装的单位，包含 Skill、钩子包、MCP Server，或其中几样。把插件装到某个 Agent 上，这些内容就会放进这个 Agent 的 Agent State。服务端插件是另一类插件：由服务端模块组成的 npm 包，例如沙箱后端，由 Project 要求服务器运行。
+插件是一组打包为 npm 包的 penguin modules。它投给 `PluginLibraryModule` 的贡献（Skill、钩子包、MCP Server、Workbench）安装后进入 Agent 的 Agent State；它导出的服务端模块（例如沙箱后端或系统应用）安装后进入服务端的模块树。同一个包可以两者兼有。
 
-见[技能与插件](/skills)。
+见[插件](/plugins)。
 
 ### 钩子包
 
 钩子包是一组脚本，PenguinHarness 会在 Agent 运行循环的几个固定节点运行它们：提交 Prompt 时、每次工具调用审批之前，以及 Task 结束时。钩子可以拒绝一次工具调用，也可以再发起一个 Task，让 Agent 继续工作。
 
-见[技能与插件](/skills#钩子包)。
+见[技能与钩子](/skills#钩子包)。
 
 ### MCP Server
 

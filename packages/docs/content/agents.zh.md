@@ -276,7 +276,7 @@ MCP Server 给 Agent 增加外部工具，工具名形如 `mcp__<name>__<tool>`�
 
 要修改某个 Server，在它的行上选择**编辑**。要移除，选择**删除**并确认；从下一个 Session 开始，它的工具不再可用。更多关于 MCP Server 的内容见 [MCP Server](/tools#mcp-server)。
 
-安装带 MCP Server 的插件，也会把这些 Server 加进这个列表，见[在 Agent 上安装插件](/skills#在-agent-上安装插件)。这样的行在名称后显示拼图图标，指向它可以看到是哪个插件安装了这个 Server。**编辑**会保留条目与插件的关联，并注明重新安装插件会替换它。**删除**前会先确认，并说明可以在这个 Agent 的**插件**标签页重新安装插件，把它装回来。
+安装带 MCP Server 的插件，也会把这些 Server 加进这个列表，见[在 Agent 上安装插件](/plugins#在-agent-上安装插件)。这样的行在名称后显示拼图图标，指向它可以看到是哪个插件安装了这个 Server。**编辑**会保留条目与插件的关联，并注明重新安装插件会替换它。**删除**前会先确认，并说明可以在这个 Agent 的**插件**标签页重新安装插件，把它装回来。
 
 暂时连不上的 Server，行上还会显示一个图标。对话会跳过这个 Server，并在 MCP 连接那一行说明原因：
 
@@ -323,7 +323,7 @@ Skill 行显示名称、简短描述和版本，可以**打包导出**和**卸�
 - **打包导出**下载的 zip 只有一个以工作台 id 命名的顶层文件夹，从不包含 `state.json`、隐藏文件和 `node_modules`，可以原样导回。
 - **导入工作台**有两种方式。推荐的方式是在**工作台来源**中填入网页、GitHub 仓库或目录、本地路径、安装命令或一段描述，再点击**打开新对话**；也可以点击**复制 Prompt**，拿到别处使用。Agent 会读完每个文件，发现可疑之处就停下来告诉你，确认安全后把工作台装到这个 Agent 上并重新加载。另一种方式是在**上传工作台 zip**下从 zip 添加工作台：`package.json` 位于 zip 根目录，或位于唯一一个以工作台 id 命名的顶层文件夹中。zip 中若有位于工作台顶层的 `state.json`、隐藏文件、`node_modules`、链接、git 拒绝的名称或 Windows 不能使用的名称，会在写入任何文件之前被拒绝。Agent 已有同 id 的工作台时，覆盖其源码之前会先确认；数据保留，加载成功过的版本仍可从**历史**恢复，从未加载成功的本地改动会丢失。导入后工作台立即加载；加载失败时显示加载错误，而不是成功提示。
 
-开关、**技能提示词**和卸载插件只有 Project owner 能操作，成员只能看到开关的状态。安装和更新插件，以及导入、导出和移除部件，任何成员都能做。在对话旁打开工作台时，它的标签栏同样提供**历史**和**移除**。见 [Workbench 插件](/skills#workbench-插件)。
+开关、**技能提示词**和卸载插件只有 Project owner 能操作，成员只能看到开关的状态。安装和更新插件，以及导入、导出和移除部件，任何成员都能做。在对话旁打开工作台时，它的标签栏同样提供**历史**和**移除**。见 [Workbench 插件](/plugins#workbench-插件)。
 
 ## 记忆标签页
 
@@ -465,4 +465,4 @@ Agent 的配置和数据存放在它的 Agent State 里，也就是概览标签�
 - 记忆是 `agent_state/memory/` 下的文件，每个分组有一个 `MEMORY.md` 索引。存储方式见[记忆](/configuration#记忆)。
 - 密钥保险柜变量保存在 `agent_state/.vault.toml`。文件格式见[密钥保险柜](/configuration#vault)。
 - 定时任务以 TOML 文件保存在 `agent_state/schedule/` 下，也可以手动编辑。文件格式见[定时任务](/configuration#定时任务)。
-- 工作台是 `agent_state/workbenches/<id>/` 下的文件夹，它们的版本是 `agent_state.git/` 中的提交，这是服务端在 `agent_state/` 旁维护的裸 git 仓库。见 [Workbench 插件](/skills#workbench-插件)。
+- 工作台是 `agent_state/workbenches/<id>/` 下的文件夹，它们的版本是 `agent_state.git/` 中的提交，这是服务端在 `agent_state/` 旁维护的裸 git 仓库。见 [Workbench 插件](/plugins#workbench-插件)。
