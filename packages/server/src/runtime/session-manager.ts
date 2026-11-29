@@ -635,6 +635,7 @@ interface ChildSession {
  */
 interface HostedChildState {
   parentSessionId: string;
+  parentEntry: RuntimeEntry;
   publishedStatus: SessionStatus;
   contextWindow?: SessionMetaPayload["model_context_window"];
   taskOpen: boolean;
@@ -717,6 +718,21 @@ export class SessionManager {
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
   /** Hosted subagent children tracked while their parent entry is loaded. */
   private readonly hostedChildren = new Map<string, HostedChildState>();
+  /** Cleanups for evicted or discarded runtimes still settling in the background, kept reachable for racing deletions and shutdown. */
+  private readonly evictingCleanups = new Set<{
+    sessionId: string;
+    projectId: string;
+    agentId: string;
+    cleanup: Promise<void>;
+  }>();
+  /** In-flight `ensureEntry` loads so a deletion or shutdown starting mid-load cancels the insertion and awaits disposal. */
+  private readonly inflightLoads = new Set<{
+    sessionId: string;
+    projectId: string;
+    agentId: string;
+    aborted: boolean;
+    cleanup: Promise<void>;
+  }>();
   /** Open streaming fragments and the current run's records (fed by drive, served to GET /messages; see live-tail.ts). */
   private readonly liveTail: LiveTail;
   private readonly sweepTimer: NodeJS.Timeout;
@@ -1106,6 +1122,8 @@ export class SessionManager {
 
   /** Add a newly created Session to the active table (status idle), avoiding a redundant load on the next Task. */
   adopt(row: SessionRow, session: RuntimeSession): void {
+    const existing = this.entries.get(row.sessionId);
+    if (existing && existing.session !== session) this.evictIdleEntry(row.sessionId, existing);
     const entry: RuntimeEntry = {
       sessionId: row.sessionId,
       projectId: row.projectId,
@@ -1170,6 +1188,7 @@ export class SessionManager {
         if (!this.hostedChildren.has(child.sessionId)) {
           this.hostedChildren.set(child.sessionId, {
             parentSessionId: sessionId,
+            parentEntry: entry,
             publishedStatus: child.running ? "running" : "idle",
             taskOpen: false,
             awaitingFirstRequest: false,
@@ -2127,8 +2146,18 @@ export class SessionManager {
     // nothing holds it: the next access loads it the ordinary way.
     const dropUnmoved = (): void => {
       if (!entry.stranded || this.entries.get(entry.sessionId) !== entry) return;
-      if (entry.status !== "idle" || entry.running !== null || entry.followUps.length > 0) return;
-      this.entries.delete(entry.sessionId);
+      if (
+        entry.status !== "idle" ||
+        entry.running !== null ||
+        entry.approvals.size !== 0 ||
+        entry.queuedModel ||
+        entry.followUps.length > 0 ||
+        entry.retired?.size
+      ) {
+        return;
+      }
+      if (hasBackgroundWork(entry.session) || entry.session.hasPendingBackgroundNotices?.()) return;
+      this.evictIdleEntry(entry.sessionId, entry);
     };
     const ac = new AbortController();
     const gen = entry.session.switchModel({
@@ -2607,6 +2636,49 @@ export class SessionManager {
     return "removed";
   }
 
+  private invokeDispose(runtime: RuntimeSession): Promise<void> {
+    try {
+      return Promise.resolve(runtime.dispose?.());
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  }
+
+  private startRuntimeCleanup(runtime: RuntimeSession, onDone?: () => void): Promise<void> {
+    return this.invokeDispose(runtime)
+      .catch((error) => this.log(`Session cleanup failed: ${error}`))
+      .finally(onDone);
+  }
+
+  private trackEvictingCleanup(
+    sessionId: string,
+    projectId: string,
+    agentId: string,
+    cleanup: Promise<void>,
+  ): void {
+    const item = { sessionId, projectId, agentId, cleanup };
+    this.evictingCleanups.add(item);
+    void cleanup.finally(() => this.evictingCleanups.delete(item));
+  }
+
+  /**
+   * Removes an idle entry from the active table and disposes its runtime(s), keeping the
+   * cleanup promise reachable until it settles so a racing deletion or shutdown still waits
+   * for MCP/fs-host/subagent teardown before removing files on disk.
+   */
+  private evictIdleEntry(key: string, entry: RuntimeEntry): void {
+    for (const [childSessionId, state] of [...this.hostedChildren]) {
+      if (state.parentEntry !== entry) continue;
+      this.liveTail.clear(childSessionId);
+      this.hostedChildren.delete(childSessionId);
+    }
+    this.entries.delete(key);
+    const cleanup = this.disposeRemoved(entry).catch((error) =>
+      this.log(`Session cleanup failed: ${error}`),
+    );
+    this.trackEvictingCleanup(entry.sessionId, entry.projectId, entry.agentId, cleanup);
+  }
+
   /**
    * Disposes a just-removed entry's runtime — after its in-flight drive (if any)
    * settles, so interrupt cleanup never races a dying environment. Deleting a Session /
@@ -2632,16 +2704,16 @@ export class SessionManager {
           runtime.abortBackgroundSubagentRun?.(child.sessionId);
         }
       }
-      const dispose = () => runtime.dispose?.();
+      const dispose = () => this.invokeDispose(runtime);
       pending.push(
         runtime === entry.session && entry.running
           ? entry.running.then(dispose, dispose)
-          : Promise.resolve(dispose()),
+          : dispose(),
       );
     }
     return Promise.allSettled(pending).then((results) => {
       for (const [childSessionId, state] of [...this.hostedChildren]) {
-        if (state.parentSessionId !== entry.sessionId) continue;
+        if (state.parentEntry !== entry) continue;
         this.liveTail.clear(childSessionId);
         if (state.publishedStatus !== "idle" && this.entryStatusOf(childSessionId) === "idle") {
           state.publishedStatus = "idle";
@@ -2669,6 +2741,15 @@ export class SessionManager {
       this.entries.delete(key);
       runnings.push(this.disposeRemoved(entry));
     }
+    for (const item of this.evictingCleanups) {
+      if (item.projectId === projectId) runnings.push(item.cleanup);
+    }
+    for (const item of this.inflightLoads) {
+      if (item.projectId === projectId) {
+        item.aborted = true;
+        runnings.push(item.cleanup);
+      }
+    }
     return runnings;
   }
 
@@ -2691,6 +2772,15 @@ export class SessionManager {
       this.entries.delete(key);
       runnings.push(this.disposeRemoved(entry));
     }
+    for (const item of this.evictingCleanups) {
+      if (item.projectId === projectId && item.agentId === agentId) runnings.push(item.cleanup);
+    }
+    for (const item of this.inflightLoads) {
+      if (item.projectId === projectId && item.agentId === agentId) {
+        item.aborted = true;
+        runnings.push(item.cleanup);
+      }
+    }
     return runnings;
   }
 
@@ -2711,12 +2801,24 @@ export class SessionManager {
    */
   beginSessionDeletion(sessionId: string): Promise<void>[] {
     this.deletingSessions.add(sessionId);
+    const runnings: Promise<void>[] = [];
     const entry = this.entries.get(sessionId);
-    if (!entry) return [];
-    entry.approvals.denyAll();
-    entry.abort?.abort();
-    this.entries.delete(sessionId);
-    return [this.disposeRemoved(entry)];
+    if (entry) {
+      entry.approvals.denyAll();
+      entry.abort?.abort();
+      this.entries.delete(sessionId);
+      runnings.push(this.disposeRemoved(entry));
+    }
+    for (const item of this.evictingCleanups) {
+      if (item.sessionId === sessionId) runnings.push(item.cleanup);
+    }
+    for (const item of this.inflightLoads) {
+      if (item.sessionId === sessionId) {
+        item.aborted = true;
+        runnings.push(item.cleanup);
+      }
+    }
+    return runnings;
   }
 
   endSessionDeletion(sessionId: string): void {
@@ -2754,6 +2856,13 @@ export class SessionManager {
       // ordering disposeRemoved uses.
       pending.push(this.disposeRemoved(entry));
     }
+    for (const item of this.evictingCleanups) {
+      pending.push(item.cleanup);
+    }
+    for (const item of this.inflightLoads) {
+      item.aborted = true;
+      pending.push(item.cleanup);
+    }
     this.entries.clear();
     if (pending.length === 0) return;
     await Promise.race([
@@ -2780,10 +2889,7 @@ export class SessionManager {
           // Keep the cleanup reachable by a deletion racing this sweep.
           retired.set(
             runtime,
-            Promise.resolve()
-              .then(() => runtime.dispose?.())
-              .catch((error) => this.log(`Session cleanup failed: ${error}`))
-              .finally(() => retired.delete(runtime)),
+            this.startRuntimeCleanup(runtime, () => retired.delete(runtime)),
           );
         }
         continue;
@@ -2807,12 +2913,7 @@ export class SessionManager {
       // half hour would otherwise wait for a resume from the Trace (see keepLoaded).
       if (this.keptLoaded.has(key)) continue;
       if (now - entry.lastActivityMs <= idleMs) continue;
-      for (const [childSessionId, state] of [...this.hostedChildren]) {
-        if (state.parentSessionId !== entry.sessionId) continue;
-        this.liveTail.clear(childSessionId);
-        this.hostedChildren.delete(childSessionId);
-      }
-      this.entries.delete(key);
+      this.evictIdleEntry(key, entry);
     }
   }
 
@@ -2856,7 +2957,9 @@ export class SessionManager {
         // A delete that began while the runtime was loading: ensureEntry re-checks after it.
         if (
           err instanceof HttpError &&
-          ["session_not_found", "session_deleting", "agent_deleting"].includes(err.code)
+          ["shutting_down", "session_not_found", "session_deleting", "agent_deleting"].includes(
+            err.code,
+          )
         ) {
           return;
         }
@@ -2974,83 +3077,129 @@ export class SessionManager {
       new HttpError(404, "session_not_found", "Session does not exist or you do not have access.");
     const row = this.deps.sessions.findById(sessionId);
     if (!row) throw notFound();
-    await this.refreshProviderCredentialIfNeeded(row);
-    // Captured before the (awaited) load: an invalidation racing with the load leaves
-    // this entry stale, so the access after next rebuilds it with the new values.
-    const generation = this.generationOf(row.projectId, row.agentId);
-    // A switch first loads the Session the ordinary way; only a Session the ordinary load
-    // refuses is loaded for the switch alone, and stays stranded on its model until it moves.
-    const switchTo = loadOpts?.switchTo;
-    let session: RuntimeSession;
-    let refusal: HttpError | undefined;
-    try {
-      session = await this.deps.loader.load(row);
-    } catch (err) {
-      if (switchTo === undefined || !(err instanceof HttpError)) throw err;
-      session = await this.deps.loader.load(row, { switchTo });
-      refusal = err;
-    }
-    // The Session/Agent was marked for deletion while loading: discard the load result,
-    // don't rebuild the entry (avoids reviving an orphaned Trace).
-    this.assertSessionNotDeleting(row.sessionId);
-    this.assertAgentNotDeleting(row.sessionId);
-    // A deletion can also begin and end within one load: the row is the last word.
-    const current = this.deps.sessions.findById(row.sessionId);
-    if (current === null) throw notFound();
-    // A thinking-level PATCH that landed during the (awaited) load updated the row but found
-    // no entry to assign, and the loader applied the snapshot's level: re-read the pin.
-    const pin = current.thinkingLevel;
-    if (pin && pin !== row.thinkingLevel) session.thinkingLevel = pin;
-    let currentId = row.sessionId;
-    if (session.sessionId !== row.sessionId) {
-      // A loader that answers another session_id (the production loader keeps the row's,
-      // see createCoreSessionLoader): update the index's primary key; the SSE channel and
-      // pending state are naturally empty for it.
-      this.deps.sessions.replaceId(row.sessionId, session.sessionId);
-      currentId = session.sessionId;
-    }
-    const retired = existing?.retired ?? new Map<RuntimeSession, Promise<void> | null>();
-    if (existing && hasBackgroundWork(existing.session)) retired.set(existing.session, null);
-    const entry: RuntimeEntry = {
-      sessionId: currentId,
-      ...(retired.size ? { retired } : {}),
+    let finishInflight!: (next?: Promise<void>) => void;
+    const inflight = {
+      sessionId: row.sessionId,
       projectId: row.projectId,
       agentId: row.agentId,
-      provider: row.provider,
-      modelId: row.modelId,
-      session,
-      status: "idle",
-      approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
-      abort: null,
-      running: null,
-      generation,
-      followUps: [],
-      pendingInputs: [],
-      pendingBootstrap: [],
-      pendingSteering: [],
-      returnedSteering: [],
-      lastActivityMs: Date.now(),
-      // Baselined on the DISCARDED runtime's counts when there was one: the replacement
-      // resumes with empty registries, so a client that saw the old counts would keep its
-      // background-task mark with no ping left to clear it. Publishing against that baseline
-      // below reports whatever the fresh runtime actually owns — nothing, in every case the
-      // discard path produces today.
-      backgroundTasks: discardedBackgroundTasks ?? backgroundTaskCounts(session),
+      aborted: false,
+      cleanup: new Promise<void>((resolve) => {
+        finishInflight = (next) => resolve(next);
+      }),
     };
-    // The runtime's model is the truth the row caches: a Session that switched models and
-    // crashed between the Trace write and the row update resumes (from the Trace) on the new
-    // model, and the row is brought back in step here.
-    this.syncEntryModel(entry);
-    // Loaded for the switch alone and not on the target by now: stranded until it moves off.
-    const onTarget = entry.provider === switchTo?.provider && entry.modelId === switchTo?.modelId;
-    if (refusal && !onTarget) {
-      entry.stranded = { status: refusal.status, code: refusal.code, message: refusal.message };
+    this.inflightLoads.add(inflight);
+    try {
+      await this.refreshProviderCredentialIfNeeded(row);
+      // Captured before the (awaited) load: an invalidation racing with the load leaves
+      // this entry stale, so the access after next rebuilds it with the new values.
+      const generation = this.generationOf(row.projectId, row.agentId);
+      // A switch first loads the Session the ordinary way; only a Session the ordinary load
+      // refuses is loaded for the switch alone, and stays stranded on its model until it moves.
+      const switchTo = loadOpts?.switchTo;
+      let session: RuntimeSession;
+      let refusal: HttpError | undefined;
+      try {
+        session = await this.deps.loader.load(row);
+      } catch (err) {
+        if (switchTo === undefined || !(err instanceof HttpError)) throw err;
+        this.assertOpen();
+        this.assertSessionNotDeleting(row.sessionId);
+        this.assertAgentNotDeleting(row.sessionId);
+        if (inflight.aborted) throw notFound();
+        session = await this.deps.loader.load(row, { switchTo });
+        refusal = err;
+      }
+      // The Session/Agent was marked for deletion (or server shut down) while loading: discard
+      // the load result, don't rebuild the entry (avoids reviving an orphaned Trace).
+      let current: SessionRow | null;
+      try {
+        this.assertOpen();
+        this.assertSessionNotDeleting(row.sessionId);
+        this.assertAgentNotDeleting(row.sessionId);
+        // A deletion can also begin and end within one load: the row is the last word.
+        current = this.deps.sessions.findById(row.sessionId);
+        if (inflight.aborted || current === null) throw notFound();
+      } catch (err) {
+        const cleanup = this.startRuntimeCleanup(session);
+        this.trackEvictingCleanup(row.sessionId, row.projectId, row.agentId, cleanup);
+        if (existing && this.entries.get(sessionId) === existing) {
+          this.evictIdleEntry(sessionId, existing);
+        }
+        finishInflight(cleanup);
+        throw err;
+      }
+      // A thinking-level PATCH that landed during the (awaited) load updated the row but found
+      // no entry to assign, and the loader applied the snapshot's level: re-read the pin.
+      const pin = current.thinkingLevel;
+      if (pin && pin !== row.thinkingLevel) session.thinkingLevel = pin;
+      let currentId = row.sessionId;
+      if (session.sessionId !== row.sessionId) {
+        // A loader that answers another session_id (the production loader keeps the row's,
+        // see createCoreSessionLoader): update the index's primary key; the SSE channel and
+        // pending state are naturally empty for it.
+        this.deps.sessions.replaceId(row.sessionId, session.sessionId);
+        currentId = session.sessionId;
+      }
+      const retired = existing?.retired ?? new Map<RuntimeSession, Promise<void> | null>();
+      if (existing) {
+        if (hasBackgroundWork(existing.session)) {
+          retired.set(existing.session, null);
+        } else {
+          retired.set(
+            existing.session,
+            this.startRuntimeCleanup(existing.session, () => retired.delete(existing.session)),
+          );
+        }
+      }
+      const entry: RuntimeEntry = {
+        sessionId: currentId,
+        ...(retired.size ? { retired } : {}),
+        projectId: row.projectId,
+        agentId: row.agentId,
+        provider: row.provider,
+        modelId: row.modelId,
+        session,
+        status: "idle",
+        approvals: new ApprovalRegistry(() => this.publishApprovals(entry)),
+        abort: null,
+        running: null,
+        generation,
+        followUps: [],
+        pendingInputs: [],
+        pendingBootstrap: [],
+        pendingSteering: [],
+        returnedSteering: [],
+        lastActivityMs: Date.now(),
+        // Baselined on the DISCARDED runtime's counts when there was one: the replacement
+        // resumes with empty registries, so a client that saw the old counts would keep its
+        // background-task mark with no ping left to clear it. Publishing against that baseline
+        // below reports whatever the fresh runtime actually owns — nothing, in every case the
+        // discard path produces today.
+        backgroundTasks: discardedBackgroundTasks ?? backgroundTaskCounts(session),
+      };
+      if (existing) {
+        for (const state of this.hostedChildren.values()) {
+          if (state.parentEntry === existing) state.parentEntry = entry;
+        }
+      }
+      // The runtime's model is the truth the row caches: a Session that switched models and
+      // crashed between the Trace write and the row update resumes (from the Trace) on the new
+      // model, and the row is brought back in step here.
+      this.syncEntryModel(entry);
+      // Loaded for the switch alone and not on the target by now: stranded until it moves off.
+      const onTarget = entry.provider === switchTo?.provider && entry.modelId === switchTo?.modelId;
+      if (refusal && !onTarget) {
+        entry.stranded = { status: refusal.status, code: refusal.code, message: refusal.message };
+      }
+      if (currentId !== sessionId) this.entries.delete(sessionId);
+      this.entries.set(currentId, entry);
+      this.registerNoticeListener(currentId, session);
+      if (discardedBackgroundTasks !== undefined) this.publishBackgroundTasks(currentId);
+      return entry;
+    } finally {
+      finishInflight();
+      this.inflightLoads.delete(inflight);
     }
-    if (currentId !== sessionId) this.entries.delete(sessionId);
-    this.entries.set(currentId, entry);
-    this.registerNoticeListener(currentId, session);
-    if (discardedBackgroundTasks !== undefined) this.publishBackgroundTasks(currentId);
-    return entry;
   }
 
   /**
@@ -3528,6 +3677,8 @@ export class SessionManager {
   }
 
   private publishChildStreamMessage(entry: RuntimeEntry, msg: AmspRecord): void {
+    const current = this.entries.get(entry.sessionId);
+    if (current && current !== entry) return;
     const stripped = stripChildOrigin(msg);
     if (!stripped) return;
     const { childSessionId, record } = stripped;
@@ -3539,6 +3690,7 @@ export class SessionManager {
           (record.payload as { type?: string }).type !== "task_end");
       state = {
         parentSessionId: entry.sessionId,
+        parentEntry: entry,
         publishedStatus: running ? "running" : "idle",
         taskOpen: false,
         awaitingFirstRequest: false,
@@ -3552,6 +3704,7 @@ export class SessionManager {
       }
     } else {
       state.parentSessionId = entry.sessionId;
+      state.parentEntry = entry;
     }
 
     if (!record.origin || record.origin.length === 0) {
@@ -3628,11 +3781,14 @@ export class SessionManager {
   }
 
   private syncHostedChildrenState(entry: RuntimeEntry): void {
+    const current = this.entries.get(entry.sessionId);
+    if (current && current !== entry) return;
     for (const child of this.subagentsOf(entry.sessionId)) {
       let state = this.hostedChildren.get(child.sessionId);
       if (!state) {
         state = {
           parentSessionId: entry.sessionId,
+          parentEntry: entry,
           publishedStatus: "idle",
           taskOpen: false,
           awaitingFirstRequest: false,
@@ -3643,10 +3799,11 @@ export class SessionManager {
         this.hostedChildren.set(child.sessionId, state);
       } else {
         state.parentSessionId = entry.sessionId;
+        state.parentEntry = entry;
       }
     }
     for (const [childSessionId, state] of this.hostedChildren) {
-      if (state.parentSessionId !== entry.sessionId) continue;
+      if (state.parentEntry !== entry) continue;
       if (entry.status === "idle" && this.runningChildOwner(childSessionId) === undefined) {
         state.taskOpen = false;
         state.awaitingFirstRequest = false;
