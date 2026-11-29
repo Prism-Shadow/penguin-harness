@@ -27,7 +27,8 @@
  *   is left alone, and a held session is re-held at start() and at the App's boot — never
  *   after a disconnect.
  * - Given a model edit during a sync, it is written once afterwards, never dropped; what travels
- *   is every group connection and every row, a bare preset included.
+ *   is every group connection and every row, a bare preset included. A sync asked for after its
+ *   App is gone settles without reading the closed store.
  * - Given a Project config sync, the command policy and the new-chat defaults travel with the
  *   models — the machine keeps its own workspace, and its own default Agent when it lacks ours —
  *   and a value from this server's environment is named as not carried; a part the machine refuses
@@ -1751,6 +1752,14 @@ describe("machines API", () => {
       } finally {
         remote.close();
       }
+    });
+
+    it("a sync asked for after its App is gone settles without reading the closed store", async () => {
+      // Every caller fires the sync and forgets it, so a request that outlives its App (a hot
+      // push, a shutdown) must not end in a rejection no one handles.
+      const gone = await createTestApp();
+      await gone.cleanup();
+      await expect(gone.deps.machines.syncConfigEverywhere(PROJECT)).resolves.toBeUndefined();
     });
   });
 
