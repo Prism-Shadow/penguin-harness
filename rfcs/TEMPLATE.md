@@ -9,9 +9,7 @@
 The header carries only what never changes. Do not add `PRFC PR`, `Implementation PR`, `Rev` or a
 provenance marker: the RFC page computes them and CI refuses them.
 - Current version: the highest `### vX.Y.Z` under `## Changes`.
-- Related PRs: every pull request labeled `request-for-comments` that edits this document, or
-  labeled `PRFC-NNNN` — the label workflow adds it when a title names the RFC; a maintainer adds
-  it to any other implementation pull request.
+- Related PRs: every pull request labeled `request-for-comments` that edits this document (added automatically by the label workflow).
 - Update time: the last date one of those pull requests was opened or merged.
 -->
 

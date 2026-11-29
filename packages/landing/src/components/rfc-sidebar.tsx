@@ -245,7 +245,7 @@ function RfcPrBadge({ href, number, status }: { href: string; number: number; st
 /**
  * An RFC page's header facts, computed at build time rather than written in the document: the
  * current version (its `## Changes`), the last date a related pull request was opened or merged,
- * and every related pull request (labeled `request-for-comments` or `PRFC-NNNN`).
+ * and every `request-for-comments` pull request that edits it.
  */
 export function RfcDocMeta({ meta }: { meta: RfcMeta }) {
   const label = "text-gray-500 dark:text-gray-400";
@@ -262,10 +262,7 @@ export function RfcDocMeta({ meta }: { meta: RfcMeta }) {
           <span className={`ml-1.5 ${label}`}>{S.rfcs.metaNoPrs}</span>
         ) : (
           meta.prs.map((pr) => (
-            <span
-              key={pr.number}
-              title={`${pr.kind === "rfc" ? S.rfcs.metaKindRfc : S.rfcs.metaKindImplementation}: ${pr.title}${pr.date ? ` (${pr.date})` : ""}`}
-            >
+            <span key={pr.number} title={`${pr.title}${pr.date ? ` (${pr.date})` : ""}`}>
               <RfcPrBadge href={pr.url} number={pr.number} status={pr.status} />
             </span>
           ))

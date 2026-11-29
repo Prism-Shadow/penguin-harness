@@ -9,7 +9,7 @@
  *   SemVer 2.0 `### vX.Y.Z` headings, and the Chinese pair records the same versions.
  * - The header carries no hand-kept pull-request or revision lines (`PRFC PR`, `Implementation
  *   PR`, `Rev`, a provenance marker): the site computes the current version from `## Changes` and
- *   the related pull requests, and the update date, from the pull requests' labels.
+ *   the related pull requests, and the update date, from the `request-for-comments` pull requests.
  * - `## Invariants` is optional; when present, every entry is a `###` heading followed by its
  *   one-sentence `>` statement.
  * - A document whose body changed against the base must raise its highest `## Changes` version.

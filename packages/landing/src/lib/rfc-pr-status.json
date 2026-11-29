@@ -2,292 +2,6 @@
   "updatedAt": "2026-11-29T04:41:10.007Z",
   "prs": [
     {
-      "number": 354,
-      "title": "feat: add confinement interface, with backends as plugins",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/354",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "54f36068676b714592f97ff0b1d6849c5714508a",
-      "createdAt": "2026-08-20T01:40:41Z",
-      "mergedAt": "2026-09-10T22:55:00Z",
-      "closedAt": "2026-09-10T22:55:00Z",
-      "labels": ["PRFC-0009"],
-      "rfcs": []
-    },
-    {
-      "number": 383,
-      "title": "feat(plugins): list, install, and manage plugins",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/383",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "b325285a0ec29af86859b80cc1ef2422fd8a50fa",
-      "createdAt": "2026-08-20T21:08:35Z",
-      "mergedAt": "2026-09-17T06:02:39Z",
-      "closedAt": "2026-09-17T06:02:40Z",
-      "labels": ["PRFC-0003"],
-      "rfcs": []
-    },
-    {
-      "number": 450,
-      "title": "feat(machines): run sessions on a machine",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/450",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "bbc361bc34d3e0d1094eb77500493ebfdb702040",
-      "createdAt": "2026-08-24T18:56:45Z",
-      "mergedAt": "2026-09-23T05:39:04Z",
-      "closedAt": "2026-09-23T05:39:04Z",
-      "labels": ["PRFC-0003"],
-      "rfcs": []
-    },
-    {
-      "number": 524,
-      "title": "feat(server): ordered schema migrations, stamped and swap-aware",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/524",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "4f1041044ed5984023b21a87b5d7625bb0d6a606",
-      "createdAt": "2026-08-27T16:45:00Z",
-      "mergedAt": "2026-08-31T11:39:00Z",
-      "closedAt": "2026-08-31T11:39:00Z",
-      "labels": ["PRFC-0007"],
-      "rfcs": []
-    },
-    {
-      "number": 543,
-      "title": "feat: add dynamic module and interface checker",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/543",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "8efef66101dedac08e3b81fe1691361a59516865",
-      "createdAt": "2026-08-29T21:42:13Z",
-      "mergedAt": "2026-09-11T00:54:33Z",
-      "closedAt": "2026-09-11T00:54:33Z",
-      "labels": ["PRFC-0001"],
-      "rfcs": []
-    },
-    {
-      "number": 599,
-      "title": "refactor: rearrange server as a module tree",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/599",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "7d3a41467952f5e7b4dd8e93aa0be75da5aceb3b",
-      "createdAt": "2026-09-03T09:57:50Z",
-      "mergedAt": "2026-09-15T16:05:44Z",
-      "closedAt": "2026-09-15T16:05:44Z",
-      "labels": ["PRFC-0001"],
-      "rfcs": []
-    },
-    {
-      "number": 614,
-      "title": "fix(core,server): move the plugin host-package lookup out of import time, and the restart step out of the runtime's capabilities",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/614",
-      "status": "merged",
-      "baseRefName": "fix/origin-guard-instance-cookie",
-      "headRefOid": "c4ddc5f6a1c2873ffd6e80b16c004d72590011a8",
-      "createdAt": "2026-09-05T02:11:08Z",
-      "mergedAt": "2026-09-30T15:40:16Z",
-      "closedAt": "2026-09-30T15:40:16Z",
-      "labels": ["PRFC-0003"],
-      "rfcs": []
-    },
-    {
-      "number": 656,
-      "title": "refactor(server,hmr): the HMR layer — its registry's two halves named, the layer named, its mechanism a package",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/656",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "7e412875221e96849b00010176c8ab1cd2ff9bc6",
-      "createdAt": "2026-09-09T15:24:27Z",
-      "mergedAt": "2026-09-15T16:33:47Z",
-      "closedAt": "2026-09-15T16:33:47Z",
-      "labels": ["PRFC-0002"],
-      "rfcs": []
-    },
-    {
-      "number": 672,
-      "title": "feat(plugins): installing a plugin installs the package from npm into the data root",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/672",
-      "status": "closed",
-      "baseRefName": "feat/plugin-quick-start",
-      "headRefOid": "232cbf0b8faab767cbf96a8e59247948f1fb1d34",
-      "createdAt": "2026-09-10T15:44:50Z",
-      "mergedAt": null,
-      "closedAt": "2026-09-29T02:30:07Z",
-      "labels": ["PRFC-0003"],
-      "rfcs": []
-    },
-    {
-      "number": 718,
-      "title": "feat: allow agents to register its owned modules, a.k.a. workflow",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/718",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "658ea1bdb237d91fc6634af77987e3eff7feb129",
-      "createdAt": "2026-09-14T09:49:51Z",
-      "mergedAt": "2026-09-23T04:18:08Z",
-      "closedAt": "2026-09-23T04:18:08Z",
-      "labels": ["PRFC-0014"],
-      "rfcs": []
-    },
-    {
-      "number": 727,
-      "title": "fix(plugins,build,hmr): builtin plugins bundle what they run, and pushed assets travel as one tar.gz per package",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/727",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "63fcc144d7d79e845c477e71870d4a210de71e9b",
-      "createdAt": "2026-09-15T07:41:14Z",
-      "mergedAt": "2026-09-21T15:52:27Z",
-      "closedAt": "2026-09-21T15:52:27Z",
-      "labels": ["PRFC-0003"],
-      "rfcs": []
-    },
-    {
-      "number": 769,
-      "title": "feat(server,web,plugins): settings groups on the Settings dialog's Plugins page",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/769",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "0c5e6e28b8d08ea853b686704417f54952bff19f",
-      "createdAt": "2026-09-17T07:38:32Z",
-      "mergedAt": "2026-09-22T03:23:06Z",
-      "closedAt": "2026-09-22T03:23:06Z",
-      "labels": ["PRFC-0009"],
-      "rfcs": []
-    },
-    {
-      "number": 893,
-      "title": "feat(sandbox): the sandbox confines hook scripts, stdio MCP Servers and the file tools, with the scratchpad writable",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/893",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "fb279036301ba0deccce0658297db35bec089681",
-      "createdAt": "2026-09-30T03:48:50Z",
-      "mergedAt": "2026-09-30T08:30:11Z",
-      "closedAt": "2026-09-30T08:30:11Z",
-      "labels": ["PRFC-0009"],
-      "rfcs": []
-    },
-    {
-      "number": 972,
-      "title": "fix(plugins): sandbox-dsh on Windows refuses bash and names the shell it needs",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/972",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "58105ac066872c330de397ceadbf21800fafd9b1",
-      "createdAt": "2026-10-04T03:32:06Z",
-      "mergedAt": "2026-10-04T10:07:47Z",
-      "closedAt": "2026-10-04T10:07:47Z",
-      "labels": ["PRFC-0009"],
-      "rfcs": []
-    },
-    {
-      "number": 975,
-      "title": "feat(server,web,ui): the permission menu offers named sandbox presets",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/975",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "5ed304d588c3554e42d322e7059cc0a892b3bdbf",
-      "createdAt": "2026-10-04T03:32:12Z",
-      "mergedAt": "2026-10-04T11:25:19Z",
-      "closedAt": "2026-10-04T11:25:19Z",
-      "labels": ["PRFC-0009"],
-      "rfcs": []
-    },
-    {
-      "number": 978,
-      "title": "feat(server,web,plugins): the Linux sandbox works on a default Ubuntu, through Landlock",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/978",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "96e03c0c6e1c6a874f02be68586c023bd15bf320",
-      "createdAt": "2026-10-04T03:32:19Z",
-      "mergedAt": "2026-10-04T14:25:42Z",
-      "closedAt": "2026-10-04T14:25:42Z",
-      "labels": ["PRFC-0009"],
-      "rfcs": []
-    },
-    {
-      "number": 985,
-      "title": "feat(agent-tuning): add benchmark reproduction, RSI recipes, and companion supervision",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/985",
-      "status": "closed",
-      "baseRefName": "main",
-      "headRefOid": "fc26afe489165104ae5a7b30f8cf0ed7e2abebac",
-      "createdAt": "2026-10-04T16:05:45Z",
-      "mergedAt": null,
-      "closedAt": "2026-10-12T14:17:01Z",
-      "labels": ["PRFC-0019"],
-      "rfcs": []
-    },
-    {
-      "number": 1000,
-      "title": "External programs can talk to an Agent: the Agent API, the AMSP stream and the @prismshadow/amsp client",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1000",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "80b74e83150d8f8bf9ebd94da61bc0d32bc19a92",
-      "createdAt": "2026-10-07T16:33:42Z",
-      "mergedAt": "2026-10-09T21:29:59Z",
-      "closedAt": "2026-10-09T21:29:59Z",
-      "labels": ["PRFC-0018"],
-      "rfcs": []
-    },
-    {
-      "number": 1030,
-      "title": "feat: RSI toolkits and the Unified and Stable RSI Framework repositioning",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1030",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "a2c73ae0a2c2c7bd2c84e7fc73f3ac116e3b1695",
-      "createdAt": "2026-10-10T19:07:19Z",
-      "mergedAt": "2026-10-12T13:58:30Z",
-      "closedAt": "2026-10-12T13:58:30Z",
-      "labels": ["PRFC-0019"],
-      "rfcs": []
-    },
-    {
-      "number": 1059,
-      "title": "refactor(server): move session memory into an AgentState component",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1059",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "6a20095ee0b8e57d2e388454f2cececf5144d9fd",
-      "createdAt": "2026-10-12T13:51:56Z",
-      "mergedAt": "2026-10-12T14:18:09Z",
-      "closedAt": "2026-10-12T14:18:09Z",
-      "labels": ["PRFC-0015"],
-      "rfcs": []
-    },
-    {
-      "number": 1060,
-      "title": "feat(server): hand live agent state to a compatible successor",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1060",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "be825dd4dbb4d83995c2bc94747c092de05fc63a",
-      "createdAt": "2026-10-12T13:52:00Z",
-      "mergedAt": "2026-10-12T14:27:56Z",
-      "closedAt": "2026-10-12T14:27:56Z",
-      "labels": ["PRFC-0015"],
-      "rfcs": []
-    },
-    {
-      "number": 1133,
-      "title": "feat: Agent Workbench apps and built-in PenguinHarness support",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1133",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "aea2add2fcc96971b49f0e0f2e5c12f457546d43",
-      "createdAt": "2026-10-14T10:21:26Z",
-      "mergedAt": "2026-10-14T15:06:53Z",
-      "closedAt": "2026-10-14T15:06:53Z",
-      "labels": ["PRFC-0014", "PRFC-0020"],
-      "rfcs": []
-    },
-    {
       "number": 1228,
       "title": "docs(rfcs): move the landed design RFCs into the repository",
       "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1228",
@@ -297,18 +11,6 @@
       "createdAt": "2026-10-19T23:53:39Z",
       "mergedAt": "2026-10-23T04:39:18Z",
       "closedAt": "2026-10-23T04:39:18Z",
-      "labels": [
-        "PRFC-0001",
-        "PRFC-0002",
-        "PRFC-0003",
-        "PRFC-0007",
-        "PRFC-0009",
-        "PRFC-0014",
-        "PRFC-0015",
-        "PRFC-0018",
-        "PRFC-0019",
-        "PRFC-0020"
-      ],
       "rfcs": [
         {
           "id": "PRFC-0001-module",
@@ -392,7 +94,6 @@
       "createdAt": "2026-10-19T23:54:06Z",
       "mergedAt": null,
       "closedAt": null,
-      "labels": ["PRFC-0004"],
       "rfcs": [
         {
           "id": "PRFC-0004-plugin-scope",
@@ -413,7 +114,6 @@
       "createdAt": "2026-10-20T01:24:25Z",
       "mergedAt": null,
       "closedAt": null,
-      "labels": ["PRFC-0005"],
       "rfcs": [
         {
           "id": "PRFC-0005-plugin-versioning",
@@ -434,7 +134,6 @@
       "createdAt": "2026-10-20T01:24:27Z",
       "mergedAt": null,
       "closedAt": null,
-      "labels": ["PRFC-0006"],
       "rfcs": [
         {
           "id": "PRFC-0006-plugin-distribution",
@@ -455,7 +154,6 @@
       "createdAt": "2026-10-20T01:24:30Z",
       "mergedAt": null,
       "closedAt": null,
-      "labels": ["PRFC-0008"],
       "rfcs": [
         {
           "id": "PRFC-0008-telemetry",
@@ -476,7 +174,6 @@
       "createdAt": "2026-10-20T01:24:32Z",
       "mergedAt": null,
       "closedAt": null,
-      "labels": ["PRFC-0010"],
       "rfcs": [
         {
           "id": "PRFC-0010-ui-modules",
@@ -497,7 +194,6 @@
       "createdAt": "2026-10-20T01:24:35Z",
       "mergedAt": null,
       "closedAt": null,
-      "labels": ["PRFC-0011"],
       "rfcs": [
         {
           "id": "PRFC-0011-single-socket",
@@ -518,7 +214,6 @@
       "createdAt": "2026-10-20T01:24:37Z",
       "mergedAt": null,
       "closedAt": "2026-11-21T03:55:36Z",
-      "labels": ["PRFC-0012"],
       "rfcs": [
         {
           "id": "PRFC-0012-chat-bots",
@@ -539,7 +234,6 @@
       "createdAt": "2026-10-20T01:24:39Z",
       "mergedAt": null,
       "closedAt": "2026-11-21T04:13:10Z",
-      "labels": ["PRFC-0016"],
       "rfcs": [
         {
           "id": "PRFC-0016-company-proposals",
@@ -560,7 +254,6 @@
       "createdAt": "2026-10-20T01:24:42Z",
       "mergedAt": null,
       "closedAt": "2026-11-21T03:55:14Z",
-      "labels": ["PRFC-0017"],
       "rfcs": [
         {
           "id": "PRFC-0017-session-surface",
@@ -581,7 +274,6 @@
       "createdAt": "2026-10-24T07:44:06Z",
       "mergedAt": "2026-10-26T04:21:11Z",
       "closedAt": "2026-10-26T04:21:11Z",
-      "labels": ["PRFC-0022"],
       "rfcs": [
         {
           "id": "PRFC-0022-rfc-invariant",
@@ -602,7 +294,6 @@
       "createdAt": "2026-10-24T08:30:08Z",
       "mergedAt": "2026-11-12T01:02:48Z",
       "closedAt": "2026-11-12T01:02:48Z",
-      "labels": ["PRFC-0021", "PRFC-0023"],
       "rfcs": [
         {
           "id": "PRFC-0021-distros",
@@ -630,7 +321,6 @@
       "createdAt": "2026-10-24T16:57:04Z",
       "mergedAt": "2026-10-24T17:29:11Z",
       "closedAt": "2026-10-24T17:29:11Z",
-      "labels": ["PRFC-0018"],
       "rfcs": [
         {
           "id": "PRFC-0018-amsp",
@@ -642,58 +332,6 @@
       ]
     },
     {
-      "number": 1442,
-      "title": "feat(core,server): workbenches live in Agent State",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1442",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "a00607cd2c18a6402d65248dfb3439a8e39ea3ee",
-      "createdAt": "2026-11-03T16:50:17Z",
-      "mergedAt": "2026-11-04T16:41:49Z",
-      "closedAt": "2026-11-04T16:41:49Z",
-      "labels": ["PRFC-0020"],
-      "rfcs": []
-    },
-    {
-      "number": 1443,
-      "title": "feat(server): workbench versions are git commits",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1443",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "e50e8963d87e5f1d72c674bee178254cce26375d",
-      "createdAt": "2026-11-03T17:04:31Z",
-      "mergedAt": "2026-11-04T16:42:41Z",
-      "closedAt": "2026-11-04T16:42:41Z",
-      "labels": ["PRFC-0020"],
-      "rfcs": []
-    },
-    {
-      "number": 1444,
-      "title": "feat(server,web): workbenches import and export as zips",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1444",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "dd22f4574dc9f3632afab9f440204f824a43a15d",
-      "createdAt": "2026-11-03T17:08:07Z",
-      "mergedAt": "2026-11-04T16:44:20Z",
-      "closedAt": "2026-11-04T16:44:20Z",
-      "labels": ["PRFC-0020"],
-      "rfcs": []
-    },
-    {
-      "number": 1445,
-      "title": "feat(server): existing workbenches move into Agent State with their versions",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1445",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "dba704109600119d7d1b807b5496d1d6521cee28",
-      "createdAt": "2026-11-03T17:14:14Z",
-      "mergedAt": "2026-11-04T16:43:44Z",
-      "closedAt": "2026-11-04T16:43:44Z",
-      "labels": ["PRFC-0020"],
-      "rfcs": []
-    },
-    {
       "number": 1480,
       "title": "docs(rfcs): PRFC-0003, PRFC-0014 and PRFC-0019 follow design PR #421",
       "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1480",
@@ -703,7 +341,6 @@
       "createdAt": "2026-11-04T22:31:00Z",
       "mergedAt": "2026-11-05T08:12:07Z",
       "closedAt": "2026-11-05T08:12:07Z",
-      "labels": ["PRFC-0003", "PRFC-0014", "PRFC-0019"],
       "rfcs": [
         {
           "id": "PRFC-0003-plugin",
@@ -738,7 +375,6 @@
       "createdAt": "2026-11-05T08:58:57Z",
       "mergedAt": "2026-11-11T05:29:51Z",
       "closedAt": "2026-11-11T05:29:51Z",
-      "labels": ["PRFC-0020"],
       "rfcs": [
         {
           "id": "PRFC-0020-agent-workbench",
@@ -759,7 +395,6 @@
       "createdAt": "2026-11-10T08:42:26Z",
       "mergedAt": "2026-11-13T03:48:09Z",
       "closedAt": "2026-11-13T03:48:10Z",
-      "labels": ["PRFC-0024"],
       "rfcs": [
         {
           "id": "PRFC-0024-cli-modules",
@@ -780,7 +415,6 @@
       "createdAt": "2026-11-10T12:08:07Z",
       "mergedAt": "2026-11-12T07:45:54Z",
       "closedAt": "2026-11-12T07:45:54Z",
-      "labels": ["PRFC-0024"],
       "rfcs": [
         {
           "id": "PRFC-0024-cli-modules",
@@ -801,7 +435,6 @@
       "createdAt": "2026-11-14T06:51:41Z",
       "mergedAt": "2026-11-14T08:17:46Z",
       "closedAt": "2026-11-14T08:17:46Z",
-      "labels": ["PRFC-0001", "PRFC-0003", "PRFC-0025"],
       "rfcs": [
         {
           "id": "PRFC-0001-module",
@@ -836,7 +469,6 @@
       "createdAt": "2026-11-14T06:56:27Z",
       "mergedAt": null,
       "closedAt": null,
-      "labels": ["PRFC-0001", "PRFC-0003", "PRFC-0025"],
       "rfcs": [
         {
           "id": "PRFC-0001-module",
@@ -862,19 +494,6 @@
       ]
     },
     {
-      "number": 1645,
-      "title": "feat(cli): shipped plugins' CLI modules boot at build time; the browser CLI reaches the host through a CLI face",
-      "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1645",
-      "status": "merged",
-      "baseRefName": "main",
-      "headRefOid": "15e057732e80df805c33f40265ae86cd0756faef",
-      "createdAt": "2026-11-19T22:13:36Z",
-      "mergedAt": "2026-11-21T10:24:34Z",
-      "closedAt": "2026-11-21T10:24:34Z",
-      "labels": ["PRFC-0024"],
-      "rfcs": []
-    },
-    {
       "number": 1649,
       "title": "docs(rfcs): PRFC-0024 v1.2.0 — shipped plugins' CLI modules (impl #1645)",
       "url": "https://github.com/Prism-Shadow/penguin-harness/pull/1649",
@@ -884,7 +503,6 @@
       "createdAt": "2026-11-19T22:56:53Z",
       "mergedAt": "2026-11-21T11:02:54Z",
       "closedAt": "2026-11-21T11:02:54Z",
-      "labels": ["PRFC-0024"],
       "rfcs": [
         {
           "id": "PRFC-0024-cli-modules",
@@ -905,19 +523,6 @@
       "createdAt": "2026-11-21T07:21:44Z",
       "mergedAt": "2026-11-21T16:58:31Z",
       "closedAt": "2026-11-21T16:58:31Z",
-      "labels": [
-        "PRFC-0002",
-        "PRFC-0003",
-        "PRFC-0007",
-        "PRFC-0009",
-        "PRFC-0014",
-        "PRFC-0015",
-        "PRFC-0020",
-        "PRFC-0021",
-        "PRFC-0022",
-        "PRFC-0023",
-        "PRFC-0024"
-      ],
       "rfcs": [
         {
           "id": "PRFC-0002-hmr",
@@ -1008,7 +613,6 @@
       "createdAt": "2026-11-25T20:01:42Z",
       "mergedAt": null,
       "closedAt": null,
-      "labels": ["PRFC-0026"],
       "rfcs": [
         {
           "id": "PRFC-0026-authorization",

@@ -24,7 +24,7 @@
 RFC 页面在正文之上显示三项信息，都不写在文档里：
 
 - **当前版本**——`## Changes` 下最高的 `### vX.Y.Z`。
-- **相关 PR**——每个修改该文档、带 `request-for-comments` 标签的 PR，以及每个带 `PRFC-NNNN` 标签的 PR。PR 修改该文档时，工作流加上这两个标签；PR 标题写出该 RFC 时，工作流加上 `PRFC-NNNN`；其余实现 PR 由维护者手动加 `PRFC-NNNN`。
+- **相关 PR**——每个修改该文档、带 `request-for-comments` 标签的 PR。PR 修改 `rfcs/PRFC-NNNN-*.md` 时，工作流自动打上已有的 `request-for-comments` 标签。
 - **更新时间**——这些 PR 中最近一次开启或合并到 `main` 的日期；关闭而未合并的 PR 不计。
 
 修改文档正文要提升版本；只改头部不需要。

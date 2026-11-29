@@ -290,13 +290,12 @@ For smaller tasks (bug fixes, minor refactors, performance optimizations), an RF
 
 2. **Submit an RFC PR** to this repository, adding your document under `rfcs/`. The RFC is
    reviewed before any implementation begins — design and code reviews are separate. The PR is
-   labeled `request-for-comments` and `PRFC-NNNN` automatically.
+   labeled `request-for-comments` automatically.
 
-3. **Implementation PRs reference the RFC** — name the RFC number in your implementation PR title
-   (e.g. `feat(plugins): … (PRFC-0003)`) and the label workflow adds the `PRFC-NNNN` label; otherwise
-   ask a maintainer to add it. The label is what lists the PR on the RFC's page, so do not write PR
-   links into the RFC's header. RFC and implementation merge independently: an RFC can be approved
-   while implementation is still in draft, or vice versa.
+3. **Implementation PRs reference the RFC** — link the RFC in your implementation PR description
+   so reviewers have design context, and do not write PR links into the RFC's header. RFC and
+   implementation merge independently: an RFC can be approved while implementation is still in
+   draft, or vice versa.
 
 4. **Modify an approved RFC carefully**: once an RFC lands, changes should be rare. If you must change
    its body, raise the version number (e.g., `v1.0.0` → `v2.0.0`) and document the change in a
@@ -317,7 +316,7 @@ Every RFC must include:
 
 **Invariants** is optional ([PRFC-0022](../rfcs/PRFC-0022-rfc-invariant.md)). The header holds only
 `Feature Name`, `Start Date` and optionally `Related`: the RFC page computes the current version from
-`## Changes`, and the related PRs and the update time from the PRs' labels.
+`## Changes`, and the related PRs and the update time from the `request-for-comments` pull requests.
 
 See [`rfcs/TEMPLATE.md`](../rfcs/TEMPLATE.md) for a complete example and filling guide.
 

@@ -24,7 +24,7 @@ Each document keeps its title line (`# PRFC-NNNN …`), metadata bullets and bod
 An RFC page shows three facts above the body, none of them written in the document:
 
 - **Current version** — the highest `### vX.Y.Z` under `## Changes`.
-- **Related PRs** — every pull request labeled `request-for-comments` that edits the document, and every pull request labeled `PRFC-NNNN`. A workflow adds both labels when a pull request edits the document, and `PRFC-NNNN` when its title names the RFC; a maintainer adds `PRFC-NNNN` to any other implementation pull request.
+- **Related PRs** — every pull request labeled `request-for-comments` that edits the document. A workflow adds the existing `request-for-comments` label automatically when a pull request touches `rfcs/PRFC-NNNN-*.md`.
 - **Update time** — the last date one of those pull requests was opened or merged into `main`; a closed, unmerged pull request does not count.
 
 A change to a document's body raises its version; a change to its header alone does not.

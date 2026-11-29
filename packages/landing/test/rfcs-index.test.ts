@@ -555,26 +555,19 @@ describe("RFC page header", () => {
       number: 1228,
       createdAt: "2026-10-19T23:53:39Z",
       mergedAt: "2026-10-23T04:39:18Z",
-      labels: ["PRFC-0001"],
       rfcs: [{ id: "PRFC-0001-module", number: "PRFC-0001", title: "PRFC-0001 Module" }],
-    }),
-    record({
-      number: 543,
-      createdAt: "2026-08-29T21:42:13Z",
-      mergedAt: "2026-09-11T00:54:33Z",
-      labels: ["PRFC-0001"],
     }),
     record({
       number: 1600,
       status: "closed",
       createdAt: "2026-11-25T00:00:00Z",
-      labels: ["PRFC-0001"],
+      rfcs: [{ id: "PRFC-0001-module", number: "PRFC-0001", title: "PRFC-0001 Module" }],
     }),
     record({
       number: 1700,
       status: "draft",
       createdAt: "2026-11-20T08:00:00Z",
-      labels: ["PRFC-0001"],
+      rfcs: [{ id: "PRFC-0001-module", number: "PRFC-0001", title: "PRFC-0001 Module" }],
     }),
     record({
       number: 1559,
@@ -583,7 +576,11 @@ describe("RFC page header", () => {
       mergedAt: "2026-11-24T08:17:46Z",
       rfcs: [{ id: "PRFC-0001-module", number: "PRFC-0001", title: "PRFC-0001 Module" }],
     }),
-    record({ number: 999, labels: ["PRFC-0003"], createdAt: "2026-11-28T00:00:00Z" }),
+    record({
+      number: 999,
+      createdAt: "2026-11-28T00:00:00Z",
+      rfcs: [{ id: "PRFC-0003-plugin", number: "PRFC-0003", title: "PRFC-0003 Plugin" }],
+    }),
   ];
 
   it("reads the current version from ## Changes, not from a header line", () => {
@@ -594,14 +591,13 @@ describe("RFC page header", () => {
     );
   });
 
-  it("lists the PRs that edit the document or carry its label, oldest first, with their kind", () => {
+  it("lists the request-for-comments PRs that edit the document, oldest first", () => {
     const prs = relatedRfcPrs(entry, records);
-    expect(prs.map((pr) => [pr.number, pr.kind, pr.status])).toEqual([
-      [543, "implementation", "merged"],
-      [1228, "rfc", "merged"],
-      [1559, "rfc", "merged"],
-      [1600, "implementation", "closed"],
-      [1700, "implementation", "draft"],
+    expect(prs.map((pr) => [pr.number, pr.status])).toEqual([
+      [1228, "merged"],
+      [1559, "merged"],
+      [1600, "closed"],
+      [1700, "draft"],
     ]);
   });
 
@@ -611,7 +607,7 @@ describe("RFC page header", () => {
     // #1559 merged into a feature branch, so it counts for the day it opened (2026-11-14);
     // the draft #1700 opened on 2026-11-20; the closed #1600 does not count.
     expect(meta.updatedAt).toBe("2026-11-20");
-    expect(meta.prs).toHaveLength(5);
+    expect(meta.prs).toHaveLength(4);
     expect(rfcEntryMeta(entry, "en", []).updatedAt).toBeUndefined();
   });
 
@@ -620,7 +616,7 @@ describe("RFC page header", () => {
     const meta = rfcEntryMeta(module, "en");
     expect(meta.version).toMatch(/^v\d+\.\d+\.\d+/);
     expect(meta.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(meta.prs.map((pr) => pr.number)).toEqual(expect.arrayContaining([543, 599, 1228]));
+    expect(meta.prs.map((pr) => pr.number)).toEqual(expect.arrayContaining([1228]));
     for (const landed of rfcEntries.filter((e) => e.status === "merged")) {
       expect(rfcEntryMeta(landed, "en").prs.length).toBeGreaterThan(0);
     }
@@ -628,31 +624,14 @@ describe("RFC page header", () => {
 });
 
 describe("RFC labels", () => {
-  it("a PR editing RFC documents gets request-for-comments and each document's number", () => {
+  it("a PR editing RFC documents gets only the single existing request-for-comments label", () => {
     expect(
       rfcLabelsFor({
-        title: "docs(rfcs): revise",
         paths: ["rfcs/PRFC-0003-plugin.md", "rfcs/PRFC-0003-plugin.zh.md", "rfcs/README.md"],
       }),
-    ).toEqual(["PRFC-0003", "request-for-comments"]);
+    ).toEqual(["request-for-comments"]);
+    expect(rfcLabelsFor({ paths: ["rfcs/TEMPLATE.md", "packages/x.ts"] })).toEqual([]);
     expect(rfcNumbersInPaths(["rfcs/TEMPLATE.md", "packages/x.ts"])).toEqual([]);
-  });
-
-  it("a title naming an existing RFC labels an implementation PR; an unknown number does not", () => {
-    expect(
-      rfcLabelsFor({
-        title: "feat(cli): shipped plugins' CLI modules (PRFC-0024)",
-        paths: ["packages/cli/src/index.ts"],
-        knownNumbers: ["PRFC-0024", "PRFC-0001"],
-      }),
-    ).toEqual(["PRFC-0024"]);
-    expect(
-      rfcLabelsFor({
-        title: "feat(web): the Agent settings Plugins tab (PRFC-0031)",
-        paths: ["packages/web/src/x.tsx"],
-        knownNumbers: ["PRFC-0024"],
-      }),
-    ).toEqual([]);
   });
 });
 
@@ -671,12 +650,30 @@ describe("refreshRfcPrStatusCache", () => {
         createdAt: "2026-10-19T23:53:39Z",
         mergedAt: "2026-10-23T04:39:18Z",
         closedAt: "2026-10-23T04:39:18Z",
-        labels: ["PRFC-0001"],
         rfcs: [
           {
             id: "PRFC-0001-module",
             number: "PRFC-0001",
             title: "PRFC-0001 Module",
+            version: "v1.0.0",
+          },
+        ],
+      },
+      {
+        number: 1875,
+        title: "docs(rfcs): add PRFC-0026 authorization specification",
+        url: "https://github.com/Prism-Shadow/penguin-harness/pull/1875",
+        status: "open" as const,
+        baseRefName: "main",
+        headRefOid: "sha-1875-old",
+        createdAt: "2026-11-25T20:01:42Z",
+        mergedAt: null,
+        closedAt: null,
+        rfcs: [
+          {
+            id: "PRFC-0026-authorization",
+            number: "PRFC-0026",
+            title: "PRFC-0026 Authorization",
             version: "v1.0.0",
           },
         ],
@@ -696,25 +693,17 @@ describe("refreshRfcPrStatusCache", () => {
     expect(graphql).not.toHaveBeenCalled();
   });
 
-  it("after 24 hours, lists every labeled PR and reads documents only for new head commits", () => {
+  it("after 24 hours, keeps merged PRs immutable and refreshes open/newly-merged request-for-comments PRs", () => {
     const pr = (over: Record<string, unknown>) => ({
       state: "MERGED",
       isDraft: false,
       baseRefName: "main",
       closedAt: null,
       mergedAt: null,
-      labels: { nodes: [] },
       files: { nodes: [] },
       ...over,
     });
     const graphql = vi.fn((query: string) => {
-      if (query.includes('labels(first: 100, query: "PRFC-")')) {
-        return {
-          repository: {
-            labels: { nodes: [{ name: "PRFC-0001" }, { name: "PRFC-0026" }, { name: "bug" }] },
-          },
-        };
-      }
       if (query.includes("b_0:")) {
         return {
           repository: {
@@ -724,8 +713,21 @@ describe("refreshRfcPrStatusCache", () => {
       }
       return {
         repository: {
-          pullRequests: {
-            pageInfo: { hasNextPage: false, endCursor: null },
+          openPrs: {
+            nodes: [
+              pr({
+                number: 1875,
+                title: "docs(rfcs): add PRFC-0026 authorization specification",
+                url: "https://github.com/Prism-Shadow/penguin-harness/pull/1875",
+                state: "OPEN",
+                isDraft: true,
+                headRefOid: "sha-1875-new",
+                createdAt: "2026-11-25T20:01:42Z",
+                files: { nodes: [{ path: "rfcs/PRFC-0026-authorization.md" }] },
+              }),
+            ],
+          },
+          mergedPrs: {
             nodes: [
               pr({
                 number: 1228,
@@ -734,32 +736,20 @@ describe("refreshRfcPrStatusCache", () => {
                 headRefOid: "sha-merged",
                 createdAt: "2026-10-19T23:53:39Z",
                 mergedAt: "2026-10-23T04:39:18Z",
-                labels: { nodes: [{ name: "request-for-comments" }, { name: "PRFC-0001" }] },
                 files: { nodes: [{ path: "rfcs/PRFC-0001-module.md" }] },
-              }),
-              pr({
-                number: 543,
-                title: "feat: add dynamic module and interface checker",
-                url: "https://github.com/Prism-Shadow/penguin-harness/pull/543",
-                headRefOid: "sha-543",
-                createdAt: "2026-08-29T21:42:13Z",
-                mergedAt: "2026-09-11T00:54:33Z",
-                labels: { nodes: [{ name: "PRFC-0001" }, { name: "waiting-for-review" }] },
-                files: { nodes: [{ path: "packages/core/src/kernel/index.ts" }] },
-              }),
-              pr({
-                number: 1875,
-                title: "docs(rfcs): add PRFC-0026 authorization specification",
-                url: "https://github.com/Prism-Shadow/penguin-harness/pull/1875",
-                state: "OPEN",
-                isDraft: true,
-                headRefOid: "sha-1875",
-                createdAt: "2026-11-25T20:01:42Z",
-                labels: { nodes: [{ name: "request-for-comments" }, { name: "PRFC-0026" }] },
-                files: { nodes: [{ path: "rfcs/PRFC-0026-authorization.md" }] },
               }),
             ],
           },
+          pr_1875: pr({
+            number: 1875,
+            title: "docs(rfcs): add PRFC-0026 authorization specification",
+            url: "https://github.com/Prism-Shadow/penguin-harness/pull/1875",
+            state: "OPEN",
+            isDraft: true,
+            headRefOid: "sha-1875-new",
+            createdAt: "2026-11-25T20:01:42Z",
+            files: { nodes: [{ path: "rfcs/PRFC-0026-authorization.md" }] },
+          }),
         },
       };
     });
@@ -769,19 +759,19 @@ describe("refreshRfcPrStatusCache", () => {
       graphql,
     });
     expect(result.fetched).toBe(true);
-    expect(graphql).toHaveBeenCalledTimes(3);
-    const listQuery = String(graphql.mock.calls[1]?.[0] ?? "");
-    expect(listQuery).toContain('labels: ["request-for-comments","PRFC-0001","PRFC-0026"]');
-    expect(listQuery).toContain("states: [OPEN, MERGED, CLOSED]");
-    const blobQuery = String(graphql.mock.calls[2]?.[0] ?? "");
-    expect(blobQuery).toContain("sha-1875:rfcs/PRFC-0026-authorization.md");
+    expect(graphql).toHaveBeenCalledTimes(2);
+    const listQuery = String(graphql.mock.calls[0]?.[0] ?? "");
+    expect(listQuery).toContain('labels: ["request-for-comments"]');
+    expect(listQuery).toContain("pr_1875: pullRequest(number: 1875)");
+    expect(listQuery).not.toContain("pr_1228:");
+    const blobQuery = String(graphql.mock.calls[1]?.[0] ?? "");
+    expect(blobQuery).toContain("sha-1875-new:rfcs/PRFC-0026-authorization.md");
     expect(blobQuery).not.toContain("sha-merged");
-    expect(result.cache.prs.map((p) => [p.number, p.status, p.labels, p.rfcs.length])).toEqual([
-      [543, "merged", ["PRFC-0001"], 0],
-      [1228, "merged", ["PRFC-0001"], 1],
-      [1875, "draft", ["PRFC-0026"], 1],
+    expect(result.cache.prs.map((p) => [p.number, p.status, p.rfcs.length])).toEqual([
+      [1228, "merged", 1],
+      [1875, "draft", 1],
     ]);
-    expect(result.cache.prs[2]!.createdAt).toBe("2026-11-25T20:01:42Z");
-    expect(result.cache.prs[2]!.rfcs[0]!.version).toBe("v1.0.0");
+    expect(result.cache.prs[1]!.createdAt).toBe("2026-11-25T20:01:42Z");
+    expect(result.cache.prs[1]!.rfcs[0]!.version).toBe("v1.0.0");
   });
 });
