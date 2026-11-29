@@ -30,6 +30,7 @@
     },
     "./web": "./src/web/index.ts",
     "./web/app-center/app-center-page": "./src/web/app-center/app-center-page.tsx",
+    "./web/app-center/legacy-benchmark-redirect": "./src/web/app-center/legacy-benchmark-redirect.tsx",
     "./web/app-center/app-center-windows": "./src/web/app-center/app-center-windows.tsx",
     "./web/app-center/arrangement": "./src/web/app-center/arrangement.ts",
     "./web/app-center/system-app-page": "./src/web/app-center/system-app-page.tsx",

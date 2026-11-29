@@ -145,9 +145,11 @@ export default defineConfig({
   resolve: {
     // The app's tree reaches the domain packages' web halves and the host seams through the
     // same faces the app itself resolves; the aliases carry the table over to this root.
-    alias: webHalfAliases(),
+    alias: [
+      ...webHalfAliases(),
+      { find: RSI_WORKBENCH_SEEDS, replacement: rsiWorkbenchSeedsDir() },
+    ],
     dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
-    alias: { [RSI_WORKBENCH_SEEDS]: rsiWorkbenchSeedsDir() },
   },
   // The app's module classes use standard decorators; the dev server must lower them, as in
   // the app's own config.

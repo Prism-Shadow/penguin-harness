@@ -21,7 +21,7 @@
 
 ## 旧链接 `/benchmark`
 
-`/benchmark`、`/benchmark/<id>` 及其查询串在自进化工作台的窗口中打开同一位置（`/apps?app=<agent>/benchmark&at=…`，替换历史当前项）：先找默认 Agent 的工作台，其次是其他 Agent 的（已从应用中心移出的也算），都没有时应用中心给出「安装到默认 Agent」（`packages/web/src/features/app-center/legacy-benchmark-redirect.tsx`）。
+`/benchmark`、`/benchmark/<id>` 及其查询串在自进化工作台的窗口中打开同一位置（`/apps?app=<agent>/benchmark&at=…`，替换历史当前项）：先找默认 Agent 的工作台，其次是其他 Agent 的（已从应用中心移出的也算），都没有时应用中心给出「安装到默认 Agent」（`library/workbench/src/web/app-center/legacy-benchmark-redirect.tsx`）。
 
 ## 升级前从插件市场装入的副本
 

@@ -41,6 +41,7 @@ export * from "./lib/category-colors";
 export * from "./lib/clipboard";
 export * from "./lib/company-context";
 export * from "./lib/company-nav";
+export * from "./lib/default-agent";
 export * from "./lib/failure";
 export * from "./lib/format";
 export * from "./lib/frame-address";

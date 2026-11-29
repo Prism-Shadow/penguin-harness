@@ -21,7 +21,7 @@ The first start of this build migrates every Project once (`packages/server/src/
 
 ## Old `/benchmark` links
 
-`/benchmark`, `/benchmark/<id>` and their query strings open the Self-Evolution Workbench's window at the same place (`/apps?app=<agent>/benchmark&at=…`, replacing the history entry): the default Agent's workbench, else another Agent's, one taken out of the App Center included, else the App Center offers to install it on the default Agent (`packages/web/src/features/app-center/legacy-benchmark-redirect.tsx`).
+`/benchmark`, `/benchmark/<id>` and their query strings open the Self-Evolution Workbench's window at the same place (`/apps?app=<agent>/benchmark&at=…`, replacing the history entry): the default Agent's workbench, else another Agent's, one taken out of the App Center included, else the App Center offers to install it on the default Agent (`library/workbench/src/web/app-center/legacy-benchmark-redirect.tsx`).
 
 ## A copy installed from the plugin market before the upgrade
 
