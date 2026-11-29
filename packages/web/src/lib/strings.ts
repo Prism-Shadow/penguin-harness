@@ -3725,8 +3725,7 @@ export const zh = {
     /** The market's notice when a fetched copy answers while refreshing it failed. */
     marketStale: "插件市场当前显示的是最近一次成功获取的目录；市场源暂时不可达，内容可能不是最新。",
     /** The success toast when a shipped plugin's enable flow ends in the 409 that says so. */
-    shippedEnabledToast: (specifier: string): string =>
-      `${specifier} 已随服务端提供，无需安装。`,
+    shippedEnabledToast: (specifier: string): string => `${specifier} 已随服务端提供，无需安装。`,
     /** In place of the description of a package that carries none. */
     noDescription: "暂无描述",
     /** The "built in" tag on a library plugin: it ships with the build and needs no download. */

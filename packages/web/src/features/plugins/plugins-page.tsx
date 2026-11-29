@@ -1384,9 +1384,7 @@ export function PluginsPage() {
             once, above the grid, not per card. */}
         {market !== null && (market.source === "embedded" || market.stale === true) && (
           <Notice tone="attention" className="mt-4">
-            {market.stale === true
-              ? S.plugins.marketStale
-              : S.plugins.marketEmbedded}
+            {market.stale === true ? S.plugins.marketStale : S.plugins.marketEmbedded}
           </Notice>
         )}
         {indexPending > 0 && (
