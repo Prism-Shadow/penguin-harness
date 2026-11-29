@@ -38,8 +38,8 @@ Separating **Plugin Features** into its own RFC lets **PRFC-0005 (Plugin Version
      - `kind: "additive"`: additive code/capability surfaces (e.g., `ocr`) that downstream plugins may request implicitly via typed interface imports; backward compatibility is proven statically at build time.
      - `kind: "config"`: user- or machine-selected variants (e.g., `cpu`, `cuda`) decided solely by configuration; downstream plugins are forbidden from statically binding to them.
    - **`PartitionFeature` (disjoint partition / host classifier)**: declares a mandatory explicit `namespace` (e.g., `target`, `os`) and implements a zero-dependency, read-only, machine-cacheable `check(ctx, name)`. Expressions must reference it with an explicit namespace (`target:linux-x64`, `os:linux`). **In Phase 1, only built-in `PartitionFeature` classifiers are permitted in `depMatrix`.**
-3. **Single-pass static expansion, zero two-stage install.**
-   When a package is submitted to the plugin index, the Index Server verifies its tarball `sha512` and extracts `icon.svg`, `README.md`, and **`ifaces.json`** (optionally pre-indexing feature/dependency queries). Before downloading any tarball, the client fetches the lightweight `ifaces.json`, resolves the full transitive package closure against the target machine's `PartitionFeature` values and requested `AdditiveFeature` set, and opens one confirmation Dock listing every package to install.
+3. **Single-pass static expansion, integrity-pinned consent, and zero two-stage install.**
+   When a package is submitted to the plugin index, the Index Server verifies its tarball `sha512`, extracts `icon.svg`, `README.md`, and **`ifaces.json`**, and publishes **`ifacesIntegrity` (`sha512-...`)** beside the `ifaces` URL in `index.json`. Before downloading any tarball, the client fetches and integrity-verifies the lightweight `ifaces.json`, resolves the full transitive package closure against the target machine's `PartitionFeature` values and requested `AdditiveFeature` set, and opens one confirmation Dock listing every package to install; after unpacking each tarball, the installer verifies that `package/ifaces.json` still matches the pinned `ifacesIntegrity`, closing pre-consent mirror tampering without two-stage installation. Because platform subpackages move out of npm `optionalDependencies` into `ifaces.json#deps`, both facade and backing packages carry zero npm dependencies and work directly with PenguinHarness's no-npm desktop installer (`direct-install`).
 
 ---
 
@@ -47,12 +47,11 @@ Separating **Plugin Features** into its own RFC lets **PRFC-0005 (Plugin Version
 
 #### Example 1: Platform binary split (`TargetFeature`, canonical PRFC-0005 example)
 
-`@penguinharness/agent-state-git` splits per-platform native Git binaries into separate internal packages expanded via the built-in `TargetFeature`:
+`@penguinharness/agent-state-gix` (and similar native-binary plugins) splits per-platform compiled `.node` / native binaries into separate internal packages expanded via the built-in `TargetFeature`. Because dynamically linked Linux native addons distinguish `gnu` (glibc) from `musl`, `TargetFeature` supports 3-part Linux targets (`linux-x64-gnu` / `linux-x64-musl`) alongside 2-part non-Linux targets (`darwin-arm64` / `win32-x64`):
 
 ```ts
 import {
   Component,
-  Module,
   TargetFeature,
   definePlugin,
   type Deps,
@@ -61,26 +60,26 @@ import {
 @Component({
   depMatrix: [TargetFeature],
   deps: [
-    { package: "@penguinharness/agent-state-git-linux-x64@0.1.0", when: "target:linux-x64" },
-    { package: "@penguinharness/agent-state-git-darwin-arm64@0.1.0", when: "target:darwin-arm64" },
-    { package: "@penguinharness/agent-state-git-win32-x64@0.1.0", when: "target:win32-x64" },
+    { package: "@penguinharness/agent-state-gix-linux-x64-gnu@0.1.0", when: "target:linux-x64-gnu" },
+    { package: "@penguinharness/agent-state-gix-linux-x64-musl@0.1.0", when: "target:linux-x64-musl" },
+    { package: "@penguinharness/agent-state-gix-darwin-arm64@0.1.0", when: "target:darwin-arm64" },
+    { package: "@penguinharness/agent-state-gix-win32-x64@0.1.0", when: "target:win32-x64" },
   ],
 })
-class AgentStateGitDeps implements Deps {}
-
-@Module({ children: [AgentStateGitDeps] })
-class RootModule {}
+class AgentStateGixDeps implements Deps {}
 
 export default definePlugin({
-  modules: [AgentStateGit, RootModule],
+  modules: [AgentStateGix, AgentStateGixDeps],
 });
 ```
+
+`Deps` is a build-time metadata role declaration and needs no dummy `RootModule` wrapper; `penguin-gen-ifaces` projects it into top-level `depMatrix` / `deps` fields without requiring runtime instantiation of an empty component.
 
 Because this plugin exposes no user-selected features, `.project_config.toml` stays unchanged:
 
 ```toml
 [plugins]
-"@penguinharness/agent-state-git" = "*"
+"@penguinharness/agent-state-gix" = "*"
 ```
 
 #### Example 2: Additive capability surface and zero-argument `@Use()` (Interface-per-Feature)
@@ -137,8 +136,8 @@ _(Code-less content plugins such as pure Skills declare `{ package: "@penguinhar
 
 Hardware or execution backends (such as `cpu` vs. `cuda`) are user/machine decisions and **must never** be exposed as `kind: "additive"` interface imports:
 
-- **Bad practice**: `import { GPUFeature } from "@example/reranker/gpu"` (hard-binds downstream code to specific hardware and strips machine/user control).
-- **Recommended practice**: downstream code calls the unified interface with a runtime preference/fallback list — e.g. `reranker.run({ accelerators: [GPU, CPU] })` — while the facade registers each installed `kind: "config"` backend as a coexisting provider.
+- **Bad practice**: `import { GPUFeature } from "@example/reranker/gpu"` (hard-binds a general consumer to specific hardware and strips machine/user control).
+- **Recommended practice**: general consumers call the unified interface with a runtime preference/fallback list — e.g. `reranker.run({ accelerators: [GPU, CPU] })` — while the facade registers each installed `kind: "config"` backend into a shared provider slot. A plugin whose sole purpose is bound to one specific hardware stack (such as a CUDA profiler) should instead `@Use()` that backend's dedicated service interface directly rather than abusing `kind: "config"` feature imports.
 
 ```ts
 @Component({
@@ -233,14 +232,14 @@ export interface PartitionFeature {
 }
 ```
 
-- **Phase 1 restriction**: `depMatrix` accepts only built-in `PartitionFeature` components shipped by `@prismshadow/penguin-core` (e.g., `TargetFeature` with `namespace: "target"`, `OsFeature` with `namespace: "os"`, and future built-ins such as `ArchFeature`, `LibcFeature`, `EnvFeature`).
-- **Two-tier caching**: classifiers cache underlying probes via `ctx.cached(...)` (such as host triple or libc detection); the evaluator additionally memoizes `(ns, name)` boolean outcomes per host/session.
+- **Phase 1 restriction**: `depMatrix` accepts only built-in `PartitionFeature` components shipped by `@prismshadow/penguin-core` (such as `TargetFeature` with `namespace: "target"` supporting both 2-part targets `darwin-arm64` / `win32-x64` / `linux-x64` and 3-part Linux libc targets `linux-x64-gnu` / `linux-x64-musl` bridged with npm `package.json#libc` `"glibc"` / `"musl"`, `OsFeature`, `ArchFeature`, `LibcFeature`, and future built-ins such as `EnvFeature`).
+- **Two-tier caching**: classifiers cache underlying probes via `ctx.cached(...)` (such as host triple or zero-subprocess glibc detection via `process.report.getReport()`); the evaluator additionally memoizes `(ns, name)` boolean outcomes per host/session.
 
 #### 1.3 `Deps`
 
 ```ts
 export interface DepEntry {
-  /** Exact package specifier ("name@version"); version ranges are forbidden here. */
+  /** Package name, optionally pinned to an exact version ("name@version") for lockstep subpackages; unversioned entries coordinate with PRFC-0005 version baselines. */
   readonly package: string;
   /** Optional FeatureExpr string, or an array of FeatureExpr strings joined by implicit &&; absent means unconditional. */
   readonly when?: string | readonly string[];
@@ -257,7 +256,7 @@ export interface DepsMeta {
 }
 ```
 
-A `Deps` component with no `depMatrix` declares purely additive or unconditional dependencies. A `Deps` component with `depMatrix` restricts all namespaced atoms in `when` to the declared classifier namespaces.
+A `Deps` component with no `depMatrix` declares purely additive or unconditional dependencies. A `Deps` component with `depMatrix` restricts all namespaced atoms in `when` to the declared classifier namespaces. Pure metadata role declarations (classes implementing only `Deps` or `AdditiveFeature` with no runtime behavior) are projected by `penguin-gen-ifaces` into top-level `features` / `depMatrix` / `deps` fields and should not require runtime instantiation or dummy `RootModule` wrappers.
 
 ---
 
@@ -348,9 +347,11 @@ After build-time validation, `gen-ifaces` emits canonicalized `when` strings int
 
 ### 3. Index Server extraction and flat market `tags`
 
-#### 3.1 `ifaces.json` extraction
+#### 3.1 `ifaces.json` extraction and dual integrity pinning
 
-- `penguin-harness-plugins` (`src/assets.ts`) extends its extracted package-root assets from `["icon.svg", "README.md"]` to `["icon.svg", "README.md", "ifaces.json"]`, verifying tarball `sha512` before caching and attaching only a lightweight `ifaces` URL to each `index.json` row.
+- `penguin-harness-plugins` (`src/assets.ts`) extends its extracted package-root assets from `["icon.svg", "README.md"]` to `["icon.svg", "README.md", "ifaces.json"]`, keying the asset cache by tarball content `integrity` (not merely `name/version`) so caches never collide and backing packages without icons or READMEs are never skipped or re-downloaded.
+- After extraction, the Index Server hashes the extracted `ifaces.json` bytes into **`ifacesIntegrity` (`sha512-...`)** and attaches only the lightweight `ifaces` URL and `ifacesIntegrity` to each `index.json` row (never inlining `ifaces.json` bodies into `index.json`).
+- **Pre-consent and post-unpack verification**: before expanding dependencies or showing the confirmation Dock, the client must verify the fetched `ifaces.json` bytes against `ifacesIntegrity` (preventing a mirror or MITM from forging `deps` before consent). After downloading and unpacking the tarball, the installer must verify that `package/ifaces.json` inside the archive still matches the same `ifacesIntegrity`, rejecting and removing the package on any mismatch.
 - A dedicated Index Server may additionally pre-index extracted `ifaces.json` files to accelerate dependency and feature resolution queries prior to download, eliminating any need for two-stage installation.
 
 #### 3.2 Market `tags` and external market converters
@@ -384,7 +385,10 @@ After build-time validation, `gen-ifaces` emits canonicalized `when` strings int
 4. **Server Lock and garbage collection (coordinating with PRFC-0005)**:
    - Server Lock (`freeze installation`) records each machine's final unified `features` set (including locally resolved `PartitionFeature` outcomes) along with exact versions and `sha512` `integrity` pins for every installed facade and backing package.
    - Uninstalling a facade or switching `config` features recomputes the static expansion closure across all Projects and removes unreferenced backing packages; switching features at the same package version must not be short-circuited by an unchanged version check.
-   - Pure payload/library backing packages (`plugin.modules` empty in `ifaces.json`) installed through a confirmed `ifaces.json#deps` expansion are admitted by `vetInstalled`.
+   - Pure payload/library backing packages (`plugin.modules` empty and no library parts) installed through a confirmed `ifaces.json#deps` expansion are admitted by `vetInstalled` (while direct top-level installation of such bare payload packages remains rejected) and are never listed in `.project_config.toml` `[plugins]`.
+5. **Prefix co-location and builtin facade boundary**:
+   - When both a facade and its backing package are installed under the user plugin prefix `<root>/plugins/node_modules/`, the facade resolves its sibling backing package via standard Node resolution (`createRequire` / `import`), and because neither carries npm runtime dependencies, both work directly with no-npm desktop installations.
+   - If a facade ships as a **builtin** plugin under `<installation>/plugins/` or pushed `hmr/` assets, Node's upward module lookup from that builtin prefix will **not** traverse into `<root>/plugins/node_modules/`; therefore a builtin facade must either bundle its host's backing package in the same builtin prefix or resolve user-prefix backing packages via a host-supplied prefix resolver.
 
 ---
 
@@ -394,39 +398,39 @@ After build-time validation, `gen-ifaces` emits canonicalized `when` strings int
 
 ### Index Single-Artifact Symmetry
 
-> Every `name@version` row in the plugin index (`manifest.toml` and `index.json`) corresponds to exactly one tarball and carries no multi-artifact feature matrix.
+> Every package version row in the plugin index corresponds to exactly one archive artifact and carries no multi-artifact feature matrix.
 
-Platform and feature payload splits are modeled as independent packages referenced by facade plugins in `ifaces.json`, while the index maintains only the single tarball and its extracted assets (`icon.svg`, `README.md`, `ifaces.json`). Breaking this invariant destroys parity with npm and forces index merging, channel selection, and asset caching into multi-variant complexity.
+Platform and feature payload splits are modeled as independent packages referenced by facade plugins in their static interface tables, while the index maintains only the single archive and its extracted metadata assets (icon, documentation, and static interface table). Breaking this invariant destroys parity with npm and forces index merging, channel selection, and asset caching into multi-variant complexity.
 
 ### Additive Feature Unification
 
-> Every `AdditiveFeature` with `kind: "additive"` that may be requested by downstream plugins must compose purely under set union and preserve structural compatibility with `Base`.
+> Every additive feature that may be requested by downstream plugins must compose purely under set union and preserve structural compatibility with the base interface surface.
 
-Because a single harness process hosts one active copy of each plugin package, downstream feature requirements must unify by set union and be statically proven backward-compatible by `checkIfaces` at build time. Allowing destructive or mutually exclusive downstream features would cause unresolvable conflicts across co-installed plugins.
+Because a single harness process hosts one active copy of each plugin package, downstream feature requirements must unify by set union and be statically proven backward-compatible at build time. Allowing destructive or mutually exclusive downstream features would cause unresolvable conflicts across co-installed plugins.
 
 ### No Force Backend via Feature Import
 
-> Hardware and execution backends (such as GPU, CUDA, or CPU) must be modeled strictly as user/machine `kind: "config"` features and may never be exported as `Interface-per-Feature` imports for downstream plugins.
+> Hardware and execution backends (such as GPU, CUDA, or CPU) must be modeled strictly as user/machine configuration features and may never be exported as downstream feature imports.
 
-Downstream plugins declare runtime preference and fallback order (e.g., `accelerators: [GPU, CPU]`) against a unified interface rather than statically importing a hardware backend. Breaking this invariant strips operators and machines of deployment control and destroys cross-machine portability.
+General downstream consumers declare runtime preference and fallback order against a unified interface rather than statically binding a hardware backend (genuinely hardware-exclusive tools instead depend directly on that backend's dedicated service interface). Breaking this invariant strips operators and machines of deployment control and destroys cross-machine portability.
 
-### Static Pre-Install Resolution and No Silent Escalation
+### Static Pre-Install Resolution and Integrity-Pinned Consent
 
-> All feature-driven package expansions and newly activated features on already-installed upstream plugins must be resolved statically from `ifaces.json` before downloading any tarball and confirmed together in one Dock prompt.
+> All feature-driven package expansions and newly activated features on already-installed upstream plugins must be resolved statically from integrity-pinned interface tables before downloading any archive, confirmed together in one prompt, and verified against the unpacked package's own interface table.
 
-Index Server extraction of `ifaces.json` enables zero-execution, single-pass planning without two-stage installation. Allowing dynamic runtime installs or silent feature activation would undermine user consent and trust boundaries.
+Index Server extraction and digest pinning of static interface tables enable zero-execution, tamper-evident, single-pass planning without two-stage installation. Allowing dynamic runtime installs, silent feature activation, or unverified pre-install metadata would undermine user consent and trust boundaries.
 
 ### Parser Isolation from Feature Patterns
 
-> `FeatureExpr` lexing and LL(1) parsing are globally fixed, strictly disjoint from operator characters in all identifiers and values, and never controlled by any `PartitionFeature` `pattern` or `values`.
+> Feature expression lexing and LL(1) parsing are globally fixed, strictly disjoint from operator characters in all identifiers and values, and never controlled by any host classifier's validation pattern or allowlist.
 
-`parseFeatureExpr` always produces a validated AST first; a classifier's `pattern` or `values` performs only post-parse semantic checking on the extracted value. Breaking this invariant lets plugin patterns corrupt parser behavior or introduce ReDoS and grammar ambiguities.
+The globally fixed parser always produces a validated expression tree first; each classifier's validation pattern or allowlist performs only post-parse semantic checking on the extracted value. Breaking this invariant lets plugin patterns corrupt parser behavior or introduce regular-expression backtracking and grammar ambiguities.
 
 ### Discovery Filter, Never Install Gate
 
-> Market `tags` (including `internal` and flat atomic platform tags) control only default Market visibility filtering and external market conversion, and never block package installation.
+> Flat atomic discovery tags in the plugin index control only default Market visibility filtering and external market conversion, and never block package installation.
 
-Hard installation eligibility belongs solely to the package's own constraints (`platformRefusal` and `ifaces.json` checks). Treating discovery tags as an install gate would silently turn presentation metadata into a second, drifting source of installation truth.
+Hard installation eligibility belongs solely to the package's own platform constraints and static interface checks. Treating discovery tags as an install gate would silently turn presentation metadata into a second, drifting source of installation truth.
 
 ---
 
@@ -482,6 +486,13 @@ Hard installation eligibility belongs solely to the package's own constraints (`
 ---
 
 ## Changes
+
+### v1.1.0
+
+- Added: dual integrity pinning (`ifacesIntegrity`) for pre-install fetched and post-unpack `ifaces.json` plus integrity-keyed asset caching, closing pre-consent mirror tampering.
+- Added: 3-part Linux libc target support (`linux-x64-gnu` / `linux-x64-musl`) in `TargetFeature` and explicit no-npm desktop (`direct-install`) compatibility notes.
+- Added: builtin-facade vs `<root>/plugins/` prefix co-location boundary and strict top-level rejection vs expansion-only admission for pure payload backing packages.
+- Fixed: removed dummy `RootModule` wrapper from Example 1, clarified that metadata-only `Deps` / `AdditiveFeature` declarations need not be instantiated at runtime, noted the dedicated-service-interface path for hardware-exclusive tools under `No Force Backend`, and cleaned internal identifiers out of `Invariants` per PRFC-0022.
 
 ### v1.0.0
 

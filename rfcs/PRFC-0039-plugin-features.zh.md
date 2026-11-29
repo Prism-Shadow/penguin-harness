@@ -38,8 +38,8 @@ PenguinHarness 插件在向跨平台原生二进制（如 `@penguinharness/agent
      - `kind: "additive"`：可加代码/能力面（如 `ocr`），允许下游插件通过类型导入隐式请求，构建期必须可证明向后兼容；
      - `kind: "config"`：用户/机器配置变体（如 `cpu` / `cuda`），只能由用户或机器配置决定，严禁下游插件代码强绑。
    - **`PartitionFeature`（互斥划分 / 环境分类器）**：必须声明显式 `namespace`（如 `target`、`os`），实现零依赖、纯只读、按机可缓存的 `check(ctx, name)`；在表达式中必须以 `ns:value` 形式引用（如 `target:linux-x64`、`os:linux`）。**Phase 1 仅支持宿主内置的 `PartitionFeature` 进入 `depMatrix`。**
-3. **单次静态展开，零两阶段安装**：
-   开发者向索引提交插件后，Index Server 自动从已验签的 tarball 中提取 `icon.svg`、`README.md` 与 **`ifaces.json`**（并可预处理加速查询）。用户在市场点「安装」时，客户端先拉取极轻的 `ifaces.json`，结合目标机 `PartitionFeature` 与请求的 `AdditiveFeature` 静态算出完整依赖清单，一次性放进下载确认 Dock。
+3. **单次静态展开、完整性双锁与零两阶段安装**：
+   开发者向索引提交插件后，Index Server 在校验 tarball 的 `sha512` 后自动提取 `icon.svg`、`README.md` 与 **`ifaces.json`**，并把 `ifaces.json` 自身的 **`ifacesIntegrity`（`sha512-...`）** 一并写入 `index.json`。用户在市场点「安装」时，客户端先拉取并校验极轻的 `ifaces.json`，结合目标机 `PartitionFeature` 与请求的 `AdditiveFeature` 静态算出完整依赖清单，一次性放进下载确认 Dock；待 tarball 解包后再次核验包内 `ifaces.json` 与前置确认摘要一致，彻底堵死镜像篡改与两阶段安装。此外，由于平台子包通过 `ifaces.json#deps` 而非 npm `optionalDependencies` 展开，门面与子包均无运行时 npm 依赖，天然兼容无 npm 桌面端直装（`direct-install`）。
 
 ---
 
@@ -47,12 +47,11 @@ PenguinHarness 插件在向跨平台原生二进制（如 `@penguinharness/agent
 
 #### 示例 1：纯平台拆分（`TargetFeature`，PRFC-0005 引用典例）
 
-`@penguinharness/agent-state-git` 将各平台 Git 二进制拆为独立内部包，仅通过内置 `TargetFeature` 展开：
+`@penguinharness/agent-state-gix`（以及类似的原生二进制插件）将各平台编译好的 `.node` / 原生二进制拆为独立内部包，仅通过内置 `TargetFeature` 展开。Linux 动态链接的原生二进制区分 `gnu`（glibc）与 `musl`，因此 `TargetFeature` 在 Linux 上支持三段目标（`linux-x64-gnu` / `linux-x64-musl`）并与非 Linux 二段目标（`darwin-arm64` / `win32-x64`）并存：
 
 ```ts
 import {
   Component,
-  Module,
   TargetFeature,
   definePlugin,
   type Deps,
@@ -61,26 +60,26 @@ import {
 @Component({
   depMatrix: [TargetFeature],
   deps: [
-    { package: "@penguinharness/agent-state-git-linux-x64@0.1.0", when: "target:linux-x64" },
-    { package: "@penguinharness/agent-state-git-darwin-arm64@0.1.0", when: "target:darwin-arm64" },
-    { package: "@penguinharness/agent-state-git-win32-x64@0.1.0", when: "target:win32-x64" },
+    { package: "@penguinharness/agent-state-gix-linux-x64-gnu@0.1.0", when: "target:linux-x64-gnu" },
+    { package: "@penguinharness/agent-state-gix-linux-x64-musl@0.1.0", when: "target:linux-x64-musl" },
+    { package: "@penguinharness/agent-state-gix-darwin-arm64@0.1.0", when: "target:darwin-arm64" },
+    { package: "@penguinharness/agent-state-gix-win32-x64@0.1.0", when: "target:win32-x64" },
   ],
 })
-class AgentStateGitDeps implements Deps {}
-
-@Module({ children: [AgentStateGitDeps] })
-class RootModule {}
+class AgentStateGixDeps implements Deps {}
 
 export default definePlugin({
-  modules: [AgentStateGit, RootModule],
+  modules: [AgentStateGix, AgentStateGixDeps],
 });
 ```
+
+`Deps` 属于纯构建期元数据声明角色，不需要为了挂载它额外套一层无意义的 `RootModule`；`penguin-gen-ifaces` 会将其投影到顶层 `depMatrix` / `deps` 字段中，而不必在运行期实例化一个空组件。
 
 该插件没有用户可选特性，因此在 `.project_config.toml` 中仍保持最简写法：
 
 ```toml
 [plugins]
-"@penguinharness/agent-state-git" = "*"
+"@penguinharness/agent-state-gix" = "*"
 ```
 
 #### 示例 2：可加能力面 + 零参数 `@Use()` 自动推导（Interface-per-Feature）
@@ -137,8 +136,8 @@ _(仅无代码的纯内容插件，如纯 Skill，在 `Deps` 组件中显式声�
 
 硬件/执行后端（如 `cpu` vs `cuda`）属于用户或机器配置抉择，**绝不能**作为 `kind: "additive"` 暴露给下游 `import`：
 
-- **反例**：`import { GPUFeature } from "@example/reranker/gpu"`（下游强绑硬件，破坏可移植性并剥夺机器与用户决策权）。
-- **正例**：下游面向统一接口在运行时声明优先级与回退列表，例如 `reranker.run({ accelerators: [GPU, CPU] })`；各后端作为可共存的 `kind: "config"` `AdditiveFeature` 注册为独立 Provider，由用户或机器表选择安装。
+- **反例**：`import { GPUFeature } from "@example/reranker/gpu"`（通用消费方强绑硬件，破坏可移植性并剥夺机器与用户决策权）。
+- **正例**：通用消费方面向统一接口在运行时声明优先级与回退列表，例如 `reranker.run({ accelerators: [GPU, CPU] })`；各后端作为可共存的 `kind: "config"` `AdditiveFeature` 注册到统一提供方插槽，由用户或机器表选择安装。若某个插件本质上就是面向特定硬件的专用工具（如 CUDA 性能分析器），则应直接通过零参数 `@Use()` 依赖该硬件后端的独立服务接口，而非滥用 `kind: "config"` 特性导入。
 
 ```ts
 @Component({
@@ -233,14 +232,14 @@ export interface PartitionFeature {
 }
 ```
 
-- **内置分类器（Phase 1）**：`depMatrix` 仅允许引用核心提供的内置 `PartitionFeature`（如 `TargetFeature`（`namespace: "target"`）、`OsFeature`（`namespace: "os"`），按需扩展 `ArchFeature`、`LibcFeature`、`EnvFeature` 等）。
-- **双层缓存**：分类器内部通过 `ctx.cached(...)` 缓存底层探测结果（如 triple / libc）；宿主求值器额外按 `(ns, name)` 缓存 `check()` 布尔返回值。
+- **内置分类器（Phase 1）**：`depMatrix` 仅允许引用核心提供的内置 `PartitionFeature`（如 `TargetFeature`（`namespace: "target"`，同时支持二段目标 `darwin-arm64` / `win32-x64` / `linux-x64` 与 Linux 三段 libc 目标 `linux-x64-gnu` / `linux-x64-musl`，并与 npm `package.json#libc` 的 `"glibc"` / `"musl"` 拼写衔接）、`OsFeature`（`namespace: "os"`）、`ArchFeature`（`namespace: "arch"`）、`LibcFeature`（`namespace: "libc"`），按需扩展 `EnvFeature` 等）。
+- **双层缓存**：分类器内部通过 `ctx.cached(...)` 缓存底层探测结果（如 triple / libc，在 Node 上优先零子进程读取 `process.report.getReport()`）；宿主求值器额外按 `(ns, name)` 缓存 `check()` 布尔返回值。
 
 #### 1.3 `Deps`
 
 ```ts
 export interface DepEntry {
-  /** 精确包版本（"name@version"），不允许版本区间。 */
+  /** 包名（可带精确版本 "name@version"，如同步发版的平台子包；不带版本时与 PRFC-0005 的版本基线约束衔接）。 */
   readonly package: string;
   /** 可选条件：单条 FeatureExpr 字符串，或数组（隐式 && 连接）；省略表示无条件。 */
   readonly when?: string | readonly string[];
@@ -257,7 +256,7 @@ export interface DepsMeta {
 }
 ```
 
-无 `depMatrix` 的 `Deps` 组件表示纯可加（或无条件）依赖；含 `depMatrix` 的组件仅允许在其 `when` 中引用已声明的 `PartitionFeature` 命名空间。
+无 `depMatrix` 的 `Deps` 组件表示纯可加（或无条件）依赖；含 `depMatrix` 的组件仅允许在其 `when` 中引用已声明的 `PartitionFeature` 命名空间。纯元数据角色类（仅实现 `Deps` 或 `AdditiveFeature`、自身无业务运行时行为）由 `penguin-gen-ifaces` 投影进顶层 `features` / `depMatrix` / `deps` 后即可作为构建期声明，无需在运行期强制实例化或包裹哑 `RootModule`。
 
 ---
 
@@ -348,9 +347,11 @@ export type FeatureExpr =
 
 ### 3. Index Server 提取与市场 `tags`
 
-#### 3.1 Index Server 提取 `ifaces.json`
+#### 3.1 Index Server 提取 `ifaces.json` 与完整性双锁
 
-- `penguin-harness-plugins` 的 `src/assets.ts` 将提取清单从 `["icon.svg", "README.md"]` 扩展为 `["icon.svg", "README.md", "ifaces.json"]`，校验 tarball 的 `sha512` 后提取至静态资源树，并在 `index.json` 行上仅附加轻量 `ifaces` URL（不把 `ifaces.json` 正文内联进 `index.json`）。
+- `penguin-harness-plugins` 的 `src/assets.ts` 将提取清单从 `["icon.svg", "README.md"]` 扩展为 `["icon.svg", "README.md", "ifaces.json"]`，资产缓存目录按 tarball 的内容 `integrity`（而非仅 `name/version`）寻址，避免缓存串用或漏提无图标/无 README 的内部子包。
+- 提取完成后，Index Server 对 `ifaces.json` 字节计算 **`ifacesIntegrity`（`sha512-...`）**，并在 `index.json` 行上仅附加轻量的 `ifaces` URL 与 `ifacesIntegrity`（不把 `ifaces.json` 正文内联进 `index.json`）。
+- **下载前与解包后双校验**：客户端在静态展开与展示确认 Dock 前，必须先校验所拉取 `ifaces.json` 与 `ifacesIntegrity` 一致（防止镜像/中间人在确认前伪造 `deps`）；在下载并解包 tarball 后，还必须校验包内 `package/ifaces.json` 仍与同一 `ifacesIntegrity` 一致，否则立即移除并拒绝安装。
 - 独立 Index Server 可在此基础上对已提取的 `ifaces.json` 做预索引/预处理，提供加速的依赖与特性展开查询接口，实现下载前一次性解析，无需两阶段安装。
 
 #### 3.2 市场 `tags` 与外部市场 Converter
@@ -384,7 +385,10 @@ export type FeatureExpr =
 4. **Server Lock 与垃圾回收（与 PRFC-0005 衔接）**：
    - Server Lock（`freeze installation`）记录每台机器最终合并后的完整 `features` 集合（含本机解析的 `PartitionFeature` 命中结果）及全部实际落盘包（含 Facade 与 backing packages）的精确版本与 `sha512` `integrity`。
    - 卸载 Facade 或切换 `config` feature 时，宿主按所有 Project 的静态展开闭包自动清理不再被引用的 backing package；同版本切换 feature 时避免因版本号相同而短路跳过重装。
-   - 对仅作纯库/原生负载的 backing package（`ifaces.json` 中 `plugin.modules` 为空），`vetInstalled` 应对通过已确认 `ifaces.json#deps` 展开安装的依赖包放行。
+   - 对仅作纯库/原生负载的 backing package（`ifaces.json` 中 `plugin.modules` 为空且无库内容），`vetInstalled` 应对通过已确认 `ifaces.json#deps` 展开安装的依赖包放行（同时继续拒绝用户直接顶层安装此类裸负载包），且不将其写入 `.project_config.toml` 的 `[plugins]` 启动表。
+5. **前缀同置与内置门面边界**：
+   - 当 Facade 与其 backing package 均安装于用户插件前缀 `<root>/plugins/node_modules/` 下时，Facade 可直接通过标准 Node 模块解析（`createRequire` / `import`）加载同级 backing package，且两者均不含 npm 依赖，天然兼容无 npm 桌面端直装。
+   - 若某个 Facade 随构建作为**内置（builtin）插件**发布在 `<installation>/plugins/` 或推送资产目录中，Node 从内置目录向上的模块解析**不会**穿过 `<root>/plugins/node_modules/`；因此内置 Facade 要么在同一内置前缀中一并随包携带当前目标的 backing package，要么经由宿主注入的前缀感知解析器定位用户前缀中的 backing package。
 
 ---
 
@@ -394,39 +398,39 @@ export type FeatureExpr =
 
 ### Index Single-Artifact Symmetry
 
-> 索引仓库与 `index.json` 中的每一个 `name@version` 仅对应唯一一份 tarball，不承载按特性或平台展开的多产物变体矩阵。
+> 插件索引中的每一个包版本条目仅对应唯一一份归档产物，不承载按特性或平台展开的多产物变体矩阵。
 
-特征分发差异统一由 Facade 插件通过独立包名与 `ifaces.json#deps` 表达，索引层仅维护包版本到单一 tarball 及提取资产（`icon.svg`、`README.md`、`ifaces.json`）的映射。打破该不变量将摧毁与 npm 的对称性，迫使索引合并、渠道选择与资产缓存全面复杂化。
+特征分发差异统一由门面插件通过独立包名与静态条件依赖表达，索引层仅维护包版本到单一归档及其提取资产（图标、说明文档与静态接口表）的映射。打破该不变量将摧毁与 npm 生态的同构性，迫使索引合并、渠道选择与资产缓存全面复杂化。
 
 ### Additive Feature Unification
 
-> 凡是允许被下游插件依赖请求的 `AdditiveFeature`（`kind: "additive"`），在任意非空子集并集下必须保持纯增量与结构向后兼容，且不得改写或削减既有契约。
+> 凡是允许被下游插件依赖请求的可加特性，在任意非空子集并集下必须保持纯增量与结构向后兼容，且不得改写或削减既有契约。
 
-在单进程单副本模型下，多插件对同一上游的 feature 需求必须通过集合并集满足，并由构建期 `checkIfaces` 静态证明 `Base + F` 结构兼容 `Base`。若允许下游请求互斥或破坏性 feature，进程内将出现无法消除的隐式覆盖与依赖冲突。
+在单进程单副本模型下，多插件对同一上游的特性需求必须通过集合并集满足，并在构建期静态证明启用特性后的接口面结构兼容基础版本。若允许下游请求互斥或破坏性特性，进程内将出现无法消除的隐式覆盖与依赖冲突。
 
 ### No Force Backend via Feature Import
 
-> 硬件或执行后端变体（如 GPU / CUDA / CPU）只能作为用户或机器配置的 `kind: "config"` 特性，严禁通过 `Interface-per-Feature` 暴露给下游插件静态导入强绑。
+> 硬件或执行后端变体（如 GPU / CUDA / CPU）只能作为用户或机器配置特性，严禁通过面向下游的可加特性导入强绑执行后端。
 
-下游插件应在运行时面向统一接口声明后端优先级与回退列表（如 `accelerators: [GPU, CPU]`），而非通过静态 `import` 锁死执行后端。打破该不变量会剥夺用户与机器的配置决策权并破坏插件跨机器可移植性。
+通用消费方应在运行时面向统一接口声明后端优先级与回退列表，而非通过静态特性导入锁死执行后端（真正只服务单一硬件的专用工具应直接依赖该硬件的独立服务接口）。打破该不变量会剥夺用户与机器的配置决策权并破坏插件跨机器可移植性。
 
-### Static Pre-Install Resolution and No Silent Escalation
+### Static Pre-Install Resolution and Integrity-Pinned Consent
 
-> 所有由特性触发的依赖包与特性增量必须在下载任何 tarball 之前依据 `ifaces.json` 静态展开，并连同对已安装插件的新增特性提权一并进入单次用户确认。
+> 所有由特性触发的依赖包与特性增量必须在下载任何归档之前依据经完整性摘要钉死的静态接口表展开，连同对已安装插件的新增特性提权一并进入单次用户确认，且解包后的接口表必须与前置确认摘要一致。
 
-依托 Index Server 提取的 `ifaces.json`，安装面可在无代码执行、无两阶段下载的前提下给出确定性清单。若允许脚本动态静默拉包或静默开启已装插件的新特性，将直接破坏信任边界与透明确认模型。
+依托索引服务端提取并钉死摘要的静态接口表，安装面可在无代码执行、无两阶段下载的前提下给出确定性且防篡改的清单。若允许脚本动态静默拉包、静默提权，或在确认前与解包后使用不一致的接口表，将直接破坏信任边界与透明确认模型。
 
 ### Parser Isolation from Feature Patterns
 
-> `FeatureExpr` 的词法字符集与 LL(1) 语法全局唯一固定，绝对不受任何 `PartitionFeature` 的 `pattern` 或 `values` 控制，且操作符字符集与标识符字符集严格不相交。
+> 特性条件表达式的词法字符集与 LL(1) 语法全局唯一固定，绝对不受任何环境分类器的校验模式或值白名单控制，且操作符字符集与标识符字符集严格不相交。
 
-`parseFeatureExpr` 先行完成词法隔离与结构解析，`PartitionFeature` 的 `pattern` / `values` 仅在解析之后对提取出的纯 `value` 做合法性 `check`。打破该不变量会导致解析器行为随插件漂移，引入病态语法与 ReDoS 风险。
+全局固定解析器先行完成词法隔离与结构解析，各环境分类器的校验模式或值白名单仅在解析之后对提取出的纯值做合法性检验。打破该不变量会导致解析器行为随插件漂移，引入病态语法与正则回溯拒绝服务风险。
 
 ### Discovery Filter, Never Install Gate
 
-> 市场索引中的 `tags`（含 `internal` 与扁平平台原子标）仅控制市场默认视图过滤与外部生态转换，绝不构成安装拒绝条件。
+> 市场索引中的扁平原子发现标签仅控制市场默认视图过滤与外部生态转换，绝不构成安装拒绝条件。
 
-用户通过 Tag Filter 显式查看、手动指定包名或经由 `ifaces.json` 展开安装时，安装链不因 `tags` 拦截；硬性兼容性门槛仅由包自身的 `platformRefusal` 与 `ifaces.json` 校验承担。打破该不变量会让索引过滤字段演变为第二套隐式安装真相源。
+用户通过标签筛选显式查看、手动指定包名或经由静态依赖展开安装时，安装链不因发现标签拦截；硬性兼容性门槛仅由包自身的平台声明与静态接口校验承担。打破该不变量会让索引展示字段演变为第二套隐式安装真相源。
 
 ---
 
@@ -486,6 +490,13 @@ export type FeatureExpr =
 ---
 
 ## Changes
+
+### v1.1.0
+
+- 新增：`ifaces.json` 前置与解包后双完整性锁（`ifacesIntegrity`）及按 tarball 完整性寻址的资产缓存要求，防止确认前镜像篡改静态依赖表。
+- 新增：`TargetFeature` 对 Linux 三段 libc 目标（`linux-x64-gnu` / `linux-x64-musl`）的支持及无 npm 桌面端直装（`direct-install`）兼容性说明。
+- 新增：内置 Facade 与 `<root>/plugins/` 前缀同置解析边界，以及纯负载 backing package 顶层安装拒绝与展开准入边界。
+- 修正：移除示例 1 中冗余的哑 `RootModule` 包装，明确纯元数据 `Deps` / `AdditiveFeature` 角色类无需运行期实例化，并在 `No Force Backend` 下补充专用硬件工具的独立服务接口边界；清理 `Invariants` 中内部实现标识符以符合 PRFC-0022。
 
 ### v1.0.0
 
