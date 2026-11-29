@@ -19,7 +19,8 @@ the agent do every step itself, the desktop app included.
   the generator beside its CLI. A CLI pushed to a machine as one file has none and says so.
 - `penguin plugin link` accepts any kind of plugin, including a package of workbenches, Skills,
   hooks or MCP servers alone. It used to refuse every package without server modules, with an
-  error saying the package contributed none of these.
+  error saying the package contributed none of these. Such a link is listed as a link in the
+  plugin library, with no fault for the entry file it does not need.
 - `penguin agent plugin install <name> --agent-id <id>` installs a library plugin on an agent, as
   **Install on Agent** on the **Plugins** page does. Running it again rewrites the agent's copy, so
   an edit of a linked package reaches the agent without a new version.

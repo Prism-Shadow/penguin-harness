@@ -16,7 +16,8 @@
   `ifaces.json`，包不需要 `node_modules`，也不需要 npm 或网络。随后它按插件库的方式读取这个包，并列出包里
   有什么。桌面端在 CLI 旁边附带了这个生成器；以单个文件推送到机器上的 CLI 没有生成器，会直接说明。
 - `penguin plugin link` 接受任何类型的插件，包括只含工作台、Skill、钩子或 MCP Server 的包。以前它拒绝一切
-  不带服务端模块的包，报错却说这个包这几样都没有。
+  不带服务端模块的包，报错却说这个包这几样都没有。这样的链接作为插件库中的链接列出，不会因为缺少它本不需要的入口
+  文件而报故障。
 - `penguin agent plugin install <name> --agent-id <id>` 把插件库中的插件安装到 Agent，与**插件**页的
   **安装到 Agent** 相同。再次运行会重写 Agent 上的副本，所以链接的插件包改动后，不必换版本就能同步到 Agent。
   `penguin agent plugin remove` 卸载插件（仅 Project owner）。
