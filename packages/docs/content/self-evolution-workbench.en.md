@@ -59,9 +59,11 @@ A Benchmark that is not finished is masked. Its card is dimmed under a notice, *
 
 The workbench comes with `example-benchmark`, whose sample evaluations test `default_agent`, so the page has data from the start. It is written the first time the workbench loads: if you delete it, it stays deleted.
 
+The example and the built-in Benchmarks are written once each. When an update of the workbench ships a Benchmark that is new, it is written on the next load; a later version of one you already have is not written over yours. Its card offers the update instead (the refresh icon, which names the version). Updating replaces the Benchmark with the new version and deletes its evaluation records, so the confirm asks first, and a Benchmark that is still being evaluated cannot be updated until the evaluation ends.
+
 ### Built-in Benchmarks
 
-The workbench also comes with Benchmarks built from public evaluation sets: **PenguinHarness Benchmark Sec A** to **Sec E**, each a subset chosen to run on CPU-only Docker, a Train/Test package pair for each of the six **GDPEVO Essential** scenarios, and **Biomedical prediction across patients and recordings**. Each one's description names the original benchmark:
+The workbench also comes with Benchmarks built from public evaluation sets: **PenguinHarness Benchmark Sec A** to **Sec E**, each a subset chosen to run on CPU-only Docker, and a Train/Test package pair for each of the six **GDPEVO Essential** scenarios. Each one's description names the original benchmark:
 
 | Benchmark | Original benchmark: what it measures |
 | --- | --- |
@@ -72,7 +74,6 @@ The workbench also comes with Benchmarks built from public evaluation sets: **Pe
 | `penguinharness-benchmark-sec-e` | Terminal-Bench 4.0: hard, realistic tasks done in a terminal |
 | `penguinharness-benchmark-gdpevo-essential-<scenario>-train` | GDPEVO Essential: five training questions in one business scenario, displayed as five Cases and completed in one continuous Agent Session and container |
 | `penguinharness-benchmark-gdpevo-essential-<scenario>-test` | GDPEVO Essential: five held-out questions in the matching scenario, each evaluated independently |
-| `penguinharness-benchmark-biomedical-repeated-measures` | Written for PenguinHarness: two prediction tasks on the UCI Parkinsons datasets that test whether a model generalizes to patients it has not seen |
 
 GDPEVO Essential measures self-evolution within each scenario: train on its five Train Cases, freeze the learned Agent State, then evaluate it on the paired Test package. Launch the shared training task once, keep its Session and container between questions, and count its usage once. The Case statements give the launch instructions and the mapping to each question’s score. Test questions use separate containers and Sessions. GDPevo's answers are public, so during a GDPevo task the agent can reach only the model provider's API host, not the internet.
 
@@ -282,7 +283,7 @@ Any member of the Project can delete a Benchmark, from its card in the list, not
 Let any evaluation of the Benchmark finish before you delete it. Deleting does not stop a running evaluation, which goes on writing into the Benchmark's directory: the directory comes back without a `benchmark_config.toml`, is not listed, and has to be deleted by hand.
 
 > [!NOTE]
-> Deleting `example-benchmark` or a [built-in Benchmark](#built-in-benchmarks) is final too: they are written only on the workbench's first load, never again.
+> Deleting `example-benchmark` or a [built-in Benchmark](#built-in-benchmarks) is final too: each one is written once, never again, not even by a later version of the workbench.
 
 ## After an upgrade
 

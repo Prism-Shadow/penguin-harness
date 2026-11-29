@@ -5,14 +5,15 @@
  * seed folder holds the manifest and every case's statement and rubric READMEs. The demo lists
  * them as the workbench's handler lists a freshly seeded folder.
  *
- * The package exports them as its published files (`./workbenches/*`): the catalog by its
- * subpath, the seed folders through the `@rsi-workbench-seeds` alias the gallery's Vite and
- * Vitest configs resolve from that same subpath, since a glob takes no package name. Only the
+ * The package exports them one file at a time beside its workbench, which carries them as one
+ * archive (`./seeds/*`): the catalog by its subpath, the seed folders through the
+ * `@rsi-workbench-seeds` alias the gallery's Vite and Vitest configs resolve from that same
+ * subpath, since a glob takes no package name. Only the
  * manifest's top-level scalars are read here (the description, the version, the run count and the
  * status): the format's own reader runs on Node only, and the tables after them say nothing the
  * list shows.
  */
-import catalog from "@penguinharness/rsi-workbench/workbenches/benchmark/seeds/catalog.json";
+import catalog from "@penguinharness/rsi-workbench/seeds/catalog.json";
 import type { BenchmarkStatus } from "./rsi-workbench-contract";
 
 const SEED_FILES = import.meta.glob<string>(
