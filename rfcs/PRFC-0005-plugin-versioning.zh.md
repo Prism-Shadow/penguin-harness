@@ -10,20 +10,21 @@
 - PRFC PR: [Prism-Shadow/penguin-harness#1242](https://github.com/Prism-Shadow/penguin-harness/pull/1242)（承接草案 [Prism-Shadow/penguin-harness-design#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106)）
 - Implementation PR: 未开始
 - 依赖：[PRFC-0001](./PRFC-0001-module.zh.md)「模块架构」、[PRFC-0003](./PRFC-0003-plugin.zh.md)「插件架构」、PRFC-0004「插件的作用域」
+- 相关：插件特性 RFC（`plugin-features`，独立配套草案）
 
 ## Summary
 [summary]: #summary
 
-一个安装在其单一模块树中对任意插件包至多只加载一份副本——没有嵌套多版本共存，也不引入回溯式版本求解器。插件的版本、依赖、兼容性检查与生产复刻被拆成四个彼此正交的层次：`plugin.version` 用于向人与注册表标示该库当前所处的状态；`plugin.dep.<pkg>.version` 用于标示消费方构建时所针对的依赖基线；`plugin.dep.iface` 承载静态结构化接口契约（`ifaces.json`），并引入契约版本号（沿袭 COM 与 GLIBC 的思路），让重要底座库可以在单份已装副本内兼顾类型变更与语义漂移下的旧版兼容；`freeze installation` 则把各 Project 的松散声明表与服务端的精确 lock 拆开，用于生产环境确定性复刻。消费方保持零参数 `@Use()`——契约版本号与可加性依赖 `features` 在构建期直接从实际导入的 TypeScript 类型与导出面静态推导，不再作为装饰器选项交给人类或 AI 手填，同时明确将“通过 feature import 强制指定执行后端”定为反例。一套三阶段静态检查器（本地构建、索引 CI、安装前与启动期）负责机械化守住全部边界。
+一个安装在其单一模块树中对任意插件包至多只加载一份副本——没有嵌套多版本共存，也不引入回溯式版本求解器。插件的版本、跨插件兼容性与生产复刻被拆成四个彼此正交的层次：`plugin.version` 用于向人与注册表标示该库当前所处的状态；`plugin.dep.<pkg>.version` 用于标示消费方构建时所针对的依赖基线；`plugin.dep.iface` 承载静态结构化接口契约（`ifaces.json`），并引入契约版本号（沿袭 COM 与 GLIBC 的思路），让重要底座库可以在单份已装副本内兼顾类型变更与语义漂移下的旧版兼容；`freeze installation` 则把各 Project 的松散声明表与服务端的精确 lock 拆开，用于生产环境确定性复刻。消费方保持零参数 `@Use()`——契约版本号在构建期由实际被 `@Use()` 绑定的接口自动盖章（绝不由裸 `import type` 触发）；特性分类、`FeatureExpr` 与条件依赖展开（如 `TargetFeature`）交由配套的插件特性 RFC 规范，本篇仅在版本与 lock 衔接面引用。一套三阶段静态检查器（本地构建、索引 CI、安装前与启动期）负责机械化守住全部边界。
 
 ## Motivation
 [motivation]: #motivation
 
 ### 背景
 
-插件是给这套 harness 扩展能力的 npm 包，安装在服务端的数据根插件前缀（`<root>/plugins/`，以及随构建内置的插件）中，并接入平台的单一模块树（见 [PRFC-0003](./PRFC-0003-plugin.zh.md#reference-level-explanation)）。Project 在 `.project_config.toml`（`[plugins]` 与 `[plugins.<machineId>]`）里声明自己想用哪些插件，服务端则读取所有 Project 的并集，装进同一棵模块树，并通过 `ifaces.json` 做整树结构化类型检查。
+插件是给这套 harness 扩展能力的 npm 包，安装在服务端的数据根插件前缀（`<root>/plugins/`，以及随构建内置的插件）中，并接入平台的单一模块树（见 [PRFC-0003](./PRFC-0003-plugin.zh.md#reference-level-explanation)）。插件索引中每个 `name@version` 对应唯一一份 tarball，Index Server 在入库时一并提取 `ifaces.json`（与 `icon.svg`、`README.md` 同路），使依赖与契约元数据在下载前即可静态读取。Project 在 `.project_config.toml`（`[plugins]` 与 `[plugins.<machineId>]`）里声明自己想用哪些插件，服务端则读取所有 Project 的并集，装进同一棵模块树，并通过 `ifaces.json` 做整树结构化类型检查。
 
-一台服务器同时承载多个 Project。PRFC-0004 已经定下插件配置的作用域：加载是进程级的，分级的是配置——machine 一级放机器事实，project 一级放 Project 的意愿。紧接着要回答两个彼此相连的问题：版本落在哪一级，以及当一个插件依赖另一个插件、而上游发生破坏性更新（breaking update）时该怎么办。
+一台服务器同时承载多个 Project。PRFC-0004 已经定下插件配置的作用域：加载是进程级的，分级的是配置——machine 一级放机器事实，project 一级放 Project 的意愿。紧接着要回答两个彼此相连的问题：版本落在哪一级，以及服务端如何治理插件间依赖上的破坏性更新（breaking update）。
 
 ### 问题一：一台服务器，两个 Project，两个版本
 
@@ -31,7 +32,7 @@
 
 如果允许在 Project 配置里任意钉死版本，并指望运行时“把同一个包的两份副本并排装进一棵模块树”，系统就造出了一个模块树根本承载不了的表达——谁写下冲突的版本，运行时唯一能做的就是失败。
 
-### 问题二：插件间依赖遇上破坏性更新
+### 问题二：破坏性更新、插件间依赖与可复刻性
 
 再把插件间依赖加进来：插件 A 依赖插件 B，而 B 从 `0.1 -> 0.2` 甚至 `v1 -> v2` 发生了破坏性更新。
 
@@ -42,59 +43,53 @@
 
 1. **不做多版本嵌套副本，不做 SAT 求解器**：一个安装只有一棵扁平模块树和一份 `<root>/plugins/node_modules/<name>`。
 2. **不能把插件间依赖塞进 npm 的 `package.json#dependencies`**：无 npm 的桌面端安装路径（`direct-install`）会直接拒绝携带 npm 运行时依赖的包；而且交由 `npm install` 在后台静默拉取插件依赖，会破坏前置用户同意原则，也会绕过索引通道的校验。
-3. **生产环境需要确定性复刻（`freeze installation`）**：Project 里的松散表表达的是意愿，运维还需要一份规范化的服务端 lock——钉死实际解析的版本、features 与 `sha512` 完整性摘要——以便在不发生漂移的前提下复刻线上环境。
-4. **插件越来越多地由 AI Agent 与人类共同编写**：任何把真相拆在 TypeScript 类型注解和自由格式装饰器选项（`{ version, features }`）两处的接口形状，都会诱发模型幻觉出错误版本号、瞎编或过度申请 feature、以及类型与选项脱节。好的设计应让错误写法根本表达不出来，并靠静态检查器把规范兜住，而不是指望人或 Agent 自觉。
+3. **生产环境需要确定性复刻（`freeze installation`）**：Project 里的松散表表达的是意愿（包括依赖 `TargetFeature` 等特性按平台展开的门面插件），运维还需要一份规范化的服务端 lock——钉死全部实际落盘包的确切版本、合并后的 features 与 `sha512` 完整性摘要——以便在不发生漂移的前提下复刻线上环境。
+4. **插件越来越多地由 AI Agent 与人类共同编写**：任何把真相拆在 TypeScript 类型注解和自由格式装饰器版本选项两处的接口形状，都会诱发模型幻觉出错误版本号并制造静默漂移。好的设计应让错误写法根本表达不出来，并靠静态检查器把规范兜住，而不是指望人或 Agent 自觉。
 
 ### 为什么现在就得回答
 
-边界划在什么时候，决定了后续治理、测试与安全的复杂度。在第一批插件间依赖落地之前，把单副本原则、四层拆分、类型驱动的静态契约绑定、可加性依赖 feature、三阶段静态检查器以及松散表与 lock 的分离定下来，就能让整个平台既不背版本求解器的包袱，也不给静默安装留后门。
+边界划在什么时候，决定了后续治理、测试与安全的复杂度。在第一批插件间依赖落地之前，把单副本原则、四层拆分、构建期静态契约绑定、三阶段静态检查器以及松散表与 lock 的分离定下来，就能让整个平台既不背版本求解器的包袱，也不给静默安装留后门。
 
 ## Guide-level explanation
 [guide-level-explanation]: #guide-level-explanation
 
 ### 四个正交层次
 
-插件版本与依赖的每一项职责只落在一个地方：
+插件版本与可复刻性的每一项职责只落在一个地方：
 
 | 层次 | 作用 | 落在哪里 |
 |---|---|---|
 | `plugin.version` | 向人、目录与更新检查标示该库自身所处的状态 | 插件的 `package.json` 与索引条目 |
-| `plugin.dep.<pkg>.version` | 标示消费方构建时所针对的依赖版本基线 | 消费方的依赖声明 / 索引条目 |
-| `plugin.dep.iface` | 不执行插件代码即完成结构化形状检查，并记录契约版本与 feature 归属 | 构建生成的 `ifaces.json`（摘要进 `index.json`） |
+| `plugin.dep.<pkg>.version` | 标示消费方构建时所针对的依赖版本基线 | 消费方的依赖声明 / `ifaces.json` |
+| `plugin.dep.iface` | 不执行插件代码即完成结构化形状检查，并记录契约版本 | 构建生成的 `ifaces.json`（由 Index Server 提取分发） |
 | `freeze installation` | 将 Project 级松散意愿与服务端精确现状分开，用于生产复刻 | `.project_config.toml` 的松散表 → 服务端的 lock |
 
 一个安装对每个插件包依然只保留**一份一致的已装副本**。Project 的 `[plugins]` 表用松散方式说清“需要什么”；服务端的 lock 说清“这台机器上此刻实际装着并跑着什么”。
 
-### 写一个有依赖的插件：零参数 `@Use()`
+### 绑定依赖：零参数 `@Use()`，裸 `import type` 不触发依赖
 
-插件作者（无论是人还是 AI）**不需要**在 `@Use()` 里手填版本号或 feature 字符串数组，只需写最普通的 TypeScript 导入与零参数 `@Use()`：
+插件作者（无论是人还是 AI）**不需要**在 `@Use()` 里手填版本号或 feature 选项，只需写最普通的 TypeScript 与零参数 `@Use()`：
 
 ```ts
-import type { VisionService } from "@penguinharness/vision";
-import type { VisionOcr } from "@penguinharness/vision/ocr"; // 归属于可加性 feature "ocr"
+import type { BrowserService } from "@penguinharness/browser";
 
 @Component()
 export class MyPlugin {
-  @Use() private readonly vision!: VisionService;
-  @Use() private readonly ocr!: VisionOcr;
+  @Use() private readonly browser!: BrowserService;
 }
 ```
 
-构建期，`gen-ifaces` 读取上游包的 `ifaces.json`，自动把两件事盖章写入 `MyPlugin` 的 `ifaces.json`：每个引用接口当前对应的精确契约版本（就像 C 链接器自动打上 `memcpy@GLIBC_2.14`），以及实际用到的最小可加性 feature 集合（`["ocr"]`）。若确实需要显式绑定旧契约，消费方直接导入提供方导出的具名旧类型或子路径（如 `@penguinharness/browser/v1`），让 TypeScript 直接拿旧形状约束每一处调用。
+构建期，`gen-ifaces` 读取上游包的 `ifaces.json`，自动把 `BrowserService` 当前对应的精确契约版本盖章写入 `MyPlugin` 的 `ifaces.json`（就像 C 链接器自动打上 `memcpy@GLIBC_2.14`）。工具函数或类型守卫里的纯 `import type`（例如在 `function isVulkan(...)` 中引用 `CPUTrait`、`GPUTrait`）在编译后会被擦除，**不会**产生任何运行时依赖——只有启动模块上的 `@Use()` 字段与显式 `Deps` 组件才表达安装期需求。若确实需要显式绑定旧契约，消费方直接导入提供方导出的具名旧类型或子路径（如 `@penguinharness/browser/v1`），让 TypeScript 直接拿旧形状约束每一处调用。
 
-### 反例典范：绝不通过 feature import 强绑执行后端
+### 与插件特性 RFC 的衔接（以 `TargetFeature` 为例）
 
-把 feature 与导入接口绑定，只适用于**可加性的能力面**（新增的 API 或子系统，如 `VisionOcr`）。它刻意不解决、也不应该被下游插件用来强绑硬件或执行后端（例如 GPU 与 CPU，或某一个具体的 OS 沙箱后端）。下游代码强绑后端（force backend）是坏实践——它会破坏跨机可移植性、在消费方之间制造无法调和的冲突，并剥夺用户与运维的抉择权。
+特性的集合论分类（`AdditiveFeature` 与 `PartitionFeature`）、`FeatureExpr` 文法以及基于门面插件的条件展开机制，详见独立配套的**插件特性 RFC**（`plugin-features`）。从版本治理视角看，最典型的场景是 `TargetFeature`：
 
-```ts
-// NO — 下游静态强绑硬件或执行后端是坏实践：
-import type { GPUFeature } from "@penguinharness/engine/gpu";
+- 门面插件（如 `@penguinharness/agent-state-git@0.1.0`）在其 `Deps` 组件中通过内置 `TargetFeature` 声明各平台支撑包（例如 `target:linux-x64` 时展开 `@penguinharness/agent-state-git-linux-x64@0.1.0`，`target:darwin-arm64` 时展开 `@penguinharness/agent-state-git-darwin-arm64@0.1.0`）。
+- 在 `.project_config.toml` 里，Project 只记顶层门面插件的松散需求（`"@penguinharness/agent-state-git" = "*"`），不记 `target:*`，也不记自动展开的支撑包。
+- 在一台 Linux x64 服务端上，安装面在下载任何字节前静态展开 `ifaces.json`，在一次前置确认视图中同时列出门面与命中的平台支撑包，并将两者的精确版本、本机命中的 `target:linux-x64` 以及 `sha512` 摘要一并记入该服务端的 lock。
 
-// YES — 在运行时声明优先级与回退列表，由用户或宿主配置抉择：
-const engine = run({ accelerators: [GPU, CPU] }); // 优先使用 GPU，由用户或机器配置决定
-```
-
-某台机器上具体安装和启用哪个后端或加速变体，属于机器事实（如 `target`）、用户/管理员配置或宿主能力路由的职责，绝不进入下游插件的静态 `import` 列表。
+同理，可加能力特性（`kind: "additive"`）在单份已装副本上按集合并集满足所有消费方，而硬件/执行后端变体（`kind: "config"`，如 CPU 与 CUDA）属于用户或机器配置抉择，不可由下游代码静态强绑（推荐在运行时用 `run({ accelerators: [GPU, CPU] })` 声明优先级与回退列表）。完整特性规范见插件特性 RFC。
 
 ### 不装两份副本，怎么处理破坏性更新
 
@@ -107,7 +102,7 @@ const engine = run({ accelerators: [GPU, CPU] }); // 优先使用 GPU，由用�
 
 ### 前置同意、冲突拦截与 freeze
 
-在下载任何字节之前，安装面会仅凭索引元数据静态算出完整的依赖闭包与 feature 并集。所有待装包、连带升级的依赖以及 feature 提升都会在同一次前置确认面板中全部列出；无法调和的冲突当场具名拒绝，不必等到重启后才炸。
+在下载任何字节之前，安装面从 Index Server 拉取极轻的 `ifaces.json`，静态算出完整的依赖闭包与 feature 并集。所有待装包、连带升级的依赖以及 feature 提升都会在同一次前置确认面板中全部列出；无法调和的冲突当场具名拒绝，不必等到重启后才炸。
 
 正常模式下，安装与更新会按松散表重新解析并刷新服务端 lock；**freeze 模式**下则严格照 lock 安装、不重新解析、逐一校验 `sha512` 完整性，任何漂移一律拒绝。
 
@@ -125,20 +120,20 @@ const engine = run({ accelerators: [GPU, CPU] }); // 优先使用 GPU，由用�
 插件间依赖**绝不**写进 npm 的 `package.json#dependencies`。
 
 - npm 的 `dependencies` 只保留给纯第三方运行时库（构建期纯 JS 依赖打包进 `dist/`，仅白名单内的原生扩展保留为 npm 运行时依赖）。
-- 插件间依赖记录在 Penguin 自己的元数据中（`ifaces.json` 与插件索引条目），由 Penguin 自己的安装器作为顶层包逐一安装。
+- 插件间依赖记录在 Penguin 自己的元数据中（`ifaces.json`，由 `@Use()` 字段与 `Deps` 组件静态投影），由 Penguin 自己的安装器作为顶层包逐一安装。
 
 这样分层保住了三件事：没有 npm 的桌面端（`direct-install`）依然可以安装带插件间依赖的包；每个依赖都能走统一的 `sha512` 校验与字节级下载进度；绝不会有依赖藏在 `npm install` 子进程里静默下载。
 
-### 消费方绑定：类型驱动的零参数 `@Use()`
+### 消费方绑定：零参数 `@Use()` 与契约版本自动盖章
 
 在现有内核里，`@Bind("slot.entry.id")` 用于绑定向外输出的代码贡献，而 `@Use()`（或 `@Use(Module)`）用于声明向内消费的依赖需求，接口身份直接取自字段的 TypeScript 类型注解。
 
-与其给 `@Use()` 增加 `{ version?, features? }` 选项对象，不如保持 **TypeScript 类型面作为唯一真相源**：
+**`@Use()` 上的 TypeScript 类型面始终是契约绑定的唯一真相源：**
 
-- **契约版本由构建期自动盖章（`gen-ifaces`）**：契约版本标示接口的语义/ABI 代际——类比 `GLIBC_2.14` 或 `IFoo2`，只在发生破坏性类型或语义变化时递增，而不是每次修 bug 升 patch 就变。构建期 `gen-ifaces` 读取上游包的 `ifaces.json` 查得所引用接口的契约号，将其连同消费方所见的接口形状快照一并静态写入消费方的 `ifaces.json`。若消费方确实要定向绑定旧契约，只需导入提供方导出的具名旧类型或子路径（如 `@x/b/v1`），让 `tsc` 直接用旧形状校验代码。
-- **类型即能力（Interface-per-Feature）自动反推**：提供方声明的每个代码级可加性 feature，在自身 `ifaces.json` 中将其导出的能力接口或子路径（如 `@x/vision/ocr` 导出的 `VisionOcr`）与该 feature 名关联。消费方 `@Use()` 了 `VisionOcr` 后，`gen-ifaces` 自动反推出 `"ocr"` 作为对 `@x/vision` 的必需 feature。机器内置 feature（如 OS / 架构 / libc 对应的 `target`）以及用户/宿主侧的执行后端选择（如 GPU / CPU）绝不暴露为消费方可导入的 feature。
-- **纯内容插件兜底**：没有服务端模块或 `@Use()` 字段的纯内容插件（例如只在 Skill 文本中调用另一插件 CLI/MCP 的纯 Skill 包）无法从 TypeScript 字段推导依赖，改为在静态包清单中显式声明依赖与可加性 feature，并由检查器对照上游已发布的白名单严格校验。
-- **可加性铁律（Additive）**：因为一个安装只装一份 `@x/b`，如果插件 A 需要 `@x/b` 的 feature `"a"`，插件 C 需要 `@x/b` 的 feature `"b"`，安装面必须用并集 `@x/b[a, b]` 同时满足二者。因此所有允许被依赖请求的 feature 必须是**可加的**（只增量开启能力或附带组件，绝不削减功能或与其他 feature 互斥）。互斥构建变体与执行后端不可进入依赖声明。
+- **契约版本由构建期自动盖章（`gen-ifaces`）**：契约版本标示接口的语义/ABI 代际——类比 `GLIBC_2.14` 或 `IFoo2`，只在发生破坏性类型或语义变化时递增，而不是每次修 bug 升 patch 就变。构建期 `gen-ifaces` 扫描启动模块上的 `@Use()` 字段，读取上游包的 `ifaces.json` 查得每个引用接口的契约号，将其连同消费方所见的接口形状快照一并静态写入消费方的 `ifaces.json`。
+- **显式绑定旧契约**：若消费方确实要定向绑定旧契约，只需导入提供方导出的具名旧类型或子路径（如 `@x/b/v1`）并用 `@Use()` 绑定，让 `tsc` 直接拿旧形状校验每一处调用。
+- **`import type` 保持零副作用**：未被 `@Use()` 绑定的裸 `import type`（例如类型守卫或工具函数）从不登记为运行时依赖或契约要求。
+- **特性请求与条件依赖**：`@Use()` 如何推导 `kind: "additive"` 特性、纯内容插件如何在 `Deps` 中显式声明依赖，以及 `TargetFeature` 等 `PartitionFeature` 分类器如何展开平台支撑包，均由配套的插件特性 RFC 定义。在单副本模型下，凡是经由依赖请求的 feature 必须按集合并集可加合并。
 
 ### 提供方兼容：静态契约声明与运行时分发
 
@@ -148,7 +143,7 @@ const engine = run({ accelerators: [GPU, CPU] }); // 优先使用 GPU，由用�
 - **实践中不会导致膨胀。**
   1. 结构上向后兼容的改动（新增方法、新增可选参数、放宽入参、收窄返回值）本身就能通过 `checkIfaces`，无需新开契约号。
   2. 保留旧契约完全按库的重要程度自愿开启：普通插件永远只有当前 1 份契约（零开销）；核心库也只维护很小的滑动窗口，过了过渡期即可下线旧契约。
-  3. 完整类型签名只留在包内的 `ifaces.json` 里，全网拉取的 `index.json` 只抽极精简的契约版本与可加性 feature 摘要（如 `contracts: { Foo: [1, 2] }`、`features: ["ocr"]`），不拖累索引体积。
+  3. 完整类型签名只留在包内的 `ifaces.json` 里（由 Index Server 与 `icon.svg`、`README.md` 同路按需分发），`index.json` 自身保持轻量。
 - **运行时实现保持灵活。** 只要*声明*是静态的，运行时实现既可以写成薄 facade 类，也可以采用 Stripe API 式的链式转换（`v1 -> v2 -> v3`），或者由单个自定义 resolver 工厂按请求的契约版本分发；树里没有消费方绑定旧契约时，旧版 facade 惰性不实例化。
 - **无匹配旧契约时的策略。** 同一兼容大版本内（`0.x` 为同一 minor 内）自动解析到当前已装的兼容契约。跨大版本且提供方未声明兼容旧契约时，若默认静默取最新容易引入语义或类型漂移；更稳妥的默认方向是把未匹配的消费方判为 `unsatisfied` 并在安装前提示，具体的拒绝与放行尺度留待实践中权衡。
 
@@ -156,34 +151,33 @@ const engine = run({ accelerators: [GPU, CPU] }); // 优先使用 GPU，由用�
 
 松散意愿与精确落盘状态刻意分成两层：
 
-- **Project 松散表（`.project_config.toml`）**：`[plugins]` 与 `[plugins.<machineId>]` 记录每个 Project 的意愿——需要哪些插件，以及可选的松散提示（版本基线或用户勾选的 features）。Project 表不代表各自隔离的副本，服务端始终对所有 Project 求并集形成安装闭包。
-- **服务端安装 lock**：每台服务端安装维护一份规范化的 lock，准确刻画 `<root>/plugins/` 当前实际落盘的状态（物理上 `node_modules` 已经承担了单副本现状，缺的正是这份可校验、可复刻的规范）。每条记录包含：
-  - `name` 与精确解析的 `version`，
-  - 最终合并的 `features` 集合（Project/用户选择、依赖自动推导的可加性 features 与本机自动解析的内置 `target` 之并集），
+- **Project 松散表（`.project_config.toml`）**：`[plugins]` 与 `[plugins.<machineId>]` 仅记录每个 Project 显式请求的顶层插件与可选松散提示（版本基线或用户勾选的非内置 features）。内置 `PartitionFeature` 命中结果（如 `target:linux-x64`）以及自动展开的支撑包**不写入** `.project_config.toml`。Project 表不代表各自隔离的副本，服务端始终对所有 Project 求并集形成安装闭包。
+- **服务端安装 lock**：每台服务端安装维护一份规范化的 lock，准确刻画 `<root>/plugins/` 当前实际落盘的完整包集合（物理上 `node_modules` 已经承担了单副本现状，缺的正是这份可校验、可复刻的规范）。每条记录包含：
+  - `name` 与精确解析的 `version`（覆盖所有实际落盘包：门面插件、普通依赖以及经 `TargetFeature` 等特性展开的支撑包），
+  - 最终合并的 `features` 集合（Project/用户选择、依赖请求的可加性 features 与本机求值命中的 `PartitionFeature` 如 `target:linux-x64` 之并集），
   - `integrity`（已装产物的 `sha512-<base64>` 摘要——npm 路径与 release channel、离线归档一视同仁，均记录在案），
   - `source`（`registry`、`channel`、`offline`、`archive` 或 `builtin`），以及
   - 来源归因（由哪条松散表或哪个依赖方引入）。
 - **正常模式与 freeze 模式**：
-  - *正常模式*：结合插件索引与本机状态解析松散表、传递依赖及可加性 features，将完整方案送入前置确认面板，按拓扑序安装并更新 lock。
+  - *正常模式*：从 Index Server 拉取 `ifaces.json`，结合本机状态解析松散表、传递依赖与特性（含针对安装机求值的 `TargetFeature`），将完整方案送入前置确认面板，按拓扑序安装并更新 lock（卸载门面或切换特性时自动清理不再被引用的支撑包）。
   - *freeze 模式*：严格按 lock 安装，不再向注册表或索引重新解析，解包前逐个核对 `sha512` `integrity`，任何缺失或摘要不符一律 fail-closed 拒绝，从而实现确定性的生产复刻。
 
 ### 静态检查器、治理、测试与安全
 
-因为契约版本、接口形状与 feature 归属全部落成了静态语义化符号，规范不再依赖人或 AI 的自觉。三阶段确定性、零代码执行的静态检查器串起完整生命周期：
+因为契约版本与接口形状全部落成了静态语义化符号，规范不再依赖人或 AI 的自觉。三阶段确定性、零代码执行的静态检查器串起完整生命周期：
 
 1. **阶段 1 —— 本地开发与构建期（`tsc` + `gen-ifaces` + `penguin plugin check`）**：
-   - *符号与类型合法性（`tsc`）*：直接拦住瞎编接口、不存在的 feature 子路径以及与旧契约真实形状不符的调用。
+   - *符号与类型合法性（`tsc`）*：直接拦住瞎编接口、缺失导出以及与旧契约真实形状不符的调用。
    - *禁止污染 npm 依赖边界*：检测到 npm `package.json#dependencies` 中混入其他 Penguin 插件（通过 `ifaces.json` 或索引归属识别）即拒绝构建，防止人或 AI 破坏无 npm 桌面端或绕过前置同意。
-   - *机器证明 Feature 可加性*：对提供方声明的每个可加性 feature `F`，用 `checkIfaces` 验证 `Base + F` 下的每一个基础接口都仍结构可赋值给 `Base`——把“feature 必须可加”变成编译期可证明的定理，而不是口头约定。
    - *提供方 Breaking Change 守卫*：拿新构建的 `ifaces.json` 与索引中上一已发布版本比对；若仍沿用旧契约号（如 `Foo@1`）却不再兼容上一版形状，直接报错拦截，要求恢复兼容、递增契约号或换包名发布。
-   - *最小面与依赖图卫生*：拒绝循环依赖、拒绝静态清单中引用不存在的包名或 feature 名、拒绝声明了却未实际使用的依赖或 feature。
+   - *可加性证明与依赖图卫生*：执行插件特性 RFC 规定的编译期 `checkIfaces` 可加性证明（`Base + F` 结构可赋值给 `Base`），拒绝循环依赖，并拦截未知或未使用的显式依赖声明。
 2. **阶段 2 —— 插件索引 CI（`penguin-harness-plugins`）**：
-   - *全生态静态反向依赖检查（Crater 模式）*：提供方发布新版本入库时，CI 不执行任何插件代码，直接对所有反向依赖方记录的契约版本与 feature 视图批量运行 `checkIfaces`。
+   - *全生态静态反向依赖检查（Crater 模式）*：提供方发布新版本入库时，CI 不执行任何插件代码，直接对所有反向依赖方记录的契约版本批量运行 `checkIfaces`。
    - *旧契约行为测试门禁（兜住语义漂移）*：静态类型检查无法捕获类型不变但语义漂移的极端情况（GLIBC 场景），因此提供方每声明一个旧契约（如 `Foo@1`），都必须附带对应的自动化契约测试并由 CI 针对新实现跑通。
-   - *依赖闭合、可信源优先级与产物审计*：校验依赖与 feature 图在可信源内完全闭合（内置索引优先，先到先得，防依赖混淆攻击），复现校验 `sha512` 摘要，并拦截违规安装脚本。
+   - *依赖闭合、可信源优先级与产物审计*：校验依赖图在可信源内完全闭合（内置索引优先，先到先得，防依赖混淆攻击），提取并核验 `ifaces.json` 与确定性 `sha512` 摘要，并拦截违规安装脚本。
 3. **阶段 3 —— 安装前确认与运行期启动（服务端 + 下载 Dock + loader）**：
-   - *零静默下载与单次前置确认*：下载任何字节前静态算完完整闭包、契约匹配与可加性 feature 并集，在单一确认视图中一次列出所有新增依赖、依赖升级与 feature 变更（「被 A、B 依赖」），不可解冲突在下载前直接拦截。
-   - *禁止静默 feature / 权限提升*：若新装插件 A 导致已安装的插件 B 需要开启新 feature，安装面必须显式披露对 B 的提升并经用户同意后才允许生效。
+   - *零静默下载与单次前置确认*：下载任何 tarball 前读取 Index Server 提取的 `ifaces.json`，静态算完完整闭包、契约匹配与特性展开（含 `TargetFeature`），在单一确认视图中一次列出所有新增包、依赖升级与特性提升（「被 A、B 依赖」），不可解冲突在下载前直接拦截。
+   - *禁止静默特性 / 权限提升*：若新装插件 A 导致已安装的插件 B 需要开启新 feature，安装面必须显式披露对 B 的提升并经用户同意后才允许生效。
    - *加载期跨插件 `checkIfaces` 与 `freeze` 校验*：loader 将所有已加载插件的 `ifaces`（不再局限于平台自身表）并入 `checkIfaces` 对比，确保手工篡改或漂移的磁盘状态在启动前被精准拦截；`freeze` 模式强制校验精确的 `sha512` 锁摘要。
 
 ## Invariants
@@ -205,7 +199,7 @@ const engine = run({ accelerators: [GPU, CPU] }); // 优先使用 GPU，由用�
 
 > 无论插件 feature 如何分类或分发，凡是通过插件依赖请求的 feature 仍必须满足可加性，使单份已装副本能够满足所有消费方的并集需求。
 
-既然一个安装只保留一份依赖副本，多个消费方对同一依赖提出的 feature 要求就必须能通过集合并集无冲突地合并。依赖请求的 feature 只代表可机械验证可加性的能力面；互斥变体与执行后端属于用户、机器或宿主配置，而非依赖声明。打破这一性质会在单副本模型下重新引入无法调和的菱形冲突与后端锁死。
+既然一个安装只保留一份依赖副本，多个消费方对同一依赖提出的 feature 要求就必须能通过集合并集无冲突地合并，并与配套的插件特性 RFC 保持一致。互斥变体与执行后端属于用户、机器或宿主配置，而非依赖声明。打破这一性质会在单副本模型下重新引入无法调和的菱形冲突与后端锁死。
 
 ### 先同意后下载与锁完整性
 
@@ -220,9 +214,7 @@ const engine = run({ accelerators: [GPU, CPU] }); // 优先使用 GPU，由用�
 
 维护旧契约会给重要底座库带来额外的适配层与测试成本。将其设计为按重要性自愿开启可以收住这份开销，代价则是普通插件跨大版本时仍会打断未跟进的下游，直到下游升级或上游换名发布。
 
-保持零参数 `@Use()` 并把依赖 feature 绑定到可加性的导出接口，意味着提供方需要设计清晰、模块化的能力接口而不是随意堆字符串开关；此外，不含 TypeScript 代码的纯内容插件仍需保留一套受白名单检查的静态清单兜底。
-
-引入正式的服务端 lock 增加了一份需要与插件前缀保持一致的状态，在升级、卸载与回滚路径上都必须妥善维护。
+引入正式的服务端 lock 增加了一份需要与插件前缀保持一致的状态，在升级、卸载、切换特性与回滚路径上都必须妥善维护。
 
 最后，本提案对于「两个 Project 想要同一普通插件互不兼容的两份已装版本」依然不给进程内直接答案，只给间接出路，其中最彻底的拆安装方案成本不低。
 
@@ -231,9 +223,7 @@ const engine = run({ accelerators: [GPU, CPU] }); // 优先使用 GPU，由用�
 
 模块树的价值在于整棵一起做签名级校验。把包身份钉死在「一个安装一份」上，是唯一保住单一全局命名空间与可靠单例身份的位置。
 
-**零参数 `@Use()` + 类型驱动推导 vs. `@Use(Module, { version?, features? })`。** 在 `@Use()` 上放选项对象会制造两处真相源——TypeScript 类型注解一处、装饰器选项一处。在 AI Agent 参与编写与维护插件的生态里，自由填写的 `version` 与 `features` 字段最容易引发幻觉字符串、过度申请能力以及类型与版本号脱节。由构建器从上游 `ifaces.json` 自动盖章契约号（类比 `ld`）并从导入的能力接口反推可加性 feature，在编译期就把整类错误消灭掉。
-
-**运行时后端偏好（`run({ accelerators: [GPU, CPU] })`）vs. 静态后端 feature 导入（`import { GPUFeature }`）。** 把硬件或执行后端做成可导入的 feature 会让下游代码与特定机器的部署事实死绑，在缺少该后端的机器或存在其他消费方偏好时立即破裂。运行时偏好列表把部署决策权留给用户与宿主，同时保持下游代码可移植。
+**零参数 `@Use()` + 构建期自动盖章 vs. `@Use(Module, { version?, features? })`。** 在 `@Use()` 上放选项对象会制造两处真相源——TypeScript 类型注解一处、装饰器选项一处。在 AI Agent 参与编写与维护插件的生态里，自由填写的 `version` 与 `features` 字段容易引发幻觉字符串与类型/版本脱节。由构建器从上游 `ifaces.json` 自动盖章契约号（类比 `ld`），保持 TypeScript 类型面为唯一真相源，同时让裸 `import type` 保持完全无副作用。
 
 **单副本上的版本化契约 vs. 树内多副本命名空间（同时安装 `foo@1` 与 `foo@2`）。** v1.0.0 拒绝了在树内按版本后缀并排安装同一个包的两份副本，v2.0.0 保留这一拒绝：进程里依然只有一份 `foo`、一个模块实例，也没有回溯式版本求解器。给接口声明加上契约版本号解决的是另一个更聚焦的问题——让重要底座库能从自己的单份副本里按需暴露旧契约 facade，同时完好保留整树结构化类型检查。
 
@@ -274,10 +264,9 @@ const engine = run({ accelerators: [GPU, CPU] }); // 优先使用 GPU，由用�
 [unresolved-questions]: #unresolved-questions
 
 1. **无匹配破坏性契约时的默认策略。** 上游发生破坏性更新且未声明兼容某消费方记录的契约版本时，是否一律将其判为 `unsatisfied` 拒绝，还是允许按策略回退到最新版本？默认拒绝更能防静默漂移，具体尺度留待实践中权衡。
-2. **freeze 的复刻粒度。** `freeze installation` 是按机器锁死（单份 lock 钉死 `target` 与 `integrity`，做同机精确复刻），还是拆成 Project 级逻辑 lock（`name@version` + 合并后的可加性 features）加机器级物化 lock（`target` + `integrity`），以支持把冻结的 Project 复刻到不同操作系统或架构的机器上？
+2. **freeze 的复刻粒度。** `freeze installation` 是按机器锁死（单份 lock 钉死 `target` 等 `PartitionFeature` 命中结果与 `integrity`，做同机精确复刻），还是拆成 Project 级逻辑 lock（`name@version` + 合并后的可加性 features）加机器级物化 lock（`target` + `integrity`），以支持把冻结的 Project 复刻到不同操作系统或架构的机器上？
 3. **原地升级、卸载与 feature 收缩。** 正在使用中的插件原地换版的粒度，以及最后一个请求某依赖或某可加性 feature 的消费方卸载后，服务端是保持现状还是在卸载时提示清理，尚待敲定。
-4. **feature 的分类与预构建分发。** 内置 feature（如 `target`）、用户选择 feature 与预构建产物如何在 `index.json` 中组织而不引发指数级（`2^N`）tarball 膨胀，交给独立的插件 features 设计去收口。
-5. **拆安装的长期成本。** 如果「一个不兼容版本集拆一个安装」从逃生口变成常态，Machine 侧的数据根与推送成本需要结合实际重新评估。
+4. **拆安装的长期成本。** 如果「一个不兼容版本集拆一个安装」从逃生口变成常态，Machine 侧的数据根与推送成本需要结合实际重新评估。
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
@@ -291,12 +280,12 @@ const engine = run({ accelerators: [GPU, CPU] }); // 优先使用 GPU，由用�
 
 ### v2.0.0
 
-- 新增：四层正交模型，拆分 `plugin.version`、`plugin.dep.<pkg>.version`、`plugin.dep.iface` 与 `freeze installation`（Project 松散表收敛为带 `sha512` 完整性的正式服务端 lock）。
-- 新增：面向 AI 与人类作者的零参数 `@Use()` 插件间依赖模型——由 `gen-ifaces` 从导入的 TypeScript 类型自动盖章契约版本并反推可加性依赖 feature（类型即能力），明确与 npm `package.json#dependencies` 分层，并给出反例典范禁止通过 feature import 强绑执行后端、改用运行时优先级配置。
+- 新增：四层正交模型，拆分 `plugin.version`、`plugin.dep.<pkg>.version`、`plugin.dep.iface` 与 `freeze installation`（Project 松散表收敛为覆盖所有实际落盘包、带 `sha512` 完整性的正式服务端 lock）。
+- 新增：面向 AI 与人类作者的零参数 `@Use()` 契约绑定模型（`gen-ifaces` 从上游 `ifaces.json` 自动盖章契约版本，保持裸 `import type` 零副作用），明确与 npm `package.json#dependencies` 分层，并与配套的插件特性 RFC 对齐（以 `TargetFeature` 为典型案例）。
 - 新增：COM / GLIBC 风格的静态契约版本化（`<包名>#<导出名>@<契约号>`），让重要底座库可在单份已装副本内自愿提供跨越类型变更与语义漂移的旧版兼容，同时保持 `checkIfaces` 静态类型校验。
-- 新增：三阶段静态检查器架构（本地构建/检查含机器证明 feature 可加性与提供方 breaking-change 守卫；索引 CI 静态反向依赖检查与旧契约行为测试门禁；安装前零下载确认与运行期跨插件 `checkIfaces` / `freeze` 锁完整性校验）。
+- 新增：三阶段静态检查器架构（本地构建/检查含提供方 breaking-change 守卫与 npm 边界检查；索引 CI 静态反向依赖 Crater 检查与旧契约行为测试门禁；安装前零下载确认与运行期跨插件 `checkIfaces` / `freeze` 锁完整性校验）。
 - 新增：遵循 PRFC-0022 的 `## Invariants` 节，以及 GLIBC / COM / Stripe / Cargo feature 合并的既有实践对照。
-- 更新：将背景与配置术语对齐至 PRFC-0003 已落地的 `.project_config.toml` 松散表与 `<root>/plugins/` 前缀，并更新未决问题以涵盖无匹配契约默认策略、freeze 复刻粒度与 features 设计边界。
+- 更新：将背景与配置术语对齐至 PRFC-0003（`.project_config.toml` 松散表、`<root>/plugins/` 前缀与 Index Server `ifaces.json` 提取），并将未决问题聚焦于版本策略与 lock 复刻边界。
 
 ### v1.0.0
 
