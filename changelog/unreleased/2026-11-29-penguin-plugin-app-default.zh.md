@@ -3,6 +3,7 @@
 - **Date:** 2026-11-29
 - **Type:** feature
 - **Scope:** `cli`, `server`, `desktop`, `skills`, `web`
+- **PR:** [#1973](https://github.com/Prism-Shadow/penguin-harness/pull/1973)
 
 [English](2026-11-29-penguin-plugin-app-default.md)
 
