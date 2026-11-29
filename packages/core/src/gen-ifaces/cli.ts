@@ -30,25 +30,24 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
   let checkOnly = false;
   let rootModulesOnly = false;
 
-  const missingOperand = (flag: string): never => {
-    console.error(`gen-ifaces: missing value for ${flag}`);
-    process.exit(2);
+  const takeOperand = (flag: string, next: string | undefined): string => {
+    if (next === undefined || next === "" || next.startsWith("-")) {
+      console.error(`gen-ifaces: missing value for ${flag}`);
+      process.exit(2);
+    }
+    return next;
   };
 
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     if (arg === "--project") {
-      if (i + 1 >= argv.length) missingOperand(arg);
-      projects.push(argv[++i]!);
+      projects.push(takeOperand(arg, argv[++i]));
     } else if (arg === "--out") {
-      if (i + 1 >= argv.length) missingOperand(arg);
-      outPath = argv[++i]!;
+      outPath = takeOperand(arg, argv[++i]);
     } else if (arg === "--components-out") {
-      if (i + 1 >= argv.length) missingOperand(arg);
-      componentsOut = argv[++i]!;
+      componentsOut = takeOperand(arg, argv[++i]);
     } else if (arg === "--sources") {
-      if (i + 1 >= argv.length) missingOperand(arg);
-      sourceRoots.push(`${path.resolve(argv[++i]!).split(path.sep).join("/")}/`);
+      sourceRoots.push(`${path.resolve(takeOperand(arg, argv[++i])).split(path.sep).join("/")}/`);
     } else if (arg === "--check") {
       checkOnly = true;
     } else if (arg === "--root-modules") {

@@ -653,6 +653,18 @@ export default { modules: [ParityComp] } satisfies Plugin;
       );
       expect(badFlag.status).toBe(2);
       expect(badFlag.stderr).toContain("missing value for --components-out");
+
+      // Missing operand before --check must NOT swallow --check as a file path or overwrite stale output
+      fs.writeFileSync(path.join(dir, "ifaces.json"), "stale\n");
+      const swallowedCheck = spawnSync(
+        process.execPath,
+        [BIN, "--project", "tsconfig.json", "--out", "ifaces.json", "--components-out", "--check"],
+        { cwd: dir, encoding: "utf8" },
+      );
+      expect(swallowedCheck.status).toBe(2);
+      expect(swallowedCheck.stderr).toContain("missing value for --components-out");
+      expect(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8")).toBe("stale\n");
+      expect(fs.existsSync(path.join(dir, "--check"))).toBe(false);
     },
     SPAWN_BUDGET,
   );
