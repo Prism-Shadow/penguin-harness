@@ -248,7 +248,7 @@ penguin session rename 402a2e24 -t "Q3 release prep" --json
 
 ## penguin agent
 
-`agent ls` lists the Project's agents with their id, name, session count and description. `agent create` creates an agent. `agent export` and `agent import` move an agent as a zip of its directory; see [penguin agent export and import](#penguin-agent-export-and-import). `agent api` manages an agent's API; see [penguin agent api](#penguin-agent-api).
+`agent ls` lists the Project's agents with their id, name, session count and description. `agent create` creates an agent. `agent export` and `agent import` move an agent as a zip of its directory; see [penguin agent export and import](#penguin-agent-export-and-import). `agent plugin` installs a library plugin on an agent; see [penguin agent plugin](#penguin-agent-plugin). `agent api` manages an agent's API; see [penguin agent api](#penguin-agent-api).
 
 ```bash
 penguin agent ls [--project-id <id>] [--json] [--server <url>]
@@ -286,6 +286,24 @@ penguin agent import <file.zip|file.tar.gz|directory> [--agent-id <id>] [--overw
 penguin agent export helper --traces last:20
 penguin agent import helper-20261109.zip --agent-id helper_copy
 penguin agent import ./ported/my_agent
+```
+
+### penguin agent plugin
+
+```bash
+penguin agent plugin install <name> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
+penguin agent plugin remove <name> --agent-id <id> [--project-id <id>] [--json] [--server <url>]
+```
+
+`install` installs a plugin of the plugin library on the agent, as **Install on Agent** on the **Plugins** page does: its Skills, its hook package, its MCP servers and its workbenches, each workbench copied into the agent's State, where the server loads it and puts it in the App Center. `<name>` is the library's name for the plugin, its npm name without the scope; a plugin not on the server yet goes there first with [`penguin plugin`](#penguin-plugin). The command lists the workbenches the plugin brought and each MCP server with its transport and target. Installing the plugin again rewrites the agent's copy from the library as it is now: for a linked package that is its directory, so an edit reaches the agent without a new version. Any Project member may install.
+
+`remove` uninstalls the plugin from the agent: its Skills, its hook package and its MCP servers, and its workbenches with their data. Only the Project owner may; a part that could not be removed is named and the command fails.
+
+The agent is always named with `--agent-id`, never taken from the conversation the command runs in.
+
+```bash
+penguin agent plugin install tickets --agent-id support
+penguin agent plugin remove tickets --agent-id support
 ```
 
 ### penguin agent api
@@ -345,15 +363,17 @@ penguin project ls
 
 Installs and removes the plugins on the server, which is an admin's to do: the CLI calls with the server's local API token, which is the admin's, so an agent can install a plugin it has reviewed in a conversation. Each command takes `--project-id` (defaulting to `PENGUIN_PROJECT_ID`, then `default_project`), `--json` and `--server`.
 
-- `penguin plugin install <specifier>` installs a plugin on the server: an npm package name, optionally with a version, range or tag (`@scope/name`, `name@1.2.0`), or an https link to a git repository or a tarball (`https://github.com/o/r`, `github:o/r#v1`). The server refuses anything else, such as a path that is not a package directory, an `http:` link or a link to a folder inside a repository. A plugin of Skills, hooks or MCP servers joins the plugin library, and you install it on an agent from the **Plugins** page. A plugin of server modules is also listed for the Project and loaded at once, which stops the agent runs in progress on the server.
-- `penguin plugin install <directory>` installs a plugin package from a local directory that holds a `package.json` (a directory wins over an npm name spelled the same). The package must be built: its `ifaces.json` is what the server reads, so run the package's build first (`npm install`, then `npm run build`, which runs `penguin-gen-ifaces`); a directory without one is refused before anything is sent. The CLI then reads it with the plugin library's own reader and stops, sending nothing, when the library would refuse it; it then zips the directory without `node_modules`, `.git` and `.npmrc` and uploads it the way **Upload a zip** does. When the server holds another version of the package, the command says so; add `--overwrite` to replace it. A package may carry MCP servers alone, declared as `mcpServers` contributions in its `src/index.ts`; after the upload the command prints one line per server the package carries, with its name, transport and target: the URL, or the command a stdio server runs on the server. This is how an agent installs a plugin it has ported; see [Import and export plugins](/skills#import-and-export-plugins).
-- `penguin plugin link <directory>` links a local plugin package directory into the server's plugin prefix: the directory stays where it is and the server loads it in place, so an edit to the directory applies on the next load instead of going through a package and upload every time. The CLI first reads the directory with the plugin library's own reader and stops, sending nothing, when the library would refuse it; the server then records the directory as a `file:` dependency of the prefix, which npm reifies as a symlink to the directory. When the name is already installed in the prefix, the command says so; add `--overwrite` to replace it with the link. The Plugins page shows a linked plugin beside the installed ones with a **link** tag naming the directory, and reads its version and description from the directory: an edit shows on the next refresh, and a deleted directory shows the row's fault. `penguin plugin remove` takes the link out and leaves the directory untouched.
+- `penguin plugin install <specifier>` installs a plugin on the server: an npm package name, optionally with a version, range or tag (`@scope/name`, `name@1.2.0`), or an https link to a git repository or a tarball (`https://github.com/o/r`, `github:o/r#v1`). The server refuses anything else, such as a path that is not a package directory, an `http:` link or a link to a folder inside a repository. A plugin of Skills, hooks, MCP servers or workbenches joins the plugin library, and you install it on an agent with [`penguin agent plugin install`](#penguin-agent-plugin) or from the **Plugins** page. A plugin of server modules is also listed for the Project and loaded at once, which stops the agent runs in progress on the server.
+- `penguin plugin install <directory>` installs a plugin package from a local directory that holds a `package.json` (a directory wins over an npm name spelled the same). The package must be built: its `ifaces.json` is what the server reads, so build it first with `penguin plugin build`, or with the package's own build (`npm install`, then `npm run build`, which runs `penguin-gen-ifaces`); a directory without one is refused before anything is sent. The CLI then reads it with the plugin library's own reader and stops, sending nothing, when the library would refuse it; it then zips the directory without `node_modules`, `.git` and `.npmrc` and uploads it the way **Upload a zip** does. When the server holds another version of the package, the command says so; add `--overwrite` to replace it. With `--overwrite`, a package without server modules is also replaced at the same version, so an edited package goes up without a new version; a package with server modules is left as it is at the same version and needs a new one. A package may carry MCP servers alone, declared as `mcpServers` contributions in its `src/index.ts`; after the upload the command prints one line per server the package carries, with its name, transport and target: the URL, or the command a stdio server runs on the server. This is how an agent installs a plugin it has ported; see [Import and export plugins](/skills#import-and-export-plugins).
+- `penguin plugin link <directory>` links a local plugin package directory into the server's plugin prefix: the directory stays where it is and the server loads it in place, so an edit to the directory applies on the next load instead of going through a package and upload every time. Any kind of plugin links: server modules, or Skills, hooks, MCP servers and workbenches alone, which the library reads from the directory; install it on an agent again to copy an edit there. Linking needs npm on the server: the desktop app has none unless Node.js is installed, and then `penguin plugin install <directory>` is the way. The CLI first reads the directory with the plugin library's own reader and stops, sending nothing, when the library would refuse it; the server then records the directory as a `file:` dependency of the prefix, which npm reifies as a symlink to the directory. When the name is already installed in the prefix, the command says so; add `--overwrite` to replace it with the link. The Plugins page shows a linked plugin beside the installed ones with a **link** tag naming the directory, and reads its version and description from the directory: an edit shows on the next refresh, and a deleted directory shows the row's fault. `penguin plugin remove` takes the link out and leaves the directory untouched.
+- `penguin plugin build [directory]` builds the plugin package in the directory, the current one by default: it writes `ifaces.json` with this PenguinHarness's own `penguin-gen-ifaces`, compiling the package's `tsconfig.json`, so the package needs no `node_modules` and nothing is downloaded. It then reads the package as the plugin library will, prints each warning the library has about it, and lists what the package carries. A directory without a `tsconfig.json` is refused. A CLI pushed to a machine as one file has no generator and says so; build with the package's own build there.
 - `penguin plugin remove <name>` removes the plugin from the Project, and from the server once no other Project lists it.
 - `penguin plugin list` (or `ls`) lists the server modules the Project lists, with their state on this server, and the plugins of Skills, hooks or MCP servers installed on the server.
 
 ```bash
 penguin plugin install @acme/penguin-notes@1.2.0
 penguin plugin install https://github.com/acme/penguin-notes --project-id my-project
+penguin plugin build ./penguin-notes
 penguin plugin install ./penguin-notes --overwrite
 penguin plugin link ~/src/penguin-notes
 penguin plugin list --json
