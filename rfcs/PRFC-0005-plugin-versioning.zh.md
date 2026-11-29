@@ -22,7 +22,7 @@
 
 ### 背景
 
-插件是给这套 harness 扩展能力的 npm 包，安装在服务端的数据根插件前缀（`<root>/plugins/`，以及随构建内置的插件）中，并接入平台的单一模块树（见 [PRFC-0003](./PRFC-0003-plugin.zh.md#reference-level-explanation)）。插件索引中每个 `name@version` 对应唯一一份 tarball，Index Server 在入库时一并提取 `ifaces.json`（与 `icon.svg`、`README.md` 同路），使依赖与契约元数据在下载前即可静态读取。Project 在 `.project_config.toml`（`[plugins]` 与 `[plugins.<machineId>]`）里声明自己想用哪些插件，服务端则读取所有 Project 的并集，装进同一棵模块树，并通过 `ifaces.json` 做整树结构化类型检查。
+插件是给这套 harness 扩展能力的 npm 包，安装在服务端的插件前缀（`<root>/plugins/`）中，并接入平台的单一模块树（见 [PRFC-0003](./PRFC-0003-plugin.zh.md#reference-level-explanation)）。插件索引中每个 `name@version` 对应唯一一份 tarball，Index Server 在入库时一并提取 `ifaces.json`（与 `icon.svg`、`README.md` 同路），使依赖与契约元数据在下载前即可静态读取。Project 在 `.project_config.toml`（`[plugins]` 与 `[plugins.<machineId>]`）里声明自己想用哪些插件，服务端则读取所有 Project 的并集，装进同一棵模块树，并通过 `ifaces.json` 做整树结构化类型检查。
 
 一台服务器同时承载多个 Project。PRFC-0004 已经定下插件配置的作用域：加载是进程级的，分级的是配置——machine 一级放机器事实，project 一级放 Project 的意愿。紧接着要回答两个彼此相连的问题：版本落在哪一级，以及服务端如何治理插件间依赖上的破坏性更新（breaking update）。
 
@@ -85,9 +85,9 @@ export class MyPlugin {
 
 特性的集合论分类（`AdditiveFeature` 与 `PartitionFeature`）、`FeatureExpr` 文法以及基于门面插件的条件展开机制，详见 [PRFC-0027](./PRFC-0027-plugin-features.zh.md)「插件特性」。从版本治理视角看，最典型的场景是 `TargetFeature`：
 
-- 门面插件（如 `@penguinharness/agent-state-git@0.1.0`）在其 `Deps` 组件中通过内置 `TargetFeature` 声明各平台支撑包（例如 `target:linux-x64` 时展开 `@penguinharness/agent-state-git-linux-x64@0.1.0`，`target:darwin-arm64` 时展开 `@penguinharness/agent-state-git-darwin-arm64@0.1.0`）。
-- 在 `.project_config.toml` 里，Project 只记顶层门面插件的松散需求（`"@penguinharness/agent-state-git" = "*"`），不记 `target:*`，也不记自动展开的支撑包。
-- 在一台 Linux x64 服务端上，安装面在下载任何字节前静态展开 `ifaces.json`，在一次前置确认视图中同时列出门面与命中的平台支撑包，并将两者的精确版本、本机命中的 `target:linux-x64` 以及 `sha512` 摘要一并记入该服务端的 lock。
+- 门面插件（如 `@penguinharness/agent-state-gix@0.1.0`）在其 `Deps` 组件中通过 `byFeature: [TargetFeature]` 声明各平台子包（以标准 target triple 如 `target:x86_64-unknown-linux-gnu`、`target:aarch64-apple-darwin` 或其短名别名如 `target:linux-x64` 展开）。
+- 在 `.project_config.toml` 里，Project 只记顶层门面插件的松散需求（`"@penguinharness/agent-state-gix" = "*"`），不记 `target:*`，也不记自动展开的子包。
+- 在一台 Linux x64 服务端上，安装面在下载任何字节前静态展开 `ifaces.json`，在一次前置确认视图中同时列出门面与命中的平台子包，并将两者的精确版本、本机命中的目标分类以及 `sha512` 摘要一并记入该服务端的 lock。
 
 同理，可加能力特性（`kind: "additive"`）在单份已装副本上按集合并集满足所有消费方，而硬件/执行后端变体（`kind: "config"`，如 CPU 与 CUDA）属于用户或机器配置抉择，不可由下游代码静态强绑（推荐在运行时用 `run({ accelerators: [GPU, CPU] })` 声明优先级与回退列表）。完整特性规范见 [PRFC-0027](./PRFC-0027-plugin-features.zh.md#reference-level-explanation)。
 
@@ -155,8 +155,8 @@ export class MyPlugin {
 - **服务端安装 lock**：每台服务端安装维护一份规范化的 lock，准确刻画 `<root>/plugins/` 当前实际落盘的完整包集合（物理上 `node_modules` 已经承担了单副本现状，缺的正是这份可校验、可复刻的规范）。每条记录包含：
   - `name` 与精确解析的 `version`（覆盖所有实际落盘包：门面插件、普通依赖以及经 `TargetFeature` 等特性展开的支撑包），
   - 最终合并的 `features` 集合（Project/用户选择、依赖请求的可加性 features 与本机求值命中的 `PartitionFeature` 如 `target:linux-x64` 之并集），
-  - `integrity`（已装产物的 `sha512-<base64>` 摘要——npm 路径与 release channel、离线归档一视同仁，均记录在案），
-  - `source`（`registry`、`channel`、`offline`、`archive` 或 `builtin`），以及
+  - `integrity`（已装产物的 `sha512-<base64>` 摘要——无论来自 npm、release channel 还是离线归档均记录在案），
+  - `source`（分发来源定位信息），以及
   - 来源归因（由哪条松散表或哪个依赖方引入）。
 - **正常模式与 freeze 模式**：
   - *正常模式*：从 Index Server 拉取 `ifaces.json`，结合本机状态解析松散表、传递依赖与特性（含针对安装机求值的 `TargetFeature`），将完整方案送入前置确认面板，按拓扑序安装并更新 lock（卸载门面或切换特性时自动清理不再被引用的支撑包）。
@@ -174,7 +174,7 @@ export class MyPlugin {
 2. **阶段 2 —— 插件索引 CI（`penguin-harness-plugins`）**：
    - *全生态静态反向依赖检查（Crater 模式）*：提供方发布新版本入库时，CI 不执行任何插件代码，直接对所有反向依赖方记录的契约版本批量运行 `checkIfaces`。
    - *旧契约行为测试门禁（兜住语义漂移）*：静态类型检查无法捕获类型不变但语义漂移的极端情况（GLIBC 场景），因此提供方每声明一个旧契约（如 `Foo@1`），都必须附带对应的自动化契约测试并由 CI 针对新实现跑通。
-   - *依赖闭合、可信源优先级与产物审计*：校验依赖图在可信源内完全闭合（内置索引优先，先到先得，防依赖混淆攻击），提取并核验 `ifaces.json` 与确定性 `sha512` 摘要，并拦截违规安装脚本。
+   - *依赖闭合与契约摘要*：校验版本与依赖图在可信索引内完全闭合，提取并核验 `ifaces.json` 与确定性 `sha512` 摘要。
 3. **阶段 3 —— 安装前确认与运行期启动（服务端 + 下载 Dock + loader）**：
    - *零静默下载与单次前置确认*：下载任何 tarball 前读取 Index Server 提取的 `ifaces.json`，静态算完完整闭包、契约匹配与特性展开（含 `TargetFeature`），在单一确认视图中一次列出所有新增包、依赖升级与特性提升（「被 A、B 依赖」），不可解冲突在下载前直接拦截。
    - *禁止静默特性 / 权限提升*：若新装插件 A 导致已安装的插件 B 需要开启新 feature，安装面必须显式披露对 B 的提升并经用户同意后才允许生效。

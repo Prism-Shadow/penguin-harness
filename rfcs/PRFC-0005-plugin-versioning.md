@@ -22,7 +22,7 @@ One installation loads at most one copy of any plugin package into its single mo
 
 ### Background
 
-Plugins are npm packages that add capabilities to this harness, installed into a server's plugin prefix (`<root>/plugins/`, alongside shipped built-in plugins) and wired into the platform's single module tree ([PRFC-0003](./PRFC-0003-plugin.md#reference-level-explanation)). Each `name@version` in the plugin index maps to a single tarball, while the Index Server extracts `ifaces.json` alongside `icon.svg` and `README.md` so dependency and contract metadata can be inspected statically before download. A Project expresses which plugins it asks for in `.project_config.toml` (`[plugins]` and `[plugins.<machineId>]`), and the server loads the process-wide union across its Projects into one module tree checked structurally through `ifaces.json`.
+Plugins are npm packages that add capabilities to this harness, installed into a server's plugin prefix (`<root>/plugins/`) and wired into the platform's single module tree ([PRFC-0003](./PRFC-0003-plugin.md#reference-level-explanation)). Each `name@version` in the plugin index maps to a single tarball, while the Index Server extracts `ifaces.json` alongside `icon.svg` and `README.md` so dependency and contract metadata can be inspected statically before download. A Project expresses which plugins it asks for in `.project_config.toml` (`[plugins]` and `[plugins.<machineId>]`), and the server loads the process-wide union across its Projects into one module tree checked structurally through `ifaces.json`.
 
 One server hosts multiple Projects at the same time. PRFC-0004 settled the scope of plugin configuration: loading is per-process, while configuration is hierarchical — machine level holds machine facts, project level holds each Project's intent. Two closely linked questions follow: which level versions belong to, and how the installation governs breaking updates across plugin dependencies.
 
@@ -85,9 +85,9 @@ At build time, `gen-ifaces` reads the upstream package's `ifaces.json` and autom
 
 Feature taxonomy (`AdditiveFeature` vs. `PartitionFeature`), `FeatureExpr`, and facade-based conditional expansion are defined in [PRFC-0027](./PRFC-0027-plugin-features.md) ("Plugin Features"). From the versioning perspective, a typical case is `TargetFeature`:
 
-- A facade plugin such as `@penguinharness/agent-state-git@0.1.0` declares platform-specific backing packages in its `Deps` component via `TargetFeature` (for example, `@penguinharness/agent-state-git-linux-x64@0.1.0` when `target:linux-x64`, and `@penguinharness/agent-state-git-darwin-arm64@0.1.0` when `target:darwin-arm64`).
-- In `.project_config.toml`, the Project writes only the loose facade requirement (`"@penguinharness/agent-state-git" = "*"`) — never `target:*` and never the auto-expanded backing package.
-- On a Linux x64 server, the installation expands `ifaces.json` statically before downloading anything, presents both the facade and its matched backing package in one upfront confirmation view, and records both packages' exact versions, the matched `target:linux-x64` hit, and their `sha512` integrities in that server's lock.
+- A facade plugin such as `@penguinharness/agent-state-gix@0.1.0` declares platform subpackages in its `Deps` component via `byFeature: [TargetFeature]` (expanding by standard target triples such as `target:x86_64-unknown-linux-gnu` / `target:aarch64-apple-darwin`, or convenience aliases such as `target:linux-x64`).
+- In `.project_config.toml`, the Project writes only the loose facade requirement (`"@penguinharness/agent-state-gix" = "*"`) — never `target:*` and never the auto-expanded subpackage.
+- On a Linux x64 server, the installation expands `ifaces.json` statically before downloading anything, presents both the facade and its matched platform subpackage in one upfront confirmation view, and records both packages' exact versions, the matched target hit, and their `sha512` integrities in that server's lock.
 
 Similarly, additive capability features (`kind: "additive"`) unify by set union across consumers on the single installed copy, whereas hardware/execution backend variants (`kind: "config"`, such as CPU vs. CUDA) stay user- or machine-configured rather than forced by downstream code (prefer runtime preference lists like `run({ accelerators: [GPU, CPU] })` over static backend imports). See [PRFC-0027](./PRFC-0027-plugin-features.md#reference-level-explanation) for the full feature rules.
 
@@ -155,8 +155,8 @@ The loose configuration and the exact installed state are intentionally separate
 - **Server installation lock**: each server installation maintains a formal lock representing the exact resolved plugin set currently materialized in `<root>/plugins/` (which `node_modules` already reflects physically, but without a standardized contract). Each lock entry records:
   - `name` and exact resolved `version` (for every materialized package, including facades, dependencies, and backing packages expanded via `TargetFeature` or other features),
   - resolved `features` (the merged union of Project/user features, dependency-requested additive features, and machine-evaluated `PartitionFeature` hits such as `target:linux-x64`),
-  - `integrity` (`sha512-<base64>` of the installed artifact — recorded for npm installs as well as release channels and archives),
-  - `source` (`registry`, `channel`, `offline`, `archive`, or `builtin`), and
+  - `integrity` (`sha512-<base64>` of the installed artifact — recorded for npm installs as well as release channels and offline archives),
+  - `source` (distribution origin locator), and
   - provenance (which loose-table entries or dependents caused it to be installed).
 - **Normal vs. freeze mode**:
   - *Normal mode*: fetches `ifaces.json` from the Index Server, resolves loose Project tables + transitive dependencies + features (including `TargetFeature` for the installing machine), presents the complete plan for upfront consent, installs in topological order, and updates the lock (pruning unreferenced backing packages when facades or features are removed).
@@ -174,7 +174,7 @@ Because contract versions and interface shapes are static semantic symbols, comp
 2. **Stage 2 — Plugin index CI (`penguin-harness-plugins`)**:
    - *Static reverse-dependency check (Crater-style)*: whenever a provider publishes a new version, CI runs `checkIfaces` statically across every reverse dependent's recorded contract version without executing plugin code.
    - *Legacy contract behavioral tests (catching semantic drift)*: type checking cannot detect type-preserving semantic drift (the GLIBC extreme case); therefore every legacy contract a provider declares (e.g. `Foo@1`) must be covered by automated contract tests that CI runs against the new implementation.
-   - *Closure, source precedence, and artifact audit*: verifies that the dependency graph closes within trusted sources (built-in index first, first-source-wins, preventing dependency confusion), extracts and verifies `ifaces.json` alongside deterministic `sha512` digests, and audits against disallowed install scripts.
+   - *Closure and contract digests*: verifies that the version and dependency graph closes within trusted indexes and extracts/verifies `ifaces.json` alongside deterministic `sha512` digests.
 3. **Stage 3 — Pre-install consent & runtime boot (server + download dock + loader)**:
    - *Zero silent downloads & single upfront consent*: before any tarball is fetched, the installer reads extracted `ifaces.json` metadata to compute the full closure, contract compatibility, and feature union (including `TargetFeature` expansion), surfacing every added package, version upgrade, and feature elevation in one confirmation view (`required by A, B`) and failing fast on unresolvable conflicts.
    - *No silent feature or permission escalation*: if installing plugin A elevates the feature set of an already-installed plugin B, the consent flow explicitly discloses the elevation of B before applying it.
