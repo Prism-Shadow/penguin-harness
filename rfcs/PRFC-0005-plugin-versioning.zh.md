@@ -10,12 +10,12 @@
 - PRFC PR: [Prism-Shadow/penguin-harness#1242](https://github.com/Prism-Shadow/penguin-harness/pull/1242)（承接草案 [Prism-Shadow/penguin-harness-design#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106)）
 - Implementation PR: 未开始
 - 依赖：[PRFC-0001](./PRFC-0001-module.zh.md)「模块架构」、[PRFC-0003](./PRFC-0003-plugin.zh.md)「插件架构」、PRFC-0004「插件的作用域」
-- 相关：插件特性 RFC（`plugin-features`，独立配套草案）
+- 相关：[PRFC-0039](./PRFC-0039-plugin-features.zh.md)「插件特性」（[Prism-Shadow/penguin-harness#1957](https://github.com/Prism-Shadow/penguin-harness/pull/1957)）
 
 ## Summary
 [summary]: #summary
 
-一个安装在其单一模块树中对任意插件包至多只加载一份副本——没有嵌套多版本共存，也不引入回溯式版本求解器。插件的版本、跨插件兼容性与生产复刻被拆成四个彼此正交的层次：`plugin.version` 用于向人与注册表标示该库当前所处的状态；`plugin.dep.<pkg>.version` 用于标示消费方构建时所针对的依赖基线；`plugin.dep.iface` 承载静态结构化接口契约（`ifaces.json`），并引入契约版本号（沿袭 COM 与 GLIBC 的思路），让重要底座库可以在单份已装副本内兼顾类型变更与语义漂移下的旧版兼容；`freeze installation` 则把各 Project 的松散声明表与服务端的精确 lock 拆开，用于生产环境确定性复刻。消费方保持零参数 `@Use()`——契约版本号在构建期由实际被 `@Use()` 绑定的接口自动盖章（绝不由裸 `import type` 触发）；特性分类、`FeatureExpr` 与条件依赖展开（如 `TargetFeature`）交由配套的插件特性 RFC 规范，本篇仅在版本与 lock 衔接面引用。一套三阶段静态检查器（本地构建、索引 CI、安装前与启动期）负责机械化守住全部边界。
+一个安装在其单一模块树中对任意插件包至多只加载一份副本——没有嵌套多版本共存，也不引入回溯式版本求解器。插件的版本、跨插件兼容性与生产复刻被拆成四个彼此正交的层次：`plugin.version` 用于向人与注册表标示该库当前所处的状态；`plugin.dep.<pkg>.version` 用于标示消费方构建时所针对的依赖基线；`plugin.dep.iface` 承载静态结构化接口契约（`ifaces.json`），并引入契约版本号（沿袭 COM 与 GLIBC 的思路），让重要底座库可以在单份已装副本内兼顾类型变更与语义漂移下的旧版兼容；`freeze installation` 则把各 Project 的松散声明表与服务端的精确 lock 拆开，用于生产环境确定性复刻。消费方保持零参数 `@Use()`——契约版本号在构建期由实际被 `@Use()` 绑定的接口自动盖章（绝不由裸 `import type` 触发）；特性分类、`FeatureExpr` 与条件依赖展开（如 `TargetFeature`）交由 [PRFC-0039](./PRFC-0039-plugin-features.zh.md) 规范，本篇仅在版本与 lock 衔接面引用。一套三阶段静态检查器（本地构建、索引 CI、安装前与启动期）负责机械化守住全部边界。
 
 ## Motivation
 [motivation]: #motivation
@@ -81,15 +81,15 @@ export class MyPlugin {
 
 构建期，`gen-ifaces` 读取上游包的 `ifaces.json`，自动把 `BrowserService` 当前对应的精确契约版本盖章写入 `MyPlugin` 的 `ifaces.json`（就像 C 链接器自动打上 `memcpy@GLIBC_2.14`）。工具函数或类型守卫里的纯 `import type`（例如在 `function isVulkan(...)` 中引用 `CPUTrait`、`GPUTrait`）在编译后会被擦除，**不会**产生任何运行时依赖——只有启动模块上的 `@Use()` 字段与显式 `Deps` 组件才表达安装期需求。若确实需要显式绑定旧契约，消费方直接导入提供方导出的具名旧类型或子路径（如 `@penguinharness/browser/v1`），让 TypeScript 直接拿旧形状约束每一处调用。
 
-### 与插件特性 RFC 的衔接（以 `TargetFeature` 为例）
+### 与插件特性 RFC 的衔接（`PRFC-0039`，以 `TargetFeature` 为例）
 
-特性的集合论分类（`AdditiveFeature` 与 `PartitionFeature`）、`FeatureExpr` 文法以及基于门面插件的条件展开机制，详见独立配套的**插件特性 RFC**（`plugin-features`）。从版本治理视角看，最典型的场景是 `TargetFeature`：
+特性的集合论分类（`AdditiveFeature` 与 `PartitionFeature`）、`FeatureExpr` 文法以及基于门面插件的条件展开机制，详见 [PRFC-0039](./PRFC-0039-plugin-features.zh.md)「插件特性」。从版本治理视角看，最典型的场景是 `TargetFeature`：
 
 - 门面插件（如 `@penguinharness/agent-state-git@0.1.0`）在其 `Deps` 组件中通过内置 `TargetFeature` 声明各平台支撑包（例如 `target:linux-x64` 时展开 `@penguinharness/agent-state-git-linux-x64@0.1.0`，`target:darwin-arm64` 时展开 `@penguinharness/agent-state-git-darwin-arm64@0.1.0`）。
 - 在 `.project_config.toml` 里，Project 只记顶层门面插件的松散需求（`"@penguinharness/agent-state-git" = "*"`），不记 `target:*`，也不记自动展开的支撑包。
 - 在一台 Linux x64 服务端上，安装面在下载任何字节前静态展开 `ifaces.json`，在一次前置确认视图中同时列出门面与命中的平台支撑包，并将两者的精确版本、本机命中的 `target:linux-x64` 以及 `sha512` 摘要一并记入该服务端的 lock。
 
-同理，可加能力特性（`kind: "additive"`）在单份已装副本上按集合并集满足所有消费方，而硬件/执行后端变体（`kind: "config"`，如 CPU 与 CUDA）属于用户或机器配置抉择，不可由下游代码静态强绑（推荐在运行时用 `run({ accelerators: [GPU, CPU] })` 声明优先级与回退列表）。完整特性规范见插件特性 RFC。
+同理，可加能力特性（`kind: "additive"`）在单份已装副本上按集合并集满足所有消费方，而硬件/执行后端变体（`kind: "config"`，如 CPU 与 CUDA）属于用户或机器配置抉择，不可由下游代码静态强绑（推荐在运行时用 `run({ accelerators: [GPU, CPU] })` 声明优先级与回退列表）。完整特性规范见 [PRFC-0039](./PRFC-0039-plugin-features.zh.md#reference-level-explanation)。
 
 ### 不装两份副本，怎么处理破坏性更新
 
@@ -133,7 +133,7 @@ export class MyPlugin {
 - **契约版本由构建期自动盖章（`gen-ifaces`）**：契约版本标示接口的语义/ABI 代际——类比 `GLIBC_2.14` 或 `IFoo2`，只在发生破坏性类型或语义变化时递增，而不是每次修 bug 升 patch 就变。构建期 `gen-ifaces` 扫描启动模块上的 `@Use()` 字段，读取上游包的 `ifaces.json` 查得每个引用接口的契约号，将其连同消费方所见的接口形状快照一并静态写入消费方的 `ifaces.json`。
 - **显式绑定旧契约**：若消费方确实要定向绑定旧契约，只需导入提供方导出的具名旧类型或子路径（如 `@x/b/v1`）并用 `@Use()` 绑定，让 `tsc` 直接拿旧形状校验每一处调用。
 - **`import type` 保持零副作用**：未被 `@Use()` 绑定的裸 `import type`（例如类型守卫或工具函数）从不登记为运行时依赖或契约要求。
-- **特性请求与条件依赖**：`@Use()` 如何推导 `kind: "additive"` 特性、纯内容插件如何在 `Deps` 中显式声明依赖，以及 `TargetFeature` 等 `PartitionFeature` 分类器如何展开平台支撑包，均由配套的插件特性 RFC 定义。在单副本模型下，凡是经由依赖请求的 feature 必须按集合并集可加合并。
+- **特性请求与条件依赖**：`@Use()` 如何推导 `kind: "additive"` 特性、纯内容插件如何在 `Deps` 中显式声明依赖，以及 `TargetFeature` 等 `PartitionFeature` 分类器如何展开平台支撑包，均由 [PRFC-0039](./PRFC-0039-plugin-features.zh.md#reference-level-explanation) 定义。在单副本模型下，凡是经由依赖请求的 feature 必须按集合并集可加合并。
 
 ### 提供方兼容：静态契约声明与运行时分发
 
@@ -170,7 +170,7 @@ export class MyPlugin {
    - *符号与类型合法性（`tsc`）*：直接拦住瞎编接口、缺失导出以及与旧契约真实形状不符的调用。
    - *禁止污染 npm 依赖边界*：检测到 npm `package.json#dependencies` 中混入其他 Penguin 插件（通过 `ifaces.json` 或索引归属识别）即拒绝构建，防止人或 AI 破坏无 npm 桌面端或绕过前置同意。
    - *提供方 Breaking Change 守卫*：拿新构建的 `ifaces.json` 与索引中上一已发布版本比对；若仍沿用旧契约号（如 `Foo@1`）却不再兼容上一版形状，直接报错拦截，要求恢复兼容、递增契约号或换包名发布。
-   - *可加性证明与依赖图卫生*：执行插件特性 RFC 规定的编译期 `checkIfaces` 可加性证明（`Base + F` 结构可赋值给 `Base`），拒绝循环依赖，并拦截未知或未使用的显式依赖声明。
+   - *可加性证明与依赖图卫生*：执行 [PRFC-0039](./PRFC-0039-plugin-features.zh.md#reference-level-explanation) 规定的编译期 `checkIfaces` 可加性证明（`Base + F` 结构可赋值给 `Base`），拒绝循环依赖，并拦截未知或未使用的显式依赖声明。
 2. **阶段 2 —— 插件索引 CI（`penguin-harness-plugins`）**：
    - *全生态静态反向依赖检查（Crater 模式）*：提供方发布新版本入库时，CI 不执行任何插件代码，直接对所有反向依赖方记录的契约版本批量运行 `checkIfaces`。
    - *旧契约行为测试门禁（兜住语义漂移）*：静态类型检查无法捕获类型不变但语义漂移的极端情况（GLIBC 场景），因此提供方每声明一个旧契约（如 `Foo@1`），都必须附带对应的自动化契约测试并由 CI 针对新实现跑通。
@@ -199,7 +199,7 @@ export class MyPlugin {
 
 > 无论插件 feature 如何分类或分发，凡是通过插件依赖请求的 feature 仍必须满足可加性，使单份已装副本能够满足所有消费方的并集需求。
 
-既然一个安装只保留一份依赖副本，多个消费方对同一依赖提出的 feature 要求就必须能通过集合并集无冲突地合并，并与配套的插件特性 RFC 保持一致。互斥变体与执行后端属于用户、机器或宿主配置，而非依赖声明。打破这一性质会在单副本模型下重新引入无法调和的菱形冲突与后端锁死。
+既然一个安装只保留一份依赖副本，多个消费方对同一依赖提出的 feature 要求就必须能通过集合并集无冲突地合并，并与 [PRFC-0039](./PRFC-0039-plugin-features.zh.md#invariants) 保持一致。互斥变体与执行后端属于用户、机器或宿主配置，而非依赖声明。打破这一性质会在单副本模型下重新引入无法调和的菱形冲突与后端锁死。
 
 ### 先同意后下载与锁完整性
 
@@ -281,7 +281,7 @@ export class MyPlugin {
 ### v2.0.0
 
 - 新增：四层正交模型，拆分 `plugin.version`、`plugin.dep.<pkg>.version`、`plugin.dep.iface` 与 `freeze installation`（Project 松散表收敛为覆盖所有实际落盘包、带 `sha512` 完整性的正式服务端 lock）。
-- 新增：面向 AI 与人类作者的零参数 `@Use()` 契约绑定模型（`gen-ifaces` 从上游 `ifaces.json` 自动盖章契约版本，保持裸 `import type` 零副作用），明确与 npm `package.json#dependencies` 分层，并与配套的插件特性 RFC 对齐（以 `TargetFeature` 为典型案例）。
+- 新增：面向 AI 与人类作者的零参数 `@Use()` 契约绑定模型（`gen-ifaces` 从上游 `ifaces.json` 自动盖章契约版本，保持裸 `import type` 零副作用），明确与 npm `package.json#dependencies` 分层，并与 [PRFC-0039](./PRFC-0039-plugin-features.zh.md)（[PR #1957](https://github.com/Prism-Shadow/penguin-harness/pull/1957)）对齐（以 `TargetFeature` 为典型案例）。
 - 新增：COM / GLIBC 风格的静态契约版本化（`<包名>#<导出名>@<契约号>`），让重要底座库可在单份已装副本内自愿提供跨越类型变更与语义漂移的旧版兼容，同时保持 `checkIfaces` 静态类型校验。
 - 新增：三阶段静态检查器架构（本地构建/检查含提供方 breaking-change 守卫与 npm 边界检查；索引 CI 静态反向依赖 Crater 检查与旧契约行为测试门禁；安装前零下载确认与运行期跨插件 `checkIfaces` / `freeze` 锁完整性校验）。
 - 新增：遵循 PRFC-0022 的 `## Invariants` 节，以及 GLIBC / COM / Stripe / Cargo feature 合并的既有实践对照。
