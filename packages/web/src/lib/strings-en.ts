@@ -3293,6 +3293,8 @@ export const en: Strings = {
         fromOffline: "Installing…",
         loading: "Starting…",
         adding: "Adding…",
+        removing: "Removing…",
+        removingServer: "Uninstalling…",
       },
       progressLabel: (name: string) => `Install progress of ${name}`,
       noCancel:
@@ -3350,6 +3352,46 @@ export const en: Strings = {
         `${name} is on the server. It runs a command for each agent, so add it from its button once you have read the command.`,
       /** The list of every agent with the plugin's actions on each. */
       agentsTitle: (name: string) => `Agents for ${name}`,
+      /** The uninstall popover: the agents it leaves, the server's copy, and what holds it there. */
+      uninstallFlowTitle: (name: string) => `Uninstall ${name}`,
+      removeFrom: "Remove it from",
+      alsoServer: "Also uninstall it from this server",
+      alsoMachine: (machine: string) => `Also uninstall it from ${machine}`,
+      serverTakesAll:
+        "Uninstalling it from the server removes it from every agent there that has it.",
+      elsewhere: (n: number) =>
+        `${n} ${n === 1 ? "agent" : "agents"} in other projects ${n === 1 ? "has" : "have"} it too, and will lose it as well.`,
+      builtInStays:
+        "It ships with this server, so it can't be uninstalled from the server; it is only removed from the agents you choose.",
+      holdersFailed: (reason: string) => `Couldn't find which other agents have it: ${reason}`,
+      /** An uninstall under way: its heading, and the step in a sentence. */
+      uninstallingTitle: (name: string) => `Uninstalling ${name}`,
+      removing: (agents: string) => `Removing it from ${agents}…`,
+      removingServer: "Uninstalling it from the server…",
+      noCancelUninstall:
+        "An uninstall cannot be stopped once it starts. It carries on if you close this or leave the page.",
+      /** An uninstall that stopped: at the agents, or at the server once the agents were done. */
+      uninstallFailed: (name: string, agents: string, reason: string) =>
+        `${name} could not be removed from ${agents}: ${reason}`,
+      serverUninstallFailed: (name: string, reason: string) =>
+        `${name} was removed from the agents you chose, but not uninstalled from the server: ${reason}`,
+      /** The run's log on the plugin's page, and the lines the page writes into it itself. */
+      showLog: "Show log",
+      copyLog: "Copy log",
+      logLabel: (name: string) => `Log of ${name}`,
+      log: {
+        added: (agent: string) => `Added to ${agent}`,
+        addFailed: (agent: string, reason: string) => `Could not add it to ${agent}: ${reason}`,
+        removed: (agent: string) => `Removed from ${agent}`,
+        nothingOn: (agent: string) => `${agent} no longer had it`,
+        partStayed: (agent: string, part: string, reason: string) =>
+          `${agent} kept ${part}: ${reason}`,
+        removeFailed: (agent: string, reason: string) =>
+          `Could not remove it from ${agent}: ${reason}`,
+        fromServer: "Uninstalling it from the server",
+        again: "Trying again",
+        failedLine: (text: string) => `Error: ${text}`,
+      },
     },
     moduleInstall: {
       enabled: (said: string) => `${said}. Its server module is enabled.`,

@@ -884,6 +884,11 @@
   gap: 0.5rem;
   margin-top: 1.125rem;
 }
+/* What is happening to it now (an install's bar, its step and its bytes), under the actions. */
+.showcase-product-status {
+  margin-top: 0.875rem;
+  max-width: 32rem;
+}
 .showcase-product-facts {
   margin-top: 0.875rem;
   color: var(--showcase-fg-muted, color-mix(in srgb, currentColor 62%, transparent));

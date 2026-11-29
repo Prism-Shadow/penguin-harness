@@ -16,13 +16,18 @@
  *   question, on the button and the cover.
  * - **Ask**: a member, and the plugin is not on the server. Only an admin installs there: one
  *   button tells an admin, and the popover then says it has.
- * - **Running**: a press on a button whose install is under way says where it is — the staged bar
- *   at full width, the step in a sentence, the amount — and that it cannot be stopped and carries
- *   on whatever the person does next.
+ * - **Uninstall**: the install backwards, from the plugin's page — the agents that have it, all
+ *   ticked, to tick off any that keep it; and, for an admin, whether it leaves the server too:
+ *   ticked when nothing else there would still use it, and then every agent there loses it
+ *   (their rows stay ticked), others in other projects counted. A plugin the build ships says it
+ *   stays on the server; one a Project's shared table lists says where to remove it first.
+ * - **Running**: a press on a button whose install (or uninstall) is under way says where it is —
+ *   the staged bar at full width, the step in a sentence, the amount — and that it cannot be
+ *   stopped and carries on whatever the person does next.
  *
  * Closing it before the press starts nothing and stops nothing. The rest of what a plugin's
- * agents need — removing it from one, updating one, setting up its MCP servers — is the agents
- * list (plugin-card.tsx `AgentsDialog`), opened from the plugin's page.
+ * agents need — updating one, setting up its MCP servers — is the agents list (plugin-card.tsx
+ * `AgentsDialog`), opened from the plugin's page.
  */
 import { useState, type ReactNode, type RefObject } from "react";
 
@@ -65,9 +70,23 @@ export interface RunningInstall {
   stage: InstallStage | null;
   progress: DownloadProgress | null;
   attach: AttachProgress | null;
+  /** An uninstall, rather than an install: at the agents, or at the server. */
+  uninstall?: "agents" | "server" | undefined;
   /** The step in a sentence, and the amount beside it when the server reports one. */
   sentence: string;
   amount: string | null;
+}
+
+/** Whether an uninstall takes the plugin off the server too, and what the popover says about it. */
+export interface UninstallServerChoice {
+  /** The checkbox's words: this server, or the machine the card is from. */
+  label: string;
+  /** It can go: not built in, no shared table lists it, and who else has it is known. */
+  available: boolean;
+  on: boolean;
+  onToggle: (on: boolean) => void;
+  /** Under it: why it cannot go, or what going does. */
+  note: string | null;
 }
 
 export type InstallPopoverProps = {
@@ -93,6 +112,18 @@ export type InstallPopoverProps = {
       where: string | null;
       onConfirm: () => void;
     }
+  | {
+      mode: "uninstall";
+      /** The agents that have it; null for a plugin of server modules alone. */
+      agents: readonly AgentChoice[] | null;
+      chosen: ReadonlySet<string>;
+      onChoose: (key: string, on: boolean) => void;
+      /** The server's copy; null when the reader cannot take it away (a member). */
+      server: UninstallServerChoice | null;
+      /** What goes with an agent's copy, said in small type over the button. */
+      copies: string | null;
+      onConfirm: () => void;
+    }
   | { mode: "ask"; onAsk: () => Promise<void> }
   | { mode: "running"; running: RunningInstall }
 );
@@ -103,14 +134,18 @@ export function InstallPopover(props: InstallPopoverProps) {
   const [asking, setAsking] = useState(false);
   const heading =
     props.mode === "running"
-      ? words.installingTitle(props.title)
-      : props.mode === "add"
-        ? words.addTitle(props.title)
-        : props.mode === "ask"
-          ? asked
-            ? words.askedTitle
-            : words.askTitle
-          : words.flowTitle(props.title);
+      ? props.running.uninstall !== undefined
+        ? words.uninstallingTitle(props.title)
+        : words.installingTitle(props.title)
+      : props.mode === "uninstall"
+        ? words.uninstallFlowTitle(props.title)
+        : props.mode === "add"
+          ? words.addTitle(props.title)
+          : props.mode === "ask"
+            ? asked
+              ? words.askedTitle
+              : words.askTitle
+            : words.flowTitle(props.title);
 
   let body: ReactNode;
   if (props.mode === "running") {
@@ -123,6 +158,7 @@ export function InstallPopover(props: InstallPopoverProps) {
           stage={run.stage}
           progress={run.progress}
           attach={run.attach}
+          removingServer={run.uninstall === "server"}
           label={words.progressLabel(props.title)}
           valueText={run.sentence}
         />
@@ -132,7 +168,74 @@ export function InstallPopover(props: InstallPopoverProps) {
             <span className="shrink-0 tabular-nums text-fg-muted">{run.amount}</span>
           )}
         </p>
-        <p className="text-xs text-fg-muted">{words.noCancel}</p>
+        <p className="text-xs text-fg-muted">
+          {run.uninstall !== undefined ? words.noCancelUninstall : words.noCancel}
+        </p>
+      </div>
+    );
+  } else if (props.mode === "uninstall") {
+    const server = props.server;
+    // Off the server, it leaves every agent there: their rows stay ticked.
+    const all = server?.on === true && server.available;
+    const agents = props.agents;
+    const picked =
+      agents?.filter((a) => a.held === null && (all || props.chosen.has(a.key))).length ?? 0;
+    body = (
+      <div className="space-y-3">
+        {agents !== null && agents.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-xs text-fg-muted">{words.removeFrom}</p>
+            <ul
+              aria-label={words.removeFrom}
+              className="-mx-1.5 max-h-48 overflow-y-auto"
+              data-testid="uninstall-agents"
+            >
+              {agents.map((agent) => (
+                <AgentChoiceRow
+                  key={agent.key}
+                  agent={agent}
+                  chosen={all || props.chosen.has(agent.key)}
+                  locked={all}
+                  onChoose={(on) => props.onChoose(agent.key, on)}
+                />
+              ))}
+            </ul>
+          </div>
+        )}
+        {server !== null && (
+          <div className="space-y-1">
+            <label
+              className={`-mx-1.5 flex items-center gap-2 rounded-md px-1.5 py-1.5 text-sm text-fg ${
+                server.available ? "hover:bg-control-hover" : "opacity-60"
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={all}
+                disabled={!server.available}
+                onChange={(e) => server.onToggle(e.target.checked)}
+                className="shrink-0 accent-current"
+                data-testid="uninstall-server"
+              />
+              <span className="min-w-0 flex-1">{server.label}</span>
+            </label>
+            {server.note !== null && <p className="text-xs text-fg-muted">{server.note}</p>}
+          </div>
+        )}
+        {props.copies !== null && (picked > 0 || all) && (
+          <p className="text-xs text-fg-muted">{props.copies}</p>
+        )}
+        <div className="flex justify-end">
+          <Button
+            size="sm"
+            variant="danger"
+            data-autofocus
+            disabled={picked === 0 && !all}
+            onClick={props.onConfirm}
+          >
+            {S.skills.uninstall}
+          </Button>
+        </div>
       </div>
     );
   } else if (props.mode === "ask") {
@@ -239,13 +342,16 @@ export function InstallPopover(props: InstallPopoverProps) {
 function AgentChoiceRow({
   agent,
   chosen,
+  locked = false,
   onChoose,
 }: {
   agent: AgentChoice;
   chosen: boolean;
+  /** Held as it is drawn: an uninstall off the server takes every agent's copy. */
+  locked?: boolean;
   onChoose: (on: boolean) => void;
 }) {
-  const off = agent.added || agent.held !== null;
+  const off = locked || agent.added || agent.held !== null;
   return (
     <li>
       <label
@@ -328,7 +434,8 @@ export function InstallIcon({
  * instead of a dead end: another registry or mirror in Plugin Sources, or a zip import (an
  * admin's), for a download that failed. Attention ink with its mark, never red text; it stays
  * until dismissed or the next attempt. A plugin that reached the server and was not added to an
- * agent says exactly that (`atAgents`), and only Retry helps there.
+ * agent, and an uninstall that stopped, say exactly that in words of their own (`atAgents`), and
+ * only Retry helps there.
  */
 export function InstallFailureNote({
   failure,

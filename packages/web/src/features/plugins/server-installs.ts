@@ -13,12 +13,19 @@
  * Adding a plugin that is already on the server to agents changes nothing on the server and holds
  * nobody up.
  *
+ * An uninstall is the install run backwards, as one run too: off the agents chosen before it
+ * started, one after another, then — when that was chosen as well — off the server, which stops
+ * its module and deletes its files.
+ *
  * A run is keyed by the Project, the machine whose list it writes and the package. While it runs
- * it holds its last report: the server's stage and a channel download's amount, then how many of
- * the chosen agents have the plugin. A run that failed stays, with why and where it stopped, until
- * the next attempt or until it is dismissed; Retry runs again what had not happened — the whole
- * install when the server's part failed, else adding to the agents that did not take it, with the
- * same choice. One that finished leaves, and the reads it moved are read again or take its answer.
+ * it holds its last report: the server's stage and the amount of a download the server makes
+ * itself, then how many of the chosen agents have the plugin (or have lost it); and its log, a
+ * line a step — the server's own lines, and the page's for each agent. A run that failed stays,
+ * with why and where it stopped, until the next attempt or until it is dismissed; Retry runs
+ * again what had not happened — the whole install when the server's part failed, else adding to
+ * the agents that did not take it, with the same choice; for an uninstall, the agents it did not
+ * leave and then the server — and the log carries on from where it stopped. One that finished
+ * leaves, and the reads it moved are read again or take its answer.
  *
  * The server's answer is this server's list for the Project, which the read store takes only while
  * nothing newer has been asked: a read that started or answered after the change started may
@@ -26,7 +33,11 @@
  */
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand/react";
-import type { InstalledPluginsResponse, PluginItem } from "@prismshadow/penguin-server/api";
+import type {
+  InstalledPluginsResponse,
+  PluginInstallLogLine,
+  PluginItem,
+} from "@prismshadow/penguin-server/api";
 import { toastAttention, toastSuccess, type Failure } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
 import { ApiError } from "../../api/client";
@@ -36,7 +47,7 @@ import { failureOf, toldFailure } from "../../lib/failure";
 import { notifyPluginsChanged } from "../../lib/project-change-events";
 import { S } from "../../lib/strings";
 import { toastApiError, toastFailure } from "../../lib/toast-api-error";
-import { installOnAgent, isOutdatedMachine } from "./agent-plugin-writes";
+import { installOnAgent, isOutdatedMachine, uninstallFromAgent } from "./agent-plugin-writes";
 import type { AttachProgress, DownloadProgress, InstallStep } from "./install-progress";
 import {
   INDEX_KEY,
@@ -110,6 +121,8 @@ export interface ServerRun {
   specifier: string;
   install: boolean;
   update: boolean;
+  /** An uninstall: off the chosen agents, then off the server when that was chosen too. */
+  uninstall: boolean;
   phase: "running" | "failed";
   /** The part running or stopped: the server's, or adding to the agents. */
   step: "server" | "agents";
@@ -119,15 +132,25 @@ export interface ServerRun {
   stages: readonly InstallStep[] | null;
   stage: api.InstallStage | null;
   progress: DownloadProgress | null;
-  /** Adding to the agents: how many have it, of how many; null before that part. */
+  /**
+   * Adding to the agents: how many have it, of how many; null before that part. An uninstall
+   * counts the agents it has left the same way.
+   */
   attach: AttachProgress | null;
   /** The agents still to add it to (all of them until the server's part is done). */
   plan: AttachPlan | null;
+  /**
+   * An uninstall's agents: those it takes it off while it runs, those that kept it once it
+   * stopped; null for an install.
+   */
+  detach: readonly AttachTarget[] | null;
   failure: InstallFailure | null;
   /** What Retry runs: what had not happened, with the same choice; null for a change without. */
   retry: (() => Promise<boolean>) | null;
   /** When it started, for the read store's newer-answer check. */
   startedAt: number;
+  /** What it has done so far, a line a step; a retry's lines follow the stopped attempt's. */
+  log: readonly PluginInstallLogLine[];
 }
 
 /** What the page that started a change adds once it lands, when it still can. */
@@ -162,7 +185,16 @@ const SEP = "\u0000";
 export const runKey = (projectId: string, machineId: string, specifier: string) =>
   `${projectId}${SEP}${machineId}${SEP}${specifier}`;
 
-const store = createStore<{ runs: Readonly<Record<string, ServerRun>> }>(() => ({ runs: {} }));
+/** The log of a run that ended, kept for the page load so its page can still show it. */
+export interface FinishedRun {
+  uninstall: boolean;
+  log: readonly PluginInstallLogLine[];
+}
+
+const store = createStore<{
+  runs: Readonly<Record<string, ServerRun>>;
+  finished: Readonly<Record<string, FinishedRun>>;
+}>(() => ({ runs: {}, finished: {} }));
 
 function put(key: string, run: ServerRun | null): void {
   store.setState(({ runs }) => {
@@ -173,9 +205,42 @@ function put(key: string, run: ServerRun | null): void {
   });
 }
 
+/** A run that ended leaves the store; its log stays, as the plugin's last. */
+function finish(key: string): void {
+  const run = store.getState().runs[key];
+  put(key, null);
+  if (run === undefined || run.log.length === 0) return;
+  store.setState(({ finished }) => ({
+    finished: { ...finished, [key]: { uninstall: run.uninstall, log: run.log } },
+  }));
+}
+
 function patch(key: string, change: Partial<ServerRun>): void {
   const run = store.getState().runs[key];
   if (run !== undefined) put(key, { ...run, ...change });
+}
+
+/** Adds a line to a run's log: the server's own, as it sent it. */
+function heard(key: string, line: PluginInstallLogLine): void {
+  const run = store.getState().runs[key];
+  if (run !== undefined) put(key, { ...run, log: [...run.log, line] });
+}
+
+/** Adds a line of the page's own to a run's log, timed now. */
+function say(key: string, level: PluginInstallLogLine["level"], text: string): void {
+  heard(key, { at: Date.now(), level, text });
+}
+
+/** Ends a stopped run's log on why, unless the server's last line said it already. */
+function sayFailure(key: string, error: unknown): void {
+  if (store.getState().runs[key]?.log.at(-1)?.level !== "error") say(key, "error", reasonOf(error));
+}
+
+/** The log a new attempt starts from: a retry's carries on from the attempt that stopped. */
+function carried(key: string): PluginInstallLogLine[] {
+  const run = store.getState().runs[key];
+  if (run?.phase !== "failed" || run.log.length === 0) return [];
+  return [...run.log, { at: Date.now(), level: "info", text: S.plugins.installModel.log.again }];
 }
 
 /** A server change holds the Project's list: adding to agents does not. */
@@ -218,6 +283,11 @@ export function useServerRuns(projectId: string | null): Readonly<Record<string,
   const runs = useStore(store, (state) => state.runs);
   if (projectId === null) return {};
   return runs;
+}
+
+/** The logs of the runs that ended in this page load, by run key ({@link runKey}), kept current. */
+export function useFinishedRuns(): Readonly<Record<string, FinishedRun>> {
+  return useStore(store, (state) => state.finished);
 }
 
 /** {@link runningChange}, kept current. */
@@ -270,6 +340,7 @@ function fresh(
     plan: AttachPlan | null;
     stages: readonly InstallStep[] | null;
     startedAt: number;
+    log: readonly PluginInstallLogLine[];
   },
 ): ServerRun {
   const attaching = !parts.server && parts.plan !== null;
@@ -279,6 +350,7 @@ function fresh(
     specifier: change.specifier,
     install: change.install,
     update: change.update === true,
+    uninstall: false,
     phase: "running",
     step: attaching ? "agents" : "server",
     server: parts.server,
@@ -287,9 +359,11 @@ function fresh(
     progress: null,
     attach: attaching ? { added: 0, total: parts.plan!.targets.length } : null,
     plan: parts.plan,
+    detach: null,
     failure: null,
     retry: null,
     startedAt: parts.startedAt,
+    log: parts.log,
   };
 }
 
@@ -320,6 +394,7 @@ async function serverPart(
           // A download belongs to one source: the next step's words replace its percent.
           patch(key, { stage, progress: null });
         },
+        (line) => heard(key, line),
       )
     : await api.uninstallPlugin(change.projectId, change.specifier, change.machineId);
   notifyPluginsChanged(change.projectId);
@@ -353,7 +428,16 @@ export async function runServerChange(
   if (runningChange(change.projectId) !== null) return false;
   const key = runKey(change.projectId, change.machineId, change.specifier);
   const startedAt = Date.now();
-  put(key, fresh(change, { server: true, plan: null, stages: change.stages ?? null, startedAt }));
+  put(
+    key,
+    fresh(change, {
+      server: true,
+      plan: null,
+      stages: change.stages ?? null,
+      startedAt,
+      log: carried(key),
+    }),
+  );
   // The server's last report, kept for a failure to say where the install stopped.
   const last = {
     stage: null as api.InstallStage | null,
@@ -361,14 +445,14 @@ export async function runServerChange(
   };
   try {
     const next = await serverPart(key, change, hooks, startedAt, last);
-    put(key, null);
+    finish(key);
     said(change, next);
     return true;
   } catch (e) {
     if (change.install && change.update !== true) {
       failServer(key, e, last, () => runServerChange(change, hooks));
     } else {
-      put(key, null);
+      finish(key);
       if (change.update === true) {
         toastApiError(e, {
           what: "a plugin package could not be updated",
@@ -387,6 +471,7 @@ function failServer(
   last: { stage: api.InstallStage | null; progress: DownloadProgress | null },
   retry: () => Promise<boolean>,
 ): void {
+  sayFailure(key, e);
   patch(key, {
     phase: "failed",
     step: "server",
@@ -432,7 +517,13 @@ export async function runInstall(
   const plan = request.attach !== null && request.attach.targets.length > 0 ? request.attach : null;
   put(
     key,
-    fresh(change, { server: request.server !== null, plan, stages: request.stages, startedAt }),
+    fresh(change, {
+      server: request.server !== null,
+      plan,
+      stages: request.stages,
+      startedAt,
+      log: carried(key),
+    }),
   );
   let landed: InstalledPluginsResponse | null = null;
   if (request.server !== null) {
@@ -448,7 +539,7 @@ export async function runInstall(
     }
   }
   if (plan === null) {
-    put(key, null);
+    finish(key);
     if (landed !== null) said(change, landed);
     return true;
   }
@@ -475,12 +566,12 @@ async function attach(
   }
   if (plugin === null || !agentInstallable(plugin)) {
     // A package of server modules alone: the server's part was the whole install.
-    put(key, null);
+    finish(key);
     if (landed !== null) said({ ...change, install: true, title: request.title }, landed);
     return true;
   }
   if (!plan.commandsShown && stdioServers(plugin).length > 0) {
-    put(key, null);
+    finish(key);
     toastAttention(S.plugins.installModel.readCommandsFirst(request.title));
     return true;
   }
@@ -497,9 +588,15 @@ async function attach(
       );
       if (modules.length === 0) modules = done.modules;
       took.push(target);
+      say(key, "info", S.plugins.installModel.log.added(target.name));
       patch(key, { attach: { added: took.length, total } });
     } catch (error) {
       failed.push({ target, error });
+      say(
+        key,
+        "error",
+        S.plugins.installModel.log.addFailed(target.name, attachReason(error, target)),
+      );
     }
   }
   // The counts, the update marks and the module's state are read off the Agent lists.
@@ -519,7 +616,7 @@ async function attach(
     );
   }
   if (failed.length === 0) {
-    put(key, null);
+    finish(key);
     return true;
   }
   const first = failed[0]!;
@@ -541,6 +638,10 @@ async function attach(
 const reasonOf = (error: unknown): string =>
   error instanceof ApiError || !(error instanceof Error) ? apiErrorText(error) : error.message;
 
+/** Why an agent's write failed: a machine older than the request says so, as the toast would. */
+const attachReason = (error: unknown, target: Pick<AttachTarget, "machineId">): string =>
+  isOutdatedMachine(error, target.machineId) ? S.errors.byCode.machine_outdated : reasonOf(error);
+
 /**
  * Keeps a run whose last stage did not happen for some of its agents: why, said as exactly that,
  * and Retry adding the plugin to those agents alone, with the plugin it had found.
@@ -554,6 +655,8 @@ function failAttach(
   error: unknown,
   plugin: PluginItem | null,
 ): void {
+  // A plugin that could not be read stopped before any agent, so nothing has said why yet.
+  if (plugin === null) sayFailure(key, error);
   const names = targets.map((t) => t.name).join(S.todo.listSeparator);
   const rest: AttachPlan = {
     targets,
@@ -574,6 +677,194 @@ function failAttach(
     },
     retry: () => runInstall({ ...request, server: null, attach: rest }, hooks),
   });
+}
+
+/** An uninstall: off the agents chosen before it started, then off the server when chosen too. */
+export interface UninstallRequest {
+  projectId: string;
+  /** The machine whose copy it is: this server's id, or a machine's (its card's). */
+  machineId: string;
+  /** The package (or a library plugin's name without one), as the run is keyed. */
+  specifier: string;
+  title: string;
+  /**
+   * The library plugin the agents carry: its name, and its entry when the page has it (what the
+   * page drops from the Agent's lists at once); null for a plugin of server modules alone.
+   */
+  plugin: { name: string; item: PluginItem | null } | null;
+  /** The agents to take it off, in the order they were listed. */
+  targets: readonly AttachTarget[];
+  /**
+   * Off the server too: the server to ask, null for this one (a machine is asked through this
+   * server's tunnel, and its listing in this Project's table for it goes as well). Null, the
+   * server keeps it.
+   */
+  server: { machine: string | null } | null;
+  /** The bar's stages (install-progress.ts `uninstallPlan`). */
+  stages: readonly InstallStep[];
+  /** Reads again what the uninstall moved, whether or not it all went. */
+  reread: () => void;
+}
+
+/**
+ * An uninstall as one run, the install backwards: off each chosen agent in turn, then — with no
+ * further question — off the server when that was chosen, which takes it from every other agent
+ * there too, stops its module and deletes its files. Answers whether it all happened; nothing
+ * starts while this plugin's own run is under way, or, for one that leaves the server, while
+ * another server change runs in the Project.
+ *
+ * An agent that keeps it — the request failed, or a part would not go — is said in the log as it
+ * happens; the run goes on through the other agents and then stops before the server, failed,
+ * with Retry taking it off the agents that kept it and then the server. A server that refuses or
+ * fails keeps the run failed at its last stage, with Retry asking the server again. Parts the
+ * server could not delete from another agent are said in a toast: the package is gone by then,
+ * so there is nothing left to retry.
+ */
+export async function runUninstall(request: UninstallRequest): Promise<boolean> {
+  const key = runKey(request.projectId, request.machineId, request.specifier);
+  if (store.getState().runs[key]?.phase === "running") return false;
+  if (request.server !== null && runningChange(request.projectId) !== null) return false;
+  const words = S.plugins.installModel;
+  const targets = request.plugin === null ? [] : request.targets;
+  const total = targets.length;
+  const log = carried(key);
+  put(key, {
+    ...fresh(
+      {
+        projectId: request.projectId,
+        machineId: request.machineId,
+        specifier: request.specifier,
+        install: false,
+      },
+      {
+        server: request.server !== null,
+        plan: null,
+        stages: request.stages,
+        startedAt: Date.now(),
+        log,
+      },
+    ),
+    uninstall: true,
+    detach: targets,
+    step: total > 0 ? "agents" : "server",
+    attach: total > 0 ? { added: 0, total } : null,
+  });
+  const kept: AttachTarget[] = [];
+  // Why the first agent that kept it did, for the stopped run's words.
+  let why: string | null = null;
+  let left = 0;
+  for (const target of targets) {
+    try {
+      const outcome = await uninstallFromAgent(
+        { projectId: request.projectId, agentId: target.agentId, machineId: target.machineId },
+        request.plugin!.name,
+        request.plugin!.item,
+      );
+      const stayed = outcome.kind === "removed" ? outcome.failed : [];
+      if (stayed.length > 0) {
+        for (const part of stayed) {
+          say(key, "error", words.log.partStayed(target.name, part.name, part.error));
+        }
+        why ??= stayed
+          .map((part) => S.agentPlugins.failedPart(part.name, part.error))
+          .join(S.todo.listSeparator);
+        kept.push(target);
+        continue;
+      }
+      say(
+        key,
+        "info",
+        outcome.kind === "nothing-left"
+          ? words.log.nothingOn(target.name)
+          : words.log.removed(target.name),
+      );
+      left += 1;
+      patch(key, { attach: { added: left, total } });
+    } catch (error) {
+      const reason = attachReason(error, target);
+      say(key, "error", words.log.removeFailed(target.name, reason));
+      why ??= reason;
+      kept.push(target);
+    }
+  }
+  const names = (list: readonly AttachTarget[]) =>
+    list.map((t) => t.name).join(S.todo.listSeparator);
+  if (kept.length > 0) {
+    request.reread();
+    const reason = why ?? "";
+    const text = words.uninstallFailed(request.title, names(kept), reason);
+    patch(key, {
+      phase: "failed",
+      detach: kept,
+      failure: {
+        failure: toldFailure(text, {
+          what: "a plugin could not be removed from an agent",
+          facts: [["Plugin", request.specifier]],
+          detail: reason,
+        }),
+        stage: null,
+        progress: null,
+      },
+      retry: () => runUninstall({ ...request, targets: kept }),
+    });
+    return false;
+  }
+  let elsewhere = 0;
+  if (request.server !== null) {
+    const machine = request.server.machine;
+    patch(key, { step: "server", attach: null });
+    say(key, "info", words.log.fromServer);
+    try {
+      if (machine !== null)
+        await api.uninstallPlugin(request.projectId, request.specifier, machine);
+      const done = await api.uninstallPluginFromServer(request.specifier, machine);
+      // A machine older than the log answers without one.
+      for (const line of done.log ?? []) heard(key, line);
+      notifyPluginsChanged(request.projectId);
+      elsewhere = done.agents.length;
+      const stayed = done.agents.flatMap((a) =>
+        (a.failed ?? []).map((f) =>
+          S.agentPlugins.failedPart(`${a.agentName} · ${f.name}`, f.error),
+        ),
+      );
+      if (stayed.length > 0) {
+        finish(key);
+        request.reread();
+        toastFailure(
+          toldFailure(words.uninstalledPartly(request.title, stayed.join(S.todo.listSeparator)), {
+            what: "a plugin's parts could not all be removed from the server's agents",
+            facts: [["Plugin", request.specifier]],
+            detail: stayed.join("\n"),
+          }),
+        );
+        return true;
+      }
+    } catch (error) {
+      sayFailure(key, error);
+      request.reread();
+      patch(key, {
+        phase: "failed",
+        failure: {
+          failure: failureOf(error, {
+            what: "a plugin could not be uninstalled from the server",
+            text: words.serverUninstallFailed(request.title, reasonOf(error)),
+          }),
+          stage: null,
+          progress: null,
+        },
+        retry: () => runUninstall({ ...request, targets: [] }),
+      });
+      return false;
+    }
+  }
+  finish(key);
+  request.reread();
+  toastSuccess(
+    request.server !== null
+      ? words.uninstalledToast(request.title, total + elsewhere)
+      : `${S.plugins.uninstalledToast(request.title, names(targets))}${S.agent.takesEffectSuffix}`,
+  );
+  return true;
 }
 
 /**
@@ -610,5 +901,5 @@ function said(
 
 /** Clears every run: a test's fresh start. */
 export function resetServerRuns(): void {
-  store.setState({ runs: {} });
+  store.setState({ runs: {}, finished: {} });
 }

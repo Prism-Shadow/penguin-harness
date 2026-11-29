@@ -3495,6 +3495,8 @@ export const zh = {
         fromOffline: "安装中…",
         loading: "启动中…",
         adding: "添加中…",
+        removing: "移除中…",
+        removingServer: "卸载中…",
       },
       progressLabel: (name: string) => `${name} 的安装进度`,
       noCancel: "安装开始后不能中途取消。关掉这里或离开页面，安装都会继续。",
@@ -3551,6 +3553,41 @@ export const zh = {
         `${name} 已装到服务器。它会为每个智能体运行一条命令，看过命令后再用它的按钮添加给智能体。`,
       /** The list of every agent with the plugin's actions on each. */
       agentsTitle: (name: string) => `${name} 的智能体`,
+      /** The uninstall popover: the agents it leaves, the server's copy, and what holds it there. */
+      uninstallFlowTitle: (name: string) => `卸载 ${name}`,
+      removeFrom: "从这些智能体移除",
+      alsoServer: "同时从这台服务器卸载",
+      alsoMachine: (machine: string) => `同时从 ${machine} 卸载`,
+      serverTakesAll: "从服务器卸载时，这台服务器上装着它的智能体都会移除它。",
+      elsewhere: (n: number) => `另有 ${n} 个其他项目的智能体装着它，也会一并移除。`,
+      builtInStays: "它随服务器自带，不能从服务器卸载，只会从选中的智能体移除。",
+      holdersFailed: (reason: string) => `查不到还有哪些智能体装着它：${reason}`,
+      /** An uninstall under way: its heading, and the step in a sentence. */
+      uninstallingTitle: (name: string) => `正在卸载 ${name}`,
+      removing: (agents: string) => `正在从 ${agents} 移除…`,
+      removingServer: "正在从服务器卸载…",
+      noCancelUninstall: "卸载开始后不能中途取消。关掉这里或离开页面，卸载都会继续。",
+      /** An uninstall that stopped: at the agents, or at the server once the agents were done. */
+      uninstallFailed: (name: string, agents: string, reason: string) =>
+        `没能把 ${name} 从 ${agents} 移除：${reason}`,
+      serverUninstallFailed: (name: string, reason: string) =>
+        `${name} 已从选中的智能体移除，但没能从服务器卸载：${reason}`,
+      /** The run's log on the plugin's page, and the lines the page writes into it itself. */
+      showLog: "查看日志",
+      copyLog: "复制日志",
+      logLabel: (name: string) => `${name} 的日志`,
+      log: {
+        added: (agent: string) => `已添加给 ${agent}`,
+        addFailed: (agent: string, reason: string) => `没能添加给 ${agent}：${reason}`,
+        removed: (agent: string) => `已从 ${agent} 移除`,
+        nothingOn: (agent: string) => `${agent} 上已经没有它了`,
+        partStayed: (agent: string, part: string, reason: string) =>
+          `${agent} 上的 ${part} 没能删除：${reason}`,
+        removeFailed: (agent: string, reason: string) => `没能从 ${agent} 移除：${reason}`,
+        fromServer: "开始从服务器卸载",
+        again: "重试",
+        failedLine: (text: string) => `错误：${text}`,
+      },
     },
     moduleInstall: {
       enabled: (said: string) => `${said}。它的服务端模块已启用。`,

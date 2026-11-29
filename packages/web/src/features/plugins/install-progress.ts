@@ -16,17 +16,37 @@
  * (`furthest`): a report that would put it behind where it stands is not drawn.
  */
 import type { ProgressStage, StagedProgressStatus } from "@prismshadow/penguin-ui";
+import type { PluginInstallLogLine } from "@prismshadow/penguin-server/api";
 import type { InstallStage } from "../../api/endpoints";
-import { formatBytes } from "../../lib/format";
+import { formatBytes, formatTime } from "../../lib/format";
 import { S } from "../../lib/strings";
 
-export type InstallStep = "check" | "fetch" | "start" | "agents";
+/**
+ * A stage of an install — and of an uninstall, which runs the other way: `agents` (taking it off
+ * the chosen agents, one after another), then `server` (the server's copy: its module stopped and
+ * its files deleted).
+ */
+export type InstallStep = "check" | "fetch" | "start" | "agents" | "server";
 
 /** The order the steps run in, whatever a plan leaves out. */
-const ORDER: readonly InstallStep[] = ["check", "fetch", "start", "agents"];
+const ORDER: readonly InstallStep[] = ["check", "fetch", "start", "agents", "server"];
 
 /** The download is the one stage with an amount, so it gets the room to show it. */
-const WEIGHT: Readonly<Record<InstallStep, number>> = { check: 1, fetch: 3, start: 1, agents: 1 };
+const WEIGHT: Readonly<Record<InstallStep, number>> = {
+  check: 1,
+  fetch: 3,
+  start: 1,
+  agents: 1,
+  server: 1,
+};
+
+/** An uninstall's stages: off the agents it names, then off the server when it goes too. */
+export function uninstallPlan(input: { agents: boolean; server: boolean }): InstallStep[] {
+  return [
+    ...(input.agents ? (["agents"] as const) : []),
+    ...(input.server ? (["server"] as const) : []),
+  ];
+}
 
 export interface DownloadProgress {
   received: number;
@@ -79,7 +99,10 @@ export function installReading(
   stage: InstallStage | null | undefined,
   progress: DownloadProgress | null | undefined,
   attach: AttachProgress | null = null,
+  /** An uninstall taking the server's copy away: its last stage, with no amount. */
+  removingServer = false,
 ): InstallReading | null {
+  if (removingServer) return { step: "server", value: null };
   if (attach !== null) {
     return {
       step: "agents",
@@ -193,10 +216,51 @@ export function installStepWords(
   return said.installing;
 }
 
+/**
+ * The words a running uninstall shows: off the agents (`removing` names them), then off the
+ * server. `short` is the button's one line.
+ */
+export function uninstallStepWords(
+  step: "agents" | "server",
+  removing: string | null,
+  short = false,
+): string {
+  const words = S.plugins.installModel;
+  if (short) return step === "agents" ? words.stepShort.removing : words.stepShort.removingServer;
+  if (step === "server") return words.removingServer;
+  return removing === null ? words.stepShort.removing : words.removing(removing);
+}
+
+/** A download's bytes for the plugin's page: so far of the total, as a phone store shows them. */
+export function installBytes(progress: DownloadProgress | null | undefined): string | null {
+  if (progress == null || (progress.received === 0 && progress.total === null)) return null;
+  const { received, total } = progress;
+  return total !== null && total > 0
+    ? `${formatBytes(received)} / ${formatBytes(total)}`
+    : formatBytes(received);
+}
+
+/** How far a known download is, 0 to 1; null while its total is unknown. */
+export function installFraction(progress: DownloadProgress | null | undefined): number | null {
+  if (progress == null || progress.total === null || progress.total <= 0) return null;
+  return Math.min(1, Math.max(0, progress.received / progress.total));
+}
+
 /** The amount beside the sentence: the percent of a known total, else the bytes so far. */
 export function installAmount(progress: DownloadProgress | null | undefined): string | null {
   if (progress == null) return null;
   const { received, total } = progress;
   if (total !== null && total > 0) return `${Math.floor((received / total) * 100)}%`;
   return received > 0 ? formatBytes(received) : null;
+}
+
+/** A run's log as its fold shows it: each line's time, then its words, a failure marked as one. */
+export function logLines(log: readonly PluginInstallLogLine[]): string[] {
+  const words = S.plugins.installModel.log;
+  return log.map(
+    (line) =>
+      `${formatTime(new Date(line.at).toISOString())}  ${
+        line.level === "error" ? words.failedLine(line.text) : line.text
+      }`,
+  );
 }

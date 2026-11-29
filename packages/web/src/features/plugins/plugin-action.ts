@@ -6,11 +6,11 @@
  *
  * In order, the first that holds:
  *
- * - **running** — an install of it (or a server change) is under way: the step it is at, in the
- *   button's one-line words — a download only its percent, the bar and the cover saying the rest
- *   — over the install's staged bar; a press says more, in the popover.
- * - **failed** — its last install stopped: Retry, which runs again what had not happened, with the
- *   same choice of agents, without asking again.
+ * - **running** — an install of it (or a server change, or an uninstall) is under way: the step
+ *   it is at, in the button's one-line words — a download only its percent, the bar and the cover
+ *   saying the rest — over the run's staged bar; a press says more, in the popover.
+ * - **failed** — its last install (or uninstall) stopped: Retry, which runs again what had not
+ *   happened, with the same choice, without asking again.
  * - **package-update** — an admin, and the sources offer a newer release of the package this
  *   server holds: "Update to vX", confirmed before it runs.
  * - **update** — Agents of the Project carry an older copy: Update, confirmed (it overwrites).
@@ -32,7 +32,12 @@
  */
 import { S } from "../../lib/strings";
 import type { ModuleState, PluginStatus } from "./plugin-status";
-import { installStepWords, type AttachProgress, type DownloadProgress } from "./install-progress";
+import {
+  installStepWords,
+  uninstallStepWords,
+  type AttachProgress,
+  type DownloadProgress,
+} from "./install-progress";
 import type { InstallStage } from "../../api/endpoints";
 
 /** What the server's part of an install is for this plugin and this reader. */
@@ -86,6 +91,8 @@ export interface PluginActionInputs {
     progress: DownloadProgress | null;
     /** Adding to the chosen agents; null before that part. */
     attach: AttachProgress | null;
+    /** An uninstall, at the agents or at the server. */
+    uninstall?: { step: "agents" | "server" } | undefined;
   } | null;
   /** Another plugin's server change is running in the Project: one at a time. */
   blocked: boolean;
@@ -116,6 +123,16 @@ export interface PluginActionInputs {
 
 export function pluginAction(input: PluginActionInputs): PluginAction {
   const run = input.run;
+  if (run?.phase === "running" && run.uninstall !== undefined) {
+    const words = uninstallStepWords(run.uninstall.step, null);
+    return {
+      kind: "running",
+      label: uninstallStepWords(run.uninstall.step, null, true),
+      name: words,
+      disabled: false,
+      primary: false,
+    };
+  }
   if (run?.phase === "running") {
     const words = installStepWords(
       run.progress,
@@ -228,6 +245,8 @@ export function actionSizes(action: PluginAction): string[] {
     words.installing,
     words.loading,
     words.adding,
+    words.removing,
+    words.removingServer,
     S.plugins.downloading(null),
     percentOf(1, 1),
     S.common.retry,

@@ -13,7 +13,10 @@
  * - Given the stream ends before a result, the install fails as a lost connection.
  */
 import { describe, expect, it } from "vitest";
-import type { InstalledPluginsResponse } from "@prismshadow/penguin-server/api";
+import type {
+  InstalledPluginsResponse,
+  PluginInstallLogLine,
+} from "@prismshadow/penguin-server/api";
 import { ApiError } from "../src/api/client";
 import * as api from "../src/api/endpoints";
 import { stubFetch } from "./helpers/fetch";
@@ -59,28 +62,38 @@ function serverSends(chunks: readonly (string | Uint8Array)[]) {
 async function install(): Promise<{
   answer: Promise<InstalledPluginsResponse>;
   progress: Array<[number, number | null]>;
+  log: PluginInstallLogLine[];
 }> {
   const progress: Array<[number, number | null]> = [];
-  const answer = api.installPluginStream("p1", "@acme/notes", "m1", (received, total) =>
-    progress.push([received, total]),
+  const log: PluginInstallLogLine[] = [];
+  const answer = api.installPluginStream(
+    "p1",
+    "@acme/notes",
+    "m1",
+    (received, total) => progress.push([received, total]),
+    undefined,
+    (line) => log.push(line),
   );
-  return { answer, progress };
+  return { answer, progress, log };
 }
 
 describe("installPluginStream", () => {
   it("reads every event when each arrives in a chunk of its own", async () => {
+    const line: PluginInstallLogLine = { at: 1, level: "info", text: "Downloading 40 bytes" };
     const fetch = serverSends([
       event("npm", {}),
+      event("log", line),
       event("download", { received: 10, total: 40 }),
       event("download", { received: 40, total: 40 }),
       event("result", RESULT),
     ]);
-    const { answer, progress } = await install();
+    const { answer, progress, log } = await install();
     await expect(answer).resolves.toEqual(RESULT);
     expect(progress).toEqual([
       [10, 40],
       [40, 40],
     ]);
+    expect(log).toEqual([line]);
     expect(fetch.requests.map((r) => [r.method, r.path, r.body])).toEqual([
       ["POST", "/api/projects/p1/plugins/installed", { specifier: "@acme/notes", machineId: "m1" }],
     ]);

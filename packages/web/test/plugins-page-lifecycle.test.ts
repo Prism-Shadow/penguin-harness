@@ -75,7 +75,7 @@ vi.mock("../src/features/plugins/plugin-card", () => ({
       {
         "data-row": props.row.name,
         "data-state": props.row.module?.state,
-        "data-server-uninstall": props.onServerUninstall === undefined ? "none" : "offered",
+        "data-server-uninstall": props.loadHolders === undefined ? "none" : "offered",
       },
       h("span", { "data-status": true }, props.status),
       h(
@@ -168,6 +168,7 @@ describe("the Plugins page's response lifecycle", () => {
         "self",
         expect.any(Function),
         expect.any(Function),
+        expect.any(Function),
       );
       context.projectId = "B";
       await page.rerender(h(PluginsPage));
@@ -207,6 +208,7 @@ describe("the Plugins page's response lifecycle", () => {
       "A",
       "@acme/plugin",
       "Other00000000000",
+      expect.any(Function),
       expect.any(Function),
       expect.any(Function),
     );
@@ -295,6 +297,7 @@ describe("a server module installed for the machine in view", () => {
         "A",
         "@acme/plugin",
         OTHER,
+        expect.any(Function),
         expect.any(Function),
         expect.any(Function),
       );

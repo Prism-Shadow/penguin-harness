@@ -13,6 +13,9 @@
  *   server has it, with nothing asked between; a download that stopped keeps that choice, and
  *   Retry runs the whole install again with it; an agent that did not take the plugin stops the
  *   last stage alone, and Retry adds it there without touching the server again.
+ * - Given an uninstall, it runs the install backwards: off each chosen agent, then off the server,
+ *   each step in its log; an agent that keeps the plugin stops it before the server, and Retry
+ *   takes it off that agent and then the server, the log carrying on.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -24,22 +27,26 @@ import { en } from "../src/lib/strings-en";
 vi.mock("../src/api/endpoints", () => ({
   installPluginStream: vi.fn(),
   uninstallPlugin: vi.fn(),
+  uninstallPluginFromServer: vi.fn(),
 }));
 vi.mock("../src/features/plugins/agent-plugin-writes", () => ({
   installOnAgent: vi.fn(),
+  uninstallFromAgent: vi.fn(),
   isOutdatedMachine: () => false,
 }));
 import * as api from "../src/api/endpoints";
 import { ApiError } from "../src/api/client";
-import { installOnAgent } from "../src/features/plugins/agent-plugin-writes";
+import { installOnAgent, uninstallFromAgent } from "../src/features/plugins/agent-plugin-writes";
 import {
   dismissServerFailure,
   retryServerRun,
   runInstall,
   runServerChange,
+  runUninstall,
   serverRun,
   useServerRun,
   type InstallRequest,
+  type UninstallRequest,
 } from "../src/features/plugins/server-installs";
 import { installedPlugins, installedPluginsKey } from "../src/features/plugins/plugin-reads";
 
@@ -234,6 +241,79 @@ describe("an install, from its one confirmation to the end", () => {
     await run(() => retryServerRun("A", "self", "@acme/notes"));
     expect(api.installPluginStream).toHaveBeenCalledTimes(1);
     expect(installOnAgent).toHaveBeenCalledTimes(2);
+    expect(runNow()).toBeNull();
+  });
+});
+
+describe("an uninstall, the install backwards", () => {
+  const helper = { key: "helper", agentId: "helper", machineId: null, name: "Helper" };
+  const writer = { key: "writer", agentId: "writer", machineId: null, name: "Writer" };
+  const request = (reread = vi.fn()): UninstallRequest => ({
+    projectId: "A",
+    machineId: "self",
+    specifier: "@acme/notes",
+    title: "Notes",
+    plugin: { name: "notes", item: null },
+    targets: [helper, writer],
+    server: { machine: null },
+    stages: ["agents", "server"],
+    reread,
+  });
+  const runNow = () => serverRun("A", "self", "@acme/notes");
+  const texts = () => runNow()!.log.map((line) => line.text);
+  const words = en.plugins.installModel;
+  const LEFT = {
+    package: "@acme/notes",
+    plugin: "notes",
+    agents: [],
+    log: [{ at: 1, level: "info" as const, text: "Deleted its files from the plugin prefix" }],
+  };
+
+  it("takes it off each agent, then off the server, and reads again what it moved", async () => {
+    vi.mocked(uninstallFromAgent).mockResolvedValue({ kind: "removed", failed: [] });
+    let left: (value: typeof LEFT) => void = () => undefined;
+    vi.mocked(api.uninstallPluginFromServer).mockImplementationOnce(
+      () => new Promise((resolve) => (left = resolve)),
+    );
+    const reread = vi.fn();
+    let done!: Promise<boolean>;
+    await run(() => {
+      done = runUninstall(request(reread));
+    });
+    // Both agents are done: the run stands on its last stage, the server's.
+    expect(runNow()).toMatchObject({ phase: "running", uninstall: true, step: "server" });
+    expect(texts()).toEqual([
+      words.log.removed("Helper"),
+      words.log.removed("Writer"),
+      words.log.fromServer,
+    ]);
+    expect(api.uninstallPluginFromServer).toHaveBeenCalledWith("@acme/notes", null);
+    await run(async () => {
+      left(LEFT);
+      expect(await done).toBe(true);
+    });
+    expect(runNow()).toBeNull();
+    expect(reread).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops before the server when an agent keeps it, and Retry carries on from there", async () => {
+    vi.mocked(uninstallFromAgent)
+      .mockResolvedValueOnce({ kind: "removed", failed: [] })
+      .mockRejectedValueOnce(new Error("the agent's state could not be written"));
+    await run(() => runUninstall(request()));
+    expect(runNow()).toMatchObject({ phase: "failed", step: "agents", detach: [writer] });
+    expect(runNow()!.failure!.failure.text).toBe(
+      words.uninstallFailed("Notes", "Writer", "the agent's state could not be written"),
+    );
+    expect(runNow()!.log.at(-1)).toMatchObject({ level: "error" });
+    expect(api.uninstallPluginFromServer).not.toHaveBeenCalled();
+
+    vi.mocked(uninstallFromAgent).mockResolvedValueOnce({ kind: "removed", failed: [] });
+    vi.mocked(api.uninstallPluginFromServer).mockResolvedValueOnce(LEFT);
+    await run(() => retryServerRun("A", "self", "@acme/notes"));
+    expect(uninstallFromAgent).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(uninstallFromAgent).mock.calls[2]![0]).toMatchObject({ agentId: "writer" });
+    expect(api.uninstallPluginFromServer).toHaveBeenCalledTimes(1);
     expect(runNow()).toBeNull();
   });
 });

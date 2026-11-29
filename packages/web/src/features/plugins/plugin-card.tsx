@@ -17,10 +17,18 @@
  * end with no further question (server-installs.ts `runInstall`): the button says each step over
  * the install's staged bar, the card's cover dims under the turning install ring (the icon does,
  * in a row and on the page), and the button ends on what the plugin is for — Open, Quick start —
- * with a toast saying where it went. A run that stopped says why under the name and on the page,
- * and its button reads Retry, which runs again what had not happened, with the same agents.
- * Enabling a module the build ships, with nothing for agents, is the one install with nothing to
- * decide: its press starts it.
+ * with a toast saying where it went; a download the server makes itself fills the ring with its
+ * percent. On the page the run stands under the buttons as it goes — the bar, the step, the bytes
+ * — over its log, folded. A run that stopped says why under the name and on the page, and its
+ * button reads Retry, which runs again what had not happened, with the same agents. Enabling a
+ * module the build ships, with nothing for agents, is the one install with nothing to decide: its
+ * press starts it.
+ *
+ * Uninstall, beside the page's button, is the install backwards: one decision in the same
+ * popover — the agents that have it, all ticked, and for an admin whether it leaves the server too
+ * — then one run (server-installs.ts `runUninstall`) off each agent, then off the server, with the
+ * same bar and log, the button ending back on Install. One that stopped stands where it stopped,
+ * with why and Retry, which carries on from there.
  *
  * The plugin's agents — every Agent of the Project with Add / Added (Uninstall, for the Project
  * owner, whose alone an uninstall is) / Update, this server's and each machine's own in one list,
@@ -35,9 +43,8 @@
  * (the reinstall writes the servers again). Beside an Agent whose copy of the plugin's MCP servers
  * waits for vault values or a sign-in, marks say so, and the Project owner gets Set up.
  *
- * What changes the server itself sits on the page, an admin's, in its More menu: uninstalling the
- * plugin from the server (from every Agent first, which the market's confirm names) and disabling
- * a server module the build ships for this Project; any member may export the package there.
+ * The page's More menu holds what else changes the server, an admin's — disabling a server module
+ * the build ships for this Project — and the package's export, any member's.
  * Fix with AI stands beside what this build cannot run of the plugin, on the page's note.
  *
  * Until this server has said what its own Agents hold (or, for a module, what its tables list),
@@ -48,6 +55,8 @@ import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } f
 import type {
   AgentSummary,
   PluginArt,
+  PluginHolder,
+  PluginHoldersResponse,
   PluginItem,
   QuickStartItem,
 } from "@prismshadow/penguin-server/api";
@@ -62,6 +71,7 @@ import {
   ICON_SIZE,
   ICONS,
   InstallButton,
+  LogFold,
   Menu,
   MenuItem,
   Modal,
@@ -79,12 +89,23 @@ import { agentDisplayName } from "../../state/project";
 import { SkillTile } from "../skills";
 import { packageUpdate } from "./plugin-package-update";
 import { InstallProgress } from "./install-bar";
-import { installAmount, installPlan, installStepWords, type InstallStep } from "./install-progress";
+import {
+  installAmount,
+  installBytes,
+  installFraction,
+  installPlan,
+  installStepWords,
+  logLines,
+  uninstallPlan,
+  uninstallStepWords,
+  type InstallStep,
+} from "./install-progress";
 import {
   InstallFailureNote,
   InstallIcon,
   InstallPopover,
   type AgentChoice,
+  type UninstallServerChoice,
 } from "./plugin-install-flow";
 import { actionSizes, pluginAction, type ServerStep } from "./plugin-action";
 import { PluginPageView, moduleOnThisServer } from "./plugin-detail";
@@ -111,8 +132,9 @@ import {
 } from "./plugin-status";
 import { PluginUpdateParts } from "./plugin-update-parts";
 import { BlankAgentDialog, BlankAgentRow, type BlankAgentSource } from "./blank-agent";
-import type { AttachTarget, ServerRun } from "./server-installs";
+import type { AttachTarget, FinishedRun, ServerRun } from "./server-installs";
 import { toastApiError } from "../../lib/toast-api-error";
+import { apiErrorText } from "../../lib/api-error";
 
 /** The same target names the selected action and its confirmation. */
 function installTargetLabel(name: string, id: string | null, machine: string | null): string {
@@ -159,6 +181,16 @@ export interface InstallChoice {
   /** The person was shown its stdio servers' commands before pressing: the plugin was known. */
   commandsShown: boolean;
   /** The bar's stages for this install. */
+  stages: InstallStep[];
+}
+
+/** What the uninstall popover's press starts: off the agents ticked, then off the server. */
+export interface UninstallChoice {
+  /** The agents to take it off, in the order they were listed. */
+  targets: AttachTarget[];
+  /** Off the server too, which takes it from every other agent there. */
+  server: boolean;
+  /** The bar's stages for this uninstall. */
   stages: InstallStep[];
 }
 
@@ -252,6 +284,8 @@ export interface PluginCardProps {
   projectId: string | null;
   /** This row's install or server change, running or stopped, as the store holds it. */
   run: ServerRun | null;
+  /** The log of this row's last run that ended, in this page load; its page can still show it. */
+  lastRun?: FinishedRun | null;
   /** Another row's server change runs: one at a time, so this one is held rather than queued. */
   blocked: boolean;
   /** A server install of this row is written for another machine, which fetches it itself. */
@@ -266,8 +300,16 @@ export interface PluginCardProps {
   onRetry: () => void;
   /** Asks an admin to install it on the server (a member). */
   onAskAdmin?: () => Promise<void>;
-  /** Uninstalls it from the server (an admin; the market confirms first, naming who loses it). */
-  onServerUninstall?: () => void;
+  /**
+   * Starts the uninstall the popover settled: off the agents ticked, then off the server when
+   * that was ticked too. Absent, the page offers no Uninstall.
+   */
+  onUninstall?: (choice: UninstallChoice) => void;
+  /**
+   * Who has it on the server the card is from, for an admin's uninstall (whether it may leave the
+   * server, and who else loses it then); absent, the popover does not offer the server.
+   */
+  loadHolders?: () => Promise<PluginHoldersResponse>;
   /** Opens a quick-start draft on the named target (or the market's current one). */
   onQuickStart: (plugin: PluginItem, targetKey?: string) => void;
   /** `key` names an install target (see {@link InstallTarget}). */
@@ -293,10 +335,18 @@ export function PluginCard(props: PluginCardProps) {
   const words = S.plugins.installModel;
   // The install popover, the control it hangs from (the head's button, or the bar's on a page
   // scrolled past its head), and the agents ticked in it.
-  const [popover, setPopover] = useState<"main" | "bar" | null>(null);
+  const [popover, setPopover] = useState<"main" | "bar" | "uninstall" | null>(null);
   const mainAnchor = useRef<HTMLSpanElement>(null);
   const barAnchor = useRef<HTMLSpanElement>(null);
+  const uninstallAnchor = useRef<HTMLSpanElement>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set());
+  // The uninstall popover's server choice: null until the person ticks or unticks it (its
+  // default is read off who else has the plugin), and who that is, once asked.
+  const [leaveServer, setLeaveServer] = useState<boolean | null>(null);
+  const [holders, setHolders] = useState<{
+    value: PluginHoldersResponse | null;
+    error: string | null;
+  } | null>(null);
   // The plugin's agents: the list of every Agent with its own actions.
   const [agentsOpen, setAgentsOpen] = useState(false);
   const [selectedTargetKey, setSelectedTargetKey] = useState<string | null>(null);
@@ -427,6 +477,24 @@ export function PluginCard(props: PluginCardProps) {
     .filter((c) => chosen.has(c.key) && !c.added && c.held === null)
     .map((c) => c.key);
 
+  /** The uninstall popover's agents: those that have it, in the list's order. */
+  const carrying = plugin === undefined ? [] : targets.filter((t) => usedBy.includes(t.key));
+  const carryingNamesakes = new Set(
+    carrying.map(listedAs).filter((label, i, all) => all.indexOf(label) !== i),
+  );
+  const carriers: AgentChoice[] = carrying.map((t) => {
+    const name = agentDisplayName(t.agent);
+    return {
+      key: t.key,
+      agentId: t.agent.agentId,
+      name: carryingNamesakes.has(listedAs(t)) ? `${name} (${t.agent.agentId})` : name,
+      avatarSrc: avatarSrc(t.agent.agentId, t.machine?.machineId ?? null),
+      machine: t.machine?.label ?? null,
+      added: false,
+      held: heldOf(t)?.reason ?? null,
+    };
+  });
+
   /** The agent quick start opens on: the market's current one when it has the plugin, else the first here that does. */
   const quickTarget =
     plugin === undefined
@@ -438,9 +506,9 @@ export function PluginCard(props: PluginCardProps) {
           (t) => t.machine?.live !== false && pluginComplete(plugin, installed.get(t.key)),
         ));
 
-  /** An agent as the popover lists it, its machine after it: how the install's words name it. */
+  /** An agent as the popover lists it, its machine after it: how the run's words name it. */
   const spoken = (key: string) => {
-    const choice = choices.find((c) => c.key === key);
+    const choice = choices.find((c) => c.key === key) ?? carriers.find((c) => c.key === key);
     if (choice === undefined) return nameOf(key);
     return choice.machine === null
       ? choice.name
@@ -451,26 +519,110 @@ export function PluginCard(props: PluginCardProps) {
     setPopover(at);
   };
   const closePopover = () => setPopover(null);
+  /** An agent the run goes to, as the store keeps it. */
+  const attachTargetOf = (key: string): AttachTarget[] => {
+    const t = targetOf(key);
+    return t === undefined
+      ? []
+      : [
+          {
+            key,
+            agentId: t.agent.agentId,
+            machineId: t.machine?.machineId ?? null,
+            name: spoken(key),
+            ...(t.machine !== null ? { machineLabel: t.machine.label } : {}),
+          },
+        ];
+  };
   const install = (keys: readonly string[]) => {
     closePopover();
     props.onInstall({
       server: serverPart,
-      targets: keys.flatMap((key) => {
-        const t = targetOf(key);
-        return t === undefined
-          ? []
-          : [
-              {
-                key,
-                agentId: t.agent.agentId,
-                machineId: t.machine?.machineId ?? null,
-                name: spoken(key),
-                ...(t.machine !== null ? { machineLabel: t.machine.label } : {}),
-              },
-            ];
-      }),
+      targets: keys.flatMap(attachTargetOf),
       commandsShown: plugin !== undefined,
       stages: planFor(keys.length > 0),
+    });
+  };
+
+  // The uninstall's server choice: offered to an admin on a plugin the server holds, or one the
+  // build ships (which says it stays). It goes when nothing else there still uses it, unless the
+  // person says otherwise; every agent there loses it then, so their rows stay ticked.
+  const serverOffered = props.isAdmin && props.loadHolders !== undefined && (onServer || builtIn);
+  const cardMachine = row.origin?.machineId ?? null;
+  /** A holder the popover lists already: an agent of this Project on the card's server. */
+  const listed = (h: PluginHolder) =>
+    h.projectId === props.projectId &&
+    carrying.some(
+      (t) => t.agent.agentId === h.agentId && (t.machine?.machineId ?? null) === cardMachine,
+    );
+  const elsewhere = holders?.value?.agents.filter((h) => !listed(h)).length ?? 0;
+  const serverChoice = ((): UninstallServerChoice | null => {
+    if (!serverOffered) return null;
+    const label =
+      props.remoteInstall === true && row.origin !== undefined
+        ? words.alsoMachine(row.origin.label)
+        : words.alsoServer;
+    const held = (note: string): UninstallServerChoice => ({
+      label,
+      available: false,
+      on: false,
+      onToggle: () => {},
+      note,
+    });
+    if (builtIn || holders?.value?.shipped === true) return held(words.builtInStays);
+    if (holders?.error != null) return held(words.holdersFailed(holders.error));
+    const known = holders?.value ?? null;
+    if (known === null) return held(words.holdersLoading);
+    if (known.shared.length > 0) {
+      return held(
+        words.sharedRefused(known.shared.map((p) => p.projectName).join(S.todo.listSeparator)),
+      );
+    }
+    const on = leaveServer ?? elsewhere === 0;
+    return {
+      label,
+      available: true,
+      on,
+      onToggle: setLeaveServer,
+      note: !on
+        ? null
+        : elsewhere > 0
+          ? `${words.serverTakesAll} ${words.elsewhere(elsewhere)}`
+          : words.serverTakesAll,
+    };
+  })();
+  const canUninstall =
+    props.onUninstall !== undefined &&
+    props.pending !== true &&
+    run?.phase !== "running" &&
+    ((plugin !== undefined && usedBy.length > 0) || (serverOffered && onServer));
+  const openUninstall = () => {
+    if (popover === "uninstall") {
+      closePopover();
+      return;
+    }
+    setChosen(new Set(carriers.filter((c) => c.held === null).map((c) => c.key)));
+    setLeaveServer(null);
+    setHolders(null);
+    setPopover("uninstall");
+    if (serverOffered && !builtIn && props.loadHolders !== undefined) {
+      setHolders({ value: null, error: null });
+      props.loadHolders().then(
+        (value) => setHolders({ value, error: null }),
+        (e: unknown) => setHolders({ value: null, error: apiErrorText(e) }),
+      );
+    }
+  };
+  const uninstall = () => {
+    const all = serverChoice?.available === true && serverChoice.on;
+    const keys = carriers
+      .filter((c) => c.held === null && (all || chosen.has(c.key)))
+      .map((c) => c.key);
+    closePopover();
+    props.onUninstall?.({
+      targets: keys.flatMap(attachTargetOf),
+      server: all,
+      stages: uninstallPlan({ agents: keys.length > 0, server: all }),
     });
   };
 
@@ -532,7 +684,13 @@ export function PluginCard(props: PluginCardProps) {
     run:
       run === null
         ? null
-        : { phase: run.phase, stage: run.stage, progress: run.progress, attach: run.attach },
+        : {
+            phase: run.phase,
+            stage: run.stage,
+            progress: run.progress,
+            attach: run.attach,
+            uninstall: run.uninstall ? { step: run.step } : undefined,
+          },
     blocked: props.blocked && run?.phase !== "running",
     isAdmin: props.isAdmin,
     server: serverStep,
@@ -599,7 +757,7 @@ export function PluginCard(props: PluginCardProps) {
       modules: row.module?.entry?.offline?.modules ?? null,
       agents: run?.plan != null,
     });
-  const progressBar =
+  const bar = (size: "xs" | "sm", valueText?: string) =>
     run === null ? undefined : (
       <InstallProgress
         plan={stages}
@@ -607,18 +765,33 @@ export function PluginCard(props: PluginCardProps) {
         stage={run.phase === "failed" ? (run.failure?.stage ?? run.stage) : run.stage}
         progress={run.phase === "failed" ? (run.failure?.progress ?? run.progress) : run.progress}
         attach={run.attach}
-        size="xs"
+        removingServer={run.uninstall && run.step === "server"}
+        size={size}
         label={words.progressLabel(title)}
+        valueText={valueText}
       />
     );
+  const progressBar = bar("xs");
   const addingNames =
     run?.step === "agents" && run.plan !== null
       ? run.plan.targets.map((t) => t.name).join(S.todo.listSeparator)
       : null;
+  const removingNames =
+    run?.uninstall === true && run.step === "agents" && run.detach !== null
+      ? run.detach.map((t) => t.name).join(S.todo.listSeparator)
+      : null;
   const sentence =
     run === null
       ? ""
-      : installStepWords(run.progress, run.stage, false, props.remoteInstall === true, addingNames);
+      : run.uninstall
+        ? uninstallStepWords(run.step, removingNames)
+        : installStepWords(
+            run.progress,
+            run.stage,
+            false,
+            props.remoteInstall === true,
+            addingNames,
+          );
   // On the page the next action takes the accent; in a grid of many, every button is the quiet
   // one, as a store's list of Get buttons is, so the names lead and no row of fills shouts.
   const button = (size: "sm" | "md", accent: boolean, at: "main" | "bar") => (
@@ -652,18 +825,19 @@ export function PluginCard(props: PluginCardProps) {
   // The run's words for a screen reader, said politely as they change: its start, its last
   // stage, why it stopped, and that it is ready.
   const [ready, setReady] = useState(false);
-  const wasRunning = useRef(false);
+  const wasRunning = useRef<"install" | "uninstall" | null>(null);
   useEffect(() => {
-    const running = run?.phase === "running";
-    if (wasRunning.current && run === null) setReady(true);
+    if (wasRunning.current === "install" && run === null) setReady(true);
     if (run !== null) setReady(false);
-    wasRunning.current = running;
+    wasRunning.current = run?.phase !== "running" ? null : run.uninstall ? "uninstall" : "install";
   }, [run]);
   const announcement =
     run?.phase === "running"
-      ? addingNames !== null
-        ? words.adding(addingNames)
-        : words.installingTitle(title)
+      ? run.uninstall
+        ? sentence
+        : addingNames !== null
+          ? words.adding(addingNames)
+          : words.installingTitle(title)
       : failure !== null
         ? failure.failure.text
         : ready
@@ -684,12 +858,35 @@ export function PluginCard(props: PluginCardProps) {
       : props.remoteInstall === true && row.origin !== undefined
         ? words.whereMachine(row.origin.label)
         : words.whereServer;
-  const anchor = popover === "bar" ? barAnchor : mainAnchor;
+  const anchor =
+    popover === "bar" ? barAnchor : popover === "uninstall" ? uninstallAnchor : mainAnchor;
   // The page's head starts with the button, so the popover opens towards the page; a card's and
   // a bar's button ends its row, so the popover opens back over it.
-  const align = surface === "page" && popover === "main" ? "start" : "end";
+  const align = surface === "page" && popover !== "bar" ? "start" : "end";
   const popoverNode =
-    popover === null ? null : action.kind === "running" && run !== null ? (
+    popover === null ? null : popover === "uninstall" ? (
+      <InstallPopover
+        open
+        onClose={closePopover}
+        anchor={anchor}
+        align={align}
+        title={title}
+        mode="uninstall"
+        agents={plugin === undefined ? null : carriers}
+        chosen={chosen}
+        onChoose={(key, on) =>
+          setChosen((now) => {
+            const next = new Set(now);
+            if (on) next.add(key);
+            else next.delete(key);
+            return next;
+          })
+        }
+        server={serverChoice}
+        copies={plugin === undefined ? null : words.uninstallCopies}
+        onConfirm={uninstall}
+      />
+    ) : action.kind === "running" && run !== null ? (
       <InstallPopover
         open
         onClose={closePopover}
@@ -702,8 +899,9 @@ export function PluginCard(props: PluginCardProps) {
           stage: run.stage,
           progress: run.progress,
           attach: run.attach,
+          uninstall: run.uninstall ? run.step : undefined,
           sentence,
-          amount: installAmount(run.progress),
+          amount: run.uninstall ? null : installAmount(run.progress),
         }}
       />
     ) : action.kind === "ask" ? (
@@ -932,8 +1130,54 @@ export function PluginCard(props: PluginCardProps) {
   );
 
   if (surface === "page") {
-    // Beside the button: the quick start, the Agents that carry it (when the button says
-    // something else), and a More menu of what changes the server or takes the package away.
+    // Under the buttons, the run as it goes — the bar, the step and the bytes, as a phone's store
+    // shows a download — or where it stopped and why; then its log, folded. The last run's log
+    // stays to read once it has ended.
+    const bytes = run?.phase === "running" && !run.uninstall ? installBytes(run.progress) : null;
+    const log = run?.log ?? props.lastRun?.log ?? [];
+    const runStatus =
+      run === null && log.length === 0 ? undefined : (
+        <div className="space-y-2" data-testid="plugin-run">
+          {run !== null && bar("sm", sentence)}
+          {run?.phase === "running" && (
+            <p className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="min-w-0 break-words text-fg">{sentence}</span>
+              {bytes !== null && (
+                <span
+                  className="shrink-0 tabular-nums text-fg-muted"
+                  data-testid="plugin-run-bytes"
+                >
+                  {bytes}
+                </span>
+              )}
+            </p>
+          )}
+          {failure !== null && (
+            <div className="text-sm">
+              <InstallFailureNote
+                failure={failure.failure}
+                atAgents={run?.step === "agents" || run?.uninstall === true}
+                onOpenSources={props.onOpenSources}
+                onImportFile={props.isAdmin ? props.onImportFile : undefined}
+                onDismiss={props.onDismissFailure}
+              />
+            </div>
+          )}
+          {log.length > 0 && (
+            <LogFold
+              lines={logLines(log)}
+              running={run?.phase === "running"}
+              startOpen={false}
+              label={words.showLog}
+              copyLabel={words.copyLog}
+              logLabel={words.logLabel(title)}
+            />
+          )}
+        </div>
+      );
+    // Beside the button: the quick start, Uninstall, the Agents that carry it (when the button
+    // says something else), and a More menu of what else changes the server or takes the package
+    // away.
     const secondary: ReactNode[] = [];
     if (plugin !== undefined && quickStart !== null && action.kind !== "quick") {
       secondary.push(
@@ -953,6 +1197,23 @@ export function PluginCard(props: PluginCardProps) {
           <GlyphIcon d={ICONS.paperPlane} />
           {S.skills.quickInvoke}
         </Button>,
+      );
+    }
+    if (canUninstall) {
+      secondary.push(
+        <span key="uninstall" ref={uninstallAnchor} className="flex">
+          <Button
+            size="md"
+            variant="secondary"
+            aria-haspopup="dialog"
+            aria-expanded={popover === "uninstall"}
+            disabled={props.blocked}
+            data-action="uninstall"
+            onClick={openUninstall}
+          >
+            {S.skills.uninstall}
+          </Button>
+        </span>,
       );
     }
     if (agentPackage && count > 0 && action.kind !== "agents") {
@@ -984,18 +1245,6 @@ export function PluginCard(props: PluginCardProps) {
           {...(blockedWhy !== undefined ? { trailing: blockedWhy } : {})}
           disabled={busy || props.blocked || blockedWhy !== undefined}
           onSelect={pick(() => props.onModuleApply(false))}
-        />,
-      );
-    }
-    if (onServer && props.isAdmin && props.onServerUninstall) {
-      more.push(
-        <MenuItem
-          key="server-uninstall"
-          glyph={ICONS.trash}
-          danger
-          label={words.uninstallServer}
-          disabled={busy || props.blocked}
-          onSelect={pick(props.onServerUninstall)}
         />,
       );
     }
@@ -1050,17 +1299,7 @@ export function PluginCard(props: PluginCardProps) {
           action={button("md", true, "main")}
           compactAction={button("sm", true, "bar")}
           secondary={secondary}
-          note={
-            failure !== null ? (
-              <InstallFailureNote
-                failure={failure.failure}
-                atAgents={run?.step === "agents"}
-                onOpenSources={props.onOpenSources}
-                onImportFile={props.isAdmin ? props.onImportFile : undefined}
-                onDismiss={props.onDismissFailure}
-              />
-            ) : undefined
-          }
+          status={runStatus}
           head={{
             status: <PluginStatusMark status={status} hint={hint} />,
             categoryTitle,
@@ -1131,13 +1370,16 @@ export function PluginCard(props: PluginCardProps) {
       }
       {...(version !== undefined ? { version: `v${version}` } : {})}
       install={iconMark}
+      installValue={
+        run?.phase === "running" && !run.uninstall ? installFraction(run.progress) : null
+      }
       title={title}
       titleHint={mod?.specifier ?? row.name}
       description={description}
       {...(failure !== null
         ? {
             alert:
-              run?.step === "agents"
+              run?.step === "agents" || run?.uninstall === true
                 ? failure.failure.text
                 : words.failedNote(failure.failure.text),
           }

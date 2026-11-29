@@ -2,8 +2,9 @@
  * A product page's parts: how one thing of a showcase presents itself in full — a plugin's
  * detail in the Web App (a layer over the market) and its page on the public site.
  *
- * - `ProductHero`: the name, the one line, the tags, the actions and a line of facts beside the
- *   cover at its full rendition. On a narrow column the cover leads and the text follows.
+ * - `ProductHero`: the name, the one line, the tags, the actions — with what is happening to it
+ *   now under them, while something is — and a line of facts beside the cover at its full
+ *   rendition. On a narrow column the cover leads and the text follows.
  * - `ProductGallery`: the screenshots, one row that scrolls sideways and snaps; each opens large
  *   (the host decides how: a lightbox in the app, the picture itself on the site).
  * - `ProductSection`: a titled, ruled section — what it does, what it installs, how to start,
@@ -35,6 +36,8 @@ export interface ProductHeroProps {
   tags?: ReactNode[];
   /** The primary action first. */
   actions?: ReactNode;
+  /** What is happening to it now, under the actions: an install's bar, its step, its bytes. */
+  status?: ReactNode;
   /** One line of facts: version, author, licence. */
   facts?: ReactNode;
   /** The heading's level: 1 on a page of its own, 2 inside a dialog that is already titled. */
@@ -52,6 +55,7 @@ export function ProductHero({
   tagline,
   tags,
   actions,
+  status,
   facts,
   level = 1,
   titleId,
@@ -78,6 +82,9 @@ export function ProductHero({
             <div className="showcase-card-tags">{tags}</div>
           )}
           {actions !== undefined && <div className="showcase-product-actions">{actions}</div>}
+          {status !== undefined && status !== null && (
+            <div className="showcase-product-status">{status}</div>
+          )}
           {facts !== undefined && <div className="showcase-product-facts">{facts}</div>}
         </div>
         <div className="showcase-product-media">{cover}</div>

@@ -20,6 +20,10 @@
  * - The card leads with the plugin's cover; the page opens the agents list from its count.
  * - Given a module the build ships that another Project's shared table lists, its page's Disable
  *   server module is held, saying why.
+ * - Given an install under way on the plugin's page, the bar stands under its buttons with the
+ *   step, the download's bytes and its log, folded.
+ * - Given Uninstall on the page, the popover ticks every agent that has it and, for an admin, the
+ *   server's copy when nothing else uses it; its one press starts that uninstall.
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,7 +34,8 @@ import type { ServerRun } from "../src/features/plugins/server-installs";
 import { LocaleProvider } from "../src/state/locale";
 import { setActiveStrings } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { click, mount, pressEscape, unmountAll } from "./helpers/dom";
+import { formatBytes } from "../src/lib/format";
+import { click, mount, pressEscape, run, unmountAll } from "./helpers/dom";
 
 const words = en.plugins.installModel;
 
@@ -119,9 +124,12 @@ const runOf = (over: Partial<ServerRun>): ServerRun => ({
   progress: null,
   attach: null,
   plan: null,
+  detach: null,
   failure: null,
   retry: null,
   startedAt: 0,
+  uninstall: false,
+  log: [],
   ...over,
 });
 
@@ -182,6 +190,66 @@ describe("the button under way", () => {
       "start:pending",
       "agents:pending",
     ]);
+  });
+
+  it("stands under the page's buttons with the step, the bytes and its log, folded", async () => {
+    const progress = { received: 12_300_000, total: 45_600_000 };
+    const log = [
+      { at: 0, level: "info" as const, text: "Resolved @penguinharness/computer-use" },
+      { at: 1, level: "info" as const, text: "Downloading 45600000 bytes" },
+    ];
+    await show(props({ surface: "page", run: runOf({ progress, log }) }));
+    const status = document.querySelector('[data-testid="plugin-run"]')!;
+    expect(status.querySelector('[data-testid="plugin-run-bytes"]')!.textContent).toBe(
+      `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`,
+    );
+    expect(status.textContent).toContain(words.downloadingNow);
+    const fold = buttonWithText(words.showLog, status)!;
+    expect(fold.getAttribute("aria-expanded")).toBe("false");
+    await click(fold);
+    expect(status.querySelector('[role="log"]')!.textContent).toContain(
+      "Downloading 45600000 bytes",
+    );
+  });
+});
+
+describe("an uninstall", () => {
+  it("ticks every agent that has it and the server's copy no one else uses, then starts with that", async () => {
+    const holders = {
+      package: ENTRY.name,
+      plugin: "computer-use",
+      onServer: true,
+      shipped: false,
+      shared: [],
+      agents: [
+        { projectId: "A", projectName: "A", agentId: "writer", agentName: "writer" },
+        { projectId: "A", projectName: "A", agentId: "helper", agentName: "helper" },
+      ],
+    };
+    const p = props({
+      row: installedRow,
+      status: "installed",
+      surface: "page",
+      usage: { usedBy: ["writer", "helper"], behind: [] },
+      onUninstall: vi.fn(),
+      loadHolders: vi.fn(async () => holders),
+    });
+    await show(p);
+    await click(document.querySelector('[data-action="uninstall"]')!);
+    await run(async () => {});
+    expect(popover()!.getAttribute("data-install-popover")).toBe("uninstall");
+    const server = popover()!.querySelector<HTMLInputElement>('[data-testid="uninstall-server"]')!;
+    expect(server.checked).toBe(true);
+    await click(buttonWithText(en.skills.uninstall, popover()!)!);
+    expect(p.onUninstall).toHaveBeenCalledWith({
+      targets: [
+        expect.objectContaining({ key: "writer" }),
+        expect.objectContaining({ key: "helper" }),
+      ],
+      server: true,
+      stages: ["agents", "server"],
+    });
+    expect(popover()).toBeNull();
   });
 });
 

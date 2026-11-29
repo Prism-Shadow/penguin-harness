@@ -39,20 +39,8 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
-import type {
-  AgentSummary,
-  PluginHoldersResponse,
-  PluginItem,
-  QuickStartItem,
-} from "@prismshadow/penguin-server/api";
-import {
-  Button,
-  ConfirmModal,
-  ImpactList,
-  ICONS,
-  toastError,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+import type { AgentSummary, PluginItem, QuickStartItem } from "@prismshadow/penguin-server/api";
+import { ConfirmModal, ICONS, toastSuccess } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
 import { S } from "../../lib/strings";
 import { isConversationAgent } from "../../lib/builtin-agents";
@@ -87,7 +75,7 @@ import { pickDefaultAgent } from "../ai-create";
 import { pluginPickItems } from "../agents";
 import { appWindowPath } from "../../lib/app-center-path";
 import { ModuleApplyBody, libraryQuickStart } from "./plugin-card";
-import type { InstallChoice, InstallTarget, PluginCardProps } from "./plugin-card";
+import type { InstallChoice, InstallTarget, PluginCardProps, UninstallChoice } from "./plugin-card";
 import { rowTitle } from "./plugin-marks";
 import { artOf, isSelected } from "./plugin-market";
 import {
@@ -134,6 +122,8 @@ import {
   runInstall,
   runKey,
   runServerChange,
+  runUninstall,
+  useFinishedRuns,
   useRunningChange,
   useServerRuns,
 } from "./server-installs";
@@ -252,18 +242,8 @@ export function usePluginMarket() {
   /** The one running, if any: the list is written one change at a time. */
   const running = useRunningChange(projectId);
   const pendingSpecifier = running?.specifier ?? null;
-  /**
-   * A server uninstall waiting for its confirmation (05 「插件库」 「安装模型」): the package, its
-   * name, the machine in view, and who would lose it — null until the server has said.
-   */
-  const [pendingServerUninstall, setPendingServerUninstall] = useState<{
-    specifier: string;
-    name: string;
-    machineId: string;
-    holders: PluginHoldersResponse | null;
-    error: string | null;
-  } | null>(null);
-  const [serverUninstalling, setServerUninstalling] = useState(false);
+  /** The logs of the runs that ended in this page load: a plugin's page still shows its last. */
+  const finished = useFinishedRuns();
   const isAdmin = user?.isAdmin === true;
   const isOwner = currentProject?.role === "owner";
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -457,64 +437,49 @@ export function usePluginMarket() {
   };
 
   /**
-   * From the server (admin): asks who would lose it first, for the confirm, then uninstalls it from
-   * every Agent there and from the server itself (05 「插件库」 「安装模型」). `machineId` is the
-   * card's machine (market-rows.ts `moduleTarget`): a machine is asked through this server's
-   * tunnel, and its listing in this Project's table for that machine goes too, so the fleet sync
-   * does not put it back.
+   * An uninstall, as its popover settled it: one run in the store (server-installs.ts
+   * `runUninstall`) off each agent ticked, then — when that was ticked too, an admin's — off the
+   * server the card is from (05 「插件库」 「安装模型」): from every other agent there, its module
+   * stopped, its files deleted. A machine is asked through this server's tunnel, and its listing
+   * in this Project's table for that machine goes too, so the fleet sync does not put it back.
+   * What it moved is read again however it ends.
    */
-  const askServerUninstall = (specifier: string, name: string, machineId: string | undefined) => {
+  const startUninstall = (row: PluginRow, choice: UninstallChoice) => {
+    const machineId = moduleTarget(row, viewMachine) ?? selfId;
     if (projectId === null || machineId === undefined) return;
     const server = machineId === selfId ? null : machineId;
-    setPendingServerUninstall({ specifier, name, machineId, holders: null, error: null });
-    api.getPluginHolders(specifier, server).then(
-      (holders) =>
-        setPendingServerUninstall((p) =>
-          p?.specifier === specifier && p.machineId === machineId ? { ...p, holders } : p,
-        ),
-      (e: unknown) =>
-        setPendingServerUninstall((p) =>
-          p?.specifier === specifier && p.machineId === machineId
-            ? { ...p, error: apiErrorText(e) }
-            : p,
-        ),
-    );
+    const plugin = row.library;
+    void runUninstall({
+      projectId,
+      machineId,
+      specifier: runSpecifier(row),
+      title: rowTitle(row, locale),
+      plugin: plugin === undefined ? null : { name: plugin.name, item: plugin },
+      targets: choice.targets,
+      server: choice.server ? { machine: server } : null,
+      stages: choice.stages,
+      reread: () => {
+        if (choice.server) {
+          // The server, its library and every Agent's installs moved.
+          reloadServerPlugins();
+          if (server !== null) {
+            installedPlugins.invalidate(installedPluginsKey(projectId, server));
+            // The machine's own library and running modules, which its cards show, moved too.
+            machineMarkets.find((m) => m.machineId === server)?.refresh();
+            reloadMachineAgents(server);
+          } else void reloadAgents();
+          for (const t of installsTargets) rereadInstalls(projectId, t.machineId, t.agentId);
+          return;
+        }
+        for (const key of new Set(choice.targets.map((t) => t.key))) reloadTargetAgents(key);
+      },
+    });
   };
-  const runServerUninstall = async () => {
-    const target = pendingServerUninstall;
-    if (target === null || projectId === null) return;
-    const server = target.machineId === selfId ? null : target.machineId;
-    setServerUninstalling(true);
-    try {
-      if (server !== null) await api.uninstallPlugin(projectId, target.specifier, server);
-      const done = await api.uninstallPluginFromServer(target.specifier, server);
-      const failed = done.agents.flatMap((a) =>
-        (a.failed ?? []).map((f) =>
-          S.agentPlugins.failedPart(`${a.agentName} · ${f.name}`, f.error),
-        ),
-      );
-      if (failed.length > 0) {
-        toastError(
-          S.plugins.installModel.uninstalledPartly(target.name, failed.join(S.todo.listSeparator)),
-        );
-      } else {
-        toastSuccess(S.plugins.installModel.uninstalledToast(target.name, done.agents.length));
-      }
-      setPendingServerUninstall(null);
-    } catch (e) {
-      toastApiError(e);
-    } finally {
-      setServerUninstalling(false);
-      // The server, its library and every Agent's installs moved.
-      reloadServerPlugins();
-      if (server !== null) {
-        installedPlugins.invalidate(installedPluginsKey(projectId, server));
-        // The machine's own library and running modules, which its cards show, moved too.
-        machineMarkets.find((m) => m.machineId === server)?.refresh();
-        reloadMachineAgents(server);
-      } else void reloadAgents();
-      for (const t of installsTargets) rereadInstalls(projectId, t.machineId, t.agentId);
-    }
+  /** Who has a plugin on the server a card is from (admin), for its uninstall popover. */
+  const holdersOf = (row: PluginRow) => {
+    const machineId = moduleTarget(row, viewMachine) ?? selfId;
+    const server = machineId === selfId ? null : (machineId ?? null);
+    return api.getPluginHolders(row.module?.specifier ?? row.library?.package ?? row.name, server);
   };
 
   /**
@@ -1064,10 +1029,11 @@ export function usePluginMarket() {
     const ownPackage = offersPackageUpdate(row);
     /** This row's install or server change, when one is running or stopped on its machine. */
     const runMachine = rowMachine ?? selfId;
-    const run =
+    const ranKey =
       runMachine !== undefined && projectId !== null
-        ? (runs[runKey(projectId, runMachine, runSpecifier(row))] ?? null)
+        ? runKey(projectId, runMachine, runSpecifier(row))
         : null;
+    const run = ranKey !== null ? (runs[ranKey] ?? null) : null;
     const href = pageOf(row);
     return {
       ...(preselect !== undefined ? { defaultTargetKey: preselect.key } : {}),
@@ -1101,6 +1067,7 @@ export function usePluginMarket() {
       isOwner,
       projectId,
       run,
+      lastRun: ranKey !== null ? (finished[ranKey] ?? null) : null,
       remoteInstall: rowMachine !== undefined && selfId !== undefined && rowMachine !== selfId,
       onDismissFailure: () => {
         if (run !== null) dismissServerFailure(run.projectId, run.machineId, run.specifier);
@@ -1112,22 +1079,9 @@ export function usePluginMarket() {
         if (run !== null) void retryServerRun(run.projectId, run.machineId, run.specifier);
       },
       onAskAdmin: () => askAdmin(row),
-      ...(isAdmin && rowMachine !== undefined && live
-        ? {
-            onServerUninstall: () =>
-              askServerUninstall(
-                row.module?.specifier ?? row.library?.package ?? row.name,
-                row.name,
-                rowMachine,
-              ),
-          }
-        : {}),
-      blocked: rowBlocked(
-        row,
-        viewMachine,
-        pendingSpecifier ??
-          (serverUninstalling ? (pendingServerUninstall?.specifier ?? null) : null),
-      ),
+      ...(live ? { onUninstall: (choice: UninstallChoice) => startUninstall(row, choice) } : {}),
+      ...(isAdmin && rowMachine !== undefined && live ? { loadHolders: () => holdersOf(row) } : {}),
+      blocked: rowBlocked(row, viewMachine, pendingSpecifier),
       onQuickStart: (plugin, key) =>
         quickStartLibrary(plugin, key === undefined ? current : targetOf(key)),
       onToggleInstall: toggleInstall,
@@ -1235,35 +1189,6 @@ export function usePluginMarket() {
           />
         </ConfirmModal>
       )}
-      {/* From the server: it leaves every Agent first, which the confirm names before it runs. */}
-      {pendingServerUninstall !== null && (
-        <ConfirmModal
-          open
-          title={S.plugins.installModel.uninstallTitle(pendingServerUninstall.name)}
-          tone="danger"
-          confirmLabel={S.plugins.installModel.uninstallServer}
-          cancelLabel={S.common.cancel}
-          busy={serverUninstalling}
-          confirmDisabled={
-            pendingServerUninstall.holders === null ||
-            pendingServerUninstall.holders.shipped ||
-            pendingServerUninstall.holders.shared.length > 0
-          }
-          onClose={() => setPendingServerUninstall(null)}
-          onConfirm={() => void runServerUninstall()}
-        >
-          <ServerUninstallBody
-            target={pendingServerUninstall}
-            retry={() =>
-              askServerUninstall(
-                pendingServerUninstall.specifier,
-                pendingServerUninstall.name,
-                pendingServerUninstall.machineId,
-              )
-            }
-          />
-        </ConfirmModal>
-      )}
       {repairModal}
       {/* A library plugin's quick start on an Agent that lacks it: installing comes first, and is asked. */}
       {pendingQuickStart !== null && quickTarget && quickTarget.machine?.live !== false && (
@@ -1342,65 +1267,4 @@ export function usePluginMarket() {
     cardProps,
     dialogs,
   };
-}
-
-/**
- * The server-uninstall confirm's body: how many Agents lose the plugin and which (named up to five,
- * the rest counted), and that their copies go with it — or why it cannot run (a Project's shared
- * table lists it). While the holders are being asked for, a line says so and the button waits.
- */
-function ServerUninstallBody({
-  target,
-  retry,
-}: {
-  retry: () => void;
-  target: {
-    name: string;
-    holders: PluginHoldersResponse | null;
-    error: string | null;
-  };
-}) {
-  const words = S.plugins.installModel;
-  const holders = target.holders;
-  if (target.error !== null) {
-    return (
-      <div className="space-y-2">
-        <p role="alert" className="text-sm">
-          {target.error}
-        </p>
-        <Button size="sm" onClick={retry}>
-          {S.common.retry}
-        </Button>
-      </div>
-    );
-  }
-  if (holders?.shipped) return <p className="text-sm">{S.plugins.libraryBuiltinHint}</p>;
-  if (holders !== null && holders.shared.length > 0) {
-    return (
-      <p className="text-sm">
-        {words.sharedRefused(holders.shared.map((p) => p.projectName).join(S.todo.listSeparator))}
-      </p>
-    );
-  }
-  return (
-    <div className="space-y-2 text-sm">
-      {holders !== null && <p>{words.uninstallBody(target.name, holders.agents.length)}</p>}
-      <ImpactList
-        items={
-          holders === null
-            ? null
-            : holders.agents.map((a) => ({
-                key: `${a.projectId}/${a.agentId}`,
-                name: a.agentName,
-                where: a.projectName,
-              }))
-        }
-        more={words.moreAgents}
-        pending={words.holdersLoading}
-      />
-      {holders !== null && holders.agents.length > 0 && (
-        <p className="text-xs text-fg-muted">{words.uninstallCopies}</p>
-      )}
-    </div>
-  );
 }

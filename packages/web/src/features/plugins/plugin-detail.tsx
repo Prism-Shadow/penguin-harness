@@ -772,9 +772,10 @@ function usePluginReadme(row: PluginRow, machineId: string | null): ReadmeState 
  * picture, else the generated one), beside the icon (wearing the install ring while an install of
  * it runs), "Selected" over the name when the curation selects it, the name with the package
  * beneath a display name, the one line, the tags, the plugin's one button (`action`) with its
- * secondary actions, and a line of facts (author, version, status, used by); the reason an install
- * stopped, under the head; then the screenshots, the sections beside the package's facts, and
- * Files.
+ * secondary actions, under them what is happening to it while an install or an uninstall of it
+ * runs or stands stopped (`status`: the bar, the step, the bytes, why it stopped, the log), and a
+ * line of facts (author, version, status, used by); then the screenshots, the sections beside the
+ * package's facts, and Files.
  *
  * Once the head has scrolled away, a compact bar holds the icon, the name and the same button at
  * the top of the page, so the button is always in reach, and an install under way stays in view.
@@ -789,7 +790,7 @@ export function PluginPageView({
   action,
   compactAction,
   secondary,
-  note,
+  status,
   art,
   selected = false,
   quickStart,
@@ -811,8 +812,8 @@ export function PluginPageView({
   compactAction: ReactNode;
   /** Beside the button: quick start, the Agents that carry it, the More menu. */
   secondary: readonly ReactNode[];
-  /** Under the head: why the last install stopped, with what to do next. */
-  note?: ReactNode;
+  /** Under the buttons: the run under way, or the one that stopped, with its log. */
+  status?: ReactNode;
 } & Omit<PluginDetailExtras, "actions">) {
   const { locale } = useLocale();
   const readme = usePluginReadme(row, machineId);
@@ -877,6 +878,7 @@ export function PluginPageView({
               {secondary}
             </>
           }
+          status={status}
           facts={
             <MetaLine>
               {author !== undefined && <span className="min-w-0 truncate">{author}</span>}
@@ -889,7 +891,6 @@ export function PluginPageView({
           }
         />
       </div>
-      {note !== undefined && <div className="mt-4 text-sm">{note}</div>}
       <PluginDetailBody
         row={row}
         head={head}
