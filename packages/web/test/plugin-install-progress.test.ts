@@ -22,7 +22,9 @@ describe("the market install progress stream", () => {
     });
     vi.mocked(apiFetchStream).mockResolvedValue(new Response(stream));
     const progress = vi.fn();
-    await expect(installPluginStream("here", "demo@1.1.0", null, progress)).resolves.toEqual({
+    await expect(
+      installPluginStream("here", "demo@1.1.0", null, { onProgress: progress }),
+    ).resolves.toEqual({
       plugins: [],
     });
     expect(progress.mock.calls).toEqual([

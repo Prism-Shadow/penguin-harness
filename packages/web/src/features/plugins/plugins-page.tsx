@@ -306,11 +306,7 @@ export function PluginsPage() {
   // The scrollbar gutter stays reserved: a search that shortens the page below the viewport
   // would otherwise take the scrollbar with it and shift everything sideways as it is typed.
   return (
-    <PageFrame
-      width="catalog"
-      className="[scrollbar-gutter:stable]"
-      contentClassName="md:px-4"
-    >
+    <PageFrame width="catalog" className="[scrollbar-gutter:stable]" contentClassName="md:px-4">
       <div ref={frameRef} hidden />
       {/* The options loaded plugins declare live on the Settings dialog's Plugins page, an
           admin's page; the header's Settings button opens the dialog there rather than sending

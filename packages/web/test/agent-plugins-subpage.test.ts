@@ -144,8 +144,8 @@ describe("the Plugins sub-page of an Agent's settings", () => {
     const gate = Promise.withResolvers<void>();
     const write = vi
       .spyOn(api, "installPluginStream")
-      .mockImplementationOnce(async (_project, _pkg, _server, progress) => {
-        progress(4, 8);
+      .mockImplementationOnce(async (_project, _pkg, _server, report) => {
+        report?.onProgress?.(4, 8);
         await gate.promise;
         throw new Error("Download interrupted");
       })

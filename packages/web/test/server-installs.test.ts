@@ -94,9 +94,9 @@ describe("a server install across the market's pages", () => {
     let report: (stage: api.InstallStage) => void = () => undefined;
     let finish: (list: InstalledPluginsResponse) => void = () => undefined;
     vi.mocked(api.installPluginStream).mockImplementationOnce(
-      (_p, _s, _m, _progress, onStage) =>
+      (_p, _s, _m, stream) =>
         new Promise((resolve) => {
-          report = onStage!;
+          report = stream!.onStage!;
           finish = resolve;
         }),
     );
@@ -134,8 +134,8 @@ describe("a server install across the market's pages", () => {
   });
 
   it("keeps a failed install with why and where it stopped, until it is dismissed", async () => {
-    vi.mocked(api.installPluginStream).mockImplementationOnce(async (_p, _s, _m, progress) => {
-      progress(6, 10);
+    vi.mocked(api.installPluginStream).mockImplementationOnce(async (_p, _s, _m, stream) => {
+      stream?.onProgress?.(6, 10);
       throw new ApiError(
         400,
         "plugin_install_failed",

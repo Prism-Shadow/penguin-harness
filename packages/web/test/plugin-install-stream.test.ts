@@ -66,14 +66,10 @@ async function install(): Promise<{
 }> {
   const progress: Array<[number, number | null]> = [];
   const log: PluginInstallLogLine[] = [];
-  const answer = api.installPluginStream(
-    "p1",
-    "@acme/notes",
-    "m1",
-    (received, total) => progress.push([received, total]),
-    undefined,
-    (line) => log.push(line),
-  );
+  const answer = api.installPluginStream("p1", "@acme/notes", "m1", {
+    onProgress: (received, total) => progress.push([received, total]),
+    onLog: (line) => log.push(line),
+  });
   return { answer, progress, log };
 }
 

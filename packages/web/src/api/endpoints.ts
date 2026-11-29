@@ -3364,6 +3364,13 @@ export type InstallStage =
   | { stage: "installing"; source: "registry" | "link" | "channel" | "offline" }
   | { stage: "loading" };
 
+/** What an install's stream reports as it arrives, each to its own listener. */
+export interface InstallStreamReport {
+  onProgress?: InstallProgressListener;
+  onStage?: (stage: InstallStage) => void;
+  onLog?: (line: PluginInstallLogLine) => void;
+}
+
 /**
  * The same install as {@link installPlugin}, read as it arrives: the server answers a
  * `text/event-stream` that opens with `npm`, says the registry check, each source it tries and the
@@ -3377,10 +3384,9 @@ export const installPluginStream = async (
   projectId: string,
   specifier: string,
   machineId: string | null,
-  onProgress: InstallProgressListener,
-  onStage?: (stage: InstallStage) => void,
-  onLog?: (line: PluginInstallLogLine) => void,
+  report: InstallStreamReport = {},
 ): Promise<InstalledPluginsResponse> => {
+  const { onProgress, onStage, onLog } = report;
   const response = await apiFetchStream(pluginsPath(projectId), {
     method: "POST",
     body: machineId === null ? { specifier } : { specifier, machineId },
@@ -3390,7 +3396,7 @@ export const installPluginStream = async (
     if (event === "result") return JSON.parse(data) as InstalledPluginsResponse;
     if (event === "download") {
       const progress = JSON.parse(data) as { received: number; total: number | null };
-      onProgress(progress.received, progress.total);
+      onProgress?.(progress.received, progress.total);
     } else if (event === "stage") {
       onStage?.(JSON.parse(data) as InstallStage);
     } else if (event === "log") {

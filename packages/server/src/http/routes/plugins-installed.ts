@@ -222,7 +222,10 @@ export async function installNamedOrChanneled(
         ? (io.offline?.(source.name, source.version) ?? null)
         : null;
     if (archive !== null && io.installTarball !== undefined) {
-      io.onLog?.("info", `The registry could not serve it (${err.message}); using the offline archive`);
+      io.onLog?.(
+        "info",
+        `The registry could not serve it (${err.message}); using the offline archive`,
+      );
       io.onStage?.({ stage: "installing", source: "offline" });
       const { file, integrity } = await archive.tarball();
       if ((await integrityOf(file)) !== integrity) {
@@ -615,7 +618,11 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       source,
     );
     if (withoutNpm === true) scriptless.add(installed);
-    else onLog?.("info", `npm installed ${installed.name}@${installed.version ?? "?"} in the plugin prefix`);
+    else
+      onLog?.(
+        "info",
+        `npm installed ${installed.name}@${installed.version ?? "?"} in the plugin prefix`,
+      );
     return installed;
   };
 
@@ -804,7 +811,8 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       // How its server module came up, said once the App answers.
       const row = listed === null ? undefined : next.plugins.find((p) => p.specifier === listed);
       if (loading) log("info", "Its server module is still starting; it finishes on its own");
-      else if (row?.error !== undefined) log("error", `Its server module did not load: ${row.error}`);
+      else if (row?.error !== undefined)
+        log("error", `Its server module did not load: ${row.error}`);
       else if (row?.active === true) log("info", "Its server module is running");
       return next;
     };
@@ -880,7 +888,10 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         event("log", { at: Date.now(), level, text } satisfies PluginInstallLogLine);
       try {
         await sink.send("npm", null, "{}");
-        log("info", `Installing ${source.spec}${machineId === null || machineId === deps.machineId ? "" : ` for machine ${machineId}`}`);
+        log(
+          "info",
+          `Installing ${source.spec}${machineId === null || machineId === deps.machineId ? "" : ` for machine ${machineId}`}`,
+        );
         const next = await performInstall(projectId, viewerOf(c), source, machineId, {
           onProgress: (received, total) => event("download", { received, total }),
           onStage: (stage) => event("stage", stage),

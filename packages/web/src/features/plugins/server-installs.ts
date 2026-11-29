@@ -384,17 +384,19 @@ async function serverPart(
         change.projectId,
         change.version ? `${change.specifier}@${change.version}` : change.specifier,
         change.machineId,
-        (received, total) => {
-          last.progress = { received, total };
-          patch(key, { progress: last.progress });
+        {
+          onProgress: (received, total) => {
+            last.progress = { received, total };
+            patch(key, { progress: last.progress });
+          },
+          onStage: (stage) => {
+            last.stage = stage;
+            last.progress = null;
+            // A download belongs to one source: the next step's words replace its percent.
+            patch(key, { stage, progress: null });
+          },
+          onLog: (line) => heard(key, line),
         },
-        (stage) => {
-          last.stage = stage;
-          last.progress = null;
-          // A download belongs to one source: the next step's words replace its percent.
-          patch(key, { stage, progress: null });
-        },
-        (line) => heard(key, line),
       )
     : await api.uninstallPlugin(change.projectId, change.specifier, change.machineId);
   notifyPluginsChanged(change.projectId);

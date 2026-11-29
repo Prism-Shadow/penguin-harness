@@ -166,9 +166,7 @@ describe("the Plugins page's response lifecycle", () => {
         "A",
         "initial",
         "self",
-        expect.any(Function),
-        expect.any(Function),
-        expect.any(Function),
+        expect.objectContaining({ onProgress: expect.any(Function) }),
       );
       context.projectId = "B";
       await page.rerender(h(PluginsPage));
@@ -208,9 +206,7 @@ describe("the Plugins page's response lifecycle", () => {
       "A",
       "@acme/plugin",
       "Other00000000000",
-      expect.any(Function),
-      expect.any(Function),
-      expect.any(Function),
+      expect.objectContaining({ onProgress: expect.any(Function) }),
     );
     await click(row("plugin")!.querySelector("button")!);
     await click(document.querySelector("[data-confirm]")!);
@@ -297,9 +293,7 @@ describe("a server module installed for the machine in view", () => {
         "A",
         "@acme/plugin",
         OTHER,
-        expect.any(Function),
-        expect.any(Function),
-        expect.any(Function),
+        expect.objectContaining({ onProgress: expect.any(Function) }),
       );
       expect(machineReads).toBe(2);
       expect(state.texts()).toEqual(["available"]);
