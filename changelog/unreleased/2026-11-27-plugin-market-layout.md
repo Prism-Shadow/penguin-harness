@@ -39,7 +39,7 @@ way backwards.
   percent, centred, when the server reports the download's size. It ends on Open or Quick start.
   Enabling a module the build ships, with nothing for agents, starts on the press.
 - Showed a run on the plugin's page under its buttons, the way a phone's store shows a download:
-  the staged bar, the step in words and the bytes ("12.3 MB / 45.6 MB") when the server reports
+  the staged bar, the step in words and the bytes ("12.3MB / 45.6MB") when the server reports
   them, or why it stopped; and under that a folded "Show log" — the machine install's log fold,
   now shared — with one timed line a step: what was looked up, which source served it, the bytes
   downloaded, the sha512 check, the files unpacked, the module started, each agent it was added to,
