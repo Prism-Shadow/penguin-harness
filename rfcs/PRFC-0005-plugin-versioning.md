@@ -3,7 +3,7 @@
 [中文版](PRFC-0005-plugin-versioning.zh.md)
 
 > **Source**: `rfcs/PRFC-0005-plugin-versioning.md` from the design repository [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) — a draft, see design PR [#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106) (draft), revised in main-repository PR [#1242](https://github.com/Prism-Shadow/penguin-harness/pull/1242).
-> **Rev**: v2.0.0; the conventions for this surface are in [README.md](README.md), and changes from version to version are recorded in `## Changes` at the end.
+> **Rev**: v1.0.0; the conventions for this surface are in [README.md](README.md), and changes from version to version are recorded in `## Changes` at the end.
 
 - Feature Name: `plugin-versioning`
 - Start Date: 2026-09-02
@@ -225,7 +225,7 @@ The module tree's value is that the whole of it is signature-checked together. P
 
 **Zero-option `@Use()` with build-time stamping vs. `@Use(Module, { version?, features? })`.** An options bag on `@Use()` creates two sources of truth — the TypeScript type annotation and the decorator options. In an ecosystem where AI agents write and maintain plugins, free-form `version` and `features` fields invite hallucinated strings and type/version drift. Stamping contract versions automatically from the upstream's `ifaces.json` (like `ld`) keeps the TypeScript type surface as the single source of truth, while leaving bare `import type` references completely side-effect-free.
 
-**Versioned contracts on one copy vs. multi-copy namespacing (`foo@1` + `foo@2` installed together).** v1.0.0 rejected installing two copies of a package side by side under versioned module names, and v2.0.0 keeps that rejection: there is still one installed copy of `foo`, one module instance, and no backtracking version solver. Adding a contract version tag to interface declarations solves a different, narrower problem — letting an important library expose a legacy contract facade from its single copy while keeping whole-tree structural type checking intact.
+**Versioned contracts on one copy vs. multi-copy namespacing (`foo@1` + `foo@2` installed together).** This proposal rejects installing two copies of a package side by side under versioned module names: there is still one installed copy of `foo`, one module instance, and no backtracking version solver. Adding a contract version tag to interface declarations solves a different, narrower problem — letting an important library expose a legacy contract facade from its single copy while keeping whole-tree structural type checking intact.
 
 **Static contract declarations vs. purely dynamic runtime resolvers.** A runtime-only `resolve(version)` function without static contract declarations in `ifaces.json` cannot be checked by `checkIfaces` when types change, cannot be verified by index CI across reverse dependents, and cannot warn users before download. Keeping declarations static while allowing flexible runtime dispatch behind them gets both safety and low implementation overhead.
 
@@ -278,15 +278,6 @@ Taken together, this proposal combines VS Code's single-copy identity, Cargo `li
 
 ## Changes
 
-### v2.0.0
-
-- Added: four-layer model separating `plugin.version`, `plugin.dep.<pkg>.version`, `plugin.dep.iface`, and `freeze installation` (loose Project tables converging onto a formal server lock with `sha512` integrity for all materialized packages).
-- Added: AI-friendly, zero-option `@Use()` contract binding (`gen-ifaces` stamps contract versions automatically from upstream `ifaces.json`, keeping bare `import type` side-effect-free), separated from npm `package.json#dependencies`, and aligned with [PRFC-0027](./PRFC-0027-plugin-features.md) ([PR #1957](https://github.com/Prism-Shadow/penguin-harness/pull/1957)) using `TargetFeature` as the canonical example.
-- Added: COM/GLIBC-style static contract versioning (`<pkg>#<Export>@<contract>`) so foundational libraries can opt in to backward compatibility across breaking type changes and semantic drift from one installed copy while preserving static `checkIfaces` verification.
-- Added: three-stage static checker architecture (local build/check including provider breaking-change guard and npm boundary checks, index CI reverse-dependency Crater checks and legacy contract behavioral tests, and pre-install upfront consent plus runtime cross-plugin `checkIfaces` and lock integrity verification).
-- Added: `## Invariants` section following PRFC-0022, and GLIBC / COM / Stripe / Cargo feature-unification prior art.
-- Updated: aligned background and configuration terminology with PRFC-0003 (`.project_config.toml` loose tables, `<root>/plugins/` prefix, and Index Server `ifaces.json` extraction), and focused unresolved questions on versioning and lock replication boundaries.
-
 ### v1.0.0
 
-- Added: migrated into the main repository; the body takes the current version of the draft carried by design PR [#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106), identical to the source file.
+- Added: initial main-repository version of PRFC-0005 (superseding draft design PR [#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106)).

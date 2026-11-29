@@ -3,7 +3,7 @@
 [English](PRFC-0005-plugin-versioning.md)
 
 > **来源**：设计仓 [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) 的 `rfcs/PRFC-0005-plugin-versioning.md`——草案，见设计 PR [#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106)（draft），并于主仓 PR [#1242](https://github.com/Prism-Shadow/penguin-harness/pull/1242) 中修订。
-> **修订**：v2.0.0；本面的约定见 [README.zh.md](README.zh.md)，逐版本改动记在文末 `## Changes`。
+> **修订**：v1.0.0；本面的约定见 [README.zh.md](README.zh.md)，逐版本改动记在文末 `## Changes`。
 
 - Feature Name: `plugin-versioning`
 - Start Date: 2026-09-02
@@ -225,7 +225,7 @@ export class MyPlugin {
 
 **零参数 `@Use()` + 构建期自动盖章 vs. `@Use(Module, { version?, features? })`。** 在 `@Use()` 上放选项对象会制造两处真相源——TypeScript 类型注解一处、装饰器选项一处。在 AI Agent 参与编写与维护插件的生态里，自由填写的 `version` 与 `features` 字段容易引发幻觉字符串与类型/版本脱节。由构建器从上游 `ifaces.json` 自动盖章契约号（类比 `ld`），保持 TypeScript 类型面为唯一真相源，同时让裸 `import type` 保持完全无副作用。
 
-**单副本上的版本化契约 vs. 树内多副本命名空间（同时安装 `foo@1` 与 `foo@2`）。** v1.0.0 拒绝了在树内按版本后缀并排安装同一个包的两份副本，v2.0.0 保留这一拒绝：进程里依然只有一份 `foo`、一个模块实例，也没有回溯式版本求解器。给接口声明加上契约版本号解决的是另一个更聚焦的问题——让重要底座库能从自己的单份副本里按需暴露旧契约 facade，同时完好保留整树结构化类型检查。
+**单副本上的版本化契约 vs. 树内多副本命名空间（同时安装 `foo@1` 与 `foo@2`）。** 本提案拒绝在树内按版本后缀并排安装同一个包的两份副本：进程里依然只有一份 `foo`、一个模块实例，也没有回溯式版本求解器。给接口声明加上契约版本号解决的是另一个更聚焦的问题——让重要底座库能从自己的单份副本里按需暴露旧契约 facade，同时完好保留整树结构化类型检查。
 
 **静态契约声明 vs. 纯运行时动态 resolver。** 没有 `ifaces.json` 静态声明、只有运行时 `resolve(version)` 函数的方案，在接口变类型时无法通过 `checkIfaces` 验证，无法让索引 CI 做静态反向依赖检查，也无法在下载前给出冲突警告。把声明做成静态、把实现分发留给运行时，同时拿到安全性与低实现成本。
 
@@ -278,15 +278,6 @@ export class MyPlugin {
 
 ## Changes
 
-### v2.0.0
-
-- 新增：四层正交模型，拆分 `plugin.version`、`plugin.dep.<pkg>.version`、`plugin.dep.iface` 与 `freeze installation`（Project 松散表收敛为覆盖所有实际落盘包、带 `sha512` 完整性的正式服务端 lock）。
-- 新增：面向 AI 与人类作者的零参数 `@Use()` 契约绑定模型（`gen-ifaces` 从上游 `ifaces.json` 自动盖章契约版本，保持裸 `import type` 零副作用），明确与 npm `package.json#dependencies` 分层，并与 [PRFC-0027](./PRFC-0027-plugin-features.zh.md)（[PR #1957](https://github.com/Prism-Shadow/penguin-harness/pull/1957)）对齐（以 `TargetFeature` 为典型案例）。
-- 新增：COM / GLIBC 风格的静态契约版本化（`<包名>#<导出名>@<契约号>`），让重要底座库可在单份已装副本内自愿提供跨越类型变更与语义漂移的旧版兼容，同时保持 `checkIfaces` 静态类型校验。
-- 新增：三阶段静态检查器架构（本地构建/检查含提供方 breaking-change 守卫与 npm 边界检查；索引 CI 静态反向依赖 Crater 检查与旧契约行为测试门禁；安装前零下载确认与运行期跨插件 `checkIfaces` / `freeze` 锁完整性校验）。
-- 新增：遵循 PRFC-0022 的 `## Invariants` 节，以及 GLIBC / COM / Stripe / Cargo feature 合并的既有实践对照。
-- 更新：将背景与配置术语对齐至 PRFC-0003（`.project_config.toml` 松散表、`<root>/plugins/` 前缀与 Index Server `ifaces.json` 提取），并将未决问题聚焦于版本策略与 lock 复刻边界。
-
 ### v1.0.0
 
-- 新增：迁入主仓；正文取设计仓的同一版本，与英文版逐节对应。
+- 新增：PRFC-0005 迁入主仓的首个版本（取代设计仓草案 PR [#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106)）。
