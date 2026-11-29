@@ -15,6 +15,13 @@ export interface RfcPrRecord {
   status: RfcPrStatus;
   baseRefName: string;
   headRefOid: string;
+  /** ISO-8601 timestamps from GitHub; `mergedAt` and `closedAt` are `null` until they happen. */
+  createdAt?: string | null;
+  mergedAt?: string | null;
+  closedAt?: string | null;
+  /** The per-RFC labels (`PRFC-0003`) the pull request carries, sorted. */
+  labels?: string[];
+  /** The RFC documents the pull request edits, read from its head commit. */
   rfcs: RfcPrDocRef[];
 }
 

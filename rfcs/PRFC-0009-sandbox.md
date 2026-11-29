@@ -2,13 +2,8 @@
 
 [中文版](PRFC-0009-sandbox.zh.md)
 
-> **Source**: `rfcs/PRFC-0009-sandbox.md` from the design repository [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) — landed (default branch `main`, commit [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac)).
-> **Rev**: v1.0.0 (migrated into the main repository); the conventions for this surface are in [README.md](README.md), and per-version changes are recorded in the `## Changes` section at the end.
-
 - Feature Name: `sandbox`
 - Start Date: 2026-10-04
-- PRFC PR: [Prism-Shadow/penguin-harness-design#263](https://github.com/Prism-Shadow/penguin-harness-design/pull/263)
-- Implementation PR: [Prism-Shadow/penguin-harness#354](https://github.com/Prism-Shadow/penguin-harness/pull/354) (interface and backend plugins), [Prism-Shadow/penguin-harness#769](https://github.com/Prism-Shadow/penguin-harness/pull/769) (settings groups and the per-Session snapshot), [Prism-Shadow/penguin-harness#893](https://github.com/Prism-Shadow/penguin-harness/pull/893) (the four executor kinds), [Prism-Shadow/penguin-harness#972](https://github.com/Prism-Shadow/penguin-harness/pull/972) (the Windows session shell), [Prism-Shadow/penguin-harness#975](https://github.com/Prism-Shadow/penguin-harness/pull/975) (the switch and presets), [Prism-Shadow/penguin-harness#978](https://github.com/Prism-Shadow/penguin-harness/pull/978) (the Landlock floor and per-dimension routing)
 
 ## Summary
 [summary]: #summary

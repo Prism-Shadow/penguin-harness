@@ -22,6 +22,7 @@ on:
     branches: [main]
     paths:
       - "plugins/**"
+      - "rfcs/**"
       - "packages/landing/**"
       - "packages/docs/**"
       - "packages/ui-gallery/**"
@@ -35,6 +36,7 @@ on:
     branches: [main]
     paths:
       - "plugins/**"
+      - "rfcs/**"
       - "packages/landing/**"
       - "packages/docs/**"
       - "packages/ui-gallery/**"
@@ -74,6 +76,9 @@ jobs:
       - name: Build site (landing + docs + gallery, vite)
         env:
           BASE_PATH: /
+          # The RFC pages read the labeled pull requests (state, dates, labels) through `gh` at
+          # build time; without a token they fall back to the committed snapshot.
+          GH_TOKEN: ${{ github.token }}
         run: pnpm build:site
 
       # Only the deploying runs need the Pages artifact (PRs stop at the build check).

@@ -2,14 +2,8 @@
 
 [中文版](PRFC-0003-plugin.zh.md)
 
-> **Source**: `rfcs/PRFC-0003-plugin.md` from the design repository [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) — the revision of design PR [#421](https://github.com/Prism-Shadow/penguin-harness-design/pull/421) (plugin library content as module contributions), which lands on the default branch `main` before this mirror; the previous rev took the landed commit [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac).
-> **Unmerged revision**: the open design PR [#279](https://github.com/Prism-Shadow/penguin-harness-design/pull/279) carries one unmerged revision against this document (the passage on enabling a local plugin directory via link; based on an older base of the design repository), not folded into this version; once it is merged or rejected, the rev is raised per the conventions and recorded in `## Changes`.
-> **Rev**: v1.1.0; the conventions for this surface are in [README.md](README.md), and per-version changes are recorded in `## Changes` at the end.
-
 - Feature Name: `plugin`
 - Start Date: 2026-09-02
-- PRFC PR: [Prism-Shadow/penguin-harness-design#107](https://github.com/Prism-Shadow/penguin-harness-design/pull/107)
-- Implementation PR: merged [#383](https://github.com/Prism-Shadow/penguin-harness/pull/383) (the plugin platform); in flight [#672](https://github.com/Prism-Shadow/penguin-harness/pull/672) (installing from npm), [#727](https://github.com/Prism-Shadow/penguin-harness/pull/727) (packaging built-in plugins), [#614](https://github.com/Prism-Shadow/penguin-harness/pull/614) (a Project's plugin table loaded by the platform), [#450](https://github.com/Prism-Shadow/penguin-harness/pull/450) (the plugin table synced to machines, per-machine plugin tables)
 - Related: PRFC-0001 "Module", PRFC-0002 "Hot Module Replacement", PRFC-0004 "Plugin Scope", PRFC-0005 "Plugin Versioning", PRFC-0010 "Fleet parity and hot loading"
 
 ## Summary
