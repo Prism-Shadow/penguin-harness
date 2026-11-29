@@ -13,7 +13,7 @@
  * - `./ports` - the ports the Project service takes: paths, preinstall plugins, app seeds.
  * - `./access` - the Access mechanism component.
  * - `./events` - the ProjectEvents component, publishing over a ProjectChannels port.
- * - `./project-service` - the Project service, the ProjectRuns vocabulary and the benchmark seeds.
+ * - `./project-service` - the Project service and the ProjectRuns vocabulary.
  * - `./model-requests` - the project model request vocabulary and its component.
  * - `./project-config-service` - the ProjectConfigStore component (read, write, test, TOML seed).
  * - `./project-config-migrations` / `./project-config-seed` - config migrations and seeding.

@@ -6,10 +6,11 @@
  * and ports by hand and re-exports the moved shapes for the server's own import paths.
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import { provisionProjectAgents, provisionProjectBenchmarks } from "@prismshadow/penguin-core";
+import { provisionProjectAgents } from "@prismshadow/penguin-core";
 import type { Paths } from "../hmr/capabilities.js";
 import type { PluginModules } from "../mechanisms/plugins.js";
 import type { AppSeeds } from "./app-seeds.js";
+import { recordMigrated } from "./rsi-workbench-migration.js";
 import type {
   Access,
   AgentIndex,
@@ -20,12 +21,12 @@ import type {
 } from "@prismshadow/penguin-library-project";
 import type { Users, UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { SessionIndex, Schedules } from "@prismshadow/penguin-library-session";
+import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import type { ErrorLog, UsageStore } from "@prismshadow/penguin-library-observability";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import {
-  BuiltinBenchmarkSeeds,
   ProjectRuns,
   ProjectService,
 } from "@prismshadow/penguin-library-project/project-service";
@@ -56,7 +57,8 @@ export class ProjectServiceProvider {
   @Use() private readonly agentApi!: AgentApi;
   /** Users' unsent drafts of the Project and of its Sessions: nowhere left to send them. */
   @Use() private readonly drafts!: UserDraftsStore;
-  @Use() private readonly benchmarkSeeds!: BuiltinBenchmarkSeeds;
+  /** The one-time migrations of a Project's files: a Project created here has nothing to migrate. */
+  @Use() private readonly dataMigrations!: ProjectDataMigrations;
   /** The preinstalled built-in modules a new Project lists (PRFC-0030). */
   @Use() private readonly pluginModules!: PluginModules;
   /** The seeds built-in plugins ship for their system apps' data, written once at creation. */
@@ -82,11 +84,13 @@ export class ProjectServiceProvider {
       traceIndex: this.traceIndex,
       agentApi: this.agentApi,
       drafts: this.drafts,
-      benchmarkSeeds: this.benchmarkSeeds,
+      dataMigrations: {
+        recordMigrated: (projectId: string, at: string): void =>
+          recordMigrated(this.dataMigrations, projectId, at),
+      },
       pluginModules: this.pluginModules,
       appSeeds: this.appSeeds,
       provisionAgents: provisionProjectAgents,
-      provisionBenchmarks: provisionProjectBenchmarks,
     });
     this.ProjectLifecycle = this.ProjectService;
   }

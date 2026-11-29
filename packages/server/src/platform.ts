@@ -32,11 +32,7 @@ import {
 } from "./hmr/capabilities.js";
 import { ScryptHasher, PasswordHasher } from "./auth/password.js";
 import { LiveStreamRegistry, LiveStreams } from "./auth/live-streams.js";
-import {
-  Messaging,
-  MessagingTaskRunner,
-  QQScan,
-} from "@prismshadow/penguin-library-messaging/bridge";
+import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
 import {
   DefaultMessagingTuning,
   MessagingAccountsModule,
@@ -111,7 +107,6 @@ import { ProjectNotifierProvider } from "./services/project-events.js";
 import {
   ProjectRuns,
   ProjectServiceProvider,
-  ShippedBuiltinBenchmarkSeeds,
 } from "./services/project-service.js";
 import { AuthService, InitialProjectProvisioner } from "./auth/service.js";
 import { AdminService } from "./services/admin-service.js";
@@ -126,7 +121,6 @@ import { DataLayout } from "./mechanisms/data-layout.js";
 import { DeletingFolders } from "./mechanisms/deleting-folders.js";
 import { SessionActivity } from "./runtime/session-activity.js";
 import { MemoryServiceProvider } from "./services/memory-service.js";
-import { BenchmarkServiceProvider } from "./services/benchmark-service.js";
 import { ProjectsRoutes } from "./http/routes/dirs.js";
 import { SandboxModule } from "./sandbox/service.js";
 import { SandboxSettings } from "./sandbox/settings-store.js";
@@ -167,6 +161,7 @@ import { PluginLibraryModule } from "./plugin/library-module.js";
 import { SystemAppModule } from "./plugin/system-app-modules.js";
 import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
+import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
 import { PluginModules } from "./mechanisms/plugins.js";
 import { PluginModulesService } from "./services/plugin-modules.js";
 import { PluginModuleRoutes } from "./http/routes/plugin-modules.js";
@@ -213,7 +208,7 @@ import {
   UsageStore,
 } from "@prismshadow/penguin-library-observability";
 import { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
-import { AgentConfig, AgentLifecycle, Benchmarks, Memory, Snapshots } from "./mechanisms/agents.js";
+import { AgentConfig, AgentLifecycle, Memory, Snapshots } from "./mechanisms/agents.js";
 import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
 import { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import {
@@ -368,9 +363,9 @@ export class IdentityModule {}
     AgentsRepo,
     ProjectAccess,
     ProjectNotifierProvider,
-    ShippedBuiltinBenchmarkSeeds,
     SystemAgentAppData,
     HostAppSeeds,
+    ProjectDataMigrationsRepo,
     ProjectServiceProvider,
     ProjectConfigServiceProvider,
     ModelOAuthProvider,
@@ -516,19 +511,10 @@ export class TracesModule {}
     AgentServiceProvider,
     DeletingFoldersService,
     MemoryServiceProvider,
-    BenchmarkServiceProvider,
     InstalledAgentSkillsProvider,
     AgentRoutes,
   ],
-  exports: [
-    AgentConfig,
-    Snapshots,
-    AgentLifecycle,
-    Memory,
-    Benchmarks,
-    DeletingFolders,
-    AgentSkills,
-  ],
+  exports: [AgentConfig, Snapshots, AgentLifecycle, Memory, DeletingFolders, AgentSkills],
 })
 export class AgentsModule {}
 
@@ -552,7 +538,7 @@ export class WorkspaceModule {}
     MessagingModule,
     MessagingAccountsModule,
   ],
-  exports: [Messaging, QQScan, MessagingBindings],
+  exports: [Messaging, MessagingBindings],
 })
 export class MessagingHubModule {}
 

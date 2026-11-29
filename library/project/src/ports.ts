@@ -26,6 +26,18 @@ export abstract class ProjectAppSeeds {
 }
 
 /**
+ * The record of the one-time migrations of a Project's files this server has run. A Project this
+ * build creates is recorded already migrated at its creation, so the startup migration never
+ * touches it. The server's binding wraps its `ProjectDataMigrations` ledger and keeps the
+ * migration's name on its side.
+ */
+@Interface()
+export abstract class ProjectDataMigrationLedger {
+  /** Records that the Project's data is already in the current shape, as of `at`. */
+  abstract recordMigrated(projectId: string, at: string): void;
+}
+
+/**
  * One user's open user-channel stream, as the notifier publishes to it — the same surface
  * the server's hub hands out (server `Channel`).
  */

@@ -28,7 +28,6 @@ import {
   projectRunDir,
   projectsDir,
   RESERVED_PROJECT_IDS,
-  type BuiltinBenchmark,
 } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
@@ -42,7 +41,12 @@ import {
   SEMANTIC_ID_RULE,
 } from "@prismshadow/penguin-library-agent/ids";
 import { Component, Use, Interface } from "@prismshadow/penguin-core/kernel";
-import type { ProjectPaths, ProjectPreinstall, ProjectAppSeeds } from "./ports.js";
+import type {
+  ProjectPaths,
+  ProjectPreinstall,
+  ProjectAppSeeds,
+  ProjectDataMigrationLedger,
+} from "./ports.js";
 import type { Schedules, SessionIndex, ProjectSummary } from "@prismshadow/penguin-library-session";
 import type { ErrorLog, UsageStore } from "@prismshadow/penguin-library-observability";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
@@ -87,26 +91,21 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly agentApi!: AgentApi;
   /** Users' unsent drafts of the Project and of its Sessions: nowhere left to send them. */
   @Use() private readonly drafts!: UserDraftsStore;
-  @Use() private readonly benchmarkSeeds!: BuiltinBenchmarkSeeds;
+  /** The one-time migrations of a Project's files: a Project created here has nothing to migrate. */
+  @Use() private readonly dataMigrations!: ProjectDataMigrationLedger;
   /** The preinstalled built-in modules a new Project lists (PRFC-0030). */
   @Use() private readonly pluginModules!: ProjectPreinstall;
   /** The seeds built-in plugins ship for their system apps' data, written once at creation. */
   @Use() private readonly appSeeds!: ProjectAppSeeds;
   /**
-   * The Project preset writers, injected by the assembly: the host's core instance owns the
-   * plugin library host and the pushed benchmark directory a hot-pushed platform configures —
-   * a library-bundled core would preset from its own unconfigured defaults (`No plugin
-   * library`, an unpushed benchmark directory).
+   * The Project preset writer, injected by the assembly: the host's core instance owns the
+   * plugin library host a hot-pushed platform configures — a library-bundled core would
+   * preset from its own unconfigured defaults (`No plugin library`).
    */
   private readonly provisionAgents!: (opts: {
     root: string;
     projectId: string;
   }) => Promise<string[]>;
-  private readonly provisionBenchmarks!: (
-    root: string,
-    projectId: string,
-    builtins?: readonly BuiltinBenchmark[],
-  ) => Promise<void>;
 
   // Access control lives in ProjectAccess (access.ts); these delegate so
   // in-package callers keep one entry point.
@@ -134,7 +133,7 @@ export class ProjectService implements ProjectLifecycle {
    * Create a Project: the id is chosen by the creator (a semantic id, checked for
    * duplicates against both the DB and the directory — 409 if taken), the initial
    * config is written (display name defaults to the id), the built-in Agent is
-   * initialized, and the Project's Benchmarks are written (the only time they are).
+   * initialized.
    * A non-admin's id is forced to be "<username>-<suffix>", where the suffix is
    * lowercase letters, digits, and underscores only — the hyphen is a reserved
    * separator, usernames never contain a hyphen, so the first hyphen is the
@@ -210,6 +209,9 @@ export class ProjectService implements ProjectLifecycle {
         .catch(() => {});
       throw err;
     }
+    // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration
+    // never acts on it, so a removal of the workbench stands.
+    this.dataMigrations.recordMigrated(projectId, createdAt);
     await this.pluginModules.preinstall(projectId);
     // Last, with the Project in place and its preinstalled modules listed: never a reason to roll
     // it back (the app seeds).
@@ -252,9 +254,13 @@ export class ProjectService implements ProjectLifecycle {
       return;
     }
     const projectId = DEFAULT_PROJECT_ID;
-    // Initialize the built-in Agent (loaded without overwriting if it already exists) and write
-    // the Benchmarks the directory lacks; this also ensures the directory exists.
+    const adopted = await dirExists(projectDir(this.root, projectId));
+    // Initialize the built-in Agent (loaded without overwriting if it already exists); this also
+    // ensures the directory exists.
     await this.provisionProjectDefaults(projectId);
+    // A directory made just now is in the Self-Evolution Workbench's shape; an adopted one may be
+    // older, and the startup migration looks at it.
+    if (!adopted) this.dataMigrations.recordMigrated(projectId, new Date().toISOString());
     // Adopting an existing directory doesn't go through writeInitialConfig: preset
     // models and the default model are backfilled instead (only when there are no
     // models at all; a default_project already configured via the CLI is left
@@ -406,13 +412,11 @@ export class ProjectService implements ProjectLifecycle {
   }
 
   /**
-   * The Project's built-in Agent and its Benchmarks; existing directories are adopted, never
-   * overwritten. The built-in Agent (the sole one, default_agent) is initialized if its
-   * directory is empty, otherwise loaded, and indexed: createdAt increments by 1ms in preset
-   * order, so built-in Agents stably sort first; other Agents backfilled by directory scanning
-   * are sorted by their own createdAt and are outside the scope of this guarantee. Then the
-   * example and the built-in Benchmarks are written, each only where its directory is missing
-   * — the one time they are written; a failure reaches the caller.
+   * The Project's built-in Agent; existing directories are adopted, never overwritten. The
+   * built-in Agent (the sole one, default_agent) is initialized if its directory is empty,
+   * otherwise loaded, and indexed: createdAt increments by 1ms in preset order, so built-in
+   * Agents stably sort first; other Agents backfilled by directory scanning are sorted by
+   * their own createdAt and are outside the scope of this guarantee.
    */
   private async provisionProjectDefaults(projectId: string): Promise<void> {
     const agentIds = await this.provisionAgents({ root: this.root, projectId });
@@ -424,22 +428,8 @@ export class ProjectService implements ProjectLifecycle {
         createdAt: new Date(base + i).toISOString(),
       });
     });
-    await this.provisionBenchmarks(this.root, projectId, this.benchmarkSeeds.benchmarks);
   }
 }
-
-/**
- * The built-in Benchmarks a new Project is written with, beside the example. Absent is the
- * shipped catalog. A test stands in none: they are most of the files a Project is created with
- * (several hundred), and only the scenarios about them read them.
- */
-@Interface("@prismshadow/penguin-server#BuiltinBenchmarkSeeds")
-export abstract class BuiltinBenchmarkSeeds {
-  abstract benchmarks?: readonly BuiltinBenchmark[];
-}
-
-@Component({ key: "@prismshadow/penguin-server#ShippedBuiltinBenchmarkSeeds" })
-export class ShippedBuiltinBenchmarkSeeds implements BuiltinBenchmarkSeeds {}
 
 /** What destroying a Project needs of the session runtime — declared at the consumer. */
 @Interface("@prismshadow/penguin-server#ProjectRuns")

@@ -4,12 +4,6 @@
  * AgentLifecycle) moved to the agent domain library (services+http+cli restack S3, S9d and
  * S10) and are re-exported here unchanged so the server's import paths keep one site.
  */
-export { Benchmarks } from "@prismshadow/penguin-library-benchmark/contract";
-export type {
-  BenchmarkArchive,
-  BenchmarkCreateInput,
-  BenchmarkImportOptions,
-} from "@prismshadow/penguin-library-benchmark/types";
 export {
   AgentConfig,
   Memory,
