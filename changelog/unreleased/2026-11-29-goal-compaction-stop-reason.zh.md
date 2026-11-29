@@ -3,6 +3,7 @@
 - **Date:** 2026-11-29
 - **Type:** fix
 - **Scope:** `plugins`, `core`
+- **PR:** [#1967](https://github.com/Prism-Shadow/penguin-harness/pull/1967)
 - **Issue:** [#1966](https://github.com/Prism-Shadow/penguin-harness/issues/1966)
 
 [English](2026-11-29-goal-compaction-stop-reason.md)
