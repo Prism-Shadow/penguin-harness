@@ -19,6 +19,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          package-manager-cache: false
 
       # Naming and pairs, required sections, SemVer `## Changes` (the same in both languages),
       # optional `## Invariants` entries, no hand-kept PR/Rev header lines, and a version bump when
