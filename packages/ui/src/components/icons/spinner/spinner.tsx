@@ -115,24 +115,36 @@ const RING_STROKE = 2;
 
 /**
  * The ring an app's tile wears while the app installs (builds), like a phone app being
- * installed: one arc on a faint track around the icon, turning at an even pace. It is the
- * spinner's motion — the same live hook, so a theme re-times both alike and reduced motion leaves
- * a still arc — drawn at the size of the box it surrounds (px, never the root font tier). It is
- * decorative: the tile names its state in words.
+ * installed: one arc on a faint track around the icon. While the amount is unknown the arc turns
+ * at an even pace — the spinner's motion, the same live hook, so a theme re-times both alike and
+ * reduced motion leaves a still arc; given an amount (`value`, 0 to 1) it stands still and fills
+ * clockwise from the top that far, as a phone store's download ring does. It is drawn at the size
+ * of the box it surrounds (px, never the root font tier), and is decorative: the tile names its
+ * state in words.
  */
-export function InstallRing({ size, className = "" }: { size: number; className?: string }) {
+export function InstallRing({
+  size,
+  value = null,
+  className = "",
+}: {
+  size: number;
+  value?: number | null;
+  className?: string;
+}) {
   const radius = (size - RING_STROKE) / 2;
   const circumference = 2 * Math.PI * radius;
   const centre = size / 2;
+  const amount = value === null ? null : Math.min(1, Math.max(0, value));
   return (
     <svg
       aria-hidden
-      data-live="spinner"
+      data-live={amount === null ? "spinner" : undefined}
+      data-value={amount === null ? undefined : amount.toFixed(2)}
       width={size}
       height={size}
       viewBox={`0 0 ${size} ${size}`}
       fill="none"
-      className={`ui-live block animate-spin ${className}`}
+      className={`block ${amount === null ? "ui-live animate-spin" : "-rotate-90"} ${className}`}
       style={{ transformOrigin: "center" }}
     >
       <circle
@@ -150,7 +162,7 @@ export function InstallRing({ size, className = "" }: { size: number; className?
         stroke="currentColor"
         strokeWidth={RING_STROKE}
         strokeLinecap="round"
-        strokeDasharray={`${circumference * ARC} ${circumference}`}
+        strokeDasharray={`${circumference * (amount ?? ARC)} ${circumference}`}
       />
     </svg>
   );

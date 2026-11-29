@@ -201,6 +201,7 @@ export * from "./components/layout/entity-header/entity-header";
 export * from "./components/data/list-row/list-row";
 export * from "./components/data/key-value/key-value";
 export * from "./components/data/log-view/log-view";
+export * from "./components/data/log-view/log-fold";
 export * from "./components/data/table/table";
 // The review before a removal: groups of one-line rows to choose from, with Select all.
 export * from "./components/data/review-list/review-list";

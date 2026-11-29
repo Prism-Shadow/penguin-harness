@@ -54,6 +54,11 @@ export interface StoreCardProps extends Omit<HTMLAttributes<HTMLElement>, "title
   version?: string;
   /** An install of the thing under way, or stopped, drawn over the cover (card layout). */
   install?: StoreCardInstall | null;
+  /**
+   * How far the install under way is, 0 to 1, when its amount is known (a download): the ring
+   * fills that far, the percent in it, as a phone store's ring does; unknown, the ring turns.
+   */
+  installValue?: number | null;
   title: string;
   /** The id behind a display name, on the title's hover. */
   titleHint?: string;
@@ -79,7 +84,7 @@ export interface StoreCardProps extends Omit<HTMLAttributes<HTMLElement>, "title
 export const STORE_ROW_ICON_PX = 36;
 
 /** The install ring over a cover, in px: a tile's size, whatever the card's width. */
-const COVER_RING_PX = 44;
+const COVER_RING_PX = 52;
 
 /**
  * A press on the card's own surface: inside its box (not in a dialog it owns, which React hands
@@ -91,8 +96,11 @@ function bodyPress(event: MouseEvent<HTMLElement>): boolean {
   return target.closest("a, button, input, select, textarea, label, summary") === null;
 }
 
-/** What an install looks like over the cover: dimmed, and the ring or the attention mark on it. */
-function CoverInstall({ state }: { state: StoreCardInstall }) {
+/**
+ * What an install looks like over the cover: dimmed, and the ring — with the percent in it while
+ * the amount is known — or the attention mark on it.
+ */
+function CoverInstall({ state, value }: { state: StoreCardInstall; value: number | null }) {
   return (
     <span
       aria-hidden
@@ -101,7 +109,14 @@ function CoverInstall({ state }: { state: StoreCardInstall }) {
       className="absolute inset-0 grid place-items-center bg-canvas/60"
     >
       {state === "running" ? (
-        <InstallRing size={COVER_RING_PX} className="text-accent" />
+        <span className="relative grid place-items-center">
+          <InstallRing size={COVER_RING_PX} value={value} className="text-accent" />
+          {value !== null && (
+            <span className="absolute text-xs font-semibold tabular-nums text-fg">
+              {Math.floor(Math.min(1, Math.max(0, value)) * 100)}%
+            </span>
+          )}
+        </span>
       ) : (
         <span className="grid place-items-center rounded-full bg-canvas p-2 text-tone-attention-fg">
           <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.sectionMark} />
@@ -117,6 +132,7 @@ export function StoreCard({
   icon,
   version,
   install = null,
+  installValue = null,
   title,
   titleHint,
   description,
@@ -214,7 +230,7 @@ export function StoreCard({
         <>
           <span className="relative block" data-store="cover">
             {cover}
-            {install !== null && <CoverInstall state={install} />}
+            {install !== null && <CoverInstall state={install} value={installValue} />}
           </span>
           <span className="block min-w-0 px-3 pt-2.5">
             {name}
