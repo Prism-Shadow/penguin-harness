@@ -26,6 +26,8 @@ RFC 文档不再手写 PR 与修订行；每个 RFC 页面多了一个由网站�
 - `rfcs/` 下的文档一律视为已落地，RFC 路由不再查找来源标记。带同一主版本的多个 PR 中，最先的那个是条目的主 PR。
 - Pages 构建把令牌交给 `gh`，RFC 页面读取最新的 PR 数据；改动 `rfcs/` 的推送会重新部署网站。
 
-## 检查
+## 检查与 Skills
 
-- `Check RFCs` 运行 `scripts/check-rfcs.mjs`：文件名与中英成对、必需小节、SemVer 的 `## Changes` 版本且中英一致、存在时 `## Invariants` 条目格式正确、头部没有手写行，以及已落地文档正文改动时版本提升。只改头部不需要新版本。
+- 在 `.agents/skills/` 安装了 [`artspec-rfcs`](../../.agents/skills/artspec-rfcs/SKILL.md) 与 [`artspec-changelog`](../../.agents/skills/artspec-changelog/SKILL.md) 两个 Skill，并同步更新 `penguin-harness-dev`、`.github/CONTRIBUTING.zh.md`、`.github/PULL_REQUEST_TEMPLATE.md`、`rfcs/README.zh.md` 与 `changelog/README.zh.md` 引导使用。
+- `Check RFCs` 与 `Label RFC PRs` 切换至由根目录 `artspec.config.json` 驱动的 [ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 可复用工作流：校验命名与中英配对、必需章节、单 PR 至多新增一个 SemVer `## Changes`、`## Invariants` 格式、禁止手写头部元数据与新增代码永久链接，以及 PR 描述中勾选的 `artspec-rfcs` 确认框。
+- 落地页 RFC 页面将 `Feature Name` 与 `Start Date` 收入 `<RfcDocMeta>` 头部卡片、展示 **最新 PR**，并将 `## Changes` 渲染为关联 PR 的版本时间轴。

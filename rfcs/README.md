@@ -6,10 +6,13 @@ This directory is PenguinHarness's design RFC surface: one design decision per d
 
 ## Conventions for this surface
 
-1. **An RFC and the implementation changes it corresponds to are never submitted in the same pull request**; the two merge independently.
-2. **Once an RFC has landed, it should not be modified frequently.**
-3. **When a modification is truly needed, the version number (rev) must be raised** — e.g. `v2.0.0`.
-4. **Every modification lists that revision's change items at the end of the document, under a `## Changes` section** — `### v2.0.0` with `- Added…` / `- Removed…` / `- Updated…` entries.
+This RFC surface is managed with [ArtificialSpectrum (`artspec`)](https://github.com/Prism-Shadow/artspec). **Always use the bundled [`artspec-rfcs`](../.agents/skills/artspec-rfcs/SKILL.md) skill** when drafting, revising, or reviewing RFCs, and verify locally with `pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main`.
+
+1. **An RFC and the implementation changes it corresponds to are never submitted in the same pull request**; the two merge independently — and implementation does not have to wait for an open RFC to merge.
+2. **RFCs discuss invariant design, not plans or code dumps**: never write rollout plans, paste full interfaces verbatim, or link to GitHub code permalinks (`/blob/`, `/tree/`, `/commit/`).
+3. **Once an RFC has landed, it should stay stable.** Before merging, ask whether the design is truly ready.
+4. **At most one SemVer per PR under `## Changes`**: modifying a landed RFC's body requires raising `### vX.Y.Z`, and a single PR may add at most one new SemVer entry per RFC (update it in place during review).
+5. **Check the `artspec-rfcs` box in the PR description**: CI enforces `- [x] I have written/updated this RFC in accordance with artspec-rfcs.` on RFC PRs.
 
 ## Shape of a document
 

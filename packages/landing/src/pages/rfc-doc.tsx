@@ -17,12 +17,19 @@ import {
   useActiveTocEntry,
   useSiteLocale,
 } from "@prismshadow/penguin-ui/site";
-import { RFC_MD_COMPONENTS, RfcDocMeta, RfcShell } from "../components/rfc-sidebar";
+import {
+  RFC_MD_COMPONENTS,
+  RfcChangesTimeline,
+  RfcDocMeta,
+  RfcShell,
+} from "../components/rfc-sidebar";
 import { useDocumentMeta } from "../lib/document-meta";
 import {
   repositoryHref,
+  rfcArticleBodyMarkdown,
   rfcBodyMarkdown,
   rfcDocForLocale,
+  rfcEntryChanges,
   rfcEntryMeta,
   rfcEntryOf,
   rfcEntryShortTitle,
@@ -39,12 +46,25 @@ export function RfcDocPage() {
   const doc = entry ? rfcDocForLocale(entry, locale) : undefined;
   const title = entry ? rfcEntryTitle(entry, locale) : S.rfcs.title;
   useDocumentMeta(`${title} | ${S.siteName}`, S.rfcs.description);
-  const body = useMemo(() => (doc ? rfcBodyMarkdown(doc.raw) : ""), [doc]);
+  const meta = entry ? rfcEntryMeta(entry, locale) : undefined;
+  const changes = entry ? rfcEntryChanges(entry, locale) : undefined;
+  const tocSource = useMemo(() => (doc ? rfcBodyMarkdown(doc.raw) : ""), [doc]);
+  const body = useMemo(
+    () =>
+      doc
+        ? rfcArticleBodyMarkdown(
+            doc.raw,
+            Boolean(meta?.fields?.length),
+            Boolean(changes?.releases.length),
+          )
+        : "",
+    [doc, meta?.fields?.length, changes?.releases.length],
+  );
   const indexBody = useMemo(() => rfcIndexMarkdown(locale), [locale]);
-  const toc = useMemo(() => extractToc(body), [body]);
+  const toc = useMemo(() => extractToc(tocSource), [tocSource]);
   const { activeId, pinTo } = useActiveTocEntry(toc);
 
-  if (!entry || !doc) {
+  if (!entry || !doc || !meta) {
     return (
       <div className="mx-auto max-w-3xl px-4 py-24 text-center sm:px-6">
         <p className="text-lg font-medium">{S.rfcs.notFound}</p>
@@ -59,7 +79,6 @@ export function RfcDocPage() {
   }
 
   const shortTitle = rfcEntryShortTitle(entry, locale);
-  const meta = rfcEntryMeta(entry, locale);
 
   return (
     <RfcShell
@@ -94,6 +113,7 @@ export function RfcDocPage() {
       >
         {body}
       </SiteMarkdown>
+      {changes && <RfcChangesTimeline changes={changes} />}
     </RfcShell>
   );
 }

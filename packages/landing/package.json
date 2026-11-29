@@ -14,10 +14,11 @@
     "blog-shots": "node scripts/capture-blog-shots.mjs",
     "blog-013-shots": "node scripts/capture-blog-013-shots.mjs",
     "check-post-jumps": "node scripts/check-post-jumps.mjs",
-    "label-rfc-prs": "node scripts/label-rfc-prs.mjs"
+    "label-rfc-prs": "artspec sync-prs --write-seed"
   },
   "dependencies": {
     "@prismshadow/penguin-ui": "workspace:*",
+    "artspec": "https://github.com/Prism-Shadow/artspec/releases/download/v0.1.1/artspec-0.1.1.tgz",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
     "react-markdown": "^10.1.0",

@@ -737,7 +737,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     /** An RFC page's computed header (RfcDocMeta). */
     metaVersion: "当前版本",
     metaUpdated: "更新时间",
-    metaPrs: "相关 PR",
+    metaPrs: "最新 PR",
     metaNoPrs: "暂无",
     notes: [
       "**Pull Request**：每篇 RFC 后附承载它的 `request-for-comments` PR（图标对应 GitHub PR 的 `Merged`、`Open`、`Draft` 状态，后接 `#PR-number`）；已合入主仓 `rfcs/` 的文档点击标题进入站内正文。",

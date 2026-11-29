@@ -26,6 +26,8 @@ The RFC documents stopped carrying hand-kept pull-request and revision lines, an
 - A document under `rfcs/` counts as landed whatever its header says, so the RFC routes no longer look for a provenance marker. Among pull requests carrying the same major version, the first one is an entry's main pull request.
 - The Pages build passes its token to `gh`, so the RFC pages read fresh pull-request data, and pushes touching `rfcs/` redeploy the site.
 
-## Checks
+## Checks and skills
 
-- `Check RFCs` runs `scripts/check-rfcs.mjs`: file names and language pairs, required sections, SemVer `## Changes` versions that match across the pair, well-formed `## Invariants` entries when present, no hand-kept header lines, and a higher version when a landed document's body changes. A change to the header alone needs no new version.
+- Installed the [`artspec-rfcs`](../../.agents/skills/artspec-rfcs/SKILL.md) and [`artspec-changelog`](../../.agents/skills/artspec-changelog/SKILL.md) skills under `.agents/skills/` and updated `penguin-harness-dev`, `.github/CONTRIBUTING.md`, `.github/PULL_REQUEST_TEMPLATE.md`, `rfcs/README.md`, and `changelog/README.md` to reference them.
+- `Check RFCs` and `Label RFC PRs` delegate to the reusable [ArtificialSpectrum (`artspec`)](https://github.com/Prism-Shadow/artspec) workflows configured via `artspec.config.json`: naming and language pairs, required sections, SemVer `## Changes` (at most one new SemVer entry per RFC per PR), well-formed `## Invariants`, no hand-kept header lines, no new code permalinks, and a checked `artspec-rfcs` confirmation box in the PR description.
+- RFC pages on the landing site lift `Feature Name` and `Start Date` into `<RfcDocMeta>`, display **Latest PR**, and render `## Changes` as a versioned timeline linked to pull requests.

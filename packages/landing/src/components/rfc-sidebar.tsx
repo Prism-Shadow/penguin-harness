@@ -38,7 +38,7 @@ import {
   shortRfcNumber,
   writeRfcTreeCollapsed,
 } from "../lib/rfcs";
-import type { RfcEntry, RfcMeta, RfcStatus, RfcTreeNode } from "../lib/rfcs";
+import type { RfcChangesSection, RfcEntry, RfcMeta, RfcStatus, RfcTreeNode } from "../lib/rfcs";
 import { S } from "../lib/strings";
 
 export function RfcSidebar({
@@ -250,25 +250,90 @@ function RfcPrBadge({ href, number, status }: { href: string; number: number; st
 export function RfcDocMeta({ meta }: { meta: RfcMeta }) {
   const label = "text-gray-500 dark:text-gray-400";
   const value = "font-mono text-gray-800 tabular-nums dark:text-gray-200";
+  const latestPr = meta.latestPr ?? meta.prs.at(-1);
   return (
     <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 text-sm">
+      {(meta.fields ?? []).map((field) => (
+        <div key={field.label} className="contents">
+          <dt className={label}>{field.label}</dt>
+          <dd className={field.code ? value : "text-gray-800 dark:text-gray-200"}>
+            {field.code ? (
+              <code className="rounded bg-gray-100 px-1.5 py-0.5 text-xs dark:bg-gray-900">
+                {field.value}
+              </code>
+            ) : (
+              field.value
+            )}
+          </dd>
+        </div>
+      ))}
       <dt className={label}>{S.rfcs.metaVersion}</dt>
       <dd className={value}>{meta.version ?? "—"}</dd>
       <dt className={label}>{S.rfcs.metaUpdated}</dt>
       <dd className={value}>{meta.updatedAt ?? "—"}</dd>
       <dt className={label}>{S.rfcs.metaPrs}</dt>
       <dd className="-ml-1.5 flex flex-wrap items-center gap-x-0.5 gap-y-1">
-        {meta.prs.length === 0 ? (
+        {!latestPr ? (
           <span className={`ml-1.5 ${label}`}>{S.rfcs.metaNoPrs}</span>
         ) : (
-          meta.prs.map((pr) => (
-            <span key={pr.number} title={`${pr.title}${pr.date ? ` (${pr.date})` : ""}`}>
-              <RfcPrBadge href={pr.url} number={pr.number} status={pr.status} />
-            </span>
-          ))
+          <span title={`${latestPr.title}${latestPr.date ? ` (${latestPr.date})` : ""}`}>
+            <RfcPrBadge href={latestPr.url} number={latestPr.number} status={latestPr.status} />
+          </span>
         )}
       </dd>
     </dl>
+  );
+}
+
+/** Structured vertical timeline for an RFC's `## Changes` section, linking each version to its PR(s). */
+export function RfcChangesTimeline({ changes }: { changes: RfcChangesSection }) {
+  return (
+    <section
+      aria-labelledby="changes"
+      className="mt-10 border-t border-gray-200 pt-8 dark:border-gray-800"
+    >
+      <h2
+        id="changes"
+        className="text-xl font-semibold tracking-tight text-gray-900 dark:text-gray-100"
+      >
+        {changes.heading}
+      </h2>
+      <ol className="mt-5 space-y-6 border-l border-gray-200 pl-5 dark:border-gray-800">
+        {changes.releases.map((rel, idx) => (
+          <li key={rel.version} className="relative">
+            <span
+              aria-hidden="true"
+              className={`absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-white dark:ring-gray-950 ${
+                idx === 0 ? "bg-brand-600 dark:bg-brand-400" : "bg-gray-300 dark:bg-gray-700"
+              }`}
+            />
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <h3
+                id={rel.version.toLowerCase().replace(/[^a-z0-9-]+/g, "")}
+                className="font-mono text-sm font-semibold text-gray-900 dark:text-gray-100"
+              >
+                {rel.version}
+              </h3>
+              {rel.date && (
+                <time className="font-mono text-xs tabular-nums text-gray-400 dark:text-gray-500">
+                  {rel.date}
+                </time>
+              )}
+              {rel.prs.map((pr) => (
+                <span key={pr.number} title={pr.title}>
+                  <RfcPrBadge href={pr.url} number={pr.number} status={pr.status} />
+                </span>
+              ))}
+            </div>
+            {rel.body && (
+              <div className="mt-2 whitespace-pre-line text-sm leading-relaxed text-gray-700 dark:text-gray-300">
+                {rel.body}
+              </div>
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

@@ -751,7 +751,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     /** An RFC page's computed header (RfcDocMeta). */
     metaVersion: "Current version",
     metaUpdated: "Updated",
-    metaPrs: "Related PRs",
+    metaPrs: "Latest PR",
     metaNoPrs: "None yet",
     notes: [
       "**Pull Request**: Each entry shows the `request-for-comments` PR carrying it (`[icon] #PR-number` with GitHub's `Merged`, `Open`, or `Draft` status icon); merged RFCs in `rfcs/` link to their in-site page.",

@@ -896,6 +896,9 @@ importers:
       '@prismshadow/penguin-ui':
         specifier: workspace:*
         version: link:../ui
+      artspec:
+        specifier: https://github.com/Prism-Shadow/artspec/releases/download/v0.1.1/artspec-0.1.1.tgz
+        version: https://github.com/Prism-Shadow/artspec/releases/download/v0.1.1/artspec-0.1.1.tgz
       react:
         specifier: ^19.1.0
         version: 19.2.7
@@ -4050,6 +4053,12 @@ packages:
 
   array-flatten@1.1.1:
     resolution: {integrity: sha512-PCVAQswWemu6UdxsDFFX/+gVeYqKAod3D3UVm91jHwynguOwAvYPhx8nNlM++NqRcK6CxxpUafjmhIdKiHibqg==}
+
+  artspec@https://github.com/Prism-Shadow/artspec/releases/download/v0.1.1/artspec-0.1.1.tgz:
+    resolution: {integrity: sha512-uhOrtDWfjTs0Ds3Bcs98xk6x/LNofsARhDYQ/riIM1JgXqn8jok1T2TNZhlbYu+m+lBb3hPRCln9MbAKwp/FPg==, tarball: https://github.com/Prism-Shadow/artspec/releases/download/v0.1.1/artspec-0.1.1.tgz}
+    version: 0.1.1
+    engines: {node: '>=22.12.0'}
+    hasBin: true
 
   asn1js@3.0.10:
     resolution: {integrity: sha512-S2s3aOytiKdFRdulw2qPE51MzjzVOisppcVv7jVFR+Kw0kxwvFrDcYA0h7Ndqbmj0HkMIXYWaoj7fli8kgx1eg==}
@@ -9656,6 +9665,8 @@ snapshots:
       arkregex: 0.0.8
 
   array-flatten@1.1.1: {}
+
+  artspec@https://github.com/Prism-Shadow/artspec/releases/download/v0.1.1/artspec-0.1.1.tgz: {}
 
   asn1js@3.0.10:
     dependencies:

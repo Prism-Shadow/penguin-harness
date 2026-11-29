@@ -189,8 +189,11 @@ pnpm test           # unit suites for every package
 Working on this repo with a coding agent: [`.agents/skills/penguin-harness-dev/`](../.agents/skills/penguin-harness-dev/SKILL.md)
 collects the conventions that are easy to get wrong from the outside — the two-repo symlink
 layout, the CI-parity chain, the record-and-ship contract, the model catalog's pricing rules,
-and the seams that are intentional. `.claude` is a symlink to `.agents`, so a Claude Code
-session and any other agent read the same directory.
+and the seams that are intentional. For design RFCs and changelogs, always use the bundled
+[ArtificialSpectrum (`artspec`)](https://github.com/Prism-Shadow/artspec) skills
+[`.agents/skills/artspec-rfcs/`](../.agents/skills/artspec-rfcs/SKILL.md) and
+[`.agents/skills/artspec-changelog/`](../.agents/skills/artspec-changelog/SKILL.md). `.claude`
+is a symlink to `.agents`, so a Claude Code session and any other agent read the same directory.
 
 End-to-end suites (optional locally, slower):
 
@@ -322,13 +325,17 @@ See [`rfcs/TEMPLATE.md`](../rfcs/TEMPLATE.md) for a complete example and filling
 
 ### Continuous integration for RFCs
 
-Pull requests that modify `rfcs/` are checked by `scripts/check-rfcs.mjs`:
+Always draft and review RFCs with the bundled [`artspec-rfcs`](../.agents/skills/artspec-rfcs/SKILL.md)
+skill. Pull requests that modify `rfcs/` are checked by the reusable `artspec` workflow
+(`.github/workflows/check-rfcs.yml`, configured via `artspec.config.json`; run locally with
+`pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main`):
 
 - Proper file naming (`PRFC-NNNN-slug.md` with its `.zh.md` pair) and no unexpected duplicate numbers
 - Presence of required sections (Summary, Motivation, Reference-level explanation, Changes)
-- SemVer `## Changes` versions, the same in both languages; well-formed `## Invariants` entries
-- No hand-kept header lines (`PRFC PR`, `Implementation PR`, `Rev`, provenance markers)
+- SemVer `## Changes` versions, the same in both languages, with **at most one new SemVer entry per RFC per PR**; well-formed `## Invariants` entries
+- No hand-kept header lines (`PRFC PR`, `Implementation PR`, `Rev`, provenance markers) and no new GitHub code permalinks (`/blob/`, `/tree/`, `/commit/`)
 - For existing RFCs: a version bump in `## Changes` when the body is modified
+- A checked `artspec-rfcs` confirmation box in the PR description
 
 If any check fails, CI will report the error and suggest corrections.
 

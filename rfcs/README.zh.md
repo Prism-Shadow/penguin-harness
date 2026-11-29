@@ -6,10 +6,13 @@
 
 ## 本面的约定
 
-1. **一份 RFC 与它对应的 impl 改动不放在同一个 PR 里**，两者可独立合并。
-2. **RFC 一旦落地，就不应频繁修改。**
-3. **确需修改时，必须提升版本号（rev）**——形如 `v2.0.0`。
-4. **每次修改在文末以 `## Changes` 一节列出该版本的 change item**——`### v2.0.0` 下 `- Added…`／`- Removed…`／`- Updated…`。
+本目录由 [ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 统一管理。**撰写、修订或评审 RFC 时请务必使用内置的 [`artspec-rfcs`](../.agents/skills/artspec-rfcs/SKILL.md) Skill**，提交前可本地执行 `pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main` 校验。
+
+1. **一份 RFC 与它对应的 impl 改动不放在同一个 PR 里**，两者可独立合并——实现无需等待 RFC 先合入，Open RFC 同样可作为实现参考。
+2. **RFC 记录长期不变的设计，而非计划或源码快照**：不写实施计划、不整段照搬完整 `interface`，也不引用 GitHub 代码永久链接（`/blob/`、`/tree/`、`/commit/`）。
+3. **RFC 一旦落地，应保持稳定**；合入前请确认设计是否真正 ready。
+4. **单个 PR 在 `## Changes` 中最多新增一个 SemVer**：修改已落地 RFC 正文须提升 `### vX.Y.Z`，评审期间请原地修改该单一版本条目。
+5. **在 PR 描述中勾选 `artspec-rfcs` 确认框**：CI 会校验 RFC PR 描述中的 `- [x] 已按照 artspec-rfcs 书写 RFC`（或对应英文勾选框）。
 
 ## 一份文档的形状
 
