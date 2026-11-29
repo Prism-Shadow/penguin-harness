@@ -570,7 +570,9 @@ export function PluginCard(props: PluginCardProps) {
       note,
     });
     if (builtIn || holders?.value?.shipped === true) return held(words.builtInStays);
-    if (holders?.error != null) return held(words.holdersFailed(holders.error));
+    if (holders?.error != null) {
+      return { ...held(words.holdersFailed(holders.error)), onRetry: readHolders };
+    }
     const known = holders?.value ?? null;
     if (known === null) return held(words.holdersLoading);
     if (known.shared.length > 0) {
@@ -596,6 +598,15 @@ export function PluginCard(props: PluginCardProps) {
     props.pending !== true &&
     run?.phase !== "running" &&
     ((plugin !== undefined && usedBy.length > 0) || (serverOffered && onServer));
+  /** Asks who has it on the card's server, for the server choice. */
+  function readHolders() {
+    if (props.loadHolders === undefined) return;
+    setHolders({ value: null, error: null });
+    props.loadHolders().then(
+      (value) => setHolders({ value, error: null }),
+      (e: unknown) => setHolders({ value: null, error: apiErrorText(e) }),
+    );
+  }
   const openUninstall = () => {
     if (popover === "uninstall") {
       closePopover();
@@ -605,13 +616,7 @@ export function PluginCard(props: PluginCardProps) {
     setLeaveServer(null);
     setHolders(null);
     setPopover("uninstall");
-    if (serverOffered && !builtIn && props.loadHolders !== undefined) {
-      setHolders({ value: null, error: null });
-      props.loadHolders().then(
-        (value) => setHolders({ value, error: null }),
-        (e: unknown) => setHolders({ value: null, error: apiErrorText(e) }),
-      );
-    }
+    if (serverOffered && !builtIn) readHolders();
   };
   const uninstall = () => {
     const all = serverChoice?.available === true && serverChoice.on;

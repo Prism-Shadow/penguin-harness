@@ -3264,7 +3264,6 @@ export const en: Strings = {
       disableBody: (name: string) =>
         `The server module of ${name} will be disabled for this Project; while another Project enables it, it keeps running.`,
       installServer: "Install on server",
-      uninstallServer: "Uninstall from server",
       enableModule: "Enable server module",
       disableModule: "Disable server module",
       flowTitle: (name: string) => `Install ${name}`,
@@ -3300,15 +3299,9 @@ export const en: Strings = {
       noCancel:
         "An install cannot be stopped once it starts. It carries on if you close this or leave the page.",
       doneTitle: (name: string) => `${name} is ready`,
-      uninstallTitle: (name: string) => `Uninstall ${name} from the server`,
-      uninstallBody: (name: string, agents: number) =>
-        agents === 0
-          ? `${name} will be uninstalled from the server. No Agent has it.`
-          : `${name} will be uninstalled from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
       uninstallCopies:
         "Their copies are deleted, local edits included, and so are the workbenches' data and history.",
       holdersLoading: "Looking for the Agents that have it…",
-      moreAgents: (n: number) => `${n} more ${n === 1 ? "Agent" : "Agents"}`,
       sharedRefused: (projects: string) =>
         `The plugin table of ${projects} lists it for every machine: remove it from the Project's config first, then uninstall it from the server.`,
       uninstalledToast: (name: string, agents: number) =>

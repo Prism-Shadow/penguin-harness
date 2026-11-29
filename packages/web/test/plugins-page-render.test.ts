@@ -282,7 +282,7 @@ describe("a server module's button", () => {
   it("leaves disabling and uninstalling the server copy to the plugin's page, never the card", () => {
     for (const html of [card(moduleRow("active"), true), card(moduleRow("active", false), true)]) {
       expect(text(html)).not.toContain(words.disableModule);
-      expect(text(html)).not.toContain(words.uninstallServer);
+      expect(text(html)).not.toContain(en.skills.uninstall);
     }
   });
 

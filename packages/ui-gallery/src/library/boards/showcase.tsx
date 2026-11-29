@@ -362,6 +362,7 @@ export function ShowcaseBoard() {
                 icon={<LeadTile svg={card.svg} />}
                 version={card.version}
                 install={install}
+                installValue={install === "running" ? 0.42 : null}
                 title={t[card.title]}
                 description={t[card.description]}
                 {...(install === "failed" ? { alert: t.storeFailed } : {})}

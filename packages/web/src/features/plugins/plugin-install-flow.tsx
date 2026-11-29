@@ -87,6 +87,8 @@ export interface UninstallServerChoice {
   onToggle: (on: boolean) => void;
   /** Under it: why it cannot go, or what going does. */
   note: string | null;
+  /** Asks again who has it, when that could not be read. */
+  onRetry?: (() => void) | undefined;
 }
 
 export type InstallPopoverProps = {
@@ -219,7 +221,16 @@ export function InstallPopover(props: InstallPopoverProps) {
               />
               <span className="min-w-0 flex-1">{server.label}</span>
             </label>
-            {server.note !== null && <p className="text-xs text-fg-muted">{server.note}</p>}
+            {server.note !== null && (
+              <p className="flex flex-wrap items-baseline gap-x-2 text-xs text-fg-muted">
+                <span className="min-w-0 break-words">{server.note}</span>
+                {server.onRetry !== undefined && (
+                  <Button variant="link" size="sm" onClick={server.onRetry}>
+                    {S.common.retry}
+                  </Button>
+                )}
+              </p>
+            )}
           </div>
         )}
         {props.copies !== null && (picked > 0 || all) && (

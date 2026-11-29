@@ -2206,8 +2206,11 @@ export const en: GalleryStrings = {
         machineId: "Machine id",
       },
       log: "Log",
-      logHint: "A job still running: its latest line in the body ink.",
+      logHint:
+        "A job still running: its latest line in the body ink. Below, the same log behind a fold, to copy whole once it is open.",
       logLabel: "Update output",
+      showLog: "Show log",
+      copyLog: "Copy log",
       cards: "Entity cards",
       cardsHint:
         "The card's body is one button that opens the detail, with the controls outside it; once the card is wide enough the controls show their words, before that only their glyphs, the word as the tooltip. Below, the same cards in a 360 px column.",

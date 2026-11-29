@@ -272,7 +272,7 @@ test("the market writes a machine's server modules into this server's Project ta
   frame.answer(
     "DELETE",
     remote("/api/admin/plugins?package=" + encodeURIComponent("@example/office-only")),
-    ok({ agents: [] }),
+    ok({ package: "@example/office-only", plugin: null, agents: [], log: [] }),
   );
 
   // Remove: the machine's card leads to its page, and the removal there lists it off this
@@ -280,11 +280,14 @@ test("the market writes a machine's server modules into this server's Project ta
   const only = page.locator('[data-plugin="office-only"]');
   await expect(only).toContainText("Office");
   await only.locator("a").first().click();
-  await page.getByRole("button", { name: /^More actions for / }).click();
-  const remove = page.getByRole("menuitem", { name: /Uninstall from server/ });
-  await expect(remove).toBeEnabled();
-  await remove.click();
-  await page.getByRole("dialog").getByRole("button", { name: "Uninstall from server" }).click();
+  await page
+    .locator("[data-part='product-hero']")
+    .getByRole("button", { name: "Uninstall", exact: true })
+    .click();
+  const popover = page.getByRole("dialog", { name: /^Uninstall / });
+  // Nothing on the machine uses it, so it leaves the machine.
+  await expect(popover.getByTestId("uninstall-server")).toBeChecked();
+  await popover.getByRole("button", { name: "Uninstall", exact: true }).click();
   await expect.poll(() => listedFor("@example/office-only")).toBe(null);
   expect(writes()).toEqual(["DELETE " + tables]);
   await page.goto("/plugins");

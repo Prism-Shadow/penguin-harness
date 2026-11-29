@@ -29,6 +29,7 @@ import {
   KeyValue,
   KeyValueRow,
   ListRow,
+  LogFold,
   LogView,
   MetaLine,
   Pill,
@@ -530,6 +531,13 @@ export function DataBoard() {
       <BoardGroup title={t.log} aside={t.logHint}>
         <div className="lib-stack">
           <LogView lines={LOG} highlightLast label={t.logLabel} maxHeight="sm" />
+          <LogFold
+            lines={LOG}
+            running={false}
+            label={t.showLog}
+            copyLabel={t.copyLog}
+            logLabel={t.logLabel}
+          />
         </div>
       </BoardGroup>
       <ReviewLists />

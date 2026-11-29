@@ -3462,7 +3462,6 @@ export const zh = {
       disableBody: (name: string) =>
         `将为本 Project 停用 ${name} 的服务端模块；仍有其他 Project 启用它时，它继续运行。`,
       installServer: "安装到服务端",
-      uninstallServer: "从服务端卸载",
       enableModule: "启用服务端模块",
       disableModule: "停用服务端模块",
       /** The install popover's heading. */
@@ -3502,15 +3501,8 @@ export const zh = {
       noCancel: "安装开始后不能中途取消。关掉这里或离开页面，安装都会继续。",
       /** What a screen reader hears once an install has run to the end. */
       doneTitle: (name: string) => `${name} 可以用了`,
-      /** The server-uninstall confirm. */
-      uninstallTitle: (name: string) => `从服务端卸载 ${name}`,
-      uninstallBody: (name: string, agents: number) =>
-        agents === 0
-          ? `将从服务端卸载 ${name}。没有 Agent 装有它。`
-          : `将从服务端卸载 ${name}，并同时从 ${agents} 个 Agent 卸载。`,
       uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及 Workbench 的数据与历史。",
       holdersLoading: "正在查找装有它的 Agent…",
-      moreAgents: (n: number) => `还有 ${n} 个 Agent`,
       sharedRefused: (projects: string) =>
         `${projects} 的插件表为所有机器列入了它：先在 Project 配置中移除，再从服务端卸载。`,
       uninstalledToast: (name: string, agents: number) =>

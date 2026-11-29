@@ -127,20 +127,21 @@ test("a plugin on the server is added to two Agents in one press, and each copy 
         ? r.fulfill({ status: 409, json: { error: "busy", message: "Please retry" } })
         : r.continue(),
   );
-  await head.getByRole("button", { name: "More actions for " + title, exact: true }).click();
-  await page.getByRole("menuitem", { name: /Uninstall from server/ }).click();
-  const confirmServer = page.getByRole("dialog", {
-    name: "Uninstall " + name + " from the server",
-    exact: true,
-  });
-  const confirm = confirmServer.getByRole("button", { name: "Uninstall from server" });
-  await expect(confirm).toBeDisabled();
-  await expect(confirmServer.getByRole("alert")).toBeVisible();
+  // Uninstall is the install backwards: one popover, the agents that have it ticked, and the
+  // server's copy, which waits until who else has it is known.
+  await head.getByRole("button", { name: "Uninstall", exact: true }).click();
+  const uninstall = page.getByRole("dialog", { name: "Uninstall " + title, exact: true });
+  await expect(uninstall.locator('input[value="default_agent"]')).toBeChecked();
+  const fromServer = uninstall.getByTestId("uninstall-server");
+  await expect(fromServer).toBeDisabled();
+  await expect(uninstall).toContainText("Couldn't find which other agents have it");
   failHolders = false;
-  await confirmServer.getByRole("button", { name: "Retry" }).click();
-  await expect(confirm).toBeEnabled();
-  await expect(confirmServer).toContainText("General Agent");
-  await confirm.click();
+  await uninstall.getByRole("button", { name: "Retry" }).click();
+  // Nothing else on the server uses it, so it leaves the server too.
+  await expect(fromServer).toBeEnabled();
+  await expect(fromServer).toBeChecked();
+  await uninstall.getByRole("button", { name: "Uninstall", exact: true }).click();
+  await expect(uninstall).toBeHidden();
   await expect
     .poll(async () => (await (await page.request.get(endpoint)).json()).onServer)
     .toBe(false);
