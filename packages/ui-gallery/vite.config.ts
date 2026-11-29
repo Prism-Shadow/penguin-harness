@@ -148,9 +148,11 @@ export default defineConfig({
     watchPackageSources(),
   ],
   resolve: {
-    alias: libraryWebAliases,
+    alias: [
+      ...libraryWebAliases,
+      { find: RSI_WORKBENCH_SEEDS, replacement: rsiWorkbenchSeedsDir() },
+    ],
     dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
-    alias: { [RSI_WORKBENCH_SEEDS]: rsiWorkbenchSeedsDir() },
   },
   // The app's module classes use standard decorators; the dev server must lower them, as in
   // the app's own config.
