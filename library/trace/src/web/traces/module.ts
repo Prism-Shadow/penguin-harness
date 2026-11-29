@@ -17,6 +17,6 @@ import { TraceDockPanel } from "./trace-dock-panel";
     ],
   },
 })
-export class TracesModule {
+export class TracesWebModule {
   @Bind("traces.panel") panel = { mainDefinitions: [mainPaneltrace] };
 }

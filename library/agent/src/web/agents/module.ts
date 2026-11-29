@@ -32,7 +32,7 @@ import { AgentSettingsPage } from "./agent-settings-page";
     ],
   },
 })
-export class AgentsModule {
+export class AgentsWebModule {
   @Bind("agents.list") list = AgentsPage;
   @Bind("agents.settings") settings = AgentSettingsPage;
 }

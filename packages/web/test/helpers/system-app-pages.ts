@@ -5,7 +5,7 @@
  */
 import { moduleMetaOf, type Contributed, type ModuleClass } from "@prismshadow/penguin-core/kernel";
 import { pageTableOf, type WebAppPage } from "../../src/web-app/page-table";
-import { AgentsModule } from "@prismshadow/penguin-library-agent/web/agents/module";
+import { AgentsWebModule } from "@prismshadow/penguin-library-agent/web/agents/module";
 import { AppCenterModule } from "../../src/features/app-center/module";
 import { MachinesModule } from "../../src/features/machines/module";
 import { ModelsModule } from "@prismshadow/penguin-library-model/web/models/module";
@@ -27,7 +27,7 @@ export function pagesOf(...modules: ModuleClass[]): readonly WebAppPage[] {
 }
 
 export const SYSTEM_APP_PAGES = pagesOf(
-  AgentsModule,
+  AgentsWebModule,
   AppCenterModule,
   ModelsModule,
   PluginsModule,

@@ -6,7 +6,7 @@
  */
 import type { ModuleClass } from "@prismshadow/penguin-core/kernel";
 
-export { ProjectsModule } from "./projects/module";
+export { ProjectsWebModule } from "./projects/module";
 export * from "./projects";
 
 export default { modules: [] as readonly ModuleClass[] };

@@ -6,7 +6,7 @@
  */
 import type { ModuleClass } from "@prismshadow/penguin-core/kernel";
 
-export { AgentsModule } from "./agents/module";
+export { AgentsWebModule } from "./agents/module";
 export * from "./agents";
 
 export default { modules: [] as readonly ModuleClass[] };

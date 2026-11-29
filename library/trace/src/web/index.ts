@@ -6,7 +6,7 @@
  */
 import type { ModuleClass } from "@prismshadow/penguin-core/kernel";
 
-export { TracesModule } from "./traces/module";
+export { TracesWebModule } from "./traces/module";
 export * from "./traces";
 
 export default { modules: [] as readonly ModuleClass[] };

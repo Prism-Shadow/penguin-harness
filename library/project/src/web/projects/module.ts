@@ -15,7 +15,7 @@ import { ProjectSwitcher } from "./project-switcher";
     ],
   },
 })
-export class ProjectsModule {
+export class ProjectsWebModule {
   @Bind("projects.settings") settings = ProjectSettingsLayer;
   @Bind("projects.switcher") switcher: SidebarSection = { Full: ProjectSwitcher };
 }
