@@ -399,6 +399,14 @@ describe("a plugin's server and Agent installs", () => {
       const done = (await res.json()) as PluginServerUninstallResponse;
       expect(done.agents.map((a) => a.agentId)).toEqual(["default_agent", "helper"]);
       expect(done.agents.every((a) => a.failed === undefined)).toBe(true);
+      // Its log says each step in the order it ran: each Agent, then the files.
+      const said = done.log.map((line) => line.text);
+      expect(said.slice(0, 2)).toEqual([
+        expect.stringMatching(/^Removed from .+ \(.+\)$/),
+        "Removed from helper (Mia's)",
+      ]);
+      expect(said.at(-1)).toBe("Deleted its files from the plugin prefix");
+      expect(done.log.every((line) => line.level === "info" && line.at > 0)).toBe(true);
       expect(await agentSkills(admin, "default_project", "default_agent")).not.toContain("notes");
       expect(await agentSkills(mia, "mia-own", "helper")).not.toContain("notes");
       expect(npm.removed).toEqual([NOTES]);

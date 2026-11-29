@@ -5522,6 +5522,12 @@ export interface PluginServerUninstallResponse {
   plugin: string | null;
   /** Each Agent it was uninstalled from, with the parts that could not be removed. */
   agents: Array<PluginHolder & { failed?: PluginUninstallResponse["failed"] }>;
+  /**
+   * What the uninstall did, step by step, as an install's stream logs it: each Agent it left (or
+   * the part that would not go), this server's tables it left, its module stopped, its files
+   * deleted.
+   */
+  log: PluginInstallLogLine[];
 }
 
 /** POST /api/projects/:projectId/plugins/installed/archive (admin): a plugin package zip, base64. */

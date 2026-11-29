@@ -26,6 +26,7 @@ import { agentsDir, systemConfigPath, type PluginTables } from "@prismshadow/pen
 import type {
   PluginHolder,
   PluginHoldersResponse,
+  PluginInstallLogLine,
   PluginServerUninstallResponse,
 } from "../api/types.js";
 import type { ReassemblyChange } from "../hmr/capabilities.js";
@@ -193,6 +194,9 @@ export class PluginServerUninstall {
         `${pkg} is listed for every machine in the plugin table of ${shared.map((p) => p.projectName).join(", ")}: remove it there first.`,
       );
     }
+    const log: PluginInstallLogLine[] = [];
+    const say = (level: PluginInstallLogLine["level"], text: string) =>
+      log.push({ at: Date.now(), level, text });
     // 2. Every Agent's copy, while the library still knows the plugin's Skills.
     const agents: PluginServerUninstallResponse["agents"] = [];
     if (plugin !== null) {
@@ -213,6 +217,16 @@ export class PluginServerUninstall {
           ],
         }));
         this.deps.invalidate(holder.projectId, holder.agentId);
+        const where = `${holder.agentName} (${holder.projectName})`;
+        if (result?.failed === undefined || result.failed.length === 0) {
+          say("info", `Removed from ${where}`);
+        }
+        for (const part of result?.failed ?? []) {
+          say(
+            "error",
+            `${where}: its ${part.kind} ${part.name} could not be removed: ${part.error}`,
+          );
+        }
         agents.push({
           ...holder,
           ...(result?.failed !== undefined ? { failed: result.failed } : {}),
@@ -220,7 +234,11 @@ export class PluginServerUninstall {
       }
     }
     // 3. Out of this server's own table of every Project, in one change.
-    await this.unlistHere(pkg);
+    const unlisted = await this.unlistHere(pkg);
+    if (unlisted.projects.length > 0) {
+      say("info", `Left this server's plugin table in ${unlisted.projects.join(", ")}`);
+    }
+    if (unlisted.stopped) say("info", "Its server module stopped");
     // 4. The package itself.
     try {
       await this.deps.removePackage(pkg);
@@ -238,13 +256,18 @@ export class PluginServerUninstall {
       }
       throw err;
     }
+    say("info", "Deleted its files from the plugin prefix");
     this.deps.log(
       `[plugins] ${pkg} uninstalled from the server by ${actor}, and from ${agents.length} Agent(s)`,
     );
-    return { package: pkg, plugin, agents };
+    return { package: pkg, plugin, agents, log };
   }
 
-  private async unlistHere(pkg: string): Promise<void> {
+  /**
+   * Takes it out of this server's own table of every Project. Answers the Projects it left (by
+   * name) and whether that stopped a module this server ran.
+   */
+  private async unlistHere(pkg: string): Promise<{ projects: string[]; stopped: boolean }> {
     const own: string[] = [];
     for (const projectId of await listProjectIds(this.deps.root)) {
       const tables = await this.deps.projectConfig.getPluginTables(projectId).catch(() => null);
@@ -252,7 +275,12 @@ export class PluginServerUninstall {
         own.push(projectId);
       }
     }
-    if (own.length === 0) return;
+    if (own.length === 0) return { projects: [], stopped: false };
+    const projects = await Promise.all(
+      own.map(
+        async (id) => (await this.deps.projectConfig.getName(id).catch(() => undefined)) ?? id,
+      ),
+    );
     const previous = new Map<string, PluginTables>();
     const write = async () => {
       for (const projectId of own) {
@@ -268,7 +296,7 @@ export class PluginServerUninstall {
     };
     if (!(await this.deps.closure()).includes(pkg)) {
       await write();
-      return;
+      return { projects, stopped: false };
     }
     const took = await this.deps.apply({
       write,
@@ -285,5 +313,6 @@ export class PluginServerUninstall {
         "The server could not start without this plugin's module, so its listing was restored and the package kept.",
       );
     }
+    return { projects, stopped: took };
   }
 }
