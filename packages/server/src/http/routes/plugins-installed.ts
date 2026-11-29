@@ -363,8 +363,8 @@ function hostOf(address: string): string {
 
 /** What a package carries, in a sentence for an install's log. */
 function carries(kinds: { library: boolean; modules: boolean }): string {
-  const forAgents = "Skills, hooks, MCP servers or workbenches for agents";
-  if (kinds.library && kinds.modules) return `It carries ${forAgents}, and a server module`;
+  const forAgents = "a part agents load (Skills, hooks, MCP servers or workbenches)";
+  if (kinds.library && kinds.modules) return `It carries ${forAgents} and a server module`;
   return kinds.library ? `It carries ${forAgents}` : "It carries a server module";
 }
 
