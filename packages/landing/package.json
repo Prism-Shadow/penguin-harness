@@ -47,7 +47,7 @@
     "@penguinharness/penguin-testing-electron": "workspace:*",
     "@penguinharness/plan": "workspace:*",
     "@penguinharness/rrsi-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rrsi-rsi-toolkit-0.2.19-rc.2.tgz",
-    "@penguinharness/rsi-workbench": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-rsi-workbench-0.2.0.tgz",
+    "@penguinharness/rsi-workbench": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.1/penguinharness-rsi-workbench-0.2.1.tgz",
     "@penguinharness/sandbox-bwrap": "workspace:*",
     "@penguinharness/sandbox-dsh": "workspace:*",
     "@penguinharness/sandbox-seatbelt": "workspace:*",

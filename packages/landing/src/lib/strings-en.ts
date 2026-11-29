@@ -82,7 +82,6 @@ export const en: Strings = {
       businessAutomation: "Business automation",
       scientificResearch: "Scientific research",
       terminalTasks: "Terminal tasks",
-      biomedicine: "Biomedicine",
       agentSelfEvolution: "Agent self-evolution",
     },
     externalLink: {
