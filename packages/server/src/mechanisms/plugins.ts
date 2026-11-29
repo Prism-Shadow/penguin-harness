@@ -15,6 +15,12 @@ import type { IndexChannel } from "../plugin/registry.js";
  * NpmPluginPackages implements it (plugin/packages.ts) — with npm, or without it for a package
  * that needs nothing npm does on a machine that has none.
  */
+/** What an install reports on its way: a download's bytes, and each step in a sentence for its log. */
+export interface InstallReport {
+  onProgress?: (received: number, total: number | null) => void;
+  onLog?: (text: string) => void;
+}
+
 @Interface()
 export abstract class PluginPackages {
   /**
@@ -22,17 +28,25 @@ export abstract class PluginPackages {
    * a short window; throws npm's failure.
    */
   abstract check(root: string, spec: string): Promise<void>;
-  /** A registry name (`name`, `name@range`) or a link npm fetches; answers which package that was. */
-  abstract install(root: string, source: string): Promise<InstalledPackage>;
+  /**
+   * A registry name (`name`, `name@range`) or a link npm fetches; answers which package that was.
+   * `report` hears the download's bytes and each step, where the installer can say them.
+   */
+  abstract install(root: string, source: string, report?: InstallReport): Promise<InstalledPackage>;
   /** An uploaded package's files, relative path → bytes (checked by the caller). */
   abstract installFiles(root: string, files: Record<string, Uint8Array>): Promise<InstalledPackage>;
   /** A package tarball already on this machine, verified by the caller (an offline archive). */
-  abstract installTarball(root: string, file: string, name: string): Promise<InstalledPackage>;
+  abstract installTarball(
+    root: string,
+    file: string,
+    name: string,
+    report?: InstallReport,
+  ): Promise<InstalledPackage>;
   /** A version from the published index's release channel, its bytes verified against the entry's sha512. */
   abstract installChannel(
     root: string,
     channel: IndexChannel,
-    opts?: { onProgress?: (received: number, total: number | null) => void },
+    opts?: InstallReport,
   ): Promise<InstalledPackage>;
   abstract remove(root: string, name: string): Promise<void>;
 }

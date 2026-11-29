@@ -5456,6 +5456,18 @@ export interface InstalledPlugin {
   here: boolean;
 }
 
+/**
+ * One line of an install's log, as the install stream's `log` events carry it (POST
+ * …/plugins/installed read as `text/event-stream`): when it happened (Unix ms), whether it is a
+ * failure, and what happened, in the server's words — the name resolved, the bytes downloaded, the
+ * integrity checked, the files unpacked, the module started.
+ */
+export interface PluginInstallLogLine {
+  at: number;
+  level: "info" | "error";
+  text: string;
+}
+
 /** What an install put on this server (POST …/plugins/installed and …/installed/archive). */
 export interface PluginInstallOutcome {
   /** The package name npm installed — for a link, the name its package.json carries. */
