@@ -3,6 +3,7 @@
 - **Date:** 2026-11-29
 - **Type:** fix
 - **Scope:** `core`
+- **PR:** [#1969](https://github.com/Prism-Shadow/penguin-harness/pull/1969)
 - **Issue:** [#1968](https://github.com/Prism-Shadow/penguin-harness/issues/1968)
 
 [中文版](2026-11-29-resume-pairing-backfill-order.zh.md)
