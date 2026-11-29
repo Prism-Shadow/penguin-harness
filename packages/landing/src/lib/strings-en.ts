@@ -1154,7 +1154,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     copyPrompt: "Copy adapter prompt",
     copied: "Copied",
     agentPrompt: (specUrl: string) =>
-      `Read the RSI API v1 specification at ${specUrl}, then implement a thin adapter exposing /api/rsi/v1 for the target agent harness.\n\nRequirements:\n1. Implement GET /info, POST /traces/list, POST /traces/pull, POST /skills/pull, POST /skills/push (plus optional POST /skills/rollback, POST /hooks, GET /hooks/status, DELETE /hooks/:hook_id, POST /eval/run), and push incremental SessionSnapshot payloads to POST /traces/push.\n2. Authenticate with Bearer Token + JSON only (separate control and ingest scopes), binding 127.0.0.1:7364 by default.\n3. Use a restart-stable source_id (never cwd), assign monotonic revision numbers from a single writer, and compute content_sha256 and metadata_sha256.\n4. Enforce five-domain, four-state visibility (available / partial / unavailable / unknown); omit unavailable or unknown fields with a Gap entry and never coerce unknown to 0 or [].\n5. Restrict skills.push to mode="merge" and backup_before_write=true, running the 8-step VerificationProof check and base_hashes optimistic lock before staging backup and atomic rename.`,
+      `Read the PRFC-0028 RSI API v1 specification at ${specUrl}, then implement a thin adapter exposing /api/rsi/v1 for the target agent harness.\n\nRequirements:\n1. Implement GET /info, POST /traces/list, POST /traces/pull, POST /skills/pull, POST /skills/push (plus optional POST /skills/rollback, POST /hooks, GET /hooks/status, DELETE /hooks/:hook_id, POST /eval/run), and push incremental SessionSnapshot payloads to POST /traces/push.\n2. Authenticate with Bearer Token + JSON only (separate control and ingest scopes), binding 127.0.0.1:7364 by default.\n3. Use a restart-stable source_id (never cwd), assign monotonic revision numbers from a single writer, and compute content_sha256 and metadata_sha256.\n4. Enforce five-domain, four-state visibility (available / partial / unavailable / unknown); omit unavailable or unknown fields with a Gap entry and never coerce unknown to 0 or [].\n5. Restrict skills.push to mode="merge" and backup_before_write=true, running the 8-step VerificationProof check and base_hashes optimistic lock before staging backup and atomic rename.`,
 
     player: {
       label: "Protocol loop replay",
@@ -1831,8 +1831,8 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       title: "Read on",
       items: {
         spec: {
-          name: "RSI API full specification",
-          text: "docs/rsi-api-design.md: full contract, Codex CLI 0.172.0 verification plan, and v1 boundaries",
+          name: "PRFC-0028",
+          text: "RSI API specification: full contract, Codex CLI 0.172.0 verification plan, and v1 boundaries",
         },
         amsp: {
           name: "AMSP protocol page",

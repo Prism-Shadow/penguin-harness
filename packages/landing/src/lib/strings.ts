@@ -1137,7 +1137,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     copyPrompt: "复制 Adapter 提示词",
     copied: "已复制",
     agentPrompt: (specUrl: string) =>
-      `请先阅读 RSI API v1 设计规范：${specUrl}，然后为目标 Agent Harness 实现一个符合 /api/rsi/v1 协议的薄 Adapter。\n\n接入与实现要求：\n1. 实现 GET /info、POST /traces/list、POST /traces/pull、POST /skills/pull、POST /skills/push（可选 POST /skills/rollback、POST /hooks、GET /hooks/status、DELETE /hooks/:hook_id、POST /eval/run），并将增量快照推送到 RSI 接收端 POST /traces/push。\n2. 仅使用 Bearer Token + JSON（按 control 与 ingest scope 分权），默认绑定 127.0.0.1:7364。\n3. 使用跨重启稳定的 source_id（严禁使用 cwd），由单实例单调递增分配 revision 并计算 content_sha256 与 metadata_sha256。\n4. 严格区分五域四态 visibility（available / partial / unavailable / unknown）；unknown 或 unavailable 必须省略对应字段并附 Gap，严禁派生为 0 或 []。\n5. skills.push 仅允许 mode="merge" 且 backup_before_write=true，先执行 VerificationProof 8 步校验与 base_hashes 乐观锁校验，再通过 staging 备份与原子 rename 写入。`,
+      `请先阅读 PRFC-0028（RSI API v1 规范）：${specUrl}，然后为目标 Agent Harness 实现一个符合 /api/rsi/v1 协议的薄 Adapter。\n\n接入与实现要求：\n1. 实现 GET /info、POST /traces/list、POST /traces/pull、POST /skills/pull、POST /skills/push（可选 POST /skills/rollback、POST /hooks、GET /hooks/status、DELETE /hooks/:hook_id、POST /eval/run），并将增量快照推送到 RSI 接收端 POST /traces/push。\n2. 仅使用 Bearer Token + JSON（按 control 与 ingest scope 分权），默认绑定 127.0.0.1:7364。\n3. 使用跨重启稳定的 source_id（严禁使用 cwd），由单实例单调递增分配 revision 并计算 content_sha256 与 metadata_sha256。\n4. 严格区分五域四态 visibility（available / partial / unavailable / unknown）；unknown 或 unavailable 必须省略对应字段并附 Gap，严禁派生为 0 或 []。\n5. skills.push 仅允许 mode="merge" 且 backup_before_write=true，先执行 VerificationProof 8 步校验与 base_hashes 乐观锁校验，再通过 staging 备份与原子 rename 写入。`,
 
     player: {
       label: "协议闭环回放",
@@ -1765,8 +1765,8 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       title: "延伸阅读",
       items: {
         spec: {
-          name: "RSI API 完整设计规范",
-          text: "docs/rsi-api-design.md：完整契约、Codex CLI 0.172.0 验证方案与范围边界",
+          name: "PRFC-0028",
+          text: "RSI API：完整协议契约、Codex CLI 0.172.0 验证方案与范围边界",
         },
         amsp: { name: "AMSP 协议页", text: "SessionSnapshot 复用的底层事件流与记录信封协议" },
         prfc18: { name: "PRFC-0018", text: "AMSP：标准化 Agent 消息与轨迹流协议" },
