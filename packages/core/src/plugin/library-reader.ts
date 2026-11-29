@@ -521,9 +521,23 @@ export function loadLibraryPlugins(): LibraryPlugin[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The plugins default_agent installs at initialization: every library plugin except those whose card sets `preinstall: false`. */
+/** Library plugins left out of default_agent's preinstalled set (see {@link usePreinstallExclusions}). */
+let preinstallExclusions: ReadonlySet<string> = new Set();
+
+/**
+ * Leaves the named library plugins out of what default_agent installs at initialization
+ * (loadPreinstalledPlugins), whatever their cards say. An empty list, the default, follows the
+ * cards. It is for an embedder that ships a package without seeding it on every new Project.
+ */
+export function usePreinstallExclusions(names: readonly string[]): void {
+  preinstallExclusions = new Set(names);
+}
+
+/** The plugins default_agent installs at initialization: every library plugin except those whose card sets `preinstall: false` and those an embedder excluded. */
 export function loadPreinstalledPlugins(): LibraryPlugin[] {
-  return loadLibraryPlugins().filter((plugin) => plugin.preinstall);
+  return loadLibraryPlugins().filter(
+    (plugin) => plugin.preinstall && !preinstallExclusions.has(plugin.name),
+  );
 }
 
 /** The plugins every new Agent gets at creation: those whose card sets `defaultInstall: true`. */
