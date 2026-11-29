@@ -2,13 +2,8 @@
 
 [中文版](PRFC-0018-amsp.zh.md)
 
-> **Source**: `rfcs/PRFC-0018-amsp.md` from the design repository [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) — landed (default branch `main`, commit [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac)).
-> **Rev**: v1.1.0 (v1.0.0 migrated into the main repository); the conventions for this document are in [README.md](README.md), with per-version changes recorded in `## Changes` at the end.
-
 - Feature Name: `amsp`
 - Start Date: 2026-10-07
-- PRFC PR: Prism-Shadow/penguin-harness-design#266
-- Implementation PR: Prism-Shadow/penguin-harness#1000 (stacked on top of the session-source changes)
 - Related: PRFC-0001 "Module" (a route group is a contribution); the streaming protocol of MMSP (agenthub)
 
 ## Summary

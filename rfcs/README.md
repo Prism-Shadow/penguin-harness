@@ -13,12 +13,21 @@ This directory is PenguinHarness's design RFC surface: one design decision per d
 
 ## Shape of a document
 
-Each document keeps its original title line (`# PRFC-NNNN …`), metadata bullets and body; section names follow the Rust RFC template. Every RFC is a pair — `PRFC-NNNN-slug.md` in English and `PRFC-NNNN-slug.zh.md` in Chinese, the same design in both languages — and the language link at the top of each file switches between them; the index below links the English file. The migration added exactly two things to each file:
+Each document keeps its title line (`# PRFC-NNNN …`), metadata bullets and body; section names follow the Rust RFC template ([TEMPLATE.md](TEMPLATE.md)). Every RFC is a pair — `PRFC-NNNN-slug.md` in English and `PRFC-NNNN-slug.zh.md` in Chinese, the same design in both languages — and the language link at the top of each file switches between them; the index below links the English file.
 
-- a **provenance marker** right under the title: the source file in the design repository, its state there — landed on the default branch, or the open or draft design PR that carries the draft — and the current rev;
-- a **`## Changes` section at the end**, recording every revision the document goes through, starting at `v1.0.0`.
+- **The header holds what never changes**: `Feature Name`, `Start Date`, and optionally `Related` RFCs. It carries no pull-request bullets, no `Rev` line and no provenance marker; CI refuses them.
+- **`## Invariants` is optional** ([PRFC-0022](PRFC-0022-rfc-invariant.md)): a document without a property that must always hold leaves it out.
+- **`## Changes` closes every document**, recording each revision as a SemVer `### vX.Y.Z` heading, starting at `v1.0.0`; the Chinese pair records the same versions.
 
-The body carries the design repository's text. Where an RFC has pending revisions not yet integrated, the body keeps the current landed version and the provenance marker records the pending items; when the design repository settles them, the update arrives here as a rev bump with its change items listed in the `## Changes` section.
+## Header facts the site computes
+
+An RFC page shows three facts above the body, none of them written in the document:
+
+- **Current version** — the highest `### vX.Y.Z` under `## Changes`.
+- **Related PRs** — every pull request labeled `request-for-comments` that edits the document. A workflow adds the existing `request-for-comments` label automatically when a pull request touches `rfcs/PRFC-NNNN-*.md`.
+- **Update time** — the last date one of those pull requests was opened or merged into `main`; a closed, unmerged pull request does not count.
+
+A change to a document's body raises its version; a change to its header alone does not.
 
 ## Numbering
 

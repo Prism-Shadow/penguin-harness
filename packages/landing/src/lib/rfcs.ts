@@ -1,7 +1,11 @@
 /**
- * The RFC index: the repository's rfcs/ surface and its `request-for-comments` GitHub PR statuses,
- * read at build time, one entry per PRFC document pair. Merged documents render as in-site pages;
- * open, draft, and closed RFCs link to the GitHub PRs carrying them.
+ * The RFC index: the repository's rfcs/ surface and its labeled GitHub PR statuses, read at build
+ * time, one entry per PRFC document pair. A document under `rfcs/` has landed and renders as an
+ * in-site page; open, draft, and closed RFCs link to the GitHub PRs carrying them.
+ *
+ * A document's header carries no pull-request bullets of its own: its current version is read
+ * from its `## Changes`, and its related pull requests — and the date it was last updated — from
+ * the `request-for-comments` pull requests that edit it (scripts/rfcs/pr-status.mjs).
  */
 import { prs as rawPrRecords } from "virtual:penguin-rfc-prs";
 import { slugifyHeading } from "@prismshadow/penguin-ui/site";
@@ -26,7 +30,32 @@ export interface RfcPrRecord {
   status: RfcStatus;
   baseRefName: string;
   headRefOid: string;
+  /** ISO-8601 timestamps from GitHub; `mergedAt` and `closedAt` are `null` until they happen. */
+  createdAt?: string | null;
+  mergedAt?: string | null;
+  closedAt?: string | null;
+  /** The RFC documents the pull request edits. */
   rfcs: RfcPrDocRef[];
+}
+
+/** A `request-for-comments` pull request that edits an RFC document. */
+export interface RfcRelatedPr {
+  number: number;
+  title: string;
+  url: string;
+  status: RfcStatus;
+  /** The date (`YYYY-MM-DD`) this pull request counts for: merged into main, or else opened. */
+  date?: string;
+}
+
+/** What an RFC page's header shows, computed rather than written by hand. */
+export interface RfcMeta {
+  /** The highest version under the document's `## Changes`. */
+  version?: string;
+  /** The last date (`YYYY-MM-DD`) a related pull request was opened or merged. */
+  updatedAt?: string;
+  /** Every related pull request, oldest first. */
+  prs: RfcRelatedPr[];
 }
 
 export interface RfcEditionPr {
@@ -186,12 +215,19 @@ function pickLastMajorRfcPr(items: readonly { pr: RfcPrRecord; ref: RfcPrDocRef 
   pr: RfcPrRecord;
   ref: RfcPrDocRef;
 } {
+  // The highest major version wins; among pull requests carrying the same version, the first one
+  // that merged (or opened, when timestamps are absent) does — a later PR only touched the doc.
   const explicitMajor = items
     .filter(({ ref }) => Boolean(ref.version && isMajorRfcVersion(ref.version)))
     .slice()
-    .sort(
-      (a, b) => compareRfcVersionTuple(a.ref.version, b.ref.version) || a.pr.number - b.pr.number,
-    );
+    .sort((a, b) => {
+      const ver = compareRfcVersionTuple(a.ref.version, b.ref.version);
+      if (ver !== 0) return ver;
+      if (a.pr.mergedAt && b.pr.mergedAt && a.pr.mergedAt !== b.pr.mergedAt) {
+        return b.pr.mergedAt.localeCompare(a.pr.mergedAt);
+      }
+      return b.pr.number - a.pr.number;
+    });
   if (explicitMajor.length > 0) return explicitMajor.at(-1)!;
   const unversioned = items.filter(({ ref }) => !ref.version);
   if (unversioned.length > 0) return unversioned.at(-1)!;
@@ -215,41 +251,95 @@ export interface RfcSearchHit {
   snippet: string;
 }
 
-/** A document is landed when its marker names where it landed, or says it is native to this repository. */
-const LANDED = /\blanded\b|lands on the default branch|native to this repository|落地/;
-
-/** The header a document's marker lives in: everything before its first `## ` section. */
-function headerOf(raw: string): string {
-  const body = raw.indexOf("\n## ");
-  return body === -1 ? raw : raw.slice(0, body);
-}
-
-function pullHref(line: string): string | undefined {
-  return line.match(/\((https:\/\/github\.com\/[^)\s]+\/pull\/\d+)\)/)?.[1];
-}
-
-/** Read one document file (PRFC-NNNN-slug.md or its .zh.md pair) into its index facts. */
+/**
+ * Read one document file (PRFC-NNNN-slug.md or its .zh.md pair) into its index facts. A document
+ * under `rfcs/` has landed: an RFC still under review lives on its pull request's branch, and the
+ * index learns of it from that pull request's record instead.
+ */
 export function parseRfcDocument(file: string, raw: string): ParsedDocument | null {
   if (!/^PRFC-\d+-.+\.md$/.test(file)) return null;
   const title = raw.match(/^#\s+(.+)$/m)?.[1]?.trim();
   if (!title) return null;
-  const header = headerOf(raw);
-  const lines = header.split("\n").filter((line) => line.trim().length > 0);
-  const landed = lines.some((line) => LANDED.test(line));
-  const prHref = lines.map(pullHref).find(Boolean);
-  const openRevisionHref = lines
-    .filter((line) => /Unmerged revision|未合并修订/.test(line))
-    .map(pullHref)
-    .find(Boolean);
   return {
     file,
     raw,
     id: file.replace(/\.zh\.md$|\.md$/, ""),
     zh: file.endsWith(".zh.md"),
     title,
-    status: landed ? "merged" : prHref ? "open" : "draft",
-    prHref,
-    openRevisionHref,
+    status: "merged",
+  };
+}
+
+/** The highest SemVer `### vX.Y.Z` heading under a document's `## Changes`, if any. */
+export function rfcDocVersion(raw: string): string | undefined {
+  const text = raw.replace(/<!--[\s\S]*?-->/g, "");
+  const changes = /^##\s+Changes\s*$/m.exec(text);
+  if (!changes) return undefined;
+  const after = text.slice(changes.index + changes[0].length);
+  const next = after.search(/\n##\s+/);
+  const block = next >= 0 ? after.slice(0, next) : after;
+  const versions = [...block.matchAll(/^###\s+(\S+)\s*$/gm)]
+    .map((m) => m[1]!)
+    .filter((v) => isValidRfcSemver(v));
+  return versions.sort(compareRfcVersionTuple).at(-1);
+}
+
+/** The date a related pull request counts for: merged into main, or else the day it opened. */
+function relatedPrDate(pr: RfcPrRecord): string | undefined {
+  const mergedIntoMain = pr.status === "merged" && (!pr.baseRefName || pr.baseRefName === "main");
+  const at = mergedIntoMain ? (pr.mergedAt ?? pr.createdAt) : pr.createdAt;
+  return at ? at.slice(0, 10) : undefined;
+}
+
+/** The `request-for-comments` pull requests that edit an RFC document. */
+export function relatedRfcPrs(
+  entry: Pick<RfcEntry, "id" | "number">,
+  records: readonly RfcPrRecord[] = rfcPrRecords,
+): RfcRelatedPr[] {
+  return records
+    .flatMap((pr): RfcRelatedPr[] => {
+      const edits = (pr.rfcs ?? []).some(
+        (ref) => ref.id === entry.id || ref.number === entry.number,
+      );
+      if (!edits) return [];
+      const date = relatedPrDate(pr);
+      return [
+        {
+          number: pr.number,
+          title: pr.title,
+          url: pr.url,
+          status: pr.status,
+          ...(date ? { date } : {}),
+        },
+      ];
+    })
+    .sort((a, b) => a.number - b.number);
+}
+
+/**
+ * What an RFC page's header shows: the document's current version, the last date a related pull
+ * request was opened or merged (a closed, unmerged pull request does not count), and the related
+ * pull requests themselves.
+ */
+export function rfcEntryMeta(
+  entry: RfcEntry,
+  locale: string,
+  records: readonly RfcPrRecord[] = rfcPrRecords,
+): RfcMeta {
+  const doc = rfcDocForLocale(entry, locale);
+  const version =
+    (doc ? rfcDocVersion(doc.raw) : undefined) ??
+    (entry.en ? rfcDocVersion(entry.en.raw) : undefined);
+  const prs = relatedRfcPrs(entry, records);
+  const updatedAt = prs
+    .filter((pr) => pr.status !== "closed" && pr.date)
+    .map((pr) => pr.date!)
+    .sort()
+    .at(-1);
+  return {
+    ...(version ? { version } : {}),
+    ...(updatedAt ? { updatedAt } : {}),
+    prs,
   };
 }
 
@@ -312,7 +402,7 @@ export function buildRfcIndex(
   const resolvedPrByRfcId = new Map<
     string,
     {
-      main: { pr: RfcPrRecord; ref: RfcPrDocRef };
+      main?: { pr: RfcPrRecord; ref: RfcPrDocRef };
       openEditions: RfcEditionPr[];
     }
   >();
@@ -320,12 +410,17 @@ export function buildRfcIndex(
   for (const [id, items] of itemsByRfcId) {
     const mergedItems = items.filter(({ pr }) => pr.status === "merged");
     const openingItems = items.filter(({ pr }) => pr.status === "open" || pr.status === "draft");
+    const landed = pairs.has(id);
 
     const main =
-      mergedItems.length > 0 ? pickLastMajorRfcPr(mergedItems) : pickLastMajorRfcPr(openingItems);
+      mergedItems.length > 0
+        ? pickLastMajorRfcPr(mergedItems)
+        : landed
+          ? undefined
+          : pickLastMajorRfcPr(openingItems);
 
     const openEditions: RfcEditionPr[] = openingItems
-      .filter(({ pr }) => pr.number !== main.pr.number)
+      .filter(({ pr }) => pr.number !== main?.pr.number)
       .map(({ pr, ref }) => ({
         number: pr.number,
         title: pr.title,
@@ -340,7 +435,7 @@ export function buildRfcIndex(
   const entriesById = new Map<string, RfcEntry>();
   for (const [id, { en, zh }] of pairs) {
     const resolved = resolvedPrByRfcId.get(id);
-    const mainPr = resolved?.main.pr;
+    const mainPr = resolved?.main?.pr;
     const openEditions = resolved?.openEditions ?? [];
     const docStatus = en?.status ?? zh?.status ?? "draft";
     const docPrHref = en?.prHref ?? zh?.prHref;
@@ -382,7 +477,7 @@ export function buildRfcIndex(
   }
 
   for (const [id, { main, openEditions }] of resolvedPrByRfcId) {
-    if (entriesById.has(id) || main.pr.status === "closed") continue;
+    if (entriesById.has(id) || !main || main.pr.status === "closed") continue;
     const { pr, ref } = main;
     entriesById.set(id, {
       id,
@@ -533,6 +628,7 @@ const RFC_TREE_SPEC: readonly RfcTreeSpec[] = [
           { key: "PRFC-0002-hmr", rfcId: "PRFC-0002-hmr" },
           { key: "PRFC-0007-schema-migrations", rfcId: "PRFC-0007-schema-migrations" },
           { key: "PRFC-0011-single-socket", rfcId: "PRFC-0011-single-socket" },
+          { key: "PRFC-0026-authorization", rfcId: "PRFC-0026-authorization" },
         ],
       },
       {

@@ -1,7 +1,11 @@
 #!/usr/bin/env node
 /**
- * Label RFC pull requests on GitHub with `request-for-comments` and refresh the offline PR status
+ * Add the existing `request-for-comments` label to every pull request that edits an RFC document
+ * under `rfcs/` and lacks it (scripts/rfcs/labels.mjs), then refresh the offline PR status
  * snapshot (`src/lib/rfc-pr-status.json` + `node_modules/.cache/penguin-rfcs/pr-status.json`).
+ *
+ * New pull requests are labeled as they open by .github/workflows/label-rfc-prs.yml; this script
+ * catches up the history without creating any new labels.
  *
  * Usage:
  *   node scripts/label-rfc-prs.mjs [--dry-run]
@@ -9,12 +13,12 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { rfcLabelsFor } from "./rfcs/labels.mjs";
 import {
   CACHE_FILE,
   refreshRfcPrStatusCache,
   REPO_NAME,
   REPO_OWNER,
-  RFC_LABEL,
   runGithubGraphql,
   SEED_FILE,
 } from "./rfcs/pr-status.mjs";
@@ -22,44 +26,19 @@ import {
 const dryRun = process.argv.includes("--dry-run");
 const repoSlug = `${REPO_OWNER}/${REPO_NAME}`;
 
-function ensureLabel(repo) {
-  if (dryRun) {
-    console.log(`[dry-run] ensure label '${RFC_LABEL}' on ${repo}`);
-    return;
-  }
-  execFileSync(
-    "gh",
-    [
-      "label",
-      "create",
-      RFC_LABEL,
-      "--repo",
-      repo,
-      "--color",
-      "1d76db",
-      "--description",
-      "Design RFC (PRFC) pull request",
-      "--force",
-    ],
-    { stdio: "ignore" },
-  );
-}
-
+/** Every pull request editing an RFC document that lacks `request-for-comments`. */
 function findRfcPrsToLabel() {
   let cursor = null;
   const toLabel = [];
-  const alreadyLabeled = [];
-
-  while (true) {
+  for (;;) {
     const after = cursor ? `, after: ${JSON.stringify(cursor)}` : "";
     const query = `{
       repository(owner: ${JSON.stringify(REPO_OWNER)}, name: ${JSON.stringify(REPO_NAME)}) {
-        pullRequests(states: [OPEN, MERGED], first: 100, orderBy: {field: CREATED_AT, direction: DESC}${after}) {
+        pullRequests(states: [OPEN, MERGED, CLOSED], first: 100, orderBy: {field: CREATED_AT, direction: DESC}${after}) {
           pageInfo { hasNextPage endCursor }
           nodes {
             number
-            title
-            labels(first: 20) { nodes { name } }
+            labels(first: 30) { nodes { name } }
             files(first: 100) { nodes { path } }
           }
         }
@@ -68,43 +47,39 @@ function findRfcPrsToLabel() {
     const data = runGithubGraphql(query);
     const conn = data?.repository?.pullRequests;
     for (const pr of conn?.nodes ?? []) {
-      const touchesRfc = (pr.files?.nodes ?? []).some((f) =>
-        /^rfcs\/PRFC-\d+-.+\.md$/.test(f.path),
-      );
-      if (!touchesRfc) continue;
-      const hasLabel = (pr.labels?.nodes ?? []).some((l) => l.name === RFC_LABEL);
-      if (hasLabel) {
-        alreadyLabeled.push(pr.number);
-      } else if (/^docs\b|PRFC/i.test(pr.title)) {
-        toLabel.push(pr.number);
-      }
+      const wanted = rfcLabelsFor({ paths: (pr.files?.nodes ?? []).map((f) => f.path) });
+      const have = new Set((pr.labels?.nodes ?? []).map((l) => l.name));
+      const missing = wanted.filter((label) => !have.has(label));
+      if (missing.length > 0) toLabel.push({ number: pr.number, missing });
     }
-    const oldest = conn?.nodes?.[conn.nodes.length - 1];
-    if (!conn?.pageInfo?.hasNextPage || (oldest && oldest.number < 1200)) break;
+    if (!conn?.pageInfo?.hasNextPage) break;
     cursor = conn.pageInfo.endCursor;
   }
-
-  return {
-    toLabel: toLabel.sort((a, b) => a - b),
-    alreadyLabeled: alreadyLabeled.sort((a, b) => a - b),
-  };
+  return toLabel.sort((a, b) => a.number - b.number);
 }
 
-ensureLabel(repoSlug);
-const { toLabel, alreadyLabeled } = findRfcPrsToLabel();
-console.log(
-  `[label-rfc-prs] ${repoSlug}: ${alreadyLabeled.length} already labeled, ${toLabel.length} to label`,
-);
+const toLabel = findRfcPrsToLabel();
+console.log(`[label-rfc-prs] ${repoSlug}: ${toLabel.length} pull requests to label`);
 
-for (const num of toLabel) {
+for (const { number, missing } of toLabel) {
   if (dryRun) {
-    console.log(`[dry-run] gh pr edit ${num} --repo ${repoSlug} --add-label ${RFC_LABEL}`);
-  } else {
-    execFileSync("gh", ["pr", "edit", String(num), "--repo", repoSlug, "--add-label", RFC_LABEL], {
-      stdio: "ignore",
-    });
-    console.log(`[label-rfc-prs] labeled #${num}`);
+    console.log(`[dry-run] add ${missing.join(", ")} to #${number}`);
+    continue;
   }
+  // The REST endpoint, not `gh pr edit`: some gh releases fail that command on any repository
+  // over the retired Projects (classic) field.
+  execFileSync(
+    "gh",
+    [
+      "api",
+      "-X",
+      "POST",
+      `repos/${repoSlug}/issues/${number}/labels`,
+      ...missing.flatMap((l) => ["-f", `labels[]=${l}`]),
+    ],
+    { stdio: "ignore" },
+  );
+  console.log(`[label-rfc-prs] labeled #${number}: ${missing.join(", ")}`);
 }
 
 if (!dryRun) {

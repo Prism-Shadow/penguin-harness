@@ -2,13 +2,8 @@
 
 [English](PRFC-0003-plugin.md)
 
-> **来源**：设计仓 [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) 的 `rfcs/PRFC-0003-plugin.md`——设计 PR [#421](https://github.com/Prism-Shadow/penguin-harness-design/pull/421)（插件库的内容改为模块贡献）的修订，它先于本镜像落地于默认分支 `main`；上一版取自落地提交 [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac)。
-> **修订**：v1.1.0；本面的约定见 [README.zh.md](README.zh.md)，逐版本改动记在文末 `## Changes`。
-
 - Feature Name: `plugin`
 - Start Date: 2026-09-02
-- PRFC PR: [Prism-Shadow/penguin-harness-design#107](https://github.com/Prism-Shadow/penguin-harness-design/pull/107)
-- Implementation PR: 已合并 [#383](https://github.com/Prism-Shadow/penguin-harness/pull/383)（插件平台）；在途 [#672](https://github.com/Prism-Shadow/penguin-harness/pull/672)（从 npm 安装）、[#727](https://github.com/Prism-Shadow/penguin-harness/pull/727)（内置插件打包）、[#614](https://github.com/Prism-Shadow/penguin-harness/pull/614)（Project 的插件表由平台加载）、[#450](https://github.com/Prism-Shadow/penguin-harness/pull/450)（插件表同步到机器、按机器的插件表）
 - 相关: PRFC-0001「Module」、PRFC-0002「Hot Module Replacement」、PRFC-0004「插件的作用域」、PRFC-0005「插件的版本」、PRFC-0010「插件的机器一致性与热加载」
 
 ## Summary

@@ -38,7 +38,7 @@ import {
   shortRfcNumber,
   writeRfcTreeCollapsed,
 } from "../lib/rfcs";
-import type { RfcEntry, RfcStatus, RfcTreeNode } from "../lib/rfcs";
+import type { RfcEntry, RfcMeta, RfcStatus, RfcTreeNode } from "../lib/rfcs";
 import { S } from "../lib/strings";
 
 export function RfcSidebar({
@@ -239,6 +239,36 @@ function RfcPrBadge({ href, number, status }: { href: string; number: number; st
       <RfcPrStatusIcon status={status} className="shrink-0" />
       <span>#{number}</span>
     </a>
+  );
+}
+
+/**
+ * An RFC page's header facts, computed at build time rather than written in the document: the
+ * current version (its `## Changes`), the last date a related pull request was opened or merged,
+ * and every `request-for-comments` pull request that edits it.
+ */
+export function RfcDocMeta({ meta }: { meta: RfcMeta }) {
+  const label = "text-gray-500 dark:text-gray-400";
+  const value = "font-mono text-gray-800 tabular-nums dark:text-gray-200";
+  return (
+    <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-4 gap-y-1.5 text-sm">
+      <dt className={label}>{S.rfcs.metaVersion}</dt>
+      <dd className={value}>{meta.version ?? "—"}</dd>
+      <dt className={label}>{S.rfcs.metaUpdated}</dt>
+      <dd className={value}>{meta.updatedAt ?? "—"}</dd>
+      <dt className={label}>{S.rfcs.metaPrs}</dt>
+      <dd className="-ml-1.5 flex flex-wrap items-center gap-x-0.5 gap-y-1">
+        {meta.prs.length === 0 ? (
+          <span className={`ml-1.5 ${label}`}>{S.rfcs.metaNoPrs}</span>
+        ) : (
+          meta.prs.map((pr) => (
+            <span key={pr.number} title={`${pr.title}${pr.date ? ` (${pr.date})` : ""}`}>
+              <RfcPrBadge href={pr.url} number={pr.number} status={pr.status} />
+            </span>
+          ))
+        )}
+      </dd>
+    </dl>
   );
 }
 

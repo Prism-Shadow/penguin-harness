@@ -1,6 +1,7 @@
 /**
- * One RFC document's page: the H1 title and Copy Markdown button in the header, then the raw
- * Markdown body (provenance marker, metadata bullets, numbered sections) rendered through the
+ * One RFC document's page: the H1 title and Copy Markdown button in the header, the computed
+ * header facts (current version, last update, related pull requests — RfcDocMeta), then the raw
+ * Markdown body (metadata bullets, numbered sections) rendered through the
  * shared site prose's `doc` variant inside the 3-column RFC layout shell, with previous/next
  * pagination and an "Edit this page on GitHub" link at the foot. The active site locale selects
  * the English or Chinese document pair automatically.
@@ -16,12 +17,13 @@ import {
   useActiveTocEntry,
   useSiteLocale,
 } from "@prismshadow/penguin-ui/site";
-import { RFC_MD_COMPONENTS, RfcShell } from "../components/rfc-sidebar";
+import { RFC_MD_COMPONENTS, RfcDocMeta, RfcShell } from "../components/rfc-sidebar";
 import { useDocumentMeta } from "../lib/document-meta";
 import {
   repositoryHref,
   rfcBodyMarkdown,
   rfcDocForLocale,
+  rfcEntryMeta,
   rfcEntryOf,
   rfcEntryShortTitle,
   rfcEntryTitle,
@@ -57,6 +59,7 @@ export function RfcDocPage() {
   }
 
   const shortTitle = rfcEntryShortTitle(entry, locale);
+  const meta = rfcEntryMeta(entry, locale);
 
   return (
     <RfcShell
@@ -80,6 +83,7 @@ export function RfcDocPage() {
             />
           </div>
         </div>
+        <RfcDocMeta meta={meta} />
       </header>
       <SiteMarkdown
         variant="doc"

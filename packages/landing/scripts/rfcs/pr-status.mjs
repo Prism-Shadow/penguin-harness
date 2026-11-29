@@ -1,13 +1,14 @@
 /**
- * Build-time GitHub PR status fetcher and daily cache for the RFC index (`request-for-comments`).
+ * Build-time GitHub PR status fetcher and daily cache for the RFC index and page headers
+ * (`request-for-comments`).
  *
  * Optimization contract:
- * - Merged PRs (`status === "merged"` with `baseRefName === "main"`) are immutable and are never
+ * - Merged PRs (`status === "merged"` with timestamps populated) are immutable and are never
  *   queried again on subsequent refreshes.
  * - Open/draft PRs are refreshed at most once every 24 hours (`MAX_AGE_MS = 24 * 60 * 60 * 1000`)
- *   via a single batched GraphQL query that fetches all currently open `request-for-comments` PRs
- *   together with any previously open/draft PRs from the cache (to detect transitions to `merged`
- *   or `closed`).
+ *   via a single batched GraphQL query that fetches all currently open `request-for-comments` PRs,
+ *   any newly merged `request-for-comments` PRs not yet in the immutable cache, and any previously
+ *   open/draft PRs from the cache (to detect transitions to `merged` or `closed`).
  * - When the build environment is offline or unauthenticated, the loader falls back to the cached
  *   or committed snapshot (`src/lib/rfc-pr-status.json`).
  */
@@ -15,11 +16,12 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { RFC_LABEL } from "./labels.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_OWNER = "Prism-Shadow";
 export const REPO_NAME = "penguin-harness";
-export const RFC_LABEL = "request-for-comments";
+export { RFC_LABEL };
 export const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export const SEED_FILE = join(HERE, "..", "..", "src", "lib", "rfc-pr-status.json");
@@ -103,16 +105,17 @@ export function compareSemver(a, b) {
 /** Extract the RFC revision version (e.g. `v1.0.0`) from raw RFC Markdown. */
 export function extractRfcVersion(raw) {
   if (!raw) return undefined;
+  const cleaned = raw.replace(/<!--[\s\S]*?-->/g, "");
   const candidates = [];
-  const revMatch = raw.match(
+  const revMatch = cleaned.match(
     /^\s*>\s*(?:-\s*)?(?:\*\*Rev\*\*:|Rev:|\*\*修订\*\*：|修订：)\s*([^\s（(;；,，]+)/m,
   );
   if (revMatch?.[1] && parseSemverTuple(revMatch[1])) {
     candidates.push(revMatch[1]);
   }
-  const changesMatch = /^##\s+Changes\s*$/m.exec(raw);
+  const changesMatch = /^##\s+Changes\s*$/m.exec(cleaned);
   if (changesMatch && changesMatch.index !== undefined) {
-    const afterChanges = raw.slice(changesMatch.index + changesMatch[0].length);
+    const afterChanges = cleaned.slice(changesMatch.index + changesMatch[0].length);
     const nextSectionIdx = afterChanges.search(/\n##\s+/);
     const changesBlock = nextSectionIdx >= 0 ? afterChanges.slice(0, nextSectionIdx) : afterChanges;
     for (const m of changesBlock.matchAll(/^###\s+(\S+)\s*$/gm)) {
@@ -147,12 +150,17 @@ const PR_FIELDS = `
   isDraft
   baseRefName
   headRefOid
+  createdAt
+  mergedAt
+  closedAt
   files(first: 100) {
     nodes {
       path
     }
   }
 `;
+
+const RFC_DOC_PATH = /^rfcs\/PRFC-\d+-.+\.md$/;
 
 /**
  * Fetch RFC H1 titles and revision versions for a list of `{ key, oid, path }` items in a single batched GraphQL query.
@@ -196,22 +204,29 @@ export function hydratePrRecords(nodes, cachedByNumber, graphql = runGithubGraph
     const cached = cachedByNumber.get(node.number);
     const rfcPaths = (node.files?.nodes ?? [])
       .map((f) => f.path)
-      .filter((p) => /^rfcs\/PRFC-\d+-.+\.md$/.test(p));
+      .filter((p) => RFC_DOC_PATH.test(p));
+    const base = {
+      number: node.number,
+      title: node.title,
+      url: node.url,
+      status,
+      baseRefName: node.baseRefName,
+      headRefOid: node.headRefOid,
+      createdAt: node.createdAt ?? cached?.createdAt ?? null,
+      mergedAt: node.mergedAt ?? null,
+      closedAt: node.closedAt ?? null,
+    };
 
     // Reuse cached RFC metadata if headRefOid matches and rfcs (with version) are already populated.
     if (
       cached &&
       cached.headRefOid === node.headRefOid &&
-      cached.rfcs?.length > 0 &&
-      cached.rfcs.every((r) => typeof r.version === "string")
+      Array.isArray(cached.rfcs) &&
+      (rfcPaths.length === 0 ||
+        (cached.rfcs.length > 0 && cached.rfcs.every((r) => typeof r.version === "string")))
     ) {
       pendingNodes.push({
-        number: node.number,
-        title: node.title,
-        url: node.url,
-        status,
-        baseRefName: node.baseRefName,
-        headRefOid: node.headRefOid,
+        ...base,
         rfcs: cached.rfcs.map((r) => ({ ...r, ...RFC_TITLE_OVERRIDES[r.id] })),
       });
       continue;
@@ -222,29 +237,13 @@ export function hydratePrRecords(nodes, cachedByNumber, graphql = runGithubGraph
       const enPath = `rfcs/${id}.md`;
       const zhPath = `rfcs/${id}.zh.md`;
       if (rfcPaths.includes(enPath)) {
-        blobRequests.push({
-          key: `${node.number}:${id}:en`,
-          oid: node.headRefOid,
-          path: enPath,
-        });
+        blobRequests.push({ key: `${node.number}:${id}:en`, oid: node.headRefOid, path: enPath });
       }
       if (rfcPaths.includes(zhPath)) {
-        blobRequests.push({
-          key: `${node.number}:${id}:zh`,
-          oid: node.headRefOid,
-          path: zhPath,
-        });
+        blobRequests.push({ key: `${node.number}:${id}:zh`, oid: node.headRefOid, path: zhPath });
       }
     }
-    pendingNodes.push({
-      number: node.number,
-      title: node.title,
-      url: node.url,
-      status,
-      baseRefName: node.baseRefName,
-      headRefOid: node.headRefOid,
-      ids,
-    });
+    pendingNodes.push({ ...base, ids });
   }
 
   const metaByKey = fetchBlobMetadata(blobRequests, graphql);
@@ -252,7 +251,8 @@ export function hydratePrRecords(nodes, cachedByNumber, graphql = runGithubGraph
   return pendingNodes
     .map((item) => {
       if (item.rfcs) return item;
-      const rfcs = (item.ids ?? []).map((id) => {
+      const { ids, ...record } = item;
+      const rfcs = (ids ?? []).map((id) => {
         const number = id.match(/^PRFC-\d+/)?.[0] ?? id;
         const override = RFC_TITLE_OVERRIDES[id];
         const enMeta = metaByKey.get(`${item.number}:${id}:en`);
@@ -269,28 +269,22 @@ export function hydratePrRecords(nodes, cachedByNumber, graphql = runGithubGraph
           ...(version ? { version } : {}),
         };
       });
-      return {
-        number: item.number,
-        title: item.title,
-        url: item.url,
-        status: item.status,
-        baseRefName: item.baseRefName,
-        headRefOid: item.headRefOid,
-        rfcs,
-      };
+      return { ...record, rfcs };
     })
     .sort((a, b) => a.number - b.number);
 }
 
 /**
  * Refresh the RFC PR status cache:
- * - If `cache` is younger than `MAX_AGE_MS` (24 hours) and `!force`, returns `cache` with zero
- *   network calls.
- * - Otherwise, keeps all `merged` PRs as-is (never re-fetched) and executes ONE GraphQL query for:
+ * - If `cache` is younger than `MAX_AGE_MS` (24 hours) and neither `force` nor `seedAll` is set,
+ *   returns `cache` with zero network calls.
+ * - Otherwise, keeps all `merged` PRs with timestamps populated as immutable (never re-fetched) and
+ *   executes ONE GraphQL query for:
  *   1. All currently `OPEN` PRs labeled `request-for-comments`
- *   2. Any previously `open` or `draft` PRs in the cache (to catch transitions to `merged`/`closed`).
+ *   2. Newly `MERGED` PRs labeled `request-for-comments`
+ *   3. Any previously `open` or `draft` PRs in the cache (to catch transitions to `merged`/`closed`).
  * - When `seedAll` is true (or `cache` has no PRs yet), queries `[OPEN, MERGED, CLOSED]` labeled
- *   `request-for-comments` in one call.
+ *   `request-for-comments`.
  */
 export function refreshRfcPrStatusCache({
   cache = null,
@@ -311,15 +305,24 @@ export function refreshRfcPrStatusCache({
   const cachedByNumber = new Map(existingPrs.map((p) => [p.number, p]));
 
   if (!hasCache || seedAll) {
-    const query = `{
+    const nodes = [];
+    let cursor = null;
+    for (let page = 0; page < 50; page += 1) {
+      const after = cursor ? `, after: ${JSON.stringify(cursor)}` : "";
+      const query = `{
   repository(owner: ${JSON.stringify(REPO_OWNER)}, name: ${JSON.stringify(REPO_NAME)}) {
-    pullRequests(states: [OPEN, MERGED, CLOSED], labels: [${JSON.stringify(RFC_LABEL)}], first: 100, orderBy: {field: CREATED_AT, direction: ASC}) {
+    pullRequests(states: [OPEN, MERGED, CLOSED], labels: [${JSON.stringify(RFC_LABEL)}], first: 100, orderBy: {field: CREATED_AT, direction: ASC}${after}) {
+      pageInfo { hasNextPage endCursor }
       nodes { ${PR_FIELDS} }
     }
   }
 }`;
-    const data = graphql(query);
-    const nodes = data?.repository?.pullRequests?.nodes ?? [];
+      const data = graphql(query);
+      const conn = data?.repository?.pullRequests;
+      nodes.push(...(conn?.nodes ?? []));
+      if (!conn?.pageInfo?.hasNextPage) break;
+      cursor = conn.pageInfo.endCursor;
+    }
     const prs = hydratePrRecords(nodes, cachedByNumber, graphql);
     return {
       cache: { updatedAt: new Date(now).toISOString(), prs },
@@ -327,9 +330,12 @@ export function refreshRfcPrStatusCache({
     };
   }
 
-  // Optimization: merged PRs are never re-fetched; closed PRs stay unless re-opened (covered by states: [OPEN]).
-  // Only query currently OPEN PRs + aliases for previously open/draft PRs.
-  const immutableMerged = existingPrs.filter((p) => p.status === "merged");
+  // Optimization: merged PRs (with timestamps) are never re-fetched; closed PRs stay unless
+  // re-opened (covered by states: [OPEN]). Only query currently OPEN PRs, MERGED PRs (for
+  // newly-merged ones not yet cached), and aliases for previously open/draft PRs.
+  const immutableMerged = existingPrs.filter(
+    (p) => p.status === "merged" && typeof p.createdAt === "string",
+  );
   const immutableNumbers = new Set(immutableMerged.map((p) => p.number));
   const previouslyOpen = existingPrs.filter(
     (p) => (p.status === "open" || p.status === "draft") && !immutableNumbers.has(p.number),
