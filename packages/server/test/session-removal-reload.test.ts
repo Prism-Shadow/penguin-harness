@@ -536,9 +536,7 @@ it("reloading a session while an evicted runtime is still disposing preserves th
             forwardNew = cb;
           },
           listBackgroundSubagents: () =>
-            childRunningOnNew
-              ? [{ sessionId: childId, agentId: "child_agent", running: true, prompt: "work" }]
-              : [],
+            childRunningOnNew ? [{ sessionId: childId, subagentId: childId, running: true }] : [],
         }),
     },
     recorder: { record: async () => {} },
@@ -713,6 +711,7 @@ it("dropping an unmoved stranded model switch disposes the temporary runtime unl
           return fakeSession(row.sessionId, {
             async *switchModel() {
               yield assistantText("not moved");
+              return "completed" as const;
             },
             dispose() {
               counts.empty++;
