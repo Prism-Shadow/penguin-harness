@@ -7,8 +7,8 @@
  * the one thing an install needs and runs it there. What the market reads and does is
  * use-plugin-market.tsx, which the plugin's page shares.
  *
- * The page is a catalogue: its column grows with the screen (`catalog`), so a wide screen shows
- * more cards rather than wider ones.
+ * The page is a catalogue: its column grows with the screen (`catalog`) and keeps a wider margin
+ * than a list page, and its grid stays at four cards a row, so a wide screen shows larger cards.
  *
  * - **The tabs**: "All", then one tab per section of the grouping (category unless the reader
  *   picks status or contents; no grouping, no tabs). The tab is in the URL (`?tab=<section>`),
@@ -306,7 +306,11 @@ export function PluginsPage() {
   // The scrollbar gutter stays reserved: a search that shortens the page below the viewport
   // would otherwise take the scrollbar with it and shift everything sideways as it is typed.
   return (
-    <PageFrame width="catalog" className="[scrollbar-gutter:stable]">
+    <PageFrame
+      width="catalog"
+      className="[scrollbar-gutter:stable]"
+      contentClassName="md:px-4"
+    >
       <div ref={frameRef} hidden />
       {/* The options loaded plugins declare live on the Settings dialog's Plugins page, an
           admin's page; the header's Settings button opens the dialog there rather than sending

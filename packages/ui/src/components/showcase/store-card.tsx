@@ -22,9 +22,10 @@
  * on it never opens the card. The text gives way and the action never does: the name and the
  * description each keep to one line (whole on hover).
  *
- * `StoreGrid` lays the cards out by the width of the column it stands in: as many columns of at
- * least 12 rem as fit, and never fewer than two, so a phone's column shows two narrow cards side
- * by side; the gutters are wide enough that each card reads as one thing and no wider. Its list
+ * `StoreGrid` lays the cards out by the width of the column it stands in: four columns at most,
+ * fewer as the column narrows (each at least 12 rem), and never fewer than two, so a phone's
+ * column shows two narrow cards side by side; the gutter between columns is wider than the one
+ * between rows. Its list
  * layout stands the rows two abreast wherever two of at least 22 rem fit, one otherwise (or
  * always one, `one`): a row's floor is the larger of 22 rem and half the width less half the
  * gutter (and a pixel, so rounding never drops the second column).
