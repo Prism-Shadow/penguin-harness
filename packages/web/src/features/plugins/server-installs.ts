@@ -823,6 +823,7 @@ export async function runUninstall(request: UninstallRequest): Promise<boolean> 
       // A machine older than the log answers without one.
       for (const line of done.log ?? []) heard(key, line);
       notifyPluginsChanged(request.projectId);
+      if (machine === null) dropFromReads(request);
       elsewhere = done.agents.length;
       const stayed = done.agents.flatMap((a) =>
         (a.failed ?? []).map((f) =>
@@ -867,6 +868,33 @@ export async function runUninstall(request: UninstallRequest): Promise<boolean> 
       : `${S.plugins.uninstalledToast(request.title, names(targets))}${S.agent.takesEffectSuffix}`,
   );
   return true;
+}
+
+/**
+ * What an uninstall took off this server, dropped from the reads the market draws at once, so the
+ * button lands on Install rather than passing through what the old reads still say; the reads
+ * that follow confirm it.
+ */
+function dropFromReads(request: UninstallRequest): void {
+  const name = request.plugin?.name;
+  const library = pluginLibrary.get(LIBRARY_KEY).value;
+  if (library !== null && name !== undefined) {
+    pluginLibrary.accept(LIBRARY_KEY, {
+      ...library,
+      groups: library.groups.map((g) => ({
+        ...g,
+        plugins: g.plugins.filter((p) => p.name !== name),
+      })),
+    });
+  }
+  const key = installedPluginsKey(request.projectId, null);
+  const list = installedPlugins.get(key).value;
+  if (list !== null) {
+    installedPlugins.accept(key, {
+      ...list,
+      plugins: list.plugins.filter((p) => p.specifier !== request.specifier),
+    });
+  }
 }
 
 /**
