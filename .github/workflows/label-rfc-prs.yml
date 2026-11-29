@@ -33,6 +33,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+          package-manager-cache: false
       - name: Add the RFC labels
         env:
           GH_TOKEN: ${{ github.token }}
