@@ -313,6 +313,13 @@ export interface MarketSnapshot {
 export interface MarketRead {
   document: MarketDocument;
   source: "embedded" | "published";
+  /**
+   * The published document in hand is answering while the last refresh of it failed: the
+   * listing may be older than the source's, and the page says so instead of passing it off
+   * as current. Absent (false) whenever the embedded document answers — that is what it is
+   * for — and whenever the published one is known good.
+   */
+  stale?: boolean;
 }
 
 export interface MarketSource {
@@ -428,7 +435,8 @@ export function marketSource({
       const resting = failedAt !== null && at - failedAt < retryMs;
       if (good !== null) {
         if (at - good.at >= ttlMs && !resting) refresh(url).catch(() => undefined);
-        return { document: good.document, source: "published" };
+        // The copy in hand answers while the last refresh failed: stale until a fetch succeeds.
+        return { document: good.document, source: "published", ...(resting ? { stale: true } : {}) };
       }
       if (resting) return embeddedRead();
       const fetched = await settleWithin(refresh(url), firstWaitMs);
@@ -480,7 +488,7 @@ export function marketPicturePaths(document: MarketDocument): Set<string> {
 }
 
 /** The listing: the document's lists as they are, every picture named by its route on this server. */
-export function marketResponse({ document, source }: MarketRead): PluginMarketResponse {
+export function marketResponse({ document, source, stale }: MarketRead): PluginMarketResponse {
   const route = (path: string) => marketAssetRoute(document, path);
   const art = Object.entries(document.plugins).map(([name, entry]): [string, PluginArt] => {
     const out: PluginArt = {};
@@ -507,6 +515,8 @@ export function marketResponse({ document, source }: MarketRead): PluginMarketRe
     selected: [...document.selected],
     art: Object.fromEntries(art),
     source,
+    // Said only when true: the page's notice keys on the field's presence.
+    ...(source === "published" && stale === true ? { stale: true } : {}),
     // Placeholder numbers today, passed through as the document has them (readPopularity).
     ...(document.popularity !== undefined ? { popularity: document.popularity } : {}),
   };

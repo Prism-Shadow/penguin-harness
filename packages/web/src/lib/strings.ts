@@ -3720,6 +3720,13 @@ export const zh = {
     },
     /** The description of a shipped package the registry has no entry for. */
     shippedNoEntry: "随本次构建自带；市场里还没有它的条目。",
+    /** The market's notice when the embedded document answers because the published one never did. */
+    marketEmbedded: "插件市场当前使用随构建内置的目录；市场源暂时不可达，内容可能与源上不同。",
+    /** The market's notice when a fetched copy answers while refreshing it failed. */
+    marketStale: "插件市场当前显示的是最近一次成功获取的目录；市场源暂时不可达，内容可能不是最新。",
+    /** The success toast when a shipped plugin's enable flow ends in the 409 that says so. */
+    shippedEnabledToast: (specifier: string): string =>
+      `${specifier} 已随服务端提供，无需安装。`,
     /** In place of the description of a package that carries none. */
     noDescription: "暂无描述",
     /** The "built in" tag on a library plugin: it ships with the build and needs no download. */
@@ -7385,6 +7392,8 @@ export const zh = {
         "该模型 ID 无法路由：厂商分组按模型 ID 开头的厂商前缀（gpt-、claude-、gemini-、glm-、kimi-、deepseek-、minimax-）路由。请在自定义分组中添加该模型，并选择或检测其接口协议。",
       unknown_skill: "所选目录下没有这个技能。",
       unknown_plugin: "该插件不在插件库中。",
+      plugin_shipped:
+        "该插件已随本次构建提供，服务端使用构建自带的副本；以包形式安装同名包会被遮蔽、不会生效。要更新它需要随构建发版。",
       system_app_module_locked: "该插件为应用中心里的系统应用提供服务，不能停用或移除。",
       goal_plugin_not_installed:
         "目标模式需要 goal 插件——请先在插件库中为该 Agent 安装，并确认其钩子包已启用。",

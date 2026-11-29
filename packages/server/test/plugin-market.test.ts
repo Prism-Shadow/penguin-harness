@@ -51,6 +51,8 @@ import { resolveServerConfig } from "../src/config.js";
 import { pluginMarketRoutes } from "../src/http/routes/plugin-market.js";
 import builtinMarket from "../src/plugin/builtin-market.json" with { type: "json" };
 import {
+  MARKET_CACHE_TTL_MS,
+  MARKET_RETRY_MS,
   MARKET_DOCUMENT_URL,
   embeddedMarketDocument,
   marketSource,
@@ -294,6 +296,30 @@ describe("the plugin market", () => {
       expect(body.source).toBe("published");
       expect(body.selected).toEqual(DOC.selected);
       expect(remote.calls).toHaveLength(0);
+    });
+
+    it("says the copy in hand is stale while a refresh of it fails, and drops the word once a fetch succeeds", async () => {
+      let up = true;
+      const remote = fakeFetch((call) => {
+        if (!up) return down();
+        return site(DOC)(call);
+      });
+      const routes = market(remote);
+      expect((await listing(routes)).stale).toBeUndefined();
+      // Past the TTL the copy is refreshed; the refresh fails, and the copy answers anyway.
+      clock += MARKET_CACHE_TTL_MS + 1;
+      up = false;
+      const stale = await listing(routes);
+      expect(stale.source).toBe("published");
+      expect(stale.stale).toBe(true);
+      // The retry window holds the word; once a fetch succeeds again, the answer is current.
+      clock += MARKET_RETRY_MS + 1;
+      expect((await listing(routes)).stale).toBe(true);
+      clock += MARKET_RETRY_MS + 1;
+      up = true;
+      const current = await listing(routes);
+      expect(current.source).toBe("published");
+      expect(current.stale).toBeUndefined();
     });
 
     it("reads PENGUIN_PLUGIN_MARKET: unset or blank is the community document, off is none, a URL replaces it", () => {

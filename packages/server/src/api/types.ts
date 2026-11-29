@@ -3311,6 +3311,12 @@ export interface PluginMarketResponse {
   art: Record<string, PluginArt>;
   source: "embedded" | "published";
   /**
+   * The published document answering is the copy in hand while the last refresh of it failed:
+   * the listing may be older than the source's. Absent when the answer is current (a fresh
+   * fetch, or the embedded document doing its intended job).
+   */
+  stale?: boolean;
+  /**
    * The document's install counts, as it carries them; absent when it carries none, or a block
    * that does not read (the rest of the document still answers). Placeholder numbers today
    * (`source: "placeholder"`), to be replaced by a real install-count API: see MarketPopularity.

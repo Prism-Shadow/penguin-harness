@@ -81,6 +81,7 @@ import {
   toastSuccess,
 } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
+import { ApiError } from "../../api/client";
 import { S } from "../../lib/strings";
 import { isConversationAgent } from "../../lib/builtin-agents";
 import { apiErrorText } from "../../lib/api-error";
@@ -618,11 +619,24 @@ export function PluginsPage() {
       // A failed install is said under its card, with the next steps; a failed removal toasts.
       if (isCurrentVisit()) {
         if (install) {
-          failInstall(specifier, {
-            failure: failureOf(e, { what: "a plugin could not be installed on the server" }),
-            stage: lastStage,
-            progress: lastProgress,
-          });
+          // The build ships the package, so a server-level install of it is refused (409
+          // plugin_shipped) — while the Agent-level enable the flow ran before it has already
+          // succeeded. Not a failure: the plugin is where it should be, so the flow closes as
+          // a success and the listing is read again, instead of a 「没能装上」 over a working
+          // plugin.
+          if (e instanceof ApiError && e.code === "plugin_shipped") {
+            notifyPluginsChanged(target.projectId);
+            pluginLibrary.invalidate(LIBRARY_KEY);
+            pluginIndex.invalidate(INDEX_KEY);
+            void reloadAgents().catch(() => undefined);
+            toastSuccess(S.plugins.shippedEnabledToast(specifier));
+          } else {
+            failInstall(specifier, {
+              failure: failureOf(e, { what: "a plugin could not be installed on the server" }),
+              stage: lastStage,
+              progress: lastProgress,
+            });
+          }
         } else toastApiError(e);
       }
     } finally {
@@ -1363,6 +1377,17 @@ export function PluginsPage() {
         )}
         {indexFailures.length > 0 && (
           <SourceFailuresNotice failures={indexFailures} className="mt-4" />
+        )}
+        {/* The market's own answer is not the source's: the embedded document stands in (the
+            published one never answered), or the copy in hand is serving while its refresh
+            fails. Either way the listing may not be what the source publishes today — said
+            once, above the grid, not per card. */}
+        {market !== null && (market.source === "embedded" || market.stale === true) && (
+          <Notice tone="attention" className="mt-4">
+            {market.stale === true
+              ? S.plugins.marketStale
+              : S.plugins.marketEmbedded}
+          </Notice>
         )}
         {indexPending > 0 && (
           <Notice tone="attention" className="mt-4">

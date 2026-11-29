@@ -424,7 +424,9 @@ export function PluginCard(props: PluginCardProps) {
   function manageLabel(): string {
     if (serverStep === "ask") return S.plugins.installModel.askAdmin;
     if (serverStep === "enable") {
-      return shippedHybrid ? S.skills.install : S.plugins.installModel.enableModule;
+      // A shipped hybrid's card says what the flow's dialog says — the same act, the same word.
+      // 「安装」 named a download that never happens and read against the 409 the step draws.
+      return shippedHybrid ? S.plugins.installModel.enableNow : S.plugins.installModel.enableModule;
     }
     if (agentContent) return S.plugins.installModel.installAgent;
     return serverStep === "done"
@@ -961,7 +963,7 @@ export function PluginCard(props: PluginCardProps) {
       // The badge keeps the local version. Name the destination only when it differs.
       if (downloadUpdate) return S.plugins.updatePackageTo(release.to);
       if (updateAgents.length > 0) return S.skills.updateAction;
-      if (shippedHybrid && serverStep === "enable") return S.skills.install;
+      if (shippedHybrid && serverStep === "enable") return S.plugins.installModel.enableNow;
       if (shippedHybrid && serverStep === "unavailable") return S.plugins.status[status];
       if (agentPackage) return count > 0 ? S.plugins.marketAgentInstalls(count) : S.skills.install;
       if (serverInstalled) return S.plugins.marketServerInstalled;

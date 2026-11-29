@@ -3536,6 +3536,15 @@ export const en: Strings = {
     },
     /** The description of a shipped package the registry has no entry for. */
     shippedNoEntry: "Ships with this build; the registry has no entry for it yet.",
+    /** The market's notice when the embedded document answers because the published one never did. */
+    marketEmbedded:
+      "The plugin market is showing the directory built into this app; the market source is unreachable, so it may differ from the source.",
+    /** The market's notice when a fetched copy answers while refreshing it failed. */
+    marketStale:
+      "The plugin market is showing the last copy it fetched successfully; the market source is unreachable, so it may be out of date.",
+    /** The success toast when a shipped plugin's enable flow ends in the 409 that says so. */
+    shippedEnabledToast: (specifier: string): string =>
+      `${specifier} ships with the server; no install was needed.`,
     /** In place of the description of a package that carries none. */
     noDescription: "No description",
     /** The "built in" tag on a library plugin: it ships with the build and needs no download. */
@@ -7099,6 +7108,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
         "This model ID cannot be routed: a vendor group routes a model by the vendor prefix its ID begins with (gpt-, claude-, gemini-, glm-, kimi-, deepseek-, minimax-). Add the model under a custom group and pick or detect its protocol.",
       unknown_skill: "This skill is not in the selected directory.",
       unknown_plugin: "This plugin is not in the plugin library.",
+      plugin_shipped:
+        "This plugin ships with this build, and the server uses the build's own copy; installing a package under its name would be shadowed, not used. Updating it requires a build release.",
       system_app_module_locked:
         "This plugin powers a system app in the App Center, so it can't be stopped or removed.",
       goal_plugin_not_installed:
