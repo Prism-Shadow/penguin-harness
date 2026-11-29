@@ -410,16 +410,28 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         here: specifier in here,
       };
       const declared = await readPluginDeclaration(specifier, bases);
+      const link = linkTable.has(specifier)
+        ? { linked: true as const, linkPath: linkTable.get(specifier)! }
+        : {};
       if ("error" in declared) {
+        // A link to a package of content alone (Skills, hooks, MCP servers, workbenches) has no
+        // entry to boot: the library reads it from the directory, so a missing entry is no fault.
+        const content =
+          linkTable.has(specifier) &&
+          !where.here &&
+          ((kinds) => kinds.library && !kinds.modules)(kindsOf(specifier));
         plugins.push({
           specifier,
           active: false,
           builtin: false,
           modules: [],
           replaces: [],
+          ...link,
           // A link's row exists because the link exists, not because a Project asked: the
           // fault IS its disk truth, and the page reads it wherever the row shows.
-          ...(where.here || linkTable.has(specifier) ? { error: declared.error } : {}),
+          ...((where.here || linkTable.has(specifier)) && !content
+            ? { error: declared.error }
+            : {}),
           ...where,
         });
         continue;
@@ -435,7 +447,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         builtin: declared.builtin,
         modules: declared.modules,
         replaces: declared.replaces,
-        ...(linkTable.has(specifier) ? { linked: true, linkPath: linkTable.get(specifier) } : {}),
+        ...link,
         ...(!active && failure !== undefined ? { error: failure } : {}),
         ...(unmet !== undefined
           ? { unsatisfied: { disabled: unmet.disabled, reason: unmet.reason } }

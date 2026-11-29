@@ -35,6 +35,8 @@ export interface PluginText {
     failed(reason: string): string;
     /** Listed for other machines of the Project only. */
     elsewhere(): string;
+    /** A linked package of content alone: in the library, loaded by nothing. */
+    inLibrary(): string;
     none(): string;
     installed(name: string, version: string | null): string;
     /** The server already has this version of an uploaded package directory: nothing was installed. */
@@ -122,6 +124,7 @@ export const pluginEn: PluginText = {
     pending: () => "waits for a restart",
     failed: (reason) => `failed to load: ${reason}`,
     elsewhere: () => "on other machines only",
+    inLibrary: () => "in the plugin library",
     none: () => "No plugins installed on the server.",
     installed: (name, version) =>
       version === null ? `Installed ${name}.` : `Installed ${name} ${version}.`,
@@ -200,6 +203,7 @@ export const pluginZh: PluginText = {
     pending: () => "待重启",
     failed: (reason) => `加载失败：${reason}`,
     elsewhere: () => "只在其他机器上",
+    inLibrary: () => "在插件库中",
     none: () => "服务端没有安装插件。",
     installed: (name, version) =>
       version === null ? `已安装 ${name}。` : `已安装 ${name} ${version}。`,

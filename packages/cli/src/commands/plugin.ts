@@ -98,6 +98,9 @@ const PACKAGE_CAPS = {
 
 /** One listed server module's state on this server, in words. */
 function moduleState(t: Messages, row: InstalledPlugin): string {
+  // A link to a package of content alone: the library reads it, nothing loads it.
+  if (row.linked === true && row.modules.length === 0 && !row.active && row.error === undefined)
+    return t.plugin.inLibrary();
   if (row.here === false) return t.plugin.elsewhere();
   if (row.active) return t.plugin.active();
   if (row.error !== undefined) return t.plugin.failed(row.error);
@@ -297,9 +300,11 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
         client.request<InstalledPluginsResponse>("GET", installedPath(projectId)),
         client.request<PluginLibraryResponse>("GET", "/api/plugins"),
       ]);
+      // A linked package of content is listed once, as its link.
+      const linkedNames = new Set(listed.plugins.filter((p) => p.linked).map((p) => p.specifier));
       const installed = library.groups
         .flatMap((g) => g.plugins)
-        .filter((p) => p.source === "installed");
+        .filter((p) => p.source === "installed" && !linkedNames.has(p.package));
       if (opts.json === true) {
         process.stdout.write(
           `${JSON.stringify({ modules: listed.plugins, library: installed })}\n`,

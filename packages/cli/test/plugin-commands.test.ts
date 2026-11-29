@@ -526,4 +526,31 @@ describe("penguin plugin remove and list", () => {
     expect(out()).not.toContain("@acme/broken");
     expect(out()).not.toContain("@penguinharness/a2ui");
   });
+
+  it("lists a linked package of content once, as a link in the plugin library", async () => {
+    server.plugins.listed = [
+      {
+        specifier: "@acme/desk",
+        active: false,
+        builtin: false,
+        modules: [],
+        replaces: [],
+        linked: true,
+        linkPath: "/work/desk",
+        everywhere: false,
+        machines: [],
+        here: false,
+      },
+    ];
+    server.plugins.library = [
+      { name: "desk", package: "@acme/desk", version: "0.1.0", source: "installed" },
+    ];
+    expect(await cli(["plugin", "list"])).toBe(0);
+    const rows = out()
+      .split("\n")
+      .filter((l) => l.includes("@acme/desk"));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toContain(t.plugin.kindLink());
+    expect(rows[0]).toContain(t.plugin.inLibrary());
+  });
 });

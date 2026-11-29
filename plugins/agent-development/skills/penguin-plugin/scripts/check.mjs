@@ -281,7 +281,7 @@ async function sync() {
     const shown = workbench?.appCenter?.show !== false;
     report.workbenches.push({
       id,
-      error: workbench?.error ?? "not listed",
+      error: workbench ? workbench.error : "not listed",
       revision: workbench?.revision,
       tabs: workbench?.tabs?.map((tab) => ({ key: tab.key, title: tab.title })),
       hints: workbench?.hints ?? [],
