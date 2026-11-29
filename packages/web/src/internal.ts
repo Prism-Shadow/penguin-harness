@@ -236,9 +236,6 @@ export type { DragSignal, DropRegionAction } from "./lib/file-drop";
 
 export { isFilePathLike, toWorkspaceRelative } from "./lib/file-path";
 
-export { useFileRendererRules } from "./lib/file-renderers";
-export type { FileRenderer, FileRendererRule } from "./lib/file-renderers";
-
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
@@ -524,8 +521,6 @@ export { useCoarsePointer } from "./lib/use-coarse-pointer";
 export { useDocumentTitle } from "./lib/use-document-title";
 
 export { useFreshRead } from "./lib/use-fresh-read";
-
-export { useRsiToolkits } from "./lib/use-rsi-toolkits";
 
 export { useUpdateBadges } from "./lib/use-update-badges";
 

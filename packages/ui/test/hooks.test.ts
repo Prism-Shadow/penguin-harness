@@ -238,11 +238,11 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
     "WorkspaceSelect",
   ],
   // The section hooks (2026-11-05): the start page, the model library, a ledger of figures (the
-  // usage summary card, the company KPI tile, a Benchmark card's score), an empty state and the
-  // chat toolbar's run indicator.
+  // usage summary card, the company KPI tile), an empty state and the chat toolbar's run
+  // indicator.
   "ui-start": ["StartDashboard"],
   "ui-library": ["ModelsPage"],
-  "ui-ledger": ["SummaryCard", "StatTile", "BenchmarkCard"],
+  "ui-ledger": ["SummaryCard", "StatTile"],
   "ui-empty": ["EmptyState"],
   "ui-run": ["RunStatus"],
   // An Agent's default avatar in every theme's style (2026-11-04): the one avatar component.

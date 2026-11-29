@@ -9,6 +9,7 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 import { mockWebNetwork } from "./src/app/mock/vite-plugin";
+import { RSI_WORKBENCH_SEEDS, rsiWorkbenchSeedsDir } from "./src/app/mock/rsi-workbench-seeds";
 
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
 
@@ -35,6 +36,7 @@ export default defineConfig({
         find: /^@prismshadow\/penguin-web\/internal-hub$/,
         replacement: at("../web/src/internal-hub.ts"),
       },
+      { find: RSI_WORKBENCH_SEEDS, replacement: rsiWorkbenchSeedsDir() },
     ],
   },
   test: { environment: "node", include: ["test/**/*.test.ts"] },
