@@ -25,6 +25,16 @@ export interface AgentText {
     colName(): string;
     colSessions(): string;
     colDescription(): string;
+    /** `penguin agent plugin …`: a library plugin on one agent. */
+    pluginDesc: string;
+    pluginInstallDesc: string;
+    pluginRemoveDesc: string;
+    pluginInstalled(name: string, agentId: string): string;
+    /** After an install: one line per workbench the plugin wrote into the agent. */
+    pluginWorkbench(id: string, version: string): string;
+    pluginRemoved(name: string, agentId: string): string;
+    /** After a removal: one line per part the server could not remove. */
+    pluginRemoveFailed(kind: string, name: string, error: string): string;
     /** `penguin agent api …`: an agent's public API (this server's switches, approval mode and keys). */
     apiDesc: string;
     apiStatusDesc: string;
@@ -127,6 +137,15 @@ export const agentEn: AgentText = {
     colName: () => "NAME",
     colSessions: () => "SESSIONS",
     colDescription: () => "DESCRIPTION",
+    pluginDesc: "Install or uninstall a library plugin on an agent",
+    pluginInstallDesc:
+      "Install a library plugin on an agent: its Skills, hook package, MCP servers and workbenches. Installing it again rewrites the agent's copy from the library, which is how an edit of a linked package reaches the agent",
+    pluginRemoveDesc:
+      "Uninstall a library plugin from an agent: its Skills, hook package and MCP servers, and its workbenches with their data (project owners only)",
+    pluginInstalled: (name, agentId) => `Installed ${name} on agent ${agentId}.`,
+    pluginWorkbench: (id, version) => `Workbench: ${id} (${version})`,
+    pluginRemoved: (name, agentId) => `Uninstalled ${name} from agent ${agentId}.`,
+    pluginRemoveFailed: (kind, name, error) => `Not removed: ${kind} ${name}: ${error}`,
     apiDesc: "Manage an agent's public API: the switch, keyless access, approval mode and keys",
     apiStatusDesc: "Show the agent's API settings, its address and the server-wide switch",
     apiEnableDesc: "Turn the agent's API on",
@@ -221,6 +240,15 @@ export const agentZh: AgentText = {
     colName: () => "名称",
     colSessions: () => "会话数",
     colDescription: () => "描述",
+    pluginDesc: "在 Agent 上安装或卸载插件库中的插件",
+    pluginInstallDesc:
+      "把插件库中的插件安装到 Agent：它的 Skill、钩子包、MCP Server 与工作台。再次安装会按插件库的当前内容重写 Agent 上的副本，链接的插件包改动后就这样同步到 Agent",
+    pluginRemoveDesc:
+      "从 Agent 卸载插件库中的插件：它的 Skill、钩子包、MCP Server，以及工作台连同其数据（仅 Project owner）",
+    pluginInstalled: (name, agentId) => `已把 ${name} 安装到 Agent ${agentId}。`,
+    pluginWorkbench: (id, version) => `工作台：${id}（${version}）`,
+    pluginRemoved: (name, agentId) => `已从 Agent ${agentId} 卸载 ${name}。`,
+    pluginRemoveFailed: (kind, name, error) => `未能移除 ${kind} ${name}：${error}`,
     apiDesc: "管理 Agent 的对外 API：开关、无密钥访问、审批模式与密钥",
     apiStatusDesc: "查看 Agent 的 API 设置、访问地址与服务器总开关",
     apiEnableDesc: "开启 Agent 的 API 访问",

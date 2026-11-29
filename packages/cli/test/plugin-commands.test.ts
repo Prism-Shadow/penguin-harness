@@ -15,6 +15,10 @@
  *   posted.
  * - Another version on the server answers 409: the CLI says how to replace it, and
  *   `--overwrite` sends the same package again with `overwrite`.
+ * - `link` takes any kind of plugin, a package of workbenches alone included, and names the way
+ *   onto an agent; a built package that carries nothing is refused before anything is sent.
+ * - `agent plugin install` installs a library plugin on the agent it names (never a default) and
+ *   lists what that plugin brought; `agent plugin remove` uninstalls it and fails on a part left.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -349,6 +353,75 @@ describe("penguin plugin link", () => {
     expect(await cli(["plugin", "link", dir])).not.toBe(0);
     expect(stderr.join("")).toContain(t.plugin.dirNotPlugin(dir));
     expect(server.requests.filter((r) => r.method === "POST")).toEqual([]);
+  });
+});
+
+describe("penguin agent plugin", () => {
+  it("installs a library plugin on the named agent and lists the workbenches and MCP servers it brought", async () => {
+    server.plugins.agentInstall = () => ({
+      status: 201,
+      body: {
+        workbenches: [
+          { name: "desk", plugin: "desk", version: "2026.11.28.1" },
+          { name: "slides", plugin: "use-bento-slides", version: "2026.11.23.3" },
+        ],
+        skills: [],
+        hooks: [],
+        mcpServers: [
+          {
+            name: "desk-index",
+            transport: "stdio",
+            target: "node /plugins/desk/index.mjs",
+            plugin: "desk",
+            missingKeys: [],
+            signIn: false,
+          },
+        ],
+      },
+    });
+    const code = await cli([
+      "agent",
+      "plugin",
+      "install",
+      "desk",
+      "--agent-id",
+      "notes_agent",
+      "--project-id",
+      "proj-1",
+    ]);
+    expect(code).toBe(0);
+    expect(server.requests.find((r) => r.method === "POST")).toMatchObject({
+      path: "/api/projects/proj-1/agents/notes_agent/plugins",
+      body: { names: ["desk"] },
+    });
+    expect(out()).toContain(t.agent.pluginInstalled("desk", "notes_agent"));
+    expect(out()).toContain(t.agent.pluginWorkbench("desk", "2026.11.28.1"));
+    expect(out()).not.toContain("slides");
+    expect(out()).toContain(
+      t.plugin.mcpServerLine("desk-index", "stdio", "node /plugins/desk/index.mjs"),
+    );
+  });
+
+  it("names the agent explicitly: without --agent-id nothing is sent", async () => {
+    expect(await cli(["agent", "plugin", "install", "desk"])).not.toBe(0);
+    expect(server.requests.filter((r) => r.method === "POST")).toEqual([]);
+  });
+
+  it("uninstalls a plugin from the agent, and fails when a part stayed", async () => {
+    server.plugins.agentRemove = () => ({
+      body: {
+        removed: { skills: [], hooks: [], mcpServers: [], workbenches: [] },
+        failed: [{ kind: "workbench", name: "desk", error: "busy" }],
+      },
+    });
+    expect(await cli(["agent", "plugin", "remove", "desk", "--agent-id", "notes_agent"])).not.toBe(
+      0,
+    );
+    expect(server.requests.find((r) => r.method === "DELETE")?.path).toBe(
+      "/api/projects/default_project/agents/notes_agent/plugins/desk",
+    );
+    expect(out()).toContain(t.agent.pluginRemoved("desk", "notes_agent"));
+    expect(out()).toContain(t.agent.pluginRemoveFailed("workbench", "desk", "busy"));
   });
 });
 

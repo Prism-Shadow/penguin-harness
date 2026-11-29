@@ -6,6 +6,7 @@
  *                        [--plugins <a,b>] [--no-default-plugins] [--project-id <id>] [--json]
  *                        [--server <url>]
  *   penguin agent export <agent-id> … / penguin agent import <source> …   (./agent-archive.ts)
+ *   penguin agent plugin install|remove <name> --agent-id <id> …            (./agent-plugin.ts)
  *   penguin agent api status  --agent-id <id> [--project-id <id>] [--json] [--server <url>]
  *   penguin agent api enable  --agent-id <id> [--open | --no-open] [--approve <mode>] …
  *   penguin agent api disable --agent-id <id> …
@@ -65,6 +66,7 @@ import { resolveConnection } from "../connection.js";
 import { cutText } from "../cut-text.js";
 import { listAgents } from "../agents.js";
 import { registerAgentArchiveCommands } from "./agent-archive.js";
+import { registerAgentPluginCommands } from "./agent-plugin.js";
 import { displayWidth, renderTable } from "../table.js";
 import type { Messages } from "../i18n.js";
 
@@ -409,6 +411,7 @@ export function registerAgentCommand(agent: Command, t: Messages): void {
     });
 
   registerAgentArchiveCommands(agent, t);
+  registerAgentPluginCommands(agent, t);
   registerApiCommands(agent, t);
 }
 
