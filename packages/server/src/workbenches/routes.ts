@@ -91,18 +91,13 @@ import {
   workbenchArchiveName,
   writeWorkbenchSource,
 } from "./archive.js";
-import { migrateWorkbenches, withAgentStateAccess } from "./migrate.js";
+import { migrateWorkbenches } from "./migrate.js";
 import type { AgentStateEngines } from "./engines.js";
 import { withUiRuntime } from "./page-html.js";
 import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
-import {
-  contributedAppIcon,
-  disposeWorkbenchStream,
-  sweepPendingWorkbenchDeletes,
-  WorkbenchNotFound,
-} from "./service.js";
+import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
 import { workbenchManifest } from "./manifest.js";
-import { isWorkbenchId, readExactFolder, workbenchesDir } from "./store.js";
+import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -218,7 +213,7 @@ async function readCapped(body: ReadableStream<Uint8Array> | null): Promise<Uint
   return out;
 }
 
-function respond(response: WorkbenchResponse, method?: string): Response {
+function respond(response: WorkbenchResponse): Response {
   const status = response.status ?? 200;
   const headers = new Headers();
   for (const [name, value] of Object.entries(response.headers ?? {})) {
@@ -231,10 +226,9 @@ function respond(response: WorkbenchResponse, method?: string): Response {
       continue;
     }
   }
-  // The statuses fetch forbids a body on (plus HTTP HEAD): closing any returned stream here
-  // guarantees Hono's HEAD wrapper never abandons a leased stream without canceling it (R7 Minor #13).
+  // The statuses fetch forbids a body on: constructing a Response with one throws, which
+  // would reach the client as a bare 500 instead of the answer the handler meant.
   const bodiless =
-    method === "HEAD" ||
     status === 101 ||
     status === 103 ||
     status === 204 ||
@@ -242,22 +236,13 @@ function respond(response: WorkbenchResponse, method?: string): Response {
     status === 304 ||
     (status >= 300 && status < 400);
   if (response.stream !== undefined && bodiless) {
-    // Nothing will read it: run the exact same bounded cancellation/disposal path used by
-    // exclusive holds and client disconnects so leases and producers never strand (R9 Major #9).
-    void disposeWorkbenchStream(response.stream).catch(() => undefined);
-    if (method === "HEAD" && !headers.has("content-type")) {
-      headers.set("content-type", "application/octet-stream");
-    }
-    return new Response(null, { status, headers });
+    // Nothing will read it, so whatever it holds open is released now.
+    const it = response.stream[Symbol.asyncIterator]();
+    void it.return?.(undefined);
   }
   if (response.stream !== undefined && !bodiless) {
     if (!headers.has("content-type")) headers.set("content-type", "application/octet-stream");
-    try {
-      return new Response(streamOf(response.stream), { status, headers });
-    } catch (err) {
-      void disposeWorkbenchStream(response.stream).catch(() => undefined);
-      throw err;
-    }
+    return new Response(streamOf(response.stream), { status, headers });
   }
   if (response.bytes !== undefined) {
     if (!headers.has("content-type")) headers.set("content-type", "application/octet-stream");
@@ -267,10 +252,7 @@ function respond(response: WorkbenchResponse, method?: string): Response {
     const text = typeof response.body === "string" ? response.body : "";
     return new Response(bodiless ? null : text, { status, headers });
   }
-  if (bodiless) {
-    if (method === "HEAD") headers.set("content-type", "application/json; charset=utf-8");
-    return new Response(null, { status, headers });
-  }
+  if (bodiless) return new Response(null, { status, headers });
   headers.set("content-type", "application/json; charset=utf-8");
   return new Response(JSON.stringify(response.body ?? null), { status, headers });
 }
@@ -298,7 +280,7 @@ function streamOf(chunks: AsyncIterable<Uint8Array | string>): ReadableStream<Ui
       }
     },
     async cancel() {
-      await disposeWorkbenchStream(chunks, iterator);
+      await iterator?.return?.();
     },
   });
 }
@@ -559,7 +541,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
    * first would take the place the conversion publishes into, and stop it.
    */
   const folders = async (projectId: string, agentId: string): Promise<string> => {
-    await migrateWorkbenches(agentDir(deps.root, projectId, agentId), () => deps.engines.current());
+    await migrateWorkbenches(agentDir(deps.root, projectId, agentId), deps.engines.current());
     return workbenchesDir(deps.root, projectId, agentId);
   };
 
@@ -594,48 +576,20 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       throw badRequest("The zip archive exceeds the 14MB limit.");
     }
     const parsed = parseWorkbenchArchive(archive);
-    // Hold agent admission across migration, source write, AND reload so an archive overwrite can
-    // never race with a ZIP upload recreating `agent_state/workbenches` mid-swap (R5 Major #1).
-    const workbench = await withAgentStateAccess(agentDir(deps.root, projectId, agentId), () =>
-      oneAtATime(`${projectId}/${agentId}`, async () => {
-        const base = await folders(projectId, agentId);
-        // An id that differs from a folder's only in letter case is that folder.
-        const id = await folderNameFor(base, parsed.id);
-        const dir = path.join(base, id);
-        // Taken means what the listing means by a workbench: the folder has a package.json.
-        if (!overwrite && (await isFile(path.join(dir, "package.json")))) {
-          throw new HttpError(
-            409,
-            "workbench_exists",
-            `Workbench already exists: ${id}`,
-            undefined,
-            {
-              workbenchId: id,
-            },
-          );
-        }
-        // Run existence check, source publish, AND reload inside ONE canonical-ID workbench FIFO
-        // slot so ZIP uploads never interleave with App Center manifest writes or rollbacks (R6 #6).
-        return deps.workbenches.withWorkbenchSlot(projectId, agentId, id, async () => {
-          // Resolve any pending DELETE intent for this ID BEFORE reusing the ID (R10 Server Major #3).
-          await sweepPendingWorkbenchDeletes(deps.root, projectId, agentId, {
-            onlyId: id,
-            engine: () => deps.engines?.current(),
-          });
-          if (!overwrite && (await isFile(path.join(dir, "package.json")))) {
-            throw new HttpError(
-              409,
-              "workbench_exists",
-              `Workbench already exists: ${id}`,
-              undefined,
-              { workbenchId: id },
-            );
-          }
-          await writeWorkbenchSource(dir, parsed.files);
-          return deps.workbenches.reloadIfEnabled(projectId, agentId, id, by(c)).catch(notFound);
+    const workbench = await oneAtATime(`${projectId}/${agentId}`, async () => {
+      const base = await folders(projectId, agentId);
+      // An id that differs from a folder's only in letter case is that folder.
+      const id = await folderNameFor(base, parsed.id);
+      const dir = path.join(base, id);
+      // Taken means what the listing means by a workbench: the folder has a package.json.
+      if (!overwrite && (await isFile(path.join(dir, "package.json")))) {
+        throw new HttpError(409, "workbench_exists", `Workbench already exists: ${id}`, undefined, {
+          workbenchId: id,
         });
-      }),
-    );
+      }
+      await writeWorkbenchSource(dir, parsed.files);
+      return deps.workbenches.reloadIfEnabled(projectId, agentId, id, by(c)).catch(notFound);
+    });
     return c.json({ workbench } satisfies WorkbenchArchiveInstallResponse, 201);
   });
 
@@ -644,18 +598,11 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   app.get("/:id/archive", async (c) => {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");
-    if (!isWorkbenchId(id)) throw new HttpError(404, "not_found", `No such workbench: ${id}`);
-    const { folder, zip } = await withAgentStateAccess(
-      agentDir(deps.root, projectId, agentId),
-      () =>
-        // Serialize ZIP export through the per-workbench FIFO slot so a concurrent rollback cannot
-        // produce a mixed or incomplete archive (R10 Server Major #7).
-        deps.workbenches.withWorkbenchSlot(projectId, agentId, id, async () => {
-          const f = await readExactFolder(await folders(projectId, agentId), id);
-          if (f === null) throw new HttpError(404, "not_found", `No such workbench: ${id}`);
-          return { folder: f, zip: zipSync(await collectWorkbenchArchive(f)) };
-        }),
-    );
+    const folder = isWorkbenchId(id)
+      ? await readFolder(path.join(await folders(projectId, agentId), id), id)
+      : null;
+    if (folder === null) throw new HttpError(404, "not_found", `No such workbench: ${id}`);
+    const zip = zipSync(await collectWorkbenchArchive(folder));
     return new Response(new Uint8Array(zip), {
       headers: {
         "Content-Type": "application/zip",
@@ -735,13 +682,13 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const file = await deps.workbenches.uiFile(projectId, agentId, id, decodeURIComponent(rel));
     if (file === null)
       throw new HttpError(404, "not_found", "No such file in the workbench's ui/.");
-    // Serve the exact bytes read inside Agent admission — never re-reading outside the hold (R6 #2).
-    const body = Buffer.from(file.bytesBase64, "base64");
+    const body = await fs.readFile(file.path);
     const headers = {
       "content-type": MIME[path.extname(file.path).toLowerCase()] ?? "application/octet-stream",
       "cache-control": "no-cache",
     };
-    if (file.compiled === null) return c.body(new Uint8Array(body), 200, headers);
+    if (file.compiled === null) return c.body(body, 200, headers);
+    // The page's own folder depth as the browser sees it: the path segments it was asked by.
     const depth = rel.split("/").length - 1;
     return c.body(withUiRuntime(body.toString("utf8"), depth, file.compiled), 200, headers);
   });
@@ -816,7 +763,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const response = await deps.workbenches
       .dispatch(projectId, agentId, id, request)
       .catch(notFound);
-    return respond(response, c.req.method);
+    return respond(response);
   });
 
   return app;

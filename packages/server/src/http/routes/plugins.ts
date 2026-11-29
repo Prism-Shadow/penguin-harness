@@ -110,13 +110,7 @@ import {
   unscopedName,
   zipPluginPackage,
 } from "../../services/plugin-archive.js";
-import {
-  migrateWorkbenches,
-  withAgentPluginLock,
-  withAgentStateAccess,
-  withWorkbenchSlots,
-} from "../../workbenches/migrate.js";
-import { sweepPendingWorkbenchDeletes } from "../../workbenches/service.js";
+import { migrateWorkbenches } from "../../workbenches/migrate.js";
 import type { AgentStateEngines } from "../../workbenches/engines.js";
 import type { PluginLibrary } from "../../plugin/library-module.js";
 import { uninstallAgentPlugin } from "../../services/plugin-uninstall.js";
@@ -245,7 +239,7 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
     // Workbenches in the layout before Agent State are listed from where they move to.
-    await migrateWorkbenches(agentDir(root, projectId, agentId), () => deps.engines.current());
+    await migrateWorkbenches(agentDir(root, projectId, agentId), deps.engines.current());
     const [skills, hooks, servers, workbenches] = await Promise.all([
       listInstalledSkills(root, projectId, agentId),
       listInstalledHooks(root, projectId, agentId),
@@ -276,32 +270,13 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // leaving a half-installed state.
     const plugins = resolveLibraryPlugins(deps.library, names);
     const root = deps.config.root;
-    // Hold agent admission across BOTH migration AND plugin filesystem installation so an archive
-    // overwrite never races with plugin install recreating `agent_state/workbenches` (R5 Major #1).
-    const dir = agentDir(root, projectId, agentId);
-    const workbenchNames = [
-      ...new Set(plugins.flatMap((plugin) => (plugin.workbenches ?? []).map((w) => w.name))),
-    ];
-    await withAgentStateAccess(dir, async () => {
-      await deps.agentConfigService.requireExists(projectId, agentId);
-      await migrateWorkbenches(dir, () => deps.engines.current());
-      // Serialize plugin ownership checks with both sibling plugin mutations and per-workbench
-      // FIFO operations so concurrent installs/deletes cannot interleave receipts and source (R7 Major #10).
-      await withAgentPluginLock(dir, () =>
-        withWorkbenchSlots(dir, workbenchNames, () =>
-          refusingTakenNames(async () => {
-            for (const wbName of workbenchNames) {
-              await sweepPendingWorkbenchDeletes(root, projectId, agentId, {
-                onlyId: wbName,
-                engine: () => deps.engines.current(),
-              });
-            }
-            await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
-            await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
-            for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
-          }),
-        ),
-      );
+    // Before the install: one that wrote a workbench into Agent State ahead of the move would
+    // take its id, and the Agent's existing folder, data included, would stay in the old place.
+    await migrateWorkbenches(agentDir(root, projectId, agentId), deps.engines.current());
+    await refusingTakenNames(async () => {
+      await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
+      await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
+      for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
     });
     // Core reads hook packages when a model context opens: a conversation that is running
     // would keep the old set — or none — until its next compaction. Rebuilding the runtime
@@ -343,17 +318,14 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const name = requireValidId(c, "name");
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
-    // Hold shared Agent admission across BOTH migration and uninstall (R6 Major #1).
-    const result = await withAgentStateAccess(agentDir(root, projectId, agentId), async () => {
-      await deps.agentConfigService.requireExists(projectId, agentId);
-      await migrateWorkbenches(agentDir(root, projectId, agentId), () => deps.engines.current());
-      return uninstallAgentPlugin(
-        { root, library: deps.library, workbenches: deps.workbenches },
-        projectId,
-        agentId,
-        name,
-      );
-    });
+    // Workbenches in the layout before Agent State are found where they move to.
+    await migrateWorkbenches(agentDir(root, projectId, agentId), deps.engines.current());
+    const result = await uninstallAgentPlugin(
+      { root, library: deps.library, workbenches: deps.workbenches },
+      projectId,
+      agentId,
+      name,
+    );
     if (result === null) {
       throw new HttpError(
         404,

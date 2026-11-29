@@ -17,7 +17,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
-  agentDir,
   hooksDir,
   listInstalledMcpServers,
   listInstalledWorkbenches,
@@ -26,7 +25,6 @@ import {
   skillsDir,
   uninstallPluginMcpServers,
 } from "@prismshadow/penguin-core";
-import { withAgentPluginLock, withAgentStateAccess } from "../workbenches/migrate.js";
 import type { InstalledMcpServer } from "@prismshadow/penguin-core";
 import type { PluginUninstallResponse } from "../api/types.js";
 import type { Workbenches } from "../mechanisms/workbenches.js";
@@ -111,57 +109,50 @@ export async function uninstallAgentPlugin(
     }
   };
 
-  // Hold shared Agent admission AND the per-Agent plugin lock from receipt snapshot through ALL
-  // removals, and recheck ownership inside each workbench's FIFO slot so a concurrent delete +
-  // replacement under the same ID is never deleted by an older uninstall (R7 Major #10).
-  const dir = agentDir(deps.root, projectId, agentId);
-  return withAgentStateAccess(dir, () =>
-    withAgentPluginLock(dir, async () => {
-      const held = await pluginPartsOn(deps, projectId, agentId, name);
-      for (const id of held.workbenches) {
-        const done = await attempt("workbench", [id], () =>
-          deps.workbenches.remove(projectId, agentId, id, undefined, { expectedPlugin: name }).then(
-            () => true,
-            (err: unknown) => {
-              // Removed or replaced by another owner since receipts were read: nothing left to do.
-              if (err instanceof WorkbenchNotFound) return false;
-              throw err;
-            },
-          ),
-        );
-        if (done) removed.workbenches.push(id);
-      }
+  // Named before any write, so a write that fails can say which parts it left.
+  const held = await pluginPartsOn(deps, projectId, agentId, name);
+  for (const id of held.workbenches) {
+    const done = await attempt("workbench", [id], () =>
+      deps.workbenches.remove(projectId, agentId, id).then(
+        () => true,
+        (err: unknown) => {
+          // Removed by someone else since the receipts were read: nothing left to do.
+          if (err instanceof WorkbenchNotFound) return false;
+          throw err;
+        },
+      ),
+    );
+    if (done) removed.workbenches.push(id);
+  }
 
-      if (held.mcpServers.length > 0) {
-        await attempt("mcpServer", held.mcpServers, async () => {
-          removed.mcpServers.push(
-            ...(await uninstallPluginMcpServers(deps.root, projectId, agentId, name)),
-          );
-          return true;
-        });
-      }
+  if (held.mcpServers.length > 0) {
+    await attempt("mcpServer", held.mcpServers, async () => {
+      removed.mcpServers.push(
+        ...(await uninstallPluginMcpServers(deps.root, projectId, agentId, name)),
+      );
+      return true;
+    });
+  }
 
-      // A hook package is a folder holding hooks.json, as the hooks routes count one.
-      if (held.hook) {
-        const done = await attempt("hook", [name], async () => {
-          await removeHook(deps.root, projectId, agentId, name);
-          return true;
-        });
-        if (done) removed.hooks.push(name);
-      }
+  // A hook package is a folder holding hooks.json, as the hooks routes count one.
+  if (held.hook) {
+    const done = await attempt("hook", [name], async () => {
+      await removeHook(deps.root, projectId, agentId, name);
+      return true;
+    });
+    if (done) removed.hooks.push(name);
+  }
 
-      // A Skill is a folder holding SKILL.md, as the listing counts one.
-      for (const skill of held.skills) {
-        const done = await attempt("skill", [skill], async () => {
-          await removeSkill(deps.root, projectId, agentId, skill);
-          return true;
-        });
-        if (done) removed.skills.push(skill);
-      }
+  // A Skill is a folder holding SKILL.md, as the listing counts one.
+  for (const skill of held.skills) {
+    const done = await attempt("skill", [skill], async () => {
+      await removeSkill(deps.root, projectId, agentId, skill);
+      return true;
+    });
+    if (done) removed.skills.push(skill);
+  }
 
-      const touched = Object.values(removed).some((parts) => parts.length > 0) || failed.length > 0;
-      if (!touched) return null;
-      return failed.length > 0 ? { removed, failed } : { removed };
-    }),
-  );
+  const touched = Object.values(removed).some((parts) => parts.length > 0) || failed.length > 0;
+  if (!touched) return null;
+  return failed.length > 0 ? { removed, failed } : { removed };
 }

@@ -26,7 +26,7 @@ import type {
   GitEngine,
   GitEngineHost,
 } from "@prismshadow/penguin-core/plugin";
-import { dugiteGitEngine } from "./git-engine.js";
+import { createCliGitEngine } from "@prismshadow/penguin-core/git-cli";
 import { locateGit, type GitProgram } from "./binary.js";
 import { finish, gitEnv, start } from "./git.js";
 
@@ -229,7 +229,7 @@ export function openGitEngine(host: GitEngineHost): Promise<GitEngine> {
         throw new Error(`${found.git.program} does not run (${err.message})`);
       });
       say(`git ${version} from ${found.source}`);
-      return dugiteGitEngine(found.git, version);
+      return createCliGitEngine(found.git, version, "dugite");
     })();
     opening.set(host.cacheDir, open);
     open.catch(() => {
@@ -237,4 +237,8 @@ export function openGitEngine(host: GitEngineHost): Promise<GitEngine> {
     });
   }
   return open;
+}
+
+export function dugiteGitEngine(git: GitProgram, version: string): GitEngine {
+  return createCliGitEngine(git, version, "dugite");
 }

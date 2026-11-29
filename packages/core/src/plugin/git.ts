@@ -2,8 +2,8 @@
  * The bare Git repository vocabulary a Git engine plugin compiles against: types only.
  *
  * A GitEngine opens a bare repository (`GitRepo`) whose operations run asynchronously off the
- * main thread and stream bulk reads and writes without buffering full file bodies in JS memory
- * (native engines bypass the JS heap entirely; CLI engines stream bounded chunks over pipes).
+ * main thread and operate directly on the filesystem for bulk reads and writes — zero file body
+ * bytes cross the JS heap for disk-backed commits and tree extractions.
  *
  * Every engine writes the exact same bytes (raw file bytes, verbatim commit message, explicit
  * `100644`/`100755` modes, standard tree sorting, empty-subtree pruning, no host `.gitconfig`
@@ -53,14 +53,6 @@ export type GitTreeChange =
       kind: "patch";
       upsert: readonly GitCommitFile[];
       remove: readonly GitRelPath[];
-    }
-  | {
-      /**
-       * Grafts an existing tree object OID directly at `prefix` (preserving exact modes and all
-       * entry types without extracting or buffering bytes), or removes `prefix` when `tree` is null.
-       */
-      kind: "graft";
-      tree: GitOid | null;
     };
 
 export interface GitCommitInput {
@@ -152,12 +144,7 @@ export interface GitRepo {
     opts?: { withSize?: boolean },
   ): Promise<GitTreeEntry[] | null>;
 
-  /**
-   * Walks first-parent history from `fromCommit`, recording up to `limit` commits within `maxWalk`
-   * steps where `prefix`'s subtree changed. Stops at the first ancestor where `prefix` is absent.
-   * When `prefix` exists at `fromCommit` and remained unchanged across all `maxWalk` inspected
-   * commits, returns a single representative entry for the oldest inspected commit.
-   */
+  /** Walks first-parent history from `fromCommit`, recording commits where `prefix`'s subtree changed. */
   walkHistory(opts: GitWalkHistoryOptions): Promise<GitHistoryEntry[]>;
 
   /** Extracts `prefix` (or `onlyPaths` subset) from `commitOid` directly onto the filesystem at empty `destDir`. */

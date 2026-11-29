@@ -53,7 +53,7 @@ function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
   const deps = {
     manager,
     agentService,
-    workbenches: { whileReleased: async <T>(_p: string, _a: string, fn: () => Promise<T>) => fn() },
+    workbenches: { releaseAgent: async () => {} },
     drafts: rows,
     sessionsRepo: rows,
     traceIndex: { removeAgent: () => {} },

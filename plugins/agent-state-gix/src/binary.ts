@@ -48,17 +48,15 @@ export interface NativeRepoCommitFileInput {
 export interface NativeRepoCommitInput {
   parent?: string;
   prefix: string;
-  changeKind: "replace" | "patch" | "graft";
+  changeKind: "replace" | "patch";
   files?: NativeRepoCommitFileInput[];
   remove?: string[];
-  graftTree?: string;
   message: string;
   author: NativeIdentityInput;
   committer: NativeIdentityInput;
 }
 
 export interface NativeRepo {
-  validateRefName(refName: string): void;
   resolveHead(): Promise<{ refName: string; commit?: string }>;
   listTree(commitOid: string, prefix: string, withSize: boolean): Promise<NativeTreeEntry[] | null>;
   walkHistory(

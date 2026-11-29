@@ -25,6 +25,10 @@
       "types": "./dist/plugin/index.d.ts",
       "import": "./dist/plugin/index.js"
     },
+    "./git-cli": {
+      "types": "./dist/plugin/git-cli.d.ts",
+      "import": "./dist/plugin/git-cli.js"
+    },
     "./plugin-index": {
       "types": "./dist/plugin/index-document.d.ts",
       "import": "./dist/plugin/index-document.js"

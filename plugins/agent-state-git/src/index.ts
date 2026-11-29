@@ -15,7 +15,7 @@ import type { GitEngineSource, Plugin } from "@prismshadow/penguin-core/plugin";
 import { openGitEngine } from "./engine.js";
 
 export { gitEngine, importStream, openGitEngine, quotePath, zoneOf } from "./engine.js";
-export { dugiteGitEngine } from "./git-engine.js";
+export { dugiteGitEngine } from "./engine.js";
 export { keptFiles, locateGit, pinFor } from "./binary.js";
 
 @Component({

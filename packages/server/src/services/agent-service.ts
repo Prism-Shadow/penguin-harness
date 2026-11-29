@@ -47,13 +47,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import { isNewSemanticId, NEW_ID_RULE, SEMANTIC_ID_RULE } from "./ids.js";
-import {
-  migrateWorkbenches,
-  withAgentPluginLock,
-  withAgentStateAccess,
-  withWorkbenchSlots,
-} from "../workbenches/migrate.js";
-import { sweepPendingWorkbenchDeletes } from "../workbenches/service.js";
+import { migrateWorkbenches } from "../workbenches/migrate.js";
 import type { AgentStateEngines } from "../workbenches/engines.js";
 import { agentAvatarRev } from "@prismshadow/penguin-library-agent/agent-avatar";
 import { isWorkbenchId, workbenchesDir } from "../workbenches/store.js";
@@ -385,9 +379,7 @@ export class AgentService implements AgentLifecycle {
    * ahead of the move: the old folder would then be left where it is.
    */
   private migrateWorkbenches(projectId: string, agentId: string): Promise<void> {
-    return migrateWorkbenches(agentDir(this.root, projectId, agentId), () =>
-      this.engines.current(),
-    );
+    return migrateWorkbenches(agentDir(this.root, projectId, agentId), this.engines.current());
   }
 
   /** Count installed folders without compiling or walking their UI/runtime assets. */
@@ -607,29 +599,10 @@ export class AgentService implements AgentLifecycle {
    */
   async updatePlugin(projectId: string, agentId: string, pluginName: string): Promise<void> {
     const plugins = resolveLibraryPlugins(this.library, [pluginName]);
-    const dir = agentDir(this.root, projectId, agentId);
-    const workbenchNames = [
-      ...new Set(plugins.flatMap((plugin) => (plugin.workbenches ?? []).map((w) => w.name))),
-    ];
-    // Hold shared Agent admission + plugin lock + per-workbench FIFO slots AND sweep any pending
-    // DELETEs before writing so rollback/DELETE never race and ID reuse never inherits old history (R9 Majors #5, #6).
-    await withAgentStateAccess(dir, async () => {
-      await this.agentConfig.requireExists(projectId, agentId);
-      await this.migrateWorkbenches(projectId, agentId);
-      await withAgentPluginLock(dir, () =>
-        withWorkbenchSlots(dir, workbenchNames, async () => {
-          for (const wbName of workbenchNames) {
-            await sweepPendingWorkbenchDeletes(this.root, projectId, agentId, {
-              onlyId: wbName,
-              engine: this.engines !== undefined ? () => this.engines!.current() : undefined,
-            });
-          }
-          for (const plugin of plugins) {
-            await installPlugin(this.root, projectId, agentId, plugin);
-          }
-        }),
-      );
-    });
+    await this.migrateWorkbenches(projectId, agentId);
+    for (const plugin of plugins) {
+      await installPlugin(this.root, projectId, agentId, plugin);
+    }
   }
 
   /** Number of memory topic files: regular `*.md` files (minus each scope's MEMORY.md index) summed over the scope directories under memory/ (0 if the directory doesn't exist). */

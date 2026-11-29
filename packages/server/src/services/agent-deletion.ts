@@ -34,7 +34,7 @@ export interface AgentDeletionDeps {
   agentService: Pick<AgentLifecycle, "deleteAgent">;
   orgService: Pick<OrgService, "employersOf">;
   manager: Pick<SessionManager, "beginAgentDeletion" | "endAgentDeletion">;
-  workbenches: Pick<Workbenches, "whileReleased">;
+  workbenches: Pick<Workbenches, "releaseAgent">;
   /** Users' unsent drafts, which go with the Agent's Sessions. */
   drafts: Pick<UserDraftsStore, "deleteByAgent">;
   sessionsRepo: Pick<SessionIndex, "deleteByAgent">;
@@ -130,11 +130,11 @@ async function removeOne(
   projectId: string,
   agentId: string,
 ): Promise<AgentDeletionInfo> {
-  // Hold exclusive workbench & admission exclusion across the entire Agent folder rename/deletion
-  // so no concurrent request can reopen Windows watchers or overlap an archive swap (R6 Major #5).
-  const deletion = await deps.workbenches.whileReleased(projectId, agentId, () =>
-    deps.agentService.deleteAgent(projectId, agentId),
-  );
+  // What the server itself holds open in the folder lets go before it is moved.
+  await deps.workbenches.releaseAgent(projectId, agentId);
+  // One rename takes the folder out of every list and route; its contents are removed in
+  // the background, which the answer reports and GET /agent-deletions/:id follows.
+  const deletion = await deps.agentService.deleteAgent(projectId, agentId);
   // Found through the Session index, so before its rows go.
   deps.drafts.deleteByAgent(projectId, agentId);
   deps.sessionsRepo.deleteByAgent(projectId, agentId);

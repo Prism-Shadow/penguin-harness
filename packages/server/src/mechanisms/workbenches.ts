@@ -252,7 +252,7 @@ export abstract class Workbenches {
     agentId: string,
     workbenchId: string,
     rel: string,
-  ): Promise<(WorkbenchUiFile & { bytesBase64: string }) | null>;
+  ): Promise<WorkbenchUiFile | null>;
   /**
    * A file of the page runtime this server serves compiled pages with (React and the shared
    * components), under a workbench that exists; null otherwise.
@@ -302,7 +302,6 @@ export abstract class Workbenches {
     agentId: string,
     workbenchId: string,
     by?: VersionAuthor,
-    opts?: { expectedPlugin?: string },
   ): Promise<void>;
   /**
    * The App Center of a Project: a shortcut for every workbench of its Agents on this server
@@ -364,14 +363,4 @@ export abstract class Workbenches {
    * instead of watching or loading the directory being replaced.
    */
   abstract whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T>;
-  /**
-   * Serializes a workbench-scoped mutation + reload (such as a ZIP upload) inside the canonical
-   * per-workbench FIFO slot under Agent admission (R6 Major #6).
-   */
-  abstract withWorkbenchSlot<T>(
-    projectId: string,
-    agentId: string,
-    workbenchId: string,
-    work: () => Promise<T>,
-  ): Promise<T>;
 }
