@@ -17,6 +17,9 @@
  *   `--overwrite` sends the same package again with `overwrite`.
  * - `link` takes any kind of plugin, a package of workbenches alone included, and names the way
  *   onto an agent; a built package that carries nothing is refused before anything is sent.
+ * - `build` writes the package's ifaces.json with the harness's own generator — the package needs
+ *   no node_modules — and says what it carries; it needs a tsconfig.json, and finds the generator
+ *   beside a bundled CLI before core's bin.
  * - `agent plugin install` installs a library plugin on the agent it names (never a default) and
  *   lists what that plugin brought; `agent plugin remove` uninstalls it and fails on a part left.
  */
@@ -26,6 +29,7 @@ import path from "node:path";
 import { strFromU8, unzipSync } from "fflate";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cli } from "../src/index.js";
+import { genIfacesScript } from "../src/commands/plugin.js";
 import { getMessages } from "@prismshadow/penguin-server/cli";
 import { FakeServer } from "./fake-server.js";
 
@@ -353,6 +357,70 @@ describe("penguin plugin link", () => {
     expect(await cli(["plugin", "link", dir])).not.toBe(0);
     expect(stderr.join("")).toContain(t.plugin.dirNotPlugin(dir));
     expect(server.requests.filter((r) => r.method === "POST")).toEqual([]);
+  });
+});
+
+describe("penguin plugin build", () => {
+  let work: string | null = null;
+  afterEach(async () => {
+    if (work !== null) await fs.rm(work, { recursive: true, force: true });
+    work = null;
+  });
+  const packageDir = async (files: Record<string, string>) => {
+    work = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-cli-build-"));
+    const dir = path.join(work, "desk");
+    for (const [rel, text] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
+      await fs.writeFile(path.join(dir, rel), text);
+    }
+    return dir;
+  };
+
+  it("writes ifaces.json with the harness's own generator, with no node_modules in the package, and says what it carries", async () => {
+    const { "ifaces.json": _table, ...sources } = DESK;
+    const dir = await packageDir({
+      ...sources,
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: { target: "ES2022", module: "NodeNext", strict: true, noEmit: true },
+        include: ["src"],
+      }),
+      "src/index.ts": `import { Component } from "@prismshadow/penguin-core/plugin";
+import type { Plugin } from "@prismshadow/penguin-core/plugin";
+
+@Component({
+  contributes: {
+    "PluginLibraryModule.workbenches": [
+      { id: "desk.workbench.desk", name: "desk", path: "workbenches/desk" },
+    ],
+  },
+})
+export class DeskPlugin {}
+
+export default { modules: [DeskPlugin] } satisfies Plugin;
+`,
+    });
+    expect(await cli(["plugin", "build", dir])).toBe(0);
+    const written = JSON.parse(await fs.readFile(path.join(dir, "ifaces.json"), "utf8"));
+    expect(written.plugin).toEqual({ modules: ["DeskPlugin"], replaces: [] });
+    expect(out()).toContain(t.plugin.built(path.join(dir, "ifaces.json")));
+    expect(out()).toContain(
+      t.plugin.builtCarries([t.plugin.builtWorkbench("desk", "2026.11.28.1")]),
+    );
+    expect(server.requests).toEqual([]);
+  }, 60_000);
+
+  it("refuses a directory without a tsconfig.json, and writes nothing", async () => {
+    const dir = await packageDir({ "package.json": DESK["package.json"] });
+    expect(await cli(["plugin", "build", dir])).not.toBe(0);
+    expect(stderr.join("")).toContain(t.plugin.buildNoTsconfig(dir));
+    await expect(fs.stat(path.join(dir, "ifaces.json"))).rejects.toThrow();
+  });
+
+  it("takes the generator beside a bundled CLI first, else core's bin", async () => {
+    work = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-cli-gen-"));
+    await fs.writeFile(path.join(work, "gen-ifaces.js"), "");
+    expect(genIfacesScript(path.join(work, "penguin.js"))).toBe(path.join(work, "gen-ifaces.js"));
+    expect(genIfacesScript()).toMatch(/penguin-core[\\/]bin[\\/]gen-ifaces\.mjs$/);
   });
 });
 

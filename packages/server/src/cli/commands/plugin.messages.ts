@@ -70,6 +70,10 @@ export interface PluginText {
     buildNoGenerator(): string;
     /** penguin-gen-ifaces failed; what it said is above on stderr. */
     buildFailed(dir: string): string;
+    /** The table was written, but the plugin library cannot read the package; the reader's reason. */
+    buildRefused(dir: string, reason: string): string;
+    /** The table was written, and it declares nothing a plugin carries. */
+    buildCarriesNothing(dir: string): string;
     /** After a build: the table written. */
     built(file: string): string;
     /** After a build: what the package carries, one item per part. */
@@ -149,6 +153,10 @@ export const pluginEn: PluginText = {
       "This PenguinHarness carries no penguin-gen-ifaces, so it cannot build a package. Update PenguinHarness, or run the package's own build (npm install, then npm run build).",
     buildFailed: (dir) =>
       `penguin-gen-ifaces could not build ${dir}; its messages are above. ifaces.json was not changed.`,
+    buildRefused: (dir, reason) =>
+      `Built ${dir}, but the plugin library cannot read the package: ${reason}`,
+    buildCarriesNothing: (dir) =>
+      `Built ${dir}, but its ifaces.json contributes no Skills, hook package, MCP servers or workbenches and lists no server modules with a code entry: declare them in src/index.ts.`,
     built: (file) => `Wrote ${file}.`,
     builtCarries: (items) => `It carries ${items.join(", ")}.`,
     builtWorkbench: (name, version) => `the workbench ${name} (${version})`,
@@ -222,6 +230,9 @@ export const pluginZh: PluginText = {
       "此 PenguinHarness 没有自带 penguin-gen-ifaces，无法构建插件包。请更新 PenguinHarness，或运行包自己的构建（npm install，然后 npm run build）。",
     buildFailed: (dir) =>
       `penguin-gen-ifaces 未能构建 ${dir}，原因见上方输出。ifaces.json 没有改动。`,
+    buildRefused: (dir, reason) => `已构建 ${dir}，但插件库无法读取这个包：${reason}`,
+    buildCarriesNothing: (dir) =>
+      `已构建 ${dir}，但它的 ifaces.json 既没有贡献 Skill、钩子包、MCP Server 或工作台，也没有列出带代码入口的服务端模块：请在 src/index.ts 中声明。`,
     built: (file) => `已写出 ${file}。`,
     builtCarries: (items) => `它包含${items.join("、")}。`,
     builtWorkbench: (name, version) => `工作台 ${name}（${version}）`,

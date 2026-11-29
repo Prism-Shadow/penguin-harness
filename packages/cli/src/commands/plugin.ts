@@ -2,6 +2,7 @@
  * `penguin plugin` — the plugins installed on the server: what the Plugins page's admin does,
  * for an Agent in a conversation or a script.
  *
+ *   penguin plugin build [directory]
  *   penguin plugin list [--project-id <id>] [--json] [--server <url>]
  *   penguin plugin install <specifier> [--overwrite] [--project-id <id>] [--json] [--server <url>]
  *   penguin plugin link <directory> [--overwrite] [--project-id <id>] [--json] [--server <url>]
@@ -14,7 +15,8 @@
  * plugin library's own reader (a package that was never built — it has no ifaces.json — or that
  * the library would refuse is reported and nothing is sent), zipped without `node_modules`, `.git`, `.npmrc` or symlinks under one top-level
  * directory, and uploaded through the zip route the Plugins page's upload uses; another version of
- * the package on the server is replaced only with `--overwrite`. This is how an Agent installs a
+ * the package on the server is replaced only with `--overwrite`, which also replaces the same version
+ * of a package without server modules (an author re-uploading an edit). This is how an Agent installs a
  * package it built — a foreign plugin ported by the `plugin-porting` skill — since the server
  * never reads a path of its own disk.
  *
@@ -28,18 +30,31 @@
  * `link` is the other way a local directory reaches the server: instead of being zipped and
  * copied, the directory is linked into the server's plugin prefix and loaded in place — the
  * author edits the directory and the next load reads the edit. The Plugins page shows a linked
- * plugin with its link mark and its on-disk state, exactly as it shows an installed one.
+ * plugin with its link mark and its on-disk state, exactly as it shows an installed one. Any kind of
+ * plugin links; a package of Skills, hooks, MCP servers or workbenches joins the library from the
+ * directory, and installing it on an Agent again (`penguin agent plugin install`) copies the edit.
+ *
+ * `build` writes a package directory's `ifaces.json` — the table every reader reads — with this
+ * harness's own penguin-gen-ifaces: the script beside the CLI's bundle in the desktop app, else the
+ * bin of the @prismshadow/penguin-core the CLI runs with. Nothing is installed and nothing is
+ * fetched, so it works offline and with no npm; the generator compiles with the package's own
+ * `typescript` when it has one, else with the one beside the generator. The result is then read as
+ * the library will read it, and what the package carries is printed. A harness that carries no
+ * generator (a CLI pushed to a machine as one file) says so and names the package's own build.
  *
  * `list` shows both: the server modules the Project lists, with their state on this server, and
  * the packages of Skills, hooks or MCP servers installed on the server.
  * Docs: /docs/cli § "penguin plugin".
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Command } from "commander";
 import type { PluginMcpServer } from "@prismshadow/penguin-core";
 import {
+  IFACES_FILE,
   libraryParts,
   readLibraryPackage,
   readPackageJson,
@@ -97,6 +112,65 @@ function moduleState(t: Messages, row: InstalledPlugin): string {
 
 /** The node the host located for a key, typed with this package's commander. */
 const node = (command: CliCommandProgram): Command => command as Command;
+
+/**
+ * This harness's own penguin-gen-ifaces, or null when it carries none: the script a bundled CLI
+ * has beside it (the desktop app's build emits it there), else the bin of the
+ * @prismshadow/penguin-core that Node would resolve from here.
+ */
+export function genIfacesScript(from: string = fileURLToPath(import.meta.url)): string | null {
+  const here = path.dirname(from);
+  for (const name of ["gen-ifaces.js", "gen-ifaces.mjs"]) {
+    if (fs.existsSync(path.join(here, name))) return path.join(here, name);
+  }
+  for (let dir = here; ;) {
+    const bin = path.join(
+      dir,
+      "node_modules",
+      "@prismshadow",
+      "penguin-core",
+      "bin",
+      "gen-ifaces.mjs",
+    );
+    if (fs.existsSync(bin)) return bin;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+/**
+ * Runs the generator over the package at `dir`, its stdout and stderr on this process's stderr.
+ * Under the desktop app this process is Electron's, which runs a script only as Node.
+ */
+function runGenIfaces(script: string, dir: string): boolean {
+  const result = spawnSync(
+    process.execPath,
+    [script, "--project", path.join(dir, "tsconfig.json"), "--out", path.join(dir, IFACES_FILE)],
+    {
+      cwd: dir,
+      stdio: ["ignore", 2, 2],
+      env: process.versions.electron ? { ...process.env, ELECTRON_RUN_AS_NODE: "1" } : process.env,
+    },
+  );
+  return result.status === 0;
+}
+
+/** What a built package carries, one item per part, in the CLI's words. */
+function carriedItems(t: Messages, dir: string): string[] {
+  const parts = libraryParts(dir);
+  const items: string[] = [];
+  if (parts.skills || parts.hooks || parts.mcp || parts.workbenches) {
+    const plugin = readLibraryPackage(dir);
+    for (const w of plugin.workbenches ?? [])
+      items.push(t.plugin.builtWorkbench(w.name, w.version));
+    for (const s of plugin.skills) items.push(t.plugin.builtSkill(s.name, s.version));
+    if (plugin.hooks) items.push(t.plugin.builtHooks(plugin.hooks.manifest.version));
+    for (const m of plugin.mcpServers) items.push(t.plugin.builtMcp(m.name));
+  }
+  if (parts.modules) items.push(t.plugin.builtModules());
+  return items;
+}
 
 /** The library's name for the package at `dir`: its npm name without the scope. */
 function pluginNameOf(dir: string): string {
@@ -180,6 +254,35 @@ async function uploadDirectory(
 }
 
 export function registerPluginCommand(plugin: Command, t: Messages): void {
+  plugin
+    .command("build [directory]")
+    .description(t.plugin.buildDesc)
+    .action((directory: string | undefined) => {
+      const dir = path.resolve(directory ?? ".");
+      if (!fs.existsSync(path.join(dir, "tsconfig.json"))) {
+        throw new Error(t.plugin.buildNoTsconfig(dir));
+      }
+      const script = genIfacesScript();
+      if (script === null) throw new Error(t.plugin.buildNoGenerator());
+      if (!runGenIfaces(script, dir)) throw new Error(t.plugin.buildFailed(dir));
+      // Read back as every reader will: a table that will not read, or a library package the
+      // library would refuse, fails here rather than at the upload.
+      let items: string[];
+      try {
+        readPackageJson(dir);
+        readPluginTable(dir);
+        items = carriedItems(t, dir);
+      } catch (err) {
+        throw new Error(
+          t.plugin.buildRefused(dir, err instanceof Error ? err.message : String(err)),
+        );
+      }
+      if (items.length === 0) throw new Error(t.plugin.buildCarriesNothing(dir));
+      process.stdout.write(
+        `${t.plugin.built(path.join(dir, IFACES_FILE))}\n${t.plugin.builtCarries(items)}\n`,
+      );
+    });
+
   plugin
     .command("list")
     .alias("ls")
