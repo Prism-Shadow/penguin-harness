@@ -49,10 +49,6 @@ export const BENCHMARKS = [
     href: "https://github.com/harbor-framework/terminal-bench-science",
   },
   { kind: "terminalTasks", href: "https://github.com/harbor-framework/terminal-bench" },
-  {
-    kind: "biomedicine",
-    href: "https://github.com/Prism-Shadow/penguin-harness-benchmark/tree/main/packages/penguinharness-benchmark-biomedical-repeated-measures",
-  },
   { kind: "agentSelfEvolution", href: "https://github.com/Prism-Shadow/GDPevo" },
 ] as const satisfies ReadonlyArray<{
   kind: keyof Strings["hero"]["benchmarkKinds"];

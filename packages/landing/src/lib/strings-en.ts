@@ -82,7 +82,6 @@ export const en: Strings = {
       businessAutomation: "Business automation",
       scientificResearch: "Scientific research",
       terminalTasks: "Terminal tasks",
-      biomedicine: "Biomedicine",
       agentSelfEvolution: "Agent self-evolution",
     },
     externalLink: {
@@ -379,7 +378,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     penguin: {
       name: "PenguinHarness",
       mode: "Already built",
-      note: "Web App, Traces, Evaluation Center with built-in Benchmarks, self-evolution toolkits, Agent API, sandbox.",
+      note: "Web App, Traces, the Self-Evolution Workbench with built-in Benchmarks, self-evolution toolkits, Agent API, sandbox.",
     },
   },
 

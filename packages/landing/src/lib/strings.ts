@@ -80,7 +80,6 @@ export const zh = {
       businessAutomation: "业务自动化",
       scientificResearch: "科学研究",
       terminalTasks: "终端任务",
-      biomedicine: "生物医学",
       agentSelfEvolution: "Agent 自进化",
     },
     /** The confirmation an outside link in the catalogue rows asks before it opens. */
@@ -368,7 +367,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     penguin: {
       name: "PenguinHarness",
       mode: "已经搭好",
-      note: "Web App、Trace、内置 Benchmark 的评估中心、自进化工具包、Agent API、沙箱。",
+      note: "Web App、Trace、内置 Benchmark 的自进化工作台、自进化工具包、Agent API、沙箱。",
     },
   },
 
