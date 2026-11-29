@@ -339,21 +339,20 @@ describe("shipped packages, on a fixture library", () => {
     });
   });
 
-  it("reads only what is declared: an undeclared skill, an undeclared hooks/ and an unlisted module's contributions fail a shipped package", async () => {
+  it("reads only what is declared: an undeclared skill, an undeclared hooks/ and an unlisted module's contributions are skipped with a warning, never fatal", async () => {
     await library({
       ...sample({ skills: ["one"] }),
       "skills/one/SKILL.md": skillFile("one", "2026.09.01.2"),
       "skills/stray/SKILL.md": skillFile("stray", "2026.09.01.2"),
     });
-    expect(() => libraryPlugin("sample")).toThrow(
-      /skills\/stray is not declared by a skills contribution/,
-    );
+    // The stray directory is not installed; the package still lists with the declared skill.
+    const plugin = libraryPlugin("sample");
+    expect(plugin?.skills.map((skill) => skill.name)).toEqual(["one"]);
     await fs.rm(root!, { recursive: true, force: true });
 
     await library({ ...sample({ skills: [] }), "hooks/stop.mjs": "export {};\n" });
-    expect(() => libraryPlugin("sample")).toThrow(
-      /hooks\/ is not declared by a hooks contribution/,
-    );
+    // No declared content left: the package lists as nothing rather than failing the library.
+    expect(libraryPlugin("sample")).toBeUndefined();
     await fs.rm(root!, { recursive: true, force: true });
 
     // A module the default export does not list is not booted, so it is not the package's either.
@@ -364,7 +363,7 @@ describe("shipped packages, on a fixture library", () => {
       "ifaces.json": JSON.stringify(table),
       "skills/one/SKILL.md": skillFile("one", "2026.09.01.2"),
     });
-    expect(() => libraryPlugin("sample")).toThrow(/skills\/one is not declared/);
+    expect(libraryPlugin("sample")).toBeUndefined();
   });
 
   it("keeps a shipped standalone server module out of Agent lists, installs and package lookups", async () => {

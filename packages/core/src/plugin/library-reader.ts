@@ -441,9 +441,23 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
       quickStart = known.length > 0 ? { ...rest, skills: known } : rest;
     }
   }
-  if (warnings.length > 0) {
-    if (strict) throw new Error(`${dir}: ${warnings.join("; ")}`);
-    for (const warning of warnings) warnOnce(`[plugins] ${root.packageName}: ${warning}`);
+  // An undeclared directory under `skills/`, `workbenches/` or `hooks/` is skipped content, not
+  // a broken package — its message says so itself. It is logged, never fatal: a shipped package
+  // whose table was built before a contribution was added (a stale generated manifest beside an
+  // up-to-date checkout) would otherwise take the whole library, and every route that reads it,
+  // down with it.
+  const notDeclared = warnings.filter((warning) =>
+    / is not declared by a (skills|hooks|workbenches) contribution; it is not installed$/.test(
+      warning,
+    ),
+  );
+  const fatal = warnings.filter((warning) => !notDeclared.includes(warning));
+  for (const warning of notDeclared) {
+    warnOnce(`[plugins] ${root.packageName}: ${warning}`);
+  }
+  if (fatal.length > 0) {
+    if (strict) throw new Error(`${dir}: ${fatal.join("; ")}`);
+    for (const warning of fatal) warnOnce(`[plugins] ${root.packageName}: ${warning}`);
   }
   const { shortDescription, shortDescriptionZh, descriptionZh } = card;
   return {
