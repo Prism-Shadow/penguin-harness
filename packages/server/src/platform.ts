@@ -104,10 +104,7 @@ import { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/wo
 import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "./services/project-access.js";
 import { ProjectNotifierProvider } from "./services/project-events.js";
-import {
-  ProjectRuns,
-  ProjectServiceProvider,
-} from "./services/project-service.js";
+import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
 import { AuthService, InitialProjectProvisioner } from "./auth/service.js";
 import { AdminService } from "./services/admin-service.js";
 import { Scheduler, ScheduleSessionCreator, ScheduleTaskRunner } from "./runtime/scheduler.js";
