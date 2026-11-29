@@ -12,7 +12,7 @@
 
 This RFC defines a **set-theoretic typed feature system** and a **facade-plugin static conditional dependency expansion mechanism** for PenguinHarness plugins. The plugin index introduces no multi-artifact matrix and stays strictly single-artifact — one `name@version` maps to one tarball, preserving full symmetry with npm. Plugins statically declare two feature kinds across their module tree — composable **Additive Features** and explicitly namespaced **Partition Features** (such as standard target triples) — together with composable dependency declarations (`Deps`), projected into each package's `ifaces.json` at build time with zero code execution.
 
-After verifying each tarball's digest, the Index Server extracts `icon.svg`, `README.md`, and `ifaces.json` and pins a `sha512` integrity hash for **every extracted asset** in `index.json`. The server fetches and verifies all extracted assets before use or presentation (the frontend never consumes unverified raw asset URLs directly). Before downloading any tarball, the installer resolves the full dependency closure statically for single-step user confirmation, and verifies after unpacking that the archive's `ifaces.json` matches the pre-consent digest. Separately, flat atomic market **`tags`** provide lightweight discovery filtering and cross-market conversion without acting as an install gate.
+Upon publication, the Index Server extracts and serves each package's `ifaces.json` (together with its content integrity digest), allowing the installer to resolve the full dependency closure statically before downloading any tarball for single-step user confirmation, and verifying after unpacking that the archive's `ifaces.json` matches the pre-consent digest. Separately, flat atomic market **`tags`** provide lightweight discovery filtering and cross-market conversion without acting as an install gate.
 
 ## Motivation
 
@@ -33,15 +33,14 @@ Separating **Plugin Features** into its own RFC lets **PRFC-0005 (Plugin Version
 
 ### Core mental model
 
-1. **Any package with a `package.json` is a valid plugin; facades organize their own dependencies.**
-   Any npm package carrying a valid `package.json` is a valid PenguinHarness plugin — a platform subpackage containing only a compiled `.node` binary is a valid plugin that simply registers no server modules, skills, or workbenches. (The sole illegality line is that **a package declaring or exporting server modules without a valid `ifaces.json` is illegal**, because the host cannot statically check its contract without executing code.)
-   A plugin that splits heavy platform binaries or optional capabilities publishes as a lightweight **Facade plugin**, while its platform or capability payloads are ordinary independent packages. The host performs no implicit `redirect` magic: it expands `ifaces.json` statically and installs every required package into the data root's plugin prefix (`<root>/plugins/`), leaving the facade to consume them directly. Because platform subpackages live in `ifaces.json` rather than npm `optionalDependencies`, neither the facade nor its subpackages require runtime npm dependencies, enabling no-npm desktop installations out of the box.
+1. **Facade plugins organize their own modules; no magic `redirect`.**
+   A plugin that splits heavy platform binaries or optional capabilities publishes as a lightweight **Facade plugin**, while its platform or capability payloads are ordinary independent plugin packages. The host performs no implicit `redirect` magic: it expands `ifaces.json` statically and installs every required dependency package, leaving the facade to consume them directly. Because platform subpackages live in `ifaces.json` rather than npm `optionalDependencies`, neither the facade nor its subpackages require runtime npm dependencies, enabling no-npm desktop installations out of the box.
 
 2. **Two set-theoretic feature kinds.**
    - **Additive features (`AdditiveFeature`, powerset / union $\cup$)**: multiple features may be active simultaneously without mutual exclusion and never cause $2^N$ artifact blowup. Two roles exist:
      - `kind: "additive"`: additive capability surfaces (e.g., `ocr`) that downstream plugins may request implicitly through typed interfaces; build-time checks must prove structural backward compatibility.
      - `kind: "config"`: user- or machine-selected variants (e.g., `cpu`, `cuda`) decided strictly by configuration; general downstream plugins are forbidden from statically binding to them via feature imports.
-   - **Partition classifiers (`PartitionFeature`, disjoint partition)**: declare a mandatory explicit namespace (e.g., `target`, `os`, `arch`, `libc`) with zero external dependencies, read-only evaluation, and machine-scoped caching; expressions always reference them as `ns:value`. **In Phase 1, only built-in host classifiers are allowed in dependency matrices.**
+   - **Partition classifiers (`PartitionFeature`, disjoint partition)**: declare a mandatory explicit namespace (e.g., `target`, `os`, `arch`, `libc`) with zero external dependencies, read-only evaluation, and machine-scoped caching; expressions always reference them as `ns:value`. **In Phase 1, only built-in host classifiers are allowed in `byFeature`.**
 
 3. **Standard target triples first, short names as aliases.**
    The `target` classifier treats standard **target triples** as first-class values (such as `x86_64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`), aligning directly with Rust / LLVM / NAPI-RS toolchains. Common short names are defined as convenience aliases to default triples:
@@ -50,8 +49,8 @@ Separating **Plugin Features** into its own RFC lets **PRFC-0005 (Plugin Version
    - `darwin-arm64` → `aarch64-apple-darwin`
    - `win32-x64` → `x86_64-pc-windows-msvc`
 
-4. **Integrity-pinned assets and zero two-stage install.**
-   Trusted distribution channels are strictly `npm` and `github` (where a `github` channel must point to a `github.com` release artifact URL). After verifying the tarball `sha512`, the Index Server extracts `icon.svg`, `README.md`, and `ifaces.json` and publishes a `sha512` integrity pin for **each extracted asset** in `index.json`. The server fetches and verifies every extracted asset before use or presentation; the frontend never connects directly to unverified raw asset URLs. When a user initiates an install, the server fetches and verifies `ifaces.json`, resolves the full dependency closure against the target machine's partition classifiers and requested additive features, and presents one confirmation prompt; after unpacking each tarball, it verifies that the archive's `ifaces.json` matches the pre-consent digest.
+4. **Single-pass static expansion, zero two-stage install.**
+   After verifying the tarball, the Index Server extracts `ifaces.json` and publishes its content integrity digest. When a user initiates an install, the server fetches and verifies `ifaces.json`, resolves the full dependency closure against the target machine's partition classifiers and requested additive features, and presents one confirmation prompt; after unpacking each tarball, it verifies that the archive's `ifaces.json` matches the pre-consent digest.
 
 ---
 
@@ -205,15 +204,12 @@ atom     := NS ":" VALUE             (* PartitionFeature, explicit namespace man
 
 ---
 
-### 3. Index asset extraction, integrity pinning, and Market `tags`
+### 3. Pre-install `ifaces.json` and Market `tags`
 
-#### 3.1 Channel trust boundary and all-asset integrity pinning
+#### 3.1 Index extraction of `ifaces.json` and dual verification
 
-- Trusted distribution channels are strictly `npm` and `github`, where a `github` channel must be an HTTPS release artifact URL hosted on `github.com` (loopback HTTP is restricted to controlled local development/testing).
-- After verifying the tarball's `sha512`, the index build caches extracted package-root assets — `icon.svg`, `README.md`, and `ifaces.json` — keyed by tarball content integrity (omitting absent files without skipping `ifaces.json` or re-downloading packages that lack an icon or README).
-- Each `index.json` row omits inline asset bodies but must publish both the URL and a **`sha512` integrity pin for every present extracted asset** (`iconIntegrity`, `readmeIntegrity`, `ifacesIntegrity`).
-- **Server-side verification rule**: the server fetches and verifies all extracted assets against their integrity pins before use or presentation; the frontend must never load or trust unverified raw asset URLs directly.
-- **Dual `ifaces.json` verification**: before dependency expansion and user consent, the installer verifies the fetched `ifaces.json` against `ifacesIntegrity`; after downloading and unpacking the tarball, it verifies that the archive's `ifaces.json` still matches the same `ifacesIntegrity`, removing the package and aborting on any mismatch.
+- After verifying the tarball's integrity, the index extracts package-root `ifaces.json` and publishes only a lightweight `ifaces` URL alongside its `sha512` digest (`ifacesIntegrity`) on each `index.json` row, without inlining the body.
+- Before dependency expansion and user consent, the installer verifies the fetched `ifaces.json` against `ifacesIntegrity`; after downloading and unpacking the tarball, it verifies that the archive's `ifaces.json` matches the same `ifacesIntegrity`, aborting installation on any mismatch.
 
 #### 3.2 Flat Market `tags` and external market conversion
 
@@ -223,18 +219,14 @@ atom     := NS ":" VALUE             (* PartitionFeature, explicit namespace man
 
 ---
 
-### 4. Uniform installation, configuration, fleet sync, and PRFC-0005 contract
+### 4. Configuration, fleet sync, consent, and PRFC-0005 contract
 
-1. **Valid plugin admission and single installation prefix**:
-   - Any package with a valid `package.json` is a valid plugin — pure native binary or library subpackages are admitted without special exemptions; only packages declaring runtime modules without a valid `ifaces.json` are illegal.
-   - Every running plugin (including pre-bundled packages once enabled) installs into the unified data-root plugin prefix (`<root>/plugins/`) before running, ensuring facades and their conditional subpackages share one module-resolution root and install cleanly without npm.
-   - Subpackages that register no runtime modules remain in the plugin prefix without being added to `.project_config.toml` `[plugins]`.
-2. **Project configuration and multi-machine sync**:
+1. **Project configuration and multi-machine sync**:
    - `.project_config.toml` records only explicit user-chosen features (never partition classifier values and never auto-expanded subpackages), distinguishing requirement tables from per-machine tables.
    - Fleet synchronization propagates only user-selected features; each machine evaluates its own host classifiers locally to expand and install its matching subpackages.
-3. **Single confirmation and anti-silent-escalation**:
+2. **Single confirmation and anti-silent-escalation**:
    - The confirmation UI remains a flat list; when installing plugin `A` requires enabling a new feature on an already-installed upstream plugin `B`, both `B`'s feature escalation and any newly required packages appear in the same confirmation prompt with attribution.
-4. **PRFC-0005 coordination (Server Lock and garbage collection)**:
+3. **PRFC-0005 coordination (Server Lock and garbage collection)**:
    - Server Lock (`freeze installation`) records each machine's final unified feature set, matched partition values, and exact versions, tarball `sha512` digests, and `ifacesIntegrity` pins for every installed facade and subpackage.
    - Uninstalling a facade or changing `config` features recomputes the static expansion closure across all projects and removes unreferenced subpackages; switching features at the same version must not be skipped by an unchanged-version shortcut.
 
@@ -262,11 +254,11 @@ Because a single harness process hosts one active copy of each plugin package, d
 
 General downstream consumers declare runtime preference and fallback order against a unified interface rather than statically binding a hardware backend (genuinely hardware-exclusive tools instead depend directly on that backend's dedicated service interface). Breaking this invariant strips operators and machines of deployment control and destroys cross-machine portability.
 
-### Integrity-Pinned Assets and Single-Consent Resolution
+### Static Pre-Install Resolution and Integrity-Pinned Consent
 
-> Every extracted index asset (icon, documentation, and static interface table) must carry an integrity digest verified by the server, and frontends must never consume unverified raw asset URLs directly; all feature-driven package expansions and upstream feature escalations must be resolved statically before downloading any archive, confirmed in one prompt, and verified against the unpacked package's own interface table.
+> All feature-driven package expansions and upstream feature escalations must be resolved statically from integrity-pinned interface tables before downloading any archive, confirmed together in one prompt, and verified against the unpacked package's own interface table.
 
-All-asset integrity pinning and dual verification close pre-consent and presentation tampering by untrusted mirrors while eliminating two-stage installation and silent escalation. Breaking this invariant undermines the installation trust boundary.
+Index extraction and digest pinning of static interface tables enable zero-execution, tamper-evident, single-pass planning without two-stage installation. Allowing dynamic runtime installs, silent feature activation, or unverified pre-install metadata would undermine the installation trust boundary.
 
 ### Parser Isolation from Feature Patterns
 
@@ -280,12 +272,6 @@ The globally fixed parser always produces a validated expression tree first; eac
 
 Hard installation eligibility belongs solely to the package's own platform constraints and static interface checks. Treating discovery tags as an install gate would turn presentation metadata into a second, drifting source of installation truth.
 
-### Valid Package Admission and Static Module Contract
-
-> Any package carrying a valid package manifest is a valid plugin and is never rejected for registering no runtime modules or content contributions; however, any plugin declaring runtime modules must ship a valid static interface table.
-
-Pure native binary and library subpackages fit naturally into the same installation model without artificial dummy modules, while preserving the guarantee that no module code executes without static contract verification.
-
 ---
 
 ## Drawbacks
@@ -293,7 +279,7 @@ Pure native binary and library subpackages fit naturally into the same installat
 [drawbacks]: #drawbacks
 
 1. **Multi-package publishing overhead.** Heavy plugins that opt into platform or capability splitting must build, sign, and list multiple packages per release (mitigated by release automation; small packages need not split).
-2. **Phase 1 classifier ceiling.** Restricting dependency matrices to built-in host classifiers initially means exotic environments rely on `config` overrides or runtime guidance until a built-in classifier is added.
+2. **Phase 1 classifier ceiling.** Restricting `byFeature` to built-in host classifiers initially means exotic environments rely on `config` overrides or runtime guidance until a built-in classifier is added.
 3. **Build-time upstream presence.** Automatic inference of downstream `kind: "additive"` features requires the upstream package's `ifaces.json` to be readable during development.
 
 ---
@@ -344,4 +330,4 @@ Pure native binary and library subpackages fit naturally into the same installat
 
 ### v1.0.0
 
-- Initial version (renumbered to `PRFC-0027`, distilled to concepts, grammar, protocol contracts, and invariants; establishes standard target triples with aliases, all-extracted-asset integrity pinning, and valid-package admission).
+- Initial version (`PRFC-0027`, distilled to feature taxonomy, standard target triples with aliases, `byFeature`, `FeatureExpr` grammar, static `ifaces.json` expansion, and invariants).

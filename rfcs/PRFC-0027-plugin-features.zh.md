@@ -12,7 +12,7 @@
 
 本 RFC 为 PenguinHarness 插件定义了一套**集合论类型的特性系统（Set-Theoretic Typed Features）**与**基于门面插件（Facade Plugin）的静态条件依赖展开机制**。插件索引不引入多产物矩阵，始终维持「一个 `name@version` 对应唯一一份 tarball」，与 npm 保持完全同构；插件通过模块树静态声明两类特性——可并集叠加的**可加特性（Additive Features）**与强制显式命名空间的**环境划分分类器（Partition Features，如标准 target triple）**——以及可组合的依赖声明（`Deps`），构建期零执行地投影进包自带的 `ifaces.json`。
 
-Index Server 在校验 tarball 完整性后提取并分发 `icon.svg`、`README.md` 与 `ifaces.json`，且为**每一项提取资产**在 `index.json` 中钉死 `sha512` 完整性摘要，由服务端验签后供系统与前端使用（前端绝不直连未验签的原始链接）。安装器在下载任何 tarball 之前即可静态算完完整依赖闭包并送入单次确认，解包后再复验包内 `ifaces.json` 与前置确认摘要一致。市场另提供扁平原子 **`tags`** 纯作发现过滤与外部市场转换，绝不作为安装门槛。
+Index Server 在入库时提取并分发包自带的 `ifaces.json`（连同其内容完整性摘要），使安装器在下载任何 tarball 之前即可静态算完完整依赖闭包并送入单次确认，解包后再核验包内 `ifaces.json` 与前置确认摘要一致。市场另提供扁平原子 **`tags`** 纯作发现过滤与外部市场转换，绝不作为安装门槛。
 
 ## Motivation
 
@@ -33,15 +33,14 @@ PenguinHarness 插件在向跨平台原生二进制（如内置 Git / gitoxide �
 
 ### 核心心智模型
 
-1. **任意带 `package.json` 的包都是合法插件，门面自己组织依赖**：
-   任何带有合法 `package.json` 的 npm 包都是合法的 PenguinHarness 插件——一个只装着 `.node` 原生二进制的平台子包也是合法插件，只不过它没有注册任何 Server Module、Skill 或 Workbench 罢了。（唯一的合法性红线是：**声明或导出了 Server Module 却没有合法 `ifaces.json` 的包属于非法包**，因为宿主无法在零执行前提下做静态契约校验。）
-   需要按平台或按能力拆分的插件，对外发布为一个轻量**门面插件（Facade）**，把重型平台二进制或可选子能力拆成独立包。宿主不做隐式 `redirect` 魔法，只按 `ifaces.json` 静态展开并将所需包统一安装到数据根的插件目录（`<root>/plugins/`），由门面插件自行组织使用；同时因为平台子包不再放在 npm `optionalDependencies` 中，门面与子包均无运行时 npm 依赖，天然兼容无 npm 桌面端直装。
+1. **门面插件自己组织模块，没有魔法 `redirect`**：
+   需要按平台或按能力拆分的插件，对外发布为一个轻量**门面插件（Facade）**，把重型平台二进制或可选子能力拆成独立的普通插件包。宿主不做隐式 `redirect` 魔法，只按 `ifaces.json` 静态展开并安装所需依赖包，由门面插件自行组织使用；同时因为平台子包不再放在 npm `optionalDependencies` 中，门面与子包均无运行时 npm 依赖，天然兼容无 npm 桌面端直装。
 
 2. **两类集合论特性**：
    - **可加特性（`AdditiveFeature`，幂集 / 并集 $\cup$）**：成员可同时启用、互不排斥，不会引发 $2^N$ 产物爆炸。细分为两种角色：
      - `kind: "additive"`：可加能力面（如 `ocr`），允许下游插件通过类型接口隐式请求，构建期必须静态证明向后兼容；
      - `kind: "config"`：用户或机器配置变体（如 `cpu`、`cuda`），只能由用户或机器配置决定，严禁通用下游插件通过特性导入强绑。
-   - **环境划分分类器（`PartitionFeature`，互斥划分）**：必须声明显式命名空间（如 `target`、`os`、`arch`、`libc`），零外部依赖、纯只读、按机可缓存；在表达式中必须以 `ns:value` 形式引用。**Phase 1 仅开放宿主内置分类器进入依赖矩阵。**
+   - **环境划分分类器（`PartitionFeature`，互斥划分）**：必须声明显式命名空间（如 `target`、`os`、`arch`、`libc`），零外部依赖、纯只读、按机可缓存；在表达式中必须以 `ns:value` 形式引用。**Phase 1 仅开放宿主内置分类器进入 `byFeature`。**
 
 3. **标准 Target Triple 优先，短名作 Alias**：
    `target` 分类器以行业标准 **target triple** 为一等公民（如 `x86_64-unknown-linux-gnu`、`x86_64-unknown-linux-musl`、`aarch64-apple-darwin`、`x86_64-pc-windows-msvc`），直接与 Rust / LLVM / NAPI-RS 产物对齐；同时把常见短名定义为指向默认 triple 的便捷别名（alias），例如：
@@ -50,8 +49,8 @@ PenguinHarness 插件在向跨平台原生二进制（如内置 Git / gitoxide �
    - `darwin-arm64` → `aarch64-apple-darwin`
    - `win32-x64` → `x86_64-pc-windows-msvc`
 
-4. **全资产完整性锁定与零两阶段安装**：
-   受信任分发渠道仅限 `npm` 与 `github`（其中 `github` 渠道须指向 `github.com` 上的 release 产物地址）。Index Server 校验 tarball `sha512` 后提取 `icon.svg`、`README.md` 与 `ifaces.json`，并在 `index.json` 中为**三者分别钉死 `sha512` 完整性摘要**。所有提取资产均由服务端拉取并验签，前端不得直接请求或信任索引里的未验签原始 URL。用户在市场点「安装」时，服务端先拉取并验签 `ifaces.json`，结合目标机环境分类与请求的 `AdditiveFeature` 静态算出完整依赖闭包，一次性提交用户确认；下载并解包 tarball 后，再次校验包内 `ifaces.json` 与前置确认摘要完全一致。
+4. **单次静态展开，零两阶段安装**：
+   Index Server 在校验 tarball 后提取 `ifaces.json` 并附带其内容完整性摘要。用户在市场点「安装」时，服务端先拉取并验签 `ifaces.json`，结合目标机环境分类与请求的 `AdditiveFeature` 静态算出完整依赖闭包，一次性提交用户确认；下载并解包 tarball 后，再次校验包内 `ifaces.json` 与前置确认摘要一致。
 
 ---
 
@@ -205,15 +204,12 @@ atom     := NS ":" VALUE             (* PartitionFeature，强制显式 namespac
 
 ---
 
-### 3. 插件索引资产提取、完整性锁定与市场 `tags`
+### 3. 索引前置 `ifaces.json` 与市场 `tags`
 
-#### 3.1 渠道信任边界与全资产完整性锁定
+#### 3.1 索引提取 `ifaces.json` 与双阶段核验
 
-- 索引分发渠道严格限定为 `npm` 与 `github`，其中 `github` 渠道须为 `github.com` 上的 release 产物 HTTPS 地址（本地回环地址仅限受控开发/测试环境）。
-- 索引构建在验证 tarball 的 `sha512` 后，按**内容完整性摘要**寻址缓存并提取包根资产：`icon.svg`、`README.md`、`ifaces.json`（缺失某资产时对应字段省略，不得因缺少图标或文档而漏提 `ifaces.json` 或反复重下）。
-- `index.json` 行不内联资产正文，但必须为**每一项存在的提取资产同时发布 URL 与 `sha512` 完整性摘要**（`iconIntegrity`、`readmeIntegrity`、`ifacesIntegrity`）。
-- **服务端统一验签原则**：所有提取资产均由服务端拉取并核对摘要后再交付给应用或前端；前端严禁直接使用索引里的未验签原始 URL。
-- **`ifaces.json` 双阶段核验**：安装器在前置展开与展示确认前必须校验拉取的 `ifaces.json` 符合 `ifacesIntegrity`；下载并解包 tarball 后，还必须核验包内 `ifaces.json` 与同一 `ifacesIntegrity` 一致，不一致则立即移除并中止安装。
+- 索引层在验证 tarball 完整性后，提取包根 `ifaces.json` 并在 `index.json` 中发布轻量的 `ifaces` URL 及其 `sha512` 完整性摘要（`ifacesIntegrity`），不内联 `ifaces.json` 正文。
+- 安装器在前置展开与展示确认前，必须校验所拉取 `ifaces.json` 符合 `ifacesIntegrity`；下载并解包 tarball 后，还必须核验包内 `ifaces.json` 与同一 `ifacesIntegrity` 一致，不一致则中止安装。
 
 #### 3.2 扁平市场 `tags` 与跨市场转换
 
@@ -223,18 +219,14 @@ atom     := NS ":" VALUE             (* PartitionFeature，强制显式 namespac
 
 ---
 
-### 4. 安装统一性、配置记录、多机同步与 PRFC-0005 衔接
+### 4. 配置记录、多机同步、确认与 PRFC-0005 衔接
 
-1. **合法插件与统一安装目录**：
-   - 任何带合法 `package.json` 的包都是合法插件，纯原生/纯数据子包不被拒绝；仅「声明了运行模块却缺少合法 `ifaces.json`」的包属于非法包。
-   - 所有实际运行的插件（含随软件分发的预置包在启用后）都应安装至统一的数据根插件目录（`<root>/plugins/`）后再运行，保证主包与其条件依赖子包天然位于同一模块解析前缀下，且无需 npm 即可通过直装机制完成原生插件部署。
-   - 仅含纯原生/纯库负载而不含启动模块的依赖包安装入插件目录即可，不写入 `.project_config.toml` 的 `[plugins]` 启动列表。
-2. **Project 配置与多机同步**：
+1. **Project 配置与多机同步**：
    - `.project_config.toml` 仅记录用户显式选择的非内置特性（不记录环境分类器结果，也不记录自动展开的依赖子包），并区分插件特性表与按机器表。
    - 多机同步仅传播用户选择的特性集合；每台机器基于本机环境分类器独立展开并安装适配本机的依赖子包。
-3. **单次确认与防静默提权**：
+2. **单次确认与防静默提权**：
    - 确认界面保持扁平列表；若安装新插件 `A` 会导致已安装的上游插件 `B` 开启新特性，必须将 `B` 的特性提权与新增包一并纳入同一次确认并标注来源归属，禁止静默提权。
-4. **与 PRFC-0005（Server Lock 与回收）衔接**：
+3. **与 PRFC-0005（Server Lock 与回收）衔接**：
    - Server Lock（`freeze installation`）记录每台机器最终合并的完整特性集合、命中的环境分类值，以及全部已安装主包与依赖子包的精确版本、`sha512` 包体摘要与 `ifacesIntegrity`。
    - 卸载主包或变更 `config` 特性时，按所有 Project 的静态展开闭包回收不再被引用的依赖子包；同版本切换特性时不得因版本号未变而跳过重算。
 
@@ -262,11 +254,11 @@ atom     := NS ":" VALUE             (* PartitionFeature，强制显式 namespac
 
 通用消费方应在运行时面向统一接口声明后端优先级与回退列表，而非通过静态特性导入锁死执行后端（只服务单一硬件的专用工具应直接依赖该硬件的独立服务接口）。打破该不变量会剥夺用户与机器的配置决策权并破坏跨机可移植性。
 
-### Integrity-Pinned Assets and Single-Consent Resolution
+### Static Pre-Install Resolution and Integrity-Pinned Consent
 
-> 所有从归档提取的索引资产（图标、文档与静态接口表）都必须钉死完整性摘要并由服务端验签，前端不得直接使用未验签的原始链接；所有特性触发的依赖包与上游特性提权必须在下载归档前静态展开并经单次确认，且解包后的接口表必须与前置确认摘要一致。
+> 所有由特性触发的依赖包与上游特性提权必须在下载归档之前依据经完整性摘要钉死的静态接口表展开并经单次确认，且解包后的接口表必须与前置确认摘要一致。
 
-全资产摘要与双阶段核验堵死了恶意镜像在展示层或确认前篡改元数据的通道，同时消除两阶段安装与静默提权。打破该不变量将直接破坏安装信任边界。
+依托索引提取并钉死摘要的静态接口表，安装面可在无代码执行、无两阶段下载的前提下给出确定性且防篡改的清单。若允许脚本动态静默拉包、静默提权，或在确认前与解包后使用不一致的接口表，将直接破坏安装信任边界。
 
 ### Parser Isolation from Feature Patterns
 
@@ -280,12 +272,6 @@ atom     := NS ":" VALUE             (* PartitionFeature，强制显式 namespac
 
 硬性兼容性门槛仅由包自身的平台声明与静态接口校验承担。打破该不变量会让展示字段演变为第二套隐式安装真相源。
 
-### Valid Package Admission and Static Module Contract
-
-> 任何携带合法包清单的包都是合法的插件包，不因未注册启动模块或内容贡献而被拒绝；但凡声明运行期模块的插件包必须携带合法的静态接口表。
-
-纯原生二进制或纯库子包无需伪造空模块即可自然融入同一安装模型，同时守住「不经静态契约校验不运行模块代码」的底线。
-
 ---
 
 ## Drawbacks
@@ -293,7 +279,7 @@ atom     := NS ":" VALUE             (* PartitionFeature，强制显式 namespac
 [drawbacks]: #drawbacks
 
 1. **多包发布成本**：拆分成门面 + 多平台子包后，重型插件每次发版需要打包、签名并向索引提交多条记录（可通过发布脚本自动化，小体积包无需拆分）。
-2. **Phase 1 分类器范围受限**：初期仅开放宿主内置环境分类器进入依赖矩阵，小众环境在内置分类器补齐前需依靠 `config` 配置或运行时引导。
+2. **Phase 1 分类器范围受限**：初期仅开放宿主内置环境分类器进入 `byFeature`，小众环境在内置分类器补齐前需依靠 `config` 配置或运行时引导。
 3. **消费端自动推导依赖开发期上游**：自动反推上游 `kind: "additive"` 特性需要开发环境中可读取上游包的 `ifaces.json`。
 
 ---
@@ -344,4 +330,4 @@ atom     := NS ":" VALUE             (* PartitionFeature，强制显式 namespac
 
 ### v1.0.0
 
-- 初始版本（编号修正为 `PRFC-0027`，收敛为概念、文法、协议契约与不变量规范，确立标准 target triple + alias、全提取资产完整性锁与合法包准入边界）。
+- 初始版本（编号 `PRFC-0027`，收敛为特性分类、标准 target triple + alias、`byFeature`、`FeatureExpr` 文法、`ifaces.json` 静态展开与不变量规范）。
