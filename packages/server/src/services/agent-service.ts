@@ -378,8 +378,8 @@ export class AgentService implements AgentLifecycle {
    * is counted, listed or installed here is what the Agent has, and an install cannot take an id
    * ahead of the move: the old folder would then be left where it is.
    */
-  private migrateWorkbenches(projectId: string, agentId: string): Promise<void> {
-    return migrateWorkbenches(agentDir(this.root, projectId, agentId), this.engines.current());
+  private async migrateWorkbenches(projectId: string, agentId: string): Promise<void> {
+    await migrateWorkbenches(agentDir(this.root, projectId, agentId), () => this.engines.current());
   }
 
   /** Count installed folders without compiling or walking their UI/runtime assets. */

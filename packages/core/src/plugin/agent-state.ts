@@ -77,10 +77,8 @@ export interface AgentStateEngineHost {
 }
 
 /**
- * The code half of an `AgentStateHistoryModule.engines` contribution: the engine, or a promise
- * of it for an engine that has to fetch or probe a program first. The harness asks once per
- * App and records with the first source that answered with an engine; a source that fails
- * leaves the deployment without an engine, which the harness reports as it is.
+ * @deprecated Legacy 2-method engine source; `AgentStateHistoryModule.engines` now expects
+ * {@link GitEngineSource} from `./git.js`.
  */
 export type AgentStateEngineSource = (
   host: AgentStateEngineHost,

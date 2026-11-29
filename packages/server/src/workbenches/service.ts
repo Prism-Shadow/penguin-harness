@@ -412,8 +412,7 @@ export class WorkbenchService implements Workbenches {
    */
   private async migrate(projectId: string, agentId: string): Promise<void> {
     await this.held.get(`${projectId}/${agentId}`);
-    return migrateWorkbenches(
-      agentDir(this.paths.root, projectId, agentId),
+    return migrateWorkbenches(agentDir(this.paths.root, projectId, agentId), () =>
       this.engines.current(),
     );
   }
@@ -707,6 +706,12 @@ export class WorkbenchService implements Workbenches {
   ): Promise<WorkbenchInfo> {
     const folder = await this.folder(projectId, agentId, workbenchId);
     if (!/^[0-9a-f]{12}$/.test(revision)) throw new WorkbenchNotFound("no such version");
+    const versions = await this.fromRepo(key(projectId, agentId, workbenchId), () =>
+      this.repo(projectId, agentId).history(repoPath(workbenchId)),
+    );
+    if (!versions.some((v) => v.revision === revision)) {
+      throw new WorkbenchNotFound("no such version");
+    }
     let found = true;
     await restoreSourceFromDir(folder, async (incoming) => {
       const extracted = await this.fromRepo(key(projectId, agentId, workbenchId), () =>
@@ -738,12 +743,27 @@ export class WorkbenchService implements Workbenches {
     // Nothing may write into the folder while it is deleted: a load writes `.build/`, and a
     // file recreated there mid-delete fails the rm on Windows (ENOTEMPTY). Pending reloads are
     // dropped, none is scheduled until the folder is gone, and one already running finishes.
+    const root = this.paths.root;
+    const agent = agentDir(root, projectId, agentId);
     this.removing.add(k);
     try {
       const t = this.pending.get(k);
       if (t) clearTimeout(t);
       this.pending.delete(k);
       await this.loading.get(k)?.catch(() => undefined);
+      // Clear Git history BEFORE removing live files/data so a ref or repo failure never leaves
+      // a 204 DELETE with orphaned history or lost user data (S1 Server Major #4).
+      const hasRepo = await fs.promises
+        .stat(agentStateRepoDir(agent))
+        .then((s) => s.isDirectory())
+        .catch(() => false);
+      if (hasRepo) {
+        await this.repo(projectId, agentId).removePath(
+          repoPath(workbenchId),
+          `workbench ${workbenchId}: removed`,
+          { by },
+        );
+      }
       await fs.promises.rm(folder.dir, {
         recursive: true,
         force: true,
@@ -755,8 +775,6 @@ export class WorkbenchService implements Workbenches {
     }
     // Its data, cache and state folders go with it, so a workbench made later under the same id
     // starts empty. A link the Agent left on the way to them is never followed.
-    const root = this.paths.root;
-    const agent = agentDir(root, projectId, agentId);
     for (const [base, dir] of [
       [agent, workbenchDataDir(root, projectId, agentId, folder.id)],
       [agent, workbenchCacheDir(root, projectId, agentId, folder.id)],
@@ -765,15 +783,6 @@ export class WorkbenchService implements Workbenches {
       await removeBelow(base, dir).catch((err: unknown) => {
         this.log.line(`[workbenches] ${k}: ${dir} not removed: ${messageOf(err)}`);
       });
-    }
-    try {
-      await this.repo(projectId, agentId).removePath(
-        repoPath(workbenchId),
-        `workbench ${workbenchId}: removed`,
-        { by },
-      );
-    } catch (err) {
-      this.log.line(`[workbenches] ${k}: removal not recorded: ${messageOf(err)}`);
     }
     this.forget(projectId, agentId, workbenchId);
   }

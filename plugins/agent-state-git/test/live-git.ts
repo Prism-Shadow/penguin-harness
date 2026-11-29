@@ -15,7 +15,12 @@ export { GIT_CACHE };
 /** The engine and its Git, or null where this host cannot run them (and must not have to). */
 export async function liveGit(): Promise<{ engine: GitEngine; git: GitProgram } | null> {
   const logged: string[] = [];
-  const engine = await openGitEngine({ cacheDir: GIT_CACHE, log: (line) => logged.push(line) });
+  let engine: GitEngine | null = null;
+  try {
+    engine = await openGitEngine({ cacheDir: GIT_CACHE, log: (line) => logged.push(line) });
+  } catch (err) {
+    logged.push(err instanceof Error ? err.message : String(err));
+  }
   const found = engine === null ? null : await locateGit({ cacheDir: GIT_CACHE });
   const why = engine === null || found === null ? logged.join("; ") || "no Git" : null;
   return mustRun("agent-state-git", why) ? { engine: engine!, git: found!.git } : null;

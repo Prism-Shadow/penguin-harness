@@ -52,8 +52,8 @@ export interface StateMigrationOptions {
   log?: (line: string) => void;
   /** The old folders were just written by the server itself, so none needs to settle. */
   settled?: boolean;
-  /** The deployment's Agent State engine, which records the imported versions (./repo.ts). */
-  engine?: GitEngine;
+  /** The deployment's Agent State engine (or lazy getter), resolved only when legacy history exists. */
+  engine?: GitEngine | (() => GitEngine);
 }
 
 /** One version a `versions.json` lists, readable, with the time it was recorded. */
@@ -159,20 +159,33 @@ export async function migrateWorkbenchesIntoState(
   }
   const history = path.join(agentDir, "workbenches-history");
   if (ready.length > 0) {
-    const repo =
-      opts.engine !== undefined
-        ? new AgentStateRepo({
-            gitdir: agentStateRepoDir(agentDir),
-            now: () => new Date(),
-            log: (line) => log(`[workbenches] ${line}`),
-            engine: opts.engine,
-          })
-        : null;
+    let repo: AgentStateRepo | null = null;
+    const resolveRepo = (): AgentStateRepo | null => {
+      if (repo !== null) return repo;
+      if (opts.engine === undefined) return null;
+      const resolved = typeof opts.engine === "function" ? opts.engine() : opts.engine;
+      repo = new AgentStateRepo({
+        gitdir: agentStateRepoDir(agentDir),
+        now: () => new Date(),
+        log: (line) => log(`[workbenches] ${line}`),
+        engine: resolved,
+      });
+      return repo;
+    };
     await fs.mkdir(target, { recursive: true });
     for (const folder of ready) {
-      if (repo !== null) {
+      const copies = path.join(history, folder.id);
+      const hasHistory = await exists(copies);
+      if (hasHistory) {
+        if (opts.engine === undefined) {
+          // Leave history-bearing folders pending until a caller with an engine runs (S1 Major #3).
+          continue;
+        }
         try {
-          await importVersions(repo, folder, path.join(history, folder.id), log);
+          const activeRepo = resolveRepo();
+          if (activeRepo !== null) {
+            await importVersions(activeRepo, folder, copies, log);
+          }
         } catch (err) {
           log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(err)}`);
         }
@@ -183,8 +196,7 @@ export async function migrateWorkbenchesIntoState(
         log(`[workbenches] ${folder.dir} not moved: ${messageOf(err)}`);
         continue;
       }
-      const copies = path.join(history, folder.id);
-      if (!(await exists(copies))) continue;
+      if (!hasHistory) continue;
       await backUp(copies, path.join(backupDir, "workbenches-history")).catch((err) => {
         log(`[workbenches] ${copies} kept in place: ${messageOf(err)}`);
       });

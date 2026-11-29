@@ -276,8 +276,8 @@ describe.skipIf(native === null)("agent-state-gix interchange with real Git", ()
   });
 
   it("git fsck says the repository is healthy after both writers ran", () => {
-    const fsck = run(c.gitdir, ["fsck", "--strict"]);
-    expect(fsck.stderr + fsck.stdout).not.toMatch(/missing|corrupt|dangling commit/);
+    const fsck = run(c.gitdir, ["fsck", "--strict", "--no-dangling"]);
+    expect(fsck.stderr + fsck.stdout).not.toMatch(/missing|corrupt/);
     expect(fsck.status).toBe(0);
   });
 

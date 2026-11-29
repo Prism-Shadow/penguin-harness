@@ -193,7 +193,11 @@ export function gitEngine(git: GitProgram, version: string, source = "dugite"): 
 /** `git version`'s answer, or why there is none. */
 function probe(git: GitProgram): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(git.program, ["version"], { env: gitEnv(git), windowsHide: true });
+    const child = spawn(git.program, ["version"], {
+      env: gitEnv(git),
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
     let out = "";
     child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
     child.on("error", (err: NodeJS.ErrnoException) => reject(new Error(err.code ?? err.message)));

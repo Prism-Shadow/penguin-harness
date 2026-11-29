@@ -13,7 +13,10 @@ let remembered: Promise<FoundGit | null> | undefined;
 
 function runVersion(program = "git"): Promise<FoundGit> {
   return new Promise((resolve, reject) => {
-    const child = spawn(program, ["version"], { windowsHide: true });
+    const child = spawn(program, ["version"], {
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
     let out = "";
     child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
     child.on("error", (err) => reject(err));

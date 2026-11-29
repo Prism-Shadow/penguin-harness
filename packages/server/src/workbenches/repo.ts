@@ -221,11 +221,19 @@ export class AgentStateRepo {
     return this.serial(async () => {
       if (!(await this.exists())) return;
       await this.withRepo(async (repo) => {
-        const head = await repo.resolveHead();
-        if (head.commit === null) return;
-        const listed = await repo.listTree(head.commit, rel);
-        if (listed === null) return;
-        await repo.commit(this.commitOf(head, rel, null, subject, this.now(), opts.by));
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const head = await repo.resolveHead();
+          if (head.commit === null) return;
+          const listed = await repo.listTree(head.commit, rel);
+          if (listed === null) return;
+          try {
+            await repo.commit(this.commitOf(head, rel, null, subject, this.now(), opts.by));
+            return;
+          } catch (err) {
+            if ((err as { code?: unknown })?.code === "CAS_CONFLICT" && attempt < 7) continue;
+            throw err;
+          }
+        }
       });
     });
   }
@@ -319,7 +327,11 @@ export class AgentStateRepo {
     try {
       return await fn(repo);
     } finally {
-      await repo.close();
+      try {
+        await repo.close();
+      } catch (err) {
+        this.log(`repo close failed: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
   }
 
@@ -351,7 +363,7 @@ export class AgentStateRepo {
   private holdsExactly(listed: readonly GitTreeEntry[], files: SourceFile[]): boolean {
     if (listed.length !== files.length) return false;
     const want = new Map(files.map((f) => [f.rel, blobOid(f.body)] as const));
-    return listed.every((f) => want.get(f.rel) === f.oid);
+    return listed.every((f) => f.mode === "100644" && want.get(f.rel) === f.oid);
   }
 
   private commitOf(

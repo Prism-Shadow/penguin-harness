@@ -144,7 +144,13 @@ export interface GitRepo {
     opts?: { withSize?: boolean },
   ): Promise<GitTreeEntry[] | null>;
 
-  /** Walks first-parent history from `fromCommit`, recording commits where `prefix`'s subtree changed. */
+  /**
+   * Walks first-parent history from `fromCommit`, recording up to `limit` commits within `maxWalk`
+   * steps where `prefix`'s subtree changed. Stops at the first ancestor where `prefix` is absent
+   * (deletion boundary). If `prefix` exists at `fromCommit` and never changed within `maxWalk`
+   * commits, returns a single representative entry for the oldest inspected commit so callers
+   * always see the current restorable version.
+   */
   walkHistory(opts: GitWalkHistoryOptions): Promise<GitHistoryEntry[]>;
 
   /** Extracts `prefix` (or `onlyPaths` subset) from `commitOid` directly onto the filesystem at empty `destDir`. */

@@ -46,6 +46,7 @@ export interface NativeRepoCommitFileInput {
 }
 
 export interface NativeRepoCommitInput {
+  refName?: string;
   parent?: string;
   prefix: string;
   changeKind: "replace" | "patch";
@@ -101,9 +102,5 @@ export function loadNative(): Native {
 
 export function tryLoadNative(): Native | null {
   if (!fs.existsSync(addonPath)) return null;
-  try {
-    return require(addonPath) as Native;
-  } catch {
-    return null;
-  }
+  return require(addonPath) as Native;
 }
