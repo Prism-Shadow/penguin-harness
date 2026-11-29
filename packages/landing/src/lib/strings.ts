@@ -80,7 +80,6 @@ export const zh = {
       businessAutomation: "业务自动化",
       scientificResearch: "科学研究",
       terminalTasks: "终端任务",
-      biomedicine: "生物医学",
       agentSelfEvolution: "Agent 自进化",
     },
     /** The confirmation an outside link in the catalogue rows asks before it opens. */

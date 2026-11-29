@@ -59,9 +59,11 @@ description: 在默认 Agent 的自进化工作台中创建 Benchmark、给 Agen
 
 工作台自带 `example-benchmark`，其中的示例评估测的是 `default_agent`，所以页面一开始就有数据。它在工作台首次加载时写入：删掉之后就不会再出现。
 
+示例与内置 Benchmark 各只写入一次。工作台更新后新增的 Benchmark 会在下次加载时写入；你已有的 Benchmark 出了新版本，不会覆盖你的副本，而是在它的卡片上提示更新（刷新图标，提示里写明版本）。更新会用新版本替换这个 Benchmark，并删除它的评估记录，所以会先请你确认；正在评估的 Benchmark 要等评估结束后才能更新。
+
 ### 内置 Benchmark
 
-工作台还自带一批取自公开评测集的 Benchmark：**PenguinHarness Benchmark Sec A** 到 **Sec E**，每个都是挑选出的、能在纯 CPU 的 Docker 环境里运行的子集；**GDPEVO Essential** 六个场景各自的 Train/Test 包；以及 **Biomedical prediction across patients and recordings**。各自的描述里写明了原始评测集：
+工作台还自带一批取自公开评测集的 Benchmark：**PenguinHarness Benchmark Sec A** 到 **Sec E**，每个都是挑选出的、能在纯 CPU 的 Docker 环境里运行的子集；以及 **GDPEVO Essential** 六个场景各自的 Train/Test 包。各自的描述里写明了原始评测集：
 
 | Benchmark | 原始评测集：衡量什么 |
 | --- | --- |
@@ -72,7 +74,6 @@ description: 在默认 Agent 的自进化工作台中创建 Benchmark、给 Agen
 | `penguinharness-benchmark-sec-e` | Terminal-Bench 4.0：在终端里完成的高难度真实任务 |
 | `penguinharness-benchmark-gdpevo-essential-<scenario>-train` | GDPEVO Essential：一个业务场景下的五道训练题，展示为五个 Case，在同一 Agent Session 和容器中连续训练 |
 | `penguinharness-benchmark-gdpevo-essential-<scenario>-test` | GDPEVO Essential：对应场景下的五道独立测试题 |
-| `penguinharness-benchmark-biomedical-repeated-measures` | 为 PenguinHarness 编写：基于 UCI Parkinsons 数据集的两道预测题，考察模型能否推广到没见过的患者 |
 
 GDPEVO Essential 按场景独立开展自进化：先完成五个 Train Case 的学习，冻结学到的 Agent State，再评估配对的 Test 包。训练只启动一次，共用一个 Session 和容器，用量也只计一次。Case 题干写明启动方式和每道题的分数来源。测试题各自使用新的容器和 Session。GDPevo 的答案是公开的，所以做 GDPevo 的题时，Agent 只能访问模型服务的 API 主机，连不上互联网。
 
@@ -282,7 +283,7 @@ Project 的任何成员都能删除 Benchmark，但只能在列表中它的卡�
 删除前，先等这个 Benchmark 的评估都结束。删除不会停止正在运行的评估，它会接着往 Benchmark 的目录里写：目录会重新出现，但没有 `benchmark_config.toml`，不会出现在列表里，只能手动删除。
 
 > [!NOTE]
-> 删掉 `example-benchmark` 或[内置 Benchmark](#内置-benchmark) 同样是最终的：它们只在工作台首次加载时写入，此后不再写入。
+> 删掉 `example-benchmark` 或[内置 Benchmark](#内置-benchmark) 同样是最终的：每个只写入一次，此后不再写入，工作台的新版本也不会再写。
 
 ## 升级之后
 

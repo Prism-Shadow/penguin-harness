@@ -72,7 +72,7 @@ PenguinHarness 是开源的 Agent 自进化（recursive self-improvement, RSI）
 | `trace-rsi-toolkit` | [TRACE](https://arxiv.org/abs/2608.22793)：对比成功与失败轨迹，进化技能库并测量一致性 |
 | `rrsi-rsi-toolkit` | [RRSI](https://arxiv.org/abs/2609.24972)：退火收紧修改预算，测量前先由 Critic 过滤基准过拟合，Pruner 报告不再挣得位置的组件，选择只看噪声下限与 token 成本 |
 
-每个新建 Project 的默认 Agent 的自进化工作台都自带十八个 Benchmark，以 Harbor 任务的形式跑在 Docker 里：PenguinHarness Benchmark Sec A 到 Sec E（来自 rag-bench-essential、DeepSWE、AutomationBench、Terminal-Bench-Science 和 Terminal-Bench），GDPEVO Essential 六个场景各自的 Train/Test 对（共十二个 GDPEVO Essential 条目），以及一个生物医学预测 Benchmark。更多 Benchmark 见 [penguin-harness-benchmark](https://github.com/Prism-Shadow/penguin-harness-benchmark)。
+每个新建 Project 的默认 Agent 的自进化工作台都自带十七个 Benchmark，以 Harbor 任务的形式跑在 Docker 里：PenguinHarness Benchmark Sec A 到 Sec E（来自 rag-bench-essential、DeepSWE、AutomationBench、Terminal-Bench-Science 和 Terminal-Bench），以及 GDPEVO Essential 六个场景各自的 Train/Test 对（共十二个 GDPEVO Essential 条目）。更多 Benchmark 见 [penguin-harness-benchmark](https://github.com/Prism-Shadow/penguin-harness-benchmark)。
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Prism-Shadow/penguin-harness-community/main/assets/blog-assets/penguinharness-0-2-14-benchmark-detail-zh.png" alt="一个 Benchmark 的分数图：三个 Agent 随版本一路攀升" width="820" />
