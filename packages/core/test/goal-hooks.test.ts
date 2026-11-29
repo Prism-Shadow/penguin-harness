@@ -7,6 +7,10 @@
  * - A later round starts at its own injected input, without recounting the preceding round.
  * - Missing or foreign preceding shards preserve the available current-round usage.
  * - Unrecognized Trace names retain single-file accounting.
+ * - A failed summarization request inside a `compaction_begin`..`compaction_end` span that
+ *   still completed via hand-off does not abort the goal, post-compaction turns in a rotated
+ *   shard still govern the round outcome, and a failed, aborted, or unclosed compaction span
+ *   still stops it.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
@@ -84,6 +88,14 @@ const usage = (total: number, cacheRead = 0) => ({
 const requestEnd = (status: string) => ({
   type: "event_msg",
   payload: { type: "request_end", status },
+});
+const compactionBegin = (reason = "context") => ({
+  type: "event_msg",
+  payload: { type: "compaction_begin", reason, mode: "summarize", context: 900, turns: 1 },
+});
+const compactionEnd = (status: string, extra: Record<string, unknown> = {}) => ({
+  type: "event_msg",
+  payload: { type: "compaction_end", reason: "context", mode: "summarize", status, ...extra },
 });
 const abort = () => ({ type: "event_msg", payload: { type: "abort", error_code: "user_abort" } });
 
@@ -220,6 +232,83 @@ describe("stop.mjs", () => {
       requestEnd("completed"),
     ]);
     expect(stop().out).toMatchObject({ decision: "continue", output: { round: 2 } });
+  });
+
+  it("continues when a compaction summarization request fails but compaction_end completes via hand-off", async () => {
+    const { out: started } = start("obj", 1000);
+    await writeTrace([
+      meta(),
+      harness((started as { context: string }).context),
+      assistant("finished round work"),
+      usage(80, 20),
+      requestEnd("completed"),
+      compactionBegin(),
+      requestEnd("fatal"),
+      compactionEnd("completed", {
+        error_code: "invalid_request",
+        error_message: "summary rejected",
+      }),
+    ]);
+    expect(stop().out).toMatchObject({
+      decision: "continue",
+      output: { status: "active", round: 2, tokens_used: 60 },
+    });
+    expect(await readGoal()).toMatchObject({ status: "active", round: 2, tokens_used: 60 });
+  });
+
+  it("still aborts when a compaction span itself ends fatal, aborted, or unclosed", async () => {
+    for (const tail of [
+      [compactionBegin(), requestEnd("fatal"), compactionEnd("fatal")],
+      [compactionBegin(), requestEnd("aborted"), compactionEnd("aborted")],
+      [compactionBegin(), requestEnd("fatal")],
+      [compactionBegin()],
+      [compactionBegin(), requestEnd("completed")],
+    ]) {
+      const { out: started } = start("obj");
+      await writeTrace([
+        meta(),
+        harness((started as { context: string }).context),
+        assistant("finished round work"),
+        usage(10),
+        requestEnd("completed"),
+        ...tail,
+      ]);
+      expect(stop().out).toMatchObject({ decision: "stop", output: { status: "aborted" } });
+      expect((await readGoal()).status).toBe("aborted");
+    }
+  });
+
+  it("lets post-compaction turns in a rotated shard govern the round outcome and ignores subagent failures", async () => {
+    const dir = path.dirname(tracePath);
+    const { out: started } = start("obj", 1000);
+    await writeTrace(
+      [
+        meta(),
+        harness((started as { context: string }).context),
+        assistant("part 1"),
+        usage(40),
+        requestEnd("completed"),
+        compactionBegin(),
+        requestEnd("fatal"),
+        compactionEnd("completed", { error_code: "invalid_request" }),
+      ],
+      path.join(dir, "s1_001.jsonl"),
+    );
+    tracePath = path.join(dir, "s1_002.jsonl");
+    await writeTrace([
+      meta(),
+      assistant("part 2"),
+      usage(25),
+      requestEnd("completed"),
+      { ...requestEnd("fatal"), origin: ["sub-1"] },
+    ]);
+    expect(stop().out).toMatchObject({
+      decision: "continue",
+      output: { status: "active", round: 2, tokens_used: 65 },
+    });
+
+    await writeTrace([meta(), assistant("part 3 failed"), usage(10), requestEnd("fatal")]);
+    expect(stop().out).toMatchObject({ decision: "stop", output: { status: "aborted" } });
   });
 
   it("runs one wrap-up round once the budget is reached, then ends as budget_limited", async () => {
