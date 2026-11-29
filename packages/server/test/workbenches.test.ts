@@ -520,17 +520,24 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect(await res.json()).toMatchObject({ greeting: "hello", path: "/greet" });
   });
 
-  it("takes a new Project named after the data root's own folders, and refuses only projects", async () => {
-    const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
-    // Projects are folders of projects/ now: the data root's top level takes no id.
-    await fs.mkdir(path.join(t.root, "plugins"), { recursive: true });
-    for (const projectId of ["app", "run", "plugins"]) {
-      expect((await admin.post("/api/projects", { projectId, name: projectId })).status).toBe(201);
-    }
-    const res = await admin.post("/api/projects", { projectId: "projects", name: "projects" });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ error: { code: "invalid_project_id" } });
-  });
+  // Three new Projects, each installing the preset workbench of this suite's app.
+  it(
+    "takes a new Project named after the data root's own folders, and refuses only projects",
+    async () => {
+      const admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+      // Projects are folders of projects/ now: the data root's top level takes no id.
+      await fs.mkdir(path.join(t.root, "plugins"), { recursive: true });
+      for (const projectId of ["app", "run", "plugins"]) {
+        expect((await admin.post("/api/projects", { projectId, name: projectId })).status).toBe(
+          201,
+        );
+      }
+      const res = await admin.post("/api/projects", { projectId: "projects", name: "projects" });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({ error: { code: "invalid_project_id" } });
+    },
+    PRESET_WORKBENCH_HOOK_MS,
+  );
 
   it("refuses a new Agent under a name Windows reserves", async () => {
     for (const agentId of ["nul", "com1"]) {
