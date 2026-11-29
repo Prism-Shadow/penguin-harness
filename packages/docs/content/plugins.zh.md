@@ -80,7 +80,6 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 | A2UI 交互式回答 | `@penguinharness/a2ui` | 是 |
 | 智能体公司 | `@penguinharness/agent-company` | 是 |
 | 智能体开发 | `@penguinharness/agent-development` | 是 |
-| 智能体评测 | `@penguinharness/agent-evaluation` | 是 |
 | 浏览器自动化 | `@penguinharness/browser-automation` | 是 |
 | 电脑操作 | `@penguinharness/computer-use` | 是 |
 | 数据分析 | `@penguinharness/data-analysis` | 是 |
@@ -89,6 +88,7 @@ Agent 工作台的页面沿用同样的地址、消息与上下文，在它的�
 | 模型开发 | `@penguinharness/model-development` | 是 |
 | 多模态工具 | `@penguinharness/multimodal-tools` | 是 |
 | 计划模式 | `@penguinharness/plan` | 是 |
+| 自进化工作台 | `@penguinharness/rsi-workbench` | 是 |
 | 外部插件移植 | `@penguinharness/skill-porting` | 是 |
 | 软件开发 | `@penguinharness/software-development` | 是 |
 | 存储空间 | `@penguinharness/storage` | 是 |

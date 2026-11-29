@@ -80,7 +80,6 @@ The plugins in this table come with PenguinHarness. They are already on your com
 | A2UI Interactive Answers | `@penguinharness/a2ui` | Yes |
 | Agent Company | `@penguinharness/agent-company` | Yes |
 | Agent Development | `@penguinharness/agent-development` | Yes |
-| Agent Evaluation | `@penguinharness/agent-evaluation` | Yes |
 | Browser Automation | `@penguinharness/browser-automation` | Yes |
 | Computer Use | `@penguinharness/computer-use` | Yes |
 | Data Analysis | `@penguinharness/data-analysis` | Yes |
@@ -89,6 +88,7 @@ The plugins in this table come with PenguinHarness. They are already on your com
 | Model Development | `@penguinharness/model-development` | Yes |
 | Multimodal tools | `@penguinharness/multimodal-tools` | Yes |
 | Plan mode | `@penguinharness/plan` | Yes |
+| Self-Evolution Workbench | `@penguinharness/rsi-workbench` | Yes |
 | External Plugin Porting | `@penguinharness/skill-porting` | Yes |
 | Software Development | `@penguinharness/software-development` | Yes |
 | Storage | `@penguinharness/storage` | Yes |
