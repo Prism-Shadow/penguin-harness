@@ -52,6 +52,7 @@ import { zipSync } from "fflate";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { agentDir } from "@prismshadow/penguin-core";
+import { disposeWorkbenchStream } from "./service.js";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type {
   AppCenterLayoutResponse,
@@ -237,13 +238,9 @@ function respond(response: WorkbenchResponse, method?: string): Response {
     status === 304 ||
     (status >= 300 && status < 400);
   if (response.stream !== undefined && bodiless) {
-    // Nothing will read it, so whatever it holds open is released safely without unhandled rejections (R8 Minor #1).
-    try {
-      const it = response.stream[Symbol.asyncIterator]();
-      void Promise.resolve(it.return?.(undefined)).catch(() => undefined);
-    } catch {
-      // ignore synchronous iterator creation errors on bodiless/HEAD responses
-    }
+    // Nothing will read it: run the exact same bounded cancellation/disposal path used by
+    // exclusive holds and client disconnects so leases and producers never strand (R9 Major #9).
+    void disposeWorkbenchStream(response.stream).catch(() => undefined);
     if (method === "HEAD" && !headers.has("content-type")) {
       headers.set("content-type", "application/octet-stream");
     }
@@ -251,7 +248,12 @@ function respond(response: WorkbenchResponse, method?: string): Response {
   }
   if (response.stream !== undefined && !bodiless) {
     if (!headers.has("content-type")) headers.set("content-type", "application/octet-stream");
-    return new Response(streamOf(response.stream), { status, headers });
+    try {
+      return new Response(streamOf(response.stream), { status, headers });
+    } catch (err) {
+      void disposeWorkbenchStream(response.stream).catch(() => undefined);
+      throw err;
+    }
   }
   if (response.bytes !== undefined) {
     if (!headers.has("content-type")) headers.set("content-type", "application/octet-stream");
@@ -292,7 +294,7 @@ function streamOf(chunks: AsyncIterable<Uint8Array | string>): ReadableStream<Ui
       }
     },
     async cancel() {
-      await iterator?.return?.();
+      await disposeWorkbenchStream(chunks, iterator);
     },
   });
 }

@@ -966,8 +966,90 @@ describe.skipIf(native === null)("GitEngine differential testing: gix <-> gitcl"
         await expect(
           pGitcl.walkHistory({ fromCommit: blobOid, prefix: "wb", limit: 10, maxWalk: 10 }),
         ).rejects.toMatchObject({ code: "INVALID_OID" });
+
+        // R9 Plugin Minor #2: corrupt parent commit root tree is rejected identically on whole-root replace
+        const badTreeCommit = await pGix.commit({
+          ...initIn,
+          ref: "refs/heads/badparent",
+          parent: null,
+        });
+        const badTreeCommitGitcl = await pGitcl.commit({
+          ...initIn,
+          ref: "refs/heads/badparent",
+          parent: null,
+        });
+        // Remove the root tree object from loose objects in both repos to simulate missing parent tree
+        for (const [repoDir, cid, engineHandle] of [
+          [parityGixDir, badTreeCommit, pGix],
+          [parityGitclDir, badTreeCommitGitcl, pGitcl],
+        ] as const) {
+          const rows = await engineHandle.walkHistory({
+            fromCommit: cid,
+            prefix: "",
+            limit: 1,
+            maxWalk: 1,
+          });
+          const rootTree = rows[0]!.tree;
+          await fs.rm(path.join(repoDir, "objects", rootTree.slice(0, 2), rootTree.slice(2)), {
+            force: true,
+          });
+          await expect(
+            engineHandle.commit({
+              ...initIn,
+              ref: "refs/heads/badparent",
+              parent: cid,
+              prefix: "",
+            }),
+          ).rejects.toMatchObject({ code: "REPO_CORRUPT" });
+        }
       } finally {
         await Promise.all([pGix.close(), pGitcl.close()]);
+      }
+
+      // R9 Plugin Major #4: split commondir gitdir is rejected by open() across both engines
+      const splitDir = path.join(root, "split-worktree.git");
+      await initBare(splitDir);
+      await fs.writeFile(path.join(splitDir, "commondir"), "../other.git\n");
+      await expect(gix.open(splitDir)).rejects.toMatchObject({ code: "IO_ERROR" });
+      await expect(gitcl.open(splitDir)).rejects.toMatchObject({ code: "IO_ERROR" });
+
+      // R9 Plugin Major #2: inode-bound extractTree reservation cleans up .penguin-extract.lock
+      const exRepoDir = path.join(root, "extract-lock.git");
+      await initBare(exRepoDir);
+      const exGix = await gix.open(exRepoDir);
+      const exGitcl = await gitcl.open(exRepoDir);
+      try {
+        const c1 = await exGix.commit({
+          ref: "refs/heads/main",
+          parent: null,
+          prefix: "wb",
+          change: {
+            kind: "replace",
+            files: [{ rel: "hi.txt", source: { kind: "bytes", body: Buffer.from("hello") } }],
+          },
+          message: "hi\n",
+          author: { name: "Test", email: "test@example.com" },
+          committer: { name: "Test", email: "test@example.com" },
+          when: { seconds: 1700000001, offset: 0 },
+        });
+        const dest1 = path.join(root, "ex-dest-1");
+        const dest2 = path.join(root, "ex-dest-2");
+        await exGix.extractTree({ commitOid: c1, prefix: "wb", destDir: dest1 });
+        await exGitcl.extractTree({ commitOid: c1, prefix: "wb", destDir: dest2 });
+        expect(await fs.readdir(dest1)).toEqual(["hi.txt"]);
+        expect(await fs.readdir(dest2)).toEqual(["hi.txt"]);
+        // Pre-existing reservation lock inside destDir blocks both engines with DEST_NOT_EMPTY
+        const lockedDest = path.join(root, "ex-locked");
+        await fs.mkdir(lockedDest, { recursive: true });
+        await fs.writeFile(path.join(lockedDest, ".penguin-extract.lock"), "");
+        await expect(
+          exGix.extractTree({ commitOid: c1, prefix: "wb", destDir: lockedDest }),
+        ).rejects.toMatchObject({ code: "DEST_NOT_EMPTY" });
+        await expect(
+          exGitcl.extractTree({ commitOid: c1, prefix: "wb", destDir: lockedDest }),
+        ).rejects.toMatchObject({ code: "DEST_NOT_EMPTY" });
+      } finally {
+        await Promise.all([exGix.close(), exGitcl.close()]);
       }
     });
   });

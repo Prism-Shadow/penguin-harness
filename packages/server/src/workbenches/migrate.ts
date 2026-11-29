@@ -6,9 +6,9 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs/promises";
-import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
 import type { GitEngine } from "@prismshadow/penguin-core/plugin";
+import { withCrossProcessMigrationLock } from "./fs-lock.js";
 import { migrateWorkbenchesIntoState } from "./migrate-state.js";
 import { readFolder } from "./store.js";
 
@@ -282,9 +282,20 @@ export async function withAgentPluginLock<T>(agentDir: string, fn: () => Promise
 const sharedWorkbenchQueues = new Map<string, Promise<unknown>>();
 const sharedWorkbenchScope = new AsyncLocalStorage<ReadonlySet<string>>();
 const sharedWorkbenchIdleHooks = new Map<string, Set<() => void>>();
+/** Monotonic sequence counter per shared slot so load coalescing sees ALL queued publishers (R9 Major #6). */
+const sharedWorkbenchSeq = new Map<string, number>();
 
 export function hasWorkbenchSlot(agentDir: string, workbenchId: string): boolean {
   return sharedWorkbenchQueues.has(`${path.resolve(agentDir)}\0${workbenchId}`);
+}
+
+export function getWorkbenchSlotSeq(agentDir: string, workbenchId: string): number {
+  return sharedWorkbenchSeq.get(`${path.resolve(agentDir)}\0${workbenchId}`) ?? 0;
+}
+
+/** Run `fn` outside any active `withWorkbenchSlot` re-entrancy context so detached work queues at the tail (R9 Major #6). */
+export function outsideWorkbenchSlot<T>(fn: () => T): T {
+  return sharedWorkbenchScope.exit(fn);
 }
 
 export async function drainAgentWorkbenchSlots(agentDir: string): Promise<void> {
@@ -307,6 +318,7 @@ export async function withWorkbenchSlot<T>(
   const slotKey = `${path.resolve(agentDir)}\0${workbenchId}`;
   const held = sharedWorkbenchScope.getStore();
   if (held?.has(slotKey)) return fn();
+  sharedWorkbenchSeq.set(slotKey, (sharedWorkbenchSeq.get(slotKey) ?? 0) + 1);
   if (onIdle) {
     let hooks = sharedWorkbenchIdleHooks.get(slotKey);
     if (!hooks) {
@@ -323,6 +335,7 @@ export async function withWorkbenchSlot<T>(
   const onDone = () => {
     if (sharedWorkbenchQueues.get(slotKey) === tail) {
       sharedWorkbenchQueues.delete(slotKey);
+      sharedWorkbenchSeq.delete(slotKey);
       const hooks = sharedWorkbenchIdleHooks.get(slotKey);
       if (hooks) {
         sharedWorkbenchIdleHooks.delete(slotKey);
@@ -339,73 +352,6 @@ export async function withWorkbenchSlot<T>(
   const tail = run.then(onDone, onDone);
   sharedWorkbenchQueues.set(slotKey, tail);
   return run;
-}
-
-/** Re-entrant AsyncLocalStorage tracking which journal dirs THIS process already holds an OS kernel lock on. */
-const migrationLockScope = new AsyncLocalStorage<ReadonlySet<string>>();
-
-/**
- * OS-kernel-enforced cross-process exclusive lock backed by Node's built-in `node:sqlite`
- * (`BEGIN EXCLUSIVE` with `timeout: 0`, POSIX fcntl / Windows LockFileEx).
- * Automatically released by the OS kernel on crash/SIGKILL — zero stale locks, zero PID/timeout
- * stealing, zero unlink races (R8 Server Major #4).
- */
-const MIGRATION_LOCK_WAIT_MS = 30_000;
-const MIGRATION_LOCK_POLL_MS = 25;
-
-export async function withCrossProcessMigrationLock<T>(
-  journal: string,
-  fn: () => Promise<T>,
-): Promise<T> {
-  const key = path.resolve(journal);
-  const held = migrationLockScope.getStore();
-  if (held?.has(key)) return fn();
-
-  await fs.mkdir(journal, { recursive: true });
-  const lockPath = path.join(journal, ".migration-lock.sqlite");
-  const deadline = Date.now() + MIGRATION_LOCK_WAIT_MS;
-  while (true) {
-    let db: DatabaseSync | null = null;
-    try {
-      db = new DatabaseSync(lockPath, { timeout: 0 });
-      db.exec("BEGIN EXCLUSIVE");
-    } catch (err) {
-      try {
-        db?.close();
-      } catch {
-        // ignore
-      }
-      const errcode = (err as { errcode?: unknown }).errcode;
-      // SQLITE_BUSY (5) / SQLITE_LOCKED (6): another live process holds the OS kernel lock.
-      if (errcode === 5 || errcode === 6) {
-        if (Date.now() >= deadline) {
-          throw new Error(`timed out waiting for cross-process migration lock on ${journal}`);
-        }
-        await new Promise((r) => setTimeout(r, MIGRATION_LOCK_POLL_MS));
-        continue;
-      }
-      throw err;
-    }
-    try {
-      const nextHeld = new Set(held);
-      nextHeld.add(key);
-      try {
-        return await migrationLockScope.run(nextHeld, fn);
-      } finally {
-        try {
-          db.exec("COMMIT");
-        } catch {
-          try {
-            db.exec("ROLLBACK");
-          } catch {
-            // ignore
-          }
-        }
-      }
-    } finally {
-      db.close();
-    }
-  }
 }
 
 /** Acquires multiple per-workbench FIFO slots in canonical sorted order so concurrent callers never deadlock. */
@@ -535,10 +481,12 @@ export async function migrateWorkbenches(
           throw err;
         }
       }
+      const conversionComplete = await exists(path.join(journal, "complete"));
       const needsWork =
-        (await exists(path.join(agentDir, "workflows"))) ||
-        (await exists(path.join(agentDir, "workflows-history"))) ||
-        (await exists(path.join(journal, "ready"))) ||
+        (!conversionComplete &&
+          ((await exists(path.join(agentDir, "workflows"))) ||
+            (await exists(path.join(agentDir, "workflows-history"))) ||
+            (await exists(path.join(journal, "ready"))))) ||
         (await exists(path.join(journal, "pending-history"))) ||
         (await exists(path.join(journal, "link-pending"))) ||
         (oldWbStat !== null && !oldWbStat.isSymbolicLink());

@@ -142,13 +142,30 @@ export function runGit(
         reject(pendingErr);
       }
     };
+    let postExitTimer: ReturnType<typeof setTimeout> | null = null;
+    const clearPostExitTimer = () => {
+      if (postExitTimer !== null) {
+        clearTimeout(postExitTimer);
+        postExitTimer = null;
+      }
+    };
     // Always attach child error/exit/close listeners BEFORE registering AbortSignal (R8 Plugin Major #2/#3).
     child.on("error", fail);
     child.once("exit", () => {
-      if (pendingErr !== null) destroyStdio();
+      if (pendingErr !== null) {
+        destroyStdio();
+        return;
+      }
+      // Bound post-exit pipe drain in case a descendant inherited stdio (R9 Plugin Minor #1).
+      postExitTimer = setTimeout(() => {
+        postExitTimer = null;
+        if (!closed) destroyStdio();
+      }, 250);
+      postExitTimer.unref?.();
     });
     child.on("close", (code, signal) => {
       closed = true;
+      clearPostExitTimer();
       cleanupSignal();
       if (settled) return;
       settled = true;

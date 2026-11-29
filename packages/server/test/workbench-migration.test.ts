@@ -14,7 +14,14 @@ import {
   whileAgentMigrationHeld,
   withAgentStateAccess,
 } from "../src/workbenches/migrate.js";
-import { readFolder } from "../src/workbenches/store.js";
+import { agentDir, workbenchDataDir } from "@prismshadow/penguin-core";
+import { readFolder, recoverInterruptedRestore } from "../src/workbenches/store.js";
+import { writeDeleteIntent } from "../src/workbenches/fs-lock.js";
+import {
+  disposeWorkbenchStream,
+  sweepPendingWorkbenchDeletes,
+} from "../src/workbenches/service.js";
+import { withWorkbenchSlot, getWorkbenchSlotSeq } from "../src/workbenches/migrate.js";
 
 let dir: string;
 beforeEach(async () => {
@@ -225,5 +232,118 @@ describe("one-time Workbench migration", () => {
     expect(recovered!.files).toEqual(["index.ts", "package.json"]);
     await expect(fs.stat(path.join(wbDir, "partial.ts"))).rejects.toMatchObject({ code: "ENOENT" });
     await expect(fs.stat(aside)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("serializes two concurrent recoverInterruptedRestore callers on the same installing manifest without losing originals (R9 Server Major #2)", async () => {
+    const wbDir = path.join(dir, "wb-race");
+    const aside = path.join(wbDir, ".restore-preserved-race1");
+    await fs.mkdir(aside, { recursive: true });
+    await fs.writeFile(
+      path.join(aside, "0"),
+      JSON.stringify({ name: "race-safe-wb", version: "1.0.0" }),
+    );
+    await fs.writeFile(path.join(wbDir, "package.json"), JSON.stringify({ name: "incoming" }));
+    await fs.writeFile(
+      path.join(aside, ".manifest.json"),
+      JSON.stringify({
+        version: 1,
+        phase: "installing",
+        moved: [{ rel: "package.json", backup: "0" }],
+        incoming: ["package.json"],
+      }),
+    );
+
+    await Promise.all([recoverInterruptedRestore(wbDir), recoverInterruptedRestore(wbDir)]);
+    const recovered = await readFolder(wbDir, "wb-race", { readOnly: true });
+    expect(recovered).not.toBeNull();
+    expect(recovered!.pkg.name).toBe("race-safe-wb");
+    await expect(fs.stat(aside)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("fails closed on a corrupt restore manifest and keeps readOnly discovery side-effect free (R9 Server Majors #2, #4)", async () => {
+    const wbDir = path.join(dir, "wb-corrupt");
+    const aside = path.join(wbDir, ".restore-preserved-bad1");
+    await fs.mkdir(aside, { recursive: true });
+    await fs.writeFile(path.join(wbDir, "package.json"), JSON.stringify({ name: "live" }));
+    await fs.writeFile(path.join(aside, ".manifest.json"), "null");
+
+    // readOnly discovery does NOT mutate disk or run destructive recovery.
+    const ro = await readFolder(wbDir, "wb-corrupt", { readOnly: true });
+    expect(ro?.pkg.name).toBe("live");
+    await expect(fs.stat(aside)).resolves.toBeDefined();
+
+    // Recovery fails closed on invalid manifest instead of silently skipping.
+    await expect(recoverInterruptedRestore(wbDir)).rejects.toThrow(/corrupt restore manifest/);
+  });
+
+  it("sweeps durable DELETE intents (deleting rolls forward aux cleanup; aborting restores staged dir) (R9 Server Major #5)", async () => {
+    const root = dir;
+    const projectId = "p1";
+    const agentId = "a1";
+    const agentPath = agentDir(root, projectId, agentId);
+    const wbBase = path.join(agentPath, "agent_state", "workbenches");
+    await fs.mkdir(wbBase, { recursive: true });
+
+    // 1. Aborting intent restores staged folder back to live name.
+    const abortTrash = ".deleting-wb-abort-deadbeef.penguin-tmp";
+    await fs.mkdir(path.join(wbBase, abortTrash), { recursive: true });
+    await fs.writeFile(
+      path.join(wbBase, abortTrash, "package.json"),
+      JSON.stringify({ name: "aborted-wb" }),
+    );
+    await writeDeleteIntent(agentPath, {
+      version: 1,
+      id: "wb-abort",
+      trashName: abortTrash,
+      phase: "aborting",
+    });
+
+    // 2. Deleting intent removes staged folder and auxiliary data dir.
+    const delTrash = ".deleting-wb-del-cafebabe.penguin-tmp";
+    await fs.mkdir(path.join(wbBase, delTrash), { recursive: true });
+    const auxData = workbenchDataDir(root, projectId, agentId, "wb-del");
+    await fs.mkdir(auxData, { recursive: true });
+    await fs.writeFile(path.join(auxData, "state.json"), "{}");
+    await writeDeleteIntent(agentPath, {
+      version: 1,
+      id: "wb-del",
+      trashName: delTrash,
+      phase: "deleting",
+    });
+
+    await sweepPendingWorkbenchDeletes(root, projectId, agentId);
+
+    const restored = await readFolder(path.join(wbBase, "wb-abort"), "wb-abort", {
+      readOnly: true,
+    });
+    expect(restored?.pkg.name).toBe("aborted-wb");
+    await expect(fs.stat(path.join(wbBase, abortTrash))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fs.stat(path.join(wbBase, delTrash))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fs.stat(auxData)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("advances shared workbench slot sequence across all publishers and disposes plain streams cleanly (R9 Majors #6, #9)", async () => {
+    const seqBefore = getWorkbenchSlotSeq(dir, "wb1");
+    let seqInside = 0;
+    await withWorkbenchSlot(dir, "wb1", async () => {
+      seqInside = getWorkbenchSlotSeq(dir, "wb1");
+    });
+    expect(seqInside).toBeGreaterThan(seqBefore);
+    expect(getWorkbenchSlotSeq(dir, "wb1")).toBe(0);
+
+    let returned = false;
+    const plainStream: AsyncIterable<string> = {
+      [Symbol.asyncIterator]() {
+        return {
+          next: () => new Promise(() => {}),
+          return: async () => {
+            returned = true;
+            return { done: true as const, value: undefined };
+          },
+        };
+      },
+    };
+    await disposeWorkbenchStream(plainStream);
+    expect(returned).toBe(true);
   });
 });

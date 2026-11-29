@@ -116,6 +116,7 @@ import {
   withAgentStateAccess,
   withWorkbenchSlots,
 } from "../../workbenches/migrate.js";
+import { sweepPendingWorkbenchDeletes } from "../../workbenches/service.js";
 import type { AgentStateEngines } from "../../workbenches/engines.js";
 import type { PluginLibrary } from "../../plugin/library-module.js";
 import { uninstallAgentPlugin } from "../../services/plugin-uninstall.js";
@@ -289,6 +290,9 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
       await withAgentPluginLock(dir, () =>
         withWorkbenchSlots(dir, workbenchNames, () =>
           refusingTakenNames(async () => {
+            await sweepPendingWorkbenchDeletes(root, projectId, agentId, {
+              engine: () => deps.engines.current(),
+            });
             await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
             await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
             for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);

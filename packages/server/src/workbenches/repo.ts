@@ -203,8 +203,8 @@ export class AgentStateRepo {
       at?: Date;
       by?: VersionAuthor;
       allowDuringPendingReplay?: boolean;
-      expectedCurrentTrees?: readonly (string | null)[];
-      onCommittedTree?: (tree: string) => void;
+      expectedParent?: string | null;
+      beforeMoveRef?: (commitOid: string) => Promise<void> | void;
     } = {},
   ): Promise<{ commit: string; changed: boolean }> {
     const kept = files.filter((f) => !hasGitName(f.rel));
@@ -233,7 +233,12 @@ export class AgentStateRepo {
       if (!(await this.exists())) await this.create();
       return this.withRepo(async (repo) => {
         const head = await repo.resolveHead();
-        let currentTree: string | null = null;
+        // Exact parent commit CAS guard for legacy replay: even a same-tree commit from another
+        // writer has a distinct commit OID and immediately triggers ReplayPreemptedError (R9 Major #1).
+        if (opts.expectedParent !== undefined && head.commit !== opts.expectedParent) {
+          throw new ReplayPreemptedError(rel);
+        }
+        const committedTree = subtreeOidOf(kept);
         if (head.commit !== null) {
           const headRows = await repo.walkHistory({
             fromCommit: head.commit,
@@ -241,34 +246,39 @@ export class AgentStateRepo {
             limit: 1,
             maxWalk: 1,
           });
-          currentTree = headRows.length > 0 ? headRows[0]!.tree : null;
-        }
-        // Guard replay CAS against concurrent external writers before touching HEAD (R8 Major #3).
-        if (
-          opts.expectedCurrentTrees !== undefined &&
-          !opts.expectedCurrentTrees.includes(currentTree)
-        ) {
-          throw new ReplayPreemptedError(rel);
-        }
-        const committedTree = kept.length === 0 ? EMPTY_TREE_OID : treeOidOf(kept);
-        if (head.commit !== null && currentTree === committedTree) {
-          const listed = await repo.listTree(head.commit, rel);
-          if (listed !== null && this.holdsExactly(this.filterEntries(head.commit, listed), kept)) {
+          // Full 40-hex subtree OID uniquely captures all names, modes, blobs, and any extra
+          // symlinks/gitlinks filtered by listTree (Nit #1).
+          if (headRows.length > 0 && headRows[0]!.tree === committedTree) {
             return { commit: head.commit.slice(0, SHORT), changed: false };
           }
         }
-        const commit = await repo.commit(
-          this.commitOf(
-            head,
-            rel,
-            kept.map((f) => ({ rel: f.rel, source: { kind: "bytes" as const, body: f.body } })),
-            subject,
-            opts.at ?? this.now(),
-            opts.by,
-          ),
+        const input = this.commitOf(
+          head,
+          rel,
+          kept.map((f) => ({ rel: f.rel, source: { kind: "bytes" as const, body: f.body } })),
+          subject,
+          opts.at ?? this.now(),
+          opts.by,
         );
-        opts.onCommittedTree?.(committedTree);
-        return { commit: commit.slice(0, SHORT), changed: true };
+        if (opts.beforeMoveRef !== undefined) {
+          const cb = opts.beforeMoveRef;
+          input.beforeMoveRef = async (prepared) => {
+            await cb(prepared.commit);
+          };
+        }
+        try {
+          const commit = await repo.commit(input);
+          return { commit: commit.slice(0, SHORT), changed: true };
+        } catch (err) {
+          if (
+            opts.expectedParent !== undefined &&
+            err instanceof Error &&
+            (err as { code?: unknown }).code === "CAS_CONFLICT"
+          ) {
+            throw new ReplayPreemptedError(rel);
+          }
+          throw err;
+        }
       });
     });
   }
@@ -321,7 +331,7 @@ export class AgentStateRepo {
    * Returns `{ commit, tree }` for subtree `rel` at current HEAD, or `null` if HEAD lacks `rel`.
    * Used by journaled legacy migration replay (R6 Majors #12 & #13).
    */
-  async headSubtreeInfo(rel: string): Promise<{ commit: string; tree: string } | null> {
+  async headSubtreeInfo(rel: string): Promise<{ commit: string; tree: string | null } | null> {
     if (!(await this.exists())) return null;
     return this.withRepo(async (repo) => {
       const head = await repo.resolveHead();
@@ -332,8 +342,7 @@ export class AgentStateRepo {
         limit: 1,
         maxWalk: 1,
       });
-      if (rows.length === 0) return null;
-      return { commit: head.commit, tree: rows[0]!.tree };
+      return { commit: head.commit, tree: rows.length > 0 ? rows[0]!.tree : null };
     });
   }
 
@@ -347,37 +356,30 @@ export class AgentStateRepo {
     rel: string,
     sourceTree: string | null,
     subject: string,
-    opts: {
-      expectedCurrentTree?: string | null;
-      expectedCurrentTrees?: readonly (string | null)[];
-    } = {},
+    opts: { expectedHeadCommits?: readonly string[] } = {},
   ): Promise<boolean> {
     return this.serial(async () => {
       if (!(await this.exists())) return false;
       return this.withRepo(async (repo) => {
         for (let attempt = 0; attempt < 8; attempt += 1) {
           const head = await repo.resolveHead();
-          const currentRows =
-            head.commit !== null
-              ? await repo.walkHistory({
-                  fromCommit: head.commit,
-                  prefix: rel,
-                  limit: 1,
-                  maxWalk: 1,
-                })
-              : [];
-          const currentTree = currentRows.length > 0 ? currentRows[0]!.tree : null;
-          if (currentTree === sourceTree) return true;
-          // If a newer non-replay live commit replaced the replay-owned subtree, preserve it!
+          if (head.commit === null) return false;
+          // Restore ONLY if HEAD is currently one of the exact commit OIDs published by our own
+          // replay — never overwriting an external commit even with identical tree OID (R9 Major #1).
           if (
-            opts.expectedCurrentTrees !== undefined &&
-            !opts.expectedCurrentTrees.includes(currentTree)
+            opts.expectedHeadCommits !== undefined &&
+            !opts.expectedHeadCommits.includes(head.commit)
           ) {
             return false;
           }
-          if (opts.expectedCurrentTree !== undefined && currentTree !== opts.expectedCurrentTree) {
-            return false;
-          }
+          const rows = await repo.walkHistory({
+            fromCommit: head.commit,
+            prefix: rel,
+            limit: 1,
+            maxWalk: 1,
+          });
+          const currentTree = rows.length > 0 ? rows[0]!.tree : null;
+          if (currentTree === sourceTree) return true;
           const when = this.now();
           try {
             await repo.commit({
@@ -618,12 +620,7 @@ export class AgentStateRepo {
 
 const EMPTY_TREE_OID = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 
-interface TreeNode {
-  files: Map<string, string>;
-  dirs: Map<string, TreeNode>;
-}
-
-/** Thrown by `commitPath` when `expectedCurrentTrees` detects a concurrent external write during replay. */
+/** Thrown by `commitPath` when `expectedParent` detects a concurrent external write during replay. */
 export class ReplayPreemptedError extends Error {
   constructor(rel: string) {
     super(`replay preempted: subtree ${rel} was updated concurrently`);
@@ -631,61 +628,9 @@ export class ReplayPreemptedError extends Error {
   }
 }
 
-/** Computes the exact Git tree OID for `files` after excluding Git-refused names. */
+/** Computes the exact Git tree OID for `files` after excluding Git-refused names (single encoder, Nit #1). */
 export function subtreeOidOf(files: readonly SourceFile[]): string {
   const kept = files.filter((f) => !hasGitName(f.rel));
-  return kept.length === 0 ? EMPTY_TREE_OID : treeOidOf(kept);
-}
-
-/** Exact Git SHA-1 tree OID for a set of 100644 files (used to detect unfiltered non-blob entries). */
-function treeOidOf(files: readonly SourceFile[]): string {
-  const root: TreeNode = { files: new Map(), dirs: new Map() };
-  for (const file of files) {
-    const segs = file.rel.split("/");
-    let cur = root;
-    for (let i = 0; i < segs.length - 1; i += 1) {
-      const seg = segs[i]!;
-      let next = cur.dirs.get(seg);
-      if (!next) {
-        next = { files: new Map(), dirs: new Map() };
-        cur.dirs.set(seg, next);
-      }
-      cur = next;
-    }
-    cur.files.set(segs[segs.length - 1]!, blobOid(file.body));
-  }
-  const hashNode = (node: TreeNode): Buffer => {
-    const entries: Array<{ sortKey: Buffer; mode: string; name: Buffer; oid: Buffer }> = [];
-    for (const [name, oidHex] of node.files) {
-      const nameBuf = Buffer.from(name, "utf8");
-      entries.push({
-        sortKey: nameBuf,
-        mode: "100644",
-        name: nameBuf,
-        oid: Buffer.from(oidHex, "hex"),
-      });
-    }
-    for (const [name, child] of node.dirs) {
-      const nameBuf = Buffer.from(name, "utf8");
-      entries.push({
-        sortKey: Buffer.concat([nameBuf, Buffer.from([0x2f])]),
-        mode: "40000",
-        name: nameBuf,
-        oid: hashNode(child),
-      });
-    }
-    entries.sort((a, b) => Buffer.compare(a.sortKey, b.sortKey));
-    const parts: Buffer[] = [];
-    let bodyLen = 0;
-    for (const e of entries) {
-      const prefix = Buffer.from(`${e.mode} `, "ascii");
-      parts.push(prefix, e.name, Buffer.from([0]), e.oid);
-      bodyLen += prefix.length + e.name.length + 1 + e.oid.length;
-    }
-    const h = createHash("sha1");
-    h.update(`tree ${bodyLen}\0`);
-    for (const part of parts) h.update(part);
-    return h.digest();
-  };
-  return hashNode(root).toString("hex");
+  if (kept.length === 0) return EMPTY_TREE_OID;
+  return hashTree(kept.map((f) => ({ rel: f.rel, oid: blobOid(f.body) })));
 }

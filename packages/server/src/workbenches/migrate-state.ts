@@ -38,8 +38,8 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type { GitEngine } from "@prismshadow/penguin-core/plugin";
-import { withCrossProcessMigrationLock } from "./migrate.js";
-import { AgentStateRepo, agentStateRepoDir, ReplayPreemptedError, subtreeOidOf } from "./repo.js";
+import { fsyncDir, withCrossProcessMigrationLock, writeFileAtomicDurable } from "./fs-lock.js";
+import { AgentStateRepo, agentStateRepoDir, ReplayPreemptedError } from "./repo.js";
 import { isWorkbenchId, readFolder, readLoadedSource, type WorkbenchFolder } from "./store.js";
 
 /** How long an entry must have been left alone before it is moved. */
@@ -104,27 +104,12 @@ interface PendingHistoryJournal {
   source: string;
   backup: string;
   phase: "pending" | "replaying" | "restoring";
+  /** Full HEAD commit OID captured before replay started (null if unborn). */
+  priorHead?: string | null;
   priorTree: string | null;
-  replayTree: string | null;
-  /** All subtree OIDs intentionally written by OUR replay (journaled BEFORE each CAS, R8 Majors #2/#3). */
-  replayTrees?: string[];
+  /** Exact 40-hex commit OIDs prepared by THIS replay inside `beforeMoveRef` (R9 Major #1). */
+  preparedCommits?: string[];
   legacyPlaintext?: boolean;
-}
-
-async function fsyncDir(dirPath: string): Promise<void> {
-  if (process.platform === "win32") return;
-  let fh: fs.FileHandle | null = null;
-  try {
-    fh = await fs.open(dirPath, "r");
-    await fh.sync();
-  } catch (err) {
-    const code = codeOf(err);
-    if (code !== "EINVAL" && code !== "EBADF" && code !== "EPERM" && code !== "EISDIR") {
-      throw err;
-    }
-  } finally {
-    await fh?.close().catch(() => undefined);
-  }
 }
 
 async function statExistsStrict(filePath: string): Promise<boolean> {
@@ -212,18 +197,18 @@ function parsePendingJournal(raw: string): PendingHistoryJournal | null {
         typeof obj.backup === "string" &&
         (obj.phase === "pending" || obj.phase === "replaying" || obj.phase === "restoring")
       ) {
-        const replayTree = typeof obj.replayTree === "string" ? obj.replayTree : null;
-        const rawTrees = Array.isArray(obj.replayTrees)
-          ? obj.replayTrees.filter((t): t is string => typeof t === "string")
+        const preparedCommits = Array.isArray(obj.preparedCommits)
+          ? obj.preparedCommits.filter(
+              (c): c is string => typeof c === "string" && /^[0-9a-f]{40}$/.test(c),
+            )
           : [];
-        if (replayTree !== null && !rawTrees.includes(replayTree)) rawTrees.push(replayTree);
         return {
           source: obj.source,
           backup: obj.backup,
           phase: obj.phase,
+          priorHead: typeof obj.priorHead === "string" ? obj.priorHead : null,
           priorTree: typeof obj.priorTree === "string" ? obj.priorTree : null,
-          replayTree,
-          replayTrees: rawTrees,
+          preparedCommits,
         };
       }
     } catch {
@@ -235,8 +220,9 @@ function parsePendingJournal(raw: string): PendingHistoryJournal | null {
     source: trimmed,
     backup: trimmed,
     phase: "pending",
+    priorHead: null,
     priorTree: null,
-    replayTree: null,
+    preparedCommits: [],
     legacyPlaintext: true,
   };
 }
@@ -429,8 +415,12 @@ async function retryPendingHistoryImports(
         continue;
       }
     }
-    if (resolvedSource === null && state.phase !== "restoring") {
+    // Keep a `replaying` or `restoring` journal alive even if payload dirs disappeared whenever
+    // Git may already have been advanced by our replay and still owes tip compensation (R9 Major #8).
+    const hasRecordedCommits = (state.preparedCommits?.length ?? 0) > 0;
+    if (resolvedSource === null && state.phase !== "restoring" && !hasRecordedCommits) {
       await fs.rm(markerPath, { force: true }).catch(() => undefined);
+      await fsyncDir(pendingDir);
       continue;
     }
     if (repo === null) {
@@ -447,65 +437,95 @@ async function retryPendingHistoryImports(
       // restart mid-replay still knows where the numbered backup lives (R7 Major #5).
       const durableBackup =
         resolvedSource !== null ? path.relative(agentDir, resolvedSource) : state.backup;
-      // Phase 1: capture & journal exact prior subtree OID BEFORE any legacy replay write (R6 #12 & #13).
+      // Phase 1: capture & journal exact prior HEAD commit + subtree OID BEFORE any replay write.
       if (state.phase === "pending") {
         const prior = await repo.headSubtreeInfo(rel);
         state = {
           source: state.source,
           backup: durableBackup,
           phase: "replaying",
+          priorHead: prior?.commit ?? null,
           priorTree: prior?.tree ?? null,
-          replayTree: null,
-          replayTrees: [],
+          preparedCommits: [],
         };
         await writePendingJournal(pendingDir, id, markerPath, state);
       }
-      // Phase 2: intent-ahead replay! Journal each deterministic target tree BEFORE calling
-      // `commitPath`, and pass `expectedCurrentTrees = [priorTree, ...replayTrees]` so an external
-      // Git writer can NEVER be overwritten and a crash right after CAS still knows the replay tree (R8 Majors #2/#3).
+      // Phase 2: exact commit-OID replay via `GitCommitInput.beforeMoveRef` + `expectedParent` CAS.
+      // Every prepared commit OID is durably journaled BEFORE the ref moves, and an external commit
+      // (even with the exact same tree OID) has a different commit SHA and is never compensated away (R9 Major #1).
       if (state.phase === "replaying") {
-        const replayTrees = [...(state.replayTrees ?? [])];
-        if (state.replayTree !== null && !replayTrees.includes(state.replayTree)) {
-          replayTrees.push(state.replayTree);
+        const preparedCommits = [...(state.preparedCommits ?? [])];
+        let expectedHead: string | null =
+          preparedCommits.length > 0
+            ? preparedCommits[preparedCommits.length - 1]!
+            : (state.priorHead ?? null);
+        // On crash recovery, if the last prepared commit didn't move HEAD, anchor expectedHead to the
+        // actual HEAD ONLY if HEAD is still our priorHead or one of our own preparedCommits.
+        const currentInfo = await repo.headSubtreeInfo(rel);
+        const curHead = currentInfo?.commit ?? null;
+        if (
+          curHead === (state.priorHead ?? null) ||
+          (curHead !== null && preparedCommits.includes(curHead))
+        ) {
+          expectedHead = curHead;
         }
+        let preempted = false;
         if (resolvedSource !== null) {
-          await importVersions(
+          const outcome = await importVersions(
             repo,
             id,
             resolvedSource,
             log,
-            async (targetTree) => {
-              if (!replayTrees.includes(targetTree)) replayTrees.push(targetTree);
+            expectedHead,
+            async (commitOid) => {
+              if (!preparedCommits.includes(commitOid)) preparedCommits.push(commitOid);
               state = {
                 ...state!,
                 backup: durableBackup,
-                replayTree: targetTree,
-                replayTrees: [...replayTrees],
+                preparedCommits: [...preparedCommits],
               };
               await writePendingJournal(pendingDir, id, markerPath, state);
             },
-            () => [state!.priorTree, ...replayTrees],
           );
+          preempted = outcome.preempted;
         }
-        if (replayTrees.length > 0) {
+        if (preparedCommits.length > 0 && !preempted) {
           state = {
             ...state,
             backup: durableBackup,
             phase: "restoring",
-            replayTrees,
+            preparedCommits,
           };
           await writePendingJournal(pendingDir, id, markerPath, state);
+        } else if (preempted) {
+          // Preemption is a distinct outcome: if HEAD is still one of our own commits (e.g. partial
+          // progress before external conflict), restore our prior tip; if an external writer owns
+          // HEAD, `expectedHeadCommits` refuses to touch it!
+          if (state.priorTree !== null && preparedCommits.length > 0) {
+            await repo.graftSubtree(
+              rel,
+              state.priorTree,
+              `workbench ${id}: restore tip after preempted legacy history import`,
+              { expectedHeadCommits: preparedCommits },
+            );
+          }
+          // Retain the marker if no external writer has already superseded HEAD? If preempted, the
+          // external writer owns the newer live tip, so stop replaying and retire the pending marker
+          // ONLY after confirming we left the external commit intact.
+          await fs.rm(markerPath, { force: true }).catch(() => undefined);
+          await fsyncDir(pendingDir);
+          continue;
         }
       }
-      // Phase 3: restore the exact prior Git tree OID via tree graft ONLY if HEAD's subtree at `rel`
-      // is one of the exact trees intentionally written by our own replay (R8 Majors #2/#3).
-      const ownedReplayTrees = state.replayTrees ?? (state.replayTree ? [state.replayTree] : []);
-      if (state.phase === "restoring" && state.priorTree !== null && ownedReplayTrees.length > 0) {
+      // Phase 3: restore the exact prior Git tree OID via tree graft ONLY if HEAD is currently one
+      // of the exact commit OIDs published by our own replay (R9 Server Major #1).
+      const ownedCommits = state.preparedCommits ?? [];
+      if (state.phase === "restoring" && state.priorTree !== null && ownedCommits.length > 0) {
         await repo.graftSubtree(
           rel,
           state.priorTree,
           `workbench ${id}: restore tip after legacy history import`,
-          { expectedCurrentTrees: ownedReplayTrees },
+          { expectedHeadCommits: ownedCommits },
         );
       }
     } catch (err) {
@@ -517,6 +537,7 @@ async function retryPendingHistoryImports(
       continue;
     }
     await fs.rm(markerPath, { force: true }).catch(() => undefined);
+    await fsyncDir(pendingDir);
   }
   await fs.rmdir(pendingDir).catch(() => undefined);
 }
@@ -696,14 +717,17 @@ export async function migrateWorkbenchesIntoState(
             // or transiently failing, journal "pending" so the workbench still moves while replay
             // retries capturing the real priorTree before making any commit (R7 Major #6).
             let phase: PendingHistoryJournal["phase"] = "pending";
+            let priorHead: string | null = null;
             let priorTree: string | null = null;
             if (repo !== null) {
               try {
                 const prior = await repo.headSubtreeInfo(rel);
                 phase = "replaying";
+                priorHead = prior?.commit ?? null;
                 priorTree = prior?.tree ?? null;
               } catch {
                 phase = "pending";
+                priorHead = null;
                 priorTree = null;
               }
             }
@@ -715,8 +739,9 @@ export async function migrateWorkbenchesIntoState(
                 source: path.relative(agentDir, copies),
                 backup: path.relative(agentDir, chosenBackupDest),
                 phase,
+                priorHead,
                 priorTree,
-                replayTree: null,
+                preparedCommits: [],
               },
               { exclusive: true },
             );
@@ -733,6 +758,8 @@ export async function migrateWorkbenchesIntoState(
 
         try {
           await fs.rename(folder.dir, path.join(target, folder.id));
+          await fsyncDir(target);
+          await fsyncDir(old);
           await consumeExempt(folder.id);
         } catch (err) {
           // Never remove a journal if the move failed with ENOENT or target already exists (another
@@ -743,6 +770,7 @@ export async function migrateWorkbenchesIntoState(
             !(await exists(path.join(target, folder.id)))
           ) {
             await fs.rm(markerPath, { force: true }).catch(() => undefined);
+            await fsyncDir(pendingDir);
           }
           log(`[workbenches] ${folder.dir} not moved: ${messageOf(err)}`);
           continue;
@@ -752,6 +780,8 @@ export async function migrateWorkbenchesIntoState(
         try {
           if (chosenBackupDest !== null && !(await exists(chosenBackupDest))) {
             await fs.rename(copies, chosenBackupDest);
+            await fsyncDir(path.dirname(chosenBackupDest));
+            await fsyncDir(history);
           } else {
             const nextDest = await chooseBackupDest(copies, historyBackupDir);
             if (wroteMarker) {
@@ -762,11 +792,14 @@ export async function migrateWorkbenchesIntoState(
                 source: path.relative(agentDir, copies),
                 backup: path.relative(agentDir, nextDest),
                 phase: existingState?.phase ?? "pending",
+                priorHead: existingState?.priorHead ?? null,
                 priorTree: existingState?.priorTree ?? null,
-                replayTree: existingState?.replayTree ?? null,
+                preparedCommits: existingState?.preparedCommits ?? [],
               });
             }
             await fs.rename(copies, nextDest);
+            await fsyncDir(path.dirname(nextDest));
+            await fsyncDir(history);
           }
         } catch (err) {
           log(`[workbenches] ${copies} kept in place: ${messageOf(err)}`);
@@ -795,8 +828,8 @@ async function linkOldPlace(
   if (reported.has(`link:${old}`)) return;
   // Record link intent BEFORE removing `old` so an interruption between `rmdir` and `symlink`
   // is repaired on the next access instead of permanently omitting the link (Minor #11).
-  await fs.mkdir(journal, { recursive: true });
-  await fs.writeFile(linkPending, "1\n");
+  await writeFileAtomicDurable(linkPending, "1\n");
+  await fsyncDir(path.dirname(journal));
   try {
     // Fails while anything is left in it, which then waits for a later access.
     await fs.rmdir(old);
@@ -840,47 +873,52 @@ async function importVersions(
   id: string,
   historyDir: string,
   log: (line: string) => void,
-  onBeforeCommit?: (targetTree: string) => Promise<void>,
-  expectedTrees?: () => readonly (string | null)[],
-): Promise<number> {
+  initialExpectedHead: string | null,
+  onBeforeMoveRef?: (commitOid: string) => Promise<void>,
+): Promise<{ committed: number; preempted: boolean }> {
   const rel = `workbenches/${id}`;
   const versions = await oldVersions(historyDir, id, log);
-  if (versions.length === 0) return 0;
+  if (versions.length === 0) return { committed: 0, preempted: false };
   // Deduplicate against the full recorded history rather than the 50-entry UI display cap (Minor #10).
   const recorded = new Set(
     (await repo.history(rel, { limit: 1_000_000, walk: 1_000_000 })).map((v) => v.revision),
   );
   let committed = 0;
+  let expectedHead = initialExpectedHead;
   for (const version of versions) {
     if (recorded.has(version.folder.revision)) continue;
-    // Strict reads ensure transient I/O failures throw and retry instead of committing a truncated
-    // version or silently skipping it (R8 Server Major #5).
+    // Strict reads ensure transient I/O failures OR unstable concurrent edits throw and retain
+    // the journal for retry rather than publishing truncated history or retiring early (R9 Major #7).
     const files = await readLoadedSource(version.folder, { strict: true });
     if (files === null) {
-      log(`[workbenches] ${version.folder.dir} changed while it was read; not imported`);
-      continue;
+      throw new Error(
+        `legacy snapshot ${version.folder.dir} changed during read; retaining journal for retry`,
+      );
     }
-    const targetTree = subtreeOidOf(files);
-    const allowedBefore = expectedTrees?.();
-    await onBeforeCommit?.(targetTree);
+    let preparedOid: string | null = null;
     try {
       const res = await repo.commitPath(rel, files, `workbench ${id} @${version.folder.revision}`, {
         at: version.at,
         allowDuringPendingReplay: true,
-        ...(allowedBefore !== undefined ? { expectedCurrentTrees: allowedBefore } : {}),
+        expectedParent: expectedHead,
+        beforeMoveRef: async (commitOid) => {
+          preparedOid = commitOid;
+          await onBeforeMoveRef?.(commitOid);
+        },
       });
+      if (res.changed && preparedOid !== null) expectedHead = preparedOid;
       if (res.changed) committed += 1;
     } catch (err) {
       if (err instanceof ReplayPreemptedError) {
-        // An external writer updated HEAD at `rel`: stop replaying immediately so we never overwrite it (R8 Major #3).
+        // An external writer advanced HEAD: stop immediately and report preemption distinctly (R9 Major #1).
         log(`[workbenches] ${id}: stopped legacy history replay to preserve newer live commit`);
-        break;
+        return { committed, preempted: true };
       }
       throw err;
     }
     recorded.add(version.folder.revision);
   }
-  return committed;
+  return { committed, preempted: false };
 }
 
 /**

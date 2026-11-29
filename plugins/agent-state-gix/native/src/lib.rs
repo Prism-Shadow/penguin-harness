@@ -838,50 +838,84 @@ pub struct NativeExtractResult {
     pub total_bytes: f64,
 }
 
-struct ExtractLockGuard {
-    lock_path: std::path::PathBuf,
-}
-impl Drop for ExtractLockGuard {
-    fn drop(&mut self) {
-        let _ = fs::remove_file(&self.lock_path);
+const EXTRACT_LOCK_NAME: &str = ".penguin-extract.lock";
+
+#[cfg(unix)]
+fn clear_errno() {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    unsafe {
+        *libc::__errno_location() = 0;
+    }
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    unsafe {
+        *libc::__error() = 0;
     }
 }
 
-/// Anchor the extraction reservation lockfile directly beside the canonical destination directory
-/// (never depending on differing Rust vs Node temp-dir env vars like `TMPDIR`/`TMP`, R5 Major #18).
-fn extract_lock_path_for(dest: &Path) -> Result<(std::path::PathBuf, std::path::PathBuf)> {
-    let canonical = fs::canonicalize(dest)
-        .map_err(|e| git_err("IO_ERROR", format!("cannot canonicalize {}: {e}", dest.display())))?;
-    let Some(parent) = canonical.parent() else {
+#[cfg(unix)]
+struct PinnedExtractLockGuard {
+    dir_fd: std::os::unix::io::RawFd,
+    armed: bool,
+}
+#[cfg(unix)]
+impl Drop for PinnedExtractLockGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            if let Ok(c_name) = std::ffi::CString::new(EXTRACT_LOCK_NAME) {
+                unsafe {
+                    libc::unlinkat(self.dir_fd, c_name.as_ptr(), 0);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(unix))]
+struct ExtractLockGuard {
+    lock_path: std::path::PathBuf,
+    armed: bool,
+}
+#[cfg(not(unix))]
+impl Drop for ExtractLockGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = fs::remove_file(&self.lock_path);
+        }
+    }
+}
+
+#[cfg(windows)]
+fn open_windows_pinned_dir(path: &Path, label: &str) -> Result<fs::File> {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+    const FILE_SHARE_READ: u32 = 0x0000_0001;
+    const FILE_SHARE_WRITE: u32 = 0x0000_0002;
+    // Omitting FILE_SHARE_DELETE prevents concurrent rename/delete/reparse-swap on Windows while pinned.
+    let f = fs::OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+        .map_err(|e| git_err("IO_ERROR", format!("cannot pin {label}: {e}")))?;
+    let meta = f
+        .metadata()
+        .map_err(|e| git_err("IO_ERROR", format!("cannot stat pinned {label}: {e}")))?;
+    if (meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) != 0 || !meta.is_dir() {
         return Err(git_err(
             "DEST_NOT_EMPTY",
-            format!("{} has no parent directory for reservation lock", dest.display()),
+            format!("{label} is a reparse point or not a real directory"),
         ));
-    };
-    #[allow(unused_mut)]
-    let mut key_str = canonical.to_string_lossy().into_owned();
-    #[cfg(windows)]
-    {
-        // Strip Windows verbatim prefix to match Node/libuv `fs.realpath` (Major #14).
-        if let Some(rest) = key_str.strip_prefix(r"\\?\UNC\") {
-            key_str = format!(r"\\{rest}");
-        } else if let Some(rest) = key_str.strip_prefix(r"\\?\") {
-            key_str = rest.to_string();
-        }
-        key_str = key_str.to_lowercase();
     }
-    #[cfg(target_os = "macos")]
-    {
-        key_str = key_str.to_lowercase();
-    }
-    let mut hasher = gix::hash::hasher(gix::hash::Kind::Sha1);
-    hasher.update(key_str.as_bytes());
-    let digest = hasher
-        .try_finalize()
-        .map_err(|e| git_err("IO_ERROR", format!("cannot hash lock key: {e}")))?
-        .to_string();
-    let lock_path = parent.join(format!(".penguin-extract-lock-{digest}.lock"));
-    Ok((canonical, lock_path))
+    Ok(f)
 }
 
 fn extract_tree_sync(
@@ -928,32 +962,14 @@ fn extract_tree_sync(
         }
     }
 
-    // Reserve destination outside the extracted namespace AND use the same canonical destination
-    // for every subsequent read/write so symlink retargeting after reservation cannot write outside
-    // the locked directory (R7 Major #11).
-    let (canonical_dest, lock_path) = extract_lock_path_for(dest)?;
-    fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&lock_path)
-        .map_err(|e| {
-            if e.kind() == io::ErrorKind::AlreadyExists {
-                git_err("DEST_NOT_EMPTY", format!("{dest_dir} is currently locked or not empty"))
-            } else {
-                git_err("IO_ERROR", format!("cannot lock {dest_dir}: {e}"))
-            }
-        })?;
-    let _lock_guard = ExtractLockGuard { lock_path };
-
-    // Pin the canonical destination directory inode BEFORE checking emptiness and perform all
-    // directory/file creation relative to this pinned descriptor on Unix (`openat`/`mkdirat` +
-    // `O_NOFOLLOW`) so renaming `canonical_dest` and replacing it with a symlink can never redirect
-    // extraction into a directory covered by another lock (R8 Plugin Major #4).
+    // Pin the destination directory inode FIRST and reserve `.penguin-extract.lock` INSIDE that
+    // pinned inode so renaming `dest_dir` or its ancestors can never split lock keys or delete
+    // another extractor's reservation, while preserving cross-engine mutual exclusion (R9 Majors #1-#2).
     #[cfg(unix)]
     let pinned_dest_dir = {
         use std::os::unix::ffi::OsStrExt;
         use std::os::unix::io::{FromRawFd, OwnedFd};
-        let c_path = std::ffi::CString::new(canonical_dest.as_os_str().as_bytes())
+        let c_path = std::ffi::CString::new(dest.as_os_str().as_bytes())
             .map_err(|_| git_err("INVALID_PATH", format!("{dest_dir} contains NUL byte")))?;
         let raw_fd = unsafe {
             libc::open(
@@ -963,19 +979,77 @@ fn extract_tree_sync(
         };
         if raw_fd < 0 {
             let e = io::Error::last_os_error();
+            let raw = e.raw_os_error();
+            if raw == Some(libc::ELOOP) || raw == Some(libc::ENOTDIR) {
+                return Err(git_err(
+                    "DEST_NOT_EMPTY",
+                    format!("{dest_dir} exists and is not a real directory"),
+                ));
+            }
             return Err(git_err("IO_ERROR", format!("cannot pin {dest_dir}: {e}")));
         }
         unsafe { OwnedFd::from_raw_fd(raw_fd) }
     };
+    #[cfg(unix)]
+    let mut lock_guard = {
+        use std::os::unix::io::AsRawFd;
+        let c_lock = std::ffi::CString::new(EXTRACT_LOCK_NAME).expect("static lock name");
+        let lock_fd = unsafe {
+            libc::openat(
+                pinned_dest_dir.as_raw_fd(),
+                c_lock.as_ptr(),
+                libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                0o600 as libc::c_uint,
+            )
+        };
+        if lock_fd < 0 {
+            let e = io::Error::last_os_error();
+            if e.kind() == io::ErrorKind::AlreadyExists {
+                return Err(git_err(
+                    "DEST_NOT_EMPTY",
+                    format!("{dest_dir} is currently locked or not empty"),
+                ));
+            }
+            return Err(git_err("IO_ERROR", format!("cannot lock {dest_dir}: {e}")));
+        }
+        let guard = PinnedExtractLockGuard {
+            dir_fd: pinned_dest_dir.as_raw_fd(),
+            armed: true,
+        };
+        unsafe { libc::close(lock_fd) };
+        guard
+    };
+
+    #[cfg(not(unix))]
+    let canonical_dest = fs::canonicalize(dest)
+        .map_err(|e| git_err("IO_ERROR", format!("cannot canonicalize {dest_dir}: {e}")))?;
     #[cfg(windows)]
-    let _pinned_dest_handle = {
-        use std::os::windows::fs::OpenOptionsExt;
-        // FILE_FLAG_BACKUP_SEMANTICS (0x02000000) opens a directory handle, preventing rename/replace while open.
-        fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(0x0200_0000)
-            .open(&canonical_dest)
-            .map_err(|e| git_err("IO_ERROR", format!("cannot pin {dest_dir}: {e}")))?
+    let _pinned_dest_handle = open_windows_pinned_dir(&canonical_dest, dest_dir)?;
+    #[cfg(windows)]
+    let mut _pinned_subdirs: Vec<fs::File> = Vec::new();
+    #[cfg(not(unix))]
+    let mut lock_guard = {
+        let lock_path = canonical_dest.join(EXTRACT_LOCK_NAME);
+        let mut opts = fs::OpenOptions::new();
+        opts.write(true).create_new(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            opts.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+        }
+        let lock_file = opts.open(&lock_path).map_err(|e| {
+            if e.kind() == io::ErrorKind::AlreadyExists {
+                git_err("DEST_NOT_EMPTY", format!("{dest_dir} is currently locked or not empty"))
+            } else {
+                git_err("IO_ERROR", format!("cannot lock {dest_dir}: {e}"))
+            }
+        })?;
+        let guard = ExtractLockGuard {
+            lock_path,
+            armed: true,
+        };
+        drop(lock_file);
+        guard
     };
 
     #[cfg(unix)]
@@ -993,28 +1067,40 @@ fn extract_tree_sync(
             return Err(git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")));
         }
         let mut non_empty = false;
+        let mut read_err: Option<io::Error> = None;
         loop {
+            clear_errno();
             let ent = unsafe { libc::readdir(dirp) };
             if ent.is_null() {
+                let e = io::Error::last_os_error();
+                if e.raw_os_error().unwrap_or(0) != 0 {
+                    read_err = Some(e);
+                }
                 break;
             }
             let name = unsafe { std::ffi::CStr::from_ptr((*ent).d_name.as_ptr()) }.to_bytes();
-            if name != b"." && name != b".." {
+            if name != b"." && name != b".." && name != EXTRACT_LOCK_NAME.as_bytes() {
                 non_empty = true;
                 break;
             }
         }
         unsafe { libc::closedir(dirp) };
+        if let Some(e) = read_err {
+            return Err(git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")));
+        }
         if non_empty {
             return Err(git_err("DEST_NOT_EMPTY", format!("{dest_dir} is not empty")));
         }
     }
     #[cfg(not(unix))]
     {
-        let mut rd = fs::read_dir(&canonical_dest)
+        let rd = fs::read_dir(&canonical_dest)
             .map_err(|e| git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")))?;
-        if rd.next().is_some() {
-            return Err(git_err("DEST_NOT_EMPTY", format!("{dest_dir} is not empty")));
+        for item in rd {
+            let ent = item.map_err(|e| git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")))?;
+            if ent.file_name().to_string_lossy() != EXTRACT_LOCK_NAME {
+                return Err(git_err("DEST_NOT_EMPTY", format!("{dest_dir} is not empty")));
+            }
         }
     }
 
@@ -1116,14 +1202,29 @@ fn extract_tree_sync(
             }
             let c_leaf = std::ffi::CString::new(parts[parts.len() - 1])
                 .map_err(|_| git_err("INVALID_PATH", format!("NUL byte in {}", entry.rel)))?;
-            let mode: libc::mode_t = if entry.mode == "100755" { 0o755 } else { 0o666 };
-            let file_fd = unsafe {
-                libc::openat(
-                    cur_fd,
-                    c_leaf.as_ptr(),
-                    libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
-                    mode as libc::c_uint,
-                )
+            let mode: libc::mode_t = if entry.mode == "100755" { 0o777 } else { 0o666 };
+            let file_fd = if entry.rel == EXTRACT_LOCK_NAME {
+                // Rare literal tree entry matching the reservation name: overwrite our lock file at the end.
+                let fd = unsafe {
+                    libc::openat(
+                        cur_fd,
+                        c_leaf.as_ptr(),
+                        libc::O_WRONLY | libc::O_TRUNC | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                    )
+                };
+                if fd >= 0 {
+                    unsafe { libc::fchmod(fd, mode & !0o022) };
+                }
+                fd
+            } else {
+                unsafe {
+                    libc::openat(
+                        cur_fd,
+                        c_leaf.as_ptr(),
+                        libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                        mode as libc::c_uint,
+                    )
+                }
             };
             drop(held_parent);
             if file_fd < 0 {
@@ -1140,7 +1241,8 @@ fn extract_tree_sync(
         };
         #[cfg(not(unix))]
         let mut f: fs::File = {
-            // Create parent directories one component at a time under `canonical_dest` without silently merging case-colliding spellings.
+            // Create parent directories one component at a time under `canonical_dest` without
+            // silently merging case-colliding spellings, pinning each dir handle on Windows (no FILE_SHARE_DELETE).
             let mut cur_dir = canonical_dest.clone();
             let mut cur_rel = String::new();
             for dir_part in &parts[..parts.len() - 1] {
@@ -1160,12 +1262,25 @@ fn extract_tree_sync(
                             git_err("IO_ERROR", format!("cannot create directory {cur_rel}: {e}"))
                         }
                     })?;
+                    #[cfg(windows)]
+                    {
+                        _pinned_subdirs.push(open_windows_pinned_dir(&cur_dir, &cur_rel)?);
+                    }
                     created_dirs.insert(cur_rel.clone());
                 }
             }
             let target = cur_dir.join(parts[parts.len() - 1]);
             let mut open_opts = fs::OpenOptions::new();
-            open_opts.write(true).create_new(true);
+            if entry.rel == EXTRACT_LOCK_NAME {
+                open_opts.write(true).truncate(true);
+            } else {
+                open_opts.write(true).create_new(true);
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::OpenOptionsExt;
+                open_opts.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+            }
             open_opts.open(&target).map_err(|e| {
                 if e.kind() == io::ErrorKind::AlreadyExists {
                     git_err(
@@ -1181,6 +1296,10 @@ fn extract_tree_sync(
             .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", entry.rel)))?;
         total_bytes += obj.data.len() as u64;
         files.push(entry.rel);
+    }
+
+    if files.iter().any(|r| r == EXTRACT_LOCK_NAME) {
+        lock_guard.armed = false;
     }
 
     Ok(NativeExtractResult {
@@ -1337,11 +1456,24 @@ fn prepare_commit_sync(
                 .try_find_object(id)
                 .map_err(|e| git_err("REPO_CORRUPT", format!("cannot read parent {id}: {e}")))?
                 .ok_or_else(|| git_err("PARENT_NOT_FOUND", format!("parent {id} is not in repository")))?;
-            obj.try_into_commit()
+            let tid = obj
+                .try_into_commit()
                 .map_err(|e| git_err("INVALID_OID", format!("parent {id} is not a commit: {e}")))?
                 .tree_id()
                 .map_err(|e| git_err("REPO_CORRUPT", format!("parent {id} has no tree: {e}")))?
-                .detach()
+                .detach();
+            // Validate parent's advertised root tree exists & is a tree BEFORE choosing foundation (R9 Minor #2).
+            let tree_obj = repo
+                .try_find_object(tid)
+                .map_err(|e| git_err("REPO_CORRUPT", format!("cannot read parent tree {tid}: {e}")))?
+                .ok_or_else(|| git_err("REPO_CORRUPT", format!("parent {id} tree {tid} is missing")))?;
+            if tree_obj.kind != gix::object::Kind::Tree {
+                return Err(git_err(
+                    "REPO_CORRUPT",
+                    format!("parent {id} tree {tid} is {:?}, expected tree", tree_obj.kind),
+                ));
+            }
+            tid
         }
         None => gix::hash::ObjectId::empty_tree(repo.object_hash()),
     };
@@ -1568,7 +1700,135 @@ enum LooseRefState {
     Invalid,
 }
 
+const MAX_LOOSE_REF_BYTES: usize = 64 * 1024;
+const MAX_PACKED_REFS_BYTES: usize = 32 * 1024 * 1024;
+
+/// Open a regular metadata file without following symlinks or blocking on FIFOs/special files,
+/// verify `fstat` is a regular file, and read at most `max_bytes` (R9 Plugin Major #5).
+fn read_regular_file_bounded(path: &Path, max_bytes: usize, label: &str) -> Result<Option<Vec<u8>>> {
+    let mut opts = fs::OpenOptions::new();
+    opts.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        opts.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+    }
+    let file = match opts.open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(git_err("IO_ERROR", format!("cannot open {label}: {e}"))),
+    };
+    let meta = file
+        .metadata()
+        .map_err(|e| git_err("IO_ERROR", format!("cannot fstat {label}: {e}")))?;
+    if !meta.file_type().is_file() {
+        return Err(git_err("REPO_CORRUPT", format!("{label} is not a regular file")));
+    }
+    if meta.len() as usize > max_bytes {
+        return Err(git_err("REPO_CORRUPT", format!("{label} exceeds maximum size")));
+    }
+    let mut buf = Vec::with_capacity(meta.len().min(max_bytes as u64) as usize);
+    use std::io::Read;
+    file.take((max_bytes as u64) + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| git_err("IO_ERROR", format!("cannot read {label}: {e}")))?;
+    if buf.len() > max_bytes {
+        return Err(git_err("REPO_CORRUPT", format!("{label} exceeds maximum size")));
+    }
+    Ok(Some(buf))
+}
+
+fn decode_loose_ref_bytes(
+    bytes: &[u8],
+    full_name: &gix::refs::FullName,
+    object_hash: gix::hash::Kind,
+) -> LooseRefState {
+    let hex_len = object_hash.len_in_hex();
+    if !bytes.starts_with(b"ref:") {
+        // Match Git's `parse_loose_ref_contents` delimiter check: exact hex OID followed ONLY by
+        // optional ASCII whitespace (rejecting e.g. `<oid>!` that gix-ref 0.70 accepts, R6 Major #22).
+        if bytes.len() < hex_len
+            || !bytes[..hex_len].iter().all(|b| b.is_ascii_hexdigit())
+            || !bytes[hex_len..]
+                .iter()
+                .all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
+        {
+            return LooseRefState::Invalid;
+        }
+    }
+    match gix::refs::file::loose::Reference::try_from_path(full_name.clone(), bytes, object_hash) {
+        Ok(loose_ref) => match loose_ref.target {
+            gix::refs::Target::Object(oid) => LooseRefState::Object(oid),
+            gix::refs::Target::Symbolic(_) => LooseRefState::Symbolic,
+        },
+        Err(_) => LooseRefState::Invalid,
+    }
+}
+
 /// Decode a loose ref file under lock using gitoxide's canonical loose-ref parser (R5 Minor #23).
+/// On Unix, reads relative to the pinned parent directory fd with `O_NONBLOCK | O_NOFOLLOW` so
+/// neither parent swaps nor FIFOs can redirect or hang commit/close (R9 Plugin Majors #3 & #5).
+#[cfg(unix)]
+fn read_loose_ref_at_pinned_parent(
+    parent_fd: std::os::unix::io::RawFd,
+    leaf: &str,
+    full_name: &gix::refs::FullName,
+    object_hash: gix::hash::Kind,
+) -> Result<LooseRefState> {
+    use std::io::Read;
+    use std::os::unix::io::FromRawFd;
+    let c_leaf = std::ffi::CString::new(leaf)
+        .map_err(|_| git_err("INVALID_REF", format!("NUL byte in ref leaf {leaf}")))?;
+    let raw_fd = unsafe {
+        libc::openat(
+            parent_fd,
+            c_leaf.as_ptr(),
+            libc::O_RDONLY | libc::O_NONBLOCK | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+        )
+    };
+    if raw_fd < 0 {
+        let e = io::Error::last_os_error();
+        if e.kind() == io::ErrorKind::NotFound {
+            return Ok(LooseRefState::Absent);
+        }
+        let raw = e.raw_os_error();
+        if raw == Some(libc::ELOOP) {
+            return Ok(LooseRefState::Invalid);
+        }
+        if raw == Some(libc::EISDIR) {
+            return Ok(LooseRefState::Directory);
+        }
+        return Err(git_err("IO_ERROR", format!("cannot open loose ref {leaf}: {e}")));
+    }
+    let file = unsafe { fs::File::from_raw_fd(raw_fd) };
+    let meta = file
+        .metadata()
+        .map_err(|e| git_err("IO_ERROR", format!("cannot fstat loose ref {leaf}: {e}")))?;
+    if meta.is_dir() {
+        return Ok(LooseRefState::Directory);
+    }
+    if !meta.file_type().is_file() {
+        return Ok(LooseRefState::Invalid);
+    }
+    if meta.len() as usize > MAX_LOOSE_REF_BYTES {
+        return Ok(LooseRefState::Invalid);
+    }
+    let mut bytes = Vec::with_capacity(meta.len().min(MAX_LOOSE_REF_BYTES as u64) as usize);
+    file.take((MAX_LOOSE_REF_BYTES as u64) + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| git_err("IO_ERROR", format!("cannot read loose ref {leaf}: {e}")))?;
+    if bytes.len() > MAX_LOOSE_REF_BYTES {
+        return Ok(LooseRefState::Invalid);
+    }
+    Ok(decode_loose_ref_bytes(&bytes, full_name, object_hash))
+}
+
+#[cfg(not(unix))]
 fn read_loose_ref_under_lock(
     ref_path: &Path,
     full_name: &gix::refs::FullName,
@@ -1590,50 +1850,34 @@ fn read_loose_ref_under_lock(
     if meta.is_dir() {
         return Ok(LooseRefState::Directory);
     }
-    let bytes = fs::read(ref_path).map_err(|e| {
-        git_err(
-            "IO_ERROR",
-            format!("cannot read loose ref {}: {e}", ref_path.display()),
-        )
-    })?;
-    let hex_len = object_hash.len_in_hex();
-    if !bytes.starts_with(b"ref:") {
-        // Match Git's `parse_loose_ref_contents` delimiter check: exact hex OID followed ONLY by
-        // optional ASCII whitespace (rejecting e.g. `<oid>!` that gix-ref 0.70 accepts, R6 Major #22).
-        if bytes.len() < hex_len
-            || !bytes[..hex_len].iter().all(|b| b.is_ascii_hexdigit())
-            || !bytes[hex_len..]
-                .iter()
-                .all(|b| matches!(b, b' ' | b'\t' | b'\r' | b'\n'))
-        {
-            return Ok(LooseRefState::Invalid);
-        }
+    if !meta.file_type().is_file() {
+        return Ok(LooseRefState::Invalid);
     }
-    match gix::refs::file::loose::Reference::try_from_path(full_name.clone(), &bytes, object_hash) {
-        Ok(loose_ref) => match loose_ref.target {
-            gix::refs::Target::Object(oid) => Ok(LooseRefState::Object(oid)),
-            gix::refs::Target::Symbolic(_) => Ok(LooseRefState::Symbolic),
-        },
-        Err(_) => Ok(LooseRefState::Invalid),
-    }
+    let Some(bytes) = read_regular_file_bounded(
+        ref_path,
+        MAX_LOOSE_REF_BYTES,
+        &format!("loose ref {}", ref_path.display()),
+    )?
+    else {
+        return Ok(LooseRefState::Absent);
+    };
+    Ok(decode_loose_ref_bytes(&bytes, full_name, object_hash))
 }
 
-/// Read packed-refs freshly from disk using gitoxide's canonical `gix::refs::packed::Buffer`
-/// parser and preserve raw ref-name bytes so comparisons are byte-exact (R5 Major #15).
+/// Read `$GIT_DIR/packed-refs` directly from disk and parse with gitoxide's canonical packed-refs
+/// parser (R5 Minor #23). Opens with `O_NONBLOCK | O_NOFOLLOW` and checks regular file (R9 Major #5).
 fn read_fresh_packed_refs(
     git_dir: &Path,
     object_hash: gix::hash::Kind,
 ) -> Result<Vec<(Vec<u8>, gix::hash::ObjectId)>> {
     let packed_path = git_dir.join("packed-refs");
-    let bytes = match fs::read(&packed_path) {
-        Ok(b) => b,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => {
-            return Err(git_err(
-                "IO_ERROR",
-                format!("cannot read packed-refs {}: {e}", packed_path.display()),
-            ))
-        }
+    let Some(bytes) = read_regular_file_bounded(
+        &packed_path,
+        MAX_PACKED_REFS_BYTES,
+        &format!("packed-refs {}", packed_path.display()),
+    )?
+    else {
+        return Ok(Vec::new());
     };
     if bytes.is_empty() {
         return Ok(Vec::new());
@@ -1693,15 +1937,151 @@ fn acquire_packed_refs_lock(git_dir: &Path) -> Result<RefLockGuard> {
     Err(git_err("CAS_CONFLICT", "packed-refs is locked"))
 }
 
-/// Track newly created parent directories under `$GIT_DIR/refs/` and prune them on failure so a
-/// rejected child creation never leaves an empty directory blocking a packed ancestor (R5 Major #16).
-struct CreatedDirsGuard {
-    dirs: Vec<std::path::PathBuf>,
+/// Track newly created parent directories under `$GIT_DIR/refs/` AND pin the entire parent chain
+/// through lock, read, rename, and cleanup so no ancestor can be swapped mid-CAS (R9 Major #3).
+#[cfg(unix)]
+struct PinnedRefParents {
+    /// Held open for the duration of CAS: `[git_dir, seg0, ..., parent]`.
+    fds: Vec<std::os::unix::io::OwnedFd>,
+    /// `(parent_fd_index, created_child_name)` for rollback via `unlinkat(..., AT_REMOVEDIR)`.
+    created: Vec<(usize, std::ffi::CString)>,
     armed: bool,
 }
+#[cfg(unix)]
+impl PinnedRefParents {
+    fn leaf_parent_fd(&self) -> std::os::unix::io::RawFd {
+        use std::os::unix::io::AsRawFd;
+        self.fds.last().expect("at least git_dir fd").as_raw_fd()
+    }
+}
+#[cfg(unix)]
+impl Drop for PinnedRefParents {
+    fn drop(&mut self) {
+        if self.armed {
+            use std::os::unix::io::AsRawFd;
+            for (idx, c_name) in self.created.iter().rev() {
+                unsafe {
+                    libc::unlinkat(self.fds[*idx].as_raw_fd(), c_name.as_ptr(), libc::AT_REMOVEDIR);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+struct PinnedRefLockGuard {
+    parent_fd: std::os::unix::io::RawFd,
+    c_lock_name: std::ffi::CString,
+    armed: bool,
+}
+#[cfg(unix)]
+impl Drop for PinnedRefLockGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            unsafe {
+                libc::unlinkat(self.parent_fd, self.c_lock_name.as_ptr(), 0);
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+fn create_and_pin_ref_parent_dirs(
+    git_dir: &Path,
+    ref_rel: &str,
+    ref_name: &str,
+) -> Result<PinnedRefParents> {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::io::{AsRawFd, FromRawFd, OwnedFd};
+    let c_root = std::ffi::CString::new(git_dir.as_os_str().as_bytes())
+        .map_err(|_| git_err("IO_ERROR", "gitdir contains NUL byte"))?;
+    let root_fd = unsafe {
+        libc::open(
+            c_root.as_ptr(),
+            libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC,
+        )
+    };
+    if root_fd < 0 {
+        let e = io::Error::last_os_error();
+        return Err(git_err(
+            "IO_ERROR",
+            format!("cannot open gitdir {}: {e}", git_dir.display()),
+        ));
+    }
+    let mut state = PinnedRefParents {
+        fds: vec![unsafe { OwnedFd::from_raw_fd(root_fd) }],
+        created: Vec::new(),
+        armed: true,
+    };
+    let segs: Vec<&str> = ref_rel.split('/').collect();
+    for seg in &segs[..segs.len().saturating_sub(1)] {
+        let parent_idx = state.fds.len() - 1;
+        let parent_fd = state.fds[parent_idx].as_raw_fd();
+        let c_seg = std::ffi::CString::new(*seg)
+            .map_err(|_| git_err("INVALID_REF", format!("NUL byte in ref {ref_name}")))?;
+        let mut raw_fd = unsafe {
+            libc::openat(
+                parent_fd,
+                c_seg.as_ptr(),
+                libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+            )
+        };
+        if raw_fd < 0 {
+            let e = io::Error::last_os_error();
+            if e.kind() == io::ErrorKind::NotFound {
+                let mk = unsafe { libc::mkdirat(parent_fd, c_seg.as_ptr(), 0o777) };
+                if mk == 0 {
+                    state.created.push((parent_idx, c_seg.clone()));
+                } else {
+                    let me = io::Error::last_os_error();
+                    if me.kind() != io::ErrorKind::AlreadyExists {
+                        return Err(git_err(
+                            "IO_ERROR",
+                            format!("cannot create ref parent {seg} for {ref_name}: {me}"),
+                        ));
+                    }
+                }
+                raw_fd = unsafe {
+                    libc::openat(
+                        parent_fd,
+                        c_seg.as_ptr(),
+                        libc::O_RDONLY | libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                    )
+                };
+            }
+        }
+        if raw_fd < 0 {
+            let e = io::Error::last_os_error();
+            let raw = e.raw_os_error();
+            if raw == Some(libc::ENOTDIR) || raw == Some(libc::ELOOP) {
+                return Err(git_err(
+                    "CAS_CONFLICT",
+                    format!("ref namespace conflict for {ref_name}: {seg} is not a directory"),
+                ));
+            }
+            return Err(git_err(
+                "IO_ERROR",
+                format!("cannot open ref parent {seg} for {ref_name}: {e}"),
+            ));
+        }
+        state.fds.push(unsafe { OwnedFd::from_raw_fd(raw_fd) });
+    }
+    Ok(state)
+}
+
+#[cfg(not(unix))]
+struct CreatedDirsGuard {
+    dirs: Vec<std::path::PathBuf>,
+    #[cfg(windows)]
+    _pinned: Vec<fs::File>,
+    armed: bool,
+}
+#[cfg(not(unix))]
 impl Drop for CreatedDirsGuard {
     fn drop(&mut self) {
         if self.armed {
+            #[cfg(windows)]
+            self._pinned.clear();
             for dir in self.dirs.iter().rev() {
                 let _ = fs::remove_dir(dir);
             }
@@ -1709,6 +2089,7 @@ impl Drop for CreatedDirsGuard {
     }
 }
 
+#[cfg(not(unix))]
 fn create_ref_parent_dirs(
     git_dir: &Path,
     ref_rel: &str,
@@ -1716,6 +2097,8 @@ fn create_ref_parent_dirs(
 ) -> Result<CreatedDirsGuard> {
     let mut created = CreatedDirsGuard {
         dirs: Vec::new(),
+        #[cfg(windows)]
+        _pinned: Vec::new(),
         armed: true,
     };
     let segs: Vec<&str> = ref_rel.split('/').collect();
@@ -1774,6 +2157,16 @@ fn create_ref_parent_dirs(
                     format!("cannot stat ref parent {}: {e}", cur.display()),
                 ));
             }
+        }
+        #[cfg(windows)]
+        {
+            let h = open_windows_pinned_dir(&cur, ref_name).map_err(|_| {
+                git_err(
+                    "CAS_CONFLICT",
+                    format!("ref namespace conflict for {ref_name}: {} is not a real directory", cur.display()),
+                )
+            })?;
+            created._pinned.push(h);
         }
     }
     Ok(created)
@@ -1873,6 +2266,7 @@ fn validate_full_ref_name(ref_name: &str) -> Result<gix::refs::FullName> {
     Ok(full_name)
 }
 
+#[cfg(not(unix))]
 fn fsync_dir_best_effort(dir: &Path) {
     #[cfg(unix)]
     if let Ok(d) = fs::File::open(dir) {
@@ -1928,8 +2322,56 @@ fn cas_ref_sync(
         }
     }
 
+    let leaf_name = ref_rel
+        .rsplit('/')
+        .next()
+        .ok_or_else(|| git_err("INVALID_REF", format!("empty ref name: {ref_name}")))?;
+
+    #[cfg(unix)]
+    let mut created_dirs = create_and_pin_ref_parent_dirs(git_dir, ref_rel, ref_name)?;
+    #[cfg(unix)]
+    let parent_fd = created_dirs.leaf_parent_fd();
+    #[cfg(unix)]
+    let c_leaf = std::ffi::CString::new(leaf_name)
+        .map_err(|_| git_err("INVALID_REF", format!("NUL byte in ref {ref_name}")))?;
+    #[cfg(unix)]
+    let c_lock_name = std::ffi::CString::new(format!("{leaf_name}.lock"))
+        .map_err(|_| git_err("INVALID_REF", format!("NUL byte in ref {ref_name}")))?;
+    #[cfg(unix)]
+    let (mut lock_file, mut guard) = {
+        use std::os::unix::io::FromRawFd;
+        let lock_fd = unsafe {
+            libc::openat(
+                parent_fd,
+                c_lock_name.as_ptr(),
+                libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC,
+                0o666 as libc::c_uint,
+            )
+        };
+        if lock_fd < 0 {
+            let e = io::Error::last_os_error();
+            if e.kind() == io::ErrorKind::AlreadyExists {
+                return Err(git_err("CAS_CONFLICT", format!("ref {ref_name} is locked")));
+            }
+            return Err(git_err("IO_ERROR", format!("cannot lock {ref_name}: {e}")));
+        }
+        (
+            unsafe { fs::File::from_raw_fd(lock_fd) },
+            PinnedRefLockGuard {
+                parent_fd,
+                c_lock_name: c_lock_name.clone(),
+                armed: true,
+            },
+        )
+    };
+    #[cfg(unix)]
+    let loose = read_loose_ref_at_pinned_parent(parent_fd, leaf_name, &full_name, repo.object_hash())?;
+
+    #[cfg(not(unix))]
     let mut created_dirs = create_ref_parent_dirs(git_dir, ref_rel, ref_name)?;
+    #[cfg(not(unix))]
     let lock_path = git_dir.join(format!("{ref_rel}.lock"));
+    #[cfg(not(unix))]
     let mut lock_file = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -1941,11 +2383,12 @@ fn cas_ref_sync(
                 git_err("IO_ERROR", format!("cannot lock {ref_name}: {e}"))
             }
         })?;
+    #[cfg(not(unix))]
     let mut guard = RefLockGuard {
         path: lock_path.clone(),
         armed: true,
     };
-
+    #[cfg(not(unix))]
     let loose = read_loose_ref_under_lock(&ref_path, &full_name, repo.object_hash())?;
     let mut remove_empty_dir = false;
     match expected_oid {
@@ -2070,14 +2513,28 @@ fn cas_ref_sync(
         }
     }
 
-    if let Err(e) = fs::rename(&lock_path, &ref_path) {
-        for d in removed_empty_dirs.iter().rev() {
-            let _ = fs::create_dir(d);
+    #[cfg(unix)]
+    {
+        if unsafe { libc::renameat(parent_fd, c_lock_name.as_ptr(), parent_fd, c_leaf.as_ptr()) } != 0 {
+            let e = io::Error::last_os_error();
+            for d in removed_empty_dirs.iter().rev() {
+                let _ = fs::create_dir(d);
+            }
+            return Err(git_err("IO_ERROR", format!("cannot publish {ref_name}: {e}")));
         }
-        return Err(git_err("IO_ERROR", format!("cannot publish {ref_name}: {e}")));
+        unsafe { libc::fsync(parent_fd) };
     }
-    if let Some(parent_dir) = ref_path.parent() {
-        fsync_dir_best_effort(parent_dir);
+    #[cfg(not(unix))]
+    {
+        if let Err(e) = fs::rename(&lock_path, &ref_path) {
+            for d in removed_empty_dirs.iter().rev() {
+                let _ = fs::create_dir(d);
+            }
+            return Err(git_err("IO_ERROR", format!("cannot publish {ref_name}: {e}")));
+        }
+        if let Some(parent_dir) = ref_path.parent() {
+            fsync_dir_best_effort(parent_dir);
+        }
     }
     guard.armed = false;
     created_dirs.armed = false;
@@ -2113,8 +2570,34 @@ impl Task for OpenRepoTask {
     type JsValue = NativeRepo;
 
     fn compute(&mut self) -> Result<Self::Output> {
+        let dir_meta = fs::metadata(&self.gitdir)
+            .map_err(|e| git_err("IO_ERROR", format!("cannot stat {}: {e}", self.gitdir)))?;
+        if !dir_meta.is_dir() {
+            return Err(git_err(
+                "IO_ERROR",
+                format!("cannot open bare repository {}: not a directory", self.gitdir),
+            ));
+        }
         let repo = gix::open_opts(&self.gitdir, gix::open::Options::isolated())
             .map_err(|e| git_err("IO_ERROR", format!("gitoxide cannot open {}: {e}", self.gitdir)))?;
+        // Reject linked-worktree / split `commondir` layouts so manual ref CAS and Git always
+        // operate on the exact same ref namespace (R9 Plugin Major #4).
+        let has_commondir = match fs::symlink_metadata(repo.git_dir().join("commondir")) {
+            Ok(_) => true,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => false,
+            Err(e) => {
+                return Err(git_err(
+                    "IO_ERROR",
+                    format!("cannot inspect commondir for {}: {e}", self.gitdir),
+                ));
+            }
+        };
+        if has_commondir || repo.git_dir() != repo.common_dir() {
+            return Err(git_err(
+                "IO_ERROR",
+                format!("split gitdir (commondir) is not supported: {}", self.gitdir),
+            ));
+        }
         Ok(Arc::new(repo.into_sync()))
     }
 
