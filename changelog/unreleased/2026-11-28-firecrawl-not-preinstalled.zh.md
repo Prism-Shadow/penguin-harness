@@ -7,7 +7,7 @@
 
 [English](2026-11-28-firecrawl-not-preinstalled.md)
 
-新 Project 的 `default_agent` 不再带 Firecrawl 搜索插件（`use-firecrawl`），只在有人从插件库安装时才装上。插件仍随产品一起分发，离线也能安装。文档的「插件」页新增一张表，列出随产品自带的插件，并注明新的 `default_agent` 装有其中哪些。
+新 Project 的 `default_agent` 不再带 Firecrawl 搜索插件（`use-firecrawl`），只在有人从插件库安装时才装上。插件仍随产品一起分发，离线也能安装。文档的「插件」页新增一张表，列出随产品自带的插件，并注明新的 `default_agent` 装有其中哪些；页面还说明 0.2.19 之前创建的 `default_agent` 没有多模态工具，可以在「插件」页安装。
 
 ## 细节
 
