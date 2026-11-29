@@ -32,7 +32,6 @@ import {
 import { FILL_APP_MESSAGE, workbenchUiUrl, type WorkbenchTab } from "../../lib/workbench-tabs";
 import { documentLangFor, useLocale } from "../../state/locale";
 import { useTheme } from "../../state/theme";
-import { NativeWorkbenchPage } from "./native-workbench-page";
 import { WorkbenchModelPicker } from "./workbench-model-picker";
 
 /** How long a page that never finishes loading stays hidden before it is shown as it is. */
@@ -46,19 +45,7 @@ interface FrameProps extends FrameLocation {
   onFillApp?: () => void;
 }
 
-export function WorkbenchFrame({ tab, ...props }: FrameProps) {
-  if (tab.builtin !== undefined)
-    return <NativeWorkbenchPage name={tab.builtin} projectId={props.projectId} />;
-  return <WorkbenchIframe {...props} tab={tab} />;
-}
-
-function WorkbenchIframe({
-  projectId,
-  agentId,
-  tab,
-  onFillApp,
-  ...location
-}: Omit<FrameProps, "tab"> & { tab: WorkbenchTab & { src: string } }) {
+export function WorkbenchFrame({ projectId, agentId, tab, onFillApp, ...location }: FrameProps) {
   const { dark, appliedTheme, accent, textSize, fontLatin, fontCjk } = useTheme();
   const lang = documentLangFor(useLocale().locale);
   const frameRef = useRef<HTMLIFrameElement | null>(null);

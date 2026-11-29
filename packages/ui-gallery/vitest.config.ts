@@ -9,9 +9,10 @@
 import { defineConfig } from "vitest/config";
 import { libraryWebAliases } from "../web/vite.config";
 import { mockWebNetwork } from "./src/app/mock/vite-plugin";
+import { RSI_WORKBENCH_SEEDS, rsiWorkbenchSeedsDir } from "./src/app/mock/rsi-workbench-seeds";
 
 export default defineConfig({
   plugins: [mockWebNetwork()],
-  resolve: { alias: libraryWebAliases },
+  resolve: { alias: { ...libraryWebAliases, [RSI_WORKBENCH_SEEDS]: rsiWorkbenchSeedsDir() } },
   test: { environment: "node", include: ["test/**/*.test.ts"] },
 });
