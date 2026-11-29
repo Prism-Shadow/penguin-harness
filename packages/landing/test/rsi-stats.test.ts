@@ -13,7 +13,7 @@ import { BENCHMARKS } from "../src/lib/rsi-stats";
 /** The seeds the pinned workbench writes on its first load, as its catalog lists them. */
 function seedCatalog(): Array<{ id: string; data_url?: string }> {
   const file = createRequire(import.meta.url).resolve(
-    "@penguinharness/rsi-workbench/workbenches/benchmark/seeds/catalog.json",
+    "@penguinharness/rsi-workbench/seeds/catalog.json",
   );
   return JSON.parse(readFileSync(file, "utf8")) as Array<{ id: string; data_url?: string }>;
 }
