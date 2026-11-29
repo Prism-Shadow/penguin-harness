@@ -189,13 +189,25 @@ export function isAgentStateHeld(agentDir: string): boolean {
 /**
  * Acquires a manual admitted lease on `agentDir` (must be called from an already-admitted scope,
  * e.g. `dispatch` handing off a streamed handler response) and registers an optional `onCancel`
- * callback invoked when an exclusive hold (`whileAgentMigrationHeld`) needs to drain streams (R6 #3).
+ * callback invoked when an exclusive hold (`whileAgentMigrationHeld`) needs to drain streams.
+ *
+ * The lease carries its OWN live admission token via `run(fn)` so iterator `next()` and `return()`
+ * cleanup (e.g. `host.setState()` in `finally`) re-enter `withAgentStateAccess` cleanly instead of
+ * deadlocking against an active exclusive hold (R7 Major #1).
  */
 export function acquireAgentStateLease(
   agentDir: string,
   onCancel?: () => void,
-): { release: () => void } {
+): { release: () => void; run: <T>(fn: () => T) => T } {
   const key = path.resolve(agentDir);
+  const existingScope = accessScope.getStore();
+  const inheritedTokens = existingScope?.get(key) ?? [];
+  const liveAncestors = inheritedTokens.filter((t) => activeAccessTokens.has(t));
+  const token = Symbol(`lease:${key}`);
+  activeAccessTokens.add(token);
+  const leaseScope = new Map(existingScope);
+  leaseScope.set(key, [...liveAncestors, token]);
+
   activeAccessOps.set(key, (activeAccessOps.get(key) ?? 0) + 1);
   if (onCancel) {
     let set = cancelableLeases.get(key);
@@ -218,9 +230,13 @@ export function acquireAgentStateLease(
     });
   }
   return {
+    run<T>(fn: () => T): T {
+      return accessScope.run(leaseScope, fn);
+    },
     release() {
       if (released) return;
       released = true;
+      activeAccessTokens.delete(token);
       if (onCancel) {
         const set = cancelableLeases.get(key);
         if (set) {
@@ -231,6 +247,74 @@ export function acquireAgentStateLease(
       decrementAccessOps(key);
     },
   };
+}
+
+/** Per-Agent FIFO lock serializing plugin install/uninstall ownership checks and mutations (R7 Major #10). */
+const pluginMutationQueues = new Map<string, Promise<unknown>>();
+const pluginMutationScope = new AsyncLocalStorage<ReadonlySet<string>>();
+
+export async function withAgentPluginLock<T>(agentDir: string, fn: () => Promise<T>): Promise<T> {
+  const key = path.resolve(agentDir);
+  const held = pluginMutationScope.getStore();
+  if (held?.has(key)) return fn();
+  const prior = pluginMutationQueues.get(key) ?? Promise.resolve();
+  const nextScope = new Set(held);
+  nextScope.add(key);
+  const wrapped = () => pluginMutationScope.run(nextScope, fn);
+  const run = prior.then(wrapped, wrapped);
+  const tail = run.then(
+    () => {
+      if (pluginMutationQueues.get(key) === tail) pluginMutationQueues.delete(key);
+    },
+    () => {
+      if (pluginMutationQueues.get(key) === tail) pluginMutationQueues.delete(key);
+    },
+  );
+  pluginMutationQueues.set(key, tail);
+  return run;
+}
+
+/** Shared per-(agentDir, workbenchId) FIFO queue unifying WorkbenchService ops and plugin installs/uninstalls (R7 Major #10). */
+const sharedWorkbenchQueues = new Map<string, Promise<unknown>>();
+const sharedWorkbenchScope = new AsyncLocalStorage<ReadonlySet<string>>();
+
+export async function withWorkbenchSlot<T>(
+  agentDir: string,
+  workbenchId: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const slotKey = `${path.resolve(agentDir)}\0${workbenchId}`;
+  const held = sharedWorkbenchScope.getStore();
+  if (held?.has(slotKey)) return fn();
+  const prior = sharedWorkbenchQueues.get(slotKey) ?? Promise.resolve();
+  const nextScope = new Set(held);
+  nextScope.add(slotKey);
+  const wrapped = () => sharedWorkbenchScope.run(nextScope, fn);
+  const run = prior.then(wrapped, wrapped);
+  const tail = run.then(
+    () => {
+      if (sharedWorkbenchQueues.get(slotKey) === tail) sharedWorkbenchQueues.delete(slotKey);
+    },
+    () => {
+      if (sharedWorkbenchQueues.get(slotKey) === tail) sharedWorkbenchQueues.delete(slotKey);
+    },
+  );
+  sharedWorkbenchQueues.set(slotKey, tail);
+  return run;
+}
+
+/** Acquires multiple per-workbench FIFO slots in canonical sorted order so concurrent callers never deadlock. */
+export async function withWorkbenchSlots<T>(
+  agentDir: string,
+  workbenchIds: readonly string[],
+  fn: () => Promise<T>,
+): Promise<T> {
+  const sorted = [...new Set(workbenchIds)].sort((a, b) => a.localeCompare(b));
+  const acquire = (idx: number): Promise<T> => {
+    if (idx >= sorted.length) return fn();
+    return withWorkbenchSlot(agentDir, sorted[idx]!, () => acquire(idx + 1));
+  };
+  return acquire(0);
 }
 
 /**

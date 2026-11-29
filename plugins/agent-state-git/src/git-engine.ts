@@ -360,11 +360,15 @@ function gitError(code: GitErrorCode, message: string, cause?: unknown): GitErro
   return Object.assign(new Error(message, cause !== undefined ? { cause } : undefined), { code });
 }
 
-function decodeStrictUtf8(buf: Uint8Array, context: string): string {
+function decodeStrictUtf8(
+  buf: Uint8Array,
+  context: string,
+  code: GitErrorCode = "INVALID_PATH",
+): string {
   try {
     return UTF8_DECODER.decode(buf);
   } catch (err) {
-    throw gitError("INVALID_PATH", `non-UTF-8 bytes in ${context}`, err);
+    throw gitError(code, `non-UTF-8 bytes in ${context}`, err);
   }
 }
 
@@ -1188,7 +1192,11 @@ async function hashDiskFileSafely(
   git: GitProgram,
   gitdir: string,
   filePath: string,
+  signal?: AbortSignal,
 ): Promise<string> {
+  if (signal?.aborted) {
+    throw gitError("IO_ERROR", `hash-object aborted for ${filePath}`);
+  }
   let preLstat;
   try {
     preLstat = await fs.lstat(filePath);
@@ -1276,6 +1284,12 @@ async function hashDiskFileSafely(
       let settled = false;
       let closed = false;
       let pendingErr: Error | null = null;
+      const onAbort = () => {
+        fail(gitError("IO_ERROR", `hash-object aborted for ${filePath}`));
+      };
+      const cleanupAbort = () => {
+        signal?.removeEventListener("abort", onAbort);
+      };
       const fail = (err: Error) => {
         if (pendingErr === null) pendingErr = err;
         try {
@@ -1294,27 +1308,36 @@ async function hashDiskFileSafely(
           // ignore
         }
         if (closed || child.pid === undefined) {
+          cleanupAbort();
           if (settled) return;
           settled = true;
           reject(pendingErr);
         }
       };
+      if (signal) {
+        if (signal.aborted) {
+          onAbort();
+          return;
+        }
+        signal.addEventListener("abort", onAbort, { once: true });
+      }
       // Register child error listener FIRST (R5 Major #19).
       child.on("error", fail);
-      child.on("close", (code, signal) => {
+      child.on("close", (code, exitSignal) => {
         closed = true;
+        cleanupAbort();
         if (settled) return;
         settled = true;
         if (pendingErr !== null) {
           reject(pendingErr);
           return;
         }
-        if (signal !== null || code !== 0) {
+        if (exitSignal !== null || code !== 0) {
           const msg = Buffer.concat(stderr).toString("utf8").trim();
           reject(
             gitError(
               "IO_ERROR",
-              `hash-object failed for ${filePath}: ${msg || signal || `exit ${code}`}`,
+              `hash-object failed for ${filePath}: ${msg || exitSignal || `exit ${code}`}`,
             ),
           );
           return;
@@ -1416,6 +1439,11 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
   let inFlight = 0;
   let closePromise: Promise<void> | null = null;
   const drainWaiters: Array<() => void> = [];
+  const closeAbort = new AbortController();
+  const runRepoGit = (
+    args: string[],
+    opts: { input?: Uint8Array; env?: NodeJS.ProcessEnv; allowNonZero?: boolean } = {},
+  ) => runGit(git, gitdir, args, { ...opts, signal: closeAbort.signal });
 
   const notifyDrained = () => {
     if (inFlight === 0 && drainWaiters.length > 0) {
@@ -1455,7 +1483,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
 
     let curTree = rootTree.oid;
     for (const seg of prefix.split("/")) {
-      const ls = await runGit(git, gitdir, ["ls-tree", "-z", curTree, "--", seg], {
+      const ls = await runRepoGit(["ls-tree", "-z", curTree, "--", seg], {
         allowNonZero: true,
       });
       if (ls.status !== 0) {
@@ -1504,7 +1532,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
     const args = withSize
       ? ["ls-tree", "-z", "-r", "-l", treeOid]
       : ["ls-tree", "-z", "-r", treeOid];
-    const ls = await runGit(git, gitdir, args, { allowNonZero: true });
+    const ls = await runRepoGit(args, { allowNonZero: true });
     if (ls.status !== 0) {
       throw gitError("REPO_CORRUPT", `git ls-tree failed on ${treeOid}: ${ls.stderr}`);
     }
@@ -1521,10 +1549,10 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
     for (const f of files) {
       const mode: GitFileMode = f.mode ?? "100644";
       if (f.source.kind === "file") {
-        const oid = await hashDiskFileSafely(git, gitdir, f.source.path);
+        const oid = await hashDiskFileSafely(git, gitdir, f.source.path, closeAbort.signal);
         results.push({ rel: f.rel, oid, mode });
       } else {
-        const res = await runGit(git, gitdir, ["hash-object", "-w", "--no-filters", "--stdin"], {
+        const res = await runRepoGit(["hash-object", "-w", "--no-filters", "--stdin"], {
           input: f.source.body,
         });
         results.push({ rel: f.rel, oid: res.stdout.toString("ascii").trim(), mode });
@@ -1536,7 +1564,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
   return {
     resolveHead(): Promise<{ ref: string; commit: string | null }> {
       return runAdmitted(async () => {
-        const sym = await runGit(git, gitdir, ["symbolic-ref", "HEAD"], { allowNonZero: true });
+        const sym = await runRepoGit(["symbolic-ref", "HEAD"], { allowNonZero: true });
         if (sym.status !== 0) {
           throw gitError(
             "INVALID_REF",
@@ -1544,7 +1572,9 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           );
         }
         // Strip ONLY the trailing protocol newline, preserving any valid trailing Unicode spaces (Major #14).
-        const ref = stripSingleTrailingNewline(decodeStrictUtf8(sym.stdout, "symbolic-ref HEAD"));
+        const ref = stripSingleTrailingNewline(
+          decodeStrictUtf8(sym.stdout, "symbolic-ref HEAD", "INVALID_REF"),
+        );
         if (!ref.startsWith("refs/")) {
           throw gitError("INVALID_REF", `HEAD points to non-ref target: ${ref}`);
         }
@@ -1552,7 +1582,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
         // Use exact non-DWIM `show-ref --verify -- <ref>` so an unborn `refs/heads/main` can
         // never resolve to `refs/heads/refs/heads/main` (Major #13).
         const resolveExactCommit = async (): Promise<string | null> => {
-          const shown = await runGit(git, gitdir, ["show-ref", "--verify", "--", ref], {
+          const shown = await runRepoGit(["show-ref", "--verify", "--", ref], {
             allowNonZero: true,
           });
           if (shown.status !== 0) return null;
@@ -1616,7 +1646,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           return null;
         };
 
-        const existsRes = await runGit(git, gitdir, ["show-ref", "--exists", ref], {
+        const existsRes = await runRepoGit(["show-ref", "--exists", ref], {
           allowNonZero: true,
         });
         if (existsRes.status === 2) {
@@ -1719,7 +1749,10 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             throw gitError("REPO_CORRUPT", `missing commit object ${oid}`);
           }
           if (obj.type !== "commit") {
-            throw gitError("REPO_CORRUPT", `object ${oid} is ${obj.type}, expected commit`);
+            throw gitError(
+              missingIsNull ? "INVALID_OID" : "REPO_CORRUPT",
+              `object ${oid} is ${obj.type}, expected commit`,
+            );
           }
           const headerLines = obj.header.toString("utf8").split("\n");
           let rootTree: string | null = null;
@@ -1975,7 +2008,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
         }
         // Validate full refname with Git's canonical validator BEFORE any hook or filesystem path
         // work (rejects `.lock` suffix, `..`, `@{`, control chars, etc., R5 Major #12).
-        const refFmt = await runGit(git, gitdir, ["check-ref-format", refName], {
+        const refFmt = await runRepoGit(["check-ref-format", refName], {
           allowNonZero: true,
         });
         if (refFmt.status !== 0) {
@@ -2019,7 +2052,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             type RawTreeEntry = { mode: string; type: string; oid: string; name: Buffer };
             const readDirectTreeEntries = async (tOid: string | null): Promise<RawTreeEntry[]> => {
               if (tOid === null) return [];
-              const ls = await runGit(git, gitdir, ["ls-tree", "-z", tOid]);
+              const ls = await runRepoGit(["ls-tree", "-z", tOid]);
               const entries: RawTreeEntry[] = [];
               let pos = 0;
               while (pos < ls.stdout.length) {
@@ -2051,7 +2084,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
                   Buffer.from([0]),
                 );
               }
-              const mk = await runGit(git, gitdir, ["mktree", "-z"], {
+              const mk = await runRepoGit(["mktree", "-z"], {
                 input: chunks.length > 0 ? Buffer.concat(chunks) : Buffer.alloc(0),
               });
               return mk.stdout.toString("ascii").trim();
@@ -2131,7 +2164,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             const loadParent =
               expectedParent !== null && !(change.kind === "replace" && prefix === "");
             if (loadParent) {
-              const rt = await runGit(git, gitdir, ["read-tree", expectedParent!], {
+              const rt = await runRepoGit(["read-tree", expectedParent!], {
                 env: indexEnv,
                 allowNonZero: true,
               });
@@ -2153,7 +2186,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             let cachedIndexEntries: Buffer[] | null = null;
             const getRawIndexEntries = async (): Promise<Buffer[]> => {
               if (cachedIndexEntries !== null) return cachedIndexEntries;
-              const ls = await runGit(git, gitdir, ["ls-files", "-z"], { env: indexEnv });
+              const ls = await runRepoGit(["ls-files", "-z"], { env: indexEnv });
               const rawList: Buffer[] = [];
               let pos = 0;
               while (pos < ls.stdout.length) {
@@ -2253,7 +2286,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
               }
             }
 
-            const wt = await runGit(git, gitdir, ["write-tree"], { env: indexEnv });
+            const wt = await runRepoGit(["write-tree"], { env: indexEnv });
             treeOid = wt.stdout.toString("ascii").trim();
           }
 
@@ -2271,7 +2304,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             Buffer.from(`${headerLines.join("\n")}\n`, "utf8"),
             Buffer.from(message, "utf8"),
           ]);
-          const ct = await runGit(git, gitdir, ["hash-object", "-t", "commit", "-w", "--stdin"], {
+          const ct = await runRepoGit(["hash-object", "-t", "commit", "-w", "--stdin"], {
             input: commitPayload,
           });
           commitOid = ct.stdout.toString("ascii").trim();
@@ -2471,9 +2504,27 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
       closing = true;
       closePromise = (async () => {
         if (inFlight > 0) {
-          await new Promise<void>((resolve) => drainWaiters.push(resolve));
+          const drained = new Promise<void>((resolve) => drainWaiters.push(resolve));
+          let graceTimer: ReturnType<typeof setTimeout> | null = null;
+          const graceExpired = await Promise.race([
+            drained.then(() => false),
+            new Promise<boolean>((resolve) => {
+              graceTimer = setTimeout(() => resolve(true), 2000);
+              graceTimer.unref();
+            }),
+          ]);
+          if (graceTimer !== null) clearTimeout(graceTimer);
+          if (graceExpired && inFlight > 0) {
+            // Cancel stalled subprocesses and close batch helpers so close() can never hang forever (R7 Major #12).
+            closeAbort.abort();
+            await Promise.allSettled([batchCheck.close(), batchCat.close()]);
+            if (inFlight > 0) {
+              await drained;
+            }
+          }
         }
         closed = true;
+        closeAbort.abort();
         await Promise.allSettled([batchCheck.close(), batchCat.close()]);
       })();
       return closePromise;
@@ -2482,13 +2533,20 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
 }
 
 async function assertSupportedFilesSha1Repo(git: GitProgram, gitdir: string): Promise<void> {
-  try {
-    await fs.stat(path.join(gitdir, "HEAD"));
-  } catch (err) {
-    throw gitError("IO_ERROR", `cannot open bare repository ${gitdir}`, err);
+  // Let Git itself validate the bare repository layout (HEAD, objects/, refs/, config) instead of
+  // hand-checking only `HEAD` (R7 Minor #18).
+  const bareCheck = await runGit(git, gitdir, ["rev-parse", "--is-bare-repository"], {
+    allowNonZero: true,
+  });
+  if (bareCheck.status !== 0 || bareCheck.stdout.toString("utf8").trim() !== "true") {
+    throw gitError(
+      "IO_ERROR",
+      `cannot open bare repository ${gitdir}: ${bareCheck.stderr || "not a bare git repository"}`,
+    );
   }
   // Reject unsupported ref backends (e.g. reftable) and non-SHA-1 object formats upfront at open()
   // so manual files-backend CAS can never silently write invisible loose refs (R6 Major #23).
+  // `git config --get` documents status 1 for absent key; any other nonzero status is a real error.
   const refFmt = await runGit(
     git,
     gitdir,
@@ -2497,6 +2555,12 @@ async function assertSupportedFilesSha1Repo(git: GitProgram, gitdir: string): Pr
       allowNonZero: true,
     },
   );
+  if (refFmt.status !== 0 && refFmt.status !== 1) {
+    throw gitError(
+      "IO_ERROR",
+      `cannot read extensions.refStorage in ${gitdir}: ${refFmt.stderr || `exit ${refFmt.status}`}`,
+    );
+  }
   const refStorage = refFmt.status === 0 ? refFmt.stdout.toString("utf8").trim().toLowerCase() : "";
   if (refStorage !== "" && refStorage !== "files") {
     throw gitError("IO_ERROR", `unsupported repository ref storage backend: ${refStorage}`);
@@ -2514,6 +2578,12 @@ async function assertSupportedFilesSha1Repo(git: GitProgram, gitdir: string): Pr
     ["config", "--local", "--get", "extensions.objectFormat"],
     { allowNonZero: true },
   );
+  if (objFmt.status !== 0 && objFmt.status !== 1) {
+    throw gitError(
+      "IO_ERROR",
+      `cannot read extensions.objectFormat in ${gitdir}: ${objFmt.stderr || `exit ${objFmt.status}`}`,
+    );
+  }
   const objectFormat =
     objFmt.status === 0 ? objFmt.stdout.toString("utf8").trim().toLowerCase() : "";
   if (objectFormat !== "" && objectFormat !== "sha1") {

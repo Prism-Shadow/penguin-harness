@@ -302,6 +302,7 @@ export abstract class Workbenches {
     agentId: string,
     workbenchId: string,
     by?: VersionAuthor,
+    opts?: { expectedPlugin?: string },
   ): Promise<void>;
   /**
    * The App Center of a Project: a shortcut for every workbench of its Agents on this server

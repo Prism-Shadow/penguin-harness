@@ -849,7 +849,7 @@ impl Drop for ExtractLockGuard {
 
 /// Anchor the extraction reservation lockfile directly beside the canonical destination directory
 /// (never depending on differing Rust vs Node temp-dir env vars like `TMPDIR`/`TMP`, R5 Major #18).
-fn extract_lock_path_for(dest: &Path) -> Result<std::path::PathBuf> {
+fn extract_lock_path_for(dest: &Path) -> Result<(std::path::PathBuf, std::path::PathBuf)> {
     let canonical = fs::canonicalize(dest)
         .map_err(|e| git_err("IO_ERROR", format!("cannot canonicalize {}: {e}", dest.display())))?;
     let Some(parent) = canonical.parent() else {
@@ -880,7 +880,8 @@ fn extract_lock_path_for(dest: &Path) -> Result<std::path::PathBuf> {
         .try_finalize()
         .map_err(|e| git_err("IO_ERROR", format!("cannot hash lock key: {e}")))?
         .to_string();
-    Ok(parent.join(format!(".penguin-extract-lock-{digest}.lock")))
+    let lock_path = parent.join(format!(".penguin-extract-lock-{digest}.lock"));
+    Ok((canonical, lock_path))
 }
 
 fn extract_tree_sync(
@@ -927,9 +928,10 @@ fn extract_tree_sync(
         }
     }
 
-    // Reserve destination outside the extracted namespace so tracked files named
-    // `.penguin-extract.lock` never collide with extraction's own lock (Major #14).
-    let lock_path = extract_lock_path_for(dest)?;
+    // Reserve destination outside the extracted namespace AND use the same canonical destination
+    // for every subsequent read/write so symlink retargeting after reservation cannot write outside
+    // the locked directory (R7 Major #11).
+    let (canonical_dest, lock_path) = extract_lock_path_for(dest)?;
     fs::OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -943,7 +945,7 @@ fn extract_tree_sync(
         })?;
     let _lock_guard = ExtractLockGuard { lock_path };
 
-    let mut rd = fs::read_dir(dest)
+    let mut rd = fs::read_dir(&canonical_dest)
         .map_err(|e| git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")))?;
     if rd.next().is_some() {
         return Err(git_err("DEST_NOT_EMPTY", format!("{dest_dir} is not empty")));
@@ -997,9 +999,9 @@ fn extract_tree_sync(
             ));
         }
 
-        // Create parent directories one component at a time without silently merging case-colliding spellings.
+        // Create parent directories one component at a time under `canonical_dest` without silently merging case-colliding spellings.
         let parts: Vec<&str> = entry.rel.split('/').collect();
-        let mut cur_dir = dest.to_path_buf();
+        let mut cur_dir = canonical_dest.clone();
         let mut cur_rel = String::new();
         for dir_part in &parts[..parts.len() - 1] {
             if !cur_rel.is_empty() {
@@ -1195,12 +1197,17 @@ fn prepare_commit_sync(
         None => None,
     };
     let parent_tree: gix::hash::ObjectId = match parent {
-        Some(id) => repo
-            .find_commit(id)
-            .map_err(|e| git_err("PARENT_NOT_FOUND", format!("parent {id} is not in repository: {e}")))?
-            .tree_id()
-            .map_err(|e| git_err("REPO_CORRUPT", format!("parent {id} has no tree: {e}")))?
-            .detach(),
+        Some(id) => {
+            let obj = repo
+                .try_find_object(id)
+                .map_err(|e| git_err("REPO_CORRUPT", format!("cannot read parent {id}: {e}")))?
+                .ok_or_else(|| git_err("PARENT_NOT_FOUND", format!("parent {id} is not in repository")))?;
+            obj.try_into_commit()
+                .map_err(|e| git_err("INVALID_OID", format!("parent {id} is not a commit: {e}")))?
+                .tree_id()
+                .map_err(|e| git_err("REPO_CORRUPT", format!("parent {id} has no tree: {e}")))?
+                .detach()
+        }
         None => gix::hash::ObjectId::empty_tree(repo.object_hash()),
     };
 

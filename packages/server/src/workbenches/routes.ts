@@ -213,7 +213,7 @@ async function readCapped(body: ReadableStream<Uint8Array> | null): Promise<Uint
   return out;
 }
 
-function respond(response: WorkbenchResponse): Response {
+function respond(response: WorkbenchResponse, method?: string): Response {
   const status = response.status ?? 200;
   const headers = new Headers();
   for (const [name, value] of Object.entries(response.headers ?? {})) {
@@ -226,9 +226,10 @@ function respond(response: WorkbenchResponse): Response {
       continue;
     }
   }
-  // The statuses fetch forbids a body on: constructing a Response with one throws, which
-  // would reach the client as a bare 500 instead of the answer the handler meant.
+  // The statuses fetch forbids a body on (plus HTTP HEAD): closing any returned stream here
+  // guarantees Hono's HEAD wrapper never abandons a leased stream without canceling it (R7 Minor #13).
   const bodiless =
+    method === "HEAD" ||
     status === 101 ||
     status === 103 ||
     status === 204 ||
@@ -791,7 +792,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const response = await deps.workbenches
       .dispatch(projectId, agentId, id, request)
       .catch(notFound);
-    return respond(response);
+    return respond(response, c.req.method);
   });
 
   return app;

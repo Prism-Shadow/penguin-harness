@@ -899,6 +899,60 @@ describe.skipIf(native === null)("GitEngine differential testing: gix <-> gitcl"
         "[core]\n\trepositoryformatversion = 1\n\tbare = true\n[extensions]\n\trefStorage = reftable\n",
       );
       await expect(gitcl.open(reftableDir)).rejects.toMatchObject({ code: "IO_ERROR" });
+
+      // R7 Minor #18: directory containing only HEAD (not a valid bare repo) rejected at open() identically
+      const notBareDir = path.join(root, "not-bare-only-head");
+      await fs.mkdir(notBareDir, { recursive: true });
+      await fs.writeFile(path.join(notBareDir, "HEAD"), "ref: refs/heads/main\n");
+      await expect(gix.open(notBareDir)).rejects.toMatchObject({ code: "IO_ERROR" });
+      await expect(gitcl.open(notBareDir)).rejects.toMatchObject({ code: "IO_ERROR" });
+
+      // R7 Minor #19: existing blob OID passed as commit parent or walkHistory start throws INVALID_OID identically
+      const parityGixDir = path.join(root, "parity-err-gix.git");
+      const parityGitclDir = path.join(root, "parity-err-gitcl.git");
+      await Promise.all([initBare(parityGixDir), initBare(parityGitclDir)]);
+      const [pGix, pGitcl] = await Promise.all([
+        gix.open(parityGixDir),
+        gitcl.open(parityGitclDir),
+      ]);
+      try {
+        const initIn: GitCommitInput = {
+          ref: "refs/heads/main",
+          parent: null,
+          prefix: "wb",
+          change: {
+            kind: "replace",
+            files: [{ rel: "a.txt", source: { kind: "bytes", body: Buffer.from("blob-body") } }],
+          },
+          message: "seed\n",
+          author: { name: "Test", email: "test@example.com" },
+          committer: { name: "Test", email: "test@example.com" },
+          when: { seconds: 1700000000, offset: 0 },
+        };
+        const [cGix, cGitcl] = await Promise.all([pGix.commit(initIn), pGitcl.commit(initIn)]);
+        const [lGix, lGitcl] = await Promise.all([
+          pGix.listTree(cGix, "wb"),
+          pGitcl.listTree(cGitcl, "wb"),
+        ]);
+        const blobOid = lGix![0]!.oid;
+        expect(lGitcl![0]!.oid).toBe(blobOid);
+
+        await expect(pGix.commit({ ...initIn, parent: blobOid })).rejects.toMatchObject({
+          code: "INVALID_OID",
+        });
+        await expect(pGitcl.commit({ ...initIn, parent: blobOid })).rejects.toMatchObject({
+          code: "INVALID_OID",
+        });
+
+        await expect(
+          pGix.walkHistory({ fromCommit: blobOid, prefix: "wb", limit: 10, maxWalk: 10 }),
+        ).rejects.toMatchObject({ code: "INVALID_OID" });
+        await expect(
+          pGitcl.walkHistory({ fromCommit: blobOid, prefix: "wb", limit: 10, maxWalk: 10 }),
+        ).rejects.toMatchObject({ code: "INVALID_OID" });
+      } finally {
+        await Promise.all([pGix.close(), pGitcl.close()]);
+      }
     });
   });
 });

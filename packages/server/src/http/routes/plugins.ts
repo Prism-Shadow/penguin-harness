@@ -110,7 +110,12 @@ import {
   unscopedName,
   zipPluginPackage,
 } from "../../services/plugin-archive.js";
-import { migrateWorkbenches, withAgentStateAccess } from "../../workbenches/migrate.js";
+import {
+  migrateWorkbenches,
+  withAgentPluginLock,
+  withAgentStateAccess,
+  withWorkbenchSlots,
+} from "../../workbenches/migrate.js";
 import type { AgentStateEngines } from "../../workbenches/engines.js";
 import type { PluginLibrary } from "../../plugin/library-module.js";
 import { uninstallAgentPlugin } from "../../services/plugin-uninstall.js";
@@ -272,14 +277,24 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const root = deps.config.root;
     // Hold agent admission across BOTH migration AND plugin filesystem installation so an archive
     // overwrite never races with plugin install recreating `agent_state/workbenches` (R5 Major #1).
-    await withAgentStateAccess(agentDir(root, projectId, agentId), async () => {
+    const dir = agentDir(root, projectId, agentId);
+    const workbenchNames = [
+      ...new Set(plugins.flatMap((plugin) => (plugin.workbenches ?? []).map((w) => w.name))),
+    ];
+    await withAgentStateAccess(dir, async () => {
       await deps.agentConfigService.requireExists(projectId, agentId);
-      await migrateWorkbenches(agentDir(root, projectId, agentId), () => deps.engines.current());
-      await refusingTakenNames(async () => {
-        await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
-        await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
-        for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
-      });
+      await migrateWorkbenches(dir, () => deps.engines.current());
+      // Serialize plugin ownership checks with both sibling plugin mutations and per-workbench
+      // FIFO operations so concurrent installs/deletes cannot interleave receipts and source (R7 Major #10).
+      await withAgentPluginLock(dir, () =>
+        withWorkbenchSlots(dir, workbenchNames, () =>
+          refusingTakenNames(async () => {
+            await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
+            await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
+            for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
+          }),
+        ),
+      );
     });
     // Core reads hook packages when a model context opens: a conversation that is running
     // would keep the old set — or none — until its next compaction. Rebuilding the runtime

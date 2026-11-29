@@ -2,8 +2,8 @@
  * The bare Git repository vocabulary a Git engine plugin compiles against: types only.
  *
  * A GitEngine opens a bare repository (`GitRepo`) whose operations run asynchronously off the
- * main thread and operate directly on the filesystem for bulk reads and writes — zero file body
- * bytes cross the JS heap for disk-backed commits and tree extractions.
+ * main thread and stream bulk reads and writes without buffering full file bodies in JS memory
+ * (native engines bypass the JS heap entirely; CLI engines stream bounded chunks over pipes).
  *
  * Every engine writes the exact same bytes (raw file bytes, verbatim commit message, explicit
  * `100644`/`100755` modes, standard tree sorting, empty-subtree pruning, no host `.gitconfig`

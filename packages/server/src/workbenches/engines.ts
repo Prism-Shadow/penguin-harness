@@ -44,11 +44,42 @@ export abstract class AgentStateEngines {
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
+const engineReadyListeners = new WeakMap<AgentStateEngines, Set<() => void>>();
+
+/** Subscribes to engine readiness transitions so early boots can record their first revision (R7 Minor #15). */
+export function onAgentStateEngineReady(
+  engines: AgentStateEngines,
+  listener: () => void,
+): () => void {
+  let set = engineReadyListeners.get(engines);
+  if (!set) {
+    set = new Set();
+    engineReadyListeners.set(engines, set);
+  }
+  set.add(listener);
+  return () => {
+    set?.delete(listener);
+  };
+}
+
 export class EngineChoice implements AgentStateEngines {
   private readonly ready = new Map<string, GitEngine>();
   /** Why a contribution has no engine, said again if asking for the repository is an error. */
   private readonly without = new Map<string, string>();
   private readonly order: string[] = [];
+
+  private markReady(id: string, engine: GitEngine): void {
+    this.ready.set(id, engine);
+    const set = engineReadyListeners.get(this);
+    if (!set) return;
+    for (const listener of [...set]) {
+      try {
+        listener();
+      } catch {
+        // isolate individual readiness listeners
+      }
+    }
+  }
 
   constructor(
     contributions: ReadonlyArray<{ id: string; name: string; source: GitEngineSource }>,
@@ -83,7 +114,7 @@ export class EngineChoice implements AgentStateEngines {
             void this.tryBundledFallback(id, name, opts)
               .then((fallback) => {
                 if (fallback !== null) {
-                  this.ready.set(id, fallback);
+                  this.markReady(id, fallback);
                   say(`installed override lacked GitEngine.open; using bundled ${fallback.name}`);
                 } else {
                   this.without.set(id, "incompatible engine (missing GitEngine.open)");
@@ -101,7 +132,7 @@ export class EngineChoice implements AgentStateEngines {
               });
             return;
           }
-          this.ready.set(id, engine);
+          this.markReady(id, engine);
           say(`${engine.name} records Agent State versions`);
         },
         (err: unknown) => {

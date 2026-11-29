@@ -199,7 +199,12 @@ export class AgentStateRepo {
     rel: string,
     files: SourceFile[],
     subject: string,
-    opts: { at?: Date; by?: VersionAuthor; allowDuringPendingReplay?: boolean } = {},
+    opts: {
+      at?: Date;
+      by?: VersionAuthor;
+      allowDuringPendingReplay?: boolean;
+      onCommittedTree?: (tree: string) => void;
+    } = {},
   ): Promise<{ commit: string; changed: boolean }> {
     const kept = files.filter((f) => !hasGitName(f.rel));
     if (kept.length < files.length) {
@@ -239,6 +244,7 @@ export class AgentStateRepo {
             }
           }
         }
+        const committedTree = kept.length === 0 ? EMPTY_TREE_OID : treeOidOf(kept);
         const commit = await repo.commit(
           this.commitOf(
             head,
@@ -249,6 +255,7 @@ export class AgentStateRepo {
             opts.by,
           ),
         );
+        opts.onCommittedTree?.(committedTree);
         return { commit: commit.slice(0, SHORT), changed: true };
       });
     });

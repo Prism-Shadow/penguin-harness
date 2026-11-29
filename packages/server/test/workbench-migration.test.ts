@@ -171,4 +171,59 @@ describe("one-time Workbench migration", () => {
     expect(leaseCanceled).toBe(true);
     expect(exclusiveDone).toBe(true);
   });
+
+  it("allows stream lease.run() cleanup to re-enter withAgentStateAccess during forced drain without deadlock (R7 Major #1)", async () => {
+    let exclusiveDone = false;
+    let cleanupRan = false;
+    let lease!: ReturnType<typeof acquireAgentStateLease>;
+
+    await withAgentStateAccess(dir, async () => {
+      lease = acquireAgentStateLease(dir, () => {
+        void lease.run(async () => {
+          await withAgentStateAccess(dir, async () => {
+            cleanupRan = true;
+          });
+          lease.release();
+        });
+      });
+    });
+
+    await whileAgentMigrationHeld(dir, async () => {
+      exclusiveDone = true;
+    });
+
+    expect(cleanupRan).toBe(true);
+    expect(exclusiveDone).toBe(true);
+  });
+
+  it("recovers an interrupted restore from .restore-preserved-* manifest before reading package.json (R7 Major #8)", async () => {
+    const wbDir = path.join(dir, "wb-crash");
+    const aside = path.join(wbDir, ".restore-preserved-crash1");
+    await fs.mkdir(aside, { recursive: true });
+    await fs.writeFile(
+      path.join(aside, "0"),
+      JSON.stringify({ name: "recovered-wb", version: "1.0.0" }),
+    );
+    await fs.writeFile(path.join(aside, "1"), "export default {};\n");
+    await fs.writeFile(path.join(wbDir, "partial.ts"), "partial incoming\n");
+    await fs.writeFile(
+      path.join(aside, ".manifest.json"),
+      JSON.stringify({
+        version: 1,
+        phase: "installing",
+        moved: [
+          { rel: "package.json", backup: "0" },
+          { rel: "index.ts", backup: "1" },
+        ],
+        incoming: ["partial.ts"],
+      }),
+    );
+
+    const recovered = await readFolder(wbDir, "wb-crash");
+    expect(recovered).not.toBeNull();
+    expect(recovered!.pkg.name).toBe("recovered-wb");
+    expect(recovered!.files).toEqual(["index.ts", "package.json"]);
+    await expect(fs.stat(path.join(wbDir, "partial.ts"))).rejects.toMatchObject({ code: "ENOENT" });
+    await expect(fs.stat(aside)).rejects.toMatchObject({ code: "ENOENT" });
+  });
 });

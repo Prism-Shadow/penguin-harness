@@ -83,8 +83,16 @@ export function runGit(
   git: GitProgram,
   gitdir: string,
   args: string[],
-  opts: { input?: Uint8Array; env?: NodeJS.ProcessEnv; allowNonZero?: boolean } = {},
+  opts: {
+    input?: Uint8Array;
+    env?: NodeJS.ProcessEnv;
+    allowNonZero?: boolean;
+    signal?: AbortSignal;
+  } = {},
 ): Promise<{ status: number; stdout: Buffer; stderr: string }> {
+  if (opts.signal?.aborted) {
+    return Promise.reject(new Error(`git ${args[0] ?? ""}: aborted`));
+  }
   return new Promise((resolve, reject) => {
     const child = startGit(git, gitdir, args, opts.env);
     const stdout: Buffer[] = [];
@@ -92,6 +100,12 @@ export function runGit(
     let settled = false;
     let closed = false;
     let pendingErr: Error | null = null;
+    const onAbort = () => {
+      fail(new Error(`git ${args[0] ?? ""}: aborted`));
+    };
+    const cleanupSignal = () => {
+      opts.signal?.removeEventListener("abort", onAbort);
+    };
     const fail = (err: Error) => {
       if (pendingErr === null) pendingErr = err;
       try {
@@ -115,16 +129,21 @@ export function runGit(
         // ignore
       }
       if (closed || child.pid === undefined) {
+        cleanupSignal();
         if (settled) return;
         settled = true;
         reject(pendingErr);
       }
     };
+    if (opts.signal) {
+      opts.signal.addEventListener("abort", onAbort, { once: true });
+    }
     // Always attach child error listener FIRST so EMFILE/ENFILE spawns without initialized stdio
     // pipes reject cleanly instead of emitting an unhandled error event (R5 Major #19).
     child.on("error", fail);
     child.on("close", (code, signal) => {
       closed = true;
+      cleanupSignal();
       if (settled) return;
       settled = true;
       if (pendingErr !== null) {

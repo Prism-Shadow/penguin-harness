@@ -164,11 +164,18 @@ function revisionOf(files: readonly SourceFile[]): string {
 
 /** Reads one workbench folder; null when it is not a workbench (no package.json). */
 export async function readFolder(dir: string, id: string): Promise<WorkbenchFolder | null> {
+  // Automatically finish rolling back any interrupted restore BEFORE reading package.json so a
+  // crash after moving package.json aside never leaves a workbench undiscoverable (R7 Major #8).
+  await recoverInterruptedRestore(dir);
   let raw: string;
   try {
     raw = await fs.readFile(path.join(dir, "package.json"), "utf8");
-  } catch {
-    return null;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    // Only treat genuine absence as non-workbench; rethrow transient EACCES/EMFILE errors so
+    // callers never evict a working runtime as deleted (R7 Minor #16).
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    throw err;
   }
   let pkg: { name?: unknown; version?: unknown; penguin?: { icon?: unknown } } = {};
   try {
@@ -228,8 +235,12 @@ export async function listFolders(base: string): Promise<WorkbenchFolder[]> {
   const out: WorkbenchFolder[] = [];
   for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
     if (!e.isDirectory() || !isWorkbenchId(e.name)) continue;
-    const folder = await readFolder(path.join(base, e.name), e.name);
-    if (folder) out.push(folder);
+    try {
+      const folder = await readFolder(path.join(base, e.name), e.name);
+      if (folder) out.push(folder);
+    } catch {
+      // Skip transiently unreadable folders here; live-runtime eviction rechecks fail closed.
+    }
   }
   return out;
 }
@@ -309,82 +320,186 @@ export async function readExactFolder(
 }
 
 const RESTORE_STAGING = `.restore${TMP_SUFFIX}`;
-/** Distinct prefix for failed-recovery backups so stale staging cleanup NEVER deletes them (R5 Major #30). */
+/** Distinct prefix for crash-recoverable rollback backups outside `RESTORE_STAGING` GC (R7 Major #8). */
 const RESTORE_PRESERVED_PREFIX = ".restore-preserved-";
+const RESTORE_MANIFEST_FILE = ".manifest.json";
 
-async function mkdirTracked(
-  dirPath: string,
-  stopAt: string,
-  undoOps: Array<() => Promise<void>>,
-): Promise<void> {
-  const missing: string[] = [];
+interface RestoreManifest {
+  version: 1;
+  phase: "backing-up" | "installing";
+  moved: Array<{ rel: string; backup: string }>;
+  incoming: string[];
+}
+
+async function writeDurableManifest(aside: string, manifest: RestoreManifest): Promise<void> {
+  const tmp = path.join(aside, `.manifest-${randomBytes(4).toString("hex")}.tmp`);
+  const dest = path.join(aside, RESTORE_MANIFEST_FILE);
+  let fh: fs.FileHandle | null = null;
+  try {
+    fh = await fs.open(tmp, "wx");
+    await fh.writeFile(`${JSON.stringify(manifest)}\n`, "utf8");
+    await fh.sync();
+    await fh.close();
+    fh = null;
+    await fs.rename(tmp, dest);
+  } catch (err) {
+    if (fh !== null) await fh.close().catch(() => undefined);
+    await fs.unlink(tmp).catch(() => undefined);
+    throw err;
+  }
+}
+
+async function pruneEmptyParents(dirPath: string, stopAt: string): Promise<void> {
   let cur = path.resolve(dirPath);
   const root = path.resolve(stopAt);
   while (cur !== root && cur.startsWith(`${root}${path.sep}`)) {
-    if (await fs.lstat(cur).catch(() => null)) break;
-    missing.push(cur);
+    try {
+      await fs.rmdir(cur);
+    } catch {
+      break;
+    }
     cur = path.dirname(cur);
   }
-  for (const d of missing.reverse()) {
-    await fs.mkdir(d);
-    undoOps.push(async () => {
-      await fs.rmdir(d);
-    });
+}
+
+async function rollbackFromAside(
+  dir: string,
+  aside: string,
+  manifest: RestoreManifest,
+): Promise<void> {
+  // 1. Only remove incoming files once all originals were moved aside (phase === "installing"),
+  // so a failure mid-backup NEVER deletes an untouched original file!
+  if (manifest.phase === "installing") {
+    for (const rel of manifest.incoming) {
+      if (!isSourcePath(rel)) continue;
+      const p = path.join(dir, rel);
+      const st = await fs.lstat(p).catch(() => null);
+      if (st !== null && !st.isDirectory()) {
+        await fs.rm(p, { force: true });
+        await pruneEmptyParents(path.dirname(p), dir);
+      }
+    }
+  }
+  // 2. Restore every moved original/blocker in exact reverse order using the durable manifest.
+  for (let i = manifest.moved.length - 1; i >= 0; i -= 1) {
+    const entry = manifest.moved[i]!;
+    if (!isSourcePath(entry.rel)) continue;
+    const src = path.join(aside, entry.backup);
+    if (!(await fs.lstat(src).catch(() => null))) continue;
+    const dest = path.join(dir, entry.rel);
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+    await fs.rename(src, dest);
+  }
+  await fs.rm(aside, { recursive: true, force: true }).catch(() => undefined);
+}
+
+/**
+ * Recovers any interrupted `restoreSourceFromDir` transaction recorded in `.restore-preserved-*`
+ * so a process crash mid-swap never leaves a workbench missing `package.json` or with mixed source
+ * (R7 Major #8).
+ */
+export async function recoverInterruptedRestore(dir: string): Promise<void> {
+  let entries: import("node:fs").Dirent[];
+  try {
+    entries = await fs.readdir(dir, { withFileTypes: true });
+  } catch {
+    return;
+  }
+  const preserved = entries
+    .filter((e) => e.isDirectory() && e.name.startsWith(RESTORE_PRESERVED_PREFIX))
+    .map((e) => e.name)
+    .sort();
+  for (const name of preserved) {
+    const aside = path.join(dir, name);
+    let raw: string;
+    try {
+      raw = await fs.readFile(path.join(aside, RESTORE_MANIFEST_FILE), "utf8");
+    } catch {
+      continue;
+    }
+    let parsed: RestoreManifest;
+    try {
+      parsed = JSON.parse(raw) as RestoreManifest;
+    } catch {
+      continue;
+    }
+    if (
+      parsed.version !== 1 ||
+      (parsed.phase !== "backing-up" && parsed.phase !== "installing") ||
+      !Array.isArray(parsed.moved) ||
+      !Array.isArray(parsed.incoming)
+    ) {
+      continue;
+    }
+    await rollbackFromAside(dir, aside, parsed);
   }
 }
 
 /**
  * Atomically swaps `folder`'s source files with the files populated into `incoming` by `populate`.
- * `state.json`, `node_modules/`, and dot entries stay untouched; on any rename failure all moved
- * files AND newly created directories are undone in exact reverse order (and if undo still fails,
- * the previous files are moved to a preserved backup outside `RESTORE_STAGING` cleanup, R5 Major #30).
+ * `state.json`, `node_modules/`, and dot entries stay untouched; every moved file's original
+ * relative path and transaction phase are durably recorded in `.manifest.json` inside `aside` so
+ * both in-process failures and hard crashes roll back cleanly on restart (R7 Major #8).
  */
 export async function restoreSourceFromDir(
   folder: WorkbenchFolder,
   populate: (incomingDir: string) => Promise<string[]>,
 ): Promise<void> {
+  await recoverInterruptedRestore(folder.dir);
   await removeLeftovers(folder.dir, RESTORE_STAGING);
   const staging = await fs.mkdtemp(path.join(folder.dir, RESTORE_STAGING));
   const incoming = path.join(staging, "new");
-  // Put originals in non-GC recovery storage BEFORE the first move so neither a crash nor a
-  // double failure can have a later restore's `removeLeftovers` delete the only originals (R6 #14).
   const aside = await fs.mkdtemp(path.join(folder.dir, RESTORE_PRESERVED_PREFIX));
   await fs.mkdir(incoming);
-  const undoOps: Array<() => Promise<void>> = [];
-  const move = async (from: string, to: string, trackDestDirs: boolean) => {
-    const destParent = path.dirname(to);
-    if (trackDestDirs) {
-      await mkdirTracked(destParent, folder.dir, undoOps);
-    } else {
-      await fs.mkdir(destParent, { recursive: true });
-    }
-    await fs.rename(from, to);
-    undoOps.push(async () => {
-      await fs.mkdir(path.dirname(from), { recursive: true });
-      await fs.rename(to, from);
-    });
+
+  const manifest: RestoreManifest = {
+    version: 1,
+    phase: "backing-up",
+    moved: [],
+    incoming: [],
+  };
+  let movedAny = false;
+  let seq = 0;
+  const moveAside = async (from: string) => {
+    const rel = path.relative(folder.dir, from).split(path.sep).join("/");
+    const backup = String(seq++);
+    manifest.moved.push({ rel, backup });
+    await writeDurableManifest(aside, manifest);
+    await fs.rename(from, path.join(aside, backup));
+    movedAny = true;
   };
   try {
     const incomingFiles = await populate(incoming);
     const foreign = incomingFiles.find((rel) => !isSourcePath(rel));
     if (foreign) throw new Error(`that version holds ${foreign}, which is not workbench source`);
-    let set = 0;
+    manifest.incoming = [...incomingFiles];
+    await writeDurableManifest(aside, manifest);
+
     for (const rel of folder.files) {
       const current = path.join(folder.dir, rel);
-      if (await fs.lstat(current).catch(() => null))
-        await move(current, path.join(aside, String(set++)), false);
+      if (await fs.lstat(current).catch(() => null)) {
+        await moveAside(current);
+      }
     }
     for (const rel of incomingFiles) {
       const blocker = await blockerOf(folder.dir, rel);
-      if (blocker !== null) await move(blocker, path.join(aside, String(set++)), false);
-      await move(path.join(incoming, rel), path.join(folder.dir, rel), true);
+      if (blocker !== null) {
+        await moveAside(blocker);
+      }
+    }
+    manifest.phase = "installing";
+    await writeDurableManifest(aside, manifest);
+
+    for (const rel of incomingFiles) {
+      const dest = path.join(folder.dir, rel);
+      await fs.mkdir(path.dirname(dest), { recursive: true });
+      await fs.rename(path.join(incoming, rel), dest);
+      movedAny = true;
     }
   } catch (err) {
-    if (undoOps.length > 0) {
+    if (movedAny) {
       try {
-        for (const op of undoOps.reverse()) {
-          await op();
-        }
+        await rollbackFromAside(folder.dir, aside, manifest);
       } catch (undo) {
         await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
         throw new AggregateError(
@@ -392,8 +507,9 @@ export async function restoreSourceFromDir(
           `The restore failed and the previous files could not all be put back; they are kept in ${aside}.`,
         );
       }
+    } else {
+      await fs.rm(aside, { recursive: true, force: true }).catch(() => undefined);
     }
-    await fs.rm(aside, { recursive: true, force: true }).catch(() => undefined);
     await fs.rm(staging, { recursive: true, force: true });
     throw err;
   }
