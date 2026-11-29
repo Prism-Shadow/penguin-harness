@@ -63,7 +63,7 @@ A large plugin may compose multiple sub-modules, each declaring its own `Deps`; 
 
 ```ts
 @Component({
-  depMatrix: [TargetFeature],
+  byFeature: [TargetFeature],
   deps: [
     {
       package: "@penguinharness/agent-state-gix-x86_64-unknown-linux-gnu@0.1.0",
@@ -143,7 +143,7 @@ The default Market view hides `internal` entries and entries targeting other pla
 
 ### 1. Feature and dependency declaration contract
 
-Plugins declare three categories of static metadata (pure literals or package-local symbol references, extractable with zero code execution), which the build tool projects into top-level fields (`features`, `depMatrix`, `deps`) of the package-root `ifaces.json`:
+Plugins declare three categories of static metadata (pure literals or package-local symbol references, extractable with zero code execution), which the build tool projects into top-level fields (`features`, `byFeature`, `deps`) of the package-root `ifaces.json`:
 
 1. **Additive features (`AdditiveFeature`)**:
    - Classified as `kind: "additive"` or `kind: "config"`, with optional defaults and display titles.
@@ -152,9 +152,9 @@ Plugins declare three categories of static metadata (pure literals or package-lo
 2. **Partition classifiers (`PartitionFeature`)**:
    - Must declare an explicit `namespace` (such as `target`, `os`, `arch`, `libc`) and optional static allowlists or safe validation patterns (used strictly for post-parse value checking).
    - Evaluation must be zero-dependency, read-only, and two-tier cached (host probe cache + `(ns, value)` boolean result cache).
-   - In Phase 1, only core built-in classifiers may appear in `depMatrix`.
+   - In Phase 1, only core built-in classifiers may appear in `byFeature`.
 3. **Composable dependency declarations (`Deps`)**:
-   - May be distributed across multiple sub-modules within a plugin's module tree and merged into top-level `depMatrix` and `deps` at build time.
+   - May be distributed across multiple sub-modules within a plugin's module tree and merged into top-level `byFeature` and `deps` at build time.
    - Each dependency names a target package (exact `name@version` for lockstep subpackages, or aligned with PRFC-0005 version baselines for general plugin dependencies), an optional `when` condition (a single `FeatureExpr` string or an array shorthand joined by implicit `&&`), and optional upstream `features`.
    - Metadata-only role declarations do not require dummy wrapper modules or runtime side effects.
 
@@ -167,7 +167,7 @@ Expression parsing and evaluation rules are identical across the build tool, Ind
 #### 2.1 Strict two-stage pipeline
 
 - **Stage 1 (globally fixed lexing and LL(1) parsing)**: turns input text into an expression tree. **Lexing and grammar are never controlled by any classifier's allowlist or validation pattern.**
-- **Stage 2 (post-parse namespace validation)**: verifies that each `ns:value` namespace is declared in `depMatrix`, then checks the lexically clean `value` against that classifier (including normalizing aliases such as `linux-x64` to their canonical target triple).
+- **Stage 2 (post-parse namespace validation)**: verifies that each `ns:value` namespace is declared in `byFeature`, then checks the lexically clean `value` against that classifier (including normalizing aliases such as `linux-x64` to their canonical target triple).
 
 #### 2.2 Lexical isolation
 

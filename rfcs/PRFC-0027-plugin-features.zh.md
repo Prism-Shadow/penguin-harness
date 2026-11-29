@@ -63,7 +63,7 @@ PenguinHarness 插件在向跨平台原生二进制（如内置 Git / gitoxide �
 
 ```ts
 @Component({
-  depMatrix: [TargetFeature],
+  byFeature: [TargetFeature],
   deps: [
     {
       package: "@penguinharness/agent-state-gix-x86_64-unknown-linux-gnu@0.1.0",
@@ -143,7 +143,7 @@ tags = ["internal", "target:x86_64-unknown-linux-gnu"]
 
 ### 1. 特性与依赖的声明契约
 
-插件通过静态可分析的元数据（纯字面量或包内符号引用，零代码执行提取）声明三类信息，并由构建器投影至包根 `ifaces.json` 的顶层字段（`features`、`depMatrix`、`deps`）：
+插件通过静态可分析的元数据（纯字面量或包内符号引用，零代码执行提取）声明三类信息，并由构建器投影至包根 `ifaces.json` 的顶层字段（`features`、`byFeature`、`deps`）：
 
 1. **可加特性（`AdditiveFeature`）**：
    - 分为 `kind: "additive"` 与 `kind: "config"`，支持 `default`、展示标题等静态元信息；
@@ -152,9 +152,9 @@ tags = ["internal", "target:x86_64-unknown-linux-gnu"]
 2. **环境划分分类器（`PartitionFeature`）**：
    - 必须声明显式 `namespace`（如 `target`、`os`、`arch`、`libc`），可选声明静态允许值白名单或安全校验模式（仅在解析后校验值合法性）；
    - 求值逻辑必须零外部依赖、纯只读、支持双层缓存（底层机器探测缓存 + `(ns, value)` 布尔结果缓存）；
-   - Phase 1 仅核心内置分类器允许进入 `depMatrix`。
+   - Phase 1 仅核心内置分类器允许进入 `byFeature`。
 3. **组合式依赖声明（`Deps`）**：
-   - 可分布在插件模块树的多个子模块中（各自声明局部依赖与条件），构建期合并投影进顶层 `depMatrix` 与 `deps`；
+   - 可分布在插件模块树的多个子模块中（各自声明局部依赖与条件），构建期合并投影进顶层 `byFeature` 与 `deps`；
    - 每条依赖包含目标包标识（同步发版的平台子包可钉死精确版本 `name@version`，普通插件依赖与 PRFC-0005 的版本基线衔接）、可选条件 `when`（单条 `FeatureExpr` 字符串，或数组简写等价于 `&&`）以及可选的上游 `features` 列表；
    - 纯元数据声明角色本身不要求引入多余的包装模块，也不需要作为业务模块在运行期产生副作用。
 
@@ -167,7 +167,7 @@ tags = ["internal", "target:x86_64-unknown-linux-gnu"]
 #### 2.1 两阶段职责隔离
 
 - **阶段 1（全局固定词法与 LL(1) 语法解析）**：将输入文本解析为抽象语法树，**词法与语法完全不受任何分类器的值白名单或校验模式影响**。
-- **阶段 2（解析后按命名空间语义校验）**：确认每个 `ns:value` 中的 `ns` 已在 `depMatrix` 中声明，再把已通过词法隔离的纯字符串 `value` 交给对应分类器校验合法性（并解析如 `linux-x64` 到标准 triple 的别名）。
+- **阶段 2（解析后按命名空间语义校验）**：确认每个 `ns:value` 中的 `ns` 已在 `byFeature` 中声明，再把已通过词法隔离的纯字符串 `value` 交给对应分类器校验合法性（并解析如 `linux-x64` 到标准 triple 的别名）。
 
 #### 2.2 词法隔离
 
