@@ -1006,14 +1006,42 @@ describe.skipIf(native === null)("GitEngine differential testing: gix <-> gitcl"
         await Promise.all([pGix.close(), pGitcl.close()]);
       }
 
-      // R9 Plugin Major #4: split commondir gitdir is rejected by open() across both engines
+      // R10 Plugin Major #4 / Minor #3: valid linked-worktree commondir pointing to a REAL bare repo is rejected
+      const realCommonDir = path.join(root, "real-common.git");
+      await initBare(realCommonDir);
       const splitDir = path.join(root, "split-worktree.git");
       await initBare(splitDir);
-      await fs.writeFile(path.join(splitDir, "commondir"), "../other.git\n");
+      await fs.writeFile(path.join(splitDir, "commondir"), "../real-common.git\n");
       await expect(gix.open(splitDir)).rejects.toMatchObject({ code: "IO_ERROR" });
       await expect(gitcl.open(splitDir)).rejects.toMatchObject({ code: "IO_ERROR" });
 
-      // R9 Plugin Major #2: inode-bound extractTree reservation cleans up .penguin-extract.lock
+      // R10 Plugin Major #8: nested `<gitdir>/.git` repo does not hijack opening bare `<gitdir>`
+      const outerBare = path.join(root, "outer-bare.git");
+      await initBare(outerBare);
+      await initBare(path.join(outerBare, ".git"));
+      const outerGix = await gix.open(outerBare);
+      const outerGitcl = await gitcl.open(outerBare);
+      try {
+        const oc = await outerGix.commit({
+          ref: "refs/heads/main",
+          parent: null,
+          prefix: "wb",
+          change: {
+            kind: "replace",
+            files: [{ rel: "a.txt", source: { kind: "bytes", body: Buffer.from("outer") } }],
+          },
+          message: "outer\n",
+          author: { name: "Test", email: "test@example.com" },
+          committer: { name: "Test", email: "test@example.com" },
+          when: { seconds: 1700000002, offset: 0 },
+        });
+        expect((await outerGitcl.resolveHead()).commit).toBe(oc);
+      } finally {
+        await Promise.all([outerGix.close(), outerGitcl.close()]);
+      }
+
+      // R10 Plugin Major #2 / Minor #3: `.git` inode-bound lock allows valid `.penguin-extract.lock/notes`
+      // trees AND enforces synchronized cross-engine mutual exclusion on an empty destination
       const exRepoDir = path.join(root, "extract-lock.git");
       await initBare(exRepoDir);
       const exGix = await gix.open(exRepoDir);
@@ -1025,7 +1053,13 @@ describe.skipIf(native === null)("GitEngine differential testing: gix <-> gitcl"
           prefix: "wb",
           change: {
             kind: "replace",
-            files: [{ rel: "hi.txt", source: { kind: "bytes", body: Buffer.from("hello") } }],
+            files: [
+              { rel: "hi.txt", source: { kind: "bytes", body: Buffer.from("hello") } },
+              {
+                rel: ".penguin-extract.lock/notes",
+                source: { kind: "bytes", body: Buffer.from("valid-tree-entry") },
+              },
+            ],
           },
           message: "hi\n",
           author: { name: "Test", email: "test@example.com" },
@@ -1036,18 +1070,22 @@ describe.skipIf(native === null)("GitEngine differential testing: gix <-> gitcl"
         const dest2 = path.join(root, "ex-dest-2");
         await exGix.extractTree({ commitOid: c1, prefix: "wb", destDir: dest1 });
         await exGitcl.extractTree({ commitOid: c1, prefix: "wb", destDir: dest2 });
-        expect(await fs.readdir(dest1)).toEqual(["hi.txt"]);
-        expect(await fs.readdir(dest2)).toEqual(["hi.txt"]);
-        // Pre-existing reservation lock inside destDir blocks both engines with DEST_NOT_EMPTY
-        const lockedDest = path.join(root, "ex-locked");
-        await fs.mkdir(lockedDest, { recursive: true });
-        await fs.writeFile(path.join(lockedDest, ".penguin-extract.lock"), "");
-        await expect(
-          exGix.extractTree({ commitOid: c1, prefix: "wb", destDir: lockedDest }),
-        ).rejects.toMatchObject({ code: "DEST_NOT_EMPTY" });
-        await expect(
-          exGitcl.extractTree({ commitOid: c1, prefix: "wb", destDir: lockedDest }),
-        ).rejects.toMatchObject({ code: "DEST_NOT_EMPTY" });
+        expect((await fs.readdir(dest1)).sort()).toEqual([".penguin-extract.lock", "hi.txt"]);
+        expect((await fs.readdir(dest2)).sort()).toEqual([".penguin-extract.lock", "hi.txt"]);
+        // Synchronized cross-engine contention on the exact same empty destination: exactly one succeeds
+        const raceDest = path.join(root, "ex-race");
+        await fs.mkdir(raceDest, { recursive: true });
+        const raceRes = await Promise.allSettled([
+          exGix.extractTree({ commitOid: c1, prefix: "wb", destDir: raceDest }),
+          exGitcl.extractTree({ commitOid: c1, prefix: "wb", destDir: raceDest }),
+        ]);
+        const fulfilled = raceRes.filter((r) => r.status === "fulfilled");
+        const rejected = raceRes.filter((r) => r.status === "rejected");
+        expect(fulfilled.length).toBe(1);
+        expect(rejected.length).toBe(1);
+        expect((rejected[0] as PromiseRejectedResult).reason).toMatchObject({
+          code: "DEST_NOT_EMPTY",
+        });
       } finally {
         await Promise.all([exGix.close(), exGitcl.close()]);
       }

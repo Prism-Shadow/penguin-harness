@@ -618,9 +618,12 @@ export class AgentService implements AgentLifecycle {
       await this.migrateWorkbenches(projectId, agentId);
       await withAgentPluginLock(dir, () =>
         withWorkbenchSlots(dir, workbenchNames, async () => {
-          await sweepPendingWorkbenchDeletes(this.root, projectId, agentId, {
-            engine: this.engines !== undefined ? () => this.engines!.current() : undefined,
-          });
+          for (const wbName of workbenchNames) {
+            await sweepPendingWorkbenchDeletes(this.root, projectId, agentId, {
+              onlyId: wbName,
+              engine: this.engines !== undefined ? () => this.engines!.current() : undefined,
+            });
+          }
           for (const plugin of plugins) {
             await installPlugin(this.root, projectId, agentId, plugin);
           }

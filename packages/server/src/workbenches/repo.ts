@@ -348,38 +348,42 @@ export class AgentStateRepo {
 
   /**
    * Grafts `sourceTree` (exact Git tree OID, preserving all file modes & entry types with zero
-   * extraction/buffering) at `rel` via CAS, ONLY if current HEAD's subtree at `rel` still matches
-   * `expectedCurrentTree` (when specified) so compensation can NEVER rewind a newer live commit
-   * (R6 Majors #12 & #13).
+   * extraction/buffering) at `rel` via CAS.
+   *
+   * When `opts.expectedHeadCommits` is supplied, checks the latest commit that actually touched
+   * `rel` (via `walkHistory` at `rel`), so an unrelated commit to a sibling workbench never blocks
+   * compensation while any external write to `rel` — even one writing the exact same tree OID —
+   * has a different commit OID and is never overwritten (R10 Server Major #1, Nit #1).
    */
   graftSubtree(
     rel: string,
     sourceTree: string | null,
     subject: string,
     opts: { expectedHeadCommits?: readonly string[] } = {},
-  ): Promise<boolean> {
+  ): Promise<"restored" | "already_at_prior" | "superseded"> {
     return this.serial(async () => {
-      if (!(await this.exists())) return false;
+      if (!(await this.exists())) return "superseded";
       return this.withRepo(async (repo) => {
         for (let attempt = 0; attempt < 8; attempt += 1) {
           const head = await repo.resolveHead();
-          if (head.commit === null) return false;
-          // Restore ONLY if HEAD is currently one of the exact commit OIDs published by our own
-          // replay — never overwriting an external commit even with identical tree OID (R9 Major #1).
-          if (
-            opts.expectedHeadCommits !== undefined &&
-            !opts.expectedHeadCommits.includes(head.commit)
-          ) {
-            return false;
-          }
-          const rows = await repo.walkHistory({
+          if (head.commit === null) return "superseded";
+          // Find the latest commit that actually modified `rel` (and its current subtree OID).
+          const touching = await repo.walkHistory({
             fromCommit: head.commit,
             prefix: rel,
             limit: 1,
-            maxWalk: 1,
+            maxWalk: 1_000_000,
           });
-          const currentTree = rows.length > 0 ? rows[0]!.tree : null;
-          if (currentTree === sourceTree) return true;
+          const latestTouchingCommit = touching.length > 0 ? touching[0]!.commit : null;
+          const currentTree = touching.length > 0 ? touching[0]!.tree : null;
+          if (
+            opts.expectedHeadCommits !== undefined &&
+            (latestTouchingCommit === null ||
+              !opts.expectedHeadCommits.includes(latestTouchingCommit))
+          ) {
+            return "superseded";
+          }
+          if (currentTree === sourceTree) return "already_at_prior";
           const when = this.now();
           try {
             await repo.commit({
@@ -394,7 +398,7 @@ export class AgentStateRepo {
                 offset: 0 - when.getTimezoneOffset(),
               },
             });
-            return true;
+            return "restored";
           } catch (err) {
             if (
               err instanceof Error &&
@@ -407,7 +411,7 @@ export class AgentStateRepo {
             throw err;
           }
         }
-        return false;
+        throw new Error(`graftSubtree(${rel}) exhausted CAS retries`);
       });
     });
   }
@@ -535,13 +539,6 @@ export class AgentStateRepo {
       }
       return false;
     });
-  }
-
-  /** Whether a tree holds exactly these files, and nothing besides: an unchanged load. */
-  private holdsExactly(listed: readonly GitTreeEntry[], files: SourceFile[]): boolean {
-    if (listed.length !== files.length) return false;
-    const want = new Map(files.map((f) => [f.rel, blobOid(f.body)] as const));
-    return listed.every((f) => f.mode === "100644" && want.get(f.rel) === f.oid);
   }
 
   private commitOf(

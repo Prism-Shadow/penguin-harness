@@ -290,9 +290,12 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
       await withAgentPluginLock(dir, () =>
         withWorkbenchSlots(dir, workbenchNames, () =>
           refusingTakenNames(async () => {
-            await sweepPendingWorkbenchDeletes(root, projectId, agentId, {
-              engine: () => deps.engines.current(),
-            });
+            for (const wbName of workbenchNames) {
+              await sweepPendingWorkbenchDeletes(root, projectId, agentId, {
+                onlyId: wbName,
+                engine: () => deps.engines.current(),
+              });
+            }
             await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
             await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
             for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);

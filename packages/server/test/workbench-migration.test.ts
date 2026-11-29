@@ -8,20 +8,21 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { agentDir, workbenchDataDir } from "@prismshadow/penguin-core";
 import {
   acquireAgentStateLease,
   convertWorkflows,
+  getWorkbenchSlotSeq,
   whileAgentMigrationHeld,
   withAgentStateAccess,
+  withWorkbenchSlot,
 } from "../src/workbenches/migrate.js";
-import { agentDir, workbenchDataDir } from "@prismshadow/penguin-core";
 import { readFolder, recoverInterruptedRestore } from "../src/workbenches/store.js";
 import { writeDeleteIntent } from "../src/workbenches/fs-lock.js";
 import {
   disposeWorkbenchStream,
   sweepPendingWorkbenchDeletes,
 } from "../src/workbenches/service.js";
-import { withWorkbenchSlot, getWorkbenchSlotSeq } from "../src/workbenches/migrate.js";
 
 let dir: string;
 beforeEach(async () => {
@@ -345,5 +346,42 @@ describe("one-time Workbench migration", () => {
     };
     await disposeWorkbenchStream(plainStream);
     expect(returned).toBe(true);
+  });
+
+  it("migrates multiple legacy workbenches with history without cross-workbench preemption (R10 Major #1)", async () => {
+    for (const id of ["alpha", "beta"]) {
+      const oldDir = path.join(dir, "workflows", id);
+      await fs.mkdir(oldDir, { recursive: true });
+      await fs.writeFile(path.join(oldDir, "package.json"), JSON.stringify({ name: `WB ${id}` }));
+      await fs.writeFile(path.join(oldDir, "index.ts"), `export const id = "${id}";\n`);
+      const folder = (await readFolder(oldDir, id))!;
+      const histDir = path.join(dir, "workflows-history", id);
+      await fs.mkdir(histDir, { recursive: true });
+      await fs.cp(oldDir, path.join(histDir, folder.revision), { recursive: true });
+      await fs.writeFile(
+        path.join(histDir, "versions.json"),
+        JSON.stringify([
+          {
+            revision: folder.revision,
+            uiRev: folder.uiRev,
+            files: folder.files,
+            name: `WB ${id}`,
+            version: null,
+            savedAt: "2026-10-01T00:00:00Z",
+          },
+        ]),
+      );
+    }
+
+    await convertWorkflows(dir);
+
+    const alpha = await readFolder(path.join(dir, "workbenches", "alpha"), "alpha", {
+      readOnly: true,
+    });
+    const beta = await readFolder(path.join(dir, "workbenches", "beta"), "beta", {
+      readOnly: true,
+    });
+    expect(alpha?.pkg.name).toBe("WB alpha");
+    expect(beta?.pkg.name).toBe("WB beta");
   });
 });

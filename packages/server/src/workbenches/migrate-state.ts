@@ -266,7 +266,10 @@ async function createCompatibilityLink(
     // relative one keeps the link valid wherever the data root is moved.
     if (process.platform === "win32") await fs.symlink(target, old, "junction");
     else await fs.symlink(path.join("agent_state", "workbenches"), old, "dir");
+    // Flush the directory containing the newly published link BEFORE retiring `link-pending` (R10 Minor #4).
+    await fsyncDir(path.dirname(old));
     await fs.rm(linkPending, { force: true }).catch(() => undefined);
+    await fsyncDir(path.dirname(linkPending));
   } catch (err) {
     if (codeOf(err) === "EEXIST") {
       const existing = await fs.lstat(old).catch(() => null);
@@ -437,7 +440,8 @@ async function retryPendingHistoryImports(
       // restart mid-replay still knows where the numbered backup lives (R7 Major #5).
       const durableBackup =
         resolvedSource !== null ? path.relative(agentDir, resolvedSource) : state.backup;
-      // Phase 1: capture & journal exact prior HEAD commit + subtree OID BEFORE any replay write.
+      // Phase 1: capture & journal exact prior HEAD commit + subtree OID right when THIS
+      // workbench's replay starts (never shared across sibling workbenches in batch staging, R10 Major #1).
       if (state.phase === "pending") {
         const prior = await repo.headSubtreeInfo(rel);
         state = {
@@ -451,16 +455,12 @@ async function retryPendingHistoryImports(
         await writePendingJournal(pendingDir, id, markerPath, state);
       }
       // Phase 2: exact commit-OID replay via `GitCommitInput.beforeMoveRef` + `expectedParent` CAS.
-      // Every prepared commit OID is durably journaled BEFORE the ref moves, and an external commit
-      // (even with the exact same tree OID) has a different commit SHA and is never compensated away (R9 Major #1).
       if (state.phase === "replaying") {
         const preparedCommits = [...(state.preparedCommits ?? [])];
         let expectedHead: string | null =
           preparedCommits.length > 0
             ? preparedCommits[preparedCommits.length - 1]!
             : (state.priorHead ?? null);
-        // On crash recovery, if the last prepared commit didn't move HEAD, anchor expectedHead to the
-        // actual HEAD ONLY if HEAD is still our priorHead or one of our own preparedCommits.
         const currentInfo = await repo.headSubtreeInfo(rel);
         const curHead = currentInfo?.commit ?? null;
         if (
@@ -498,27 +498,43 @@ async function retryPendingHistoryImports(
           };
           await writePendingJournal(pendingDir, id, markerPath, state);
         } else if (preempted) {
-          // Preemption is a distinct outcome: if HEAD is still one of our own commits (e.g. partial
-          // progress before external conflict), restore our prior tip; if an external writer owns
-          // HEAD, `expectedHeadCommits` refuses to touch it!
+          // If an unrelated sibling workbench moved HEAD, `graftSubtree` checks the latest commit
+          // touching `rel`: if `rel` itself was NOT superseded by an external writer, restore prior
+          // tip (if needed) and keep the marker for retry instead of silently dropping history (R10 Major #1).
+          const afterInfo = await repo.headSubtreeInfo(rel);
+          const relChangedExternally = (afterInfo?.tree ?? null) !== state.priorTree;
           if (state.priorTree !== null && preparedCommits.length > 0) {
-            await repo.graftSubtree(
+            const graftOutcome = await repo.graftSubtree(
               rel,
               state.priorTree,
               `workbench ${id}: restore tip after preempted legacy history import`,
               { expectedHeadCommits: preparedCommits },
             );
+            if (graftOutcome !== "superseded") {
+              // No external write touched `rel`; keep marker so next retry finishes cleanly.
+              continue;
+            }
+          } else if (!relChangedExternally) {
+            // An unrelated commit moved repo HEAD before we wrote anything to `rel`: reset to
+            // `pending` so the next attempt captures the fresh repo HEAD and imports `rel`'s history!
+            state = {
+              source: state.source,
+              backup: durableBackup,
+              phase: "pending",
+              priorHead: null,
+              priorTree: null,
+              preparedCommits: [],
+            };
+            await writePendingJournal(pendingDir, id, markerPath, state);
+            continue;
           }
-          // Retain the marker if no external writer has already superseded HEAD? If preempted, the
-          // external writer owns the newer live tip, so stop replaying and retire the pending marker
-          // ONLY after confirming we left the external commit intact.
           await fs.rm(markerPath, { force: true }).catch(() => undefined);
           await fsyncDir(pendingDir);
           continue;
         }
       }
-      // Phase 3: restore the exact prior Git tree OID via tree graft ONLY if HEAD is currently one
-      // of the exact commit OIDs published by our own replay (R9 Server Major #1).
+      // Phase 3: restore the exact prior Git tree OID via tree graft ONLY if the latest commit
+      // touching `rel` is one of the exact commit OIDs published by our own replay (R10 Major #1).
       const ownedCommits = state.preparedCommits ?? [];
       if (state.phase === "restoring" && state.priorTree !== null && ownedCommits.length > 0) {
         await repo.graftSubtree(
@@ -659,28 +675,6 @@ export async function migrateWorkbenchesIntoState(
     const history = path.join(agentDir, "workbenches-history");
     if (ready.length > 0) {
       await fs.mkdir(target, { recursive: true });
-      let repo: AgentStateRepo | null = null;
-      let engineErr: unknown = null;
-      try {
-        const resolvedEngine =
-          opts.engine === undefined
-            ? undefined
-            : typeof opts.engine === "function"
-              ? opts.engine()
-              : opts.engine;
-        if (resolvedEngine !== undefined) {
-          repo = new AgentStateRepo({
-            gitdir: agentStateRepoDir(agentDir),
-            now: () => new Date(),
-            log: (line) => log(`[workbenches] ${line}`),
-            engine: resolvedEngine,
-          });
-        } else {
-          engineErr = new Error("no Agent State engine provided");
-        }
-      } catch (err) {
-        engineErr = err;
-      }
       const settledMarkerPath = path.join(journal, CONVERSION_SETTLE_MARKER);
       const remainingExempt = new Set(opts.settledEntries ?? []);
       const consumeExempt = async (name: string) => {
@@ -712,25 +706,9 @@ export async function migrateWorkbenchesIntoState(
         if (hasVersionsJson) {
           try {
             chosenBackupDest = await chooseBackupDest(copies, historyBackupDir);
-            const rel = `workbenches/${folder.id}`;
-            // Only enter "replaying" when headSubtreeInfo actually succeeds; if the repo is unreadable
-            // or transiently failing, journal "pending" so the workbench still moves while replay
-            // retries capturing the real priorTree before making any commit (R7 Major #6).
-            let phase: PendingHistoryJournal["phase"] = "pending";
-            let priorHead: string | null = null;
-            let priorTree: string | null = null;
-            if (repo !== null) {
-              try {
-                const prior = await repo.headSubtreeInfo(rel);
-                phase = "replaying";
-                priorHead = prior?.commit ?? null;
-                priorTree = prior?.tree ?? null;
-              } catch {
-                phase = "pending";
-                priorHead = null;
-                priorTree = null;
-              }
-            }
+            // Always stage the journal in `pending` so each workbench captures its own fresh
+            // `priorHead` + `priorTree` right when its replay actually starts (never stale after an
+            // earlier workbench in the same migration batch commits, R10 Server Major #1).
             await writePendingJournal(
               pendingDir,
               folder.id,
@@ -738,9 +716,9 @@ export async function migrateWorkbenchesIntoState(
               {
                 source: path.relative(agentDir, copies),
                 backup: path.relative(agentDir, chosenBackupDest),
-                phase,
-                priorHead,
-                priorTree,
+                phase: "pending",
+                priorHead: null,
+                priorTree: null,
                 preparedCommits: [],
               },
               { exclusive: true },

@@ -52,7 +52,6 @@ import { zipSync } from "fflate";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import { agentDir } from "@prismshadow/penguin-core";
-import { disposeWorkbenchStream } from "./service.js";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type {
   AppCenterLayoutResponse,
@@ -96,7 +95,12 @@ import { migrateWorkbenches, withAgentStateAccess } from "./migrate.js";
 import type { AgentStateEngines } from "./engines.js";
 import { withUiRuntime } from "./page-html.js";
 import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
-import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
+import {
+  contributedAppIcon,
+  disposeWorkbenchStream,
+  sweepPendingWorkbenchDeletes,
+  WorkbenchNotFound,
+} from "./service.js";
 import { workbenchManifest } from "./manifest.js";
 import { isWorkbenchId, readExactFolder, workbenchesDir } from "./store.js";
 
@@ -613,6 +617,11 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
         // Run existence check, source publish, AND reload inside ONE canonical-ID workbench FIFO
         // slot so ZIP uploads never interleave with App Center manifest writes or rollbacks (R6 #6).
         return deps.workbenches.withWorkbenchSlot(projectId, agentId, id, async () => {
+          // Resolve any pending DELETE intent for this ID BEFORE reusing the ID (R10 Server Major #3).
+          await sweepPendingWorkbenchDeletes(deps.root, projectId, agentId, {
+            onlyId: id,
+            engine: () => deps.engines?.current(),
+          });
           if (!overwrite && (await isFile(path.join(dir, "package.json")))) {
             throw new HttpError(
               409,
@@ -635,15 +644,17 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   app.get("/:id/archive", async (c) => {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");
+    if (!isWorkbenchId(id)) throw new HttpError(404, "not_found", `No such workbench: ${id}`);
     const { folder, zip } = await withAgentStateAccess(
       agentDir(deps.root, projectId, agentId),
-      async () => {
-        const f = isWorkbenchId(id)
-          ? await readExactFolder(await folders(projectId, agentId), id)
-          : null;
-        if (f === null) throw new HttpError(404, "not_found", `No such workbench: ${id}`);
-        return { folder: f, zip: zipSync(await collectWorkbenchArchive(f)) };
-      },
+      () =>
+        // Serialize ZIP export through the per-workbench FIFO slot so a concurrent rollback cannot
+        // produce a mixed or incomplete archive (R10 Server Major #7).
+        deps.workbenches.withWorkbenchSlot(projectId, agentId, id, async () => {
+          const f = await readExactFolder(await folders(projectId, agentId), id);
+          if (f === null) throw new HttpError(404, "not_found", `No such workbench: ${id}`);
+          return { folder: f, zip: zipSync(await collectWorkbenchArchive(f)) };
+        }),
     );
     return new Response(new Uint8Array(zip), {
       headers: {

@@ -156,10 +156,17 @@ export function runGit(
         destroyStdio();
         return;
       }
-      // Bound post-exit pipe drain in case a descendant inherited stdio (R9 Plugin Minor #1).
+      // Bound post-exit pipe drain and fail loudly if a descendant kept stdio open (R10 Minor #1).
       postExitTimer = setTimeout(() => {
         postExitTimer = null;
-        if (!closed) destroyStdio();
+        if (!closed) {
+          fail(
+            Object.assign(
+              new Error(`git ${args[0] ?? ""}: stdio pipe remained open after child exit`),
+              { code: "IO_ERROR" as const },
+            ),
+          );
+        }
       }, 250);
       postExitTimer.unref?.();
     });

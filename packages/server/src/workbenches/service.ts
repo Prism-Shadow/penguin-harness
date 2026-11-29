@@ -412,6 +412,7 @@ export async function sweepPendingWorkbenchDeletes(
   projectId: string,
   agentId: string,
   opts: {
+    onlyId?: string;
     engine?: (() => import("@prismshadow/penguin-core/plugin").GitEngine | undefined) | undefined;
     isRemoving?: (workbenchId: string) => boolean;
     log?: (line: string) => void;
@@ -421,12 +422,16 @@ export async function sweepPendingWorkbenchDeletes(
   const agent = agentDir(root, projectId, agentId);
   const dir = deleteIntentDir(agent);
   let names: string[];
-  try {
-    names = await fs.promises.readdir(dir);
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") return;
-    throw err;
+  if (opts.onlyId !== undefined) {
+    names = [`${opts.onlyId}.json`];
+  } else {
+    try {
+      names = (await fs.promises.readdir(dir)).sort();
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") return;
+      throw err;
+    }
   }
   const base = workbenchesDir(root, projectId, agentId);
   for (const name of names) {
@@ -441,7 +446,8 @@ export async function sweepPendingWorkbenchDeletes(
       try {
         raw = await fs.promises.readFile(intentFile, "utf8");
       } catch (err) {
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
+        const code = (err as NodeJS.ErrnoException).code;
+        if (code === "ENOENT" || code === "ENOTDIR") return;
         throw err;
       }
       const intent = parseDeleteIntent(raw, wbId);
@@ -451,15 +457,16 @@ export async function sweepPendingWorkbenchDeletes(
       }
       const stagedPath = path.join(base, intent.trashName);
       const livePath = path.join(base, wbId);
+      const stagedExists = await fs.promises.lstat(stagedPath).then(
+        () => true,
+        (e: NodeJS.ErrnoException) => {
+          if (e.code === "ENOENT" || e.code === "ENOTDIR") return false;
+          throw e;
+        },
+      );
+      const liveExists = await hasExactEntry(base, wbId);
+
       if (intent.phase === "aborting") {
-        const stagedExists = await fs.promises.lstat(stagedPath).then(
-          () => true,
-          (e: NodeJS.ErrnoException) => {
-            if (e.code === "ENOENT" || e.code === "ENOTDIR") return false;
-            throw e;
-          },
-        );
-        const liveExists = await hasExactEntry(base, wbId);
         if (stagedExists && !liveExists) {
           await fs.promises.rename(stagedPath, livePath);
           await fsyncDir(base);
@@ -467,8 +474,15 @@ export async function sweepPendingWorkbenchDeletes(
         await clearDeleteIntent(agent, wbId);
         return;
       }
+      // If the process stopped AFTER writing the intent but BEFORE the staging rename ever happened,
+      // the live folder is untouched and nothing was staged: retire the intent without stripping
+      // Git history or auxiliary data (R10 Server Major #2).
+      if (liveExists && !stagedExists) {
+        await clearDeleteIntent(agent, wbId);
+        return;
+      }
       // phase === "deleting": roll forward Git removal, staged folder removal, AND aux dir cleanup
-      // BEFORE retiring the durable intent record (R9 Server Major #5).
+      // BEFORE retiring the durable intent record (R9 Major #5, R10 Major #2).
       let hasStateRepo = false;
       try {
         await fs.promises.access(agentStateRepoDir(agent));
@@ -480,7 +494,11 @@ export async function sweepPendingWorkbenchDeletes(
       if (hasStateRepo) {
         const eng = opts.engine?.();
         if (!eng) {
-          // Cannot remove Git subtree without an engine yet; keep intent durable until engine is ready.
+          if (opts.onlyId !== undefined) {
+            throw new Error(
+              `cannot finish pending DELETE for ${wbId}: no Agent State engine is ready`,
+            );
+          }
           return;
         }
         const repo = new AgentStateRepo({
@@ -497,6 +515,7 @@ export async function sweepPendingWorkbenchDeletes(
         maxRetries: 5,
         retryDelay: 100,
       });
+      await fsyncDir(base);
       for (const [parentBase, auxDir] of [
         [agent, workbenchDataDir(root, projectId, agentId, wbId)],
         [agent, workbenchCacheDir(root, projectId, agentId, wbId)],
@@ -640,8 +659,13 @@ export class WorkbenchService implements Workbenches {
     });
   }
 
-  private async sweepPendingDeletes(projectId: string, agentId: string): Promise<void> {
+  private async sweepPendingDeletes(
+    projectId: string,
+    agentId: string,
+    onlyId?: string,
+  ): Promise<void> {
     await sweepPendingWorkbenchDeletes(this.paths.root, projectId, agentId, {
+      onlyId,
       engine: this.engines !== undefined ? () => this.engines!.current() : undefined,
       isRemoving: (wbId) => this.removing.has(key(projectId, agentId, wbId)),
       log: (line) => this.log.line(line),
@@ -819,7 +843,7 @@ export class WorkbenchService implements Workbenches {
     return this.withAgentOp(projectId, agentId, async () => {
       if (!(await this.agentConfig.exists(projectId, agentId))) return null;
       await this.migrate(projectId, agentId);
-      await this.sweepPendingDeletes(projectId, agentId);
+      await this.sweepPendingDeletes(projectId, agentId, workbenchId);
       this.watch(projectId, agentId);
       const base = workbenchesDir(this.paths.root, projectId, agentId);
       const folder = await readExactFolder(base, workbenchId);
@@ -1226,8 +1250,12 @@ export class WorkbenchService implements Workbenches {
                 if (raced.step.done) markDone();
                 return raced.step;
               } catch (err) {
-                markDone();
-                if (abortCtrl.signal.aborted) return { done: true as const, value: undefined };
+                // Route pull failures through the bounded disposer so custom iterators still get
+                // `.return()` cleanup even though ReadableStream.controller.error skips cancel() (R10 Minor #2).
+                await disposeStream();
+                if (abortCtrl.signal.aborted && iterDone) {
+                  throw err;
+                }
                 throw err;
               } finally {
                 if (onAbort !== null) {
@@ -1306,7 +1334,8 @@ export class WorkbenchService implements Workbenches {
     return this.withAgentOp(projectId, agentId, () =>
       this.enqueueWorkbench(key(projectId, agentId, workbenchId), async () => {
         await this.migrate(projectId, agentId);
-        await this.sweepPendingDeletes(projectId, agentId);
+        // Sweep ONLY the requested ID inside its own slot to avoid cross-slot lock inversion (R10 Major #4).
+        await this.sweepPendingDeletes(projectId, agentId, workbenchId);
         const base = workbenchesDir(this.paths.root, projectId, agentId);
         if (!(await hasExactEntry(base, workbenchId))) return false;
         const dir = path.join(base, workbenchId);
@@ -1325,9 +1354,11 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
   ): Promise<{ kind: "svg" | "png"; data: string } | null> {
     if (!isWorkbenchId(workbenchId)) return null;
+    // Public manifest fallback must stay strictly read-only just like describe() (R10 Minor #1).
     const folder = await readExactFolder(
       workbenchesDir(this.paths.root, projectId, agentId),
       workbenchId,
+      { readOnly: true },
     );
     return folder?.iconSvg ?? null;
   }
@@ -1340,7 +1371,7 @@ export class WorkbenchService implements Workbenches {
     if (!isWorkbenchId(workbenchId)) return [];
     return this.withAgentOp(projectId, agentId, async () => {
       await this.migrate(projectId, agentId);
-      await this.sweepPendingDeletes(projectId, agentId);
+      await this.sweepPendingDeletes(projectId, agentId, workbenchId);
       const base = workbenchesDir(this.paths.root, projectId, agentId);
       const dir = path.join(base, workbenchId);
       // Reject case aliases on case-insensitive volumes: if `dir` resolves on disk yet `base` does
@@ -1455,11 +1486,14 @@ export class WorkbenchService implements Workbenches {
           });
           try {
             await fs.promises.rename(folder.dir, trashDir);
-            await fsyncDir(baseDir);
           } catch (renErr) {
+            // Only clear intent when the staging rename itself failed (folder is still live).
             await clearDeleteIntent(agent, folder.id).catch(() => undefined);
             throw renErr;
           }
+          // Flush the staging rename OUTSIDE the rename catch so an fsync failure never clears the
+          // durable intent and strands the staged folder (R10 Server Major #2).
+          await fsyncDir(baseDir);
 
           if (hasStateRepo) {
             try {
@@ -1469,21 +1503,21 @@ export class WorkbenchService implements Workbenches {
                 { by },
               );
             } catch (repoErr) {
-              // Mark intent as "aborting" so a crash during rename-back restores the folder instead
-              // of silently finishing a DELETE that reported failure to the caller (R9 Major #5).
-              await writeDeleteIntent(agent, {
-                version: 1,
-                id: folder.id,
-                trashName,
-                phase: "aborting",
-              }).catch(() => undefined);
+              // Persist "aborting" intent FIRST; only attempt rename-back once the abort decision is
+              // durable so crash recovery can never disagree with our outcome (R10 Server Major #2).
               try {
+                await writeDeleteIntent(agent, {
+                  version: 1,
+                  id: folder.id,
+                  trashName,
+                  phase: "aborting",
+                });
                 await fs.promises.rename(trashDir, folder.dir);
                 await fsyncDir(baseDir);
                 await clearDeleteIntent(agent, folder.id).catch(() => undefined);
               } catch (restoreErr) {
                 this.log.line(
-                  `[workbenches] ${k}: failed to restore staged folder after git removePath error: ${messageOf(restoreErr)}`,
+                  `[workbenches] ${k}: failed to abort staged folder after git removePath error: ${messageOf(restoreErr)}`,
                 );
               }
               throw repoErr;

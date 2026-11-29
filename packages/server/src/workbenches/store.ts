@@ -175,20 +175,11 @@ function revisionOf(files: readonly SourceFile[]): string {
 }
 
 /** Reads one workbench folder; null when it is not a workbench (no package.json). */
-export async function readFolder(
+async function readFolderSnapshot(
   dir: string,
   id: string,
-  opts: { strict?: boolean; readOnly?: boolean } = {},
+  opts: { strict?: boolean } = {},
 ): Promise<WorkbenchFolder | null> {
-  if (opts.readOnly) {
-    // Anonymous discovery stays strictly read-only while waiting for any active in-process restore
-    // so it never mutates disk AND never observes half-swapped source (R9 Server Major #2).
-    await waitForActiveRestore(dir);
-  } else {
-    // Finish rolling back any interrupted restore under the single restore/recovery mutex BEFORE
-    // reading package.json so readers wait and two recoverers never race (R9 Server Major #2).
-    await recoverInterruptedRestore(dir);
-  }
   let raw: string;
   try {
     raw = await fs.readFile(path.join(dir, "package.json"), "utf8");
@@ -225,8 +216,6 @@ export async function readFolder(
     },
     iconSvg: ((icon) => {
       if (icon === undefined) return null;
-      // The manifest face keeps two of the reader's formats: an SVG as its markup (already
-      // sanitized by the reader), a PNG as its bytes base64-encoded.
       if (icon.format === "svg") return { kind: "svg", data: new TextDecoder().decode(icon.bytes) };
       if (icon.format === "png")
         return { kind: "png", data: Buffer.from(icon.bytes).toString("base64") };
@@ -236,6 +225,23 @@ export async function readFolder(
         .icon,
     ),
   };
+}
+
+/** Reads one workbench folder coherently under the in-process folder restore mutex (R10 Major #7). */
+export async function readFolder(
+  dir: string,
+  id: string,
+  opts: { strict?: boolean; readOnly?: boolean } = {},
+): Promise<WorkbenchFolder | null> {
+  if (opts.readOnly) {
+    // Anonymous discovery stays strictly read-only while serializing behind any active in-process
+    // restore so it neither mutates disk nor observes half-swapped source (R10 Major #7).
+    return withInProcessFolderLock(dir, () => readFolderSnapshot(dir, id, opts));
+  }
+  return withInProcessFolderLock(dir, async () => {
+    await recoverInterruptedRestore(dir);
+    return readFolderSnapshot(dir, id, opts);
+  });
 }
 
 /**
@@ -398,7 +404,7 @@ async function waitForActiveRestore(dir: string): Promise<void> {
   }
 }
 
-async function withFolderRestoreLock<T>(dir: string, fn: () => Promise<T>): Promise<T> {
+async function withInProcessFolderLock<T>(dir: string, fn: () => Promise<T>): Promise<T> {
   const resolved = path.resolve(dir);
   const held = folderRestoreScope.getStore();
   if (held?.has(resolved)) return fn();
@@ -406,8 +412,7 @@ async function withFolderRestoreLock<T>(dir: string, fn: () => Promise<T>): Prom
   const prior = folderRestoreQueues.get(resolved) ?? Promise.resolve();
   const nextScope = new Set(held);
   nextScope.add(resolved);
-  const wrapped = () =>
-    folderRestoreScope.run(nextScope, () => withFileLock(restoreLockPathFor(resolved), fn));
+  const wrapped = () => folderRestoreScope.run(nextScope, fn);
   const run = prior.then(wrapped, wrapped);
   const tail = run.then(
     () => {
@@ -420,6 +425,11 @@ async function withFolderRestoreLock<T>(dir: string, fn: () => Promise<T>): Prom
   // Register synchronously BEFORE any await so concurrent callers serialize strictly (R9 Major #2).
   folderRestoreQueues.set(resolved, tail);
   return run;
+}
+
+async function withFolderRestoreLock<T>(dir: string, fn: () => Promise<T>): Promise<T> {
+  const resolved = path.resolve(dir);
+  return withInProcessFolderLock(resolved, () => withFileLock(restoreLockPathFor(resolved), fn));
 }
 
 interface RestoreManifest {
@@ -459,6 +469,14 @@ function parseRestoreManifestStrict(raw: string, manifestPath: string): RestoreM
   ) {
     throw new Error(`corrupt restore manifest ${manifestPath}: invalid schema or path`);
   }
+  // Reject duplicate backup names so two entries cannot alias the same backup file (R10 Minor #3).
+  const seenBackups = new Set<string>();
+  for (const m of obj.moved) {
+    if (seenBackups.has(m.backup)) {
+      throw new Error(`corrupt restore manifest ${manifestPath}: duplicate backup ${m.backup}`);
+    }
+    seenBackups.add(m.backup);
+  }
   return {
     version: 1,
     phase: obj.phase,
@@ -483,6 +501,16 @@ async function writeDurableManifest(aside: string, manifest: RestoreManifest): P
     if (fh !== null) await fh.close().catch(() => undefined);
     await fs.unlink(tmp).catch(() => undefined);
     throw err;
+  }
+}
+
+function addDirChain(set: Set<string>, leafDir: string, stopAt: string): void {
+  let cur = path.resolve(leafDir);
+  const root = path.resolve(stopAt);
+  set.add(root);
+  while (cur !== root && cur.startsWith(`${root}${path.sep}`)) {
+    set.add(cur);
+    cur = path.dirname(cur);
   }
 }
 
@@ -526,15 +554,17 @@ async function rollbackFromAside(
       if (st !== null && !st.isDirectory()) {
         await fs.rm(p, { force: true });
         touchedDirs.add(path.dirname(p));
-        await pruneEmptyParents(path.dirname(p), dir, touchedDirs);
       }
+      // Always prune empty parent directories created for incoming paths even if a crash happened
+      // right after `mkdir(foo)` before renaming `foo/bar.ts` (R10 Server Major #5).
+      await pruneEmptyParents(path.dirname(p), dir, touchedDirs);
     }
     await syncDirsSet(touchedDirs);
     manifest.phase = "rolling-back";
     await writeDurableManifest(aside, manifest);
   }
-  // 2. Restore every moved original/blocker in exact reverse order, flushing destination dirs
-  // BEFORE retiring the manifest (R9 Majors #3 & #4).
+  // 2. Restore every moved original/blocker in exact reverse order, flushing ALL destination dirs
+  // BEFORE retiring the manifest (R9 Majors #3 & #4, R10 Majors #5 & #6).
   const restoredDirs = new Set<string>([dir, aside]);
   for (let i = manifest.moved.length - 1; i >= 0; i -= 1) {
     const entry = manifest.moved[i]!;
@@ -543,9 +573,14 @@ async function rollbackFromAside(
     const srcStat = await lstatOrNullStrict(src);
     if (srcStat === null) continue;
     const dest = path.join(dir, entry.rel);
+    // If an interrupted file-to-directory swap left an empty directory at `dest`, remove it before rename (R10 Major #5).
+    const destStat = await lstatOrNullStrict(dest);
+    if (destStat !== null && destStat.isDirectory() && !srcStat.isDirectory()) {
+      await fs.rmdir(dest);
+    }
     await fs.mkdir(path.dirname(dest), { recursive: true });
     await fs.rename(src, dest);
-    restoredDirs.add(path.dirname(dest));
+    addDirChain(restoredDirs, path.dirname(dest), dir);
   }
   await syncDirsSet(restoredDirs);
   await fs.unlink(path.join(aside, RESTORE_MANIFEST_FILE)).catch((err) => {
@@ -652,7 +687,11 @@ export async function restoreSourceFromDir(
       manifest.incoming = [...incomingFiles];
       await writeDurableManifest(aside, manifest);
 
-      for (const rel of folder.files) {
+      // Re-enumerate live source files INSIDE the restore lock so files written by a previous lock
+      // holder are never omitted from the backup plan (R10 Server Major #7).
+      const liveFiles = await walk(folder.dir, [], "", true);
+      const filesToMove = [...new Set([...liveFiles, ...folder.files])].sort();
+      for (const rel of filesToMove) {
         const current = path.join(folder.dir, rel);
         if ((await lstatOrNullStrict(current)) !== null) {
           await moveAside(current);
@@ -675,11 +714,14 @@ export async function restoreSourceFromDir(
         await fsyncFile(src);
         await fs.mkdir(path.dirname(dest), { recursive: true });
         await fs.rename(src, dest);
-        installedDirs.add(path.dirname(dest));
+        // Track EVERY intermediate directory up to `folder.dir` so recursive mkdirs are synced too (R10 Major #6).
+        addDirChain(installedDirs, path.dirname(dest), folder.dir);
         movedAny = true;
       }
       await syncDirsSet(installedDirs);
 
+      // Durable commit barrier: unlink `.manifest.json` AND verify `fsyncDir(aside)` BEFORE
+      // deleting backup files in `aside` (R10 Server Major #6).
       await fs.unlink(path.join(aside, RESTORE_MANIFEST_FILE));
       committed = true;
     } catch (err) {
@@ -701,8 +743,17 @@ export async function restoreSourceFromDir(
         throw err;
       }
     }
-    await fsyncDir(aside).catch(() => undefined);
-    await fs.rm(aside, { recursive: true, force: true }).catch(() => undefined);
+    // Only garbage-collect `aside` once the manifest unlink is durably synced to disk (R10 Major #6).
+    let commitSynced = false;
+    try {
+      await fsyncDir(aside);
+      commitSynced = true;
+    } catch {
+      // Leave `aside` intact until a subsequent recovery sees `.manifest.json` is absent.
+    }
+    if (commitSynced) {
+      await fs.rm(aside, { recursive: true, force: true }).catch(() => undefined);
+    }
     await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
     await fsyncDir(folder.dir).catch(() => undefined);
   });

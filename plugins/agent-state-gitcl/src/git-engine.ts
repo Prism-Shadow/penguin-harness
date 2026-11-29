@@ -42,11 +42,6 @@ const ZERO_OID = "0".repeat(40);
 const OID_RE = /^[0-9a-f]{40}$/;
 const MAX_BATCH_HEADER_BYTES = 1024;
 /**
- * Anchor the extraction reservation lockfile directly beside the canonical destination directory
- * so Rust (`agent-state-gix`) and Node (`agent-state-gitcl` / `agent-state-git`) always hit the
- * exact same lockfile regardless of `TMPDIR`/`TMP`/`TEMP` differences (R5 Major #18).
- */
-/**
  * Strictly validate 40 raw ASCII hex bytes (accepting valid uppercase hex and rejecting ANY byte
  * with high bit set that `Buffer.toString("ascii")` would silently mask, R6 Major #22).
  */
@@ -98,7 +93,7 @@ interface PackedRefEntry {
  */
 const MAX_LOOSE_REF_BYTES = 64 * 1024;
 const MAX_PACKED_REFS_BYTES = 32 * 1024 * 1024;
-const EXTRACT_LOCK_NAME = ".penguin-extract.lock";
+const EXTRACT_LOCK_NAME = ".git";
 
 /**
  * Open a regular metadata file with `O_NONBLOCK | O_NOFOLLOW`, verify `fstat` is a regular file,
@@ -110,6 +105,18 @@ async function readRegularFileNoBlock(
   nonRegularErrCode: GitErrorCode,
   label: string,
 ): Promise<Buffer | null> {
+  if (process.platform === "win32") {
+    let lst: fsSync.Stats;
+    try {
+      lst = await fs.lstat(filePath);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+      throw gitError("IO_ERROR", `cannot lstat ${label}: ${(err as Error).message}`, err);
+    }
+    if (lst.isSymbolicLink() || !lst.isFile()) {
+      throw gitError(nonRegularErrCode, `${label} is not a regular file`);
+    }
+  }
   const openFlags =
     process.platform === "win32"
       ? "r"
@@ -474,23 +481,64 @@ async function createAndPinRefParentDirs(
 }
 
 async function dirHasOnlyEmptySubdirs(dir: string): Promise<boolean> {
-  const entries = await fs.readdir(dir, { withFileTypes: true });
-  for (const entry of entries) {
-    if (entry.isDirectory() && !entry.isSymbolicLink()) {
-      if (!(await dirHasOnlyEmptySubdirs(path.join(dir, entry.name)))) return false;
-    } else {
-      return false;
+  let base = dir;
+  let pinFh: fs.FileHandle | null = null;
+  if (process.platform !== "win32") {
+    try {
+      const opened = await openPinnedDirFd(dir);
+      pinFh = opened.fh;
+      base = opened.procPath ?? dir;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === "ELOOP" || code === "ENOTDIR") return false;
+      throw gitError("IO_ERROR", `cannot open ref dir ${dir}: ${(err as Error).message}`, err);
     }
   }
-  return true;
+  try {
+    const entries = await fs.readdir(base, { withFileTypes: true });
+    for (const entry of entries) {
+      if (entry.isDirectory() && !entry.isSymbolicLink()) {
+        if (!(await dirHasOnlyEmptySubdirs(path.join(base, entry.name)))) return false;
+      } else {
+        return false;
+      }
+    }
+    return true;
+  } finally {
+    await pinFh?.close().catch(() => undefined);
+  }
 }
 
-async function removeEmptyDirTreeTracked(dir: string, removed: string[]): Promise<void> {
-  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
-    await removeEmptyDirTreeTracked(path.join(dir, entry.name), removed);
+async function removeEmptyDirTreeNoFollow(dir: string): Promise<void> {
+  let base = dir;
+  let pinFh: fs.FileHandle | null = null;
+  if (process.platform !== "win32") {
+    try {
+      const opened = await openPinnedDirFd(dir);
+      pinFh = opened.fh;
+      base = opened.procPath ?? dir;
+    } catch (err) {
+      throw gitError(
+        "CAS_CONFLICT",
+        `ref directory changed during removal: ${(err as Error).message}`,
+        err,
+      );
+    }
+  }
+  try {
+    for (const entry of await fs.readdir(base, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.isSymbolicLink()) {
+        throw gitError(
+          "CAS_CONFLICT",
+          `unexpected non-directory entry during empty ref dir removal`,
+        );
+      }
+      await removeEmptyDirTreeNoFollow(path.join(base, entry.name));
+    }
+  } finally {
+    await pinFh?.close().catch(() => undefined);
   }
   await fs.rmdir(dir);
-  removed.push(dir);
 }
 
 type LooseRefUnderLock =
@@ -1584,7 +1632,14 @@ async function hashDiskFileSafely(
         }
         postExitTimer = setTimeout(() => {
           postExitTimer = null;
-          if (!closed) destroyStdio();
+          if (!closed) {
+            fail(
+              gitError(
+                "IO_ERROR",
+                `hash-object stdio pipe remained open after child exit for ${filePath}`,
+              ),
+            );
+          }
         }, 250);
         postExitTimer.unref?.();
       });
@@ -1974,17 +2029,19 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
         }
         if (opts.limit === 0 || opts.maxWalk === 0) return [];
 
-        // Load shallow boundary commits (matching gix `repo.shallow_commits()`).
+        // Load shallow boundary commits via bounded non-blocking regular-file read so a FIFO
+        // at `$GIT_DIR/shallow` can never hang walkHistory() or close() (R10 Plugin Major #6).
         const shallowSet = new Set<string>();
-        try {
-          const shallowText = await fs.readFile(path.join(gitdir, "shallow"), "utf8");
-          for (const line of shallowText.split(/\r?\n/)) {
+        const shallowRaw = await readRegularFileNoBlock(
+          path.join(gitdir, "shallow"),
+          MAX_PACKED_REFS_BYTES,
+          "REPO_CORRUPT",
+          "shallow",
+        );
+        if (shallowRaw !== null) {
+          for (const line of shallowRaw.toString("utf8").split(/\r?\n/)) {
             const trimmed = line.trim();
             if (OID_RE.test(trimmed)) shallowSet.add(trimmed);
-          }
-        } catch (err) {
-          if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-            throw gitError("IO_ERROR", `cannot read shallow file: ${(err as Error).message}`, err);
           }
         }
 
@@ -2147,77 +2204,94 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           }
         }
 
-        let destStat = null;
-        try {
-          destStat = await fs.lstat(opts.destDir);
-        } catch (err) {
-          if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
-            throw gitError("IO_ERROR", `cannot lstat ${opts.destDir}: ${(err as Error).message}`);
-          }
-        }
-        if (destStat !== null) {
-          if (!destStat.isDirectory()) {
-            throw gitError("DEST_NOT_EMPTY", `${opts.destDir} exists and is not a real directory`);
-          }
-        } else {
-          await fs.mkdir(opts.destDir, { recursive: true });
-        }
-
-        // Pin the destination directory inode FIRST and reserve `.penguin-extract.lock` INSIDE
-        // that pinned inode (and pin every created intermediate dir fd on Unix) so renaming
-        // `destDir` or any ancestor cannot redirect extraction or split lock keys (R9 Majors #1-#2).
-        let canonicalDest: string;
-        try {
-          canonicalDest = await fs.realpath(opts.destDir);
-        } catch (err) {
-          throw gitError(
-            "IO_ERROR",
-            `cannot resolve ${opts.destDir}: ${(err as Error).message}`,
-            err,
-          );
-        }
-        const pinnedDirs = new Map<
-          string,
-          {
-            fh: fs.FileHandle;
-            path: string;
-            dev: number | bigint;
-            ino: number | bigint;
-            base: string;
-          }
-        >();
-        let rootBase = canonicalDest;
-        if (process.platform !== "win32") {
+        // Pin `destDir` directly with O_DIRECTORY | O_NOFOLLOW FIRST (creating only on ENOENT) so
+        // there is no pre-pin lstat/realpath gap, reserve Git-forbidden `.git` inside that inode,
+        // and keep only an O(depth) stack of active ancestor dir fds (R10 Majors #1, #2, #7).
+        type PinnedDirEntry = {
+          rel: string;
+          fh: fs.FileHandle;
+          path: string;
+          dev: number | bigint;
+          ino: number | bigint;
+          base: string;
+        };
+        let rootPin: PinnedDirEntry | null = null;
+        let rootLogical = opts.destDir;
+        let rootBase = opts.destDir;
+        if (process.platform === "win32") {
+          let destStat = null;
           try {
-            const rootOpened = await openPinnedDirFd(opts.destDir);
-            rootBase = rootOpened.procPath ?? canonicalDest;
-            pinnedDirs.set("", {
-              fh: rootOpened.fh,
-              path: canonicalDest,
-              dev: rootOpened.dev,
-              ino: rootOpened.ino,
-              base: rootBase,
-            });
+            destStat = await fs.lstat(opts.destDir);
+          } catch (err) {
+            if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+              throw gitError("IO_ERROR", `cannot lstat ${opts.destDir}: ${(err as Error).message}`);
+            }
+          }
+          if (destStat !== null) {
+            if (!destStat.isDirectory() || destStat.isSymbolicLink()) {
+              throw gitError(
+                "DEST_NOT_EMPTY",
+                `${opts.destDir} exists and is not a real directory`,
+              );
+            }
+          } else {
+            await fs.mkdir(opts.destDir, { recursive: true });
+          }
+          rootLogical = opts.destDir;
+          rootBase = opts.destDir;
+        } else {
+          let rootOpened;
+          try {
+            rootOpened = await openPinnedDirFd(opts.destDir);
           } catch (err) {
             const code = (err as NodeJS.ErrnoException).code;
-            if (code === "ELOOP" || code === "ENOTDIR") {
+            if (code === "ENOENT") {
+              await fs.mkdir(opts.destDir, { recursive: true });
+              try {
+                rootOpened = await openPinnedDirFd(opts.destDir);
+              } catch (err2) {
+                const c2 = (err2 as NodeJS.ErrnoException).code;
+                if (c2 === "ELOOP" || c2 === "ENOTDIR") {
+                  throw gitError(
+                    "DEST_NOT_EMPTY",
+                    `${opts.destDir} exists and is not a real directory`,
+                    err2,
+                  );
+                }
+                throw gitError(
+                  "IO_ERROR",
+                  `cannot pin ${opts.destDir}: ${(err2 as Error).message}`,
+                  err2,
+                );
+              }
+            } else if (code === "ELOOP" || code === "ENOTDIR") {
               throw gitError(
                 "DEST_NOT_EMPTY",
                 `${opts.destDir} exists and is not a real directory`,
                 err,
               );
+            } else {
+              throw gitError(
+                "IO_ERROR",
+                `cannot pin ${opts.destDir}: ${(err as Error).message}`,
+                err,
+              );
             }
-            throw gitError(
-              "IO_ERROR",
-              `cannot pin ${opts.destDir}: ${(err as Error).message}`,
-              err,
-            );
           }
+          rootLogical = opts.destDir;
+          rootBase = rootOpened.procPath ?? opts.destDir;
+          rootPin = {
+            rel: "",
+            fh: rootOpened.fh,
+            path: rootLogical,
+            dev: rootOpened.dev,
+            ino: rootOpened.ino,
+            base: rootBase,
+          };
         }
 
         const lockPath = path.join(rootBase, EXTRACT_LOCK_NAME);
         let lockOwned = false;
-        let preserveLockAsEntry = false;
         const lockOpenFlags =
           process.platform === "win32"
             ? "wx"
@@ -2225,14 +2299,16 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
               fsSync.constants.O_CREAT |
               fsSync.constants.O_EXCL |
               (fsSync.constants.O_NOFOLLOW ?? 0);
-
-        const assertAncestorsPinned = async (relPrefix: string) => {
-          const entry = pinnedDirs.get(relPrefix);
-          if (!entry || entry.base.startsWith("/proc/self/fd/")) return;
-          let cur = "";
-          const checkOne = async (k: string) => {
-            const p = pinnedDirs.get(k);
-            if (!p) return;
+        const activeStack: PinnedDirEntry[] = [];
+        const closeStackDownTo = async (keepLen: number) => {
+          while (activeStack.length > keepLen) {
+            const popped = activeStack.pop()!;
+            await popped.fh.close().catch(() => undefined);
+          }
+        };
+        const assertStackPinned = async () => {
+          if (rootPin === null || rootPin.base.startsWith("/proc/self/fd/")) return;
+          for (const p of [rootPin, ...activeStack]) {
             const st = await fs.lstat(p.path).catch((err) => {
               throw gitError("IO_ERROR", `directory ${p.path} disappeared during extraction`, err);
             });
@@ -2241,13 +2317,6 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
                 "DEST_NOT_EMPTY",
                 `directory ${p.path} was replaced during extraction`,
               );
-            }
-          };
-          await checkOne("");
-          if (relPrefix) {
-            for (const seg of relPrefix.split("/")) {
-              cur = cur ? `${cur}/${seg}` : seg;
-              await checkOne(cur);
             }
           }
         };
@@ -2293,26 +2362,36 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             }
           }
 
-          // Stream every blob directly to disk through the persistent `git cat-file --batch` worker
-          // without buffering full file bodies in JS heap memory.
+          // `listTreeInternal` yields Git's depth-first tree order, so every directory subtree is
+          // already visited contiguously by our O(depth) active directory fd stack (Major #7).
+
           const files: string[] = [];
           let totalBytes = 0;
           const createdDirs = new Set<string>();
 
           for (const entry of selected) {
-            // Create parent dirs non-recursively relative to the pinned parent fd on Linux (and
-            // verified pinned ancestor chain on macOS) so case/symlink collisions fail loudly (Major #1).
             const parts = entry.rel.split("/");
-            let parentRel = "";
-            let parentBase = rootBase;
-            let curLogical = canonicalDest;
-            for (let i = 0; i < parts.length - 1; i += 1) {
-              const part = parts[i]!;
-              const nextRel = parentRel ? `${parentRel}/${part}` : part;
+            const dirParts = parts.slice(0, -1);
+            // Pop stack entries that are not prefixes of the current entry's parent chain.
+            let common = 0;
+            while (common < activeStack.length && common < dirParts.length) {
+              const expectedRel = dirParts.slice(0, common + 1).join("/");
+              if (activeStack[common]!.rel !== expectedRel) break;
+              common += 1;
+            }
+            await closeStackDownTo(common);
+
+            let parentBase =
+              activeStack.length > 0 ? activeStack[activeStack.length - 1]!.base : rootBase;
+            let curLogical =
+              activeStack.length > 0 ? activeStack[activeStack.length - 1]!.path : rootLogical;
+            for (let i = common; i < dirParts.length; i += 1) {
+              const part = dirParts[i]!;
+              const nextRel = dirParts.slice(0, i + 1).join("/");
               curLogical = path.join(curLogical, part);
               const nextStepPath = path.join(parentBase, part);
               if (!createdDirs.has(nextRel)) {
-                await assertAncestorsPinned(parentRel);
+                await assertStackPinned();
                 try {
                   await fs.mkdir(nextStepPath);
                 } catch (err) {
@@ -2328,41 +2407,33 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
                     err,
                   );
                 }
-                if (process.platform !== "win32") {
-                  const opened = await openPinnedDirFd(nextStepPath).catch((err) => {
-                    throw gitError(
-                      "IO_ERROR",
-                      `cannot pin directory ${nextRel}: ${(err as Error).message}`,
-                      err,
-                    );
-                  });
-                  pinnedDirs.set(nextRel, {
-                    fh: opened.fh,
-                    path: curLogical,
-                    dev: opened.dev,
-                    ino: opened.ino,
-                    base: opened.procPath ?? curLogical,
-                  });
-                }
                 createdDirs.add(nextRel);
               }
-              parentRel = nextRel;
-              parentBase = pinnedDirs.get(nextRel)?.base ?? curLogical;
+              if (process.platform !== "win32") {
+                const opened = await openPinnedDirFd(nextStepPath).catch((err) => {
+                  throw gitError(
+                    "IO_ERROR",
+                    `cannot pin directory ${nextRel}: ${(err as Error).message}`,
+                    err,
+                  );
+                });
+                const pushed: PinnedDirEntry = {
+                  rel: nextRel,
+                  fh: opened.fh,
+                  path: curLogical,
+                  dev: opened.dev,
+                  ino: opened.ino,
+                  base: opened.procPath ?? curLogical,
+                };
+                activeStack.push(pushed);
+                parentBase = pushed.base;
+              } else {
+                parentBase = curLogical;
+              }
             }
-            await assertAncestorsPinned(parentRel);
+            await assertStackPinned();
             const target = path.join(parentBase, parts[parts.length - 1]!);
             const mode = entry.mode === "100755" ? 0o777 : 0o666;
-            if (entry.rel === EXTRACT_LOCK_NAME) {
-              // Rare literal tree entry matching the reservation name: replace lock right before return.
-              await fs.rm(lockPath, { force: true });
-              lockOwned = false;
-              const bytes = await batchCat.streamBlobToFile(entry.oid, target, mode);
-              preserveLockAsEntry = true;
-              totalBytes += bytes;
-              files.push(entry.rel);
-              continue;
-            }
-            // Stream blob bytes straight from cat-file stdout to disk (Major #10).
             const bytes = await batchCat.streamBlobToFile(entry.oid, target, mode);
             totalBytes += bytes;
             files.push(entry.rel);
@@ -2370,12 +2441,11 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
 
           return { files, totalBytes };
         } finally {
-          if (lockOwned && !preserveLockAsEntry) {
+          await closeStackDownTo(0);
+          if (lockOwned) {
             await fs.rm(lockPath, { force: true }).catch(() => undefined);
           }
-          for (const entry of [...pinnedDirs.values()].reverse()) {
-            await entry.fh.close().catch(() => undefined);
-          }
+          await rootPin?.fh.close().catch(() => undefined);
         }
       });
     },
@@ -2739,10 +2809,27 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
         // - Non-null CAS inspects the raw loose ref UNDER `<ref>.lock` so a symref pointing to
         //   `expectedParent` is ALWAYS rejected with `CAS_CONFLICT` (never silently overwritten like
         //   `git update-ref --no-deref`, R5 Major #14) and packed refs behind empty dirs succeed.
+        // Pin `gitdir` FIRST so packed-refs lock, packed-refs reads, loose-ref publication, and
+        // cleanup all bind to the exact same repository directory inode (R10 Plugin Major #3).
+        let casRootFh: fs.FileHandle | null = null;
+        let casGitDir = gitdir;
+        if (process.platform !== "win32") {
+          try {
+            const rootOpened = await openPinnedDirFd(gitdir);
+            casRootFh = rootOpened.fh;
+            casGitDir = rootOpened.procPath ?? gitdir;
+          } catch (err) {
+            throw gitError(
+              "IO_ERROR",
+              `cannot pin gitdir ${gitdir}: ${(err as Error).message}`,
+              err,
+            );
+          }
+        }
         const refSegs = refName.split("/");
-        const refPath = path.join(gitdir, ...refSegs);
+        const refPath = path.join(casGitDir, ...refSegs);
         const refBytes = Buffer.from(refName, "utf8");
-        const packedLockPath = expectedParent === null ? await acquirePackedRefsLock(gitdir) : null;
+        let packedLockPath: string | null = null;
         let pinnedParents: PinnedRefParents | null = null;
         let createdDirs: string[] = [];
         let lockFh: fs.FileHandle | null = null;
@@ -2760,7 +2847,8 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
               (fsSync.constants.O_NOFOLLOW ?? 0);
         try {
           if (expectedParent === null) {
-            const packed = await readPackedRefsStrict(gitdir, "REPO_CORRUPT");
+            packedLockPath = await acquirePackedRefsLock(casGitDir);
+            const packed = await readPackedRefsStrict(casGitDir, "REPO_CORRUPT");
             for (const entry of packed) {
               if (packedRefConflictsBytes(entry.nameBytes, refBytes)) {
                 throw gitError(
@@ -2771,7 +2859,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
             }
           }
 
-          pinnedParents = await createAndPinRefParentDirs(gitdir, refSegs, refName);
+          pinnedParents = await createAndPinRefParentDirs(casGitDir, refSegs, refName);
           createdDirs = pinnedParents.created;
           activeRefPath = path.join(pinnedParents.leafBase, leafSeg);
           lockPath = path.join(pinnedParents.leafBase, `${leafSeg}.lock`);
@@ -2791,7 +2879,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           let removeEmptyDir = false;
           if (expectedParent === null) {
             if (loose.kind === "directory") {
-              if (!(await dirHasOnlyEmptySubdirs(refPath))) {
+              if (!(await dirHasOnlyEmptySubdirs(activeRefPath))) {
                 throw gitError(
                   "CAS_CONFLICT",
                   `ref ${refName} conflicts with existing nested loose ref`,
@@ -2820,13 +2908,13 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
                 `loose ref ${refName} is invalid (expected ${expectedParent})`,
               );
             } else if (loose.kind === "directory") {
-              if (!(await dirHasOnlyEmptySubdirs(refPath))) {
+              if (!(await dirHasOnlyEmptySubdirs(activeRefPath))) {
                 throw gitError(
                   "CAS_CONFLICT",
                   `ref ${refName} is a directory (expected ${expectedParent})`,
                 );
               }
-              const packed = await readPackedRefsStrict(gitdir, "REPO_CORRUPT");
+              const packed = await readPackedRefsStrict(casGitDir, "REPO_CORRUPT");
               const found = packed.find((entry) => entry.nameBytes.equals(refBytes));
               if (!found) {
                 throw gitError(
@@ -2842,7 +2930,7 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
               }
               removeEmptyDir = true;
             } else {
-              const packed = await readPackedRefsStrict(gitdir, "REPO_CORRUPT");
+              const packed = await readPackedRefsStrict(casGitDir, "REPO_CORRUPT");
               const found = packed.find((entry) => entry.nameBytes.equals(refBytes));
               if (!found) {
                 throw gitError(
@@ -2865,27 +2953,12 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           await lockFh.sync();
           await lockFh.close();
           lockFh = null;
-          const removedEmptyDirs: string[] = [];
           await pinnedParents.assertPinned();
           if (removeEmptyDir) {
-            try {
-              await removeEmptyDirTreeTracked(activeRefPath, removedEmptyDirs);
-            } catch (rmErr) {
-              for (const d of removedEmptyDirs.reverse()) {
-                await fs.mkdir(d).catch(() => undefined);
-              }
-              throw rmErr;
-            }
+            await removeEmptyDirTreeNoFollow(activeRefPath);
           }
           await pinnedParents.assertPinned();
-          try {
-            await fs.rename(lockPath, activeRefPath);
-          } catch (renErr) {
-            for (const d of removedEmptyDirs.reverse()) {
-              await fs.mkdir(d).catch(() => undefined);
-            }
-            throw renErr;
-          }
+          await fs.rename(lockPath, activeRefPath);
           await fsyncDirBestEffort(pinnedParents.leafBase);
           published = true;
         } finally {
@@ -2907,6 +2980,9 @@ function openPlumbingRepo(git: GitProgram, gitdir: string): GitRepo {
           }
           if (packedLockPath !== null) {
             await fs.rm(packedLockPath, { force: true }).catch(() => undefined);
+          }
+          if (casRootFh !== null) {
+            await casRootFh.close().catch(() => undefined);
           }
         }
         return commitOid;
