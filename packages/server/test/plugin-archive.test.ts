@@ -18,7 +18,8 @@
  * - A member is refused every install path; the local API token an Agent's `penguin plugin
  *   install` carries installs as the admin.
  * - A zip holding another version of an installed package asks before replacing it; the same
- *   version is left as it is.
+ *   version is left as it is, unless an overwrite asks for it and the package carries no server
+ *   modules.
  * - A malicious or malformed zip is refused before anything is installed: a path leaving the
  *   package, node_modules, a .npmrc (npm would read it while packing), no package.json at the
  *   top, a name that is not a package name, a package never built (no ifaces.json), one whose
@@ -336,6 +337,30 @@ describe("plugin import and export", () => {
     expect((await importZip(admin, notesPackage("1.1.0"), true)).status).toBe(201);
     expect((await library(admin)).find((p) => p.name === "notes")?.version).toBe("1.1.0");
     expect(npm.calls).toEqual(["<zip>", "<zip>"]);
+  });
+
+  it("replaces the same version of a package of content when asked to overwrite, and never a package of server modules", async () => {
+    const admin = await boot();
+    expect((await importZip(admin, notesPackage())).status).toBe(201);
+    const edited = { ...notesPackage(), "skills/notes/SKILL.md": `${skill("notes")}Edited.\n` };
+    const again = await importZip(admin, edited, true);
+    expect(again.status).toBe(201);
+    expect(((await again.json()) as InstalledPluginsResponse).installed).not.toHaveProperty(
+      "unchanged",
+    );
+    const files = (await (await admin.get("/api/plugins/notes/files")).json()) as {
+      files: Record<string, string>;
+    };
+    expect(files.files["skills/notes/SKILL.md"]).toContain("Edited.");
+
+    const modules = await modulePackage();
+    expect((await importZip(admin, modules)).status).toBe(201);
+    const same = await importZip(admin, modules, true);
+    expect(same.status).toBe(200);
+    expect(((await same.json()) as InstalledPluginsResponse).installed).toMatchObject({
+      unchanged: true,
+    });
+    expect(npm.calls).toEqual(["<zip>", "<zip>", "<zip>"]);
   });
 
   it("refuses a malicious or malformed zip before anything is installed", async () => {

@@ -93,7 +93,7 @@ describe("penguin plugin install", () => {
       body: { specifier: "https://github.com/acme/notes" },
     });
     expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
-    expect(out()).toContain(t.plugin.libraryNext());
+    expect(out()).toContain(t.plugin.libraryNext("notes"));
   });
 
   it("says a plugin of server modules was loaded for the Project", async () => {
@@ -183,7 +183,7 @@ describe("penguin plugin install <directory>", () => {
       name: "@acme/notes",
     });
     expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
-    expect(out()).toContain(t.plugin.libraryNext());
+    expect(out()).toContain(t.plugin.libraryNext("notes"));
   });
 
   it("posts a package of MCP servers alone, and names each server with its transport and target", async () => {
@@ -283,6 +283,72 @@ describe("penguin plugin install <directory>", () => {
     const posts = server.requests.filter((r) => r.method === "POST");
     expect(posts.map((r) => r.body?.overwrite)).toEqual([undefined, true]);
     expect(out()).toContain(t.plugin.installed("@acme/notes", "1.0.0"));
+  });
+});
+
+/** A workbench-only package, `@acme/desk`, as files of its built package directory. */
+const DESK = {
+  "package.json": JSON.stringify({ name: "@acme/desk", version: "0.1.0" }),
+  "ifaces.json": table("@acme/desk", {
+    "PluginLibraryModule.workbenches": [
+      { id: "desk.workbench.desk", name: "desk", path: "workbenches/desk" },
+    ],
+  }),
+  "workbenches/desk/package.json": JSON.stringify({
+    name: "desk",
+    version: "1.0.0",
+    type: "module",
+    penguin: { version: "2026.11.28.1", modules: [{ name: "Workbench" }] },
+  }),
+  "workbenches/desk/index.ts": "export default { modules: {} };\n",
+};
+
+describe("penguin plugin link", () => {
+  let work: string | null = null;
+  afterEach(async () => {
+    if (work !== null) await fs.rm(work, { recursive: true, force: true });
+    work = null;
+  });
+  const packageDir = async (files: Record<string, string>) => {
+    work = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-cli-link-"));
+    const dir = path.join(work, "desk");
+    for (const [rel, text] of Object.entries(files)) {
+      await fs.mkdir(path.dirname(path.join(dir, rel)), { recursive: true });
+      await fs.writeFile(path.join(dir, rel), text);
+    }
+    return dir;
+  };
+
+  it("links a package of workbenches alone and says how to install it on an agent", async () => {
+    server.plugins.link = (body) => ({
+      status: 201,
+      body: {
+        installed: { name: "@acme/desk", version: null, library: true, modules: false },
+        plugins: [
+          { specifier: "@acme/other", linked: true, linkPath: "/elsewhere/other" },
+          { specifier: "@acme/desk", linked: true, linkPath: String(body.dir) },
+        ],
+      },
+    });
+    const dir = await packageDir(DESK);
+    expect(await cli(["plugin", "link", dir, "--project-id", "proj-1"])).toBe(0);
+    expect(server.requests.find((r) => r.method === "POST")).toMatchObject({
+      path: "/api/projects/proj-1/plugins/installed/link",
+      body: { dir },
+    });
+    expect(out()).toContain(t.plugin.linked(dir));
+    expect(out()).not.toContain("/elsewhere/other");
+    expect(out()).toContain(t.plugin.libraryNext("desk"));
+  });
+
+  it("refuses a built package that carries nothing, and sends nothing", async () => {
+    const dir = await packageDir({
+      "package.json": JSON.stringify({ name: "x", version: "1.0.0" }),
+      "ifaces.json": table("x", {}),
+    });
+    expect(await cli(["plugin", "link", dir])).not.toBe(0);
+    expect(stderr.join("")).toContain(t.plugin.dirNotPlugin(dir));
+    expect(server.requests.filter((r) => r.method === "POST")).toEqual([]);
   });
 });
 

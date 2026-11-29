@@ -10,7 +10,8 @@
  *                                 tarball (plugin/source.ts), which installs here only
  *   POST   /archive               install an uploaded package zip on this server (admin); 409
  *          { dataBase64,          plugin_exists when another version is installed, unless
- *            overwrite? }         `overwrite`
+ *            overwrite? }         `overwrite`; the same version is left as it is, unless
+ *                                 `overwrite` and neither copy carries server modules
  *   PUT    / { plugins }          rewrite this Project's shared table, and apply (admin)
  *   DELETE /?specifier=…          drop it from every table of this Project — or, with
  *          [&machineId=…]         `machineId`, from that machine's own table — and apply (admin);
@@ -885,7 +886,16 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       );
     }
     const current = await readInstalledVersion(pluginsPrefix(deps.root), archive.name);
-    if (current === archive.version) {
+    // The same version again is left as it is, unless the admin asks to overwrite a package of
+    // content alone: an author editing a workbench re-uploads it without inventing a version.
+    // Nothing loads such a package, so its files are simply replaced; a package with server
+    // modules keeps the version as its identity and needs a new one.
+    const sameAgain =
+      current === archive.version &&
+      body.overwrite === true &&
+      !archive.modules &&
+      !kindsOf(archive.name).modules;
+    if (current === archive.version && !sameAgain) {
       return c.json(
         await answer(
           projectId,

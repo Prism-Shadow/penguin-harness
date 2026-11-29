@@ -45,6 +45,7 @@ import {
   readPackageJson,
   readPluginTable,
   resolveMCPServer,
+  unscopedPackageName,
 } from "@prismshadow/penguin-core";
 
 import type {
@@ -96,6 +97,12 @@ function moduleState(t: Messages, row: InstalledPlugin): string {
 
 /** The node the host located for a key, typed with this package's commander. */
 const node = (command: CliCommandProgram): Command => command as Command;
+
+/** The library's name for the package at `dir`: its npm name without the scope. */
+function pluginNameOf(dir: string): string {
+  return readPackageJson(dir).manifest.pluginName;
+}
+
 export function packageDirectory(arg: string): string | null {
   const expanded =
     arg === "~" ? os.homedir() : arg.startsWith("~/") ? path.join(os.homedir(), arg.slice(2)) : arg;
@@ -250,7 +257,7 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
           ? t.plugin.unchanged(done.name, done.version)
           : t.plugin.installed(done.name, done.version),
       ];
-      if (done.library) lines.push(t.plugin.libraryNext());
+      if (done.library) lines.push(t.plugin.libraryNext(unscopedPackageName(done.name)));
       for (const server of mcpServers) lines.push(mcpServerLine(t, server));
       if (done.modules && done.unchanged !== true) {
         lines.push(res.restartPending ? t.plugin.restartNext() : t.plugin.modulesLoaded(projectId));
@@ -280,8 +287,19 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
         throw new Error(t.plugin.dirRefused(dir, err instanceof Error ? err.message : String(err)));
       }
       if (!built) throw new Error(t.plugin.dirNotBuilt(dir));
-      if (!libraryParts(dir).modules) {
-        throw new Error(t.plugin.dirNotPlugin(dir));
+      // Any kind of plugin links: server modules, and a package of Skills, hooks, MCP servers or
+      // workbenches alike, which joins the library from the directory as it is on disk.
+      const parts = libraryParts(dir);
+      const library = parts.skills || parts.hooks || parts.mcp || parts.workbenches;
+      if (!library && !parts.modules) throw new Error(t.plugin.dirNotPlugin(dir));
+      if (library) {
+        try {
+          readLibraryPackage(dir);
+        } catch (err) {
+          throw new Error(
+            t.plugin.dirRefused(dir, err instanceof Error ? err.message : String(err)),
+          );
+        }
       }
       const res = await client.request<InstalledPluginsResponse>(
         "POST",
@@ -296,11 +314,16 @@ export function registerPluginCommand(plugin: Command, t: Messages): void {
         process.stdout.write(`${JSON.stringify(res)}\n`);
         return;
       }
-      const row = res.plugins.find((p) => p.linked === true);
-      process.stdout.write(
-        row === undefined ? t.plugin.linked(dir) : t.plugin.linked(row.linkPath ?? dir),
-      );
-      process.stdout.write("\n");
+      // The row of this link, by the name the server read: other links may be listed too.
+      const name = res.installed?.name;
+      const row = res.plugins.find((p) => p.linked === true && p.specifier === name);
+      const lines = [t.plugin.linked(row?.linkPath ?? dir)];
+      if (library) {
+        lines.push(
+          t.plugin.libraryNext(name === undefined ? pluginNameOf(dir) : unscopedPackageName(name)),
+        );
+      }
+      process.stdout.write(`${lines.join("\n")}\n`);
     });
 
   plugin

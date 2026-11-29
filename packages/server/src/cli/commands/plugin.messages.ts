@@ -9,8 +9,13 @@ export interface PluginText {
     desc: string;
     listDesc: string;
     installDesc: string;
-    /** `install --overwrite`: replace another version of an uploaded package directory. */
+    /**
+     * `install --overwrite`: replace the package an uploaded directory already has on the server —
+     * another version, or the same version again when it carries no server modules.
+     */
     overwriteOpt: string;
+    /** `penguin plugin build`: write a package directory's ifaces.json with this harness's own generator. */
+    buildDesc: string;
     linkDesc: string;
     /** `link --overwrite`: replace the name's installed package or earlier link. */
     linkOverwriteOpt: string;
@@ -48,8 +53,8 @@ export interface PluginText {
     overwriteHint(): string;
     /** A plugin the build ships: listing it is all an install does. */
     listedOnly(specifier: string, projectId: string): string;
-    /** After installing a package of Skills, hooks or MCP servers. */
-    libraryNext(): string;
+    /** After installing or linking a package of Skills, hooks, MCP servers or workbenches; `name` is the library's. */
+    libraryNext(name: string): string;
     /** After installing a package directory: one line per MCP server it carries. */
     mcpServerLine(name: string, transport: string, target: string): string;
     /** After installing a package of server modules, applied without a restart. */
@@ -59,6 +64,21 @@ export interface PluginText {
     removed(name: string): string;
     /** After a successful link. */
     linked(dir: string): string;
+    /** `build` on a directory without a tsconfig.json: there is nothing to compile. */
+    buildNoTsconfig(dir: string): string;
+    /** `build` from a harness that carries no penguin-gen-ifaces. */
+    buildNoGenerator(): string;
+    /** penguin-gen-ifaces failed; what it said is above on stderr. */
+    buildFailed(dir: string): string;
+    /** After a build: the table written. */
+    built(file: string): string;
+    /** After a build: what the package carries, one item per part. */
+    builtCarries(items: string[]): string;
+    builtWorkbench(name: string, version: string): string;
+    builtSkill(name: string, version: string | undefined): string;
+    builtHooks(version: string): string;
+    builtMcp(name: string): string;
+    builtModules(): string;
   };
 
   /** The ambiguity report: one argv matched commands from two or more plugins. */
@@ -79,7 +99,9 @@ export const pluginEn: PluginText = {
     installDesc:
       "Install a plugin on the server: an npm package name (@scope/name, name@1.2.3), an https link to a git repository or a tarball, or a local package directory, which is read with the plugin library's reader, zipped without node_modules and uploaded. A plugin of server modules is loaded at once, which stops the agent runs in progress",
     overwriteOpt:
-      "Replace another version of the package already on the server (a package directory only)",
+      "Replace the package already on the server: another version, or the same version again for a package without server modules (a package directory only)",
+    buildDesc:
+      "Build a local plugin package directory: write its ifaces.json with this PenguinHarness's own penguin-gen-ifaces (no npm, no network), then read it the way the plugin library will",
     linkDesc:
       "Link a local plugin package directory into the server's plugin prefix: the directory stays where it is and the server loads it in place, and the Plugins page shows it with a link mark. The directory must be a built plugin package",
     linkOverwriteOpt: "Replace the name's installed package or earlier link",
@@ -104,7 +126,7 @@ export const pluginEn: PluginText = {
     dirRefused: (dir, reason) =>
       `${dir} is not a package the plugin library can read, so nothing was sent: ${reason}`,
     dirNotBuilt: (dir) =>
-      `${dir} has no ifaces.json, so it is not a built plugin package: build it first (npm install, then npx penguin-gen-ifaces --project tsconfig.json --out ifaces.json). Nothing was sent.`,
+      `${dir} has no ifaces.json, so it is not a built plugin package: build it first with \`penguin plugin build ${dir}\`. Nothing was sent.`,
     dirNotPlugin: (dir) =>
       `${dir} is not a PenguinHarness plugin: its ifaces.json contributes no Skills, hook package, MCP servers or workbenches, and lists no server modules with a code entry. Nothing was sent.`,
     dirTooLarge: (dir) =>
@@ -113,14 +135,28 @@ export const pluginEn: PluginText = {
     overwriteHint: () => "Re-run with --overwrite to replace it.",
     listedOnly: (specifier, projectId) =>
       `${specifier} ships with this server; listed for Project ${projectId}.`,
-    libraryNext: () =>
-      "It is in the plugin library: install it on an agent from the Plugins page (Install on Agent).",
+    libraryNext: (name) =>
+      `It is in the plugin library: install it on an agent with \`penguin agent plugin install ${name} --agent-id <agent>\`, or on the Plugins page (Install on Agent).`,
     mcpServerLine: (name, transport, target) => `MCP server: ${name} (${transport}) ${target}`,
     modulesLoaded: (projectId) => `Listed for Project ${projectId} on this server and loaded.`,
     restartNext: () => "Listed; restart the server to load it.",
     removed: (name) => `Removed ${name}.`,
     /** After a successful link. */
     linked: (dir) => `Linked ${dir}; the server loads it in place.`,
+    buildNoTsconfig: (dir) =>
+      `${dir} has no tsconfig.json: write one whose "include" names the package's sources (src), then build again.`,
+    buildNoGenerator: () =>
+      "This PenguinHarness carries no penguin-gen-ifaces, so it cannot build a package. Update PenguinHarness, or run the package's own build (npm install, then npm run build).",
+    buildFailed: (dir) =>
+      `penguin-gen-ifaces could not build ${dir}; its messages are above. ifaces.json was not changed.`,
+    built: (file) => `Wrote ${file}.`,
+    builtCarries: (items) => `It carries ${items.join(", ")}.`,
+    builtWorkbench: (name, version) => `the workbench ${name} (${version})`,
+    builtSkill: (name, version) =>
+      version === undefined ? `the Skill ${name}` : `the Skill ${name} (${version})`,
+    builtHooks: (version) => `a hook package (${version})`,
+    builtMcp: (name) => `the MCP server ${name}`,
+    builtModules: () => "server modules",
   },
 
   ambiguous: {
@@ -137,7 +173,10 @@ export const pluginZh: PluginText = {
     listDesc: "列出 Project 启用的服务端模块，以及服务端安装的 Skill / 钩子 / MCP Server 插件",
     installDesc:
       "把插件安装到服务端：npm 包名（@scope/name、name@1.2.3）、指向 git 仓库或 tarball 的 https 链接，或本地插件包目录（先用插件库的读取器校验，去掉 node_modules 打成 zip 后上传）。服务端模块插件会立即载入，正在进行的 Agent 运行会被中止",
-    overwriteOpt: "替换服务端上已安装的该包的其他版本（仅用于插件包目录）",
+    overwriteOpt:
+      "替换服务端上已安装的该包：其他版本，或不含服务端模块的包的同一版本（仅用于插件包目录）",
+    buildDesc:
+      "构建本机的插件包目录：用本 PenguinHarness 自带的 penguin-gen-ifaces 写出它的 ifaces.json（不需要 npm，也不联网），再按插件库的方式读取一遍",
     linkDesc:
       "把本机的插件包目录链接进服务端的插件前缀：目录留在原地，服务端就地装载，插件页显示它并标记 link。目录必须是构建过的插件包",
     linkOverwriteOpt: "替换该名字已安装的包或先前的链接",
@@ -160,7 +199,7 @@ export const pluginZh: PluginText = {
       `服务端已安装 ${name}${version === null ? "" : ` ${version}`}，没有任何改动。`,
     dirRefused: (dir, reason) => `插件库无法读取 ${dir} 中的包，未发送任何内容：${reason}`,
     dirNotBuilt: (dir) =>
-      `${dir} 没有 ifaces.json，不是构建过的插件包：请先构建（npm install，然后 npx penguin-gen-ifaces --project tsconfig.json --out ifaces.json）。未发送任何内容。`,
+      `${dir} 没有 ifaces.json，不是构建过的插件包：请先运行 \`penguin plugin build ${dir}\` 构建。未发送任何内容。`,
     dirNotPlugin: (dir) =>
       `${dir} 不是 PenguinHarness 插件：它的 ifaces.json 既没有贡献 Skill、钩子包、MCP Server 或 Workbench，也没有列出带代码入口的服务端模块。未发送任何内容。`,
     dirTooLarge: (dir) =>
@@ -169,13 +208,28 @@ export const pluginZh: PluginText = {
     overwriteHint: () => "加上 --overwrite 重新运行即可替换。",
     listedOnly: (specifier, projectId) =>
       `${specifier} 随本服务端自带，已为 Project ${projectId} 启用。`,
-    libraryNext: () => "它已进入插件库：请在插件页通过「安装到 Agent」把它安装到 Agent 上。",
+    libraryNext: (name) =>
+      `它已进入插件库：用 \`penguin agent plugin install ${name} --agent-id <agent>\` 把它安装到 Agent 上，或在插件页通过「安装到 Agent」安装。`,
     mcpServerLine: (name, transport, target) => `MCP Server：${name}（${transport}）${target}`,
     modulesLoaded: (projectId) => `已在本服务端为 Project ${projectId} 启用并载入。`,
     restartNext: () => "已启用；重启服务端后载入。",
     removed: (name) => `已移除 ${name}。`,
     /** After a successful link. */
     linked: (dir) => `已链接 ${dir}；服务端就地装载它。`,
+    buildNoTsconfig: (dir) =>
+      `${dir} 没有 tsconfig.json：先写一个，在 "include" 中写明包的源码目录（src），再构建。`,
+    buildNoGenerator: () =>
+      "此 PenguinHarness 没有自带 penguin-gen-ifaces，无法构建插件包。请更新 PenguinHarness，或运行包自己的构建（npm install，然后 npm run build）。",
+    buildFailed: (dir) =>
+      `penguin-gen-ifaces 未能构建 ${dir}，原因见上方输出。ifaces.json 没有改动。`,
+    built: (file) => `已写出 ${file}。`,
+    builtCarries: (items) => `它包含${items.join("、")}。`,
+    builtWorkbench: (name, version) => `工作台 ${name}（${version}）`,
+    builtSkill: (name, version) =>
+      version === undefined ? `Skill ${name}` : `Skill ${name}（${version}）`,
+    builtHooks: (version) => `钩子包（${version}）`,
+    builtMcp: (name) => `MCP Server ${name}`,
+    builtModules: () => "服务端模块",
   },
 
   ambiguous: {
