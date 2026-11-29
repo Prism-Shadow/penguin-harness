@@ -4,8 +4,6 @@
 
 - Feature Name: `distro-channels`
 - Start Date: 2026-10-23
-- PRFC PR: none yet (native to this repository)
-- Implementation PR: —（本 RFC 固定词表；它喂养的各通道工作——harness meta 落位与 CLI 解析——由各自的 RFC 承载）
 
 ## Summary
 [summary]: #summary

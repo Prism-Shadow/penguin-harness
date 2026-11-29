@@ -289,15 +289,18 @@ For smaller tasks (bug fixes, minor refactors, performance optimizations), an RF
    the top.
 
 2. **Submit an RFC PR** to this repository, adding your document under `rfcs/`. The RFC is
-   reviewed before any implementation begins — design and code reviews are separate.
+   reviewed before any implementation begins — design and code reviews are separate. The PR is
+   labeled `request-for-comments` and `PRFC-NNNN` automatically.
 
-3. **Implementation PRs reference the RFC** — mention the RFC number in your implementation PR title
-   or body so readers can find the design behind the code. RFC and implementation merge independently:
-   an RFC can be approved while implementation is still in draft, or vice versa.
+3. **Implementation PRs reference the RFC** — name the RFC number in your implementation PR title
+   (e.g. `feat(plugins): … (PRFC-0003)`) and the label workflow adds the `PRFC-NNNN` label; otherwise
+   ask a maintainer to add it. The label is what lists the PR on the RFC's page, so do not write PR
+   links into the RFC's header. RFC and implementation merge independently: an RFC can be approved
+   while implementation is still in draft, or vice versa.
 
-4. **Modify an approved RFC carefully**: once an RFC lands, changes should be rare. If you must update
-   it, raise the version number (e.g., `v1.0.0` → `v2.0.0`) and document the change in a `## Changes`
-   section at the end of the file. See the template for the format.
+4. **Modify an approved RFC carefully**: once an RFC lands, changes should be rare. If you must change
+   its body, raise the version number (e.g., `v1.0.0` → `v2.0.0`) and document the change in a
+   `## Changes` section at the end of the file. See the template for the format.
 
 ### RFC format and required sections
 
@@ -310,17 +313,23 @@ Every RFC must include:
 - **Drawbacks** — what could go wrong, what we give up
 - **Rationale and alternatives** — why this design, what else was considered
 - **Unresolved questions** — what will be decided during implementation or after merging
+- **Changes** — every revision as a `### vX.Y.Z` heading, starting at `v1.0.0`
+
+**Invariants** is optional ([PRFC-0022](../rfcs/PRFC-0022-rfc-invariant.md)). The header holds only
+`Feature Name`, `Start Date` and optionally `Related`: the RFC page computes the current version from
+`## Changes`, and the related PRs and the update time from the PRs' labels.
 
 See [`rfcs/TEMPLATE.md`](../rfcs/TEMPLATE.md) for a complete example and filling guide.
 
 ### Continuous integration for RFCs
 
-Pull requests that modify `rfcs/` are checked for:
+Pull requests that modify `rfcs/` are checked by `scripts/check-rfcs.mjs`:
 
-- Proper file naming (`PRFC-NNNN-slug.md`)
-- Consecutive numbering and no unexpected duplicates
-- Presence of required sections (Summary, Motivation, etc.)
-- For existing RFCs: version bump and `## Changes` section when content is modified
+- Proper file naming (`PRFC-NNNN-slug.md` with its `.zh.md` pair) and no unexpected duplicate numbers
+- Presence of required sections (Summary, Motivation, Reference-level explanation, Changes)
+- SemVer `## Changes` versions, the same in both languages; well-formed `## Invariants` entries
+- No hand-kept header lines (`PRFC PR`, `Implementation PR`, `Rev`, provenance markers)
+- For existing RFCs: a version bump in `## Changes` when the body is modified
 
 If any check fails, CI will report the error and suggest corrections.
 

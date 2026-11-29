@@ -1,0 +1,39 @@
+# Label a pull request with the RFCs it concerns, so an RFC page lists it and dates the document by
+# it (packages/landing/scripts/rfcs/labels.mjs): `request-for-comments` and `PRFC-NNNN` when it
+# edits rfcs/PRFC-NNNN-*.md, `PRFC-NNNN` when its title names an RFC under rfcs/. Labels are only
+# added, never removed.
+#
+# pull_request_target runs this workflow's own copy from the base branch, never the pull request's
+# code: the job reads the pull request's title and changed paths through the API and checks out
+# nothing but the base, so a fork's pull request is labeled with the base's token safely.
+name: Label RFC PRs
+
+on:
+  pull_request_target:
+    types: [opened, reopened, edited, synchronize, ready_for_review]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: label-rfc-prs-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: |
+            rfcs
+            packages/landing/scripts
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Add the RFC labels
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node packages/landing/scripts/label-rfc-pr.mjs "${{ github.event.pull_request.number }}" --repo "${{ github.repository }}"

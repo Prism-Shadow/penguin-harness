@@ -2,13 +2,8 @@
 
 [English](PRFC-0018-amsp.md)
 
-> **来源**：设计仓 [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) 的 `rfcs/PRFC-0018-amsp.md`——落地于默认分支 `main`（提交 [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac)）。
-> **修订**：v1.1.0（v1.0.0 迁入主仓）；本面的约定见 [README.zh.md](README.zh.md)，逐版本改动记在文末 `## Changes`。
-
 - Feature Name: `amsp`
 - Start Date: 2026-10-07
-- PRFC PR: Prism-Shadow/penguin-harness-design#266
-- Implementation PR: Prism-Shadow/penguin-harness#1000（叠在会话来源的改动之上）
 - 相关: PRFC-0001「Module」（路由组即贡献）；MMSP（agenthub）的流协议
 
 ## Summary

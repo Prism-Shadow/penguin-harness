@@ -2,13 +2,8 @@
 
 [中文版](PRFC-0014-workflow.zh.md)
 
-> **Source**: `rfcs/PRFC-0014-workflow.md` from the design repository [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) — the revision of design PR [#421](https://github.com/Prism-Shadow/penguin-harness-design/pull/421) (plugin library content as module contributions), which lands on the default branch `main` before this mirror; the previous rev took the landed commit [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac).
-> **Rev**: v1.1.0; the conventions for this surface are covered in [README.md](README.md), and per-version changes are recorded in `## Changes` at the end of this document.
-
 - Feature Name: `workflow`
 - Start Date: 2026-09-18
-- PRFC PR: [Prism-Shadow/penguin-harness-design#194](https://github.com/Prism-Shadow/penguin-harness-design/pull/194)
-- Implementation PR: [Prism-Shadow/penguin-harness#718](https://github.com/Prism-Shadow/penguin-harness/pull/718)
 
 2026-10-14: The Workflow of this proposal was renamed to Workbench in implementation [#1133](https://github.com/Prism-Shadow/penguin-harness/pull/1133), with the directory, interfaces, and routes renamed in step. The text below keeps the Workflow naming of the original decision; the names currently in force follow the specs.
 
