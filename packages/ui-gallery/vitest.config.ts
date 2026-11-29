@@ -13,6 +13,6 @@ import { RSI_WORKBENCH_SEEDS, rsiWorkbenchSeedsDir } from "./src/app/mock/rsi-wo
 
 export default defineConfig({
   plugins: [mockWebNetwork()],
-  resolve: { alias: { ...libraryWebAliases, [RSI_WORKBENCH_SEEDS]: rsiWorkbenchSeedsDir() } },
+  resolve: { alias: [...libraryWebAliases, { find: RSI_WORKBENCH_SEEDS, replacement: rsiWorkbenchSeedsDir() }] },
   test: { environment: "node", include: ["test/**/*.test.ts"] },
 });
