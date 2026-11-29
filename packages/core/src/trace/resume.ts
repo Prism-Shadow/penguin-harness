@@ -473,17 +473,21 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
         });
         // Structural repair (best-effort): a tool_call committed earlier but still unpaired — its
         // matching output was once sent as synthesized carry-over but **never written to Trace**
-        // — resynthesize a placeholder before this turn's input, to keep the injected history
-        // structurally valid (every assistant tool_use is followed by a user tool_result).
+        // — resynthesize a placeholder alongside this turn's tool outputs (ahead of any user
+        // text or images) to keep the injected history structurally valid.
         const snapshotOutputIds = new Set(
           eligible.map(toolCallOutputId).filter((id): id is string => id !== null),
         );
+        const historyBackfill: CompleteModelMessage[] = [];
         for (const id of committedCallIds) {
           if (answeredIds.has(id) || snapshotOutputIds.has(id)) continue;
-          history.push(placeholderFor(id));
+          historyBackfill.push(placeholderFor(id));
           answeredIds.add(id);
         }
-        history.push(...(eligible as CompleteModelMessage[]), ...outputs);
+        history.push(
+          ...orderTurnInput(eligible as CompleteModelMessage[], historyBackfill),
+          ...outputs,
+        );
         for (const id of snapshotOutputIds) answeredIds.add(id);
         // Every complete tool_call of a committed request is a committed call: a call closed
         // early belongs to a request that did not complete, which never reaches here. A
@@ -606,7 +610,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
 
   return {
     history,
-    carryOver: [...pending, ...pairingBackfill],
+    carryOver: orderTurnInput(pending, pairingBackfill),
     contextClosed: false,
     ...(opensWith ? { openingSummary: opening } : {}),
     sessionTokens,
@@ -653,4 +657,16 @@ function lastRequestTotalOf(messages: AmspRecord[]): number {
     if (p.type === "token_usage" && p.request) return p.request.total;
   }
   return 0;
+}
+
+/**
+ * Places all `tool_call_output` items (persisted outputs first, then synthesized backfill
+ * placeholders) ahead of non-`tool_call_output` user messages, matching `ContextEngine`'s
+ * in-process resend order (`[...turn.toolOutputs, ...backfill]`, `[...structured, flattened]`)
+ * and provider APIs that require `tool_result` items immediately after `tool_use` items.
+ */
+function orderTurnInput<T extends AmspRecord>(records: T[], backfill: T[]): T[] {
+  const toolOutputs = records.filter((m) => toolCallOutputId(m) !== null);
+  const rest = records.filter((m) => toolCallOutputId(m) === null);
+  return [...toolOutputs, ...backfill, ...rest];
 }

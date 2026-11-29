@@ -4,7 +4,9 @@
  * - Per-round judgment: completed rounds enter history; uncommitted rounds (not completed / have
  *   a start but no stop) are dropped entirely, keeping only outputs paired with already-committed
  *   tool_calls; trailing input is kept as-is as carry-over.
- * - Pairing fallback: committed tool_calls with no paired output get an interrupted-state placeholder.
+ * - Pairing fallback: committed tool_calls with no paired output get an interrupted-state
+ *   placeholder, and persisted `tool_call_output`s plus placeholders precede non-`tool_call_output`
+ *   user messages in both `carryOver` and reconstructed `history`.
  * - Compaction wrap-up (file level): summarize rebuilds [context_summary], discard leaves no
  *   pending input; failed compaction rounds are dropped by the generic rule; a "completed"
  *   summarize closure whose output extracts to an empty summary (a pre-#83 trace shape) is
@@ -66,6 +68,7 @@ import { parseTraceLines, readTraceTolerant, resumeTrace } from "../src/trace/re
 import { buildCompactionHandoff } from "../src/engine/compaction-carry.js";
 import { ContextEngine } from "../src/engine/context-engine.js";
 import { Environment } from "../src/environment/index.js";
+import { mergeRecordsToUniMessage } from "../src/llm/index.js";
 import { Writer, readTrace } from "../src/trace/index.js";
 import type { ApproveFn, EnvironmentInterface, LLMInterface } from "../src/interfaces/index.js";
 
@@ -244,6 +247,75 @@ describe("resumeTrace", () => {
     expect(backfill.tool_call_id).toBe("tc2");
     expect(backfill.output).toContain("interrupted");
     expect(textsOf(result.carryOver)).toEqual(["done-1", backfill.output]);
+  });
+
+  it("places persisted tool_call_output and pairing backfill ahead of unanswered user text in carryOver and history", () => {
+    // Organic timeline: tc1 finished on disk, process crashed before tc2 finished, then after
+    // restart a follow-up prompt was persisted and aborted before committing (leaving tc2's
+    // synthesized placeholder in memory only).
+    const carryResult = resumeTrace([
+      meta(),
+      userText("go"),
+      requestBegin(),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc1" }),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc2" }),
+      requestEnd("completed"),
+      tokenUsage(usage(10), usage(10)),
+      toolCallOutput({ output: "done-1", toolCallId: "tc1", status: "completed" }),
+      userText("check the remaining file"),
+      requestBegin(),
+      requestEnd("aborted"),
+    ]);
+    expect(carryResult.carryOver.map((m) => (m.payload as { type?: string }).type)).toEqual([
+      "tool_call_output",
+      "tool_call_output",
+      "text",
+    ]);
+    expect(
+      carryResult.carryOver
+        .slice(0, 2)
+        .map((m) => (m.payload as { tool_call_id?: string }).tool_call_id),
+    ).toEqual(["tc1", "tc2"]);
+    expect(textsOf(carryResult.carryOver.slice(2))).toEqual(["check the remaining file"]);
+    expect(
+      mergeRecordsToUniMessage(carryResult.carryOver).content_items.map((item) => item.type),
+    ).toEqual(["tool_result.done", "tool_result.done", "text.done"]);
+
+    // When a subsequent turn commits on top of that state, history preserves the exact same
+    // [real tool_call_output, backfill placeholder, user text] order as live ContextEngine.
+    const historyResult = resumeTrace([
+      meta(),
+      userText("go"),
+      requestBegin(),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc1" }),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc2" }),
+      requestEnd("completed"),
+      tokenUsage(usage(10), usage(10)),
+      toolCallOutput({ output: "done-1", toolCallId: "tc1", status: "completed" }),
+      userText("check the remaining file"),
+      requestBegin(),
+      assistantText("all caught up"),
+      requestEnd("completed"),
+      tokenUsage(usage(20), usage(30)),
+    ]);
+    expect(historyResult.history.map((m) => (m.payload as { type?: string }).type)).toEqual([
+      "text",
+      "tool_call",
+      "tool_call",
+      "tool_call_output",
+      "tool_call_output",
+      "text",
+      "text",
+    ]);
+    expect(
+      historyResult.history
+        .slice(3, 5)
+        .map((m) => (m.payload as { tool_call_id?: string }).tool_call_id),
+    ).toEqual(["tc1", "tc2"]);
+    expect(textsOf(historyResult.history.slice(5))).toEqual([
+      "check the remaining file",
+      "all caught up",
+    ]);
   });
 
   it("routes user-side messages inside a request span to the next round's input", () => {
