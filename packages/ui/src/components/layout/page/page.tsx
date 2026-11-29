@@ -18,8 +18,8 @@ import { InfoPopover } from "../../overlays/info-popover/info-popover";
 
 /**
  * How wide the column grows: `sm` a settings-shaped page, `md` a detail page, `lg` a list page
- * (the default), `xl` a dashboard, `catalog` a grid of cards whose columns grow with the screen
- * (a wide screen gives the page more room), `full` a board that takes the whole width.
+ * (the default), `xl` a dashboard, `catalog` a grid of cards that grows with the screen (a wide
+ * screen gives its cards more room), `full` a board that takes the whole width.
  */
 export type PageWidth = "sm" | "md" | "lg" | "xl" | "catalog" | "full";
 
