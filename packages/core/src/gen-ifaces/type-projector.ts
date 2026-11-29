@@ -140,12 +140,14 @@ export function createTypeProjector(
     return `${names.moduleNameOf(decl.getSourceFile().fileName)}#${name}${suffix}`;
   }
 
+  const primitiveFlag = (tsMod.TypeFlags as unknown as { Primitive?: number }).Primitive ?? 0;
+
   /** arktype definition for a DATA type, or null when the type is not data. */
   function dataOf(type: ts.Type, atNode: ts.Node, stack: readonly ts.Type[]): unknown {
     // A named data type is emitted once and referenced — so a recursive one refers to
     // itself and needs no cut. Anonymous shapes still guard on identity.
     const key = namedKeyOf(type);
-    if (key !== null && !(type.getFlags() & tsMod.TypeFlags.Literal)) {
+    if (key !== null && !(type.getFlags() & (primitiveFlag | tsMod.TypeFlags.Literal))) {
       if (key in types || stack.includes(type)) return { $ref: key };
       types[key] = null; // reserve: a self-reference met while projecting resolves to $ref
       const projected = projectData(type, atNode, [...stack, type]);
@@ -432,7 +434,7 @@ export function createTypeProjector(
       if (lenient && hasMethods(type, atNode) && !isIfaceClass(symbol)) {
         return {
           opaque: opaqueId(
-            name ?? "object",
+            String(name),
             symbol?.declarations?.[0]?.getSourceFile()?.fileName ?? atNode.getSourceFile().fileName,
           ),
         };

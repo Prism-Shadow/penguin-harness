@@ -50,7 +50,6 @@ export function collectModuleClasses(
     visit(sf);
   }
 
-  state.moduleNameBySymbol = new Map();
   /** component class symbol → its interface key: a component's name is its own module. */
   const componentKeyBySymbol = new Map<ts.Symbol, string>();
   for (const [sym, { node, meta, file, kind, className }] of moduleClasses) {

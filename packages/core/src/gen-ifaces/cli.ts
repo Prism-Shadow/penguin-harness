@@ -22,26 +22,39 @@ import { createNameResolvers, loadTypeScript, readInterfaceProject } from "./pro
 import { createTypeProjector } from "./type-projector.js";
 import type { CliOptions, GenState, SlotCompanion } from "./types.js";
 
-export function parseCliArgs(argv: readonly string[]): CliOptions {
-  const opt = (name: string): string | null => {
-    const at = argv.indexOf(name);
-    return at === -1 ? null : (argv[at + 1] ?? null);
+function parseCliArgs(argv: readonly string[]): CliOptions {
+  const projects: string[] = [];
+  const sourceRoots: string[] = [];
+  let outPath: string | null = null;
+  let componentsOut: string | null = null;
+  let checkOnly = false;
+  let rootModulesOnly = false;
+
+  const missingOperand = (flag: string): never => {
+    console.error(`gen-ifaces: missing value for ${flag}`);
+    process.exit(2);
   };
-  const projects = argv.flatMap((a, i) => (a === "--project" && argv[i + 1] ? [argv[i + 1]!] : []));
-  const outPath = opt("--out");
-  const componentsOut = opt("--components-out");
-  const checkOnly = argv.includes("--check");
-  const rootModulesOnly = argv.includes("--root-modules");
-  const sourceRoots = argv.flatMap((a, i) =>
-    a === "--sources" && argv[i + 1]
-      ? [
-          `${path
-            .resolve(argv[i + 1]!)
-            .split(path.sep)
-            .join("/")}/`,
-        ]
-      : [],
-  );
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]!;
+    if (arg === "--project") {
+      if (i + 1 >= argv.length) missingOperand(arg);
+      projects.push(argv[++i]!);
+    } else if (arg === "--out") {
+      if (i + 1 >= argv.length) missingOperand(arg);
+      outPath = argv[++i]!;
+    } else if (arg === "--components-out") {
+      if (i + 1 >= argv.length) missingOperand(arg);
+      componentsOut = argv[++i]!;
+    } else if (arg === "--sources") {
+      if (i + 1 >= argv.length) missingOperand(arg);
+      sourceRoots.push(`${path.resolve(argv[++i]!).split(path.sep).join("/")}/`);
+    } else if (arg === "--check") {
+      checkOnly = true;
+    } else if (arg === "--root-modules") {
+      rootModulesOnly = true;
+    }
+  }
 
   if (projects.length === 0 || outPath === null) {
     console.error(
@@ -60,7 +73,7 @@ export function parseCliArgs(argv: readonly string[]): CliOptions {
   };
 }
 
-export function runGenIfaces(argv: readonly string[] = process.argv.slice(2)): void {
+function runGenIfaces(argv: readonly string[] = process.argv.slice(2)): void {
   const tsMod = loadTypeScript();
   const options = parseCliArgs(argv);
   const names = createNameResolvers();

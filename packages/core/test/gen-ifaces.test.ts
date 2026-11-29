@@ -583,3 +583,77 @@ export default { modules: [DualWebModule] };
     }
   });
 });
+
+describe("projection parity and CLI argument checks", () => {
+  it(
+    "inlines primitive boolean alias without colliding with same-named interface and preserves opaque fallback identity",
+    () => {
+      const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gen-ifaces-parity-")));
+      dirs.push(dir);
+      fs.writeFileSync(
+        path.join(dir, "package.json"),
+        JSON.stringify({ name: "@example/parity", version: "1.0.0" }),
+      );
+      fs.writeFileSync(
+        path.join(dir, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: { target: "es2022", module: "nodenext", noLib: true, types: [] },
+          include: ["src"],
+        }),
+      );
+      fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, "src/index.ts"),
+        `${HEADER}import { Interface } from "@prismshadow/penguin-core/plugin";
+
+type Flag = true | false;
+namespace DTO {
+  export interface Flag {
+    value: string;
+  }
+}
+
+function unbox<T>(x: { [K in keyof T]: { value: T[K] } }): T {
+  throw x;
+}
+
+@Interface()
+export abstract class ParityIface {
+  abstract use(bit: Flag, row: DTO.Flag): void;
+}
+
+@Component({})
+export class ParityComp {
+  api = unbox({ run: { value: (): number => 1 } });
+}
+
+export default { modules: [ParityComp] } satisfies Plugin;
+`,
+      );
+      const run = spawnSync(
+        process.execPath,
+        [BIN, "--project", "tsconfig.json", "--out", "ifaces.json"],
+        { cwd: dir, encoding: "utf8" },
+      );
+      expect(run.status, run.stderr).toBe(0);
+      const out = JSON.parse(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8"));
+      expect(out.ifaces["@example/parity#ParityIface"].methods.use.params).toEqual([
+        { data: "boolean" },
+        { data: { $ref: "@example/parity#Flag" } },
+      ]);
+      expect(out.types["@example/parity#Flag"]).toEqual({ value: "string" });
+      expect(out.ifaces["@example/parity#ParityComp"].fields.api).toEqual({
+        opaque: "@example/parity#undefined",
+      });
+
+      const badFlag = spawnSync(
+        process.execPath,
+        [BIN, "--project", "tsconfig.json", "--out", "ifaces.json", "--check", "--components-out"],
+        { cwd: dir, encoding: "utf8" },
+      );
+      expect(badFlag.status).toBe(2);
+      expect(badFlag.stderr).toContain("missing value for --components-out");
+    },
+    SPAWN_BUDGET,
+  );
+});
