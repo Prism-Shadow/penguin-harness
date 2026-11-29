@@ -26,13 +26,12 @@ import type { SemanticIdKind, SemanticIdSuggestResponse } from "../types.js";
 
 /**
  * Who acts on a plugin's server module: a signed-in user, and whether that user is the
- * administrator. The server's plugin machinery names the same shape; this package declares
- * the narrow reading it needs and the server's own satisfies it.
+ * administrator. The one shape, declared by the plugin domain's own machinery
+ * (@prismshadow/penguin-library-plugin mechanisms) and re-exported here — the server's
+ * own satisfies it too.
  */
-export interface ModuleActor {
-  userId: string;
-  isAdmin: boolean;
-}
+import type { ModuleActor } from "@prismshadow/penguin-library-plugin/mechanisms";
+export type { ModuleActor };
 
 /** The session manager as the runtime sees it: is a session busy, and start a Task on it. */
 export interface OrgTaskRunner {
@@ -217,7 +216,7 @@ export interface OrgDeps {
 }
 
 /** What company mode needs of the session runtime — declared at the consumer (Go style). */
-@Interface()
+@Interface("@prismshadow/penguin-server#OrgRuns")
 export abstract class OrgRuns {
   abstract statusOf(sessionId: string): SessionStatus;
   abstract startTask(
@@ -233,7 +232,7 @@ export abstract class OrgRuns {
   ): () => void;
 }
 
-@Interface()
+@Interface("@prismshadow/penguin-server#OrgSessions")
 export abstract class OrgSessions {
   abstract createSession(args: {
     projectId: string;

@@ -103,7 +103,10 @@ const CHANGED: ServerEvent = { type: "plugin_modules_changed" };
 const BOOT_FAILED =
   "The server could not start with this module, so the change was undone and the previous plugins keep running.";
 
-@Component()
+@Component({
+  name: "PluginModulesServiceImpl",
+  key: "@prismshadow/penguin-server#PluginModulesService",
+})
 export class PluginModulesService implements PluginModules {
   @Use() private readonly config!: PluginProcessConfig;
   @Use() private readonly hmr!: PluginHmr;

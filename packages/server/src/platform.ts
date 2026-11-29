@@ -160,6 +160,10 @@ import { NpmPluginPackages } from "./plugin/packages.js";
 import { PluginSourceSettings } from "./plugin/source-settings.js";
 import { PluginMirrorSettings } from "@prismshadow/penguin-library-plugin/mirror-settings";
 import { PluginLibraryModule } from "./plugin/library-module.js";
+import { serverPackageDir } from "./plugin/library-host.js";
+import { pushedLibraryDir } from "./hmr/asset-archives.js";
+import { configurePluginLibraryHost } from "@prismshadow/penguin-library-plugin/library-module";
+import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { SystemAppModule } from "./plugin/system-app-modules.js";
 import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
@@ -704,6 +708,15 @@ export function platformDef(
   /** Nodes the previous App hands over, booted as they are in place of fresh ones (hmr/platform.ts: the Agent state). */
   inherited: ReadonlyMap<ModuleClass, object> = new Map(),
 ): ModuleDef {
+  // The plugin library's reader lives in the library package's own copy of core, so the
+  // three places its boot named on the server's copy (hmr/platform.ts) are named here on
+  // the library's too: the library a hot push carried, the server package's dependencies,
+  // and the data root's plugin prefix.
+  configurePluginLibraryHost({
+    pushed: pushedLibraryDir(caps.hmr.assetsDir()),
+    host: serverPackageDir(),
+    installedPrefix: pluginsPrefix(caps.config.root),
+  });
   const instances = new Map<ModuleClass, object>([
     [RuntimeConfig, new RuntimeConfig(caps)],
     [RuntimeDb, new RuntimeDb(caps)],

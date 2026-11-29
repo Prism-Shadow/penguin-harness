@@ -16,7 +16,7 @@ each is worth knowing because they fail at different points of the run:
 - **0.2.14** failed in `Publish npm packages` at its *test* step. The job stamps the tag's version
   into every package it publishes, the sandbox backends included (they sit on their own line at
   0.2.3 in the repo), but not into the server's embedded index of those backends
-  (`packages/server/src/plugin/builtin-index.json`), and `plugin-registry.test.ts` compares the two.
+  (`library/plugin/src/builtin-index.json`), and `plugin-registry.test.ts` compares the two.
   CI never stamped, so it was green. Nothing was published; shipped again as 0.2.15.
 
 A `release/**` branch proves the signed matrix before the tag exists, which is what 0.2.10 bought.
@@ -130,7 +130,7 @@ the build script, and `TERMINAL_GLIBC` in `packages/server/src/machines/diagnose
 | `README.md`, `README.zh.md` | The Docker example pins the exact version (`hiyouga/penguinharness:<version>`). |
 | `package.json`, `packages/*/package.json`, `library/*/package.json`, `plugins/*/package.json` | Version, in lockstep, except the plugins in `scripts/lib/own-version-plugins.mjs`. |
 | `packages/core/src/index.ts` | `export const VERSION`. |
-| `packages/server/src/plugin/builtin-market.json`, `packages/server/src/plugin/market-covers/` | Refreshed from the community repository's `main` (`Prism-Shadow/penguin-harness-community`, a fresh checkout): `node scripts/sync-market-assets.mjs <community checkout>` copies `assets/plugins/market.json` over `builtin-market.json`, and replaces `market-covers/` with every built-in plugin's `cover.webp` and `cover-640.webp` as the document names them. It prints the bytes the build now carries. Then `pnpm exec prettier --write packages/server/src/plugin/builtin-market.json`, so only the formatting differs. The server answers with this copy and these covers until the published document arrives, and serves the covers offline; the landing site falls back to the copy. Run the server's `plugin-market.test.ts` afterwards: a copy the server refuses fails it. Screenshots are not copied; the server fetches them. |
+| `library/plugin/src/builtin-market.json`, `library/plugin/src/market-covers/` | Refreshed from the community repository's `main` (`Prism-Shadow/penguin-harness-community`, a fresh checkout): `node scripts/sync-market-assets.mjs <community checkout>` copies `assets/plugins/market.json` over `builtin-market.json`, and replaces `market-covers/` with every built-in plugin's `cover.webp` and `cover-640.webp` as the document names them. It prints the bytes the build now carries. Then `pnpm exec prettier --write library/plugin/src/builtin-market.json`, so only the formatting differs. The server answers with this copy and these covers until the published document arrives, and serves the covers offline; the landing site falls back to the copy. Run the server's `plugin-market.test.ts` afterwards: a copy the server refuses fails it. Screenshots are not copied; the server fetches them. |
 | `packages/landing/content/blog/penguinharness-<v-with-dashes>.{en,zh}.md` | The post pair. |
 
 **Anything whose version already differs is a decision, not a sweep.** Bump what sits on the

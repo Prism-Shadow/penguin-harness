@@ -113,13 +113,13 @@ export async function verifyAccountPassword(
 }
 
 /** Hashes the passwords this server writes; a test stands in a cheap one. */
-@Interface()
+@Interface("@prismshadow/penguin-server#PasswordHasher")
 export abstract class PasswordHasher {
   abstract hash(password: string): Promise<string>;
 }
 
 /** scrypt at full strength. */
-@Component()
+@Component({ key: "@prismshadow/penguin-server#ScryptHasher" })
 export class ScryptHasher implements PasswordHasher {
   hash(password: string): Promise<string> {
     return hashPassword(password, SCRYPT_COST);

@@ -5,3 +5,7 @@
  */
 @import "../../../web/src/styles.css";
 @source "../../../web/src";
+@source "../../../library/plugin/src/web";
+@source "../../../library/messaging/src/web";
+@source "../../../library/setting/src/web";
+@source "../../../library/observability/src/web";

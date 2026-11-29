@@ -48,6 +48,12 @@ const socketStandInPlugin: Plugin = {
 };
 
 export default defineConfig({
+  // pnpm injects the domain libraries as copies under node_modules, and tsconfig discovery
+  // skips node_modules, so their JSX falls back to the classic runtime there — the copied
+  // web halves carry no React import and would crash on it. The libraries are written for
+  // the automatic runtime (the one this package's tsconfig asks for), so pin it here and
+  // every transformed file compiles that way, copy or not.
+  esbuild: { jsx: "automatic" },
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",
@@ -58,7 +64,19 @@ export default defineConfig({
     include: ["test/**/*.test.ts", "src/features/*/test/**/*.test.ts"],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,
-    // `vitest run --coverage`: branch and line coverage of the app's own source.
-    coverage: { provider: "v8", include: ["src/**"] },
+    // `vitest run --coverage`: branch and line coverage of the app's own source, and of the
+    // domain web halves the app compiles in (they sit outside this package's root, so
+    // coverage must be allowed to collect them).
+    coverage: {
+      provider: "v8",
+      include: [
+        "src/**",
+        "../../library/plugin/src/web/**",
+        "../../library/messaging/src/web/**",
+        "../../library/setting/src/web/**",
+        "../../library/observability/src/web/**",
+      ],
+      allowExternal: true,
+    },
   },
 });

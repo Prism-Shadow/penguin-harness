@@ -104,7 +104,10 @@ export default defineConfig({
   // The module classes (`module.ts`, web-root.ts) use standard decorators, which no browser
   // runs yet. The production build lowers them for its browser target; the dev server
   // transforms for `esnext` by default and would pass them through as a syntax error.
-  esbuild: { target: "es2022" },
+  // The injected domain-library copies carry no tsconfig vite would read (tsconfig discovery
+  // skips node_modules), so their JSX falls back to the classic runtime unless pinned: the
+  // web halves are written for the automatic runtime, so pin it here too.
+  esbuild: { target: "es2022", jsx: "automatic" },
   // A shipped plugin's web half is compiled with the app (src/plugin-web.gen.ts): whichever
   // directory it resolves its imports from, the app and every plugin share one React, one UI
   // package (its toasts, tooltips and Esc layers) and one face holding the app's handed-over host.

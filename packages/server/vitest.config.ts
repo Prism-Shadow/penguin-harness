@@ -197,10 +197,13 @@ export default defineConfig({
     // which teardown reports on and removes; every file sweeps the temp roots it was handed.
     globalSetup: ["test/setup/run-temp-dir.ts"],
     setupFiles: ["test/setup/temp-roots.ts", "test/setup/library-host.ts"],
-    // `vitest run --coverage` maps every file under src/, loaded by a test or not.
+    // `vitest run --coverage` maps every file under src/, loaded by a test or not, and the
+    // domain library sources the server compiles in (outside this package's root, so
+    // coverage must be allowed to collect them).
     coverage: {
       provider: "v8",
-      include: ["src/**"],
+      include: ["src/**", "../../library/*/src/**"],
+      allowExternal: true,
       // CI uploads these even after a failure; preserve the diagnostics for that run.
       reportOnFailure: true,
     },

@@ -849,7 +849,7 @@ export interface PluginConfigSlots {
 }
 
 /** The entries as stored, before any live notice: what the page node builds on. */
-@Interface()
+@Interface("@prismshadow/penguin-server#PluginConfigEntries")
 export abstract class PluginConfigEntries {
   abstract describe(): PluginConfigEntry[];
   abstract set(name: string, update: Record<string, unknown>): PluginConfigEntry;

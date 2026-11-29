@@ -90,7 +90,7 @@ export interface PluginCliCommandRun extends Omit<PluginCliCommandRunRequest, "f
 }
 
 /** What the routes read: the plugins' commands, and one run against a plugin's commands. */
-@Interface()
+@Interface("@prismshadow/penguin-server#PluginCliCommands")
 export abstract class PluginCliCommands {
   /** Every valid plugin command, in load order. */
   abstract list(): readonly PluginCliCommand[];

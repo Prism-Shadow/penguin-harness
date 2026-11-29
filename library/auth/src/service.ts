@@ -87,7 +87,10 @@ export function toUserInfo(row: UserRow): UserInfo {
   };
 }
 
-@Component()
+@Component({
+  name: "AuthServiceImpl",
+  key: "@prismshadow/penguin-server#AuthService",
+})
 export class AuthService implements Auth {
   @Use() private readonly users!: Users;
   @Use() private readonly authSessions!: AuthSessions;
@@ -420,7 +423,7 @@ export class AuthService implements Auth {
 }
 
 /** What signing a new user in needs of project administration — declared at the consumer. */
-@Interface()
+@Interface("@prismshadow/penguin-server#InitialProjectProvisioner")
 export abstract class InitialProjectProvisioner {
   abstract provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void>;
 }

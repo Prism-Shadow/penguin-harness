@@ -28,6 +28,16 @@ features/terminal/terminal-panel.tsx -> features/dock/dock-state.ts
 features/terminal/terminal-panel.tsx -> features/dock/dock-terminal.ts
 features/terminal/terminal-panel.tsx -> features/dock/panel-registry.ts
 features/traces/trace-file-view.tsx -> features/chat/history-loading.tsx
+internal.ts -> features/admin/index.ts
+internal.ts -> features/agents/index.ts
+internal.ts -> features/ai-create/index.ts
+internal.ts -> features/chat/index.ts
+internal.ts -> features/dock/index.ts
+internal.ts -> features/machines/index.ts
+internal.ts -> features/model-picker/index.ts
+internal.ts -> features/semantic-id/index.ts
+internal.ts -> features/skills/index.ts
+internal.ts -> features/todos/index.ts
 lib/account-sync/prefs.ts -> features/chat/steer-mode.ts
 lib/account-sync/prefs.ts -> features/dock/dock-launcher-state.ts
 lib/strings.ts -> features/models/model-sort.ts

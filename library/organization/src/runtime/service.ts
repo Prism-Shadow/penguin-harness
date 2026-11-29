@@ -53,7 +53,6 @@ import type { ScheduleStatus } from "@prismshadow/penguin-library-session/schedu
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { OrgCache } from "../organization.js";
-import { isNewSemanticId } from "../ids.js";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import type { ChannelConfig, OrgConfig, OrgEmployee, TicketDoc } from "../files.js";
 import {
@@ -563,7 +562,7 @@ export class OrganizationService {
     actor: ModuleActor = { userId, isAdmin: false },
   ): Promise<OrganizationDetail> {
     const orgId = req.orgId;
-    if (!isNewSemanticId(orgId)) {
+    if (!this.deps.semanticId.acceptsNew(orgId)) {
       throw new HttpError(
         400,
         "invalid_org_id",
@@ -915,7 +914,7 @@ export class OrganizationService {
       if (req.model !== undefined) await this.validateModel(projectId, req.model);
       const agentId = req.newAgent?.agentId ?? req.agentId!;
       if (req.newAgent !== undefined) {
-        if (!isNewSemanticId(agentId))
+        if (!this.deps.semanticId.acceptsNew(agentId))
           throw badRequest("newAgent.agentId is not a valid Agent id.");
       } else if (!(await this.deps.agents.exists(projectId, agentId))) {
         throw new HttpError(404, "agent_not_found", `Agent does not exist: ${agentId}`);
@@ -2841,7 +2840,7 @@ function calendarStatus(
  * the route group names one node instead of reaching into a bag. The Agent routes read the
  * two employment views (the list's marks, the delete guard).
  */
-@Interface()
+@Interface("@prismshadow/penguin-server#OrgService")
 export abstract class OrgService {
   // ---------------------------------------------------------------------------
   // Organizations
@@ -3181,7 +3180,7 @@ export abstract class OrgService {
 }
 
 /** The organization scheduler as the boot sequence drives it (the pass itself is internal). */
-@Interface()
+@Interface("@prismshadow/penguin-server#OrgScheduler")
 export abstract class OrgScheduler {
   /**
    * The periodic pass, and one pass now — the returned promise is that first pass. The tick is

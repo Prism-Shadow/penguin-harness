@@ -21,7 +21,7 @@
 import { Component, Interface } from "@prismshadow/penguin-core/kernel";
 
 /** LiveStreams: the mechanism LiveStreamRegistry implements. */
-@Interface()
+@Interface("@prismshadow/penguin-server#LiveStreams")
 export abstract class LiveStreams {
   /**
    * Track a live stream for `userId`. The returned call removes it again and must run on
@@ -40,7 +40,7 @@ interface TrackedStream {
   end: () => void;
 }
 
-@Component()
+@Component({ key: "@prismshadow/penguin-server#LiveStreamRegistry" })
 export class LiveStreamRegistry implements LiveStreams {
   private readonly byUser = new Map<string, Set<TrackedStream>>();
 

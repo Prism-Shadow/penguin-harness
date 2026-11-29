@@ -14,6 +14,9 @@ export * from "./components/account/change-password-dialog";
 export * from "./components/ui/avatar-picker";
 export * from "./components/ui/chord-kbd";
 export * from "./components/ui/truncated";
+// the features' public faces, for the domain web halves (the plugin-config kit and the
+// machine picker among them): the boundary test records these edges in its baseline,
+// so the aggregate is scanned like any other library file.
 export * from "./features/admin";
 export * from "./features/agents";
 export * from "./features/ai-create";

@@ -22,7 +22,7 @@ import type { Users } from "@prismshadow/penguin-library-auth";
 export * from "@prismshadow/penguin-library-plugin/plugin-modules";
 
 /** The plugin-modules assembly: binds the service's ports by hand, then runs its setup. */
-@Module()
+@Module({ name: "PluginModulesService" })
 export class PluginModulesServiceProvider {
   @Use() private readonly config!: Config;
   @Use() private readonly hmr!: Hmr;

@@ -1,19 +1,22 @@
 /**
  * The static-import boundaries between the Web App's libraries and its feature modules, as a
  * ratchet. The module tree checks the dependencies it can see (slots, `@Use`); a plain `import`
- * is invisible to it, so these rules are held here, over every file under `src/`:
+ * is invisible to it, so these rules are held here, over every file the app compiles in — its
+ * own `src/`, the plugin web halves it lists (`plugin-web.gen.ts`) and the domain libraries' web
+ * halves its tsconfig paths map in:
  *
  * 1. A library — anything outside `features/` and `web-app/` (`lib/`, `api/`, `state/`, `rescue/`,
- *    `components/`, the root files) — imports nothing under `features/`. The one exception is the
- *    composition root, `web-root.ts`, which imports each feature's `module.ts` to list it in the
- *    tree.
+ *    `components/`, the root files, a web half's files) — imports nothing under `features/`. The
+ *    one exception is the composition root, `web-root.ts`, which imports each feature's `module.ts`
+ *    to list it in the tree.
  * 2. A file of one module directory — `features/<a>/`, or `web-app/`, the frame's module — reaches
  *    another only through its `index.ts` (or `index.tsx`), never one of its inner files.
  * 3. No import cycle between module directories. An edge `features/a -> features/b` is reported
  *    when it lies on a cycle, i.e. both ends sit in the same strongly connected component.
  * 4. A `module.ts` or `<name>.module.ts` (a module class) is imported by the composition root
  *    and nothing else: a module reaches another through slots and interfaces, never through its
- *    class.
+ *    class. A web half's own `module.ts` is that package's composition root, so the rule reads
+ *    the app's own tree only.
  *
  * The code predates the rules, so what breaks them today is listed, one line per edge, in
  * `module-boundaries.baseline.txt`. A violation missing from the baseline fails; so does a
@@ -25,9 +28,19 @@ import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import { libraryWebRoots } from "../../ui/src/testing/source-roots";
 
 const SRC = fileURLToPath(new URL("../src", import.meta.url));
+const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const BASELINE = fileURLToPath(new URL("./module-boundaries.baseline.txt", import.meta.url));
+/** The domain libraries' web halves the app compiles in, as `library/<domain>/src/web/…` paths. */
+const LIBRARY_ROOTS: Readonly<Record<string, string>> = libraryWebRoots(REPO);
+/** The bare specifiers the tsconfig paths map into those web halves. */
+const WEB_PACKAGE_PREFIXES = Object.keys(LIBRARY_ROOTS).map(
+  (name) => `@prismshadow/penguin-library-${name.slice("library:".length)}/web/`,
+);
+/** The app's own aggregate the web halves read the host through. */
+const INTERNAL_SPECIFIER = "@prismshadow/penguin-web/internal";
 
 /** Every `.ts`/`.tsx` under `dir`, as POSIX paths relative to it. */
 function sourceFiles(dir: string, rel = ""): string[] {
@@ -55,6 +68,17 @@ function resolveImport(
   spec: string,
   isFile: (rel: string) => boolean,
 ): string | null | undefined {
+  if (spec === INTERNAL_SPECIFIER) return "internal.ts";
+  for (const prefix of WEB_PACKAGE_PREFIXES) {
+    if (!spec.startsWith(prefix)) continue;
+    const domain = prefix.slice(
+      "@prismshadow/penguin-library-".length,
+      prefix.length - "/web/".length,
+    );
+    const base = `library/${domain}/src/web/${spec.slice(prefix.length)}`;
+    const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
+    return candidates.find(isFile) ?? undefined;
+  }
   if (!spec.startsWith(".")) return null;
   const base = posix.normalize(posix.join(posix.dirname(from), spec));
   if (base.startsWith("../")) return null;
@@ -67,6 +91,9 @@ const COMPOSITION_ROOT = "web-root.ts";
 
 /** Whether a file declares a module class. */
 const isModuleFile = (file: string): boolean => /(^|\/|\.)module\.ts$/.test(file);
+
+/** Whether a file is one of the app's own (not a web half's file under library/). */
+const isAppFile = (file: string): boolean => !file.startsWith("library/");
 
 /**
  * The module directory a file belongs to: `features/<name>`, or `web-app` for the frame, whose
@@ -140,6 +167,13 @@ function scan(
       const target = resolveImport(file, spec, isFile);
       if (target === undefined) unresolved.push(`${file}: ${spec}`);
       if (target == null || !/\.tsx?$/.test(target)) continue;
+      // A web half's own files are its own composition: the rules that hold the app's tree
+      // (rules 2–4) read the app's files; a web half answers rule 1 like any other library.
+      if (!isAppFile(file)) {
+        const other = moduleDirOf(target);
+        if (other !== null) violations.add(`${file} -> ${target}`);
+        continue;
+      }
       if (isModuleFile(target) && file !== COMPOSITION_ROOT) {
         violations.add(`${file} -> ${target}`);
         continue;
@@ -165,14 +199,37 @@ function scan(
 }
 
 function scanSrc(): Scan {
+  const libraryFiles: string[] = [];
+  for (const dir of Object.values(LIBRARY_ROOTS)) {
+    libraryFiles.push(
+      ...sourceFiles(dir).map(
+        (rel) =>
+          `library/${Object.keys(LIBRARY_ROOTS)
+            .find((n) => LIBRARY_ROOTS[n] === dir)!
+            .slice("library:".length)}/src/web/${rel}`,
+      ),
+    );
+  }
   const isFile = (rel: string): boolean => {
+    if (rel.startsWith("library/")) {
+      const file = join(REPO, rel);
+      try {
+        return statSync(file).isFile();
+      } catch {
+        return false;
+      }
+    }
     try {
       return statSync(join(SRC, rel)).isFile();
     } catch {
       return false;
     }
   };
-  return scan(sourceFiles(SRC), (rel) => readFileSync(join(SRC, rel), "utf8"), isFile);
+  const read = (rel: string): string =>
+    rel.startsWith("library/")
+      ? readFileSync(join(REPO, rel), "utf8")
+      : readFileSync(join(SRC, rel), "utf8");
+  return scan([...sourceFiles(SRC), ...libraryFiles], read, isFile);
 }
 
 function baseline(): string[] {

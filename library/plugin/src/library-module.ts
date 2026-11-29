@@ -18,6 +18,9 @@ import {
   loadDefaultInstallPlugins,
   loadPluginGroups,
   loadPreinstalledPlugins,
+  useInstalledPluginPrefix,
+  useLibraryHost,
+  usePushedPluginLibrary,
 } from "@prismshadow/penguin-core";
 import type { LibraryPlugin, ResolvedPluginGroup } from "@prismshadow/penguin-core";
 import { Interface, Module, Provide, type ClassCtx } from "@prismshadow/penguin-core/kernel";
@@ -30,7 +33,7 @@ import type {
 } from "@prismshadow/penguin-core/plugin";
 
 /** The plugin library: what can be installed on an Agent, read fresh from disk on every call. */
-@Interface()
+@Interface("@prismshadow/penguin-server#PluginLibrary")
 export abstract class PluginLibrary {
   /** Every plugin in the library, the shipped ones and the operator's, sorted by name. */
   abstract list(): LibraryPlugin[];
@@ -90,6 +93,29 @@ class DiskPluginLibrary implements PluginLibrary {
 
 /** The slots whose entries are an Agent's content (a card is display, and a server module may carry one). */
 const CONTENT_SLOTS = ["skills", "hooks", "mcpServers", "workbenches"] as const;
+
+/** The places the running program names for the library's disk reader (core plugin/library-host.ts). */
+export interface PluginLibraryHostConfig {
+  /** The library a hot push carried; null when there is none. */
+  pushed: string | null;
+  /** The host package whose dependencies name the shipped library; null when bundled into another. */
+  host: string | null;
+  /** The npm prefix the operator's installed plugins live in; null when there is none. */
+  installedPrefix: string | null;
+}
+
+/**
+ * Points this package's disk reader at the places the running program names. A host program
+ * that bundles this package ships its own copy of core, so the reader's state is this copy's:
+ * without this call it reads the default places, not the pushed library, the host package and
+ * the install prefix the program named on its own copy at boot. The server calls it from its
+ * platform definition with the same three values its boot named.
+ */
+export function configurePluginLibraryHost(config: PluginLibraryHostConfig): void {
+  usePushedPluginLibrary(config.pushed);
+  useLibraryHost(config.host);
+  useInstalledPluginPrefix(config.installedPrefix);
+}
 
 const said = new Set<string>();
 

@@ -145,6 +145,7 @@ export function mirrorRulesOf(value: unknown): readonly PluginProxyRule[] {
       },
     ],
   },
+  key: "@prismshadow/penguin-server#PluginMirrorSettings",
 })
 export class PluginMirrorSettings {
   @Use() private readonly pluginConfig!: PluginConfig;

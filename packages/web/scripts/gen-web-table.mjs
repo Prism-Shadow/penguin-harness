@@ -241,7 +241,9 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
   const projects = genIfacesProjects(webDir, entries);
   let status = genIfaces(webDir, projects, "src/ifaces.json", flags);
   if (status === 0 && withTests) {
-    status = genIfaces(webDir, projects, "test/ifaces.json", flags);
+    // The test table covers the tests too (tsconfig.json includes test/), so a suite can boot
+    // a test-only module against it; that table never reaches the shipped bundle.
+    status = genIfaces(webDir, ["tsconfig.json", ...projects.slice(1)], "test/ifaces.json", flags);
   }
   process.exit(status);
 }

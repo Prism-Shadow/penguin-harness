@@ -33,15 +33,18 @@ import type { Plugin } from "vite";
 import { STATIC_BOOT_SCRIPT } from "../ui/src/boot";
 import { penguinUi } from "../ui/src/vite-plugin";
 import { dropNonWoff2FontSources } from "../web/vite.config";
+import { libraryWebRoots } from "../ui/src/testing/source-roots";
 import { storageSeedScript } from "./src/app/frame";
 import { workbenchAssets } from "./src/app/mock/workbench-assets";
 import { mockWebNetwork } from "./src/app/mock/vite-plugin";
 import { deepPagePaths } from "./src/lib/page-paths";
 
 const at = (rel: string) => fileURLToPath(new URL(rel, import.meta.url));
+/** The web halves the app compiles in; their sources sit outside the Vite root. */
+const SOURCE_ROOTS_BY_NAME = libraryWebRoots(fileURLToPath(new URL("../../../", import.meta.url)));
 
 function watchPackageSources(): Plugin {
-  const roots = [at("../ui/src/"), at("../web/src/")];
+  const roots = [at("../ui/src/"), at("../web/src/"), ...Object.values(SOURCE_ROOTS_BY_NAME)];
   const stylesheets = [
     at("./src/styles.css"),
     at("./src/app/app.css"),
@@ -140,8 +143,9 @@ export default defineConfig({
     dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
   },
   // The app's module classes use standard decorators; the dev server must lower them, as in
-  // the app's own config.
-  esbuild: { target: "es2022" },
+  // the app's own config. The injected domain-library copies carry no tsconfig vite would
+  // read, so their JSX is pinned to the automatic runtime here too, as in the app's own config.
+  esbuild: { target: "es2022", jsx: "automatic" },
   build: {
     // Never inline a font, as in the web app: a small slice would otherwise sit in the
     // stylesheet as a data: URI, whatever theme is shown.

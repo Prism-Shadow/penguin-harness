@@ -15,7 +15,7 @@ import type { IndexChannel } from "./registry.js";
  * NpmPluginPackages implements it (plugin/packages.ts) — with npm, or without it for a package
  * that needs nothing npm does on a machine that has none.
  */
-@Interface()
+@Interface("@prismshadow/penguin-server#PluginPackages")
 export abstract class PluginPackages {
   /**
    * Asks the registry whether it has a name (`name`, `name@range`) before it is installed, within
@@ -49,7 +49,7 @@ export interface ModuleActor {
  * survives a re-assembly — the files, the database, the channel hub and the plugin host claimed
  * per call — so a caller may still use it after `ensure` swapped the App.
  */
-@Interface()
+@Interface("@prismshadow/penguin-server#PluginModules")
 export abstract class PluginModules {
   /** Every library plugin that carries server modules, as it stands here and for this Project. */
   abstract status(projectId: string, viewer: ModuleActor): Promise<PluginModuleStatus[]>;

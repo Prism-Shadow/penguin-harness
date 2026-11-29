@@ -14,7 +14,7 @@ import { AuthService, InitialProjectProvisioner } from "@prismshadow/penguin-lib
 export * from "@prismshadow/penguin-library-auth/service";
 
 /** The auth assembly: binds the service's ports (the kernel does not inject @Use on a hand-built instance). */
-@Module()
+@Module({ name: "AuthService" })
 export class AuthServiceProvider {
   @Use() private readonly users!: Users;
   @Use() private readonly authSessions!: AuthSessions;
@@ -39,5 +39,7 @@ export class AuthServiceProvider {
       provisioner: this.provisioner,
     });
     this.auth = this.service;
+    // The service's own setup: clears the auth sessions expired while the server was down.
+    this.service.setup();
   }
 }
