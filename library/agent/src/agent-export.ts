@@ -13,6 +13,7 @@ import path from "node:path";
 import { zipSync } from "fflate";
 import {
   agentStateDir,
+  formatTraceFileName,
   loadAgentVault,
   parseTraceLines,
   tracesDir,
@@ -171,7 +172,7 @@ export async function exportAgent(
   const taken = new Set(chosen.map((s) => s.sessionId));
   for (let s = chosen.shift(); s !== undefined; s = chosen.shift()) {
     for (const { date, index } of s.files) {
-      const name = `${s.sessionId}_${String(index).padStart(3, "0")}.jsonl`;
+      const name = formatTraceFileName(s.sessionId, index);
       let text = await fs.readFile(
         path.join(tracesDir(deps.root, projectId, agentId), date, name),
         "utf8",

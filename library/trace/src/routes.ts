@@ -12,7 +12,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import fs from "node:fs/promises";
-import { isValidId } from "@prismshadow/penguin-core";
+import { formatTraceFileName, isValidId } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { bodyAt, decodeBodyRef } from "@prismshadow/penguin-core/interfaces";
 import type { AppEnv } from "@prismshadow/penguin-library-http";
@@ -170,7 +170,7 @@ export function agentTracesRoutes(deps: AgentTracesRouteDeps): Hono<AppEnv> {
     deps.access.requireProjectAccess(c.var.user.userId, projectId);
     const index = positiveIntParam(c, "index");
     const bytes = await deps.traceService.readFileRaw(projectId, agentId, sessionId, index);
-    const fileName = `${sessionId}_${String(index).padStart(3, "0")}.jsonl`;
+    const fileName = formatTraceFileName(sessionId, index);
     return new Response(new Uint8Array(bytes), {
       headers: {
         "Content-Type": "application/x-ndjson",

@@ -21,6 +21,7 @@
  * - A config without `system_prompt` is laid over the template's, and refused as a config write
  *   would be.
  * - A tar.gz snapshot package imports as a new Agent and over one.
+ * - Trace shards past index `999` (`_1000.jsonl`) unpack and import in order.
  */
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -472,5 +473,24 @@ describe("Agent zip export and import", () => {
       mode: "overwritten",
       version: 2,
     });
+  });
+
+  it("exports and imports a Session carrying a 4-digit Trace shard (_1000.jsonl)", async () => {
+    const sid = "session-2026-03-10-09-00-00-aaaa1000";
+    const pkg = zip({
+      "fourdigit/agent_state/system_config.yaml": CONFIG,
+      [`fourdigit/traces/2026-03-10/${sid}_001.jsonl`]: trace(sid, "user", "shard one"),
+      [`fourdigit/traces/2026-03-10/${sid}_1000.jsonl`]: trace(sid, "user", "shard one thousand"),
+    });
+
+    const imported = await importAs(owner, pkg);
+    expect(imported.status, await imported.clone().text()).toBe(201);
+    expect(await imported.json()).toMatchObject({
+      agent: { agentId: "fourdigit" },
+      sessions: { imported: 1, skipped: [] },
+    });
+
+    const exported = await exportOf("fourdigit", "?traces=last:5");
+    expect(names(exported)).toContain(`fourdigit/traces/2026-03-10/${sid}_1000.jsonl`);
   });
 });
