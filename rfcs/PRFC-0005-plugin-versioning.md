@@ -2,133 +2,254 @@
 
 [中文版](PRFC-0005-plugin-versioning.zh.md)
 
-> **Source**: `rfcs/PRFC-0005-plugin-versioning.md` from the design repository [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) — a draft, see design PR [#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106) (draft).
-> **Rev**: v1.0.0 (migrated into the main repository, taking the draft's current version); the conventions for this surface are in [README.md](README.md), and changes from version to version are recorded in `## Changes` at the end.
+> **Source**: `rfcs/PRFC-0005-plugin-versioning.md` from the design repository [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) — a draft, see design PR [#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106) (draft), revised in main-repository PR [#1242](https://github.com/Prism-Shadow/penguin-harness/pull/1242).
+> **Rev**: v2.0.0; the conventions for this surface are in [README.md](README.md), and changes from version to version are recorded in `## Changes` at the end.
 
 - Feature Name: `plugin-versioning`
 - Start Date: 2026-09-02
-- PRFC PR: [Prism-Shadow/penguin-harness-design#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106)
+- PRFC PR: [Prism-Shadow/penguin-harness#1242](https://github.com/Prism-Shadow/penguin-harness/pull/1242) (superseding draft [Prism-Shadow/penguin-harness-design#106](https://github.com/Prism-Shadow/penguin-harness-design/pull/106))
 - Implementation PR: not started
-- Depends on: PRFC-0004 "Plugin Scope"
+- Depends on: [PRFC-0001](./PRFC-0001-module.md) "Module Architecture", [PRFC-0003](./PRFC-0003-plugin.md) "Plugin Architecture", PRFC-0004 "Plugin Scope"
 
 ## Summary
 [summary]: #summary
 
-One plugin, two Projects wanting different versions of it—what then? This proposal's answer: don't solve it inside one installation. Version belongs to the installation—one installation is one module tree and one plugin manifest, with only one copy of each package; project-level configuration says only how a plugin works here, never which version of it is wanted.
+One installation loads at most one copy of any plugin package into its single module tree — no nested multi-version copies and no backtracking version solver. Versioning, inter-plugin dependencies, compatibility checking, and reproducible deployment are separated into four orthogonal layers: `plugin.version` communicates a library's state; `plugin.dep.<pkg>.version` communicates what version a consumer was written against and provides its binding default; `plugin.dep.iface` carries static structural interface contracts (`ifaces.json`) with contract versions (in the COM and GLIBC tradition) so an important provider can serve legacy contracts from its single installed copy across both breaking type changes and semantic drift; and `freeze installation` separates each Project's loose requirement table from the server's lock for deterministic production replication. Consumers bind dependencies with `@Use(Module, { version?, features? })`, where dependency-requested features are strictly additive so one installed copy satisfies the union of all its consumers.
 
 ## Motivation
 [motivation]: #motivation
 
 ### Background
 
-Plugins are npm packages that add capabilities to this harness, listed by the deployer in the data root's `plugins.json` and wired into the platform's module tree when the server starts. The five currently in the repository are four sandbox backends and one language pack. Being npm packages, they have versions, they get upgraded, and some upgrades break compatibility.
+Plugins are npm packages that add capabilities to this harness, installed into a server's plugin prefix (`<root>/plugins/`, alongside shipped built-in plugins) and wired into the platform's single module tree ([PRFC-0003](./PRFC-0003-plugin.md#reference-level-explanation)). A Project expresses which plugins it asks for in `.project_config.toml` (`[plugins]` and `[plugins.<machineId>]`), while the server loads the process-wide union across its Projects into one module tree checked structurally through `ifaces.json`.
 
-One server hosts multiple Projects at the same time. PRFC-0004 already settled the scope of plugins: registration is global, what is hierarchical is configuration—machine level holds machine facts, project level holds each Project's intent. The question that follows immediately is which level versions fall on.
+One server hosts multiple Projects at the same time. PRFC-0004 settled the scope of plugin configuration: loading is per-process, while configuration is hierarchical — machine level holds machine facts, project level holds each Project's intent. Two closely linked questions follow: which level versions belong to, and what happens when one plugin depends on another across breaking updates.
 
-### The problem: one server, two Projects, two versions
+### Problem 1: one server, two Projects, two versions
 
-Picture one server with two Projects open. The sandbox plugin ships v2, which changes the default semantics of masked paths—paths not listed were visible by default in v1, v2 hides them by default. Team A's configuration was written to v1's semantics; following the upgrade would block everything their build scripts need to read. Team B needs a new isolation dimension that only exists in v2. Operations has only this one server. What now?
+Picture one server with two Projects open. A sandbox plugin ships v2, which changes the default semantics of masked paths — paths not listed were visible by default in v1, v2 hides them by default. Team A's configuration was written to v1's semantics; following the upgrade would block everything their build scripts need to read. Team B needs a new isolation dimension that only exists in v2. Operations has only this one server.
 
-If versions could be written into Project configuration, the answer looks direct: A writes `version = "^1"`, B writes `version = "^2"`, each takes what it needs. What this proposal sets out to show is that this road does not work—and why it must not be allowed to look workable.
+If arbitrary per-Project version pins were allowed to mean "load two copies of the same plugin side by side," the system would gain the ability to express a conflict that the single module tree cannot carry — whoever writes conflicting pins, the runtime's only move is to fail.
+
+### Problem 2: breaking updates across plugin dependencies
+
+Now add inter-plugin dependencies: plugin A depends on plugin B, and B releases a breaking update (`0.1 -> 0.2`, or `v1 -> v2`).
+
+- **The ordinary case is a breaking type change**: methods are renamed, parameter shapes tighten, or return types change.
+- **The extreme case is type-preserving semantic drift** (the GLIBC problem): the interface signature looks unchanged, yet the runtime contract shifted underneath callers compiled against the earlier version.
+
+Three constraints rule out the usual package-manager answers:
+
+1. **No multi-version copies or SAT solver**: the installation runs one flat module tree and one `node_modules/<name>` per package.
+2. **No delegating plugin-to-plugin dependencies to npm `package.json#dependencies`**: desktop installations without npm (`direct-install`) refuse packages with npm runtime dependencies, and letting `npm install` pull plugin dependencies silently would violate upfront user consent and bypass verified release channels.
+3. **Production needs deterministic replication (`freeze installation`)**: loose Project tables express intent, while operations need a formal server-side lock — specifying exact resolved versions, features, and `sha512` integrity — to reproduce a known-good installation without drift.
 
 ### Why it must be answered now
 
-When the question is answered decides how hard it is. If version became a field in project configuration, the system would gain the ability to express this conflict, while the module tree has no ability to carry it—whoever writes that field, the runtime's only move is to fail. Conversely, pin version to the installation and the conflict cannot be expressed at all; what remains to handle is only "how to let people know at install time."
+When these boundaries are drawn decides how hard the ecosystem becomes to govern, test, and secure. Settling the single-copy rule, the four-layer split, static contract versioning, additive dependency features, and the loose-table/lock contract now keeps the platform free of a version solver and free of silent background installs before the first inter-plugin dependencies arrive.
 
 ## Guide-level explanation
 [guide-level-explanation]: #guide-level-explanation
 
-One installation is one consistent set of versions. To know which version a Project uses, look at which installation it runs on.
+### Four orthogonal layers
 
-A Project declares no versions, only configuration. The `[plugin.foo]` section says how foo works in this Project, not which version of foo this Project takes.
+Every concern in plugin versioning and dependencies lives in one place:
 
-When two versions genuinely must be available at the same time, there are three roads, ordered by how likely each is to be used.
+| Layer | Role | Where it lives |
+|---|---|---|
+| `plugin.version` | Signals the library's own release state to humans, registries, and update checks | The plugin's `package.json` and index entry |
+| `plugin.dep.<pkg>.version` | Signals what version of a dependency a plugin expects, and supplies the default binding version | The consumer's dependency declaration / index entry |
+| `plugin.dep.iface` | Checks structural shape compatibility without executing plugin code, keyed with contract versions | Generated `ifaces.json` (summarized in `index.json`) |
+| `freeze installation` | Separates loose per-Project intent from exact server-side truth for production replication | Loose table in `.project_config.toml` → resolved lock on the server |
 
-The first is also the answer for the overwhelming majority of cases: publish the breaking version as a new plugin. Change the package name and the module name; the two versions coexist, each occupying its own interface keys, each Project configuring its own. Semantically they are two incompatible things to begin with—using the existing namespace to say so truthfully is all it takes; no new mechanism is needed.
+One installation still holds **one consistent installed copy** of each plugin package. A Project's `[plugins]` table states what it wants in loose terms; the server's lock states what is actually installed and running here.
 
-The second: express the difference as configuration rather than as versions. "A wants the old behavior, B wants the new" is nine times out of ten a matter of one configuration key; for how the section's schema evolves, use the Module's existing `migrations`—the new version can read what the old version wrote.
+### Handling breaking updates without installing two copies
 
-The third: split into two installations. A Machine is already the unit of "one provision set"—each has its own data root and `plugins.json`, and the installation push carries over any plugin payloads the target is missing. This is the legitimate way to isolate versions, not a detour.
+When a breaking update arrives and consumers cannot all move in lockstep, there are four roads, ordered by scope:
 
-Installing a second copy of a package with the same name is refused on the spot, stating clearly which version is already installed—no need to wait for the next startup to find out.
+1. **Publish the breaking version as a new plugin.** Change the package name and module name; the two generations coexist cleanly, each occupying its own namespace and interface keys. This remains the right default for ordinary plugins.
+2. **Express behavior differences as configuration rather than versions.** When "A wants the old behavior, B wants the new" is a configuration toggle on the same interface, keep one version and evolve settings through the Module's existing `migrations`.
+3. **Serve legacy contracts from the single installed copy (COM / GLIBC model).** For important foundational libraries whose dependents upgrade on different schedules, the installation still installs only **one copy** of the library (the resolved newer version), while the library opts in to providing compatibility for one or more previous contract versions. Consumers bind via `@Use(Module, { version?, features? })`: if `version` is omitted, it defaults to the baseline declared in `plugin.dep.<pkg>.version` (captured at build time). How many old contracts a library carries is a pragmatic choice proportional to how important that library is — ordinary plugins carry only their latest contract at zero extra cost.
+4. **Split into two installations.** A Machine is already the unit of "one provision set," with its own data root and lock. When two Projects genuinely require disjoint installed versions of the same plugin, running them on separate installations is the legitimate isolation boundary.
+
+### Upfront consent, conflicts, and freeze
+
+Before any byte is downloaded, the installation face resolves the full dependency closure and the union of requested features statically from index metadata. Every package to install, every dependency upgrade, and every feature elevation is presented together in one upfront consent pass; unresolvable conflicts are refused by name on the spot rather than discovered after a restart.
+
+In normal mode, installing or updating resolves the loose Project tables and writes the updated server lock. In **freeze mode**, the server installs strictly from the lock without re-resolving, checks every package's `sha512` integrity, and refuses drift.
 
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
 
-### Why the tree cannot hold two copies
+### Why the tree holds one copy per package
 
-Every interface between platform and plugin is registered in one global table, keyed `<package name>#<export name>`; the whole-tree check at startup does exactly this: take the table and verify one by one who requires what and who provides what, reporting a named error when signatures do not match.
+Every interface between platform and plugin is registered in one global table, and whole-tree validation checks every requirement against its provider before any module starts ([PRFC-0001](./PRFC-0001-module.md#reference-level-explanation)). Three independent gates prevent loading two copies of the same package into one tree: module names are unique within the tree, contribution ids are unique within the tree, and a single package name resolves to a single directory in `<root>/plugins/node_modules/`.
 
-What blocks two copies is three independent gates, none of them an oversight. Module names are unique within the tree, contribution ids are unique within the tree, and the interface table's keys have no version dimension.
+Adding a contract-version dimension to interface keys (`<package name>#<export name>@<contract>`) does **not** relax the single-copy rule. It allows **one** installed provider instance to expose more than one named contract side by side, while every consumer in the tree is still type-checked against one coherent global table.
 
-The third gate is the truly fatal one. With two versions of the same package in the tree at once, two different signatures would appear under the same key, and the whole tree's signature-level check would thereupon lose its meaning. Even if the first two gates were relaxed—for example, by adding a version suffix to module names—the third still stops it.
+### Separation from npm `package.json#dependencies`
 
-### Versions do not enter project configuration
+Plugin-to-plugin dependencies are **not** written into npm's `package.json#dependencies`.
 
-The `[plugin.<module name>]` section has no version field, and none is accepted. This is not an omission—it is this proposal's core constraint: a conflict that can be expressed is a conflict that must be resolved.
+- npm `dependencies` stay reserved for pure third-party runtime libraries (bundled into `dist/` by the plugin build, with only approved native addons remaining as runtime npm dependencies).
+- Inter-plugin dependencies are declared through Penguin's own metadata (`ifaces.json` and plugin index entries) and installed as top-level packages by Penguin's own installer.
 
-### Conflicts are reported at install time
+This separation preserves three properties: desktop installations without npm (`direct-install`) can install plugins with inter-plugin dependencies; release-channel `sha512` verification and download progress apply uniformly to every dependency; and nothing downloads silently inside an opaque `npm install` subprocess.
 
-The installation face compares against the installed manifest before writing into `plugins.json`; when a same-named package is already there, it is refused by name, stating which version is installed and that an installation holds only one copy.
+### Consumer binding: `@Use(Module, { version?, features? })`
 
-Today `PluginHost.use` and the whole-tree check both throw at startup; installing says nothing, and the failure comes only at the next restart. Moving the judgment forward to the installation face also matches how this codebase fails everywhere else: block it, and say clearly who did the blocking.
+In the harness kernel, `@Bind("slot.entry.id")` binds the code half of an outgoing contribution, whereas `@Use()` declares an incoming dependency requirement. Inter-plugin dependency binding therefore extends `@Use`:
+
+```ts
+@Use(UpstreamModule, { version: 1, features: ["vision"] })
+```
+
+- **`version` (contract version)**: identifies the contract epoch of the interface — analogous to `GLIBC_2.14` or `IFoo2`, bumped only when a breaking type or semantic change occurs, not on every patch release. When omitted in code, it defaults to the contract version active for `plugin.dep.<pkg>.version`; `gen-ifaces` records that exact contract version statically into the consumer's `ifaces.json` at build time alongside the consumer's snapshot of the required interface shape.
+- **`features` (additive feature unification)**: names optional features required from the upstream plugin, using the same feature concept defined in the plugin features design. Built-in machine features (such as `target` for OS/arch/libc) are resolved automatically by the installing machine and are never named in `@Use`.
+- **Additivity rule**: because one installation holds only one copy of `@x/b`, if plugin A requires `@x/b` with `features: ["a"]` and plugin C requires `@x/b` with `features: ["b"]`, the installation must satisfy the union `@x/b[a, b]`. Therefore, every feature requestable via `@Use` must be **additive** (enabling capability or attaching components, never removing functionality or conflicting with another feature). Mutually exclusive variants are not requestable from `@Use`.
+
+### Provider compatibility: static contract declarations and runtime dispatch
+
+When an upstream plugin ships a breaking change (`v1 -> v2`), it may either drop the old contract (the default for ordinary plugins) or opt in to backward compatibility for one or more previous contracts.
+
+- **Static declarations in `ifaces.json` are required.** Ordinary breaking updates change TypeScript types. Unless the provider statically declares the shape of each legacy contract it claims to support (for example, `@x/b#Foo@2` with the new shape and `@x/b#Foo@1` with the legacy shape `FooV1`), `checkIfaces` has no declaration to compare against the consumer's snapshotted requirement, turning the exact case that needs type checking into an untyped black box. When types are unchanged and only semantics drifted (the GLIBC case), `Foo@1` and `Foo@2` reuse the same interface shape and differ only by contract tag.
+- **No metadata or code bloat in practice.**
+  1. Structurally compatible additions (new methods, optional parameters, widened inputs, narrowed outputs) already pass `checkIfaces` without bumping the contract version.
+  2. Carrying legacy contracts is strictly opt-in by library importance; ordinary plugins expose only their latest contract, and core libraries bound compatibility to a small rolling window.
+  3. Full type declarations stay inside each package's `ifaces.json`; the network `index.json` carries only a compact summary of supported contract versions (e.g. `Foo: [1, 2]`), keeping index downloads small.
+- **Runtime implementation stays flexible.** While the *declaration* of supported contracts is always static, the provider's runtime implementation may back them with separate thin facades, Stripe-style chained adapters (`v1 -> v2 -> v3`), or a custom module resolver factory that dispatches on the requested contract version. Legacy facades are instantiated lazily only when a consumer in the module tree binds that contract.
+- **Unmatched contract resolution policy.** Within a compatible major line (`0.x` minor line), consumers resolve to the single installed compatible contract. When a breaking upgrade occurs and the provider declares no matching legacy contract, silently falling back to the latest contract risks semantic or type drift; refusing the unmatched consumer as `unsatisfied` (and surfacing the conflict before install) is the safer default, while the exact fallback/override policy remains open to practical calibration.
+
+### Loose Project tables and the server installation lock (`freeze installation`)
+
+The loose configuration and the exact installed state are intentionally separate:
+
+- **Loose Project table (`.project_config.toml`)**: `[plugins]` and `[plugins.<machineId>]` declare each Project's intent — which plugins it wants, plus optional loose hints (such as a version baseline or user-chosen features). Project tables do not instantiate isolated copies; the server computes the installation-wide closure across its Projects.
+- **Server installation lock**: each server installation maintains a formal lock representing the exact resolved plugin set currently materialized in `<root>/plugins/` (which `node_modules` already reflects physically, but without a standardized contract). Each lock entry records:
+  - `name` and exact resolved `version`,
+  - resolved `features` (the union of Project/user features, dependency `@Use` features, and machine-resolved built-in features such as `target`),
+  - `integrity` (`sha512-<base64>` of the installed artifact — recorded for npm installs as well as release channels and archives),
+  - `source` (`registry`, `channel`, `offline`, `archive`, or `builtin`), and
+  - provenance (which loose-table entries or dependents caused it to be installed).
+- **Normal vs freeze mode**:
+  - *Normal mode*: resolves loose Project tables + transitive `@Use` dependencies + additive features against the plugin index and installed state, presents the complete plan for upfront consent, installs in topological order, and updates the lock.
+  - *Freeze mode*: installs strictly from the lock without re-resolving against registries or indexes, verifies every artifact's `sha512` `integrity` before unpacking, and fails closed on any mismatch or missing entry.
+
+### Governance, testing, and security
+
+1. **Zero silent downloads and single upfront consent.** Because `dependencies`, contract versions, and additive `features` are statically readable before downloading, the installer computes the complete closure upfront and lists every package to add, every dependency version upgrade, and every feature change in one confirmation view, grouping shared dependencies with all their requesters (`required by A, B`). Unresolvable conflicts refuse before any download begins.
+2. **No silent feature or permission escalation.** If installing plugin A requests an additional feature on an already-installed plugin B, the installation face treats it as an explicit change to B and requires user confirmation before re-installing or enabling that feature.
+3. **Static reverse-dependency testing and compatibility tests.** When a provider publishes a new version to the plugin index, CI runs `checkIfaces` statically across every reverse dependent's recorded contract version (no plugin code executed). Any provider declaring legacy contract compatibility must ship automated tests covering each declared legacy contract, verified by CI.
+4. **Trusted source precedence and transitive trust.** Dependency names resolve strictly through configured trusted registries in priority order (built-in index first, first-source-wins), preventing a lower-priority source from shadowing a dependency name (dependency confusion). Consenting to install A implicitly grants execution trust to its dependencies; upfront disclosure in the consent view plus `sha512` integrity pinning in the lock close both visibility and supply-chain verification.
+
+## Invariants
+[invariants]: #invariants
+
+### One copy per installation
+
+> However project plugin tables or inter-plugin dependencies evolve, one installation still loads at most one copy of any plugin package into its module tree.
+
+Every plugin package occupies one identity per installation, matching the global module and interface namespace established by [PRFC-0001](./PRFC-0001-module.md#reference-level-explanation) and [PRFC-0003](./PRFC-0003-plugin.md#reference-level-explanation). Backward compatibility across breaking updates is carried by versioned contracts on that single copy, or by separating packages or installations, never by nesting two copies of the same package in one process. Breaking this property would split the global type and singleton namespace and invalidate whole-tree signature checking.
+
+### Static contract inspectability
+
+> However a provider implements backward compatibility across breaking updates, the contracts it offers and the requirements its consumers bind still remain statically inspectable without executing plugin code.
+
+Both the consumer's required interface shape and contract version and the provider's offered contract versions and shapes are declared as static metadata. Runtime resolvers or adapters may share or compute dispatch behind those declarations, but resolution, type checking, reverse-dependency CI, and pre-install conflict detection never need to run untrusted plugin code. Breaking this property turns breaking type changes into runtime failures and makes upfront compatibility checks impossible.
+
+### Additive dependency features
+
+> However plugin features are categorized or distributed, every feature requested through a plugin dependency still composes additively so one installed copy can satisfy the union of all its consumers.
+
+Because one installation holds a single copy of a dependency, multiple consumers' feature requirements must unify by set union without conflict. Mutually exclusive or subtractive variants belong to user or installation configuration rather than dependency declarations. Breaking this property reintroduces unresolvable diamond conflicts under a single-copy installation model.
+
+### Upfront consent and pinned lock integrity
+
+> However dependencies or features are resolved, every package fetched, upgraded, or elevated in features is still consented to before download and pinned by content integrity in the installation lock.
+
+No dependency or feature elevation may download silently as a side effect of installing another package, and every resolved artifact recorded in the server lock carries a verified content digest so frozen installations reproduce identical bytes. Breaking this property undermines both operator visibility and supply-chain integrity.
 
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-Upgrading a plugin upgrades the whole installation at once. One Project needs the new version, and the other Projects on the same installation switch with it; rollback is the same—plugin version and configuration go back together, with no way to roll back just one Project. The mitigation is PRFC-0004's hierarchical configuration—have a behavior-changing new version keep a project-level switch that lets old Projects retain the old behavior—but this takes the plugin author acting on it; the platform cannot force it.
+Upgrading a plugin upgrades the whole installation at once. When one Project moves to a new version, other Projects on the same installation move with it; rollback moves the whole installation back together. Hierarchy in configuration (PRFC-0004) and legacy contracts on foundational libraries mitigate this, but both require the plugin author to maintain them — the platform cannot synthesize backward compatibility automatically.
 
-One more thing to concede: this proposal gives no direct answer to the demand "two Projects want different versions"—only three indirect roads, and the most thorough of them does not come cheap.
+Maintaining legacy contracts adds adapter and test overhead for foundational libraries. Keeping it strictly opt-in (proportionate to how widely a library is depended on) bounds that cost, at the price that ordinary plugins will still break dependents across major updates until those dependents update or the breaking line publishes under a new name.
+
+Requiring dependency-requested features to be additive narrows what a plugin author can express in `@Use`: mutually exclusive builds cannot be forced by a downstream plugin.
+
+Maintaining a formal server lock adds state that must stay coherent with the plugin prefix across upgrades, removals, and rollbacks.
+
+Finally, this proposal still gives no in-process answer to "two Projects want two genuinely incompatible installed versions of an ordinary plugin" — only indirect roads, the most thorough of which is splitting into two installations.
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
-The module tree's value is that the whole of it is signature-checked together. Any scheme that allows two signatures under the same interface key must trade that check away, and the check is why this tree deserves trust. Pinning version to the installation is the only position that leaves this premise untouched.
+The module tree's value is that the whole of it is signature-checked together. Pinning package identity to one copy per installation is the only position that preserves a single global namespace and reliable singleton identity.
 
-Namespacing by version inside the tree—`foo@1` and `foo@2`—would add a version axis to `requires`: every dependency declaration, every resolution, every ifaces table would have to carry version semantics. Changing the entire signature table for a rare case does not pay.
+**Versioned contracts on one copy vs. multi-copy namespacing (`foo@1` + `foo@2` installed together).** v1.0.0 rejected installing two copies of a package side by side under versioned module names, and v2.0.0 keeps that rejection: there is still one installed copy of `foo`, one module instance, and no backtracking version solver. Adding a contract version tag to interface declarations solves a different, narrower problem — letting an important library expose a legacy contract facade from its single copy while keeping whole-tree structural type checking intact.
 
-One process per version, isolated by worker or subprocess, would require a new serialization boundary and a set of lifecycle management, and beyond that boundary there is no signature-level check. It moves the problem; it does not solve it.
+**Static contract declarations vs. purely dynamic runtime resolvers.** A runtime-only `resolve(version)` function without static contract declarations in `ifaces.json` cannot be checked by `checkIfaces` when types change, cannot be verified by index CI across reverse dependents, and cannot warn users before download. Keeping declarations static while allowing flexible runtime dispatch behind them gets both safety and low implementation overhead.
 
-The project-level version pin was covered above: it conjures up an expression the runtime cannot satisfy.
+**Separate inter-plugin dependency metadata vs. npm `package.json#dependencies`.** Reusing npm `dependencies` breaks installations without npm, hides transitive downloads inside `npm install` (violating upfront consent), bypasses release-channel integrity pinning, and leaves `.project_config.toml` out of sync with what the module tree loads.
 
-Do nothing, and the conflict still happens—only at startup, the error coming from tree validation, and what the operator sees is "duplicate module name" rather than "you installed two versions of the same plugin."
+**Single-copy resolution vs. a SAT / PubGrub version solver.** A multi-version solver exists to search historical version graphs and nest incompatible copies. Under a single-copy installation with rolling compatibility and opt-in legacy contracts, resolution reduces to checking the current resolved set against declared contracts and additive feature unions — linear, predictable, and explainable in one error message.
+
+**One process per version (worker or subprocess isolation).** Introducing a process boundary turns every slot and interface into a serialization protocol, adds lifecycle management, and forfeits signature-level checking across the boundary.
+
+**Doing nothing.** Conflicts still occur, only later at startup as cryptic module-name or type failures, and production deployments remain unreproducible without a lock.
 
 ## Prior art
 [prior-art]: #prior-art
 
-The answers from the four ecosystems fall into two classes, and the dividing line is not "willing to install two copies at once"—it is whether the host has a global table indexed by name. Hosts without such a table can install two copies, at the price of the two copies not recognizing each other; hosts with one can hold only a single copy per installation.
+Existing ecosystems split along whether the host maintains a global name-indexed table, and how they handle backward compatibility once a single copy is shared.
 
-npm takes the no-table road. Nested `node_modules` lets multiple copies of the same package coexist; which copy you use is decided by the path, and the price is that types and instances do not cross: `instanceof` fails, and what should be a singleton becomes several. Notably, npm itself knows this road does not work for plugins—that is exactly why `peerDependencies` exists, letting a plugin declare "this dependency must be satisfied by the host's copy; do not install me my own." In the ecosystem most tolerant of duplication, plugins are precisely the case that must be deduplicated.
+**npm** takes the no-table road: nested `node_modules` lets multiple copies coexist by path, at the cost of broken `instanceof` and duplicated singletons. Notably, npm itself recognizes that this fails for plugins — hence `peerDependencies`, which asks the host for a single shared copy.
 
-Cargo's rules are finer, and closer to the question we are answering. It enforces unity within a single semver-compatible range: when two requirements written `=0.4.11` and `=0.4.8` collide, Cargo fails outright rather than building one copy of each. Coexistence is permitted only across incompatible ranges—for example, rand 0.6 and 0.7 both appearing in the dependency graph. The consequence gets a section of its own in the Cargo documentation, version-incompatibility hazards: once types from the two crates show up on each other's API boundaries, the compiler reports errors like "expected X, found X" that look insane. Cargo is willing to build two copies, but it concedes this holds only while the two never meet.
+**Cargo** enforces unity within a semver-compatible range and permits multiple copies only across incompatible majors, explicitly warning of *version-incompatibility hazards* ("expected X, found X") whenever types from two copies meet on an API boundary. More directly, Cargo's `links` key enforces at most one package per native library name across the entire graph, rejecting duplicates by name at resolution time — the exact rejection shape of our global namespace. Cargo also pioneers **additive feature unification**: features requested by multiple dependents merge by set union into one build, and Cargo's ecosystem experience confirms the hard rule that non-additive features break unification.
 
-Cargo also has a more direct counterpart: the `links` key. A package declaring `links = "foo"` says it links a native library named foo, and Cargo rules at most one package per `links` value, forbidding two packages from linking the same native library, on the grounds of preventing duplicate symbols. This is exactly our situation: in a build system willing to build multiple copies of most dependencies, there still exists a class of globally unique names, whose uniqueness is enforced at resolution time, with violations rejected by a named error. Our interface key `<package name>#<export name>` belongs to exactly this class; the "refused by name at install time" described earlier has the same shape as `links`' rejection.
+**VS Code** sits on the global-table side and matches our package identity model: one copy per extension id (`publisher.name`), no multi-version coexistence, and breaking generations published under a new id when compatibility cannot be preserved.
 
-VS Code is on the has-a-table side, and is the one closest to this proposal. An extension's identity is `publisher.name`; one identity has one copy per installation, with no concept of multiple versions coexisting. `extensionDependencies` lists extension ids with no version ranges; the only version constraint is `engines.vscode`, and it constrains compatibility with the host, not relations between extensions—when the host is not new enough, the marketplace installs an older version that is still compatible, rather than letting two versions coexist. How breaking changes actually travel in this ecosystem is this proposal's first road: republish under a new id, leave the old one in place.
+**GLIBC symbol versioning** (`memcpy@GLIBC_2.14`) solves in-process backward compatibility for a single installed shared library: one `libc.so` serves callers linked against older epochs by tagging symbols with the version where their semantics last changed, recorded automatically by the linker at build time.
 
-Helix offers another angle. Its extension point is tree-sitter grammars, and a grammar is pinned to an exact commit in `languages.toml` as `[[grammar]] source = { git = …, rev = … }`, one record per grammar name. Version conflict simply does not exist there, because a grammar is data: nothing links against it, no signature needs to align, and "version" degenerates into "which commit to take." This is directly useful to us: grammar contributions for syntax highlighting are likewise data on our side, this proposal's constraint does not apply to them, and that is exactly why they should go straight into the platform's slot without reading a configuration section (see PRFC-0004).
+**COM** (`IFoo` / `IFoo2`) shows the static-type counterpart when interface shapes themselves change: one component instance exposes immutable, statically typed legacy interfaces alongside newer ones, so callers compiled against old shapes stay type-safe without loading a second copy of the library.
 
-The cautionary tale is OSGi: one of the few hosts that has both a global registry and a commitment to multi-version coexistence, by giving every bundle its own ClassLoader—and what it bought is precisely the long-criticized family of problems where "the same class in another bundle is not the same class."
+**Stripe API versioning** demonstrates how to keep multi-version backward compatibility maintainable in code: rather than duplicating full implementations per version, older versions compose thin chained transformations (`v1 -> v2 -> v3`) over the latest implementation.
 
-Taken together, this proposal takes VS Code's identity model—one copy per installation, identity is the name, breaking versions republish under a new name—and the rejection shape of Cargo's `links`: globally unique names, refused by name at resolution time. It does not take npm's and Cargo's leniency toward ordinary dependencies, because that leniency rests on "the two copies never meet," while our interface table requires precisely that everything meets in the same namespace.
+**Helix** pins tree-sitter grammars to exact commits as pure data — no linking, no signatures — confirming that pure data contributions do not share the constraints of linked code modules.
+
+**OSGi** is the cautionary tale: combining a global registry with per-bundle ClassLoaders for multi-version coexistence produces the notorious "same class is not the same class" failure mode.
+
+Taken together, this proposal combines VS Code's single-copy identity, Cargo `links`' named conflict rejection, COM and GLIBC's static versioned contracts (with Stripe-style thin adapters when needed), and Cargo's additive feature unification.
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-To what granularity the installation face refuses is not yet settled. Refuse every same-name-different-version outright, or allow "upgrade" as an explicit action—uninstall first, then install? The latter is convenient, but it must be made clear whether a plugin in active use can swap versions in place.
-
-Whether splitting installations suffices will be seen in practice. If "one Project, one machine" turns from an escape hatch into the normal way of working, the Machine-side costs—one data root and one installation push per machine—become the dominant cost, and at that point in-process isolation will have to be reassessed.
+1. **Default policy for unmatched breaking contracts.** When an upstream plugin makes a breaking update and declares no compatibility for a consumer's recorded contract version, should the harness always refuse the consumer as `unsatisfied`, or allow an opt-in fallback to latest? Defaulting to refusal is safer against silent drift, and the exact ergonomics should be tuned in practice.
+2. **Freeze replication unit.** Should `freeze installation` replicate strictly machine-to-machine (one lock pinning `target` and `integrity`), or split into a Project-level logical lock (`name@version` + merged additive features) plus a per-machine materialized lock (`target` + `integrity`) so a frozen Project can replicate onto a machine with a different OS or architecture?
+3. **In-place upgrades, uninstalls, and feature shrinkage.** To what granularity should active plugins swap versions in place, and when the last consumer of a dependency or an additive feature is removed, should the server keep the current installation intact or prompt to prune unused dependencies and features?
+4. **Feature taxonomy and prebuilt distribution.** How built-in features (such as `target`), user-chosen features, and prebuilt artifacts are structured in `index.json` without causing an exponential (`2^N`) tarball explosion belongs to the dedicated plugin features design.
+5. **Cost of splitting installations.** Whether "one installation per incompatible version set" remains practical if it moves from an escape hatch to routine usage will be seen in practice.
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
 
-Since an installation holds only one copy, "which version is installed, and from where" has a definite answer, worth showing directly on the plugins page.
-
-When multiple Machines each hold their own provision set, a comparison table of "which machine runs which version" would make the "split into two installations" road much easier to walk.
-
-If "a breaking version is a new plugin" becomes the normal practice, the plugin catalog could offer conventions for it—for example, showing the same author's `foo` and `foo2` as two generations of one lineage. But that belongs to the catalog's design, and is not a reason to accept this document.
+- Showing the exact installed version, active features, source, and lock status directly on the plugins page.
+- A fleet comparison table showing which version and lock revision each Machine runs, making cross-machine replication and installation splitting transparent.
+- Catalog lineage conventions grouping `foo` and `foo2` as generations of one plugin when breaking changes ship under a new package name.
+- Automated compatibility matrices generated by plugin-index CI from static reverse-dependency `checkIfaces` runs.
 
 ## Changes
+
+### v2.0.0
+
+- Added: four-layer model separating `plugin.version`, `plugin.dep.<pkg>.version`, `plugin.dep.iface`, and `freeze installation` (loose Project tables converging onto a formal server lock with `sha512` integrity).
+- Added: inter-plugin dependency model using `@Use(Module, { version?, features? })`, separating plugin-to-plugin dependencies from npm `package.json#dependencies`, and requiring dependency-requested features to be strictly additive.
+- Added: COM/GLIBC-style static contract versioning (`<pkg>#<Export>@<contract>`) so foundational libraries can opt in to backward compatibility across breaking type changes and semantic drift from one installed copy while preserving static `checkIfaces` verification.
+- Added: governance, testing, and security requirements (zero silent downloads, upfront consent including feature elevation, static reverse-dependency CI checks, compatibility tests, and trusted source precedence).
+- Added: `## Invariants` section following PRFC-0022, and GLIBC / COM / Stripe / Cargo feature-unification prior art.
+- Updated: aligned background and configuration terminology with the landed `.project_config.toml` loose tables and `<root>/plugins/` prefix from PRFC-0003, and updated unresolved questions to cover unmatched contract policy, freeze replication granularity, and feature-design boundaries.
 
 ### v1.0.0
 
