@@ -335,7 +335,8 @@ describe("a shipped Skill with a Project server module", () => {
         usage: { usedBy: ["helper"], behind: [] },
       }),
     );
-    await click(installControl(en.skills.install)!);
+    // The card names the act the flow names: a shipped module is enabled, not installed.
+    await click(installControl(words.enableNow)!);
     expect(dialog()!.querySelector('[role="progressbar"]')).toBeNull();
     await click(buttonWithText(words.enableNow, dialog()!)!);
     expect(apply).toHaveBeenCalledOnce();
