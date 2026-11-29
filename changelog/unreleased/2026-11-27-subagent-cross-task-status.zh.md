@@ -3,6 +3,7 @@
 - **Date:** 2026-11-27
 - **Type:** fix
 - **Scope:** `web`, `core`, `server`, `library/trace`
+- **Issue:** [#1956](https://github.com/Prism-Shadow/penguin-harness/issues/1956)
 
 [English](2026-11-27-subagent-cross-task-status.md)
 
