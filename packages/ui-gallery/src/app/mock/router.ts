@@ -137,8 +137,10 @@ export class Router {
     if (!store.signedIn && !this.publicPaths.has(found.route.pattern)) {
       throw new ApiError(401, "unauthorized", "Not signed in.");
     }
+    // What lives on a machine is answered by that machine: its conversations, workbenches and
+    // terminals, and the files of a folder on it (the Files panel's directory routes).
     const machineRoute =
-      /\/(?:sessions|archived-sessions|workbenches)(?:\/|$)/.test(path) ||
+      /\/(?:sessions|archived-sessions|workbenches|workspace-files)(?:\/|$)/.test(path) ||
       /^\/api\/terminals(?:\/|$)/.test(path);
     if (
       machineRoute &&

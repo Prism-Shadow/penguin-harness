@@ -5614,6 +5614,20 @@ Example: Optimize the current app's interface so complete beginners with no tech
     /** The new-chat draft's Files panel and its toggle, while the Workspace is a temporary one. */
     draftTemporary:
       "A temporary workspace is created with the first message. Choose a folder to browse its files.",
+    machine: {
+      refreshing: (alias: string) => `${alias} is back. Updating the files`,
+      missing: "These files' machine isn't on this Project's machine list",
+      note: (shown: boolean, edited: boolean): string =>
+        !shown
+          ? "They'll show up as soon as it's back."
+          : edited
+            ? "What's shown is from before the connection dropped. You can't save until it's back; your changes are kept."
+            : "What's shown is from before the connection dropped. Files can't be opened or changed until it's back.",
+      openLater: "This file can't be opened until the machine is back",
+      searchLater: "Search isn't available until the machine is back",
+      held: (action: string, alias: string) => `${action}: not available until ${alias} is back`,
+      menuHeld: (alias: string) => `Some actions are available once ${alias} is back`,
+    },
   },
 
   usage: {

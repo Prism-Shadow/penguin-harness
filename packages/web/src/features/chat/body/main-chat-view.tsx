@@ -13,7 +13,7 @@ import type { useChatController } from "../session/use-chat-controller";
 import { agentPagePath } from "../session/main-chat-dock";
 import { machineForSession } from "../../../lib/session-machines";
 import { handoffFailure } from "../request-notice";
-import { MachineCover } from "../machine-cover";
+import { MachineCover } from "../../machines";
 import { offlineCover } from "../offline-session-history";
 
 export function createMainChatView(

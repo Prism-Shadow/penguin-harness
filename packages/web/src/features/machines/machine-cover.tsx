@@ -16,6 +16,10 @@
  * Go to Machines is offered to whoever can open that page — a person the account lists machines
  * for. Its own component, reading the machines account itself: a job's steps change the list
  * often, and the chat page does not re-render for them.
+ *
+ * The same words stand wherever something on a machine waits for it: the Files panel and the
+ * folder browsers say them in their own place (`copy` carries what differs — what is read afresh
+ * once it is back, and what the wait means there).
  */
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
@@ -23,8 +27,8 @@ import type { MachineJob } from "@prismshadow/penguin-server/api";
 import { ComposerCover, Spinner, TextAction } from "@prismshadow/penguin-ui";
 import { S } from "../../lib/strings";
 import { useMachines } from "../../state/machines";
-import { jobFor } from "../machines";
-import { HistoryMachineRetry } from "./history-machine-retry";
+import { MachineRetry } from "./machine-retry";
+import { jobFor } from "./machines-view";
 import { listedAway, machineAway } from "./machine-away";
 import type { MachineAway, StoppedReason } from "./machine-away";
 
@@ -42,6 +46,16 @@ export interface MachineCoverReading {
   cached: boolean;
 }
 
+/** The words that depend on what waits for the machine; a conversation's by default. */
+export interface MachineCoverCopy {
+  /** Back, and what is being read afresh. */
+  refreshing: (alias: string) => string;
+  /** The machine is not on this Project's list. */
+  missing: string;
+  /** What the wait means there, under the status; null for nothing. */
+  note: string | null;
+}
+
 /** What a job does, as the cover names it. */
 const JOB_WORDS: Record<MachineJob["kind"], keyof typeof S.chat.machineCover.working> = {
   use: "install",
@@ -56,23 +70,30 @@ const JOB_WORDS: Record<MachineJob["kind"], keyof typeof S.chat.machineCover.wor
 export function MachineCover({
   projectId,
   reading,
-  drafted,
+  drafted = false,
+  copy,
 }: {
   projectId: string | null;
   reading: MachineCoverReading;
   /** Something is typed or staged in the box under the cover. */
-  drafted: boolean;
+  drafted?: boolean;
+  copy?: MachineCoverCopy;
 }) {
   const machines = useMachines();
   const navigate = useNavigate();
   const words = S.chat.machineCover;
   const { alias, away, stopped } = reading;
-  const note = words.note(drafted, reading.cached);
+  const said = copy ?? {
+    refreshing: words.refreshing,
+    missing: words.missing,
+    note: words.note(drafted, reading.cached),
+  };
+  const note = said.note;
 
   if (reading.connected) {
     return (
       <ComposerCover
-        title={words.refreshing(alias)}
+        title={said.refreshing(alias)}
         status={
           // The title says what runs; the spinner adds no second announcement.
           <span aria-hidden="true">
@@ -136,7 +157,7 @@ export function MachineCover({
           away.link === "reconnecting" ? words.reconnecting(alias) : words.stoppedTrying(alias)
         }
         status={
-          <HistoryMachineRetry
+          <MachineRetry
             // Its presses are made again once the retries stop: a focused Stop retrying does not
             // turn into the Go to Machines in its place, focus goes back to the first press.
             key={away.retry.offers.stop ? "running" : "stopped"}
@@ -178,7 +199,7 @@ export function MachineCover({
           : link === "notConnected"
             ? words.notConnected(alias)
             : link === "missing"
-              ? words.missing
+              ? said.missing
               : words.reconnecting(alias)
       }
       status={presses(open)}

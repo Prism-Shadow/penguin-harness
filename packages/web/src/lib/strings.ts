@@ -5890,6 +5890,31 @@ export const zh = {
     created: (name: string): string => `已创建 ${name}`,
     /** The new-chat draft's Files panel and its toggle, while the Workspace is a temporary one. */
     draftTemporary: "临时工作区在发送第一条消息时才创建。选一个文件夹，即可浏览其中的文件。",
+    /**
+     * The machine the files are on is out of reach, said by the machine's status (the machines
+     * module's `MachineCover`) at the foot of the panel, or as its body while nothing is shown
+     * yet: what is read afresh once it is back, the machine missing from the list, and what the
+     * wait means here — `shown`: files from before are on screen; `edited`: an open file holds
+     * changes not saved yet.
+     */
+    machine: {
+      refreshing: (alias: string) => `${alias} 已重新连接，正在更新文件`,
+      missing: "这些文件所在的机器不在当前 Project 的机器列表中",
+      note: (shown: boolean, edited: boolean): string =>
+        !shown
+          ? "连上之后会自动显示。"
+          : edited
+            ? "显示的是断开之前的内容。连上之前无法保存，改动会保留。"
+            : "显示的是断开之前的内容。连上之前无法打开或修改文件。",
+      /** A file chosen while the machine is away, in the preview's place; it opens once it is back. */
+      openLater: "连上之前无法打开这个文件",
+      /** The search's answer while the machine is away. */
+      searchLater: "连上之前无法搜索",
+      /** A held action's hint: the action, and what it waits for. */
+      held: (action: string, alias: string) => `${action}：连上 ${alias} 之前无法使用`,
+      /** Under a menu whose rows that reach the files are held. */
+      menuHeld: (alias: string) => `部分操作要等连上 ${alias} 之后才能使用`,
+    },
   },
 
   usage: {

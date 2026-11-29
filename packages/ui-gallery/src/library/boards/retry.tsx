@@ -22,6 +22,7 @@ import {
   MachineCard,
   MachineList,
   MessageBubble,
+  PaneStatus,
   ReportDialog,
   RetryActions,
   RetryStatus,
@@ -207,6 +208,32 @@ export function RetryBoard() {
     />
   );
 
+  // A Files panel on the machine: what it listed before it dropped, with the state at its foot;
+  // or, with nothing listed yet, the state as its body.
+  const awayStatus = (note: string) => (
+    <ComposerCover
+      title={t.boxUnreachable("mini")}
+      status={<RetryStatus {...lines[1]!} reason={null} size="sm" className="justify-center" />}
+      note={note}
+    />
+  );
+  const pane = (listed: boolean) => (
+    <div className="flex h-56 flex-col overflow-hidden rounded-md border border-line">
+      {listed && (
+        <ul className="min-h-0 flex-1 overflow-auto py-1 font-mono text-xs text-fg-muted">
+          {PANE_FILES.map((name) => (
+            <li key={name} className="px-3 py-1">
+              {name}
+            </li>
+          ))}
+        </ul>
+      )}
+      <PaneStatus placement={listed ? "band" : "body"}>
+        {awayStatus(listed ? t.paneNote : t.paneEmptyNote)}
+      </PaneStatus>
+    </div>
+  );
+
   return (
     <div className="gf-board">
       <BoardGroup title={t.phases} aside={t.phasesHint}>
@@ -274,6 +301,12 @@ export function RetryBoard() {
               }
             />,
           )}
+        </div>
+      </BoardGroup>
+      <BoardGroup title={t.inPane} aside={t.inPaneHint}>
+        <div className="lib-stack" style={{ maxWidth: "46rem" }}>
+          {pane(true)}
+          {pane(false)}
         </div>
       </BoardGroup>
       <BoardGroup title={t.inChat} aside={t.inChatHint}>
@@ -406,3 +439,6 @@ export function RetryBoard() {
 }
 
 function noop() {}
+
+/** What the demo pane listed before its machine dropped. */
+const PANE_FILES = ["corpus/", "scripts/", "src/", "README.md", "package.json"];

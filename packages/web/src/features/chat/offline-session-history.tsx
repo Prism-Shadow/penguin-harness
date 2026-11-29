@@ -1,7 +1,7 @@
 /**
  * A conversation on a machine that cannot be reached: the hub's cached copy of its latest
  * messages (or the transcript already on screen), read-only, and the machine's state on a cover
- * over the input box (machine-cover.tsx) rather than over the transcript.
+ * over the input box (the machines module's `MachineCover`) rather than over the transcript.
  *
  * It shows when the machine is known to be down — the machines account reads it as away (the
  * conversation's reads are then held and never open: use-session-stream's `hold`), or the hub's
@@ -25,8 +25,14 @@ import { readHistory } from "../../lib/history/history-read";
 import { machineForSession } from "../../lib/session-machines";
 import { S } from "../../lib/strings";
 import { useMachines } from "../../state/machines";
-import { listedAway, machineAway, stoppedWaiting, type StoppedReason } from "./machine-away";
-import { MachineCover, type MachineCoverReading } from "./machine-cover";
+import {
+  MachineCover,
+  listedAway,
+  machineAway,
+  stoppedWaiting,
+  type MachineCoverReading,
+  type StoppedReason,
+} from "../machines";
 import { MessageStream, type StreamRenderContext } from "./message-stream";
 import type { SessionStreamState } from "./use-session-stream";
 

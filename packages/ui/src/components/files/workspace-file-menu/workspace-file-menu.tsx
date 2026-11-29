@@ -16,9 +16,14 @@
  *
  * The rows are the Menu rows at the small density, the one every overflow and context menu in
  * the app uses, so they read the same as the Session row's menu.
+ *
+ * `held` says why the rows that reach the files themselves cannot run now (the machine they are
+ * on is out of reach): those rows stay in their places, disabled, and the reason closes the menu;
+ * copying the path and adding it to the conversation still work.
  */
+import { useId } from "react";
 import { ICONS } from "../../icons/icons";
-import { Menu, MenuItem } from "../../overlays/menu/menu";
+import { Menu, MenuItem, MenuSeparator } from "../../overlays/menu/menu";
 
 /** The one Workspace entry a menu is acting on. */
 export interface FileMenuTarget {
@@ -48,15 +53,37 @@ function NewRows({
   labels,
   onNewFile,
   onNewFolder,
+  heldBy,
 }: {
   labels: WorkspaceNewMenuLabels;
   onNewFile: () => void;
   onNewFolder: () => void;
+  /** The id of the note saying why the rows are held; absent while they run. */
+  heldBy: string | undefined;
 }) {
+  const held = { disabled: heldBy !== undefined, "aria-describedby": heldBy };
   return (
     <>
-      <MenuItem glyph={ICONS.filePlus} label={labels.newTextFile} onSelect={onNewFile} />
-      <MenuItem glyph={ICONS.folderPlus} label={labels.newFolder} onSelect={onNewFolder} />
+      <MenuItem glyph={ICONS.filePlus} label={labels.newTextFile} {...held} onSelect={onNewFile} />
+      <MenuItem
+        glyph={ICONS.folderPlus}
+        label={labels.newFolder}
+        {...held}
+        onSelect={onNewFolder}
+      />
+    </>
+  );
+}
+
+/** Why the disabled rows above cannot run now, under a rule at the menu's foot. */
+function HeldNote({ id, held }: { id: string; held: string | null | undefined }) {
+  if (held === undefined || held === null) return null;
+  return (
+    <>
+      <MenuSeparator />
+      <p id={id} role="presentation" className="max-w-64 px-3 py-1.5 text-xs text-fg-muted">
+        {held}
+      </p>
     </>
   );
 }
@@ -66,14 +93,24 @@ export function WorkspaceNewMenuRows({
   labels,
   onNewFile,
   onNewFolder,
+  held,
 }: {
   labels: WorkspaceNewMenuLabels;
   onNewFile: () => void;
   onNewFolder: () => void;
+  /** Why nothing can be created now; absent while it can. */
+  held?: string | null;
 }) {
+  const note = useId();
   return (
     <Menu density="sm">
-      <NewRows labels={labels} onNewFile={onNewFile} onNewFolder={onNewFolder} />
+      <NewRows
+        labels={labels}
+        onNewFile={onNewFile}
+        onNewFolder={onNewFolder}
+        heldBy={held ? note : undefined}
+      />
+      <HeldNote id={note} held={held} />
     </Menu>
   );
 }
@@ -92,6 +129,7 @@ export function WorkspaceFileMenuRows({
   onRename,
   onDelete,
   onClose,
+  held,
 }: {
   target: FileMenuTarget;
   labels: WorkspaceFileMenuLabels;
@@ -121,7 +159,13 @@ export function WorkspaceFileMenuRows({
   onDelete?: (target: FileMenuTarget) => void;
   /** Dismisses the panel. The button rows close through their own handlers; the download link, which acts by navigating, has only this. */
   onClose: () => void;
+  /** Why the rows that reach the files cannot run now; absent while they can. */
+  held?: string | null;
 }) {
+  const note = useId();
+  const off = !!held;
+  /** A row that reaches the files: disabled while held, and described by the reason. */
+  const reach = off ? { disabled: true, "aria-describedby": note } : {};
   return (
     <Menu density="sm">
       <MenuItem glyph={ICONS.copy} label={labels.copyPath} onSelect={() => onCopyPath(target)} />
@@ -146,28 +190,33 @@ export function WorkspaceFileMenuRows({
               labels={labels}
               onNewFile={() => onNewFile(target.path)}
               onNewFolder={() => onNewFolder(target.path)}
+              heldBy={off ? note : undefined}
             />
           )}
           <MenuItem
             glyph={ICONS.upload}
             label={labels.uploadHere}
+            {...reach}
             onSelect={() => onUploadInto(target.path)}
           />
           {onRename !== undefined && (
             <MenuItem
               glyph={ICONS.penLine}
               label={labels.rename}
+              {...reach}
               onSelect={() => onRename(target)}
             />
           )}
         </>
       ) : (
         <>
+          {/* A link cannot be disabled: held, the row is a disabled button with no target. */}
           <MenuItem
             glyph={ICONS.download}
             label={labels.download}
-            href={downloadHref(target.path)}
-            download={downloadName(target.path)}
+            {...(off
+              ? reach
+              : { href: downloadHref(target.path), download: downloadName(target.path) })}
             onSelect={onClose}
           />
           {/* The two that change the Workspace come last, after everything that only reads it,
@@ -177,6 +226,7 @@ export function WorkspaceFileMenuRows({
             <MenuItem
               glyph={ICONS.penLine}
               label={labels.rename}
+              {...reach}
               onSelect={() => onRename(target)}
             />
           )}
@@ -185,11 +235,13 @@ export function WorkspaceFileMenuRows({
               glyph={ICONS.trash}
               label={labels.delete}
               danger
+              {...reach}
               onSelect={() => onDelete(target)}
             />
           )}
         </>
       )}
+      <HeldNote id={note} held={held} />
     </Menu>
   );
 }

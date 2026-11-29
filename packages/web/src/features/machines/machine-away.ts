@@ -9,8 +9,8 @@ import { ApiError } from "../../api/client";
 import { machineLink } from "../../lib/machine-link";
 import type { MachineLink } from "../../lib/machine-link";
 import { S } from "../../lib/strings";
-import { readMachine, retryReading } from "../machines/machines-view";
-import type { RetryReading } from "../machines/machines-view";
+import { readMachine, retryReading } from "./machines-view";
+import type { RetryReading } from "./machines-view";
 
 export interface MachineAway {
   link: Exclude<MachineLink, "connected" | "unknown">;
@@ -59,6 +59,27 @@ export function stoppedWaiting(cause: unknown): StoppedReason | null {
   if (!(cause instanceof ApiError) || cause.code !== "machine_unreachable") return null;
   const reason = cause.details?.reason;
   return reason === "not_connected" || reason === "unreachable" ? reason : "retrying";
+}
+
+/**
+ * Why a request to a machine never reached it — the hub holds no connection to it (503
+ * `not_connected`), the connection held and its server did not answer (502
+ * `server_unreachable`), a read gave up waiting for it (503 `machine_unreachable`), or the read
+ * went unanswered (`machine_no_answer`) — or null when `cause` is any other failure, which is the
+ * machine's own answer (a path missing, a permission refused) or not the machine's at all.
+ */
+export function outOfReach(cause: unknown): StoppedReason | null {
+  if (!(cause instanceof ApiError)) return null;
+  switch (cause.code) {
+    case "not_connected":
+      return "not_connected";
+    case "server_unreachable":
+      return "unreachable";
+    case "machine_no_answer":
+      return "retrying";
+    default:
+      return stoppedWaiting(cause);
+  }
 }
 
 /**

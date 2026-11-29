@@ -3,8 +3,8 @@
  * Opening a conversation on a machine the hub cannot reach: the conversation's reads
  * (features/chat/use-session-stream.ts, held while the machine is known to be down), the offline
  * view in their place (features/chat/offline-session-history.tsx), and the machine's state on a
- * cover over the conversation's input box (features/chat/machine-cover.tsx), laid out as the chat
- * page lays them. The history and live streams are the boundary this suite fakes (api/sse.ts);
+ * cover over the conversation's input box (features/machines/machine-cover.tsx), laid out as the
+ * chat page lays them. The history and live streams are the boundary this suite fakes (api/sse.ts);
  * the machines account is the test's.
  *
  * - Given a machine the machines account reads as away, opening its conversation asks the machine
@@ -30,7 +30,7 @@ import type {
   MachinesResponse,
 } from "@prismshadow/penguin-server/api";
 import type { HistoryStreamHandlers, HistoryStreamQuery } from "../src/api/sse";
-import { MachineCover } from "../src/features/chat/machine-cover";
+import { MachineCover } from "../src/features/machines/machine-cover";
 import {
   OfflineHistoryNote,
   offlineCover,
