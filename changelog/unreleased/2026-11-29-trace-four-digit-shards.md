@@ -3,6 +3,7 @@
 - **Date:** 2026-11-29
 - **Type:** fix
 - **Scope:** `core`, `trace-index`, `server`, `docs`
+- **PR:** [#1965](https://github.com/Prism-Shadow/penguin-harness/pull/1965)
 - **Issue:** [#1964](https://github.com/Prism-Shadow/penguin-harness/issues/1964)
 
 [中文版](2026-11-29-trace-four-digit-shards.zh.md)
