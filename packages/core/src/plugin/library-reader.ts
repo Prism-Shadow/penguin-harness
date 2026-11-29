@@ -25,7 +25,7 @@
  * warning instead of failing the library, a field that will not read is missing with a warning,
  * and a skill without a dated version reads as unversioned.
  *
- * Docs: packages/docs/content/skills.{zh,en}.md (site path /docs/skills) documents the plugin
+ * Docs: packages/docs/content/plugins.{zh,en}.md (site path /docs/plugins) documents the plugin
  * format, the versions and the built-in library.
  */
 import fs from "node:fs";

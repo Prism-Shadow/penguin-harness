@@ -91,7 +91,7 @@ Item by item, each design maps to an owner and to the file or module that carrie
 | Approval-mode persistence and manual decisions | Server | `server/src/runtime/approvals.ts` + SQLite |
 | Usage persistence and cost statistics | Server | `server/src/runtime/usage-recorder.ts`, `services/usage-service.ts` |
 | Agent behavior definition (prompts, runtime parameters) | File layer | `agent_state/system_config.yaml`, `AGENTS.md` — see the [Configuration Reference](/configuration) |
-| Skills, hooks | File layer | `agent_state/skills/<name>/SKILL.md`, `agent_state/hooks/<name>/hooks.json` — see [Skills & Plugins](/skills) |
+| Skills, hooks | File layer | `agent_state/skills/<name>/SKILL.md`, `agent_state/hooks/<name>/hooks.json` — see [Skills & Hooks](/skills) |
 | Secrets | File layer | Vault: `agent_state/.vault.toml`; model credentials: `.project_config.toml` (both 0600) |
 | The model table and the default model | File layer | `<project>/.project_config.toml` |
 | Run history (the sole source of truth for recovery) | File layer | `traces/<date>/<session>_<index>.jsonl` — see [Sessions & Traces](/sessions-and-traces) |

@@ -15,7 +15,7 @@ export interface PluginCategory {
  * cards, a language tutor, crafts). The last one, `sandbox`, is where the server modules that
  * confine every Agent command sit — the sandbox backends, whose index rows name it
  * (`categories: ["sandbox"]`). A server older than a category lists its plugins under Other.
- * Docs: /docs/skills § "Built-in library".
+ * Docs: /docs/plugins § "Built-in library".
  */
 export const PLUGIN_CATEGORIES: PluginCategory[] = [
   { id: "rsi", title: "Agent Self-Evolution", titleZh: "Agent 自进化" },
