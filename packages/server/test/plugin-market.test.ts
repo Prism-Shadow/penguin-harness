@@ -121,6 +121,9 @@ const down = () => {
   throw fetchFailed("ECONNREFUSED");
 };
 
+/** Lets a refresh a read fired in the background land (its fetch fake is immediate). */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 describe("the plugin market", () => {
   let dir: string;
   let clock: number;
@@ -306,20 +309,25 @@ describe("the plugin market", () => {
       });
       const routes = market(remote);
       expect((await listing(routes)).stale).toBeUndefined();
-      // Past the TTL the copy is refreshed; the refresh fails, and the copy answers anyway.
+      // A read past the TTL fires a refresh and answers with the copy in hand: the refresh
+      // has not failed yet, so the answer does not say stale.
       clock += MARKET_CACHE_TTL_MS + 1;
       up = false;
+      expect((await listing(routes)).stale).toBeUndefined();
+      await settle();
+      // The failure is known now: every read until a fetch succeeds says the copy is stale.
+      clock += MARKET_RETRY_MS + 1;
       const stale = await listing(routes);
       expect(stale.source).toBe("published");
       expect(stale.stale).toBe(true);
-      // The retry window holds the word; once a fetch succeeds again, the answer is current.
-      clock += MARKET_RETRY_MS + 1;
-      expect((await listing(routes)).stale).toBe(true);
+      await settle();
       clock += MARKET_RETRY_MS + 1;
       up = true;
-      const current = await listing(routes);
-      expect(current.source).toBe("published");
-      expect(current.stale).toBeUndefined();
+      // The read that fires the successful refresh still knows the last one failed; the next
+      // read (the success having landed) is current again.
+      expect((await listing(routes)).stale).toBe(true);
+      await settle();
+      expect((await listing(routes)).stale).toBeUndefined();
     });
 
     it("reads PENGUIN_PLUGIN_MARKET: unset or blank is the community document, off is none, a URL replaces it", () => {

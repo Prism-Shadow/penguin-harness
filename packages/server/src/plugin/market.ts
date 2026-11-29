@@ -435,8 +435,14 @@ export function marketSource({
       const resting = failedAt !== null && at - failedAt < retryMs;
       if (good !== null) {
         if (at - good.at >= ttlMs && !resting) refresh(url).catch(() => undefined);
-        // The copy in hand answers while the last refresh failed: stale until a fetch succeeds.
-        return { document: good.document, source: "published", ...(resting ? { stale: true } : {}) };
+        // The copy in hand answers while the last refresh of it failed: stale until one
+        // succeeds (a refresh this read just fired has not failed yet, so it says nothing —
+        // the next read knows).
+        return {
+          document: good.document,
+          source: "published",
+          ...(failedAt !== null ? { stale: true } : {}),
+        };
       }
       if (resting) return embeddedRead();
       const fetched = await settleWithin(refresh(url), firstWaitMs);
