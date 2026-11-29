@@ -103,6 +103,7 @@ import {
   apiClient,
   createTestApp,
   loginAdmin,
+  PRESET_WORKBENCH_HOOK_MS,
   provisionUser,
   restartTestApp,
   waitFor,
@@ -305,7 +306,7 @@ function packageJsonWithPenguinIcon(): string {
 
 /** An app with the owner's Project and the demo workbench written into its default Agent. */
 async function workbenchApp() {
-  const t = await createTestApp();
+  const t = await createTestApp({ preinstallRsiWorkbench: true });
   const a = await provisionUser(t.app, "owner");
   const owner = apiClient(t.app, a.cookie);
   const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
@@ -338,11 +339,12 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
   /** The demo as its one load left it. */
   let wf: WorkbenchInfo;
 
-  // The shared fixture performs the first real compiler load: use the integration budget.
+  // The shared fixture performs the first real compiler load, beside the preset workbench every
+  // Project it creates installs: use that budget.
   beforeAll(async () => {
     ({ t, owner, ownerCookie, dir } = await workbenchApp());
     wf = await demoOf(owner);
-  }, 30_000);
+  }, PRESET_WORKBENCH_HOOK_MS);
   afterAll(async () => {
     await t.cleanup();
   });

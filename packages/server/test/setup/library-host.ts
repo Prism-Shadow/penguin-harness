@@ -7,6 +7,7 @@
 import {
   useInstalledPluginPrefix,
   useLibraryHost,
+  usePreinstallExclusions,
   usePushedPluginLibrary,
 } from "@prismshadow/penguin-core";
 import { serverPackageDir } from "../../src/plugin/library-host.js";
@@ -14,3 +15,5 @@ import { serverPackageDir } from "../../src/plugin/library-host.js";
 usePushedPluginLibrary(null);
 useInstalledPluginPrefix(null);
 useLibraryHost(serverPackageDir());
+// The cards' own preinstalled set; a test App narrows it (helpers.ts `preinstallRsiWorkbench`).
+usePreinstallExclusions([]);
