@@ -5,7 +5,7 @@
  *
  * A document's header carries no pull-request bullets of its own: its current version is read
  * from its `## Changes`, and its related pull requests — and the date it was last updated — from
- * the pull requests labeled `request-for-comments` or `PRFC-NNNN` (scripts/rfcs/labels.mjs).
+ * the `request-for-comments` pull requests that edit it (scripts/rfcs/pr-status.mjs).
  */
 import { prs as rawPrRecords } from "virtual:penguin-rfc-prs";
 import { slugifyHeading } from "@prismshadow/penguin-ui/site";
@@ -34,20 +34,16 @@ export interface RfcPrRecord {
   createdAt?: string | null;
   mergedAt?: string | null;
   closedAt?: string | null;
-  /** The per-RFC labels (`PRFC-0003`) the pull request carries. */
-  labels?: string[];
   /** The RFC documents the pull request edits. */
   rfcs: RfcPrDocRef[];
 }
 
-/** A pull request related to one RFC: one that edits its document, or carries its label. */
+/** A `request-for-comments` pull request that edits an RFC document. */
 export interface RfcRelatedPr {
   number: number;
   title: string;
   url: string;
   status: RfcStatus;
-  /** `rfc` when the pull request edits the document, `implementation` otherwise. */
-  kind: "rfc" | "implementation";
   /** The date (`YYYY-MM-DD`) this pull request counts for: merged into main, or else opened. */
   date?: string;
 }
@@ -295,16 +291,17 @@ function relatedPrDate(pr: RfcPrRecord): string | undefined {
   return at ? at.slice(0, 10) : undefined;
 }
 
-/** The pull requests related to an RFC: those editing its document or carrying its label. */
+/** The `request-for-comments` pull requests that edit an RFC document. */
 export function relatedRfcPrs(
   entry: Pick<RfcEntry, "id" | "number">,
   records: readonly RfcPrRecord[] = rfcPrRecords,
 ): RfcRelatedPr[] {
   return records
     .flatMap((pr): RfcRelatedPr[] => {
-      const edits = (pr.rfcs ?? []).some((ref) => ref.id === entry.id);
-      const labeled = (pr.labels ?? []).includes(entry.number);
-      if (!edits && !labeled) return [];
+      const edits = (pr.rfcs ?? []).some(
+        (ref) => ref.id === entry.id || ref.number === entry.number,
+      );
+      if (!edits) return [];
       const date = relatedPrDate(pr);
       return [
         {
@@ -312,7 +309,6 @@ export function relatedRfcPrs(
           title: pr.title,
           url: pr.url,
           status: pr.status,
-          kind: edits ? "rfc" : "implementation",
           ...(date ? { date } : {}),
         },
       ];

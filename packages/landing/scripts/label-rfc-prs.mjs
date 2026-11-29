@@ -1,13 +1,11 @@
 #!/usr/bin/env node
 /**
- * Label every pull request that edits an RFC document with `request-for-comments` and its
- * per-RFC labels (`PRFC-NNNN`, scripts/rfcs/labels.mjs), then refresh the offline PR status
+ * Add the existing `request-for-comments` label to every pull request that edits an RFC document
+ * under `rfcs/` and lacks it (scripts/rfcs/labels.mjs), then refresh the offline PR status
  * snapshot (`src/lib/rfc-pr-status.json` + `node_modules/.cache/penguin-rfcs/pr-status.json`).
  *
  * New pull requests are labeled as they open by .github/workflows/label-rfc-prs.yml; this script
- * catches up the history. It labels by the paths a pull request changes only — an old title may
- * quote a number from the retired design repository's own numbering. Implementation pull
- * requests that predate the workflow take their `PRFC-NNNN` label by hand.
+ * catches up the history without creating any new labels.
  *
  * Usage:
  *   node scripts/label-rfc-prs.mjs [--dry-run]
@@ -15,12 +13,7 @@
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import {
-  RFC_LABEL_COLOR,
-  RFC_NUMBER_LABEL_COLOR,
-  rfcLabelsFor,
-  RFC_LABEL,
-} from "./rfcs/labels.mjs";
+import { rfcLabelsFor } from "./rfcs/labels.mjs";
 import {
   CACHE_FILE,
   refreshRfcPrStatusCache,
@@ -31,35 +24,9 @@ import {
 } from "./rfcs/pr-status.mjs";
 
 const dryRun = process.argv.includes("--dry-run");
-
 const repoSlug = `${REPO_OWNER}/${REPO_NAME}`;
 
-function ensureLabel(name, existing) {
-  if (existing.has(name)) return;
-  existing.add(name);
-  const isDoc = name === RFC_LABEL;
-  if (dryRun) {
-    console.log(`[dry-run] create label '${name}' on ${repoSlug}`);
-    return;
-  }
-  execFileSync(
-    "gh",
-    [
-      "label",
-      "create",
-      name,
-      "--repo",
-      repoSlug,
-      "--color",
-      isDoc ? RFC_LABEL_COLOR : RFC_NUMBER_LABEL_COLOR,
-      "--description",
-      isDoc ? "Pull request that edits an RFC document" : `Related to ${name}`,
-    ],
-    { stdio: "ignore" },
-  );
-}
-
-/** Every pull request with the labels its changed RFC documents call for and lacks. */
+/** Every pull request editing an RFC document that lacks `request-for-comments`. */
 function findRfcPrsToLabel() {
   let cursor = null;
   const toLabel = [];
@@ -91,18 +58,10 @@ function findRfcPrsToLabel() {
   return toLabel.sort((a, b) => a.number - b.number);
 }
 
-const existing = new Set(
-  JSON.parse(
-    execFileSync("gh", ["label", "list", "--repo", repoSlug, "--limit", "500", "--json", "name"], {
-      encoding: "utf8",
-    }),
-  ).map((label) => label.name),
-);
 const toLabel = findRfcPrsToLabel();
 console.log(`[label-rfc-prs] ${repoSlug}: ${toLabel.length} pull requests to label`);
 
 for (const { number, missing } of toLabel) {
-  for (const label of missing) ensureLabel(label, existing);
   if (dryRun) {
     console.log(`[dry-run] add ${missing.join(", ")} to #${number}`);
     continue;

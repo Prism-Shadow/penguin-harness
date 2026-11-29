@@ -15,14 +15,14 @@ RFC 文档不再手写 PR 与修订行；每个 RFC 页面多了一个由网站�
 
 ## 标签
 
-- PR 与 RFC 由标签关联：修改 RFC 文档的 PR 带 `request-for-comments`，修改或实现 PRFC-NNNN 的 PR 带 `PRFC-NNNN`。
-- 新增 `Label RFC PRs` 工作流：PR 修改 `rfcs/PRFC-NNNN-*.md` 时加上这两个标签，PR 标题写出 `rfcs/` 下的某个 RFC 时加上 `PRFC-NNNN`。它以 `pull_request_target` 从基分支运行，只加标签。
-- `label-rfc-prs.mjs` 按改动路径为历史 PR 补标签，不再设 PR 编号下限；被删条目列出的实现 PR 手动加了标签。
+- 只复用仓库已有的单个 `request-for-comments` 标签，不按 RFC 编号创建任何额外标签。
+- 新增 `Label RFC PRs` 工作流：PR 修改 `rfcs/PRFC-NNNN-*.md` 时自动打上 `request-for-comments`。它以 `pull_request_target` 从基分支运行，既不创建新标签，也不移除标签。
+- `label-rfc-prs.mjs` 为缺少 `request-for-comments` 的历史 RFC PR 补标签，并刷新离线快照。
 
 ## RFC 页面
 
-- PR 状态快照记录每个 PR 的 `createdAt`、`mergedAt`、`closedAt` 与各 RFC 标签。刷新时列出全部带标签的 PR，每个 PR 的文档按 head 提交只读一次。
-- RFC 页面显示**当前版本**（`## Changes` 下最高的 `### vX.Y.Z`）、**更新时间**（相关 PR 最近一次开启或合并到 `main` 的日期；关闭的 PR 不计）与**相关 PR**。
+- PR 状态快照补充记录每个 `request-for-comments` PR 的 `createdAt`、`mergedAt` 与 `closedAt` 时间戳，同时沿用原有的增量缓存策略（已合并 PR 不可变、不重复查询；open/draft PR 每 24 小时最多刷新一次）。
+- RFC 页面显示**当前版本**（`## Changes` 下最高的 `### vX.Y.Z`）、**更新时间**（修改该文档的 `request-for-comments` PR 最近一次开启或合并到 `main` 的日期；关闭的 PR 不计）与**相关 PR**。
 - `rfcs/` 下的文档一律视为已落地，RFC 路由不再查找来源标记。带同一主版本的多个 PR 中，最先的那个是条目的主 PR。
 - Pages 构建把令牌交给 `gh`，RFC 页面读取最新的 PR 数据；改动 `rfcs/` 的推送会重新部署网站。
 

@@ -15,14 +15,14 @@ The RFC documents stopped carrying hand-kept pull-request and revision lines, an
 
 ## Labels
 
-- A pull request is tied to an RFC by labels: `request-for-comments` when it edits an RFC document, `PRFC-NNNN` when it edits PRFC-NNNN or implements it.
-- The new `Label RFC PRs` workflow adds both when a pull request edits `rfcs/PRFC-NNNN-*.md`, and `PRFC-NNNN` when its title names an RFC under `rfcs/`. It runs on `pull_request_target` from the base branch and only adds labels.
-- `label-rfc-prs.mjs` labels the history by changed paths with no pull-request number floor; the implementation pull requests the removed bullets named were labeled by hand.
+- Only the single existing `request-for-comments` label is used — no per-RFC labels are created.
+- The new `Label RFC PRs` workflow adds `request-for-comments` automatically when a pull request edits `rfcs/PRFC-NNNN-*.md`. It runs on `pull_request_target` from the base branch and never creates or removes labels.
+- `label-rfc-prs.mjs` backfills `request-for-comments` on any historical RFC pull request that lacks it and refreshes the offline snapshot.
 
 ## RFC pages
 
-- The PR status snapshot records each pull request's `createdAt`, `mergedAt`, `closedAt` and per-RFC labels. A refresh lists every labeled pull request and reads a pull request's documents once per head commit.
-- An RFC page shows **Current version** (the highest `### vX.Y.Z` under `## Changes`), **Updated** (the last date a related pull request was opened, or merged into `main`; closed ones do not count) and **Related PRs**.
+- The PR status snapshot records each `request-for-comments` pull request's `createdAt`, `mergedAt` and `closedAt` timestamps while keeping the existing incremental cache contract (merged PRs are immutable and never re-fetched; open/draft PRs refresh at most once every 24 hours).
+- An RFC page shows **Current version** (the highest `### vX.Y.Z` under `## Changes`), **Updated** (the last date a related `request-for-comments` pull request was opened, or merged into `main`; closed ones do not count) and **Related PRs**.
 - A document under `rfcs/` counts as landed whatever its header says, so the RFC routes no longer look for a provenance marker. Among pull requests carrying the same major version, the first one is an entry's main pull request.
 - The Pages build passes its token to `gh`, so the RFC pages read fresh pull-request data, and pushes touching `rfcs/` redeploy the site.
 
