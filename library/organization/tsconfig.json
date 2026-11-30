@@ -40,5 +40,5 @@
       "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"]
     }
   },
-  "include": ["src"]
+  "include": ["src", "../plugin/src/safe-regex.d.ts"]
 }
