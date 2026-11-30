@@ -38,7 +38,7 @@ const MAX_SYMREF_DEPTH = 8;
 const WIN32_RESERVED =
   /^(con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])( *\.|$)/i;
 const CORRUPT_GIT_STDERR =
-  /not a tree object|too-short tree object|bad object|corrupt|inflate|loose object|packed object|could not read|unable to read|invalid object|missing object|unknown type/i;
+  /not a tree object|too-short tree object|bad object|corrupt|inflate|loose object|packed object|could not read|unable to read|invalid object|missing object|unknown type|malformed/i;
 
 function isolatedEnv(git: CliGitProgram, extraEnv?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
@@ -335,6 +335,8 @@ class CatFileBatch {
   private failed: Error | null = null;
   private closed = false;
   private closing: Promise<void> | null = null;
+  private childExit: Promise<void> = Promise.resolve();
+  private recentStderr = "";
   private pendingWrites = 0;
   private cleanupPromises: Promise<unknown>[] = [];
 
@@ -348,6 +350,12 @@ class CatFileBatch {
     if (this.failed !== null) throw this.failed;
     if (this.child !== null) return this.child;
     const child = startGit(this.git, this.gitdir, ["cat-file", "--batch"]);
+    this.childExit = new Promise<void>((resolve) => {
+      child.once("close", () => resolve());
+      child.once("error", () => {
+        if (child.pid === undefined) resolve();
+      });
+    });
     child.on("error", (err) => this.failAll(gitError("IO_ERROR", `cat-file failed`, err)));
     if (!child.stdin || !child.stdout || !child.stderr) {
       const err = gitError("IO_ERROR", "cat-file failed to open stdio pipes");
@@ -355,8 +363,13 @@ class CatFileBatch {
       throw err;
     }
     this.child = child;
-    const stderr: Buffer[] = [];
-    child.stderr.on("data", (c: Buffer) => stderr.push(c));
+    this.recentStderr = "";
+    child.stderr.on("data", (c: Buffer) => {
+      this.recentStderr += c.toString("utf8");
+      if (this.recentStderr.length > 4096) {
+        this.recentStderr = this.recentStderr.slice(-4096);
+      }
+    });
     child.stdout.on("data", (chunk: Buffer) => {
       if (this.failed !== null) return;
       this.pending.push(chunk);
@@ -373,7 +386,7 @@ class CatFileBatch {
         this.activeBuffer !== null ||
         this.activeDiscard !== null
       ) {
-        const msg = Buffer.concat(stderr).toString("utf8").trim();
+        const msg = this.recentStderr.trim();
         const errCode: GitErrorCode = CORRUPT_GIT_STDERR.test(msg) ? "REPO_CORRUPT" : "IO_ERROR";
         this.failAll(
           gitError(errCode, `cat-file --batch closed unexpectedly (${signal ?? code}): ${msg}`),
@@ -527,6 +540,16 @@ class CatFileBatch {
       if (parts[1] === "missing" || parts.length < 3) {
         buf = buf.subarray(nl + 1);
         this.waiting.shift();
+        const stderrMsg = this.recentStderr.trim();
+        this.recentStderr = "";
+        if (stderrMsg && CORRUPT_GIT_STDERR.test(stderrMsg)) {
+          if (head.kind === "stream" && head.fh !== null) {
+            this.cleanupPromises.push(head.fh.close().catch(() => undefined));
+            head.fh = null;
+          }
+          head.reject(gitError("REPO_CORRUPT", `corrupt object ${parts[0]}: ${stderrMsg}`));
+          continue;
+        }
         if (head.kind === "buffer") {
           head.resolve(null);
         } else {
@@ -546,6 +569,7 @@ class CatFileBatch {
         return;
       }
 
+      this.recentStderr = "";
       buf = buf.subarray(nl + 1);
       this.waiting.shift();
 
@@ -644,27 +668,31 @@ class CatFileBatch {
     this.closed = true;
     if (this.closing !== null) return this.closing;
     const child = this.child;
-    const waitChild =
-      child === null
-        ? Promise.resolve()
-        : new Promise<void>((resolve) => {
-            const timer = setTimeout(() => {
-              try {
-                child.kill("SIGKILL");
-              } catch {
-                // ignore
-              }
-              if (this.child === child) this.child = null;
-              resolve();
-            }, 2_000);
-            timer.unref?.();
-            child.once("close", () => {
-              clearTimeout(timer);
-              if (this.child === child) this.child = null;
-              resolve();
-            });
-            child.stdin.end();
-          });
+    const waitChild = (async () => {
+      if (child !== null) {
+        const timer = setTimeout(() => {
+          try {
+            child.kill("SIGKILL");
+          } catch {
+            // ignore
+          }
+        }, 2_000);
+        timer.unref?.();
+        try {
+          child.stdin.end();
+        } catch {
+          // ignore
+        }
+        try {
+          await this.childExit;
+        } finally {
+          clearTimeout(timer);
+          if (this.child === child) this.child = null;
+        }
+      } else {
+        await this.childExit;
+      }
+    })();
     this.closing = waitChild.then(async () => {
       if (this.cleanupPromises.length > 0) {
         await Promise.allSettled(this.cleanupPromises.splice(0));
@@ -683,14 +711,22 @@ async function resolveHeadCli(
   if (sym.status !== 0) {
     throw gitError("INVALID_REF", `${gitdir} has a detached or unreadable HEAD`);
   }
-  let ref = sym.stdout.toString("utf8").replace(/\r?\n$/, "");
+  const symText = decodeStrictUtf8(sym.stdout);
+  if (symText === null) {
+    throw gitError("INVALID_REF", `${gitdir} HEAD targets a non-UTF-8 symbolic ref`);
+  }
+  let ref = symText.replace(/\r?\n$/, "");
   for (let depth = 0; depth < MAX_SYMREF_DEPTH; depth++) {
     if (!isValidRefName(ref)) {
       throw gitError("INVALID_REF", `invalid ref name ${ref}`);
     }
     const nextSym = await runGit(git, gitdir, ["symbolic-ref", ref], { allowNonZero: true });
     if (nextSym.status === 0) {
-      ref = nextSym.stdout.toString("utf8").replace(/\r?\n$/, "");
+      const nextText = decodeStrictUtf8(nextSym.stdout);
+      if (nextText === null) {
+        throw gitError("INVALID_REF", `${ref} targets a non-UTF-8 symbolic ref`);
+      }
+      ref = nextText.replace(/\r?\n$/, "");
       continue;
     }
     let show = await runGit(git, gitdir, ["show-ref", "--verify", "--", ref], {
@@ -976,10 +1012,22 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           }
           const sourceChanged = async (): Promise<boolean> => {
             const stAfter = await fh.stat({ bigint: true }).catch(() => null);
-            return (
+            const pathAfter = await fs.lstat(filePath, { bigint: true }).catch(() => null);
+            if (
               stAfter === null ||
               stAfter.size !== stBefore.size ||
-              stAfter.mtimeNs !== stBefore.mtimeNs
+              stAfter.mtimeNs !== stBefore.mtimeNs ||
+              pathAfter === null ||
+              !pathAfter.isFile() ||
+              pathAfter.isSymbolicLink() ||
+              pathAfter.size !== stBefore.size ||
+              pathAfter.mtimeNs !== stBefore.mtimeNs
+            ) {
+              return true;
+            }
+            return (
+              process.platform !== "win32" &&
+              (pathAfter.dev !== stBefore.dev || pathAfter.ino !== stBefore.ino)
             );
           };
           let oid: string;

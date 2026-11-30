@@ -350,7 +350,7 @@ export async function restoreSourceFromDir(
     for (const rel of folder.files) {
       const current = path.join(folder.dir, rel);
       const st = await fs.lstat(current).catch(() => null);
-      if (st !== null && !st.isSymbolicLink()) {
+      if (st !== null && st.isFile()) {
         await move(current, path.join(aside, String(set++)));
       }
     }

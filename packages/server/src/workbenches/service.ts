@@ -415,9 +415,9 @@ export class WorkbenchService implements Workbenches {
    * written there and is moved in once it settles (./migrate-state.ts). Absent or linked, it
    * costs a few stats, and concurrent callers share a run.
    */
-  private async migrate(projectId: string, agentId: string): Promise<void> {
+  private async migrate(projectId: string, agentId: string): Promise<string[]> {
     await this.held.get(`${projectId}/${agentId}`);
-    await migrateWorkbenches(agentDir(this.paths.root, projectId, agentId), () =>
+    return migrateWorkbenches(agentDir(this.paths.root, projectId, agentId), () =>
       this.engines.current(),
     );
   }
@@ -769,6 +769,7 @@ export class WorkbenchService implements Workbenches {
       // dropped, none is scheduled until the folder is gone, and one already running finishes.
       if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
       this.removing.add(k);
+      let stagedRmErr: unknown = null;
       try {
         const t = this.pending.get(k);
         if (t) clearTimeout(t);
@@ -818,8 +819,7 @@ export class WorkbenchService implements Workbenches {
             retryDelay: 100,
           });
         } catch (err) {
-          this.forget(projectId, agentId, workbenchId);
-          throw err;
+          stagedRmErr = err;
         }
       } finally {
         this.removing.delete(k);
@@ -836,6 +836,7 @@ export class WorkbenchService implements Workbenches {
         });
       }
       this.forget(projectId, agentId, workbenchId);
+      if (stagedRmErr !== null) throw stagedRmErr;
     });
   }
 
@@ -1022,7 +1023,14 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
   ): Promise<WorkbenchFolder> {
     if (!isWorkbenchId(workbenchId)) throw new WorkbenchNotFound("no such workbench");
-    await this.migrate(projectId, agentId);
+    const pending = await this.migrate(projectId, agentId);
+    if (pending.some((p) => p.toLowerCase() === workbenchId.toLowerCase())) {
+      throw new HttpError(
+        503,
+        "workbench_migration_pending",
+        `Workbench ${workbenchId} is awaiting migration; retry once the Git engine is ready.`,
+      );
+    }
     const dir = path.join(workbenchesDir(this.paths.root, projectId, agentId), workbenchId);
     const folder = await readFolder(dir, workbenchId);
     if (!folder) throw new WorkbenchNotFound("no such workbench");
@@ -1359,7 +1367,8 @@ export class WorkbenchService implements Workbenches {
         log: (line) => this.log.line(`[workbench ${folder.id}] ${line}`),
       });
       subscriptions = own;
-      const host = await this.host(projectId, agentId, folder, own);
+      let treeDisposed = false;
+      const host = await this.host(projectId, agentId, folder, own, () => treeDisposed);
       const modules = await bootModules(root, {
         ifaces: table as unknown as IfaceTable,
         resources: this.resources!,
@@ -1373,6 +1382,7 @@ export class WorkbenchService implements Workbenches {
       const tree: ModuleTree = {
         ...modules,
         dispose: () => {
+          treeDisposed = true;
           try {
             modules.dispose();
           } finally {
@@ -1472,6 +1482,7 @@ export class WorkbenchService implements Workbenches {
     agentId: string,
     folder: WorkbenchFolder,
     subscriptions: WorkbenchSubscriptions,
+    isDisposed: () => boolean,
   ) {
     const service = this;
     let state: unknown = await readState(folder.dir);
@@ -1584,7 +1595,9 @@ export class WorkbenchService implements Workbenches {
       },
       getState: () => state,
       async setState(next: unknown) {
+        if (isDisposed()) throw new Error("workbench instance disposed");
         await writeState(folder.dir, next ?? null);
+        if (isDisposed()) throw new Error("workbench instance disposed");
         state = next ?? null;
       },
       log: (message: string) => service.log.line(`[workbench ${folder.id}] ${message}`),

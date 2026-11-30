@@ -19,8 +19,8 @@ use napi::bindgen_prelude::{AsyncTask, Buffer};
 use napi::{Env, Error, Result, Status, Task};
 use napi_derive::napi;
 
-/// Byte buffer copied at the N-API boundary ONLY after verifying its backing store is a private
-/// (non-shared) `ArrayBuffer`, preventing UB from concurrent `SharedArrayBuffer` writes.
+/// Decodes standard padded base64 into raw bytes for small in-memory commit blobs passed across
+/// N-API as immutable UTF-8 strings (avoiding any `unsafe` `ArrayBuffer` backing-store access).
 fn decode_base64(input: &str) -> Result<Vec<u8>> {
     let bytes = input.as_bytes();
     if bytes.is_empty() {
@@ -232,6 +232,22 @@ fn write_blob_from_file(repo: &gix::Repository, path: &str) -> Result<gix::hash:
         .map_err(|e| git_err("SOURCE_CHANGED", format!("{path} stat failed after read: {e}")))?;
     if meta_after.len() != expected || meta_after.modified().ok() != mtime_before {
         return Err(git_err("SOURCE_CHANGED", format!("{path} changed during read")));
+    }
+    // Also re-stat the path itself so an atomic rename replacing `path` mid-stream is caught.
+    let path_after = fs::symlink_metadata(path)
+        .map_err(|e| git_err("SOURCE_CHANGED", format!("{path} changed during read: {e}")))?;
+    if !path_after.file_type().is_file()
+        || path_after.len() != expected
+        || path_after.modified().ok() != mtime_before
+    {
+        return Err(git_err("SOURCE_CHANGED", format!("{path} changed during read")));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        if path_after.dev() != meta_before.dev() || path_after.ino() != meta_before.ino() {
+            return Err(git_err("SOURCE_CHANGED", format!("{path} replaced during read")));
+        }
     }
     Ok(oid)
 }
@@ -506,6 +522,11 @@ fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
     let mut ref_name = parse_symref(head_line)
         .ok_or_else(|| git_err("INVALID_REF", format!("{} has a detached or unreadable HEAD", gitdir.display())))?
         .to_string();
+    if !ref_name.starts_with("refs/") {
+        return Err(git_err("INVALID_REF", format!("invalid ref name {ref_name}")));
+    }
+    gix::refs::FullName::try_from(ref_name.as_str())
+        .map_err(|e| git_err("INVALID_REF", format!("invalid ref name {ref_name}: {e}")))?;
 
     let fresh = gix::open_opts(gitdir, gix::open::Options::isolated().open_path_as_is(true))
         .map_err(|e| git_err("IO_ERROR", format!("cannot refresh repo {}: {e}", gitdir.display())))?;
