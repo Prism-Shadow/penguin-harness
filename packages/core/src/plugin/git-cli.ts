@@ -559,7 +559,6 @@ class CatFileBatch {
         return;
       }
 
-      this.recentStderr = "";
       buf = buf.subarray(nl + 1);
       this.waiting.shift();
 
@@ -743,7 +742,12 @@ async function resolveHeadCli(
       }
       // Distinguish a corrupt/empty loose ref file from a clean unborn branch (re-checking once
       // so a concurrent first commit appearing between checks is resolved rather than misclassified).
-      const looseSt = await fs.lstat(path.join(gitdir, ...ref.split("/"))).catch(() => null);
+      const looseSt = await fs
+        .lstat(path.join(gitdir, ...ref.split("/")))
+        .catch((err: NodeJS.ErrnoException) => {
+          if (err.code === "ENOENT" || err.code === "ENOTDIR") return null;
+          throw gitError("INVALID_REF", `cannot stat ref ${ref} in ${gitdir}`, err);
+        });
       if (looseSt !== null && !looseSt.isDirectory()) {
         show = await runGit(git, gitdir, ["show-ref", "--verify", "--", ref], {
           allowNonZero: true,
@@ -1191,11 +1195,18 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           }
         }
 
-        const strippedDest = opts.destDir.replace(
-          process.platform === "win32" ? /[\\/]+$/ : /\/+$/,
-          "",
-        );
-        const destPath = strippedDest === "" ? opts.destDir : strippedDest;
+        if (opts.destDir === "") {
+          throw gitError("DEST_NOT_EMPTY", "destDir must not be empty");
+        }
+        let destPath = opts.destDir;
+        while (
+          destPath.length > 1 &&
+          (destPath.endsWith("/") || (process.platform === "win32" && destPath.endsWith("\\")))
+        ) {
+          const without = destPath.slice(0, -1);
+          if (process.platform === "win32" && without.endsWith(":")) break;
+          destPath = without;
+        }
         const destSt = await fs.lstat(destPath).catch((err: NodeJS.ErrnoException) => {
           if (err.code === "ENOENT") return null;
           throw gitError("IO_ERROR", `cannot stat ${opts.destDir}`, err);
@@ -1204,17 +1215,22 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           if (destSt.isSymbolicLink() || !destSt.isDirectory()) {
             throw gitError("DEST_NOT_EMPTY", `${opts.destDir} exists and is not a real directory`);
           }
-          const existing = await fs.readdir(opts.destDir).catch((err) => {
+          const existing = await fs.readdir(destPath).catch((err) => {
             throw gitError("IO_ERROR", `cannot read ${opts.destDir}`, err);
           });
           if (existing.length > 0) {
             throw gitError("DEST_NOT_EMPTY", `${opts.destDir} is not empty`);
           }
         } else {
-          await fs.mkdir(opts.destDir, { recursive: true }).catch((err) => {
+          await fs.mkdir(destPath, { recursive: true }).catch((err) => {
             throw gitError("IO_ERROR", `cannot create ${opts.destDir}`, err);
           });
         }
+        // Resolve the actual directory once so subsequent `path.join()` calls never diverge from
+        // the OS symlink resolution when `destDir` contains symlink ancestors followed by `..`.
+        const destRoot = await fs.realpath(destPath).catch((err) => {
+          throw gitError("IO_ERROR", `cannot resolve ${opts.destDir}`, err);
+        });
 
         const tree = await subtreeOid(opts.commitOid, opts.prefix);
         if (tree === null) return { files: [], totalBytes: 0 };
@@ -1240,7 +1256,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         for (const e of selected) {
           const parts = e.rel.split("/");
           let relDir = "";
-          let curDir = opts.destDir;
+          let curDir = destRoot;
           for (let i = 0; i < parts.length - 1; i++) {
             const seg = parts[i]!;
             relDir = relDir === "" ? seg : `${relDir}/${seg}`;

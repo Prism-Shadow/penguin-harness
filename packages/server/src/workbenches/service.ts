@@ -466,7 +466,9 @@ export class WorkbenchService implements Workbenches {
     this.ensureNotPending(pending, workbenchId);
     this.watch(projectId, agentId);
     const base = workbenchesDir(this.paths.root, projectId, agentId);
-    const folder = await readFolder(path.join(base, workbenchId), workbenchId);
+    const id = await this.canonicalId(base, workbenchId);
+    if (id === null) return null;
+    const folder = await readFolder(path.join(base, id), id);
     if (folder === null) return null;
     const { info, unloaded } = await this.settle(
       projectId,
@@ -547,7 +549,7 @@ export class WorkbenchService implements Workbenches {
         return this.info(
           projectId,
           agentId,
-          workbenchId,
+          folder.id,
           await this.load(projectId, agentId, folder, by),
         );
       } catch (err) {
@@ -704,8 +706,10 @@ export class WorkbenchService implements Workbenches {
     if (!isWorkbenchId(workbenchId)) return [];
     const pending = await this.migrate(projectId, agentId);
     this.ensureNotPending(pending, workbenchId);
-    return this.fromRepo(key(projectId, agentId, workbenchId), () =>
-      this.repo(projectId, agentId).history(repoPath(workbenchId)),
+    const base = workbenchesDir(this.paths.root, projectId, agentId);
+    const id = (await this.canonicalId(base, workbenchId)) ?? workbenchId;
+    return this.fromRepo(key(projectId, agentId, id), () =>
+      this.repo(projectId, agentId).history(repoPath(id)),
     );
   }
 
@@ -717,11 +721,11 @@ export class WorkbenchService implements Workbenches {
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
     const folder = await this.folder(projectId, agentId, workbenchId);
-    if (this.removing.has(key(projectId, agentId, workbenchId))) {
+    const k = key(projectId, agentId, folder.id);
+    if (this.removing.has(k)) {
       throw new WorkbenchNotFound("no such workbench");
     }
     if (!/^[0-9a-f]{12}$/.test(revision)) throw new WorkbenchNotFound("no such version");
-    const k = key(projectId, agentId, workbenchId);
     // Serialize the live file swap on this workbench's queue so no concurrent reload can compile
     // or commit a half-restored tree while files are moving into place.
     const prev = this.queue.get(k) ?? Promise.resolve();
@@ -732,7 +736,7 @@ export class WorkbenchService implements Workbenches {
         let found = true;
         await restoreSourceFromDir(folder, async (incoming) => {
           const extracted = await this.fromRepo(k, () =>
-            this.repo(projectId, agentId).extractAt(repoPath(workbenchId), revision, incoming, {
+            this.repo(projectId, agentId).extractAt(repoPath(folder.id), revision, incoming, {
               validatePath: (fileRel) => {
                 if (!isSourcePath(fileRel))
                   throw new Error(`that version holds ${fileRel}, which is not workbench source`);
@@ -753,7 +757,7 @@ export class WorkbenchService implements Workbenches {
     } finally {
       if (this.queue.get(k) === swap) this.queue.delete(k);
     }
-    return this.reloadIfEnabled(projectId, agentId, workbenchId, by);
+    return this.reloadIfEnabled(projectId, agentId, folder.id, by);
   }
 
   async remove(
@@ -766,13 +770,12 @@ export class WorkbenchService implements Workbenches {
     const agent = agentDir(root, projectId, agentId);
     return serializeAgentWorkbenches(agent, async () => {
       const folder = await this.folder(projectId, agentId, workbenchId);
-      const k = key(projectId, agentId, workbenchId);
+      const k = key(projectId, agentId, folder.id);
       // Nothing may write into the folder while it is deleted: a load writes `.build/`, and a
       // file recreated there mid-delete fails the rm on Windows (ENOTEMPTY). Pending reloads are
       // dropped, none is scheduled until the folder is gone, and one already running finishes.
       if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
       this.removing.add(k);
-      let stagedRmErr: unknown = null;
       try {
         const t = this.pending.get(k);
         if (t) clearTimeout(t);
@@ -795,8 +798,8 @@ export class WorkbenchService implements Workbenches {
             });
           if (hasRepo) {
             await this.repo(projectId, agentId).removePath(
-              repoPath(workbenchId),
-              `workbench ${workbenchId}: removed`,
+              repoPath(folder.id),
+              `workbench ${folder.id}: removed`,
               { by },
             );
           }
@@ -814,16 +817,16 @@ export class WorkbenchService implements Workbenches {
           }
           throw err;
         }
-        try {
-          await fs.promises.rm(staged, {
+        await fs.promises
+          .rm(staged, {
             recursive: true,
             force: true,
             maxRetries: 5,
             retryDelay: 100,
+          })
+          .catch((err: unknown) => {
+            this.log.line(`[workbenches] ${k}: ${staged} not removed: ${messageOf(err)}`);
           });
-        } catch (err) {
-          stagedRmErr = err;
-        }
       } finally {
         this.removing.delete(k);
       }
@@ -838,8 +841,7 @@ export class WorkbenchService implements Workbenches {
           this.log.line(`[workbenches] ${k}: ${dir} not removed: ${messageOf(err)}`);
         });
       }
-      this.forget(projectId, agentId, workbenchId);
-      if (stagedRmErr !== null) throw stagedRmErr;
+      this.forget(projectId, agentId, folder.id);
     });
   }
 
@@ -1015,7 +1017,9 @@ export class WorkbenchService implements Workbenches {
     write: () => Promise<void>,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
-    const k = key(projectId, agentId, workbenchId);
+    const base = workbenchesDir(this.paths.root, projectId, agentId);
+    const id = (await this.canonicalId(base, workbenchId)) ?? workbenchId;
+    const k = key(projectId, agentId, id);
     const prev = this.queue.get(k) ?? Promise.resolve();
     const swap = prev
       .catch(() => undefined)
@@ -1031,7 +1035,7 @@ export class WorkbenchService implements Workbenches {
     } finally {
       if (this.queue.get(k) === swap) this.queue.delete(k);
     }
-    return this.reloadIfEnabled(projectId, agentId, workbenchId, by);
+    return this.reloadIfEnabled(projectId, agentId, id, by);
   }
 
   // ---- internals ------------------------------------------------------------------
@@ -1056,6 +1060,26 @@ export class WorkbenchService implements Workbenches {
     }
   }
 
+  /**
+   * Resolves `workbenchId` to the actual on-disk directory spelling when the filesystem treats it
+   * as an existing folder (preventing case-variant requests on macOS/Windows from creating parallel
+   * queue keys or duplicate Git history prefixes).
+   */
+  private async canonicalId(base: string, workbenchId: string): Promise<string | null> {
+    const names = await fs.promises.readdir(base).catch(() => [] as string[]);
+    if (names.includes(workbenchId)) return workbenchId;
+    const foldedTarget = workbenchId.normalize("NFC").toLowerCase();
+    const match = names.find(
+      (n) => isWorkbenchId(n) && n.normalize("NFC").toLowerCase() === foldedTarget,
+    );
+    if (match === undefined) return null;
+    const existsAtCallerName = await fs.promises.lstat(path.join(base, workbenchId)).then(
+      () => true,
+      () => false,
+    );
+    return existsAtCallerName ? match : null;
+  }
+
   private async folder(
     projectId: string,
     agentId: string,
@@ -1064,8 +1088,10 @@ export class WorkbenchService implements Workbenches {
     if (!isWorkbenchId(workbenchId)) throw new WorkbenchNotFound("no such workbench");
     const pending = await this.migrate(projectId, agentId);
     this.ensureNotPending(pending, workbenchId);
-    const dir = path.join(workbenchesDir(this.paths.root, projectId, agentId), workbenchId);
-    const folder = await readFolder(dir, workbenchId);
+    const base = workbenchesDir(this.paths.root, projectId, agentId);
+    const id = await this.canonicalId(base, workbenchId);
+    if (id === null) throw new WorkbenchNotFound("no such workbench");
+    const folder = await readFolder(path.join(base, id), id);
     if (!folder) throw new WorkbenchNotFound("no such workbench");
     return folder;
   }

@@ -31,9 +31,25 @@ function runVersion(program = "git"): Promise<FoundGit> {
     let out = "";
     child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
     child.on("close", (code, signal) => {
-      const version = /^git version (\S+)/.exec(out)?.[1];
-      if (code === 0 && version !== undefined) done(() => resolve({ git: { program }, version }));
-      else done(() => reject(new Error(signal !== null ? `killed by ${signal}` : `exit ${code}`)));
+      const match = /^git version ((\d+)\.(\d+)\S*)/.exec(out);
+      const version = match?.[1];
+      const major = Number(match?.[2]);
+      const minor = Number(match?.[3]);
+      if (code === 0 && version !== undefined && (major > 2 || (major === 2 && minor >= 32))) {
+        done(() => resolve({ git: { program }, version }));
+      } else {
+        done(() =>
+          reject(
+            new Error(
+              version !== undefined
+                ? `git ${version} is older than required 2.32`
+                : signal !== null
+                  ? `killed by ${signal}`
+                  : `exit ${code}`,
+            ),
+          ),
+        );
+      }
     });
   });
 }

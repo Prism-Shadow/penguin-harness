@@ -218,6 +218,8 @@ export async function migrateWorkbenchesIntoState(
           try {
             await importVersions(activeRepo, folder, copies, log);
           } catch (err) {
+            // Best-effort legacy import: still move the live workbench and back up the old copies
+            // so a broken repo never strands the workbench (pinned by workbench-state-migration.test.ts).
             log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(err)}`);
           }
         }
