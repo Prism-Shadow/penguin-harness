@@ -157,7 +157,7 @@ export interface GitRepo {
   /** Resolves symbolic HEAD and its target commit (null before first commit; throws INVALID_REF on detached/corrupt HEAD or ref). */
   resolveHead(): Promise<{ ref: string; commit: GitOid | null }>;
 
-  /** Lists all blob entries under `prefix` at `commitOid` (null when `prefix` or `commitOid` is absent; submodules skipped). */
+  /** Lists all regular/executable blob entries under `prefix` at `commitOid` (null when `prefix` or `commitOid` is absent; symlinks and submodules skipped). */
   listTree(
     commitOid: GitOid,
     prefix: string,

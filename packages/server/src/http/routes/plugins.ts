@@ -110,7 +110,7 @@ import {
   unscopedName,
   zipPluginPackage,
 } from "../../services/plugin-archive.js";
-import { migrateWorkbenches } from "../../workbenches/migrate.js";
+import { migrateWorkbenches, serializeAgentWorkbenches } from "../../workbenches/migrate.js";
 import type { AgentStateEngines } from "../../workbenches/engines.js";
 import type { PluginLibrary } from "../../plugin/library-module.js";
 import { uninstallAgentPlugin } from "../../services/plugin-uninstall.js";
@@ -270,28 +270,30 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     // leaving a half-installed state.
     const plugins = resolveLibraryPlugins(deps.library, names);
     const root = deps.config.root;
-    // Before the install: one that wrote a workbench into Agent State ahead of the move would
-    // take its id, and the Agent's existing folder, data included, would stay in the old place.
-    const pending = await migrateWorkbenches(agentDir(root, projectId, agentId), () =>
-      deps.engines.current(),
-    );
-    if (pending.length > 0) {
-      const pendingLower = new Set(pending.map((id) => id.toLowerCase()));
-      const conflict = plugins
-        .flatMap((p) => p.workbenches ?? [])
-        .find((w) => pendingLower.has(w.name.toLowerCase()));
-      if (conflict !== undefined) {
-        throw new HttpError(
-          503,
-          "workbench_migration_pending",
-          `Workbench ${conflict.name} is awaiting migration; retry once the Git engine is ready.`,
-        );
+    // Before the install: hold the per-Agent workbench barrier through migration, existence
+    // checks, and plugin writes so concurrent uploads cannot race newly installed workbenches.
+    await serializeAgentWorkbenches(agentDir(root, projectId, agentId), async () => {
+      const pending = await migrateWorkbenches(agentDir(root, projectId, agentId), () =>
+        deps.engines.current(),
+      );
+      if (pending.length > 0) {
+        const pendingLower = new Set(pending.map((id) => id.toLowerCase()));
+        const conflict = plugins
+          .flatMap((p) => p.workbenches ?? [])
+          .find((w) => pendingLower.has(w.name.toLowerCase()));
+        if (conflict !== undefined) {
+          throw new HttpError(
+            503,
+            "workbench_migration_pending",
+            `Workbench ${conflict.name} is awaiting migration; retry once the Git engine is ready.`,
+          );
+        }
       }
-    }
-    await refusingTakenNames(async () => {
-      await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
-      await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
-      for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
+      await refusingTakenNames(async () => {
+        await assertPluginMcpServersInstallable(root, projectId, agentId, plugins);
+        await assertPluginWorkbenchesInstallable(root, projectId, agentId, plugins);
+        for (const plugin of plugins) await installPlugin(root, projectId, agentId, plugin);
+      });
     });
     // Core reads hook packages when a model context opens: a conversation that is running
     // would keep the old set — or none — until its next compaction. Rebuilding the runtime

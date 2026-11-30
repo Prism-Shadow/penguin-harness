@@ -718,12 +718,6 @@ export class WorkbenchService implements Workbenches {
       throw new WorkbenchNotFound("no such workbench");
     }
     if (!/^[0-9a-f]{12}$/.test(revision)) throw new WorkbenchNotFound("no such version");
-    const versions = await this.fromRepo(key(projectId, agentId, workbenchId), () =>
-      this.repo(projectId, agentId).history(repoPath(workbenchId)),
-    );
-    if (!versions.some((v) => v.revision === revision)) {
-      throw new WorkbenchNotFound("no such version");
-    }
     let found = true;
     await restoreSourceFromDir(folder, async (incoming) => {
       const extracted = await this.fromRepo(key(projectId, agentId, workbenchId), () =>
@@ -1249,7 +1243,8 @@ export class WorkbenchService implements Workbenches {
       .then(async () => {
         if (this.disposed) throw new Error("workbench service disposed");
         if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
-        const current = (await readFolder(folder.dir, folder.id)) ?? folder;
+        const current = await readFolder(folder.dir, folder.id);
+        if (current === null) throw new WorkbenchNotFound("no such workbench");
         // Checked in the queue, after the loads before it: a switch turned off since this was
         // asked for is what wins (setEnabled waits for every load queued before its marker).
         if (!(await this.runs(projectId, agentId, current))) throw new WorkbenchDisabled(folder.id);
@@ -1417,7 +1412,9 @@ export class WorkbenchService implements Workbenches {
         hints: hintsOf(next),
       });
       this.loaded.set(k, next);
-      this.notify(projectId, agentId, await this.info(projectId, agentId, folder.id, next));
+      const errInfo = await this.info(projectId, agentId, folder.id, next);
+      if (this.disposed) throw new Error("workbench service disposed");
+      this.notify(projectId, agentId, errInfo);
       return next;
     }
     if (this.disposed) {
@@ -1445,7 +1442,9 @@ export class WorkbenchService implements Workbenches {
     if (this.disposed) {
       throw new Error("workbench service disposed");
     }
-    this.notify(projectId, agentId, await this.info(projectId, agentId, folder.id, next));
+    const okInfo = await this.info(projectId, agentId, folder.id, next);
+    if (this.disposed) throw new Error("workbench service disposed");
+    this.notify(projectId, agentId, okInfo);
     return next;
   }
 

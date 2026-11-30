@@ -47,7 +47,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import { isNewSemanticId, NEW_ID_RULE, SEMANTIC_ID_RULE } from "./ids.js";
-import { migrateWorkbenches } from "../workbenches/migrate.js";
+import { migrateWorkbenches, serializeAgentWorkbenches } from "../workbenches/migrate.js";
 import type { AgentStateEngines } from "../workbenches/engines.js";
 import { agentAvatarRev } from "@prismshadow/penguin-library-agent/agent-avatar";
 import { isWorkbenchId, workbenchesDir } from "../workbenches/store.js";
@@ -601,23 +601,25 @@ export class AgentService implements AgentLifecycle {
    */
   async updatePlugin(projectId: string, agentId: string, pluginName: string): Promise<void> {
     const plugins = resolveLibraryPlugins(this.library, [pluginName]);
-    const pending = await this.migrateWorkbenches(projectId, agentId);
-    if (pending.length > 0) {
-      const pendingLower = new Set(pending.map((id) => id.toLowerCase()));
-      const conflict = plugins
-        .flatMap((p) => p.workbenches ?? [])
-        .find((w) => pendingLower.has(w.name.toLowerCase()));
-      if (conflict !== undefined) {
-        throw new HttpError(
-          503,
-          "workbench_migration_pending",
-          `Workbench ${conflict.name} is awaiting migration; retry once the Git engine is ready.`,
-        );
+    await serializeAgentWorkbenches(agentDir(this.root, projectId, agentId), async () => {
+      const pending = await this.migrateWorkbenches(projectId, agentId);
+      if (pending.length > 0) {
+        const pendingLower = new Set(pending.map((id) => id.toLowerCase()));
+        const conflict = plugins
+          .flatMap((p) => p.workbenches ?? [])
+          .find((w) => pendingLower.has(w.name.toLowerCase()));
+        if (conflict !== undefined) {
+          throw new HttpError(
+            503,
+            "workbench_migration_pending",
+            `Workbench ${conflict.name} is awaiting migration; retry once the Git engine is ready.`,
+          );
+        }
       }
-    }
-    for (const plugin of plugins) {
-      await installPlugin(this.root, projectId, agentId, plugin);
-    }
+      for (const plugin of plugins) {
+        await installPlugin(this.root, projectId, agentId, plugin);
+      }
+    });
   }
 
   /** Number of memory topic files: regular `*.md` files (minus each scope's MEMORY.md index) summed over the scope directories under memory/ (0 if the directory doesn't exist). */

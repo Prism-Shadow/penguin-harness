@@ -192,33 +192,41 @@ export class AgentStateRepo {
     return this.serial(async () => {
       if (!(await this.exists())) await this.create();
       return this.withRepo(async (repo) => {
-        const head = await repo.resolveHead();
-        if (head.commit !== null) {
-          const listed = await repo.listTree(head.commit, rel);
-          if (listed !== null) {
-            const wantTree = hashTree(kept.map((f) => ({ rel: f.rel, oid: blobOid(f.body) })));
-            const [latest] = await repo.walkHistory({
-              fromCommit: head.commit,
-              prefix: rel,
-              limit: 1,
-              maxWalk: this.walk,
-            });
-            if (latest?.tree === wantTree) {
-              return { commit: head.commit.slice(0, SHORT), changed: false };
+        const wantTree = hashTree(kept.map((f) => ({ rel: f.rel, oid: blobOid(f.body) })));
+        for (let attempt = 0; attempt < 8; attempt++) {
+          const head = await repo.resolveHead();
+          if (head.commit !== null) {
+            const listed = await repo.listTree(head.commit, rel);
+            if (listed !== null) {
+              const [latest] = await repo.walkHistory({
+                fromCommit: head.commit,
+                prefix: rel,
+                limit: 1,
+                maxWalk: this.walk,
+              });
+              if (latest?.tree === wantTree) {
+                return { commit: head.commit.slice(0, SHORT), changed: false };
+              }
             }
           }
+          try {
+            const commit = await repo.commit(
+              this.commitOf(
+                head,
+                rel,
+                kept.map((f) => ({ rel: f.rel, source: { kind: "bytes" as const, body: f.body } })),
+                subject,
+                opts.at ?? this.now(),
+                opts.by,
+              ),
+            );
+            return { commit: commit.slice(0, SHORT), changed: true };
+          } catch (err) {
+            if ((err as { code?: unknown }).code === "CAS_CONFLICT" && attempt < 7) continue;
+            throw err;
+          }
         }
-        const commit = await repo.commit(
-          this.commitOf(
-            head,
-            rel,
-            kept.map((f) => ({ rel: f.rel, source: { kind: "bytes" as const, body: f.body } })),
-            subject,
-            opts.at ?? this.now(),
-            opts.by,
-          ),
-        );
-        return { commit: commit.slice(0, SHORT), changed: true };
+        throw new Error(`could not commit ${rel}: repeated CAS conflicts`);
       });
     });
   }

@@ -279,7 +279,8 @@ async function blockerOf(dir: string, rel: string): Promise<string | null> {
     if (!stat.isDirectory()) return ancestor;
   }
   const target = path.join(dir, rel);
-  return (await fs.lstat(target).catch(() => null))?.isDirectory() ? target : null;
+  const st = await fs.lstat(target).catch(() => null);
+  return st !== null && (st.isDirectory() || st.isSymbolicLink()) ? target : null;
 }
 
 const RESTORE_STAGING = `.restore${TMP_SUFFIX}`;

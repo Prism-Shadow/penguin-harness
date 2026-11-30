@@ -95,8 +95,10 @@ impl FromNapiValue for PrivateBytes {
         if data.is_null() {
             return Err(git_err("INVALID_PATH", "buffer has null backing pointer"));
         }
-        let slice = std::slice::from_raw_parts(data as *const u8, length);
-        Ok(PrivateBytes(slice.to_vec()))
+        let mut out = Vec::with_capacity(length);
+        std::ptr::copy_nonoverlapping(data as *const u8, out.as_mut_ptr(), length);
+        out.set_len(length);
+        Ok(PrivateBytes(out))
     }
 }
 
@@ -560,7 +562,11 @@ fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
             }
             Some(r) => match r.target() {
                 gix::refs::TargetRef::Symbolic(sym) => {
-                    ref_name = sym.as_bstr().to_string();
+                    ref_name = std::str::from_utf8(sym.as_bstr().as_ref())
+                        .map_err(|_| {
+                            git_err("INVALID_REF", format!("{ref_name} targets a non-UTF-8 symbolic ref"))
+                        })?
+                        .to_string();
                 }
                 gix::refs::TargetRef::Object(id) => {
                     let oid = id.to_owned();
@@ -629,6 +635,7 @@ fn walk_history_sync(
             curr_meta.first_parent
         };
         let (next_cur, before) = match parent {
+            Some(_) if walked >= max_walk => break,
             Some(p) => {
                 let parent_meta = read_commit_meta(repo, p)
                     .map_err(|e| {
@@ -707,7 +714,10 @@ fn extract_tree_sync(
         None => None,
     };
 
-    let dest = Path::new(dest_dir);
+    let norm_dest = dest_dir.trim_end_matches(|c| {
+        c == '/' || (cfg!(windows) && c == '\\')
+    });
+    let dest = Path::new(if norm_dest.is_empty() { dest_dir } else { norm_dest });
     match fs::symlink_metadata(dest) {
         Ok(meta) => {
             if !meta.file_type().is_dir() {

@@ -40,15 +40,18 @@ function wrapGitError(err: unknown): never {
 }
 
 function toPrivateBuffer(bytes: Uint8Array): Uint8Array {
+  // Always snapshot into an exclusively-owned Buffer so neither SharedArrayBuffer nor
+  // concurrent async native operations (e.g. crypto.randomFill) can mutate it during copy.
+  const view = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const copy = Buffer.allocUnsafe(view.byteLength);
   if (utilTypes.isSharedArrayBuffer(bytes.buffer)) {
-    const view = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    const copy = Buffer.allocUnsafe(view.byteLength);
     for (let i = 0; i < view.byteLength; i++) {
       copy[i] = Atomics.load(view, i);
     }
-    return copy;
+  } else {
+    copy.set(view);
   }
-  return bytes;
+  return copy;
 }
 
 function toNativeFile(f: GitCommitFile): NativeRepoCommitFileInput {
