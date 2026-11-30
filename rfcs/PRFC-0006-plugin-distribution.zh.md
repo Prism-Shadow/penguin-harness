@@ -17,7 +17,7 @@
 - 发布一次版本是一组 npm 发布加一组目录条目：先预检全部、再按依赖顺序发布、可重跑续上，目录条目在 npm 发布全部成功之后才加。
 - 校验值就是 npm 的 `dist.integrity`。
 - 远程目录同时暴露两套纯静态 URL 布局——`/index/v1/`（扁平全量索引，保留作极简与向后兼容层）与 `/index/v2/`（按包分片的安装索引，并与包级展示元信息彻底分离）——使同一套线缆协议无需修改即可同时部署在 GitHub Pages、专用加速镜像与对象存储 CDN 上，支撑 PenguinHarness 自身拆分出上千个第一方插件并平滑演进至数十万包规模。
-- 远程分发将 **Index Server**（目录 JSON 与经校验的 `/assets/` 展示资产）与 **Blob Server**（`GOPROXY` 风格的内容寻址穿透缓存 `/blob/<key>.tgz`）解耦，配合三组有序回落源（**索引源**、**NPM 依赖源**、**GitHub 依赖源**）。**端到端不变量**：对于官方索引仓库收录的任意条目，用户终端最终安装落盘的 tarball 的 SHA-512 摘要必须与官方索引仓库中提交的 `integrity` 严格一致。
+- 远程分发将 **Index Server**（目录 JSON 与经校验的 `/assets/` 展示资产）与 **Blob Server**（`GOPROXY` 风格的内容寻址穿透缓存 `/blob/v1/<alg>:<safeBase64>`）解耦，配合三组有序回落源（**索引源**、**NPM 依赖源**、**GitHub 依赖源**）。**端到端不变量**：对于官方索引仓库收录的任意条目，用户终端最终安装落盘的 tarball 的 SHA-512 摘要必须与官方索引仓库中提交的 `integrity` 严格一致。
 
 ## Motivation
 
@@ -157,7 +157,7 @@ PenguinHarness 自身将拆分为大量模块化插件，仅第一方 harness �
 - **`GET /index/v2/catalog.json`**（轻量发现目录）：每个包仅一行（最新版），只含精简摘要字段（`name`、`latest`、`title`、`titleZh`、`summary`、`categories`、`updatedAt`，约 150 B/包）。纯静态托管超过数千包时，发现层可采用静态分片倒排索引；超过静态托管上限（约 5 万包）后，发现层切至服务端搜索 API，安装端点保持不变。
 - **`GET /index/v2/pkg/<name>.json`**（纯安装清单，`<name>` 为 `@scope/pkg` 或 `pkg`）：**仅**携带安装必需的逐版本字段（`name`、`license`、`latest` 及 `versions` 数组 `{ version, integrity, channels, updatedAt, yanked? }`）。不包含长描述、多语言文案、readme 链接、图标与作者列表，使安装解析不再为展示元信息买单。
 - **`GET /index/v2/meta/<name>.json`**（包级展示元信息）：存放展示字段（`title`、`titleZh`、`description`、`descriptionZh`、`icon`、`homepage`、`repository`、`readme`、`authors`、`keywords`、`categories`），**每个包仅存一份**，不再随版本重复。
-- **与 Blob 存储解耦**：索引托管方（尤其是 GitHub Pages）仅存放轻量 JSON 索引。Tarball 本体留在上游发布渠道（`github`、`npm`）或专用内容寻址加速节点（`/blob/<sha512-b64url>.tgz`），绝不打进静态 Pages 产物。
+- **与 Blob 存储解耦**：索引托管方（尤其是 GitHub Pages）仅存放轻量 JSON 索引。Tarball 本体留在上游发布渠道（`github`、`npm`）或专用内容寻址加速节点（`/blob/v1/<alg>:<safeBase64>`），绝不打进静态 Pages 产物。
 
 #### 容量估算
 
@@ -193,14 +193,15 @@ PenguinHarness 自身将拆分为大量模块化插件，仅第一方 harness �
   - **严禁**修改 `name`、`version`、`integrity` 与 `channels`（尤其不得往 `channels` 注入 `"kind": "mirror"` 之类的合成镜像渠道类型），确保权威 `channels` 在所有镜像间保持部署无关。
   - 纯静态托管（如在 GitHub Pages 发布 `/index/v1/index.json` 与 `/assets/`）即可独立充当完整的 Index Server，无需托管任何 tarball。
 - **Blob Server（`GOPROXY` 风格的内容寻址穿透缓存）**：
-  - 在 `GET <blob-base>/<key>.tgz` 提供不可变插件 tarball，其中 `<key>` 为 `entry.integrity` 原始 64 字节 SHA-512 摘要的 86 位无填充 `base64url` 编码。
-  - 热缓存命中时直接下发，未命中时按索引白名单冷流式回源并边下边验 SHA-512；拒绝不在索引内的任意 URL（绝不成为开放代理）。
+  - 仅在单一规范端点 `GET /blob/v1/<alg>:<safeBase64>` 提供不可变内容寻址包体（当前为 `sha512:<safeBase64>`，`<safeBase64>` 为原始摘要的无填充 RFC 4648 §5 URL 安全 Base64 编码，SHA-512 为 86 字符），并支持 HTTP `Range` 请求（`Accept-Ranges: bytes`）以实现断点续传与分片下载。不定义额外的后缀别名（如 `.tgz`），避免 CDN 与代理层产生缓存分裂。
+  - 显式版本前缀（`/v1/`）与算法前缀（`<alg>:`）使线缆协议可平滑演进至未来摘要算法（如 `sha256` 或支持边下边验流式分片的 `blake3`）以及分块 `/blob/v2/` 布局，不产生歧义；服务端本地落盘路径与 HTTP 寻址路径解耦，可自由采用跨文件系统安全的分片命名。
+  - 热缓存命中时直接下发，未命中时按索引白名单冷流式回源并边下边验摘要；拒绝不在索引内的任意 URL（绝不成为开放代理）。
   - 客户端视其为**不可信加速层**（类比 `GOPROXY` 配合 `GOSUMDB`）：团队可在区域或内网节点独立部署 Blob Server 加速官方包体，不削弱端到端完整性不变量。
 
 #### 源解析模型与 npm 传递依赖边界
 
 - 客户端的源解析抽象为三组有序回落链——**索引源**、**NPM 依赖源**与**GitHub 依赖源**——自上而下依次尝试（首个成功项生效；遇错或超时静默顺延至下一项，直至直连权威上游 `direct`）。
-- **插件主包 tarball**（无论声明在 `github` 还是 `npm` channel）：当前命中项为 Blob Server 时，客户端优先按 `entry.integrity` 请求 `<origin>/blob/<key>.tgz`，失败则沿链回落至 `direct`。无论哪一跳取回字节，客户端都在解压前本地重算 SHA-512 并校验与 `entry.integrity` 一致，不匹配即拒绝（`plugin_integrity_mismatch`）。
+- **插件主包 tarball**（无论声明在 `github` 还是 `npm` channel）：当前命中项为 Blob Server 时，客户端优先按 `entry.integrity` 请求 `<origin>/blob/v1/<alg>:<safeBase64>`，失败则沿链回落至 `direct`。无论哪一跳取回字节，客户端都在解压前本地重算摘要并校验与 `entry.integrity` 一致，不匹配即拒绝（`plugin_integrity_mismatch`）。
 - **第三方 npm 传递依赖**：Blob Server 是白名单插件主包的 tarball 缓存，而非全量 npm registry 镜像。解析任意第三方传递依赖的包元信息时，自动跳过非全量 registry 的 Blob Server 项，顺延至 **NPM 依赖源** 链中的下一项 npm registry。
 - **客户端配置能力要求**：默认开箱走官方合署的 Index + Blob 服务并静默回落上游（无需普通用户手工配置代理规则）；同时支持切至直连上游、完全关闭外网插件请求（仅内置离线模式），以及面向自托管或内网分别定制上述三组有序回落链。
 
@@ -365,7 +366,7 @@ PenguinHarness 自身将拆分为大量模块化插件，仅第一方 harness �
 
 - **用 HTTP `Accept` 请求头内容协商（类似 npm 精简 manifest）替代独立的 `/index/v2/pkg/` 与 `/index/v2/meta/` 路径**：GitHub Pages 与纯对象存储 CDN 无法按 `Accept` 头返回不同 JSON；按 URL 路径拆分能取得同样 70%+ 的体积缩减，同时保持 100% 纯静态托管兼容。
 - **直接废弃 `/index/v1/`**：`v1` 只是同一份快照的简单扁平投影，与 `v2` 并行提供几乎零额外成本，方便小规模目录、引导脚本与旧客户端。
-- **往 `index.json` 的 `channels` 里注入 `"kind": "mirror"` 替代 Index Server 与 Blob Server 分离**：会把特定镜像站域名写死进权威 channel schema，破坏不同镜像间 `channels` 的一致性，且旧版只认既有 channel kind 的客户端会直接忽略它；采用 `GOPROXY` 风格的 Blob Server 回落层既保持 `channels` 纯净，又能通过 `/blob/<key>.tgz` 全量加速下载。
+- **往 `index.json` 的 `channels` 里注入 `"kind": "mirror"` 替代 Index Server 与 Blob Server 分离**：会把特定镜像站域名写死进权威 channel schema，破坏不同镜像间 `channels` 的一致性，且旧版只认既有 channel kind 的客户端会直接忽略它；采用 `GOPROXY` 风格的 Blob Server 回落层既保持 `channels` 纯净，又能通过 `/blob/v1/<alg>:<safeBase64>` 全量加速下载。
 - **依赖用户手工配置第三方 URL 重写代理作为默认加速机制**：把代理选型与维护负担转嫁给普通用户、依赖不可控第三方、需先等待上游超时才触发回落且无法覆盖 `icon`/`readme`；默认走官方 Index + Blob 服务并配合有序回落链，既能开箱即用加速，又保留了完整的自托管控制力。
 - **每种分发都携带全部插件、从不下载**（design#232）：npm 上的 CLI 包要带一整份随包插件目录，第三方插件仍然无路可走。
 - **对「包加依赖」的目录树算 hash，三处统一安装规则**：能一致，但要为校验装下所有平台的原生件，且这个值没有外部工具能复核。
@@ -404,4 +405,4 @@ PenguinHarness 自身将拆分为大量模块化插件，仅第一方 harness �
 
 ### v1.0.0
 
-- 初始草案：覆盖插件端到端分发、原子安装与恢复、官方索引 SHA-512 端到端完整性不变量、Index Server（`/index/`、`/assets/`）与 `GOPROXY` 风格 Blob Server（`/blob/<key>.tgz`）双职责架构及三组有序回落源模型（索引源 / NPM / GitHub）、共存的 `/index/v1/` 与 `/index/v2/` 纯静态目录线缆协议，以及多阶段容量估算（涵盖第一方 harness 模块化拆分、GitHub Pages 适配边界与 50 万包 SOTA 目标规模）。
+- 初始草案：覆盖插件端到端分发、原子安装与恢复、官方索引 SHA-512 端到端完整性不变量、Index Server（`/index/`、`/assets/`）与 `GOPROXY` 风格 Blob Server（`/blob/v1/<alg>:<safeBase64>`）双职责架构及三组有序回落源模型（索引源 / NPM / GitHub）、共存的 `/index/v1/` 与 `/index/v2/` 纯静态目录线缆协议，以及多阶段容量估算（涵盖第一方 harness 模块化拆分、GitHub Pages 适配边界与 50 万包 SOTA 目标规模）。
