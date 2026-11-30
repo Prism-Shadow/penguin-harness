@@ -7,7 +7,13 @@
  * modified. `~/.codex/auth.json` is copied as opaque bytes only and never read or logged.
  *
  * Usage:
- *   pnpm --filter @prismshadow/penguin-server exec tsx scripts/verify-rsi-codex-loop.ts [--keep-tmp]
+ *   pnpm --filter @prismshadow/penguin-server exec tsx scripts/verify-rsi-codex-loop.ts \
+ *     [--keep-tmp] [--model <id>] [--user-config] [--no-web-search]
+ *
+ *   --model          Model id passed to `codex exec --model` (e.g. one served by a custom provider).
+ *   --user-config    Copy ~/.codex/config.toml into each isolated CODEX_HOME and stop passing
+ *                    --ignore-user-config, so a model registered on a custom provider resolves.
+ *   --no-web-search  Pass -c web_search="disabled"; some custom providers reject that tool.
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -92,6 +98,21 @@ const AGENT_ID = "default_agent";
 const SKILL_NAME = "review-helper";
 const BENCHMARK_ID = "bench-review-helper-v1";
 const HARNESS_VERSION = "0.172.0";
+
+/** Optional `codex exec` shaping, parsed once from argv (see the usage comment). */
+const MODEL_OVERRIDE = argValue("--model");
+const USE_USER_CONFIG = process.argv.includes("--user-config");
+const NO_WEB_SEARCH = process.argv.includes("--no-web-search");
+
+function argValue(flag: string): string | undefined {
+  const index = process.argv.indexOf(flag);
+  if (index === -1) return undefined;
+  const value = process.argv[index + 1];
+  if (value === undefined || value.startsWith("--")) {
+    throw new Error(`${flag} needs a value.`);
+  }
+  return value;
+}
 
 const ALL_AVAILABLE: VisibilityMap = {
   messages: "available",
@@ -903,10 +924,12 @@ async function runCodexExec(args: {
     "--sandbox",
     sandboxMode,
     ...(sandboxMode === "workspace-write" ? ["--add-dir", args.codexHome] : []),
+    ...(MODEL_OVERRIDE === undefined ? [] : ["--model", MODEL_OVERRIDE]),
+    ...(NO_WEB_SEARCH ? ["-c", 'web_search="disabled"'] : []),
     "-c",
     'model_reasoning_effort="low"',
     "--skip-git-repo-check",
-    "--ignore-user-config",
+    ...(USE_USER_CONFIG ? [] : ["--ignore-user-config"]),
     "-C",
     args.workspace,
     "-",
@@ -1019,6 +1042,13 @@ async function gradeCaseWorkspace(ws: string, expectedBugId: string): Promise<nu
 async function copyAuthOpaque(realAuthPath: string, destCodexHome: string): Promise<void> {
   await mkdir(destCodexHome, { recursive: true });
   await copyFile(realAuthPath, path.join(destCodexHome, "auth.json"));
+  if (USE_USER_CONFIG) {
+    // Opaque copy as well: the custom provider a model needs lives in this file. Nothing reads it.
+    await copyFile(
+      path.join(os.homedir(), ".codex", "config.toml"),
+      path.join(destCodexHome, "config.toml"),
+    );
+  }
 }
 
 async function installSkillBundleOnDisk(skillsRoot: string, bundle: SkillBundle): Promise<void> {
@@ -1253,6 +1283,11 @@ async function main(): Promise<void> {
   await lstat(realAuthPath).catch(() => {
     throw new Error("Missing ~/.codex/auth.json required for real codex-cli execution.");
   });
+  if (USE_USER_CONFIG) {
+    await lstat(path.join(os.homedir(), ".codex", "config.toml")).catch(() => {
+      throw new Error("Missing ~/.codex/config.toml required by --user-config.");
+    });
+  }
 
   const tmpRoot = await mkdtemp(path.join(os.tmpdir(), "rsi-codex-loop-"));
   const liveCodexHome = path.join(tmpRoot, "live-codex-home");
