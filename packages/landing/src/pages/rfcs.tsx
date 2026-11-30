@@ -2,6 +2,7 @@
  * Thin PenguinHarness route over `@artspec/ui-react`'s `<RfcIndexView>`.
  */
 import { useMemo } from "react";
+import { formatRfcTreeMarkdown } from "artspec/browser";
 import { RfcIndexView } from "@artspec/ui-react";
 import {
   extractToc,
@@ -22,44 +23,10 @@ import { useDocumentMeta } from "../lib/document-meta";
 import {
   repositoryHref,
   RFC_TREE_COLLAPSED_STORAGE_KEY,
-  rfcDocForLocale,
-  rfcEntryShortTitle,
   rfcReadmeParts,
   rfcTree,
 } from "../lib/rfcs";
-import type { RfcTreeNode } from "../lib/rfcs";
 import { S } from "../lib/strings";
-
-function formatTreeMarkdown(nodes: readonly RfcTreeNode[], locale: string, depth = 0): string[] {
-  const indent = "  ".repeat(depth);
-  const lines: string[] = [];
-  for (const node of nodes) {
-    if (node.editionPr) {
-      const pr = node.editionPr;
-      const safeTitle = pr.title.replace(/([[\]])/g, "\\$1");
-      lines.push(`${indent}- [#${pr.number} ${safeTitle}](${pr.url})`);
-    } else if (!node.entry) {
-      lines.push(`${indent}- **${node.label}**`);
-    } else {
-      const entry = node.entry;
-      const doc = rfcDocForLocale(entry, locale);
-      const shortTitle = rfcEntryShortTitle(entry, locale);
-      const rfcLink =
-        entry.status === "merged" && doc
-          ? `[${entry.number}](/rfcs/${entry.id})`
-          : entry.prHref
-            ? `[${entry.number}](${entry.prHref})`
-            : entry.number;
-      const prBadge =
-        entry.prNumber && entry.prHref ? ` ([#${entry.prNumber}](${entry.prHref}))` : "";
-      lines.push(`${indent}- ${rfcLink} ${shortTitle}${prBadge}`);
-    }
-    if (node.children?.length) {
-      lines.push(...formatTreeMarkdown(node.children, locale, depth + 1));
-    }
-  }
-  return lines;
-}
 
 /** The index page's body as Markdown: README intro, the RFC tree, and the README sections. */
 export function rfcIndexMarkdown(locale: string): string {
@@ -68,7 +35,7 @@ export function rfcIndexMarkdown(locale: string): string {
     ...(intro ? [intro, ""] : []),
     `## ${S.rfcs.sectionAll}`,
     "",
-    ...formatTreeMarkdown(rfcTree, locale),
+    ...formatRfcTreeMarkdown(rfcTree, locale, { prefix: "PRFC" }),
     "",
     ...S.rfcs.notes.map((note) => `- ${note}`),
     ...(tail ? ["", tail] : []),

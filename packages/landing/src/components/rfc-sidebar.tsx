@@ -16,7 +16,7 @@ import {
   type RfcLinkRenderer,
   type RfcSidebarItem,
 } from "@artspec/ui-react";
-import type { RfcTreeNode as ArtspecTreeNode } from "artspec/browser";
+import { toRfcIndexTree, type RfcTreeNode as ArtspecTreeNode } from "artspec/browser";
 import {
   currentSearchShortcutLabel,
   SearchIcon,
@@ -63,33 +63,7 @@ export const renderRouterLink: RfcLinkRenderer = ({
 
 /** Convert Penguin's locale-aware RFC tree into `@artspec/ui-react`'s `RfcTreeNode[]`. */
 export function toArtspecTree(nodes: readonly RfcTreeNode[], locale: string): ArtspecTreeNode[] {
-  return nodes.map((node) => {
-    const entry = node.entry;
-    const doc = entry ? rfcDocForLocale(entry, locale) : undefined;
-    const isMergedDoc = Boolean(entry && entry.status === "merged" && doc);
-    return {
-      key: node.key,
-      ...(node.label ? { label: node.label } : {}),
-      ...(node.editionPr ? { editionPr: node.editionPr } : {}),
-      ...(entry
-        ? {
-            entry: {
-              id: entry.id,
-              number: entry.number,
-              title: rfcEntryShortTitle(entry, locale),
-              href: isMergedDoc ? `/rfcs/${entry.id}` : (entry.prHref ?? ""),
-              external: !isMergedDoc,
-              status: entry.status,
-              ...(entry.prNumber !== undefined ? { prNumber: entry.prNumber } : {}),
-              ...(entry.prHref ? { prHref: entry.prHref } : {}),
-              prs: [],
-              openEditions: entry.openEditions ?? [],
-            },
-          }
-        : {}),
-      ...(node.children?.length ? { children: toArtspecTree(node.children, locale) } : {}),
-    };
-  });
+  return toRfcIndexTree(nodes, locale, { prefix: "PRFC" });
 }
 
 /** Sidebar items for all merged RFCs in the active locale. */
