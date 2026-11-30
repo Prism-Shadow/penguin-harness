@@ -40,12 +40,18 @@ const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const BASELINE = fileURLToPath(new URL("./module-boundaries.baseline.txt", import.meta.url));
 
 /** The domain packages' web halves, as virtual module directories: `external/<name>` → root. */
-const EXTERNAL_ROOTS = new Map(
-  WEB_MODULES.filter((m) => m.externalRoot !== undefined).map((m) => [
+const EXTERNAL_ROOTS = new Map<string, string>([
+  ...WEB_MODULES.filter((m) => m.externalRoot !== undefined).map((m): [string, string] => [
     `external/${m.name}`,
     join(REPO_ROOT, m.externalRoot!),
   ]),
-);
+  // Domain web halves without a standalone web-modules.ts test/strings entry still participate in
+  // the boundary ratchet so code moved out of packages/web/src never loses boundary coverage.
+  ...(["machine", "sandbox", "workspace"] as const).map((name): [string, string] => [
+    `external/${name}`,
+    join(REPO_ROOT, `library/${name}/src/web`),
+  ]),
+]);
 
 /** Every `.ts`/`.tsx` under `dir`, as POSIX paths relative to it. */
 function sourceFiles(dir: string, rel = ""): string[] {

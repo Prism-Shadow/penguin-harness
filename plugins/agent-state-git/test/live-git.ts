@@ -21,7 +21,7 @@ export async function liveGit(): Promise<{ engine: AgentStateEngine; git: GitPro
   return mustRun("agent-state-git", why) ? { engine: engine!, git: found!.git } : null;
 }
 
-/** The slice of the server's ./workbenches/repo.ts these suites drive. */
+/** The slice of library/workbench/src/repo.ts these suites drive. */
 export interface RepoUnderTest {
   commitPath(
     rel: string,

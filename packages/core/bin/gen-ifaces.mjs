@@ -172,6 +172,7 @@ if (projects.length === 0 || outPath === null) {
 
 const warnings = [];
 const errors = [];
+const fatalErrors = [];
 /** The last reason dataOf answered null, for the error that follows it. */
 let notData = "";
 
@@ -636,16 +637,30 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
   // An exported interface class is keyed by the EXPORTING module (a re-export from elsewhere in
   // the package keeps that module's name); a type only reached through a signature is
   // keyed by where it is declared.
+  const isExternalHostSource = (sf) =>
+    !sf.isDeclarationFile && !sf.fileName.includes("/node_modules/") && !projectsFile(sf);
+
   const keyOf = (symbol, decl, exportingFile = null) => {
+    const declFile = decl.getSourceFile();
+    const externalHost = isExternalHostSource(declFile);
     if (keys.has(symbol)) {
       const primary = keys.get(symbol);
-      if (exportingFile !== null && !componentKeyBySymbol.has(symbol)) {
+      if (exportingFile !== null && !componentKeyBySymbol.has(symbol) && !externalHost) {
         const alias = `${moduleNameOf(exportingFile.fileName)}#${symbol.getName()}`;
-        if (alias !== primary) exportAliases.set(alias, primary);
+        if (alias !== primary) {
+          const prevAlias = exportAliases.get(alias);
+          if (prevAlias !== undefined && prevAlias !== primary) {
+            fatalErrors.push(
+              `${where(decl)}: interface alias '${alias}' is already claimed by '${prevAlias}'`,
+            );
+          } else {
+            exportAliases.set(alias, primary);
+          }
+        }
       }
       return primary;
     }
-    const owner = exportingFile ?? decl.getSourceFile();
+    const owner = exportingFile && !externalHost ? exportingFile : declFile;
     const key =
       componentKeyBySymbol.get(symbol) ??
       ifaceKeyBySymbol.get(symbol) ??
@@ -653,12 +668,13 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
       `${moduleNameOf(owner.fileName)}#${symbol.getName()}`;
     const prev = ownerByKey.get(key);
     if (prev && prev.symbol !== symbol) {
-      errors.push(
+      fatalErrors.push(
         `${where(decl)}: interface key '${key}' is already claimed by ${where(prev.decl)}`,
       );
-    } else {
-      ownerByKey.set(key, { symbol, decl });
+      keys.set(symbol, key);
+      return key;
     }
+    ownerByKey.set(key, { symbol, decl });
     keys.set(symbol, key);
     pending.push({ symbol, decl, key });
     return key;
@@ -1327,11 +1343,7 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     // sources) is not projected as the package's own, so it is written in as a copy: the copy is
     // what the loader compares with the host's own table when it loads the plugin.
     const declFile = decl.getSourceFile();
-    if (
-      !declFile.isDeclarationFile &&
-      !declFile.fileName.includes("/node_modules/") &&
-      !projectsFile(declFile)
-    ) {
+    if (isExternalHostSource(declFile)) {
       return keyOf(sym, decl);
     }
     return (
@@ -1540,6 +1552,7 @@ for (const w of warnings) console.warn(`gen-ifaces: warning: ${w}`);
 // @Component class is refused. The component implements an interface class; require that.
 for (const dep of implementationDeps)
   errors.push(`${dep}: a @Use field names an implementation; require the interface it implements`);
+errors.unshift(...fatalErrors);
 if (errors.length > 0) {
   for (const e of errors) console.error(`gen-ifaces: error: ${e}`);
   process.exit(1);
