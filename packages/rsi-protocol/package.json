@@ -1,0 +1,45 @@
+{
+  "name": "@prismshadow/rsi-protocol",
+  "version": "0.2.20",
+  "private": true,
+  "type": "module",
+  "description": "RSI API v1 (PRFC-0028) shared protocol core: wire types, RFC 8785 JCS, domain-separated SHA-256 digests, the 8-step VerificationProof verifier, the 5-domain visibility filter, the SkillBundle validator and the revision merge arbiter. Pure functions, no third-party runtime dependency.",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Prism-Shadow/penguin-harness.git",
+    "directory": "packages/rsi-protocol"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./types": {
+      "types": "./dist/types.d.ts",
+      "import": "./dist/types.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "sideEffects": false,
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "build": "tsup"
+  },
+  "dependencies": {
+    "@prismshadow/amsp": "workspace:*"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  },
+  "files": [
+    "dist"
+  ]
+}
