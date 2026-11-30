@@ -116,7 +116,7 @@ const excluded = (fileName) =>
   excludeGlobs.some((glob) => {
     const pattern = glob
       .replace(/[.+{}()[\]^$|\\?]/g, "\\$&")
-      .replace(/(^|\/)\*\*\//g, "$1\0")
+      .replace(/(?<=^|\/)\*\*\//g, "\0")
       .replace(/\*\*/g, "\u0001")
       .replace(/\*/g, "[^/]*")
       .replace(/\0/g, "(?:[^/]*/)*")
@@ -1243,7 +1243,6 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     // what the loader compares with the host's own table when it loads the plugin.
     const declFile = decl.getSourceFile();
     if (
-      sourceRoots.length > 0 &&
       !declFile.isDeclarationFile &&
       !declFile.fileName.includes("/node_modules/") &&
       !projectsFile(declFile)
