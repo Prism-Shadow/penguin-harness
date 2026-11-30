@@ -29,7 +29,7 @@ import type {
   MachineInfo,
   MachinesResponse,
 } from "@prismshadow/penguin-server/api";
-import type { HistoryStreamHandlers, HistoryStreamQuery } from "../src/api/sse";
+import type { HistoryStreamHandlers, HistoryStreamQuery } from "@prismshadow/penguin-web/internal";
 import { MachineCover } from "@prismshadow/penguin-library-session/web/chat/machine-cover";
 import {
   OfflineHistoryNote,
@@ -39,9 +39,19 @@ import {
   useOfflineSessionHistory,
 } from "@prismshadow/penguin-library-session/web/chat/offline-session-history";
 import { useSessionStream } from "@prismshadow/penguin-library-session/web/chat/use-session-stream";
-import { forgetSessionMachines, rememberSessionMachine } from "../src/lib/session-machines";
-import { S } from "../src/lib/strings";
-import { button, click, mount, run, settle, unmountAll } from "./helpers/dom";
+import {
+  forgetSessionMachines,
+  rememberSessionMachine,
+  S,
+} from "@prismshadow/penguin-web/internal";
+import {
+  button,
+  click,
+  mount,
+  run,
+  settle,
+  unmountAll,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 interface Read {
   query: HistoryStreamQuery;
@@ -49,35 +59,38 @@ interface Read {
 }
 
 const streams = vi.hoisted(() => ({ history: [] as Read[], live: 0 }));
-vi.mock("../src/api/sse", async (original) => ({
-  ...(await original<typeof import("../src/api/sse")>()),
-  openHistoryStream: (_sid: string, query: HistoryStreamQuery, handlers: HistoryStreamHandlers) => {
-    streams.history.push({ query, handlers });
-    return { close: () => undefined };
-  },
-  openSessionStream: () => {
-    streams.live += 1;
-    return { close: () => undefined };
-  },
-  openTraceBodyStream: () => ({ close: () => undefined }),
-}));
-
 const account = vi.hoisted(() => ({ machines: [] as MachineInfo[] }));
-vi.mock("../src/state/machines", async (original) => ({
-  ...(await original<typeof import("../src/state/machines")>()),
-  useMachines: () => ({
-    state: {
-      machines: account.machines,
-      imageVersion: null,
-      job: null,
-      jobs: [],
-    } as unknown as MachinesResponse,
-    settled: true,
-    error: null,
-    refresh: async () => {},
-    accept: () => {},
-  }),
-}));
+vi.mock("@prismshadow/penguin-web/internal", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/internal")>();
+  return {
+    ...actual,
+    openHistoryStream: (
+      _sid: string,
+      query: HistoryStreamQuery,
+      handlers: HistoryStreamHandlers,
+    ) => {
+      streams.history.push({ query, handlers });
+      return { close: () => undefined };
+    },
+    openSessionStream: () => {
+      streams.live += 1;
+      return { close: () => undefined };
+    },
+    openTraceBodyStream: () => ({ close: () => undefined }),
+    useMachines: () => ({
+      state: {
+        machines: account.machines,
+        imageVersion: null,
+        job: null,
+        jobs: [],
+      } as unknown as MachinesResponse,
+      settled: true,
+      error: null,
+      refresh: async () => {},
+      accept: () => {},
+    }),
+  };
+});
 
 const SESSION = "remote";
 const MACHINE = "box";

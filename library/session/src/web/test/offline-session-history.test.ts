@@ -3,20 +3,21 @@ import { createElement } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
 import { useOfflineSessionHistory } from "@prismshadow/penguin-library-session/web/chat/offline-session-history";
-import { forgetSessionMachines, rememberSessionMachine } from "../src/lib/session-machines";
-import { mount, unmountAll } from "./helpers/dom";
+import { forgetSessionMachines, rememberSessionMachine } from "@prismshadow/penguin-web/internal";
+import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const { open, machineList } = vi.hoisted(() => ({
   open: vi.fn(() => ({ close: vi.fn() })),
   machineList: { machines: [] as MachineInfo[] },
 }));
-vi.mock("../src/api/sse", async (original) => ({
-  ...(await original<typeof import("../src/api/sse")>()),
-  openHistoryStream: open,
-}));
-vi.mock("../src/state/machines", () => ({
-  useMachines: () => ({ state: machineList as MachinesResponse, settled: true }),
-}));
+vi.mock("@prismshadow/penguin-web/internal", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/internal")>();
+  return {
+    ...actual,
+    openHistoryStream: open,
+    useMachines: () => ({ state: machineList as MachinesResponse, settled: true }),
+  };
+});
 
 type Stream = Parameters<typeof useOfflineSessionHistory>[3];
 const reconnect = vi.fn();
