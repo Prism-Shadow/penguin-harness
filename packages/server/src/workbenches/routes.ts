@@ -574,7 +574,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
         throw new HttpError(
           503,
           "workbench_migration_pending",
-          `Workbench ${parsed.id} is awaiting migration; retry once the Git engine is ready.`,
+          `Workbench ${parsed.id} is awaiting migration; please retry shortly.`,
         );
       }
       // An id that differs from a folder's only in letter case is that folder.

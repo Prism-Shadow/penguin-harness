@@ -203,13 +203,9 @@ export async function migrateWorkbenchesIntoState(
       try {
         hasHistory = await exists(copies);
       } catch (err) {
-        if (codeOf(err) === "ENOTDIR") {
-          log(
-            `[workbenches] ${copies} is not inside a directory; leaving legacy history untouched`,
-          );
-        } else {
-          throw err;
-        }
+        log(
+          `[workbenches] ${copies} could not be checked; leaving legacy history untouched: ${messageOf(err)}`,
+        );
       }
       if (hasHistory) {
         if (opts.engine === undefined) {

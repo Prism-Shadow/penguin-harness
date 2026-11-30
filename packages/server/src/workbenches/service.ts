@@ -1094,7 +1094,7 @@ export class WorkbenchService implements Workbenches {
       throw new HttpError(
         503,
         "workbench_migration_pending",
-        `Workbench ${workbenchId} is awaiting migration; retry once the Git engine is ready.`,
+        `Workbench ${workbenchId} is awaiting migration; please retry shortly.`,
       );
     }
   }
