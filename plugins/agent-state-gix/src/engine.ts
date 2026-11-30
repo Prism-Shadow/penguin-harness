@@ -10,6 +10,7 @@
  * lines with the zone the harness computed, every file `100644`, trees in git's order — the
  * same input is the same commit under either, and the interchange tests pin that.
  */
+import { types as utilTypes } from "node:util";
 import type {
   AgentStateCommit,
   AgentStateEngine,
@@ -35,10 +36,7 @@ export function gixEngine(native: Native, version: string): AgentStateEngine {
         rel: c.rel,
         files: c.files?.map((f) => {
           let body = f.body;
-          if (
-            typeof SharedArrayBuffer !== "undefined" &&
-            body.buffer instanceof SharedArrayBuffer
-          ) {
+          if (utilTypes.isSharedArrayBuffer(body.buffer)) {
             const view = new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
             const copy = Buffer.allocUnsafe(view.byteLength);
             for (let i = 0; i < view.byteLength; i++) copy[i] = Atomics.load(view, i);

@@ -99,7 +99,7 @@ async function convertHistory(base: string): Promise<void> {
 }
 
 /** The run in flight per Agent directory: every caller for one Agent awaits the same run. */
-const running = new Map<string, Promise<void>>();
+const running = new Map<string, Promise<string[]>>();
 
 /**
  * Every one-time step an Agent's workbenches need, in order: the Workflow conversion, then the
@@ -109,14 +109,14 @@ const running = new Map<string, Promise<void>>();
 export function migrateWorkbenches(
   agentDir: string,
   engine?: GitEngine | (() => GitEngine),
-): Promise<void> {
+): Promise<string[]> {
   const key = path.resolve(agentDir);
   const inFlight = running.get(key);
   if (inFlight) return inFlight;
   const run = (async () => {
     // What the conversion has just published, the server wrote: no Agent is writing it.
     const converted = await convertWorkflows(agentDir);
-    await migrateWorkbenchesIntoState(agentDir, { settled: converted, engine });
+    return migrateWorkbenchesIntoState(agentDir, { settled: converted, engine });
   })().finally(() => running.delete(key));
   running.set(key, run);
   return run;

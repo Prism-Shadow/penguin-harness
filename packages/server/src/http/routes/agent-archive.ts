@@ -55,7 +55,16 @@ export function agentArchiveRoutes(deps: AgentArchiveRouteDeps): Hono<AppEnv> {
     await deps.agentConfig.requireExists(projectId, agentId);
     await refuseSystemAgentChange(deps.agentConfig, projectId, agentId, "export");
     // Workbenches still in an older layout move into agent_state/ first, so the package has them.
-    await migrateWorkbenches(agentDir(deps.root, projectId, agentId), () => deps.engines.current());
+    const pending = await migrateWorkbenches(agentDir(deps.root, projectId, agentId), () =>
+      deps.engines.current(),
+    );
+    if (pending.length > 0) {
+      throw new HttpError(
+        503,
+        "workbench_migration_pending",
+        `Workbenches awaiting migration before export: ${pending.join(", ")}`,
+      );
+    }
     const zip = await exportAgent(deps, projectId, agentId, c.req.query() as AgentArchiveQuery);
     const day = formatLocalDate(deps.now()).replaceAll("-", "");
     return new Response(new Uint8Array(zip), {

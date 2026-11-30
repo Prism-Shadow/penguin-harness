@@ -954,81 +954,89 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(res.status, await res.text()).toBe(200);
   });
 
-  it("commits each loaded revision once and rolls back to any of them exactly", async () => {
-    const [v1] = await list();
-    // The first load made the repository beside the Agent State, and put nothing inside it.
-    const agent = agentDir(t.root, PROJECT, agentId);
-    expect((await fs.stat(path.join(agent, "agent_state.git", "HEAD"))).isFile()).toBe(true);
-    const inside = await fs.readdir(path.join(agent, "agent_state"));
-    expect(inside.filter((name) => name.startsWith(".git"))).toEqual([]);
-    expect((await versions()).map((v) => v.revision)).toEqual([v1!.revision]);
+  it(
+    "commits each loaded revision once and rolls back to any of them exactly",
+    { skip: liveEngine === null },
+    async () => {
+      const [v1] = await list();
+      // The first load made the repository beside the Agent State, and put nothing inside it.
+      const agent = agentDir(t.root, PROJECT, agentId);
+      expect((await fs.stat(path.join(agent, "agent_state.git", "HEAD"))).isFile()).toBe(true);
+      const inside = await fs.readdir(path.join(agent, "agent_state"));
+      expect(inside.filter((name) => name.startsWith(".git"))).toEqual([]);
+      expect((await versions()).map((v) => v.revision)).toEqual([v1!.revision]);
 
-    await fs.writeFile(path.join(dir, "index.ts"), indexSource("bonjour"));
-    await fs.writeFile(path.join(dir, "ui", "index.html"), "<h1>demo v2</h1>");
-    await fs.writeFile(path.join(dir, "ui", "extra.html"), "<p>new in v2</p>");
-    await fs.writeFile(path.join(dir, "state.json"), '{"count":5}');
-    const v2 = await reload();
-    expect(v2.revision).not.toBe(v1!.revision);
-    expect(v2.uiRev).not.toBe(v1!.uiRev);
-    const gitdir = path.join(agent, "agent_state.git");
-    const [latest, initial] = await git.log({ fs: nodeFs, gitdir, depth: 2 });
-    expect(latest!.commit.parent).toContain(initial!.oid);
-    expect(latest!.commit.message).toContain("workbench demo");
-    const { blob } = await git.readBlob({
-      fs: nodeFs,
-      gitdir,
-      oid: latest!.oid,
-      filepath: "workbenches/demo/ui/index.html",
-    });
-    expect(Buffer.from(blob).toString("utf8")).toBe("<h1>demo v2</h1>");
-    expect(await t.deps.projectConfigService.getPluginTables(PROJECT)).toEqual(existingPlugins);
-    expect(
-      (await (await owner.get(`${base}/demo/api/`)).json()) as { greeting: string },
-    ).toMatchObject({
-      greeting: "bonjour",
-    });
-    // Loading the same files again records nothing.
-    await reload();
-    expect((await versions()).map((v) => v.revision)).toEqual([v2.revision, v1!.revision]);
+      await fs.writeFile(path.join(dir, "index.ts"), indexSource("bonjour"));
+      await fs.writeFile(path.join(dir, "ui", "index.html"), "<h1>demo v2</h1>");
+      await fs.writeFile(path.join(dir, "ui", "extra.html"), "<p>new in v2</p>");
+      await fs.writeFile(path.join(dir, "state.json"), '{"count":5}');
+      const v2 = await reload();
+      expect(v2.revision).not.toBe(v1!.revision);
+      expect(v2.uiRev).not.toBe(v1!.uiRev);
+      const gitdir = path.join(agent, "agent_state.git");
+      const [latest, initial] = await git.log({ fs: nodeFs, gitdir, depth: 2 });
+      expect(latest!.commit.parent).toContain(initial!.oid);
+      expect(latest!.commit.message).toContain("workbench demo");
+      const { blob } = await git.readBlob({
+        fs: nodeFs,
+        gitdir,
+        oid: latest!.oid,
+        filepath: "workbenches/demo/ui/index.html",
+      });
+      expect(Buffer.from(blob).toString("utf8")).toBe("<h1>demo v2</h1>");
+      expect(await t.deps.projectConfigService.getPluginTables(PROJECT)).toEqual(existingPlugins);
+      expect(
+        (await (await owner.get(`${base}/demo/api/`)).json()) as { greeting: string },
+      ).toMatchObject({
+        greeting: "bonjour",
+      });
+      // Loading the same files again records nothing.
+      await reload();
+      expect((await versions()).map((v) => v.revision)).toEqual([v2.revision, v1!.revision]);
 
-    const back = await owner.post(`${base}/demo/rollback`, { revision: v1!.revision });
-    expect(back.status).toBe(200);
-    expect(((await back.json()) as { workbench: WorkbenchInfo }).workbench.revision).toBe(
-      v1!.revision,
-    );
-    expect(await (await owner.get(`${base}/demo/ui/index.html`)).text()).toBe("<h1>demo v1</h1>");
-    // Exactly that version: the page added since is gone, the workbench's state is not.
-    await expect(fs.stat(path.join(dir, "ui", "extra.html"))).rejects.toMatchObject({
-      code: "ENOENT",
-    });
-    expect(await fs.readFile(path.join(dir, "state.json"), "utf8")).toBe('{"count":5}');
-    // Only the serving revision keeps its emitted code.
-    expect((await fs.readdir(path.join(dir, ".build"))).sort()).toEqual(
-      [v1!.revision, "status.json"].sort(),
-    );
-    expect(
-      (await (await owner.get(`${base}/demo/api/`)).json()) as { greeting: string },
-    ).toMatchObject({
-      greeting: "hello",
-    });
-    // A rollback is a load like any other: the newest version, in a commit of its own.
-    const after = await versions();
-    expect(after.map((v) => v.revision)).toEqual([v1!.revision, v2.revision, v1!.revision]);
-    expect(after[0]!.commit).not.toBe(after[2]!.commit);
-    expect((await owner.post(`${base}/demo/rollback`, { revision: "000000000000" })).status).toBe(
-      404,
-    );
-  });
+      const back = await owner.post(`${base}/demo/rollback`, { revision: v1!.revision });
+      expect(back.status).toBe(200);
+      expect(((await back.json()) as { workbench: WorkbenchInfo }).workbench.revision).toBe(
+        v1!.revision,
+      );
+      expect(await (await owner.get(`${base}/demo/ui/index.html`)).text()).toBe("<h1>demo v1</h1>");
+      // Exactly that version: the page added since is gone, the workbench's state is not.
+      await expect(fs.stat(path.join(dir, "ui", "extra.html"))).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+      expect(await fs.readFile(path.join(dir, "state.json"), "utf8")).toBe('{"count":5}');
+      // Only the serving revision keeps its emitted code.
+      expect((await fs.readdir(path.join(dir, ".build"))).sort()).toEqual(
+        [v1!.revision, "status.json"].sort(),
+      );
+      expect(
+        (await (await owner.get(`${base}/demo/api/`)).json()) as { greeting: string },
+      ).toMatchObject({
+        greeting: "hello",
+      });
+      // A rollback is a load like any other: the newest version, in a commit of its own.
+      const after = await versions();
+      expect(after.map((v) => v.revision)).toEqual([v1!.revision, v2.revision, v1!.revision]);
+      expect(after[0]!.commit).not.toBe(after[2]!.commit);
+      expect((await owner.post(`${base}/demo/rollback`, { revision: "000000000000" })).status).toBe(
+        404,
+      );
+    },
+  );
 
-  it("a file under a name git refuses loads, is named in the log, and stays out of the versions", async () => {
-    await fs.writeFile(path.join(dir, "git~1"), "kept on disk, not in history");
+  it(
+    "a file under a name git refuses loads, is named in the log, and stays out of the versions",
+    { skip: liveEngine === null },
+    async () => {
+      await fs.writeFile(path.join(dir, "git~1"), "kept on disk, not in history");
 
-    const [listed] = await list();
+      const [listed] = await list();
 
-    expect(listed!.error).toBe(null);
-    expect(logged.some((line) => line.includes("git refuses the name: git~1"))).toBe(true);
-    expect((await versions()).map((v) => v.revision)).toEqual([listed!.revision]);
-  });
+      expect(listed!.error).toBe(null);
+      expect(logged.some((line) => line.includes("git refuses the name: git~1"))).toBe(true);
+      expect((await versions()).map((v) => v.revision)).toEqual([listed!.revision]);
+    },
+  );
 
   it("a repository it cannot read never stops a load: the version is not recorded, history is an error", async () => {
     const repo = path.join(agentDir(t.root, PROJECT, agentId), "agent_state.git");
@@ -1387,7 +1395,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect((await owner.get(`${base}/demo/api/`)).status).toBe(404);
     expect((await owner.delete(`${base}/demo`)).status).toBe(404);
     // The removal is a commit of its own: the history walk stops there.
-    expect(await versions()).toEqual([]);
+    if (liveEngine !== null) expect(await versions()).toEqual([]);
   });
 });
 

@@ -372,6 +372,8 @@ export class WorkbenchService implements Workbenches {
   private readonly loadingRevision = new Map<string, string>();
   /** Workbenches whose folder is being deleted: the watcher schedules no reload for them. */
   private readonly removing = new Set<string>();
+  /** Loaded revisions whose version commit has not yet succeeded (e.g. engine started later). */
+  private readonly unrecorded = new Map<string, string>();
   private resources: ClassCtx["resources"] | null = null;
   private disposed = false;
   /**
@@ -413,7 +415,7 @@ export class WorkbenchService implements Workbenches {
    */
   private async migrate(projectId: string, agentId: string): Promise<void> {
     await this.held.get(`${projectId}/${agentId}`);
-    return migrateWorkbenches(agentDir(this.paths.root, projectId, agentId), () =>
+    await migrateWorkbenches(agentDir(this.paths.root, projectId, agentId), () =>
       this.engines.current(),
     );
   }
@@ -1042,7 +1044,12 @@ export class WorkbenchService implements Workbenches {
     if (!(await this.runs(projectId, agentId, folder))) throw new WorkbenchDisabled(workbenchId);
     const k = key(projectId, agentId, workbenchId);
     const existing = this.loaded.get(k);
-    if (existing && existing.folder.revision === folder.revision) return existing;
+    if (existing && existing.folder.revision === folder.revision) {
+      if (this.unrecorded.get(k) === folder.revision) {
+        await this.recordRevision(projectId, agentId, folder);
+      }
+      return existing;
+    }
     return this.load(projectId, agentId, folder);
   }
 
@@ -1143,6 +1150,9 @@ export class WorkbenchService implements Workbenches {
     if (own && all) {
       const current = this.loaded.get(k);
       if (current && current.folder.revision === folder.revision) {
+        if (this.unrecorded.get(k) === folder.revision) {
+          await this.recordRevision(projectId, agentId, folder, by);
+        }
         return {
           info: await this.info(projectId, agentId, folder.id, current),
           loaded: false,
@@ -1347,31 +1357,12 @@ export class WorkbenchService implements Workbenches {
       // the one that is actually serving.
       previous?.tree?.dispose();
       pruneBuilds(folder.dir, folder.revision);
-      try {
-        if (folder.refused.length > 0) {
-          this.log.line(
-            `[workbenches] ${k}@${folder.revision}: not in its versions, git refuses the name: ${folder.refused.join(", ")}`,
-          );
-        }
-        // Exactly the bytes that loaded: an edit since then is the next load's version.
-        const files = await readLoadedSource(folder);
-        if (files === null) {
-          this.log.line(
-            `[workbenches] ${k}@${folder.revision}: version not recorded: the files changed after they were read`,
-          );
-        } else {
-          await this.repo(projectId, agentId).commitPath(
-            repoPath(folder.id),
-            files,
-            `workbench ${folder.id} @${folder.revision}`,
-            { by },
-          );
-        }
-      } catch (err) {
+      if (folder.refused.length > 0) {
         this.log.line(
-          `[workbenches] ${k}@${folder.revision}: version not recorded: ${messageOf(err)}`,
+          `[workbenches] ${k}@${folder.revision}: not in its versions, git refuses the name: ${folder.refused.join(", ")}`,
         );
       }
+      await this.recordRevision(projectId, agentId, folder, by);
     } catch (err) {
       const error = messageOf(err);
       this.log.line(`[workbenches] ${k}@${folder.revision}: ${error}`);
@@ -1543,9 +1534,42 @@ export class WorkbenchService implements Workbenches {
     }
   }
 
+  private async recordRevision(
+    projectId: string,
+    agentId: string,
+    folder: WorkbenchFolder,
+    by?: VersionAuthor,
+  ): Promise<void> {
+    const k = key(projectId, agentId, folder.id);
+    try {
+      // Exactly the bytes that loaded: an edit since then is the next load's version.
+      const files = await readLoadedSource(folder);
+      if (files === null) {
+        this.log.line(
+          `[workbenches] ${k}@${folder.revision}: version not recorded: the files changed after they were read`,
+        );
+        return;
+      }
+      await this.repo(projectId, agentId).commitPath(
+        repoPath(folder.id),
+        files,
+        `workbench ${folder.id} @${folder.revision}`,
+        { by },
+      );
+      if (this.unrecorded.get(k) === folder.revision) this.unrecorded.delete(k);
+    } catch (err) {
+      this.unrecorded.set(k, folder.revision);
+      this.log.line(
+        `[workbenches] ${k}@${folder.revision}: version not recorded: ${messageOf(err)}`,
+      );
+    }
+  }
+
   /** Drops a workbench's instance and tells the Project's users it is gone. */
   private forget(projectId: string, agentId: string, workbenchId: string): void {
-    this.unload(key(projectId, agentId, workbenchId));
+    const k = key(projectId, agentId, workbenchId);
+    this.unrecorded.delete(k);
+    this.unload(k);
     this.publish(projectId, { type: "workbench_removed", projectId, agentId, workbenchId });
   }
 

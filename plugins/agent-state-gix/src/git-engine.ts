@@ -2,6 +2,7 @@
  * The `GitEngine` / `GitRepo` implementation on gitoxide (`NativeRepo` AsyncTask handle).
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import { types as utilTypes } from "node:util";
 import type {
   GitCommitFile,
   GitCommitInput,
@@ -40,7 +41,7 @@ function wrapGitError(err: unknown): never {
 }
 
 function toPrivateBuffer(bytes: Uint8Array): Uint8Array {
-  if (typeof SharedArrayBuffer !== "undefined" && bytes.buffer instanceof SharedArrayBuffer) {
+  if (utilTypes.isSharedArrayBuffer(bytes.buffer)) {
     const view = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const copy = Buffer.allocUnsafe(view.byteLength);
     for (let i = 0; i < view.byteLength; i++) {
@@ -154,9 +155,10 @@ function wrapRepo(handle: NativeRepo): GitRepo {
 
     commit(input: GitCommitInput): Promise<string> {
       return runAdmitted(async () => {
-        // Snapshot mutable operands before first await so beforeMoveRef cannot redirect CAS (Major #1).
+        // Snapshot mutable operands and callback before first await so mutations cannot redirect CAS.
         const refName = input.ref;
         const parentOid = input.parent;
+        const beforeMoveRef = input.beforeMoveRef;
         const identity = (who: GitCommitInput["author"]) => ({
           name: who.name,
           email: who.email,
@@ -196,8 +198,8 @@ function wrapRepo(handle: NativeRepo): GitRepo {
         }
         const preparedCommit = prepared.commit;
         const preparedTree = prepared.tree;
-        if (input.beforeMoveRef !== undefined) {
-          await input.beforeMoveRef({ commit: preparedCommit, tree: preparedTree });
+        if (beforeMoveRef !== undefined) {
+          await beforeMoveRef({ commit: preparedCommit, tree: preparedTree });
           if (closed) {
             throw Object.assign(new Error("GitRepo has been closed"), {
               code: "IO_ERROR" as const,
@@ -215,17 +217,13 @@ function wrapRepo(handle: NativeRepo): GitRepo {
 
     close(): Promise<void> {
       closed = true;
-      const selfToken = opContext.getStore();
       if (closing === null) {
         closing = Promise.allSettled([...activeOps.values()]).then(() => {
           handle.close();
         });
       }
-      if (selfToken !== undefined) {
-        const others = [...activeOps.entries()]
-          .filter(([token]) => token !== selfToken)
-          .map(([, done]) => done);
-        return Promise.allSettled(others).then(() => undefined);
+      if (opContext.getStore() !== undefined) {
+        return Promise.resolve();
       }
       return closing;
     },

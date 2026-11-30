@@ -540,9 +540,14 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
    * The folders these routes touch, once an older layout has been converted: a write that came
    * first would take the place the conversion publishes into, and stop it.
    */
-  const folders = async (projectId: string, agentId: string): Promise<string> => {
-    await migrateWorkbenches(agentDir(deps.root, projectId, agentId), () => deps.engines.current());
-    return workbenchesDir(deps.root, projectId, agentId);
+  const folders = async (
+    projectId: string,
+    agentId: string,
+  ): Promise<{ base: string; pending: string[] }> => {
+    const pending = await migrateWorkbenches(agentDir(deps.root, projectId, agentId), () =>
+      deps.engines.current(),
+    );
+    return { base: workbenchesDir(deps.root, projectId, agentId), pending };
   };
 
   /**
@@ -577,7 +582,14 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     }
     const parsed = parseWorkbenchArchive(archive);
     const workbench = await oneAtATime(`${projectId}/${agentId}`, async () => {
-      const base = await folders(projectId, agentId);
+      const { base, pending } = await folders(projectId, agentId);
+      if (pending.some((p) => p.toLowerCase() === parsed.id.toLowerCase())) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbench ${parsed.id} is awaiting migration; retry once the Git engine is ready.`,
+        );
+      }
       // An id that differs from a folder's only in letter case is that folder.
       const id = await folderNameFor(base, parsed.id);
       const dir = path.join(base, id);
@@ -598,9 +610,18 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
   app.get("/:id/archive", async (c) => {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");
-    const folder = isWorkbenchId(id)
-      ? await readFolder(path.join(await folders(projectId, agentId), id), id)
-      : null;
+    let folder = null;
+    if (isWorkbenchId(id)) {
+      const { base, pending } = await folders(projectId, agentId);
+      if (pending.some((p) => p.toLowerCase() === id.toLowerCase())) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbench ${id} is awaiting migration; retry once the Git engine is ready.`,
+        );
+      }
+      folder = await readFolder(path.join(base, id), id);
+    }
     if (folder === null) throw new HttpError(404, "not_found", `No such workbench: ${id}`);
     const zip = zipSync(await collectWorkbenchArchive(folder));
     return new Response(new Uint8Array(zip), {
@@ -671,7 +692,9 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
 
   app.delete("/:id", async (c) => {
     const { projectId, agentId } = scope(c);
-    await deps.workbenches.remove(projectId, agentId, c.req.param("id"), by(c)).catch(notFound);
+    await oneAtATime(`${projectId}/${agentId}`, () =>
+      deps.workbenches.remove(projectId, agentId, c.req.param("id"), by(c)),
+    ).catch(notFound);
     return c.body(null, 204);
   });
 

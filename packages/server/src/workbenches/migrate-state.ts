@@ -100,21 +100,21 @@ export async function ensureWorkbenchLinkTarget(agentDir: string): Promise<void>
 export async function migrateWorkbenchesIntoState(
   agentDir: string,
   opts: StateMigrationOptions,
-): Promise<void> {
+): Promise<string[]> {
   const old = path.join(agentDir, "workbenches");
   const target = path.join(agentDir, "agent_state", "workbenches");
   let kind: import("node:fs").Stats;
   try {
     kind = await fs.lstat(old);
   } catch (err) {
-    if (codeOf(err) === "ENOENT") return;
+    if (codeOf(err) === "ENOENT") return [];
     throw err;
   }
   if (kind.isSymbolicLink()) {
     await fs.mkdir(target, { recursive: true });
-    return;
+    return [];
   }
-  if (!kind.isDirectory()) return;
+  if (!kind.isDirectory()) return [];
 
   const log = opts.log ?? ((line: string) => console.log(line));
   const once = (key: string, line: string) => {
@@ -127,6 +127,7 @@ export async function migrateWorkbenchesIntoState(
   );
   const ready: WorkbenchFolder[] = [];
   const others: string[] = [];
+  const pending: string[] = [];
   for (const entry of (await fs.readdir(old, { withFileTypes: true })).sort((a, b) =>
     a.name.localeCompare(b.name),
   )) {
@@ -138,8 +139,10 @@ export async function migrateWorkbenchesIntoState(
       continue;
     }
     // Still being written: a later access looks again.
-    if (opts.settled !== true && !(await (folder ? sourceSettled(folder) : entrySettled(dir))))
+    if (opts.settled !== true && !(await (folder ? sourceSettled(folder) : entrySettled(dir)))) {
+      if (folder !== null) pending.push(folder.id);
       continue;
+    }
     if (folder === null) {
       others.push(dir);
       continue;
@@ -179,6 +182,7 @@ export async function migrateWorkbenchesIntoState(
       if (hasHistory) {
         if (opts.engine === undefined) {
           // Leave history-bearing folders pending until a caller with an engine runs.
+          pending.push(folder.id);
           continue;
         }
         let activeRepo: AgentStateRepo | null;
@@ -186,6 +190,7 @@ export async function migrateWorkbenchesIntoState(
           activeRepo = resolveRepo();
         } catch (err) {
           log(`[workbenches] ${folder.id}: engine unavailable, keeping pending: ${messageOf(err)}`);
+          pending.push(folder.id);
           continue;
         }
         if (activeRepo !== null) {
@@ -200,6 +205,7 @@ export async function migrateWorkbenchesIntoState(
         await fs.rename(folder.dir, path.join(target, folder.id));
       } catch (err) {
         log(`[workbenches] ${folder.dir} not moved: ${messageOf(err)}`);
+        pending.push(folder.id);
         continue;
       }
       if (!hasHistory) continue;
@@ -210,6 +216,7 @@ export async function migrateWorkbenchesIntoState(
     await fs.rmdir(history).catch(() => undefined);
   }
   await linkOldPlace(old, target, once);
+  return pending;
 }
 
 /** Replaces the emptied old directory with a link to the new one; a real directory otherwise. */
