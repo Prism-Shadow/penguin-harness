@@ -82,9 +82,24 @@ describe("RsiBlobStore", () => {
     ["an empty string", ""],
     ["a trailing newline", `${"a".repeat(64)}\n`],
   ])("refuses %s as a digest", async (_name, bad) => {
-    await expect(store.writeRecords(bad, recordsOf("x"))).rejects.toBeInstanceOf(RsiBlobError);
-    await expect(store.readRecords(bad)).rejects.toMatchObject({ code: "invalid_sha256" });
-    await expect(store.deleteBlob(bad)).rejects.toMatchObject({ code: "invalid_sha256" });
+    for (const op of [
+      () => store.writeRecords(bad, recordsOf("x")),
+      () => store.writeRecords(bad, recordsOf("x"), { verified: true }),
+      () => store.readRecords(bad),
+      () => store.deleteBlob(bad),
+    ]) {
+      const err = await op().catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(RsiBlobError);
+      expect(err).toMatchObject({ code: "invalid_sha256" });
+    }
+  });
+
+  it("writeRecords with verified: true writes without re-hashing while still validating the digest format", async () => {
+    const records = recordsOf("pre-verified");
+    const sha = computeSessionContentSha256(records);
+    await store.writeRecords(sha, records, { verified: true });
+    expect(await store.readRecords(sha)).toEqual(records);
+    expect(await readdir(blobsDir())).toEqual([`${sha}.json`]);
   });
 
   it("deletes a blob, and deleting one that is gone succeeds", async () => {

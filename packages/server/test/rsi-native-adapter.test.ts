@@ -51,6 +51,7 @@ import type {
   VerificationProof,
   VisibilityMap,
 } from "@prismshadow/rsi-protocol";
+import type { RsiStore } from "@prismshadow/penguin-library-rsi";
 import { apiClient, createTestApp, loginAdmin, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -230,6 +231,7 @@ function proofFor(args: {
 describe("RSI API: the native Penguin Adapter", () => {
   let t: TestApp;
   let admin: ReturnType<typeof apiClient>;
+  let store: RsiStore;
   let control = "";
   let readOnlyScope = "";
   let writeOnlyScope = "";
@@ -358,6 +360,7 @@ describe("RSI API: the native Penguin Adapter", () => {
 
   beforeAll(async () => {
     t = await createTestApp();
+    store = t.deps.tree.api<RsiStore>("RsiModule", "RsiStore");
     admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
     for (const projectId of [PROJECT, OTHER_PROJECT]) {
       expect((await admin.post("/api/projects", { projectId, name: projectId })).status).toBe(201);
@@ -601,6 +604,7 @@ describe("RSI API: the native Penguin Adapter", () => {
     });
 
     it("refuses widening a native Penguin source's visibility via traces.push connection summary", async () => {
+      const before = store.getSource(limited)!;
       const limitedIngest = await mint(limited, "ingest");
       const { snapshot } = (await (
         await pull({ session_id: SESSION_B }, await mint(limited, "control"))
@@ -622,7 +626,12 @@ describe("RSI API: the native Penguin Adapter", () => {
         limitedIngest,
       );
       expect(res.status).toBe(403);
-      expect((await errorOf(res)).code).toBe("permission_denied");
+      expect(await errorOf(res)).toMatchObject({
+        code: "permission_denied",
+        phase: "push_traces",
+      });
+      expect(store.getSource(limited)!.defaultVisibility).toEqual(before.defaultVisibility);
+      expect(store.getSession(limited, SESSION_B)).toBeNull();
     });
 
     it("imports in-process and pushes as the same revision, by the same digests", async () => {
@@ -1085,13 +1094,118 @@ describe("RSI API: the native Penguin Adapter", () => {
       expect(await fs.readFile(skillPath(other, "SKILL.md"), "utf8")).toBe(winner["SKILL.md"]);
     });
 
-    it("refuses to replace a Skill that holds a symlink", async () => {
+    it("refuses to replace a Skill that holds a symlink or is a symlink itself", async () => {
       const name = freshName("pushlink");
       await install(name, { "SKILL.md": skillMd(name) });
       await fs.symlink(skillsRoot(), skillPath(name, "escape"), "junction");
       const res = await push(name, { "SKILL.md": skillMd(name, "new") }, "absent");
       expect(res.status).toBe(422);
+      expect((await errorOf(res)).code).toBe("skill_invalid_format");
       expect(await fs.readFile(skillPath(name, "SKILL.md"), "utf8")).toBe(skillMd(name));
+
+      // A symlink directly at the Skill root itself is refused with 403 target_write_denied.
+      const rootLink = freshName("rootlink");
+      const outside = path.join(t.root, `outside-${rootLink}`);
+      await fs.mkdir(outside, { recursive: true });
+      await fs.writeFile(path.join(outside, "SKILL.md"), "untouched");
+      await fs.symlink(outside, skillPath(rootLink), "junction");
+      const rootRes = await push(rootLink, { "SKILL.md": skillMd(rootLink, "new") }, "absent");
+      expect(rootRes.status).toBe(403);
+      expect(await errorOf(rootRes)).toMatchObject({
+        code: "target_write_denied",
+        phase: "push",
+        details: { name: rootLink },
+      });
+      expect(await fs.readFile(path.join(outside, "SKILL.md"), "utf8")).toBe("untouched");
+    });
+
+    it("rolls back disk changes when the ledger write fails during skills.push", async () => {
+      const name = freshName("ledgerfail");
+      const v1: Files = { "SKILL.md": skillMd(name, "v1"), "keep.txt": "keep" };
+      const v2: Files = { "SKILL.md": skillMd(name, "v2") };
+      await install(name, v1);
+      const stagingBase = path.join(skillsRoot(), ".rsi-staging");
+      const stagingBefore = await fs.readdir(stagingBase).catch(() => [] as string[]);
+
+      const original = store.recordSkillPush.bind(store);
+      store.recordSkillPush = () => {
+        throw new Error("simulated sqlite disk full");
+      };
+      try {
+        const res = await push(name, v2, hashOf(v1), { request_id: "ledger-fail-1" });
+        expect(res.status).toBe(503);
+        expect(await errorOf(res)).toMatchObject({
+          code: "source_unavailable",
+          phase: "internal",
+          retryable: true,
+        });
+      } finally {
+        store.recordSkillPush = original;
+      }
+
+      // Disk matches v1 exactly, no receipt was recorded, and no new staging entry was left behind.
+      expect(await fs.readFile(skillPath(name, "SKILL.md"), "utf8")).toBe(v1["SKILL.md"]);
+      expect(await fs.readFile(skillPath(name, "keep.txt"), "utf8")).toBe("keep");
+      expect(
+        store.getSkillPushReceipt(
+          SOURCE,
+          AGENT,
+          "ledger-fail-1",
+          store.getSkillEpoch(SOURCE, AGENT),
+        ),
+      ).toBeNull();
+      const stagingAfter = await fs.readdir(stagingBase).catch(() => [] as string[]);
+      expect(stagingAfter).toEqual(stagingBefore);
+    });
+
+    it("does not roll back a committed push when post-commit staging cleanup fails", async () => {
+      const name = freshName("cleanupfail");
+      const v1: Files = { "SKILL.md": skillMd(name, "v1") };
+      const v2: Files = { "SKILL.md": skillMd(name, "v2") };
+      await install(name, v1);
+
+      const { chmodSync } = await import("node:fs");
+      const stagingBase = path.join(skillsRoot(), ".rsi-staging");
+      const original = store.recordSkillPush.bind(store);
+      let chmodApplied = false;
+      let createdBackupId: string | undefined;
+      store.recordSkillPush = (...args) => {
+        original(...args);
+        // Make .rsi-staging read-only right after commit so the post-commit rm(stagingRoot) fails.
+        chmodSync(stagingBase, 0o555);
+        chmodApplied = true;
+      };
+      try {
+        const res = await push(name, v2, hashOf(v1), { request_id: "cleanup-fail-1" });
+        expect(res.status).toBe(200);
+        const body = (await res.json()) as SkillsPushResponse;
+        createdBackupId = body.backup_id;
+        expect(body.applied).toEqual([name]);
+        expect(body.backup_id).toBeDefined();
+        expect(chmodApplied).toBe(true);
+        // Confirm cleanup really failed (the staging entry was left behind) while the swap stayed.
+        expect(await fs.readdir(stagingBase)).toContain(body.backup_id);
+        expect(await fs.readFile(skillPath(name, "SKILL.md"), "utf8")).toBe(v2["SKILL.md"]);
+        expect(store.getSkillBackup(body.backup_id!)).not.toBeNull();
+        expect(
+          store.getSkillPushReceipt(
+            SOURCE,
+            AGENT,
+            "cleanup-fail-1",
+            store.getSkillEpoch(SOURCE, AGENT),
+          ),
+        ).not.toBeNull();
+      } finally {
+        store.recordSkillPush = original;
+        if (chmodApplied) {
+          await fs.chmod(stagingBase, 0o755).catch(() => undefined);
+          if (createdBackupId !== undefined) {
+            await fs
+              .rm(path.join(stagingBase, createdBackupId), { recursive: true, force: true })
+              .catch(() => undefined);
+          }
+        }
+      }
     });
   });
 

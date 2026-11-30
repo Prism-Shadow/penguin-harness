@@ -200,8 +200,10 @@ describe("revision arbitration", () => {
     });
 
     it.each([0, -1, 1.5, Number.NaN])("revision %s is invalid", (revision) => {
-      expect(arbitrateRevisionPush(null, snapshotPush(sealed({ revision })))).toMatchObject({
+      expect(arbitrateRevisionPush(null, snapshotPush(sealed({ revision })))).toEqual({
         kind: "invalid",
+        code: "invalid_request",
+        reason: "revision_not_positive_integer",
       });
     });
 
@@ -296,8 +298,10 @@ describe("revision arbitration", () => {
     });
 
     it("a negative base_revision is invalid", () => {
-      expect(arbitrateRevisionPush(held, deltaPush(v3, tail, {}, -1))).toMatchObject({
+      expect(arbitrateRevisionPush(held, deltaPush(v3, tail, {}, -1))).toEqual({
         kind: "invalid",
+        code: "invalid_request",
+        reason: "base_revision_not_non_negative_integer",
       });
     });
   });
@@ -407,8 +411,19 @@ describe("visibility filter", () => {
   });
 
   it("hiding tool_calls removes calls, outputs, the tool list, approvals and MCP events", () => {
+    const visible = filterSnapshotByVisibility(snapshotWith({}));
+    expect(payloadTypes(visible)).toEqual(
+      expect.arrayContaining(["mcp_connect_begin", "mcp_connect_end"]),
+    );
     const out = filterSnapshotByVisibility(snapshotWith({ tool_calls: "unknown" }));
-    for (const type of ["tool_call", "tool_call_output", "tool_list_ready", "approval_decision"]) {
+    for (const type of [
+      "tool_call",
+      "tool_call_output",
+      "tool_list_ready",
+      "approval_decision",
+      "mcp_connect_begin",
+      "mcp_connect_end",
+    ]) {
       expect(payloadTypes(out)).not.toContain(type);
     }
     expect(payloadTypes(out)).toContain("text");

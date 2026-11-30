@@ -141,6 +141,8 @@ export function fullConversation(): AmspRecord[] {
     record("event_msg", { type: "request_begin" }),
     record("model_msg", { type: "text", role: "user", text: "fix the test" }),
     record("event_msg", { type: "tool_list_ready", tools: [] }),
+    record("event_msg", { type: "mcp_connect_begin", server: "docs" }),
+    record("event_msg", { type: "mcp_connect_end", server: "docs", ok: true }),
     record("model_msg", { type: "tool_call", name: "shell", arguments: "{}" }),
     record("event_msg", { type: "approval_decision", decision: "allow" }),
     record("model_msg", { type: "tool_call_output", status: "completed", output: "ok" }),

@@ -50,7 +50,7 @@ describe("step 1: version and structure", () => {
     ["an array", []],
     ["an empty object", {}],
   ])("%s is not a proof", (_what, value) => {
-    expect(failure(value).step).toBe(1);
+    expect(failure(value)).toMatchObject({ step: 1, reason: "proof_version_unsupported" });
   });
 
   it("a proof_version other than 1 is unsupported", () => {
@@ -110,7 +110,7 @@ describe("step 2: whole-block integrity", () => {
 
   it("a forged proof_sha256 fails", () => {
     const proof = { ...prfcProof(), proof_sha256: "f".repeat(64) };
-    expect(failure(proof).step).toBe(2);
+    expect(failure(proof)).toMatchObject({ step: 2, reason: "proof_sha256_mismatch" });
   });
 
   it("an added member that is sealed in is accepted: the seal covers it", () => {
@@ -141,7 +141,10 @@ describe("step 3: the Benchmark is locked", () => {
   });
 
   it("the top-level digest differing from both sides fails", () => {
-    expect(failure(resealed((p) => (p.benchmark_content_sha256 = "2".repeat(64)))).step).toBe(3);
+    expect(failure(resealed((p) => (p.benchmark_content_sha256 = "2".repeat(64))))).toMatchObject({
+      step: 3,
+      reason: "benchmark_content_mismatch",
+    });
   });
 });
 
@@ -153,7 +156,10 @@ describe("step 4: the gate", () => {
       step: 4,
       reason: "score_not_improved",
     });
-    expect(failure(resealed((p) => (p.delta.score = -3))).step).toBe(4);
+    expect(failure(resealed((p) => (p.delta.score = -3)))).toMatchObject({
+      step: 4,
+      reason: "score_not_improved",
+    });
   });
 
   it("score_strict with any regression fails even when the total score rose", () => {
@@ -182,7 +188,7 @@ describe("step 4: the gate", () => {
       p.gate_policy = "pareto";
       p.regressions = [regression];
     });
-    expect(failure(proof).step).toBe(4);
+    expect(failure(proof)).toMatchObject({ step: 4, reason: "regressions_present" });
   });
 
   const override = {
@@ -233,15 +239,45 @@ describe("step 4: the gate", () => {
       details: { unacknowledged: "1" },
     });
     expect(JSON.stringify(verdict)).not.toContain("SECRET-CASE-9");
+
+    // Partial acknowledgement (2 regressions, only 1 acknowledged) still fails without leaking.
+    const partial = resealed((p) => {
+      p.gate_decision = "override_by_user";
+      p.regressions = [
+        { case_id: "CASE-A", baseline_score: 90, candidate_score: 70 },
+        { case_id: "SECRET-CASE-B", baseline_score: 85, candidate_score: 50 },
+      ];
+      p.override = { ...override, acknowledged_regressions: ["CASE-A"] };
+    });
+    const partialVerdict = failure(partial);
+    expect(partialVerdict).toMatchObject({
+      step: 4,
+      reason: "unacknowledged_regression",
+      details: { unacknowledged: "1" },
+    });
+    expect(JSON.stringify(partialVerdict)).not.toContain("SECRET-CASE-B");
+
+    // Acknowledging all regressions passes.
+    const full = resealed((p) => {
+      p.gate_decision = "override_by_user";
+      p.regressions = [
+        { case_id: "CASE-A", baseline_score: 90, candidate_score: 70 },
+        { case_id: "CASE-B", baseline_score: 85, candidate_score: 50 },
+      ];
+      p.override = { ...override, acknowledged_regressions: ["CASE-B", "CASE-A"] };
+    });
+    expect(verifyVerificationProof(full, PRFC_CONTEXT)).toEqual({ ok: true });
   });
 
-  it("score_strict rejects a positive delta when candidate metrics did not beat baseline", () => {
-    const proof = resealed((p) => {
-      p.candidate.metrics.score = p.baseline.metrics.score - 5;
-      p.candidate.evaluation_id = computeEvaluationId(p.candidate);
-      p.delta.score = 10;
-    });
-    expect(failure(proof)).toMatchObject({ step: 4, reason: "score_not_improved" });
+  it("score_strict rejects a positive delta when candidate metrics are lower than or equal to baseline", () => {
+    for (const diff of [-5, 0]) {
+      const proof = resealed((p) => {
+        p.candidate.metrics.score = p.baseline.metrics.score + diff;
+        p.candidate.evaluation_id = computeEvaluationId(p.candidate);
+        p.delta.score = 10;
+      });
+      expect(failure(proof)).toMatchObject({ step: 4, reason: "score_not_improved" });
+    }
   });
 
   it("an empty string bundle_sha256 is rejected at step 1", () => {
@@ -260,7 +296,11 @@ describe("step 4: the gate", () => {
       p.gate_decision = "override_by_user";
       p.override = { approved_by: "a", approved_at: "t", reason: "r" };
     });
-    expect(failure(proof).step).toBe(1);
+    expect(failure(proof)).toMatchObject({
+      step: 1,
+      reason: "proof_malformed",
+      details: { path: "override.acknowledged_regressions" },
+    });
   });
 });
 
@@ -311,8 +351,13 @@ describe("step 5: coverage and symmetry decide an automatic approval", () => {
     expect(failure(resealed((p) => (p.baseline.runs_per_case = 1)))).toMatchObject({
       step: 5,
       reason: "runs_per_case_below_two",
+      details: { side: "baseline" },
     });
-    expect(failure(resealed((p) => (p.candidate.runs_per_case = 1))).step).toBe(5);
+    expect(failure(resealed((p) => (p.candidate.runs_per_case = 1)))).toMatchObject({
+      step: 5,
+      reason: "runs_per_case_below_two",
+      details: { side: "candidate" },
+    });
   });
 
   it("different run counts on the two sides fail", () => {
@@ -457,7 +502,11 @@ describe("step 7: the assets", () => {
     const proof = resealed((p) => {
       p.candidate.bundle_sha256 = "5".repeat(64);
     });
-    expect(failure(proof).step).toBe(7);
+    expect(failure(proof)).toMatchObject({
+      step: 7,
+      reason: "candidate_bundle_mismatch",
+      details: { name: "review-helper" },
+    });
   });
 
   it("two Skills in one push fail: a proof pairs one bundle per side", () => {
@@ -472,7 +521,10 @@ describe("step 7: the assets", () => {
   });
 
   it("no Skill in the push fails", () => {
-    expect(failure(prfcProof(), { ...PRFC_CONTEXT, skills: [] }).step).toBe(7);
+    expect(failure(prfcProof(), { ...PRFC_CONTEXT, skills: [] })).toMatchObject({
+      step: 7,
+      reason: "exactly_one_skill_required",
+    });
   });
 
   it("a new Skill passes when base_hashes says absent and the baseline bundle is null", () => {
@@ -486,7 +538,11 @@ describe("step 7: the assets", () => {
 
   it("a new Skill is refused when the baseline claims an existing bundle", () => {
     const context = { ...PRFC_CONTEXT, base_hashes: { "review-helper": "absent" } };
-    expect(failure(prfcProof(), context).step).toBe(7);
+    expect(failure(prfcProof(), context)).toMatchObject({
+      step: 7,
+      reason: "baseline_bundle_mismatch",
+      details: { name: "review-helper" },
+    });
   });
 });
 
@@ -502,15 +558,27 @@ describe("step 8: the evaluation_ids", () => {
 
   it("a candidate whose claims do not reproduce its evaluation_id fails", () => {
     const verdict = failure(resealed((p) => (p.candidate.agent_state_version = "as-forged")));
-    expect(verdict).toMatchObject({ step: 8, details: { side: "candidate" } });
+    expect(verdict).toMatchObject({
+      step: 8,
+      reason: "evaluation_id_mismatch",
+      details: { side: "candidate" },
+    });
   });
 
   it("a metric member this version does not know still counts toward the fingerprint", () => {
-    expect(failure(resealed((p) => (p.candidate.metrics.p95_ms = 10))).step).toBe(8);
+    expect(failure(resealed((p) => (p.candidate.metrics.p95_ms = 10)))).toMatchObject({
+      step: 8,
+      reason: "evaluation_id_mismatch",
+      details: { side: "candidate" },
+    });
   });
 
   it("a forged evaluation_id fails", () => {
-    expect(failure(resealed((p) => (p.baseline.evaluation_id = "7".repeat(64)))).step).toBe(8);
+    expect(failure(resealed((p) => (p.baseline.evaluation_id = "7".repeat(64))))).toMatchObject({
+      step: 8,
+      reason: "evaluation_id_mismatch",
+      details: { side: "baseline" },
+    });
   });
 });
 

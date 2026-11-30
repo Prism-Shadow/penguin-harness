@@ -36,6 +36,7 @@ import type {
 } from "@prismshadow/rsi-protocol";
 import type { RsiStore } from "@prismshadow/penguin-library-rsi";
 import { bodyLimitBytes } from "@prismshadow/penguin-library-setting/attachment-limits";
+import { hashRsiToken } from "../src/rsi/keys.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -225,7 +226,9 @@ describe("RSI API: traces.push and the Project routes", () => {
         { source_id: "x1", harness_type: "codex", endpoint_url: "ftp://adapter" },
         { source_id: "x1", harness_type: "codex", default_visibility: { messages: "available" } },
       ]) {
-        expect((await admin.post(`${ADMIN}/sources`, body)).status).toBe(400);
+        const res = await admin.post(`${ADMIN}/sources`, body);
+        expect(res.status, JSON.stringify(body)).toBe(400);
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe("bad_request");
       }
     });
 
@@ -237,7 +240,9 @@ describe("RSI API: traces.push and the Project routes", () => {
         { role: "root", name: "n" },
         { role: "ingest", name: "  " },
       ]) {
-        expect((await admin.post(`${ADMIN}/sources/${SOURCE}/tokens`, body)).status).toBe(400);
+        const res = await admin.post(`${ADMIN}/sources/${SOURCE}/tokens`, body);
+        expect(res.status, JSON.stringify(body)).toBe(400);
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe("bad_request");
       }
     });
 
@@ -311,6 +316,44 @@ describe("RSI API: traces.push and the Project routes", () => {
       const { secret } = await mint(SOURCE, { role: "control", name: "ctl" });
       expect(secret).toMatch(/^rsi_ctl_/);
       await refusal(await push(body(), { token: secret }), 403, "permission_denied");
+    });
+
+    it("an ingest token with no scopes is 403 permission_denied, and a malformed expires_at fails closed with 401", async () => {
+      const emptyScopeSecret = `rsi_ing_${"a".repeat(43)}`;
+      store.insertToken({
+        tokenId: "tok-empty-scopes",
+        sourceId: SOURCE,
+        projectId: PROJECT,
+        tokenHash: hashRsiToken(emptyScopeSecret),
+        prefix: emptyScopeSecret.slice(0, 16),
+        role: "ingest",
+        name: "empty-scopes",
+        scopes: [],
+        createdBy: "admin",
+        createdAt: new Date().toISOString(),
+        expiresAt: null,
+        revokedAt: null,
+        lastUsedAt: null,
+      });
+      await refusal(await push(body(), { token: emptyScopeSecret }), 403, "permission_denied");
+
+      const badExpirySecret = `rsi_ing_${"b".repeat(43)}`;
+      store.insertToken({
+        tokenId: "tok-bad-expiry",
+        sourceId: SOURCE,
+        projectId: PROJECT,
+        tokenHash: hashRsiToken(badExpirySecret),
+        prefix: badExpirySecret.slice(0, 16),
+        role: "ingest",
+        name: "bad-expiry",
+        scopes: ["traces:push"],
+        createdBy: "admin",
+        createdAt: new Date().toISOString(),
+        expiresAt: "not-a-valid-date",
+        revokedAt: null,
+        lastUsedAt: null,
+      });
+      await refusal(await push(body(), { token: badExpirySecret }), 401, "unauthorized");
     });
 
     it("a token of another source, or a body naming one, is 403 permission_denied", async () => {
@@ -389,30 +432,61 @@ describe("RSI API: traces.push and the Project routes", () => {
       expect(await envelopeOf(res)).toMatchObject({ code: "invalid_request", phase: "discovery" });
     });
 
-    it("non-penguin sources are refused with 501 on native adapter routes, and M2 hook/eval stubs return 501 after auth", async () => {
-      const { secret: fullControl } = await mint(SOURCE, {
+    it("non-penguin sources are refused with 501 on all native adapter routes even with full capabilities, and M2 hook/eval stubs return 501 after auth", async () => {
+      const fullCapSource = "codex-full-caps";
+      expect(
+        (
+          await admin.post(`${ADMIN}/sources`, {
+            source_id: fullCapSource,
+            harness_type: "codex",
+            connection_modes: ["push", "pull"],
+            capabilities: {
+              traces: { list: true, pull: true, push: true, source_replay: false },
+              skills: {
+                pull: true,
+                push: true,
+                rollback: true,
+                needs_manual_approval: false,
+                scopes: [],
+                writable: true,
+              },
+              hooks: { install: true, events: ["pre_tool_use"] },
+              eval: { run: true },
+            },
+          })
+        ).status,
+      ).toBe(201);
+      const { secret: fullControl } = await mint(fullCapSource, {
         role: "control",
         name: "full-ctl",
         scopes: ["control:read", "hooks:read", "hooks:manage", "skills:write", "eval:run"],
       });
-      const { secret: readOnly } = await mint(SOURCE, {
+      const { secret: readOnly } = await mint(fullCapSource, {
         role: "control",
         name: "ro-ctl",
         scopes: ["control:read"],
       });
-      const nativeRes = await t.app.request(`${PREFIX}/traces/list`, {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          authorization: `Bearer ${fullControl}`,
-        },
-        body: "{}",
-      });
-      expect(nativeRes.status).toBe(501);
-      expect(await envelopeOf(nativeRes)).toMatchObject({
-        code: "unsupported_capability",
-        phase: "pull_traces",
-      });
+      for (const [route, phase] of [
+        ["/traces/list", "pull_traces"],
+        ["/traces/pull", "pull_traces"],
+        ["/skills/pull", "skills"],
+        ["/skills/push", "push"],
+        ["/skills/rollback", "rollback"],
+      ] as const) {
+        const nativeRes = await t.app.request(`${PREFIX}${route}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            authorization: `Bearer ${fullControl}`,
+          },
+          body: "{}",
+        });
+        expect(nativeRes.status, `POST ${route}`).toBe(501);
+        expect(await envelopeOf(nativeRes)).toMatchObject({
+          code: "unsupported_capability",
+          phase,
+        });
+      }
 
       // Unauthenticated -> 401; under-scoped -> 403; authorized -> 501 unsupported_capability
       expect((await t.app.request(`${PREFIX}/hooks/status`)).status).toBe(401);
@@ -595,47 +669,136 @@ describe("RSI API: traces.push and the Project routes", () => {
         connectionModes: ["push"],
         defaultVisibility: NO_TOOLS,
       });
-      const bad = await push({
-        ...snapshotPush([record("c2")], { session_id: "c2" }),
-        connection: 1,
+
+      // Independent source for malformed connection and privilege-escalation checks so they never
+      // depend on earlier tests mutating SOURCE.
+      const lockedSource = "codex-conn-lock";
+      expect(
+        (
+          await admin.post(`${ADMIN}/sources`, {
+            source_id: lockedSource,
+            harness_type: "codex",
+            connection_modes: ["push"],
+            default_visibility: AVAILABLE,
+          })
+        ).status,
+      ).toBe(201);
+      const { secret: lockedIngest } = await mint(lockedSource, {
+        role: "ingest",
+        name: "conn-lock-ing",
       });
+      const before = store.getSource(lockedSource)!;
+      const baseConnection = {
+        harness_type: "codex",
+        harness_version: "0.173.0",
+        connection_modes: ["push"],
+        access_level: "gray_box",
+        capabilities: before.capabilities,
+        default_visibility: NO_TOOLS,
+      };
+
+      const bad = await push(
+        {
+          ...snapshotPush([record("c2")], { session_id: "c2", source_id: lockedSource }),
+          connection: 1,
+        },
+        { token: lockedIngest },
+      );
       expect(bad.status).toBe(400);
+      expect(await envelopeOf(bad)).toMatchObject({
+        code: "invalid_request",
+        phase: "push_traces",
+      });
+      expect(store.getSession(lockedSource, "c2")).toBeNull();
 
       // Empty capabilities object is malformed (400), not accepted as valid capabilities.
-      const emptyCaps = await push({
-        ...snapshotPush([record("c3")], { session_id: "c3" }),
-        connection: { ...connection, capabilities: {} },
-      });
+      const emptyCaps = await push(
+        {
+          ...snapshotPush([record("c3")], { session_id: "c3", source_id: lockedSource }),
+          connection: { ...baseConnection, capabilities: {} },
+        },
+        { token: lockedIngest },
+      );
       expect(emptyCaps.status).toBe(400);
+      expect(await envelopeOf(emptyCaps)).toMatchObject({
+        code: "invalid_request",
+        phase: "push_traces",
+      });
+      expect(store.getSession(lockedSource, "c3")).toBeNull();
 
       // An ingest token cannot escalate capabilities, enable pull mode, or change harness_type.
-      const currentCaps = store.getSource(SOURCE)!.capabilities;
-      const escalateCaps = await push({
-        ...snapshotPush([record("c4")], { session_id: "c4" }),
-        connection: {
-          ...connection,
-          capabilities: {
-            ...currentCaps,
-            skills: { ...currentCaps.skills, push: true, writable: true },
+      const escalateCaps = await push(
+        {
+          ...snapshotPush([record("c4")], { session_id: "c4", source_id: lockedSource }),
+          connection: {
+            ...baseConnection,
+            capabilities: {
+              ...before.capabilities,
+              skills: { ...before.capabilities.skills, push: true, writable: true },
+            },
           },
         },
-      });
+        { token: lockedIngest },
+      );
       expect(escalateCaps.status).toBe(403);
-      expect((await envelopeOf(escalateCaps)).code).toBe("permission_denied");
-
-      const escalatePull = await push({
-        ...snapshotPush([record("c5")], { session_id: "c5" }),
-        connection: { ...connection, connection_modes: ["push", "pull"] },
+      expect(await envelopeOf(escalateCaps)).toMatchObject({
+        code: "permission_denied",
+        phase: "push_traces",
       });
+      expect(store.getSession(lockedSource, "c4")).toBeNull();
+
+      const escalatePull = await push(
+        {
+          ...snapshotPush([record("c5")], { session_id: "c5", source_id: lockedSource }),
+          connection: { ...baseConnection, connection_modes: ["push", "pull"] },
+        },
+        { token: lockedIngest },
+      );
       expect(escalatePull.status).toBe(403);
-      expect((await envelopeOf(escalatePull)).code).toBe("permission_denied");
-
-      const changeHarness = await push({
-        ...snapshotPush([record("c6")], { session_id: "c6" }),
-        connection: { ...connection, harness_type: "penguin" },
+      expect(await envelopeOf(escalatePull)).toMatchObject({
+        code: "permission_denied",
+        phase: "push_traces",
       });
+      expect(store.getSession(lockedSource, "c5")).toBeNull();
+
+      const changeHarness = await push(
+        {
+          ...snapshotPush([record("c6")], { session_id: "c6", source_id: lockedSource }),
+          connection: { ...baseConnection, harness_type: "penguin" },
+        },
+        { token: lockedIngest },
+      );
       expect(changeHarness.status).toBe(403);
-      expect((await envelopeOf(changeHarness)).code).toBe("permission_denied");
+      expect(await envelopeOf(changeHarness)).toMatchObject({
+        code: "permission_denied",
+        phase: "push_traces",
+      });
+      expect(store.getSession(lockedSource, "c6")).toBeNull();
+      expect(store.getSource(lockedSource)).toEqual(before);
+    });
+
+    it("a delta over an empty-record snapshot fails 503 when the base blob is missing", async () => {
+      const emptySnap = await push(snapshotPush([], { session_id: "empty-base" }));
+      expect(emptySnap.status).toBe(200);
+      const { content_sha256: emptyDigest } = (await emptySnap.json()) as {
+        content_sha256: string;
+      };
+      const blobPath = path.join(t.root, "rsi", "blobs", `${emptyDigest}.json`);
+      await fs.rm(blobPath);
+
+      const delta = await push(
+        deltaPush([], [record("after-empty")], 1, { session_id: "empty-base", revision: 2 }),
+      );
+      expect(delta.status).toBe(503);
+      expect(await envelopeOf(delta)).toMatchObject({
+        code: "source_unavailable",
+        phase: "push_traces",
+        retryable: true,
+      });
+      expect(store.getSession(SOURCE, "empty-base")).toMatchObject({
+        storedRevision: 1,
+        recordCount: 0,
+      });
     });
 
     it("concurrent pushes of one revision store it once and acknowledge the rest as duplicates", async () => {
@@ -863,6 +1026,18 @@ describe("RSI API: traces.push and the Project routes", () => {
         });
         expect(ordinary.status).toBe(413);
         expect(await ordinary.json()).not.toHaveProperty("error.phase");
+        // Non-push RSI endpoints keep the smaller attachment cap rather than the 20 MB push cap.
+        const smallRsi = await t.app.request(`${PREFIX}/traces/list`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ pad: "x".repeat(cap + 1024) }),
+        });
+        expect(smallRsi.status).toBe(413);
+        expect(await envelopeOf(smallRsi)).toMatchObject({
+          code: "payload_too_large",
+          phase: "pull_traces",
+          retryable: false,
+        });
         const res = await push(snapshotPush([filler(15 * 1024 * 1024)], { session_id: "big" }));
         expect(res.status).toBe(200);
         expect(await res.json()).toMatchObject({ accepted: "stored" });
@@ -888,17 +1063,33 @@ describe("RSI API: traces.push and the Project routes", () => {
       });
     });
 
-    it("a Session above 50,000 records is 413 payload_too_large and stores nothing", async () => {
+    it("a Session above 50,000 records (snapshot or delta) is 413 payload_too_large and stores nothing", async () => {
       const records = Array.from({ length: 50_001 }, () => ({}) as AmspRecord);
       const res = await push(snapshotPush(records, { session_id: "many" }));
       expect(res.status).toBe(413);
       expect(await envelopeOf(res)).toMatchObject({ code: "payload_too_large" });
       expect(store.getSession(SOURCE, "many")).toBeNull();
+
+      const maxBase = Array.from({ length: 50_000 }, () => ({}) as AmspRecord);
+      const seeded = await push(snapshotPush(maxBase, { session_id: "many-delta" }));
+      expect(seeded.status).toBe(200);
+      const overflowDelta = await push(
+        deltaPush(maxBase, [{} as AmspRecord], 1, { session_id: "many-delta", revision: 2 }),
+      );
+      expect(overflowDelta.status).toBe(413);
+      expect(await envelopeOf(overflowDelta)).toMatchObject({
+        code: "payload_too_large",
+        phase: "push_traces",
+      });
+      expect(store.getSession(SOURCE, "many-delta")).toMatchObject({
+        storedRevision: 1,
+        recordCount: 50_000,
+      });
     });
   });
 
   describe("who may use the Project routes", () => {
-    it("a member reads but does not mint, register or purge; an outsider is turned away", async () => {
+    it("a member reads but does not mint, register or purge; an outsider is turned away; local API token is refused on owner writes", async () => {
       const member = apiClient(t.app, (await provisionUser(t.app, "rsi_member")).cookie);
       const outsider = apiClient(t.app, (await provisionUser(t.app, "rsi_outsider")).cookie);
       expect(
@@ -908,16 +1099,56 @@ describe("RSI API: traces.push and the Project routes", () => {
       expect((await member.get(`${ADMIN}/sources`)).status).toBe(200);
       expect((await member.get(`${ADMIN}/sessions`)).status).toBe(200);
       expect((await member.get(`${ADMIN}/sources/${SOURCE}/tokens`)).status).toBe(200);
-      const mintAttempt = await member.post(`${ADMIN}/sources/${SOURCE}/tokens`, {
-        role: "ingest",
-        name: "member",
-      });
-      expect(mintAttempt.status).toBe(403);
-      expect(
-        (await member.post(`${ADMIN}/sources`, { source_id: "m1", harness_type: "custom" })).status,
-      ).toBe(403);
-      expect((await member.delete(`${ADMIN}/sessions/${SOURCE}/s1/revisions/2`)).status).toBe(403);
+      for (const res of [
+        await member.post(`${ADMIN}/sources/${SOURCE}/tokens`, {
+          role: "ingest",
+          name: "member",
+        }),
+        await member.post(`${ADMIN}/sources`, { source_id: "m1", harness_type: "custom" }),
+        await member.delete(`${ADMIN}/sources/${SOURCE}`),
+        await member.delete(`${ADMIN}/sources/${SOURCE}/tokens/${ingestId}`),
+        await member.delete(`${ADMIN}/sessions/${SOURCE}/s1/revisions/2`),
+      ]) {
+        expect(res.status).toBe(403);
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          "owner_required",
+        );
+      }
+      expect(store.getSource(SOURCE)).not.toBeNull();
       expect(store.getRevision(SOURCE, "s1", 2)).not.toBeNull();
+
+      // The local API token (what Session subprocesses hold) is refused by requireHuman on owner writes.
+      const apiTokenHeaders = {
+        authorization: `Bearer ${t.deps.authService.localApiToken()}`,
+        "content-type": "application/json",
+      };
+      for (const res of [
+        await t.app.request(`${ADMIN}/sources`, {
+          method: "POST",
+          headers: apiTokenHeaders,
+          body: JSON.stringify({ source_id: "from-cli", harness_type: "custom" }),
+        }),
+        await t.app.request(`${ADMIN}/sources/${SOURCE}/tokens`, {
+          method: "POST",
+          headers: apiTokenHeaders,
+          body: JSON.stringify({ role: "ingest", name: "from-cli" }),
+        }),
+        await t.app.request(`${ADMIN}/sources/${SOURCE}`, {
+          method: "DELETE",
+          headers: apiTokenHeaders,
+        }),
+        await t.app.request(`${ADMIN}/sources/${SOURCE}/tokens/${ingestId}`, {
+          method: "DELETE",
+          headers: apiTokenHeaders,
+        }),
+      ]) {
+        expect(res.status).toBe(403);
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          "human_required",
+        );
+      }
+      expect(store.getSource("from-cli")).toBeNull();
+      expect(store.getSource(SOURCE)).not.toBeNull();
 
       for (const res of [
         await outsider.get(`${ADMIN}/sources`),
@@ -925,8 +1156,15 @@ describe("RSI API: traces.push and the Project routes", () => {
         await outsider.post(`${ADMIN}/sources/${SOURCE}/tokens`, { role: "ingest", name: "x" }),
       ]) {
         expect(res.status).toBe(404);
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          "project_not_found",
+        );
       }
-      expect((await t.app.request(`${ADMIN}/sources`)).status).toBe(401);
+      const unauth = await t.app.request(`${ADMIN}/sources`);
+      expect(unauth.status).toBe(401);
+      expect(((await unauth.json()) as { error: { code: string } }).error.code).toBe(
+        "unauthorized",
+      );
     });
 
     it("another Project's route never reaches this Project's source", async () => {

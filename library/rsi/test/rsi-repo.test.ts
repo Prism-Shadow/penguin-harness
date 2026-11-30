@@ -273,20 +273,25 @@ describe("commitRevision", () => {
     expect(repo.listRevisions("src1", "s1")).toHaveLength(2);
   });
 
-  it("leaves the Session as it was when the revision insert fails, and the connection usable", () => {
+  it("rolls back the Session update when the second SQL statement (revision insert) fails, and keeps the connection usable", () => {
     const stored = commit(1);
-    // A commit for a source nobody registered fails on the Session's foreign key.
-    expect(() =>
-      repo.commitRevision({
-        projectId: "p1",
-        header: header(1, "x", { source_id: "unregistered" }),
-        recordCount: 1,
-        at: at(2),
-      }),
-    ).toThrow(/FOREIGN KEY/);
-    expect(repo.getSession("unregistered", "s1")).toBeNull();
-    expect(repo.getSession("src1", "s1")).toEqual(stored);
-    // The failed transaction was rolled back, so the next one can begin.
+    db.exec(`
+      CREATE TEMP TRIGGER fail_revision_insert
+      BEFORE INSERT ON rsi_revisions
+      WHEN NEW.revision = 2
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated_revision_failure');
+      END;
+    `);
+    try {
+      expect(() => commit(2, "would-have-updated-session")).toThrow(/simulated_revision_failure/);
+      // The first statement (UPSERT into rsi_sessions) was rolled back with the transaction.
+      expect(repo.getSession("src1", "s1")).toEqual(stored);
+      expect(repo.listRevisions("src1", "s1").map((r) => r.revision)).toEqual([1]);
+    } finally {
+      db.exec("DROP TRIGGER IF EXISTS fail_revision_insert");
+    }
+    // The failed transaction was rolled back cleanly, so the next commit succeeds.
     expect(commit(2).storedRevision).toBe(2);
   });
 
@@ -477,7 +482,7 @@ describe("Skill write-back ledger", () => {
     expect(repo.getSkillBackup("ghost")).toBeNull();
   });
 
-  it("recordSkillPush and recordSkillRollback commit backup + receipt and restore + epoch atomically", () => {
+  it("recordSkillPush and recordSkillRollback roll back the first write when the second write fails", () => {
     const backup = {
       backupId: "bk-atomic",
       sourceId: "src1",
@@ -487,12 +492,51 @@ describe("Skill write-back ledger", () => {
       createdAt: at(1),
       restoredAt: null,
     };
+
+    // Fault inject: fail the receipt insert after backup insert succeeds.
+    db.exec(`
+      CREATE TEMP TRIGGER fail_receipt_insert
+      BEFORE INSERT ON rsi_skill_push_receipts
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated_receipt_failure');
+      END;
+    `);
+    try {
+      expect(() => repo.recordSkillPush(backup, receipt(0, "atomic-payload"))).toThrow(
+        /simulated_receipt_failure/,
+      );
+      expect(repo.getSkillBackup("bk-atomic")).toBeNull();
+      expect(repo.getSkillPushReceipt("src1", "coder", "req-1", 0)).toBeNull();
+    } finally {
+      db.exec("DROP TRIGGER IF EXISTS fail_receipt_insert");
+    }
+
+    // Without the fault, both commit together.
     repo.recordSkillPush(backup, receipt(0, "atomic-payload"));
     expect(repo.getSkillBackup("bk-atomic")).toEqual(backup);
     expect(repo.getSkillPushReceipt("src1", "coder", "req-1", 0)).toEqual(
       receipt(0, "atomic-payload"),
     );
 
+    // Fault inject: fail the epoch upsert after backup.restored_at update succeeds.
+    db.exec(`
+      CREATE TEMP TRIGGER fail_epoch_insert
+      BEFORE INSERT ON rsi_skill_epochs
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated_epoch_failure');
+      END;
+    `);
+    try {
+      expect(() => repo.recordSkillRollback("bk-atomic", "src1", "coder", at(2))).toThrow(
+        /simulated_epoch_failure/,
+      );
+      expect(repo.getSkillBackup("bk-atomic")?.restoredAt).toBeNull();
+      expect(repo.getSkillEpoch("src1", "coder")).toBe(0);
+    } finally {
+      db.exec("DROP TRIGGER IF EXISTS fail_epoch_insert");
+    }
+
+    // Without the fault, restore timestamp and epoch bump commit together.
     expect(repo.recordSkillRollback("bk-atomic", "src1", "coder", at(2))).toBe(1);
     expect(repo.getSkillBackup("bk-atomic")?.restoredAt).toBe(at(2));
     expect(repo.getSkillEpoch("src1", "coder")).toBe(1);
