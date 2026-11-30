@@ -65,9 +65,13 @@
   },
   "dependencies": {
     "@modelcontextprotocol/client": "^2.3.1",
+    "@napi-rs/triples": "^2.2.1",
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/mmsp": "^0.5.12",
     "arktype": "^2.2.3",
+    "chevrotain": "^13.2.0",
+    "detect-libc": "^2.1.2",
+    "semver": "^7.8.6",
     "smol-toml": "^1.9.1",
     "yaml": "^2.5.0"
   },
@@ -76,6 +80,7 @@
     "@modelcontextprotocol/server": "^2.3.1",
     "@prismshadow/skills": "workspace:*",
     "@types/node": "^24.0.0",
+    "@types/semver": "^7.8.0",
     "@vitest/coverage-v8": "4.1.12",
     "dotenv": "^17.0.0",
     "tsup": "^8.3.0",

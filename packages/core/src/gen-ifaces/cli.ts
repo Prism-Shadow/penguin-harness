@@ -12,6 +12,7 @@ import {
   resolveDeferredChildrenAndWiring,
 } from "./collect-modules.js";
 import { writeOrCheckOutputs } from "./emit.js";
+import { extractFeatureTable } from "./extract-features.js";
 import {
   checkDecoratedInterface,
   createLiteralReaders,
@@ -203,6 +204,12 @@ function runGenIfaces(argv: readonly string[] = process.argv.slice(2)): void {
   for (const [alias, primary] of state.exportAliases) {
     if (state.table[primary] !== undefined) state.table[alias] = state.table[primary]!;
   }
+
+  const extractedFeatures = extractFeatureTable(state);
+  if (extractedFeatures.features !== undefined) state.features = extractedFeatures.features;
+  if (extractedFeatures.byFeature !== undefined) state.byFeature = extractedFeatures.byFeature;
+  if (extractedFeatures.deps !== undefined) state.deps = extractedFeatures.deps;
+
   for (const w of state.warnings) console.warn(`gen-ifaces: warning: ${w}`);
   for (const dep of state.implementationDeps) {
     state.errors.push(

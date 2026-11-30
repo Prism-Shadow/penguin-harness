@@ -1,4 +1,5 @@
 import type ts from "typescript";
+import type { PluginTableDep, PluginTableFeature } from "../plugin/table.js";
 
 export type Ts = typeof ts;
 
@@ -89,6 +90,9 @@ export interface GenState {
   readonly manifests: Record<string, ManifestEntry>;
   pluginDecl: PluginDecl | null;
   browserDecl: BrowserDecl | null;
+  features?: Record<string, PluginTableFeature>;
+  byFeature?: string[];
+  deps?: PluginTableDep[];
   ownPackage: string | null | undefined;
   readonly moduleNameByClassName: Map<string, string>;
   moduleNameBySymbol: Map<ts.Symbol, string>;
