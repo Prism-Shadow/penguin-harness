@@ -1,13 +1,9 @@
 /**
- * One RFC document's page: the H1 title and Copy Markdown button in the header, the computed
- * header facts (current version, last update, related pull requests — RfcDocMeta), then the raw
- * Markdown body (metadata bullets, numbered sections) rendered through the
- * shared site prose's `doc` variant inside the 3-column RFC layout shell, with previous/next
- * pagination and an "Edit this page on GitHub" link at the foot. The active site locale selects
- * the English or Chinese document pair automatically.
+ * Thin PenguinHarness route over `@artspec/ui-react`'s `<RfcDocView>`.
  */
 import { useMemo } from "react";
 import { Link, useParams } from "react-router";
+import { RfcDocView } from "@artspec/ui-react";
 import {
   extractToc,
   highlightSiteCode,
@@ -17,12 +13,7 @@ import {
   useActiveTocEntry,
   useSiteLocale,
 } from "@prismshadow/penguin-ui/site";
-import {
-  RFC_MD_COMPONENTS,
-  RfcChangesTimeline,
-  RfcDocMeta,
-  RfcShell,
-} from "../components/rfc-sidebar";
+import { RFC_MD_COMPONENTS, usePenguinRfcShellProps } from "../components/rfc-sidebar";
 import { useDocumentMeta } from "../lib/document-meta";
 import {
   repositoryHref,
@@ -46,6 +37,7 @@ export function RfcDocPage() {
   const doc = entry ? rfcDocForLocale(entry, locale) : undefined;
   const title = entry ? rfcEntryTitle(entry, locale) : S.rfcs.title;
   useDocumentMeta(`${title} | ${S.siteName}`, S.rfcs.description);
+
   const meta = entry ? rfcEntryMeta(entry, locale) : undefined;
   const changes = entry ? rfcEntryChanges(entry, locale) : undefined;
   const tocSource = useMemo(() => (doc ? rfcBodyMarkdown(doc.raw) : ""), [doc]);
@@ -63,6 +55,16 @@ export function RfcDocPage() {
   const indexBody = useMemo(() => rfcIndexMarkdown(locale), [locale]);
   const toc = useMemo(() => extractToc(tocSource), [tocSource]);
   const { activeId, pinTo } = useActiveTocEntry(toc);
+  const shortTitle = entry ? rfcEntryShortTitle(entry, locale) : "";
+  const shellProps = usePenguinRfcShellProps({
+    activeId: entry?.id ?? "",
+    mobileLabel: entry ? `${shortRfcNumber(entry.number)} ${shortTitle}` : S.rfcs.title,
+    editHref: doc ? repositoryHref(doc.file) : repositoryHref("README.md"),
+    indexSearchBody: indexBody,
+    toc,
+    activeTocId: activeId,
+    onPinToc: pinTo,
+  });
 
   if (!entry || !doc || !meta) {
     return (
@@ -78,42 +80,37 @@ export function RfcDocPage() {
     );
   }
 
-  const shortTitle = rfcEntryShortTitle(entry, locale);
-
   return (
-    <RfcShell
-      activeId={entry.id}
-      mobileLabel={`${shortRfcNumber(entry.number)} ${shortTitle}`}
-      editHref={repositoryHref(doc.file)}
-      indexSearchBody={indexBody}
-      toc={toc}
-      activeTocId={activeId}
-      onPinToc={pinTo}
-    >
-      <header>
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-          <h1 className="text-3xl font-semibold tracking-tight text-balance">{title}</h1>
-          <div className="pt-1.5">
-            <SiteCopyButton
-              text={doc.raw}
-              label={S.rfcs.copyMarkdown}
-              announcement={S.rfcs.copied}
-              look="pill-md"
-            />
-          </div>
-        </div>
-        <RfcDocMeta meta={meta} />
-      </header>
-      <SiteMarkdown
-        variant="doc"
-        className="mt-6"
-        remarkPlugins={SITE_DOC_REMARK_PLUGINS}
-        components={RFC_MD_COMPONENTS}
-        highlight={highlightSiteCode}
-      >
-        {body}
-      </SiteMarkdown>
-      {changes && <RfcChangesTimeline changes={changes} />}
-    </RfcShell>
+    <RfcDocView
+      {...shellProps}
+      title={title}
+      meta={meta}
+      locale={locale === "zh" ? "zh" : "en"}
+      metaLabels={{
+        version: S.rfcs.metaVersion,
+        updated: S.rfcs.metaUpdated,
+        latestPr: S.rfcs.metaPrs,
+        noPrs: S.rfcs.metaNoPrs,
+      }}
+      headerAction={
+        <SiteCopyButton
+          text={doc.raw}
+          label={S.rfcs.copyMarkdown}
+          announcement={S.rfcs.copied}
+          look="pill-md"
+        />
+      }
+      body={
+        <SiteMarkdown
+          variant="doc"
+          remarkPlugins={SITE_DOC_REMARK_PLUGINS}
+          components={RFC_MD_COMPONENTS}
+          highlight={highlightSiteCode}
+        >
+          {body}
+        </SiteMarkdown>
+      }
+      changes={changes}
+    />
   );
 }

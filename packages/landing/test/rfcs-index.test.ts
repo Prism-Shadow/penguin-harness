@@ -13,13 +13,15 @@
  * - Build-time PR status refresh caches results for 24 hours and reads a merged PR's documents once.
  */
 import { describe, expect, it, vi } from "vitest";
-import { rfcLabelsFor, rfcNumbersInPaths } from "../scripts/rfcs/labels.mjs";
 import {
   compareSemver,
-  extractRfcVersion,
+  loadConfig,
   MAX_AGE_MS,
   refreshRfcPrStatusCache,
-} from "../scripts/rfcs/pr-status.mjs";
+  rfcDocVersion as extractRfcVersion,
+  rfcLabelsFor,
+  rfcNumbersInPaths,
+} from "artspec";
 import {
   buildRfcIndex,
   buildRfcSearchRecords,
@@ -624,18 +626,23 @@ describe("RFC page header", () => {
 });
 
 describe("RFC labels", () => {
+  const { config } = loadConfig();
   it("a PR editing RFC documents gets only the single existing request-for-comments label", () => {
     expect(
       rfcLabelsFor({
         paths: ["rfcs/PRFC-0003-plugin.md", "rfcs/PRFC-0003-plugin.zh.md", "rfcs/README.md"],
+        config: config.rfcs,
       }),
     ).toEqual(["request-for-comments"]);
-    expect(rfcLabelsFor({ paths: ["rfcs/TEMPLATE.md", "packages/x.ts"] })).toEqual([]);
-    expect(rfcNumbersInPaths(["rfcs/TEMPLATE.md", "packages/x.ts"])).toEqual([]);
+    expect(
+      rfcLabelsFor({ paths: ["rfcs/TEMPLATE.md", "packages/x.ts"], config: config.rfcs }),
+    ).toEqual([]);
+    expect(rfcNumbersInPaths(["rfcs/TEMPLATE.md", "packages/x.ts"], config.rfcs)).toEqual([]);
   });
 });
 
 describe("refreshRfcPrStatusCache", () => {
+  const { config } = loadConfig();
   const baseTime = Date.parse("2026-11-20T00:00:00.000Z");
   const sampleCache = {
     updatedAt: new Date(baseTime).toISOString(),
@@ -685,6 +692,7 @@ describe("refreshRfcPrStatusCache", () => {
     const graphql = vi.fn();
     const result = refreshRfcPrStatusCache({
       cache: sampleCache,
+      config,
       now: baseTime + MAX_AGE_MS - 1000,
       graphql,
     });
@@ -755,6 +763,7 @@ describe("refreshRfcPrStatusCache", () => {
     });
     const result = refreshRfcPrStatusCache({
       cache: sampleCache,
+      config,
       now: baseTime + MAX_AGE_MS + 1000,
       graphql,
     });

@@ -8,9 +8,21 @@
  * the `request-for-comments` pull requests that edit it (scripts/rfcs/pr-status.mjs).
  */
 import { prs as rawPrRecords } from "virtual:penguin-rfc-prs";
+import {
+  extractRfcChanges,
+  extractRfcHeaderFields,
+  isSemver as isValidRfcSemver,
+  rfcDocVersion,
+  stripRfcMarkdown,
+  type RfcChangeRelease,
+  type RfcHeaderField,
+} from "artspec/browser";
 import { slugifyHeading } from "@prismshadow/penguin-ui/site";
 import type { SiteSearchRange } from "@prismshadow/penguin-ui/site";
 import { REPO_URL } from "./links";
+
+export { extractRfcHeaderFields, isValidRfcSemver, rfcDocVersion };
+export type { RfcChangeRelease, RfcHeaderField };
 
 /** GitHub pull-request status of an RFC (`request-for-comments`). */
 export type RfcStatus = "merged" | "open" | "draft" | "closed";
@@ -45,21 +57,6 @@ export interface RfcRelatedPr {
   url: string;
   status: RfcStatus;
   /** The date (`YYYY-MM-DD`) this pull request counts for: merged into main, or else opened. */
-  date?: string;
-}
-
-/** One static key-value metadata bullet lifted from the top of an RFC (e.g. Feature Name, Start Date). */
-export interface RfcHeaderField {
-  label: string;
-  value: string;
-  code?: boolean;
-}
-
-/** One SemVer release entry parsed from `## Changes` and linked to matching PR(s). */
-export interface RfcChangeRelease {
-  version: string;
-  body: string;
-  prs: RfcRelatedPr[];
   date?: string;
 }
 
@@ -155,17 +152,6 @@ export interface RfcTreeNode {
 }
 
 export const RFC_TREE_COLLAPSED_STORAGE_KEY = "penguin-rfc-tree-collapsed-v1";
-
-/** SemVer 2.0 format required by `check-rfcs` (`vMAJOR.MINOR.PATCH`, e.g. `v0.0.1`, `v0.1.0`, `v1.0.0`). */
-const RFC_SEMVER_REGEX =
-  /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
-
-/** Whether `version` is a valid SemVer 2.0 RFC version (`vMAJOR.MINOR.PATCH` and not `v0.0.0`). */
-export function isValidRfcSemver(version: string): boolean {
-  const m = RFC_SEMVER_REGEX.exec(version.trim());
-  if (!m) return false;
-  return Number(m[1]) !== 0 || Number(m[2]) !== 0 || Number(m[3]) !== 0;
-}
 
 /**
  * Whether `version` is a major version of an RFC:
@@ -295,20 +281,6 @@ export function parseRfcDocument(file: string, raw: string): ParsedDocument | nu
   };
 }
 
-/** The highest SemVer `### vX.Y.Z` heading under a document's `## Changes`, if any. */
-export function rfcDocVersion(raw: string): string | undefined {
-  const text = raw.replace(/<!--[\s\S]*?-->/g, "");
-  const changes = /^##\s+Changes\s*$/m.exec(text);
-  if (!changes) return undefined;
-  const after = text.slice(changes.index + changes[0].length);
-  const next = after.search(/\n##\s+/);
-  const block = next >= 0 ? after.slice(0, next) : after;
-  const versions = [...block.matchAll(/^###\s+(\S+)\s*$/gm)]
-    .map((m) => m[1]!)
-    .filter((v) => isValidRfcSemver(v));
-  return versions.sort(compareRfcVersionTuple).at(-1);
-}
-
 /** The date a related pull request counts for: merged into main, or else the day it opened. */
 function relatedPrDate(pr: RfcPrRecord): string | undefined {
   const mergedIntoMain = pr.status === "merged" && (!pr.baseRefName || pr.baseRefName === "main");
@@ -341,27 +313,7 @@ export function relatedRfcPrs(
     .sort((a, b) => a.number - b.number);
 }
 
-/** Extract leading immutable key-value header bullets (`Feature Name`, `Start Date`, etc.) before the first `## `. */
-export function extractRfcHeaderFields(raw: string): RfcHeaderField[] {
-  const lines = raw.replace(/\r\n/g, "\n").split("\n");
-  const fields: RfcHeaderField[] = [];
-  for (const line of lines) {
-    if (/^##\s/.test(line)) break;
-    const m = /^\s*[-*]\s*([^:：\n]+?)\s*[:：]\s*(.+?)\s*$/.exec(line);
-    if (!m) continue;
-    const label = m[1]!.replace(/^\*\*|\*\*$/g, "").trim();
-    const rawVal = m[2]!.trim();
-    const codeMatch = /^`([^`]+)`$/.exec(rawVal);
-    fields.push({
-      label,
-      value: codeMatch ? codeMatch[1]! : rawVal,
-      ...(codeMatch ? { code: true } : {}),
-    });
-  }
-  return fields;
-}
-
-/** Extract structured SemVer releases from `## Changes` and associate matching PRs and dates. */
+/** Extract structured SemVer releases from `## Changes` and associate matching PRs and dates via `artspec/browser`. */
 export function rfcEntryChanges(
   entry: RfcEntry,
   locale: string,
@@ -369,65 +321,7 @@ export function rfcEntryChanges(
 ): RfcChangesSection | undefined {
   const doc = rfcDocForLocale(entry, locale);
   if (!doc) return undefined;
-  const cleaned = doc.raw.replace(/<!--[\s\S]*?-->/g, "").replace(/\r\n/g, "\n");
-  const lines = cleaned.split("\n");
-  let inChanges = false;
-  let heading = "Changes";
-  const rawReleases: Array<{ version: string; bodyLines: string[] }> = [];
-  let current: { version: string; bodyLines: string[] } | null = null;
-  for (const line of lines) {
-    const h2 = /^##\s+(Changes|变更记录)\s*$/.exec(line);
-    if (h2) {
-      inChanges = true;
-      heading = h2[1]!;
-      continue;
-    }
-    if (inChanges && /^##\s/.test(line)) break;
-    if (!inChanges) continue;
-    const h3 = /^###\s+(.+?)\s*$/.exec(line);
-    if (h3) {
-      if (current) rawReleases.push(current);
-      current = { version: h3[1]!, bodyLines: [] };
-      continue;
-    }
-    if (current) current.bodyLines.push(line);
-  }
-  if (current) rawReleases.push(current);
-  if (rawReleases.length === 0) return undefined;
-
-  const prsByVersion = new Map<string, RfcRelatedPr[]>();
-  for (const pr of records) {
-    const match = (pr.rfcs ?? []).find((r) => r.id === entry.id || r.number === entry.number);
-    if (!match?.version) continue;
-    const date = (pr.mergedAt ?? pr.createdAt ?? "").slice(0, 10) || undefined;
-    const list = prsByVersion.get(match.version) ?? [];
-    list.push({
-      number: pr.number,
-      title: pr.title,
-      url: pr.url,
-      status: pr.status,
-      ...(date ? { date } : {}),
-    });
-    prsByVersion.set(match.version, list);
-  }
-
-  return {
-    heading,
-    releases: rawReleases.map((rel) => {
-      const prs = prsByVersion.get(rel.version) ?? [];
-      const date = prs
-        .filter((p) => p.status !== "closed" && p.date)
-        .map((p) => p.date!)
-        .sort()
-        .at(-1);
-      return {
-        version: rel.version,
-        body: rel.bodyLines.join("\n").trim(),
-        prs,
-        ...(date ? { date } : {}),
-      };
-    }),
-  };
+  return extractRfcChanges(doc.raw, entry.id, entry.number, records) ?? undefined;
 }
 
 /**
@@ -654,38 +548,19 @@ export function rfcDocForLocale(entry: RfcEntry, locale: string): RfcDocument | 
  * raw RFC Markdown file: the page header renders the H1, and the site bar switches languages.
  */
 export function rfcBodyMarkdown(raw: string): string {
-  return raw
-    .replace(/^#\s+.+\n+/, "")
-    .replace(/^\[(?:中文版|English)\]\([^)\n]+\.md\)\n+/m, "")
-    .trimStart();
+  return stripRfcMarkdown(raw);
 }
 
 /**
  * Body Markdown for the rendered RFC page: omits leading metadata bullets when displayed inside
- * `<RfcDocMeta>` and omits the raw `## Changes` section when rendered by `<RfcChangesTimeline>`.
+ * `<RfcMeta>` and omits the raw `## Changes` section when rendered by `<RfcChanges>`.
  */
 export function rfcArticleBodyMarkdown(
   raw: string,
   stripHeaderFields = false,
   stripChanges = false,
 ): string {
-  let out = rfcBodyMarkdown(raw);
-  if (stripHeaderFields) {
-    const idx = out.search(/^##\s/m);
-    if (idx > 0) {
-      const head = out
-        .slice(0, idx)
-        .split("\n")
-        .filter((line) => !/^\s*[-*]\s*[^:：\n]+?\s*[:：]\s*.+$/.test(line))
-        .join("\n")
-        .trim();
-      out = head ? `${head}\n\n${out.slice(idx)}` : out.slice(idx);
-    }
-  }
-  if (stripChanges) {
-    out = out.replace(/\n*^##\s+(?:Changes|变更记录)\s*\n[\s\S]*$/m, "").trimEnd();
-  }
-  return out;
+  return stripRfcMarkdown(raw, { stripHeaderFields, stripChanges });
 }
 
 /** The rfcs/ directory's raw documents, read at build time. */
