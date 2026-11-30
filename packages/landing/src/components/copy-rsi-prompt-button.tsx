@@ -1,5 +1,5 @@
 /**
- * Copies the coding-agent prompt that reads `docs/rsi-api-design.md` and scaffolds a thin
+ * Copies the coding-agent prompt that reads `rfcs/PRFC-0028-rsi-api.md` and scaffolds a thin
  * `/api/rsi/v1` Adapter for a target harness. Shared by the hero and quickstart sections.
  */
 import { useEffect, useState } from "react";

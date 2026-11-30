@@ -1,7 +1,7 @@
 /**
  * Scripted runs for the `/rsi-api` hero player and access-level profiles for the architecture
  * diagram. Every field name, route, status code, visibility rule, and verification step matches
- * `docs/rsi-api-design.md` and `docs/rsi-api-page-design.md`.
+ * `rfcs/PRFC-0028-rsi-api.md`.
  */
 import type {
   AccessLevel,

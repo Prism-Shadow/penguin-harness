@@ -1,6 +1,6 @@
 /**
  * `#read-on` section for `/rsi-api`: five ruled rows mirroring `AmspLinks`, pointing to
- * `docs/rsi-api-design.md`, `/amsp`, `/rfcs/PRFC-0018`, `/rfcs/PRFC-0019`, and the repository.
+ * `rfcs/PRFC-0028-rsi-api.md`, `/amsp`, `/rfcs/PRFC-0018`, `/rfcs/PRFC-0019`, and the repository.
  */
 import { Link } from "react-router";
 import { ArrowRightIcon, ExternalLinkIcon } from "@prismshadow/penguin-ui/site";
