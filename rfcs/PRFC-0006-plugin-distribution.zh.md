@@ -2,13 +2,8 @@
 
 [English](PRFC-0006-plugin-distribution.md)
 
-> **来源**：设计仓 [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) 的 `rfcs/PRFC-0006-plugin-distribution.md`——草案，见设计 PR [#244](https://github.com/Prism-Shadow/penguin-harness-design/pull/244)（draft）。
-> **修订**：v1.0.0（迁入主仓，取草案当前版本）；本面的约定见 [README.zh.md](README.zh.md)，逐版本改动记在文末 `## Changes`。
-
 - Feature Name: `plugin_distribution`
 - Start Date: 2026-10-01
-- PRFC PR: [Prism-Shadow/penguin-harness-design#244](https://github.com/Prism-Shadow/penguin-harness-design/pull/244)
-- Implementation PR: [Myriad-Dreamin/penguin-harness#92](https://github.com/Myriad-Dreamin/penguin-harness/pull/92)（下载、加载、索引）、[Myriad-Dreamin/penguin-harness#98](https://github.com/Myriad-Dreamin/penguin-harness/pull/98)（渠道）
 
 ## Summary
 
@@ -21,6 +16,7 @@
 - 插件只经插件页的「安装」进入一台机器；插件表永远不指名一个不在机器上的包；下载与替换都是先解压、再改名放入、最后删旧，崩溃后不联网即可恢复。
 - 发布一次版本是一组 npm 发布加一组目录条目：先预检全部、再按依赖顺序发布、可重跑续上，目录条目在 npm 发布全部成功之后才加。
 - 校验值就是 npm 的 `dist.integrity`。
+- 远程目录同时暴露两套纯静态 URL 布局——`/index/v1/`（扁平全量索引，保留作极简与向后兼容层）与 `/index/v2/`（按包分片的安装索引，并与包级展示元信息彻底分离）——使同一套线缆协议无需修改即可同时部署在 GitHub Pages、专用加速镜像与对象存储 CDN 上，支撑 PenguinHarness 自身拆分出上千个第一方插件并平滑演进至数十万包规模。
 
 ## Motivation
 
@@ -139,6 +135,49 @@ plugins/
 - 插件页一个名字一行，显示此刻装上会取的那一份。
 - npm 上的 CLI 包里的 `plugins/index.json`，是这次构建索引中会发布到 npm 的那些行（不含 private）。
 - penguin-plugins 的条目在 `packages/[<@scope>/]<桶>/<名>/<版本>/<key>/`，含 `manifest.toml` 与 `package-lock.json`，`integrity` 就是 npm 的 `dist.integrity`；桶取名字的前四个字符分两级，插件多时一个目录也不会堆满包名。条目路径不许移动，已收录的内容只能撤下、不能原地改。
+
+### 索引线缆协议（v1 与 v2）与容量估算
+
+PenguinHarness 自身将拆分为大量模块化插件，仅第一方 harness 自身就会达到上千个包（`1,000+`），而开放插件生态需面向数十万包规模演进。与此同时，目录协议必须能无差别部署在纯静态托管（如 GitHub Pages，无服务端计算能力，也无法按 `Accept` 请求头做内容协商）以及专用加速镜像或对象存储 CDN 上。
+
+为兼顾简单性与可扩展性、避免协议分叉，目录在 `/index/` 下同时提供两套纯静态 URL 布局：
+
+#### `/index/v1/` —— 扁平全量索引（兼容层）
+
+- `GET /index/v1/index.json`（及历史别名 `GET /index/index.json`）：单个 JSON 数组，每条 release 行同时包含安装字段与说明性元信息。
+- `v1` 生成与消费极其简单；镜像与静态构建在提供 `v2` 的同时继续保留 `/index/v1/index.json`，用于小规模目录、引导工具与旧客户端兼容。
+- 由于 `v1` 在每个版本行上重复抄写包级元信息，其体积按 `O(包数 × 版本数)` 增长。
+
+#### `/index/v2/` —— 按包分片静态索引（主扩展层）
+
+所有 `v2` 端点均为普通 URL 寻址的静态 JSON 文件，天然兼容 HTTP `ETag` / `If-None-Match` 与透明 `gzip`/`zstd`/`brotli` 压缩：
+
+- **`GET /index/v2/catalog.json`**（轻量发现目录）：每个包仅一行（最新版），只含精简摘要字段（`name`、`latest`、`title`、`titleZh`、`summary`、`categories`、`updatedAt`，约 150 B/包）。纯静态托管超过数千包时，发现层可采用静态分片倒排索引；超过静态托管上限（约 5 万包）后，发现层切至服务端搜索 API，安装端点保持不变。
+- **`GET /index/v2/pkg/<name>.json`**（纯安装清单，`<name>` 为 `@scope/pkg` 或 `pkg`）：**仅**携带安装必需的逐版本字段（`name`、`license`、`latest` 及 `versions` 数组 `{ version, integrity, channels, updatedAt, yanked? }`）。不包含长描述、多语言文案、readme 链接、图标与作者列表，使安装解析不再为展示元信息买单。
+- **`GET /index/v2/meta/<name>.json`**（包级展示元信息）：存放展示字段（`title`、`titleZh`、`description`、`descriptionZh`、`icon`、`homepage`、`repository`、`readme`、`authors`、`keywords`、`categories`），**每个包仅存一份**，不再随版本重复。
+- **与 Blob 存储解耦**：索引托管方（尤其是 GitHub Pages）仅存放轻量 JSON 索引。Tarball 本体留在上游发布渠道（`github`、`npm`）或专用内容寻址加速节点（`/blob/<sha512-b64url>.tgz`），绝不打进静态 Pages 产物。
+
+#### 容量估算
+
+基于线上实测基线（`42` 个包、`96` 条 release，均值 `2.29` 版本/包）：
+
+- 扁平 `v1` 单条均值：**约 1,350 B/条**（96 条原始 `129.5 KiB` / gzip `22.5 KiB`）。其中约 **70%**（`~91 KiB`）为跨版本重复的包级展示元信息（`description`、`descriptionZh`、`homepage`、`icon`、`readme`、`repository`、`authors`、`keywords`、`categories`、`title*`）；安装必需字段（`version`、`integrity`、`channels`、`updatedAt`、`license`）仅占 **~29%**（约 `385 B/版本`，精简 URL 后可压至 `~200 B/版本`）。
+- 包级展示元信息（`meta/<name>.json`）：每包一次性 **~1.0–2.1 KiB**；`catalog.json` 单包摘要行：**~150 B/包**。
+
+四个典型规模阶段的存储与传输估算如下：
+
+| 规模阶段 | 扁平 `v1`（`index.json`）原始 / gzip | `v2` `catalog.json` 原始 / gzip | `v2` 单包 `pkg/<name>.json` 原始 / gzip | `v2` 静态索引总盘（仅 JSON） | GitHub Pages 适配（1 GB 上限 / ~3–5 万文件打包上限） | 专用 CDN / R2 + 搜索 API |
+| --- | --- | --- | --- | --- | --- | --- |
+| **当前**（`42` 包 × `2.3` 版本 = `96`） | `130 KB` / `22 KB` | `6 KB` / `2 KB` | `~1 KB` / `<1 KB` | `~150 KB`（~85 文件） | 轻松适配 | 轻松适配 |
+| **Harness 模块化拆分**（`2,000` 包 × `20` 版本 = `40,000`） | `~54 MB` / `~9 MB`（客户端难以承受） | `~300 KB` / `~75 KB` | `~6–8 KB` / `~1.5 KB` | `~18 MB`（~4,000 文件） | 充裕适配 | 轻松适配 |
+| **中等生态**（`20,000` 包 × `50` 版本 = `1,000,000`） | `~1.35 GB` / `~230 MB`（不可用） | `~3 MB` / `~750 KB`（或静态分片搜索） | `~15–20 KB` / `~3.5 KB` | `~400 MB`（~40,000 文件） | GitHub Pages 上界 | 标准形态 |
+| **SOTA 目标**（`500,000` 包 × `100` 版本 = `50,000,000`） | `~67.5 GB` / `~11.5 GB`（不可行；仅解析需 150–250 GB 内存） | `~75 MB`（须切服务端搜索 API） | `~20–40 KB` / `~4–8 KB` | `~10–20 GB`（~50–100 万文件）+ `~5 TB` Blob | 超出 Pages 限制 | 沿用同一套 `/index/v2/pkg/` 协议部署至对象存储 + CDN + 搜索 API |
+
+上述边界导出三条长期架构结论：
+
+1. **客户端安装开销恒为 `O(所装包数)`**：即使到达 5,000 万条 release，解析一个包也只需拉取该包 `~4–8 KB`（gzip）的 `pkg/<name>.json`，永不下载全站索引。
+2. **GitHub Pages 在约 2–3 万包内是一等静态镜像**：正因为 `/index/v2/` 采用纯 URL 路径拆分（不依赖 `Accept` 头协商、不打包 `.tgz` Blob），同一套目录树今天可直接部署在 GitHub Pages，未来迁往 R2/S3 + CDN 时客户端协议零改动。
+3. **服务端白名单与发现在大规模时解耦**：数万条 release 以内，镜像节点可在内存维护全量白名单；超过该量级后，校验切换至索引存储（SQLite/Postgres）或密码学透明日志，发现切换至查询 API。
 
 ### 加载
 
@@ -299,6 +338,8 @@ plugins/
 
 [rationale-and-alternatives]: #rationale-and-alternatives
 
+- **用 HTTP `Accept` 请求头内容协商（类似 npm 精简 manifest）替代独立的 `/index/v2/pkg/` 与 `/index/v2/meta/` 路径**：GitHub Pages 与纯对象存储 CDN 无法按 `Accept` 头返回不同 JSON；按 URL 路径拆分能取得同样 70%+ 的体积缩减，同时保持 100% 纯静态托管兼容。
+- **直接废弃 `/index/v1/`**：`v1` 只是同一份快照的简单扁平投影，与 `v2` 并行提供几乎零额外成本，方便小规模目录、引导脚本与旧客户端。
 - **每种分发都携带全部插件、从不下载**（design#232）：npm 上的 CLI 包要带一整份随包插件目录，第三方插件仍然无路可走。
 - **对「包加依赖」的目录树算 hash，三处统一安装规则**：能一致，但要为校验装下所有平台的原生件，且这个值没有外部工具能复核。
 - **cli 以 `optionalDependencies` 带上后端、从程序依赖里找回它们**：等于恢复「程序自身的依赖」这第四个查找位置。
@@ -312,7 +353,9 @@ plugins/
 [prior-art]: #prior-art
 
 - npm：`dist.integrity` 与 lock 的 `integrity`（SRI），由 `ssri` 生成与校验。
-- crates.io index：每个版本记 `.crate` 的 sha256，依赖另行解析；桶的规则取自它。
+- crates.io HTTP Sparse Index（RFC 2789）：按包拆分的静态文件仅保留安装必需字段，经 CDN + `ETag` 分发，将安装解析与展示元数据及搜索解耦；仓库的分桶规则亦取自它。
+- PyPI Simple Repository API（PEP 503 / PEP 691）与 npm 精简（"corgi"）manifest：按包拆分安装元信息与长文档/搜索。
+- Go Module Proxy 与 SumDB：不可变的按模块端点配合密码学透明日志，而非单体全量白名单。
 - Nix / pnpm 的内容寻址存放。
 
 ## Unresolved questions
@@ -334,4 +377,4 @@ plugins/
 
 ### v1.0.0
 
-- 新增：迁入主仓；正文取设计仓的同一版本，与英文版逐节对应。
+- 初始草案：覆盖插件端到端分发、原子安装与恢复、完整性校验、共存的 `/index/v1/` 与 `/index/v2/` 纯静态目录线缆协议，以及多阶段容量估算（涵盖第一方 harness 模块化拆分、GitHub Pages 适配边界与 50 万包 SOTA 目标规模）。

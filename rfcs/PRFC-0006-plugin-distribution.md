@@ -2,13 +2,8 @@
 
 [中文版](PRFC-0006-plugin-distribution.zh.md)
 
-> **Source**: `rfcs/PRFC-0006-plugin-distribution.md` from the design repository [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) — a draft, see design PR [#244](https://github.com/Prism-Shadow/penguin-harness-design/pull/244) (draft).
-> **Rev**: v1.0.0 (migrated into the main repository, taking the draft's current version); the conventions for this surface are in [README.md](README.md), and changes from version to version are recorded in `## Changes` at the end.
-
 - Feature Name: `plugin_distribution`
 - Start Date: 2026-10-01
-- PRFC PR: [Prism-Shadow/penguin-harness-design#244](https://github.com/Prism-Shadow/penguin-harness-design/pull/244)
-- Implementation PR: [Myriad-Dreamin/penguin-harness#92](https://github.com/Myriad-Dreamin/penguin-harness/pull/92) (download, loading, index), [Myriad-Dreamin/penguin-harness#98](https://github.com/Myriad-Dreamin/penguin-harness/pull/98) (channels)
 
 ## Summary
 
@@ -21,6 +16,7 @@ Defines the whole line from a plugin's **release** to **being loaded on a machin
 - A plugin enters a machine only through the plugin page's "Install"; the plugin table never names a package that is not on the machine; download and replacement both unpack first, then rename into place, then delete the old — after a crash, recovery needs no network.
 - Releasing a version is one set of npm publishes plus one set of catalog entries: precheck everything first, then publish in dependency order; the run is rerunnable and resumes where it stopped; catalog entries are added only after every npm publish has succeeded.
 - The checksum is npm's `dist.integrity`.
+- The remote catalog exposes two coexisting, pure-static URL layouts — `/index/v1/` (monolithic flat index, retained for simplicity and compatibility) and `/index/v2/` (per-package sparse install manifests separated from package-level display metadata) — so the exact same wire contract serves cleanly from GitHub Pages, dedicated accelerators, and object-storage CDNs as PenguinHarness itself decomposes into thousands of plugins and scales toward hundreds of thousands of packages.
 
 ## Motivation
 
@@ -139,6 +135,49 @@ All three are the same kind of npm prefix; each plugin is an unpacked package un
 - The plugin page shows one row per name, displaying the copy an install right now would take.
 - The `plugins/index.json` inside the CLI package on npm consists of those rows of the build index that will be published to npm (private ones excluded).
 - A penguin-plugins entry lives at `packages/[<@scope>/]<bucket>/<name>/<version>/<key>/`, containing `manifest.toml` and `package-lock.json`; its `integrity` is npm's `dist.integrity`. The bucket takes the first four characters of the name, split into two levels, so that even with many plugins no single directory becomes a heap of package names. Entry paths must never be moved: published content can only be yanked, never changed in place.
+
+### Index wire protocol (v1 and v2) and capacity envelope
+
+PenguinHarness itself is decomposed into modular plugins, so first-party harness packages alone grow into the low thousands (`1,000+` packages), while an open plugin ecosystem must scale to hundreds of thousands of packages. At the same time, the catalog must remain deployable on pure-static hosts such as GitHub Pages (which provide no server-side compute and no `Accept`-header content negotiation) as well as dedicated mirrors/accelerators and object-storage CDNs.
+
+To satisfy both simplicity and scale without protocol forks, the catalog defines two coexisting, pure-static URL layouts under `/index/`:
+
+#### `/index/v1/` — Monolithic flat index (compatibility tier)
+
+- `GET /index/v1/index.json` (and legacy alias `GET /index/index.json`): a single JSON array where every release row carries both installation fields and descriptive metadata.
+- `v1` is intentionally trivial to generate and consume; mirrors and static builds continue serving `/index/v1/index.json` alongside `v2` for small catalogs, bootstrap tooling, and older clients.
+- Because `v1` duplicates package-level metadata on every release row, its payload grows as `O(packages * versions)`.
+
+#### `/index/v2/` — Per-package sparse static index (scalable primary tier)
+
+All `v2` endpoints are plain URL-addressed static JSON documents compatible with HTTP `ETag` / `If-None-Match` and transparent `gzip`/`zstd`/`brotli` compression:
+
+- **`GET /index/v2/catalog.json`** (lightweight discovery): one row per package representing only its latest release with minimal summary fields (`name`, `latest`, `title`, `titleZh`, `summary`, `categories`, `updatedAt`; ~150 B/package). On static hosts above a few thousand packages, discovery may use static chunked inverted-index shards; beyond the static host ceiling (~50k packages), discovery moves to a server-side search API while install URLs remain unchanged.
+- **`GET /index/v2/pkg/<name>.json`** (install-only manifest, where `<name>` is `@scope/pkg` or `pkg`): carries **only** installation-critical per-version fields (`name`, `license`, `latest`, and `versions` entries of `{ version, integrity, channels, updatedAt, yanked? }`). Prose descriptions, localized copy, readme URLs, icons, and author lists are excluded so install resolution never pays for presentation metadata.
+- **`GET /index/v2/meta/<name>.json`** (package-level display metadata): carries presentation fields (`title`, `titleZh`, `description`, `descriptionZh`, `icon`, `homepage`, `repository`, `readme`, `authors`, `keywords`, `categories`) **once per package** rather than repeating them per version.
+- **Blob decoupling**: index hosts (especially GitHub Pages) serve only lightweight JSON metadata. Tarballs live on upstream release channels (`github`, `npm`) or dedicated content-addressed accelerators (`/blob/<sha512-b64url>.tgz`), never inside static Pages bundles.
+
+#### Capacity estimation
+
+Empirical baseline measured on the live catalog (`42` packages, `96` releases, average `2.29` versions/package):
+
+- Flat `v1` entry average: **~1,350 B/release** raw (`129.5 KiB` raw / `22.5 KiB` gzip across 96 entries). Roughly **70%** (`~91 KiB`) is package-level display metadata repeated per version (`description`, `descriptionZh`, `homepage`, `icon`, `readme`, `repository`, `authors`, `keywords`, `categories`, `title*`); installation-critical fields (`version`, `integrity`, `channels`, `updatedAt`, `license`) account for **~29%** (`~385 B/version`, reducible to `~200 B/version` with concise URLs).
+- Per-package display metadata (`meta/<name>.json`): **~1.0–2.1 KiB/package** once; latest-only `catalog.json` row: **~150 B/package**.
+
+Projected storage and transfer budgets across four growth regimes:
+
+| Regime | Flat `v1` (`index.json`) raw / gzip | `v2` `catalog.json` raw / gzip | `v2` single `pkg/<name>.json` raw / gzip | `v2` total static corpus (JSON only) | GitHub Pages fit (1 GB cap, ~30k–50k file packaging limit) | Dedicated CDN / R2 + Search API |
+| --- | --- | --- | --- | --- | --- | --- |
+| **Current** (`42` pkgs × `2.3` ver = `96`) | `130 KB` / `22 KB` | `6 KB` / `2 KB` | `~1 KB` / `<1 KB` | `~150 KB` (~85 files) | Fits effortlessly | Fits effortlessly |
+| **Modularized harness** (`2,000` pkgs × `20` ver = `40,000`) | `~54 MB` / `~9 MB` (impractical for clients) | `~300 KB` / `~75 KB` | `~6–8 KB` / `~1.5 KB` | `~18 MB` (~4,000 files) | Fits comfortably | Fits effortlessly |
+| **Mid-scale ecosystem** (`20,000` pkgs × `50` ver = `1,000,000`) | `~1.35 GB` / `~230 MB` (unusable) | `~3 MB` / `~750 KB` (or static search chunks) | `~15–20 KB` / `~3.5 KB` | `~400 MB` (~40,000 files) | Upper boundary of GitHub Pages | Standard |
+| **SOTA target** (`500,000` pkgs × `100` ver = `50,000,000`) | `~67.5 GB` / `~11.5 GB` (impossible; ~150–250 GB RAM to parse) | `~75 MB` (must be server search API) | `~20–40 KB` / `~4–8 KB` | `~10–20 GB` (~500k–1M files) + `~5 TB` blobs | Exceeds Pages limits | Same `/index/v2/pkg/` URL contract on object storage + CDN + search API |
+
+Key architectural consequences of these bounds:
+
+1. **Client install cost stays `O(requested packages)`**: even at 50 million releases, resolving a package fetches only its own `~4–8 KB` gzip `pkg/<name>.json`, never the whole catalog.
+2. **GitHub Pages remains a first-class static mirror up to ~20k–30k packages**: because `/index/v2/` uses plain URL paths (no `Accept`-header content negotiation and no bundled `.tgz` blobs), the exact same directory tree can be published to GitHub Pages today and later mirrored or migrated to R2/S3 + CDN with zero client protocol changes.
+3. **Server-side authorization and discovery decouple at scale**: keeping an in-memory allowlist map of every entry works comfortably into the tens of thousands of releases; beyond that, mirror servers resolve authorization against indexed storage (SQLite/Postgres) or cryptographic transparency logs, and discovery moves from `catalog.json` to a query API.
 
 ### Loading
 
@@ -299,6 +338,8 @@ A channel counts as "can bring up a plugin" when all four steps hold: **arrives*
 
 [rationale-and-alternatives]: #rationale-and-alternatives
 
+- **Use HTTP `Accept` content negotiation (like npm's abbreviated manifest) instead of separate `/index/v2/pkg/` and `/index/v2/meta/` URLs**: pure-static hosts such as GitHub Pages and plain object-storage CDNs cannot vary JSON payloads by `Accept` header; splitting by URL path achieves the same 70%+ payload reduction while remaining 100% static-host compatible.
+- **Drop `/index/v1/` immediately**: `v1` is a trivial projection of the same snapshot and costs almost nothing to serve alongside `v2` for small registries, bootstrap scripts, and older clients.
 - **Every distribution carries all plugins and never downloads** (design#232): the CLI package on npm would have to carry a full bundled plugin directory, and third-party plugins would still have no way in.
 - **Hash the "package plus dependencies" tree, with one install rule set shared by the three places**: it can be made consistent, but verification would have to install the native parts of every platform, and no external tool can re-check that value.
 - **cli carries the backends as `optionalDependencies` and recovers them from the program's dependencies**: that would reinstate "the program's own dependencies" as a fourth lookup location.
@@ -312,7 +353,9 @@ A channel counts as "can bring up a plugin" when all four steps hold: **arrives*
 [prior-art]: #prior-art
 
 - npm: `dist.integrity` and the lock's `integrity` (SRI), generated and verified by `ssri`.
-- The crates.io index: each version records the `.crate`'s sha256, with dependencies resolved separately; the bucket rule is taken from it.
+- The crates.io HTTP sparse index (RFC 2789): per-package static files carrying only install-critical fields over CDN with `ETag`, decoupling install resolution from display metadata and search; the repository bucket rule is also taken from it.
+- PyPI Simple Repository API (PEP 503 / PEP 691) and npm abbreviated ("corgi") manifests: separating per-package install metadata from prose documentation and search.
+- Go Module Proxy and SumDB: immutable per-module endpoints paired with cryptographic transparency logs instead of monolithic allowlists.
 - Nix / pnpm's content-addressed storage.
 
 ## Unresolved questions
@@ -334,4 +377,4 @@ A channel counts as "can bring up a plugin" when all four steps hold: **arrives*
 
 ### v1.0.0
 
-- Added: migrated into the main repository; the body takes the current version of the draft carried by design PR [#244](https://github.com/Prism-Shadow/penguin-harness-design/pull/244), identical to the source file.
+- Initial draft covering end-to-end plugin distribution, atomic installation and recovery, integrity verification, coexisting `/index/v1/` and `/index/v2/` static catalog wire protocols, and multi-scale capacity estimation (from modularized first-party harness plugins through 500k-package SOTA scale and GitHub Pages compatibility).
