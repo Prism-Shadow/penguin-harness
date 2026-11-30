@@ -17,7 +17,10 @@ import fs from "node:fs";
 import path from "node:path";
 import type { ServerConfig } from "../src/config.js";
 import { cliShimDir } from "../src/services/cli-shim.js";
-import { shimNamesDataRoot, terminalCliNotice } from "../src/terminal/cli-notice.js";
+import {
+  shimNamesDataRoot,
+  terminalCliNotice,
+} from "@prismshadow/penguin-library-terminal/cli-notice";
 import { makeTempRoot } from "./helpers.js";
 
 const roots: string[] = [];

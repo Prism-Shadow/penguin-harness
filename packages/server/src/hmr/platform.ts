@@ -47,16 +47,16 @@ import {
 } from "@prismshadow/penguin-core/kernel";
 import type { HmrHost, PlatformBundle } from "@prismshadow/penguin-hmr";
 import { TerminalManager } from "../terminal/manager.js";
-import type { TerminalSession } from "../terminal/session.js";
+import type { TerminalSession } from "@prismshadow/penguin-library-terminal/session";
 import {
   MACHINE_SESSION_IFACE,
   SESSION_GROUP,
   SESSION_SHAPE_ID,
-} from "../machines/transport/index.js";
-import type { HeldSession } from "../machines/transport/index.js";
-import type { RemoteTerminals } from "../machines/terminal-relay.js";
-import { identityFrom } from "../terminal/identity.js";
-import { bindTerminalStream } from "../terminal/stream.js";
+} from "@prismshadow/penguin-library-machine/transport";
+import type { HeldSession } from "@prismshadow/penguin-library-machine/transport";
+import type { RemoteTerminals } from "@prismshadow/penguin-library-machine/terminal-relay";
+import { identityFrom } from "@prismshadow/penguin-library-terminal/identity";
+import { bindTerminalStream } from "@prismshadow/penguin-library-terminal/stream";
 import { isApiSocketRef } from "../socket/ref.js";
 import type { AttachedStream } from "../socket/ref.js";
 import { serveApiSocket } from "../socket/serve.js";
@@ -65,8 +65,8 @@ import { Hono } from "hono";
 import type { AppEnv } from "../auth/middleware.js";
 import { AgentStateStore } from "../runtime/agent-state.js";
 import type { SessionManager } from "../runtime/session-manager.js";
-import { terminalRoutes } from "../terminal/routes.js";
-import type { Identity } from "../terminal/identity.js";
+import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
+import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { platformDef } from "../platform.js";
 import { SandboxModule } from "../sandbox/service.js";
 import ifaceTable from "../ifaces.json" with { type: "json" };

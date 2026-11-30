@@ -8,7 +8,7 @@ import {
   useRunningAppRecords,
   usePageWorkspace,
 } from "@prismshadow/penguin-web/internal";
-import { WorkbenchExitBall } from "@prismshadow/penguin-web/internal-hub";
+import { WorkbenchExitBall } from "@prismshadow/penguin-library-workbench/web";
 import { ScopedChat } from "./scoped-chat";
 import { useAppDockDrop } from "./app-dock-drop";
 import { WorkbenchDirectory } from "./workbench-directory";

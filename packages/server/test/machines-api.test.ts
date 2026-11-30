@@ -92,14 +92,17 @@ import type {
 import type { DatabaseSync } from "node:sqlite";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
-import { MachineAnswers } from "../src/machines/answer-cache.js";
+import { MachineAnswers } from "@prismshadow/penguin-library-machine/answer-cache";
 import { MachinesService } from "../src/machines/service.js";
-import { TraceCache, dirNameOf } from "../src/machines/trace-cache.js";
+import { TraceCache, dirNameOf } from "@prismshadow/penguin-library-machine/trace-cache";
 import type { MachinesEffects } from "../src/machines/service.js";
-import { remoteLayoutFor } from "../src/machines/layout.js";
-import type { RemoteLayout } from "../src/machines/layout.js";
-import type { PushPlan, RemoteInstallOutcome } from "../src/machines/install-server.js";
-import type { RemoteIdentity } from "../src/machines/detect.js";
+import { remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
+import type { RemoteLayout } from "@prismshadow/penguin-library-machine/layout";
+import type {
+  PushPlan,
+  RemoteInstallOutcome,
+} from "@prismshadow/penguin-library-machine/install-server";
+import type { RemoteIdentity } from "@prismshadow/penguin-library-machine/detect";
 import type { CheckoutPacker } from "../src/machines/checkout-image.js";
 import { readPushedBuild, writePushedBuild } from "../src/hmr/pushed-build.js";
 import { readHarnessMeta } from "../src/harness-meta.js";

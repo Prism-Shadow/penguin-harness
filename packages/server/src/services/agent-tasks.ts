@@ -17,7 +17,7 @@ import type {
 } from "@prismshadow/penguin-library-agent/agent-tasks";
 import type { AgentConfig } from "../mechanisms/agents.js";
 import type { SessionServiceIface, Sessions } from "../runtime/session-manager.js";
-import { workbenchResult } from "../workbenches/result.js";
+import { workbenchResult } from "@prismshadow/penguin-library-workbench/result";
 import { HostAgentTasks } from "@prismshadow/penguin-library-agent/agent-tasks";
 
 export { HostAgentTasks } from "@prismshadow/penguin-library-agent/agent-tasks";

@@ -14,15 +14,13 @@ export * from "./features/schedules";
 export * from "./features/semantic-id";
 export * from "./features/skills";
 export * from "./features/todos";
-export * from "./features/workbenches";
 
-export { TileIcon, systemShortcutsOf } from "./features/app-center/index";
 export {
   PathCapsulesProvider,
   parseOrgKey,
   switchDeskModel,
   useCompany,
-} from "./features/company/index";
+} from "@prismshadow/penguin-library-organization/web";
 export { MessagingBindingModal } from "./features/messaging/index";
 export { SettingsDialog } from "./features/settings/index";
 
@@ -84,3 +82,4 @@ export {
   watchTerminals,
 } from "@prismshadow/penguin-library-terminal/web";
 export type { TerminalInfo } from "@prismshadow/penguin-library-terminal/web";
+export * from "@prismshadow/penguin-library-workbench/web";

@@ -391,11 +391,13 @@ describe("module boundaries in packages/web/src and the library web halves", () 
       "agent",
       "machine",
       "model",
+      "organization",
       "project",
       "sandbox",
       "session",
       "terminal",
       "trace",
+      "workbench",
       "workspace",
     ]);
   });

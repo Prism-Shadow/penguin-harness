@@ -84,8 +84,8 @@ import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import { listProjectIds } from "../plugin/loader.js";
 import { editedSkillCopies } from "./legacy-evaluation-skills.js";
-import { writeAppCenterShow } from "../workbenches/app-center.js";
-import { migrateWorkbenches } from "../workbenches/migrate.js";
+import { writeAppCenterShow } from "@prismshadow/penguin-library-workbench/app-center";
+import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 
 /** The ledger's name for the whole migration of one Project. */
 export const MIGRATION = "2026-11-26-rsi-workbench";

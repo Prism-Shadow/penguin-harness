@@ -7,9 +7,9 @@
  * list, so keeping one means listing it fleet-wide.
  */
 import { describe, expect, it } from "vitest";
-import type { MachineApi } from "../src/machines/machine-api.js";
+import type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
 import type { InstalledPluginsResponse } from "../src/api/types.js";
-import { syncPluginsToMachine } from "../src/machines/plugins-sync.js";
+import { syncPluginsToMachine } from "@prismshadow/penguin-library-machine/plugins-sync";
 
 /** A machine whose list is whatever was last written to it. */
 function fakeMachine(

@@ -131,7 +131,7 @@ import {
   type Opaque,
 } from "@prismshadow/penguin-core/kernel";
 import { Sandbox, SandboxModule } from "../sandbox/service.js";
-import { agentWritableRoots } from "../workbenches/data-dirs.js";
+import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
 import { SANDBOX_GROUP } from "../sandbox/settings-store.js";
 import {
   sandboxEnabledOf,

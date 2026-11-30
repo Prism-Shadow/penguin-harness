@@ -20,7 +20,7 @@ import {
   useSafeMode,
   type RunningShortcut,
 } from "@prismshadow/penguin-web/internal";
-import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
+import { TileIcon } from "@prismshadow/penguin-library-workbench/web";
 
 export function WorkbenchDirectory({ path }: { path: string }) {
   const { currentProject } = useProject();

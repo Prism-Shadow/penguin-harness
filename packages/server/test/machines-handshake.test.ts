@@ -22,14 +22,21 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { MachinesService } from "../src/machines/service.js";
 import type { MachinesEffects, SettleTimeouts } from "../src/machines/service.js";
-import { runningBuild } from "../src/machines/install-server.js";
-import type { PushPlan, RemoteInstallOutcome } from "../src/machines/install-server.js";
-import type { RemoteIdentity } from "../src/machines/detect.js";
-import { MachineSockets } from "../src/machines/machine-sockets.js";
-import type { StreamSettle } from "../src/machines/machine-sockets.js";
-import { MachineSocketRelay } from "../src/machines/socket-relay.js";
-import { HANDSHAKE_PATH, judgeHandshake, readHandshakeAnswer } from "../src/machines/handshake.js";
-import type { HandshakeAnswer } from "../src/machines/handshake.js";
+import { runningBuild } from "@prismshadow/penguin-library-machine/install-server";
+import type {
+  PushPlan,
+  RemoteInstallOutcome,
+} from "@prismshadow/penguin-library-machine/install-server";
+import type { RemoteIdentity } from "@prismshadow/penguin-library-machine/detect";
+import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
+import type { StreamSettle } from "@prismshadow/penguin-library-machine/machine-sockets";
+import { MachineSocketRelay } from "@prismshadow/penguin-library-machine/socket-relay";
+import {
+  HANDSHAKE_PATH,
+  judgeHandshake,
+  readHandshakeAnswer,
+} from "@prismshadow/penguin-library-machine/handshake";
+import type { HandshakeAnswer } from "@prismshadow/penguin-library-machine/handshake";
 import { bootIdentity, handshakeRoutes } from "../src/http/routes/handshake.js";
 import { versionReport } from "../src/version-report.js";
 import { makeTempRoot, waitFor } from "./helpers.js";

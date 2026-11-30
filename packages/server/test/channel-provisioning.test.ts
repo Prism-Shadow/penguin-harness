@@ -9,7 +9,7 @@ import { carriedBody, syncCarriedImage } from "../src/carried-image.js";
 import { writePushedBuild } from "../src/hmr/pushed-build.js";
 import type { PushedBuild } from "../src/hmr/pushed-build.js";
 import { ShippedImage } from "../src/machines/shipped-image.js";
-import { shippedImage } from "../src/machines/install-server.js";
+import { shippedImage } from "@prismshadow/penguin-library-machine/install-server";
 import { resolveCli } from "../src/services/cli-shim.js";
 import type { Manifest } from "@prismshadow/penguin-hmr/manifest";
 

@@ -12,11 +12,11 @@ import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 import { SseParser } from "./helpers/sse-parser.js";
 import type { SseEvent } from "../src/socket/sse-text.js";
-import { MachineEventHub } from "../src/machines/event-hub.js";
-import { machineEventsStream } from "../src/machines/aggregate-stream.js";
-import type { WatchedMachine } from "../src/machines/aggregate-stream.js";
-import { MachineSockets } from "../src/machines/machine-sockets.js";
-import { MachineSocketRelay } from "../src/machines/socket-relay.js";
+import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
+import { machineEventsStream } from "@prismshadow/penguin-library-machine/aggregate-stream";
+import type { WatchedMachine } from "@prismshadow/penguin-library-machine/aggregate-stream";
+import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
+import { MachineSocketRelay } from "@prismshadow/penguin-library-machine/socket-relay";
 
 const readerStops: Array<() => Promise<void>> = [];
 const machineStops: Array<() => Promise<void>> = [];

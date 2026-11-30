@@ -110,7 +110,7 @@ import {
   unscopedName,
   zipPluginPackage,
 } from "../../services/plugin-archive.js";
-import { migrateWorkbenches } from "../../workbenches/migrate.js";
+import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import type { PluginLibrary } from "../../plugin/library-module.js";
 import { uninstallAgentPlugin } from "../../services/plugin-uninstall.js";
 import { refuseSystemAgentInstall } from "../../services/system-agent.js";
@@ -128,7 +128,7 @@ export interface PluginsRouteDeps {
   modules?: PluginModules;
 }
 import { errorBody, HttpError } from "../errors.js";
-import { iconRef, iconResponse } from "../icon-response.js";
+import { iconRef, iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { badRequest, optionalStringArray, readJson, requireValidId } from "../validate.js";
 import {
   agentHookIconRoute,

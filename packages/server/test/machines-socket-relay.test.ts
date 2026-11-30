@@ -11,10 +11,10 @@ import net from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
-import { MachineSocketRelay } from "../src/machines/socket-relay.js";
-import { MachineEventHub } from "../src/machines/event-hub.js";
-import { MachineSockets } from "../src/machines/machine-sockets.js";
-import type { Sink } from "../src/machines/machine-sockets.js";
+import { MachineSocketRelay } from "@prismshadow/penguin-library-machine/socket-relay";
+import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
+import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
+import type { Sink } from "@prismshadow/penguin-library-machine/machine-sockets";
 
 /** A machine's socket endpoint the test scripts: `answer` decides what a call frame gets. */
 async function machine(answer: (ws: WebSocket, frame: { id: number }) => void) {

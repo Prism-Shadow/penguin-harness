@@ -19,7 +19,7 @@
  */
 
 // Top-of-file leaf bindings read at module evaluation time by moved session modules:
-export { subscribeAccountApplied, syncedStorage, writeCached } from "./lib/account-sync/cache";
+export * from "./lib/account-sync/cache";
 export { LAUNCHER_HIDDEN_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
 export { onCommand } from "./lib/shortcuts/dispatcher";
 export { chordEquals, chordOf, parseChord } from "./lib/shortcuts/chord";
@@ -94,24 +94,10 @@ export { probeSession } from "./api/session-probe";
 export * from "./api/socket";
 export { VersionStamp } from "./components/account/version-stamp";
 export { chordKeys } from "./components/ui/chord-kbd";
-export {
-  GROUP_MODE_ICONS,
-  GroupPager,
-  Icon,
-  SORT_MODE_ICONS,
-  initialGroupMode,
-  newEntityForGroupMode,
-  storeGroupMode,
-} from "./components/ui/group-list";
-export type { GroupMode } from "./components/ui/group-list";
-export {
-  CONTEXT_MENU_ACTIONS,
-  HOVER_ROW_ACTIONS,
-  sessionRowActions,
-} from "./components/ui/session-row-menu";
-export type { SessionRowAction } from "./components/ui/session-row-menu";
+export * from "./components/ui/group-list";
+export * from "./components/ui/session-row-menu";
 export { restoreSelection } from "./components/ui/text-selection";
-export { Truncated } from "./components/ui/truncated";
+export * from "./components/ui/truncated";
 export { a2uiDrafts } from "./lib/a2ui-drafts";
 export { isDesktopShellWindow } from "./lib/account-menu";
 export {
@@ -181,8 +167,8 @@ export {
 export type { BucketPricing, TaskStats, TaskStatsTracker } from "./lib/amsp/task-stats";
 export { attachmentFileName, splitAttachments } from "./lib/attachments";
 export { PENGUIN_LOGO_URL } from "./lib/brand-logo";
-export { CONTEXT_PART_COLORS } from "./lib/category-colors";
-export { writeClipboard } from "./lib/clipboard";
+export * from "./lib/category-colors";
+export * from "./lib/clipboard";
 export { useCompany as useCompanyContext } from "./lib/company-context";
 export { confirmClose, setCloseGuard } from "./lib/dock-close-guard";
 export {
@@ -245,20 +231,9 @@ export { publishPageAgent, usePageAgent } from "./lib/page-agent";
 export { PageIdentity, usePaneFocus } from "./lib/page-focus";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
-export {
-  ZOOM_MAX,
-  ZOOM_MIN,
-  ZOOM_STEP,
-  clampView,
-  fitView,
-  panBy,
-  viewTransform,
-  wheelZoomFactor,
-  zoomAt,
-} from "./lib/canvas-view";
-export type { CanvasSize, CanvasView } from "./lib/canvas-view";
+export * from "./lib/canvas-view";
 export * from "./lib/page-slot";
-export { usePageWorkspace } from "./lib/page-workspace-context";
+export * from "./lib/page-workspace-context";
 export {
   PERMISSION_LEVEL_GLYPH,
   PERMISSION_LEVEL_TONE,
@@ -292,13 +267,7 @@ export {
   streamMenuContent,
 } from "./lib/selection-menu";
 export { apiUrl } from "./lib/server-context";
-export {
-  sessionActivity,
-  sessionActivityLabel,
-  sessionBackgroundTasks,
-  sessionRowActivity,
-} from "./lib/session-activity";
-export type { SessionActivity } from "./lib/session-activity";
+export * from "./lib/session-activity";
 export * from "./lib/session-app-dock";
 export * from "./lib/session-grouping";
 export * from "./lib/session-machines";
@@ -328,22 +297,14 @@ export type {
 } from "./lib/session-row-contributions";
 export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-seen";
 export { backgroundSourceMark, programSource } from "./lib/session-source-mark";
-export {
-  isSessionWorkbenchKind,
-  parseSessionWorkbenchPage,
-  sessionWorkbenchAppKey,
-  sessionWorkbenchEntries,
-  sessionWorkbenchKindAt,
-  sessionWorkbenchPage,
-} from "./lib/session-workbenches";
-export type { SessionWorkbenchKind } from "./lib/session-workbenches";
+export * from "./lib/session-workbenches";
 export { currentPlatform } from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
 export type { Chord, CommandId, Keymap } from "./lib/shortcuts/types";
 export { currentModeIndex, sectionsIn } from "./lib/sidebar-modes";
 export { stripAnsi } from "./lib/strip-ansi";
 export * from "./lib/terminal-machines";
-export { fitTextarea } from "./lib/textarea-fit";
+export * from "./lib/textarea-fit";
 export { toolDisplayName } from "./lib/tool-alias";
 export { versionBadgeFor } from "./lib/update-flow";
 export * from "./lib/upload-limits";
@@ -353,45 +314,50 @@ export { openAppInfo, useUpdateFlow } from "./lib/use-update-flow";
 export { useVersionInfo } from "./lib/use-version-info";
 export * from "./lib/workspace-machines";
 export * from "./lib/workspace-tree";
-export { useSessions } from "./state/sessions";
-export { useSafeMode } from "./rescue/safe-mode";
+export * from "./state/sessions";
+export * from "./rescue/safe-mode";
 export { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
 export { modelCalledKeyless, providerInfo } from "@prismshadow/penguin-server/model-catalog";
 
+// Additional leaf bindings consumed by library/organization and library/workbench:
+export { TICKET_SLUG_PATTERN, ticketCreatedDate } from "@prismshadow/penguin-server/ticket-id";
+export * from "./lib/app-window-address";
+export * from "./lib/bulk-update";
+export * from "./lib/catalog-storage";
+export * from "./lib/company-context";
+export * from "./lib/company-nav";
+export * from "./lib/default-agent";
+export * from "./lib/frame-address";
+export * from "./lib/frame-context";
+export * from "./lib/frame-location";
+export * from "./lib/frame-messages";
+export * from "./lib/host-history";
+export * from "./lib/machine-catalogs";
+export * from "./lib/page-frame";
+export * from "./lib/page-workspace";
+export * from "./lib/palette-actions";
+export * from "./lib/web-app-pages";
+export * from "./lib/work-mode";
+export * from "./lib/workbench-actions";
+export * from "./lib/workbench-load-failure";
+export * from "./lib/workbench-theme";
+export * from "./state/user-events";
+
 // Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
-export { DraftPanelEmpty } from "./lib/dock-panel-empty";
-export { useChatSession } from "./lib/chat-session";
 export { filesApi, filesScopeKey, type FilesScope } from "./api/workspace-files";
-export { cardBodyClick } from "./lib/card-open";
 export {
   dismissNotice,
   envOnlyNoticeId,
   skippedNoticeId,
   useNoticeDismissed,
 } from "./lib/notice-dismissals";
-export { useDocumentTitle } from "./lib/use-document-title";
 export { useReaderFind } from "./lib/reader-find";
 export { fetchTextPreview } from "./lib/text-preview";
 export { isShortcut } from "./lib/shortcuts/match";
 export { keymap } from "./lib/shortcuts/store";
-export { joinWorkspacePath } from "./lib/file-path";
-export { STAT_ICONS } from "./lib/stat-icons";
-export { isElectronRenderer } from "./lib/desktop-renderer";
-export { replyLinkBehavior } from "./lib/reply-link";
 export { adminGetSettings, adminPutSettings, getSession, getWorkbenches } from "./api/endpoints";
-export { locatedAppKey, appWindowPath } from "./lib/app-center-path";
-export { localizedText } from "./lib/skill-use";
-export {
-  launchApp,
-  useRestoreApp,
-  useRunningAppRecords,
-  type RunningShortcut,
-} from "./lib/running-apps";
-export { shortcutOfWorkbench } from "./lib/workbench-shortcut";
-export { runningWorkbenches, WORKBENCH_UPDATED_EVENT } from "./lib/workbench-tabs";
 export { ErrorBoundary } from "./rescue/error-boundary";
 export { RescuePanel } from "./rescue/rescue-panel";
-export { NAV_ICONS } from "./lib/nav-icons";
 export { useVisualViewportHeight } from "./lib/use-visual-viewport-height";
 export { terminalClipboardAction } from "./lib/shortcuts/terminal-clipboard";
 export { terminalKeyAction } from "./lib/shortcuts/terminal-keys";
