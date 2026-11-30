@@ -19,6 +19,7 @@
  * package's dist entry, so the config bundle inlines the source and no build is needed), which
  * the server serves from the same constant, so the two cannot drift.
  */
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
@@ -93,6 +94,38 @@ function katexWoff2Only(): Plugin {
   };
 }
 
+const LIBRARY_WEB_DOMAINS = ["messaging", "observability", "plugin", "setting"] as const;
+
+/**
+ * The four domain packages' web halves, the host's internal hub, and the shared model catalog
+ * resolve to one workspace TypeScript source copy across dev, build, Gallery, and Vitest — avoiding
+ * circular package devDependencies back to web and preventing injected-copy singleton splits.
+ */
+export const libraryWebAliases = [
+  {
+    find: /^@prismshadow\/penguin-web\/internal$/,
+    replacement: fileURLToPath(new URL("./src/internal.ts", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-library-model\/model-catalog\/catalog$/,
+    replacement: fileURLToPath(
+      new URL("../../library/model/src/model-catalog/catalog.ts", import.meta.url),
+    ),
+  },
+  ...LIBRARY_WEB_DOMAINS.flatMap((domain) => [
+    {
+      find: new RegExp(`^@prismshadow/penguin-library-${domain}/web$`),
+      replacement: fileURLToPath(
+        new URL(`../../library/${domain}/src/web/index.ts`, import.meta.url),
+      ),
+    },
+    {
+      find: new RegExp(`^@prismshadow/penguin-library-${domain}/web/(.*)$`),
+      replacement: fileURLToPath(new URL(`../../library/${domain}/src/web/$1`, import.meta.url)),
+    },
+  ]),
+];
+
 export default defineConfig({
   plugins: [
     penguinManifest(),
@@ -112,6 +145,7 @@ export default defineConfig({
   // directory it resolves its imports from, the app and every plugin share one React, one UI
   // package (its toasts, tooltips and Esc layers) and one face holding the app's handed-over host.
   resolve: {
+    alias: libraryWebAliases,
     dedupe: ["react", "react-dom", "@prismshadow/penguin-ui", "@prismshadow/penguin-web-plugin"],
   },
   build: {

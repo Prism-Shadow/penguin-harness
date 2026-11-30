@@ -109,6 +109,17 @@ function listed(
  * would have had to run without is thrown as an {@link UnsatisfiedPluginsError}. The check
  * that rejects a tree runs before any module is created, so a refusal builds nothing.
  */
+// Under pnpm dev, the server's linked core and an injected library copy can hold distinct
+// ModuleBootError constructors; accept either the same constructor or the matching error shape.
+function isModuleBootError(err: unknown): err is ModuleBootError {
+  return (
+    err instanceof ModuleBootError ||
+    (err instanceof Error &&
+      err.name === "ModuleBootError" &&
+      Array.isArray((err as ModuleBootError).problems))
+  );
+}
+
 export async function bootWithoutUnsatisfied(
   plugins: readonly LoadedPlugin[],
   boot: (selection: PluginSelection) => Promise<ModuleTree>,
@@ -130,7 +141,7 @@ export async function bootWithoutUnsatisfied(
       });
       return { tree, unsatisfied: listed(plugins, left, dropped) };
     } catch (err) {
-      if (!(err instanceof ModuleBootError)) throw err;
+      if (!isModuleBootError(err)) throw err;
       if (pluginsBehind(err.problems, kept) === null) throw err;
       let progressed = false;
       for (const problem of err.problems) {

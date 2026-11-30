@@ -208,8 +208,6 @@
     "@larksuiteoapi/node-sdk": "^1.73.0"
   },
   "devDependencies": {
-    "@prismshadow/penguin-library-setting": "workspace:*",
-    "@prismshadow/penguin-ui": "workspace:*",
     "@types/mdast": "^4.0.4",
     "@types/react": "^19.1.0",
     "react": "^19.1.0",

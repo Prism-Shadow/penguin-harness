@@ -76,7 +76,7 @@ function workspaceDirOf(name, pluginsDir) {
  * `plugins/`); a dependency found there is read from there. A listed dependency that is not
  * installed is an error, not a web half to skip: whether it has one cannot be told.
  */
-export function pluginWebEntries(webDir, { pluginsDir = null } = {}) {
+export function pluginWebEntries(webDir, { pluginsDir = null, libraryDir = null } = {}) {
   const manifest = JSON.parse(fs.readFileSync(path.join(webDir, "package.json"), "utf8"));
   const entries = [];
   for (const name of Object.keys(manifest.dependencies ?? {})) {
@@ -103,7 +103,10 @@ export function pluginWebEntries(webDir, { pluginsDir = null } = {}) {
     // A workspace package is read from its own directory; an installed copy — an injected
     // workspace package or a package from the registry — through the copy pnpm put in
     // node_modules, which is the only place its files exist.
-    const dir = workspaceDirOf(name, pluginsDir) ?? fs.realpathSync(path.dirname(installed));
+    const dir =
+      workspaceDirOf(name, pluginsDir) ??
+      workspaceDirOf(name, libraryDir) ??
+      fs.realpathSync(path.dirname(installed));
     const tsconfig = path.join(dir, "tsconfig.web.json");
     if (!fs.existsSync(tsconfig)) {
       throw new Error(`${name}: has a web half but no tsconfig.web.json beside its package.json`);
@@ -218,9 +221,10 @@ function genIfaces(webDir, args, out, flags) {
 
 /** The generator's project arguments: the app's project, then one derived project and its own
  * sources' directory for every separate entry. */
-function genIfacesProjects(webDir, entries) {
+export function genIfacesProjects(webDir, entries, mainProject = "tsconfig.app.json") {
   return [
-    "tsconfig.app.json",
+    "--project",
+    mainProject,
     ...separateProjects(entries).flatMap((e) => [
       "--project",
       path.relative(webDir, separateProjectConfig(webDir, e)),
@@ -237,13 +241,19 @@ if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.a
   const flags = args.filter((a) => a !== "--tests");
   const entries = writePluginWebModules(webDir, {
     pluginsDir: path.resolve(webDir, "..", "..", "plugins"),
+    libraryDir: path.resolve(webDir, "..", "..", "library"),
   });
-  const projects = genIfacesProjects(webDir, entries);
+  const projects = genIfacesProjects(webDir, entries, "tsconfig.app.json");
   let status = genIfaces(webDir, projects, "src/ifaces.json", flags);
   if (status === 0 && withTests) {
     // The test table covers the tests too (tsconfig.json includes test/), so a suite can boot
     // a test-only module against it; that table never reaches the shipped bundle.
-    status = genIfaces(webDir, ["tsconfig.json", ...projects.slice(1)], "test/ifaces.json", flags);
+    status = genIfaces(
+      webDir,
+      genIfacesProjects(webDir, entries, "tsconfig.json"),
+      "test/ifaces.json",
+      flags,
+    );
   }
   process.exit(status);
 }

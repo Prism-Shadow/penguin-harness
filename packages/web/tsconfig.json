@@ -7,9 +7,19 @@
     "useDefineForClassFields": true,
     "paths": {
       "@prismshadow/penguin-server/api": ["../server/src/api/types.ts"],
+      "@prismshadow/penguin-web/internal": ["./src/internal.ts"],
+      "@prismshadow/penguin-library-model/model-catalog/catalog": [
+        "../../library/model/src/model-catalog/catalog.ts"
+      ],
+      "@prismshadow/penguin-library-messaging/web": ["../../library/messaging/src/web/index.ts"],
       "@prismshadow/penguin-library-messaging/web/*": ["../../library/messaging/src/web/*"],
+      "@prismshadow/penguin-library-observability/web": [
+        "../../library/observability/src/web/index.ts"
+      ],
       "@prismshadow/penguin-library-observability/web/*": ["../../library/observability/src/web/*"],
+      "@prismshadow/penguin-library-plugin/web": ["../../library/plugin/src/web/index.ts"],
       "@prismshadow/penguin-library-plugin/web/*": ["../../library/plugin/src/web/*"],
+      "@prismshadow/penguin-library-setting/web": ["../../library/setting/src/web/index.ts"],
       "@prismshadow/penguin-library-setting/web/*": ["../../library/setting/src/web/*"]
     }
   },

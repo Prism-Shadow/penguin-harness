@@ -48,6 +48,7 @@ import {
 } from "@prismshadow/penguin-core/kernel";
 
 import {
+  genIfacesProjects,
   pluginWebEntries,
   pluginWebModuleSource,
   separateProjects,
@@ -235,6 +236,15 @@ describe("the generated list of plugin web halves", () => {
     );
     // And no library half joins the generated list.
     expect(pluginWebModuleSource(entries)).not.toContain("penguin-library");
+    // Both prod and test invocations pass --project explicitly for their main tsconfig.
+    expect(genIfacesProjects(web, entries, "tsconfig.app.json").slice(0, 2)).toEqual([
+      "--project",
+      "tsconfig.app.json",
+    ]);
+    expect(genIfacesProjects(web, entries, "tsconfig.json").slice(0, 2)).toEqual([
+      "--project",
+      "tsconfig.json",
+    ]);
   });
 
   it("refuses a listed dependency that is not installed, naming it", () => {

@@ -8,6 +8,7 @@
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { defineConfig, type Plugin } from "vitest/config";
+import { libraryWebAliases } from "./vite.config";
 
 /**
  * A path in vite's spelling: forward slashes on every OS. vite hands `resolveId` its importers
@@ -54,6 +55,7 @@ export default defineConfig({
   // the automatic runtime (the one this package's tsconfig asks for), so pin it here and
   // every transformed file compiles that way, copy or not.
   esbuild: { jsx: "automatic" },
+  resolve: { alias: libraryWebAliases },
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",

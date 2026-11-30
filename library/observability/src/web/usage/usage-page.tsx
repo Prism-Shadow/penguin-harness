@@ -75,7 +75,10 @@ import {
   type RangePreset,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
-import { catalogEntryFor, providerInfo } from "@prismshadow/penguin-server/model-catalog";
+import {
+  catalogEntryFor,
+  providerInfo,
+} from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { TrendChart } from "./trend-chart";
 import { RequestsChart, TokenBarChart, TokenLegend, type TokenLegendKey } from "./usage-charts";
 import { ErrorsPanel } from "./errors-panel";
