@@ -7,11 +7,17 @@
  * under e2e/ are Playwright's (`test:e2e`), not vitest's.
  */
 import { defineConfig } from "vitest/config";
+import { libraryWebAliases } from "../web/vite.config";
 import { mockWebNetwork } from "./src/app/mock/vite-plugin";
 import { RSI_WORKBENCH_SEEDS, rsiWorkbenchSeedsDir } from "./src/app/mock/rsi-workbench-seeds";
 
 export default defineConfig({
   plugins: [mockWebNetwork()],
-  resolve: { alias: { [RSI_WORKBENCH_SEEDS]: rsiWorkbenchSeedsDir() } },
+  resolve: {
+    alias: [
+      ...libraryWebAliases,
+      { find: RSI_WORKBENCH_SEEDS, replacement: rsiWorkbenchSeedsDir() },
+    ],
+  },
   test: { environment: "node", include: ["test/**/*.test.ts"] },
 });
