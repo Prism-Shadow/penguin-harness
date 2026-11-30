@@ -50,7 +50,7 @@ import {
   pushMessage,
   type StreamModel,
   type SubagentItem,
-} from "../src/lib/amsp/stream-model";
+} from "@prismshadow/penguin-web/internal";
 
 import {
   agentIdFromRunSubagentArgs,

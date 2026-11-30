@@ -20,7 +20,7 @@ import {
   replyAnswers,
 } from "@prismshadow/penguin-library-session/web/chat/a2ui-answered";
 import { buildSkillsMessage } from "@prismshadow/penguin-library-session/web/chat/skill-use";
-import type { ChatItem } from "../src/lib/amsp/stream-model";
+import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
 let nextId = 0;
 const user = (text: string): ChatItem => ({ kind: "user_text", id: nextId++, text });

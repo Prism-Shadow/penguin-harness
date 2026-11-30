@@ -17,15 +17,28 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { fitView, viewTransform, zoomAt, ZOOM_STEP } from "../src/lib/canvas-view";
+import {
+  setActiveStrings,
+  zh,
+  en,
+  fitView,
+  viewTransform,
+  zoomAt,
+  ZOOM_STEP,
+} from "@prismshadow/penguin-web/internal";
 import {
   AgentTopologyView,
   layoutTopology,
   type TopologyNode,
 } from "@prismshadow/penguin-library-session/web";
-import { button, click, hasButton, mount, run, unmountAll } from "./helpers/dom";
+import {
+  button,
+  click,
+  hasButton,
+  mount,
+  run,
+  unmountAll,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 const ROOT: TopologyNode = {
   sessionId: "root",
