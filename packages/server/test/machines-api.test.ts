@@ -3535,7 +3535,7 @@ describe("machines API", () => {
       expect(body.machines.some((m) => m.id === "ssh:orchid-2")).toBe(true);
     });
 
-    it.each([0, -1, 99999, false, "22", {}])(
+    it.each([0, -1, 99999, false, "22", {}, null])(
       "rejects invalid SSH port %j with a range message and writes nothing",
       async (port) => {
         const written: string[] = [];
@@ -3582,6 +3582,23 @@ describe("machines API", () => {
       expect(((await theirs.json()) as { editable: boolean }).editable).toBe(false);
       const none = await admin.get("/api/projects/default_project/machines/ssh-hosts/nope");
       expect(none.status).toBe(404);
+    });
+
+    it("rejects a null port on PUT and preserves the existing port", async () => {
+      const written: string[] = [];
+      const config = CONFIG.replace("Host nas\n", "Host nas\n  Port 2222\n");
+      await boot({ readConfig: () => config, writeConfig: (text) => void written.push(text) });
+      const res = await admin.put(`${HOSTS}/nas`, { hostName: "10.0.0.2", port: null });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: {
+          code: "ssh_host_invalid",
+          message: "port: must be an integer between 1 and 65535",
+        },
+      });
+      expect(written).toEqual([]);
+      const host = await admin.get(`${HOSTS}/nas`);
+      expect(await host.json()).toMatchObject({ port: 2222 });
     });
 
     it("rewrites a block this app wrote in place, and refuses one written by hand", async () => {

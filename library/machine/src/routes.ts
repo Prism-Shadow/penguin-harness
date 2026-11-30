@@ -163,7 +163,7 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
   const hostBody = (body: Record<string, unknown>) => {
     const str = (key: string) =>
       typeof body[key] === "string" ? (body[key] as string) : undefined;
-    const port = body.port ?? undefined;
+    const port = body.port;
     if (port !== undefined && typeof port !== "number") {
       throw invalid({ field: "port", why: "invalid" });
     }

@@ -33,6 +33,23 @@ describe("SSH host validation", () => {
     });
   });
 
+  it.each(["${HOME}/.ssh/id_ed25519", "C:\\Users\\alice\\.ssh\\id_ed25519"])(
+    "accepts identity file path %s",
+    (identityFile) => {
+      expect(validateHostEntry({ ...host, identityFile })).toBeNull();
+    },
+  );
+
+  it.each([" ", "\n", "\0", "\x1f", "\x7f", "#", '"', "'"])(
+    "rejects %j in identity file paths",
+    (character) => {
+      expect(validateHostEntry({ ...host, identityFile: `key${character}file` })).toEqual({
+        field: "identityFile",
+        why: "invalid",
+      });
+    },
+  );
+
   it("accepts internal dashes in host fields and allows a leading dash in an identity file", () => {
     expect(validateHostEntry({ ...host, identityFile: "-key" })).toBeNull();
   });

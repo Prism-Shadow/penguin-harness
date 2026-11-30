@@ -167,9 +167,11 @@ export interface SshHostProblem {
   why: "required" | "invalid";
 }
 
-/** An unquoted config token, without quotes or shell operators that can affect ProxyCommand. */
-const isToken = (value: string) => value !== "" && !/[\s#"';&|`$<>()\\]/.test(value);
-const isHostToken = (value: string) => isToken(value) && !value.startsWith("-");
+/** An unquoted config token, without whitespace, control characters, comments, or quotes. */
+const isToken = (value: string) => value !== "" && !/[\s\x00-\x1f\x7f#"']/.test(value);
+/** Host tokens also exclude shell operators that can affect ProxyCommand. */
+const isHostToken = (value: string) =>
+  isToken(value) && !value.startsWith("-") && !/[;&|`$<>()\\]/.test(value);
 
 /**
  * The first thing wrong with an entry, or null. An alias cannot be a pattern or contain
