@@ -23,6 +23,11 @@
  * and runs its CLI, and only an install on a machine fails. So is the main window's preload, a
  * bundle nothing imports either: an app without it starts, and its Windows and Linux windows
  * have no button to minimize, maximize or close them.
+ *
+ * And every built-in plugin's workbench folders arrive whole: electron-builder's own exclusions
+ * (every `*.d.ts` among them) apply to the plugin prefix it packs, and a workbench missing a file
+ * it reads at run time — a data archive, a bundled library, a declaration it compiles against —
+ * fails to load or loads without it, with nothing in the build failing.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -102,6 +107,33 @@ if (compilerFiles.length === 0) {
   process.exit(1);
 }
 
+/** Every file under each staged built-in plugin's `workbenches/`, by its path below the prefix. */
+function workbenchFiles(prefix) {
+  const modules = path.join(prefix, "node_modules");
+  const packages = [];
+  for (const entry of fs.existsSync(modules) ? fs.readdirSync(modules) : []) {
+    if (!entry.startsWith("@")) {
+      packages.push(entry);
+      continue;
+    }
+    for (const name of fs.readdirSync(path.join(modules, entry))) packages.push(`${entry}/${name}`);
+  }
+  const files = [];
+  for (const name of packages) {
+    const root = path.join(modules, name, "workbenches");
+    if (!fs.existsSync(root)) continue;
+    for (const entry of fs.readdirSync(root, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue;
+      const abs = path.join(entry.parentPath, entry.name);
+      files.push(
+        `node_modules/${name}/${path.relative(path.join(modules, name), abs).split(path.sep).join("/")}`,
+      );
+    }
+  }
+  return files.sort();
+}
+const stagedWorkbenchFiles = workbenchFiles(path.join(pkgDir, "plugins"));
+
 const problems = [];
 let ran = 0;
 
@@ -169,6 +201,15 @@ for (const app of dirs) {
       if ((fs.statSync(file).mode & 0o111) === 0)
         problems.push(`${app}: ${rel} is not executable.`);
     }
+  }
+
+  const missingWorkbenchFiles = stagedWorkbenchFiles.filter(
+    (rel) => !fs.existsSync(path.join(app, "plugins", ...rel.split("/"))),
+  );
+  if (missingWorkbenchFiles.length > 0) {
+    problems.push(
+      `${app}: ${missingWorkbenchFiles.length} built-in workbench file(s) are missing from the packed app, e.g. plugins/${missingWorkbenchFiles.slice(0, 3).join(", plugins/")}.`,
+    );
   }
 
   let packedVersion = null;

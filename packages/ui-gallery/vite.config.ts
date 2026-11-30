@@ -28,6 +28,7 @@
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { fileURLToPath } from "node:url";
+import { RSI_WORKBENCH_SEEDS, rsiWorkbenchSeedsDir } from "./src/app/mock/rsi-workbench-seeds";
 import { defineConfig } from "vite";
 import type { Plugin } from "vite";
 import { STATIC_BOOT_SCRIPT } from "../ui/src/boot";
@@ -146,6 +147,7 @@ export default defineConfig({
         find: "@prismshadow/penguin-web/internal",
         replacement: fileURLToPath(new URL("../web/src/internal.ts", import.meta.url)),
       },
+      { find: RSI_WORKBENCH_SEEDS, replacement: rsiWorkbenchSeedsDir() },
     ],
   },
   // The app's module classes use standard decorators; the dev server must lower them, as in

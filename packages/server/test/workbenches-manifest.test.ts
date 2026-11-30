@@ -19,7 +19,13 @@ import path from "node:path";
 import { isSafeIconSvg, workbenchesDir } from "@prismshadow/penguin-core";
 import { MAIN_ICON } from "../src/workbenches/manifest.js";
 import { withMachineInStartUrl } from "../src/workbenches/routes.js";
-import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
+import {
+  apiClient,
+  createTestApp,
+  loginAdmin,
+  PRESET_WORKBENCH_HOOK_MS,
+  provisionUser,
+} from "./helpers.js";
 
 const PROJECT = "owner-wf";
 const AGENT = "default_agent";
@@ -99,7 +105,7 @@ async function assertDoesNotExit(p: string): Promise<void> {
 
 /** An app with the owner's Project and a demo workbench (with or without an icon) in its default Agent. */
 async function workbenchApp(opts: { icon?: boolean } = {}) {
-  const t = await createTestApp();
+  const t = await createTestApp({ preinstallRsiWorkbench: true });
   const a = await provisionUser(t.app, "owner");
   const owner = apiClient(t.app, a.cookie);
   const created = await owner.post("/api/projects", { projectId: PROJECT, name: "wf" });
@@ -135,13 +141,14 @@ describe("workbench manifest route", { timeout: 30_000 }, () => {
   let owner: ReturnType<typeof apiClient>;
   let dir: string;
 
-  // One real compiler load, shared by both cases (see the loaded-once note in workbenches.test.ts).
+  // One real compiler load, shared by both cases (see the loaded-once note in workbenches.test.ts),
+  // beside the preset workbench every Project it creates installs.
   beforeAll(async () => {
     ({ t, owner, dir } = await workbenchApp({ icon: true }));
     const res = await owner.get(`${BASE}?id=demo`);
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ workbenches: [{ id: "demo", error: null }] });
-  }, 30_000);
+  }, PRESET_WORKBENCH_HOOK_MS);
   afterAll(async () => {
     await t.cleanup();
   });

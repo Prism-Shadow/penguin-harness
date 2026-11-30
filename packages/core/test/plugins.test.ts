@@ -75,6 +75,7 @@ import {
   readLibraryPackage,
   readPluginIcon,
   useInstalledPluginPrefix,
+  usePreinstallExclusions,
   usePushedPluginLibrary,
   workspacePluginRoot,
   type LibraryPlugin,
@@ -460,6 +461,27 @@ describe("the library's reading, on a fixture library", () => {
 
     expect(loadLibraryPlugins().map((p) => p.name)).toEqual(["auto", "manual"]);
     expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["auto"]);
+  });
+
+  it("leaves a plugin an embedder excluded out of the preinstalled set until the exclusion is lifted", async () => {
+    await library({
+      kept: {
+        content: { skills: ["kept"] },
+        files: { "skills/kept/SKILL.md": skillFile("kept", "2026.10.01.1") },
+      },
+      heavy: {
+        content: { skills: ["heavy"] },
+        files: { "skills/heavy/SKILL.md": skillFile("heavy", "2026.10.01.1") },
+      },
+    });
+    try {
+      usePreinstallExclusions(["heavy"]);
+      expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["kept"]);
+      expect(loadLibraryPlugins().map((p) => p.name)).toEqual(["heavy", "kept"]);
+    } finally {
+      usePreinstallExclusions([]);
+    }
+    expect(loadPreinstalledPlugins().map((p) => p.name)).toEqual(["heavy", "kept"]);
   });
 
   it("puts a plugin whose card sets defaultInstall: true, and only it, in the set every new Agent gets", async () => {
