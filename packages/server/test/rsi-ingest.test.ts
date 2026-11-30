@@ -19,6 +19,8 @@
  *   same size is refused; a push above 16 MB is 413 in the protocol's own body.
  * - Given Project access, a member reads and an outsider is turned away; only the owner mints.
  */
+import fs from "node:fs/promises";
+import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   computeSessionContentSha256,
@@ -598,6 +600,74 @@ describe("RSI API: traces.push and the Project routes", () => {
       expect(store.getSource("doomed")).toBeNull();
       expect(store.getSession("doomed", "d1")).toBeNull();
       expect((await push(body, { token: secret })).status).toBe(401);
+    });
+
+    it("deleting a Project drops its RSI sources, tokens, Sessions, revisions, pinned holds and unreferenced blobs", async () => {
+      const doomedProject = "rsi_doomed_project";
+      const doomedSource = "doomed-project-source";
+      const doomedSession = "doomed-project-session";
+      const doomedRoutes = `/api/projects/${doomedProject}/rsi`;
+
+      expect(
+        (await admin.post("/api/projects", { projectId: doomedProject, name: doomedProject }))
+          .status,
+      ).toBe(201);
+      expect(
+        (
+          await admin.post(`${doomedRoutes}/sources`, {
+            source_id: doomedSource,
+            harness_type: "custom",
+          })
+        ).status,
+      ).toBe(201);
+      const minted = await admin.post(`${doomedRoutes}/sources/${doomedSource}/tokens`, {
+        role: "ingest",
+        name: "doomed-project-token",
+      });
+      expect(minted.status).toBe(201);
+      const { secret } = (await minted.json()) as { secret: string };
+
+      const uniqueBody = snapshotPush([record("unique-doomed-project-blob")], {
+        source_id: doomedSource,
+        session_id: doomedSession,
+      });
+      const pushed = await push(uniqueBody, { token: secret });
+      expect(pushed.status).toBe(200);
+      const { content_sha256: digest } = (await pushed.json()) as { content_sha256: string };
+      const blobPath = path.join(t.root, "rsi", "blobs", `${digest}.json`);
+      expect((await fs.stat(blobPath)).isFile()).toBe(true);
+
+      const pinRes = await admin.post(
+        `${doomedRoutes}/sessions/${doomedSource}/${doomedSession}/revisions/1/pin`,
+        { benchmark_id: "doomed-project-bench" },
+      );
+      expect(pinRes.status).toBe(201);
+
+      expect((await admin.delete(`/api/projects/${doomedProject}`)).status).toBe(204);
+
+      expect(store.getSource(doomedSource)).toBeNull();
+      expect(store.getSession(doomedSource, doomedSession)).toBeNull();
+      expect(store.getRevision(doomedSource, doomedSession, 1)).toBeNull();
+      expect(store.listPinsByBenchmark("doomed-project-bench")).toEqual([]);
+      for (const table of [
+        "rsi_sources",
+        "rsi_tokens",
+        "rsi_sessions",
+        "rsi_revisions",
+        "rsi_revision_pins",
+      ]) {
+        const row = t.deps.db
+          .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE source_id = ?`)
+          .get(doomedSource) as { n: number };
+        expect(row.n, table).toBe(0);
+      }
+      await expect(fs.stat(blobPath)).rejects.toMatchObject({ code: "ENOENT" });
+      const rejected = await push(uniqueBody, { token: secret });
+      expect(rejected.status).toBe(401);
+      expect(await envelopeOf(rejected)).toMatchObject({
+        code: "unauthorized",
+        phase: "push_traces",
+      });
     });
   });
 

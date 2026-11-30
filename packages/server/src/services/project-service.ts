@@ -49,6 +49,8 @@ import type { ErrorLog, UsageStore } from "@prismshadow/penguin-library-observab
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { RsiStore } from "@prismshadow/penguin-library-rsi";
+import type { RsiIngest } from "../rsi/ingest.js";
 import type { PluginModules } from "../mechanisms/plugins.js";
 import type { AppSeeds } from "./app-seeds.js";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
@@ -90,6 +92,9 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly traceIndex!: TraceIndex;
   /** The Project's Agents' API settings and keys (web.db): a destroyed Project exposes nothing. */
   @Use() private readonly agentApi!: AgentApi;
+  /** The Project's RSI sources, tokens, Sessions, revisions and pins (web.db + blobs): a destroyed Project exposes nothing. */
+  @Use() private readonly rsiStore!: RsiStore;
+  @Use() private readonly rsiIngest!: RsiIngest;
   /** Users' unsent drafts of the Project and of its Sessions: nowhere left to send them. */
   @Use() private readonly drafts!: UserDraftsStore;
   /** The preinstalled built-in modules a new Project lists (PRFC-0030). */
@@ -344,12 +349,14 @@ export class ProjectService implements ProjectLifecycle {
     // Before the owner's user row can go (deleteUser destroys their Projects first): a key
     // names its creator.
     this.agentApi.deleteByProject(projectId);
+    const unreferencedRsiBlobs = this.rsiStore.deleteByProject(projectId);
     this.orgCache.deleteProject(projectId);
     this.traceIndex.removeProject(projectId);
     await fs.rm(projectDir(this.root, projectId), { recursive: true, force: true });
     // Its workbenches' runtime files (sockets, locks) sit apart, at a short path (core's runDir).
     // A link where a level belongs is left alone rather than followed; the deletion stands.
     await removeBelow(this.root, projectRunDir(this.root, projectId)).catch(() => undefined);
+    await this.rsiIngest.deleteUnreferencedBlobs(unreferencedRsiBlobs).catch(() => undefined);
   }
 
   // —— Member authorization ——

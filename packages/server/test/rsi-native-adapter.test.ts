@@ -593,6 +593,67 @@ describe("RSI API: the native Penguin Adapter", () => {
       expect(await pushed.json()).toMatchObject({ accepted: "duplicate", stored_revision: 1 });
     });
 
+    it("keeps revision 1 while unchanged and advances to revision 2 when the native shard grows", async () => {
+      const growingId = "session-2026-11-26-10-00-00-ffff0006";
+      await seedSession(
+        PROJECT,
+        growingId,
+        [[metaOf(growingId), userText("first")]],
+        "2026-11-26T06:00:00.000Z",
+      );
+
+      const firstPull = (
+        (await (await pull({ session_id: growingId })).json()) as TracesPullResponse
+      ).snapshot;
+      expect(firstPull.revision).toBe(1);
+      const firstImport = await admin.post(`${ADMIN}/sessions/import`, {
+        mode: "snapshot",
+        source_id: SOURCE,
+        snapshot: firstPull,
+      });
+      expect(firstImport.status).toBe(200);
+      expect(await firstImport.json()).toMatchObject({ accepted: "stored", stored_revision: 1 });
+
+      const unchangedPull = (
+        (await (await pull({ session_id: growingId })).json()) as TracesPullResponse
+      ).snapshot;
+      expect(unchangedPull.revision).toBe(1);
+      const duplicateImport = await admin.post(`${ADMIN}/sessions/import`, {
+        mode: "snapshot",
+        source_id: SOURCE,
+        snapshot: unchangedPull,
+      });
+      expect(duplicateImport.status).toBe(200);
+      expect(await duplicateImport.json()).toMatchObject({
+        accepted: "duplicate",
+        stored_revision: 1,
+      });
+
+      const shardFile = path.join(
+        t.root,
+        "projects",
+        PROJECT,
+        "agents",
+        AGENT,
+        "traces",
+        "2026-11-26",
+        `${growingId}_001.jsonl`,
+      );
+      await fs.appendFile(shardFile, `${JSON.stringify(assistantText("follow up"))}\n`, "utf8");
+
+      const grownPull = (
+        (await (await pull({ session_id: growingId })).json()) as TracesPullResponse
+      ).snapshot;
+      expect(grownPull.revision).toBe(2);
+      const grownImport = await admin.post(`${ADMIN}/sessions/import`, {
+        mode: "snapshot",
+        source_id: SOURCE,
+        snapshot: grownPull,
+      });
+      expect(grownImport.status).toBe(200);
+      expect(await grownImport.json()).toMatchObject({ accepted: "stored", stored_revision: 2 });
+    });
+
     it("answers 404 for a missing Session, another Project's, and another Agent's", async () => {
       for (const body of [{ session_id: "no-such-session" }, { session_id: SESSION_FOREIGN }]) {
         const res = await call("/traces/pull", body);

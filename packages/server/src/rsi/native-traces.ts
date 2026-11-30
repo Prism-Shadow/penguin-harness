@@ -18,7 +18,7 @@ import {
   type TracesListResponse,
   type TracesPullResponse,
 } from "@prismshadow/rsi-protocol";
-import type { RsiSourceRow } from "@prismshadow/penguin-library-rsi";
+import type { RsiSourceRow, RsiStore } from "@prismshadow/penguin-library-rsi";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { traceFilePath } from "@prismshadow/penguin-library-trace";
@@ -47,6 +47,7 @@ export interface NativeTracesDeps extends AgentResolverDeps {
   traces: Pick<Traces, "listTraceFiles" | "readEvents" | "subagentChildren">;
   runtime: Pick<Sessions, "statusOf">;
   paths: Pick<Paths, "root">;
+  store: Pick<RsiStore, "getSession">;
 }
 
 /** A Session that runs or compacts is `running`; between runs it is `idle`. Never `failed`. */
@@ -178,8 +179,10 @@ async function childrenOf(deps: NativeTracesDeps, row: SessionRow): Promise<Chil
 }
 
 /**
- * One Session as a revision-1 native snapshot. A Session of another Project, or of another Agent
- * than a bound source's, is the same 404 as one that does not exist.
+ * One Session as a native snapshot whose revision tracks what is already stored (1 when unseen,
+ * the stored revision when content and metadata digests are unchanged, `storedRevision + 1` when
+ * changed). A Session of another Project, or of another Agent than a bound source's, is the same
+ * 404 as one that does not exist.
  */
 export async function pullNativeTrace(
   deps: NativeTracesDeps,
@@ -227,5 +230,14 @@ export async function pullNativeTrace(
     content_sha256: "",
     metadata_sha256: "",
   };
-  return { snapshot: filterSnapshotByVisibility(snapshot) };
+  const filtered = filterSnapshotByVisibility(snapshot);
+  const stored = deps.store.getSession(source.sourceId, row.sessionId);
+  const revision =
+    stored === null
+      ? 1
+      : stored.contentSha256 === filtered.content_sha256 &&
+          stored.metadataSha256 === filtered.metadata_sha256
+        ? stored.storedRevision
+        : stored.storedRevision + 1;
+  return { snapshot: { ...filtered, revision } };
 }

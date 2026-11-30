@@ -37,7 +37,9 @@ import type { NativeTracesDeps } from "./native-traces.js";
 import type { AppEnv } from "../auth/middleware.js";
 
 export interface RsiPublicDeps extends NativeTracesDeps, NativeSkillsDeps {
-  store: Pick<RsiStore, "findTokenByHash" | "getSource" | "touchToken"> & NativeSkillsDeps["store"];
+  store: Pick<RsiStore, "findTokenByHash" | "getSource" | "touchToken"> &
+    NativeTracesDeps["store"] &
+    NativeSkillsDeps["store"];
   ingest: Pick<RsiIngest, "ingestPush">;
   errors: Pick<Errors, "record">;
   now: () => Date;
