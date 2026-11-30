@@ -21,7 +21,6 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { HttpError } from "../http/errors.js";
-import { removeLeftovers } from "./leftovers.js";
 import { blobOid, isGitName, treeId, type SourceFile } from "./repo.js";
 import { agentDir, readPluginIcon } from "@prismshadow/penguin-core";
 
@@ -291,9 +290,9 @@ type RestoreOp = { kind: "mkdir"; dir: string } | { kind: "move"; from: string; 
 async function hasExcludedEntries(rootDir: string, dirPath: string): Promise<boolean> {
   const entries = await fs.readdir(dirPath, { withFileTypes: true });
   for (const entry of entries) {
-    if (entry.isSymbolicLink()) return true;
+    if (entry.isSymbolicLink() || entry.name.includes("\\")) return true;
     const full = path.join(dirPath, entry.name);
-    const rel = path.relative(rootDir, full).replaceAll("\\", "/");
+    const rel = path.relative(rootDir, full).split(path.sep).join("/");
     if (!isSourcePath(rel)) return true;
     if (entry.isDirectory()) {
       if (await hasExcludedEntries(rootDir, full)) return true;
@@ -302,6 +301,26 @@ async function hasExcludedEntries(rootDir: string, dirPath: string): Promise<boo
     }
   }
   return false;
+}
+
+const RESTORE_STALE_MS = 60 * 60 * 1000;
+
+/**
+ * Reaps stale restore staging directories ONLY when their `old/` directory is empty (so retained
+ * live originals from an earlier failed undo are never silently deleted).
+ */
+async function removeEmptyRestoreLeftovers(dir: string, skipName: string): Promise<void> {
+  const names = await fs.readdir(dir).catch(() => [] as string[]);
+  const now = Date.now();
+  for (const name of names) {
+    if (name === skipName || !name.startsWith(RESTORE_STAGING)) continue;
+    const entry = path.join(dir, name);
+    const stat = await fs.lstat(entry).catch(() => null);
+    if (stat === null || now - stat.mtimeMs <= RESTORE_STALE_MS) continue;
+    const retained = await fs.readdir(path.join(entry, "old")).catch(() => [] as string[]);
+    if (retained.length > 0) continue;
+    await fs.rm(entry, { recursive: true, force: true }).catch(() => undefined);
+  }
 }
 
 /**
@@ -314,7 +333,6 @@ export async function restoreSourceFromDir(
   folder: WorkbenchFolder,
   populate: (incomingDir: string) => Promise<string[]>,
 ): Promise<void> {
-  await removeLeftovers(folder.dir, RESTORE_STAGING);
   const staging = await fs.mkdtemp(path.join(folder.dir, RESTORE_STAGING));
   const incoming = path.join(staging, "new");
   const aside = path.join(staging, "old");
@@ -346,6 +364,7 @@ export async function restoreSourceFromDir(
     const incomingFiles = await populate(incoming);
     const foreign = incomingFiles.find((rel) => !isSourcePath(rel));
     if (foreign) throw new Error(`that version holds ${foreign}, which is not workbench source`);
+    await removeEmptyRestoreLeftovers(folder.dir, path.basename(staging));
     let set = 0;
     for (const rel of folder.files) {
       const current = path.join(folder.dir, rel);

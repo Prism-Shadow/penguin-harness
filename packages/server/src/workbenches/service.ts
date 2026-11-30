@@ -415,9 +415,25 @@ export class WorkbenchService implements Workbenches {
    * written there and is moved in once it settles (./migrate-state.ts). Absent or linked, it
    * costs a few stats, and concurrent callers share a run.
    */
+  /**
+   * Resolves `agentId` to the on-disk directory spelling when the filesystem treats it as an
+   * existing case-variant directory, so `held`, `watchers`, `queue`, and `loaded` never split across
+   * casing aliases on macOS/Windows while distinct IDs on case-sensitive volumes remain separate.
+   */
+  private async canonicalAgentId(projectId: string, agentId: string): Promise<string> {
+    const dir = agentDir(this.paths.root, projectId, agentId);
+    try {
+      const base = path.basename(await fs.promises.realpath(dir));
+      return base.toLowerCase() === agentId.toLowerCase() ? base : agentId;
+    } catch {
+      return agentId;
+    }
+  }
+
   private async migrate(projectId: string, agentId: string): Promise<string[]> {
-    await this.held.get(`${projectId}/${agentId}`);
-    return migrateWorkbenches(agentDir(this.paths.root, projectId, agentId), () =>
+    const canonAgent = await this.canonicalAgentId(projectId, agentId);
+    await this.held.get(`${projectId}/${canonAgent}`);
+    return migrateWorkbenches(agentDir(this.paths.root, projectId, canonAgent), () =>
       this.engines.current(),
     );
   }
@@ -434,6 +450,7 @@ export class WorkbenchService implements Workbenches {
   }
 
   async list(projectId: string, agentId: string): Promise<WorkbenchInfo[]> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     await this.migrate(projectId, agentId);
     this.watch(projectId, agentId);
     const base = workbenchesDir(this.paths.root, projectId, agentId);
@@ -462,6 +479,7 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
   ): Promise<WorkbenchInfo | null> {
     if (!isWorkbenchId(workbenchId)) return null;
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const pending = await this.migrate(projectId, agentId);
     this.ensureNotPending(pending, workbenchId);
     this.watch(projectId, agentId);
@@ -543,6 +561,7 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const folder = await this.folder(projectId, agentId, workbenchId);
     if (await this.runs(projectId, agentId, folder)) {
       try {
@@ -567,6 +586,7 @@ export class WorkbenchService implements Workbenches {
     enabled: boolean,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
       const folder = await this.folder(projectId, agentId, workbenchId);
       await writeSwitch(folder.dir, enabled);
@@ -583,6 +603,7 @@ export class WorkbenchService implements Workbenches {
     agentId: string,
     enabled: boolean,
   ): Promise<{ workbenches: WorkbenchInfo[]; enabled: boolean }> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
       await this.migrate(projectId, agentId);
       const base = workbenchesDir(this.paths.root, projectId, agentId);
@@ -644,21 +665,26 @@ export class WorkbenchService implements Workbenches {
     rel: string,
   ): Promise<WorkbenchUiFile | null> {
     if (!isWorkbenchId(workbenchId)) return null;
-    await this.migrate(projectId, agentId);
-    const dir = path.join(workbenchesDir(this.paths.root, projectId, agentId), workbenchId);
-    await this.refuseIfOff(projectId, agentId, workbenchId, dir);
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    const pending = await this.migrate(projectId, agentId);
+    this.ensureNotPending(pending, workbenchId);
+    const base = workbenchesDir(this.paths.root, projectId, agentId);
+    const id = await this.canonicalId(base, workbenchId);
+    if (id === null) return null;
+    const dir = path.join(base, id);
+    await this.refuseIfOff(projectId, agentId, id, dir);
     // No default document: which page a tab shows is what its contribution says.
     if (!isSafeRelPath(rel)) return null;
     const onDisk = path.join(dir, UI_DIR, rel);
     if (await isFile(onDisk)) {
       // Only a page needs to know whether it is compiled; every other file is served as it is.
       if (!/\.html?$/i.test(rel)) return { path: onDisk, compiled: null };
-      const build = await this.uiBuild(projectId, agentId, workbenchId);
+      const build = await this.uiBuild(projectId, agentId, id);
       return { path: onDisk, compiled: build === null ? null : this.runtimeLinks() };
     }
     // What a TSX page compiled to, from the instance that is serving.
     if (!rel.endsWith(".js")) return null;
-    const build = await this.uiBuild(projectId, agentId, workbenchId);
+    const build = await this.uiBuild(projectId, agentId, id);
     if (build === null) return null;
     const emitted = path.join(dir, BUILD_DIR, build, UI_DIR, rel);
     return (await isFile(emitted)) ? { path: emitted, compiled: null } : null;
@@ -676,6 +702,7 @@ export class WorkbenchService implements Workbenches {
 
   async exists(projectId: string, agentId: string, workbenchId: string): Promise<boolean> {
     if (!isWorkbenchId(workbenchId)) return false;
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const pending = await this.migrate(projectId, agentId);
     this.ensureNotPending(pending, workbenchId);
     const dir = path.join(workbenchesDir(this.paths.root, projectId, agentId), workbenchId);
@@ -704,6 +731,7 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
   ): Promise<WorkbenchVersion[]> {
     if (!isWorkbenchId(workbenchId)) return [];
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const pending = await this.migrate(projectId, agentId);
     this.ensureNotPending(pending, workbenchId);
     const base = workbenchesDir(this.paths.root, projectId, agentId);
@@ -720,6 +748,7 @@ export class WorkbenchService implements Workbenches {
     revision: string,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const folder = await this.folder(projectId, agentId, workbenchId);
     const k = key(projectId, agentId, folder.id);
     if (this.removing.has(k)) {
@@ -766,6 +795,7 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
     by?: VersionAuthor,
   ): Promise<void> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const root = this.paths.root;
     const agent = agentDir(root, projectId, agentId);
     return serializeAgentWorkbenches(agent, async () => {
@@ -911,6 +941,7 @@ export class WorkbenchService implements Workbenches {
   }
 
   async sidebar(projectId: string, agentId: string): Promise<AppCenterShortcut[]> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     await this.migrate(projectId, agentId);
     // An edit made while the list is shown loads, and the load is announced.
     this.watch(projectId, agentId);
@@ -933,6 +964,7 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
     show: boolean,
   ): Promise<WorkbenchInfo> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
       const folder = await this.folder(projectId, agentId, workbenchId);
       await writeSwitch(folder.dir, show, HIDDEN_FROM_SIDEBAR);
@@ -951,6 +983,7 @@ export class WorkbenchService implements Workbenches {
     show: boolean,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
       const folder = await this.folder(projectId, agentId, workbenchId);
       try {
@@ -970,6 +1003,7 @@ export class WorkbenchService implements Workbenches {
   }
 
   async releaseAgent(projectId: string, agentId: string): Promise<void> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const agentKey = `${projectId}/${agentId}`;
     // On Windows a recursive watcher holds its folder open, and a folder held open cannot be
     // moved; everywhere, a reload or a load finishing late would write `.build/` back into it.
@@ -997,6 +1031,7 @@ export class WorkbenchService implements Workbenches {
   }
 
   async whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const agentKey = `${projectId}/${agentId}`;
     for (let held = this.held.get(agentKey); held; held = this.held.get(agentKey)) await held;
     let end!: () => void;
@@ -1017,6 +1052,7 @@ export class WorkbenchService implements Workbenches {
     write: () => Promise<void>,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const base = workbenchesDir(this.paths.root, projectId, agentId);
     const id = (await this.canonicalId(base, workbenchId)) ?? workbenchId;
     const k = key(projectId, agentId, id);
@@ -1129,10 +1165,13 @@ export class WorkbenchService implements Workbenches {
     agentId: string,
     workbenchId: string,
   ): Promise<string | null> {
-    const loaded = this.loaded.get(key(projectId, agentId, workbenchId));
+    agentId = await this.canonicalAgentId(projectId, agentId);
+    const base = workbenchesDir(this.paths.root, projectId, agentId);
+    const id = (await this.canonicalId(base, workbenchId)) ?? workbenchId;
+    const loaded = this.loaded.get(key(projectId, agentId, id));
     if (loaded) return loaded.uiBuild;
     try {
-      return (await this.current(projectId, agentId, workbenchId)).uiBuild;
+      return (await this.current(projectId, agentId, id)).uiBuild;
     } catch (err) {
       if (err instanceof WorkbenchNotFound) return null;
       throw err;
@@ -1140,9 +1179,10 @@ export class WorkbenchService implements Workbenches {
   }
 
   private async current(projectId: string, agentId: string, workbenchId: string): Promise<Loaded> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const folder = await this.folder(projectId, agentId, workbenchId);
-    if (!(await this.runs(projectId, agentId, folder))) throw new WorkbenchDisabled(workbenchId);
-    const k = key(projectId, agentId, workbenchId);
+    if (!(await this.runs(projectId, agentId, folder))) throw new WorkbenchDisabled(folder.id);
+    const k = key(projectId, agentId, folder.id);
     const existing = this.loaded.get(k);
     if (existing && existing.folder.revision === folder.revision) {
       if (this.unrecorded.get(k)?.revision === folder.revision) {

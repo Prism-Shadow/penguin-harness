@@ -106,8 +106,13 @@ const activeAgentLocks = new AsyncLocalStorage<Set<string>>();
  * Single reentrant per-Agent barrier serializing migrations, workbench filesystem mutations
  * (upload, rollback, delete, switches, settings), and Agent archive overwrites.
  */
-export function serializeAgentWorkbenches<T>(agentDir: string, run: () => Promise<T>): Promise<T> {
-  const key = path.resolve(agentDir);
+export async function serializeAgentWorkbenches<T>(
+  agentDir: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  // Resolve the on-disk canonical path so case-variant Agent IDs on macOS/Windows share one
+  // barrier while distinct IDs on case-sensitive filesystems stay separate.
+  const key = await fs.realpath(agentDir).catch(() => path.resolve(agentDir));
   const held = activeAgentLocks.getStore();
   if (held?.has(key)) return run();
   const next = (agentMutations.get(key) ?? Promise.resolve())

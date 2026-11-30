@@ -199,7 +199,18 @@ export async function migrateWorkbenchesIntoState(
     await fs.mkdir(target, { recursive: true });
     for (const folder of ready) {
       const copies = path.join(history, folder.id);
-      const hasHistory = await exists(copies);
+      let hasHistory = false;
+      try {
+        hasHistory = await exists(copies);
+      } catch (err) {
+        if (codeOf(err) === "ENOTDIR") {
+          log(
+            `[workbenches] ${copies} is not inside a directory; leaving legacy history untouched`,
+          );
+        } else {
+          throw err;
+        }
+      }
       if (hasHistory) {
         if (opts.engine === undefined) {
           // Leave history-bearing folders pending until a caller with an engine runs.
