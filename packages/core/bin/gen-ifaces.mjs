@@ -654,7 +654,8 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
   const recordAlias = (primary, symbol, decl, exportingFile, externalHost) => {
     if (
       exportingFile === null ||
-      exportingFile === decl.getSourceFile() ||
+      (exportingFile === decl.getSourceFile() &&
+        (ifaceKeyBySymbol.has(symbol) || explicitKeyOf(symbol) !== null)) ||
       componentKeyBySymbol.has(symbol) ||
       externalHost
     )
