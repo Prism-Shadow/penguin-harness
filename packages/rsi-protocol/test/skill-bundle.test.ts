@@ -17,6 +17,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeSkillBundleSha256,
   readSkillFrontmatterName,
+  relPathProblem,
   SKILL_LIMITS,
   validateAndDecodeSkillBundle,
 } from "../src/index.js";
@@ -341,6 +342,13 @@ describe("digest and encoding integrity", () => {
       reason: "path_reserved_name",
       rel_path: "refs/CON.txt",
     });
+  });
+
+  it("keeps the read-side path helper tolerant of names already on a POSIX disk", () => {
+    // The device-name rule only applies when a bundle is created; a Skill installed before the
+    // upgrade (e.g. references/aux.md) must stay readable on Linux and macOS.
+    expect(relPathProblem("references/aux.md")).toBeNull();
+    expect(relPathProblem("refs/CON.txt")).toBeNull();
   });
 
   it("rejects SKILL.md with unclosed YAML frontmatter", () => {

@@ -36,6 +36,7 @@ import type {
 } from "@prismshadow/rsi-protocol";
 import type { RsiStore } from "@prismshadow/penguin-library-rsi";
 import { bodyLimitBytes } from "@prismshadow/penguin-library-setting/attachment-limits";
+import { rsiBodyLimitBytes } from "../src/rsi/http-edge.js";
 import { hashRsiToken } from "../src/rsi/keys.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -216,6 +217,26 @@ describe("RSI API: traces.push and the Project routes", () => {
         connectionModes: ["push", "pull"],
         endpointUrl: "http://127.0.0.1:9999/",
       });
+    });
+
+    it("refuses a registration whose id another Project takes after the pre-check", async () => {
+      // The pre-check is not atomic; make the upsert report another Project's row, as it does
+      // when that row lands between the check and the write.
+      const foreign = { ...store.getSource(SOURCE)!, projectId: OTHER_PROJECT };
+      const original = store.upsertSource.bind(store);
+      store.upsertSource = () => foreign;
+      try {
+        const res = await admin.post(`${ADMIN}/sources`, {
+          source_id: "raced-into-other-project",
+          harness_type: "codex",
+        });
+        expect(res.status).toBe(409);
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe(
+          "source_id_taken",
+        );
+      } finally {
+        store.upsertSource = original;
+      }
     });
 
     it("a malformed registration is 400", async () => {
@@ -1013,6 +1034,13 @@ describe("RSI API: traces.push and the Project routes", () => {
   describe("the body caps", () => {
     const filler = (bytes: number): AmspRecord => record("x".repeat(bytes));
 
+    it("sizes the in-process import for a whole Session, not the push envelope", () => {
+      expect(rsiBodyLimitBytes("POST", `${ADMIN}/sessions/import`)).toBeGreaterThan(
+        64 * 1024 * 1024,
+      );
+      expect(rsiBodyLimitBytes("POST", `${PREFIX}/traces/push`)).toBe(16 * 1024 * 1024);
+    });
+
     it("a push near 16 MB lands under the lowest admin budget, and an ordinary write over that budget is the generic 413", async () => {
       expect(
         (await admin.put("/api/admin/settings", { attachmentMaxMb: 1, attachmentTotalMb: 1 }))
@@ -1099,6 +1127,24 @@ describe("RSI API: traces.push and the Project routes", () => {
       expect((await member.get(`${ADMIN}/sources`)).status).toBe(200);
       expect((await member.get(`${ADMIN}/sessions`)).status).toBe(200);
       expect((await member.get(`${ADMIN}/sources/${SOURCE}/tokens`)).status).toBe(200);
+      // Importing a pulled Session is a member write; carrying a connection summary is not,
+      // because that rewrites the registration POST /sources keeps to the owner.
+      expect(
+        (
+          await member.post(
+            `${ADMIN}/sessions/import`,
+            snapshotPush([record("member")], { session_id: "member-import" }),
+          )
+        ).status,
+      ).toBe(200);
+      const connectionEscalation = await member.post(`${ADMIN}/sessions/import`, {
+        ...snapshotPush([record("member-2")], { session_id: "member-import-2" }),
+        connection: {},
+      });
+      expect(connectionEscalation.status).toBe(403);
+      expect(((await connectionEscalation.json()) as { error: { code: string } }).error.code).toBe(
+        "owner_required",
+      );
       for (const res of [
         await member.post(`${ADMIN}/sources/${SOURCE}/tokens`, {
           role: "ingest",

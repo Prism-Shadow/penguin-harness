@@ -1158,55 +1158,61 @@ describe("RSI API: the native Penguin Adapter", () => {
       expect(stagingAfter).toEqual(stagingBefore);
     });
 
-    it("does not roll back a committed push when post-commit staging cleanup fails", async () => {
-      const name = freshName("cleanupfail");
-      const v1: Files = { "SKILL.md": skillMd(name, "v1") };
-      const v2: Files = { "SKILL.md": skillMd(name, "v2") };
-      await install(name, v1);
+    // chmod 0555 on the parent stops unlinking there on POSIX, but Windows ignores a
+    // directory's read-only attribute and the cleanup succeeds — so this fault injection is
+    // POSIX-only. The invariant stays covered by the Linux and macOS CI runners.
+    it.skipIf(process.platform === "win32")(
+      "does not roll back a committed push when post-commit staging cleanup fails",
+      async () => {
+        const name = freshName("cleanupfail");
+        const v1: Files = { "SKILL.md": skillMd(name, "v1") };
+        const v2: Files = { "SKILL.md": skillMd(name, "v2") };
+        await install(name, v1);
 
-      const { chmodSync } = await import("node:fs");
-      const stagingBase = path.join(skillsRoot(), ".rsi-staging");
-      const original = store.recordSkillPush.bind(store);
-      let chmodApplied = false;
-      let createdBackupId: string | undefined;
-      store.recordSkillPush = (...args) => {
-        original(...args);
-        // Make .rsi-staging read-only right after commit so the post-commit rm(stagingRoot) fails.
-        chmodSync(stagingBase, 0o555);
-        chmodApplied = true;
-      };
-      try {
-        const res = await push(name, v2, hashOf(v1), { request_id: "cleanup-fail-1" });
-        expect(res.status).toBe(200);
-        const body = (await res.json()) as SkillsPushResponse;
-        createdBackupId = body.backup_id;
-        expect(body.applied).toEqual([name]);
-        expect(body.backup_id).toBeDefined();
-        expect(chmodApplied).toBe(true);
-        // Confirm cleanup really failed (the staging entry was left behind) while the swap stayed.
-        expect(await fs.readdir(stagingBase)).toContain(body.backup_id);
-        expect(await fs.readFile(skillPath(name, "SKILL.md"), "utf8")).toBe(v2["SKILL.md"]);
-        expect(store.getSkillBackup(body.backup_id!)).not.toBeNull();
-        expect(
-          store.getSkillPushReceipt(
-            SOURCE,
-            AGENT,
-            "cleanup-fail-1",
-            store.getSkillEpoch(SOURCE, AGENT),
-          ),
-        ).not.toBeNull();
-      } finally {
-        store.recordSkillPush = original;
-        if (chmodApplied) {
-          await fs.chmod(stagingBase, 0o755).catch(() => undefined);
-          if (createdBackupId !== undefined) {
-            await fs
-              .rm(path.join(stagingBase, createdBackupId), { recursive: true, force: true })
-              .catch(() => undefined);
+        const { chmodSync } = await import("node:fs");
+        const stagingBase = path.join(skillsRoot(), ".rsi-staging");
+        const original = store.recordSkillPush.bind(store);
+        let chmodApplied = false;
+        let createdBackupId: string | undefined;
+        store.recordSkillPush = (...args) => {
+          original(...args);
+          // Make .rsi-staging read-only right after commit so the post-commit rm(stagingRoot) fails.
+          chmodSync(stagingBase, 0o555);
+          chmodApplied = true;
+        };
+        try {
+          const res = await push(name, v2, hashOf(v1), { request_id: "cleanup-fail-1" });
+          expect(res.status).toBe(200);
+          const body = (await res.json()) as SkillsPushResponse;
+          createdBackupId = body.backup_id;
+          expect(body.applied).toEqual([name]);
+          expect(body.backup_id).toBeDefined();
+          expect(chmodApplied).toBe(true);
+          // Confirm cleanup really failed (the staging entry was left behind) while the swap stayed.
+          expect(await fs.readdir(stagingBase)).toContain(body.backup_id);
+          expect(await fs.readFile(skillPath(name, "SKILL.md"), "utf8")).toBe(v2["SKILL.md"]);
+          expect(store.getSkillBackup(body.backup_id!)).not.toBeNull();
+          expect(
+            store.getSkillPushReceipt(
+              SOURCE,
+              AGENT,
+              "cleanup-fail-1",
+              store.getSkillEpoch(SOURCE, AGENT),
+            ),
+          ).not.toBeNull();
+        } finally {
+          store.recordSkillPush = original;
+          if (chmodApplied) {
+            await fs.chmod(stagingBase, 0o755).catch(() => undefined);
+            if (createdBackupId !== undefined) {
+              await fs
+                .rm(path.join(stagingBase, createdBackupId), { recursive: true, force: true })
+                .catch(() => undefined);
+            }
           }
         }
-      }
-    });
+      },
+    );
   });
 
   describe("skills.rollback", () => {

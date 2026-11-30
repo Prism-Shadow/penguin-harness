@@ -307,7 +307,13 @@ export function rsiAdminRoutes(deps: RsiAdminDeps): Hono<AppEnv> {
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
-    return c.json({ source: sourceView(store.upsertSource(row)) }, existing === null ? 201 : 200);
+    const stored = store.upsertSource(row);
+    // The pre-check above is not atomic: another Project may have registered this id in the
+    // meantime, in which case the upsert deliberately leaves that row alone and returns it.
+    if (stored.projectId !== projectId) {
+      throw new HttpError(409, "source_id_taken", "That source_id belongs to another Project.");
+    }
+    return c.json({ source: sourceView(stored) }, existing === null ? 201 : 200);
   });
 
   app.delete("/sources/:sourceId", async (c) => {
@@ -419,6 +425,12 @@ export function rsiAdminRoutes(deps: RsiAdminDeps): Hono<AppEnv> {
   app.post("/sessions/import", async (c) => {
     const projectId = projectOf(c);
     const body = await readJson(c);
+    // A connection summary rewrites the source's registration, which POST /sources reserves to
+    // the owner; a member's import must not reach the same update.
+    if (body.connection !== undefined) {
+      requireHuman(c);
+      projectOf(c, true);
+    }
     const source = sourceOf(projectId, requireString(body, "source_id", { maxLen: 128 }));
     try {
       return c.json(await deps.ingest.ingestPush(source, body));

@@ -218,6 +218,10 @@ describe("step 4: the gate", () => {
     ["an empty reason", (p: any) => (p.override = { ...override, reason: "" })],
     ["a whitespace-only reason", (p: any) => (p.override = { ...override, reason: "\t\n" })],
     ["an empty approved_at", (p: any) => (p.override = { ...override, approved_at: "" })],
+    [
+      "a whitespace-only approved_at",
+      (p: any) => (p.override = { ...override, approved_at: "   " }),
+    ],
   ])("override_by_user with %s fails", (_what, edit) => {
     const proof = resealed((p) => {
       p.gate_decision = "override_by_user";

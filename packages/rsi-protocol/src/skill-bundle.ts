@@ -58,7 +58,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The reason a path may not be a bundle path, or `null`: POSIX, relative, NFC, no traversal. */
+/**
+ * The reason a path may not be a bundle path, or `null`: POSIX, relative, NFC, no traversal.
+ *
+ * Windows device names are deliberately absent: they are a creation-time rule, checked in
+ * `validateAndDecodeSkillBundle` and never on this read-side helper, so a Skill already on a
+ * POSIX disk keeps opening after an upgrade (the same policy as `reserved-names.ts` in core).
+ */
 export function relPathProblem(relPath: string): string | null {
   if (relPath === "") return "path_empty";
   if (relPath.includes("\\")) return "path_backslash";
@@ -69,7 +75,6 @@ export function relPathProblem(relPath: string): string | null {
   for (const segment of relPath.split("/")) {
     if (segment === "") return "path_empty_segment";
     if (segment === "." || segment === "..") return "path_traversal";
-    if (WINDOWS_RESERVED.test(segment)) return "path_reserved_name";
   }
   return null;
 }
@@ -161,6 +166,10 @@ export function validateAndDecodeSkillBundle(bundle: unknown): SkillBundleResult
     const relPath = entry.rel_path;
     const problem = relPathProblem(relPath);
     if (problem !== null) return invalid(problem, relPath);
+    // A new bundle must be portable to Windows; a bundle already on disk only has to be readable.
+    for (const segment of relPath.split("/")) {
+      if (WINDOWS_RESERVED.test(segment)) return invalid("path_reserved_name", relPath);
+    }
     const folded = relPath.toLowerCase();
     const clash = seen.get(folded);
     if (clash !== undefined)

@@ -12,14 +12,21 @@ import { RSI_ERROR_META, RsiError, toRsiErrorEnvelope } from "@prismshadow/rsi-p
 import type { RsiErrorCode, RsiErrorPhase } from "@prismshadow/rsi-protocol";
 import { isHttpError } from "../http/errors.js";
 import type { HttpError } from "../http/errors.js";
+import { MAX_SESSION_BYTES } from "./ingest.js";
 
 export const RSI_PREFIX = "/api/rsi/v1";
 
 const MB = 1024 * 1024;
 
-/** `traces.push` and in-process `sessions/import` carry up to 16 MB (PRFC-0028); `skills.push` a 14 MB bundle in a 20 MB JSON body. */
+/**
+ * `traces.push` carries up to 16 MB (PRFC-0028); `skills.push` a 14 MB bundle in a 20 MB JSON
+ * body. The in-process `sessions/import` route takes what the platform's own `traces.pull`
+ * returned, and a legal Session holds up to 64 MB, so it gets that ceiling (plus envelope
+ * headroom) rather than the push cap.
+ */
 const TRACES_PUSH_BYTES = 16 * MB;
 const SKILLS_PUSH_BYTES = 20 * MB;
+const SESSIONS_IMPORT_BYTES = MAX_SESSION_BYTES + 4 * MB;
 const SESSIONS_IMPORT_PATH = /^\/api\/projects\/[^/]+\/rsi\/sessions\/import$/;
 
 export function isRsiPath(path: string): boolean {
@@ -29,9 +36,8 @@ export function isRsiPath(path: string): boolean {
 /** The body cap of the protocol's large push/import endpoints; null for every other request. */
 export function rsiBodyLimitBytes(method: string, path: string): number | null {
   if (method !== "POST") return null;
-  if (path === `${RSI_PREFIX}/traces/push` || SESSIONS_IMPORT_PATH.test(path)) {
-    return TRACES_PUSH_BYTES;
-  }
+  if (path === `${RSI_PREFIX}/traces/push`) return TRACES_PUSH_BYTES;
+  if (SESSIONS_IMPORT_PATH.test(path)) return SESSIONS_IMPORT_BYTES;
   if (path === `${RSI_PREFIX}/skills/push`) return SKILLS_PUSH_BYTES;
   return null;
 }
