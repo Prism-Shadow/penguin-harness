@@ -6,8 +6,7 @@
  * tests.
  */
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { pickDefaultAgent } from "@prismshadow/penguin-web/internal";
-import { S } from "@prismshadow/penguin-web/internal";
+import { S, pickDefaultAgent } from "@prismshadow/penguin-web/internal";
 
 export interface FailedPluginDownload {
   specifier: string;
