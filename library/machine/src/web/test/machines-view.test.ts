@@ -60,8 +60,7 @@ import {
   socketReading,
 } from "@prismshadow/penguin-library-machine/web/machines-view";
 import type { MachineReading } from "@prismshadow/penguin-library-machine/web/machines-view";
-import { S, setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+import { S, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
 
 const INSTALLED = { version: "9.9.9", at: "2026-08-24T12:00:00.000Z" };
 

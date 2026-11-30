@@ -43,8 +43,8 @@ import {
   hostRequest,
   validateHostForm,
 } from "@prismshadow/penguin-library-machine/web/ssh-host-dialog";
-import { S } from "../src/lib/strings";
-import { elementsOf, readMarkup, seenText } from "./helpers/markup";
+import { S } from "@prismshadow/penguin-web/internal";
+import { elementsOf, readMarkup, seenText } from "@prismshadow/penguin-web/test-helpers/markup";
 
 const machine = (alias: string, extra: Partial<MachineInfo> = {}): MachineInfo => ({
   id: `ssh:${alias}`,

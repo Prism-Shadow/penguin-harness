@@ -9,12 +9,12 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
-import { AuthProvider } from "../src/state/auth";
+import { AuthProvider } from "@prismshadow/penguin-web/internal";
 import { WorkspaceBrowser } from "@prismshadow/penguin-library-workspace/web/workspace-browser";
-import { ADMIN_ME } from "./helpers/admin-settings";
-import { click, mount, unmountAll, waitFor } from "./helpers/dom";
-import { apiError, json, stubFetch } from "./helpers/fetch";
-import { SignedIn } from "./helpers/signed-in";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 
 const SESSION = "session-markdown";
 const FILE = "notes.md";

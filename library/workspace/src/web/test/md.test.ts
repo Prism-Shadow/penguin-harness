@@ -17,7 +17,7 @@ import { createElement, type MouseEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Md } from "@prismshadow/penguin-ui";
 import { WorkspaceLinksProvider } from "@prismshadow/penguin-library-workspace/web/workspace-links";
-import { replyLinkBehavior, resolveReplyLink } from "../src/lib/reply-link";
+import { replyLinkBehavior, resolveReplyLink } from "@prismshadow/penguin-web/internal";
 
 const render = (text: string, streaming = false) =>
   renderToStaticMarkup(createElement(Md, { text, streaming }));

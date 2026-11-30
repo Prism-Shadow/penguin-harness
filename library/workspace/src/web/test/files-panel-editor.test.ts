@@ -19,14 +19,22 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, createElement as h } from "react";
-import { AuthProvider } from "../src/state/auth";
+import { AuthProvider, S } from "@prismshadow/penguin-web/internal";
 import { WorkspaceBrowser } from "@prismshadow/penguin-library-workspace/web/workspace-browser";
-import { S } from "../src/lib/strings";
-import { ADMIN_ME } from "./helpers/admin-settings";
-import { button, click, dialogs, mount, run, type, unmountAll, waitFor } from "./helpers/dom";
-import { apiError, json, stubFetch } from "./helpers/fetch";
-import type { FetchRequest } from "./helpers/fetch";
-import { SignedIn } from "./helpers/signed-in";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import {
+  button,
+  click,
+  dialogs,
+  mount,
+  run,
+  type,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import type { FetchRequest } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { SignedIn } from "@prismshadow/penguin-web/test-helpers/signed-in";
 
 /**
  * The panel keeps a closed editor's unsaved text per Workspace for the life of the page, so each

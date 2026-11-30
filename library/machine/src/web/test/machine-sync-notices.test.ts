@@ -32,8 +32,16 @@ import type {
   MachineSkippedModel,
   UiPrefs,
 } from "@prismshadow/penguin-server/api";
-import { apiError, json, stubFetch } from "./helpers/fetch";
-import { button, click, hasButton, mount, settle, unmountAll, waitFor } from "./helpers/dom";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import {
+  button,
+  click,
+  hasButton,
+  mount,
+  settle,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 const OPENAI: MachineEnvOnly = {
   projectId: "p1",

@@ -18,13 +18,16 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { createElement as h } from "react";
 import type { CommandPolicyRuleDto } from "@prismshadow/penguin-server/api";
 import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
-import { AuthProvider } from "../src/state/auth";
-import { ProjectProvider } from "../src/state/project";
-import { json } from "./helpers/fetch";
-import { projectSettingsServer } from "./helpers/project-settings";
+import {
+  setActiveStrings,
+  zh,
+  en,
+  UnsavedPrompt,
+  AuthProvider,
+  ProjectProvider,
+} from "@prismshadow/penguin-web/internal";
+import { json } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { projectSettingsServer } from "@prismshadow/penguin-web/test-helpers/project-settings";
 import {
   button,
   click,
@@ -35,7 +38,7 @@ import {
   type,
   unmountAll,
   waitFor,
-} from "./helpers/dom";
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 /** Fourteen rules, zero-padded so no name is part of another: two pages. */
 const RULES: CommandPolicyRuleDto[] = Array.from({ length: 14 }, (_, i) => {

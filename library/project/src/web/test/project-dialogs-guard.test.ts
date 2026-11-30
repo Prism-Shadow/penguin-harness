@@ -18,14 +18,20 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
+import {
+  setActiveStrings,
+  zh,
+  en,
+  UnsavedPrompt,
+  AuthProvider,
+  ProjectProvider,
+} from "@prismshadow/penguin-web/internal";
 import { CreateProjectDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/create-project-dialog";
 import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
-import { AuthProvider } from "../src/state/auth";
-import { ProjectProvider } from "../src/state/project";
-import { FACTORY_RULE, projectSettingsServer } from "./helpers/project-settings";
+import {
+  FACTORY_RULE,
+  projectSettingsServer,
+} from "@prismshadow/penguin-web/test-helpers/project-settings";
 import {
   button,
   click,
@@ -39,7 +45,7 @@ import {
   type,
   unmountAll,
   waitFor,
-} from "./helpers/dom";
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 async function openSettings() {
   const server = projectSettingsServer();

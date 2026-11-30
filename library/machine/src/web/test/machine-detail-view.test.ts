@@ -69,8 +69,7 @@ import {
   type MachineReading,
 } from "@prismshadow/penguin-library-machine/web/machines-view";
 
-import { formatDateTime, formatShortDateTime } from "../src/lib/format";
-import { S } from "../src/lib/strings";
+import { formatDateTime, formatShortDateTime, S } from "@prismshadow/penguin-web/internal";
 
 const IMAGE = "0.2.13";
 

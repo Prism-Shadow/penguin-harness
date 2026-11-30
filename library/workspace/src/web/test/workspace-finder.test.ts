@@ -64,7 +64,7 @@ import {
   type DeniedBox,
 } from "@prismshadow/penguin-library-workspace/web/workspace-finder-model";
 
-import { memoryStorage } from "./helpers/storage";
+import { memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const dir = (name: string, kind: "dir" | "file" = "dir"): DirEntryInfo => ({
   name,

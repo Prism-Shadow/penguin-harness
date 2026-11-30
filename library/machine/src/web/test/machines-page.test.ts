@@ -80,10 +80,9 @@ import {
 
 import { machineChip } from "@prismshadow/penguin-library-machine/web/machine-detail-view";
 import { readMachine, updateNotice } from "@prismshadow/penguin-library-machine/web/machines-view";
-import { formatShortDateTime } from "../src/lib/format";
-import { S } from "../src/lib/strings";
-import { clickOn, fakeElement } from "./helpers/fake-dom";
-import { elementsOf, readMarkup, seenText } from "./helpers/markup";
+import { formatShortDateTime, S } from "@prismshadow/penguin-web/internal";
+import { clickOn, fakeElement } from "@prismshadow/penguin-web/test-helpers/fake-dom";
+import { elementsOf, readMarkup, seenText } from "@prismshadow/penguin-web/test-helpers/markup";
 
 const IMAGE = "0.2.13";
 const CHECKED = "2026-10-09T08:00:00.000Z";

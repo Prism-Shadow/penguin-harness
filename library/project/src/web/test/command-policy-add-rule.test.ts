@@ -16,13 +16,28 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ProjectSettingsDialog } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/project-settings-dialog";
 import { RuleEditor } from "@prismshadow/penguin-library-project/web/projects/project-dialogs/security-policy-section";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
-import { AuthProvider } from "../src/state/auth";
-import { ProjectProvider } from "../src/state/project";
-import { FACTORY_RULE, projectSettingsServer } from "./helpers/project-settings";
-import { button, click, field, hasButton, mount, type, unmountAll, waitFor } from "./helpers/dom";
+import {
+  setActiveStrings,
+  zh,
+  en,
+  UnsavedPrompt,
+  AuthProvider,
+  ProjectProvider,
+} from "@prismshadow/penguin-web/internal";
+import {
+  FACTORY_RULE,
+  projectSettingsServer,
+} from "@prismshadow/penguin-web/test-helpers/project-settings";
+import {
+  button,
+  click,
+  field,
+  hasButton,
+  mount,
+  type,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 describe("command policy: adding a rule", () => {
   it("puts the caret in the first field, so the form is not silently opened", () => {
