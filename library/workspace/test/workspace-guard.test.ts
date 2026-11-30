@@ -3,12 +3,45 @@
  * location is not constrained to the Project directory (reachability is
  * governed by file permissions).
  */
+import { mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
-import { canCreateSymlink, makeTempRoot } from "./helpers.js";
+import { assertWorkspaceAllowed } from "../src/workspace-guard.js";
+
+let symlinkCapability: boolean | undefined;
+
+/**
+ * Whether this process can create symbolic links at all. Windows denies symlink creation
+ * without a privilege or Developer Mode (EPERM), so tests that need a real symlink skip when
+ * the probe fails — and still run wherever the capability exists (Linux/macOS, elevated or
+ * Developer-Mode Windows) instead of vanishing on every Windows machine. The probe tries once
+ * in a temp directory and caches the answer.
+ */
+function canCreateSymlink(): boolean {
+  if (symlinkCapability === undefined) {
+    const probeDir = mkdtempSync(path.join(os.tmpdir(), "penguin-symlink-probe-"));
+    try {
+      // A directory link, the variant the guarded cases create; the privilege gate is the
+      // same for file links.
+      symlinkSync(probeDir, path.join(probeDir, "probe"), "dir");
+      symlinkCapability = true;
+    } catch {
+      symlinkCapability = false;
+    } finally {
+      // maxRetries for the same ci-windows cascade reason createTestApp's cleanup documents.
+      rmSync(probeDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+  }
+  return symlinkCapability;
+}
+
+/** A fresh directory under the OS temp directory; the test removes it when done. */
+async function makeTempRoot(): Promise<string> {
+  return fs.mkdtemp(path.join(os.tmpdir(), "penguin-server-test-"));
+}
 
 // Symlink creation needs a privilege or Developer Mode on Windows; canCreateSymlink()
 // probes once and caches, so these cases still run where the capability exists.

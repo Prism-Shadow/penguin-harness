@@ -4,7 +4,7 @@
  * blank line.
  */
 import { describe, expect, it } from "vitest";
-import { formatSseEvent } from "@prismshadow/penguin-library-http/socket-sse-text";
+import { formatSseEvent } from "../src/socket-sse-text.js";
 
 describe("formatSseEvent", () => {
   it("writes the id and event lines a named, id-carrying event has", () => {

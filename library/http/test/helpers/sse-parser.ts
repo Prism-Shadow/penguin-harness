@@ -5,7 +5,7 @@
  * frames, so the parser lives here, with the fixtures that read SSE text — an HTTP consumer
  * still gets the text.
  */
-import type { SseEvent } from "@prismshadow/penguin-library-http/socket-sse-text";
+import type { SseEvent } from "../../src/socket-sse-text.js";
 
 /**
  * Incremental parser: feed chunks in any split, collect events as they complete. A trailing

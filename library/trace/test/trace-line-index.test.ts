@@ -23,7 +23,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readTraceTolerant, subagentEvent, userText } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
-import { TraceLineIndex } from "@prismshadow/penguin-library-trace/trace-line-index";
+import { TraceLineIndex } from "../src/trace-line-index.js";
 import { makeTempRoot } from "./helpers.js";
 
 const line = (msg: AmspRecord): string => `${JSON.stringify(msg)}\n`;

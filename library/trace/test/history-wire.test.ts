@@ -14,13 +14,13 @@
  *   another inode, or two known birth times that differ, is another file.
  */
 import { describe, expect, it } from "vitest";
-import type { HistoryHave } from "../src/api/types.js";
+import type { HistoryHave } from "@prismshadow/penguin-server/api";
 import {
   decodeHistoryHave,
   encodeHistoryHave,
   fileIdentityOf,
   sameHistoryFile,
-} from "@prismshadow/penguin-library-trace/history-wire";
+} from "../src/history-wire.js";
 
 const run = (lo: number, hi: number) => ({ lo, loOrd: lo / 10, hi, loAnchor: "l", hiAnchor: "h" });
 

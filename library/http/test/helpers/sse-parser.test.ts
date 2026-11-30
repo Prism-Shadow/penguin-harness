@@ -4,7 +4,7 @@
  * round-trips.
  */
 import { describe, expect, it } from "vitest";
-import { formatSseEvent } from "@prismshadow/penguin-library-http/socket-sse-text";
+import { formatSseEvent } from "../../src/socket-sse-text.js";
 import { SseParser } from "./sse-parser.js";
 
 describe("SseParser", () => {
