@@ -28,7 +28,9 @@
       "@prismshadow/penguin-library-session/mtime-gate": ["../session/src/mtime-gate.ts"],
       "@prismshadow/penguin-library-session/repos/sessions": ["../session/src/repos/sessions.ts"],
       "@prismshadow/penguin-library-session/session-id": ["../session/src/session-id.ts"],
-      "@prismshadow/penguin-library-session/trace-file-path": ["../session/src/trace-file-path.ts"]
+      "@prismshadow/penguin-library-session/trace-file-path": ["../session/src/trace-file-path.ts"],
+      "@prismshadow/penguin-library-trace": ["src/index.ts"],
+      "@prismshadow/penguin-library-trace/repos/trace-index": ["src/repos/trace-index.ts"]
     }
   },
   "include": ["src"],
