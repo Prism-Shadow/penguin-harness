@@ -6,8 +6,8 @@
  * ambient `GIT_*` env vars, reuses one persistent `git cat-file --batch` worker per opened
  * `GitRepo`, streams disk sources straight into `git hash-object -w --no-filters --stdin` and
  * extracts raw blobs directly to exclusive files (`"wx"`), builds trees/commits natively via
- * `git hash-object -w -t tree|commit`, and advances refs atomically via interactive
- * `git update-ref --no-deref --stdin`.
+ * `git hash-object -w -t tree|commit`, and advances direct refs atomically via
+ * `git update-ref --no-deref`.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs/promises";
@@ -38,7 +38,7 @@ const MAX_SYMREF_DEPTH = 8;
 const WIN32_RESERVED =
   /^(con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])( *\.|$)/i;
 const CORRUPT_GIT_STDERR =
-  /not a tree object|too-short tree object|bad object|corrupt|inflate|loose object|packed object|could not read|unable to read|invalid object|missing object|unknown type|malformed/i;
+  /not a tree object|too-short tree object|bad object|corrupt|inflate|loose object|packed object|could not read|unable to read|invalid object|missing object|unknown type|malformed|object file .* is empty/i;
 
 function isolatedEnv(git: CliGitProgram, extraEnv?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
@@ -540,16 +540,6 @@ class CatFileBatch {
       if (parts[1] === "missing" || parts.length < 3) {
         buf = buf.subarray(nl + 1);
         this.waiting.shift();
-        const stderrMsg = this.recentStderr.trim();
-        this.recentStderr = "";
-        if (stderrMsg && CORRUPT_GIT_STDERR.test(stderrMsg)) {
-          if (head.kind === "stream" && head.fh !== null) {
-            this.cleanupPromises.push(head.fh.close().catch(() => undefined));
-            head.fh = null;
-          }
-          head.reject(gitError("REPO_CORRUPT", `corrupt object ${parts[0]}: ${stderrMsg}`));
-          continue;
-        }
         if (head.kind === "buffer") {
           head.resolve(null);
         } else {
@@ -609,11 +599,11 @@ class CatFileBatch {
     if (buf.length > 0 && this.failed === null) this.pending = [buf];
   }
 
-  read(oid: string, expectedType?: string): Promise<BatchReadResult> {
-    if (this.closed) return Promise.reject(gitError("IO_ERROR", "GitRepo has been closed"));
-    if (this.failed !== null) return Promise.reject(this.failed);
+  async read(oid: string, expectedType?: string): Promise<BatchReadResult> {
+    if (this.closed) throw gitError("IO_ERROR", "GitRepo has been closed");
+    if (this.failed !== null) throw this.failed;
     const child = this.ensureStarted();
-    return new Promise((resolve, reject) => {
+    const result = await new Promise<BatchReadResult>((resolve, reject) => {
       this.waiting.push({
         kind: "buffer",
         expectedType,
@@ -625,6 +615,17 @@ class CatFileBatch {
       });
       child.stdin.write(`${oid}\n`);
     });
+    if (result === null) {
+      // Confirm on the cold missing path via a one-shot process that collects all stderr before
+      // exiting, avoiding stdout/stderr pipe races when Git reports a corrupt object as `missing`.
+      const probe = await runGit(this.git, this.gitdir, ["cat-file", "-t", oid], {
+        allowNonZero: true,
+      });
+      if (probe.status !== 0 && CORRUPT_GIT_STDERR.test(probe.stderr)) {
+        throw gitError("REPO_CORRUPT", `corrupt object ${oid}: ${probe.stderr}`);
+      }
+    }
+    return result;
   }
 
   async streamBlobToFile(oid: string, targetPath: string, mode: number): Promise<number> {
@@ -707,7 +708,9 @@ async function resolveHeadCli(
   gitdir: string,
   batch: CatFileBatch,
 ): Promise<{ ref: string; commit: string | null }> {
-  const sym = await runGit(git, gitdir, ["symbolic-ref", "HEAD"], { allowNonZero: true });
+  const sym = await runGit(git, gitdir, ["symbolic-ref", "--no-recurse", "HEAD"], {
+    allowNonZero: true,
+  });
   if (sym.status !== 0) {
     throw gitError("INVALID_REF", `${gitdir} has a detached or unreadable HEAD`);
   }
@@ -720,7 +723,9 @@ async function resolveHeadCli(
     if (!isValidRefName(ref)) {
       throw gitError("INVALID_REF", `invalid ref name ${ref}`);
     }
-    const nextSym = await runGit(git, gitdir, ["symbolic-ref", ref], { allowNonZero: true });
+    const nextSym = await runGit(git, gitdir, ["symbolic-ref", "--no-recurse", ref], {
+      allowNonZero: true,
+    });
     if (nextSym.status === 0) {
       const nextText = decodeStrictUtf8(nextSym.stdout);
       if (nextText === null) {
@@ -758,7 +763,15 @@ async function resolveHeadCli(
     if (!isHexOid(oid)) {
       throw gitError("INVALID_REF", `${ref} in ${gitdir} is not a commit id`);
     }
-    const obj = await batch.read(oid, "commit");
+    let obj: BatchReadResult;
+    try {
+      obj = await batch.read(oid, "commit");
+    } catch (err) {
+      if ((err as GitError)?.code === "REPO_CORRUPT") {
+        throw gitError("INVALID_REF", `${ref} points to a corrupt commit ${oid}`, err);
+      }
+      throw err;
+    }
     if (obj === null || "wrongType" in obj) {
       throw gitError("INVALID_REF", `${ref} does not point to a valid commit`);
     }
@@ -837,6 +850,19 @@ async function updateRefCas(
   commitOid: string,
   expectedParent: string | null,
 ): Promise<void> {
+  if (expectedParent === null) {
+    // Older Git releases evaluate a zero old-OID against a symbolic ref's unborn target even with
+    // `--no-deref`; reject an existing symbolic ref explicitly before invoking `update-ref`.
+    const sym = await runGit(git, gitdir, ["symbolic-ref", "--no-recurse", ref], {
+      allowNonZero: true,
+    });
+    if (sym.status === 0) {
+      throw gitError(
+        "CAS_CONFLICT",
+        `ref update refused for ${ref}: ref is an existing symbolic ref`,
+      );
+    }
+  }
   const res = await runGit(
     git,
     gitdir,

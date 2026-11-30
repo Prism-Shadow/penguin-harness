@@ -1,6 +1,7 @@
 {
   "name": "@penguinharness/agent-state-gix",
   "version": "0.1.0",
+  "private": true,
   "type": "module",
   "description": "gitoxide for PenguinHarness Agent State history: full GitEngine / GitRepo in-process, in native code, no Git process.",
   "keywords": [
@@ -40,9 +41,6 @@
     "icon.svg",
     "ifaces.json"
   ],
-  "publishConfig": {
-    "access": "public"
-  },
   "scripts": {
     "build:native": "node scripts/stage-native.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",

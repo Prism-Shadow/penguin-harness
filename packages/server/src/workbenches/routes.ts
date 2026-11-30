@@ -586,10 +586,9 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
           workbenchId: id,
         });
       }
-      await deps.workbenches.whileReleased(projectId, agentId, async () => {
-        await writeWorkbenchSource(dir, parsed.files);
-      });
-      return deps.workbenches.reloadIfEnabled(projectId, agentId, id, by(c)).catch(notFound);
+      return deps.workbenches
+        .replaceSource(projectId, agentId, id, () => writeWorkbenchSource(dir, parsed.files), by(c))
+        .catch(notFound);
     });
     return c.json({ workbench } satisfies WorkbenchArchiveInstallResponse, 201);
   });

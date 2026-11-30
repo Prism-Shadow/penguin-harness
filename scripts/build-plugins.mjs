@@ -201,6 +201,8 @@ export async function pluginPackages(root) {
     if (!fs.existsSync(manifestFile)) continue;
     const pkg = JSON.parse(await fsp.readFile(manifestFile, "utf8"));
     // A package with a code entry is built and packed; one without (skills, hooks) carries no code.
+    // Private packages (e.g. native addons without cross-platform release prebuilds) are omitted.
+    if (pkg.private === true) continue;
     if (pkg.main === undefined && pkg.exports === undefined) continue;
     const unbundled = Object.keys(pkg.dependencies ?? {}).filter(
       (d) => !NATIVE_DEPENDENCIES.has(d),

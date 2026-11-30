@@ -40,6 +40,7 @@ function checkoutCodePlugins() {
     const manifestFile = path.join(dir, "package.json");
     if (!fs.existsSync(manifestFile)) continue;
     const pkg = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+    if (pkg.private === true) continue;
     if (pkg.main === undefined && pkg.exports === undefined) continue;
     if (Object.keys(pkg.dependencies ?? {}).length > 0) continue;
     const table = core.readPluginTable(dir);

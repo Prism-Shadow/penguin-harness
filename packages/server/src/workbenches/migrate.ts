@@ -138,7 +138,14 @@ export function migrateWorkbenches(
   return serializeAgentWorkbenches(agentDir, async () => {
     // What the conversion has just published, the server wrote: no Agent is writing it.
     const converted = await convertWorkflows(agentDir);
-    return migrateWorkbenchesIntoState(agentDir, { settled: converted, engine });
+    let settledBefore: number | undefined;
+    if (!converted) {
+      const completeStat = await fs
+        .stat(path.join(agentDir, ".workbench-migration", "complete"))
+        .catch(() => null);
+      if (completeStat !== null) settledBefore = completeStat.mtimeMs + 1_000;
+    }
+    return migrateWorkbenchesIntoState(agentDir, { settled: converted, settledBefore, engine });
   });
 }
 

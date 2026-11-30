@@ -3,9 +3,10 @@
  *
  * A GitEngine opens a bare repository (`GitRepo`) whose operations run asynchronously off the
  * main thread and operate directly on the filesystem for bulk reads and writes — native engines
- * stream directly between disk and the ODB with zero file body bytes crossing the JS heap, while
- * CLI engines stream in bounded chunks through a persistent batch worker without buffering whole
- * files in memory.
+ * stream disk-backed commits directly into the ODB and write extracted blobs directly to disk in
+ * native code (zero file body bytes cross the JS heap; `gix-odb` decodes one blob at a time in
+ * native memory), while CLI engines stream in bounded chunks through a persistent batch worker
+ * without buffering whole files in memory.
  *
  * Every engine writes the exact same bytes (raw file bytes, verbatim commit message, explicit
  * `100644`/`100755` modes, standard tree sorting, empty-subtree pruning, no host `.gitconfig`
@@ -21,8 +22,9 @@
  *   non-empty or symlink `destDir` with `DEST_NOT_EMPTY`.
  * - `source: { kind: "file" }` paths are caller-owned regular files; engines stream them directly
  *   and reject concurrent size/mtime mutations with `SOURCE_CHANGED`.
- * - Direct ref updates (`refs/...`) rely on Git / `gix`'s own atomic CAS (`update-ref --no-deref`
- *   / `gix::refs::transaction`).
+ * - Direct ref updates (`refs/...`) target direct refs and rely on Git / `gix`'s own atomic CAS
+ *   (`update-ref --no-deref` / `gix::refs::transaction`); callers do not race symbolic-ref creation
+ *   on the same target ref.
  */
 
 /** Validated relative '/'-separated input/extractable path (no leading/trailing '/', no '.', '..', or '\'). */

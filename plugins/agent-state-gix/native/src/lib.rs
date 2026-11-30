@@ -14,7 +14,7 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::{Arc, RwLock};
 
-use gix::objs::Write as _;
+use gix::objs::{Find as _, Write as _};
 use napi::bindgen_prelude::{AsyncTask, Buffer};
 use napi::{Env, Error, Result, Status, Task};
 use napi_derive::napi;
@@ -704,10 +704,17 @@ fn extract_tree_sync(
         None => None,
     };
 
-    let norm_dest = dest_dir.trim_end_matches(|c| {
-        c == '/' || (cfg!(windows) && c == '\\')
-    });
-    let dest = Path::new(if norm_dest.is_empty() { dest_dir } else { norm_dest });
+    let mut norm_dest = dest_dir;
+    while norm_dest.len() > 1
+        && (norm_dest.ends_with('/') || (cfg!(windows) && norm_dest.ends_with('\\')))
+    {
+        let without = &norm_dest[..norm_dest.len() - 1];
+        if cfg!(windows) && without.ends_with(':') {
+            break;
+        }
+        norm_dest = without;
+    }
+    let dest = Path::new(norm_dest);
     match fs::symlink_metadata(dest) {
         Ok(meta) => {
             if !meta.file_type().is_dir() {
@@ -756,6 +763,7 @@ fn extract_tree_sync(
     let mut created_dirs: HashSet<String> = HashSet::new();
     let mut files = Vec::with_capacity(selected.len());
     let mut total_bytes: u64 = 0;
+    let mut blob_buf: Vec<u8> = Vec::new();
 
     for entry in selected {
         let blob_id = oid_of(&entry.oid).map_err(|e| git_err("REPO_CORRUPT", e.reason))?;
@@ -768,9 +776,24 @@ fn extract_tree_sync(
                 format!("tree entry {} points to {}, not blob", entry.rel, hdr.kind()),
             ));
         }
-        let blob = repo
-            .find_blob(blob_id)
-            .map_err(|e| git_err("REPO_CORRUPT", format!("blob {blob_id} invalid or missing: {e}")))?;
+        let expected_size = usize::try_from(hdr.size()).map_err(|_| {
+            git_err("IO_ERROR", format!("blob {blob_id} exceeds addressable memory ({} bytes)", hdr.size()))
+        })?;
+        blob_buf.clear();
+        blob_buf.try_reserve_exact(expected_size).map_err(|e| {
+            git_err("IO_ERROR", format!("cannot allocate {expected_size} bytes for blob {blob_id}: {e}"))
+        })?;
+        let obj = repo
+            .objects
+            .try_find(&blob_id, &mut blob_buf)
+            .map_err(|e| git_err("REPO_CORRUPT", format!("blob {blob_id} invalid or unreadable: {e}")))?
+            .ok_or_else(|| git_err("REPO_CORRUPT", format!("blob {blob_id} missing")))?;
+        if obj.kind != gix::objs::Kind::Blob {
+            return Err(git_err(
+                "REPO_CORRUPT",
+                format!("tree entry {} points to {}, not blob", entry.rel, obj.kind),
+            ));
+        }
 
         let parts: Vec<&str> = entry.rel.split('/').collect();
         let mut cur_path = dest.to_path_buf();
@@ -814,10 +837,13 @@ fn extract_tree_sync(
                 git_err("IO_ERROR", format!("cannot create {}: {e}", target.display()))
             }
         })?;
-        f.write_all(&blob.data)
+        f.write_all(obj.data)
             .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", target.display())))?;
 
-        total_bytes += blob.data.len() as u64;
+        total_bytes += obj.data.len() as u64;
+        if blob_buf.capacity() > 4 * 1024 * 1024 {
+            blob_buf = Vec::new();
+        }
         files.push(entry.rel);
     }
 
@@ -1370,6 +1396,9 @@ impl Task for ListTreeTask {
     fn compute(&mut self) -> Result<Self::Output> {
         let local = self.repo.to_thread_local();
         let cid = oid_of(&self.commit_oid).map_err(|e| git_err("INVALID_OID", e.reason))?;
+        if !self.prefix.is_empty() && !is_safe_rel_path(&self.prefix) {
+            return Err(git_err("INVALID_PATH", format!("invalid prefix: {}", self.prefix)));
+        }
         let Some(tree_id) = subtree_oid(&local, cid, &self.prefix)? else {
             return Ok(None);
         };
@@ -1743,9 +1772,10 @@ fn read_objects_sync(gitdir: &str, oids: &[String]) -> Result<Vec<Option<Vec<u8>
     let mut out = Vec::with_capacity(oids.len());
     for hex in oids {
         let id = oid_of(hex)?;
-        match repo.find_object(id) {
-            Ok(mut object) => out.push(Some(std::mem::take(&mut object.data))),
-            Err(_) => out.push(None),
+        match repo.try_find_object(id) {
+            Ok(Some(mut object)) => out.push(Some(std::mem::take(&mut object.data))),
+            Ok(None) => out.push(None),
+            Err(e) => return Err(refuse(format!("gitoxide cannot read object {hex}: {e}"))),
         }
     }
     Ok(out)

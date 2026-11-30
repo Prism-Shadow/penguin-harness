@@ -59,6 +59,8 @@ export interface StateMigrationOptions {
   log?: (line: string) => void;
   /** The old folders were just written by the server itself, so none needs to settle. */
   settled?: boolean;
+  /** Files with mtimeMs <= settledBefore were written by workflow conversion and need not wait. */
+  settledBefore?: number;
   /** The deployment's Agent State engine (or lazy getter), resolved only when legacy history exists. */
   engine?: GitEngine | (() => GitEngine);
 }
@@ -153,7 +155,12 @@ export async function migrateWorkbenchesIntoState(
       continue;
     }
     // Still being written: a later access looks again.
-    if (opts.settled !== true && !(await (folder ? sourceSettled(folder) : entrySettled(dir)))) {
+    if (
+      opts.settled !== true &&
+      !(await (folder
+        ? sourceSettled(folder, opts.settledBefore)
+        : entrySettled(dir, opts.settledBefore)))
+    ) {
       if (entry.isDirectory() && isWorkbenchId(entry.name)) pending.push(entry.name);
       continue;
     }
@@ -261,22 +268,31 @@ async function linkOldPlace(
  * Whether no source file of the workbench changed for SETTLE_MS. Its `state.json` and dot entries
  * are the server's own writes, not an Agent's, and do not count.
  */
-async function sourceSettled(folder: WorkbenchFolder): Promise<boolean> {
+async function sourceSettled(folder: WorkbenchFolder, settledBefore?: number): Promise<boolean> {
   const since = Date.now() - SETTLE_MS;
   for (const rel of folder.files) {
     const stat = await fs.lstat(path.join(folder.dir, rel)).catch(() => null);
-    if (stat === null || stat.mtimeMs > since) return false;
+    if (stat === null) return false;
+    if (stat.mtimeMs > since && (settledBefore === undefined || stat.mtimeMs > settledBefore)) {
+      return false;
+    }
   }
   return true;
 }
 
 /** Whether nothing in `file` (itself, and everything under it) changed for SETTLE_MS. */
-async function entrySettled(file: string): Promise<boolean> {
+async function entrySettled(file: string, settledBefore?: number): Promise<boolean> {
   const stat = await fs.lstat(file).catch(() => null);
-  if (stat === null || stat.mtimeMs > Date.now() - SETTLE_MS) return false;
+  if (stat === null) return false;
+  if (
+    stat.mtimeMs > Date.now() - SETTLE_MS &&
+    (settledBefore === undefined || stat.mtimeMs > settledBefore)
+  ) {
+    return false;
+  }
   if (!stat.isDirectory()) return true;
   for (const name of await fs.readdir(file).catch(() => [] as string[])) {
-    if (!(await entrySettled(path.join(file, name)))) return false;
+    if (!(await entrySettled(path.join(file, name), settledBefore))) return false;
   }
   return true;
 }

@@ -55,7 +55,7 @@ export function agentArchiveRoutes(deps: AgentArchiveRouteDeps): Hono<AppEnv> {
     await deps.agentConfig.requireExists(projectId, agentId);
     await refuseSystemAgentChange(deps.agentConfig, projectId, agentId, "export");
     const query = c.req.query() as AgentArchiveQuery;
-    if (query.workbenches !== "0" || query.workbenchData !== "0") {
+    if (query.workbenches !== "0") {
       // Workbenches still in an older layout move into agent_state/ first, so the package has them.
       const pending = await migrateWorkbenches(agentDir(deps.root, projectId, agentId), () =>
         deps.engines.current(),
