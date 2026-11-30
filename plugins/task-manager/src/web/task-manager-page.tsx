@@ -442,13 +442,13 @@ function MetricSortHeaders({ sort, onSort }: { sort: SortState; onSort: (key: So
             data-testid={`sort-${col.key}`}
             aria-sort={ariaSort}
             onClick={() => onSort(col.key)}
-            className={`${col.width} inline-flex cursor-pointer select-none items-center justify-end gap-0.5 text-right transition-colors hover:text-fg ${
+            className={`${col.width} inline-flex cursor-pointer select-none items-center justify-end gap-1 text-right transition-colors hover:text-fg ${
               active ? "font-semibold text-fg" : "font-medium text-fg-muted"
             }`}
           >
             <span className="truncate">{col.label}</span>
             {active && (
-              <span aria-hidden className="shrink-0 font-mono text-[10px] leading-none">
+              <span aria-hidden className="shrink-0 font-mono text-xs leading-none">
                 {sort.dir === "desc" ? "↓" : "↑"}
               </span>
             )}

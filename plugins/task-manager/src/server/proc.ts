@@ -105,7 +105,8 @@ async function sampleSinglePid(pid: number, readFile: ProcReader): Promise<ProcS
  * unreadable, or there is no `/proc` to read.
  */
 export async function sampleProc(pid: number, readFile: ProcReader): Promise<ProcSample | null> {
-  if (!procAvailable() || !Number.isInteger(pid) || pid <= 0) return null;
+  if ((readFile === readProcFile && !procAvailable()) || !Number.isInteger(pid) || pid <= 0)
+    return null;
   const root = await sampleSinglePid(pid, readFile);
   if (root === null) return null;
   let totalCpuTicks = root.cpuTicks;
@@ -163,7 +164,7 @@ export async function measureProcesses(
   const none = (): ProcessUsage => ({ cpu: null, memory: null });
   if (pids.length === 0) return out;
   const before = new Map<number, ProcSample>();
-  if (procAvailable()) {
+  if (readFile !== readProcFile || procAvailable()) {
     for (const pid of pids) {
       const sample = await sampleProc(pid, readFile);
       if (sample !== null) before.set(pid, sample);
