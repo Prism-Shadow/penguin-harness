@@ -7,7 +7,7 @@
  *   reported once, a network failure included.
  */
 import { describe, expect, it } from "vitest";
-import { ApiError } from "../src/api/client";
+import { ApiError } from "@prismshadow/penguin-web/internal";
 import {
   exitedProcessIds,
   reportableProcessFailure,

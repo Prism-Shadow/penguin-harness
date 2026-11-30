@@ -11,9 +11,12 @@ import { afterEach, expect, it } from "vitest";
 import { createElement as h } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
 import { useProjectApps } from "@prismshadow/penguin-library-session/web";
-import { WORKBENCH_NEWS_SETTLE_MS, WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
-import { apiError, json, stubFetch } from "./helpers/fetch";
-import { mount, run, settle, unmountAll } from "./helpers/dom";
+import {
+  WORKBENCH_NEWS_SETTLE_MS,
+  WORKBENCH_UPDATED_EVENT,
+} from "@prismshadow/penguin-web/internal";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { mount, run, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const app = (agentId: string, workbenchId: string): AppCenterShortcut => ({
   agentId,

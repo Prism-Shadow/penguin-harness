@@ -22,14 +22,16 @@ import { ElidedBodiesContext } from "@prismshadow/penguin-library-session/web/ch
 import { SessionWorkGroup } from "@prismshadow/penguin-library-session/web/chat/work-group";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import { SessionToolCall } from "@prismshadow/penguin-library-session/web/chat/tool-call-card";
-import { createStreamController } from "../src/lib/amsp/stream-controller";
-import type { StreamController } from "../src/lib/amsp/stream-controller";
-import { findToolCard } from "../src/lib/amsp/stream-model";
-import { S } from "../src/lib/strings";
-import { ThemeProvider } from "../src/state/theme";
-import { button, click, mount, run, unmountAll } from "./helpers/dom";
-import { FakeHistoryStream } from "./helpers/history-stream";
-import { memoryStorage, stubLocalStorage } from "./helpers/storage";
+import {
+  createStreamController,
+  type StreamController,
+  findToolCard,
+  S,
+  ThemeProvider,
+} from "@prismshadow/penguin-web/internal";
+import { button, click, mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { FakeHistoryStream } from "@prismshadow/penguin-web/test-helpers/history-stream";
+import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 beforeEach(() => {
   // jsdom has no `matchMedia`; the theme asks it for the system's light or dark.

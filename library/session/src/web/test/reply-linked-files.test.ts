@@ -14,11 +14,8 @@ import {
   MessageStream,
   type StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
-import type { ChatItem } from "../src/lib/amsp/stream-model";
-import { S } from "../src/lib/strings";
-import { LocaleProvider } from "../src/state/locale";
-import { ThemeProvider } from "../src/state/theme";
-import { click, mount, unmountAll, waitFor } from "./helpers/dom";
+import { type ChatItem, S, LocaleProvider, ThemeProvider } from "@prismshadow/penguin-web/internal";
+import { click, mount, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const WS = "/home/user/workspaces/song";
 const REPLY = "I saved the take as [`take.mp3`](take.mp3).";

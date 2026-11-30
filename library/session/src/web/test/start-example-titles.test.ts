@@ -6,8 +6,7 @@ import {
   appShortcutTitle,
   filterAppShortcuts,
 } from "@prismshadow/penguin-library-session/web/chat/start-dashboard";
-import { zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+import { zh, en } from "@prismshadow/penguin-web/internal";
 
 it.each([
   ["zh", zh],

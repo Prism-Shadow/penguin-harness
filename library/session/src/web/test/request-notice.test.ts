@@ -21,9 +21,13 @@ import {
   requestNotice,
 } from "@prismshadow/penguin-library-session/web/chat/request-notice";
 import type { RequestRetryPresses } from "@prismshadow/penguin-library-session/web/chat/request-notice";
-import type { LlmErrorItem, ReconnectItem } from "../src/lib/amsp/stream-model";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+import {
+  type LlmErrorItem,
+  type ReconnectItem,
+  setActiveStrings,
+  zh,
+  en,
+} from "@prismshadow/penguin-web/internal";
 
 const NEXT_AT = Date.parse("2026-10-26T09:00:23.000Z");
 const MESSAGE = '503 {"type":"error","error":{"type":"overloaded_error"}}';

@@ -9,8 +9,8 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { RouteRefusedNotice } from "@prismshadow/penguin-library-session/web/chat/route-refused-notice";
-import { S } from "../src/lib/strings";
-import { mount, unmountAll } from "./helpers/dom";
+import { S } from "@prismshadow/penguin-web/internal";
+import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 afterEach(async () => {
   await unmountAll();

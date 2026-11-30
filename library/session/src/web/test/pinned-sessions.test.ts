@@ -24,8 +24,8 @@ import {
   type PinnedSessionsStorage,
 } from "@prismshadow/penguin-library-session/web/session-list/pinned-sessions";
 
-import { isSidebarRow, pinnedFirst } from "../src/lib/session-grouping";
-import { blockedStorage, memoryStorage } from "./helpers/storage";
+import { isSidebarRow, pinnedFirst } from "@prismshadow/penguin-web/internal";
+import { blockedStorage, memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 /** Minimal SessionInfo (session-grouping.test.ts convention: only the fields the logic reads matter). */
 function session(

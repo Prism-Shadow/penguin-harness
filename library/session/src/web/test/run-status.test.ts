@@ -10,8 +10,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { RunStatus } from "@prismshadow/penguin-library-session/web/chat/run-status";
-import { sessionActivityLabel } from "../src/lib/session-activity";
-import { elementsOf, readMarkup } from "./helpers/markup";
+import { sessionActivityLabel } from "@prismshadow/penguin-web/internal";
+import { elementsOf, readMarkup } from "@prismshadow/penguin-web/test-helpers/markup";
 
 const render = (activity: Parameters<typeof RunStatus>[0]["activity"]) =>
   renderToStaticMarkup(createElement(RunStatus, { activity }));

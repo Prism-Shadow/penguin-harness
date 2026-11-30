@@ -7,10 +7,9 @@
  * - A delete that fails settles quietly, and the id stays marked deleted.
  */
 import { beforeEach, describe, expect, it } from "vitest";
-import { deleteSession } from "../src/api/endpoints";
+import { deleteSession, createSessionsStore } from "@prismshadow/penguin-web/internal";
 import { discardUnstartedSession } from "@prismshadow/penguin-library-session/web/chat/unstarted-session";
-import { createSessionsStore } from "../src/state/sessions";
-import { apiError, stubFetch } from "./helpers/fetch";
+import { apiError, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 let store: ReturnType<typeof createSessionsStore>;
 beforeEach(() => {

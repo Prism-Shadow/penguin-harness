@@ -23,7 +23,7 @@ import {
   pushMessage,
   pushMessages,
   type ChatItem,
-} from "../src/lib/amsp/stream-model";
+} from "@prismshadow/penguin-web/internal";
 import { summarizeWork } from "@prismshadow/penguin-library-session/web/chat/work-summary";
 
 let nextId = 1;

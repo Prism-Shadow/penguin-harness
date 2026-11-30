@@ -16,17 +16,23 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { DEFAULT_UI_STRINGS } from "@prismshadow/penguin-ui";
-import { TokenPartsRows } from "../src/components/ui/stat-hint";
-import type { UsageParts } from "../src/components/ui/stat-hint";
+import {
+  TokenPartsRows,
+  type UsageParts,
+  createTaskStatsTracker,
+  S,
+} from "@prismshadow/penguin-web/internal";
 import {
   SessionElapsed,
   SessionStatsList,
   sessionElapsedSplit,
 } from "@prismshadow/penguin-library-session/web/chat/session-stats";
-import { createTaskStatsTracker } from "../src/lib/amsp/task-stats";
-import { S } from "../src/lib/strings";
-import { elementsOf, readMarkup, seenText } from "./helpers/markup";
-import type { MarkupElement } from "./helpers/markup";
+import {
+  elementsOf,
+  readMarkup,
+  seenText,
+  type MarkupElement,
+} from "@prismshadow/penguin-web/test-helpers/markup";
 
 /** 21.4M Tokens, 97% of the input read from the cache. */
 const USAGE: UsageParts = { cacheRead: 20_700_000, cacheWrite: 600_000, output: 100_000 };

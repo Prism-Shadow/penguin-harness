@@ -20,9 +20,8 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { RouteOfflineNotice } from "@prismshadow/penguin-library-session/web/chat/route-offline-notice";
-import { S, setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { mount, unmountAll } from "./helpers/dom";
+import { S, setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 afterEach(async () => {
   await unmountAll();

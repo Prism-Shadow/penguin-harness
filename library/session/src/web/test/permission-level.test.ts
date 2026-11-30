@@ -27,7 +27,7 @@ import {
   presetPick,
   presetsOf,
   type PermissionMenuRow,
-} from "../src/lib/permission-level";
+} from "@prismshadow/penguin-web/internal";
 
 import {
   APPROVAL_MODES,

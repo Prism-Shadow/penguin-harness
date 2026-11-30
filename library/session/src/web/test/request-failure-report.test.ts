@@ -32,8 +32,7 @@ import {
 import type { AmspRecord } from "@prismshadow/amsp";
 import { ISSUE_FORM_URL, ISSUE_URL_CAP, buildReport } from "@prismshadow/penguin-ui";
 import type { ReportEnvironment } from "@prismshadow/penguin-ui";
-import { refusalHandoff } from "../src/lib/amsp/compaction-summary";
-import { createStreamModel, pushMessages } from "../src/lib/amsp/stream-model";
+import { refusalHandoff, createStreamModel, pushMessages } from "@prismshadow/penguin-web/internal";
 import { handoffFailure } from "@prismshadow/penguin-library-session/web/chat/request-notice";
 import { requestFailureReport } from "@prismshadow/penguin-library-session/web/chat/request-failure-report";
 import type {

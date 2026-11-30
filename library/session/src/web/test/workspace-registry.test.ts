@@ -35,9 +35,9 @@ import {
   type WorkspaceRegistryStorage,
 } from "@prismshadow/penguin-library-session/web/session-list/workspace-registry";
 
-import { TEMP_WORKSPACE_GROUP_KEY, type WorkspaceGroup } from "../src/lib/session-grouping";
+import { TEMP_WORKSPACE_GROUP_KEY, type WorkspaceGroup } from "@prismshadow/penguin-web/internal";
 
-import { blockedStorage, memoryStorage } from "./helpers/storage";
+import { blockedStorage, memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 /** Minimal session-derived group (only the fields the merge reads matter). */
 function group(key: string, over: Partial<WorkspaceGroup<{ id: string }>> = {}) {

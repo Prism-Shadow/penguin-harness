@@ -18,10 +18,13 @@ import {
   type StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 
-import type { ChatItem } from "../src/lib/amsp/stream-model";
-import { forgetSessionMachines, rememberSessionMachine } from "../src/lib/session-machines";
-import { LocaleProvider } from "../src/state/locale";
-import { stubLocalStorage } from "./helpers/storage";
+import {
+  type ChatItem,
+  forgetSessionMachines,
+  rememberSessionMachine,
+  LocaleProvider,
+} from "@prismshadow/penguin-web/internal";
+import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 beforeEach(() => {
   stubLocalStorage().setItem("penguin.lang", "en");

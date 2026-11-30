@@ -16,9 +16,8 @@
 import { createElement as h } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RefusedHandoffNotice } from "@prismshadow/penguin-library-session/web/chat/refused-handoff-notice";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { click, mount, unmountAll } from "./helpers/dom";
+import { setActiveStrings, zh, en } from "@prismshadow/penguin-web/internal";
+import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const WORDS =
   "400 This model's maximum context length is 131072 tokens. However, you requested 140211 tokens.";

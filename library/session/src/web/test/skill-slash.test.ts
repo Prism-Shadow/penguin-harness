@@ -19,8 +19,7 @@ import {
   localizedText,
   skillSlashItems,
 } from "@prismshadow/penguin-library-session/web/chat/skill-use";
-import { zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+import { zh, en } from "@prismshadow/penguin-web/internal";
 
 describe("localizedText (copy selection by UI language)", () => {
   it("zh prefers the Chinese field", () => {

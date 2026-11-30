@@ -15,16 +15,25 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { ClipboardWriterProvider, toastStore } from "@prismshadow/penguin-ui";
 import type { VersionResponse } from "@prismshadow/penguin-server/api";
-import { ADMIN_ME } from "./helpers/admin-settings";
-import { button, click, mount, unmountAll, waitFor } from "./helpers/dom";
-import { apiError, json, stubFetch } from "./helpers/fetch";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import {
+  button,
+  click,
+  mount,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import { RequestFailureDialog } from "@prismshadow/penguin-library-session/web/chat/request-failure-dialog";
 import type { RequestFailure } from "@prismshadow/penguin-library-session/web/chat/request-failure-report";
-import { ReportEnvironmentSync } from "../src/lib/report-environment";
-import { rememberSessionMachine } from "../src/lib/session-machines";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { AuthProvider } from "../src/state/auth";
+import {
+  ReportEnvironmentSync,
+  rememberSessionMachine,
+  setActiveStrings,
+  zh,
+  en,
+  AuthProvider,
+} from "@prismshadow/penguin-web/internal";
 
 /** The clipboard entry the app hands the UI package (its own behaviour is clipboard.test.ts's). */
 const writeClipboard = vi.hoisted(() => vi.fn<(text: string) => Promise<boolean>>());

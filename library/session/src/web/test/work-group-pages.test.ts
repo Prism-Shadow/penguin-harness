@@ -3,14 +3,24 @@
 import { createElement as h } from "react";
 import { toolCall } from "@prismshadow/amsp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ThemeProvider } from "../src/state/theme";
+import {
+  ThemeProvider,
+  FindRevealContext,
+  approvalKey,
+  type ChatItem,
+  type ToolCallItem,
+  S,
+} from "@prismshadow/penguin-web/internal";
 import { SessionWorkGroup } from "@prismshadow/penguin-library-session/web/chat/work-group";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
-import { FindRevealContext } from "../src/lib/find-expand";
-import { approvalKey, type ChatItem, type ToolCallItem } from "../src/lib/amsp/stream-model";
-import { S } from "../src/lib/strings";
-import { memoryStorage, stubLocalStorage } from "./helpers/storage";
-import { button, click, hasButton, mount, unmountAll } from "./helpers/dom";
+import { memoryStorage, stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
+import {
+  button,
+  click,
+  hasButton,
+  mount,
+  unmountAll,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 const context: StreamRenderContext = {
   origin: [],

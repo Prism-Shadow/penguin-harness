@@ -10,7 +10,7 @@ import {
   draftSandboxAfter,
   permissionMenu,
   presetPick,
-} from "../src/lib/permission-level";
+} from "@prismshadow/penguin-web/internal";
 import {
   APPROVAL_MODES,
   approvalModeChoices,

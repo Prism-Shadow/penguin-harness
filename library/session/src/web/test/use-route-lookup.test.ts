@@ -28,13 +28,13 @@
  */
 import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "../src/api/client";
+import { ApiError } from "@prismshadow/penguin-web/internal";
 import { useRouteLookup } from "@prismshadow/penguin-library-session/web/chat/use-route-lookup";
 import type {
   RouteLookup,
   RouteLookupInput,
 } from "@prismshadow/penguin-library-session/web/chat/use-route-lookup";
-import { mount, settle, unmountAll } from "./helpers/dom";
+import { mount, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 beforeEach(() => {
   // Fake time that also moves with real time: the DOM helpers settle on a zero-delay timer.

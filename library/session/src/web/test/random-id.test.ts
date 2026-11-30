@@ -11,8 +11,8 @@ import { describe, expect, it, vi } from "vitest";
 import { draftKey, saveDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 import { parkActiveDraft } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 import { newShortcutId } from "@prismshadow/penguin-library-session/web/chat/user-shortcuts";
-import { randomHex } from "../src/lib/random-id";
-import { memoryStorage } from "./helpers/storage";
+import { randomHex } from "@prismshadow/penguin-web/internal";
+import { memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 describe("randomHex", () => {
   it("returns exactly the requested number of lowercase hex characters", () => {
