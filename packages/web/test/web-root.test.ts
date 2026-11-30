@@ -1,12 +1,15 @@
-import { mainPanelDefinition as mainAgents } from "../src/features/chat/main-agents-panel";
-import { mainPanelDefinition as mainMemory } from "../src/features/chat/main-memory-panel";
+import { mainPanelDefinition as mainAgents } from "@prismshadow/penguin-library-session/web/chat/main-agents-panel";
+import { mainPanelDefinition as mainMemory } from "@prismshadow/penguin-library-session/web/chat/main-memory-panel";
 import { mainPanelDefinition as mainWorkspace } from "../src/features/workspace/main-dock-panel";
-import { mainPanelDefinition as mainTrace } from "../src/features/traces/main-dock-panel";
+import { mainPanelDefinition as mainTrace } from "@prismshadow/penguin-library-trace/web/traces/main-dock-panel";
 import { mainPanelDefinition as mainMessaging } from "../src/features/messaging/main-dock-panel";
 import { mainPanelDefinition as mainSchedules } from "../src/features/schedules/main-dock-panel";
 import { mainPanelDefinition as mainBrowser } from "../../../plugins/browser-automation/src/web/main-dock-panel";
 import { TerminalModule } from "../src/features/terminal/module";
-import { dockPanelDefinition, type DockPanelDefinition } from "../src/features/dock/panel-registry";
+import {
+  dockPanelDefinition,
+  type DockPanelDefinition,
+} from "@prismshadow/penguin-library-session/web/dock/panel-registry";
 
 const mainTerminal = new TerminalModule().panel.mainDefinitions[0]!;
 
@@ -62,46 +65,52 @@ import { navPagesOf, type WebAppPage } from "../src/web-app";
 
 import { pageTableOf } from "../src/web-app/page-table";
 import { contributedPagesOf } from "../src/web-app/contributions";
-import { orgPagesOf } from "../src/features/company/use-org-pages";
+import { orgPagesOf } from "@prismshadow/penguin-library-organization/web/company/use-org-pages";
 import { navKeysFor } from "../src/lib/nav-pages";
 import { SidebarModule } from "../src/web-app/sidebar/module";
 import { badgesOf, marksFor, modesOf, sectionsIn, sectionsOf } from "../src/web-app/sidebar/modes";
-import { SessionListModule } from "../src/features/session-list/module";
-import { rowExtensionsOf, type RowExtensions } from "../src/features/session-list/row-actions";
+import { SessionListModule } from "@prismshadow/penguin-library-session/web/session-list/module";
+import {
+  rowExtensionsOf,
+  type RowExtensions,
+} from "@prismshadow/penguin-library-session/web/session-list/row-actions";
 
 import { zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { glyphOf } from "../src/lib/nav-icons";
 import { systemAppsOf } from "../src/lib/system-apps";
-import { AgentsPage } from "../src/features/agents/agents-page";
+import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
 import { TerminalPage, TerminalDockRuntime } from "../src/features/terminal";
-import { OrgRoutes } from "../src/features/company/org-routes";
-import { HomeRedirect } from "../src/features/company/home-redirect";
-import { ChatPage } from "../src/features/chat/chat-page";
-import { CompanyProvider, companyUserEvents } from "../src/features/company/company-state";
+import { OrgRoutes } from "@prismshadow/penguin-library-organization/web/company/org-routes";
+import { HomeRedirect } from "@prismshadow/penguin-library-organization/web/company/home-redirect";
+import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
+import {
+  CompanyProvider,
+  companyUserEvents,
+} from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { ShortcutRuntime } from "../src/features/settings/shortcut-runtime";
 import { BuiltinBrowserLayer } from "../../../plugins/browser-automation/src/web/browser-layer";
 import { builtinBrowserUserEvents } from "../../../plugins/browser-automation/src/web/browser-events";
 import { scheduleUserEvents } from "../src/features/schedules/schedule-store";
 import { SettingsLayer } from "../src/features/settings/settings-layer";
-import { DockScope } from "../src/features/dock/dock-scope";
-import { AppCenterWindows } from "../src/features/app-center/app-center-windows";
-import { PinnedBalanceBadge } from "../src/features/models/group-balance";
-import { ProjectSettingsLayer } from "../src/features/projects/project-settings-layer";
-import { DefaultModelsLayer } from "../src/features/models/default-models-layer";
-import { ProjectSwitcher } from "../src/features/projects/project-switcher";
+import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
+import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
+import { PinnedBalanceBadge } from "@prismshadow/penguin-library-model/web/models/group-balance";
+import { ProjectSettingsLayer } from "@prismshadow/penguin-library-project/web/projects/project-settings-layer";
+import { DefaultModelsLayer } from "@prismshadow/penguin-library-model/web/models/default-models-layer";
+import { ProjectSwitcher } from "@prismshadow/penguin-library-project/web/projects/project-switcher";
 import {
   companyChannels,
   companyDesks,
   companyMode,
   companySwitcher,
-} from "../src/features/company/sidebar-mode";
+} from "@prismshadow/penguin-library-organization/web/company/sidebar-mode";
 import { messagingRowAction } from "../src/features/messaging/session-row-action";
 import { scheduledRowMark } from "../src/features/schedules/session-row-mark";
-import { browseFilesAction } from "../src/features/dock/browse-files";
+import { browseFilesAction } from "@prismshadow/penguin-library-session/web/dock/browse-files";
 import type { UserEventHandler } from "../src/state/user-events";
-import { DockModule } from "../src/features/dock/module";
-import { MainSidebarApps } from "../src/features/session-list/main-sidebar-apps";
+import { DockModule } from "@prismshadow/penguin-library-session/web/dock/module";
+import { MainSidebarApps } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-apps";
 
 let pages: readonly WebAppPage[] = [];
 let sessionProviders: readonly Contributed[] = [];
@@ -414,7 +423,7 @@ describe("the booted dock slot", () => {
       agents: "ChatModule",
       memory: "ChatModule",
       workspace: "WorkspaceModule",
-      trace: "TracesModule",
+      trace: "TracesWebModule",
       messaging: "MessagingModule",
       schedules: "SchedulesModule",
       "builtin-browser": "BuiltinBrowserModule",

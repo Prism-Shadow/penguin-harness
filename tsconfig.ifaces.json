@@ -13,5 +13,12 @@
       "@prismshadow/penguin-server/api": ["./packages/server/src/api/types.ts"],
       "@prismshadow/penguin-server/cli-shim": ["./packages/server/src/services/cli-shim.ts"]
     }
-  }
+  },
+  "exclude": [
+    "node_modules",
+    "**/node_modules",
+    "**/dist",
+    "library/*/src/web",
+    "plugins/*/src/web"
+  ]
 }

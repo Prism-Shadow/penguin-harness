@@ -61,7 +61,7 @@
  *   `cover`, `carousel`, `product-hero`), and the family's other parts are the ones its anatomy
  *   lists, wherever a `data-part` is written.
  */
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HOOKS } from "../src/hooks";
@@ -318,10 +318,23 @@ const TREE_DEPTH = /^[0-8]$/;
 const NOT_UI = ["testing/", "hooks.ts"];
 
 const GALLERY_DIR = join(REPO_ROOT, "packages", "ui-gallery", "src");
+const LIBRARIES_DIR = join(REPO_ROOT, "library");
 const ROOTS = {
   ui: SRC_DIR,
   web: join(WEB_DIR, "src"),
   ...(existsSync(GALLERY_DIR) ? { gallery: GALLERY_DIR } : {}),
+  // The domain packages' web halves render with the same hooks as the app (they moved here from
+  // packages/web/src), so the guards read them too, under their library's name.
+  ...Object.fromEntries(
+    existsSync(LIBRARIES_DIR)
+      ? readdirSync(LIBRARIES_DIR, { withFileTypes: true })
+          .filter(
+            (entry) =>
+              entry.isDirectory() && existsSync(join(LIBRARIES_DIR, entry.name, "src", "web")),
+          )
+          .map((entry) => [`library-${entry.name}`, join(LIBRARIES_DIR, entry.name, "src", "web")])
+      : [],
+  ),
 };
 const SCAN = scanSourceRoots(ROOTS, { repoRoot: REPO_ROOT });
 const filesOf = (root: string) =>
@@ -385,8 +398,15 @@ describe("style hooks", () => {
   }
 
   // Hooks are applied in markup; a .ts module that names one (a catalog entry) is data, not a host.
-  // The web app is where the hosts live now, so its markup is checked alongside the package's.
-  const markup = [...filesOf("ui"), ...filesOf("web")].filter((f) => f.name.endsWith(".tsx"));
+  // The web app is where the hosts live now, so its markup is checked alongside the package's —
+  // and the domain packages' web halves, which render with the same hooks from their libraries.
+  // The gallery only frames the app's real components (it names HooksBoard and the boards' own
+  // hosts in its exhibits), so its markup stays out of the host checks.
+  const markup = [
+    ...Object.keys(ROOTS)
+      .filter((root) => root !== "gallery")
+      .flatMap((root) => filesOf(root)),
+  ].filter((f) => f.name.endsWith(".tsx"));
 
   it("find markup to check", () => {
     expect(markup.length).toBeGreaterThan(0);

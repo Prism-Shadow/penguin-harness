@@ -26,6 +26,7 @@ on:
       - "packages/docs/**"
       - "packages/ui-gallery/**"
       - "packages/web/**"
+      - "library/*/src/web/**"
       - "packages/ui/**"
       - "scripts/build-site.mjs"
       - ".github/workflows/pages.yml"
