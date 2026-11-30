@@ -212,6 +212,7 @@ function moduleNameOf(fileName) {
 const table = {};
 /** Re-exports keep the interface available under each exporting package. */
 const exportAliases = new Map();
+const ownerByKey = new Map();
 /** `@Use` fields typed by a component class — a dependency on an implementation, not a mechanism. */
 const implementationDeps = [];
 /** Named data types, keyed like interfaces; signatures reference them as { "$ref": key }. */
@@ -631,7 +632,6 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
   }
   /** interfaces with methods, by symbol → key; filled as they are met so references resolve. */
   const keys = new Map();
-  const ownerByKey = new Map();
   const pending = [];
 
   // An exported interface class is keyed by the EXPORTING module (a re-export from elsewhere in
@@ -640,6 +640,17 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
   const isExternalHostSource = (sf) =>
     !sf.isDeclarationFile && !sf.fileName.includes("/node_modules/") && !projectsFile(sf);
 
+  const claimKey = (key, decl) => {
+    const id = `${path.resolve(decl.getSourceFile().fileName)}:${decl.getStart()}`;
+    const prev = ownerByKey.get(key);
+    if (prev && prev.id !== id) {
+      fatalErrors.push(`${where(decl)}: interface key '${key}' is already claimed by ${prev.loc}`);
+      return false;
+    }
+    ownerByKey.set(key, { id, loc: where(decl) });
+    return true;
+  };
+
   const keyOf = (symbol, decl, exportingFile = null) => {
     const declFile = decl.getSourceFile();
     const externalHost = isExternalHostSource(declFile);
@@ -647,15 +658,8 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
       const primary = keys.get(symbol);
       if (exportingFile !== null && !componentKeyBySymbol.has(symbol) && !externalHost) {
         const alias = `${moduleNameOf(exportingFile.fileName)}#${symbol.getName()}`;
-        if (alias !== primary) {
-          const prevAlias = exportAliases.get(alias);
-          if (prevAlias !== undefined && prevAlias !== primary) {
-            fatalErrors.push(
-              `${where(decl)}: interface alias '${alias}' is already claimed by '${prevAlias}'`,
-            );
-          } else {
-            exportAliases.set(alias, primary);
-          }
+        if (alias !== primary && claimKey(alias, decl)) {
+          exportAliases.set(alias, primary);
         }
       }
       return primary;
@@ -666,15 +670,10 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
       ifaceKeyBySymbol.get(symbol) ??
       explicitKeyOf(symbol) ??
       `${moduleNameOf(owner.fileName)}#${symbol.getName()}`;
-    const prev = ownerByKey.get(key);
-    if (prev && prev.symbol !== symbol) {
-      fatalErrors.push(
-        `${where(decl)}: interface key '${key}' is already claimed by ${where(prev.decl)}`,
-      );
+    if (!claimKey(key, decl)) {
       keys.set(symbol, key);
       return key;
     }
-    ownerByKey.set(key, { symbol, decl });
     keys.set(symbol, key);
     pending.push({ symbol, decl, key });
     return key;
@@ -1541,11 +1540,7 @@ for (const { m, sym, file, name, ordinal } of pendingChildren) {
 }
 
 for (const [alias, primary] of exportAliases) {
-  if (table[alias] && JSON.stringify(table[alias]) !== JSON.stringify(table[primary])) {
-    errors.push(`interface '${alias}' has conflicting declarations`);
-  } else {
-    table[alias] = table[primary];
-  }
+  if (table[primary] !== undefined) table[alias] = table[primary];
 }
 for (const w of warnings) console.warn(`gen-ifaces: warning: ${w}`);
 // A node depends on mechanisms, never on implementations: a `@Use` field typed by a
