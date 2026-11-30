@@ -387,7 +387,13 @@ describe("module boundaries in packages/web/src and the library web halves", () 
   const recorded = baseline();
 
   it("scans the library web halves the app compiles in", () => {
-    expect(Object.keys(LIBRARY_ROOTS).sort()).toEqual(["agent", "model", "project", "trace"]);
+    expect(Object.keys(LIBRARY_ROOTS).sort()).toEqual([
+      "agent",
+      "model",
+      "project",
+      "session",
+      "trace",
+    ]);
   });
 
   it("resolves every relative import", () => {

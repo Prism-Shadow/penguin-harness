@@ -33,7 +33,11 @@ import { WebAppModule, type WebApp } from "./web-app/module";
 import { SidebarModule } from "./web-app/sidebar/module";
 import type { AppRouterProps } from "./web-app/router";
 import { SessionsModule } from "./state/sessions.module";
-import { ChatModule } from "./features/chat/module";
+import {
+  ChatModule,
+  DockModule,
+  SessionListModule,
+} from "@prismshadow/penguin-library-session/web";
 import { AgentsWebModule } from "@prismshadow/penguin-library-agent/web";
 import { ModelsModule, MainSidebarBadgesModule } from "@prismshadow/penguin-library-model/web";
 import { AppCenterModule } from "./features/app-center/module";
@@ -45,10 +49,8 @@ import { WorkbenchesModule } from "./features/workbenches/module";
 import { CompanyModule } from "./features/company/module";
 import { SettingsModule } from "./features/settings/module";
 import { SchedulesModule } from "./features/schedules/module";
-import { SessionListModule } from "./features/session-list/module";
 import { ProjectsWebModule } from "@prismshadow/penguin-library-project/web";
 import { MessagingModule } from "./features/messaging/module";
-import { DockModule } from "./features/dock/module";
 import { WorkspaceModule } from "./features/workspace/module";
 import { TracesWebModule } from "@prismshadow/penguin-library-trace/web";
 

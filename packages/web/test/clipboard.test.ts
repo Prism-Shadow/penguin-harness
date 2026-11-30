@@ -342,8 +342,10 @@ function sourceFiles(dir: string): string[] {
 const CLIPBOARD_WRITE = /navigator\s*\.\s*clipboard[\s\S]{0,40}?\.\s*write(?:Text)?\s*\(/;
 const LIBRARY_IMPORT = /from\s+["']copy-to-clipboard["']|import\(\s*["']copy-to-clipboard["']\s*\)/;
 
+const SESSION_WEB = join(SRC, "../../../library/session/src/web");
+
 function offenders(pattern: RegExp): string[] {
-  return sourceFiles(SRC)
+  return [...sourceFiles(SRC), ...sourceFiles(SESSION_WEB)]
     .filter((file) => file !== ENTRY)
     .filter((file) => pattern.test(readFileSync(file, "utf8")))
     .map((file) => relative(SRC, file));

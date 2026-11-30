@@ -102,7 +102,7 @@ function katexWoff2Only(): Plugin {
  * table. TypeScript resolves the same specifiers through the matching `paths` in tsconfig.json;
  * keep the two in step.
  */
-const LIBRARY_WEB_DOMAINS = ["agent", "model", "project", "trace"] as const;
+const LIBRARY_WEB_DOMAINS = ["agent", "model", "project", "session", "trace"] as const;
 
 /**
  * The server's `model-catalog` subpath is a re-export of the model domain's catalog, so the two

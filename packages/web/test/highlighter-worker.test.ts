@@ -33,7 +33,10 @@ function sources(dir: string, rel = ""): Array<[string, string]> {
 
 describe("the highlighting engine", () => {
   it("is imported statically by the worker alone", () => {
-    const importers = sources(SRC)
+    const importers = [
+      ...sources(SRC),
+      ...sources(join(SRC, "../../../library/session/src/web"), "library/session/src/web"),
+    ]
       .filter(([, src]) =>
         /^import\s(?!type\s)[^;]*from "@prismshadow\/penguin-ui\/highlighter"/m.test(src),
       )

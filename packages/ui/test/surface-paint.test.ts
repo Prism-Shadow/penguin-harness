@@ -54,7 +54,11 @@ function violations(file: SourceFile) {
 describe("edge-to-edge decorative paint", () => {
   it("follows the target's corners or is inside its closed surface", () => {
     const scan = scanSourceRoots(
-      { ui: join(SRC_DIR, "components"), web: join(WEB_DIR, "src") },
+      {
+        ui: join(SRC_DIR, "components"),
+        web: join(WEB_DIR, "src"),
+        sessionWeb: join(REPO_ROOT, "library/session/src/web"),
+      },
       { repoRoot: REPO_ROOT, extensions: [".tsx"] },
     );
     expect(scan.files.flatMap(violations)).toEqual([]);

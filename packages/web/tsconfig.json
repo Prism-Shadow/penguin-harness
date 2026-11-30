@@ -18,6 +18,8 @@
       "@prismshadow/penguin-library-model/web/*": ["../../library/model/src/web/*"],
       "@prismshadow/penguin-library-project/web": ["../../library/project/src/web/index.ts"],
       "@prismshadow/penguin-library-project/web/*": ["../../library/project/src/web/*"],
+      "@prismshadow/penguin-library-session/web": ["../../library/session/src/web/index.ts"],
+      "@prismshadow/penguin-library-session/web/*": ["../../library/session/src/web/*"],
       "@prismshadow/penguin-library-trace/web": ["../../library/trace/src/web/index.ts"],
       "@prismshadow/penguin-library-trace/web/*": ["../../library/trace/src/web/*"]
     }
