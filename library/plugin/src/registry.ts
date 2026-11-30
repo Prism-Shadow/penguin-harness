@@ -1,3 +1,4 @@
+/// <reference path="./safe-regex.d.ts" />
 /**
  * Plugin registries: WHERE plugin index entries come from. A registry is one source
  * of `PluginIndexEntry` rows — the shared index format every registry speaks (see
