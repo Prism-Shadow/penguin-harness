@@ -77,7 +77,7 @@ const EXCUSED_DIALOGS: ReadonlyArray<readonly [string, string, string]> = [
 /** Modules outside the model, each with the reason. */
 const EXCUSED_FILES: ReadonlyArray<readonly [string, string]> = [
   [
-    "features/chat/context-gauge.tsx",
+    "library/session/src/web/chat/context-gauge.tsx",
     "the compaction threshold is a confirmation whose confirm is the Save; nothing is left behind",
   ],
   [
