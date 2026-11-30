@@ -77,7 +77,14 @@
   },
   "devDependencies": {
     "@types/node": "^24",
-    "tsup": "^8"
+    "tsup": "^8",
+    "@prismshadow/penguin-ui": "workspace:*",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "react-router": "^8.3.0"
   },
   "private": true
 }

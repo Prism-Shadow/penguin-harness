@@ -380,7 +380,6 @@ export { fetchTextPreview } from "./lib/text-preview";
 export { isShortcut } from "./lib/shortcuts/match";
 export { keymap } from "./lib/shortcuts/store";
 export { joinWorkspacePath } from "./lib/file-path";
-export { dropRegionAction, isFileDrag, type DragSignal } from "./lib/file-drop";
 export { STAT_ICONS } from "./lib/stat-icons";
 export { isElectronRenderer } from "./lib/desktop-renderer";
 export { replyLinkBehavior } from "./lib/reply-link";
