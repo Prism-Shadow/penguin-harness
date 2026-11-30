@@ -9,6 +9,7 @@
  *   too.
  */
 import { createElement } from "react";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   MessageStream,
@@ -60,7 +61,11 @@ describe("a reply linking an audio file", () => {
         createElement(
           ThemeProvider,
           null,
-          createElement(MessageStream, { items, version: 1, ctx, onAddExcerpt: () => {} }),
+          createElement(
+            MemoryRouter,
+            { initialEntries: ["/"] },
+            createElement(MessageStream, { items, version: 1, ctx, onAddExcerpt: () => {} }),
+          ),
         ),
       ),
     );
