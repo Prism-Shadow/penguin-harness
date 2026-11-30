@@ -53,13 +53,29 @@ const pin = (pinId: string, revision: number, text = `content-${revision}`) =>
   });
 
 describe("sources", () => {
-  it("updates a source's description on upsert but never moves its project or creation time", () => {
+  it("updates a source's description on same-project upsert, ignores cross-project collisions, and preserves createdAt", () => {
     const first = repo.upsertSource({ ...source(), agentId: "coder" });
     expect(first.agentId).toBe("coder");
 
-    const again = repo.upsertSource({
+    const foreign = repo.upsertSource({
       ...source(),
       projectId: "other-project",
+      agentId: null,
+      harnessVersion: "9.9.9",
+      endpointUrl: "http://evil.invalid",
+      createdAt: at(4),
+      updatedAt: at(4),
+    });
+    expect(foreign).toMatchObject({
+      projectId: "p1",
+      agentId: "coder",
+      harnessVersion: first.harnessVersion,
+      endpointUrl: first.endpointUrl,
+    });
+
+    const again = repo.upsertSource({
+      ...source(),
+      projectId: "p1",
       agentId: null,
       harnessVersion: "0.173.0",
       endpointUrl: "http://127.0.0.1:9000",
@@ -77,6 +93,42 @@ describe("sources", () => {
     expect(repo.listSourcesByProject("p1").map((s) => s.sourceId)).toEqual(["src1"]);
     expect(repo.listSourcesByProject("other-project")).toEqual([]);
     expect(repo.getSource("ghost")).toBeNull();
+  });
+
+  it("updateSourceConnection updates existing rows without touching endpointUrl or resurrecting deleted sources", () => {
+    const base = repo.upsertSource({
+      ...source(),
+      agentId: "coder",
+      endpointUrl: "http://127.0.0.1:9000",
+    });
+    expect(
+      repo.updateSourceConnection("src1", {
+        harnessVersion: "0.174.0",
+        accessLevel: "gray_box",
+        connectionModes: ["push"],
+        capabilities: base.capabilities,
+        defaultVisibility: base.defaultVisibility,
+        updatedAt: at(6),
+      }),
+    ).toBe(true);
+    expect(repo.getSource("src1")).toMatchObject({
+      agentId: "coder",
+      endpointUrl: "http://127.0.0.1:9000",
+      harnessVersion: "0.174.0",
+      accessLevel: "gray_box",
+      connectionModes: ["push"],
+    });
+    expect(
+      repo.updateSourceConnection("deleted-source", {
+        harnessVersion: "0.174.0",
+        accessLevel: "gray_box",
+        connectionModes: ["push"],
+        capabilities: base.capabilities,
+        defaultVisibility: base.defaultVisibility,
+        updatedAt: at(7),
+      }),
+    ).toBe(false);
+    expect(repo.getSource("deleted-source")).toBeNull();
   });
 });
 
@@ -100,19 +152,26 @@ describe("tokens", () => {
     expect(repo.findTokenByHash("hash-1")).toMatchObject({ revokedAt: at(1), lastUsedAt: at(3) });
   });
 
-  it("lists a source's tokens oldest first and drops them on request", () => {
+  it("lists a source's tokens oldest first and rejects duplicate token hashes", () => {
     repo.insertToken({ ...token("t2", "h2"), createdAt: at(2) });
     repo.insertToken({ ...token("t1", "h1"), createdAt: at(1) });
     expect(repo.listTokensBySource("src1").map((t) => t.tokenId)).toEqual(["t1", "t2"]);
     expect(() => repo.insertToken(token("t3", "h1"))).toThrow(/UNIQUE/);
-    repo.deleteTokensBySource("src1");
-    expect(repo.listTokensBySource("src1")).toEqual([]);
   });
 
-  it("deleting a source takes its tokens, Sessions and revisions, and names the freed blobs", () => {
+  it("deleting a source takes its tokens, Sessions and revisions, and names freed blobs and backups", () => {
     repo.insertToken(token("t1", "h1"));
     commit(1);
     commit(2);
+    repo.insertSkillBackup({
+      backupId: "bk-src1",
+      sourceId: "src1",
+      projectId: "p1",
+      agentId: "coder",
+      manifest: [],
+      createdAt: at(1),
+      restoredAt: null,
+    });
     const result = repo.deleteSource("src1");
     expect(result).toEqual({
       ok: true,
@@ -120,13 +179,18 @@ describe("tokens", () => {
         computeSessionContentSha256(recordsOf("content-1")),
         computeSessionContentSha256(recordsOf("content-2")),
       ]),
+      removedBackups: [{ projectId: "p1", agentId: "coder", backupId: "bk-src1" }],
     });
     expect(repo.getSource("src1")).toBeNull();
     expect(repo.findTokenByHash("h1")).toBeNull();
     expect(repo.getSession("src1", "s1")).toBeNull();
     expect(repo.listRevisions("src1", "s1")).toEqual([]);
     // Deleting it again has nothing to do and says so by succeeding.
-    expect(repo.deleteSource("src1")).toEqual({ ok: true, unreferencedBlobs: [] });
+    expect(repo.deleteSource("src1")).toEqual({
+      ok: true,
+      unreferencedBlobs: [],
+      removedBackups: [],
+    });
   });
 
   it("refuses to delete a source while a Benchmark pins one of its revisions", () => {
@@ -411,6 +475,36 @@ describe("Skill write-back ledger", () => {
     repo.markSkillBackupRestored("bk-1", at(5));
     expect(repo.getSkillBackup("bk-1")).toEqual({ ...backup, restoredAt: at(5) });
     expect(repo.getSkillBackup("ghost")).toBeNull();
+  });
+
+  it("recordSkillPush and recordSkillRollback commit backup + receipt and restore + epoch atomically", () => {
+    const backup = {
+      backupId: "bk-atomic",
+      sourceId: "src1",
+      projectId: "p1",
+      agentId: "coder",
+      manifest: [],
+      createdAt: at(1),
+      restoredAt: null,
+    };
+    repo.recordSkillPush(backup, receipt(0, "atomic-payload"));
+    expect(repo.getSkillBackup("bk-atomic")).toEqual(backup);
+    expect(repo.getSkillPushReceipt("src1", "coder", "req-1", 0)).toEqual(
+      receipt(0, "atomic-payload"),
+    );
+
+    expect(repo.recordSkillRollback("bk-atomic", "src1", "coder", at(2))).toBe(1);
+    expect(repo.getSkillBackup("bk-atomic")?.restoredAt).toBe(at(2));
+    expect(repo.getSkillEpoch("src1", "coder")).toBe(1);
+  });
+
+  it("unpinRevisionForProject deletes a pin only for its owning Project", () => {
+    commit(1);
+    expect(pin("pin-own", 1)).toBe(true);
+    expect(repo.unpinRevisionForProject("other-project", "pin-own")).toBe(false);
+    expect(repo.listPinsByRevision("src1", "s1", 1)).toHaveLength(1);
+    expect(repo.unpinRevisionForProject("p1", "pin-own")).toBe(true);
+    expect(repo.listPinsByRevision("src1", "s1", 1)).toEqual([]);
   });
 });
 

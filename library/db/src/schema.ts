@@ -424,7 +424,7 @@ CREATE TABLE IF NOT EXISTS rsi_sessions (       -- the latest stored state of on
   ended_at           TEXT,
   status             TEXT NOT NULL,
   stored_revision    INTEGER NOT NULL,           -- the newest revision stored; only ever grows
-  sync_state         TEXT NOT NULL,              -- 'synced' | 'syncing' | 'stale' | 'unreached' | 'error'
+  sync_state         TEXT NOT NULL,              -- 'synced' | 'pending' | 'stale'
   content_sha256     TEXT NOT NULL,
   metadata_sha256    TEXT NOT NULL,
   visibility_json    TEXT NOT NULL,

@@ -42,17 +42,24 @@ export class RsiBlobStore {
   }
 
   /**
-   * Stores the records under their digest. Refuses records that do not hash to it, so the name
-   * of a blob can be trusted. Does nothing when the blob is already there.
+   * Stores the records under their digest. Unless `opts.verified` is true (caller already
+   * recomputed the exact digest), refuses records that do not hash to it so the blob name can
+   * always be trusted. Does nothing when the blob is already there.
    */
-  async writeRecords(contentSha256: string, records: readonly AmspRecord[]): Promise<void> {
+  async writeRecords(
+    contentSha256: string,
+    records: readonly AmspRecord[],
+    opts?: { verified?: boolean },
+  ): Promise<void> {
     const target = this.pathOf(contentSha256);
-    const actual = computeSessionContentSha256(records);
-    if (actual !== contentSha256) {
-      throw new RsiBlobError(
-        "digest_mismatch",
-        `records hash to ${actual}, not the ${contentSha256} they were written under`,
-      );
+    if (opts?.verified !== true) {
+      const actual = computeSessionContentSha256(records);
+      if (actual !== contentSha256) {
+        throw new RsiBlobError(
+          "digest_mismatch",
+          `records hash to ${actual}, not the ${contentSha256} they were written under`,
+        );
+      }
     }
     if (await exists(target)) return;
 

@@ -18,6 +18,7 @@ import {
   type ListSessionsOptions,
   type PurgeExpiredResult,
   type PurgeRevisionResult,
+  type RemovedSkillBackup,
   type RsiRevisionPinRow,
   type RsiRevisionRow,
   type RsiSessionRow,
@@ -27,6 +28,7 @@ import {
   type RsiStore,
   type RsiTokenInsert,
   type RsiTokenRow,
+  type UpdateSourceConnectionInput,
 } from "./rsi.js";
 
 type Row = Record<string, unknown>;
@@ -178,7 +180,8 @@ export class RsiRepo implements RsiStore {
            connection_modes_json = excluded.connection_modes_json,
            capabilities_json = excluded.capabilities_json,
            default_visibility_json = excluded.default_visibility_json,
-           endpoint_url = excluded.endpoint_url, updated_at = excluded.updated_at`,
+           endpoint_url = excluded.endpoint_url, updated_at = excluded.updated_at
+         WHERE rsi_sources.project_id = excluded.project_id`,
       )
       .run(
         row.sourceId,
@@ -195,6 +198,26 @@ export class RsiRepo implements RsiStore {
         row.updatedAt,
       );
     return this.getSource(row.sourceId)!;
+  }
+
+  updateSourceConnection(sourceId: string, patch: UpdateSourceConnectionInput): boolean {
+    const result = this.db
+      .prepare(
+        `UPDATE rsi_sources
+            SET harness_version = ?, access_level = ?, connection_modes_json = ?,
+                capabilities_json = ?, default_visibility_json = ?, updated_at = ?
+          WHERE source_id = ?`,
+      )
+      .run(
+        patch.harnessVersion,
+        patch.accessLevel,
+        JSON.stringify(patch.connectionModes),
+        JSON.stringify(patch.capabilities),
+        JSON.stringify(patch.defaultVisibility),
+        patch.updatedAt,
+        sourceId,
+      );
+    return Number(result.changes) > 0;
   }
 
   getSource(sourceId: string): RsiSourceRow | null {
@@ -215,7 +238,8 @@ export class RsiRepo implements RsiStore {
         .prepare("SELECT 1 FROM rsi_revision_pins WHERE source_id = ? LIMIT 1")
         .get(sourceId);
       if (pinned) return { ok: false, reason: "pinned" };
-      return { ok: true, unreferencedBlobs: this.removeSources([sourceId]) };
+      const { unreferencedBlobs, removedBackups } = this.removeSources([sourceId]);
+      return { ok: true, unreferencedBlobs, removedBackups };
     });
   }
 
@@ -267,10 +291,6 @@ export class RsiRepo implements RsiStore {
 
   touchToken(tokenId: string, at: string): void {
     this.db.prepare("UPDATE rsi_tokens SET last_used_at = ? WHERE token_id = ?").run(at, tokenId);
-  }
-
-  deleteTokensBySource(sourceId: string): void {
-    this.db.prepare("DELETE FROM rsi_tokens WHERE source_id = ?").run(sourceId);
   }
 
   // ---- Sessions and revisions ----------------------------------------------
@@ -485,6 +505,20 @@ export class RsiRepo implements RsiStore {
     return Number(result.changes) > 0;
   }
 
+  unpinRevisionForProject(projectId: string, pinId: string): boolean {
+    const result = this.db
+      .prepare(
+        `DELETE FROM rsi_revision_pins
+          WHERE pin_id = ?
+            AND EXISTS (
+              SELECT 1 FROM rsi_sources s
+               WHERE s.source_id = rsi_revision_pins.source_id AND s.project_id = ?
+            )`,
+      )
+      .run(pinId, projectId);
+    return Number(result.changes) > 0;
+  }
+
   listPinsByRevision(sourceId: string, sessionId: string, revision: number): RsiRevisionPinRow[] {
     const rows = this.db
       .prepare(
@@ -589,6 +623,20 @@ export class RsiRepo implements RsiStore {
       .run(at, backupId);
   }
 
+  recordSkillPush(backup: RsiSkillBackupRow, receipt: RsiSkillPushReceiptRow): void {
+    this.atomically(() => {
+      this.insertSkillBackup(backup);
+      this.saveSkillPushReceipt(receipt);
+    });
+  }
+
+  recordSkillRollback(backupId: string, sourceId: string, agentId: string, at: string): number {
+    return this.atomically(() => {
+      this.markSkillBackupRestored(backupId, at);
+      return this.bumpSkillEpoch(sourceId, agentId, at);
+    });
+  }
+
   // ---- Project ------------------------------------------------------------
 
   deleteByProject(projectId: string): string[] {
@@ -598,7 +646,7 @@ export class RsiRepo implements RsiStore {
           .prepare("SELECT source_id FROM rsi_sources WHERE project_id = ?")
           .all(projectId) as Row[]
       ).map((r) => r.source_id as string);
-      return this.removeSources(ids);
+      return this.removeSources(ids).unreferencedBlobs;
     });
   }
 
@@ -608,15 +656,32 @@ export class RsiRepo implements RsiStore {
    * Removes each source with everything keyed by it: pins first (they restrict the revisions'
    * deletion), then the source, whose tokens, Sessions and revisions cascade, then the Skill
    * ledger rows, which carry no foreign key. Callers that must honour pins check them first.
-   * Returns the blobs of the removed revisions that no remaining revision names.
+   * Returns the blobs of the removed revisions that no remaining revision names, and the
+   * backup ids whose directories the caller may remove from disk.
    */
-  private removeSources(sourceIds: string[]): string[] {
+  private removeSources(sourceIds: string[]): {
+    unreferencedBlobs: string[];
+    removedBackups: RemovedSkillBackup[];
+  } {
     const blobs: string[] = [];
+    const removedBackups: RemovedSkillBackup[] = [];
     for (const id of sourceIds) {
       const named = this.db
         .prepare("SELECT DISTINCT blob_sha256 FROM rsi_revisions WHERE source_id = ?")
         .all(id) as Row[];
       blobs.push(...named.map((r) => r.blob_sha256 as string));
+      const backups = this.db
+        .prepare(
+          "SELECT project_id, agent_id, backup_id FROM rsi_skill_backups WHERE source_id = ?",
+        )
+        .all(id) as Row[];
+      removedBackups.push(
+        ...backups.map((r) => ({
+          projectId: r.project_id as string,
+          agentId: r.agent_id as string,
+          backupId: r.backup_id as string,
+        })),
+      );
       for (const table of [
         "rsi_revision_pins",
         "rsi_sources",
@@ -627,7 +692,7 @@ export class RsiRepo implements RsiStore {
         this.db.prepare(`DELETE FROM ${table} WHERE source_id = ?`).run(id);
       }
     }
-    return this.unreferencedBlobs(blobs);
+    return { unreferencedBlobs: this.unreferencedBlobs(blobs), removedBackups };
   }
 
   /** The distinct blobs among `blobs` that no stored revision names any more. */

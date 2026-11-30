@@ -17,6 +17,7 @@ export type {
   ListSessionsOptions,
   PurgeExpiredResult,
   PurgeRevisionResult,
+  RemovedSkillBackup,
   RsiRevisionPinRow,
   RsiRevisionRow,
   RsiSessionRow,
@@ -28,6 +29,7 @@ export type {
   RsiTokenInsert,
   RsiTokenRole,
   RsiTokenRow,
+  UpdateSourceConnectionInput,
 } from "./rsi.js";
 export { RsiRepo } from "./rsi-repo.js";
 export { RsiBlobStore, RsiBlobError } from "./blob-store.js";

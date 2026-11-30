@@ -20,6 +20,7 @@ import type {
   SkillEvidenceEntry,
   SkillsPushResponse,
   SnapshotHeader,
+  SyncStateValue,
   VisibilityGap,
   VisibilityMap,
 } from "@prismshadow/rsi-protocol";
@@ -71,8 +72,18 @@ export interface RsiTokenRow {
 // Sessions and revisions
 // ---------------------------------------------------------------------------
 
-/** How fresh the stored copy is, as the platform sees it. */
-export type RsiSyncState = "synced" | "syncing" | "stale" | "unreached" | "error";
+/** How fresh the stored copy is, as the platform sees it (PRFC-0028 SyncStateValue). */
+export type RsiSyncState = SyncStateValue;
+
+/** Connection metadata refreshed by an adapter's push, without touching project, agent, or endpointUrl. */
+export interface UpdateSourceConnectionInput {
+  harnessVersion: string | null;
+  accessLevel: AccessLevel;
+  connectionModes: ConnectionMode[];
+  capabilities: HarnessCapabilities;
+  defaultVisibility: VisibilityMap;
+  updatedAt: string;
+}
 
 /** The latest stored state of one pushed Session, keyed by `(sourceId, sessionId)`. */
 export interface RsiSessionRow {
@@ -161,8 +172,15 @@ export type PurgeRevisionResult =
     }
   | { ok: false; reason: "not_found" | "pinned" | "is_latest" };
 
+export interface RemovedSkillBackup {
+  projectId: string;
+  agentId: string;
+  backupId: string;
+}
+
 export type DeleteSourceResult =
-  { ok: true; unreferencedBlobs: string[] } | { ok: false; reason: "pinned" };
+  | { ok: true; unreferencedBlobs: string[]; removedBackups: RemovedSkillBackup[] }
+  | { ok: false; reason: "pinned" };
 
 export interface PurgeExpiredResult {
   purgedCount: number;
@@ -239,11 +257,16 @@ export interface ListSessionsOptions {
 export abstract class RsiStore {
   // Sources
   /**
-   * Inserts the source, or updates the one with that id. The project and creation time of an
-   * existing source never move (a token is bound to its project), and a null `agentId` keeps
-   * the stored binding. Returns the row as stored.
+   * Inserts the source, or updates the one with that id when it belongs to the same Project.
+   * The project and creation time of an existing source never move (a token is bound to its
+   * project), and a null `agentId` keeps the stored binding. Returns the row as stored.
    */
   abstract upsertSource(row: RsiSourceRow): RsiSourceRow;
+  /**
+   * Updates only the connection metadata of an existing source (`UPDATE ... WHERE source_id = ?`).
+   * Never resurrects a deleted source and never overwrites `projectId`, `agentId`, or `endpointUrl`.
+   */
+  abstract updateSourceConnection(sourceId: string, patch: UpdateSourceConnectionInput): boolean;
   abstract getSource(sourceId: string): RsiSourceRow | null;
   abstract listSourcesByProject(projectId: string): RsiSourceRow[];
   /**
@@ -261,7 +284,6 @@ export abstract class RsiStore {
   /** True when this call revoked it; false when it was already revoked or does not exist. */
   abstract revokeToken(tokenId: string, at: string): boolean;
   abstract touchToken(tokenId: string, at: string): void;
-  abstract deleteTokensBySource(sourceId: string): void;
 
   // Sessions and revisions
   abstract getSession(sourceId: string, sessionId: string): RsiSessionRow | null;
@@ -303,6 +325,8 @@ export abstract class RsiStore {
   abstract pinRevision(pin: RsiRevisionPinRow): boolean;
   /** True when the pin existed. */
   abstract unpinRevision(pinId: string): boolean;
+  /** Deletes the pin only when it belongs to `projectId` (O(1) primary-key lookup). */
+  abstract unpinRevisionForProject(projectId: string, pinId: string): boolean;
   abstract listPinsByRevision(
     sourceId: string,
     sessionId: string,
@@ -326,6 +350,15 @@ export abstract class RsiStore {
   abstract insertSkillBackup(row: RsiSkillBackupRow): void;
   abstract getSkillBackup(backupId: string): RsiSkillBackupRow | null;
   abstract markSkillBackupRestored(backupId: string, at: string): void;
+  /** Commits the backup manifest and push receipt together in one transaction. */
+  abstract recordSkillPush(backup: RsiSkillBackupRow, receipt: RsiSkillPushReceiptRow): void;
+  /** Marks the backup restored and bumps the skill epoch in one transaction, returning the new epoch. */
+  abstract recordSkillRollback(
+    backupId: string,
+    sourceId: string,
+    agentId: string,
+    at: string,
+  ): number;
 
   /**
    * Drops everything of the Project (it was deleted), pins included. Returns the blobs no
