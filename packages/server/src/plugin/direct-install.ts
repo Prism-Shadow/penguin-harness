@@ -33,18 +33,21 @@
  * pass the same npm rule before anything is placed. A link (a git repository, an https
  * tarball) is npm's to fetch and still needs it.
  */
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { atomicWriteStream } from "@prismshadow/penguin-core";
 import * as tar from "tar";
 import {
   ARCHIVES_DIR,
   CHECK_FETCH_TIMEOUT_MS,
   configuredNpmRegistry,
   digestOf,
+  ensurePrefix,
   packageName,
   pluginsPrefix,
   sameDigest,
+  STAGING_DIR,
   type InstalledPackage,
 } from "./install.js";
 import { indexMirrorRules } from "./mirror-settings.js";
@@ -58,12 +61,18 @@ import {
   DOCUMENT_TIMEOUT_MS,
   fetchableAddress,
   fetchFirst,
-  TARBALL_MAX_BYTES,
-  TARBALL_TIMEOUT_MS,
+  fetchStream,
+  TARBALL_STALL_MS,
   WalkError,
 } from "./registry-fetch.js";
 import { parsePluginSource } from "./source.js";
-import { collidingPaths, readPackageTarball, TarballError, type TarballFile } from "./tarball.js";
+import {
+  collidingPaths,
+  extractTarballToDirectory,
+  TarballError,
+  type ExtractedTarball,
+  type TarballFile,
+} from "./tarball.js";
 import { pickRegistryVersion, savedRange, type RegistryDocument } from "./version-pick.js";
 
 /** The registry a deployment that names none installs from — npm's own default. */
@@ -93,6 +102,7 @@ export interface WithoutNpm {
     tarballMaxBytes: number;
     unpackedMaxBytes: number;
     timeoutMs: number;
+    stallMs: number;
   }>;
 }
 
@@ -111,43 +121,111 @@ function admit(label: string, manifest: PackageManifest, bindingGyp: boolean, io
   if (reasons.length > 0) throw needsNpm(label, reasons, io);
 }
 
-/** The regular files of a downloaded tarball, or the refusal saying why there are none. */
-function unpack(label: string, bytes: Uint8Array, io: WithoutNpm): Map<string, TarballFile> {
+/**
+ * Streams a tarball from the first address in `addresses` whose bytes verify against `digest`
+ * directly into a staged file under `<prefix>/.staging/` via `fetchStream` + `atomicWriteStream`,
+ * with constant O(1) memory and no hardcoded size cap (only honoring explicit `io.limits?.tarballMaxBytes`).
+ */
+async function downloadVerifiedTarball(
+  root: string,
+  addresses: readonly string[],
+  digest: string,
+  what: string,
+  io: WithoutNpm,
+): Promise<string> {
+  const prefix = await ensurePrefix(root);
+  const staging = path.join(prefix, STAGING_DIR);
+  const dest = path.join(staging, `download-${randomUUID()}.tgz`);
+  const failures: string[] = [];
+  for (const address of addresses) {
+    try {
+      const hash = createHash("sha512");
+      await atomicWriteStream(
+        dest,
+        async (writer) => {
+          await fetchStream(
+            address,
+            {
+              fetch: io.fetch,
+              timeoutMs: io.limits?.timeoutMs ?? TARBALL_STALL_MS,
+              stallMs: io.limits?.stallMs ?? io.limits?.timeoutMs ?? TARBALL_STALL_MS,
+              ...(io.limits?.tarballMaxBytes !== undefined
+                ? { maxBytes: io.limits.tarballMaxBytes }
+                : {}),
+              onProgress: io.onProgress,
+            },
+            async (chunk) => {
+              hash.update(chunk);
+              await writer.write(chunk);
+            },
+          );
+        },
+        {
+          tempDir: staging,
+          verify: async () => {
+            const actual = hash.digest("base64");
+            if (!sameDigest(actual, digest)) {
+              throw new AddressError(`served bytes that do not match the sha512 ${what} pins`);
+            }
+          },
+        },
+      );
+      return dest;
+    } catch (err) {
+      if (!(err instanceof AddressError)) {
+        failures.push(`${address} broke off (${err instanceof Error ? err.message : String(err)})`);
+        continue;
+      }
+      failures.push(`${address} ${err.message}`);
+    }
+  }
+  throw new WalkError(failures.join("; "), null);
+}
+
+/** Parses, vets, and marks `bin` targets executable on a streaming-extracted package directory. */
+async function extractAndVetTarball(
+  label: string,
+  tarballPath: string,
+  stagedDir: string,
+  expectedName: string,
+  expectedVersion: string | null,
+  io: WithoutNpm,
+): Promise<{ manifest: PackageManifest; version: string }> {
+  let extracted: ExtractedTarball;
   try {
-    return readPackageTarball(bytes, { maxUnpackedBytes: io.limits?.unpackedMaxBytes });
+    extracted = await extractTarballToDirectory(tarballPath, stagedDir, {
+      maxUnpackedBytes: io.limits?.unpackedMaxBytes,
+    });
   } catch (err) {
     if (err instanceof TarballError) throw refusal(`${label}: ${err.message}`);
     throw err;
   }
-}
-
-/** The unpacked package has to be the one asked for, and installable without npm. */
-function vetUnpacked(
-  label: string,
-  files: ReadonlyMap<string, TarballFile>,
-  name: string,
-  version: string,
-  io: WithoutNpm,
-): void {
-  const raw = files.get("package.json");
   let manifest: PackageManifest | null = null;
   try {
     manifest =
-      raw === undefined
+      extracted.manifestText === null
         ? null
-        : (JSON.parse(Buffer.from(raw.data).toString("utf8")) as PackageManifest);
+        : (JSON.parse(extracted.manifestText) as PackageManifest);
   } catch {
     manifest = null;
   }
   if (manifest === null || typeof manifest !== "object") {
     throw refusal(`${label}: the tarball carries no readable package.json; it is not installed`);
   }
-  if (manifest.name !== name || manifest.version !== version) {
+  const version = typeof manifest.version === "string" ? manifest.version : "";
+  const effectiveLabel = expectedVersion === null ? `${expectedName}@${version}` : label;
+  const targetVersion = expectedVersion ?? version;
+  if (manifest.name !== expectedName || manifest.version !== targetVersion) {
     throw refusal(
-      `${label}: the tarball's package.json says ${JSON.stringify(manifest.name)}@${JSON.stringify(manifest.version)}, not the ${label} that was asked for; it is not installed`,
+      `${effectiveLabel}: the tarball's package.json says ${JSON.stringify(manifest.name)}@${JSON.stringify(manifest.version)}, not the ${effectiveLabel} that was asked for; it is not installed`,
     );
   }
-  admit(label, manifest, files.has("binding.gyp"), io);
+  admit(effectiveLabel, manifest, extracted.hasBindingGyp, io);
+  for (const target of Object.values(normalizedBins(manifest, { files: extracted.files }))) {
+    const file = path.join(stagedDir, ...target.split("/"));
+    await fs.chmod(file, 0o755).catch(() => undefined);
+  }
+  return { manifest, version };
 }
 
 /**
@@ -164,29 +242,6 @@ function withExecutableBins(
     if (file !== undefined) out.set(target, { ...file, executable: true });
   }
   return out;
-}
-
-/** A package's manifest from its unpacked files; `{}` when there is none to read (vetUnpacked has refused that). */
-function manifestOf(files: ReadonlyMap<string, TarballFile>): PackageManifest {
-  try {
-    const raw = files.get("package.json");
-    return raw === undefined
-      ? {}
-      : (JSON.parse(Buffer.from(raw.data).toString("utf8")) as PackageManifest);
-  } catch {
-    return {};
-  }
-}
-
-/** A download's checker: the bytes pass only when their sha512 is the pinned one. */
-function pinnedTo(digest: string, what: string) {
-  return (bytes: Uint8Array): Uint8Array => {
-    const actual = createHash("sha512").update(bytes).digest("base64");
-    if (!sameDigest(actual, digest)) {
-      throw new AddressError(`served bytes that do not match the sha512 ${what} pins`);
-    }
-    return bytes;
-  };
 }
 
 /** A registry document, or the AddressError that moves the walk to the next address. */
@@ -337,30 +392,31 @@ export async function installFromRegistry(
   if (typeof dist.tarball !== "string" || !fetchableAddress(dist.tarball)) {
     throw refusal(`${label}: the registry names no https tarball for it; it is not installed`);
   }
-  let bytes: Uint8Array;
+  let tarballPath: string;
   try {
-    bytes = await fetchFirst(
+    tarballPath = await downloadVerifiedTarball(
+      root,
       [dist.tarball, ...pluginProxyMirrors(dist.tarball, mirrors)],
-      {
-        fetch: io.fetch,
-        timeoutMs: io.limits?.timeoutMs ?? TARBALL_TIMEOUT_MS,
-        maxBytes: io.limits?.tarballMaxBytes ?? TARBALL_MAX_BYTES,
-        onProgress: io.onProgress,
-      },
-      { take: pinnedTo(digest, "the registry") },
+      digest,
+      "the registry",
+      io,
     );
   } catch (err) {
     if (err instanceof WalkError) throw refusal(`could not download ${label}: ${err.message}`);
     throw err;
   }
-  const files = unpack(label, bytes, io);
-  vetUnpacked(label, files, name, version, io);
-  await placePackage(
-    root,
-    name,
-    withExecutableBins(files, manifestOf(files)),
-    savedRange(source.version, version),
-  );
+  try {
+    await placePackage(
+      root,
+      name,
+      async (staged) => {
+        await extractAndVetTarball(label, tarballPath, staged, name, version, io);
+      },
+      savedRange(source.version, version),
+    );
+  } finally {
+    await fs.rm(tarballPath, { force: true }).catch(() => undefined);
+  }
   return { name, version, withoutNpm: true };
 }
 
@@ -385,18 +441,9 @@ export async function installChannel(
     );
   }
   const addresses = [channel.url, ...(channel.mirrors ?? [])];
-  let bytes: Uint8Array;
+  let tarballPath: string;
   try {
-    bytes = await fetchFirst(
-      addresses,
-      {
-        fetch: io.fetch,
-        timeoutMs: io.limits?.timeoutMs ?? TARBALL_TIMEOUT_MS,
-        maxBytes: io.limits?.tarballMaxBytes ?? TARBALL_MAX_BYTES,
-        onProgress: io.onProgress,
-      },
-      { take: pinnedTo(digest, "the index entry") },
-    );
+    tarballPath = await downloadVerifiedTarball(root, addresses, digest, "the index entry", io);
   } catch (err) {
     if (err instanceof WalkError) {
       throw refusal(
@@ -405,22 +452,26 @@ export async function installChannel(
     }
     throw err;
   }
-  const files = unpack(label, bytes, io);
-  vetUnpacked(label, files, channel.name, channel.version, io);
   const asset = packFileName(channel.name, channel.version);
-  await placePackage(
-    root,
-    channel.name,
-    withExecutableBins(files, manifestOf(files)),
-    `file:${ARCHIVES_DIR}/${asset}`,
-    {
-      beforeSwap: async () => {
-        const archives = path.join(pluginsPrefix(root), ARCHIVES_DIR);
-        await fs.mkdir(archives, { recursive: true });
-        await fs.writeFile(path.join(archives, asset), bytes);
+  try {
+    await placePackage(
+      root,
+      channel.name,
+      async (staged) => {
+        await extractAndVetTarball(label, tarballPath, staged, channel.name, channel.version, io);
       },
-    },
-  );
+      `file:${ARCHIVES_DIR}/${asset}`,
+      {
+        beforeSwap: async () => {
+          const archives = path.join(pluginsPrefix(root), ARCHIVES_DIR);
+          await fs.mkdir(archives, { recursive: true });
+          await fs.rename(tarballPath, path.join(archives, asset));
+        },
+      },
+    );
+  } finally {
+    await fs.rm(tarballPath, { force: true }).catch(() => undefined);
+  }
   return { name: channel.name, version: channel.version, withoutNpm: true };
 }
 
@@ -436,26 +487,25 @@ export async function installTarball(
   name: string,
   io: WithoutNpm,
 ): Promise<InstalledPackage> {
-  const bytes = new Uint8Array(await fs.readFile(file));
-  const files = unpack(name, bytes, io);
-  const manifest = manifestOf(files);
-  const version = typeof manifest.version === "string" ? manifest.version : "";
-  vetUnpacked(`${name}@${version}`, files, name, version, io);
   const asset = path.basename(file);
+  let installedVersion = "";
   await placePackage(
     root,
     name,
-    withExecutableBins(files, manifest),
+    async (staged) => {
+      const vetted = await extractAndVetTarball(name, file, staged, name, null, io);
+      installedVersion = vetted.version;
+    },
     `file:${ARCHIVES_DIR}/${asset}`,
     {
       beforeSwap: async () => {
         const archives = path.join(pluginsPrefix(root), ARCHIVES_DIR);
         await fs.mkdir(archives, { recursive: true });
-        await fs.writeFile(path.join(archives, asset), bytes);
+        await fs.copyFile(file, path.join(archives, asset));
       },
     },
   );
-  return { name, version, withoutNpm: true };
+  return { name, version: installedVersion, withoutNpm: true };
 }
 
 /** The file name `npm pack` gives a package's tarball: `@scope/name` → `scope-name-<version>.tgz`. */

@@ -3,9 +3,10 @@
  * test stands in for it instead of running npm: the routes reach the prefix only through this.
  *
  * Which installer runs is decided per operation, by whether this machine has npm right now
- * (install.ts locateNpm): npm found, npm does it, exactly as it always has — a registry, a
- * scope, credentials or a proxy configured for npm (`.npmrc`, the environment) is honoured
- * only by npm, and a deployment with npm keeps installing the way it did. npm not found, a
+ * (install.ts locateNpm): npm found, npm handles registry operations and local unpacking (using
+ * `.npmrc` and ambient npm settings for registry access), while published-index release assets
+ * are fetched through the server's `fetch` (using the server's outbound proxy and trust/CA
+ * settings) so downloads stream byte progress and verify sha512 before npm sees them. npm not found, a
  * package that needs nothing npm does is installed (and removed) without it
  * (direct-install.ts); one that does is refused with the reason and how to get npm. The node
  * keeps its name for the installer it uses wherever there is one.
@@ -112,7 +113,11 @@ export class NpmPluginPackages implements PluginPackages {
   ): Promise<InstalledPackage> {
     const direct = this.withoutNpm({ onProgress: opts.onProgress });
     return direct === null
-      ? installPluginChannel(root, channel, { npm: this.io.npm, onProgress: opts.onProgress })
+      ? installPluginChannel(root, channel, {
+          npm: this.io.npm,
+          fetch: this.io.fetch(),
+          onProgress: opts.onProgress,
+        })
       : installChannelWithoutNpm(root, channel, direct);
   }
 

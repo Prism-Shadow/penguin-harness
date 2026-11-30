@@ -146,6 +146,8 @@ export function SettingsDialog({
   const [active, setActive] = useState<SettingsSectionKey | null>(null);
   /** The opening's card focus on the plugin management page, until the viewer picks a page. */
   const [focus, setFocus] = useState<string | undefined>(undefined);
+  /** Machine opened on Plugin Sources when routed from Sandbox recovery. */
+  const [sourcesMachine, setSourcesMachine] = useState<string | null | undefined>(pluginMachine);
   const requestClose = useGuardedClose(onClose, SETTINGS_SCOPE);
 
   // Each opening starts on the requested page, or the viewer's first: `current` below
@@ -156,8 +158,9 @@ export function SettingsDialog({
     if (open) {
       setActive(section ?? null);
       setFocus(pluginFocus);
+      setSourcesMachine(pluginMachine);
     }
-  }, [open, section, pluginFocus]);
+  }, [open, section, pluginFocus, pluginMachine]);
 
   // A request naming a plugin page (or a part of one) lands there; one that may name a plugin
   // page waits for the pages rather than falling back to the first page.
@@ -256,12 +259,16 @@ export function SettingsDialog({
   const ContributedBody = current === null ? undefined : contributedByKey.get(current)?.code.Body;
   // Every way to another page goes through the same guard: the rail, and a contributed page's
   // own link to another (`openPage`).
-  const goTo = (key: SettingsSectionKey) => {
-    if (key !== current)
-      void guardLeave(() => {
-        setActive(key);
-        setFocus(undefined);
-      }, SETTINGS_SCOPE);
+  const goTo = (key: SettingsSectionKey, nextMachine?: string | null): Promise<boolean> => {
+    if (key === current) {
+      if (nextMachine !== undefined) setSourcesMachine(nextMachine);
+      return Promise.resolve(true);
+    }
+    return guardLeave(() => {
+      if (nextMachine !== undefined) setSourcesMachine(nextMachine);
+      setActive(key);
+      setFocus(undefined);
+    }, SETTINGS_SCOPE);
   };
   const navigation = {
     open: (key: string) => goTo(key as SettingsSectionKey),
@@ -293,11 +300,18 @@ export function SettingsDialog({
           <PluginsSection
             host="sources"
             {...(focus !== undefined ? { focus } : {})}
-            machine={pluginMachine}
+            machine={sourcesMachine}
           />
         )}
         {current === "moduleRequests" && <ModuleRequestsPage />}
-        {current === "sandbox" && <PluginsSection host="sandbox" machine={pluginMachine} />}
+        {current === "sandbox" && (
+          <PluginsSection
+            host="sandbox"
+            machine={pluginMachine}
+            onOpenSources={(targetMachine) => goTo("plugins", targetMachine)}
+            onCloseDialog={() => guardLeave(onClose, SETTINGS_SCOPE)}
+          />
+        )}
         {current === "users" && <AdminUsersSection />}
         {ContributedBody !== undefined && (
           <ContributedBody openPage={(key) => goTo(key as SettingsSectionKey)} />

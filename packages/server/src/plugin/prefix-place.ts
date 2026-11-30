@@ -29,6 +29,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { atomicWriteFile } from "@prismshadow/penguin-core";
 import {
   ensurePrefix,
   installedPackageDir,
@@ -193,7 +194,7 @@ async function recordDependency(
       Object.entries(deps).sort(([a], [b]) => a.localeCompare(b, "en")),
     ),
   };
-  await fs.writeFile(path.join(prefix, "package.json"), `${JSON.stringify(next, null, 2)}\n`);
+  await atomicWriteFile(path.join(prefix, "package.json"), `${JSON.stringify(next, null, 2)}\n`);
 }
 
 /** npm's hidden lockfile goes: it describes the tree npm last wrote, which this one is not. */
@@ -233,7 +234,7 @@ async function inWords<T>(what: string, write: () => Promise<T>): Promise<T> {
 export async function placePackage(
   root: string,
   name: string,
-  files: ReadonlyMap<string, TarballFile>,
+  files: ReadonlyMap<string, TarballFile> | ((staged: string) => Promise<void>),
   spec: string,
   {
     beforeSwap,
@@ -254,7 +255,11 @@ export async function placePackage(
       await sweep(prefix);
       await inWords(`${name} could not be written into the plugin prefix`, async () => {
         await fs.mkdir(staged, { recursive: true });
-        await writeFiles(staged, files);
+        if (typeof files === "function") {
+          await files(staged);
+        } else {
+          await writeFiles(staged, files);
+        }
         await beforeSwap?.(staged);
       });
       const target = installedPackageDir(prefix, name);

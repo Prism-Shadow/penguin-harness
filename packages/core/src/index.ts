@@ -173,8 +173,12 @@ export { modelVisiblePath } from "./internal/model-visible-path.js";
 // Atomic file replacement: the writer behind every Harness state file, shared with the server so
 // both sides of the same file (core's saveProjectConfig, the server's writeRaw) replace it the
 // same way.
-export { atomicWriteFile } from "./internal/atomic-write.js";
-export type { AtomicWriteOptions } from "./internal/atomic-write.js";
+export { atomicWriteFile, atomicWriteStream } from "./internal/atomic-write.js";
+export type {
+  AtomicStreamOptions,
+  AtomicStreamWriter,
+  AtomicWriteOptions,
+} from "./internal/atomic-write.js";
 // `metaMaxTokens` is the output cap every out-of-band meta request shares — a small budget,
 // tightened by the entry's pinned per-model cap. Exported so a host running its own one-off
 // requests on a Project's model sizes them the way the SDK sizes its own.

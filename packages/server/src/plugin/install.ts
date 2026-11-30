@@ -19,10 +19,14 @@
  * dependency and reconciles the prefix against it on every later install. Installing runs the
  * package's install scripts exactly as installing it from the registry does — the same trust.
  * A fourth arrives through the plugin index: a version published on a github release channel
- * has its release URL installed by npm itself — the URL is a spec npm natively understands
- * (a gzipped tarball over https) — and what npm actually installed is verified after the
- * fact against the sha512 the entry pins (installPluginChannel) — npm stays the first source;
- * the channel is where an npm-missing name can still come from.
+ * has its release asset downloaded by this server itself — byte progress as it lands (the
+ * same numbers the install stream reports), and no absolute window: a slow download runs as
+ * long as it keeps moving, and a stalled one (no byte for a while) is cut and the next
+ * address tried (installPluginChannel). The bytes are verified against the sha512 the entry
+ * pins BEFORE anything installs, and npm then installs the local file — the URL is no longer
+ * npm's to fetch, so a tens-of-megabytes asset neither hides its progress nor dies on a
+ * timer. What npm actually installed is still checked after the fact (installPluginChannel).
+ * npm stays the first source; the channel is where an npm-missing name can still come from.
  *
  * npm is looked for before every operation, and when it is found it does all of it, as above.
  * A machine with no npm at all — the desktop app's server runs under Electron's utilityProcess,
@@ -31,7 +35,7 @@
  * prefix's package.json the way npm would. Which of the two runs is packages.ts's choice.
  */
 import { execFile } from "node:child_process";
-import { randomUUID, timingSafeEqual } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -41,13 +45,25 @@ import { promisify } from "node:util";
 // which.sync): the default import IS the function, and the sync form is what the
 // candidates check uses — a path answer or null, never a thrown ENOENT.
 import which from "which";
+import { atomicWriteStream } from "@prismshadow/penguin-core";
 import type { IndexChannel } from "./registry.js";
+import { AddressError, fetchStream } from "./registry-fetch.js";
+import { readTarballPackageJson } from "./tarball.js";
 const execFileAsync = promisify(execFile);
 
-/** Long enough for a cold registry fetch with dependencies; short enough not to hang a request. */
-const INSTALL_TIMEOUT_MS = 180_000;
-/** One address's npm window: a dead address costs this, not a hang. */
-const CHANNEL_TIMEOUT_MS = 15_000;
+/**
+ * A registry install's whole npm run (metadata, a small tarball, its dependencies): a
+ * generous ceiling on a wedged npm, not on a slow download — a channel's big asset is
+ * downloaded by us (see installPluginChannel), where the only limit is whether bytes keep
+ * arriving.
+ */
+const INSTALL_TIMEOUT_MS = 600_000;
+/**
+ * How long a release-asset download may go without a byte before it counts as stalled: the
+ * address is cut and the next one tried. A download that keeps moving has no ceiling at
+ * all — a slow link is slow, not dead.
+ */
+export const ASSET_STALL_MS = 30_000;
 /** npm's own per-request window and retries (see `install`). */
 const FETCH_TIMEOUT_MS = 60_000;
 /**
@@ -82,6 +98,33 @@ export const STAGING_DIR = ".staging";
 
 /** A bare package name, scoped or not — the same rule loader.ts resolves by. */
 const PACKAGE_NAME = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
+/** Safe version characters for an index channel; rejects path separators and traversal. */
+const CHANNEL_VERSION = /^[A-Za-z0-9._+-]+$/;
+
+/**
+ * Per-prefix async mutex coordinating archive publication, npm mutations, and archive pruning
+ * so concurrent installs or removals never overwrite or prune a live archive.
+ */
+const prefixLocks = new Map<string, Promise<void>>();
+async function withPrefixLock<T>(prefix: string, fn: () => Promise<T>): Promise<T> {
+  const key = path.resolve(prefix);
+  const prev = prefixLocks.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const tail = prev.then(() => gate);
+  prefixLocks.set(key, tail);
+  await prev;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (prefixLocks.get(key) === tail) {
+      prefixLocks.delete(key);
+    }
+  }
+}
 
 export class PluginInstallError extends Error {
   /**
@@ -317,7 +360,7 @@ export async function npm(
     return stdout;
   } catch (err) {
     const error = err as Error & { code?: string; stderr?: string; killed?: boolean };
-    const killed = error.killed === true;
+    const killed = error.killed === true && window > 0;
     const failure = new PluginInstallError(
       killed
         ? `npm did not finish within ${Math.round(window / 1000)} s`
@@ -507,21 +550,23 @@ export async function installPluginFiles(
       await fs.mkdir(path.dirname(file), { recursive: true });
       await fs.writeFile(file, bytes);
     }
-    const archives = path.join(prefix, ARCHIVES_DIR);
-    await fs.mkdir(archives, { recursive: true });
-    const packed = await run(
-      prefix,
-      ["pack", "--ignore-scripts", "--json", "--pack-destination", archives],
-      dir,
-    );
-    // Named relative to the prefix, so npm records `file:archives/<tarball>` whatever the data
-    // root's path goes through: given an absolute path, npm records it relative to the prefix's
-    // real path, which climbs to the filesystem root wherever a symlink sits on the way (macOS's
-    // temp directory, a data root on a linked disk).
-    await install(prefix, `./${ARCHIVES_DIR}/${packedFileName(packed)}`, run);
-    const name = await readPackageName(path.join(dir, "package.json"));
-    await pruneArchives(prefix);
-    return { name, version: await readInstalledVersion(prefix, name) };
+    return await withPrefixLock(prefix, async () => {
+      const archives = path.join(prefix, ARCHIVES_DIR);
+      await fs.mkdir(archives, { recursive: true });
+      const packed = await run(
+        prefix,
+        ["pack", "--ignore-scripts", "--json", "--pack-destination", archives],
+        dir,
+      );
+      // Named relative to the prefix, so npm records `file:archives/<tarball>` whatever the data
+      // root's path goes through: given an absolute path, npm records it relative to the prefix's
+      // real path, which climbs to the filesystem root wherever a symlink sits on the way (macOS's
+      // temp directory, a data root on a linked disk).
+      await install(prefix, `./${ARCHIVES_DIR}/${packedFileName(packed)}`, run);
+      const name = await readPackageName(path.join(dir, "package.json"));
+      await pruneArchivesUnlocked(prefix);
+      return { name, version: await readInstalledVersion(prefix, name) };
+    });
   } finally {
     await fs.rm(staging, { recursive: true, force: true });
   }
@@ -540,13 +585,15 @@ export async function installPluginTarball(
   run: NpmRun = npm,
 ): Promise<InstalledPackage> {
   const prefix = await ensurePrefix(root);
-  const archives = path.join(prefix, ARCHIVES_DIR);
-  await fs.mkdir(archives, { recursive: true });
-  const base = path.basename(file);
-  await fs.copyFile(file, path.join(archives, base));
-  await install(prefix, `./${ARCHIVES_DIR}/${base}`, run);
-  await pruneArchives(prefix);
-  return { name, version: await readInstalledVersion(prefix, name) };
+  return withPrefixLock(prefix, async () => {
+    const archives = path.join(prefix, ARCHIVES_DIR);
+    await fs.mkdir(archives, { recursive: true });
+    const base = path.basename(file);
+    await fs.copyFile(file, path.join(archives, base));
+    await install(prefix, `./${ARCHIVES_DIR}/${base}`, run);
+    await pruneArchivesUnlocked(prefix);
+    return { name, version: await readInstalledVersion(prefix, name) };
+  });
 }
 
 /** Packs a package directory into `into` as `npm publish` would (`npm pack --ignore-scripts`); answers the tarball's path. */
@@ -670,7 +717,7 @@ async function readPackageName(manifest: string): Promise<string> {
  * Deletes the tarballs in `<prefix>/archives/` that no dependency of the prefix names any more
  * — the previous version's after a replacement, a removed package's after an uninstall.
  */
-export async function pruneArchives(prefix: string): Promise<void> {
+async function pruneArchivesUnlocked(prefix: string): Promise<void> {
   const archives = path.join(prefix, ARCHIVES_DIR);
   let names: string[];
   try {
@@ -688,6 +735,10 @@ export async function pruneArchives(prefix: string): Promise<void> {
   }
 }
 
+export async function pruneArchives(prefix: string): Promise<void> {
+  return withPrefixLock(prefix, () => pruneArchivesUnlocked(prefix));
+}
+
 /**
  * Removes a package from the prefix. Through `npm uninstall`, not an rm of its directory:
  * `npm install` records the package in the prefix's own package.json, and a directory
@@ -703,13 +754,15 @@ export async function removePluginPackage(
   const prefix = pluginsPrefix(root);
   const name = packageName(specifier);
   if (name === null) return;
-  try {
-    await fs.access(path.join(prefix, "package.json"));
-  } catch {
-    return;
-  }
-  await run(prefix, ["uninstall", "--no-audit", "--no-fund", "--", name]);
-  await pruneArchives(prefix);
+  await withPrefixLock(prefix, async () => {
+    try {
+      await fs.access(path.join(prefix, "package.json"));
+    } catch {
+      return;
+    }
+    await run(prefix, ["uninstall", "--no-audit", "--no-fund", "--", name]);
+    await pruneArchivesUnlocked(prefix);
+  });
 }
 
 /** The bare or scoped name of a specifier, without any version range; null for a non-name. */
@@ -824,62 +877,288 @@ export function sameDigest(actual: string, expected: string): boolean {
 }
 
 /**
- * Installs a version through an index entry's github channel: the release URL is a spec npm
- * natively understands (a gzipped tarball over https), so each address's attempt is npm
- * itself installing it — npm downloads, unpacks and records what it took. What npm actually
- * installed is verified after the fact: the prefix's package-lock.json records the integrity
- * of the tarball the install resolved to, and it has to agree with the entry's sha512 — a
- * mismatch throws the install away (npm uninstall) and the walk moves to the next address,
- * so an address serving tampered bytes is refused like any other source, and never becomes
- * the sticky start. The tarball's own package.json is checked the same way: the lockfile
- * entry must say it installed the entry's package and version — an archive that says it is
- * another package, or another version, is refused, so the caller's post-install vetting
- * cannot end up vetting, or uninstalling, the wrong one. `install` is injectable so a test
- * stands in for npm; `onProgress`, when given, is called once per address's install — npm's
- * own download is npm's to report, the caller sees the address boundaries.
+ * Content-addressed tarball name under `<prefix>/archives/` derived solely from the pinned
+ * sha512 digest: immutable, contained (never interpolates index metadata into filesystem paths),
+ * and collision-free across scoped/unscoped package names.
+ */
+export function assetFileName(expectedDigest: string): string {
+  const hex = Buffer.from(expectedDigest, "base64").toString("hex");
+  return `sha512-${hex.slice(0, 32)}.tgz`;
+}
+
+/** The package npm put under the prefix for a name, as its own manifest declares it; null when it is not there. */
+async function installedManifest(
+  prefix: string,
+  name: string,
+): Promise<{ name: string; version: string } | null> {
+  try {
+    const manifest = JSON.parse(
+      await fs.readFile(path.join(installedPackageDir(prefix, name), "package.json"), "utf8"),
+    ) as { name?: unknown; version?: unknown };
+    if (typeof manifest.name !== "string" || typeof manifest.version !== "string") return null;
+    return { name: manifest.name, version: manifest.version };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Verifies what npm actually recorded in `package-lock.json` for an archive installed from
+ * `<prefix>/archives/<file>`: the lockfile entry for `node_modules/<name>` must resolve to
+ * that exact archive file and carry its integrity digest, and the installed manifest must agree.
+ */
+async function installedArchiveRecord(
+  prefix: string,
+  name: string,
+  file: string,
+): Promise<{ integrity: string; name: string; version: string } | null> {
+  const lock = await readLockfile(prefix);
+  if (lock === null) return null;
+  const entry = lock[`node_modules/${name}`];
+  if (
+    entry === undefined ||
+    typeof entry.resolved !== "string" ||
+    typeof entry.integrity !== "string"
+  ) {
+    return null;
+  }
+  const resolvedPath = entry.resolved.startsWith("file:")
+    ? entry.resolved.slice("file:".length)
+    : entry.resolved;
+  if (path.basename(resolvedPath) !== file) return null;
+  const manifest = await installedManifest(prefix, name);
+  if (manifest === null) return null;
+  return { integrity: entry.integrity, name: manifest.name, version: manifest.version };
+}
+
+/**
+ * Validates that a staged, sha512-verified tarball contains a readable `package.json` whose
+ * declared `name` and `version` match the index channel BEFORE npm ever sees it.
+ */
+async function verifyStagedTarballManifest(
+  tarballPath: string,
+  expectedName: string,
+  expectedVersion: string,
+): Promise<void> {
+  let manifestText: string | null;
+  try {
+    manifestText = await readTarballPackageJson(tarballPath);
+  } catch (err) {
+    throw new PluginInstallError(
+      `the release asset is not a valid package tarball: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (manifestText === null) {
+    throw new PluginInstallError("the release asset carries no package.json; it is not installed");
+  }
+  let manifest: { name?: unknown; version?: unknown };
+  try {
+    manifest = JSON.parse(manifestText) as {
+      name?: unknown;
+      version?: unknown;
+    };
+  } catch {
+    throw new PluginInstallError(
+      "the release asset's package.json is not valid JSON; it is not installed",
+    );
+  }
+  if (manifest.name !== expectedName || manifest.version !== expectedVersion) {
+    throw new PluginInstallError(
+      `the release asset's package.json says ${JSON.stringify(manifest.name)}@${JSON.stringify(manifest.version)}, not the ${expectedName}@${expectedVersion} the index entry publishes; it is not installed`,
+    );
+  }
+}
+
+/**
+ * Installs a version through an index entry's github channel. The entry pins the asset's
+ * sha512, and the server downloads the asset itself via the shared `fetchStream` and
+ * `atomicWriteStream` primitives:
+ * - Bytes stream straight into an exclusive synced temporary file under `<prefix>/.staging/`,
+ *   reporting live byte progress on the first byte, every 256 KiB, and completion, with no
+ *   arbitrary duration or size ceiling (only cutting after `stallMs` of network silence).
+ * - Before atomic promotion into `<prefix>/archives/sha512-<hex32>.tgz`, the server verifies
+ *   both the pinned sha512 digest and the tarball's `package.json` identity (streamed in O(1)
+ *   memory via `node-tar`).
+ * - Promotion, local `npm install`, lockfile/manifest post-checks, and rollback/pruning run
+ *   coordinated under `withPrefixLock`, preserving any intact pre-existing install on failure.
  */
 export async function installPluginChannel(
   root: string,
   channel: IndexChannel,
   {
     npm: runNpm = npm,
-    install: run = (prefix, spec) => runNpmInstallSpec(prefix, spec, timeoutMs, runNpm),
+    fetch: fetchImpl = globalThis.fetch,
+    install: run = undefined,
     uninstall: remove = (prefix, name) => runNpmUninstall(prefix, name, runNpm),
     onProgress = undefined,
-    timeoutMs = CHANNEL_TIMEOUT_MS,
+    timeoutMs = 0,
+    stallMs = ASSET_STALL_MS,
+    maxBytes = undefined,
   }: {
     /** The npm the default install and uninstall run; the real one unless a caller stands in. */
     npm?: NpmRun;
+    /** The fetch used to download the release asset; globalThis.fetch unless a caller stands in. */
+    fetch?: typeof fetch;
+    /** Stand npm's own install in for the download-then-install default; tests only. */
     install?: (prefix: string, spec: string) => Promise<void>;
     /** What takes a refused install out of the prefix; npm's uninstall by default. */
     uninstall?: (prefix: string, name: string) => Promise<void>;
     onProgress?: (received: number, total: number | null) => void;
-    /** One address's npm window; the walk moves on when it runs out. */
+    /** Optional timeout for the local npm install (0 = no fixed ceiling, so large assets can unpack). */
     timeoutMs?: number;
+    /** How long an asset download may go without a byte before the address is cut. */
+    stallMs?: number;
+    /** Optional maximum byte size cap for the release asset download (undefined = no hardcoded cap). */
+    maxBytes?: number;
   } = {},
 ): Promise<InstalledPackage> {
+  if (!PACKAGE_NAME.test(channel.name)) {
+    throw new PluginInstallError(`'${channel.name}' is not a package name npm would accept`);
+  }
+  if (!CHANNEL_VERSION.test(channel.version) || channel.version.includes("..")) {
+    throw new PluginInstallError(`'${channel.version}' is not a valid package version`);
+  }
   const prefix = await ensurePrefix(root);
-  // The asset's addresses in try order: the sticky start first (the address that last
-  // installed and verified for this channel URL), then the URL the index published and
-  // this source's CDN mirrors in their configured order. Mirrors change only where the
-  // bytes come from: what npm installs is verified against the entry's integrity exactly
-  // as the canonical URL's would be, so a mirror serving tampered bytes is refused like
-  // any other source — and never becomes the sticky start.
   const canonical = [channel.url, ...(channel.mirrors ?? [])];
   const remembered = lastGoodAsset.get(channel.url);
   const addresses =
     remembered !== undefined && canonical.includes(remembered) && remembered !== channel.url
       ? [remembered, ...canonical.filter((address) => address !== remembered)]
       : canonical;
-  // One address at a time, in the order given: the first address whose npm install lands
-  // and whose lockfile record verifies carries the install. An npm failure (a dead
-  // address, a non-ok answer — npm collapses both into its exit) moves on to the next
-  // address; so does an install whose post-check refuses it (a tampered tarball, another
-  // package's manifest). Each address carries its own timeout, so a dead one costs one
-  // window, not a hang. All of them failed: the error names the addresses that were tried
-  // and the failure it ended on.
+  const expectedDigest = run === undefined ? pinnedDigest(channel.integrity) : null;
+  if (run === undefined && expectedDigest === null) {
+    throw new PluginInstallError(
+      "the index entry pins no readable sha512 for its release asset; it cannot be installed",
+    );
+  }
   let lastError: unknown = null;
   for (const address of addresses) {
+    if (run === undefined) {
+      const file = assetFileName(expectedDigest!);
+      const staging = path.join(prefix, STAGING_DIR);
+      const dest = path.join(prefix, ARCHIVES_DIR, file);
+      let outcome: InstalledPackage | null = null;
+      try {
+        const hash = createHash("sha512");
+        await atomicWriteStream(
+          dest,
+          async (writer) => {
+            try {
+              await fetchStream(
+                address,
+                {
+                  fetch: fetchImpl,
+                  timeoutMs: stallMs,
+                  stallMs,
+                  ...(maxBytes !== undefined ? { maxBytes } : {}),
+                  onProgress,
+                  progressIntervalBytes: 256 * 1024,
+                },
+                async (chunk) => {
+                  hash.update(chunk);
+                  await writer.write(chunk);
+                },
+              );
+            } catch (err) {
+              if (err instanceof AddressError) {
+                throw new PluginInstallError(`the release asset ${err.message}`);
+              }
+              throw err;
+            }
+          },
+          {
+            tempDir: staging,
+            skipIfExists: true,
+            verify: async (tempPath) => {
+              const digest = hash.digest("base64");
+              if (!sameDigest(digest, expectedDigest!)) {
+                throw new PluginInstallError(
+                  "the release asset does not match the sha512 the index entry pins; it is not installed",
+                );
+              }
+              await verifyStagedTarballManifest(tempPath, channel.name, channel.version);
+            },
+            promote: async (commit) => {
+              outcome = await withPrefixLock(prefix, async (): Promise<InstalledPackage | null> => {
+                const prevManifest = await installedManifest(prefix, channel.name);
+                const prevLock =
+                  (await readLockfile(prefix))?.[`node_modules/${channel.name}`] ?? null;
+                const promoted = await commit();
+
+                try {
+                  await runNpmInstallSpec(prefix, `./${ARCHIVES_DIR}/${file}`, timeoutMs, runNpm);
+                  const installed = await installedArchiveRecord(prefix, channel.name, file);
+                  if (installed === null) {
+                    lastError = new PluginInstallError(
+                      "npm recorded no install of the release asset; the archive did not install cleanly",
+                    );
+                  } else {
+                    const actual = digestOf(installed.integrity);
+                    if (actual === null || !sameDigest(actual, expectedDigest!)) {
+                      lastError = new PluginInstallError(
+                        "the release asset does not match the sha512 the index entry pins; it is not installed",
+                      );
+                    } else if (
+                      installed.name === channel.name &&
+                      installed.version === channel.version &&
+                      (await readInstalledVersion(prefix, channel.name)) === channel.version
+                    ) {
+                      await pruneArchivesUnlocked(prefix);
+                      return { name: channel.name, version: channel.version };
+                    } else {
+                      lastError = new PluginInstallError(
+                        `the release asset's package.json says ${JSON.stringify(installed.name)}@${JSON.stringify(installed.version)}, not the ${channel.name}@${channel.version} the index entry publishes; it is not installed`,
+                      );
+                    }
+                  }
+                } catch (err) {
+                  lastError = err;
+                }
+
+                // Preserve any intact pre-existing install; only uninstall when nothing was
+                // installed before or npm mutated the installed package into an unverified state.
+                const curManifest = await installedManifest(prefix, channel.name);
+                const curLock =
+                  (await readLockfile(prefix))?.[`node_modules/${channel.name}`] ?? null;
+                const previousIntact =
+                  prevManifest !== null &&
+                  curManifest !== null &&
+                  curManifest.name === prevManifest.name &&
+                  curManifest.version === prevManifest.version &&
+                  curLock?.resolved === prevLock?.resolved &&
+                  curLock?.integrity === prevLock?.integrity;
+                if (!previousIntact) {
+                  await remove(prefix, channel.name);
+                }
+                if (promoted) {
+                  const deps = await prefixDependencies(prefix);
+                  const referenced = Object.values(deps).some(
+                    (spec) =>
+                      spec.startsWith("file:") &&
+                      path.basename(spec.slice("file:".length)) === file,
+                  );
+                  if (!referenced) {
+                    await fs.rm(dest, { force: true });
+                  }
+                }
+                return null;
+              });
+            },
+          },
+        );
+      } catch (err) {
+        lastError = err;
+        continue;
+      }
+
+      if (outcome !== null) {
+        if (address !== channel.url) lastGoodAsset.set(channel.url, address);
+        return outcome;
+      }
+      continue;
+    }
+
+    // Legacy injected `install` stand-in path (tests only).
     try {
       await run(prefix, address);
     } catch (err) {
@@ -904,9 +1183,6 @@ export async function installPluginChannel(
       installed.version === channel.version &&
       (await readInstalledVersion(prefix, channel.name)) === channel.version
     ) {
-      // The install carried, the bytes are the entry's own: from now on this address
-      // is where the next install of this channel starts. An address whose install
-      // fails the checks throws above (or falls through) and is never remembered.
       if (address !== channel.url) lastGoodAsset.set(channel.url, address);
       onProgress?.(0, null);
       return { name: channel.name, version: channel.version };
@@ -915,8 +1191,6 @@ export async function installPluginChannel(
         `the release asset's package.json says ${JSON.stringify(installed.name)}@${JSON.stringify(installed.version)}, not the ${channel.name}@${channel.version} the index entry publishes; it is not installed`,
       );
     }
-    // A refused install does not stay in the prefix: whatever npm put there for the
-    // address goes, so a later address starts clean.
     await remove(prefix, channel.name);
   }
   const why = lastError instanceof Error ? lastError.message : String(lastError);
@@ -951,12 +1225,7 @@ async function runNpmInstallSpec(
 /** npm's uninstall of a refused install, best effort — a clean prefix for the next address. */
 async function runNpmUninstall(prefix: string, name: string, run: NpmRun): Promise<void> {
   try {
-    await run(
-      prefix,
-      ["uninstall", "--no-audit", "--no-fund", "--", name],
-      prefix,
-      CHANNEL_TIMEOUT_MS,
-    );
+    await run(prefix, ["uninstall", "--no-audit", "--no-fund", "--", name], prefix, 0);
   } catch {
     // Nothing to remove, or npm could not — the walk reports its own failure either way.
   }
