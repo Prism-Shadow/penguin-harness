@@ -4,7 +4,7 @@
  * reduction, and the tick rail's sliding-window bounds.
  */
 import { describe, expect, it } from "vitest";
-import type { ChatItem } from "../src/lib/amsp/stream-model";
+import type { ChatItem } from "@prismshadow/penguin-web/internal";
 import { handoffMessage } from "@prismshadow/penguin-library-session/web/chat/agent-handoff";
 import { buildBackgroundTaskDoneMessage, buildScheduledMessage } from "@prismshadow/amsp/markers";
 import {

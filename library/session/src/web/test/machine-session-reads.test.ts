@@ -32,11 +32,11 @@ import {
   forgetSessionMachines,
   machineForSession,
   rememberSessionMachine,
-} from "../src/lib/session-machines";
-import { ADMIN_ME } from "./helpers/admin-settings";
-import { mount, settle, unmountAll } from "./helpers/dom";
-import { apiError, json, stubFetch } from "./helpers/fetch";
-import type { FetchRequest } from "./helpers/fetch";
+} from "@prismshadow/penguin-web/internal";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import { mount, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import type { FetchRequest } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const PROJECT = "proj";
 const AGENT = "helper";
@@ -232,10 +232,10 @@ describe("a Session's Skills on a machine", () => {
 describe("the models a page on a machine offers", () => {
   /** The hook and the providers around it, from one module graph (they share contexts). */
   interface Modules {
-    models: typeof import("../src/lib/machine-models");
-    machines: typeof import("../src/state/machines");
-    auth: typeof import("../src/state/auth");
-    project: typeof import("../src/state/project");
+    models: typeof import("@prismshadow/penguin-web/internal");
+    machines: typeof import("@prismshadow/penguin-web/internal");
+    auth: typeof import("@prismshadow/penguin-web/internal");
+    project: typeof import("@prismshadow/penguin-web/internal");
   }
 
   const model = (modelId: string): ModelInfo => ({ provider: "custom", modelId }) as ModelInfo;
@@ -272,10 +272,10 @@ describe("the models a page on a machine offers", () => {
   async function fresh(): Promise<Modules> {
     vi.resetModules();
     return {
-      models: await import("../src/lib/machine-models"),
-      machines: await import("../src/state/machines"),
-      auth: await import("../src/state/auth"),
-      project: await import("../src/state/project"),
+      models: await import("@prismshadow/penguin-web/internal"),
+      machines: await import("@prismshadow/penguin-web/internal"),
+      auth: await import("@prismshadow/penguin-web/internal"),
+      project: await import("@prismshadow/penguin-web/internal"),
     };
   }
 

@@ -24,8 +24,11 @@ import {
   type GroupOrderStorage,
 } from "@prismshadow/penguin-library-session/web/session-list/group-order";
 
-import { TEMP_WORKSPACE_GROUP_KEY, groupSessionsByWorkspace } from "../src/lib/session-grouping";
-import { blockedStorage, memoryStorage } from "./helpers/storage";
+import {
+  TEMP_WORKSPACE_GROUP_KEY,
+  groupSessionsByWorkspace,
+} from "@prismshadow/penguin-web/internal";
+import { blockedStorage, memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const id = (x: string) => x;
 const noPins = { pinned: new Set<string>() };

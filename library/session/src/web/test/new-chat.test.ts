@@ -20,7 +20,7 @@ import {
   newChatAgentId,
   prepareNewChatDraft,
 } from "@prismshadow/penguin-library-session/web/chat/new-chat";
-import { memoryStorage } from "./helpers/storage";
+import { memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const agent = (agentId: string) => ({ agentId }) as AgentSummary;
 

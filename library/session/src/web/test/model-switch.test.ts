@@ -14,7 +14,7 @@ import {
   sessionRowStale,
   switchContextShape as shapeOf,
 } from "@prismshadow/penguin-library-session/web/chat/model-switch";
-import { createStreamModel, pushMessage } from "../src/lib/amsp/stream-model";
+import { createStreamModel, pushMessage } from "@prismshadow/penguin-web/internal";
 
 const A = { provider: "anthropic", modelId: "a-1" };
 const B = { provider: "openai", modelId: "b-2" };

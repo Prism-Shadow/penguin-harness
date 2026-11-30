@@ -15,16 +15,15 @@
  *   status for a Project the user cannot open, or from this server, does not.
  */
 import { describe, expect, it } from "vitest";
-import * as api from "../src/api/endpoints";
-import { ApiError } from "../src/api/client";
+import * as api from "@prismshadow/penguin-web/internal";
+import { ApiError, workspaceGroupKey } from "@prismshadow/penguin-web/internal";
 import {
   deleteWorkspaceGroup,
   isOutdatedMachine,
   type DeleteWorkspaceDeps,
   type DeleteWorkspaceTarget,
 } from "@prismshadow/penguin-library-session/web/session-list/delete-workspace";
-import { workspaceGroupKey } from "../src/lib/session-grouping";
-import { apiError, json, stubFetch } from "./helpers/fetch";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const MACHINE = "noeSE0FFHhNXl2J5";
 

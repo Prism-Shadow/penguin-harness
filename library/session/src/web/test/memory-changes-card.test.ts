@@ -22,9 +22,13 @@ import {
   deletedChangeKeys,
   type ScopeFiles,
 } from "@prismshadow/penguin-library-session/web/chat/memory-nav";
-import type { MemoryChangeRow } from "../src/lib/amsp/memory-changes";
-import { S, setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+import {
+  type MemoryChangeRow,
+  S,
+  setActiveStrings,
+  zh,
+  en,
+} from "@prismshadow/penguin-web/internal";
 
 const ROWS: MemoryChangeRow[] = [
   { scope: "user", file: "prefs.md", op: "write" },

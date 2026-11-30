@@ -23,14 +23,14 @@ import {
 } from "@prismshadow/amsp";
 import type { AmspRecord } from "@prismshadow/amsp";
 import { composerNotice } from "@prismshadow/penguin-library-session/web/chat/composer-notice";
-import { refusalHandoff } from "../src/lib/amsp/compaction-summary";
 import {
+  refusalHandoff,
   createStreamModel,
   pushMessage,
   pushMessages,
   type ChatItem,
   type StreamModel,
-} from "../src/lib/amsp/stream-model";
+} from "@prismshadow/penguin-web/internal";
 
 const MODEL = { provider: "anthropic", modelId: "claude-sonnet-5" };
 const REFUSAL = "400 prompt is too long: 16502 tokens > 16384 maximum";

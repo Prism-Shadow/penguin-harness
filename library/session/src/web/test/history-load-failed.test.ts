@@ -21,10 +21,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
-import { ADMIN_ME } from "./helpers/admin-settings";
-import { button, click, hasButton, mount, settle, unmountAll, waitFor } from "./helpers/dom";
-import { apiError, json, stubFetch } from "./helpers/fetch";
-import type { FetchRequest } from "./helpers/fetch";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import {
+  button,
+  click,
+  hasButton,
+  mount,
+  settle,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import type { FetchRequest } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const PROJECT = "proj";
 const MACHINE = "QS7J4YVgSovi-Z2c";
@@ -112,16 +120,16 @@ function server(initial: Link) {
 /** The page's modules from one fresh graph: the session-to-machine map is module state. */
 async function fresh() {
   vi.resetModules();
-  const strings = await import("../src/lib/strings");
-  const { en } = await import("../src/lib/strings-en");
+  const strings = await import("@prismshadow/penguin-web/internal");
+  const { en } = await import("@prismshadow/penguin-web/internal");
   strings.setActiveStrings(en);
   return {
     en,
     failed: await import("@prismshadow/penguin-library-session/web/chat/history-load-failed"),
-    machines: await import("../src/state/machines"),
-    auth: await import("../src/state/auth"),
-    project: await import("../src/state/project"),
-    sessionMachines: await import("../src/lib/session-machines"),
+    machines: await import("@prismshadow/penguin-web/internal"),
+    auth: await import("@prismshadow/penguin-web/internal"),
+    project: await import("@prismshadow/penguin-web/internal"),
+    sessionMachines: await import("@prismshadow/penguin-web/internal"),
     router: await import("react-router"),
   };
 }

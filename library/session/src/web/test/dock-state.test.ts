@@ -53,7 +53,7 @@
  *   them; fullscreen chosen in the merged view still survives switching Sessions.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { memoryStorage } from "./helpers/storage";
+import { memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
 

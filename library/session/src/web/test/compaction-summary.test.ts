@@ -23,10 +23,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { CompactionMode } from "@prismshadow/amsp";
 import { CompactionBanner } from "@prismshadow/penguin-library-session/web/chat/compaction-banner";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { compactionResultVisible, compactionSummaryText } from "../src/lib/amsp/compaction-summary";
-import type { CompactionItem } from "../src/lib/amsp/stream-model";
+import {
+  setActiveStrings,
+  zh,
+  en,
+  compactionResultVisible,
+  compactionSummaryText,
+  type CompactionItem,
+} from "@prismshadow/penguin-web/internal";
 
 /** A string as React writes it into an attribute value in static markup. */
 const attribute = (text: string): string =>

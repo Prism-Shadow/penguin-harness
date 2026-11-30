@@ -12,19 +12,32 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
-import { S } from "../src/lib/strings";
-import { onDefaultModelsRequest } from "../src/lib/default-models-request";
+import { S, onDefaultModelsRequest } from "@prismshadow/penguin-web/internal";
 import { dispatchChatDefaultsChanged } from "@prismshadow/penguin-library-session/web/chat";
 import { draftKey, saveDraft } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
-import { ADMIN_ME } from "./helpers/admin-settings";
-import { button, click, hasButton, run, type, unmountAll, waitFor } from "./helpers/dom";
-import { MODELS, PROJECT_ID, draftWorld, mountDraft } from "./helpers/draft-world";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import {
+  button,
+  click,
+  hasButton,
+  run,
+  type,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
+import {
+  MODELS,
+  PROJECT_ID,
+  draftWorld,
+  mountDraft,
+} from "@prismshadow/penguin-web/test-helpers/draft-world";
 
 // The page's socket is the test's to drive, as in draft-send.test.ts: mocked at the stand-in the
 // app imports (vitest.config.ts).
-vi.mock("../test/socket-stand-in", async (importActual) => {
-  const actual = await importActual<typeof import("../src/api/socket")>();
-  const { socketWorld } = await import("./helpers/api-socket-world");
+vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@prismshadow/penguin-web/test/socket-stand-in")>();
+  const { socketWorld } = await import("@prismshadow/penguin-web/test-helpers/api-socket-world");
   return { ...actual, apiSocket: socketWorld.apiSocket };
 });
 

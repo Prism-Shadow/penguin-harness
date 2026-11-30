@@ -22,8 +22,8 @@
  *   different root, and ignores a first recording, a clear, a rewrite and every other key.
  */
 import { describe, expect, it, vi } from "vitest";
-import { setUnauthorizedHandler } from "../src/api/client";
 import {
+  setUnauthorizedHandler,
   bootInstallScope,
   INSTALL_ID_KEY,
   reactToInstallIdChange,
@@ -31,17 +31,21 @@ import {
   scopeOfKey,
   syncInstallScope,
   type InstallScopeStorage,
-} from "../src/lib/install-scope";
+} from "@prismshadow/penguin-web/internal";
 
-import { apiError, json, stubFetch } from "./helpers/fetch";
-import { expectEveryRootScanned, scanSources, type SourceScan } from "./helpers/roots";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import {
+  expectEveryRootScanned,
+  scanSources,
+  type SourceScan,
+} from "@prismshadow/penguin-web/test-helpers/roots";
 
 import {
   blockedStorage,
   memoryStorage,
   stubLocalStorage,
   type MemoryStorage,
-} from "./helpers/storage";
+} from "@prismshadow/penguin-web/test-helpers/storage";
 
 /** State that names the data root's Projects, Sessions, Workspaces and terminals. */
 const INSTALL_STATE: Record<string, string> = {

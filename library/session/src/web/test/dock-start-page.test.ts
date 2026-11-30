@@ -11,7 +11,7 @@
  */
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { createElement as h, useSyncExternalStore } from "react";
-import { click, mount, run, unmountAll, waitFor } from "./helpers/dom";
+import { click, mount, run, unmountAll, waitFor } from "@prismshadow/penguin-web/test-helpers/dom";
 
 let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
 let DockPanel: typeof import("@prismshadow/penguin-library-session/web/dock/dock-panel").DockPanel;

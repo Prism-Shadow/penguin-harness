@@ -25,7 +25,7 @@ import {
   saveDraftSession,
 } from "@prismshadow/penguin-library-session/web/chat/draft-sessions";
 
-import { memoryStorage } from "./helpers/storage";
+import { memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 describe("parkActiveDraft", () => {
   it("moves a typed active draft into the parked list and keeps only the model carry-over", () => {

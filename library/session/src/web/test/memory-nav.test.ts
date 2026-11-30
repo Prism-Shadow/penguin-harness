@@ -16,7 +16,7 @@ import type {
   MemoryFolderFile,
   MemoryScopeInfo,
 } from "@prismshadow/penguin-server/api";
-import { type MemoryChangeRow, memoryRowKey } from "../src/lib/amsp/memory-changes";
+import { type MemoryChangeRow, memoryRowKey } from "@prismshadow/penguin-web/internal";
 import {
   buildMemoryList,
   deletedChangeKeys,

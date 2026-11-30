@@ -38,14 +38,13 @@ import {
   HistoryLoading,
   HistoryTransferLine,
 } from "@prismshadow/penguin-library-session/web/chat/history-loading";
-import { S } from "../src/lib/strings";
-import type { MachinesAccount } from "../src/state/machines";
-import { button, click, mount, run, unmountAll } from "./helpers/dom";
+import { S, type MachinesAccount } from "@prismshadow/penguin-web/internal";
+import { button, click, mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 /** The live machines account the rows read, as the test sets it. */
 const machines = vi.hoisted(() => ({ account: null as MachinesAccount | null }));
-vi.mock("../src/state/machines", async (importActual) => {
-  const actual = await importActual<typeof import("../src/state/machines")>();
+vi.mock("@prismshadow/penguin-web/internal", async (importActual) => {
+  const actual = await importActual<typeof import("@prismshadow/penguin-web/internal")>();
   return { ...actual, useMachines: () => machines.account! };
 });
 

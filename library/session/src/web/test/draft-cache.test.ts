@@ -27,7 +27,7 @@ import {
   saveDraft,
   sessionDraftKey,
 } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
-import { blockedStorage, memoryStorage } from "./helpers/storage";
+import { blockedStorage, memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 describe("parseDraft (field-by-field validation)", () => {
   it("keeps the permission picks it recognizes and drops the rest", () => {

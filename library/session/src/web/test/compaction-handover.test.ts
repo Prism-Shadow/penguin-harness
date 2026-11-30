@@ -46,18 +46,19 @@ import { defaultSystemConfig } from "@prismshadow/penguin-core";
 import { CompactionHandoverBody } from "@prismshadow/penguin-library-session/web/chat/compaction-handover";
 import { MessageItem } from "@prismshadow/penguin-library-session/web/chat/message-item";
 import type { StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
-import { compactionResultVisible } from "../src/lib/amsp/compaction-summary";
 import {
+  compactionResultVisible,
   createStreamModel,
   finalizeHistory,
   pushMessages,
   type ChatItem,
   type CompactionItem,
-} from "../src/lib/amsp/stream-model";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { LocaleProvider } from "../src/state/locale";
-import { stubLocalStorage } from "./helpers/storage";
+  setActiveStrings,
+  zh,
+  en,
+  LocaleProvider,
+} from "@prismshadow/penguin-web/internal";
+import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const A = { provider: "deepseek", modelId: "deepseek-v4-flash" };
 const B = { provider: "deepseek", modelId: "deepseek-flash" };

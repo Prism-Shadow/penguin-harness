@@ -20,9 +20,9 @@ import {
   useGoalPluginGate,
 } from "@prismshadow/penguin-library-session/web/chat/goal-plugin-gate";
 import type { GoalPluginGate } from "@prismshadow/penguin-library-session/web/chat/goal-plugin-gate";
-import { apiError, json, stubFetch } from "./helpers/fetch";
-import type { FakeFetch, FetchRequest } from "./helpers/fetch";
-import { mount, run, settle, unmountAll } from "./helpers/dom";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import type { FakeFetch, FetchRequest } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { mount, run, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const PLUGINS = "/api/projects/p/agents/a1/plugins";
 

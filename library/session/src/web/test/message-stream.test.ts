@@ -53,18 +53,22 @@ import type {
   StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 
-import type { ChatItem } from "../src/lib/amsp/stream-model";
-import type { LinkBehavior } from "../src/lib/reply-link";
-import { S, setActiveStrings, zh } from "../src/lib/strings";
-import { LocaleProvider } from "../src/state/locale";
-import { button, click, mount, unmountAll } from "./helpers/dom";
-import { stubLocalStorage } from "./helpers/storage";
+import {
+  type ChatItem,
+  type LinkBehavior,
+  S,
+  setActiveStrings,
+  zh,
+  LocaleProvider,
+} from "@prismshadow/penguin-web/internal";
+import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 /** The behaviour each rendered link received, by the href it was sorted from. */
 const rendered = vi.hoisted(() => new Map<string | undefined, LinkBehavior>());
 
-vi.mock("../src/lib/reply-link", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../src/lib/reply-link")>();
+vi.mock("@prismshadow/penguin-web/internal", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/internal")>();
   return {
     ...actual,
     replyLinkBehavior: (...args: Parameters<typeof actual.replyLinkBehavior>) => {

@@ -13,9 +13,8 @@ import {
   ElidedBodiesContext,
   ElidedBodyNote,
 } from "@prismshadow/penguin-library-session/web/chat/elided-body";
-import type { ThinkingItem } from "../src/lib/amsp/stream-model";
-import { S } from "../src/lib/strings";
-import { button, click, mount, unmountAll } from "./helpers/dom";
+import { type ThinkingItem, S } from "@prismshadow/penguin-web/internal";
+import { button, click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const failed: ThinkingItem = {
   kind: "thinking",

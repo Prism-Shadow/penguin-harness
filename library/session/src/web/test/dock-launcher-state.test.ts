@@ -44,7 +44,7 @@ import {
   type LauncherVisibility,
 } from "@prismshadow/penguin-library-session/web/dock/dock-launcher-state";
 
-import { blockedStorage, memoryStorage } from "./helpers/storage";
+import { blockedStorage, memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const BODY = 600;
 const MAX_TOP = BODY - LAUNCHER_SIZE - LAUNCHER_CAPTION_HEIGHT - LAUNCHER_EDGE_MARGIN;
