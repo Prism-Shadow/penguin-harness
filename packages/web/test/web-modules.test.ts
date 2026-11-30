@@ -85,7 +85,7 @@ const EXTERNAL_ROOTS = new Map(
 function resolveSpecifier(from: string, specifier: string, external?: string): string | null {
   if (!specifier.startsWith(".")) return null;
   const base = resolve(dirname(from), specifier.replace(/\.js$/, ""));
-  const root = external ?? SRC;
+  const root = external === undefined ? SRC : EXTERNAL_ROOTS.get(external)!;
   for (const candidate of [
     base,
     `${base}.ts`,
