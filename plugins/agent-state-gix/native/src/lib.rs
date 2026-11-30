@@ -170,8 +170,11 @@ fn is_platform_extractable_path(rel: &str) -> bool {
     true
 }
 
-fn read_regular_file_nonblock_bytes(path: &Path, label: &str) -> Result<Option<Vec<u8>>> {
-    use std::io::Read;
+fn open_regular_file_nonblock(
+    path: &Path,
+    label: &str,
+    allow_dir_as_absent: bool,
+) -> Result<Option<File>> {
     let mut opts = fs::OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
@@ -184,6 +187,7 @@ fn read_regular_file_nonblock_bytes(path: &Path, label: &str) -> Result<Option<V
         use std::os::windows::fs::OpenOptionsExt;
         const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
         match fs::symlink_metadata(path) {
+            Ok(m) if allow_dir_as_absent && m.file_type().is_dir() => return Ok(None),
             Ok(m) if !m.file_type().is_file() => {
                 return Err(git_err("INVALID_REF", format!("{label} is not a regular file")));
             }
@@ -198,6 +202,10 @@ fn read_regular_file_nonblock_bytes(path: &Path, label: &str) -> Result<Option<V
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => {
             #[cfg(unix)]
+            if allow_dir_as_absent && matches!(e.raw_os_error(), Some(libc::EISDIR)) {
+                return Ok(None);
+            }
+            #[cfg(unix)]
             if matches!(e.raw_os_error(), Some(libc::ELOOP) | Some(libc::EISDIR)) {
                 return Err(git_err("INVALID_REF", format!("{label} is not a regular file")));
             }
@@ -207,23 +215,93 @@ fn read_regular_file_nonblock_bytes(path: &Path, label: &str) -> Result<Option<V
     let meta = file
         .metadata()
         .map_err(|e| git_err("IO_ERROR", format!("cannot stat {label}: {e}")))?;
+    if allow_dir_as_absent && meta.file_type().is_dir() {
+        return Ok(None);
+    }
     if !meta.file_type().is_file() {
         return Err(git_err("INVALID_REF", format!("{label} is not a regular file")));
     }
-    let mut bytes = Vec::new();
-    file.take(16 * 1024 * 1024)
-        .read_to_end(&mut bytes)
-        .map_err(|e| git_err("IO_ERROR", format!("cannot read {label}: {e}")))?;
-    Ok(Some(bytes))
+    Ok(Some(file))
 }
 
-fn read_regular_file_nonblock(path: &Path, label: &str) -> Result<Option<String>> {
-    let Some(bytes) = read_regular_file_nonblock_bytes(path, label)? else {
+fn verify_regular_file_nonblock(
+    path: &Path,
+    label: &str,
+    allow_dir_as_absent: bool,
+) -> Result<bool> {
+    Ok(open_regular_file_nonblock(path, label, allow_dir_as_absent)?.is_some())
+}
+
+fn read_regular_file_nonblock(
+    path: &Path,
+    label: &str,
+    allow_dir_as_absent: bool,
+) -> Result<Option<String>> {
+    use std::io::Read;
+    const MAX_REF_BYTES: u64 = 64 * 1024;
+    let Some(file) = open_regular_file_nonblock(path, label, allow_dir_as_absent)? else {
         return Ok(None);
     };
+    let mut bytes = Vec::new();
+    file.take(MAX_REF_BYTES + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| git_err("IO_ERROR", format!("cannot read {label}: {e}")))?;
+    if (bytes.len() as u64) > MAX_REF_BYTES {
+        return Err(git_err("INVALID_REF", format!("{label} exceeds maximum ref file size")));
+    }
     let buf = String::from_utf8(bytes)
         .map_err(|_| git_err("INVALID_REF", format!("{label} contains invalid UTF-8")))?;
     Ok(Some(buf))
+}
+
+/// Streams `packed-refs` to EOF over a non-blocking regular-file handle, rejecting any
+/// ancestor/descendant D/F conflict with `ref_name` without silently truncating large files.
+fn check_packed_refs_df_conflict(packed_path: &Path, ref_name: &str) -> Result<()> {
+    use std::io::{BufRead, BufReader};
+    let Some(file) = open_regular_file_nonblock(packed_path, "packed-refs", false)
+        .map_err(|e| git_err("IO_ERROR", e.reason))?
+    else {
+        return Ok(());
+    };
+    let target = ref_name.as_bytes();
+    let mut reader = BufReader::new(file);
+    let mut raw_line = Vec::new();
+    loop {
+        raw_line.clear();
+        let n = reader
+            .read_until(b'\n', &mut raw_line)
+            .map_err(|e| git_err("IO_ERROR", format!("cannot read packed-refs: {e}")))?;
+        if n == 0 {
+            break;
+        }
+        let line = raw_line
+            .strip_suffix(b"\n")
+            .unwrap_or(&raw_line);
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        if line.is_empty() || line[0] == b'#' || line[0] == b'^' {
+            continue;
+        }
+        let Some(sp) = line.iter().position(|&b| b == b' ') else {
+            continue;
+        };
+        let existing = &line[sp + 1..];
+        let is_ancestor = target.len() > existing.len()
+            && target.starts_with(existing)
+            && target[existing.len()] == b'/';
+        let is_descendant = existing.len() > target.len()
+            && existing.starts_with(target)
+            && existing[target.len()] == b'/';
+        if is_ancestor || is_descendant {
+            return Err(git_err(
+                "CAS_CONFLICT",
+                format!(
+                    "ref {ref_name} conflicts with existing packed ref {}",
+                    String::from_utf8_lossy(existing)
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 fn join_prefix(prefix: &str, rel: &str) -> String {
@@ -300,9 +378,14 @@ fn write_blob_from_file(repo: &gix::Repository, path: &str) -> Result<gix::hash:
     let expected = meta_before.len();
     let mtime_before = meta_before.modified().ok();
     #[cfg(unix)]
-    let (dev_before, ino_before) = {
+    let (dev_before, ino_before, ctime_before, ctime_nsec_before) = {
         use std::os::unix::fs::MetadataExt;
-        (meta_before.dev(), meta_before.ino())
+        (
+            meta_before.dev(),
+            meta_before.ino(),
+            meta_before.ctime(),
+            meta_before.ctime_nsec(),
+        )
     };
     let mut reader = ExactLenReader {
         file,
@@ -347,7 +430,12 @@ fn write_blob_from_file(repo: &gix::Repository, path: &str) -> Result<gix::hash:
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
-            path_after.dev() == dev_before && path_after.ino() == ino_before
+            path_after.dev() == dev_before
+                && path_after.ino() == ino_before
+                && path_after.ctime() == ctime_before
+                && path_after.ctime_nsec() == ctime_nsec_before
+                && meta_after.ctime() == ctime_before
+                && meta_after.ctime_nsec() == ctime_nsec_before
         }
         #[cfg(not(unix))]
         {
@@ -514,6 +602,20 @@ fn collect_tree_entries(
                             ));
                         }
                     };
+                    if name.is_empty()
+                        || name == "."
+                        || name == ".."
+                        || name.contains('/')
+                        || name.contains('\0')
+                    {
+                        if only_set.is_some() {
+                            continue;
+                        }
+                        return Err(git_err(
+                            "INVALID_PATH",
+                            format!("malformed tree entry name {name:?} in tree {tree_id}"),
+                        ));
+                    }
                     let rel = if base.is_empty() {
                         name.to_string()
                     } else {
@@ -587,7 +689,7 @@ fn parse_symref(line: &str) -> Option<&str> {
 
 fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
     let gitdir = repo.git_dir();
-    let head_raw = read_regular_file_nonblock(&gitdir.join("HEAD"), "HEAD")?
+    let head_raw = read_regular_file_nonblock(&gitdir.join("HEAD"), "HEAD", false)?
         .ok_or_else(|| git_err("INVALID_REF", format!("HEAD is missing in {}", gitdir.display())))?;
     let head_line = head_raw.trim_end_matches(|c| c == '\r' || c == '\n');
     let mut ref_name = parse_symref(head_line)
@@ -601,7 +703,7 @@ fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
         let full_name = gix::refs::FullName::try_from(ref_name.as_str())
             .map_err(|e| git_err("INVALID_REF", format!("invalid ref name {ref_name}: {e}")))?;
         let loose_path = gitdir.join(&ref_name);
-        if let Some(content) = read_regular_file_nonblock(&loose_path, &ref_name)? {
+        if let Some(content) = read_regular_file_nonblock(&loose_path, &ref_name, true)? {
             let line = content.trim_end_matches(|c| c == '\r' || c == '\n');
             if let Some(next_ref) = parse_symref(line) {
                 ref_name = next_ref.to_string();
@@ -621,8 +723,8 @@ fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
             });
         }
 
-        // Preflight packed-refs non-blockingly as raw bytes so a FIFO never hangs and unrelated non-UTF-8 refs are tolerated.
-        let _ = read_regular_file_nonblock_bytes(&gitdir.join("packed-refs"), "packed-refs")?;
+        // Preflight packed-refs non-blockingly so a FIFO never hangs and unrelated non-UTF-8 refs are tolerated.
+        let _ = verify_regular_file_nonblock(&gitdir.join("packed-refs"), "packed-refs", false)?;
         let fresh = gix::open_opts(gitdir, gix::open::Options::isolated().open_path_as_is(true))
             .map_err(|e| git_err("IO_ERROR", format!("cannot refresh repo {}: {e}", gitdir.display())))?;
         let found = fresh
@@ -709,13 +811,24 @@ fn walk_history_sync(
         };
         let before = match parent {
             Some(p) => {
-                if find_commit_strict(repo, p)?.is_none() {
+                let parent_commit = find_commit_strict(repo, p).map_err(|e| {
+                    git_err(
+                        "REPO_CORRUPT",
+                        format!("parent commit {p} of {curr_oid} is invalid: {}", e.reason),
+                    )
+                })?;
+                if parent_commit.is_none() {
                     return Err(git_err(
                         "REPO_CORRUPT",
                         format!("parent commit {p} of {curr_oid} is missing"),
                     ));
                 }
-                subtree_oid(repo, p, prefix)?
+                subtree_oid(repo, p, prefix).map_err(|e| {
+                    git_err(
+                        "REPO_CORRUPT",
+                        format!("parent tree of {p} is invalid: {}", e.reason),
+                    )
+                })?
             }
             None => None,
         };
@@ -936,7 +1049,7 @@ fn extract_tree_sync(
     };
 
     #[cfg(not(unix))]
-    let _dest_pin = {
+    let (dest_resolved, _dest_pin) = {
         match fs::symlink_metadata(dest) {
             Ok(meta) => {
                 if !meta.file_type().is_dir() {
@@ -949,22 +1062,26 @@ fn extract_tree_sync(
             }
             Err(e) => return Err(git_err("IO_ERROR", format!("cannot stat {dest_dir}: {e}"))),
         }
+        let resolved = fs::canonicalize(dest)
+            .map_err(|e| git_err("IO_ERROR", format!("cannot resolve {dest_dir}: {e}")))?;
         #[cfg(windows)]
-        {
-            open_windows_pinned_dir(dest, dest_dir)?
-        }
+        let pin = open_windows_pinned_dir(&resolved, dest_dir)?;
         #[cfg(not(windows))]
-        {
-            ()
-        }
+        let pin = ();
+        (resolved, pin)
     };
 
     #[cfg(not(unix))]
     let _lock = {
-        let lock_path = dest.join(EXTRACT_LOCK_NAME);
-        let lf = fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
+        let lock_path = dest_resolved.join(EXTRACT_LOCK_NAME);
+        let mut lock_opts = fs::OpenOptions::new();
+        lock_opts.write(true).create_new(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            lock_opts.custom_flags(0x0020_0000); // FILE_FLAG_OPEN_REPARSE_POINT
+        }
+        let lf = lock_opts
             .open(&lock_path)
             .map_err(|e| {
                 if e.kind() == io::ErrorKind::AlreadyExists {
@@ -975,7 +1092,7 @@ fn extract_tree_sync(
             })?;
         drop(lf);
         let guard = PathLockGuard { lock_path };
-        for ent in fs::read_dir(dest).map_err(|e| git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")))? {
+        for ent in fs::read_dir(&dest_resolved).map_err(|e| git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")))? {
             let ent = ent.map_err(|e| git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")))?;
             if ent.file_name() != EXTRACT_LOCK_NAME {
                 return Err(git_err("DEST_NOT_EMPTY", format!("{dest_dir} is not empty")));
@@ -1086,7 +1203,7 @@ fn extract_tree_sync(
         #[cfg(not(unix))]
         {
             let parts: Vec<&str> = entry.rel.split('/').collect();
-            let mut cur_path = dest.to_path_buf();
+            let mut cur_path = dest_resolved.clone();
             let mut rel_dir = String::new();
             for seg in &parts[..parts.len() - 1] {
                 if !rel_dir.is_empty() {
@@ -1570,17 +1687,20 @@ fn cas_ref_sync(
             git_err("REPO_CORRUPT", format!("commit {new_id} has invalid committer time: {e}"))
         })?;
 
-    // Guard against a FIFO at packed-refs before gix reads it.
+    // Guard against a FIFO at packed-refs or the loose ref target before gix opens them blocking.
     let packed_path = repo.git_dir().join("packed-refs");
-    let had_packed_before = read_regular_file_nonblock_bytes(&packed_path, "packed-refs")
-        .map_err(|e| git_err("IO_ERROR", e.reason))?
-        .is_some();
+    let had_packed_before = verify_regular_file_nonblock(&packed_path, "packed-refs", false)
+        .map_err(|e| git_err("IO_ERROR", e.reason))?;
+    let loose_path = repo.git_dir().join(ref_name);
+    let _ = verify_regular_file_nonblock(&loose_path, ref_name, true)
+        .map_err(|e| git_err("IO_ERROR", e.reason))?;
 
     let edit = RefEdit::update(full_name.clone(), new_id, expected, "");
     // When packed-refs already exists, gix's prepare() acquires packed-refs.lock before locking
     // the loose ref and holds both locks until commit(). When packed-refs did not exist yet,
-    // acquire packed-refs.lock immediately after prepare() (with Fail::Immediately) so a concurrent
-    // pack-refs cannot race creation and create a loose-parent / packed-child D/F split.
+    // acquire packed-refs.lock immediately after prepare() (Fail::Immediately) so a concurrent
+    // pack-refs cannot race creation; if packed-refs appeared in the window, returning CAS_CONFLICT
+    // fails safe and prompts a clean retry.
     let prepared = repo
         .refs
         .transaction()
@@ -1606,7 +1726,7 @@ fn cas_ref_sync(
     };
     if is_create {
         // Under both packed-refs.lock and loose <ref>.lock, reject an existing ref even if its target
-        // already equals new_id, and reject ancestor/descendant D/F conflicts in packed-refs.
+        // already equals new_id, and stream-scan packed-refs to EOF for D/F conflicts.
         if repo
             .try_find_reference(&full_name)
             .map_err(|e| git_err("IO_ERROR", format!("cannot check {ref_name}: {e}")))?
@@ -1615,36 +1735,9 @@ fn cas_ref_sync(
             drop(prepared);
             return Err(git_err("CAS_CONFLICT", format!("ref {ref_name} already exists")));
         }
-        if let Some(packed_bytes) = read_regular_file_nonblock_bytes(&packed_path, "packed-refs")
-            .map_err(|e| git_err("IO_ERROR", e.reason))?
-        {
-            let target = ref_name.as_bytes();
-            for raw_line in packed_bytes.split(|&b| b == b'\n') {
-                let line = raw_line.strip_suffix(b"\r").unwrap_or(raw_line);
-                if line.is_empty() || line[0] == b'#' || line[0] == b'^' {
-                    continue;
-                }
-                let Some(sp) = line.iter().position(|&b| b == b' ') else {
-                    continue;
-                };
-                let existing = &line[sp + 1..];
-                let is_ancestor = target.len() > existing.len()
-                    && target.starts_with(existing)
-                    && target[existing.len()] == b'/';
-                let is_descendant = existing.len() > target.len()
-                    && existing.starts_with(target)
-                    && existing[target.len()] == b'/';
-                if is_ancestor || is_descendant {
-                    drop(prepared);
-                    return Err(git_err(
-                        "CAS_CONFLICT",
-                        format!(
-                            "ref {ref_name} conflicts with existing packed ref {}",
-                            String::from_utf8_lossy(existing)
-                        ),
-                    ));
-                }
-            }
+        if let Err(err) = check_packed_refs_df_conflict(&packed_path, ref_name) {
+            drop(prepared);
+            return Err(err);
         }
     }
     let mut time_buf = gix::date::parse::TimeBuf::default();
@@ -1691,18 +1784,17 @@ impl Task for OpenRepoTask {
         if !meta.is_dir() {
             return Err(git_err("IO_ERROR", format!("{} is not a directory", self.gitdir)));
         }
-        if read_regular_file_nonblock(&git_path.join("HEAD"), "HEAD")
+        if !verify_regular_file_nonblock(&git_path.join("HEAD"), "HEAD", false)
             .map_err(|e| git_err("IO_ERROR", format!("cannot read HEAD in {}: {}", self.gitdir, e.reason)))?
-            .is_none()
         {
             return Err(git_err(
                 "IO_ERROR",
                 format!("{} is not a valid git repository (missing HEAD)", self.gitdir),
             ));
         }
-        let _ = read_regular_file_nonblock(&git_path.join("config"), "config")
+        let _ = verify_regular_file_nonblock(&git_path.join("config"), "config", false)
             .map_err(|e| git_err("IO_ERROR", format!("cannot read config in {}: {}", self.gitdir, e.reason)))?;
-        let _ = read_regular_file_nonblock_bytes(&git_path.join("packed-refs"), "packed-refs")
+        let _ = verify_regular_file_nonblock(&git_path.join("packed-refs"), "packed-refs", false)
             .map_err(|e| git_err("IO_ERROR", format!("cannot read packed-refs in {}: {}", self.gitdir, e.reason)))?;
         if fs::symlink_metadata(git_path.join("commondir")).is_ok() {
             return Err(git_err(

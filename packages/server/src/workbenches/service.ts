@@ -373,7 +373,7 @@ export class WorkbenchService implements Workbenches {
   /** Workbenches whose folder is being deleted: the watcher schedules no reload for them. */
   private readonly removing = new Set<string>();
   /** Loaded revisions whose version commit has not yet succeeded (e.g. engine started later). */
-  private readonly unrecorded = new Map<string, string>();
+  private readonly unrecorded = new Map<string, { revision: string; by?: VersionAuthor }>();
   private resources: ClassCtx["resources"] | null = null;
   private disposed = false;
   /**
@@ -1045,8 +1045,8 @@ export class WorkbenchService implements Workbenches {
     const k = key(projectId, agentId, workbenchId);
     const existing = this.loaded.get(k);
     if (existing && existing.folder.revision === folder.revision) {
-      if (this.unrecorded.get(k) === folder.revision) {
-        await this.recordRevision(projectId, agentId, folder);
+      if (this.unrecorded.get(k)?.revision === folder.revision) {
+        await this.retryRecordRevision(projectId, agentId, folder);
       }
       return existing;
     }
@@ -1150,8 +1150,8 @@ export class WorkbenchService implements Workbenches {
     if (own && all) {
       const current = this.loaded.get(k);
       if (current && current.folder.revision === folder.revision) {
-        if (this.unrecorded.get(k) === folder.revision) {
-          await this.recordRevision(projectId, agentId, folder, by);
+        if (this.unrecorded.get(k)?.revision === folder.revision) {
+          await this.retryRecordRevision(projectId, agentId, folder);
         }
         return {
           info: await this.info(projectId, agentId, folder.id, current),
@@ -1556,13 +1556,53 @@ export class WorkbenchService implements Workbenches {
         `workbench ${folder.id} @${folder.revision}`,
         { by },
       );
-      if (this.unrecorded.get(k) === folder.revision) this.unrecorded.delete(k);
+      if (this.unrecorded.get(k)?.revision === folder.revision) this.unrecorded.delete(k);
     } catch (err) {
-      this.unrecorded.set(k, folder.revision);
+      this.unrecorded.set(k, { revision: folder.revision, by });
       this.log.line(
         `[workbenches] ${k}@${folder.revision}: version not recorded: ${messageOf(err)}`,
       );
     }
+  }
+
+  /** Serializes a deferred version retry on the same `loading` queue that `remove()` drains. */
+  private retryRecordRevision(
+    projectId: string,
+    agentId: string,
+    folder: WorkbenchFolder,
+  ): Promise<void> {
+    const k = key(projectId, agentId, folder.id);
+    if (this.removing.has(k)) return Promise.resolve();
+    const after = this.loading.get(k) ?? Promise.resolve();
+    const run = after
+      .catch(() => undefined)
+      .then(async (): Promise<Loaded> => {
+        const current = this.loaded.get(k);
+        const pending = this.unrecorded.get(k);
+        if (
+          !this.disposed &&
+          !this.removing.has(k) &&
+          current &&
+          current.folder.revision === folder.revision &&
+          pending?.revision === folder.revision
+        ) {
+          await this.recordRevision(projectId, agentId, folder, pending.by);
+        }
+        return current ?? (await this.loadNow(projectId, agentId, folder));
+      });
+    this.loading.set(k, run);
+    void run
+      .finally(() => {
+        if (this.loading.get(k) === run) {
+          this.loading.delete(k);
+          this.loadingRevision.delete(k);
+        }
+      })
+      .catch(() => undefined);
+    return run.then(
+      () => undefined,
+      () => undefined,
+    );
   }
 
   /** Drops a workbench's instance and tells the Project's users it is gone. */

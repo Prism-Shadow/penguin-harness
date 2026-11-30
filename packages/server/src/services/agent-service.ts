@@ -378,8 +378,10 @@ export class AgentService implements AgentLifecycle {
    * is counted, listed or installed here is what the Agent has, and an install cannot take an id
    * ahead of the move: the old folder would then be left where it is.
    */
-  private async migrateWorkbenches(projectId: string, agentId: string): Promise<void> {
-    await migrateWorkbenches(agentDir(this.root, projectId, agentId), () => this.engines.current());
+  private migrateWorkbenches(projectId: string, agentId: string): Promise<string[]> {
+    return migrateWorkbenches(agentDir(this.root, projectId, agentId), () =>
+      this.engines.current(),
+    );
   }
 
   /** Count installed folders without compiling or walking their UI/runtime assets. */
@@ -599,7 +601,20 @@ export class AgentService implements AgentLifecycle {
    */
   async updatePlugin(projectId: string, agentId: string, pluginName: string): Promise<void> {
     const plugins = resolveLibraryPlugins(this.library, [pluginName]);
-    await this.migrateWorkbenches(projectId, agentId);
+    const pending = await this.migrateWorkbenches(projectId, agentId);
+    if (pending.length > 0) {
+      const pendingLower = new Set(pending.map((id) => id.toLowerCase()));
+      const conflict = plugins
+        .flatMap((p) => p.workbenches ?? [])
+        .find((w) => pendingLower.has(w.name.toLowerCase()));
+      if (conflict !== undefined) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbench ${conflict.name} is awaiting migration; retry once the Git engine is ready.`,
+        );
+      }
+    }
     for (const plugin of plugins) {
       await installPlugin(this.root, projectId, agentId, plugin);
     }

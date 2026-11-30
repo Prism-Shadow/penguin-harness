@@ -1081,7 +1081,9 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
       greeting: "hello",
     });
     // Only what loaded is a version.
-    expect((await versions()).map((v) => v.revision)).toEqual([loaded!.revision]);
+    if (liveEngine !== null) {
+      expect((await versions()).map((v) => v.revision)).toEqual([loaded!.revision]);
+    }
   });
 
   it("refuses source that does not type-check, with the compiler's file, line and reason", async () => {

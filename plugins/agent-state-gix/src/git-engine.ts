@@ -71,13 +71,29 @@ function wrapRepo(handle: NativeRepo): GitRepo {
       );
     }
     const token = {};
-    const p = opContext.run(token, fn);
-    const done = p.then(
-      () => undefined,
-      () => undefined,
-    );
+    let resolveDone!: () => void;
+    const done = new Promise<void>((r) => {
+      resolveDone = r;
+    });
     activeOps.set(token, done);
-    void done.then(() => activeOps.delete(token));
+    let p: Promise<T>;
+    try {
+      p = opContext.run(token, fn);
+    } catch (err) {
+      activeOps.delete(token);
+      resolveDone();
+      return Promise.reject(err);
+    }
+    void p.then(
+      () => {
+        activeOps.delete(token);
+        resolveDone();
+      },
+      () => {
+        activeOps.delete(token);
+        resolveDone();
+      },
+    );
     return p;
   };
 
@@ -199,7 +215,7 @@ function wrapRepo(handle: NativeRepo): GitRepo {
         const preparedCommit = prepared.commit;
         const preparedTree = prepared.tree;
         if (beforeMoveRef !== undefined) {
-          await beforeMoveRef({ commit: preparedCommit, tree: preparedTree });
+          await beforeMoveRef.call(input, { commit: preparedCommit, tree: preparedTree });
           if (closed) {
             throw Object.assign(new Error("GitRepo has been closed"), {
               code: "IO_ERROR" as const,
@@ -222,7 +238,8 @@ function wrapRepo(handle: NativeRepo): GitRepo {
           handle.close();
         });
       }
-      if (opContext.getStore() !== undefined) {
+      const selfToken = opContext.getStore();
+      if (selfToken !== undefined && activeOps.has(selfToken)) {
         return Promise.resolve();
       }
       return closing;

@@ -653,9 +653,15 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const body = (await c.req.json().catch(() => ({}))) as { revision?: unknown };
     if (typeof body.revision !== "string")
       throw new HttpError(400, "bad_request", "revision is required");
-    const workbench = await deps.workbenches
-      .rollback(projectId, agentId, c.req.param("id"), body.revision, by(c))
-      .catch(notFound);
+    const workbench = await oneAtATime(`${projectId}/${agentId}`, () =>
+      deps.workbenches.rollback(
+        projectId,
+        agentId,
+        c.req.param("id"),
+        body.revision as string,
+        by(c),
+      ),
+    ).catch(notFound);
     return c.json({ workbench });
   });
 

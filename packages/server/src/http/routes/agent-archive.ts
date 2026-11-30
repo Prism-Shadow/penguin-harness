@@ -117,7 +117,14 @@ export function agentArchiveRoutes(deps: AgentArchiveRouteDeps): Hono<AppEnv> {
       // the backup taken before the swap holds them and the package's cannot take their ids; then
       // what the server holds open there lets go until the swap is over (Windows cannot rename a
       // watched directory).
-      await migrateWorkbenches(dir, () => deps.engines.current());
+      const pending = await migrateWorkbenches(dir, () => deps.engines.current());
+      if (pending.length > 0) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbenches awaiting migration before overwrite: ${pending.join(", ")}`,
+        );
+      }
       const imported = await deps.workbenches.whileReleased(projectId, agentId, async () => {
         const done = await deps.snapshots.importArchive(projectId, agentId, pkg, {
           preSnapshot: true,

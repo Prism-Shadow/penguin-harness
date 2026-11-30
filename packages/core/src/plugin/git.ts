@@ -32,7 +32,12 @@ export interface GitTimestamp {
   offset: number;
 }
 
-/** Source of a file's bytes for a commit: direct filesystem path for bulk/large files, bytes for tests or tiny generated files. */
+/**
+ * Source of a file's bytes for a commit: direct filesystem path for bulk/large files, bytes for
+ * tests or tiny generated files. Disk sources are expected to be caller-owned files; engines detect
+ * concurrent modifications via size/inode/ctime/mtime checks (and deny write-sharing on Windows
+ * when the native OS API is available) and reject them with `SOURCE_CHANGED`.
+ */
 export type GitFileSource = { kind: "file"; path: string } | { kind: "bytes"; body: Uint8Array };
 
 export interface GitCommitFile {
@@ -106,7 +111,11 @@ export interface GitExtractTreeOptions {
   commitOid: GitOid;
   /** Subtree prefix: "" for the root tree, "workbenches/demo" for a folder, etc. */
   prefix: string;
-  /** Destination empty directory (absolute). Created if absent; rejected with DEST_NOT_EMPTY if non-empty. */
+  /**
+   * Destination empty caller-owned staging directory (absolute, under a trusted parent whose
+   * ancestor path components are not concurrently swapped by an untrusted peer). Created if absent;
+   * rejected with `DEST_NOT_EMPTY` if non-empty or a symlink.
+   */
   destDir: string;
   /** Optional relative paths under `prefix` to extract (subset preview / partial restore). */
   onlyPaths?: readonly GitRelPath[];
