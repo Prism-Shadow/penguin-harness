@@ -730,8 +730,8 @@ export class OrganizationService {
    * no directory — the same state a hand-removed directory always was.
    */
   async delete(projectId: string, orgId: string): Promise<void> {
-    await this.requireOrg(projectId, orgId);
     await this.scheduler.withLock(projectId, orgId, async () => {
+      await this.requireOrg(projectId, orgId);
       await this.deps.store.trash(projectId, orgId, new Date(this.now()).toISOString());
       this.deps.cache.deleteOrg(projectId, orgId);
     });

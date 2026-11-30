@@ -1,9 +1,13 @@
 /**
- * Concurrent creates through the HTTP API.
+ * Concurrent creates and deletes through the HTTP API.
  * - Given a free Agent id, when two creates name it, then one returns 201, the other
  *   returns 409 `agent_exists`, and the Agent keeps the winning name and description.
+ * - Given a valid Agent archive and a free id, when five imports name it, then one returns
+ *   201 and four return 409 `agent_exists`.
  * - Given a free organization id in company mode, when two creates name it, then one
  *   returns 201, the other returns 409 `org_exists`, and only the winner's company and CEO remain.
+ * - Given an existing organization, when five requests delete it, then one succeeds and
+ *   four return 404.
  * - Given a free username, when an admin creates it twice at once, then one returns 201,
  *   the other returns 409 `user_exists`, and only the winning password and one Project remain.
  */
@@ -26,7 +30,7 @@ const AGENTS = `${PROJECT}/agents`;
 const ORGANIZATIONS = `${PROJECT}/organizations`;
 const USERS = "/api/admin/users";
 
-describe("concurrent creates", () => {
+describe("concurrent creates and deletes", () => {
   let t: TestApp;
   let admin: ReturnType<typeof apiClient>;
   // A retried scenario must still start with an unused id in the shared app.
@@ -91,7 +95,22 @@ describe("concurrent creates", () => {
     expect(config).toMatchObject({ name: winner.name, description: winner.description });
   });
 
-  it("creates one organization and CEO, and rejects the loser with org_exists", async () => {
+  it("imports an Agent once and rejects four duplicate imports with agent_exists", async () => {
+    const agentId = `race_import_${++sequence}`;
+    const exported = await admin.get(`${AGENTS}/default_agent/archive`);
+    expect(exported.status).toBe(200);
+    const archive = new Uint8Array(await exported.arrayBuffer());
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => admin.upload(`${AGENTS}/import?agentId=${agentId}`, archive)),
+    );
+    expect(responses.map((res) => res.status).sort()).toEqual([201, 409, 409, 409, 409]);
+    for (const res of responses.filter((res) => res.status === 409)) {
+      expect(await res.json()).toMatchObject({ error: { code: "agent_exists" } });
+    }
+  });
+
+  async function enableCompanyMode() {
     expect((await admin.put("/api/admin/settings", { companyMode: true })).status).toBe(200);
     const model = { provider: "custom", modelId: "org-init" };
     const configured = await admin.put(`${PROJECT}/models`, {
@@ -102,7 +121,10 @@ describe("concurrent creates", () => {
       defaultModel: model,
     });
     expect(configured.status, await configured.text()).toBe(200);
+  }
 
+  it("creates one organization and CEO, and rejects the loser with org_exists", async () => {
+    await enableCompanyMode();
     const orgId = `race_org_${++sequence}`;
     const winner = await race(
       ORGANIZATIONS,
@@ -119,6 +141,20 @@ describe("concurrent creates", () => {
     expect(chart.employees).toMatchObject([
       { agentId: `${orgId}_ceo`, name: `${winner.name} CEO`, reportsTo: null },
     ]);
+  });
+
+  it("deletes an organization once and returns 404 for the four duplicate deletes", async () => {
+    await enableCompanyMode();
+    const orgId = `race_delete_${++sequence}`;
+    const created = await admin.post(ORGANIZATIONS, { orgId, mission: "Publish the guide" });
+    expect(created.status, await created.text()).toBe(201);
+
+    const responses = await Promise.all(
+      Array.from({ length: 5 }, () => admin.delete(`${ORGANIZATIONS}/${orgId}`)),
+    );
+    const [first, ...rest] = responses.map((res) => res.status).sort();
+    expect([200, 204]).toContain(first);
+    expect(rest).toEqual([404, 404, 404, 404]);
   });
 
   it("creates one account and one Project, with only the winning password", async () => {
