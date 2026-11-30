@@ -75,7 +75,7 @@ import {
   failureNode,
 } from "@prismshadow/penguin-web/internal";
 
-import { createStreamFollow, stickToBottom } from "@prismshadow/penguin-web/features/chat";
+import { createStreamFollow, stickToBottom } from "@prismshadow/penguin-library-session/web";
 
 import { useCompany, useCompanyEvents } from "./company-state";
 

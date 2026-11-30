@@ -73,7 +73,7 @@ import {
   SELECTABLE_THINKING_LEVELS,
   effectiveThinkingLevel,
   thinkingLevelLabel,
-} from "@prismshadow/penguin-web/features/model-picker";
+} from "@prismshadow/penguin-web/internal";
 
 import { useCompany } from "./company-state";
 

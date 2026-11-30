@@ -17,7 +17,7 @@ import {
   ModelPickerModal,
   modelLabel,
   SELECTABLE_THINKING_LEVELS,
-} from "@prismshadow/penguin-web/features/model-picker";
+} from "@prismshadow/penguin-web/internal";
 
 type Choice = ModelRefDto & { label: string };
 type Request = { id: string; op: "choose" | "get"; current: ModelRefDto | null };

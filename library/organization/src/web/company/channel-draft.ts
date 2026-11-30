@@ -18,7 +18,7 @@ import {
   loadDraft,
   saveDraft,
   type DraftStorage,
-} from "@prismshadow/penguin-web/features/chat";
+} from "@prismshadow/penguin-library-session/web";
 
 const SAVE_DEBOUNCE_MS = 300;
 

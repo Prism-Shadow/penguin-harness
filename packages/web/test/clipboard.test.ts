@@ -333,6 +333,7 @@ const ENTRY = join(SRC, "lib", "clipboard.ts");
 /** The scanned roots: the app's src and the library web halves the app compiles in. */
 const ROOTS = [
   SRC,
+  resolve(dirname(fileURLToPath(import.meta.url)), "../../../library/session/src/web"),
   resolve(dirname(fileURLToPath(import.meta.url)), "../../../library/workbench/src/web"),
   resolve(dirname(fileURLToPath(import.meta.url)), "../../../library/organization/src/web"),
 ];
