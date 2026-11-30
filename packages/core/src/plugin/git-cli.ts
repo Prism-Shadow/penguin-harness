@@ -9,6 +9,7 @@
  * `git hash-object -w -t tree|commit`, and advances refs atomically via interactive
  * `git update-ref --no-deref --stdin`.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
@@ -189,7 +190,7 @@ function stripEol(s: string): string {
 }
 
 function sanitizeIdentField(s: string): string {
-  return s.replace(/[\r\n<>]/g, "");
+  return s.replace(/[\0\r\n<>]/g, "");
 }
 
 interface RawTreeEntry {
@@ -260,9 +261,19 @@ type BatchRequest =
       remaining: number;
       totalBytes: number;
       writing: Promise<void>;
+      writeError: unknown | null;
       resolve: (bytes: number) => void;
       reject: (e: Error) => void;
     };
+
+async function writeAll(fh: fs.FileHandle, buf: Buffer): Promise<void> {
+  let offset = 0;
+  while (offset < buf.length) {
+    const { bytesWritten } = await fh.write(buf, offset, buf.length - offset);
+    if (bytesWritten <= 0) throw new Error("short write returned 0 bytes");
+    offset += bytesWritten;
+  }
+}
 
 class CatFileBatch {
   private child: ChildProcessWithoutNullStreams | null = null;
@@ -272,6 +283,7 @@ class CatFileBatch {
   private skipTrailingNewline = false;
   private failed: Error | null = null;
   private closed = false;
+  private closing: Promise<void> | null = null;
 
   constructor(
     private readonly git: CliGitProgram,
@@ -338,26 +350,38 @@ class CatFileBatch {
         req.remaining -= take;
         if (take > 0) {
           req.writing = req.writing.then(async () => {
-            if (req.fh !== null) await req.fh.write(slice);
+            if (req.writeError !== null || req.fh === null) return;
+            try {
+              await writeAll(req.fh, slice);
+            } catch (err) {
+              req.writeError = err;
+              const fh = req.fh;
+              req.fh = null;
+              await fh.close().catch(() => undefined);
+            }
           });
         }
         if (req.remaining === 0) {
           this.activeStream = null;
           this.skipTrailingNewline = true;
           const finishReq = req;
-          void finishReq.writing
-            .then(async () => {
-              const fh = finishReq.fh;
-              finishReq.fh = null;
+          void finishReq.writing.then(async () => {
+            const fh = finishReq.fh;
+            finishReq.fh = null;
+            if (finishReq.writeError !== null) {
+              await fh?.close().catch(() => undefined);
+              finishReq.reject(
+                gitError("IO_ERROR", `cannot write ${finishReq.targetPath}`, finishReq.writeError),
+              );
+              return;
+            }
+            try {
               if (fh !== null) await fh.close();
               finishReq.resolve(finishReq.totalBytes);
-            })
-            .catch((err) => {
-              const fh = finishReq.fh;
-              finishReq.fh = null;
-              void fh?.close().catch(() => undefined);
+            } catch (err) {
               finishReq.reject(gitError("IO_ERROR", `cannot write ${finishReq.targetPath}`, err));
-            });
+            }
+          });
         }
         continue;
       }
@@ -470,6 +494,7 @@ class CatFileBatch {
         remaining: 0,
         totalBytes: 0,
         writing: Promise.resolve(),
+        writeError: null,
         resolve,
         reject,
       });
@@ -477,27 +502,30 @@ class CatFileBatch {
     });
   }
 
-  async close(): Promise<void> {
+  close(): Promise<void> {
     this.closed = true;
+    if (this.closing !== null) return this.closing;
     const child = this.child;
-    if (child === null) return;
-    this.child = null;
-    await new Promise<void>((resolve) => {
+    if (child === null) return Promise.resolve();
+    this.closing = new Promise<void>((resolve) => {
       const timer = setTimeout(() => {
         try {
           child.kill("SIGKILL");
         } catch {
           // ignore
         }
+        if (this.child === child) this.child = null;
         resolve();
       }, 2_000);
       timer.unref?.();
       child.once("close", () => {
         clearTimeout(timer);
+        if (this.child === child) this.child = null;
         resolve();
       });
       child.stdin.end();
     });
+    return this.closing;
   }
 }
 
@@ -578,7 +606,11 @@ async function resolveHeadFs(
   throw gitError("INVALID_REF", `symbolic ref chain too deep starting from HEAD`);
 }
 
-function parseLsTreeZ(stdout: Buffer, withSize: boolean): GitTreeEntry[] {
+function parseLsTreeZ(
+  stdout: Buffer,
+  withSize: boolean,
+  onlySet?: ReadonlySet<string> | null,
+): GitTreeEntry[] {
   const entries: GitTreeEntry[] = [];
   let start = 0;
   while (start < stdout.length) {
@@ -591,8 +623,10 @@ function parseLsTreeZ(stdout: Buffer, withSize: boolean): GitTreeEntry[] {
     const meta = rec.subarray(0, tab).toString("utf8").trim().split(/\s+/);
     const rel = decodeStrictUtf8(rec.subarray(tab + 1));
     if (rel === null) {
+      if (onlySet != null) continue;
       throw gitError("INVALID_PATH", `tree contains non-UTF-8 entry name`);
     }
+    if (onlySet != null && !onlySet.has(rel)) continue;
     const mode = meta[0]!;
     const type = meta[1]!;
     const oid = meta[2]!;
@@ -611,10 +645,21 @@ function parseLsTreeZ(stdout: Buffer, withSize: boolean): GitTreeEntry[] {
 }
 
 function classifyUpdateRefError(stderr: string): GitErrorCode {
-  if (/permission denied|read-only file system|eacces|erofs|no space left/i.test(stderr)) {
+  if (
+    /reference broken|reflog|permission denied|read-only file system|eacces|erofs|no space left/i.test(
+      stderr,
+    )
+  ) {
     return "IO_ERROR";
   }
-  return "CAS_CONFLICT";
+  if (
+    /but expected|reference already exists|exists; cannot create|unable to resolve reference|unable to create .*\.lock.*file exists|another git process|cannot lock ref .*is at /i.test(
+      stderr,
+    )
+  ) {
+    return "CAS_CONFLICT";
+  }
+  return "IO_ERROR";
 }
 
 /**
@@ -709,41 +754,34 @@ async function updateRefCas(
   });
 }
 
-function hashStreamToBlob(
+function hashFileHandleToBlob(
   git: CliGitProgram,
   gitdir: string,
   fh: fs.FileHandle,
-  expectedSize: number,
   filePath: string,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = startGit(git, gitdir, ["hash-object", "-w", "--no-filters", "--stdin"]);
+    // Pass the already-open regular-file descriptor directly as stdin so Git sees S_ISREG and
+    // streams the blob in O(1) memory instead of buffering pipe input.
+    const child = spawn(
+      git.program,
+      [...baseGitArgs(gitdir), "hash-object", "-w", "--no-filters", "--stdin"],
+      {
+        env: isolatedEnv(git),
+        windowsHide: true,
+        stdio: [fh.fd, "pipe", "pipe"],
+      },
+    );
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
-    let bytesRead = 0;
     let settled = false;
-    const fail = (err: Error) => {
+    child.stdout!.on("data", (c: Buffer) => stdout.push(c));
+    child.stderr!.on("data", (c: Buffer) => stderr.push(c));
+    child.on("error", (err) => {
       if (settled) return;
       settled = true;
-      try {
-        child.kill("SIGKILL");
-      } catch {
-        // ignore
-      }
-      reject(err);
-    };
-    child.stdout.on("data", (c: Buffer) => stdout.push(c));
-    child.stderr.on("data", (c: Buffer) => stderr.push(c));
-    child.on("error", (err) => fail(gitError("IO_ERROR", `hash-object failed`, err)));
-    child.stdin.on("error", (err: NodeJS.ErrnoException) => {
-      if (err.code !== "EPIPE") fail(gitError("IO_ERROR", `hash-object stdin failed`, err));
+      reject(gitError("IO_ERROR", `hash-object failed for ${filePath}`, err));
     });
-    const stream = fh.createReadStream({ autoClose: false });
-    stream.on("data", (chunk: Buffer | string) => {
-      bytesRead += typeof chunk === "string" ? Buffer.byteLength(chunk) : chunk.length;
-    });
-    stream.on("error", (err) => fail(gitError("IO_ERROR", `cannot read ${filePath}`, err)));
-    stream.pipe(child.stdin);
     child.on("close", (code, signal) => {
       if (settled) return;
       settled = true;
@@ -756,10 +794,6 @@ function hashStreamToBlob(
         reject(gitError("IO_ERROR", `hash-object failed: ${msg || `exit ${code}`}`));
         return;
       }
-      if (bytesRead !== expectedSize) {
-        reject(gitError("SOURCE_CHANGED", `${filePath} size changed during read`));
-        return;
-      }
       resolve(Buffer.concat(stdout).toString("utf8").trim());
     });
   });
@@ -767,18 +801,21 @@ function hashStreamToBlob(
 
 function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
   let closed = false;
+  let closing: Promise<void> | null = null;
   const batch = new CatFileBatch(git, gitdir);
-  const activeOps = new Set<Promise<unknown>>();
+  const opContext = new AsyncLocalStorage<object>();
+  const activeOps = new Map<object, Promise<unknown>>();
 
   const runAdmitted = <T>(fn: () => Promise<T>): Promise<T> => {
     if (closed) return Promise.reject(gitError("IO_ERROR", "GitRepo has been closed"));
-    const p = fn();
+    const token = {};
+    const p = opContext.run(token, fn);
     const done = p.then(
       () => undefined,
       () => undefined,
     );
-    activeOps.add(done);
-    void done.then(() => activeOps.delete(done));
+    activeOps.set(token, done);
+    void done.then(() => activeOps.delete(token));
     return p;
   };
 
@@ -830,28 +867,30 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         const flags =
           process.platform === "win32"
             ? "r"
-            : fsSync.constants.O_RDONLY | (fsSync.constants.O_NOFOLLOW ?? 0);
+            : fsSync.constants.O_RDONLY |
+              (fsSync.constants.O_NOFOLLOW ?? 0) |
+              (fsSync.constants.O_NONBLOCK ?? 0);
         const fh = await fs.open(filePath, flags).catch((err) => {
           throw gitError("IO_ERROR", `cannot open ${filePath}`, err);
         });
         try {
-          const stBefore = await fh.stat();
+          const stBefore = await fh.stat({ bigint: true });
           if (!stBefore.isFile()) {
             throw gitError("IO_ERROR", `${filePath} is not a regular file`);
           }
-          const oid = await hashStreamToBlob(git, gitdir, fh, stBefore.size, filePath);
-          const stHandle = await fh.stat();
-          const stPath = await fs.lstat(filePath).catch(() => null);
+          const oid = await hashFileHandleToBlob(git, gitdir, fh, filePath);
+          const stHandle = await fh.stat({ bigint: true });
+          const stPath = await fs.lstat(filePath, { bigint: true }).catch(() => null);
           if (
             stPath === null ||
             !stPath.isFile() ||
             stPath.isSymbolicLink() ||
             stPath.size !== stBefore.size ||
-            stPath.mtimeMs !== stBefore.mtimeMs ||
+            stPath.mtimeNs !== stBefore.mtimeNs ||
             stHandle.size !== stBefore.size ||
-            stHandle.mtimeMs !== stBefore.mtimeMs ||
-            (process.platform !== "win32" &&
-              (stPath.dev !== stBefore.dev || stPath.ino !== stBefore.ino))
+            stHandle.mtimeNs !== stBefore.mtimeNs ||
+            stPath.dev !== stBefore.dev ||
+            stPath.ino !== stBefore.ino
           ) {
             throw gitError("SOURCE_CHANGED", `${filePath} changed during read`);
           }
@@ -988,8 +1027,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           const tree = await subtreeOid(opts.commitOid, opts.prefix);
           if (tree === null) return { files: [], totalBytes: 0 };
           const ls = await runGit(git, gitdir, ["ls-tree", "-r", "-z", tree]);
-          const listed = parseLsTreeZ(ls.stdout, false);
-          const selected = onlySet === null ? listed : listed.filter((e) => onlySet!.has(e.rel));
+          const selected = parseLsTreeZ(ls.stdout, false, onlySet);
           for (const e of selected) {
             if (!isSafeRelPath(e.rel) || !isPlatformExtractablePath(e.rel)) {
               throw gitError("INVALID_PATH", `unsafe or unextractable tree entry path: ${e.rel}`);
@@ -1276,6 +1314,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
 
         if (input.beforeMoveRef !== undefined) {
           await input.beforeMoveRef({ commit: commitOid, tree: treeOid });
+          if (closed) throw gitError("IO_ERROR", "GitRepo has been closed");
         }
 
         await updateRefCas(git, gitdir, refName, commitOid, parentOid);
@@ -1283,10 +1322,19 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
       });
     },
 
-    async close(): Promise<void> {
+    close(): Promise<void> {
       closed = true;
-      await Promise.allSettled([...activeOps]);
-      await batch.close();
+      const selfToken = opContext.getStore();
+      if (closing === null) {
+        closing = Promise.allSettled([...activeOps.values()]).then(() => batch.close());
+      }
+      if (selfToken !== undefined) {
+        const others = [...activeOps.entries()]
+          .filter(([token]) => token !== selfToken)
+          .map(([, done]) => done);
+        return Promise.allSettled(others).then(() => undefined);
+      }
+      return closing;
     },
   };
 }
@@ -1305,9 +1353,12 @@ export function createCliGitEngine(
       if (!st.isDirectory()) {
         throw gitError("IO_ERROR", `${gitdir} is not a directory`);
       }
-      const check = await runGit(git, gitdir, ["rev-parse", "--git-dir", "--show-object-format"], {
-        allowNonZero: true,
-      });
+      const check = await runGit(
+        git,
+        gitdir,
+        ["rev-parse", "--git-dir", "--git-common-dir", "--show-object-format"],
+        { allowNonZero: true },
+      );
       if (check.status !== 0) {
         throw gitError("IO_ERROR", `${gitdir} is not a valid git repository: ${check.stderr}`);
       }
@@ -1316,11 +1367,18 @@ export function createCliGitEngine(
         .trim()
         .split(/\r?\n/)
         .map((l) => l.trim());
-      if (lines[lines.length - 1] !== "sha1") {
+      if (lines.length < 3 || lines[2] !== "sha1") {
         throw gitError(
           "IO_ERROR",
-          `unsupported object format in ${gitdir}: ${lines[lines.length - 1] ?? "unknown"}`,
+          `unsupported object format in ${gitdir}: ${lines[2] ?? "unknown"}`,
         );
+      }
+      const [realGitDir, realCommonDir] = await Promise.all([
+        fs.realpath(path.resolve(lines[0]!)).catch(() => path.resolve(lines[0]!)),
+        fs.realpath(path.resolve(lines[1]!)).catch(() => path.resolve(lines[1]!)),
+      ]);
+      if (realGitDir !== realCommonDir) {
+        throw gitError("IO_ERROR", `split commondir repository is not supported: ${gitdir}`);
       }
       return openCliRepo(git, gitdir);
     },

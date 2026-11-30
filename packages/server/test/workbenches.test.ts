@@ -419,14 +419,20 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
       revision: wf.revision,
       error: null,
     });
-    for (const workbench of [wf, preset!]) {
-      const history = await owner.get(`${BASE}/${workbench.id}/history`);
-      expect(history.status).toBe(200);
-      expect(await history.json()).toMatchObject({ versions: [{ revision: workbench.revision }] });
+    if (liveEngine !== null) {
+      for (const workbench of [wf, preset!]) {
+        const history = await owner.get(`${BASE}/${workbench.id}/history`);
+        expect(history.status).toBe(200);
+        expect(await history.json()).toMatchObject({
+          versions: [{ revision: workbench.revision }],
+        });
+      }
+      const otherRevision = await owner.post(`${BASE}/demo/rollback`, {
+        revision: preset!.revision,
+      });
+      expect(otherRevision.status).toBe(404);
+      expect((await demoOf(owner)).revision).toBe(wf.revision);
     }
-    const otherRevision = await owner.post(`${BASE}/demo/rollback`, { revision: preset!.revision });
-    expect(otherRevision.status).toBe(404);
-    expect((await demoOf(owner)).revision).toBe(wf.revision);
   });
 
   it("does not treat its own state write as an edit: the revision holds and nothing is staged", async () => {

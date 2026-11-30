@@ -195,8 +195,17 @@ export class AgentStateRepo {
         const head = await repo.resolveHead();
         if (head.commit !== null) {
           const listed = await repo.listTree(head.commit, rel);
-          if (listed !== null && this.holdsExactly(this.filterEntries(head.commit, listed), kept)) {
-            return { commit: head.commit.slice(0, SHORT), changed: false };
+          if (listed !== null) {
+            const wantTree = hashTree(kept.map((f) => ({ rel: f.rel, oid: blobOid(f.body) })));
+            const [latest] = await repo.walkHistory({
+              fromCommit: head.commit,
+              prefix: rel,
+              limit: 1,
+              maxWalk: this.walk,
+            });
+            if (latest?.tree === wantTree) {
+              return { commit: head.commit.slice(0, SHORT), changed: false };
+            }
           }
         }
         const commit = await repo.commit(
@@ -357,13 +366,6 @@ export class AgentStateRepo {
       }
       return false;
     });
-  }
-
-  /** Whether a tree holds exactly these files, and nothing besides: an unchanged load. */
-  private holdsExactly(listed: readonly GitTreeEntry[], files: SourceFile[]): boolean {
-    if (listed.length !== files.length) return false;
-    const want = new Map(files.map((f) => [f.rel, blobOid(f.body)] as const));
-    return listed.every((f) => f.mode === "100644" && want.get(f.rel) === f.oid);
   }
 
   private commitOf(

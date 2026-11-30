@@ -1,6 +1,7 @@
 /**
  * The `GitEngine` / `GitRepo` implementation on gitoxide (`NativeRepo` AsyncTask handle).
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import type {
   GitCommitFile,
   GitCommitInput,
@@ -38,29 +39,44 @@ function wrapGitError(err: unknown): never {
   throw out;
 }
 
+function toPrivateBuffer(bytes: Uint8Array): Uint8Array {
+  if (typeof SharedArrayBuffer !== "undefined" && bytes.buffer instanceof SharedArrayBuffer) {
+    const view = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const copy = Buffer.allocUnsafe(view.byteLength);
+    for (let i = 0; i < view.byteLength; i++) {
+      copy[i] = Atomics.load(view, i);
+    }
+    return copy;
+  }
+  return bytes;
+}
+
 function toNativeFile(f: GitCommitFile): NativeRepoCommitFileInput {
   if (f.source.kind === "file") {
     return { rel: f.rel, filePath: f.source.path, mode: f.mode ?? "100644" };
   }
-  return { rel: f.rel, body: f.source.body, mode: f.mode ?? "100644" };
+  return { rel: f.rel, body: toPrivateBuffer(f.source.body), mode: f.mode ?? "100644" };
 }
 
 function wrapRepo(handle: NativeRepo): GitRepo {
   let closed = false;
-  const activeOps = new Set<Promise<unknown>>();
+  let closing: Promise<void> | null = null;
+  const opContext = new AsyncLocalStorage<object>();
+  const activeOps = new Map<object, Promise<unknown>>();
   const runAdmitted = <T>(fn: () => Promise<T>): Promise<T> => {
     if (closed) {
       return Promise.reject(
         Object.assign(new Error("GitRepo has been closed"), { code: "IO_ERROR" as const }),
       );
     }
-    const p = fn();
+    const token = {};
+    const p = opContext.run(token, fn);
     const done = p.then(
       () => undefined,
       () => undefined,
     );
-    activeOps.add(done);
-    void done.then(() => activeOps.delete(done));
+    activeOps.set(token, done);
+    void done.then(() => activeOps.delete(token));
     return p;
   };
 
@@ -182,6 +198,11 @@ function wrapRepo(handle: NativeRepo): GitRepo {
         const preparedTree = prepared.tree;
         if (input.beforeMoveRef !== undefined) {
           await input.beforeMoveRef({ commit: preparedCommit, tree: preparedTree });
+          if (closed) {
+            throw Object.assign(new Error("GitRepo has been closed"), {
+              code: "IO_ERROR" as const,
+            });
+          }
         }
         try {
           await handle.casRef(refName, preparedCommit, parentOid ?? undefined);
@@ -192,10 +213,21 @@ function wrapRepo(handle: NativeRepo): GitRepo {
       });
     },
 
-    async close(): Promise<void> {
+    close(): Promise<void> {
       closed = true;
-      await Promise.allSettled([...activeOps]);
-      handle.close();
+      const selfToken = opContext.getStore();
+      if (closing === null) {
+        closing = Promise.allSettled([...activeOps.values()]).then(() => {
+          handle.close();
+        });
+      }
+      if (selfToken !== undefined) {
+        const others = [...activeOps.entries()]
+          .filter(([token]) => token !== selfToken)
+          .map(([, done]) => done);
+        return Promise.allSettled(others).then(() => undefined);
+      }
+      return closing;
     },
   };
 }

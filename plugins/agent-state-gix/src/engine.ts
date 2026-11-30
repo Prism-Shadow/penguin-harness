@@ -33,7 +33,19 @@ export function gixEngine(native: Native, version: string): AgentStateEngine {
         refName: c.ref,
         parent: c.parent ?? undefined,
         rel: c.rel,
-        files: c.files?.map((f) => ({ rel: f.rel, body: f.body })),
+        files: c.files?.map((f) => {
+          let body = f.body;
+          if (
+            typeof SharedArrayBuffer !== "undefined" &&
+            body.buffer instanceof SharedArrayBuffer
+          ) {
+            const view = new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
+            const copy = Buffer.allocUnsafe(view.byteLength);
+            for (let i = 0; i < view.byteLength; i++) copy[i] = Atomics.load(view, i);
+            body = copy;
+          }
+          return { rel: f.rel, body };
+        }),
         message: c.message,
         author: identity(c.author),
         committer: identity(c.committer),

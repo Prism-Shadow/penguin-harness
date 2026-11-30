@@ -36,6 +36,7 @@ import type {
   Members,
   Projects,
 } from "@prismshadow/penguin-library-project";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -705,6 +706,9 @@ export class WorkbenchService implements Workbenches {
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
     const folder = await this.folder(projectId, agentId, workbenchId);
+    if (this.removing.has(key(projectId, agentId, workbenchId))) {
+      throw new WorkbenchNotFound("no such workbench");
+    }
     if (!/^[0-9a-f]{12}$/.test(revision)) throw new WorkbenchNotFound("no such version");
     const versions = await this.fromRepo(key(projectId, agentId, workbenchId), () =>
       this.repo(projectId, agentId).history(repoPath(workbenchId)),
@@ -745,31 +749,53 @@ export class WorkbenchService implements Workbenches {
     // dropped, none is scheduled until the folder is gone, and one already running finishes.
     const root = this.paths.root;
     const agent = agentDir(root, projectId, agentId);
+    if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
     this.removing.add(k);
     try {
       const t = this.pending.get(k);
       if (t) clearTimeout(t);
       this.pending.delete(k);
       await this.loading.get(k)?.catch(() => undefined);
-      // Clear Git history BEFORE removing live files/data so a ref or repo failure never leaves
-      // a 204 DELETE with orphaned history or lost user data (S1 Server Major #4).
-      const hasRepo = await fs.promises
-        .stat(agentStateRepoDir(agent))
-        .then((s) => s.isDirectory())
-        .catch(() => false);
-      if (hasRepo) {
-        await this.repo(projectId, agentId).removePath(
-          repoPath(workbenchId),
-          `workbench ${workbenchId}: removed`,
-          { by },
-        );
+      // Move the live folder to a dot-prefixed sibling first so filesystem write permission is
+      // verified atomically before touching Git history, and roll back the rename if Git fails.
+      const staged = path.join(
+        path.dirname(folder.dir),
+        `.${folder.id}.removing-${crypto.randomBytes(4).toString("hex")}`,
+      );
+      await fs.promises.rename(folder.dir, staged);
+      try {
+        const hasRepo = await fs.promises
+          .stat(agentStateRepoDir(agent))
+          .then((s) => s.isDirectory())
+          .catch((err: unknown) => {
+            if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+            throw err;
+          });
+        if (hasRepo) {
+          await this.repo(projectId, agentId).removePath(
+            repoPath(workbenchId),
+            `workbench ${workbenchId}: removed`,
+            { by },
+          );
+        }
+      } catch (err) {
+        await fs.promises.rename(staged, folder.dir).catch((restoreErr: unknown) => {
+          this.log.line(
+            `[workbenches] ${k}: restore after failed remove failed: ${messageOf(restoreErr)}`,
+          );
+        });
+        throw err;
       }
-      await fs.promises.rm(folder.dir, {
-        recursive: true,
-        force: true,
-        maxRetries: 5,
-        retryDelay: 100,
-      });
+      await fs.promises
+        .rm(staged, {
+          recursive: true,
+          force: true,
+          maxRetries: 5,
+          retryDelay: 100,
+        })
+        .catch((err: unknown) => {
+          this.log.line(`[workbenches] ${k}: ${staged} not removed: ${messageOf(err)}`);
+        });
     } finally {
       this.removing.delete(k);
     }
@@ -1173,6 +1199,7 @@ export class WorkbenchService implements Workbenches {
     by?: VersionAuthor,
   ): Promise<Loaded> {
     const k = key(projectId, agentId, folder.id);
+    if (this.removing.has(k)) return Promise.reject(new WorkbenchNotFound("no such workbench"));
     // The tab list, iframe and watcher can arrive together. They share one load of the same
     // revision instead of recompiling it and disposing its newly created tree for each caller.
     const inFlight = this.loading.get(k);
@@ -1181,6 +1208,7 @@ export class WorkbenchService implements Workbenches {
     const run = after
       .catch(() => undefined)
       .then(async () => {
+        if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
         const current = (await readFolder(folder.dir, folder.id)) ?? folder;
         // Checked in the queue, after the loads before it: a switch turned off since this was
         // asked for is what wins (setEnabled waits for every load queued before its marker).

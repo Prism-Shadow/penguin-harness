@@ -178,16 +178,22 @@ export async function migrateWorkbenchesIntoState(
       const hasHistory = await exists(copies);
       if (hasHistory) {
         if (opts.engine === undefined) {
-          // Leave history-bearing folders pending until a caller with an engine runs (S1 Major #3).
+          // Leave history-bearing folders pending until a caller with an engine runs.
           continue;
         }
+        let activeRepo: AgentStateRepo | null;
         try {
-          const activeRepo = resolveRepo();
-          if (activeRepo !== null) {
-            await importVersions(activeRepo, folder, copies, log);
-          }
+          activeRepo = resolveRepo();
         } catch (err) {
-          log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(err)}`);
+          log(`[workbenches] ${folder.id}: engine unavailable, keeping pending: ${messageOf(err)}`);
+          continue;
+        }
+        if (activeRepo !== null) {
+          try {
+            await importVersions(activeRepo, folder, copies, log);
+          } catch (err) {
+            log(`[workbenches] ${folder.id}: old versions not imported: ${messageOf(err)}`);
+          }
         }
       }
       try {

@@ -126,10 +126,12 @@ fn read_regular_file_nonblock(path: &Path, label: &str) -> Result<Option<String>
     if !meta.file_type().is_file() {
         return Err(git_err("INVALID_REF", format!("{label} is not a regular file")));
     }
-    let mut buf = String::new();
+    let mut bytes = Vec::new();
     file.take(16 * 1024 * 1024)
-        .read_to_string(&mut buf)
+        .read_to_end(&mut bytes)
         .map_err(|e| git_err("IO_ERROR", format!("cannot read {label}: {e}")))?;
+    let buf = String::from_utf8(bytes)
+        .map_err(|_| git_err("INVALID_REF", format!("{label} contains invalid UTF-8")))?;
     Ok(Some(buf))
 }
 
@@ -177,15 +179,22 @@ fn write_blob_from_file(repo: &gix::Repository, path: &str) -> Result<gix::hash:
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        opts.custom_flags(libc::O_NOFOLLOW);
+        opts.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     #[cfg(windows)]
     {
+        use std::os::windows::fs::OpenOptionsExt;
+        // Omit FILE_SHARE_DELETE (0x4) so Windows refuses any rename/unlink of path while we read it,
+        // and pass FILE_FLAG_OPEN_REPARSE_POINT (0x0020_0000) so symlinks are never followed.
+        const FILE_SHARE_READ_WRITE: u32 = 0x1 | 0x2;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
         let lmeta = fs::symlink_metadata(path)
             .map_err(|e| git_err("IO_ERROR", format!("cannot stat {path}: {e}")))?;
         if !lmeta.file_type().is_file() {
             return Err(git_err("IO_ERROR", format!("{path} is not a regular file")));
         }
+        opts.share_mode(FILE_SHARE_READ_WRITE)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
     let file = opts
         .open(path)
@@ -281,7 +290,11 @@ fn find_commit_strict<'a>(
             format!("object {commit_id} is a {}, not a commit", obj.kind),
         ));
     }
-    Ok(Some(obj.into_commit()))
+    let commit = obj.into_commit();
+    commit
+        .decode()
+        .map_err(|e| git_err("REPO_CORRUPT", format!("commit {commit_id} malformed: {e}")))?;
+    Ok(Some(commit))
 }
 
 fn subtree_oid(
@@ -422,24 +435,35 @@ pub struct NativeHeadInfo {
     pub commit: Option<String>,
 }
 
+fn parse_symref(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix("ref:")?;
+    let target = rest.trim_start_matches(|c| c == ' ' || c == '\t');
+    if rest.len() == target.len() || target.is_empty() {
+        None
+    } else {
+        Some(target)
+    }
+}
+
 fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
     let gitdir = repo.git_dir();
     let head_raw = read_regular_file_nonblock(&gitdir.join("HEAD"), "HEAD")?
         .ok_or_else(|| git_err("INVALID_REF", format!("HEAD is missing in {}", gitdir.display())))?;
     let head_line = head_raw.trim_end_matches(|c| c == '\r' || c == '\n');
-    let mut ref_name = head_line
-        .strip_prefix("ref: ")
-        .filter(|s| !s.is_empty())
+    let mut ref_name = parse_symref(head_line)
         .ok_or_else(|| git_err("INVALID_REF", format!("{} has a detached or unreadable HEAD", gitdir.display())))?
         .to_string();
 
     for _depth in 0..8 {
+        if !ref_name.starts_with("refs/") {
+            return Err(git_err("INVALID_REF", format!("invalid ref name {ref_name}")));
+        }
         let full_name = gix::refs::FullName::try_from(ref_name.as_str())
             .map_err(|e| git_err("INVALID_REF", format!("invalid ref name {ref_name}: {e}")))?;
         let loose_path = gitdir.join(&ref_name);
         if let Some(content) = read_regular_file_nonblock(&loose_path, &ref_name)? {
             let line = content.trim_end_matches(|c| c == '\r' || c == '\n');
-            if let Some(next_ref) = line.strip_prefix("ref: ").filter(|s| !s.is_empty()) {
+            if let Some(next_ref) = parse_symref(line) {
                 ref_name = next_ref.to_string();
                 continue;
             }
@@ -703,7 +727,7 @@ fn extract_tree_sync(
     };
 
     #[cfg(not(unix))]
-    let _lock = {
+    let _dest_pin = {
         match fs::symlink_metadata(dest) {
             Ok(meta) => {
                 if !meta.file_type().is_dir() {
@@ -716,6 +740,34 @@ fn extract_tree_sync(
             }
             Err(e) => return Err(git_err("IO_ERROR", format!("cannot stat {dest_dir}: {e}"))),
         }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            // Pin dest without FILE_SHARE_DELETE so Windows refuses concurrent rename/delete of dest_dir.
+            const FILE_SHARE_READ_WRITE: u32 = 0x1 | 0x2;
+            const FILE_FLAG_BACKUP_AND_NO_FOLLOW: u32 = 0x0200_0000 | 0x0020_0000;
+            let dir_handle = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ_WRITE)
+                .custom_flags(FILE_FLAG_BACKUP_AND_NO_FOLLOW)
+                .open(dest)
+                .map_err(|e| git_err("IO_ERROR", format!("cannot pin {dest_dir}: {e}")))?;
+            let meta = dir_handle
+                .metadata()
+                .map_err(|e| git_err("IO_ERROR", format!("cannot stat {dest_dir}: {e}")))?;
+            if !meta.file_type().is_dir() || meta.file_type().is_symlink() {
+                return Err(git_err("DEST_NOT_EMPTY", format!("{dest_dir} exists and is not a directory")));
+            }
+            dir_handle
+        }
+        #[cfg(not(windows))]
+        {
+            ()
+        }
+    };
+
+    #[cfg(not(unix))]
+    let _lock = {
         let lock_path = dest.join(EXTRACT_LOCK_NAME);
         let lf = fs::OpenOptions::new()
             .write(true)
@@ -762,6 +814,7 @@ fn extract_tree_sync(
         }
     }
 
+    let mut created_dirs: HashSet<String> = HashSet::new();
     let mut files = Vec::new();
     let mut total_bytes: u64 = 0;
 
@@ -777,12 +830,30 @@ fn extract_tree_sync(
             let parts: Vec<&str> = entry.rel.split('/').collect();
             let mut cur_owned: Option<OwnedFd> = None;
             let mut cur_fd = pinned_dest.as_raw_fd();
+            let mut rel_dir = String::new();
             for seg in &parts[..parts.len() - 1] {
+                if !rel_dir.is_empty() {
+                    rel_dir.push('/');
+                }
+                rel_dir.push_str(seg);
                 let c_seg = std::ffi::CString::new(*seg)
                     .map_err(|_| git_err("INVALID_PATH", format!("NUL in {}", entry.rel)))?;
-                let mk = unsafe { libc::mkdirat(cur_fd, c_seg.as_ptr(), 0o777) };
-                if mk != 0 && io::Error::last_os_error().kind() != io::ErrorKind::AlreadyExists {
-                    return Err(git_err("IO_ERROR", format!("cannot create dir for {}: {}", entry.rel, io::Error::last_os_error())));
+                if !created_dirs.contains(&rel_dir) {
+                    let mk = unsafe { libc::mkdirat(cur_fd, c_seg.as_ptr(), 0o777) };
+                    if mk != 0 {
+                        let e = io::Error::last_os_error();
+                        if e.kind() == io::ErrorKind::AlreadyExists {
+                            return Err(git_err(
+                                "INVALID_PATH",
+                                format!("directory path or case collision at {rel_dir}"),
+                            ));
+                        }
+                        return Err(git_err(
+                            "IO_ERROR",
+                            format!("cannot create dir for {}: {e}", entry.rel),
+                        ));
+                    }
+                    created_dirs.insert(rel_dir.clone());
                 }
                 let next_fd = unsafe {
                     libc::openat(
@@ -823,11 +894,32 @@ fn extract_tree_sync(
 
         #[cfg(not(unix))]
         {
-            let target = dest.join(&entry.rel);
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent)
-                    .map_err(|e| git_err("IO_ERROR", format!("cannot create parent for {}: {e}", entry.rel)))?;
+            let parts: Vec<&str> = entry.rel.split('/').collect();
+            let mut cur_path = dest.to_path_buf();
+            let mut rel_dir = String::new();
+            for seg in &parts[..parts.len() - 1] {
+                if !rel_dir.is_empty() {
+                    rel_dir.push('/');
+                }
+                rel_dir.push_str(seg);
+                cur_path.push(seg);
+                if !created_dirs.contains(&rel_dir) {
+                    if let Err(e) = fs::create_dir(&cur_path) {
+                        if e.kind() == io::ErrorKind::AlreadyExists {
+                            return Err(git_err(
+                                "INVALID_PATH",
+                                format!("directory path or case collision at {rel_dir}"),
+                            ));
+                        }
+                        return Err(git_err(
+                            "IO_ERROR",
+                            format!("cannot create dir for {}: {e}", entry.rel),
+                        ));
+                    }
+                    created_dirs.insert(rel_dir.clone());
+                }
             }
+            let target = cur_path.join(parts.last().unwrap());
             let mut f = fs::OpenOptions::new()
                 .write(true)
                 .create_new(true)
@@ -937,15 +1029,23 @@ pub struct NativePreparedCommit {
     pub tree: String,
 }
 
+fn sanitize_ident_field(s: &str) -> String {
+    s.chars()
+        .filter(|c| !matches!(c, '\0' | '\r' | '\n' | '<' | '>'))
+        .collect()
+}
+
 fn signature_of(identity: &IdentityInput) -> Result<gix::actor::Signature> {
     let time_str = format!(
         "{} {}",
         identity.when_seconds as i64,
         zone_of(identity.when_offset_minutes)
     );
+    let name = sanitize_ident_field(&identity.name);
+    let email = sanitize_ident_field(&identity.email);
     let sig_ref = gix::actor::SignatureRef {
-        name: identity.name.as_bytes().into(),
-        email: identity.email.as_bytes().into(),
+        name: name.as_bytes().into(),
+        email: email.as_bytes().into(),
         time: &time_str,
     };
     sig_ref
@@ -999,6 +1099,9 @@ fn prepare_commit_sync(
     input: &OwnedRepoCommitInput,
 ) -> Result<NativePreparedCommit> {
     if let Some(ref ref_name) = input.ref_name {
+        if !ref_name.starts_with("refs/") {
+            return Err(git_err("INVALID_REF", format!("invalid ref name {ref_name}")));
+        }
         gix::refs::FullName::try_from(ref_name.as_str())
             .map_err(|e| git_err("INVALID_REF", format!("invalid ref name {ref_name}: {e}")))?;
     }
@@ -1026,7 +1129,8 @@ fn prepare_commit_sync(
         parent_tree
     };
 
-    let removing_only = input.change_kind == "replace" && input.files.is_none();
+    let removing_only = matches!(input.change_kind.as_str(), "replace" | "patch")
+        && input.files.as_ref().map_or(true, |f| f.is_empty());
     let prefix_exists = if parent.is_some() {
         check_prefix_ancestors(repo, foundation, &input.prefix, removing_only)?
     } else {
@@ -1147,18 +1251,55 @@ fn prepare_commit_sync(
     })
 }
 
-fn classify_gix_ref_err(msg: &str) -> &'static str {
-    let lower = msg.to_ascii_lowercase();
-    if lower.contains("permission denied")
-        || lower.contains("read-only file system")
-        || lower.contains("no space left")
-        || lower.contains("eacces")
-        || lower.contains("erofs")
-    {
-        "IO_ERROR"
-    } else {
-        "CAS_CONFLICT"
+fn classify_gix_ref_error(err: &(dyn std::error::Error + 'static)) -> &'static str {
+    let mut cur: Option<&(dyn std::error::Error + 'static)> = Some(err);
+    let mut chain = String::new();
+    while let Some(e) = cur {
+        if let Some(io_err) = e.downcast_ref::<io::Error>() {
+            return match io_err.kind() {
+                io::ErrorKind::AlreadyExists => "CAS_CONFLICT",
+                io::ErrorKind::PermissionDenied => "IO_ERROR",
+                _ => {
+                    #[cfg(unix)]
+                    if matches!(io_err.raw_os_error(), Some(libc::ENOTDIR) | Some(libc::EISDIR)) {
+                        return "CAS_CONFLICT";
+                    }
+                    "IO_ERROR"
+                }
+            };
+        }
+        let text = e.to_string();
+        if !text.contains("reference=") {
+            chain.push_str(&text);
+            chain.push('\n');
+        }
+        cur = e.source();
     }
+    let lower = chain.to_ascii_lowercase();
+    if lower.contains("reflog")
+        || lower.contains("permission denied")
+        || lower.contains("read-only")
+        || lower.contains("no space left")
+    {
+        return "IO_ERROR";
+    }
+    if lower.contains("must not exist")
+        || lower.contains("must exist")
+        || lower.contains("does not exist")
+        || lower.contains("already exists")
+        || lower.contains("out of date")
+        || lower.contains("expected")
+        || lower.contains("mismatch")
+        || lower.contains("could not be acquired")
+        || lower.contains("permanently locked")
+        || lower.contains("cannot be created")
+        || lower.contains("cannot create")
+        || lower.contains("conflict")
+        || lower.contains("directory")
+    {
+        return "CAS_CONFLICT";
+    }
+    "IO_ERROR"
 }
 
 fn cas_ref_sync(
@@ -1171,6 +1312,9 @@ fn cas_ref_sync(
     use gix::refs::transaction::{PreviousValue, RefEdit};
     use gix::refs::{FullName, Target};
 
+    if !ref_name.starts_with("refs/") {
+        return Err(git_err("INVALID_REF", format!("invalid ref name {ref_name}")));
+    }
     let full_name: FullName = ref_name
         .try_into()
         .map_err(|e| git_err("INVALID_REF", format!("invalid ref name {ref_name}: {e}")))?;
@@ -1186,17 +1330,24 @@ fn cas_ref_sync(
         }
         _ => PreviousValue::MustNotExist,
     };
+    let committer = repo
+        .find_commit(new_id)
+        .ok()
+        .and_then(|c| c.committer().ok().and_then(|s| s.to_owned().ok()))
+        .or_else(|| repo.committer().and_then(|r| r.ok()).and_then(|s| s.to_owned().ok()));
+
     let edit = RefEdit::update(full_name.clone(), new_id, expected, "");
     let prepared = repo
         .refs
         .transaction()
         .prepare(vec![edit], Fail::Immediately, Fail::Immediately)
         .map_err(|e| {
-            let msg = format!("ref update refused for {ref_name}: {e}");
-            git_err(classify_gix_ref_err(&msg), msg)
+            let code = classify_gix_ref_error(&e);
+            git_err(code, format!("ref update refused for {ref_name}: {e}"))
         })?;
     if is_create {
-        // Under gix's transaction lock, reject an existing ref even if its target already equals new_id (Major #2).
+        // Under gix's transaction lock, reject an existing ref even if its target already equals new_id,
+        // and reject ancestor/descendant D/F conflicts in packed-refs.
         if repo
             .try_find_reference(&full_name)
             .map_err(|e| git_err("IO_ERROR", format!("cannot check {ref_name}: {e}")))?
@@ -1205,10 +1356,43 @@ fn cas_ref_sync(
             drop(prepared);
             return Err(git_err("CAS_CONFLICT", format!("ref {ref_name} already exists")));
         }
+        if let Some(packed) = repo
+            .refs
+            .cached_packed_buffer()
+            .map_err(|e| git_err("IO_ERROR", format!("cannot read packed-refs: {e}")))?
+        {
+            let target = ref_name.as_bytes();
+            for item in packed
+                .iter()
+                .map_err(|e| git_err("IO_ERROR", format!("cannot iterate packed-refs: {e}")))?
+            {
+                let packed_ref = item
+                    .map_err(|e| git_err("IO_ERROR", format!("malformed packed-refs entry: {e}")))?;
+                let existing: &[u8] = packed_ref.name.as_bstr().as_ref();
+                let is_ancestor = target.len() > existing.len()
+                    && target.starts_with(existing)
+                    && target[existing.len()] == b'/';
+                let is_descendant = existing.len() > target.len()
+                    && existing.starts_with(target)
+                    && existing[target.len()] == b'/';
+                if is_ancestor || is_descendant {
+                    drop(prepared);
+                    return Err(git_err(
+                        "CAS_CONFLICT",
+                        format!(
+                            "ref {ref_name} conflicts with existing packed ref {}",
+                            packed_ref.name.as_bstr()
+                        ),
+                    ));
+                }
+            }
+        }
     }
-    prepared.commit(None).map_err(|e| {
-        let msg = format!("ref commit failed for {ref_name}: {e}");
-        git_err(classify_gix_ref_err(&msg), msg)
+    let mut time_buf = gix::date::parse::TimeBuf::default();
+    let committer_ref = committer.as_ref().map(|s| s.to_ref(&mut time_buf));
+    prepared.commit(committer_ref).map_err(|e| {
+        let code = classify_gix_ref_error(&e);
+        git_err(code, format!("ref commit failed for {ref_name}: {e}"))
     })?;
     Ok(())
 }
@@ -1242,13 +1426,31 @@ impl Task for OpenRepoTask {
     type JsValue = NativeRepo;
 
     fn compute(&mut self) -> Result<Self::Output> {
-        let meta = fs::metadata(&self.gitdir)
+        let git_path = Path::new(&self.gitdir);
+        let meta = fs::metadata(git_path)
             .map_err(|e| git_err("IO_ERROR", format!("cannot stat {}: {e}", self.gitdir)))?;
         if !meta.is_dir() {
             return Err(git_err("IO_ERROR", format!("{} is not a directory", self.gitdir)));
         }
+        if read_regular_file_nonblock(&git_path.join("HEAD"), "HEAD")
+            .map_err(|e| git_err("IO_ERROR", format!("cannot read HEAD in {}: {}", self.gitdir, e.reason)))?
+            .is_none()
+        {
+            return Err(git_err(
+                "IO_ERROR",
+                format!("{} is not a valid git repository (missing HEAD)", self.gitdir),
+            ));
+        }
+        let _ = read_regular_file_nonblock(&git_path.join("config"), "config")
+            .map_err(|e| git_err("IO_ERROR", format!("cannot read config in {}: {}", self.gitdir, e.reason)))?;
+        if fs::symlink_metadata(git_path.join("commondir")).is_ok() {
+            return Err(git_err(
+                "IO_ERROR",
+                format!("split commondir repository is not supported: {}", self.gitdir),
+            ));
+        }
         let repo = gix::open_opts(
-            &self.gitdir,
+            git_path,
             gix::open::Options::isolated().open_path_as_is(true),
         )
         .map_err(|e| git_err("IO_ERROR", format!("gitoxide cannot open {}: {e}", self.gitdir)))?;
