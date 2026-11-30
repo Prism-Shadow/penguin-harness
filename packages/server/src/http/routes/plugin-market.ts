@@ -34,7 +34,7 @@ import { marketPictureDir, marketPictures } from "../../plugin/market-pictures.j
 import type { MarketPicture, MarketPictures } from "../../plugin/market-pictures.js";
 import { bundledCoversDir, readBundledPicture } from "../../plugin/market-covers.js";
 import { indexMirrorRules } from "../../plugin/mirror-settings.js";
-import { errorBody } from "../errors.js";
+import { errorBody } from "@prismshadow/penguin-library-http/errors";
 
 /** The headers a picture is answered with, beside its content type. */
 const PICTURE_HEADERS: Readonly<Record<string, string>> = {

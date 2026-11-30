@@ -6,8 +6,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { HttpError } from "../src/http/errors.js";
-import { assertWorkspaceAllowed } from "../src/services/workspace-guard.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
 import { canCreateSymlink, makeTempRoot } from "./helpers.js";
 
 // Symlink creation needs a privilege or Developer Mode on Windows; canCreateSymlink()

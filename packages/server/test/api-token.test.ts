@@ -31,7 +31,7 @@ import { apiTokenPath, readApiToken, storeApiToken, tokensEqual } from "../src/a
 import { authMiddleware, bearerToken, SESSION_COOKIE } from "../src/auth/middleware.js";
 import { REMOTE_SESSION_TTL_MS } from "../src/auth/service.js";
 import { remoteRoutes } from "../src/http/routes/remote.js";
-import { handleError } from "../src/http/errors.js";
+import { handleError } from "@prismshadow/penguin-library-http/errors";
 import { sessionTokenHash } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import {
   apiClient,

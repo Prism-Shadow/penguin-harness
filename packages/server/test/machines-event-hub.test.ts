@@ -11,7 +11,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 import { SseParser } from "./helpers/sse-parser.js";
-import type { SseEvent } from "../src/socket/sse-text.js";
+import type { SseEvent } from "@prismshadow/penguin-library-http/socket-sse-text";
 import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
 import { machineEventsStream } from "@prismshadow/penguin-library-machine/aggregate-stream";
 import type { WatchedMachine } from "@prismshadow/penguin-library-machine/aggregate-stream";

@@ -31,7 +31,7 @@ import type { AmspRecord, SessionMetaPayload, ToolDefinition } from "@prismshado
 import {
   buildContextBreakdown,
   compactionThresholdFor,
-} from "../src/services/context-breakdown.js";
+} from "@prismshadow/penguin-library-trace/context-breakdown";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
 
 const P = "project-c";

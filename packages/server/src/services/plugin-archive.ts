@@ -21,7 +21,7 @@ import {
   readLibraryPackage,
   readPluginTable,
 } from "@prismshadow/penguin-core";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { PACKAGE_NAME } from "../plugin/loader.js";
 import { assertSafeEntryPath } from "@prismshadow/penguin-library-http/skill-import-limits";
 

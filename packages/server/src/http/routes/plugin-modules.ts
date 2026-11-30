@@ -30,7 +30,7 @@ import type { AppEnv } from "../../auth/middleware.js";
 import type { ModuleActor, PluginModules } from "../../mechanisms/plugins.js";
 import { PACKAGE_NAME } from "../../plugin/loader.js";
 import type { PluginLibrary } from "../../plugin/library-module.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { readJson, requireEnum, requireString, requireValidId } from "../validate.js";
 
 export interface PluginModuleRoutesDeps {

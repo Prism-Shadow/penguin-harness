@@ -19,7 +19,7 @@ import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
 import { AMSP_PREFIX } from "../amsp/cors.js";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
 import {
   NO_PROXY_RULE,

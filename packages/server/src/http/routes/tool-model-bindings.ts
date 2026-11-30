@@ -13,7 +13,7 @@ import type {
 } from "@prismshadow/penguin-library-model";
 import type { AppEnv } from "../../auth/middleware.js";
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";
-import { toolBindingKeyFault } from "../../services/tool-binding-key.js";
+import { toolBindingKeyFault } from "@prismshadow/penguin-library-model/tool-binding-key";
 import { badRequest, readJson, requireString, requireValidId } from "../validate.js";
 
 export interface ToolModelBindingRouteDeps {

@@ -62,7 +62,7 @@ import type {
   PluginModuleStatus,
 } from "../api/types.js";
 import type { Channels, Clock, Config, Db, Hmr, Log, Reassembly } from "../hmr/capabilities.js";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { userChannelKey } from "../http/routes/events.js";
 import type { ModuleActor, PluginModules } from "../mechanisms/plugins.js";
 import { pluginHostFrom } from "../plugin/host.js";

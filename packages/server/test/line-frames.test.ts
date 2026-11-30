@@ -18,8 +18,13 @@
  * - Given blank lines, malformed lines and bytes that are not UTF-8, they survive byte-exact.
  */
 import { describe, expect, it } from "vitest";
-import { LineCommitter, frameBytes, lineFrames, partFrames } from "../src/socket/line-frames.js";
-import type { LineFrame, PartFrame } from "../src/socket/line-frames.js";
+import {
+  LineCommitter,
+  frameBytes,
+  lineFrames,
+  partFrames,
+} from "@prismshadow/penguin-library-http/socket-line-frames";
+import type { LineFrame, PartFrame } from "@prismshadow/penguin-library-http/socket-line-frames";
 
 const BUDGET = 64;
 

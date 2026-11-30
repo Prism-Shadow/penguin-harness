@@ -52,7 +52,7 @@ import type {
 } from "../../api/types.js";
 import { Interface, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { HttpError } from "../../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { userChannelKey } from "../../http/routes/events.js";
 import type { Channels, Clock, Config, Log } from "../../hmr/capabilities.js";
 import type { ChannelHub } from "../channel.js";
@@ -113,7 +113,7 @@ import {
 import { isValidTimeZone, zonedDate, zonedDayRange } from "../../organization/zoned.js";
 import { SEMANTIC_ID_RULES } from "../../services/semantic-id.js";
 import { suggestSemanticId } from "../../services/semantic-id-suggest.js";
-import { isNewSemanticId } from "../../services/ids.js";
+import { isNewSemanticId } from "@prismshadow/penguin-library-agent/ids";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import {
   latestSlotAt,

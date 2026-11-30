@@ -31,7 +31,7 @@ import type {
 } from "../api/types.js";
 import { parseScheduleFile } from "@prismshadow/penguin-library-session/schedule-file";
 import type { ScheduleDefinition } from "@prismshadow/penguin-library-session/schedule-file";
-import { SEMANTIC_ID_PATTERN } from "../services/ids.js";
+import { SEMANTIC_ID_PATTERN } from "@prismshadow/penguin-library-agent/ids";
 import { employeeNameProblem } from "./names.js";
 import { DEFAULT_CHANNEL_ID, ceoAgentId, isTicketColumn } from "./paths.js";
 import { parsePrincipal } from "./principal.js";

@@ -24,8 +24,11 @@ export interface DirectorySkillsRouteDeps {
   access: Access;
 }
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
-import { HttpError } from "../errors.js";
-import { directorySkillIcon, discoverDirectorySkills } from "../../services/directory-skills.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import {
+  directorySkillIcon,
+  discoverDirectorySkills,
+} from "@prismshadow/penguin-library-workspace/directory-skills";
 import { toSkillItem } from "../../services/plugin-library.js";
 import type { Access } from "@prismshadow/penguin-library-project";
 

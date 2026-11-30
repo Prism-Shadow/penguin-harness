@@ -25,7 +25,7 @@ import type { PluginLibrary } from "../../plugin/library-module.js";
 import { PACKAGE_NAME, pluginBases, readPluginClosure } from "../../plugin/loader.js";
 import type { Sessions as ManagerIface } from "../../runtime/session-manager.js";
 import { PluginServerUninstall } from "../../services/plugin-server-uninstall.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 
 export function adminPluginRoutes(service: PluginServerUninstall): Hono<AppEnv> {
   const app = new Hono<AppEnv>();

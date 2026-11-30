@@ -113,7 +113,7 @@ import {
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import type { PluginLibrary } from "../../plugin/library-module.js";
 import { uninstallAgentPlugin } from "../../services/plugin-uninstall.js";
-import { refuseSystemAgentInstall } from "../../services/system-agent.js";
+import { refuseSystemAgentInstall } from "@prismshadow/penguin-library-agent/system-agent";
 
 /** What these route groups reach — bound by their component below. */
 export interface PluginsRouteDeps {
@@ -127,7 +127,7 @@ export interface PluginsRouteDeps {
   /** A plugin's server modules, brought along by an install (PRFC-0031); absent in tests that build these routes alone. */
   modules?: PluginModules;
 }
-import { errorBody, HttpError } from "../errors.js";
+import { errorBody, HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconRef, iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { badRequest, optionalStringArray, readJson, requireValidId } from "../validate.js";
 import {

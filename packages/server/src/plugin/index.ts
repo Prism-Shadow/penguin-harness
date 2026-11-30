@@ -46,11 +46,16 @@ export type { AppEnv } from "../auth/middleware.js";
 export type { ShellPort } from "@prismshadow/penguin-library-setting/desktop-update-port";
 export type { UpgradeCaller, WebSocketUpgrade } from "../http/upgrade-endpoints.js";
 export type { MeRoutes, MeRoutesSlots, OwnedPref } from "../http/routes/me.js";
-export { HttpError, badRequest, errorBody, isHttpError } from "../http/errors.js";
+export {
+  HttpError,
+  badRequest,
+  errorBody,
+  isHttpError,
+} from "@prismshadow/penguin-library-http/errors";
 export { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 export { parseNonNegativeInt, readJson } from "@prismshadow/penguin-library-http/validate";
 export { listingViewOfRequest } from "../runtime/listing-view.js";
-export { FsLimiter } from "../services/tree-purge.js";
+export { FsLimiter } from "@prismshadow/penguin-library-agent/tree-purge";
 export { requireHuman } from "../auth/require-human.js";
 export { userChannelKey } from "../http/user-channel.js";
 export { ensureInstallId } from "../install-id.js";
@@ -102,7 +107,7 @@ export type {
   ProjectModelRequest,
   ProjectModelRequests,
   ProjectModelScope,
-} from "../services/project-model-requests.js";
+} from "@prismshadow/penguin-library-project/model-requests";
 
 // What a system app a plugin provides needs of the host (PRFC-0036): its own folders in a
 // Project, Agent tasks started as a person, the read views, the files it serves its page from,

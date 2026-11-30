@@ -12,7 +12,7 @@ import type { AuthResponse } from "../../api/types.js";
 import { cookieOptions, sessionCookieName, sessionCookies } from "../../auth/middleware.js";
 import type { AppEnv } from "../../auth/middleware.js";
 import { readJson, requireString } from "../validate.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ServerConfig } from "../../config.js";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";

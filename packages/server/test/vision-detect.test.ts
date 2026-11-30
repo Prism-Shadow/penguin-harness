@@ -15,7 +15,7 @@ import {
   classifyVisionProbe,
   classifyVisionProbeError,
   isImageRejection,
-} from "../src/services/vision-detect.js";
+} from "@prismshadow/penguin-library-project/vision-detect";
 
 const failed = (errorMessage: string): LLMOutcome => ({ status: "fatal", errorMessage });
 

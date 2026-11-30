@@ -22,7 +22,7 @@ import type { MiddlewareHandler } from "hono";
 import type { AppEnv } from "../auth/middleware.js";
 import { bearerToken } from "../auth/middleware.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { AgentApi, AgentApiRow } from "@prismshadow/penguin-library-agent-api/agent-api";
 import type { AgentConfig } from "../mechanisms/agents.js";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";

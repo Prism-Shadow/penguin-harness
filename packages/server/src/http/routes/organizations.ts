@@ -58,7 +58,7 @@ import { isTicketId, TICKET_ID_MAX_LENGTH } from "../../organization/ticket-id.j
 import { ORG_TICKET_COLUMNS, isCalendarEventName, isChannelId } from "../../organization/paths.js";
 import { parsePrincipal } from "../../organization/principal.js";
 import type { Actor, OrgService } from "../../runtime/organization/service.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,
   optionalBoolean,

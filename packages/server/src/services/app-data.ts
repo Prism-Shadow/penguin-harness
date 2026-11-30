@@ -43,7 +43,7 @@ import {
 import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
 import type { Projects } from "@prismshadow/penguin-library-project";
 import type { Paths } from "../hmr/capabilities.js";
-import { badRequest, HttpError } from "../http/errors.js";
+import { badRequest, HttpError } from "@prismshadow/penguin-library-http/errors";
 import { ensureDir, levelFolders } from "@prismshadow/penguin-library-workbench/data-dirs";
 
 /** One system app's three folders in a Project: kept for good, made again at will, sockets and locks. */

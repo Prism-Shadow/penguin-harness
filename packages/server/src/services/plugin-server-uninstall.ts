@@ -29,7 +29,7 @@ import type {
   PluginServerUninstallResponse,
 } from "../api/types.js";
 import type { ReassemblyChange } from "../hmr/capabilities.js";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   linkedPackages,
   PluginInstallError,

@@ -3,7 +3,7 @@ import { bearerToken, SESSION_COOKIE } from "../../auth/middleware.js";
 import type { AppEnv } from "../../auth/middleware.js";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { readJson } from "../validate.js";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
 

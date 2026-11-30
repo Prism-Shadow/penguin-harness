@@ -23,7 +23,7 @@
  * `@prismshadow/penguin-server/plugin`, and bundling it must not bring the whole middleware along.
  */
 import type { SessionVia } from "@prismshadow/penguin-library-auth";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 
 export function requireHuman(c: { var: { sessionVia: SessionVia } }): void {
   if (c.var.sessionVia === "token") {

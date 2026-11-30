@@ -23,7 +23,7 @@ import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { UniEvent } from "@prismshadow/mmsp";
 import { PluginHost } from "../src/plugin/host.js";
-import type { ProjectModelRequests } from "../src/services/project-model-requests.js";
+import type { ProjectModelRequests } from "@prismshadow/penguin-library-project/model-requests";
 import type { AppEnv } from "../src/auth/middleware.js";
 import type { SessionCreateResponse, UsageResponse } from "../src/api/types.js";
 import { apiClient, createTestApp, loginAdmin, type TestApp } from "./helpers.js";

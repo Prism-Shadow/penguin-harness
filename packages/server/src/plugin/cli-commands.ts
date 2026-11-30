@@ -68,7 +68,7 @@ import type {
 } from "../api/types.js";
 import type { AppEnv } from "../auth/middleware.js";
 import type { Db, Hmr } from "../hmr/capabilities.js";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest, readJson, requireString } from "../http/validate.js";
 import { sessionDriverCaller } from "./cli-command-caller.js";
 import { pluginHostFrom } from "./host.js";

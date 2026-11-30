@@ -28,11 +28,11 @@
  * Agent.
  */
 import type { OrganizationDeleteResponse } from "../api/types.js";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { AgentConfig } from "../mechanisms/agents.js";
 import type { OrgService } from "../runtime/organization/service.js";
-import { refuseUndeletable, removeAgents } from "./agent-deletion.js";
-import type { AgentDeletionDeps } from "./agent-deletion.js";
+import { refuseUndeletable, removeAgents } from "@prismshadow/penguin-library-agent/agent-deletion";
+import type { AgentDeletionDeps } from "@prismshadow/penguin-library-agent/agent-deletion";
 
 export interface OrganizationDeletionDeps extends Omit<
   AgentDeletionDeps,

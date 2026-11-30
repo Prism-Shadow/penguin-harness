@@ -15,7 +15,7 @@ import type {
 } from "@prismshadow/penguin-library-auth";
 import { randomBytes } from "node:crypto";
 import { tokensEqual } from "./api-token.js";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { sessionTokenHash } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import type {

@@ -20,7 +20,7 @@ import {
   encodeHistoryHave,
   fileIdentityOf,
   sameHistoryFile,
-} from "../src/services/history-wire.js";
+} from "@prismshadow/penguin-library-trace/history-wire";
 
 const run = (lo: number, hi: number) => ({ lo, loOrd: lo / 10, hi, loAnchor: "l", hiAnchor: "h" });
 

@@ -22,7 +22,7 @@ import { requireHuman } from "../../auth/middleware.js";
 import type { AppEnv } from "../../auth/middleware.js";
 import { PluginConfigError } from "../../plugin/config.js";
 import type { PluginConfigAdmin } from "../../plugin/config-page.js";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { badRequest, readJson, requireString } from "../validate.js";
 

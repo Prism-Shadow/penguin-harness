@@ -19,7 +19,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { ReassemblyChange } from "../hmr/capabilities.js";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { PLUGINS_FILE } from "../plugin/loader.js";
 
 export interface PluginTablesDeps {
