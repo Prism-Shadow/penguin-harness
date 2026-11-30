@@ -59,6 +59,9 @@ import {
   AvatarPicker,
   toastApiError,
   failureNode,
+  SELECTABLE_THINKING_LEVELS,
+  effectiveThinkingLevel,
+  thinkingLevelLabel,
 } from "@prismshadow/penguin-web/internal";
 
 import {
@@ -69,11 +72,6 @@ import {
   type PickableItem,
 } from "@prismshadow/penguin-web/features/skills";
 import { StdioDisclosure, stdioServers } from "@prismshadow/penguin-web/features/plugins";
-import {
-  SELECTABLE_THINKING_LEVELS,
-  effectiveThinkingLevel,
-  thinkingLevelLabel,
-} from "@prismshadow/penguin-web/internal";
 
 import { useCompany } from "./company-state";
 

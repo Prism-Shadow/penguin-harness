@@ -88,11 +88,12 @@ import {
   followAgentDeletion,
   toldFailure,
   failureNode,
+  ModelCatalogSelect,
+  modelLabel,
+  sameModelRef,
 } from "@prismshadow/penguin-web/internal";
 
-import { ModelCatalogSelect, modelLabel } from "@prismshadow/penguin-web/internal";
 import { WorkspaceSelect } from "@prismshadow/penguin-web/features/workspace";
-import { sameModelRef } from "@prismshadow/penguin-web/internal";
 import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
 
 import { useCompany } from "./company-state";

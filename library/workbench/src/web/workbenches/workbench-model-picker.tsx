@@ -10,9 +10,6 @@ import {
   sameModelRef,
   rememberProject,
   S,
-} from "@prismshadow/penguin-web/internal";
-
-import {
   effectiveThinkingLevel,
   ModelPickerModal,
   modelLabel,
