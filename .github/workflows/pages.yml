@@ -23,7 +23,6 @@ on:
     paths:
       - "plugins/**"
       - "rfcs/**"
-      - "artspec.config.json"
       - "packages/landing/**"
       - "packages/docs/**"
       - "packages/ui-gallery/**"
@@ -38,7 +37,6 @@ on:
     paths:
       - "plugins/**"
       - "rfcs/**"
-      - "artspec.config.json"
       - "packages/landing/**"
       - "packages/docs/**"
       - "packages/ui-gallery/**"
@@ -80,7 +78,7 @@ jobs:
       - name: Restore RFC PR status cache
         uses: actions/cache@v4
         with:
-          path: packages/landing/node_modules/.cache/artspec
+          path: node_modules/.cache/artspec
           key: artspec-rfc-prs-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
             artspec-rfc-prs-${{ runner.os }}-

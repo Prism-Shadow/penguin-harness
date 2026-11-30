@@ -1,6 +1,6 @@
 /**
  * The Vite plugin behind the RFC index's GitHub PR status records (`virtual:penguin-rfc-prs`),
- * powered by `artspec/vite` and configured via the repository root's `artspec.config.json`.
+ * powered by `artspec/vite` using zero-config repository auto-detection.
  */
 import type { Plugin } from "vite";
 import { artspecRfcPlugin } from "artspec/vite";
