@@ -9,6 +9,18 @@
  * `100644`/`100755` modes, standard tree sorting, empty-subtree pruning, no host `.gitconfig`
  * leakage), so the same input produces the same commit id under any engine and a repository can
  * change hands between engines at any commit.
+ *
+ * Trust model:
+ * - `gitdir` is a server-owned local bare SHA-1 Git repository using the standard `files` ref
+ *   backend (no split `commondir`). Engines do not defend against a hostile local peer planting
+ *   FIFOs, symlinks, or malicious `include.path` directives inside `gitdir`.
+ * - `destDir` is a caller-owned empty staging directory (e.g. `mkdtemp`). `extractTree` validates
+ *   every tree entry path (`GitRelPath`, no traversal, no `.git`, platform-valid names) and refuses
+ *   non-empty or symlink `destDir` with `DEST_NOT_EMPTY`.
+ * - `source: { kind: "file" }` paths are caller-owned regular files; engines stream them directly
+ *   and reject concurrent size/mtime mutations with `SOURCE_CHANGED`.
+ * - Direct ref updates (`refs/...`) rely on Git / `gix`'s own atomic CAS (`update-ref --no-deref`
+ *   / `gix::refs::transaction`).
  */
 
 /** Validated relative '/'-separated input/extractable path (no leading/trailing '/', no '.', '..', or '\'). */
@@ -34,11 +46,8 @@ export interface GitTimestamp {
 
 /**
  * Source of a file's bytes for a commit: direct filesystem path for bulk/large files, bytes for
- * tests or tiny generated files. Disk sources are expected to be caller-owned files; engines detect
- * concurrent modifications via size/inode/ctime/mtime checks (and deny write-sharing + verify file
- * identity on Windows when the native OS API is available) and reject them with `SOURCE_CHANGED`.
- * Engines enforce a 256 MiB per-blob ceiling (`IO_ERROR`) on both commits and extractions so a
- * commit can never publish a blob that another engine cannot safely restore in bounded memory.
+ * tests or tiny generated files. Disk sources are caller-owned regular files; engines detect
+ * concurrent size/mtime changes during read and reject them with `SOURCE_CHANGED`.
  */
 export type GitFileSource = { kind: "file"; path: string } | { kind: "bytes"; body: Uint8Array };
 
@@ -115,9 +124,8 @@ export interface GitExtractTreeOptions {
   /** Subtree prefix: "" for the root tree, "workbenches/demo" for a folder, etc. */
   prefix: string;
   /**
-   * Destination empty caller-owned staging directory (absolute, under a trusted parent whose
-   * ancestor path components are not concurrently swapped by an untrusted peer). Created if absent;
-   * rejected with `DEST_NOT_EMPTY` if non-empty or a symlink.
+   * Caller-owned empty staging directory. Created if absent; rejected with `DEST_NOT_EMPTY` if
+   * non-empty or not a real directory.
    */
   destDir: string;
   /** Optional relative paths under `prefix` to extract (subset preview / partial restore). */

@@ -110,7 +110,6 @@ export async function migrateWorkbenchesIntoState(
 ): Promise<string[]> {
   const old = path.join(agentDir, "workbenches");
   const target = path.join(agentDir, "agent_state", "workbenches");
-  const linkPending = path.join(agentDir, ".workbench-migration", "link-pending");
   const log = opts.log ?? ((line: string) => console.log(line));
   const once = (key: string, line: string) => {
     if (reported.has(key)) return;
@@ -121,16 +120,10 @@ export async function migrateWorkbenchesIntoState(
   try {
     kind = await fs.lstat(old);
   } catch (err) {
-    if (codeOf(err) === "ENOENT") {
-      if (await exists(linkPending)) {
-        await createLegacyLink(old, target, linkPending, once);
-      }
-      return [];
-    }
+    if (codeOf(err) === "ENOENT") return [];
     throw err;
   }
   if (kind.isSymbolicLink()) {
-    await fs.rm(linkPending, { force: true }).catch(() => undefined);
     await fs.mkdir(target, { recursive: true });
     return [];
   }
@@ -236,50 +229,32 @@ export async function migrateWorkbenchesIntoState(
     }
     await fs.rmdir(history).catch(() => undefined);
   }
-  await linkOldPlace(old, target, linkPending, once);
+  await linkOldPlace(old, target, once);
   return pending;
-}
-
-async function createLegacyLink(
-  old: string,
-  target: string,
-  linkPending: string,
-  once: (key: string, line: string) => void,
-): Promise<void> {
-  await fs.mkdir(target, { recursive: true });
-  try {
-    // A junction needs no privilege on Windows and takes an absolute target; elsewhere a
-    // relative one keeps the link valid wherever the data root is moved.
-    if (process.platform === "win32") await fs.symlink(target, old, "junction");
-    else await fs.symlink(path.join("agent_state", "workbenches"), old, "dir");
-    await fs.rm(linkPending, { force: true }).catch(() => undefined);
-  } catch (err) {
-    await fs.mkdir(old, { recursive: true }).catch(() => undefined);
-    await fs.rm(linkPending, { force: true }).catch(() => undefined);
-    once(`link:${old}`, `[workbenches] ${old} not linked to ${target}: ${messageOf(err)}`);
-  }
 }
 
 /** Replaces the emptied old directory with a link to the new one; a real directory otherwise. */
 async function linkOldPlace(
   old: string,
   target: string,
-  linkPending: string,
   once: (key: string, line: string) => void,
 ): Promise<void> {
-  const remaining = await fs.readdir(old).catch(() => null);
-  if (remaining === null || remaining.length > 0) return;
   await fs.mkdir(target, { recursive: true });
-  await fs.mkdir(path.dirname(linkPending), { recursive: true });
-  await fs.writeFile(linkPending, "1\n");
   try {
-    // Fails while anything appeared in it, which then waits for a later access.
+    // Fails while anything is left in it, which then waits for a later access.
     await fs.rmdir(old);
   } catch {
-    await fs.rm(linkPending, { force: true }).catch(() => undefined);
     return;
   }
-  await createLegacyLink(old, target, linkPending, once);
+  try {
+    // A junction needs no privilege on Windows and takes an absolute target; elsewhere a
+    // relative one keeps the link valid wherever the data root is moved.
+    if (process.platform === "win32") await fs.symlink(target, old, "junction");
+    else await fs.symlink(path.join("agent_state", "workbenches"), old, "dir");
+  } catch (err) {
+    await fs.mkdir(old, { recursive: true });
+    once(`link:${old}`, `[workbenches] ${old} not linked to ${target}: ${messageOf(err)}`);
+  }
 }
 
 /**

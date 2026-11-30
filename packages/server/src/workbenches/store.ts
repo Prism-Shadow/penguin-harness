@@ -283,8 +283,6 @@ async function blockerOf(dir: string, rel: string): Promise<string | null> {
 }
 
 const RESTORE_STAGING = `.restore${TMP_SUFFIX}`;
-const RESTORE_FAILED_PREFIX = ".restore-failed-";
-const RESTORE_JOURNAL = "journal.ndjson";
 
 type RestoreOp = { kind: "mkdir"; dir: string } | { kind: "move"; from: string; to: string };
 
@@ -304,103 +302,23 @@ async function hasExcludedEntries(rootDir: string, dirPath: string): Promise<boo
   return false;
 }
 
-/** Verifies every ancestor under `rootDir` is a real directory (no symlink) and leaf is a regular file. */
-async function isLiveSourceFile(rootDir: string, rel: string): Promise<boolean> {
-  const segs = rel.split("/");
-  let cur = rootDir;
-  for (let i = 0; i < segs.length; i++) {
-    cur = path.join(cur, segs[i]!);
-    const st = await fs.lstat(cur).catch(() => null);
-    if (st === null || st.isSymbolicLink()) return false;
-    if (i < segs.length - 1 ? !st.isDirectory() : !st.isFile()) return false;
-  }
-  return true;
-}
-
-async function unwindRestoreOps(ops: readonly RestoreOp[], idempotent = false): Promise<void> {
-  for (let i = ops.length - 1; i >= 0; i--) {
-    const op = ops[i]!;
-    if (op.kind === "mkdir") {
-      try {
-        await fs.rmdir(op.dir);
-      } catch (err) {
-        const code = (err as NodeJS.ErrnoException).code;
-        if (code !== "ENOENT" && (!idempotent || code !== "ENOTEMPTY")) throw err;
-      }
-    } else {
-      if (idempotent && !(await fs.lstat(op.to).catch(() => null))) continue;
-      await fs.mkdir(path.dirname(op.from), { recursive: true });
-      await fs.rename(op.to, op.from);
-    }
-  }
-}
-
-async function preserveFailedStage(folderDir: string, staging: string): Promise<string> {
-  const preserved = path.join(
-    folderDir,
-    `${RESTORE_FAILED_PREFIX}${randomBytes(4).toString("hex")}`,
-  );
-  try {
-    await fs.rename(staging, preserved);
-    return path.join(preserved, "old");
-  } catch {
-    return path.join(staging, "old");
-  }
-}
-
-/** Recovers any interrupted staging journal left by a crashed restore before sweeping scratch dirs. */
-async function recoverPendingRestores(folderDir: string): Promise<void> {
-  const names = await fs.readdir(folderDir).catch(() => [] as string[]);
-  for (const name of names) {
-    if (!name.startsWith(RESTORE_STAGING)) continue;
-    const stageDir = path.join(folderDir, name);
-    const raw = await fs.readFile(path.join(stageDir, RESTORE_JOURNAL), "utf8").catch(() => null);
-    if (!raw || raw.trim() === "") continue;
-    const ops: RestoreOp[] = [];
-    for (const line of raw.split("\n")) {
-      if (line.trim() === "") continue;
-      try {
-        ops.push(JSON.parse(line) as RestoreOp);
-      } catch {
-        const kept = await preserveFailedStage(folderDir, stageDir);
-        throw new Error(`Corrupt restore journal; unrecovered files are kept in ${kept}.`);
-      }
-    }
-    try {
-      await unwindRestoreOps(ops, true);
-      await fs.rm(stageDir, { recursive: true, force: true });
-    } catch (err) {
-      const kept = await preserveFailedStage(folderDir, stageDir);
-      throw new Error(
-        `Could not recover interrupted restore (${err instanceof Error ? err.message : String(err)}); files are kept in ${kept}.`,
-      );
-    }
-  }
-}
-
 /**
  * Atomically swaps `folder`'s source files with the files populated into `incoming` by `populate`.
- * `state.json`, `node_modules/`, and dot entries stay untouched; every live directory creation and
- * rename is journaled to disk so failures or process crashes unwind in exact reverse order, and
- * unrecoverable backups are preserved outside the leftover sweep prefix.
+ * `state.json`, `node_modules/`, and dot entries stay untouched; on any rename failure all moved
+ * files and newly created directories unwind in exact reverse order (or stay in `aside` and are
+ * reported in an `AggregateError`).
  */
 export async function restoreSourceFromDir(
   folder: WorkbenchFolder,
   populate: (incomingDir: string) => Promise<string[]>,
 ): Promise<void> {
-  await recoverPendingRestores(folder.dir);
   await removeLeftovers(folder.dir, RESTORE_STAGING);
   const staging = await fs.mkdtemp(path.join(folder.dir, RESTORE_STAGING));
   const incoming = path.join(staging, "new");
   const aside = path.join(staging, "old");
-  const journalPath = path.join(staging, RESTORE_JOURNAL);
   await fs.mkdir(incoming);
   await fs.mkdir(aside);
   const ops: RestoreOp[] = [];
-  const recordOp = async (op: RestoreOp) => {
-    ops.push(op);
-    await fs.appendFile(journalPath, `${JSON.stringify(op)}\n`);
-  };
   const ensureLiveDir = async (dirPath: string) => {
     const rel = path.relative(folder.dir, dirPath);
     if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
@@ -410,27 +328,17 @@ export async function restoreSourceFromDir(
     let cur = folder.dir;
     for (const seg of rel.split(path.sep)) {
       cur = path.join(cur, seg);
-      const st = await fs.lstat(cur).catch(() => null);
-      if (st === null) {
+      if (!(await fs.lstat(cur).catch(() => null))) {
         await fs.mkdir(cur);
-        await recordOp({ kind: "mkdir", dir: cur });
-      } else if (st.isSymbolicLink() || !st.isDirectory()) {
-        throw new Error(
-          `cannot traverse non-directory live path ${path.relative(folder.dir, cur)}`,
-        );
+        ops.push({ kind: "mkdir", dir: cur });
       }
     }
   };
   const move = async (from: string, to: string, trackLive = false) => {
     if (trackLive) await ensureLiveDir(path.dirname(to));
     else await fs.mkdir(path.dirname(to), { recursive: true });
-    await recordOp({ kind: "move", from, to });
-    try {
-      await fs.rename(from, to);
-    } catch (err) {
-      ops.pop();
-      throw err;
-    }
+    await fs.rename(from, to);
+    ops.push({ kind: "move", from, to });
   };
   try {
     const incomingFiles = await populate(incoming);
@@ -438,8 +346,11 @@ export async function restoreSourceFromDir(
     if (foreign) throw new Error(`that version holds ${foreign}, which is not workbench source`);
     let set = 0;
     for (const rel of folder.files) {
-      if (!(await isLiveSourceFile(folder.dir, rel))) continue;
-      await move(path.join(folder.dir, rel), path.join(aside, String(set++)));
+      const current = path.join(folder.dir, rel);
+      const st = await fs.lstat(current).catch(() => null);
+      if (st !== null && !st.isSymbolicLink()) {
+        await move(current, path.join(aside, String(set++)));
+      }
     }
     for (const rel of incomingFiles) {
       const blocker = await blockerOf(folder.dir, rel);
@@ -462,12 +373,21 @@ export async function restoreSourceFromDir(
   } catch (err) {
     if (ops.length > 0) {
       try {
-        await unwindRestoreOps(ops);
+        for (let i = ops.length - 1; i >= 0; i--) {
+          const op = ops[i]!;
+          if (op.kind === "mkdir") {
+            await fs.rmdir(op.dir).catch((rmErr: NodeJS.ErrnoException) => {
+              if (rmErr.code !== "ENOENT") throw rmErr;
+            });
+          } else {
+            await fs.mkdir(path.dirname(op.from), { recursive: true });
+            await fs.rename(op.to, op.from);
+          }
+        }
       } catch (undo) {
-        const keptAside = await preserveFailedStage(folder.dir, staging);
         throw new AggregateError(
           [err, undo],
-          `The restore failed and the previous files could not all be put back; they are kept in ${keptAside}.`,
+          `The restore failed and the previous files could not all be put back; they are kept in ${aside}.`,
         );
       }
     }
