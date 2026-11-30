@@ -42,6 +42,9 @@ import {
   toastApiError,
   toastFailure,
   toldFailure,
+  pluginSourceConfigRequest,
+  requestAiChat,
+  type FailedPluginDownload,
 } from "@prismshadow/penguin-web/internal";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
 import {
@@ -50,11 +53,6 @@ import {
   dismissBackendPrompt,
   installInOrder,
 } from "./lib/sandbox-backend-prompt";
-import {
-  pluginSourceConfigRequest,
-  requestAiChat,
-  type FailedPluginDownload,
-} from "@prismshadow/penguin-web/internal";
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
 import { MachinePicker } from "@prismshadow/penguin-web/internal-hub";
 import { PluginCard } from "./plugin-config-card";

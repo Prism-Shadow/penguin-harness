@@ -3,15 +3,13 @@
  * sandbox backend for its OS: uses the unified PluginBatchInstallModal rendered inline inside the
  * Settings focus scope (`inlinePortal`) so keyboard users can reach every control with Tab.
  */
-import type { InstallStage } from "@prismshadow/penguin-web/internal";
+import { S, type InstallStage, type FailedPluginDownload } from "@prismshadow/penguin-web/internal";
 import {
-  S,
   PluginBatchInstallModal,
   type BatchCompleteSummary,
   type BatchInstallResult,
   type BatchPluginItem,
 } from "@prismshadow/penguin-web/internal-hub";
-import type { FailedPluginDownload } from "@prismshadow/penguin-web/internal";
 
 export function SandboxBackendPrompt({
   jobId,

@@ -17,14 +17,17 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button, Checkbox, GlyphIcon, ICON_SIZE, ICONS } from "@prismshadow/penguin-ui";
-import type { InstallStage } from "@prismshadow/penguin-web/internal";
-import { ApiError } from "@prismshadow/penguin-web/internal";
-import { apiErrorText } from "@prismshadow/penguin-web/internal";
-import { formatBytes } from "@prismshadow/penguin-web/internal";
-import { S } from "@prismshadow/penguin-web/internal";
-import { toneInk } from "@prismshadow/penguin-web/internal";
-import { installStepWords, type DownloadProgress } from "@prismshadow/penguin-web/internal";
-import type { FailedPluginDownload } from "@prismshadow/penguin-web/internal";
+import {
+  ApiError,
+  apiErrorText,
+  formatBytes,
+  S,
+  toneInk,
+  installStepWords,
+  type InstallStage,
+  type DownloadProgress,
+  type FailedPluginDownload,
+} from "@prismshadow/penguin-web/internal";
 
 /** Structured reason explaining why a specific plugin package needs to be downloaded. */
 export type PluginInstallReason =

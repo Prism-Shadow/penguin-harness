@@ -8,8 +8,8 @@ import { useAiBridge } from "@prismshadow/penguin-web/internal-hub";
 import {
   pluginSourceConfigRequest,
   type FailedPluginDownload,
+  S,
 } from "@prismshadow/penguin-web/internal";
-import { S } from "@prismshadow/penguin-web/internal";
 
 export { pluginSourceConfigRequest, type FailedPluginDownload };
 
