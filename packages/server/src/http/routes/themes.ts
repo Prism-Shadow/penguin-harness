@@ -87,6 +87,13 @@ async function readZip(c: Context<AppEnv>): Promise<Uint8Array> {
   return out;
 }
 
+function isThemePackError(err: unknown): err is ThemePackError {
+  return (
+    err instanceof ThemePackError ||
+    (err instanceof Error && err.name === "ThemePackError" && "kind" in err && "problem" in err)
+  );
+}
+
 /** A refused pack as the API answers it: what was wrong, and where. */
 function refusal(err: ThemePackError): HttpError {
   if (err.kind === "too_large") return tooLarge(err.message);
@@ -131,7 +138,7 @@ export function themeRoutes(deps: ThemeRouteDeps): Hono<AppEnv> {
     const theme = await deps.store
       .install(zip, { replace: c.req.query("replace") === "1", by: c.var.user.userId })
       .catch((err: unknown) => {
-        throw err instanceof ThemePackError ? refusal(err) : err;
+        throw isThemePackError(err) ? refusal(err) : err;
       });
     deps.announce();
     return c.json({ theme } satisfies ThemePackImportResponse, 201);
