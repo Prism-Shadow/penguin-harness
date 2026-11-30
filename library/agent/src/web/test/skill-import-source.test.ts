@@ -10,7 +10,7 @@ import {
   classifyImportSource,
   type ImportSourceKind,
 } from "@prismshadow/penguin-library-agent/web/agents/skill-import-source";
-import { S } from "../src/lib/strings";
+import { S } from "@prismshadow/penguin-web/internal";
 
 describe("classifyImportSource", () => {
   it("classifies each supported source form", () => {

@@ -9,9 +9,7 @@
  *   error is not mistaken for one.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { ApiError } from "../src/api/client";
-import { S, setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+import { ApiError, en, S, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 import {
   MemoryDocumentError,
   importConfirmPlan,

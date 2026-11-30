@@ -6,8 +6,7 @@
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { kernelTabLabel } from "@prismshadow/penguin-library-agent/web/agents/kernel-labels";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 
 afterEach(() => setActiveStrings(zh));
 

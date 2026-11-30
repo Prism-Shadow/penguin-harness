@@ -11,8 +11,7 @@ import {
   hookImportLead,
   hookImportTail,
 } from "@prismshadow/penguin-library-agent/web/agents/hook-import";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 
 /** What the agent has to get right, whichever language the tail is in. */
 const CONTRACT = [

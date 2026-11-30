@@ -24,8 +24,8 @@
  *   reaches a listed shell and nothing else.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { stubLocalStorage } from "./helpers/storage";
-import { terminalWorld } from "./helpers/terminal-world";
+import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage";
+import { terminalWorld } from "@prismshadow/penguin-web/test-helpers/terminal-world";
 
 /** The list and the machine map, fresh and from one module graph. */
 async function modules() {
@@ -33,7 +33,7 @@ async function modules() {
   stubLocalStorage();
   return {
     list: await import("@prismshadow/penguin-library-terminal/web"),
-    machines: await import("../src/lib/terminal-machines"),
+    machines: await import("@prismshadow/penguin-web/internal"),
   };
 }
 

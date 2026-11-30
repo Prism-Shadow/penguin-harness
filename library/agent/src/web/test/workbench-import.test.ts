@@ -11,8 +11,7 @@ import {
   buildWorkbenchImportPrompt,
   workbenchImportLead,
 } from "@prismshadow/penguin-library-agent/web/agents/workbench-import";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 
 describe("workbenchImportLead", () => {
   afterEach(() => setActiveStrings(zh));

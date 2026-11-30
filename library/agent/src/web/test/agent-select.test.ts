@@ -8,8 +8,17 @@ import { createElement as h } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { AgentSelect } from "@prismshadow/penguin-library-agent/web/agents/agent-select";
-import { S } from "../src/lib/strings";
-import { button, click, field, mount, pressScrim, type, unmountAll, run } from "./helpers/dom";
+import { S } from "@prismshadow/penguin-web/internal";
+import {
+  button,
+  click,
+  field,
+  mount,
+  pressScrim,
+  type,
+  unmountAll,
+  run,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 const general: AgentSummary = {
   agentId: "general",
   name: "General",

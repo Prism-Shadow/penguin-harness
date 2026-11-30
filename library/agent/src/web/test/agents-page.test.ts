@@ -29,8 +29,8 @@ import {
   AgentCard,
   AgentNameLink,
 } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
-import { S } from "../src/lib/strings";
-import { clickOn, fakeElement } from "./helpers/fake-dom";
+import { S } from "@prismshadow/penguin-web/internal";
+import { clickOn, fakeElement } from "@prismshadow/penguin-web/test-helpers/fake-dom";
 
 type CardProps = Record<string, unknown> & { onClick?: (event: never) => void };
 

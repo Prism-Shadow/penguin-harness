@@ -53,8 +53,8 @@ import {
   type ApiTryViewProps,
 } from "@prismshadow/penguin-library-agent/web/agents/api-try-panel";
 
-import { S } from "../src/lib/strings";
-import { apiError, json, stubFetch } from "./helpers/fetch";
+import { S } from "@prismshadow/penguin-web/internal";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const SESSION = "session-2026-10-09-09-30-00-7d2e41c8";
 const TARGET = { projectId: "demo", agentId: "coder" };

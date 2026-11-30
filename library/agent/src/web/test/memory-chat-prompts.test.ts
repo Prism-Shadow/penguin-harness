@@ -5,8 +5,7 @@
  * active.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { S, setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+import { en, S, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 import {
   buildMemoryAddPrompt,
   buildMemoryEditPrompt,

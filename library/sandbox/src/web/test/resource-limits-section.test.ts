@@ -3,10 +3,20 @@ import { createElement } from "react";
 import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
 import { hasUnsaved } from "@prismshadow/penguin-ui";
 import { ResourceLimitsSection } from "@prismshadow/penguin-library-sandbox/web";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { adminSettingsServer, STORED_SETTINGS } from "./helpers/admin-settings";
-import { button, click, field, mount, type, unmountAll, waitFor } from "./helpers/dom";
+import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
+import {
+  adminSettingsServer,
+  STORED_SETTINGS,
+} from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import {
+  button,
+  click,
+  field,
+  mount,
+  type,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 beforeAll(() => setActiveStrings(en));
 afterAll(() => setActiveStrings(zh));
