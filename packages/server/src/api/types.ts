@@ -252,6 +252,7 @@ import type {
 } from "@prismshadow/penguin-library-session";
 import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type {
+  Employment,
   UnreadableChart,
   OrgCalendarOutcome,
   OrgChannelMessage,
