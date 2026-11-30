@@ -1,44 +1,59 @@
 /**
- * The Web App's feature modules' names the session domain's web half consumes, one surface beside
+ * The web app's feature modules' names the domain packages' web halves consume, one surface beside
  * the leaf hub (`@prismshadow/penguin-web/internal`): these forwards come from the app's feature
- * modules, whose pages import the moved halves' face, so this file's graph reaches into the moved
- * code and may not be loaded by it — the moved halves take their feature names from here only
- * where the name is read after loading (a render, a call), never while a module body runs.
+ * modules, whose pages import the moved halves' faces, so this file's graph reaches into the moved
+ * code and its names are for reading after loading (a render, a call), never while a module body
+ * runs — the leaf names a moved module's body needs come from the leaf hub.
  *
  * Deliberately a re-export hub and nothing more: no logic, no defaults.
  */
 
-export { jobFor } from "./features/machines";
-
-export {
-  AgentSelect,
-  dropsEmployeeGroup,
-  employeesLast,
-  employmentsOf,
-  isEmployee,
-} from "./features/agents/index";
-
-export { pickDefaultAgent } from "./features/ai-create/index";
+export * from "./features/ai-create";
+export * from "./features/plugins";
+export * from "./features/schedules";
+export * from "./features/semantic-id";
+export * from "./features/skills";
+export * from "./features/todos";
+export * from "./features/workbenches";
+export * from "./features/workspace";
 
 export { TileIcon, systemShortcutsOf } from "./features/app-center/index";
-
-export { useWorkbenchActions } from "./features/workbenches/index";
-
 export {
   PathCapsulesProvider,
   parseOrgKey,
   switchDeskModel,
   useCompany,
 } from "./features/company/index";
-
+export { jobFor } from "./features/machines";
 export { retryStatus } from "./features/machines/index";
-
 export { readMachine, retryReading } from "./features/machines/machines-view";
-
 export type { RetryReading } from "./features/machines/machines-view";
-
 export { MessagingBindingModal } from "./features/messaging/index";
+export { SettingsDialog } from "./features/settings/index";
+export {
+  HttpStatusError,
+  fetchJson,
+  liveTerminals,
+  noteTerminalCreated,
+  noteTerminalReowned,
+  refreshTerminals,
+  subscribeTerminals,
+  terminalApiSupported,
+  terminalsOf,
+  watchTerminals,
+} from "./features/terminal/index";
+export type { TerminalInfo } from "./features/terminal/index";
 
+// Domain halves that already moved out of features/ into library/*/src/web:
+export * from "@prismshadow/penguin-library-session/web";
+export * from "@prismshadow/penguin-library-session/web/chat/history-loading";
+export { AgentSelect } from "@prismshadow/penguin-library-agent/web";
+export {
+  dropsEmployeeGroup,
+  employeesLast,
+  employmentsOf,
+  isEmployee,
+} from "./lib/agent-employment";
 export {
   ModelCatalogSelect,
   ModelPickerModal,
@@ -52,38 +67,15 @@ export {
   sessionThinkingLevel,
   thinkingLevelLabel,
   trailingCompaction,
-} from "./features/model-picker/index";
-
-export type { StagedThinkingSwitch, ThinkingSwitchItem } from "./features/model-picker/index";
-
-export { groupShape } from "./features/models/connection";
-
+} from "@prismshadow/penguin-library-model/web";
 export {
   defaultChatModel,
   hasConfiguredKey,
   sameModelRef,
   turnPricing,
-} from "./features/models/index";
-
-export { noteScheduleEvent } from "./features/schedules/index";
-
-export { SettingsDialog } from "./features/settings/index";
-
-export { SkillIcon, SkillPickList, toggleSkillName } from "./features/skills/index";
-
-export {
-  HttpStatusError,
-  fetchJson,
-  liveTerminals,
-  noteTerminalCreated,
-  noteTerminalReowned,
-  refreshTerminals,
-  subscribeTerminals,
-  terminalApiSupported,
-  terminalsOf,
-  watchTerminals,
-} from "./features/terminal/index";
-
-export type { TerminalInfo } from "./features/terminal/index";
-
-export { WorkspaceLinksProvider, WorkspaceSelect } from "./features/workspace/index";
+} from "./lib/model-grouping";
+export type {
+  StagedThinkingSwitch,
+  ThinkingSwitchItem,
+} from "@prismshadow/penguin-library-model/web";
+export { groupShape } from "@prismshadow/penguin-library-model/web/models/connection";

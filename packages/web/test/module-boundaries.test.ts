@@ -1,38 +1,53 @@
 /**
  * The static-import boundaries between the Web App's libraries and its feature modules, as a
  * ratchet. The module tree checks the dependencies it can see (slots, `@Use`); a plain `import`
- * is invisible to it, so these rules are held here, over every file of the two trees the app
- * compiles in — its own `src/`, and the session domain's web half at `library/session/src/web`
- * (its chat, session-list and dock modules):
+ * is invisible to it, so these rules are held here, over every file under `src/`:
  *
- * 1. A library — anything outside a module directory (in `src/`: `lib/`, `api/`, `state/`,
- *    `rescue/`, `components/`, the root files; in the web half, its face `index.ts`) — imports
- *    nothing under a module directory. The two exceptions are the trees' composition roots:
- *    `web-root.ts` imports each feature's `module.ts` to list it in the tree, and the web
- *    half's face re-exports its three modules' classes and public faces for it.
- * 2. A file of one module directory — `features/<a>/` or `web-app/`, the frame's module, in
- *    `src/`; a top-level directory of the web half — reaches another only through its
- *    `index.ts` (or `index.tsx`), never one of its inner files.
- * 3. No import cycle between module directories. An edge between two of them is reported
+ * 1. A library — anything outside `features/` and `web-app/` (`lib/`, `api/`, `state/`, `rescue/`,
+ *    `components/`, the root files) — imports nothing under `features/`. The one exception is the
+ *    composition root, `web-root.ts`, which imports each feature's `module.ts` to list it in the
+ *    tree.
+ * 2. A file of one module directory — `features/<a>/`, or `web-app/`, the frame's module — reaches
+ *    another only through its `index.ts` (or `index.tsx`), never one of its inner files.
+ * 3. No import cycle between module directories. An edge `features/a -> features/b` is reported
  *    when it lies on a cycle, i.e. both ends sit in the same strongly connected component.
- * 4. A `module.ts` or `<name>.module.ts` (a module class) is imported by its tree's
- *    composition root and nothing else: a module reaches another through slots and interfaces,
- *    never through its class.
+ * 4. A `module.ts` or `<name>.module.ts` (a module class) is imported by the composition root
+ *    and nothing else: a module reaches another through slots and interfaces, never through its
+ *    class.
  *
  * The code predates the rules, so what breaks them today is listed, one line per edge, in
  * `module-boundaries.baseline.txt`. A violation missing from the baseline fails; so does a
  * baseline line that no longer occurs. The list can only shrink: whoever removes a violation
  * deletes its line in the same change.
  */
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const SRC = fileURLToPath(new URL("../src", import.meta.url));
-const SESSION_WEB = fileURLToPath(new URL("../../../library/session/src/web", import.meta.url));
 const BASELINE = fileURLToPath(new URL("./module-boundaries.baseline.txt", import.meta.url));
+/** The repo root: the base of the domains' library packages the app compiles in. */
+const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+
+/**
+ * The library domains' web halves (`library/<domain>/src/web/`), keyed by domain: the app
+ * compiles that TypeScript source in (vite.config.ts's alias table), so the same rules hold
+ * there — one wave of moves must not take a guard's subject out of its scan.
+ */
+const LIBRARY_ROOTS: Readonly<Record<string, string>> = (() => {
+  const libraries = join(REPO_ROOT, "library");
+  if (!existsSync(libraries)) return {};
+  const roots: Record<string, string> = {};
+  for (const entry of readdirSync(libraries, { withFileTypes: true })) {
+    const web = join(libraries, entry.name, "src", "web");
+    if (entry.isDirectory() && existsSync(web) && statSync(web).isDirectory()) {
+      roots[entry.name] = web;
+    }
+  }
+  return roots;
+})();
 
 /** Every `.ts`/`.tsx` under `dir`, as POSIX paths relative to it. */
 function sourceFiles(dir: string, rel = ""): string[] {
@@ -67,47 +82,22 @@ function resolveImport(
   return candidates.find(isFile);
 }
 
+/** The composition root: the one file that lists module classes. */
+const COMPOSITION_ROOT = "web-root.ts";
+
 /** Whether a file declares a module class. */
 const isModuleFile = (file: string): boolean => /(^|\/|\.)module\.ts$/.test(file);
 
 /**
- * Where one tree's modules live, and the one file that composes them. The two trees the rules
- * run over differ in shape: `src/` nests its modules under `features/` beside the frame's
- * `web-app`, while the web half's modules are its top-level directories.
+ * The module directory a file belongs to: `features/<name>`, or `web-app` for the frame, whose
+ * modules (the web-app and its sidebar) reach features through their index files like any feature;
+ * null for a library.
  */
-interface RootRules {
-  /** The module directory a file belongs to, `null` for a library. */
-  moduleDirOf(file: string): string | null;
-  /** The composition root: the one file that lists module classes. */
-  compositionRoot: string;
-  /** Modules a library may reach beyond an index file, for their public surface. */
-  libraryModules: readonly string[];
-  /** Whether a file is a module's index, the one face another module may reach it through. */
-  isModuleIndex(file: string): boolean;
+function moduleDirOf(file: string): string | null {
+  if (file.startsWith("web-app/")) return "web-app";
+  const match = /^features\/([^/]+)\//.exec(file);
+  return match === null ? null : `features/${match[1]}`;
 }
-
-const SRC_RULES: RootRules = {
-  moduleDirOf(file) {
-    if (file.startsWith("web-app/")) return "web-app";
-    const match = /^features\/([^/]+)\//.exec(file);
-    return match === null ? null : `features/${match[1]}`;
-  },
-  compositionRoot: "web-root.ts",
-  // The web-app itself is the library's module: a library file may use the router's types.
-  libraryModules: ["web-app"],
-  isModuleIndex: (file) => /^(features\/[^/]+|web-app)\/index\.tsx?$/.test(file),
-};
-
-const SESSION_WEB_RULES: RootRules = {
-  moduleDirOf(file) {
-    const match = /^([^/]+)\//.exec(file);
-    return match === null ? null : match[1]!;
-  },
-  // The half's face, whose module-class re-exports the app's composition root consumes.
-  compositionRoot: "index.ts",
-  libraryModules: [],
-  isModuleIndex: (file) => /^[^/]+\/index\.tsx?$/.test(file),
-};
 
 /** Inter-feature edges that lie on a cycle: both ends in one strongly connected component. */
 function cycleEdges(edges: ReadonlyMap<string, ReadonlySet<string>>): string[] {
@@ -155,12 +145,51 @@ interface Scan {
   unresolved: string[];
 }
 
-/** Applies the rules to a set of files; `read` and `isFile` take tree-relative paths. */
+/**
+ * The rules a scanned root is held to, spelled for that root's layout: the app's `src/` and
+ * each library web half share the shape (module directories with an `index.ts`, one composition
+ * root), but their names differ.
+ */
+interface ScanRules {
+  /** The one file that may import module classes. */
+  compositionRoot: string;
+  /** The module directory a file belongs to, `null` for a library file of the root. */
+  moduleDirOf(file: string): string | null;
+  /** Whether a library file of the root may import into the module directory at all. */
+  libraryMayImport(other: string): boolean;
+  /** Whether a module directory's public surface (its `index.ts`) may reach another module directory at all. */
+  isIndexFile(target: string): boolean;
+  /** Whether the composition root may import a module directory's `index.ts` (the library entries list their modules). */
+  compositionRootMayImportIndex: boolean;
+}
+
+/** The app's `src/` spelling of the rules. */
+const SRC_RULES: ScanRules = {
+  compositionRoot: COMPOSITION_ROOT,
+  moduleDirOf,
+  libraryMayImport: (other) => other === "web-app",
+  isIndexFile: (target) => /^(features\/[^/]+|web-app)\/index\.tsx?$/.test(target),
+  compositionRootMayImportIndex: false,
+};
+
+/** A library web half's spelling: its modules sit one level down, the entry `index.ts` is the composition root. */
+const libraryRules = (): ScanRules => ({
+  compositionRoot: "index.ts",
+  moduleDirOf: (file) => {
+    const match = /^([^/]+)\//.exec(file);
+    return match === null ? null : match[1]!;
+  },
+  libraryMayImport: () => false,
+  isIndexFile: (target) => /^([^/]+)\/index\.tsx?$/.test(target),
+  compositionRootMayImportIndex: true,
+});
+
+/** Applies the rules to a set of files; `read` and `isFile` take root-relative paths. */
 function scan(
-  rules: RootRules,
   files: readonly string[],
   read: (rel: string) => string,
   isFile: (rel: string) => boolean,
+  rules: ScanRules = SRC_RULES,
 ): Scan {
   const violations = new Set<string>();
   const unresolved: string[] = [];
@@ -177,16 +206,20 @@ function scan(
       }
       const other = rules.moduleDirOf(target);
       if (other === null || other === own) continue;
-      // A tree's composition root may also re-export a module's public face.
-      if (file === rules.compositionRoot && (isModuleFile(target) || rules.isModuleIndex(target))) {
+      if (file === rules.compositionRoot && isModuleFile(target)) continue;
+      if (
+        file === rules.compositionRoot &&
+        rules.compositionRootMayImportIndex &&
+        rules.isIndexFile(target)
+      ) {
         continue;
       }
       if (own === null) {
         // A library may use WebApp's public surface (the router's types); never a feature.
-        if (!rules.libraryModules.includes(other)) violations.add(`${file} -> ${target}`);
+        if (!rules.libraryMayImport(other)) violations.add(`${file} -> ${target}`);
         continue;
       }
-      if (!rules.isModuleIndex(target)) {
+      if (!rules.isIndexFile(target)) {
         violations.add(`${file} -> ${target}`);
       }
       const set = featureEdges.get(own) ?? new Set<string>();
@@ -198,8 +231,23 @@ function scan(
   return { violations: [...violations].sort(), unresolved };
 }
 
-/** Applies the rules to every file of one tree on disk. */
-function scanTree(root: string, rules: RootRules): Scan {
+function scanSrc(): Scan {
+  const isFile = (rel: string): boolean => {
+    try {
+      return statSync(join(SRC, rel)).isFile();
+    } catch {
+      return false;
+    }
+  };
+  return scan(sourceFiles(SRC), (rel) => readFileSync(join(SRC, rel), "utf8"), isFile);
+}
+
+/** The prefix that names a library web half's file in the findings, unambiguous against `src/`'s. */
+const libraryPrefix = (domain: string) => `library/${domain}/src/web/`;
+
+/** Applies the module rules to a library web half; its findings carry the {@link libraryPrefix}. */
+function scanLibrary(domain: string): Scan {
+  const root = LIBRARY_ROOTS[domain]!;
   const isFile = (rel: string): boolean => {
     try {
       return statSync(join(root, rel)).isFile();
@@ -207,15 +255,16 @@ function scanTree(root: string, rules: RootRules): Scan {
       return false;
     }
   };
-  return scan(rules, sourceFiles(root), (rel) => readFileSync(join(root, rel), "utf8"), isFile);
-}
-
-function scanSrc(): Scan {
-  const app = scanTree(SRC, SRC_RULES);
-  const sessionWeb = scanTree(SESSION_WEB, SESSION_WEB_RULES);
+  const result = scan(
+    sourceFiles(root),
+    (rel) => readFileSync(join(root, rel), "utf8"),
+    isFile,
+    libraryRules(),
+  );
+  const prefix = libraryPrefix(domain);
   return {
-    violations: [...app.violations, ...sessionWeb.violations].sort(),
-    unresolved: [...app.unresolved, ...sessionWeb.unresolved],
+    violations: result.violations.map((line) => prefix + line),
+    unresolved: result.unresolved.map((line) => prefix + line),
   };
 }
 
@@ -244,7 +293,6 @@ describe("the import scan", () => {
     "features/models/model.ts": 'import type { C } from "../chat/chat-page";',
   };
   const result = scan(
-    SRC_RULES,
     Object.keys(files),
     (rel) => files[rel]!,
     (rel) => rel in files,
@@ -278,7 +326,6 @@ describe("the import scan", () => {
       "features/chat/chat-page.tsx": 'import { ChatModule } from "./module";',
     };
     const result = scan(
-      SRC_RULES,
       Object.keys(tree),
       (rel) => tree[rel]!,
       (rel) => rel in tree,
@@ -308,7 +355,6 @@ describe("the import scan", () => {
       "main.tsx": 'import type { AppRouterProps } from "./web-app/router";',
     };
     const result = scan(
-      SRC_RULES,
       Object.keys(tree),
       (rel) => tree[rel]!,
       (rel) => rel in tree,
@@ -321,7 +367,6 @@ describe("the import scan", () => {
 
   it("reports a relative import that lands on no file", () => {
     const broken = scan(
-      SRC_RULES,
       ["lib/a.ts"],
       () => 'import "./missing";',
       () => false,
@@ -330,9 +375,20 @@ describe("the import scan", () => {
   });
 });
 
-describe("module boundaries in packages/web/src and library/session/src/web", () => {
-  const actual = scanSrc();
+describe("module boundaries in packages/web/src and the library web halves", () => {
+  const actual = (() => {
+    const src = scanSrc();
+    const libraries = Object.keys(LIBRARY_ROOTS).map(scanLibrary);
+    return {
+      violations: [...src.violations, ...libraries.flatMap((s) => s.violations)].sort(),
+      unresolved: [...src.unresolved, ...libraries.flatMap((s) => s.unresolved)].sort(),
+    };
+  })();
   const recorded = baseline();
+
+  it("scans the library web halves the app compiles in", () => {
+    expect(Object.keys(LIBRARY_ROOTS).sort()).toEqual(["agent", "model", "project", "trace"]);
+  });
 
   it("resolves every relative import", () => {
     expect(actual.unresolved).toEqual([]);

@@ -2,10 +2,10 @@
  * No surface reads modifier keys itself. A shortcut is a chord in the registry, matched by
  * lib/shortcuts/ against the user's keymap with the platform's modifier mapping; a hand-written
  * `event.ctrlKey` check is a binding the settings page cannot see, and one that is wrong on a
- * Mac. This scans the web source — the app's own and the session library's web half compiled in
- * beside it — for `.ctrlKey` and `.metaKey` reads and allows them only under src/lib/shortcuts/,
- * plus the few files named below. (`shiftKey` and `altKey` are not scanned: fixed interaction
- * keys legitimately read them — Shift+Enter, Shift+F10, Shift-multiplied arrows.)
+ * Mac. This scans the web source for `.ctrlKey` and `.metaKey` reads and allows them only under
+ * src/lib/shortcuts/, plus the few files named below. (`shiftKey` and `altKey` are not scanned:
+ * fixed interaction keys legitimately read them — Shift+Enter, Shift+F10, Shift-multiplied
+ * arrows.)
  */
 import { describe, expect, it } from "vitest";
 import fs from "node:fs";
@@ -13,7 +13,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const WEB_SRC = fileURLToPath(new URL("../src", import.meta.url));
-const LIBRARY_WEB_SRC = fileURLToPath(new URL("../../../library/session/src/web", import.meta.url));
+const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const ALLOWED_DIR = "lib/shortcuts";
 
 /**
@@ -26,43 +26,62 @@ const ALLOWED_DIR = "lib/shortcuts";
  */
 const EXCUSED_FILES = new Set([
   "features/workspace/workspace-finder-model.ts",
-  "features/model-picker/model-picker-logic.ts",
-  "features/model-picker/model-picker-modal.tsx",
+  "library/model/src/web/model-picker/model-picker-logic.ts",
+  "library/model/src/web/model-picker/model-picker-modal.tsx",
   "lib/workbench-theme.ts",
 ]);
+
+/**
+ * The roots the guard scans: the app's own `src/`, and each library domain's web half the app
+ * compiles in — a moved file must keep its coverage, and the exceptions below name both
+ * spellings (src-relative for the app's own, repo-relative for a library web half's).
+ */
+const SCAN_ROOTS: ReadonlyArray<readonly [root: string, base: string]> = [
+  [WEB_SRC, ""],
+  ...fs
+    .readdirSync(path.join(REPO_ROOT, "library"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .filter((entry) => fs.existsSync(path.join(REPO_ROOT, "library", entry.name, "src", "web")))
+    .map(
+      (entry) =>
+        [
+          path.join(REPO_ROOT, "library", entry.name, "src", "web"),
+          `library/${entry.name}/src/web/`,
+        ] as const,
+    ),
+];
 
 /** Every `.ctrlKey` / `.metaKey` read outside a comment, as `file:line`. */
 function modifierReads(): { allowed: string[]; elsewhere: string[] } {
   const allowed: string[] = [];
   const elsewhere: string[] = [];
-  const walk = (root: string, prefix: string): void => {
-    const rec = (dir: string): void => {
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
-          rec(full);
-          continue;
-        }
-        if (!/\.tsx?$/.test(entry.name)) continue;
-        const rel = path.relative(root, full).replaceAll(path.sep, "/");
-        if (EXCUSED_FILES.has(rel)) continue;
-        const code = fs
-          .readFileSync(full, "utf8")
-          .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
-          .replace(
-            /(^|[^:])\/\/[^\n]*/g,
-            (m, lead: string) => lead + " ".repeat(m.length - lead.length),
-          );
-        code.split("\n").forEach((line, i) => {
-          if (!/\.(ctrlKey|metaKey)\b/.test(line)) return;
-          (rel.startsWith(ALLOWED_DIR) ? allowed : elsewhere).push(`${prefix}/${rel}:${i + 1}`);
-        });
+  const walk = (root: string, dir: string, base: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(root, full, base);
+        continue;
       }
-    };
-    rec(root);
+      if (!/\.tsx?$/.test(entry.name)) continue;
+      const rel = path.relative(root, full).replaceAll(path.sep, "/");
+      const key = `${base}${rel}`;
+      if (EXCUSED_FILES.has(key)) continue;
+      const code = fs
+        .readFileSync(full, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
+        .replace(
+          /(^|[^:])\/\/[^\n]*/g,
+          (m, lead: string) => lead + " ".repeat(m.length - lead.length),
+        );
+      code.split("\n").forEach((line, i) => {
+        if (!/\.(ctrlKey|metaKey)\b/.test(line)) return;
+        // The app's shortcut library is the one place a read belongs; nothing else is.
+        const inShortcuts = base === "" && rel.startsWith(ALLOWED_DIR);
+        (inShortcuts ? allowed : elsewhere).push(`${key}:${i + 1}`);
+      });
+    }
   };
-  walk(WEB_SRC, "src");
-  walk(LIBRARY_WEB_SRC, "library/session/src/web");
+  for (const [root, base] of SCAN_ROOTS) walk(root, root, base);
   return { allowed, elsewhere };
 }
 

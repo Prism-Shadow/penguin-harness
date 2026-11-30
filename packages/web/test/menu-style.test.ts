@@ -19,7 +19,7 @@ describe("menus and pickers", () => {
 
   it("draw their rows with the Menu family, never a hand-built menu row", () => {
     const handBuilt = SCAN.files
-      .filter((file) => file.root === "web" || file.root === "library:session")
+      .filter((file) => file.root === "web" || file.root.startsWith("library:"))
       .filter((file) => /\bmenuRow(?:Class|Tone)\b/.test(file.text))
       .map((file) => file.id);
     expect(handBuilt).toEqual([]);
@@ -29,7 +29,7 @@ describe("menus and pickers", () => {
     const typed = SCAN.files
       .filter(
         (file) =>
-          (file.root === "web" || file.root === "library:session") && file.name.endsWith(".tsx"),
+          (file.root === "web" || file.root.startsWith("library:")) && file.name.endsWith(".tsx"),
       )
       .filter((file) => /["'`]✓["'`]/.test(file.text))
       .map((file) => file.id);
