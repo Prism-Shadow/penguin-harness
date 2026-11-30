@@ -28,7 +28,7 @@ import { launchApp } from "../../lib/running-apps";
 import { S } from "../../lib/strings";
 import { toastApiError } from "../../lib/toast-api-error";
 import { useProject } from "../../state/project";
-import { installOnAgent } from "../plugins";
+import { installOnAgent } from "@prismshadow/penguin-library-plugin/web";
 
 /** The plugin that ships the workbench, and the workbench's folder on each Agent that has it. */
 const PLUGIN = "rsi-workbench";
