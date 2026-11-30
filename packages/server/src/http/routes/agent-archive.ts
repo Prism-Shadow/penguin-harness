@@ -26,7 +26,7 @@ import {
   zipTopDirectory,
 } from "@prismshadow/penguin-library-agent/agent-zip";
 import { refuseSystemAgentChange } from "../../services/system-agent.js";
-import { migrateWorkbenches } from "../../workbenches/migrate.js";
+import { migrateWorkbenches, serializeAgentWorkbenches } from "../../workbenches/migrate.js";
 import { ensureWorkbenchLinkTarget } from "../../workbenches/migrate-state.js";
 import type { AgentStateEngines } from "../../workbenches/engines.js";
 import { HttpError } from "../errors.js";
@@ -117,21 +117,23 @@ export function agentArchiveRoutes(deps: AgentArchiveRouteDeps): Hono<AppEnv> {
       // the backup taken before the swap holds them and the package's cannot take their ids; then
       // what the server holds open there lets go until the swap is over (Windows cannot rename a
       // watched directory).
-      const pending = await migrateWorkbenches(dir, () => deps.engines.current());
-      if (pending.length > 0) {
-        throw new HttpError(
-          503,
-          "workbench_migration_pending",
-          `Workbenches awaiting migration before overwrite: ${pending.join(", ")}`,
-        );
-      }
-      const imported = await deps.workbenches.whileReleased(projectId, agentId, async () => {
-        const done = await deps.snapshots.importArchive(projectId, agentId, pkg, {
-          preSnapshot: true,
+      const imported = await serializeAgentWorkbenches(dir, async () => {
+        const pending = await migrateWorkbenches(dir, () => deps.engines.current());
+        if (pending.length > 0) {
+          throw new HttpError(
+            503,
+            "workbench_migration_pending",
+            `Workbenches awaiting migration before overwrite: ${pending.join(", ")}`,
+          );
+        }
+        return deps.workbenches.whileReleased(projectId, agentId, async () => {
+          const done = await deps.snapshots.importArchive(projectId, agentId, pkg, {
+            preSnapshot: true,
+          });
+          // A State without workbenches would leave the old place's link leading nowhere.
+          await ensureWorkbenchLinkTarget(dir);
+          return done;
         });
-        // A State without workbenches would leave the old place's link leading nowhere.
-        await ensureWorkbenchLinkTarget(dir);
-        return done;
       });
       res = { mode: "overwritten", ...imported };
     }

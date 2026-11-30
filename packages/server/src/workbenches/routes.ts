@@ -91,7 +91,7 @@ import {
   workbenchArchiveName,
   writeWorkbenchSource,
 } from "./archive.js";
-import { migrateWorkbenches } from "./migrate.js";
+import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import type { AgentStateEngines } from "./engines.js";
 import { withUiRuntime } from "./page-html.js";
 import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
@@ -550,22 +550,9 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     return { base: workbenchesDir(deps.root, projectId, agentId), pending };
   };
 
-  /**
-   * Imports into one Agent run one at a time: which folder an id lands in, whether it is taken
-   * and what is written there are decided together, or two uploads of one id would both find it
-   * free and write into each other.
-   */
-  const importing = new Map<string, Promise<unknown>>();
-  const oneAtATime = <T>(key: string, run: () => Promise<T>): Promise<T> => {
-    const next = (importing.get(key) ?? Promise.resolve()).catch(() => undefined).then(run);
-    importing.set(key, next);
-    void next
-      .finally(() => {
-        if (importing.get(key) === next) importing.delete(key);
-      })
-      .catch(() => undefined);
-    return next;
-  };
+  /** Serializes uploads, rollbacks, deletes, and Agent archive overwrites per Agent directory. */
+  const oneAtATime = <T>(projectId: string, agentId: string, run: () => Promise<T>): Promise<T> =>
+    serializeAgentWorkbenches(agentDir(deps.root, projectId, agentId), run);
 
   // Import one workbench from an uploaded zip (member-level, like the Skills archive route). Its
   // source is written and loaded at once, so the answer carries what the load came to.
@@ -581,7 +568,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
       throw badRequest("The zip archive exceeds the 14MB limit.");
     }
     const parsed = parseWorkbenchArchive(archive);
-    const workbench = await oneAtATime(`${projectId}/${agentId}`, async () => {
+    const workbench = await oneAtATime(projectId, agentId, async () => {
       const { base, pending } = await folders(projectId, agentId);
       if (pending.some((p) => p.toLowerCase() === parsed.id.toLowerCase())) {
         throw new HttpError(
@@ -653,7 +640,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const body = (await c.req.json().catch(() => ({}))) as { revision?: unknown };
     if (typeof body.revision !== "string")
       throw new HttpError(400, "bad_request", "revision is required");
-    const workbench = await oneAtATime(`${projectId}/${agentId}`, () =>
+    const workbench = await oneAtATime(projectId, agentId, () =>
       deps.workbenches.rollback(
         projectId,
         agentId,
@@ -698,7 +685,7 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
 
   app.delete("/:id", async (c) => {
     const { projectId, agentId } = scope(c);
-    await oneAtATime(`${projectId}/${agentId}`, () =>
+    await oneAtATime(projectId, agentId, () =>
       deps.workbenches.remove(projectId, agentId, c.req.param("id"), by(c)),
     ).catch(notFound);
     return c.body(null, 204);

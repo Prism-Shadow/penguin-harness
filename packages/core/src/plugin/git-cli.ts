@@ -253,7 +253,11 @@ function parseCommit(oid: string, body: Buffer): RawCommit {
     if (line.startsWith("tree ")) {
       tree = line.slice(5).trim();
     } else if (line.startsWith("parent ")) {
-      parents.push(line.slice(7).trim());
+      const pid = line.slice(7).trim();
+      if (!isHexOid(pid)) {
+        throw gitError("REPO_CORRUPT", `commit ${oid} has invalid parent oid: ${pid}`);
+      }
+      parents.push(pid);
     } else if (line.startsWith("committer ")) {
       const m = /\s(-?\d+)\s+[+-]\d{4}$/.exec(line);
       if (m) committerTime = Number(m[1]);
@@ -318,6 +322,7 @@ class CatFileBatch {
 
   private ensureStarted(): ChildProcessWithoutNullStreams {
     if (this.closed) throw gitError("IO_ERROR", "GitRepo has been closed");
+    if (this.failed !== null) throw this.failed;
     if (this.child !== null) return this.child;
     const child = startGit(this.git, this.gitdir, ["cat-file", "--batch"]);
     child.on("error", (err) => this.failAll(gitError("IO_ERROR", `cat-file failed`, err)));
@@ -339,7 +344,12 @@ class CatFileBatch {
     });
     child.on("close", (code, signal) => {
       if (this.child === child) this.child = null;
-      if (this.waiting.length > 0 || this.activeStream !== null || this.activeBuffer !== null) {
+      if (
+        this.waiting.length > 0 ||
+        this.activeStream !== null ||
+        this.activeBuffer !== null ||
+        this.skipBytes > 0
+      ) {
         const msg = Buffer.concat(stderr).toString("utf8").trim();
         this.failAll(
           gitError("IO_ERROR", `cat-file --batch closed unexpectedly (${signal ?? code}): ${msg}`),
@@ -572,7 +582,13 @@ class CatFileBatch {
       }
       throw gitError("IO_ERROR", `cannot create ${targetPath}`, err);
     }
-    const child = this.ensureStarted();
+    let child: ChildProcessWithoutNullStreams;
+    try {
+      child = this.ensureStarted();
+    } catch (err) {
+      await fh.close().catch(() => undefined);
+      throw err;
+    }
     return new Promise<number>((resolve, reject) => {
       this.waiting.push({
         kind: "stream",
@@ -716,12 +732,14 @@ async function findPackedRef(filePath: string, ref: string): Promise<string | nu
           : rawLine;
       if (line.length === 0 || line[0] === 0x23 || line[0] === 0x5e) return null;
       const sp = line.indexOf(0x20);
-      if (sp === -1) return null;
-      if (Buffer.compare(line.subarray(sp + 1), wantName) !== 0) return null;
+      if (sp === -1) {
+        throw gitError("INVALID_REF", `malformed record in packed-refs`);
+      }
       const oid = line.subarray(0, sp).toString("latin1");
       if (!isHexOid(oid)) {
-        throw gitError("INVALID_REF", `${ref} in packed-refs is not a commit id`);
+        throw gitError("INVALID_REF", `malformed oid in packed-refs`);
       }
+      if (Buffer.compare(line.subarray(sp + 1), wantName) !== 0) return null;
       return oid;
     };
     for (;;) {
@@ -785,26 +803,40 @@ async function resolveHeadFs(
   gitdir: string,
   batch: CatFileBatch,
 ): Promise<{ ref: string; commit: string | null }> {
-  let headBytes: Buffer | null;
-  try {
-    headBytes = await readRegularFileNonblock(path.join(gitdir, "HEAD"), "HEAD");
-  } catch (err) {
-    if ((err as { code?: unknown }).code === "INVALID_REF") throw err;
-    throw gitError("INVALID_REF", `cannot read HEAD in ${gitdir}`, err);
+  const headPath = path.join(gitdir, "HEAD");
+  let ref: string;
+  const headLink = await fs
+    .lstat(headPath)
+    .then((st) => (st.isSymbolicLink() ? fs.readlink(headPath) : null))
+    .catch(() => null);
+  if (headLink !== null) {
+    // Legacy symlink HEAD: validate link text as a ref name without following arbitrary filesystem paths.
+    if (!isValidRefName(headLink)) {
+      throw gitError("INVALID_REF", `${gitdir} has an invalid symbolic link HEAD`);
+    }
+    ref = headLink;
+  } else {
+    let headBytes: Buffer | null;
+    try {
+      headBytes = await readRegularFileNonblock(headPath, "HEAD");
+    } catch (err) {
+      if ((err as { code?: unknown }).code === "INVALID_REF") throw err;
+      throw gitError("INVALID_REF", `cannot read HEAD in ${gitdir}`, err);
+    }
+    if (headBytes === null) {
+      throw gitError("INVALID_REF", `HEAD is missing in ${gitdir}`);
+    }
+    const headDecoded = decodeStrictUtf8(headBytes);
+    if (headDecoded === null) {
+      throw gitError("INVALID_REF", `HEAD in ${gitdir} is not valid UTF-8`);
+    }
+    const headRaw = stripEol(headDecoded);
+    const match = /^ref:[ \t]+([^\r\n]+)$/.exec(headRaw);
+    if (!match || !match[1] || !isValidRefName(match[1])) {
+      throw gitError("INVALID_REF", `${gitdir} has a detached or unreadable HEAD`);
+    }
+    ref = match[1];
   }
-  if (headBytes === null) {
-    throw gitError("INVALID_REF", `HEAD is missing in ${gitdir}`);
-  }
-  const headDecoded = decodeStrictUtf8(headBytes);
-  if (headDecoded === null) {
-    throw gitError("INVALID_REF", `HEAD in ${gitdir} is not valid UTF-8`);
-  }
-  const headRaw = stripEol(headDecoded);
-  const match = /^ref:[ \t]+([^\r\n]+)$/.exec(headRaw);
-  if (!match || !match[1] || !isValidRefName(match[1])) {
-    throw gitError("INVALID_REF", `${gitdir} has a detached or unreadable HEAD`);
-  }
-  let ref = match[1];
   for (let depth = 0; depth < MAX_SYMREF_DEPTH; depth++) {
     const resolved = await resolveLooseOrPackedRef(gitdir, ref);
     if (resolved === null) return { ref, commit: null };
@@ -815,6 +847,11 @@ async function resolveHeadFs(
     const obj = await batch.read(resolved.oid, "commit");
     if (obj === null || "wrongType" in obj) {
       throw gitError("INVALID_REF", `${ref} does not point to a valid commit`);
+    }
+    try {
+      parseCommit(resolved.oid, obj.body);
+    } catch {
+      throw gitError("INVALID_REF", `${ref} points to a malformed commit ${resolved.oid}`);
     }
     return { ref, commit: resolved.oid };
   }
@@ -864,15 +901,11 @@ function parseLsTreeZ(
 }
 
 function classifyUpdateRefError(stderr: string): GitErrorCode {
-  if (
-    /reference broken|unable to update reflog|unable to append to|permission denied|read-only file system|eacces|erofs|no space left/i.test(
-      stderr,
-    )
-  ) {
+  if (/reference broken|unable to update reflog|unable to append to/i.test(stderr)) {
     return "IO_ERROR";
   }
   if (
-    /is at [0-9a-f]+ but expected|but expected [0-9a-f]+|reference already exists|exists; cannot create|unable to resolve reference|unable to create .*\.lock.*file exists|another git process/i.test(
+    /is at [0-9a-f]+ but expected|reference is missing but expected|but expected [0-9a-f]+|reference already exists|exists; cannot create|unable to resolve reference|unable to create .*\.lock.*file exists|another git process/i.test(
       stderr,
     )
   ) {
@@ -883,8 +916,10 @@ function classifyUpdateRefError(stderr: string): GitErrorCode {
 
 /**
  * Atomically advance `ref` via interactive `git update-ref --no-deref --stdin`.
- * For `expectedParent === null`, inspects `lstat(ref)` WHILE Git holds `<ref>.lock` between
- * `prepare` and `commit` so an existing dangling symbolic ref is rejected with `CAS_CONFLICT`.
+ * While Git holds `<ref>.lock` between `prepare` and `commit`:
+ * - for `expectedParent === null`, rejects any existing loose entry (including dangling symrefs);
+ * - for `expectedParent !== null`, rejects symbolic refs so an alias cannot be overwritten after
+ *   its target moved.
  */
 async function updateRefCas(
   git: CliGitProgram,
@@ -893,22 +928,7 @@ async function updateRefCas(
   commitOid: string,
   expectedParent: string | null,
 ): Promise<void> {
-  if (expectedParent !== null) {
-    const upd = await runGit(
-      git,
-      gitdir,
-      ["update-ref", "--no-deref", ref, commitOid, expectedParent],
-      { allowNonZero: true },
-    );
-    if (upd.status !== 0) {
-      throw gitError(
-        classifyUpdateRefError(upd.stderr),
-        `ref update refused for ${ref}: ${upd.stderr || `exit ${upd.status}`}`,
-      );
-    }
-    return;
-  }
-
+  const refPath = path.join(gitdir, ...ref.split("/"));
   await new Promise<void>((resolve, reject) => {
     let settled = false;
     const finish = (err?: Error) => {
@@ -925,7 +945,7 @@ async function updateRefCas(
     }
     let outBuf = "";
     const stderrChunks: Buffer[] = [];
-    let abortedConflict = false;
+    let abortedReason: string | null = null;
     child.stderr.on("data", (c: Buffer) => stderrChunks.push(c));
     child.stdin.on("error", (err: NodeJS.ErrnoException) => {
       if (err.code !== "EPIPE") finish(gitError("IO_ERROR", `update-ref stdin error`, err));
@@ -934,27 +954,54 @@ async function updateRefCas(
       outBuf += chunk.toString("utf8");
       if (!outBuf.includes("prepare: ok")) return;
       outBuf = "";
-      void fs.lstat(path.join(gitdir, ...ref.split("/"))).then(
-        () => {
-          abortedConflict = true;
-          child.stdin.write("abort\n");
-          child.stdin.end();
-        },
-        (err: NodeJS.ErrnoException) => {
-          if (err.code === "ENOENT") {
-            child.stdin.write("commit\n");
-            child.stdin.end();
-          } else {
+      if (expectedParent === null) {
+        void fs.lstat(refPath).then(
+          () => {
+            abortedReason = `ref ${ref} already exists`;
             child.stdin.write("abort\n");
             child.stdin.end();
-            finish(gitError("IO_ERROR", `cannot inspect ${ref}: ${err.message}`, err));
-          }
-        },
-      );
+          },
+          (err: NodeJS.ErrnoException) => {
+            if (err.code === "ENOENT") {
+              child.stdin.write("commit\n");
+              child.stdin.end();
+            } else {
+              child.stdin.write("abort\n");
+              child.stdin.end();
+              finish(gitError("IO_ERROR", `cannot inspect ${ref}: ${err.message}`, err));
+            }
+          },
+        );
+      } else {
+        void readRegularFileNonblock(refPath, ref, 64 * 1024, true).then(
+          (looseBytes) => {
+            if (looseBytes !== null) {
+              const decoded = decodeStrictUtf8(looseBytes);
+              if (decoded !== null && /^ref:[ \t]+/.test(stripEol(decoded))) {
+                abortedReason = `ref ${ref} is a symbolic ref`;
+                child.stdin.write("abort\n");
+                child.stdin.end();
+                return;
+              }
+            }
+            child.stdin.write("commit\n");
+            child.stdin.end();
+          },
+          (err) => {
+            child.stdin.write("abort\n");
+            child.stdin.end();
+            finish(
+              (err as { code?: unknown }).code === "INVALID_REF"
+                ? gitError("CAS_CONFLICT", `ref ${ref} is not a direct ref`, err)
+                : gitError("IO_ERROR", `cannot inspect ${ref}`, err),
+            );
+          },
+        );
+      }
     });
     child.on("close", (code, signal) => {
-      if (abortedConflict) {
-        finish(gitError("CAS_CONFLICT", `ref ${ref} already exists`));
+      if (abortedReason !== null) {
+        finish(gitError("CAS_CONFLICT", abortedReason));
         return;
       }
       if (signal !== null) {
@@ -973,7 +1020,11 @@ async function updateRefCas(
         );
       }
     });
-    child.stdin.write(`start\ncreate ${ref} ${commitOid}\nprepare\n`);
+    const cmd =
+      expectedParent === null
+        ? `start\ncreate ${ref} ${commitOid}\nprepare\n`
+        : `start\nupdate ${ref} ${commitOid} ${expectedParent}\nprepare\n`;
+    child.stdin.write(cmd);
   });
 }
 
@@ -1224,7 +1275,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           path.join(gitdir, "shallow"),
           "shallow",
           16 * 1024 * 1024,
-        ).catch(() => null);
+        );
         if (shallowBytes !== null) {
           for (const line of shallowBytes.toString("latin1").split(/\r?\n/)) {
             const trimmed = line.trim();
@@ -1288,27 +1339,42 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           }
         }
 
-        let st = await fs
-          .lstat(opts.destDir, { bigint: true })
-          .catch((err: NodeJS.ErrnoException) => {
-            if (err.code === "ENOENT") return null;
-            throw gitError("IO_ERROR", `cannot lstat ${opts.destDir}`, err);
-          });
+        // Strip trailing separators and `/.` lexically so `link/` or `link/.` cannot bypass lstat's no-follow check.
+        let normDest = opts.destDir;
+        const rootLen = path.parse(normDest).root.length;
+        for (;;) {
+          while (
+            normDest.length > Math.max(1, rootLen) &&
+            (normDest.endsWith("/") || (process.platform === "win32" && normDest.endsWith("\\")))
+          ) {
+            normDest = normDest.slice(0, -1);
+          }
+          if (
+            normDest.length > Math.max(2, rootLen + 1) &&
+            (normDest.endsWith("/.") || (process.platform === "win32" && normDest.endsWith("\\.")))
+          ) {
+            normDest = normDest.slice(0, -2);
+            continue;
+          }
+          break;
+        }
+        let st = await fs.lstat(normDest, { bigint: true }).catch((err: NodeJS.ErrnoException) => {
+          if (err.code === "ENOENT") return null;
+          throw gitError("IO_ERROR", `cannot lstat ${opts.destDir}`, err);
+        });
         if (st === null) {
-          await fs.mkdir(opts.destDir, { recursive: true, mode: 0o700 }).catch((err) => {
+          await fs.mkdir(normDest, { recursive: true, mode: 0o700 }).catch((err) => {
             throw gitError("IO_ERROR", `cannot create ${opts.destDir}`, err);
           });
-          st = await fs
-            .lstat(opts.destDir, { bigint: true })
-            .catch((err: NodeJS.ErrnoException) => {
-              throw gitError("IO_ERROR", `cannot lstat ${opts.destDir}`, err);
-            });
+          st = await fs.lstat(normDest, { bigint: true }).catch((err: NodeJS.ErrnoException) => {
+            throw gitError("IO_ERROR", `cannot lstat ${opts.destDir}`, err);
+          });
         }
         if (!st.isDirectory() || st.isSymbolicLink()) {
           throw gitError("DEST_NOT_EMPTY", `${opts.destDir} exists and is not a directory`);
         }
 
-        const destReal = await fs.realpath(opts.destDir).catch((err) => {
+        const destReal = await fs.realpath(normDest).catch((err) => {
           throw gitError("IO_ERROR", `cannot resolve ${opts.destDir}`, err);
         });
         const stReal = await fs.lstat(destReal, { bigint: true }).catch((err) => {
@@ -1671,7 +1737,10 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
     close(): Promise<void> {
       closed = true;
       if (closing === null) {
-        closing = Promise.allSettled([...activeOps.values()]).then(() => batch.close());
+        closing = Promise.allSettled([...activeOps.values()]).then(async () => {
+          await batch.close();
+          opContext.disable();
+        });
       }
       const selfToken = opContext.getStore();
       if (selfToken !== undefined && activeOps.has(selfToken)) {
@@ -1704,6 +1773,13 @@ export function createCliGitEngine(
       if (hasCommondir) {
         throw gitError("IO_ERROR", `split commondir repository is not supported: ${gitdir}`);
       }
+      // Preflight config non-blockingly so a FIFO at `config` cannot hang `git rev-parse`.
+      const cfgFh = await openRegularFileNonblock(path.join(gitdir, "config"), "config").catch(
+        (err) => {
+          throw gitError("IO_ERROR", `cannot inspect config in ${gitdir}`, err);
+        },
+      );
+      await cfgFh?.close().catch(() => undefined);
       const check = await runGit(git, gitdir, ["rev-parse", "--show-object-format"], {
         allowNonZero: true,
       });

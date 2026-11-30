@@ -236,6 +236,7 @@ function wrapRepo(handle: NativeRepo): GitRepo {
       if (closing === null) {
         closing = Promise.allSettled([...activeOps.values()]).then(() => {
           handle.close();
+          opContext.disable();
         });
       }
       const selfToken = opContext.getStore();

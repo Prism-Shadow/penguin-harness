@@ -374,6 +374,8 @@ export class WorkbenchService implements Workbenches {
   private readonly removing = new Set<string>();
   /** Loaded revisions whose version commit has not yet succeeded (e.g. engine started later). */
   private readonly unrecorded = new Map<string, { revision: string; by?: VersionAuthor }>();
+  /** In-flight deferred history retries, drained alongside `loading` by `remove()` and `releaseAgent()`. */
+  private readonly recording = new Map<string, Promise<void>>();
   private resources: ClassCtx["resources"] | null = null;
   private disposed = false;
   /**
@@ -758,6 +760,7 @@ export class WorkbenchService implements Workbenches {
       if (t) clearTimeout(t);
       this.pending.delete(k);
       await this.loading.get(k)?.catch(() => undefined);
+      await this.recording.get(k)?.catch(() => undefined);
       // Move the live folder to a dot-prefixed sibling first so filesystem write permission is
       // verified atomically before touching Git history, and roll back the rename if Git fails.
       const staged = path.join(
@@ -947,9 +950,12 @@ export class WorkbenchService implements Workbenches {
       clearTimeout(t);
       this.pending.delete(k);
     }
-    await Promise.all(
-      [...this.loading].filter(([k]) => k.startsWith(prefix)).map(([, p]) => p.catch(() => {})),
-    );
+    await Promise.all([
+      ...[...this.loading].filter(([k]) => k.startsWith(prefix)).map(([, p]) => p.catch(() => {})),
+      ...[...this.recording]
+        .filter(([k]) => k.startsWith(prefix))
+        .map(([, p]) => p.catch(() => {})),
+    ]);
     for (const [k, l] of this.loaded) {
       if (!k.startsWith(prefix)) continue;
       l.tree?.dispose();
@@ -1047,6 +1053,9 @@ export class WorkbenchService implements Workbenches {
     if (existing && existing.folder.revision === folder.revision) {
       if (this.unrecorded.get(k)?.revision === folder.revision) {
         await this.retryRecordRevision(projectId, agentId, folder);
+        const refreshed = this.loaded.get(k);
+        if (refreshed && refreshed.folder.revision === folder.revision) return refreshed;
+        return this.load(projectId, agentId, folder);
       }
       return existing;
     }
@@ -1153,11 +1162,14 @@ export class WorkbenchService implements Workbenches {
         if (this.unrecorded.get(k)?.revision === folder.revision) {
           await this.retryRecordRevision(projectId, agentId, folder);
         }
-        return {
-          info: await this.info(projectId, agentId, folder.id, current),
-          loaded: false,
-          unloaded: false,
-        };
+        const active = this.loaded.get(k);
+        if (active && active.folder.revision === folder.revision) {
+          return {
+            info: await this.info(projectId, agentId, folder.id, active),
+            loaded: false,
+            unloaded: false,
+          };
+        }
       }
       try {
         const fresh = await this.load(projectId, agentId, folder, by);
@@ -1565,7 +1577,7 @@ export class WorkbenchService implements Workbenches {
     }
   }
 
-  /** Serializes a deferred version retry on the same `loading` queue that `remove()` drains. */
+  /** Serializes a deferred version retry without ever booting or returning a stale instance. */
   private retryRecordRevision(
     projectId: string,
     agentId: string,
@@ -1573,36 +1585,28 @@ export class WorkbenchService implements Workbenches {
   ): Promise<void> {
     const k = key(projectId, agentId, folder.id);
     if (this.removing.has(k)) return Promise.resolve();
-    const after = this.loading.get(k) ?? Promise.resolve();
-    const run = after
-      .catch(() => undefined)
-      .then(async (): Promise<Loaded> => {
-        const current = this.loaded.get(k);
-        const pending = this.unrecorded.get(k);
-        if (
-          !this.disposed &&
-          !this.removing.has(k) &&
-          current &&
-          current.folder.revision === folder.revision &&
-          pending?.revision === folder.revision
-        ) {
-          await this.recordRevision(projectId, agentId, folder, pending.by);
-        }
-        return current ?? (await this.loadNow(projectId, agentId, folder));
-      });
-    this.loading.set(k, run);
+    const afterLoad = this.loading.get(k) ?? Promise.resolve();
+    const afterRec = this.recording.get(k) ?? Promise.resolve();
+    const run = Promise.allSettled([afterLoad, afterRec]).then(async () => {
+      const current = this.loaded.get(k);
+      const pending = this.unrecorded.get(k);
+      if (
+        !this.disposed &&
+        !this.removing.has(k) &&
+        current &&
+        current.folder.revision === folder.revision &&
+        pending?.revision === folder.revision
+      ) {
+        await this.recordRevision(projectId, agentId, folder, pending.by);
+      }
+    });
+    this.recording.set(k, run);
     void run
       .finally(() => {
-        if (this.loading.get(k) === run) {
-          this.loading.delete(k);
-          this.loadingRevision.delete(k);
-        }
+        if (this.recording.get(k) === run) this.recording.delete(k);
       })
       .catch(() => undefined);
-    return run.then(
-      () => undefined,
-      () => undefined,
-    );
+    return run;
   }
 
   /** Drops a workbench's instance and tells the Project's users it is gone. */

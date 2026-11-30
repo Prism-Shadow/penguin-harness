@@ -298,6 +298,17 @@ const RESTORE_STAGING = `.restore${TMP_SUFFIX}`;
  * `state.json`, `node_modules/`, and dot entries stay untouched; on any rename failure all moved
  * files are put back (or kept in `aside` and reported in an `AggregateError`).
  */
+async function hasExcludedEntries(rootDir: string, dirPath: string): Promise<boolean> {
+  const entries = await fs.readdir(dirPath, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dirPath, entry.name);
+    const rel = path.relative(rootDir, full).replaceAll("\\", "/");
+    if (!isSourcePath(rel)) return true;
+    if (entry.isDirectory() && (await hasExcludedEntries(rootDir, full))) return true;
+  }
+  return false;
+}
+
 export async function restoreSourceFromDir(
   folder: WorkbenchFolder,
   populate: (incomingDir: string) => Promise<string[]>,
@@ -309,8 +320,25 @@ export async function restoreSourceFromDir(
   await fs.mkdir(incoming);
   await fs.mkdir(aside);
   const moved: Array<{ from: string; to: string }> = [];
-  const move = async (from: string, to: string) => {
-    await fs.mkdir(path.dirname(to), { recursive: true });
+  const createdLiveDirs: string[] = [];
+  const ensureLiveDir = async (dirPath: string) => {
+    const rel = path.relative(folder.dir, dirPath);
+    if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
+      await fs.mkdir(dirPath, { recursive: true });
+      return;
+    }
+    let cur = folder.dir;
+    for (const seg of rel.split(path.sep)) {
+      cur = path.join(cur, seg);
+      if (!(await fs.lstat(cur).catch(() => null))) {
+        await fs.mkdir(cur);
+        createdLiveDirs.push(cur);
+      }
+    }
+  };
+  const move = async (from: string, to: string, trackLive = false) => {
+    if (trackLive) await ensureLiveDir(path.dirname(to));
+    else await fs.mkdir(path.dirname(to), { recursive: true });
     await fs.rename(from, to);
     moved.push({ from, to });
   };
@@ -326,15 +354,31 @@ export async function restoreSourceFromDir(
     }
     for (const rel of incomingFiles) {
       const blocker = await blockerOf(folder.dir, rel);
-      if (blocker !== null) await move(blocker, path.join(aside, String(set++)));
-      await move(path.join(incoming, rel), path.join(folder.dir, rel));
+      if (blocker !== null) {
+        const st = await fs.lstat(blocker).catch(() => null);
+        if (st?.isDirectory() && (await hasExcludedEntries(folder.dir, blocker))) {
+          throw new Error(
+            `cannot replace directory ${path.relative(folder.dir, blocker)} with a file: it contains files excluded from versioning`,
+          );
+        }
+        await move(blocker, path.join(aside, String(set++)));
+      }
+      await move(path.join(incoming, rel), path.join(folder.dir, rel), true);
     }
   } catch (err) {
     if (moved.length > 0) {
       try {
         for (const { from, to } of moved.reverse()) {
+          if (createdLiveDirs.includes(from)) {
+            for (const dir of [...createdLiveDirs].reverse()) {
+              await fs.rmdir(dir).catch(() => undefined);
+            }
+          }
           await fs.mkdir(path.dirname(from), { recursive: true });
           await fs.rename(to, from);
+        }
+        for (const dir of [...createdLiveDirs].reverse()) {
+          await fs.rmdir(dir).catch(() => undefined);
         }
       } catch (undo) {
         throw new AggregateError(

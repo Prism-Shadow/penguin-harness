@@ -140,7 +140,7 @@ export async function migrateWorkbenchesIntoState(
     }
     // Still being written: a later access looks again.
     if (opts.settled !== true && !(await (folder ? sourceSettled(folder) : entrySettled(dir)))) {
-      if (folder !== null) pending.push(folder.id);
+      if (entry.isDirectory() && isWorkbenchId(entry.name)) pending.push(entry.name);
       continue;
     }
     if (folder === null) {

@@ -100,6 +100,23 @@ async function convertHistory(base: string): Promise<void> {
 
 /** The run in flight per Agent directory: every caller for one Agent awaits the same run. */
 const running = new Map<string, Promise<string[]>>();
+const agentMutations = new Map<string, Promise<unknown>>();
+
+/**
+ * Serializes mutating workbench operations (upload, rollback, delete, and Agent archive overwrite)
+ * per Agent directory so concurrent mutations never interleave on the same folder layout.
+ */
+export function serializeAgentWorkbenches<T>(agentDir: string, run: () => Promise<T>): Promise<T> {
+  const key = path.resolve(agentDir);
+  const next = (agentMutations.get(key) ?? Promise.resolve()).catch(() => undefined).then(run);
+  agentMutations.set(key, next);
+  void next
+    .finally(() => {
+      if (agentMutations.get(key) === next) agentMutations.delete(key);
+    })
+    .catch(() => undefined);
+  return next;
+}
 
 /**
  * Every one-time step an Agent's workbenches need, in order: the Workflow conversion, then the

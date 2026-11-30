@@ -206,6 +206,10 @@ fn open_regular_file_nonblock(
                 return Ok(None);
             }
             #[cfg(unix)]
+            if allow_dir_as_absent && matches!(e.raw_os_error(), Some(libc::ENOTDIR)) {
+                return Err(git_err("CAS_CONFLICT", format!("ref path conflict at {label}: {e}")));
+            }
+            #[cfg(unix)]
             if matches!(e.raw_os_error(), Some(libc::ELOOP) | Some(libc::EISDIR)) {
                 return Err(git_err("INVALID_REF", format!("{label} is not a regular file")));
             }
@@ -255,8 +259,13 @@ fn read_regular_file_nonblock(
 }
 
 /// Streams `packed-refs` to EOF over a non-blocking regular-file handle, rejecting any
-/// ancestor/descendant D/F conflict with `ref_name` without silently truncating large files.
-fn check_packed_refs_df_conflict(packed_path: &Path, ref_name: &str) -> Result<()> {
+/// ancestor/descendant D/F conflict (and on case-insensitive filesystems, case-aliasing refs such
+/// as `Topic` vs `topic`) without silently truncating large files.
+fn check_packed_refs_df_conflict(
+    packed_path: &Path,
+    ref_name: &str,
+    ignore_case: bool,
+) -> Result<()> {
     use std::io::{BufRead, BufReader};
     let Some(file) = open_regular_file_nonblock(packed_path, "packed-refs", false)
         .map_err(|e| git_err("IO_ERROR", e.reason))?
@@ -266,6 +275,13 @@ fn check_packed_refs_df_conflict(packed_path: &Path, ref_name: &str) -> Result<(
     let target = ref_name.as_bytes();
     let mut reader = BufReader::new(file);
     let mut raw_line = Vec::new();
+    let eq_bytes = |a: &[u8], b: &[u8]| -> bool {
+        if ignore_case {
+            a.eq_ignore_ascii_case(b)
+        } else {
+            a == b
+        }
+    };
     loop {
         raw_line.clear();
         let n = reader
@@ -274,9 +290,7 @@ fn check_packed_refs_df_conflict(packed_path: &Path, ref_name: &str) -> Result<(
         if n == 0 {
             break;
         }
-        let line = raw_line
-            .strip_suffix(b"\n")
-            .unwrap_or(&raw_line);
+        let line = raw_line.strip_suffix(b"\n").unwrap_or(&raw_line);
         let line = line.strip_suffix(b"\r").unwrap_or(line);
         if line.is_empty() || line[0] == b'#' || line[0] == b'^' {
             continue;
@@ -285,13 +299,14 @@ fn check_packed_refs_df_conflict(packed_path: &Path, ref_name: &str) -> Result<(
             continue;
         };
         let existing = &line[sp + 1..];
+        let is_alias = ignore_case && eq_bytes(target, existing);
         let is_ancestor = target.len() > existing.len()
-            && target.starts_with(existing)
+            && eq_bytes(&target[..existing.len()], existing)
             && target[existing.len()] == b'/';
         let is_descendant = existing.len() > target.len()
-            && existing.starts_with(target)
+            && eq_bytes(&existing[..target.len()], target)
             && existing[target.len()] == b'/';
-        if is_ancestor || is_descendant {
+        if is_alias || is_ancestor || is_descendant {
             return Err(git_err(
                 "CAS_CONFLICT",
                 format!(
@@ -366,9 +381,13 @@ fn write_blob_from_file(repo: &gix::Repository, path: &str) -> Result<gix::hash:
         opts.share_mode(FILE_SHARE_READ)
             .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
-    let file = opts
-        .open(path)
-        .map_err(|e| git_err("IO_ERROR", format!("cannot open {path}: {e}")))?;
+    let file = opts.open(path).map_err(|e| {
+        #[cfg(windows)]
+        if e.raw_os_error() == Some(32) {
+            return git_err("SOURCE_CHANGED", format!("{path} is open for writing: {e}"));
+        }
+        git_err("IO_ERROR", format!("cannot open {path}: {e}"))
+    })?;
     let meta_before = file
         .metadata()
         .map_err(|e| git_err("IO_ERROR", format!("cannot stat {path}: {e}")))?;
@@ -997,6 +1016,7 @@ fn extract_tree_sync(
             }
             break;
         }
+        let norm_dest = Path::new(std::ffi::OsStr::from_bytes(raw_dest));
         let c_dest = std::ffi::CString::new(raw_dest)
             .map_err(|_| git_err("INVALID_PATH", format!("{dest_dir} contains NUL")))?;
         let open_dest = || unsafe {
@@ -1007,7 +1027,7 @@ fn extract_tree_sync(
         };
         let mut fd = open_dest();
         if fd < 0 && io::Error::last_os_error().kind() == io::ErrorKind::NotFound {
-            fs::create_dir_all(dest)
+            fs::create_dir_all(norm_dest)
                 .map_err(|e| git_err("IO_ERROR", format!("cannot create {dest_dir}: {e}")))?;
             fd = open_dest();
         }
@@ -1126,8 +1146,28 @@ fn extract_tree_sync(
     let mut files = Vec::new();
     let mut total_bytes: u64 = 0;
 
+    const MAX_EXTRACT_BLOB_BYTES: u64 = 256 * 1024 * 1024;
     for entry in selected {
         let blob_id = oid_of(&entry.oid).map_err(|e| git_err("REPO_CORRUPT", e.reason))?;
+        let hdr = repo
+            .find_header(blob_id)
+            .map_err(|e| git_err("REPO_CORRUPT", format!("blob {blob_id} invalid or missing: {e}")))?;
+        if hdr.kind() != gix::objs::Kind::Blob {
+            return Err(git_err(
+                "REPO_CORRUPT",
+                format!("tree entry {} points to {}, not blob", entry.rel, hdr.kind()),
+            ));
+        }
+        if hdr.size() > MAX_EXTRACT_BLOB_BYTES {
+            return Err(git_err(
+                "IO_ERROR",
+                format!(
+                    "blob {} ({} bytes) exceeds in-process extraction budget ({MAX_EXTRACT_BLOB_BYTES} bytes)",
+                    entry.rel,
+                    hdr.size()
+                ),
+            ));
+        }
         let blob = repo
             .find_blob(blob_id)
             .map_err(|e| git_err("REPO_CORRUPT", format!("blob {blob_id} invalid or missing: {e}")))?;
@@ -1692,8 +1732,13 @@ fn cas_ref_sync(
     let had_packed_before = verify_regular_file_nonblock(&packed_path, "packed-refs", false)
         .map_err(|e| git_err("IO_ERROR", e.reason))?;
     let loose_path = repo.git_dir().join(ref_name);
-    let _ = verify_regular_file_nonblock(&loose_path, ref_name, true)
-        .map_err(|e| git_err("IO_ERROR", e.reason))?;
+    let _ = verify_regular_file_nonblock(&loose_path, ref_name, true).map_err(|e| {
+        if e.reason.starts_with("GIT_ERROR:CAS_CONFLICT:") {
+            e
+        } else {
+            git_err("IO_ERROR", e.reason)
+        }
+    })?;
 
     let edit = RefEdit::update(full_name.clone(), new_id, expected, "");
     // When packed-refs already exists, gix's prepare() acquires packed-refs.lock before locking
@@ -1735,7 +1780,11 @@ fn cas_ref_sync(
             drop(prepared);
             return Err(git_err("CAS_CONFLICT", format!("ref {ref_name} already exists")));
         }
-        if let Err(err) = check_packed_refs_df_conflict(&packed_path, ref_name) {
+        let ignore_case = repo
+            .config_snapshot()
+            .boolean("core.ignoreCase")
+            .unwrap_or(cfg!(any(target_os = "macos", target_os = "windows")));
+        if let Err(err) = check_packed_refs_df_conflict(&packed_path, ref_name, ignore_case) {
             drop(prepared);
             return Err(err);
         }

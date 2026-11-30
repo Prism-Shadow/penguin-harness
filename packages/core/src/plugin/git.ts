@@ -81,6 +81,7 @@ export interface GitCommitInput {
 }
 
 export interface GitTreeEntry {
+  /** Relative '/'-separated entry path (may include legacy names such as '\' from existing trees for caller filtering; `extractTree` validates extractability). */
   rel: GitRelPath;
   /** Git blob OID (content hash), returned directly from the tree object at zero extra cost. */
   oid: GitOid;
