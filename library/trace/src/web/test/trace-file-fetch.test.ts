@@ -11,14 +11,15 @@ import { createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HistoryProgress, TraceAnalysisResponse } from "@prismshadow/penguin-server/api";
 import { TraceFileView } from "@prismshadow/penguin-library-trace/web/traces/trace-file-view";
-import { ThemeProvider } from "../src/state/theme";
-import { mount, run, settle, unmountAll } from "./helpers/dom";
-import { json, stubFetch } from "./helpers/fetch";
-import { socketWorld } from "./helpers/api-socket-world";
+import { ThemeProvider } from "@prismshadow/penguin-web/internal";
+import { mount, run, settle, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
+import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import { socketWorld } from "@prismshadow/penguin-web/test-helpers/api-socket-world";
 
-vi.mock("../test/socket-stand-in", async (importActual) => {
-  const actual = await importActual<typeof import("../src/api/socket")>();
-  const { socketWorld } = await import("./helpers/api-socket-world");
+vi.mock("@prismshadow/penguin-web/test/socket-stand-in", async (importActual) => {
+  const actual =
+    await importActual<typeof import("@prismshadow/penguin-web/test/socket-stand-in")>();
+  const { socketWorld } = await import("@prismshadow/penguin-web/test-helpers/api-socket-world");
   return { ...actual, apiSocket: socketWorld.apiSocket };
 });
 

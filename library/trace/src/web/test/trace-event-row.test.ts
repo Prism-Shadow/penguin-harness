@@ -15,8 +15,8 @@ import { createElement as h } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AmspRecord } from "@prismshadow/amsp";
 import { EventRow } from "@prismshadow/penguin-library-trace/web/traces/trace-event-row";
-import { S } from "../src/lib/strings";
-import { click, mount, unmountAll } from "./helpers/dom";
+import { S } from "@prismshadow/penguin-web/internal";
+import { click, mount, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 const at = "2026-10-23T02:32:26.000Z";
 const record = (

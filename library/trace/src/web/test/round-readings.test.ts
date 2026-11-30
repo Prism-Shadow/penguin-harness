@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { roundReadingRows } from "@prismshadow/penguin-library-trace/web/traces/round-readings";
-import { S } from "../src/lib/strings";
+import { S } from "@prismshadow/penguin-web/internal";
 
 const TOKENS = { cacheRead: 30_000, cacheWrite: 2_000, output: 1_234 };
 

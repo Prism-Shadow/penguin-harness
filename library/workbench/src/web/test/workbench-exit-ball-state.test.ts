@@ -17,7 +17,7 @@ import {
   readExitBall,
   writeExitBall,
 } from "@prismshadow/penguin-library-workbench/web/workbenches/exit-ball-state";
-import { blockedStorage, memoryStorage } from "./helpers/storage";
+import { blockedStorage, memoryStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 const PAGE = { width: 1280, height: 720 };
 

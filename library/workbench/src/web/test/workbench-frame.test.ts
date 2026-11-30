@@ -10,9 +10,8 @@ import { MemoryRouter, useLocation } from "react-router";
 import { afterEach, expect, it, vi } from "vitest";
 import { AppWindow } from "@prismshadow/penguin-ui";
 import { WorkbenchFrame } from "@prismshadow/penguin-library-workbench/web/workbenches/workbench-frame";
-import { LocaleProvider } from "../src/state/locale";
-import { ThemeProvider } from "../src/state/theme";
-import { mount, run, unmountAll } from "./helpers/dom";
+import { LocaleProvider, ThemeProvider } from "@prismshadow/penguin-web/internal";
+import { mount, run, unmountAll } from "@prismshadow/penguin-web/test-helpers/dom";
 
 afterEach(async () => {
   await unmountAll();

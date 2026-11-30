@@ -9,8 +9,7 @@
  * what gets exercised — the same approach as agent-settings-options.test.ts.)
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { en } from "../src/lib/strings-en";
-import { setActiveStrings, zh } from "../src/lib/strings";
+import { en, setActiveStrings, zh } from "@prismshadow/penguin-web/internal";
 import { compactionBadgeLabel } from "@prismshadow/penguin-library-trace/web/traces/trace-file-view";
 
 // S is a live binding shared across the suite: always hand it back the default.
