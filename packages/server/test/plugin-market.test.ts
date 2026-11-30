@@ -413,6 +413,26 @@ describe("the plugin market", () => {
       expect(remote.calls.map((c) => c.url)).toEqual([DOC_URL, COVER, THUMB]);
     });
 
+    it("falls back from a missing named thumbnail to its named original image", async () => {
+      const remote = fakeFetch(site(DOC, { [COVER]: () => picture(WEBP) }));
+      const res = await asset(market(remote), "alpha/cover-640.webp");
+      expect(res.status).toBe(200);
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(WEBP);
+      expect(res.headers.get("content-type")).toBe("image/webp");
+      expect(remote.calls.map((call) => call.url)).toEqual([
+        DOC_URL,
+        THUMB,
+        COVER,
+      ]);
+    });
+
+    it("returns 404 when both a named thumbnail and its original image are unavailable", async () => {
+      const remote = fakeFetch(site(DOC));
+      const res = await asset(market(remote), "alpha/cover-640.webp");
+      expect(res.status).toBe(404);
+      expect(remote.calls.map((call) => call.url)).toEqual([DOC_URL, THUMB, COVER]);
+    });
+
     it("fetches a picture through the mirror rules when its URL answers nothing", async () => {
       const remote = fakeFetch(
         site(DOC, { "https://mirror.example/plugins/alpha/cover.webp": () => picture(WEBP) }),

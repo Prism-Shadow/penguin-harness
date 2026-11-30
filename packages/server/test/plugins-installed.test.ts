@@ -588,7 +588,9 @@ describe("installed plugins", () => {
         version: "1.0.0",
         library: true,
       });
-      expect(result.plugins).toEqual([]);
+      expect(result.plugins).toContainEqual(
+        expect.objectContaining({ specifier: "@acme/channels", here: false }),
+      );
     } finally {
       serve.close();
       serve.closeAllConnections();

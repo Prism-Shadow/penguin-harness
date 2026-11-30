@@ -166,8 +166,25 @@ describe("plugin import and export", () => {
       library: true,
       modules: false,
     });
-    expect(body.plugins).toEqual([]);
+    expect(body.plugins).toContainEqual(
+      expect.objectContaining({ specifier: "@acme/notes", here: false }),
+    );
     expect(await projectConfig()).not.toContain("@acme/notes");
+
+    const listed = await admin.get("/api/projects/default_project/plugins/installed");
+    expect(((await listed.json()) as InstalledPluginsResponse).plugins).toContainEqual(
+      expect.objectContaining({ specifier: "@acme/notes", here: false }),
+    );
+    const unchanged = await importZip(admin, notesPackage());
+    expect(unchanged.status).toBe(200);
+    expect(((await unchanged.json()) as InstalledPluginsResponse).plugins).toContainEqual(
+      expect.objectContaining({ specifier: "@acme/notes", here: false }),
+    );
+    expect((await library(admin)).find((p) => p.name === "notes")).toMatchObject({
+      package: "@acme/notes",
+      source: "installed",
+      version: "1.0.0",
+    });
 
     const notes = (await library(admin)).find((p) => p.name === "notes");
     expect(notes).toMatchObject({ package: "@acme/notes", source: "installed", version: "1.0.0" });
@@ -312,6 +329,31 @@ describe("plugin import and export", () => {
       name: "@acme/notes",
       library: true,
     });
+  });
+
+  it("serializes concurrent uploads of the same archive", async () => {
+    const admin = await boot();
+    const results = await Promise.all([
+      importZip(admin, notesPackage()),
+      importZip(admin, notesPackage()),
+      importZip(admin, notesPackage()),
+    ]);
+    expect(results.map((result) => result.status).sort()).toEqual([201, 409, 409]);
+    for (const result of results.filter((item) => item.status === 409)) {
+      expect(await result.json()).toMatchObject({ error: { code: "plugin_exists" } });
+    }
+    expect(npm.calls).toHaveLength(1);
+  });
+
+  it("rejects a valid npm package zip with no plugin contributions", async () => {
+    const admin = await boot();
+    const result = await importZip(admin, {
+      "package.json": JSON.stringify({ name: "native-bin-zip", version: "1.0.0", main: "index.cjs" }),
+      "index.cjs": "module.exports = { ok: true };\n",
+    });
+    expect(result.status).toBe(400);
+    expect(await result.json()).toMatchObject({ error: { code: "not_a_plugin" } });
+    expect(npm.calls).toEqual([]);
   });
 
   it("asks before replacing another installed version, and leaves the same version as it is", async () => {

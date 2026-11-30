@@ -73,34 +73,38 @@ export function pluginMarketRoutes({
       return c.json(errorBody("bad_request", "path is required"), 400);
     }
     const { document } = await source.read();
-    if (!marketPicturePaths(document).has(path)) {
+    const paths = marketPicturePaths(document);
+    if (!paths.has(path)) {
       return c.json(errorBody("not_found", "The plugin market names no such picture."), 404);
     }
+    const candidates = [path];
+    const original = path.replace(/-640(?=\.[^.]+$)/, "");
+    if (original !== path && paths.has(original)) candidates.push(original);
     // A path the embedded document names may be a cover this build ships: served as shipped,
     // with no fetch, which is what holds offline and with the published document off.
-    if (marketPicturePaths(embeddedMarketDocument()).has(path)) {
-      const dir = bundled();
-      const shipped = dir === null ? null : await readBundledPicture(dir, path);
-      if (shipped !== null) return pictureResponse(shipped);
-    }
-    // Either document's paths sit beside the published one, of which the embedded is a copy. With
-    // the published document off there is nowhere to fetch from, and nothing was ever kept.
-    let url: string | null = null;
-    if (source.url !== null) {
-      try {
-        url = new URL(path, source.url).href;
-      } catch {
-        url = null;
+    for (const candidate of candidates) {
+      if (marketPicturePaths(embeddedMarketDocument()).has(candidate)) {
+        const dir = bundled();
+        const shipped = dir === null ? null : await readBundledPicture(dir, candidate);
+        if (shipped !== null) return pictureResponse(shipped);
       }
+      // Either document's paths sit beside the published one, of which the embedded is a copy.
+      // With the published document off there is nowhere to fetch from, and nothing was kept.
+      let url: string | null = null;
+      if (source.url !== null) {
+        try {
+          url = new URL(candidate, source.url).href;
+        } catch {
+          url = null;
+        }
+      }
+      const picture = url === null ? null : await pictures.get(url);
+      if (picture !== null) return pictureResponse(picture);
     }
-    const picture = url === null ? null : await pictures.get(url);
-    if (picture === null) {
-      return c.json(
-        errorBody("market_picture_unavailable", "The picture could not be fetched."),
-        404,
-      );
-    }
-    return pictureResponse(picture);
+    return c.json(
+      errorBody("market_picture_unavailable", "The picture could not be fetched."),
+      404,
+    );
   });
   return app;
 }
