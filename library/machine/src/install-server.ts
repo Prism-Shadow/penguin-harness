@@ -46,9 +46,71 @@ import type { MachineChannel } from "./transport/index.js";
  * owners and ids, which mean nothing over there. Modes are kept: an exec bit is the one
  * piece of metadata the store needs (hmr/pushed-build.ts).
  */
+/**
+ * Collects the store paths referenced by `harness.json` that exist under `hmrDir`,
+ * so replication sends only the active build rather than obsolete versions and `*.tmp`
+ * leftovers. Returns null when `harness.json` has no matching store files on disk (e.g.
+ * a minimal synthetic fixture), in which case callers fall back to packing `store/`.
+ */
+function referencedStoreEntries(hmrDir: string): string[] | null {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(hmrDir, "harness.json"), "utf8")) as {
+      platform?: { bundle?: unknown };
+      cli?: { bundle?: unknown };
+      web?: { manifest?: unknown };
+      assets?: { dir?: unknown };
+      blobs?: unknown;
+    };
+    const entries = new Set<string>();
+    const addIfPresent = (rel: unknown) => {
+      if (typeof rel !== "string" || !rel.startsWith("store/") || rel.includes("..")) return;
+      if (fs.existsSync(path.join(hmrDir, ...rel.split("/")))) entries.add(rel);
+    };
+    addIfPresent(raw.platform?.bundle);
+    addIfPresent(raw.cli?.bundle);
+    addIfPresent(raw.web?.manifest);
+    addIfPresent(raw.assets?.dir);
+    const addBlob = (sha: unknown) => {
+      if (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha)) return;
+      addIfPresent(`store/blobs/${sha.slice(0, 2)}/${sha}`);
+    };
+    if (Array.isArray(raw.blobs)) {
+      for (const sha of raw.blobs) addBlob(sha);
+    }
+    if (typeof raw.assets?.dir === "string" && raw.assets.dir.startsWith("store/")) {
+      const assetsJson = path.join(hmrDir, ...raw.assets.dir.split("/"), "assets.json");
+      if (fs.existsSync(assetsJson)) {
+        try {
+          const rec = JSON.parse(fs.readFileSync(assetsJson, "utf8")) as {
+            files?: Record<string, unknown>;
+          };
+          if (rec.files && typeof rec.files === "object") {
+            for (const sha of Object.values(rec.files)) addBlob(sha);
+          }
+        } catch {
+          /* ignore unreadable assets.json */
+        }
+      }
+    }
+    return entries.size > 0 ? [...entries].sort() : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function packHmrState(hmrDir: string): Promise<Buffer> {
   const chunks: Buffer[] = [];
-  const stream = tar.c({ gzip: true, cwd: hmrDir, portable: true }, ["harness.json", "store"]);
+  // Always pack store entries BEFORE harness.json, and exclude stale *.tmp artifacts.
+  const storeEntries = referencedStoreEntries(hmrDir) ?? ["store"];
+  const stream = tar.c(
+    {
+      gzip: true,
+      cwd: hmrDir,
+      portable: true,
+      filter: (entryPath) => !entryPath.endsWith(".tmp"),
+    },
+    [...storeEntries, "harness.json"],
+  );
   for await (const chunk of stream) chunks.push(Buffer.from(chunk as Uint8Array));
   return Buffer.concat(chunks);
 }
@@ -657,7 +719,12 @@ export async function installOnRemote(opts: {
       output.push(install.stdout.trim());
     }
 
-    if (plan.hmrDir !== null && !sameBuild(identity.harness, plan.harness)) {
+    // Reinstall (forceInstaller) always replicates the store even when remote harness.json
+    // already matches plan.harness — recovering machines whose manifest landed without its store.
+    if (
+      plan.hmrDir !== null &&
+      (opts.forceInstaller === true || !sameBuild(identity.harness, plan.harness))
+    ) {
       say("Replicating the pushed version…");
       // harness.json and store/ only: uploads/ is this machine's scratch, not state. Packed
       // here, then handed to the machine's tar on the session's stdin.

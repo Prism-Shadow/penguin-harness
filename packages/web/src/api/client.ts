@@ -357,10 +357,10 @@ async function callOverSocket(
       if (retriesOverHttp(err, method, target !== null)) return null;
       if (isReadMethod(method)) throw new ApiError(0, "machine_no_answer", S.errors.networkError);
     }
-    // The socket closed under the call, or there was no socket to be had at all (the call is
-    // refused then, before any frame goes out). A lost answer is a lost answer whichever
-    // transport lost it, so this is not retried blindly: the frame may have been delivered and
-    // acted on — report it as a network error.
+    // Local idempotent reads (target === null) whose socket closed or was unavailable can safely
+    // fall back to HTTP fetch: nothing was mutated and there is no remote tunnel to pile up on.
+    // Writes and machine-targeted calls are not retried blindly — report as a network error.
+    if (isReadMethod(method) && target === null) return null;
     throw new ApiError(0, "network_error", S.errors.networkError);
   }
   // The socket frames a `text/*` answer as its text (server/src/socket/serve.ts answerOnce), so

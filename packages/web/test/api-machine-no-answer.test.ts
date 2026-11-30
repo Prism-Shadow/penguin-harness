@@ -28,7 +28,7 @@ const hub = vi.hoisted(() => ({
   answer: (() => "silent") as (
     method: string,
     path: string,
-  ) => { status: number; headers: Record<string, string>; body: unknown } | "silent",
+  ) => { status: number; headers: Record<string, string>; body: unknown } | "silent" | "closed",
   socketLive: true,
   timeoutError: (() => new Error("socket_timeout")) as (live: boolean) => Error,
 }));
@@ -48,6 +48,7 @@ vi.mock("../test/socket-stand-in", async (importActual) => {
       call: (method: string, path: string) => {
         hub.calls.push({ method, path, at: Date.now() });
         const a = hub.answer(method, path);
+        if (a === "closed") return Promise.reject(new Error("socket_closed"));
         if (a !== "silent") return Promise.resolve(a);
         return new Promise((_, reject) =>
           setTimeout(() => reject(hub.timeoutError(hub.socketLive)), actual.ANSWER_TIMEOUT_MS),
@@ -116,6 +117,23 @@ describe("an unanswered read and HTTP", () => {
     const caught = res.catch((e: unknown) => e);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(await caught).toMatchObject({ code: "network_error" });
+    expect(fetches).toEqual([]);
+  });
+
+  it("falls back to HTTP for a local read when the socket closes, but never for a write or machine read", async () => {
+    hub.answer = () => "closed";
+    void apiFetch("/api/projects");
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fetches.map((f) => f.url)).toEqual(["/api/projects"]);
+
+    fetches = [];
+    await expect(apiFetch("/api/projects", { method: "POST", body: {} })).rejects.toMatchObject({
+      code: "network_error",
+    });
+    await expect(apiFetch(MACHINE_PATH, { server: "m1" })).rejects.toMatchObject({
+      code: "network_error",
+    });
     expect(fetches).toEqual([]);
   });
 

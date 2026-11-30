@@ -255,10 +255,23 @@ export function runInstallScriptCommand(
 export function unpackStoreCommand(platform: RemotePlatform, layout: RemoteLayout): string {
   if (platform === "win32") {
     const root = `${layout.dataRoot.win}\\hmr`;
-    return `(if not exist ${cmdQuote(root)} mkdir ${cmdQuote(root)}) & tar -xzf - -C ${cmdQuote(root)}`;
+    const stage = `${root}\\.staging.%RANDOM%`;
+    return (
+      `set "s=${stage}" & (if not exist ${cmdQuote(root)} mkdir ${cmdQuote(root)}) & mkdir "%s%"` +
+      ` && tar -xzf - -C "%s%"` +
+      ` && (if exist "%s%\\store" xcopy /E /I /Y /Q "%s%\\store" ${cmdQuote(`${root}\\store`)} >nul)` +
+      ` && move /Y "%s%\\harness.json" ${cmdQuote(`${root}\\harness.json`)} >nul` +
+      ` && rmdir /S /Q "%s%"` +
+      ` || (rmdir /S /Q "%s%" 2>nul & exit /b 1)`
+    );
   }
   const root = `${layout.dataRoot.posix}/hmr`;
-  return `mkdir -p "${root}" && tar -xzf - -C "${root}"`;
+  const stage = `${root}/.staging.$`;
+  return (
+    `s="${stage}" && rm -rf "$s" && mkdir -p "${root}/store" "$s"` +
+    ` && if tar -xzf - -C "$s" && ([ ! -d "$s/store" ] || cp -Rp "$s/store/." "${root}/store/") && mv -f "$s/harness.json" "${root}/harness.json";` +
+    ` then rm -rf "$s"; else rc=$?; rm -rf "$s"; exit $rc; fi`
+  );
 }
 
 /**

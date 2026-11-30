@@ -3547,6 +3547,9 @@ export class MachinesService {
       this.#effects.runOn,
       this.repo.get(address)?.platform ?? null,
     );
+    if (before.state.kind === "unreachable") {
+      return { ok: false, detail: before.state.detail };
+    }
     if (before.state.kind !== "running") {
       say("Its server was not running; the new build will be used when it next starts.");
       return { ok: true };

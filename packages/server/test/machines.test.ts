@@ -486,14 +486,24 @@ describe("ssh / scp invocations", () => {
     // from THERE. Extracting into the data root instead lands them one directory above where
     // hmr/host.ts reads them: the machine keeps answering with whatever it already had, and
     // the replication reports success while achieving nothing.
-    expect(unpackStoreCommand("linux", RELEASE)).toBe(
-      'mkdir -p "$HOME/.penguin/data/hmr" && tar -xzf - -C "$HOME/.penguin/data/hmr"',
+    const linuxRelease = unpackStoreCommand("linux", RELEASE);
+    expect(linuxRelease).toContain('s="$HOME/.penguin/data/hmr/.staging.$"');
+    expect(linuxRelease).toContain('tar -xzf - -C "$s"');
+    expect(linuxRelease).toContain(
+      'mv -f "$s/harness.json" "$HOME/.penguin/data/hmr/harness.json"',
     );
-    expect(unpackStoreCommand("linux", DEV)).toBe(
-      'mkdir -p "$HOME/.penguin-dev/data/hmr" && tar -xzf - -C "$HOME/.penguin-dev/data/hmr"',
+
+    const linuxDev = unpackStoreCommand("linux", DEV);
+    expect(linuxDev).toContain('s="$HOME/.penguin-dev/data/hmr/.staging.$"');
+    expect(linuxDev).toContain(
+      'mv -f "$s/harness.json" "$HOME/.penguin-dev/data/hmr/harness.json"',
     );
-    expect(unpackStoreCommand("win32", RELEASE)).toBe(
-      '(if not exist "%USERPROFILE%\\.penguin\\data\\hmr" mkdir "%USERPROFILE%\\.penguin\\data\\hmr") & tar -xzf - -C "%USERPROFILE%\\.penguin\\data\\hmr"',
+
+    const winRelease = unpackStoreCommand("win32", RELEASE);
+    expect(winRelease).toContain('set "s=%USERPROFILE%\\.penguin\\data\\hmr\\.staging.%RANDOM%"');
+    expect(winRelease).toContain('tar -xzf - -C "%s%"');
+    expect(winRelease).toContain(
+      'move /Y "%s%\\harness.json" "%USERPROFILE%\\.penguin\\data\\hmr\\harness.json"',
     );
   });
 });

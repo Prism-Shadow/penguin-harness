@@ -235,12 +235,55 @@ export function ProjectProvider({
   const state = useStore(store);
 
   useEffect(() => {
-    void store.getState().reloadProjects();
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+    const load = async () => {
+      try {
+        await store.getState().reloadProjects();
+      } catch {
+        if (cancelled || store.getState().projects.length > 0) return;
+        const delayMs = Math.min(10_000, 1_000 * 2 ** attempt++);
+        timer = setTimeout(() => {
+          void load();
+        }, delayMs);
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+    };
   }, [store]);
 
   const { currentProjectId } = state;
   useEffect(() => {
-    void store.getState().reloadAgents();
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+    const load = async () => {
+      try {
+        await store.getState().reloadAgents();
+      } catch {
+        if (
+          cancelled ||
+          !currentProjectId ||
+          store.getState().currentProjectId !== currentProjectId ||
+          scopedValue(store.getState().agents, currentProjectId) !== null
+        ) {
+          return;
+        }
+        const delayMs = Math.min(10_000, 1_000 * 2 ** attempt++);
+        timer = setTimeout(() => {
+          void load();
+        }, delayMs);
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+      if (timer !== null) clearTimeout(timer);
+    };
   }, [store, currentProjectId]);
 
   useEffect(() => {

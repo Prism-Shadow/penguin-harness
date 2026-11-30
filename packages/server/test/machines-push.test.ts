@@ -162,7 +162,10 @@ describe("installOnRemote", () => {
     expect(calls[1]!.input?.toString("utf8").startsWith("#!/")).toBe(true);
     // The hmr state crosses the same stdin as a tarball, into the hmr directory it was
     // tarred from.
-    expect(calls[2]!.command).toContain('tar -xzf - -C "$HOME/.penguin/data/hmr"');
+    expect(calls[2]!.command).toContain('tar -xzf - -C "$s"');
+    expect(calls[2]!.command).toContain(
+      'mv -f "$s/harness.json" "$HOME/.penguin/data/hmr/harness.json"',
+    );
     expect(calls[2]!.input?.subarray(0, 2)).toEqual(Buffer.from([0x1f, 0x8b])); // gzip
     // And the machine is asked what it ended up with, which is the only step that can tell
     // an install that took from one that ran cleanly and changed nothing.
@@ -643,4 +646,104 @@ describe("installOnRemote", () => {
     });
     expect(outcome).toMatchObject({ kind: "failed", step: "resolve the release" });
   });
+
+  it("packHmrState packs referenced store entries before harness.json and skips obsolete bundles & .tmp files", async () => {
+    const hmrDir = path.join(work, "hmr-selective");
+    const livePlatform = "store/platform/aaaa111122223333.mjs";
+    const liveCli = "store/cli/bbbb111122223333.mjs";
+    const liveWeb = "store/web/cccc111122223333.webz";
+    const liveBlob = "a".repeat(64);
+    const obsoleteCli = "store/cli/dddd999988887777.mjs";
+    const tmpFile = "store/cli/eeee000011112222.mjs.12345.tmp";
+
+    for (const rel of [
+      livePlatform,
+      liveCli,
+      liveWeb,
+      `store/blobs/${liveBlob.slice(0, 2)}/${liveBlob}`,
+      obsoleteCli,
+      tmpFile,
+    ]) {
+      const abs = path.join(hmrDir, ...rel.split("/"));
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, `// ${rel}\n`);
+    }
+    fs.writeFileSync(
+      path.join(hmrDir, "harness.json"),
+      JSON.stringify({
+        platform: { bundle: livePlatform },
+        cli: { bundle: liveCli },
+        web: { manifest: liveWeb },
+        blobs: [liveBlob],
+      }),
+    );
+
+    const file = path.join(work, "selective.tgz");
+    fs.writeFileSync(file, await packHmrState(hmrDir));
+    const order: string[] = [];
+    await tar.t({
+      file,
+      onReadEntry: (entry) => {
+        if (entry.type === "File") order.push(entry.path);
+      },
+    });
+    expect(order.at(-1)).toBe("harness.json");
+    expect(order).toContain(livePlatform);
+    expect(order).toContain(liveCli);
+    expect(order).toContain(liveWeb);
+    expect(order).toContain(`store/blobs/${liveBlob.slice(0, 2)}/${liveBlob}`);
+    expect(order).not.toContain(obsoleteCli);
+    expect(order).not.toContain(tmpFile);
+  });
+
+  it("forceInstaller (Reinstall) still replicates HMR store even when remote harness.json already matches plan.harness", async () => {
+    const existing = `Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n${HARNESS}`;
+    const channel = scripted({ probe: existing, afterInstall: existing });
+    const progress: string[] = [];
+    const outcome = await installOnRemote({
+      target,
+      layout: RELEASE,
+      plan: plan(),
+      assets,
+      channel,
+      forceInstaller: true,
+      onProgress: (line) => progress.push(line),
+    });
+    expect(outcome).toMatchObject({ kind: "installed" });
+    expect(progress).toContain("Replicating the pushed version…");
+    expect(channel.calls.some((c) => c.command.includes("tar -xzf -"))).toBe(true);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "unpackStoreCommand leaves existing harness.json untouched when the tar stream is truncated mid-transfer",
+    async () => {
+      const hmrDir = path.join(work, "hmr-atomic-src");
+      fs.mkdirSync(path.join(hmrDir, "store", "cli"), { recursive: true });
+      fs.writeFileSync(path.join(hmrDir, "store", "cli", "newcli.mjs"), "x".repeat(256 * 1024));
+      fs.writeFileSync(
+        path.join(hmrDir, "harness.json"),
+        JSON.stringify({ cli: { bundle: "store/cli/newcli.mjs" } }),
+      );
+      const packed = await packHmrState(hmrDir);
+      const truncated = packed.subarray(0, Math.max(64, Math.floor(packed.byteLength / 3)));
+
+      const fakeHome = path.join(work, "remote-home");
+      const remoteHmr = path.join(fakeHome, ".penguin", "data", "hmr");
+      fs.mkdirSync(remoteHmr, { recursive: true });
+      fs.writeFileSync(path.join(remoteHmr, "harness.json"), '{"old":true}');
+
+      const { unpackStoreCommand } = await import("@prismshadow/penguin-library-machine/commands");
+      const cmd = unpackStoreCommand("linux", RELEASE);
+      expect(() =>
+        execFileSync("sh", ["-c", cmd], {
+          env: { ...process.env, HOME: fakeHome },
+          input: truncated,
+          stdio: ["pipe", "pipe", "pipe"],
+        }),
+      ).toThrow();
+
+      expect(fs.readFileSync(path.join(remoteHmr, "harness.json"), "utf8")).toBe('{"old":true}');
+      expect(fs.readdirSync(remoteHmr).filter((n) => n.startsWith(".staging."))).toEqual([]);
+    },
+  );
 });
