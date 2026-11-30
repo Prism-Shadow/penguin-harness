@@ -652,7 +652,13 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
   };
 
   const recordAlias = (primary, symbol, decl, exportingFile, externalHost) => {
-    if (exportingFile === null || componentKeyBySymbol.has(symbol) || externalHost) return;
+    if (
+      exportingFile === null ||
+      exportingFile === decl.getSourceFile() ||
+      componentKeyBySymbol.has(symbol) ||
+      externalHost
+    )
+      return;
     const alias = `${moduleNameOf(exportingFile.fileName)}#${symbol.getName()}`;
     if (alias !== primary && claimKey(alias, decl)) {
       exportAliases.set(alias, primary);
