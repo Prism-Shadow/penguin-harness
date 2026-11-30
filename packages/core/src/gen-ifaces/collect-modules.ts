@@ -1,6 +1,13 @@
+import fs from "node:fs";
 import path from "node:path";
 import type ts from "typescript";
-import { decoratorCall, isInterfaceClassDecl, unwrap, type LiteralReaders } from "./literals.js";
+import {
+  decoratorCall,
+  ifaceKeyOverrideOf,
+  isInterfaceClassDecl,
+  unwrap,
+  type LiteralReaders,
+} from "./literals.js";
 import type { TypeProjector } from "./type-projector.js";
 import type { GenState, ManifestEntry, RefToken } from "./types.js";
 
@@ -54,24 +61,35 @@ export function collectModuleClasses(
   const componentKeyBySymbol = new Map<ts.Symbol, string>();
   for (const [sym, { node, meta, file, kind, className }] of moduleClasses) {
     // A node is named by its class: `export class AuthService` is the node `AuthService`.
+    // An explicit `name` in the meta keeps a moved implementation's node name (the assembly's
+    // plugin-facing contract) — the class it wraps carries a different name.
     const declId = `${file}\0${className}`;
     if ("name" in meta) {
-      if (!namedNodes.has(declId)) {
+      if (typeof meta.name !== "string" || meta.name === "") {
         errors.push(
-          `${file}: @${kind === "module" ? "Module" : "Component"} meta names the node — a node is named by its class ('${className}')`,
+          `${file}: @${kind === "module" ? "Module" : "Component"} meta name must be a non-empty string on '${className}'`,
         );
+        continue;
       }
-      continue;
+    } else {
+      meta.name = className;
     }
-    meta.name = className;
+    const nodeName = meta.name as string;
     namedNodes.add(declId);
-    state.moduleNameBySymbol.set(sym, className);
-    moduleNameByClassName.set(className, className);
+    state.moduleNameBySymbol.set(sym, nodeName);
+    moduleNameByClassName.set(className, nodeName);
     // `export default class X` names its symbol "default"; the class keeps its own name.
+    // An explicit `key` pins the manifest key the component keeps while its declaration
+    // moves between packages (`pkg#Name`), the way `@Interface("pkg#Name")` does.
     if (kind === "component") {
+      if (meta.key !== undefined && (typeof meta.key !== "string" || !meta.key.includes("#"))) {
+        errors.push(`${file}: @Component key must be a 'pkg#Name' string on '${className}'`);
+        continue;
+      }
       componentKeyBySymbol.set(
         sym,
-        `${names.moduleNameOf(node.getSourceFile().fileName)}#${className}`,
+        (meta.key as string | undefined) ??
+          `${names.moduleNameOf(node.getSourceFile().fileName)}#${className}`,
       );
     }
   }
@@ -135,6 +153,36 @@ export function collectPluginDeclaration(
         }
       }
       if (!isPlugin) continue;
+      // VS Code-style `browser` entry in package.json (or `exports["."].browser`):
+      // never scanned recursively — only the exact declared browser entry file is separated
+      // into the `browser` section of the single `ifaces.json`.
+      const browserEntryRaw = (() => {
+        const pkgFile = path.join(process.cwd(), "package.json");
+        if (!fs.existsSync(pkgFile)) return null;
+        try {
+          const pkg = JSON.parse(fs.readFileSync(pkgFile, "utf8")) as {
+            browser?: unknown;
+            exports?: Record<string, { browser?: unknown }>;
+          };
+          const raw =
+            typeof pkg.browser === "string"
+              ? pkg.browser
+              : pkg.exports?.["."]?.browser && typeof pkg.exports["."].browser === "string"
+                ? pkg.exports["."].browser
+                : null;
+          if (typeof raw !== "string") return null;
+          return path.resolve(process.cwd(), raw) === path.resolve(sf.fileName) ? raw : null;
+        } catch {
+          return null;
+        }
+      })();
+      if (browserEntryRaw !== null) {
+        const normalized = browserEntryRaw.startsWith("./")
+          ? browserEntryRaw
+          : `./${browserEntryRaw}`;
+        state.browserDecl = { entry: normalized, modules: lists.modules, replaces: lists.replaces };
+        continue;
+      }
       if (state.pluginDecl !== null) {
         errors.push(
           `${path.relative(process.cwd(), sf.fileName)}: a second default export names modules — a package has one plugin declaration`,
@@ -181,15 +229,12 @@ export function buildModuleManifests(
       return "?";
     }
     const declFile = decl.getSourceFile();
-    if (
-      options.sourceRoots.length > 0 &&
-      !declFile.isDeclarationFile &&
-      !declFile.fileName.includes("/node_modules/") &&
-      !state.projectsFile(declFile)
-    ) {
+    if (state.isExternalHostSource(declFile)) {
       return projector.keyOf(sym, decl);
     }
-    return `${names.moduleNameOf(declFile.fileName)}#${sym.getName()}`;
+    return (
+      ifaceKeyOverrideOf(tsMod, decl) ?? `${names.moduleNameOf(declFile.fileName)}#${sym.getName()}`
+    );
   };
 
   /** The component a bare `@Use()` field is wired to: the one its type names, if any. */

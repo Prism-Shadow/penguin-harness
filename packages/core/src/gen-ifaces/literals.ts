@@ -55,6 +55,38 @@ export function hasInterfaceDecorator(tsMod: Ts, d: ts.Node): boolean {
  * on a class that declares its own abstract members, or `extends Interface<…>()` for
  * an interface that IS an existing type (see core kernel/markers.ts).
  */
+/** An explicit key pins the table key: `@Interface("<pkg>#<Name>")` on the class. */
+export function ifaceKeyOverrideOf(tsMod: Ts, d: ts.Node): string | null {
+  if (!tsMod.canHaveDecorators(d)) return null;
+  for (const dec of tsMod.getDecorators?.(d) ?? []) {
+    if (
+      tsMod.isCallExpression(dec.expression) &&
+      tsMod.isIdentifier(dec.expression.expression) &&
+      dec.expression.expression.text === "Interface" &&
+      dec.expression.arguments.length > 0 &&
+      tsMod.isStringLiteral(dec.expression.arguments[0]!) &&
+      dec.expression.arguments[0]!.text
+    ) {
+      return dec.expression.arguments[0]!.text;
+    }
+  }
+  return null;
+}
+
+/**
+ * The explicit `@Interface("<pkg>#<Name>")` pin on a symbol, read from the symbol's own
+ * declarations when the key chain needs it.
+ */
+export function explicitKeyOf(tsMod: Ts, symbol: ts.Symbol): string | null {
+  for (const d of symbol.declarations ?? []) {
+    if (tsMod.isClassDeclaration(d)) {
+      const key = ifaceKeyOverrideOf(tsMod, d);
+      if (key) return key;
+    }
+  }
+  return null;
+}
+
 export function isInterfaceClassDecl(tsMod: Ts, d: ts.Node): boolean {
   return (
     tsMod.isClassDeclaration(d) &&

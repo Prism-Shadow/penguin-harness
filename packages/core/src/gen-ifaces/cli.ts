@@ -25,6 +25,7 @@ import type { CliOptions, GenState, SlotCompanion } from "./types.js";
 function parseCliArgs(argv: readonly string[]): CliOptions {
   const projects: string[] = [];
   const sourceRoots: string[] = [];
+  const excludeGlobs: string[] = [];
   let outPath: string | null = null;
   let componentsOut: string | null = null;
   let checkOnly = false;
@@ -48,6 +49,8 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
       componentsOut = takeOperand(arg, argv[++i]);
     } else if (arg === "--sources") {
       sourceRoots.push(`${path.resolve(takeOperand(arg, argv[++i])).split(path.sep).join("/")}/`);
+    } else if (arg === "--exclude") {
+      excludeGlobs.push(path.resolve(takeOperand(arg, argv[++i])).split(path.sep).join("/"));
     } else if (arg === "--check") {
       checkOnly = true;
     } else if (arg === "--root-modules") {
@@ -57,7 +60,7 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
 
   if (projects.length === 0 || outPath === null) {
     console.error(
-      "usage: gen-ifaces --project <tsconfig> [--project ...] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--root-modules] [--check]",
+      "usage: gen-ifaces --project <tsconfig> [--project ...] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
     );
     process.exit(2);
   }
@@ -69,6 +72,7 @@ function parseCliArgs(argv: readonly string[]): CliOptions {
     checkOnly,
     rootModulesOnly,
     sourceRoots,
+    excludeGlobs,
   };
 }
 
@@ -77,18 +81,40 @@ function runGenIfaces(argv: readonly string[] = process.argv.slice(2)): void {
   const options = parseCliArgs(argv);
   const names = createNameResolvers();
 
+  const excluded = (fileName: string): boolean =>
+    options.excludeGlobs.some((glob) => {
+      const pattern = glob
+        .replace(/[.+{}()[\]^$|\\?]/g, "\\$&")
+        .replace(/(?<=^|\/)\*\*\//g, "\u0000")
+        .replace(/\*\*/g, "\u0001")
+        .replace(/\*/g, "[^/]*")
+        .replace(/\u0000/g, "(?:[^/]*/)*")
+        .replace(/\u0001/g, ".*");
+      return new RegExp(`^${pattern}$`).test(fileName);
+    });
+
+  const projectsFile = (sf: ts.SourceFile): boolean =>
+    !sf.isDeclarationFile &&
+    !sf.fileName.includes("/node_modules/") &&
+    (options.sourceRoots.length === 0 ||
+      options.sourceRoots.some((root) => sf.fileName.startsWith(root))) &&
+    !excluded(sf.fileName);
+
   const state: GenState = {
     ts: tsMod,
     options,
     names,
     warnings: [],
     errors: [],
+    fatalErrors: [],
     table: {},
     exportAliases: new Map(),
+    ownerByKey: new Map(),
     implementationDeps: [],
     types: {},
     manifests: {},
     pluginDecl: null,
+    browserDecl: null,
     ownPackage: undefined,
     moduleNameByClassName: new Map(),
     moduleNameBySymbol: new Map(),
@@ -96,11 +122,9 @@ function runGenIfaces(argv: readonly string[] = process.argv.slice(2)): void {
     moduleClasses: new Map(),
     namedNodes: new Set(),
     manifestOwner: new Map(),
-    projectsFile: (sf: ts.SourceFile) =>
-      !sf.isDeclarationFile &&
-      !sf.fileName.includes("/node_modules/") &&
-      (options.sourceRoots.length === 0 ||
-        options.sourceRoots.some((root) => sf.fileName.startsWith(root))),
+    projectsFile,
+    isExternalHostSource: (sf: ts.SourceFile) =>
+      !sf.isDeclarationFile && !sf.fileName.includes("/node_modules/") && !projectsFile(sf),
   };
 
   const inputs = readInterfaceProject(tsMod, options.projects);
@@ -177,14 +201,7 @@ function runGenIfaces(argv: readonly string[] = process.argv.slice(2)): void {
   resolveDeferredChildrenAndWiring(state);
 
   for (const [alias, primary] of state.exportAliases) {
-    if (
-      state.table[alias] &&
-      JSON.stringify(state.table[alias]) !== JSON.stringify(state.table[primary])
-    ) {
-      state.errors.push(`interface '${alias}' has conflicting declarations`);
-    } else {
-      state.table[alias] = state.table[primary]!;
-    }
+    if (state.table[primary] !== undefined) state.table[alias] = state.table[primary]!;
   }
   for (const w of state.warnings) console.warn(`gen-ifaces: warning: ${w}`);
   for (const dep of state.implementationDeps) {
@@ -192,6 +209,7 @@ function runGenIfaces(argv: readonly string[] = process.argv.slice(2)): void {
       `${dep}: a @Use field names an implementation; require the interface it implements`,
     );
   }
+  state.errors.unshift(...state.fatalErrors);
   if (state.errors.length > 0) {
     for (const e of state.errors) console.error(`gen-ifaces: error: ${e}`);
     process.exit(1);

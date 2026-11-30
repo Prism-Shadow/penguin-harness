@@ -9,6 +9,7 @@ export interface CliOptions {
   readonly checkOnly: boolean;
   readonly rootModulesOnly: boolean;
   readonly sourceRoots: string[];
+  readonly excludeGlobs: string[];
 }
 
 export interface RefToken {
@@ -61,6 +62,12 @@ export interface PluginDecl {
   replaces: string[];
 }
 
+export interface BrowserDecl {
+  entry: string;
+  modules: string[];
+  replaces: string[];
+}
+
 export interface NameResolvers {
   packageNameOf(fileName: string): string | null;
   moduleNameOf(fileName: string): string;
@@ -73,12 +80,15 @@ export interface GenState {
   readonly names: NameResolvers;
   readonly warnings: string[];
   readonly errors: string[];
+  readonly fatalErrors: string[];
   readonly table: Record<string, Record<string, unknown>>;
   readonly exportAliases: Map<string, string>;
+  readonly ownerByKey: Map<string, { id: string; loc: string }>;
   readonly implementationDeps: string[];
   readonly types: Record<string, unknown>;
   readonly manifests: Record<string, ManifestEntry>;
   pluginDecl: PluginDecl | null;
+  browserDecl: BrowserDecl | null;
   ownPackage: string | null | undefined;
   readonly moduleNameByClassName: Map<string, string>;
   moduleNameBySymbol: Map<ts.Symbol, string>;
@@ -87,4 +97,5 @@ export interface GenState {
   readonly namedNodes: Set<string>;
   readonly manifestOwner: Map<string, string>;
   projectsFile(sf: ts.SourceFile): boolean;
+  isExternalHostSource(sf: ts.SourceFile): boolean;
 }

@@ -19,6 +19,7 @@ export function formatTableJson(state: GenState): string {
     types: sortKeys(state.types),
     modules: sortKeys(state.manifests),
     ...(state.pluginDecl === null ? {} : { plugin: state.pluginDecl }),
+    ...(state.browserDecl === null ? {} : { browser: state.browserDecl }),
   };
   const hash = createHash("sha256").update(JSON.stringify(body)).digest("hex");
   return `${JSON.stringify({ hash, ...body }, null, 1)}\n`;
