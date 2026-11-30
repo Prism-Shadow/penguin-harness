@@ -5,7 +5,7 @@
  * Agent-panel listing. Moved from the trace domain package (services+http+cli restack
  * S14, which needed the rule at runtime); the trace package re-exports it unchanged.
  */
-import type { SessionSource } from "@prismshadow/amsp";
+import { isPageSource, type SessionSource } from "@prismshadow/amsp";
 import type { SessionCategory } from "@prismshadow/penguin-library-trace";
 import type { SessionRow } from "./repos/sessions.js";
 
@@ -60,6 +60,14 @@ export const BACKGROUND_SOURCES: ReadonlySet<SessionSource> = new Set([
   "cli",
   "workbench",
 ]);
+
+/**
+ * Whether a program opened the Session (`BACKGROUND_SOURCES`), a Workbench page's id included: the
+ * set holds the kinds, and a page's id is a value of its own that no set can enumerate.
+ */
+export function isBackgroundSource(source: SessionSource | undefined): boolean {
+  return source !== undefined && (BACKGROUND_SOURCES.has(source) || isPageSource(source));
+}
 
 /**
  * The request header a server that adopted this one as a machine sends with every call it makes
@@ -133,7 +141,7 @@ export function listCategory(
 ): SessionCategory | null {
   if (source === "company" || source === "subagent") return null;
   if (marks.archivedAt !== null) return "archived";
-  if (source !== undefined && BACKGROUND_SOURCES.has(source) && marks.keptAt === null) {
+  if (isBackgroundSource(source) && marks.keptAt === null) {
     return "archived";
   }
   return "active";

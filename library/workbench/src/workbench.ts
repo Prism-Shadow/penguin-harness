@@ -17,6 +17,12 @@ export interface WorkbenchInfo {
   id: string;
   name: string;
   version: string | null;
+  /**
+   * The page id this workbench's Sessions record as their source (`PageSource`):
+   * `page-YYYY-MM-DD-HH-mm-ss-<8 hex>`, assigned by the server in memory and exposed on the
+   * workbench's module `ctx` and `WorkbenchHost`. Absent only from a server that predates page ids.
+   */
+  pageId?: string;
   /** git's tree id (12 hex) of the folder's source: what history records. */
   revision: string;
   /** Content revision of `ui/`: the cache key of the workbench's pages. Null when it has no `ui/`. */
