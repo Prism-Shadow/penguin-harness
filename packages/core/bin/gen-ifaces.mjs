@@ -651,17 +651,20 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     return true;
   };
 
+  const recordAlias = (primary, symbol, decl, exportingFile, externalHost) => {
+    if (exportingFile === null || componentKeyBySymbol.has(symbol) || externalHost) return;
+    const alias = `${moduleNameOf(exportingFile.fileName)}#${symbol.getName()}`;
+    if (alias !== primary && claimKey(alias, decl)) {
+      exportAliases.set(alias, primary);
+    }
+  };
+
   const keyOf = (symbol, decl, exportingFile = null) => {
     const declFile = decl.getSourceFile();
     const externalHost = isExternalHostSource(declFile);
     if (keys.has(symbol)) {
       const primary = keys.get(symbol);
-      if (exportingFile !== null && !componentKeyBySymbol.has(symbol) && !externalHost) {
-        const alias = `${moduleNameOf(exportingFile.fileName)}#${symbol.getName()}`;
-        if (alias !== primary && claimKey(alias, decl)) {
-          exportAliases.set(alias, primary);
-        }
-      }
+      recordAlias(primary, symbol, decl, exportingFile, externalHost);
       return primary;
     }
     const owner = exportingFile && !externalHost ? exportingFile : declFile;
@@ -676,6 +679,7 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     }
     keys.set(symbol, key);
     pending.push({ symbol, decl, key });
+    recordAlias(key, symbol, decl, exportingFile, externalHost);
     return key;
   };
 
