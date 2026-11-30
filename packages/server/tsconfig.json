@@ -284,6 +284,7 @@
       "@prismshadow/penguin-library-machine/trace-cache": [
         "../../library/machine/src/trace-cache.ts"
       ],
+      "@prismshadow/penguin-library-machine/ports": ["../../library/machine/src/ports.ts"],
       "@prismshadow/penguin-library-machine/transport": [
         "../../library/machine/src/transport/index.ts"
       ],
@@ -715,6 +716,18 @@
         "../../library/session/src/repos/sessions.ts"
       ],
       "@prismshadow/penguin-library-session/resources": ["../../library/session/src/resources.ts"],
+      "@prismshadow/penguin-library-session/session-service": [
+        "../../library/session/src/session-service.ts"
+      ],
+      "@prismshadow/penguin-library-session/session-deletion": [
+        "../../library/session/src/session-deletion.ts"
+      ],
+      "@prismshadow/penguin-library-session/archived-sessions-service": [
+        "../../library/session/src/archived-sessions-service.ts"
+      ],
+      "@prismshadow/penguin-library-session/sandbox-ceiling": [
+        "../../library/session/src/sandbox-ceiling.ts"
+      ],
       "@prismshadow/penguin-library-session/schedule-file": [
         "../../library/session/src/schedule-file.ts"
       ],
