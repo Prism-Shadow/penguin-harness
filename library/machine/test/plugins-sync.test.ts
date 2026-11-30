@@ -8,7 +8,7 @@
  */
 import { describe, expect, it } from "vitest";
 import type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
-import type { InstalledPluginsResponse } from "../src/api/types.js";
+import type { InstalledPluginsResponse } from "@prismshadow/penguin-server/api";
 import { syncPluginsToMachine } from "@prismshadow/penguin-library-machine/plugins-sync";
 
 /** A machine whose list is whatever was last written to it. */

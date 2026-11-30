@@ -13,11 +13,16 @@
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RELEASE_SOURCES } from "@prismshadow/penguin-library-machine/diagnose";
 import { releaseCache } from "@prismshadow/penguin-library-machine/release-cache";
-import { makeTempRoot } from "./helpers.js";
+
+/** A fresh directory under the OS temp directory. */
+function makeTempRoot(): Promise<string> {
+  return fs.promises.mkdtemp(path.join(os.tmpdir(), "penguin-server-test-"));
+}
 
 const PACKAGE = Buffer.from("the linux-x64 package");
 const SUM = crypto.createHash("sha256").update(PACKAGE).digest("hex");
