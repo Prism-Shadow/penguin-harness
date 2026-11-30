@@ -17,6 +17,7 @@
 - 发布一次版本是一组 npm 发布加一组目录条目：先预检全部、再按依赖顺序发布、可重跑续上，目录条目在 npm 发布全部成功之后才加。
 - 校验值就是 npm 的 `dist.integrity`。
 - 远程目录同时暴露两套纯静态 URL 布局——`/index/v1/`（扁平全量索引，保留作极简与向后兼容层）与 `/index/v2/`（按包分片的安装索引，并与包级展示元信息彻底分离）——使同一套线缆协议无需修改即可同时部署在 GitHub Pages、专用加速镜像与对象存储 CDN 上，支撑 PenguinHarness 自身拆分出上千个第一方插件并平滑演进至数十万包规模。
+- 远程分发将 **Index Server**（目录 JSON 与经校验的 `/assets/` 图标和文档）与 **Blob Server**（`GOPROXY` 风格的内容寻址穿透缓存 `/blob/<key>.tgz`）解耦，并在设置页收敛为单一 **「插件源」** 方案选择（`penguin` / `direct` / `disable` / `custom`）配合可折叠的有序回落列表（**索引源**、**NPM 依赖源**、**GitHub 依赖源**）。**端到端不变量**：对于官方索引仓库收录的任意条目，用户终端最终安装落盘的 tarball 的 SHA-512 摘要必须与官方索引仓库中提交的 `integrity` 严格一致。
 
 ## Motivation
 
@@ -122,6 +123,7 @@ plugins/
 
 ### Integrity
 
+- **端到端不变量（RFC Invariant）**：对于官方索引仓库（`Prism-Shadow/penguin-harness-plugins`）收录的任意条目，用户终端最终下载并落盘安装的 tarball 字节的 SHA-512 摘要，**必须与**该条目 `manifest.toml` 中提交的 `integrity` 严格一致。任何中间 Index Server、Blob Server、CDN 或回落代理在包体传输上均视为不可信传输层；客户端解压前必须本地重算 SHA-512，不匹配一律硬失败（`plugin_integrity_mismatch`）且不留残留。Index Server 提供的展示资产（`icon.svg`、`README.md`）亦必须且只能从已通过同一 `integrity` 校验的 tarball 中提取。
 - 定义：npm 自己的 `dist.integrity`——上传到 registry 的那个 tarball 文件，对它的字节算 sha512，写成 `sha512-<base64>`。它覆盖的就是插件包；插件自己打包自己，所以这也就是插件的全部。任何人都能用 `npm view <名>@<版本> dist.integrity` 核对。
 - **我们只在一个地方算它：发版时，对将要上传的那份 tarball。** 打包一次、算值、上传这份文件本身，不让发布命令重新打包——不同的打包工具选出的文件一样（都遵守 `files` 与 `.npmignore`），字节却不一样。每条渠道的构建与发版用同一种方式打包（包括放进仓库的 LICENSE），所以随包插件的 integrity 与 npm 上的一致。第三方插件一律用 registry 上的值，不重算。
 - 怎样核对：下载来的 tarball 解压之前对它的字节算 sha512，与索引那一行比，不一样就拒绝（`plugin_integrity_mismatch`），机器上什么都不留。随包插件与程序是同一份构建，内容由安装物或热推送的内容寻址保证，不在运行时重算。
@@ -134,7 +136,7 @@ plugins/
 - 选哪一份内容：表里钉了 integrity 的只取那一份；否则取满足版本要求的最高版本，同一版本里构建携带的那一份优先，因为它不用联网。
 - 插件页一个名字一行，显示此刻装上会取的那一份。
 - npm 上的 CLI 包里的 `plugins/index.json`，是这次构建索引中会发布到 npm 的那些行（不含 private）。
-- penguin-plugins 的条目在 `packages/[<@scope>/]<桶>/<名>/<版本>/<key>/`，含 `manifest.toml` 与 `package-lock.json`，`integrity` 就是 npm 的 `dist.integrity`；桶取名字的前四个字符分两级，插件多时一个目录也不会堆满包名。条目路径不许移动，已收录的内容只能撤下、不能原地改。
+- penguin-plugins 的条目在 `index/[<@scope>/]<桶>/<名>/<版本>/<key>/`（过渡期兼容旧 `packages/` 路径），含 `manifest.toml` 与 `package-lock.json`，`integrity` 就是 npm 的 `dist.integrity`；桶取名字的前四个字符分两级，插件多时一个目录也不会堆满包名。条目路径不许移动，已收录的内容只能撤下、不能原地改。
 
 ### 索引线缆协议（v1 与 v2）与容量估算
 
@@ -144,7 +146,7 @@ PenguinHarness 自身将拆分为大量模块化插件，仅第一方 harness �
 
 #### `/index/v1/` —— 扁平全量索引（兼容层）
 
-- `GET /index/v1/index.json`（及历史别名 `GET /index/index.json`）：单个 JSON 数组，每条 release 行同时包含安装字段与说明性元信息。
+- `GET /index/v1/index.json`：单个 JSON 数组，每条 release 行同时包含安装字段与说明性元信息。
 - `v1` 生成与消费极其简单；镜像与静态构建在提供 `v2` 的同时继续保留 `/index/v1/index.json`，用于小规模目录、引导工具与旧客户端兼容。
 - 由于 `v1` 在每个版本行上重复抄写包级元信息，其体积按 `O(包数 × 版本数)` 增长。
 
@@ -178,6 +180,47 @@ PenguinHarness 自身将拆分为大量模块化插件，仅第一方 harness �
 1. **客户端安装开销恒为 `O(所装包数)`**：即使到达 5,000 万条 release，解析一个包也只需拉取该包 `~4–8 KB`（gzip）的 `pkg/<name>.json`，永不下载全站索引。
 2. **GitHub Pages 在约 2–3 万包内是一等静态镜像**：正因为 `/index/v2/` 采用纯 URL 路径拆分（不依赖 `Accept` 头协商、不打包 `.tgz` Blob），同一套目录树今天可直接部署在 GitHub Pages，未来迁往 R2/S3 + CDN 时客户端协议零改动。
 3. **服务端白名单与发现在大规模时解耦**：数万条 release 以内，镜像节点可在内存维护全量白名单；超过该量级后，校验切换至索引存储（SQLite/Postgres）或密码学透明日志，发现切换至查询 API。
+
+### Registry 双职责架构（Index Server 与 Blob Server）与客户端插件源体验
+
+为了让普通用户开箱即享高速浏览与安装、无需手工拼装第三方代理规则，远程分发架构将 **发现与展示** 和 **包体传输** 拆分为两个清晰职责；两者既可同源合署（如 `https://plugins.penguin.ooo`），也可由自托管方按需独立部署。
+
+#### 双职责拆分：Index Server 与 Blob Server
+
+- **Index Server（目录发现与展示资产）**：
+  - 提供 `/index/v1/index.json`（及 `/index/v2/...`）与 `/assets/` 展示资产（`icon.svg`、`README.md`，必须从已通过 `integrity` 校验的 tarball 中提取）。
+  - 对外吐出索引文档时，可将条目的 `icon` 与 `readme` 链接改写指向自身的 `/assets/` 域名，使 Web UI 与客户端无需回源请求 `prism-shadow.github.io` 即可直接渲染卡片与详情。
+  - **严禁**修改 `name`、`version`、`integrity` 与 `channels`（尤其不得往 `channels` 里注入 `"kind": "mirror"` 之类的合成镜像渠道类型），确保权威 `channels` 在所有镜像之间保持部署无关。
+  - 天然兼容纯静态托管：在 GitHub Pages 上发布 `/index/v1/index.json` 与 `/assets/` 就是一个完整的独立 Index Server，无需托管任何 tarball。
+- **Blob Server（`GOPROXY` 风格的内容寻址穿透缓存）**：
+  - 在 `GET <blob-base>/<key>.tgz` 提供不可变插件 tarball，其中 `<key>` 为 `entry.integrity` 原始 64 字节 SHA-512 摘要的 86 位无填充 `base64url` 编码（并可辅以白名单前缀镜像 `/blob/gh/<rest>` 与 `/blob/npm/<rest>`）。
+  - 热缓存命中时直接从磁盘全速下发，未命中时按索引白名单冷流式回源并边下边验 SHA-512；拒绝一切不在索引内的任意 URL（绝不成为开放代理）。
+  - 客户端视其为**不可信加速层**（类比 `GOPROXY` 配合 `GOSUMDB`）：团队可在内网或区域节点独立部署 Blob Server 加速官方索引，完全不破坏端到端完整性不变量。
+- **官方合署实例**：`https://plugins.penguin.ooo` 在同一域名下同时承担 Index Server（`/index/...`、`/assets/...`）与 Blob Server（`/blob/...`）。
+
+#### 回落链语义与 npm 传递依赖边界
+
+- 每一类源（**索引源**、**NPM 依赖源**、**GitHub 依赖源**）均采用**有序回落列表**：自上而下依次尝试，首个成功项生效；遇到 `404`、`403`、`5xx`、超时或网络异常时静默推进至下一项。`direct` 表示直连权威上游（`releases/download/nightly/index.json`、`registry.npmjs.org` 或 `channels` 中的原始上游 URL）。
+- **插件主包 tarball**（无论声明在 `github` 还是 `npm` channel）：当前命中项为 Penguin Blob Server（如 `https://plugins.penguin.ooo`）时，客户端先按 `entry.integrity` 推导请求 `<origin>/blob/<key>.tgz`，失败则沿列表顺延直至 `direct`。无论哪一跳取回字节，客户端都在本地重算 SHA-512 并校验与 `entry.integrity` 一致，不匹配即拒绝（`plugin_integrity_mismatch`），端到端守住官方索引完整性不变量。
+- **第三方 npm 传递依赖**：Penguin Blob Server 是面向白名单插件主包的 tarball 缓存，而非全量 npm registry 镜像。当 `npm install` 解析任意第三方传递依赖的包元信息（如 `GET /<dep>`）时，自动跳过非全量 registry 的 Blob Server 项，落到 **NPM 依赖源** 列表中的下一项 npm registry（如 `npmmirror` 或 `direct` `registry.npmjs.org`）。
+
+#### 客户端配置与「插件源」UI/UX
+
+设置 → 插件页将原先割裂的三组配置（npm registry、索引 URL 列表、第三方正则镜像）收敛为单一 **「插件源」** 卡片，遵循渐进披露原则：
+
+- **默认视图（仅一个控件）**：
+  - 卡片标题 **「插件源」** 附带 `?` 帮助浮层（说明端到端 SHA-512 校验保证）与一句话说明（*「插件的浏览和安装方案。」*）。
+  - 单一 **「方案」** 下拉选择，提供四个取值：
+    - `penguin` *（默认）* —— **Penguin 官方服务器（`plugins.penguin.ooo`）**：展开为索引源 `[penguin, direct]`、NPM 依赖源 `[penguin, direct]`、GitHub 依赖源 `[penguin, direct]`，开箱即享目录、图标/文档与包体加速，不可达时静默回落上游。
+    - `direct` —— 上游直连：索引源 `[direct]`、NPM 依赖源 `[direct]`、GitHub 依赖源 `[direct]`。
+    - `disable` —— 禁用（仅内置插件，离线）：三项皆为空列表 `[]`，不发出任何外网请求。
+    - `custom` —— 自定义配置；选中后自动展开下方 **「高级设置」**。
+- **可折叠的「高级设置」**（默认收起；改动任一列表时「方案」自动切为 `custom`，改回与内置预设完全一致时自动归位）：
+  采用三组完全对称的有序回落列表（每行 `[选项或 URL] [-]`，底部 `[+]` 新增，按顺序依次回落）：
+  1. **索引源（Index）**（首位）：默认 `[Penguin 官方服务器 (plugins.penguin.ooo), direct]`；亦可填自托管 Penguin Registry 域名（自动补全为 `<origin>/index/v1/index.json`）或独立静态 `index.json` 链接（如 GitHub Pages）。
+  2. **NPM 依赖源**：默认 `[Penguin 官方服务器 (plugins.penguin.ooo), direct]`；亦可选择 `npmmirror`（`https://registry.npmmirror.com`）或自定义 npm registry URL。
+  3. **GitHub 依赖源**：默认 `[Penguin 官方服务器 (plugins.penguin.ooo), direct]`；亦可填写自定义 Blob Proxy 或镜像 URL。
+- 原先默认暴露给用户的第三方野代理（`gh-proxy.com`、`jsDelivr`）退出默认设置界面。所有改动遵循 Penguin UI 标准的 `PluginConfigCard` 草稿提交模型（`重置` / `保存`，保存后无需重启即刻生效）。
 
 ### 加载
 
@@ -340,6 +383,8 @@ PenguinHarness 自身将拆分为大量模块化插件，仅第一方 harness �
 
 - **用 HTTP `Accept` 请求头内容协商（类似 npm 精简 manifest）替代独立的 `/index/v2/pkg/` 与 `/index/v2/meta/` 路径**：GitHub Pages 与纯对象存储 CDN 无法按 `Accept` 头返回不同 JSON；按 URL 路径拆分能取得同样 70%+ 的体积缩减，同时保持 100% 纯静态托管兼容。
 - **直接废弃 `/index/v1/`**：`v1` 只是同一份快照的简单扁平投影，与 `v2` 并行提供几乎零额外成本，方便小规模目录、引导脚本与旧客户端。
+- **往 `index.json` 的 `channels` 里注入 `"kind": "mirror"` 替代 Index Server 与 Blob Server 分离**：会把特定镜像站域名写死进权威 channel schema，破坏不同镜像间 `channels` 的一致性，且旧版只认既有 channel kind 的客户端会直接忽略它；采用 `GOPROXY` 风格的 Blob Server 回落层既保持 `channels` 纯净，又能通过 `/blob/<key>.tgz` 全量加速下载。
+- **保留第三方 URL 重写代理（`gh-proxy.com`、`jsDelivr`）作为默认设置**：把网络代理选型负担转嫁给普通用户、依赖不可控第三方、需先等待上游超时才触发回落且无法覆盖 `icon`/`readme`；收拢为单一官方源预设与折叠有序回落列表后，普通用户零配置即可使用，自托管与内网用户依然保有完整控制力。
 - **每种分发都携带全部插件、从不下载**（design#232）：npm 上的 CLI 包要带一整份随包插件目录，第三方插件仍然无路可走。
 - **对「包加依赖」的目录树算 hash，三处统一安装规则**：能一致，但要为校验装下所有平台的原生件，且这个值没有外部工具能复核。
 - **cli 以 `optionalDependencies` 带上后端、从程序依赖里找回它们**：等于恢复「程序自身的依赖」这第四个查找位置。
@@ -355,7 +400,7 @@ PenguinHarness 自身将拆分为大量模块化插件，仅第一方 harness �
 - npm：`dist.integrity` 与 lock 的 `integrity`（SRI），由 `ssri` 生成与校验。
 - crates.io HTTP Sparse Index（RFC 2789）：按包拆分的静态文件仅保留安装必需字段，经 CDN + `ETag` 分发，将安装解析与展示元数据及搜索解耦；仓库的分桶规则亦取自它。
 - PyPI Simple Repository API（PEP 503 / PEP 691）与 npm 精简（"corgi"）manifest：按包拆分安装元信息与长文档/搜索。
-- Go Module Proxy 与 SumDB：不可变的按模块端点配合密码学透明日志，而非单体全量白名单。
+- Go Module Proxy（`GOPROXY=<proxy>,direct`）与 SumDB（`go.sum` / `GOSUMDB`）：有序穿透缓存回落链配合客户端密码学校验，使代理本身无需被信任；直接启发了本文的 Blob Server 回落链与端到端完整性不变量。
 - Nix / pnpm 的内容寻址存放。
 
 ## Unresolved questions
@@ -377,4 +422,4 @@ PenguinHarness 自身将拆分为大量模块化插件，仅第一方 harness �
 
 ### v1.0.0
 
-- 初始草案：覆盖插件端到端分发、原子安装与恢复、完整性校验、共存的 `/index/v1/` 与 `/index/v2/` 纯静态目录线缆协议，以及多阶段容量估算（涵盖第一方 harness 模块化拆分、GitHub Pages 适配边界与 50 万包 SOTA 目标规模）。
+- 初始草案：覆盖插件端到端分发、原子安装与恢复、官方索引 SHA-512 端到端完整性不变量、Index Server（`/index/`、`/assets/`）与 `GOPROXY` 风格 Blob Server（`/blob/<key>.tgz`）双职责架构、收敛后的「插件源」客户端 UI/UX（`penguin` / `direct` / `disable` / `custom` 预设及可折叠的索引源 / NPM / GitHub 回落列表）、共存的 `/index/v1/` 与 `/index/v2/` 纯静态目录线缆协议，以及多阶段容量估算（涵盖第一方 harness 模块化拆分、GitHub Pages 适配边界与 50 万包 SOTA 目标规模）。

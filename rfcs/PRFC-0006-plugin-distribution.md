@@ -17,6 +17,7 @@ Defines the whole line from a plugin's **release** to **being loaded on a machin
 - Releasing a version is one set of npm publishes plus one set of catalog entries: precheck everything first, then publish in dependency order; the run is rerunnable and resumes where it stopped; catalog entries are added only after every npm publish has succeeded.
 - The checksum is npm's `dist.integrity`.
 - The remote catalog exposes two coexisting, pure-static URL layouts — `/index/v1/` (monolithic flat index, retained for simplicity and compatibility) and `/index/v2/` (per-package sparse install manifests separated from package-level display metadata) — so the exact same wire contract serves cleanly from GitHub Pages, dedicated accelerators, and object-storage CDNs as PenguinHarness itself decomposes into thousands of plugins and scales toward hundreds of thousands of packages.
+- Remote distribution separates an **Index Server** (catalog JSON and verified `/assets/` icons/READMEs) from a **Blob Server** (`GOPROXY`-style content-addressed pull-through cache at `/blob/<key>.tgz`), surfaced in Settings as a single **Plugin Sources** preset (`penguin` / `direct` / `disable` / `custom`) with collapsible ordered fallback lists (**Index**, **NPM**, **GitHub**). **End-to-end invariant**: for any entry in the official index repository, the SHA-512 digest of the tarball ultimately installed on a user's machine must equal the `integrity` committed in the official index repository.
 
 ## Motivation
 
@@ -122,6 +123,7 @@ All three are the same kind of npm prefix; each plugin is an unpacked package un
 
 ### Integrity
 
+- **End-to-end invariant**: for every entry listed in the official index repository (`Prism-Shadow/penguin-harness-plugins`), the SHA-512 digest of the tarball bytes ultimately downloaded and installed on the user's machine **must match** the `integrity` committed in that entry's `manifest.toml`. Every intermediate Index Server, Blob Server, CDN, or fallback proxy is treated as untrusted transport for package bytes; any mismatch fails closed (`plugin_integrity_mismatch`) before unpacking. Display assets (`icon.svg`, `README.md`) served by an Index Server must likewise be extracted exclusively from a tarball that has passed this exact `integrity` check.
 - Definition: npm's own `dist.integrity` — the tarball file uploaded to the registry, sha512 over its bytes, written as `sha512-<base64>`. What it covers is exactly the plugin package; since a plugin packages itself, this is also everything the plugin is. Anyone can verify with `npm view <name>@<version> dist.integrity`.
 - **We compute it in exactly one place: at release time, over the tarball that will be uploaded.** Pack once, compute the value, upload that very file — the release command is not allowed to repack: different packing tools pick the same files (both honor `files` and `.npmignore`) yet produce different bytes. Every channel's build and release pack the same way (including the LICENSE put into the repository), so the bundled plugins' integrity matches what is on npm. Third-party plugins always use the value on the registry; it is never recomputed.
 - How it is checked: before unpacking a downloaded tarball, compute sha512 over its bytes and compare with the index row; on mismatch, reject (`plugin_integrity_mismatch`), leaving nothing on the machine. A bundled plugin comes from the same build as the program, its content guaranteed by the content addressing of the installer or hot push, and it is not recomputed at runtime.
@@ -134,7 +136,7 @@ All three are the same kind of npm prefix; each plugin is an unpacked package un
 - Which copy is selected: a table entry that pins an integrity takes only that copy; otherwise the highest version satisfying the requirement is taken, and within one version the copy carried by the build wins, because it needs no network.
 - The plugin page shows one row per name, displaying the copy an install right now would take.
 - The `plugins/index.json` inside the CLI package on npm consists of those rows of the build index that will be published to npm (private ones excluded).
-- A penguin-plugins entry lives at `packages/[<@scope>/]<bucket>/<name>/<version>/<key>/`, containing `manifest.toml` and `package-lock.json`; its `integrity` is npm's `dist.integrity`. The bucket takes the first four characters of the name, split into two levels, so that even with many plugins no single directory becomes a heap of package names. Entry paths must never be moved: published content can only be yanked, never changed in place.
+- A penguin-plugins entry lives at `index/[<@scope>/]<bucket>/<name>/<version>/<key>/` (with legacy `packages/` accepted only during transition), containing `manifest.toml` and `package-lock.json`; its `integrity` is npm's `dist.integrity`. The bucket takes the first four characters of the name, split into two levels, so that even with many plugins no single directory becomes a heap of package names. Entry paths must never be moved: published content can only be yanked, never changed in place.
 
 ### Index wire protocol (v1 and v2) and capacity envelope
 
@@ -144,7 +146,7 @@ To satisfy both simplicity and scale without protocol forks, the catalog defines
 
 #### `/index/v1/` — Monolithic flat index (compatibility tier)
 
-- `GET /index/v1/index.json` (and legacy alias `GET /index/index.json`): a single JSON array where every release row carries both installation fields and descriptive metadata.
+- `GET /index/v1/index.json`: a single JSON array where every release row carries both installation fields and descriptive metadata.
 - `v1` is intentionally trivial to generate and consume; mirrors and static builds continue serving `/index/v1/index.json` alongside `v2` for small catalogs, bootstrap tooling, and older clients.
 - Because `v1` duplicates package-level metadata on every release row, its payload grows as `O(packages * versions)`.
 
@@ -178,6 +180,47 @@ Key architectural consequences of these bounds:
 1. **Client install cost stays `O(requested packages)`**: even at 50 million releases, resolving a package fetches only its own `~4–8 KB` gzip `pkg/<name>.json`, never the whole catalog.
 2. **GitHub Pages remains a first-class static mirror up to ~20k–30k packages**: because `/index/v2/` uses plain URL paths (no `Accept`-header content negotiation and no bundled `.tgz` blobs), the exact same directory tree can be published to GitHub Pages today and later mirrored or migrated to R2/S3 + CDN with zero client protocol changes.
 3. **Server-side authorization and discovery decouple at scale**: keeping an in-memory allowlist map of every entry works comfortably into the tens of thousands of releases; beyond that, mirror servers resolve authorization against indexed storage (SQLite/Postgres) or cryptographic transparency logs, and discovery moves from `catalog.json` to a query API.
+
+### Registry architecture (Index Server & Blob Server) and client sources UX
+
+To deliver fast, zero-configuration plugin discovery and installation without forcing end users to assemble third-party proxy rules, remote distribution separates **discovery/display** from **blob transport** while keeping both deployable under a single origin (`https://plugins.penguin.ooo`) or independently by self-hosters.
+
+#### Dual responsibilities: Index Server vs. Blob Server
+
+- **Index Server** (discovery and display assets):
+  - Serves `/index/v1/index.json` (and `/index/v2/...`) together with presentation assets under `/assets/` (`icon.svg` and `README.md` extracted only from `integrity`-verified tarballs).
+  - May rewrite `icon` and `readme` URLs in served index documents to point at its own `/assets/` origin so Web UIs and clients render cards and documentation directly without depending on `prism-shadow.github.io`.
+  - **Must not** alter `name`, `version`, `integrity`, or `channels` — in particular, it must not inject synthetic channel kinds (such as `"kind": "mirror"`) into `channels`. Canonical `channels` stay deployment-agnostic across all mirrors.
+  - Works on pure-static hosts: a GitHub Pages deployment publishing `/index/v1/index.json` and `/assets/` is a complete standalone Index Server with zero tarball storage.
+- **Blob Server** (`GOPROXY`-style content-addressed pull-through cache):
+  - Serves immutable plugin tarballs at `GET <blob-base>/<key>.tgz`, where `<key>` is the 86-character unpadded `base64url` encoding of the raw 64-byte SHA-512 digest from `entry.integrity` (optionally alongside allowlisted prefix mirrors `/blob/gh/<rest>` and `/blob/npm/<rest>`).
+  - Serves hot cached blobs directly from disk and cold-streams allowlisted upstream URLs while verifying SHA-512 on the fly; arbitrary non-indexed URLs are refused (never an open proxy).
+  - Treated by clients as an **untrusted accelerator** (analogous to `GOPROXY` paired with `GOSUMDB`): a Blob Server can be deployed independently on an intranet or regional node pointing at the official index without compromising the end-to-end integrity invariant.
+- **Combined official deployment**: `https://plugins.penguin.ooo` hosts both the Index Server (`/index/...`, `/assets/...`) and the Blob Server (`/blob/...`) under one origin.
+
+#### Fallback chain semantics and npm dependency boundary
+
+- For every source category (**Index**, **NPM**, **GitHub**), the client walks an **ordered fallback list** from top to bottom: the first entry that succeeds wins; on `404`, `403`, `5xx`, timeout, or network failure, the client silently advances to the next entry. `direct` denotes the canonical upstream (`releases/download/nightly/index.json`, `registry.npmjs.org`, or the canonical URL in `channels`).
+- **Primary plugin tarballs** (whether declared on a `github` or `npm` channel): when the active entry is a Penguin Blob Server (such as `https://plugins.penguin.ooo`), the client requests `<origin>/blob/<key>.tgz` derived from `entry.integrity` first, falling back along the list down to `direct`. Regardless of which hop delivers the tarball, the client recomputes SHA-512 locally and rejects any mismatch (`plugin_integrity_mismatch`), preserving the official index integrity invariant end to end.
+- **Third-party npm transitive dependencies**: a Penguin Blob Server is an allowlisted plugin-tarball cache rather than a full npm registry mirror. When `npm install` resolves metadata for arbitrary third-party dependencies, non-registry Blob Server entries are skipped automatically and fall through to the next npm registry entry in the **NPM** list (for example `npmmirror` or `direct` `registry.npmjs.org`).
+
+#### Client configuration and Plugin Sources UX
+
+Settings → Plugins consolidates the previous three groups (npm registry, index URLs, and third-party rewrite mirrors) into a single **Plugin Sources** card designed around progressive disclosure:
+
+- **Default surface (one control)**:
+  - Card heading **Plugin Sources** with a `?` help popover summarizing end-to-end SHA-512 verification and one-line subtitle (*"How plugins are browsed and installed."*).
+  - A single **Preset** dropdown with four values:
+    - `penguin` *(default)* — **Penguin Official (`plugins.penguin.ooo`)**: expands to Index `[penguin, direct]`, NPM `[penguin, direct]`, GitHub `[penguin, direct]`. Provides out-of-the-box acceleration for discovery, assets, and downloads with silent fallback to upstream.
+    - `direct` — Upstream direct: Index `[direct]`, NPM `[direct]`, GitHub `[direct]`.
+    - `disable` — Builtin plugins only (offline): Index `[]`, NPM `[]`, GitHub `[]`; issues no outbound network requests.
+    - `custom` — Custom configuration; selecting it automatically expands **Advanced settings**.
+- **Collapsible `Advanced settings`** (folded by default; editing any list transitions **Preset** to `custom`, and matching a built-in preset snaps back):
+  Three uniform ordered fallback lists (`[entry] [-]` with `[+]` to append, evaluated top to bottom):
+  1. **Index sources** (first): default `[Penguin Official (plugins.penguin.ooo), direct]`. Also accepts custom Penguin Registry origins (normalized to `<origin>/index/v1/index.json`) or standalone static `index.json` URLs (such as GitHub Pages).
+  2. **NPM sources**: default `[Penguin Official (plugins.penguin.ooo), direct]`. Also accepts `npmmirror` (`https://registry.npmmirror.com`) or custom npm registry URLs.
+  3. **GitHub sources**: default `[Penguin Official (plugins.penguin.ooo), direct]`. Also accepts custom Blob Proxy or mirror URLs.
+- Third-party ad-hoc rewrite proxies (`gh-proxy.com`, `jsDelivr`) are retired from the default settings surface. Edits follow the standard `PluginConfigCard` draft/commit model (`Reset` / `Save`, taking effect without restart).
 
 ### Loading
 
@@ -340,6 +383,8 @@ A channel counts as "can bring up a plugin" when all four steps hold: **arrives*
 
 - **Use HTTP `Accept` content negotiation (like npm's abbreviated manifest) instead of separate `/index/v2/pkg/` and `/index/v2/meta/` URLs**: pure-static hosts such as GitHub Pages and plain object-storage CDNs cannot vary JSON payloads by `Accept` header; splitting by URL path achieves the same 70%+ payload reduction while remaining 100% static-host compatible.
 - **Drop `/index/v1/` immediately**: `v1` is a trivial projection of the same snapshot and costs almost nothing to serve alongside `v2` for small registries, bootstrap scripts, and older clients.
+- **Inject `"kind": "mirror"` into `index.json` `channels` instead of separating Index Server and Blob Server**: couples the canonical channel schema to mirror-specific hostnames, breaks channel parity across mirrors, and is ignored by older readers that only inspect known channel kinds; treating Blob Server as a `GOPROXY`-style fallback layer keeps `channels` pure while still accelerating downloads via `/blob/<key>.tgz`.
+- **Keep third-party URL-rewrite proxies (`gh-proxy.com`, `jsDelivr`) as default settings**: forces end users to understand and maintain fragile third-party proxies, incurs canonical timeout latency before fallback, and leaves `icon`/`readme` assets unaccelerated; a single official Penguin Registry preset with collapsible ordered fallback lists gives zero-config UX while retaining full customizability.
 - **Every distribution carries all plugins and never downloads** (design#232): the CLI package on npm would have to carry a full bundled plugin directory, and third-party plugins would still have no way in.
 - **Hash the "package plus dependencies" tree, with one install rule set shared by the three places**: it can be made consistent, but verification would have to install the native parts of every platform, and no external tool can re-check that value.
 - **cli carries the backends as `optionalDependencies` and recovers them from the program's dependencies**: that would reinstate "the program's own dependencies" as a fourth lookup location.
@@ -355,7 +400,7 @@ A channel counts as "can bring up a plugin" when all four steps hold: **arrives*
 - npm: `dist.integrity` and the lock's `integrity` (SRI), generated and verified by `ssri`.
 - The crates.io HTTP sparse index (RFC 2789): per-package static files carrying only install-critical fields over CDN with `ETag`, decoupling install resolution from display metadata and search; the repository bucket rule is also taken from it.
 - PyPI Simple Repository API (PEP 503 / PEP 691) and npm abbreviated ("corgi") manifests: separating per-package install metadata from prose documentation and search.
-- Go Module Proxy and SumDB: immutable per-module endpoints paired with cryptographic transparency logs instead of monolithic allowlists.
+- Go Module Proxy (`GOPROXY=<proxy>,direct`) and SumDB (`go.sum` / `GOSUMDB`): ordered pull-through proxy fallback chains paired with client-side cryptographic verification so proxies remain untrusted accelerators; directly informs our Blob Server fallback chain and end-to-end integrity invariant.
 - Nix / pnpm's content-addressed storage.
 
 ## Unresolved questions
@@ -377,4 +422,4 @@ A channel counts as "can bring up a plugin" when all four steps hold: **arrives*
 
 ### v1.0.0
 
-- Initial draft covering end-to-end plugin distribution, atomic installation and recovery, integrity verification, coexisting `/index/v1/` and `/index/v2/` static catalog wire protocols, and multi-scale capacity estimation (from modularized first-party harness plugins through 500k-package SOTA scale and GitHub Pages compatibility).
+- Initial draft covering end-to-end plugin distribution, atomic installation and recovery, the official-index SHA-512 integrity invariant, dual-responsibility Index Server (`/index/`, `/assets/`) and `GOPROXY`-style Blob Server (`/blob/<key>.tgz`) architecture, simplified **Plugin Sources** client UX (`penguin` / `direct` / `disable` / `custom` + collapsible **Index** / **NPM** / **GitHub** fallback lists), coexisting `/index/v1/` and `/index/v2/` static catalog wire protocols, and multi-scale capacity estimation (from modularized first-party harness plugins through 500k-package SOTA scale and GitHub Pages compatibility).
