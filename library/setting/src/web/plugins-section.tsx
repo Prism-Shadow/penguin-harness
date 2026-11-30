@@ -33,13 +33,13 @@
 import { useEffect, useRef, useState } from "react";
 import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
 import * as api from "@prismshadow/penguin-web/internal";
+import { MachinePicker } from "@prismshadow/penguin-web/internal-hub";
 import {
   S,
   localizedText,
   apiErrorText,
   useSessionsIfAny,
   useProjectIfAny,
-  MachinePicker,
   toastApiError,
   toastFailure,
   toldFailure,

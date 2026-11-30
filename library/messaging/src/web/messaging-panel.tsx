@@ -24,7 +24,8 @@
  */
 import { useEffect } from "react";
 import { Button, Skeleton, guardLeave, useUnsavedChanges } from "@prismshadow/penguin-ui";
-import { S, setCloseGuard, tabKey } from "@prismshadow/penguin-web/internal";
+import { S, setCloseGuard } from "@prismshadow/penguin-web/internal";
+import { tabKey } from "@prismshadow/penguin-web/internal-hub";
 import {
   MessagingBindingBody,
   MessagingBindingHelp,

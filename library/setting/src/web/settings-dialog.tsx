@@ -50,8 +50,8 @@ import {
   localizedText,
   useAuth,
   useSessionsIfAny,
-  AdminUsersSection,
 } from "@prismshadow/penguin-web/internal";
+import { AdminUsersSection } from "@prismshadow/penguin-web/internal-hub";
 
 import { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
 import { mayNamePluginPage, pluginPageTarget, pluginPages } from "./lib/plugin-pages";

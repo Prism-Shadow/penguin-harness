@@ -49,12 +49,8 @@ const socketStandInPlugin: Plugin = {
 };
 
 export default defineConfig({
-  // pnpm injects the domain libraries as copies under node_modules, and tsconfig discovery
-  // skips node_modules, so their JSX falls back to the classic runtime there — the copied
-  // web halves carry no React import and would crash on it. The libraries are written for
-  // the automatic runtime (the one this package's tsconfig asks for), so pin it here and
-  // every transformed file compiles that way, copy or not.
-  esbuild: { jsx: "automatic" },
+  // The library web halves' faces resolve to their TypeScript source, like the app build's
+  // (vite.config.ts, which owns the table; keep the two in step through that export).
   resolve: { alias: libraryWebAliases },
   plugins: [socketStandInPlugin],
   test: {
@@ -66,18 +62,13 @@ export default defineConfig({
     include: ["test/**/*.test.ts", "src/features/*/test/**/*.test.ts"],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,
-    // `vitest run --coverage`: branch and line coverage of the app's own source, and of the
-    // domain web halves the app compiles in (they sit outside this package's root, so
-    // coverage must be allowed to collect them).
+    // `vitest run --coverage`: branch and line coverage of the app's own source, including the
+    // library web halves it compiles in (their moved feature code stays reported). The halves
+    // sit outside this package's root, and the coverage provider drops out-of-root files before
+    // include patterns apply, so the patterns alone would never match them; admit them here.
     coverage: {
       provider: "v8",
-      include: [
-        "src/**",
-        "../../library/plugin/src/web/**",
-        "../../library/messaging/src/web/**",
-        "../../library/setting/src/web/**",
-        "../../library/observability/src/web/**",
-      ],
+      include: ["src/**", "../../library/*/src/web/**"],
       allowExternal: true,
     },
   },

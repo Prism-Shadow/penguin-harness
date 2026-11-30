@@ -11,15 +11,9 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { libraryWebRoots, pluginWebRoots } from "../../ui/src/testing/source-roots";
 
+const WEB_SRC = fileURLToPath(new URL("../src", import.meta.url));
 const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
-/** The app's own tree (the allowed dir is relative to it) and every web half the app compiles in. */
-const SCAN_DIRS: ReadonlyArray<readonly [string, string]> = [
-  ["src", fileURLToPath(new URL("../src", import.meta.url))],
-  ...Object.entries(pluginWebRoots(REPO_ROOT)).map(([name, dir]) => [name, dir] as const),
-  ...Object.entries(libraryWebRoots(REPO_ROOT)).map(([name, dir]) => [name, dir] as const),
-];
 const ALLOWED_DIR = "lib/shortcuts";
 
 /**
@@ -32,38 +26,46 @@ const ALLOWED_DIR = "lib/shortcuts";
  */
 const EXCUSED_FILES = new Set([
   "features/workspace/workspace-finder-model.ts",
-  "features/model-picker/model-picker-logic.ts",
-  "features/model-picker/model-picker-modal.tsx",
+  "library/model/src/web/model-picker/model-picker-logic.ts",
+  "library/model/src/web/model-picker/model-picker-modal.tsx",
   "lib/workbench-theme.ts",
 ]);
+
+/**
+ * The roots the guard scans: the app's own `src/`, and each library domain's web half the app
+ * compiles in — a moved file must keep its coverage, and the exceptions below name both
+ * spellings (src-relative for the app's own, repo-relative for a library web half's).
+ */
+const SCAN_ROOTS: ReadonlyArray<readonly [root: string, base: string]> = [
+  [WEB_SRC, ""],
+  ...fs
+    .readdirSync(path.join(REPO_ROOT, "library"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .filter((entry) => fs.existsSync(path.join(REPO_ROOT, "library", entry.name, "src", "web")))
+    .map(
+      (entry) =>
+        [
+          path.join(REPO_ROOT, "library", entry.name, "src", "web"),
+          `library/${entry.name}/src/web/`,
+        ] as const,
+    ),
+];
 
 /** Every `.ctrlKey` / `.metaKey` read outside a comment, as `file:line`. */
 function modifierReads(): { allowed: string[]; elsewhere: string[] } {
   const allowed: string[] = [];
   const elsewhere: string[] = [];
-  for (const [root, dir] of SCAN_DIRS) {
-    walk(dir, root);
-  }
-  return { allowed, elsewhere };
-
-  function walk(dir: string, root: string, base: string = dir): void {
+  const walk = (root: string, dir: string, base: string): void => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        walk(full, root, base);
+        walk(root, full, base);
         continue;
       }
       if (!/\.tsx?$/.test(entry.name)) continue;
-      // rel names the file under its scan root, so the allowed dir and the excused
-      // list keep reading as they do under the root, not under the walked directory.
-      const rel = path.relative(base, full).replaceAll(path.sep, "/");
-      const where =
-        root === "src"
-          ? `src/${rel}`
-          : root.startsWith("library:")
-            ? `${root.slice("library:".length)}/src/web/${rel}`
-            : `${root.slice("plugin:".length)}/src/web/${rel}`;
-      if (root === "src" && EXCUSED_FILES.has(rel)) continue;
+      const rel = path.relative(root, full).replaceAll(path.sep, "/");
+      const key = `${base}${rel}`;
+      if (EXCUSED_FILES.has(key)) continue;
       const code = fs
         .readFileSync(full, "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
@@ -73,13 +75,14 @@ function modifierReads(): { allowed: string[]; elsewhere: string[] } {
         );
       code.split("\n").forEach((line, i) => {
         if (!/\.(ctrlKey|metaKey)\b/.test(line)) return;
-        // A library web half's own shortcut machinery (its lib/shortcuts/) reads the
-        // modifiers by the same right the app's lib/shortcuts/ does.
-        const inShortcutsDir = rel.startsWith(`${ALLOWED_DIR}/`);
-        (inShortcutsDir ? allowed : elsewhere).push(`${where}:${i + 1}`);
+        // The app's shortcut library is the one place a read belongs; nothing else is.
+        const inShortcuts = rel.startsWith(ALLOWED_DIR);
+        (inShortcuts ? allowed : elsewhere).push(`${key}:${i + 1}`);
       });
     }
-  }
+  };
+  for (const [root, base] of SCAN_ROOTS) walk(root, root, base);
+  return { allowed, elsewhere };
 }
 
 describe("modifier-key reads", () => {

@@ -17,10 +17,10 @@
 import { createElement as h, type ReactElement } from "react";
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { AppCenterLayout, UsageErrorItem } from "@prismshadow/penguin-server/api";
-import type { ChatDrafts } from "../src/features/chat";
+import type { ChatDrafts } from "@prismshadow/penguin-library-session/web/chat";
 import { AppCenterPage } from "../src/features/app-center/app-center-page";
 import { CompanyProvider } from "../src/features/company/company-state";
-import { MainSidebarBadgesModule } from "../src/features/models/main-sidebar-badges.module";
+import { MainSidebarBadgesModule } from "@prismshadow/penguin-library-model/web/models/main-sidebar-badges.module";
 import { UsagePage } from "@prismshadow/penguin-library-observability/web/usage/usage-page";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";

@@ -51,11 +51,13 @@ import {
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
-  S,
-  useDocumentTitle,
   useUpdateBadges,
   dismissTodo,
   refreshProjectTodos,
+} from "@prismshadow/penguin-web/internal-hub";
+import {
+  S,
+  useDocumentTitle,
   formatMoney,
   humanizeTokens,
   scoped,

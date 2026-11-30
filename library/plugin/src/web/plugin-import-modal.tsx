@@ -27,15 +27,8 @@ import {
   type Failure,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
-import {
-  ApiError,
-  S,
-  failureOf,
-  toneInk,
-  AiExamples,
-  PromptFold,
-  useAiBridge,
-} from "@prismshadow/penguin-web/internal";
+import { AiExamples, PromptFold, useAiBridge } from "@prismshadow/penguin-web/internal-hub";
+import { ApiError, S, failureOf, toneInk } from "@prismshadow/penguin-web/internal";
 import {
   buildPluginImportPrompt,
   isNpmPluginName,

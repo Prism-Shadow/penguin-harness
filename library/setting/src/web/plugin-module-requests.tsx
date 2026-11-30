@@ -43,6 +43,7 @@ import {
   type ToneName,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
+import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import {
   formatRelativeLong,
   acceptPluginModuleRequests,
@@ -50,7 +51,6 @@ import {
   localizedText,
   S,
   toastApiError,
-  SkillTile,
 } from "@prismshadow/penguin-web/internal";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
 

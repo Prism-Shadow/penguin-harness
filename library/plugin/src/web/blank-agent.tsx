@@ -14,13 +14,9 @@
  */
 import type { AgentSummary, PluginItem } from "@prismshadow/penguin-server/api";
 import { Button, GlyphIcon, ICONS, ICON_SIZE, toastSuccess } from "@prismshadow/penguin-ui";
-import {
-  S,
-  agentDisplayName,
-  CreateAgentDialog,
-  defaultPicks,
-} from "@prismshadow/penguin-web/internal";
-import type { CreateAgentDraft, PluginPickItem } from "@prismshadow/penguin-web/internal";
+import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
+import { CreateAgentDialog, defaultPicks } from "@prismshadow/penguin-web/internal-hub";
+import type { CreateAgentDraft, PluginPickItem } from "@prismshadow/penguin-web/internal-hub";
 
 /** What the page hands a card for the row: the picker's library, and how a new Agent joins the list. */
 export interface BlankAgentSource {

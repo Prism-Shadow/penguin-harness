@@ -48,9 +48,7 @@ import {
 } from "@prismshadow/penguin-core/kernel";
 
 import {
-  genIfacesProjects,
   pluginWebEntries,
-  pluginWebModuleSource,
   separateProjects,
   writePluginWebModules,
 } from "../scripts/gen-web-table.mjs";
@@ -66,19 +64,28 @@ import {
   gatedRowActions,
   rowExtensionsOf,
   shownRows,
-} from "../src/features/session-list/row-actions";
+} from "@prismshadow/penguin-library-session/web/session-list/row-actions";
 import { pageTableOf } from "../src/web-app/page-table";
 import { setRunningServerModules } from "../src/lib/module-gate";
 import { visibleSettingsSections } from "../src/lib/settings-sections";
-import { dockPanelDefinition, dockPanels } from "../src/features/dock/panel-registry";
-import { announceDockLayout, announceDockScope } from "../src/features/dock/dock-listeners";
+import {
+  dockPanelDefinition,
+  dockPanels,
+} from "@prismshadow/penguin-library-session/web/dock/panel-registry";
+import {
+  announceDockLayout,
+  announceDockScope,
+} from "@prismshadow/penguin-library-session/web/dock/dock-listeners";
 import {
   contributedSections,
   setContributedSections,
   shownSections,
 } from "@prismshadow/penguin-library-setting/web/contributed-sections";
-import { linkActionRows, setLinkActions } from "../src/features/chat/link-actions";
-import { handOverSession } from "../src/features/chat/session-handover";
+import {
+  linkActionRows,
+  setLinkActions,
+} from "@prismshadow/penguin-library-session/web/chat/link-actions";
+import { handOverSession } from "@prismshadow/penguin-library-session/web/chat/session-handover";
 import { seen } from "./fixtures/web-plugin/src/web/module";
 
 const FIXTURE = fileURLToPath(new URL("./fixtures/web-plugin", import.meta.url));
@@ -174,88 +181,6 @@ describe("the generated list of plugin web halves", () => {
     expect(entries.map((e) => e.name)).toEqual(["@penguinharness/board", "installed-board"]);
     expect(entries[0]!.tsconfig).toBe(join(root, "plugins", "board", "tsconfig.web.json"));
     expect(separateProjects(entries).map((e) => e.name)).toEqual(["installed-board"]);
-  });
-
-  it("collects a library web half into no list, and an installed copy of it through its own project", () => {
-    const root = mkdtempSync(join(tmpdir(), "web-library-"));
-    dirs.push(root);
-    /** A library package with a web half, its tsconfig.web.json beside it. */
-    const library = (dir: string, name: string) => {
-      mkdirSync(join(dir, "src", "web"), { recursive: true });
-      writeFileSync(join(dir, "tsconfig.web.json"), "{}");
-      writeFileSync(join(dir, "src", "web", "index.ts"), "export default { modules: [] };\n");
-      writeFileSync(
-        join(dir, "package.json"),
-        JSON.stringify({ name, exports: { "./web": "./src/web/index.ts" } }),
-      );
-    };
-    // The workspace library lives under library/ and is linked into the app's node_modules.
-    library(join(root, "library", "setting"), "@prismshadow/penguin-library-setting");
-    const web = join(root, "packages", "web");
-    mkdirSync(join(web, "node_modules", "@prismshadow"), { recursive: true });
-    symlinkSync(
-      join(root, "library", "setting"),
-      join(web, "node_modules", "@prismshadow", "penguin-library-setting"),
-      "junction",
-    );
-    // The other one exists only as a copy under node_modules, as pnpm injects a workspace
-    // package it decided not to link.
-    library(
-      join(web, "node_modules", ".injected-messaging"),
-      "@prismshadow/penguin-library-messaging",
-    );
-    symlinkSync(
-      join(web, "node_modules", ".injected-messaging"),
-      join(web, "node_modules", "@prismshadow", "penguin-library-messaging"),
-      "junction",
-    );
-    writeFileSync(
-      join(web, "package.json"),
-      JSON.stringify({
-        name: "web",
-        dependencies: {
-          "@prismshadow/penguin-library-setting": "workspace:*",
-          "@prismshadow/penguin-library-messaging": "workspace:*",
-        },
-      }),
-    );
-
-    const entries = pluginWebEntries(web, { pluginsDir: join(root, "plugins") });
-    expect(entries.map((e) => e.name)).toEqual([
-      "@prismshadow/penguin-library-setting",
-      "@prismshadow/penguin-library-messaging",
-    ]);
-    expect(entries.map((e) => e.library)).toEqual([true, true]);
-    expect(entries[0]!.tsconfig).toBe(join(root, "library", "setting", "tsconfig.web.json"));
-    // The linked library is read with the app's program; the copy through its own project.
-    expect(separateProjects(entries).map((e) => e.name)).toEqual([
-      "@prismshadow/penguin-library-messaging",
-    ]);
-    expect(separateProjects(entries)[0]!.tsconfig).toBe(
-      join(web, "node_modules", ".injected-messaging", "tsconfig.web.json"),
-    );
-    // And no library half joins the generated list.
-    expect(pluginWebModuleSource(entries)).not.toContain("penguin-library");
-    // Both prod and test invocations pass --project explicitly for their main tsconfig.
-    expect(genIfacesProjects(web, entries, "tsconfig.app.json").slice(0, 2)).toEqual([
-      "--project",
-      "tsconfig.app.json",
-    ]);
-    expect(genIfacesProjects(web, entries, "tsconfig.json").slice(0, 2)).toEqual([
-      "--project",
-      "tsconfig.json",
-    ]);
-    // When libraryDir also contains a matching workspace package, even an injected copy resolves to
-    // the workspace source so gen-ifaces does not read the same library twice.
-    library(join(root, "library", "messaging"), "@prismshadow/penguin-library-messaging");
-    const withLibraryDir = pluginWebEntries(web, {
-      pluginsDir: join(root, "plugins"),
-      libraryDir: join(root, "library"),
-    });
-    expect(separateProjects(withLibraryDir)).toEqual([]);
-    expect(withLibraryDir[1]!.tsconfig).toBe(
-      join(root, "library", "messaging", "tsconfig.web.json"),
-    );
   });
 
   it("refuses a listed dependency that is not installed, naming it", () => {

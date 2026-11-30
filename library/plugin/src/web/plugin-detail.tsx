@@ -68,19 +68,19 @@ import {
 } from "@prismshadow/penguin-ui";
 import type { PluginArt, PluginItem, QuickStartItem } from "@prismshadow/penguin-server/api";
 import {
+  BOOK_ICON,
   S,
   baseName,
   useReaderFind,
-  BOOK_ICON,
   localizedText,
   useLocale,
   getLibraryPluginReadme,
   getPluginFiles,
   getPluginReadme,
   ApiError,
-  SkillTile,
   failureOf,
 } from "@prismshadow/penguin-web/internal";
+import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { linkSegments } from "./lib/link-segments";
 import { PluginCover } from "./plugin-cover";
 import { PluginMcpSection } from "./plugin-mcp";

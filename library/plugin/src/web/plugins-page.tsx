@@ -82,12 +82,23 @@ import {
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
+  useUpdateBadges,
+  dismissTodo,
+  MachinePicker,
+  DRAFT_SESSION_ID,
+  draftKey,
+  loadDraft,
+  saveDraft,
+  prepareNewChatDraft,
+  pickDefaultAgent,
+  pluginPickItems,
+} from "@prismshadow/penguin-web/internal-hub";
+import type { MachineChoice } from "@prismshadow/penguin-web/internal-hub";
+import {
   S,
   isConversationAgent,
   apiErrorText,
   useDocumentTitle,
-  useUpdateBadges,
-  dismissTodo,
   bulkOutcome,
   failedList,
   firstFailure,
@@ -103,16 +114,7 @@ import {
   useMachineAgents,
   readKey,
   useRead,
-  MachinePicker,
-  type MachineChoice,
-  DRAFT_SESSION_ID,
-  draftKey,
-  loadDraft,
-  saveDraft,
-  prepareNewChatDraft,
   localizedText,
-  pickDefaultAgent,
-  pluginPickItems,
   toneInk,
   appWindowPath,
   notifyPluginsChanged,

@@ -78,6 +78,7 @@ import {
   Skeleton,
 } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
+import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import {
   useAgentAvatarSrc,
   S,
@@ -87,7 +88,6 @@ import {
   downloadArchive,
   useLocale,
   agentDisplayName,
-  SkillTile,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 import { packageUpdate } from "./plugin-package-update";

@@ -19,11 +19,6 @@
  * is written into its table as a copy under the host's own key — the copy the loader compares
  * with the running platform's table when it loads the plugin.
  *
- * `--project-sources <dir>` (repeatable) names the own sources of an installed copy: a separate
- * `--project` may sit under node_modules — the Web App hands one for each plugin installed
- * there, whose sources the app's own program never reads — and the files under such a directory
- * are projected although their paths run through node_modules.
- *
  * Published with @prismshadow/penguin-core as the `penguin-gen-ifaces` bin, so a package
  * outside this repository builds its table the way the shipped plugins do; inside the repo,
  * scripts/gen-ifaces.mjs runs this file. It compiles with the `typescript` of the package
@@ -43,9 +38,7 @@
  * not committed: `pnpm typecheck`, the server's `build` and `test`, and deploy.mjs all
  * regenerate it; `--check` remains for a CI that wants to assert a committed copy). Keys are `<module>#<Export>`, where the
  * module is the package name for an interface class (its identity is its structure; the
- * key only has to agree between provider and consumer) and a component's own name —
- * unless the class pins its key (`@Interface("<module>#<Name>")`), which a moved
- * interface carries so the keys its consumers' manifests already name stay stable.
+ * key only has to agree between provider and consumer) and a component's own name.
  *
  * Projection rules — the generator REFUSES what it does not recognize rather than guess:
  *   data types (primitives, literals, unions, arrays, tuples, plain objects, records)
@@ -123,7 +116,7 @@ const excluded = (fileName) =>
   excludeGlobs.some((glob) => {
     const pattern = glob
       .replace(/[.+{}()[\]^$|\\?]/g, "\\$&")
-      .replace(/(^|\/)\*\*\//g, "$1\0")
+      .replace(/(?<=^|\/)\*\*\//g, "\0")
       .replace(/\*\*/g, "\u0001")
       .replace(/\*/g, "[^/]*")
       .replace(/\0/g, "(?:[^/]*/)*")
@@ -176,7 +169,8 @@ const projectSourceRoots = args.flatMap((a, i) =>
     : [],
 );
 /** A source file this run projects: not a declaration, not installed — except a file under a
- * `--project-sources` directory, the own sources of an installed copy — and under --sources if given. */
+ * `--project-sources` directory — under --sources if given, and not claimed by another kernel's
+ * table via --exclude. */
 const projectsFile = (sf) =>
   !sf.isDeclarationFile &&
   (!sf.fileName.includes("/node_modules/") ||
@@ -192,6 +186,7 @@ if (projects.length === 0 || outPath === null) {
 
 const warnings = [];
 const errors = [];
+const fatalErrors = [];
 /** The last reason dataOf answered null, for the error that follows it. */
 let notData = "";
 
@@ -231,6 +226,7 @@ function moduleNameOf(fileName) {
 const table = {};
 /** Re-exports keep the interface available under each exporting package. */
 const exportAliases = new Map();
+const ownerByKey = new Map();
 /** `@Use` fields typed by a component class — a dependency on an implementation, not a mechanism. */
 const implementationDeps = [];
 /** Named data types, keyed like interfaces; signatures reference them as { "$ref": key }. */
@@ -284,17 +280,6 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
    * on a class that declares its own abstract members, or `extends Interface<…>()` for
    * an interface that IS an existing type (see core kernel/markers.ts).
    */
-  const isInterfaceClassDecl = (d) =>
-    ts.isClassDeclaration(d) &&
-    (hasInterfaceDecorator(d) ||
-      (d.heritageClauses ?? []).some((h) =>
-        h.types.some(
-          (t) =>
-            ts.isCallExpression(t.expression) &&
-            ts.isIdentifier(t.expression.expression) &&
-            t.expression.expression.text === "Interface",
-        ),
-      ));
   /** An explicit key pins the table key: `@Interface("<pkg>#<Name>")` on the class. */
   const ifaceKeyOverrideOf = (d) => {
     for (const dec of ts.getDecorators?.(d) ?? []) {
@@ -310,6 +295,32 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     }
     return null;
   };
+  /**
+   * The explicit `@Interface("<pkg>#<Name>")` pin on a symbol, read from the symbol's own
+   * declarations when the key chain needs it: a `@Use` contract copy is generated from a
+   * declaration outside the run's sources, and its key must be the pin the host's own table
+   * carries, not the declaring package's name.
+   */
+  const explicitKeyOf = (symbol) => {
+    for (const d of symbol.declarations ?? []) {
+      if (ts.isClassDeclaration(d)) {
+        const key = ifaceKeyOverrideOf(d);
+        if (key) return key;
+      }
+    }
+    return null;
+  };
+  const isInterfaceClassDecl = (d) =>
+    ts.isClassDeclaration(d) &&
+    (hasInterfaceDecorator(d) ||
+      (d.heritageClauses ?? []).some((h) =>
+        h.types.some(
+          (t) =>
+            ts.isCallExpression(t.expression) &&
+            ts.isIdentifier(t.expression.expression) &&
+            t.expression.expression.text === "Interface",
+        ),
+      ));
   /**
    * A decorated interface class must be exactly a declaration. Anything else — a base to
    * inherit members from, a constructor, a member with a body, a private one — would put
@@ -582,29 +593,6 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
       );
     }
   }
-  /** Explicit interface keys (`@Interface("<module>#<Name>")`), by class symbol. */
-  const ifaceKeyBySymbol = new Map();
-  for (const sf of program.getSourceFiles()) {
-    if (!projectsFile(sf)) continue;
-    const file = path.relative(process.cwd(), sf.fileName);
-    const visit = (node) => {
-      if (ts.isClassDeclaration(node) && node.name) {
-        const call = decoratorCall(node, "Interface");
-        if (call && call.arguments.length > 0) {
-          const arg = call.arguments[0];
-          if (!ts.isStringLiteralLike(arg))
-            errors.push(
-              `${file}: @Interface key must be a string literal (got '${arg.getText()}')`,
-            );
-          else if (!arg.text.includes("#"))
-            errors.push(`${file}: @Interface key must be '<module>#<Name>' (got '${arg.text}')`);
-          else ifaceKeyBySymbol.set(checker.getSymbolAtLocation(node.name), arg.text);
-        }
-      }
-      ts.forEachChild(node, visit);
-    };
-    visit(sf);
-  }
   // The plugin declaration: `export default { modules: [...], replaces: [...] }`, or a
   // default-exported binding initialized to that literal (`const plugin: Plugin = {...}`).
   // Each element must be a module class of this package; anything else is refused. Only the
@@ -669,21 +657,43 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
   // An exported interface class is keyed by the EXPORTING module (a re-export from elsewhere in
   // the package keeps that module's name); a type only reached through a signature is
   // keyed by where it is declared.
+  const isExternalHostSource = (sf) =>
+    !sf.isDeclarationFile && !sf.fileName.includes("/node_modules/") && !projectsFile(sf);
+
+  const claimKey = (key, decl) => {
+    const id = `${path.resolve(decl.getSourceFile().fileName)}:${decl.getStart()}`;
+    const prev = ownerByKey.get(key);
+    if (prev && prev.id !== id) {
+      fatalErrors.push(`${where(decl)}: interface key '${key}' is already claimed by ${prev.loc}`);
+      return false;
+    }
+    ownerByKey.set(key, { id, loc: where(decl) });
+    return true;
+  };
+
   const keyOf = (symbol, decl, exportingFile = null) => {
+    const declFile = decl.getSourceFile();
+    const externalHost = isExternalHostSource(declFile);
     if (keys.has(symbol)) {
       const primary = keys.get(symbol);
-      if (exportingFile !== null && !componentKeyBySymbol.has(symbol)) {
+      if (exportingFile !== null && !componentKeyBySymbol.has(symbol) && !externalHost) {
         const alias = `${moduleNameOf(exportingFile.fileName)}#${symbol.getName()}`;
-        if (alias !== primary) exportAliases.set(alias, primary);
+        if (alias !== primary && claimKey(alias, decl)) {
+          exportAliases.set(alias, primary);
+        }
       }
       return primary;
     }
-    const owner = exportingFile ?? decl.getSourceFile();
+    const owner = exportingFile && !externalHost ? exportingFile : declFile;
     const key =
       componentKeyBySymbol.get(symbol) ??
-      ifaceKeyBySymbol.get(symbol) ??
       ifaceKeyOverrideOf(decl) ??
+      explicitKeyOf(symbol) ??
       `${moduleNameOf(owner.fileName)}#${symbol.getName()}`;
+    if (!claimKey(key, decl)) {
+      keys.set(symbol, key);
+      return key;
+    }
     keys.set(symbol, key);
     pending.push({ symbol, decl, key });
     return key;
@@ -1316,19 +1326,10 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     // sources) is not projected as the package's own, so it is written in as a copy: the copy is
     // what the loader compares with the host's own table when it loads the plugin.
     const declFile = decl.getSourceFile();
-    if (
-      sourceRoots.length > 0 &&
-      !declFile.isDeclarationFile &&
-      !declFile.fileName.includes("/node_modules/") &&
-      !projectsFile(declFile)
-    ) {
+    if (isExternalHostSource(declFile)) {
       return keyOf(sym, decl);
     }
-    return (
-      ifaceKeyBySymbol.get(sym) ??
-      ifaceKeyOverrideOf(decl) ??
-      `${moduleNameOf(declFile.fileName)}#${sym.getName()}`
-    );
+    return ifaceKeyOverrideOf(decl) ?? `${moduleNameOf(declFile.fileName)}#${sym.getName()}`;
   };
   /** The component a bare `@Use()` field is wired to: the one its type names, if any. */
   const componentOfType = (typeNode) => {
@@ -1519,17 +1520,14 @@ for (const { m, sym, file, name, ordinal } of pendingChildren) {
 }
 
 for (const [alias, primary] of exportAliases) {
-  if (table[alias] && JSON.stringify(table[alias]) !== JSON.stringify(table[primary])) {
-    errors.push(`interface '${alias}' has conflicting declarations`);
-  } else {
-    table[alias] = table[primary];
-  }
+  if (table[primary] !== undefined) table[alias] = table[primary];
 }
 for (const w of warnings) console.warn(`gen-ifaces: warning: ${w}`);
 // A node depends on mechanisms, never on implementations: a `@Use` field typed by a
 // @Component class is refused. The component implements an interface class; require that.
 for (const dep of implementationDeps)
   errors.push(`${dep}: a @Use field names an implementation; require the interface it implements`);
+errors.unshift(...fatalErrors);
 if (errors.length > 0) {
   for (const e of errors) console.error(`gen-ifaces: error: ${e}`);
   process.exit(1);

@@ -1,11 +1,7 @@
 import { EmptyState, ICONS } from "@prismshadow/penguin-ui";
-import {
-  S,
-  panelLabel,
-  type DockPanelBodyProps,
-  type PanelId,
-  useChatSession,
-} from "@prismshadow/penguin-web/internal";
+import { S, useChatSession } from "@prismshadow/penguin-web/internal";
+import { panelLabel } from "@prismshadow/penguin-web/internal-hub";
+import type { DockPanelBodyProps, PanelId } from "@prismshadow/penguin-web/internal-hub";
 
 import { MessagingPanel } from "./messaging-panel";
 function draftPlaceholder(id: PanelId) {
