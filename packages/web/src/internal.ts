@@ -380,7 +380,6 @@ export * from "./lib/usage-controls";
 export * from "./state/background";
 export * from "./state/theme-entries";
 export * from "./state/theme-prefs";
-export { useMachines } from "./state/machines";
 export * from "./lib/bulk-update";
 export * from "./lib/company-context";
 export * from "./state/user-events";
