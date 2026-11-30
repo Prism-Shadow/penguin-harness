@@ -358,11 +358,6 @@ export { useSafeMode } from "./rescue/safe-mode";
 export { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
 export { modelCalledKeyless, providerInfo } from "@prismshadow/penguin-server/model-catalog";
 
-export * from "@prismshadow/penguin-library-agent/web";
-export * from "@prismshadow/penguin-library-model/web";
-export * from "@prismshadow/penguin-library-project/web";
-export * from "@prismshadow/penguin-library-trace/web";
-
 // Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
 export { DraftPanelEmpty } from "./lib/dock-panel-empty";
 export { useChatSession } from "./lib/chat-session";
@@ -402,3 +397,8 @@ export { terminalClipboardAction } from "./lib/shortcuts/terminal-clipboard";
 export { terminalKeyAction } from "./lib/shortcuts/terminal-keys";
 export { HttpStatusError, fetchJson, probeJson } from "./lib/terminal-http";
 export { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
+
+export * from "@prismshadow/penguin-library-agent/web";
+export * from "@prismshadow/penguin-library-model/web";
+export * from "@prismshadow/penguin-library-project/web";
+export * from "@prismshadow/penguin-library-trace/web";
