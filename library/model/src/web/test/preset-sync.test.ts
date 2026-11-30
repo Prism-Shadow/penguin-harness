@@ -22,7 +22,7 @@ import {
   RestoreDefaultsConfirm,
   type PresetSyncHost,
 } from "@prismshadow/penguin-library-model/web/models/preset-sync";
-import { apiError, json, stubFetch } from "./helpers/fetch";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const ANSWER: PresetSyncResponse = {
   providers: {},

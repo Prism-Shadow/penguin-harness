@@ -24,8 +24,8 @@ import {
   bannerDismissed,
   splitBrand,
 } from "@prismshadow/penguin-library-model/web/models/tokendance-banner";
-import { S } from "../src/lib/strings";
-import { elementsOf, readMarkup, seenText } from "./helpers/markup";
+import { S } from "@prismshadow/penguin-web/internal";
+import { elementsOf, readMarkup, seenText } from "@prismshadow/penguin-web/test-helpers/markup";
 
 const reading: ModelBalanceResponse = {
   ok: true,

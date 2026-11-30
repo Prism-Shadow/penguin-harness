@@ -28,7 +28,7 @@ import {
   type ModelGroupPins,
 } from "@prismshadow/penguin-library-model/web/models/model-group-pins";
 
-import { memoryStorage, blockedStorage } from "./helpers/storage";
+import { memoryStorage, blockedStorage } from "@prismshadow/penguin-web/test-helpers/storage";
 
 /** Every built-in group in the catalog's order, then a user-defined one. */
 const GROUPS = [...MODEL_PROVIDERS.map((p) => p.id), "my-ollama"];

@@ -24,7 +24,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createElement as h } from "react";
 import { RouterProvider, createMemoryRouter } from "react-router";
 import type { ModelInfo } from "@prismshadow/penguin-server/api";
-import type { ModelCredentialRowLike } from "../src/lib/model-grouping";
+import type { ModelCredentialRowLike } from "@prismshadow/penguin-web/internal";
 import {
   entryRow,
   groupShortcutIndex,
@@ -39,8 +39,14 @@ import {
   stepIndex,
 } from "@prismshadow/penguin-library-model/web/model-picker/model-picker-logic";
 import { ModelPickerModal } from "@prismshadow/penguin-library-model/web/model-picker/model-picker-modal";
-import { S } from "../src/lib/strings";
-import { button, click, mount, unmountAll, waitFor } from "./helpers/dom";
+import { S } from "@prismshadow/penguin-web/internal";
+import {
+  button,
+  click,
+  mount,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 afterEach(() => unmountAll());
 

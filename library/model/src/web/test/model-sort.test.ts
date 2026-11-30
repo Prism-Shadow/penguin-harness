@@ -26,7 +26,7 @@ import {
   groupModelRows,
   type ModelRowLike,
   type PricingBucketsLike,
-} from "../src/lib/model-grouping";
+} from "@prismshadow/penguin-web/internal";
 import {
   MODEL_GROUP_SORTS_KEY,
   blendedPrice,
@@ -37,8 +37,17 @@ import {
   storeModelGroupSorts,
   withModelGroupSort,
 } from "@prismshadow/penguin-library-model/web/models/model-sort";
-import { listPriceRow, offPeakInstant, peakInstant, scheduledEntry } from "./helpers/off-peak";
-import { blockedStorage, memoryStorage, stubLocalStorage } from "./helpers/storage";
+import {
+  listPriceRow,
+  offPeakInstant,
+  peakInstant,
+  scheduledEntry,
+} from "@prismshadow/penguin-web/test-helpers/off-peak";
+import {
+  blockedStorage,
+  memoryStorage,
+  stubLocalStorage,
+} from "@prismshadow/penguin-web/test-helpers/storage";
 
 type Row = ModelRowLike & PricingBucketsLike;
 

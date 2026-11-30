@@ -15,12 +15,15 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { createElement as h, Fragment } from "react";
 import type { ModelsResponse, ProviderConnectionDto } from "@prismshadow/penguin-server/api";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
-import { UnsavedPrompt } from "../src/lib/unsaved/unsaved-prompt";
+import {
+  setActiveStrings,
+  zh,
+  en,
+  UnsavedPrompt,
+  userProviderInfo,
+} from "@prismshadow/penguin-web/internal";
 import { ProviderSettingsDialog } from "@prismshadow/penguin-library-model/web/models/provider-settings-dialog";
-import { userProviderInfo } from "../src/lib/model-grouping";
-import { json, stubFetch } from "./helpers/fetch";
+import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
   button,
   click,
@@ -31,7 +34,7 @@ import {
   type,
   unmountAll,
   waitFor,
-} from "./helpers/dom";
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 const STORED: ProviderConnectionDto = {
   baseUrl: "https://proxy.example/v1",

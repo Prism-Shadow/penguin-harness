@@ -13,13 +13,22 @@ import {
   GroupBalance,
   PinnedBalanceBadge,
 } from "@prismshadow/penguin-library-model/web/models/group-balance";
-import { ProjectProvider } from "../src/state/project";
-import { ThemeProvider } from "../src/state/theme";
-import { en } from "../src/lib/strings-en";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { noteLocalShown } from "../src/lib/local-first";
-import { apiError, json, stubFetch } from "./helpers/fetch";
-import { button, click, mount, unmountAll, waitFor } from "./helpers/dom";
+import {
+  ProjectProvider,
+  ThemeProvider,
+  en,
+  setActiveStrings,
+  zh,
+  noteLocalShown,
+} from "@prismshadow/penguin-web/internal";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
+import {
+  button,
+  click,
+  mount,
+  unmountAll,
+  waitFor,
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 describe("Penguin Go balance refresh", () => {
   beforeEach(() => {

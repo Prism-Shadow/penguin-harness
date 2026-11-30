@@ -11,7 +11,7 @@ import {
   type ExpansionStorage,
 } from "@prismshadow/penguin-library-model/web/models/model-group-expansion";
 
-import { groupModelRows, type ModelRowLike } from "../src/lib/model-grouping";
+import { groupModelRows, type ModelRowLike } from "@prismshadow/penguin-web/internal";
 
 /** In-memory storage (vitest runs in a Node environment, no localStorage; draft-cache.test.ts convention). */
 function memStorage(): ExpansionStorage & { map: Map<string, string> } {

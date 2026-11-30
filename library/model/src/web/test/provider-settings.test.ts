@@ -71,10 +71,9 @@ import {
   probeGroupProtocol,
   saveGroupSettings,
 } from "@prismshadow/penguin-library-model/web/models/provider-settings-dialog";
-import { userProviderInfo } from "../src/lib/model-grouping";
+import { userProviderInfo, S } from "@prismshadow/penguin-web/internal";
 import { ProtocolSuffixMenu } from "@prismshadow/penguin-library-model/web/models/protocol-suffix";
-import { S } from "../src/lib/strings";
-import { json, stubFetch } from "./helpers/fetch";
+import { json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 // The dialog is a Modal, which portals to document.body; the server renderer has no portals, so
 // here a portal renders in place. Nothing else about react-dom changes. (The Modal also notes

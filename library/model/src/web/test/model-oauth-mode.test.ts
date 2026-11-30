@@ -27,15 +27,18 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import { providerInfo } from "@prismshadow/penguin-server/model-catalog";
 import { toastStore } from "@prismshadow/penguin-ui";
-import { setActiveStrings, zh } from "../src/lib/strings";
-import { en } from "../src/lib/strings-en";
+import {
+  setActiveStrings,
+  zh,
+  en,
+  AuthProvider,
+  LocaleProvider,
+  ProjectProvider,
+  ThemeProvider,
+} from "@prismshadow/penguin-web/internal";
 import { ModelsPage } from "@prismshadow/penguin-library-model/web/models/models-page";
-import { AuthProvider } from "../src/state/auth";
-import { LocaleProvider } from "../src/state/locale";
-import { ProjectProvider } from "../src/state/project";
-import { ThemeProvider } from "../src/state/theme";
-import { ADMIN_ME } from "./helpers/admin-settings";
-import { apiError, json, stubFetch } from "./helpers/fetch";
+import { ADMIN_ME } from "@prismshadow/penguin-web/test-helpers/admin-settings";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 import {
   button,
   click,
@@ -47,7 +50,7 @@ import {
   type,
   unmountAll,
   waitFor,
-} from "./helpers/dom";
+} from "@prismshadow/penguin-web/test-helpers/dom";
 
 const PROJECT: ProjectSummary = {
   projectId: "p1",

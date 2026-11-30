@@ -23,7 +23,7 @@ import {
   unroutableFix,
   type RowState,
 } from "@prismshadow/penguin-library-model/web/models/models-page";
-import { S } from "../src/lib/strings";
+import { S } from "@prismshadow/penguin-web/internal";
 
 const noop = () => {};
 

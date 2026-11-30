@@ -64,9 +64,8 @@ import {
   GroupSettingsMenu,
 } from "@prismshadow/penguin-library-model/web/models/group-settings-menu";
 import type { ModelGroupSort } from "@prismshadow/penguin-library-model/web/models/model-sort";
-import { userProviderInfo } from "../src/lib/model-grouping";
-import { S } from "../src/lib/strings";
-import { apiError, json, stubFetch } from "./helpers/fetch";
+import { userProviderInfo, S } from "@prismshadow/penguin-web/internal";
+import { apiError, json, stubFetch } from "@prismshadow/penguin-web/test-helpers/fetch";
 
 const group = (id: string): ModelProviderInfo => providerInfo(id) ?? userProviderInfo(id);
 

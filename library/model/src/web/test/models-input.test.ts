@@ -61,7 +61,7 @@ import {
   foldedErrors,
   foldedSlots,
 } from "@prismshadow/penguin-library-model/web/models/model-dialog-details";
-import { S } from "../src/lib/strings";
+import { S } from "@prismshadow/penguin-web/internal";
 
 /** A saved model as GET /models sends it; the effective connection is irrelevant to these rules. */
 const dto = (m: Omit<ModelInfo, "effective" | "isDefault">): ModelInfo => ({
