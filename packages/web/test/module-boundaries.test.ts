@@ -95,7 +95,9 @@ function resolvePackageImport(spec: string, isFile: (rel: string) => boolean): s
     const prefix = `external/${face[1]!}`;
     if (face[2] === undefined) return `${prefix}/index.ts`;
     const base = `${prefix}/${face[2]!.replace(/\.js$/, "")}`;
-    const candidates = [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
+    // An explicit `.ts` in the spec lands on the file itself first; the extensions and the
+    // directory entry follow, as the relative resolver and `web-modules.test.ts` order them.
+    const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
     // A deep export that resolves counts on its file; one that doesn't still names its
     // module's directory as a `.ts` file, so the face's rules read it rather than drop it.
     return candidates.find(isFile) ?? `${base}.ts`;
@@ -358,6 +360,42 @@ describe("the import scan", () => {
       "features/list/list.tsx -> web-app/router.tsx",
       "web-app/sidebar/rail.tsx -> features/chat/chat-page.tsx",
     ]);
+  });
+
+  it("resolves a deep-path face import that names its file, extensionless or with .ts", () => {
+    expect(
+      resolvePackageImport(
+        "@prismshadow/penguin-library-terminal/web/module.ts",
+        (rel) => rel === "external/terminal/module.ts",
+      ),
+    ).toBe("external/terminal/module.ts");
+    expect(
+      resolvePackageImport(
+        "@prismshadow/penguin-library-terminal/web/terminal-keys",
+        (rel) => rel === "external/terminal/terminal-keys.ts",
+      ),
+    ).toBe("external/terminal/terminal-keys.ts");
+    expect(
+      resolvePackageImport("@prismshadow/penguin-library-terminal/web", (rel) =>
+        rel.startsWith("external/terminal/"),
+      ),
+    ).toBe("external/terminal/index.ts");
+  });
+
+  it("reads a deep-path face import of a module class through the half's rules", () => {
+    const tree: Record<string, string> = {
+      "web-app/index.ts": "",
+      "web-app/router.tsx":
+        'import { TerminalModule } from "@prismshadow/penguin-library-terminal/web/module.ts";',
+      "external/terminal/index.ts": "",
+      "external/terminal/module.ts": "",
+    };
+    const result = scan(
+      Object.keys(tree),
+      (rel) => tree[rel]!,
+      (rel) => rel in tree,
+    );
+    expect(result.violations).toEqual(["web-app/router.tsx -> external/terminal/module.ts"]);
   });
 
   it("reports a relative import that lands on no file", () => {
