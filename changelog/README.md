@@ -2,6 +2,8 @@
 
 [中文版](README.zh.md)
 
+Managed with [ArtificialSpectrum (`artspec`)](https://github.com/Prism-Shadow/artspec) — **use the bundled [`artspec-changelog`](../.agents/skills/artspec-changelog/SKILL.md) skill** (plus [`.agents/skills/penguin-harness-dev/reference/changelog.md`](../.agents/skills/penguin-harness-dev/reference/changelog.md)) when writing or auditing entries.
+
 Release history lives in two levels:
 
 1. [`../CHANGELOG.md`](../CHANGELOG.md) — one line per release, linking its folder.

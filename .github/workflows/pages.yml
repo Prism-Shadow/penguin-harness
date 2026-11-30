@@ -22,6 +22,7 @@ on:
     branches: [main]
     paths:
       - "plugins/**"
+      - "rfcs/**"
       - "packages/landing/**"
       - "packages/docs/**"
       - "packages/ui-gallery/**"
@@ -36,6 +37,7 @@ on:
     branches: [main]
     paths:
       - "plugins/**"
+      - "rfcs/**"
       - "packages/landing/**"
       - "packages/docs/**"
       - "packages/ui-gallery/**"
@@ -60,6 +62,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       # pnpm version comes from package.json's packageManager field.
       - uses: pnpm/action-setup@v6
@@ -72,9 +76,20 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Restore RFC PR status cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/artspec
+          key: artspec-rfc-prs-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            artspec-rfc-prs-${{ runner.os }}-
+
       - name: Build site (landing + docs + gallery, vite)
         env:
           BASE_PATH: /
+          # The RFC pages read the labeled pull requests (state, dates, labels) through `gh` at
+          # build time, incrementally extending the CI cache stored in actions/cache.
+          GH_TOKEN: ${{ github.token }}
         run: pnpm build:site
 
       # Only the deploying runs need the Pages artifact (PRs stop at the build check).

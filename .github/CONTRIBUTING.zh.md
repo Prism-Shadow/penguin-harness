@@ -140,8 +140,11 @@ pnpm test           # 每个包的单元测试
 
 用编码 Agent 在本仓库上开发：[`.agents/skills/penguin-harness-dev/`](../.agents/skills/penguin-harness-dev/SKILL.md)
 收集了那些从外部看最容易搞错的约定——双仓库软链接布局、CI 同链路验证、record-and-ship 契约、模型目录的
-定价规则，以及那些有意为之的接缝。`.claude` 是指向 `.agents` 的软链接，因此 Claude Code 会话与其他任何
-Agent 读到的是同一个目录。
+定价规则，以及那些有意为之的接缝。撰写设计 RFC 与变更日志时，请务必配合内置的
+[ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 技能
+[`.agents/skills/artspec-rfcs/`](../.agents/skills/artspec-rfcs/SKILL.md) 与
+[`.agents/skills/artspec-changelog/`](../.agents/skills/artspec-changelog/SKILL.md)。`.claude` 是指向
+`.agents` 的软链接，因此 Claude Code 会话与其他任何 Agent 读到的是同一个目录。
 
 端到端测试（本地可选，较慢）：
 
