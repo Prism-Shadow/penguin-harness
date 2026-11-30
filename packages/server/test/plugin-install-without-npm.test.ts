@@ -261,7 +261,27 @@ describe("the installed-plugins routes on a machine without npm", () => {
     "@acme/notes": { "1.0.0": { files: skillsPlugin("@acme/notes", "1.0.0") } },
     "@acme/bare": {
       "1.0.0": {
-        files: { "package.json": JSON.stringify({ name: "@acme/bare", version: "1.0.0" }) },
+        files: {
+          "package.json": JSON.stringify({
+            name: "@acme/bare",
+            version: "1.0.0",
+            main: "index.cjs",
+          }),
+          "index.cjs": "module.exports = { native: true };\n",
+        },
+      },
+    },
+    "@acme/unbuilt": {
+      "1.0.0": {
+        files: {
+          "package.json": JSON.stringify({
+            name: "@acme/unbuilt",
+            version: "1.0.0",
+            main: "index.js",
+            penguin: { modules: ["UnbuiltModule"] },
+          }),
+          "index.js": `export default { modules: [] };\n`,
+        },
       },
     },
     "@acme/heavy": {
@@ -439,16 +459,30 @@ describe("the installed-plugins routes on a machine without npm", () => {
     expect(await prefixDeps(t.root)).not.toHaveProperty("@acme/heavy");
   });
 
-  it("takes a package that is no plugin out again, without claiming that its scripts ran", async () => {
-    const res = await install("@acme/bare");
+  it("takes an invalid plugin (declaring modules without ifaces.json) out again, without claiming that its scripts ran", async () => {
+    const res = await install("@acme/unbuilt");
     expect(res.status).toBe(400);
     const { code, message } = ((await res.json()) as { error: { code: string; message: string } })
       .error;
     expect(code).toBe("not_a_plugin");
     expect(message).toMatch(/It was removed again\.$/);
     expect(message).not.toContain("install scripts");
-    expect(await present(installedDir(t.root, "@acme/bare"))).toBe(false);
-    expect(await prefixDeps(t.root)).not.toHaveProperty("@acme/bare");
+    expect(await present(installedDir(t.root, "@acme/unbuilt"))).toBe(false);
+    expect(await prefixDeps(t.root)).not.toHaveProperty("@acme/unbuilt");
+  });
+
+  it("admits a pure native/data package with a valid package.json without listing it in [plugins]", async () => {
+    const res = await install("@acme/bare");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as InstalledPluginsResponse;
+    expect(body.installed).toMatchObject({
+      name: "@acme/bare",
+      version: "1.0.0",
+      library: false,
+      modules: false,
+    });
+    expect(await present(installedDir(t.root, "@acme/bare"))).toBe(true);
+    expect(body.plugins.find((p) => p.specifier === "@acme/bare")).toBeUndefined();
   });
 
   it("installs a zip of a plugin with no dependencies from the files its `files` field publishes, recorded as an uploaded tarball", async () => {

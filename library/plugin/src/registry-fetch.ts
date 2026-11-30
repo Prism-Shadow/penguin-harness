@@ -50,10 +50,14 @@ export interface FetchLimits {
    * moving may take as long as it takes. Leaves `timeoutMs` unused.
    */
   stallMs?: number;
+  /** Optional absolute epoch timestamp (ms) shared across all mirror retries in `fetchFirst`. */
+  deadlineMs?: number;
   /** Optional byte cap (required for in-memory `fetchWithin`; omitted for unbounded disk streaming). */
   maxBytes?: number;
   /** The Accept header sent. */
   mediaTypes?: string;
+  /** Optional allowlist of permitted URL origins (`url.origin`) enforced on initial request and every redirect hop. */
+  allowedOrigins?: ReadonlySet<string>;
   /** Called as the body arrives: bytes so far, and the total when the answer declared one. */
   onProgress?: (received: number, total: number | null) => void;
   /** Optional minimum byte delta between intermediate progress callbacks (first nonzero byte and EOF always fire). */
@@ -152,6 +156,14 @@ export async function fetchStream(
             : `redirects to ${at}, which is not an https address`,
         );
       }
+      const parsedAt = new URL(at);
+      if (limits.allowedOrigins !== undefined && !limits.allowedOrigins.has(parsedAt.origin)) {
+        throw new AddressError(
+          hop === 0
+            ? `origin ${parsedAt.origin} is not an authorized asset origin`
+            : `redirects to unauthorized origin ${parsedAt.origin}`,
+        );
+      }
       try {
         if (stallMs !== undefined) armWatchdog();
         response = await limits.fetch(at, {
@@ -177,11 +189,16 @@ export async function fetchStream(
       if (hop >= MAX_REDIRECTS) {
         throw new AddressError(`redirects more than ${MAX_REDIRECTS} times`);
       }
-      const next = new URL(location, at).href;
-      if (at.startsWith("https:") && !next.startsWith("https:")) {
-        throw new AddressError(`redirects from https down to ${next}`);
+      let parsedNext: URL;
+      try {
+        parsedNext = new URL(location, parsedAt);
+      } catch {
+        throw new AddressError(`redirects to malformed location ${JSON.stringify(location)}`);
       }
-      at = next;
+      if (parsedAt.protocol === "https:" && parsedNext.protocol !== "https:") {
+        throw new AddressError(`redirects from https down to ${parsedNext.href}`);
+      }
+      at = parsedNext.href;
     }
 
     if (!response.ok) {
@@ -324,8 +341,17 @@ export async function fetchFirst<T>(
 ): Promise<T> {
   const failures: string[] = [];
   for (const address of addresses) {
+    let attemptLimits = limits;
+    if (limits.deadlineMs !== undefined) {
+      const remaining = limits.deadlineMs - Date.now();
+      if (remaining <= 0) {
+        failures.push(`${address} timed out (plan deadline exceeded)`);
+        break;
+      }
+      attemptLimits = { ...limits, timeoutMs: Math.min(limits.timeoutMs, remaining) };
+    }
     try {
-      return take(await fetchWithin(address, limits), address);
+      return take(await fetchWithin(address, attemptLimits), address);
     } catch (err) {
       if (!(err instanceof AddressError)) throw err;
       if (err.status !== null && settles.includes(err.status)) {

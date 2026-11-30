@@ -224,6 +224,18 @@
     "./workspace-prefix": {
       "types": "./dist/workspace-prefix.d.ts",
       "import": "./dist/workspace-prefix.js"
+    },
+    "./vet": {
+      "types": "./dist/vet.d.ts",
+      "import": "./dist/vet.js"
+    },
+    "./asset-verify": {
+      "types": "./dist/asset-verify.d.ts",
+      "import": "./dist/asset-verify.js"
+    },
+    "./feature-resolve": {
+      "types": "./dist/feature-resolve.d.ts",
+      "import": "./dist/feature-resolve.js"
     }
   },
   "scripts": {

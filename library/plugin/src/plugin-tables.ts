@@ -107,17 +107,24 @@ export function pluginTableEdits(deps: PluginTablesDeps): PluginTableEdits {
     requirement: PluginRequirement,
     machineId: string | null,
   ) =>
-    edit(projectId, (tables) =>
-      machineId === null
-        ? { ...tables, all: { ...tables.all, [name]: requirement } }
+    edit(projectId, (tables) => {
+      const mergeRequirement = (existing: PluginRequirement | undefined): PluginRequirement =>
+        requirement.features === undefined && existing?.features !== undefined
+          ? { ...requirement, features: existing.features }
+          : requirement;
+      return machineId === null
+        ? { ...tables, all: { ...tables.all, [name]: mergeRequirement(tables.all[name]) } }
         : {
             ...tables,
             machines: {
               ...tables.machines,
-              [machineId]: { ...tables.machines[machineId], [name]: requirement },
+              [machineId]: {
+                ...tables.machines[machineId],
+                [name]: mergeRequirement(tables.machines[machineId]?.[name] ?? tables.all[name]),
+              },
             },
-          },
-    );
+          };
+    });
 
   return { tablesOf, edit, list };
 }
@@ -129,6 +136,9 @@ export function withOwnListing(
   packages: readonly string[],
 ): PluginTables {
   const own = { ...tables.machines[machineId] };
-  for (const pkg of packages) own[pkg] = {};
+  for (const pkg of packages) {
+    const existing = own[pkg] ?? tables.all[pkg];
+    own[pkg] = existing?.features !== undefined ? { features: existing.features } : {};
+  }
   return { ...tables, machines: { ...tables.machines, [machineId]: own } };
 }

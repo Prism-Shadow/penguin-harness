@@ -218,3 +218,50 @@ export function userAgent(): string {
 }
 // Version-string helpers (shared by the CLI's `penguin update` and the server's update check).
 export { compareVersions, normalizeVersion } from "./internal/version.js";
+
+// PRFC-0027 plugin feature expressions, built-in classifiers, and table parser.
+export type { FeatureEvalEnv, FeatureExpr } from "./plugin/feature-expr.js";
+export {
+  collectFeatureExprRefs,
+  evaluateFeatureExpr,
+  FEATURE_EXPR_MAX_DEPTH,
+  FEATURE_EXPR_MAX_LENGTH,
+  FEATURE_EXPR_MAX_NODES,
+  FeatureExprError,
+  formatFeatureExpr,
+  IDENT_PATTERN,
+  NS_PATTERN,
+  parseFeatureExpr,
+  RESERVED_WORDS,
+  VALUE_PATTERN,
+} from "./plugin/feature-expr.js";
+export type {
+  HostEnvironment,
+  PartitionFeature,
+  PartitionFeatureMeta,
+  PartitionProbeCtx,
+} from "./plugin/features.js";
+export type {
+  PluginDepItem,
+  PluginDepsContribution,
+  PluginFeatureContribution,
+} from "./plugin/library.js";
+export {
+  ArchFeature,
+  createBuiltinPartitionEvaluator,
+  currentHostEnvironment,
+  currentHostTargetTriple,
+  isValidTargetValue,
+  LibcFeature,
+  normalizeTargetValue,
+  OsFeature,
+  TARGET_ALIASES,
+  TARGET_TRIPLE_PATTERN,
+  TargetFeature,
+} from "./plugin/features.js";
+export type { PluginTableDep, PluginTableFeature } from "./plugin/table.js";
+export {
+  isValidDepPackageSpecifier,
+  isValidFeatureIdent,
+  parsePluginTable as parsePluginIfaceTable,
+} from "./plugin/table.js";

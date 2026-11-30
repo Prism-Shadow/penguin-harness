@@ -633,6 +633,13 @@
         "../../library/plugin/src/preinstall-once.ts"
       ],
       "@prismshadow/penguin-library-plugin/registry": ["../../library/plugin/src/registry.ts"],
+      "@prismshadow/penguin-library-plugin/vet": ["../../library/plugin/src/vet.ts"],
+      "@prismshadow/penguin-library-plugin/asset-verify": [
+        "../../library/plugin/src/asset-verify.ts"
+      ],
+      "@prismshadow/penguin-library-plugin/feature-resolve": [
+        "../../library/plugin/src/feature-resolve.ts"
+      ],
       "@prismshadow/penguin-library-plugin/registry-fetch": [
         "../../library/plugin/src/registry-fetch.ts"
       ],
