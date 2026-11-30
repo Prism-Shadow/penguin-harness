@@ -85,14 +85,20 @@ function resolveImport(
 
 /**
  * The file a bare package specifier lands on when it names one of the graph's own surfaces:
- * the internal hub, or a domain package's `./web` face — its module's entry. `null` for every
- * other package.
+ * the internal hub, or a domain package's `./web` face — its entry, or a `./web/*` subpath
+ * (the package manifest's deep export). `null` for every other package.
  */
-function resolvePackageImport(spec: string): string | null {
+function resolvePackageImport(spec: string, isFile: (rel: string) => boolean): string | null {
   if (spec === "@prismshadow/penguin-web/internal") return INTERNAL_HUB;
-  const face = /^@prismshadow\/penguin-library-([^/]+)\/web$/.exec(spec);
+  const face = /^@prismshadow\/penguin-library-([^/]+)\/web(?:\/(.+))?$/.exec(spec);
   if (face !== null && EXTERNAL_ROOTS.has(`external/${face[1]!}`)) {
-    return `external/${face[1]!}/index.ts`;
+    const prefix = `external/${face[1]!}`;
+    if (face[2] === undefined) return `${prefix}/index.ts`;
+    const base = `${prefix}/${face[2]!.replace(/\.js$/, "")}`;
+    const candidates = [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
+    // A deep export that resolves counts on its file; one that doesn't still names its
+    // module's directory as a `.ts` file, so the face's rules read it rather than drop it.
+    return candidates.find(isFile) ?? `${base}.ts`;
   }
   return null;
 }
@@ -181,9 +187,19 @@ function scan(
       // `undefined` is a relative import that lands on no file — fail loudly; `null` is a
       // bare package or an asset, which the graph only knows when it names one of its own
       // surfaces.
-      const target = found === null ? resolvePackageImport(spec) : found;
+      const target = found === null ? resolvePackageImport(spec, isFile) : found;
       if (target === undefined) unresolved.push(`${file}: ${spec}`);
       if (target == null || !/\.tsx?$/.test(target)) continue;
+      // The hub is a graph node of its own: an edge a module half draws to it, or one its
+      // re-exports draw from it to a module, closes cycles like any feature-to-feature edge.
+      if (target === INTERNAL_HUB) {
+        if (own !== null) {
+          const set = featureEdges.get(own) ?? new Set<string>();
+          set.add(INTERNAL_HUB);
+          featureEdges.set(own, set);
+        }
+        continue;
+      }
       const other = moduleDirOf(target);
       // A module class is the composition root's to import — except a module directory's own
       // entry, which carries its module class out (an external half's face re-exports it).
@@ -208,6 +224,12 @@ function scan(
           !(file === COMPOSITION_ROOT && /\/index\.tsx?$/.test(target))
         )
           violations.add(`${file} -> ${target}`);
+        else if (file === INTERNAL_HUB && other !== null) {
+          // The hub's re-export of a module's surface is an edge of the cycle graph too.
+          const set = featureEdges.get(INTERNAL_HUB) ?? new Set<string>();
+          set.add(other);
+          featureEdges.set(INTERNAL_HUB, set);
+        }
         continue;
       }
       if (!/^(features\/[^/]+|web-app|external\/[^/]+)\/index\.tsx?$/.test(target)) {

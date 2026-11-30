@@ -16,7 +16,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import config from "../vitest.config";
@@ -55,9 +55,19 @@ function srcKey(path: string): string {
     .replace(/\.tsx?$/, "");
 }
 
-/** A file of an external module root, keyed like a src path under `external/<name>/`. */
+/** A file of an external module root, keyed like a src path under `external/<name>/`; a file
+ *  the resolution lands on outside the root keeps its own path (src-relative inside src,
+ *  repo-relative elsewhere), so an escaped import cannot wear the module's prefix. */
 function externalKey(root: string, path: string, name: string): string {
-  return `external/${name}/${relative(root, path)
+  const rel = relative(root, path);
+  if (rel.startsWith("..") || isAbsolute(rel)) {
+    const anchor = path.startsWith(SRC) ? SRC : REPO_ROOT;
+    return relative(anchor, path)
+      .split(sep)
+      .join("/")
+      .replace(/\.tsx?$/, "");
+  }
+  return `external/${name}/${rel
     .split(sep)
     .join("/")
     .replace(/\.tsx?$/, "")}`;
@@ -93,12 +103,32 @@ function resolveSpecifier(from: string, specifier: string, external?: string): s
 
 /**
  * The src key a bare package specifier lands on when it names one of the graph's own surfaces:
- * the internal hub, or an external module's `./web` face. `null` for every other package.
+ * the internal hub, or an external module's `./web` face — its entry, or a `./web/*` subpath
+ * (the package manifest's deep export) resolved against the half's root. `null` for every
+ * other package.
  */
 function packageKey(specifier: string): string | null {
   if (specifier === "@prismshadow/penguin-web/internal") return "internal";
-  const face = /^@prismshadow\/penguin-library-([^/]+)\/web$/.exec(specifier);
-  if (face !== null && EXTERNAL_ROOTS.has(face[1]!)) return `external/${face[1]!}/index`;
+  const face = /^@prismshadow\/penguin-library-([^/]+)\/web(?:\/(.+))?$/.exec(specifier);
+  if (face !== null && EXTERNAL_ROOTS.has(face[1]!)) {
+    const name = face[1]!;
+    const sub = face[2]?.replace(/\.js$/, "");
+    if (sub === undefined) return `external/${name}/index`;
+    const root = EXTERNAL_ROOTS.get(name)!;
+    const base = join(root, sub);
+    for (const candidate of [
+      base,
+      `${base}.ts`,
+      `${base}.tsx`,
+      join(base, "index.ts"),
+      join(base, "index.tsx"),
+    ]) {
+      if (existsSync(candidate) && statSync(candidate).isFile()) {
+        return externalKey(root, candidate, name);
+      }
+    }
+    return null;
+  }
   return null;
 }
 

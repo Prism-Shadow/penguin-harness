@@ -25,5 +25,3 @@ checks that watch them moved with them, so the rules keep reading the code they 
   clipboard guards read the moved files, and coverage counts them.
 - The upgrade, checkout-image, shipped-image and pty-module entry points keep their old
   signatures and default to this server's own pushed-build reader, writer and unpacker.
-
-==> changelog/0.2.20/2026-11-27-moved-module-boundaries.zh.md <== placeholder
