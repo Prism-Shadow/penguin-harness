@@ -14,6 +14,7 @@ import {
   sameOriginWrites,
 } from "../auth/middleware.js";
 import { AMSP_PREFIX, amspAllowOrigin } from "../amsp/cors.js";
+import { isRsiPath, rsiBodyLimitBytes, rsiErrorResponse } from "../rsi/http-edge.js";
 import { HttpError, handleError } from "./errors.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { ownOriginPrefixes } from "./own-origin.js";
@@ -194,6 +195,8 @@ export class HttpModule {
         err,
         ...(projectId !== undefined ? { ctx: { projectId } } : {}),
       });
+      // The RSI API's refusals made before its group runs (413, 415) speak the protocol's body.
+      if (isRsiPath(c.req.path)) return rsiErrorResponse(err, c);
       return handleError(err, c);
     });
     app.notFound(() => declined());
@@ -218,10 +221,13 @@ export class HttpModule {
     app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
     let capped: { size: number; mw: MiddlewareHandler } | null = null;
     app.use("/api/*", (c, next) => {
-      // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
-      const size = isAgentImport(c.req.method, c.req.path)
-        ? MAX_PACKAGE_BYTES
-        : bodyLimitBytes(this.settings.getAttachmentLimitsMb());
+      // An Agent package is uploaded raw, under the package cap rather than the attachment budget;
+      // the RSI API's pushes under the protocol's own caps (rsi/http-edge.ts).
+      const size =
+        rsiBodyLimitBytes(c.req.method, c.req.path) ??
+        (isAgentImport(c.req.method, c.req.path)
+          ? MAX_PACKAGE_BYTES
+          : bodyLimitBytes(this.settings.getAttachmentLimitsMb()));
       if (capped === null || capped.size !== size) {
         capped = {
           size,

@@ -70,6 +70,7 @@ import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
 import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
+import { isRsiPath, rsiBodyLimitBytes, rsiErrorResponse } from "./rsi/http-edge.js";
 import { mintApiToken, storeApiToken } from "./auth/api-token.js";
 import type { Identity } from "./terminal/identity.js";
 import { terminalRoutes } from "./terminal/routes.js";
@@ -430,6 +431,8 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
       err,
       ...(projectId !== undefined ? { ctx: { projectId } } : {}),
     });
+    // The RSI API's refusals made before its group runs (413, 415) speak the protocol's body.
+    if (isRsiPath(c.req.path)) return rsiErrorResponse(err, c);
     return handleError(err, c);
   });
   app.notFound((c) => c.json(errorBody("not_found", "Endpoint does not exist."), 404));
@@ -503,10 +506,13 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
   let capped: { size: number; mw: MiddlewareHandler } | null = null;
   app.use("/api/*", (c, next) => {
-    // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
-    const size = isAgentImport(c.req.method, c.req.path)
-      ? MAX_PACKAGE_BYTES
-      : bodyLimitBytes(settings().getAttachmentLimitsMb());
+    // An Agent package is uploaded raw, under the package cap rather than the attachment budget;
+    // the RSI API's pushes under the protocol's own caps (rsi/http-edge.ts).
+    const size =
+      rsiBodyLimitBytes(c.req.method, c.req.path) ??
+      (isAgentImport(c.req.method, c.req.path)
+        ? MAX_PACKAGE_BYTES
+        : bodyLimitBytes(settings().getAttachmentLimitsMb()));
     if (capped === null || capped.size !== size) {
       capped = {
         size,

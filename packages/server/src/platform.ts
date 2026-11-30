@@ -222,6 +222,7 @@ import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule } from "./http/app.js";
 import { WebModule, WebShell } from "./http/routes/contributions.js";
 import { AgentApiModule } from "./amsp/module.js";
+import { RsiModule } from "./rsi/module.js";
 
 /**
  * The platform's module tree: the root module and its children, in one place.
@@ -668,6 +669,7 @@ export class PluginModulesModule {}
     ModelToolsModule,
     ThemesModule,
     AgentApiModule,
+    RsiModule,
     Startup,
   ],
 })

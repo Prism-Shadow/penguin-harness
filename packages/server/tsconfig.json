@@ -292,6 +292,12 @@
       "@prismshadow/penguin-library-organization/organizations": [
         "../../library/organization/src/organizations.ts"
       ],
+      "@prismshadow/rsi-protocol": ["../rsi-protocol/src/index.ts"],
+      "@prismshadow/rsi-protocol/types": ["../rsi-protocol/src/types.ts"],
+      "@prismshadow/penguin-library-rsi": ["../../library/rsi/src/index.ts"],
+      "@prismshadow/penguin-library-rsi/rsi": ["../../library/rsi/src/rsi.ts"],
+      "@prismshadow/penguin-library-rsi/rsi-repo": ["../../library/rsi/src/rsi-repo.ts"],
+      "@prismshadow/penguin-library-rsi/blob-store": ["../../library/rsi/src/blob-store.ts"],
       "@prismshadow/penguin-library-project": ["../../library/project/src/index.ts"],
       "@prismshadow/penguin-library-project/project": ["../../library/project/src/project.ts"],
       "@prismshadow/penguin-library-project/repos": ["../../library/project/src/repos/index.ts"],
