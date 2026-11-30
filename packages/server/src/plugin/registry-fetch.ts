@@ -1,29 +1,31 @@
 /**
- * The downloads an install made without npm makes (direct-install.ts): a package's registry
- * document, and the tarball or release asset its version names — each over an ordered list of
- * addresses (the canonical URL, then the CDN mirrors the Plugin mirrors setting rewrites it
- * into), each address with its own window and every answer under a size cap.
- *
- * One address at a time, in order. An address that cannot be reached, times out, answers a
- * server error or passes the cap hands the walk to the next one; so does one whose bytes the
- * caller refuses (a tarball that does not match its pinned sha512 — `take`). An answer that
- * settles the question stops the walk: for a document, a 404 means the registry does not have
- * the package (a mirror copies the registry, it is not asked again), and a 401 or 403 means it
- * refuses to say. All addresses failed: the error names each one and why.
- *
- * Fetches go through the global fetch unless a caller hands one in, so the server's outbound
- * proxy setting (net/proxy.ts sets the global dispatcher) applies to them as to every other.
+ * Unified plugin network fetch layer shared by both npm-backed release-asset installs
+ * (`install.ts`) and installs made without npm (`direct-install.ts`):
+ * - Enforces https everywhere (or plain http on loopback only) across the initial address and
+ *   every manual redirect hop, forbidding https -> http downgrades.
+ * - Sends the Harness `User-Agent` and flows through the global `fetch` dispatcher unless a
+ *   caller injects one, so the server's outbound proxy and CA settings apply consistently.
+ * - Surfaces real underlying transport causes via `fetchFailureText` (DNS, connect timeouts,
+ *   proxy failures) instead of undici's bare `TypeError: fetch failed`.
+ * - Supports both absolute windows (for small registry documents) and movement-based stall
+ *   watchdogs (which time only waits for network input and pause during disk writes).
+ * - Only trusts `Content-Length` when HTTP `Content-Encoding` is absent or `identity`, and
+ *   only caps byte sizes when `maxBytes` is explicitly provided.
  */
+import { userAgent } from "@prismshadow/penguin-core";
+import { fetchFailureText } from "../net/fetch-error.js";
 
 /** Long enough for a registry document over a slow link; short enough that a dead address is not a hang. */
 export const DOCUMENT_TIMEOUT_MS = 30_000;
 /** Far past any plugin's document; the abbreviated form is kilobytes. */
 export const DOCUMENT_MAX_BYTES = 32 * 1024 * 1024;
-/** One address's window for a tarball: a slow mirror still finishes a plugin, a dead one costs this. */
-export const TARBALL_TIMEOUT_MS = 120_000;
-/** Far past any plugin's tarball. */
-export const TARBALL_MAX_BYTES = 64 * 1024 * 1024;
-
+/**
+ * How long a package's download may go without a byte before it counts as stalled: the
+ * address is cut and the next one tried. A download that keeps moving has no ceiling at all
+ * — a slow link is slow, not dead — so the big assets this server fetches itself are bounded
+ * by movement, not by a clock (see FetchLimits.stallMs).
+ */
+export const TARBALL_STALL_MS = 30_000;
 /** One address's answer that is not bytes: its HTTP status when it answered, and why. */
 export class AddressError extends Error {
   constructor(
@@ -36,12 +38,32 @@ export class AddressError extends Error {
 
 export interface FetchLimits {
   fetch: typeof fetch;
+  /**
+   * The absolute window, whole answer included: set for the small registry documents, where
+   * a dead address costs one window rather than a hang. A package's bytes are fetched with
+   * `stallMs` instead — a slow download is legal, silence is not.
+   */
   timeoutMs: number;
-  maxBytes: number;
+  /**
+   * When set, the window is not a clock but movement: the answer is cut only after it has
+   * gone this long without a byte (before the headers count too), and a download that keeps
+   * moving may take as long as it takes. Leaves `timeoutMs` unused.
+   */
+  stallMs?: number;
+  /** Optional absolute epoch timestamp (ms) shared across all mirror retries in `fetchFirst`. */
+  deadlineMs?: number;
+  /** Optional byte cap (required for in-memory `fetchWithin`; omitted for unbounded disk streaming). */
+  maxBytes?: number;
   /** The Accept header sent. */
   mediaTypes?: string;
+  /** Optional allowlist of permitted URL origins (`url.origin`) enforced on initial request and every redirect hop. */
+  allowedOrigins?: ReadonlySet<string>;
   /** Called as the body arrives: bytes so far, and the total when the answer declared one. */
   onProgress?: (received: number, total: number | null) => void;
+  /** Optional minimum byte delta between intermediate progress callbacks (first nonzero byte and EOF always fire). */
+  progressIntervalBytes?: number;
+  /** Called once headers have been validated (2xx, safe redirect, size check), before the first body chunk. */
+  onHeaders?: (total: number | null) => void | Promise<void>;
 }
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1024 / 1024)} MB`;
@@ -72,18 +94,60 @@ export function fetchableAddress(address: string): boolean {
 }
 
 /**
- * The body at `url`, whole: refused (AddressError) on a non-2xx answer, a declared or streamed
- * length past `maxBytes`, or the window running out — before the headers or while the body
- * streams, the request is aborted either way.
+ * Streams the body at `url` into `onChunk` with redirect policy, stall/timeout enforcement,
+ * `Content-Encoding`-safe `Content-Length` checks, optional `maxBytes` cap, and guaranteed
+ * body cancellation on error or abort.
+ *
+ * When `stallMs` is set, the watchdog is paused while awaiting `onHeaders` and `onChunk` so
+ * slow disk writes never masquerade as network silence.
  */
-export async function fetchWithin(url: string, limits: FetchLimits): Promise<Uint8Array> {
+export async function fetchStream(
+  url: string,
+  limits: FetchLimits,
+  onChunk: (chunk: Uint8Array, total: number | null) => void | Promise<void>,
+): Promise<{ received: number; total: number | null }> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), limits.timeoutMs);
+  const stallMs = limits.stallMs;
+  let response: Response | null = null;
+  let activeReader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+  let readerDone = false;
+  let watchdog: ReturnType<typeof setTimeout> | undefined;
+
+  const disarmWatchdog = () => {
+    if (watchdog !== undefined) {
+      clearTimeout(watchdog);
+      watchdog = undefined;
+    }
+  };
+  const armWatchdog = () => {
+    disarmWatchdog();
+    if (stallMs === undefined) {
+      watchdog = setTimeout(() => {
+        controller.abort();
+        void activeReader?.cancel().catch(() => undefined);
+      }, limits.timeoutMs);
+    } else {
+      watchdog = setTimeout(() => {
+        const cut = new AddressError(
+          `went ${Math.round(stallMs / 1000)} s without a byte and was cut`,
+        );
+        controller.abort(cut);
+        void activeReader?.cancel(cut).catch(() => undefined);
+      }, stallMs);
+    }
+  };
+
+  if (stallMs === undefined) {
+    // Absolute timeout covers the whole request lifecycle.
+    armWatchdog();
+  }
+
   try {
-    let res: Response;
-    // Redirects are followed by hand, each hop held to the same rule as the address itself:
-    // https, or http on this machine's loopback, and never from https down to http.
     let at = url;
+    const headers: Record<string, string> = {
+      "User-Agent": userAgent(),
+      ...(limits.mediaTypes !== undefined ? { accept: limits.mediaTypes } : {}),
+    };
     for (let hop = 0; ; hop += 1) {
       if (!fetchableAddress(at)) {
         throw new AddressError(
@@ -92,73 +156,163 @@ export async function fetchWithin(url: string, limits: FetchLimits): Promise<Uin
             : `redirects to ${at}, which is not an https address`,
         );
       }
+      const parsedAt = new URL(at);
+      if (limits.allowedOrigins !== undefined && !limits.allowedOrigins.has(parsedAt.origin)) {
+        throw new AddressError(
+          hop === 0
+            ? `origin ${parsedAt.origin} is not an authorized asset origin`
+            : `redirects to unauthorized origin ${parsedAt.origin}`,
+        );
+      }
       try {
-        res = await limits.fetch(at, {
-          headers: limits.mediaTypes !== undefined ? { accept: limits.mediaTypes } : {},
+        if (stallMs !== undefined) armWatchdog();
+        response = await limits.fetch(at, {
+          headers,
           redirect: "manual",
           signal: controller.signal,
         });
+        if (stallMs !== undefined) disarmWatchdog();
       } catch (err) {
+        if (stallMs !== undefined) disarmWatchdog();
+        const cut = controller.signal.reason;
+        if (cut instanceof AddressError) throw cut;
         throw new AddressError(
           controller.signal.aborted
             ? `no answer within ${Math.round(limits.timeoutMs / 1000)} s`
-            : `unreachable (${err instanceof Error ? err.message : String(err)})`,
+            : `unreachable (${fetchFailureText(err)})`,
         );
       }
-      const location = res.headers.get("location");
-      if (res.status < 300 || res.status >= 400 || location === null) break;
-      await res.body?.cancel().catch(() => undefined);
-      if (hop >= MAX_REDIRECTS)
+      const location = response.headers.get("location");
+      if (response.status < 300 || response.status >= 400 || location === null) break;
+      await response.body?.cancel().catch(() => undefined);
+      response = null;
+      if (hop >= MAX_REDIRECTS) {
         throw new AddressError(`redirects more than ${MAX_REDIRECTS} times`);
-      const next = new URL(location, at).href;
-      if (at.startsWith("https:") && !next.startsWith("https:")) {
-        throw new AddressError(`redirects from https down to ${next}`);
       }
-      at = next;
+      let parsedNext: URL;
+      try {
+        parsedNext = new URL(location, parsedAt);
+      } catch {
+        throw new AddressError(`redirects to malformed location ${JSON.stringify(location)}`);
+      }
+      if (parsedAt.protocol === "https:" && parsedNext.protocol !== "https:") {
+        throw new AddressError(`redirects from https down to ${parsedNext.href}`);
+      }
+      at = parsedNext.href;
     }
-    if (!res.ok) {
-      await res.body?.cancel().catch(() => undefined);
-      throw new AddressError(`answered ${res.status}`, res.status);
+
+    if (!response.ok) {
+      throw new AddressError(`answered ${response.status}`, response.status);
     }
-    const declared = Number(res.headers.get("content-length"));
-    const total = Number.isFinite(declared) && declared > 0 ? declared : null;
-    if (total !== null && total > limits.maxBytes) {
-      await res.body?.cancel().catch(() => undefined);
+
+    // Only trust Content-Length as the decoded byte total when no HTTP Content-Encoding transforms it.
+    const encoding = response.headers.get("content-encoding")?.trim().toLowerCase();
+    const identityEncoding = encoding === undefined || encoding === "" || encoding === "identity";
+    const lengthHeader = identityEncoding ? response.headers.get("content-length") : null;
+    const parsedLength =
+      lengthHeader !== null && /^\d+$/.test(lengthHeader) ? Number(lengthHeader) : null;
+    const total =
+      parsedLength !== null && Number.isSafeInteger(parsedLength) && parsedLength >= 0
+        ? parsedLength
+        : null;
+
+    if (limits.maxBytes !== undefined && total !== null && total > limits.maxBytes) {
       throw new AddressError(`is ${megabytes(total)}, past the ${megabytes(limits.maxBytes)} cap`);
     }
-    const chunks: Uint8Array[] = [];
+
+    if (limits.onHeaders !== undefined) {
+      await limits.onHeaders(total);
+    }
+
+    const interval = limits.progressIntervalBytes ?? 0;
+    const progressTotal = total !== null && total > 0 ? total : null;
+    if (limits.progressIntervalBytes !== undefined) {
+      limits.onProgress?.(0, total);
+    }
+
     let received = 0;
-    const reader = res.body?.getReader();
+    let reported = 0;
+    const reader = response.body?.getReader();
+    activeReader = reader ?? null;
     try {
       while (reader !== undefined) {
+        if (stallMs !== undefined) armWatchdog();
         const { done, value } = await reader.read();
-        if (done) break;
-        received += value.byteLength;
-        if (received > limits.maxBytes) {
-          await reader.cancel().catch(() => undefined);
+        if (stallMs !== undefined) disarmWatchdog();
+        if (controller.signal.aborted) {
+          const cut = controller.signal.reason;
+          if (cut instanceof AddressError) throw cut;
+          throw new AddressError(`did not finish within ${Math.round(limits.timeoutMs / 1000)} s`);
+        }
+        if (done) {
+          readerDone = true;
+          break;
+        }
+        if (limits.maxBytes !== undefined && received + value.byteLength > limits.maxBytes) {
           throw new AddressError(`runs past the ${megabytes(limits.maxBytes)} cap`);
         }
-        chunks.push(value);
-        limits.onProgress?.(received, total);
+        received += value.byteLength;
+        await onChunk(value, total);
+        if (interval <= 0 || (reported === 0 && received > 0) || received - reported >= interval) {
+          reported = received;
+          limits.onProgress?.(received, interval > 0 ? total : progressTotal);
+        }
       }
+      if (reader === undefined) readerDone = true;
     } catch (err) {
+      if (stallMs !== undefined) disarmWatchdog();
       if (err instanceof AddressError) throw err;
-      throw new AddressError(
-        controller.signal.aborted
-          ? `did not finish within ${Math.round(limits.timeoutMs / 1000)} s`
-          : `broke off (${err instanceof Error ? err.message : String(err)})`,
-      );
+      const cut = controller.signal.reason;
+      if (cut instanceof AddressError) throw cut;
+      if (controller.signal.aborted) {
+        throw new AddressError(`did not finish within ${Math.round(limits.timeoutMs / 1000)} s`);
+      }
+      throw err;
     }
-    const body = new Uint8Array(received);
-    let offset = 0;
-    for (const chunk of chunks) {
-      body.set(chunk, offset);
-      offset += chunk.byteLength;
+
+    if (total !== null && received !== total) {
+      throw new AddressError(`ended after ${received} of the ${total} bytes its header named`);
     }
-    return body;
+    if (interval > 0 && (received !== reported || reported === 0)) {
+      limits.onProgress?.(received, total);
+    }
+    return { received, total };
   } finally {
-    clearTimeout(timer);
+    disarmWatchdog();
+    if (!readerDone) {
+      if (activeReader !== null) {
+        await activeReader.cancel().catch(() => undefined);
+      } else if (response?.body !== null && response?.body !== undefined) {
+        await response.body.cancel().catch(() => undefined);
+      }
+    }
   }
+}
+
+/**
+ * The body at `url`, whole in memory: refused (AddressError) on a non-2xx answer, a declared or
+ * streamed length past `maxBytes`, or the window running out — before the headers or while the
+ * body streams, the request is aborted either way.
+ */
+export async function fetchWithin(url: string, limits: FetchLimits): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  try {
+    const out = await fetchStream(url, limits, (chunk) => {
+      chunks.push(chunk);
+    });
+    received = out.received;
+  } catch (err) {
+    if (err instanceof AddressError) throw err;
+    throw new AddressError(`broke off (${fetchFailureText(err)})`);
+  }
+  const body = new Uint8Array(received);
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return body;
 }
 
 /** Why the walk stopped short of bytes: every address's failure, or the one answer that settles it. */
@@ -187,8 +341,17 @@ export async function fetchFirst<T>(
 ): Promise<T> {
   const failures: string[] = [];
   for (const address of addresses) {
+    let attemptLimits = limits;
+    if (limits.deadlineMs !== undefined) {
+      const remaining = limits.deadlineMs - Date.now();
+      if (remaining <= 0) {
+        failures.push(`${address} timed out (plan deadline exceeded)`);
+        break;
+      }
+      attemptLimits = { ...limits, timeoutMs: Math.min(limits.timeoutMs, remaining) };
+    }
     try {
-      return take(await fetchWithin(address, limits), address);
+      return take(await fetchWithin(address, attemptLimits), address);
     } catch (err) {
       if (!(err instanceof AddressError)) throw err;
       if (err.status !== null && settles.includes(err.status)) {

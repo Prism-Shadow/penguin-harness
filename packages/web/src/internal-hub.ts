@@ -13,6 +13,7 @@ export * from "./features/semantic-id";
 
 export {
   PathCapsulesProvider,
+  openTempSession,
   parseOrgKey,
   switchDeskModel,
   useCompany,

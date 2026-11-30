@@ -168,6 +168,8 @@ import { useOnPluginModulesChanged, usePluginModuleRequests } from "../../lib/pl
 import { StdioDisclosure, StdioInstallBody } from "./plugin-mcp";
 import { SourceFailuresNotice } from "./source-failures-notice";
 import { ImportPluginModal } from "./plugin-import-modal";
+import { PluginBatchInstallModal, type BatchPluginItem } from "./plugin-batch-install";
+import { usePluginSourceAssist } from "./plugin-source-assist";
 import {
   PLUGIN_GROUP_BYS,
   groupRows,
@@ -250,7 +252,21 @@ export function PluginsPage() {
   const { currentProject, agents, agentsLoading, currentAgent, setCurrentAgentId, reloadAgents } =
     useProject();
   const { repair, modal: repairModal } = usePluginRepair(agents);
+  const configureSourcesWithAi = usePluginSourceAssist(agents);
   const projectId = currentProject?.projectId ?? null;
+  /** Batch multi-plugin download selection mode (keyed by `machineId::specifier`) and active modal job. */
+  const [batchMode, setBatchMode] = useState(false);
+  const [batchSelected, setBatchSelected] = useState<string[]>([]);
+  const [batchModal, setBatchModal] = useState<{
+    jobId: string;
+    projectId: string;
+    visit: unknown;
+    items: BatchPluginItem[];
+  } | null>(null);
+  const [batchRunning, setBatchRunning] = useState(false);
+  const batchRunningRef = useRef(false);
+  const batchJobSeq = useRef(0);
+  const batchSelectKey = (machineId: string, specifier: string) => `${machineId}::${specifier}`;
 
   /** The plugins trail's raised badge, or undefined — the notice under the title acts on it or clears it. */
   const todo = useUpdateBadges().todos.plugins;
@@ -349,6 +365,7 @@ export function PluginsPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   /** The Settings page the dialog opens on: plugin sources from the header, the requests from their notice. */
   const [settingsSection, setSettingsSection] = useState<"plugins" | "moduleRequests">("plugins");
+  const [settingsMachine, setSettingsMachine] = useState<string | null>(null);
   /** The administrator's requests to run plugins' server modules on this server, for the notice. */
   const moduleRequests = usePluginModuleRequests(null, isAdmin);
   /** The import dialog (admin) is open. */
@@ -421,6 +438,9 @@ export function PluginsPage() {
     setPendingSpecifier(null);
     setPendingApply(null);
     setWriting((m) => (m.size === 0 ? m : new Map()));
+    setBatchSelected([]);
+    setBatchMode(false);
+    setBatchModal((prev) => (batchRunningRef.current ? prev : null));
   }, [visit]);
   const selfId = deployment?.machineId;
   /** Each machine's library, index and running modules, read on that machine (machine-markets.ts). */
@@ -1254,7 +1274,15 @@ export function PluginsPage() {
       onDismissFailure: () => {
         if (row.module !== undefined) failInstall(row.module.specifier, null);
       },
-      onOpenSources: () => setSettingsOpen(true),
+      onOpenSources: () => {
+        setSettingsSection("plugins");
+        setSettingsOpen(true);
+      },
+      onConfigureWithAi: () => {
+        const spec = row.module?.specifier ?? row.name;
+        const fail = row.module !== undefined ? installFailures.get(row.module.specifier) : null;
+        configureSourcesWithAi([{ specifier: spec, error: fail?.failure.text ?? "" }]);
+      },
       onImportFile: () => setImportOpen(true),
       onInstallServer: () => installServer(row),
       onAskAdmin: () => askAdmin(row),
@@ -1297,6 +1325,26 @@ export function PluginsPage() {
                 reason: row.module!.unsatisfied!,
               })
           : null,
+      ...(batchMode &&
+      isAdmin &&
+      row.module !== undefined &&
+      !row.module.shipped &&
+      row.module.state === "none" &&
+      row.library === undefined &&
+      rowMachine !== undefined
+        ? (() => {
+            const key = batchSelectKey(rowMachine, row.module!.specifier);
+            return {
+              batchMode: true,
+              batchSelected: batchSelected.includes(key),
+              onToggleBatchSelect: () => {
+                setBatchSelected((prev) =>
+                  prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key],
+                );
+              },
+            };
+          })()
+        : {}),
       onMcpChanged: refreshAgentMcp,
     };
   };
@@ -1425,8 +1473,12 @@ export function PluginsPage() {
       </PageHeader>
       <SettingsDialog
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        onClose={() => {
+          setSettingsOpen(false);
+          setSettingsMachine(null);
+        }}
         section={settingsSection}
+        pluginMachine={settingsMachine}
       />
       {isAdmin && projectId !== null && (
         <ImportPluginModal
@@ -1454,6 +1506,33 @@ export function PluginsPage() {
               locale={locale}
             />
           </div>
+          {isAdmin &&
+            projectId !== null &&
+            rows.some(
+              (r) =>
+                r.module !== undefined &&
+                !r.module.shipped &&
+                r.module.state === "none" &&
+                r.library === undefined &&
+                moduleTarget(r, viewMachine) !== undefined,
+            ) && (
+              <Button
+                size="sm"
+                variant={batchMode ? "primary" : "secondary"}
+                data-testid="batch-download-toggle"
+                onClick={() => {
+                  setBatchMode((was) => {
+                    if (was) setBatchSelected([]);
+                    return !was;
+                  });
+                }}
+              >
+                <GlyphIcon d={ICONS.download} />
+                {batchMode
+                  ? S.plugins.installModel.batch.exitSelectMode
+                  : S.plugins.installModel.batch.selectMode}
+              </Button>
+            )}
           <ShowcaseLayoutToggle
             value={layout}
             onChange={chooseLayout}
@@ -1464,6 +1543,122 @@ export function PluginsPage() {
             }}
           />
         </div>
+        {batchMode &&
+          isAdmin &&
+          projectId !== null &&
+          (() => {
+            const isBatchEligible = (r: PluginRow) => {
+              const target = moduleTarget(r, viewMachine);
+              return (
+                r.module !== undefined &&
+                !r.module.shipped &&
+                r.module.state === "none" &&
+                r.library === undefined &&
+                target !== undefined
+              );
+            };
+            const downloadable = visible.filter(isBatchEligible);
+            const pickedRows = rows.filter((r) => {
+              if (!isBatchEligible(r)) return false;
+              const target = moduleTarget(r, viewMachine)!;
+              return batchSelected.includes(batchSelectKey(target, r.module!.specifier));
+            });
+            return (
+              <div
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-subtle/70 px-3 py-2 text-xs"
+                data-testid="batch-download-bar"
+              >
+                <span className="font-medium text-fg">
+                  {S.plugins.installModel.batch.selectedCount(pickedRows.length)}
+                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  {downloadable.length > 0 && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      data-testid="batch-select-all"
+                      onClick={() =>
+                        setBatchSelected(
+                          downloadable.map((r) =>
+                            batchSelectKey(moduleTarget(r, viewMachine)!, r.module!.specifier),
+                          ),
+                        )
+                      }
+                    >
+                      {S.plugins.installModel.batch.selectAllDownloadable(downloadable.length)}
+                    </Button>
+                  )}
+                  {pickedRows.length > 0 && (
+                    <Button size="sm" variant="ghost" onClick={() => setBatchSelected([])}>
+                      {S.plugins.installModel.batch.clearSelection}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    disabled={pickedRows.length === 0 || pendingSpecifier !== null || batchRunning}
+                    data-testid="batch-download-open"
+                    onClick={() => {
+                      if (batchRunningRef.current) return;
+                      const items: BatchPluginItem[] = [];
+                      for (const r of pickedRows) {
+                        const targetMachine = moduleTarget(r, viewMachine);
+                        if (targetMachine === undefined) continue;
+                        const targetLabel =
+                          targetMachine === selfId
+                            ? S.plugins.installModel.thisServer
+                            : (machineChoices.find((c) => c.value === targetMachine)?.label ??
+                              targetMachine);
+                        const entry = r.module?.entry;
+                        const localVer = entry?.localInstall?.version;
+                        const reasons: NonNullable<BatchPluginItem["reasons"]> =
+                          entry?.localInstall?.updateAvailable &&
+                          localVer !== undefined &&
+                          entry.version !== undefined
+                            ? [
+                                { kind: "update", from: localVer, to: entry.version },
+                                {
+                                  kind: "requester",
+                                  label: S.plugins.installModel.batch.reasonManual,
+                                  manual: true,
+                                },
+                              ]
+                            : [
+                                {
+                                  kind: "requester",
+                                  label: S.plugins.installModel.batch.reasonManual,
+                                  manual: true,
+                                },
+                              ];
+                        items.push({
+                          specifier: r.module!.specifier,
+                          title:
+                            entry !== undefined
+                              ? localizedText(locale, entry.title ?? r.name, entry.titleZh) ||
+                                r.name
+                              : r.name,
+                          ...(entry?.version !== undefined ? { version: entry.version } : {}),
+                          machineId: targetMachine,
+                          machineLabel: targetLabel,
+                          reasons,
+                          onOpenPlugin: () => openDetail(r),
+                        });
+                      }
+                      if (items.length === 0) return;
+                      setBatchModal({
+                        jobId: String(++batchJobSeq.current),
+                        projectId,
+                        visit,
+                        items,
+                      });
+                    }}
+                  >
+                    {S.plugins.installModel.batch.downloadSelected(pickedRows.length)}
+                  </Button>
+                </div>
+              </div>
+            );
+          })()}
         {groupBy !== "none" && <Tabs items={tabs} active={activeTab} onChange={selectTab} />}
       </div>
 
@@ -1599,6 +1794,86 @@ export function PluginsPage() {
         </ConfirmModal>
       )}
       {repairModal}
+      {batchModal !== null && (
+        <PluginBatchInstallModal
+          open
+          jobId={batchModal.jobId}
+          impactNote={S.plugins.applyConfirmWarning(true)}
+          items={batchModal.items}
+          onRunningChange={(running) => {
+            batchRunningRef.current = running;
+            setBatchRunning(running);
+          }}
+          runInstall={async (item, { onProgress, onStage }) => {
+            const jobProjectId = batchModal.projectId;
+            const targetMachine = item.machineId;
+            if (targetMachine === undefined || targetMachine === "") {
+              throw new Error(S.plugins.installModel.batch.statusFailed);
+            }
+            const spec = item.version ? `${item.specifier}@${item.version}` : item.specifier;
+            const next = await api.installPluginStream(
+              jobProjectId,
+              spec,
+              targetMachine,
+              onProgress,
+              onStage,
+            );
+            notifyPluginsChanged(jobProjectId);
+            if (isCurrentVisit() && projectId === jobProjectId) {
+              installedPlugins.accept(installedPluginsKey(jobProjectId, null), next);
+              if (targetMachine === selfId) {
+                pluginLibrary.invalidate(LIBRARY_KEY);
+                pluginIndex.invalidate(INDEX_KEY);
+                void reloadAgents().catch(() => undefined);
+              }
+            }
+            if (targetMachine !== selfId) {
+              return { queued: true };
+            }
+            const installedRow = next.plugins.find((p) => p.specifier === item.specifier);
+            return { loadError: installedRow?.error, loading: next.loading === true };
+          }}
+          onOpenSources={(failed) => {
+            const failedMachine = failed.find((f) => f.machineId !== undefined)?.machineId;
+            setSettingsMachine(
+              failedMachine !== undefined && failedMachine !== selfId ? failedMachine : null,
+            );
+            setBatchModal(null);
+            setSettingsSection("plugins");
+            setSettingsOpen(true);
+          }}
+          onConfigureWithAi={(failed) => {
+            if (configureSourcesWithAi(failed)) {
+              setBatchModal(null);
+            }
+          }}
+          onImportFile={() => {
+            setBatchModal(null);
+            setImportOpen(true);
+          }}
+          onComplete={({ jobId: completedJobId, failed }) => {
+            if (
+              completedJobId !== batchModal.jobId ||
+              batchModal.visit !== visit ||
+              !isCurrentVisit()
+            ) {
+              return;
+            }
+            if (failed.length === 0) {
+              setBatchSelected([]);
+              setBatchMode(false);
+            } else {
+              const failedKeys = new Set(
+                failed
+                  .filter((f) => f.machineId !== undefined)
+                  .map((f) => batchSelectKey(f.machineId!, f.specifier)),
+              );
+              setBatchSelected((prev) => prev.filter((k) => failedKeys.has(k)));
+            }
+          }}
+          onClose={() => setBatchModal(null)}
+        />
+      )}
       {/* A library plugin's quick start on an Agent that lacks it: installing comes first, and is asked. */}
       {pendingQuickStart !== null && quickTarget && quickTarget.machine?.live !== false && (
         <ConfirmModal

@@ -36,13 +36,21 @@ import { createHash } from "node:crypto";
 import type { IconImage } from "@prismshadow/penguin-core";
 import {
   compareVersions,
+  iconImage,
   libraryParts,
+  MAX_ICON_BYTES,
   normalizeVersion,
   readPackageCard,
   userAgent,
 } from "@prismshadow/penguin-core";
 import safeRegex from "safe-regex";
 import { fetchFailureText } from "../net/fetch-error.js";
+import {
+  allowedOriginsOf,
+  canonicalSha512Digest,
+  fetchVerifiedAsset,
+  resolveAssetAddresses,
+} from "./asset-verify.js";
 import { indexMirrorRules } from "./mirror-settings.js";
 import { resolvePluginPackage } from "./loader.js";
 import type { PluginBase } from "./loader.js";
@@ -71,7 +79,14 @@ export interface PluginRegistry {
    * Separate from `index` because the shapes differ: the index is a listing sent in full
    * on every page load, a readme is large and wanted only for the entry someone opened.
    */
-  readme(name: string): Promise<string | null>;
+  readme(name: string, snapshotEntries?: readonly IndexDocumentEntry[]): Promise<string | null>;
+  /**
+   * Verified icon bytes for one entry (remote URL pinned by `iconIntegrity`), or null when
+   * this source has no verified remote icon for it.
+   */
+  icon?(name: string, snapshotEntries?: readonly IndexDocumentEntry[]): Promise<IconImage | null>;
+  /** Authorized final URL that served the latest index document (preserved across hot-swap park/seed). */
+  effectiveBase?(): string | null;
   /**
    * What this source can answer without waiting on the network: the document in hand, or the
    * failure it remembers; null while a read is still out (one is started if none is). Absent on a
@@ -81,6 +96,24 @@ export interface PluginRegistry {
 }
 
 export const BUILTIN_REGISTRY_SOURCE = "builtin";
+
+/** Reads `README.md` only when it is a regular non-symlink file strictly confined inside `dir`. */
+export async function readConfinedReadme(dir: string): Promise<string | null> {
+  try {
+    const rootReal = await fs.realpath(dir);
+    const readmePath = path.join(rootReal, "README.md");
+    const lstat = await fs.lstat(readmePath);
+    if (lstat.isSymbolicLink() || !lstat.isFile()) {
+      return null;
+    }
+    const real = await fs.realpath(readmePath);
+    const rel = path.relative(rootReal, real);
+    if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+    return await fs.readFile(real, "utf8");
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The registry embedded in this package: the workspace's own plugin packages. The index is
@@ -100,11 +133,7 @@ export function builtinPluginRegistry(
     readme: async (name) => {
       const found = resolvePluginPackage(name, bases());
       if (found === null) return null;
-      try {
-        return await fs.readFile(path.join(found.dir, "README.md"), "utf8");
-      } catch {
-        return null;
-      }
+      return readConfinedReadme(found.dir);
     },
   };
 }
@@ -226,14 +255,19 @@ export function indexChannelLookup(
   // make the index's last-listed version the only one a channel could serve.
   let cache: {
     at: number;
-    urls: string;
+    key: string;
     byName: Map<string, IndexDocumentEntry[]>;
   } | null = null;
   return async (name, version) => {
     const urls = readUrls();
-    if (urls.length === 0) return { channel: null, fault: null };
+    if (urls.length === 0) {
+      cache = null;
+      return { channel: null, fault: null };
+    }
+    const mirrors = indexMirrorRules();
+    const cacheKey = JSON.stringify({ urls, mirrors });
     const at = now();
-    if (cache === null || at - cache.at > ttlMs || cache.urls !== urls.join(" ")) {
+    if (cache === null || at - cache.at > ttlMs || cache.key !== cacheKey) {
       // The sources merge first-come-first-served, as the listing's mergeIndexes does: the
       // first source to register a name provides every row for it — the whole entry rides
       // that first registration, no field merging — and a later source listing the same
@@ -243,12 +277,12 @@ export function indexChannelLookup(
       // answers nothing registers nothing, so the next source to actually list the name is
       // the one whose rows answer.
       const rows: IndexDocumentEntry[] = [];
-      const mirrors = indexMirrorRules();
       const registered = new Set<string>();
       for (const url of urls) {
         try {
           const fromSource = await httpPluginRegistry([url, ...pluginProxyMirrors(url, mirrors)], {
             fetchImpl,
+            mirrors,
             ...(attempts !== undefined ? { attempts } : {}),
             ...(timeoutMs !== undefined ? { timeoutMs } : {}),
           }).index();
@@ -265,14 +299,15 @@ export function indexChannelLookup(
         if (same === undefined) byName.set(entry.name, [entry]);
         else same.push(entry);
       }
-      cache = { at, urls: urls.join(" "), byName };
+      cache = { at, key: cacheKey, byName };
     }
     const pool = cache.byName.get(name);
     if (pool === undefined) return { channel: null, fault: null };
     const picked = selectIndexChannel(pool, version);
     if (picked.channel !== null) {
-      const mirrors = pluginProxyMirrors(picked.channel.url, indexMirrorRules());
-      if (mirrors.length > 0) picked.channel = { ...picked.channel, mirrors };
+      const channelMirrors = pluginProxyMirrors(picked.channel.url, mirrors);
+      if (channelMirrors.length > 0)
+        picked.channel = { ...picked.channel, mirrors: channelMirrors };
     }
     return picked;
   };
@@ -409,6 +444,10 @@ export interface HttpRegistryOptions {
   timeoutMs?: number;
   /** The pause before the next attempt, by attempt number (1-based). */
   delay?: (attempt: number) => Promise<void>;
+  /** Mirror rewrite rules applied to absolute extracted README/icon URLs as well as relative bases. */
+  mirrors?: readonly PluginProxyRule[];
+  /** Authorized redirect base URL restored from a parked snapshot. */
+  initialEffectiveBase?: string;
 }
 
 const backoff = (attempt: number) =>
@@ -452,10 +491,34 @@ export function httpPluginRegistry(
   // is dead would otherwise pay its window on every read forever; starting where the last
   // read succeeded returns the common case to one address, and a sticky address that has
   // died hands the walk back to the configured order inside the same read.
+  const assetAllowedOrigins = allowedOriginsOf(addresses);
   let sticky: string | null = null;
+  let effectiveBase: string | null = null;
+  const rememberEffectiveBase = (resUrl: string | undefined, fallback: string) => {
+    if (typeof resUrl === "string" && resUrl !== "") {
+      try {
+        if (assetAllowedOrigins.has(new URL(resUrl).origin)) {
+          effectiveBase = resUrl;
+          return;
+        }
+      } catch {
+        // Ignore unparseable res.url.
+      }
+    }
+    effectiveBase = fallback;
+  };
+  if (opts.initialEffectiveBase !== undefined) {
+    rememberEffectiveBase(opts.initialEffectiveBase, addresses[0]!);
+  }
   const ordered = (): readonly string[] => {
     if (sticky === null || !addresses.includes(sticky)) return addresses;
     return [sticky, ...addresses.filter((address) => address !== sticky)];
+  };
+  const assetBases = (): readonly string[] => {
+    const base = ordered();
+    return effectiveBase !== null && !base.includes(effectiveBase)
+      ? [effectiveBase, ...base]
+      : base;
   };
   // One address, its connection-level retries. A connection failure (refused, reset,
   // timeout) is tried again before the read moves on; what the fetch itself answered is
@@ -516,6 +579,7 @@ export function httpPluginRegistry(
           if (fresh !== null) revalidate = { ...revalidate, etag: fresh };
           // The address served the read (a revalidation is still a served document).
           sticky = address;
+          rememberEffectiveBase(res.url, address);
           return revalidate.entries;
         }
         const text = await res.text();
@@ -526,6 +590,7 @@ export function httpPluginRegistry(
         if (revalidate !== null && hash === revalidate.hash) {
           revalidate = { ...revalidate, etag: res.headers.get("etag") };
           sticky = address;
+          rememberEffectiveBase(res.url, address);
           return revalidate.entries;
         }
         let data: unknown;
@@ -536,11 +601,12 @@ export function httpPluginRegistry(
             `plugin index from ${address} is not valid JSON: ${err instanceof Error ? err.message : String(err)}`,
           );
         }
-        const entries = parsePluginIndex(data, address, { icons: "drop" });
+        const entries = parsePluginIndex(data, address).map(sanitizeRemoteEntryIcon);
         revalidate = { etag: res.headers.get("etag"), hash, entries };
         // Content verified by the same parser as before — a mirror wins nothing by
         // serving bytes the validator refuses. Only now is the address remembered.
         sticky = address;
+        rememberEffectiveBase(res.url, address);
         return entries;
       } catch (err) {
         failures.push(err instanceof Error ? err.message : String(err));
@@ -548,20 +614,105 @@ export function httpPluginRegistry(
     }
     throw new Error(failures.join("; "));
   };
+  const assetRewrite =
+    opts.mirrors !== undefined && opts.mirrors.length > 0
+      ? (u: string) => pluginProxyMirrors(u, opts.mirrors!)
+      : undefined;
+  const selectWinningEntry = (
+    name: string,
+    snapshotEntries?: readonly IndexDocumentEntry[],
+  ): IndexDocumentEntry | undefined => {
+    if (snapshotEntries !== undefined) {
+      const matched = newestPerName(snapshotEntries).find((entry) => entry.name === name);
+      if (matched !== undefined) return matched;
+    }
+    if (revalidate?.entries === undefined) return undefined;
+    return newestPerName(revalidate.entries).find((entry) => entry.name === name);
+  };
   // The queue itself: every read follows the one before it, and a read that fails does not
   // poison the chain — the failure is the caller's news, not the next read's state.
   let chain: Promise<unknown> = Promise.resolve();
   return {
     source: addresses[0]!,
+    effectiveBase: () => effectiveBase,
     index: () => {
       const next = chain.then(readOnce, readOnce);
       chain = next.catch(() => undefined);
       return next;
     },
-    // The shared index format carries no readme location, so a remote source has none to
-    // offer yet. Null rather than a guessed URL: inventing one would have the Web App
-    // render whatever answered it.
-    readme: () => Promise.resolve(null),
+    // Serve a remote entry's extracted README only when the index entry pins its canonical
+    // 64-byte sha512 digest (`readme` + `readmeIntegrity`), the URL stays within authorized
+    // index/mirror origins, and the fetched bytes pass server-side verification.
+    readme: async (name: string, snapshotEntries?: readonly IndexDocumentEntry[]) => {
+      const selected = selectWinningEntry(name, snapshotEntries);
+      if (
+        selected === undefined ||
+        selected.readme === undefined ||
+        selected.readmeIntegrity === undefined
+      ) {
+        return null;
+      }
+      const candidateUrls = resolveAssetAddresses(
+        selected.readme,
+        assetBases(),
+        assetRewrite,
+        assetAllowedOrigins,
+      );
+      if (candidateUrls.length === 0) return null;
+      const effectiveOrigins = new Set([
+        ...assetAllowedOrigins,
+        ...allowedOriginsOf(candidateUrls),
+      ]);
+      try {
+        const bytes = await fetchVerifiedAsset(candidateUrls, selected.readmeIntegrity, {
+          label: `${name}@${selected.version} README`,
+          fetchImpl,
+          allowedOrigins: effectiveOrigins,
+          timeoutMs,
+        });
+        return Buffer.from(bytes).toString("utf8");
+      } catch {
+        return null;
+      }
+    },
+    // Serve a remote entry's extracted icon only when pinned by `iconIntegrity` within
+    // authorized index/mirror origins and validated by `iconImage`.
+    icon: async (name: string, snapshotEntries?: readonly IndexDocumentEntry[]) => {
+      const selected = selectWinningEntry(name, snapshotEntries);
+      if (
+        selected === undefined ||
+        selected.icon === undefined ||
+        selected.iconIntegrity === undefined ||
+        selected.icon.trim() === "" ||
+        /[<>\s]/.test(selected.icon.trim())
+      ) {
+        return null;
+      }
+      const candidateUrls = resolveAssetAddresses(
+        selected.icon,
+        assetBases(),
+        assetRewrite,
+        assetAllowedOrigins,
+      );
+      if (candidateUrls.length === 0) return null;
+      const effectiveOrigins = new Set([
+        ...assetAllowedOrigins,
+        ...allowedOriginsOf(candidateUrls),
+      ]);
+      try {
+        const bytes = await fetchVerifiedAsset(candidateUrls, selected.iconIntegrity, {
+          label: `${name}@${selected.version} icon`,
+          fetchImpl,
+          allowedOrigins: effectiveOrigins,
+          timeoutMs,
+          maxBytes: MAX_ICON_BYTES,
+        });
+        const checked = iconImage(bytes, remoteIconFileName(selected.icon));
+        return "icon" in checked ? checked.icon : null;
+      } catch {
+        return null;
+      }
+    },
   };
 }
 
@@ -610,6 +761,10 @@ export interface IndexSnapshot {
   entries: IndexDocumentEntry[];
   /** The URL the document was fetched from; a successor only seeds the same URL's registry. */
   url?: string;
+  /** Serialized mirror rules active when this snapshot was fetched. */
+  mirrorsKey?: string;
+  /** Authorized redirected base URL that served this snapshot (for relative asset resolution). */
+  effectiveBase?: string;
 }
 
 /** A cached registry also hands out its last good document, for a successor to start from. */
@@ -624,6 +779,7 @@ export function cachedRegistry(
     retryMs = INDEX_RETRY_MS,
     now = Date.now,
     seed = null,
+    mirrorsKey,
   }: {
     ttlMs?: number;
     retryMs?: number;
@@ -634,6 +790,8 @@ export function cachedRegistry(
      * connection into a listing with a source missing.
      */
     seed?: IndexSnapshot | null;
+    /** Serialized mirror rules bound to this registry (stamped on fetch so park reflects fetch-time policy). */
+    mirrorsKey?: string;
   } = {},
 ): CachedRegistry {
   let good: IndexSnapshot | null = seed;
@@ -644,10 +802,16 @@ export function cachedRegistry(
       .index()
       .then(
         (entries) => {
-          // The snapshot names the source it was fetched from: what a successor parks (and
-          // seeds) carries its URL, so a saved change of the sources cannot hand the old
-          // source's entries to the new one.
-          good = { at: now(), entries, url: inner.source };
+          // The snapshot names the source, mirror policy, and authorized redirect base that
+          // fetched it so park/seed never pairs old rows with a changed source or mirror policy.
+          const base = inner.effectiveBase?.() ?? null;
+          good = {
+            at: now(),
+            entries,
+            url: inner.source,
+            ...(mirrorsKey !== undefined ? { mirrorsKey } : {}),
+            ...(base !== null ? { effectiveBase: base } : {}),
+          };
           failed = null;
           return entries;
         },
@@ -680,8 +844,38 @@ export function cachedRegistry(
       if (answer === null) refresh().catch(() => undefined);
       return answer;
     },
-    readme: (name) => inner.readme(name),
+    readme: (name, snapshotEntries) => inner.readme(name, snapshotEntries ?? good?.entries),
+    ...(inner.icon !== undefined
+      ? {
+          icon: (name: string, snapshotEntries?: readonly IndexDocumentEntry[]) =>
+            inner.icon!(name, snapshotEntries ?? good?.entries),
+        }
+      : {}),
   };
+}
+
+/** Drops unpinned or non-URL icon values from a remote index entry. */
+export function sanitizeRemoteEntryIcon(entry: IndexDocumentEntry): IndexDocumentEntry {
+  if (entry.icon === undefined) return entry;
+  const trimmed = entry.icon.trim();
+  if (
+    canonicalSha512Digest(entry.iconIntegrity) === null ||
+    trimmed === "" ||
+    /[<>\s]/.test(trimmed)
+  ) {
+    const { icon: _dropIcon, iconIntegrity: _dropPin, ...rest } = entry;
+    return rest;
+  }
+  return entry;
+}
+
+function remoteIconFileName(iconUrl: string): string {
+  try {
+    const base = path.posix.basename(new URL(iconUrl, "https://example.invalid").pathname);
+    return base !== "" ? base : "icon.svg";
+  } catch {
+    return "icon.svg";
+  }
 }
 
 /** What merging the sources gave: their entries, and the sources that failed or are still being read. */
@@ -690,6 +884,11 @@ export interface MergedIndex {
   failures: { source: string; error: string }[];
   /** Sources still being read when the listing was made: their entries are missing from it. */
   pending: string[];
+}
+
+/** Same as {@link MergedIndex}, plus the winning {@link PluginRegistry} per listed package name. */
+export interface MergedIndexWithOwners extends MergedIndex {
+  owners: Map<string, PluginRegistry>;
 }
 
 /**
@@ -709,18 +908,23 @@ export interface MergedIndex {
  * newest row per name wins (see newestPerName) — a publisher's document may carry several
  * versions of a package, and the listing carries the one a consumer would want.
  */
-export async function mergeIndexes(
+export async function mergeIndexesWithOwners(
   registries: readonly PluginRegistry[],
   { waitForNetwork = true }: { waitForNetwork?: boolean } = {},
-): Promise<MergedIndex> {
+): Promise<MergedIndexWithOwners> {
   const settled = await Promise.all(
     registries.map(async (r) => {
       const reading = waitForNetwork || r.inHand === undefined ? r.index() : r.inHand();
-      if (reading === null) return { source: r.source, answer: null };
+      if (reading === null) return { registry: r, source: r.source, answer: null };
       try {
-        return { source: r.source, answer: { entries: await reading, error: null } };
+        return {
+          registry: r,
+          source: r.source,
+          answer: { entries: await reading, error: null },
+        };
       } catch (err) {
         return {
+          registry: r,
           source: r.source,
           answer: {
             entries: [] as IndexDocumentEntry[],
@@ -731,10 +935,11 @@ export async function mergeIndexes(
     }),
   );
   const seen = new Set<string>();
+  const owners = new Map<string, PluginRegistry>();
   const entries: IndexDocumentEntry[] = [];
   const failures: MergedIndex["failures"] = [];
   const pending: string[] = [];
-  for (const { source, answer } of settled) {
+  for (const { registry, source, answer } of settled) {
     if (answer === null) {
       pending.push(source);
       continue;
@@ -743,8 +948,17 @@ export async function mergeIndexes(
     for (const entry of newestPerName(answer.entries)) {
       if (seen.has(entry.name)) continue;
       seen.add(entry.name);
+      owners.set(entry.name, registry);
       entries.push(entry);
     }
   }
+  return { entries, failures, pending, owners };
+}
+
+export async function mergeIndexes(
+  registries: readonly PluginRegistry[],
+  options: { waitForNetwork?: boolean } = {},
+): Promise<MergedIndex> {
+  const { entries, failures, pending } = await mergeIndexesWithOwners(registries, options);
   return { entries, failures, pending };
 }

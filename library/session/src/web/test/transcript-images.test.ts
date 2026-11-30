@@ -18,6 +18,7 @@ import {
   type StreamRenderContext,
 } from "@prismshadow/penguin-library-session/web/chat/message-stream";
 
+import { MemoryRouter } from "react-router";
 import {
   type ChatItem,
   forgetSessionMachines,
@@ -42,9 +43,13 @@ const ctx: StreamRenderContext = {
 function imgTags(items: ChatItem[]): string[] {
   const html = renderToStaticMarkup(
     createElement(
-      LocaleProvider,
-      null,
-      createElement(MessageStream, { items, version: 1, ctx, onAddExcerpt: () => {} }),
+      MemoryRouter,
+      { initialEntries: ["/"] },
+      createElement(
+        LocaleProvider,
+        null,
+        createElement(MessageStream, { items, version: 1, ctx, onAddExcerpt: () => {} }),
+      ),
     ),
   );
   return html.match(/<img\b[^>]*>/g) ?? [];

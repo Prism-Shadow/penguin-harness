@@ -1370,13 +1370,14 @@ export interface AgentCreateRequest {
    * Library plugin names installed into the new Agent, seeding it at creation — each plugin's
    * skills and hook package. Every name must exist in the library (404 `unknown_plugin`
    * otherwise, before anything is created). The library's default-install plugins join them
-   * unless `defaultPlugins` is false.
+   * only when `defaultPlugins` is true.
    */
   plugins?: string[];
   /**
    * Whether the library's default-install plugins (those whose card sets `defaultInstall`)
-   * join `plugins`; omitted = true. A client that sends the complete list it
-   * showed the user, as the Web App's create dialog does, sends false with it.
+   * join `plugins`; omitted = false — nothing is downloaded that the creator did not ask
+   * for. Send true to seed them, and send false with the complete list you showed the
+   * user, as the Web App's create dialog does.
    */
   defaultPlugins?: boolean;
   /**
@@ -2692,6 +2693,8 @@ export interface PluginItem {
   icon?: IconRef;
   /** The demo the Plugins page's quick start pre-fills (the card's `quickStart`); absent = pre-select its first skill. */
   quickStart?: QuickStartItem;
+  /** The workbench the Plugins page opens after installing on an Agent (the card's `onboarding`); absent = no auto-open. */
+  onboarding?: string;
   /** The card's `composerMode`: an Agent with the hook package gets it as a switch in the composer's "+" menu (sent as `TaskCreateRequest.promptHooks`). */
   composerMode?: true;
   /** Optional slash name contributed by this composer mode. */
@@ -4253,6 +4256,8 @@ export type StartMetricData = {
 /** A start-page count as GET /api/contributions answers it. */
 export type StartMetricContribution = WebContribution & StartMetricData;
 
+/** A running external plugin that ships a built `./web` bundle the SPA imports at runtime. */
+
 export interface ContributionsResponse {
   pages: WebPageContribution[];
   pageRemovals: WebPageRemovalContribution[];
@@ -4267,6 +4272,7 @@ export interface ContributionsResponse {
   modules?: string[];
   /** The start page's contributed counts; this server always sends the list, an older one none. */
   startMetrics?: StartMetricContribution[];
+  /** Built `./web` bundles of active external plugins for the SPA to import at runtime. */
 }
 
 /** One command a plugin contributes to the CLI, as GET /api/cli/commands lists it. */

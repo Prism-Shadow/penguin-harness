@@ -74,6 +74,8 @@ export interface PluginCard {
   /** Optional slash name for this composer mode, without the leading slash. */
   composerCommand?: string;
   quickStart?: QuickStart;
+  /** Optional name of one workbench shipped by this package to open after installing on an Agent. */
+  onboarding?: string;
   /** Links to the paper or the upstream implementation, which the landing site lists. */
   references?: string[];
 }
@@ -140,4 +142,32 @@ export interface WorkbenchContribution {
   name: string;
   /** The app's source directory inside the package, e.g. `workbenches/support`. */
   path: string;
+}
+
+/** `PluginLibraryModule.features` — one additive or config feature declared by this plugin (PRFC-0027). */
+export interface PluginFeatureContribution {
+  /** Feature identifier (e.g. `"gix"`, `"pdf"`). */
+  name: string;
+  kind: "additive" | "config";
+  default?: boolean;
+  title?: string;
+  titleZh?: string;
+}
+
+/** One conditional or unconditional package dependency inside `PluginLibraryModule.deps` (PRFC-0027). */
+export interface PluginDepItem {
+  /** Target package specifier (`name@version` for lockstep subpackages, or bare `name`). */
+  package: string;
+  /** Optional `FeatureExpr` string or array shorthand (implicit `&&`); omitted = unconditional. */
+  when?: string | string[];
+  /** Optional upstream additive features requested from `package`. */
+  features?: string[];
+}
+
+/** `PluginLibraryModule.deps` — conditional or unconditional package dependencies declared by this plugin (PRFC-0027). */
+export interface PluginDepsContribution {
+  /** Built-in PartitionFeature namespaces allowed in `when` (e.g. `["target"]`, `["os", "arch"]`). */
+  byFeature?: string[];
+  /** Package dependency entries. */
+  deps: PluginDepItem[];
 }

@@ -1,0 +1,55 @@
+/**
+ * Shared helpers for "Configure with AI" after a failed plugin download: builds a prefilled
+ * temporary-Workspace chat request naming the failed plugin(s) and error(s), and dispatches a
+ * window-level handoff event (`onAiChatRequested`) so leaf features like Settings can request a
+ * new AI chat without creating a cross-feature import cycle or requiring a Router context in unit
+ * tests.
+ */
+import type { AgentSummary } from "@prismshadow/penguin-server/api";
+import { pickDefaultAgent } from "./default-agent";
+import { S } from "./strings";
+
+export interface FailedPluginDownload {
+  specifier: string;
+  error: string;
+  /** Target machine id where the failure occurred, when known. */
+  machineId?: string | undefined;
+  /** Distinguishes download/source failures from post-download load failures. */
+  kind?: "download" | "load" | undefined;
+}
+
+export interface PluginSourceAiRequest {
+  agentId: string;
+  text: string;
+  workspace: string;
+}
+
+/** Builds the AI chat request for configuring plugin download sources after a failure. */
+export function pluginSourceConfigRequest(
+  failed: readonly FailedPluginDownload[],
+  agents: readonly AgentSummary[],
+): PluginSourceAiRequest | null {
+  const agent = pickDefaultAgent(agents);
+  if (agent === null) return null;
+  return {
+    agentId: agent.agentId,
+    text: S.plugins.installModel.configureWithAiPrompt(failed),
+    workspace: "",
+  };
+}
+
+const AI_CHAT_REQUESTED = "penguin-ai-chat-requested";
+
+/** Requests the app frame (`AppLayout`) to open a prefilled AI chat draft. */
+export function requestAiChat(request: PluginSourceAiRequest): void {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(AI_CHAT_REQUESTED, { detail: request }));
+}
+
+/** Subscribes to AI chat handoff requests until the returned unsubscribe function is called. */
+export function onAiChatRequested(fn: (request: PluginSourceAiRequest) => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const listener = (event: Event) => fn((event as CustomEvent<PluginSourceAiRequest>).detail);
+  window.addEventListener(AI_CHAT_REQUESTED, listener);
+  return () => window.removeEventListener(AI_CHAT_REQUESTED, listener);
+}

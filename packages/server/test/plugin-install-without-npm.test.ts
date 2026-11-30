@@ -70,8 +70,8 @@
  *   words (a 400 from the route), never a raw error.
  * - A directory that cannot be moved (something holds it) refuses an upgrade and leaves the
  *   installed version as it was.
- * - With npm on the machine, every operation (a name, a zip, a channel, a removal) goes to npm,
- *   and nothing is fetched.
+ * - With npm on the machine, a name, a zip and a removal go to npm without fetching; a channel
+ *   is downloaded and sha512-verified by the server first, then its local archive is handed to npm.
  * - Removing a name never installed, from a prefix never created, is not an error.
  * - The tarball reader: a plain tar, pax and GNU long names, a global header, GNU's magic and
  *   base-256 sizes read; a global header's size applies to later entries, a lone zero block is
@@ -95,6 +95,8 @@ import {
 } from "../src/plugin/direct-install.js";
 import type { WithoutNpm } from "../src/plugin/direct-install.js";
 import {
+  assetFileName,
+  digestOf,
   locateNpm,
   npm as realNpm,
   PluginInstallError,
@@ -259,7 +261,27 @@ describe("the installed-plugins routes on a machine without npm", () => {
     "@acme/notes": { "1.0.0": { files: skillsPlugin("@acme/notes", "1.0.0") } },
     "@acme/bare": {
       "1.0.0": {
-        files: { "package.json": JSON.stringify({ name: "@acme/bare", version: "1.0.0" }) },
+        files: {
+          "package.json": JSON.stringify({
+            name: "@acme/bare",
+            version: "1.0.0",
+            main: "index.cjs",
+          }),
+          "index.cjs": "module.exports = { native: true };\n",
+        },
+      },
+    },
+    "@acme/unbuilt": {
+      "1.0.0": {
+        files: {
+          "package.json": JSON.stringify({
+            name: "@acme/unbuilt",
+            version: "1.0.0",
+            main: "index.js",
+            penguin: { modules: ["UnbuiltModule"] },
+          }),
+          "index.js": `export default { modules: [] };\n`,
+        },
       },
     },
     "@acme/heavy": {
@@ -437,16 +459,30 @@ describe("the installed-plugins routes on a machine without npm", () => {
     expect(await prefixDeps(t.root)).not.toHaveProperty("@acme/heavy");
   });
 
-  it("takes a package that is no plugin out again, without claiming that its scripts ran", async () => {
-    const res = await install("@acme/bare");
+  it("takes an invalid plugin (declaring modules without ifaces.json) out again, without claiming that its scripts ran", async () => {
+    const res = await install("@acme/unbuilt");
     expect(res.status).toBe(400);
     const { code, message } = ((await res.json()) as { error: { code: string; message: string } })
       .error;
     expect(code).toBe("not_a_plugin");
     expect(message).toMatch(/It was removed again\.$/);
     expect(message).not.toContain("install scripts");
-    expect(await present(installedDir(t.root, "@acme/bare"))).toBe(false);
-    expect(await prefixDeps(t.root)).not.toHaveProperty("@acme/bare");
+    expect(await present(installedDir(t.root, "@acme/unbuilt"))).toBe(false);
+    expect(await prefixDeps(t.root)).not.toHaveProperty("@acme/unbuilt");
+  });
+
+  it("admits a pure native/data package with a valid package.json without listing it in [plugins]", async () => {
+    const res = await install("@acme/bare");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as InstalledPluginsResponse;
+    expect(body.installed).toMatchObject({
+      name: "@acme/bare",
+      version: "1.0.0",
+      library: false,
+      modules: false,
+    });
+    expect(await present(installedDir(t.root, "@acme/bare"))).toBe(true);
+    expect(body.plugins.find((p) => p.specifier === "@acme/bare")).toBeUndefined();
   });
 
   it("installs a zip of a plugin with no dependencies from the files its `files` field publishes, recorded as an uploaded tarball", async () => {
@@ -1493,17 +1529,6 @@ describe("installing without npm", () => {
       "pack",
     ],
     [
-      "a channel",
-      (p, root) =>
-        p.installChannel(root, {
-          name: "@acme/channels",
-          version: "1.0.0",
-          integrity: integrityOf(new Uint8Array([1])),
-          url: "https://releases.example/x.tgz",
-        }),
-      "install",
-    ],
-    [
       "a removal",
       async (p, root) => {
         await fs.mkdir(prefixOf(root), { recursive: true });
@@ -1527,6 +1552,34 @@ describe("installing without npm", () => {
     await run(packages, root).catch(() => undefined);
     expect(runs[0]).toContain(verb);
     expect(fake.calls).toEqual([]);
+  });
+
+  it("downloads a channel itself and hands the verified archive to npm when the machine has npm", async () => {
+    const root = await tempRoot();
+    const asset = packageTarball(skillsPlugin("@acme/channels", "1.0.0"));
+    const assetIntegrity = integrityOf(asset);
+    const url = "https://releases.example/x.tgz";
+    const fake = serving(new Map([[url, () => new Response(Buffer.from(asset), { status: 200 })]]));
+    const runs: string[][] = [];
+    const packages = new NpmPluginPackages({
+      locate: () => ({ found: true }),
+      npm: async (_prefix, args) => {
+        runs.push([...args]);
+        throw new PluginInstallError("npm stand-in: no network here");
+      },
+      fetch: () => fake.fetch,
+    });
+    await packages
+      .installChannel(root, {
+        name: "@acme/channels",
+        version: "1.0.0",
+        integrity: assetIntegrity,
+        url,
+      })
+      .catch(() => undefined);
+    expect(fake.calls.map((c) => c.url)).toEqual([url]);
+    expect(runs[0]).toContain("install");
+    expect(runs[0]).toContain(`./archives/${assetFileName(digestOf(assetIntegrity)!)}`);
   });
 
   it("removes a name never installed, from a prefix never created or one that lists others, without an error", async () => {
