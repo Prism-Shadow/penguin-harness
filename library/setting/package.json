@@ -142,7 +142,8 @@
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/penguin-theme-pack": "workspace:*"
+    "@prismshadow/penguin-theme-pack": "workspace:*",
+    "@prismshadow/amsp": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24",
