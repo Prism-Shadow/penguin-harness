@@ -499,6 +499,7 @@ export class WorkbenchService implements Workbenches {
   }
 
   async agentEnabled(projectId: string, agentId: string): Promise<boolean> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     await this.migrate(projectId, agentId);
     return !(await isSwitchedOff(workbenchesDir(this.paths.root, projectId, agentId)));
   }
@@ -545,12 +546,13 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const folder = await this.folder(projectId, agentId, workbenchId);
-    if (!(await this.runs(projectId, agentId, folder))) throw new WorkbenchDisabled(workbenchId);
+    if (!(await this.runs(projectId, agentId, folder))) throw new WorkbenchDisabled(folder.id);
     return this.info(
       projectId,
       agentId,
-      workbenchId,
+      folder.id,
       await this.load(projectId, agentId, folder, by),
     );
   }
@@ -635,9 +637,10 @@ export class WorkbenchService implements Workbenches {
     agentId: string,
     workbenchId: string,
   ): Promise<void> {
+    agentId = await this.canonicalAgentId(projectId, agentId);
     const folder = await this.folder(projectId, agentId, workbenchId);
     if (!(await this.runs(projectId, agentId, folder))) return;
-    const k = key(projectId, agentId, workbenchId);
+    const k = key(projectId, agentId, folder.id);
     const current = this.loading.has(k)
       ? this.loadingRevision.get(k)
       : (this.loaded.get(k)?.folder.revision ?? (await readLoadStatus(folder.dir))?.revision);
@@ -998,7 +1001,7 @@ export class WorkbenchService implements Workbenches {
       }
       // The watcher sees the same edit; a load of the revision just written is shared, not repeated.
       // One that does not run is written all the same and answered from its folder.
-      return this.reloadIfEnabled(projectId, agentId, workbenchId, by);
+      return this.reloadIfEnabled(projectId, agentId, folder.id, by);
     });
   }
 

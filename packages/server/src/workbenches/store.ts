@@ -104,7 +104,7 @@ export function isSafeRelPath(rel: string): boolean {
 
 /** A name the folder's source can hold: not the server's (dot entries, staged writes), not installed packages. */
 function isSourceName(name: string): boolean {
-  return name.toLowerCase() !== "node_modules" && !name.startsWith(".") && !isTempName(name);
+  return name !== "node_modules" && !name.startsWith(".") && !isTempName(name);
 }
 
 /** The workbench's own document at the folder's root, under any case a disk may fold onto it. */

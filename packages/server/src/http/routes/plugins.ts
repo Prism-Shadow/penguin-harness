@@ -43,10 +43,12 @@
  * page, and a listing waits for it only briefly before answering without it — see
  * plugin/registry.ts for the three rules.
  */
+import path from "node:path";
 import { Hono } from "hono";
 import fs from "node:fs/promises";
 import {
   agentDir,
+  installedPlugin,
   iconImage,
   McpServerNameTakenError,
   WorkbenchNameTakenError,
@@ -341,11 +343,19 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
         deps.engines.current(),
       );
       if (pending.length > 0) {
-        throw new HttpError(
-          503,
-          "workbench_migration_pending",
-          `Workbenches awaiting migration before uninstall: ${pending.join(", ")}`,
-        );
+        const legacyBase = path.join(agentDir(root, projectId, agentId), "workbenches");
+        const ownedPending: string[] = [];
+        for (const id of pending) {
+          const from = await installedPlugin(path.join(legacyBase, id)).catch(() => null);
+          if (from === name) ownedPending.push(id);
+        }
+        if (ownedPending.length > 0) {
+          throw new HttpError(
+            503,
+            "workbench_migration_pending",
+            `Workbenches awaiting migration before uninstall: ${ownedPending.join(", ")}`,
+          );
+        }
       }
       return uninstallAgentPlugin(
         { root, library: deps.library, workbenches: deps.workbenches },
