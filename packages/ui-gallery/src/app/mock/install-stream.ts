@@ -2,7 +2,8 @@
  * A server install in the demo: what the Project's plugin list becomes (`landInstall`), and the
  * same install read as it arrives (`installStream`) — the event stream the server answers an
  * install with, scripted: `npm`, the registry check, the registry tried, the release channel's
- * download in ticks, the App's re-assembly, then `result` or `error`.
+ * download in ticks, the App's re-assembly, then `result` or `error`, each step also a `log`
+ * line in the server's words.
  *
  * A plugin the build ships is listed with no download. A market package the fixtures script
  * (`marketInstalls`) either lands its library plugin or fails part-way through its download; any
@@ -95,14 +96,23 @@ export function installStream(store: DemoStore, body: unknown): Response {
     async start(controller) {
       const send = (event: string, data: unknown) =>
         controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+      const log = (text: string, level: "info" | "error" = "info") =>
+        send("log", { at: Date.now(), level, text });
       try {
         send("npm", {});
+        log(here ? `Installing ${specifier}` : `Installing ${specifier} for machine ${machineId}`);
         if (scripted !== undefined && here) {
           send("stage", { stage: "checking" });
+          log(`Looking up ${specifier} on registry.npmjs.org`);
           await wait(STEP_MS.checking);
           send("stage", { stage: "installing", source: "registry" });
+          log(`Installing ${specifier} from registry.npmjs.org`);
           await wait(STEP_MS.registry);
           send("stage", { stage: "installing", source: "channel" });
+          log(
+            `The registry does not have it (404 Not Found); fetching its release asset https://github.com/example/releases/download/${specifier.split("/").at(-1)}.tgz`,
+          );
+          log(`Downloading ${scripted.bytes} bytes`);
           const stopAt = scripted.fails?.at ?? 1;
           for (let tick = 0; tick <= TICKS && tick / TICKS <= stopAt; tick += 1) {
             send("download", {
@@ -111,19 +121,31 @@ export function installStream(store: DemoStore, body: unknown): Response {
             });
             await wait(STEP_MS.tick);
           }
+          if (scripted.fails === undefined) {
+            log(`Downloaded ${scripted.bytes} bytes; their sha512 matches the index entry's`);
+            log("Unpacked 42 files");
+            log(`Placed ${specifier} in the plugin prefix`);
+          }
         }
         // A failing script, and a name nothing can install, refuse before anything loads.
         const installs = scripted !== undefined || listed.shipped.includes(specifier);
         if (installs && scripted?.fails === undefined) {
+          if (scripted === undefined) {
+            log(`${specifier} ships with this server: there is nothing to download`);
+          }
           send("stage", { stage: "loading" });
+          log("It carries a part agents load (Skills, hooks, MCP servers or workbenches)");
           await wait(STEP_MS.loading);
         }
-        send("result", landInstall(store, body));
+        const result = landInstall(store, body);
+        log("Its server module is running");
+        send("result", result);
       } catch (error) {
         const failure =
           error instanceof ApiError
             ? { status: error.status, code: error.code, message: error.message }
             : { status: 500, code: "internal_error", message: String(error) };
+        log(failure.message, "error");
         send("error", failure);
       }
       controller.close();

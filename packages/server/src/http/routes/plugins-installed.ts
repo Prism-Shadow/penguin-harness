@@ -62,6 +62,7 @@ import type { AppEnv } from "../../auth/middleware.js";
 import type {
   InstalledPlugin,
   InstalledPluginsResponse,
+  PluginInstallLogLine,
   PluginInstallOutcome,
   PluginModuleStatus,
   UnsatisfiedPlugin,
@@ -117,6 +118,9 @@ import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 
 /** How a channel install reports its download as it runs: bytes received, the total when known. */
 export type InstallProgress = (received: number, total: number | null) => void;
+
+/** A line for an install's log: whether it is a failure, and what happened. */
+export type InstallLog = (level: "info" | "error", text: string) => void;
 
 /** Where an install is getting the package from, as the install stream's `stage` events say. */
 export type InstallSource = "registry" | "link" | "channel" | "offline";
@@ -192,6 +196,8 @@ export async function installNamedOrChanneled(
     onStage?: (stage: InstallStage) => void;
     /** Asks the registry about a name before it installs; absent = no pre-check. */
     check?: (root: string, spec: string) => Promise<void>;
+    /** Hears why a source was passed over, and what was checked of the next. */
+    onLog?: InstallLog;
   },
 ): Promise<InstalledPackage> {
   try {
@@ -216,6 +222,10 @@ export async function installNamedOrChanneled(
         ? (io.offline?.(source.name, source.version) ?? null)
         : null;
     if (archive !== null && io.installTarball !== undefined) {
+      io.onLog?.(
+        "info",
+        `The registry could not serve it (${err.message}); using the offline archive`,
+      );
       io.onStage?.({ stage: "installing", source: "offline" });
       const { file, integrity } = await archive.tarball();
       if ((await integrityOf(file)) !== integrity) {
@@ -224,6 +234,7 @@ export async function installNamedOrChanneled(
           `The offline archive of ${archive.name} ${archive.version} does not match the sha512 recorded with it, so it was not used.`,
         );
       }
+      io.onLog?.("info", `The offline archive's sha512 matches its record (${archive.version})`);
       try {
         return await io.installTarball(root, file, archive.name);
       } catch (offlineErr) {
@@ -248,6 +259,10 @@ export async function installNamedOrChanneled(
         false,
       );
     }
+    io.onLog?.(
+      "info",
+      `The registry does not have it (${err.message}); fetching its release asset ${resolved.channel.url}`,
+    );
     io.onStage?.({ stage: "installing", source: "channel" });
     try {
       return await io.installChannel(root, resolved.channel, { onProgress: io.onProgress });
@@ -347,6 +362,13 @@ function hostOf(address: string): string {
   } catch {
     return address;
   }
+}
+
+/** What a package carries, in a sentence for an install's log. */
+function carries(kinds: { library: boolean; modules: boolean }): string {
+  const forAgents = "a part agents load (Skills, hooks, MCP servers or workbenches)";
+  if (kinds.library && kinds.modules) return `It carries ${forAgents} and a server module`;
+  return kinds.library ? `It carries ${forAgents}` : "It carries a server module";
 }
 
 export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> {
@@ -567,26 +589,40 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     source: PluginSource,
     onProgress?: InstallProgress,
     onStage?: (stage: InstallStage) => void,
+    onLog?: InstallLog,
   ): Promise<InstalledPackage> => {
     const archives = deps.offline?.() ?? [];
+    // What an installer made without npm says of its own steps, for the log.
+    const steps = onLog === undefined ? {} : { onLog: (text: string) => onLog("info", text) };
     const { withoutNpm, ...installed } = await viaNpm(
       () =>
         installNamedOrChanneled(deps.root, source, {
           check: (root, spec) => deps.packages.check(root, spec),
-          install: (root, spec) => deps.packages.install(root, spec),
+          install: (root, spec) =>
+            deps.packages.install(root, spec, {
+              ...(onProgress !== undefined ? { onProgress } : {}),
+              ...steps,
+            }),
           channelOf: deps.channelOf,
           installChannel: (root, channel, opts) =>
             deps.installChannel !== undefined
               ? deps.installChannel(root, channel, opts)
-              : deps.packages.installChannel(root, channel, opts),
+              : deps.packages.installChannel(root, channel, { ...opts, ...steps }),
           onProgress,
           offline: (name, version) => offlineArchiveFor(archives, name, version),
-          installTarball: (root, file, name) => deps.packages.installTarball(root, file, name),
+          installTarball: (root, file, name) =>
+            deps.packages.installTarball(root, file, name, steps),
           ...(onStage !== undefined ? { onStage } : {}),
+          ...(onLog !== undefined ? { onLog } : {}),
         }),
       source,
     );
     if (withoutNpm === true) scriptless.add(installed);
+    else
+      onLog?.(
+        "info",
+        `npm installed ${installed.name}@${installed.version ?? "?"} in the plugin prefix`,
+      );
     return installed;
   };
 
@@ -705,20 +741,47 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     viewer: ModuleActor,
     source: PluginSource,
     machineId: string | null,
-    report: { onProgress?: InstallProgress; onStage?: (stage: InstallStage) => void } = {},
+    report: {
+      onProgress?: InstallProgress;
+      onStage?: (stage: InstallStage) => void;
+      onLog?: InstallLog;
+    } = {},
   ): Promise<InstalledPluginsResponse> => {
     const runsHere = machineId === null || machineId === deps.machineId;
+    const log: InstallLog = (level, text) => report.onLog?.(level, text);
+    const registry = hostOf(deps.registry?.() ?? "https://registry.npmjs.org");
     // Where the package came from: the last source the chain tried is the one that served it.
     let from: InstallSource | undefined;
     const onStage = (stage: InstallStage) => {
       if (stage.stage === "installing") from = stage.source;
+      if (stage.stage === "checking") log("info", `Looking up ${source.spec} on ${registry}`);
+      else if (stage.stage === "installing" && stage.source === "registry") {
+        log("info", `Installing ${source.spec} from ${registry}`);
+      } else if (stage.stage === "installing" && stage.source === "link") {
+        log("info", `Installing from ${source.spec}`);
+      }
       report.onStage?.(stage);
+    };
+    // The download's first report says how much is coming; its bytes are the stream's own events.
+    let downloading = false;
+    const onProgress: InstallProgress = (received, total) => {
+      if (!downloading && (received > 0 || (total ?? 0) > 0)) {
+        downloading = true;
+        log("info", total !== null ? `Downloading ${total} bytes` : "Downloading");
+      }
+      report.onProgress?.(received, total);
     };
     /** The listing's re-assembly outlasted LOAD_WAIT_MS: the answer says the module is still starting. */
     let loading = false;
     /** Lists `name` — re-assembling the App when the tree changes, which the stream says first. */
     const listing = async (name: string, requirement: PluginRequirement, table: string | null) => {
       report.onStage?.({ stage: "loading" });
+      log(
+        "info",
+        table === null || table === deps.machineId
+          ? `Listing ${name} for this Project and starting its server module`
+          : `Listing ${name} for machine ${table}; that machine downloads and starts it when the list arrives`,
+      );
       const listed = list(projectId, name, requirement, table).then(() => "listed" as const);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const slow = new Promise<"slow">((resolve) => {
@@ -740,10 +803,19 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       deps.syncFleet(projectId);
     };
     const outcome = (): Partial<PluginInstallOutcome> => (from !== undefined ? { from } : {});
-    const answered = async (installed: InstalledPackage | null) => ({
-      ...(await answer(projectId, viewer, installed, outcome())),
-      ...(loading ? { loading: true as const } : {}),
-    });
+    const answered = async (installed: InstalledPackage | null, listed: string | null) => {
+      const next = {
+        ...(await answer(projectId, viewer, installed, outcome())),
+        ...(loading ? { loading: true as const } : {}),
+      };
+      // How its server module came up, said once the App answers.
+      const row = listed === null ? undefined : next.plugins.find((p) => p.specifier === listed);
+      if (loading) log("info", "Its server module is still starting; it finishes on its own");
+      else if (row?.error !== undefined)
+        log("error", `Its server module did not load: ${row.error}`);
+      else if (row?.active === true) log("info", "Its server module is running");
+      return next;
+    };
     if (source.kind === "link") {
       // A link names no package another machine could fetch by name: it installs here, and is
       // listed for this machine alone.
@@ -754,11 +826,13 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
           "A link installs on this server only; install it on that machine from its own Plugins page.",
         );
       }
-      const installed = await installSpecifier(source, report.onProgress, onStage);
-      if ((await vetInstalled(installed)).modules) {
+      const installed = await installSpecifier(source, onProgress, onStage, log);
+      const kinds = await vetInstalled(installed);
+      log("info", carries(kinds));
+      if (kinds.modules) {
         await listing(installed.name, {}, deps.machineId);
       }
-      return answered(installed);
+      return answered(installed, kinds.modules ? installed.name : null);
     }
     // A plugin the build ships is already on the machine: asking for it is consent, not a
     // download. Everything else goes through npm — the package first, the list second, since
@@ -766,13 +840,17 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     // and npm failing must leave the deployment unchanged. A plugin asked of another machine
     // only is downloaded THERE, by that machine, when the list reaches it.
     const shipped = await shippedNames();
+    if (runsHere && shipped.includes(source.name)) {
+      log("info", `${source.name} ships with this server: there is nothing to download`);
+    }
     const installed =
       runsHere && !shipped.includes(source.name)
-        ? await installSpecifier(source, report.onProgress, onStage)
+        ? await installSpecifier(source, onProgress, onStage, log)
         : null;
     // A package of Skills, hooks or MCP servers alone is the library's from here on: no table
     // loads it.
     const kinds = installed !== null ? await vetInstalled(installed) : null;
+    if (kinds !== null) log("info", carries(kinds));
     if (kinds === null || kinds.modules) {
       // `pkg@1.2.3` installs that version, and the table records it as what this Project asks
       // of the package; the key is the bare name, which is what the loader resolves.
@@ -782,7 +860,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         machineId,
       );
     }
-    return answered(installed);
+    return answered(installed, kinds === null || kinds.modules ? source.name : null);
   };
 
   app.post("/", async (c) => {
@@ -806,11 +884,18 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       sink.beat(INSTALL_BEAT_MS);
       const event = (name: string, data: unknown) =>
         void sink.send(name, null, JSON.stringify(data)).catch(() => undefined);
+      const log: InstallLog = (level, text) =>
+        event("log", { at: Date.now(), level, text } satisfies PluginInstallLogLine);
       try {
         await sink.send("npm", null, "{}");
+        log(
+          "info",
+          `Installing ${source.spec}${machineId === null || machineId === deps.machineId ? "" : ` for machine ${machineId}`}`,
+        );
         const next = await performInstall(projectId, viewerOf(c), source, machineId, {
           onProgress: (received, total) => event("download", { received, total }),
           onStage: (stage) => event("stage", stage),
+          onLog: log,
         });
         await sink.send("result", null, JSON.stringify(next));
       } catch (err) {
@@ -818,6 +903,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
           err instanceof HttpError
             ? [err.status, err.code, err.message]
             : [500, "internal_error", err instanceof Error ? err.message : String(err)];
+        log("error", message);
         await sink
           .send("error", null, JSON.stringify({ status, code, message }))
           .catch(() => undefined);

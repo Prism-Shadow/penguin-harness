@@ -3269,44 +3269,20 @@ export const en: Strings = {
       disableBody: (name: string) =>
         `The server module of ${name} will be disabled for this Project; while another Project enables it, it keeps running.`,
       installServer: "Install on server",
-      uninstallServer: "Uninstall from server",
       enableModule: "Enable server module",
       disableModule: "Disable server module",
-      adminOnly: "Only an admin can change the server",
-      installAgent: "Install on Agent",
       flowTitle: (name: string) => `Install ${name}`,
-      backToServer: "Back to server",
-      toAgents: "Continue to Agents",
-      ready: "Ready on this server",
-      thisServer: "This server",
-      enableNow: "Enable",
-      installDetails: "How this affects the server",
       chooseAgent: "Choose an agent",
       chooseAgentHelp: "Choose who will use this plugin. You can add it to more than one agent.",
-      chooseAfterInstall:
-        "The plugin is installed. Choose an agent to use it; until you add it to one, no agent has it.",
-      chooseLater: "Choose later",
-      addAnother: "Add to another agent",
-      prepareForAgents:
-        "All projects on this server share one copy. After installation, choose which agents can use it.",
-      preparePackage:
-        "All projects on this server share one copy. Install the plugin to see what it provides.",
-      prepareService:
-        "All projects on this server share one copy. This service runs without an agent installation.",
-      projectServiceOff: "This project’s service is off. You can still add the plugin to an agent.",
-      projectReady: "The plugin’s service is enabled for this project.",
-      projectServiceHelp:
-        "The plugin is already on this server. Enable its service for this project.",
       add: "Add",
       addToAgent: (name: string) => `Add to ${name}`,
       addedToAgent: "Added",
-      serverDone: (name: string) => `${name} is on the server, shared by every Project.`,
       askTitle: "An admin needs to install this",
       askBody:
-        "This plugin is not on this server yet, and only an admin can install it. Use the button below to let an admin know, then come back to choose an agent once it is installed.",
-      askAdmin: "Ask an admin to install",
+        "Only an admin can install plugins on this server. Ask one, and once it is there you can add it to your agent.",
+      askAdmin: "Ask an admin",
       askedTitle: "The admin has been told",
-      asked: "Once the admin has installed it, come back here to choose the agent that uses it.",
+      asked: "Once it is on the server, come back and add it to an agent.",
       finish: "Done",
       starting: "Getting ready…",
       checking: "Looking up the plugin…",
@@ -3320,26 +3296,17 @@ export const en: Strings = {
         installing: "Installing…",
         fromOffline: "Installing…",
         loading: "Starting…",
+        adding: "Adding…",
+        removing: "Removing…",
+        removingServer: "Uninstalling…",
       },
       progressLabel: (name: string) => `Install progress of ${name}`,
       noCancel:
-        "An install cannot be stopped once it starts. If you close this window, it carries on in the background.",
-      background: "Continue in background",
+        "An install cannot be stopped once it starts. It carries on if you close this or leave the page.",
       doneTitle: (name: string) => `${name} is ready`,
-      doneAgents: (agents: string) => `Added to ${agents}.`,
-      doneService: "It is installed on this server, and this project can use it now.",
-      failedTitle: (name: string) => `${name} could not be installed`,
-      failedHelp:
-        "Try again. If it keeps failing, switch to another plugin source or import it from a file.",
-      uninstallTitle: (name: string) => `Uninstall ${name} from the server`,
-      uninstallBody: (name: string, agents: number) =>
-        agents === 0
-          ? `${name} will be uninstalled from the server. No Agent has it.`
-          : `${name} will be uninstalled from the server and from ${agents} ${agents === 1 ? "Agent" : "Agents"}.`,
       uninstallCopies:
         "Their copies are deleted, local edits included, and so are the workbenches' data and history.",
       holdersLoading: "Looking for the Agents that have it…",
-      moreAgents: (n: number) => `${n} more ${n === 1 ? "Agent" : "Agents"}`,
       sharedRefused: (projects: string) =>
         `The plugin table of ${projects} lists it for every machine: remove it from the Project's config first, then uninstall it from the server.`,
       uninstalledToast: (name: string, agents: number) =>
@@ -3362,6 +3329,67 @@ export const en: Strings = {
       requestNotOnServer:
         "Not on the server yet: install it on the server from the Plugins page, then enable it.",
       openPlugins: "Open Plugins",
+      /** The install popover: the button that adds a plugin already on the server, its heading, and the list's label. */
+      addToAgents: "Add to agent",
+      addTitle: (name: string) => `Add ${name}`,
+      addTo: "Add to",
+      /** Where an install puts the plugin, in one line over its button. */
+      whereServer:
+        "Installs on this server for every Project; agents already running are not interrupted.",
+      whereMachine: (machine: string) => `Installs on ${machine}, which downloads it itself.`,
+      whereEnable: "Enables its server module for this Project; nothing is downloaded.",
+      /** A running install, pressed: the popover's heading, and the last stage in a sentence. */
+      installingTitle: (name: string) => `Installing ${name}`,
+      adding: (agents: string) => `Adding it to ${agents}…`,
+      /** An install that reached the server and stopped before its agents. */
+      attachFailed: (name: string, agents: string, reason: string) =>
+        `${name} is on the server, but it could not be added to ${agents}: ${reason}`,
+      machineNotYet: (machine: string) =>
+        `${machine} has not downloaded it yet. Try again in a moment.`,
+      readCommandsFirst: (name: string) =>
+        `${name} is on the server. It runs a command for each agent, so add it from its button once you have read the command.`,
+      /** The list of every agent with the plugin's actions on each. */
+      agentsTitle: (name: string) => `Agents for ${name}`,
+      /** The uninstall popover: the agents it leaves, the server's copy, and what holds it there. */
+      uninstallFlowTitle: (name: string) => `Uninstall ${name}`,
+      removeFrom: "Remove it from",
+      alsoServer: "Also uninstall it from this server",
+      alsoMachine: (machine: string) => `Also uninstall it from ${machine}`,
+      serverTakesAll:
+        "Uninstalling it from the server removes it from every agent there that has it.",
+      elsewhere: (n: number) =>
+        `${n} ${n === 1 ? "agent" : "agents"} in other projects ${n === 1 ? "has" : "have"} it too, and will lose it as well.`,
+      builtInStays:
+        "It ships with this server, so it can't be uninstalled from the server; it is only removed from the agents you choose.",
+      holdersFailed: (reason: string) => `Couldn't find which other agents have it: ${reason}`,
+      /** An uninstall under way: its heading, and the step in a sentence. */
+      uninstallingTitle: (name: string) => `Uninstalling ${name}`,
+      removing: (agents: string) => `Removing it from ${agents}…`,
+      removingServer: "Uninstalling it from the server…",
+      noCancelUninstall:
+        "An uninstall cannot be stopped once it starts. It carries on if you close this or leave the page.",
+      /** An uninstall that stopped: at the agents, or at the server once the agents were done. */
+      uninstallFailed: (name: string, agents: string, reason: string) =>
+        `${name} could not be removed from ${agents}: ${reason}`,
+      serverUninstallFailed: (name: string, reason: string) =>
+        `${name} was removed from the agents you chose, but not uninstalled from the server: ${reason}`,
+      /** The run's log on the plugin's page, and the lines the page writes into it itself. */
+      showLog: "Show log",
+      copyLog: "Copy log",
+      logLabel: (name: string) => `Log of ${name}`,
+      log: {
+        added: (agent: string) => `Added to ${agent}`,
+        addFailed: (agent: string, reason: string) => `Could not add it to ${agent}: ${reason}`,
+        removed: (agent: string) => `Removed from ${agent}`,
+        nothingOn: (agent: string) => `${agent} no longer had it`,
+        partStayed: (agent: string, part: string, reason: string) =>
+          `${agent} kept ${part}: ${reason}`,
+        removeFailed: (agent: string, reason: string) =>
+          `Could not remove it from ${agent}: ${reason}`,
+        fromServer: "Uninstalling it from the server",
+        again: "Trying again",
+        failedLine: (text: string) => `Error: ${text}`,
+      },
     },
     moduleInstall: {
       enabled: (said: string) => `${said}. Its server module is enabled.`,
@@ -3418,6 +3446,22 @@ export const en: Strings = {
     applyConfirmWarning: (install: boolean) =>
       `${install ? "Installing" : "Removing"} reloads the server's plugins; running agents are not affected.`,
     pageTitle: "Plugins",
+    /** A plugin's page: the way back to the market, and a name the market does not list. */
+    backToMarket: "Plugins",
+    notListed: (name: string) =>
+      `There is no plugin named ${name} in the market. Go back to the market to look for it.`,
+    /** The page's More menu: its button's name and hover words. */
+    moreActions: (name: string) => `More actions for ${name}`,
+    moreActionsHint: "More actions",
+    /** A section of All: the press that opens its tab. */
+    seeAll: "See all",
+    /** The Installed view: its button, the way back, its two sections and what an empty one says. */
+    installedView: "Installed",
+    allPlugins: "All plugins",
+    updatesSection: "Updates",
+    updateAll: "Update all",
+    installedSection: "Installed",
+    installedEmpty: "No plugin is in use yet. Install one from All plugins.",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "Machine",
     thisServer: "This server",
@@ -3538,6 +3582,7 @@ export const en: Strings = {
       license: "License",
       package: "Package",
       links: "Links",
+      updated: "Updated",
     },
     /** The description of a shipped package the registry has no entry for. */
     shippedNoEntry: "Ships with this build; the registry has no entry for it yet.",
@@ -3661,12 +3706,10 @@ export const en: Strings = {
       n === 0 ? "not used yet" : n === 1 ? "used by 1 agent" : `used by ${n} agents`,
     marketAgentInstalls: (n: number): string => `Installed on ${n} ${n === 1 ? "Agent" : "Agents"}`,
     marketServerInstalled: "Installed on server",
-    quickAction: "Quick start",
     noQuickAction: "This plugin has no quick-start example.",
     packageUpdateBody: (name: string, from: string, to: string) =>
       `Update ${name} in the plugin library from v${from} to v${to}. You can then update the Agents that use it.`,
-    /** The market explains quick start using the selected Agent’s installation. */
-    quickStartHint: "Open an example draft in a new chat with the current Agent.",
+    quickStartOn: (agent: string) => `Opens an example draft in a new chat with ${agent}`,
     quickStartInstallTitle: (plugin: string, agent: string) =>
       `Install ${plugin} on ${agent} to quick-start?`,
     quickStartAfterInstall: "Install this plugin before using Quick start.",

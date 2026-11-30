@@ -67,6 +67,8 @@ import type {
   PluginModuleAskResponse,
   PluginModuleRequestsResponse,
   PluginHoldersResponse,
+  PluginInstallLogLine,
+  PluginServerUninstallResponse,
   MachinesResponse,
   MachinesUseResponse,
   McpServerTestResponse,
@@ -337,7 +339,47 @@ router
       agents,
     };
   })
-  .delete("/api/admin/plugins", () => readOnly("uninstall a plugin from the server"))
+  // Uninstalls it from the server the way the server does: off every agent that still carries
+  // its Skills, out of the Project's list, out of the library; a plugin the build ships stays.
+  .delete("/api/admin/plugins", ({ store, query }): PluginServerUninstallResponse => {
+    const pkg = query.get("package") ?? "";
+    const plugin = libraryPlugins(store).find((p) => p.package === pkg) ?? null;
+    const listed = store.f.installedPlugins;
+    if (plugin !== null && plugin.source !== "installed") {
+      fail(
+        409,
+        "plugin_shipped",
+        `${pkg} ships with this server's build: it cannot be uninstalled from the server.`,
+      );
+    }
+    if (plugin === null && !listed.plugins.some((p) => p.specifier === pkg)) {
+      fail(404, "plugin_not_installed", `${pkg} is not installed on this server.`);
+    }
+    const log: PluginInstallLogLine[] = [];
+    const say = (text: string) => log.push({ at: Date.now(), level: "info", text });
+    const projectName = store.f.project.name ?? IDS.project;
+    const skills = new Set((plugin?.skills ?? []).map((s) => s.name));
+    const agents: PluginServerUninstallResponse["agents"] = [];
+    for (const agent of store.f.agents) {
+      const installed = store.f.installed[agent.agentId];
+      if (installed === undefined || !installed.skills.some((s) => skills.has(s.name))) continue;
+      installed.skills = installed.skills.filter((s) => !skills.has(s.name));
+      agent.skillCount = installed.skills.length;
+      const agentName = agent.name ?? agent.agentId;
+      agents.push({ projectId: IDS.project, projectName, agentId: agent.agentId, agentName });
+      say(`Removed from ${agentName} (${projectName})`);
+    }
+    if (listed.plugins.some((p) => p.specifier === pkg)) {
+      listed.plugins = listed.plugins.filter((p) => p.specifier !== pkg);
+      say(`Left this server's plugin table in ${projectName}`);
+      say("Its server module stopped");
+    }
+    for (const group of store.f.library.groups) {
+      group.plugins = group.plugins.filter((p) => p.package !== pkg);
+    }
+    say("Deleted its files from the plugin prefix");
+    return { package: pkg, plugin: plugin?.name ?? null, agents, log };
+  })
   // A decision as the server takes it: enabling lists the module (it runs), declining stops it; a
   // waiting request whose Project is gone can only be declined.
   .post("/api/admin/plugin-modules/decide", ({ store, body }): PluginModuleRequestsResponse => {

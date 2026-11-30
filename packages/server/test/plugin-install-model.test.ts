@@ -35,6 +35,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   InstalledPluginsResponse,
+  PluginInstallLogLine,
   PluginHoldersResponse,
   PluginLibraryResponse,
   PluginModuleRequestsResponse,
@@ -138,7 +139,7 @@ describe("a plugin's server and Agent installs", () => {
     ).skills.map((s) => s.name);
 
   describe("an install never hangs", () => {
-    it("asks the registry about a name first, then installs it", async () => {
+    it("asks the registry about a name first, then installs it, logging each step", async () => {
       await boot();
       npm.links.set(NOTES, notesPackage());
       const events = parseSSE(await (await postStream(NOTES)).text());
@@ -147,6 +148,18 @@ describe("a plugin's server and Agent installs", () => {
         { stage: "installing", source: "registry" },
       ]);
       expect(events.at(-1)!.event).toBe("result");
+      // The log says each step as it happens, stamped, in order, before the answer.
+      const log = events
+        .filter((e) => e.event === "log")
+        .map((e) => JSON.parse(e.data) as PluginInstallLogLine);
+      expect(log.every((line) => line.level === "info" && typeof line.at === "number")).toBe(true);
+      expect(log.map((line) => line.text)).toEqual([
+        `Installing ${NOTES}`,
+        expect.stringMatching(/^Looking up @acme\/notes on /),
+        expect.stringMatching(/^Installing @acme\/notes from /),
+        `npm installed ${NOTES}@1.0.0 in the plugin prefix`,
+        expect.stringMatching(/^It carries /),
+      ]);
       expect(npm.checks).toEqual([NOTES]);
       expect(npm.calls).toEqual([NOTES]);
     });
@@ -156,8 +169,9 @@ describe("a plugin's server and Agent installs", () => {
       npm.registry.says404 = true;
       await carryOffline();
       const events = parseSSE(await (await postStream(NOTES)).text());
-      expect(events.map((e) => e.event)).toEqual(["npm", "stage", "stage", "result"]);
-      expect(events.slice(1, 3).map((e) => JSON.parse(e.data))).toEqual([
+      const named = events.filter((e) => e.event !== "log");
+      expect(named.map((e) => e.event)).toEqual(["npm", "stage", "stage", "result"]);
+      expect(named.slice(1, 3).map((e) => JSON.parse(e.data))).toEqual([
         { stage: "checking" },
         { stage: "installing", source: "offline" },
       ]);
@@ -198,6 +212,18 @@ describe("a plugin's server and Agent installs", () => {
       });
       expect(npm.calls).toEqual([]);
       expect(await libraryNames()).not.toContain("notes");
+    });
+
+    it("ends its log on the failure, in the error's words", async () => {
+      await boot();
+      npm.registry.says404 = true;
+      const events = parseSSE(await (await postStream(NOTES)).text());
+      expect(events.at(-1)!.event).toBe("error");
+      const last = JSON.parse(events.filter((e) => e.event === "log").at(-1)!.data);
+      expect(last).toMatchObject({
+        level: "error",
+        text: expect.stringMatching(/^@acme\/notes is not published on .+ yet\./),
+      });
     });
 
     it("says a package is not published, or that the registry did not answer", async () => {
@@ -373,6 +399,14 @@ describe("a plugin's server and Agent installs", () => {
       const done = (await res.json()) as PluginServerUninstallResponse;
       expect(done.agents.map((a) => a.agentId)).toEqual(["default_agent", "helper"]);
       expect(done.agents.every((a) => a.failed === undefined)).toBe(true);
+      // Its log says each step in the order it ran: each Agent, then the files.
+      const said = done.log.map((line) => line.text);
+      expect(said.slice(0, 2)).toEqual([
+        expect.stringMatching(/^Removed from .+ \(.+\)$/),
+        "Removed from helper (Mia's)",
+      ]);
+      expect(said.at(-1)).toBe("Deleted its files from the plugin prefix");
+      expect(done.log.every((line) => line.level === "info" && line.at > 0)).toBe(true);
       expect(await agentSkills(admin, "default_project", "default_agent")).not.toContain("notes");
       expect(await agentSkills(mia, "mia-own", "helper")).not.toContain("notes");
       expect(npm.removed).toEqual([NOTES]);

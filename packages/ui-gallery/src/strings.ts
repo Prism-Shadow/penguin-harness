@@ -547,7 +547,7 @@ export const zh = {
       dialogs: {
         title: "对话框",
         description:
-          "模态对话框、确认框、分页对话框、抽屉、底部面板、图片放大、命令面板，以及从触发它的图标原地展开的面板。",
+          "模态对话框、确认框、确认浮层、分页对话框、抽屉、底部面板、图片放大、命令面板，以及从触发它的图标原地展开的面板。",
       },
       tooltips: {
         title: "悬停提示",
@@ -689,6 +689,17 @@ export const zh = {
       glyphFromPlugin: "由插件 Data analysis 安装",
       keys: "键盘提示",
       shortcuts: [["Ctrl", "K"], ["Ctrl", "`"], ["Esc"]] as readonly (readonly string[])[],
+      install: "安装按钮",
+      installHint:
+        "可安装之物的唯一按钮：平时写下一步，安装中写当前步骤并带分段进度条（下载时只写百分比），安装中断时在停下处的进度条上写「重试」，各状态下宽度都按最长的文字留出。",
+      installIdle: "安装",
+      installChecking: "查找中…",
+      installDownloading: "42%",
+      installAdding: "添加中…",
+      installStarting: "启动中…",
+      installRetry: "重试",
+      installOpen: "打开",
+      installProgress: "安装进度",
       ball: "悬浮球",
       ballHint:
         "拖到左缘或右缘，松手即贴边；推出边缘或点「×」收起，点边上的把手恢复。位置由调用方保存。",
@@ -942,6 +953,14 @@ export const zh = {
       openSaveConfirm: "保存修改…",
       saveConfirmTitle: "保存这些修改？",
       saveConfirmBody: "智能体从下一个任务开始使用新的设置。",
+      popover: "确认浮层",
+      popoverAside:
+        "一个操作只需要的那一个决定，就在发起它的按钮旁边：在按钮下方，上方更宽裕时在上方；手机上是从底边升起的面板。Esc 或在外面按一下即关闭，焦点回到按钮。",
+      openPopover: "安装",
+      popoverTitle: "安装会议纪要",
+      popoverAddTo: "添加给",
+      popoverAgents: ["通用智能体", "文档专家", "调研助手"] as readonly string[],
+      popoverWhere: "装到这台服务器，所有项目共用。",
       paged: "分页对话框",
       openPaged: "打开设置",
       pagedTitle: "设置",
@@ -2134,8 +2153,10 @@ export const zh = {
         machineId: "机器 ID",
       },
       log: "日志",
-      logHint: "仍在运行的任务：最后一行用正文墨色。",
+      logHint: "仍在运行的任务：最后一行用正文墨色。下方是折叠起来的同一份日志，展开后可整份复制。",
       logLabel: "更新输出",
+      showLog: "查看日志",
+      copyLog: "复制日志",
       cards: "条目卡片",
       cardsHint:
         "卡片主体是一个打开详情的按钮，操作在主体之外；卡片够宽时操作显示文字，否则只显示图形，文字作为悬停提示。下方同一组卡片放在 360px 宽的栏里。",
@@ -2535,7 +2556,15 @@ export const zh = {
       cardsHint:
         "短文字、带来源机器的超长文字、带标签与信息行和两个操作的卡片、什么都不带的卡片、Web App 市场的卡片（版本标签与两个单行文字操作的操作条，第二个不可用，悬停说明原因），以及列表读取中的占位。右上角的图标把本板的各个网格在卡片与列表之间切换。",
       marketCaption:
-        "Web App 市场的卡片：列表里每张一行——图标块、名称与其下的描述，同一行末是安装操作（「安装」或几个 Agent 已装）与「快速调用」——放得下两行时并排两行。",
+        "带两个单行文字操作的封面卡片：列表里每张一行——图标块、名称与其下的描述，同一行末是操作——放得下两行时并排两行。",
+      store: "商店卡片",
+      storeHint:
+        "Web App 插件市场列出插件的样子：顶部是封面、角上是版本，名称下是一行描述，底部一行简短信息与唯一的安装按钮。第一张正在安装（封面变暗、套上转动的圆环，按钮上是当前一步与进度条），最后一张安装中断（描述的位置写明原因），之后是占位。列表里每张一行、以图标开头、以分隔线隔开，放得下时并排两行。封面卡片右上角的图标同样切换它们。",
+      storeFacts: "2 个 Agent 在用",
+      storeDownloading: "下载中 42%",
+      storeRetry: "重试",
+      storeFailed: "安装失败：下载还没完成，连接就断开了。",
+      storeProgress: "安装进度",
       shortTitle: "目标模式",
       shortDescription: "让会话循环推进一个目标直到完成。",
       longTitle: "智能体公司：组织、员工协议、CEO、人事、财务、科研与镜像公司的完整操作手册",

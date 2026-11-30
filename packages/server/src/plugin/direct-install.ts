@@ -87,6 +87,8 @@ export interface WithoutNpm {
   mirrors?: readonly PluginProxyRule[];
   /** A download's progress: bytes so far, and the total when the answer declared one. */
   onProgress?: (received: number, total: number | null) => void;
+  /** Each step an install takes, in a sentence for its log: resolved, verified, unpacked, placed. */
+  onLog?: (text: string) => void;
   /** The caps and windows, for a caller that needs them smaller. */
   limits?: Partial<{
     documentMaxBytes: number;
@@ -325,6 +327,7 @@ export async function installFromRegistry(
   }
   const { version } = picked;
   const label = `${name}@${version}`;
+  io.onLog?.(`Resolved ${label} on ${registry}`);
   const manifest = (document.versions?.[version] ?? {}) as PackageManifest;
   admit(label, manifest, false, io);
   const dist = (manifest.dist ?? {}) as { tarball?: unknown; integrity?: unknown };
@@ -353,7 +356,9 @@ export async function installFromRegistry(
     if (err instanceof WalkError) throw refusal(`could not download ${label}: ${err.message}`);
     throw err;
   }
+  io.onLog?.(`Downloaded ${bytes.byteLength} bytes; their sha512 matches the registry's`);
   const files = unpack(label, bytes, io);
+  io.onLog?.(`Unpacked ${files.size} files`);
   vetUnpacked(label, files, name, version, io);
   await placePackage(
     root,
@@ -361,6 +366,7 @@ export async function installFromRegistry(
     withExecutableBins(files, manifestOf(files)),
     savedRange(source.version, version),
   );
+  io.onLog?.(`Placed ${label} in the plugin prefix`);
   return { name, version, withoutNpm: true };
 }
 
@@ -405,7 +411,9 @@ export async function installChannel(
     }
     throw err;
   }
+  io.onLog?.(`Downloaded ${bytes.byteLength} bytes; their sha512 matches the index entry's`);
   const files = unpack(label, bytes, io);
+  io.onLog?.(`Unpacked ${files.size} files`);
   vetUnpacked(label, files, channel.name, channel.version, io);
   const asset = packFileName(channel.name, channel.version);
   await placePackage(
@@ -421,6 +429,7 @@ export async function installChannel(
       },
     },
   );
+  io.onLog?.(`Placed ${label} in the plugin prefix`);
   return { name: channel.name, version: channel.version, withoutNpm: true };
 }
 
@@ -438,6 +447,7 @@ export async function installTarball(
 ): Promise<InstalledPackage> {
   const bytes = new Uint8Array(await fs.readFile(file));
   const files = unpack(name, bytes, io);
+  io.onLog?.(`Unpacked ${files.size} files`);
   const manifest = manifestOf(files);
   const version = typeof manifest.version === "string" ? manifest.version : "";
   vetUnpacked(`${name}@${version}`, files, name, version, io);
@@ -455,6 +465,7 @@ export async function installTarball(
       },
     },
   );
+  io.onLog?.(`Placed ${name}@${version} in the plugin prefix`);
   return { name, version, withoutNpm: true };
 }
 

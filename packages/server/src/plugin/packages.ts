@@ -11,7 +11,7 @@
  * keeps its name for the installer it uses wherever there is one.
  */
 import { Component } from "@prismshadow/penguin-core/kernel";
-import type { PluginPackages } from "../mechanisms/plugins.js";
+import type { InstallReport, PluginPackages } from "../mechanisms/plugins.js";
 import {
   checkFromRegistry,
   installChannel as installChannelWithoutNpm,
@@ -75,9 +75,12 @@ export class NpmPluginPackages implements PluginPackages {
       : checkFromRegistry(spec, direct);
   }
 
-  /** By name or by link (install.ts installPluginSource; without npm, by name only). */
-  install(root: string, source: string): Promise<InstalledPackage> {
-    const direct = this.withoutNpm();
+  /**
+   * By name or by link (install.ts installPluginSource; without npm, by name only). Without npm
+   * the download's bytes and each step are reported; npm's own install reports none of them.
+   */
+  install(root: string, source: string, report: InstallReport = {}): Promise<InstalledPackage> {
+    const direct = this.withoutNpm(report);
     return direct === null
       ? installPluginSource(root, source, this.io.npm)
       : installFromRegistry(root, source, direct);
@@ -97,8 +100,13 @@ export class NpmPluginPackages implements PluginPackages {
    * (install.ts installPluginTarball); without npm, it is placed directly
    * (direct-install.ts installTarball).
    */
-  installTarball(root: string, file: string, name: string): Promise<InstalledPackage> {
-    const direct = this.withoutNpm();
+  installTarball(
+    root: string,
+    file: string,
+    name: string,
+    report: InstallReport = {},
+  ): Promise<InstalledPackage> {
+    const direct = this.withoutNpm(report);
     return direct === null
       ? installPluginTarball(root, file, name, this.io.npm)
       : installTarballWithoutNpm(root, file, name, direct);
@@ -108,9 +116,9 @@ export class NpmPluginPackages implements PluginPackages {
   installChannel(
     root: string,
     channel: IndexChannel,
-    opts: { onProgress?: (received: number, total: number | null) => void } = {},
+    opts: InstallReport = {},
   ): Promise<InstalledPackage> {
-    const direct = this.withoutNpm({ onProgress: opts.onProgress });
+    const direct = this.withoutNpm(opts);
     return direct === null
       ? installPluginChannel(root, channel, { npm: this.io.npm, onProgress: opts.onProgress })
       : installChannelWithoutNpm(root, channel, direct);

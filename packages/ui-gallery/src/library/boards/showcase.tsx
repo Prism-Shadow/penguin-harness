@@ -4,10 +4,12 @@
  * icon; the four motifs with the logo on the tile (a plugin without an icon); a cover's states —
  * a picture still on its way (the field in the picture's tone), one that loaded, one that failed
  * (the generated cover takes over); cover cards in their grid: short words, overlong words with
- * the machine they came from, the full foot, a foot without controls, the Web App market's card
- * (its version chip and its bar of text actions), and the placeholder, then four market cards as
- * the Web App lays them out — all switched between cards and the list by the layout toggle (in
- * the list, a market card is one row, two abreast where two fit); the selected carousel with three
+ * the machine they came from, the full foot, a foot without controls, a card with its version
+ * chip and its bar of text actions, and the placeholder, then four such cards with a bar; the
+ * store cards the Web App's plugin market lists plugins with (the cover across the top, the
+ * install button at the foot; one installing under the turning ring, one stopped with why, and
+ * the placeholder) — all switched between cards and the list by the layout toggle (in the list, a
+ * card is one row with its icon, two abreast where two fit); the selected carousel with three
  * slides, with its thumbnail rail and with its controls alone; and a product page's parts. The
  * public sites' rendering of the same modules is the 公开站点 board's.
  *
@@ -40,6 +42,11 @@ import {
   ShowcaseGrid,
   ShowcaseLayoutToggle,
   StatusMark,
+  InstallButton,
+  StagedProgress,
+  StoreCard,
+  StoreCardSkeleton,
+  StoreGrid,
 } from "@prismshadow/penguin-ui";
 import { BoardGroup } from "../../foundations/shared";
 import { useGallery } from "../../state";
@@ -320,6 +327,68 @@ export function ShowcaseBoard() {
             </ShowcaseGrid>
           </Specimen>
         </div>
+      </BoardGroup>
+
+      <BoardGroup title={t.store} aside={t.storeHint}>
+        <StoreGrid layout={layout === "list" ? "row" : "card"} data-testid="store-grid">
+          {MARKET_CARDS.map((card, i) => {
+            // The first card installs, the last stopped; the two between are settled.
+            const install = i === 0 ? "running" : i === MARKET_CARDS.length - 1 ? "failed" : null;
+            const steps = [t.barInstall, t.storeDownloading, t.storeRetry];
+            const bar =
+              install === null ? undefined : (
+                <StagedProgress
+                  stages={[
+                    { key: "check", weight: 1 },
+                    { key: "fetch", weight: 3 },
+                    { key: "start", weight: 1 },
+                    { key: "agents", weight: 1 },
+                  ]}
+                  current={1}
+                  value={install === "running" ? 0.42 : 0.62}
+                  status={install === "running" ? "running" : "stopped"}
+                  size="xs"
+                  label={t.storeProgress}
+                />
+              );
+            return (
+              <StoreCard
+                key={card.seed}
+                layout={layout === "list" ? "row" : "card"}
+                data-plugin={card.seed}
+                cover={
+                  <Cover seed={card.seed} hue={card.hue} icon={plugIcon(card.svg)} logo={LOGO} />
+                }
+                icon={<LeadTile svg={card.svg} />}
+                version={card.version}
+                install={install}
+                installValue={install === "running" ? 0.42 : null}
+                title={t[card.title]}
+                description={t[card.description]}
+                {...(install === "failed" ? { alert: t.storeFailed } : {})}
+                {...(card.agents > 0 ? { meta: t.storeFacts } : {})}
+                action={
+                  <InstallButton
+                    label={
+                      install === "running"
+                        ? t.storeDownloading
+                        : install === "failed"
+                          ? t.storeRetry
+                          : card.agents > 0
+                            ? t.quickStart
+                            : t.barInstall
+                    }
+                    sizes={card.agents > 0 ? [t.quickStart] : steps}
+                    variant="secondary"
+                    running={install === "running"}
+                    progress={bar}
+                  />
+                }
+              />
+            );
+          })}
+          {layout !== "list" && <StoreCardSkeleton />}
+        </StoreGrid>
       </BoardGroup>
 
       <BoardGroup title={t.carousel} aside={t.carouselHint}>

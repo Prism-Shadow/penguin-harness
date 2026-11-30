@@ -146,6 +146,7 @@ import type {
   PluginModuleAskRequest,
   PluginModuleAskResponse,
   PluginHoldersResponse,
+  PluginInstallLogLine,
   PluginServerUninstallResponse,
   PluginModuleDecideRequest,
   PluginModuleRequestsResponse,
@@ -3248,21 +3249,29 @@ export type InstallStage =
   | { stage: "installing"; source: "registry" | "link" | "channel" | "offline" }
   | { stage: "loading" };
 
+/** What an install's stream reports as it arrives, each to its own listener. */
+export interface InstallStreamReport {
+  onProgress?: InstallProgressListener;
+  onStage?: (stage: InstallStage) => void;
+  onLog?: (line: PluginInstallLogLine) => void;
+}
+
 /**
  * The same install as {@link installPlugin}, read as it arrives: the server answers a
  * `text/event-stream` that opens with `npm`, says the registry check, each source it tries and the
- * App's re-assembly as `stage` events, carries a channel's bytes on their way in as `download` events, and ends with
- * `result`, the finished list (a `ping` keeps a long install's stream alive). An `error` event
- * carries the status the JSON answer would have had, and is raised as an {@link ApiError} — a
- * stream that ends with no `result` is a lost connection.
+ * App's re-assembly as `stage` events, carries the bytes of a download it makes itself (npm's are
+ * npm's to report) as `download` events, logs each step as a `log` line, and ends with `result`,
+ * the finished list (a `ping` keeps a long install's stream alive). An `error` event carries the
+ * status the JSON answer would have had, and is raised as an {@link ApiError} — a stream that ends
+ * with no `result` is a lost connection.
  */
 export const installPluginStream = async (
   projectId: string,
   specifier: string,
   machineId: string | null,
-  onProgress: InstallProgressListener,
-  onStage?: (stage: InstallStage) => void,
+  report: InstallStreamReport = {},
 ): Promise<InstalledPluginsResponse> => {
+  const { onProgress, onStage, onLog } = report;
   const response = await apiFetchStream(pluginsPath(projectId), {
     method: "POST",
     body: machineId === null ? { specifier } : { specifier, machineId },
@@ -3272,9 +3281,11 @@ export const installPluginStream = async (
     if (event === "result") return JSON.parse(data) as InstalledPluginsResponse;
     if (event === "download") {
       const progress = JSON.parse(data) as { received: number; total: number | null };
-      onProgress(progress.received, progress.total);
+      onProgress?.(progress.received, progress.total);
     } else if (event === "stage") {
       onStage?.(JSON.parse(data) as InstallStage);
+    } else if (event === "log") {
+      onLog?.(JSON.parse(data) as PluginInstallLogLine);
     } else if (event === "error") {
       const failure = JSON.parse(data) as { status: number; code: string; message: string };
       throw new ApiError(failure.status, failure.code, failure.message);

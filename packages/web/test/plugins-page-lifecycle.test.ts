@@ -75,13 +75,13 @@ vi.mock("../src/features/plugins/plugin-card", () => ({
       {
         "data-row": props.row.name,
         "data-state": props.row.module?.state,
-        "data-server-uninstall": props.onServerUninstall === undefined ? "none" : "offered",
+        "data-server-uninstall": props.loadHolders === undefined ? "none" : "offered",
       },
       h("span", { "data-status": true }, props.status),
       h(
         "button",
         {
-          disabled: props.blocked || props.busy,
+          disabled: props.blocked || props.run?.phase === "running",
           onClick: () => props.onModuleApply(props.row.module?.state === "none"),
         },
         "apply",
@@ -152,7 +152,9 @@ describe("the Plugins page's response lifecycle", () => {
     it(`rejects an old A write after A → B → A, with the new A read ${readFirst ? "already complete" : "still pending"}`, async () => {
       const write = deferred<InstalledPluginsResponse>();
       const read = deferred<InstalledPluginsResponse>();
+      // Any read past the three the visits make answers what the server holds by then.
       vi.mocked(api.getInstalledPlugins)
+        .mockResolvedValue(snapshot("fresh"))
         .mockResolvedValueOnce({ ...snapshot("initial"), plugins: [], shipped: ["initial"] })
         .mockResolvedValueOnce(snapshot("B"))
         .mockReturnValueOnce(read.promise);
@@ -164,8 +166,7 @@ describe("the Plugins page's response lifecycle", () => {
         "A",
         "initial",
         "self",
-        expect.any(Function),
-        expect.any(Function),
+        expect.objectContaining({ onProgress: expect.any(Function) }),
       );
       context.projectId = "B";
       await page.rerender(h(PluginsPage));
@@ -177,7 +178,8 @@ describe("the Plugins page's response lifecycle", () => {
       if (!readFirst) await run(() => read.resolve(snapshot("fresh")));
       expect(row("fresh")).not.toBeNull();
       expect(row("fresh")!.querySelector("button")!.disabled).toBe(false);
-      expect(api.getInstalledPlugins).toHaveBeenCalledTimes(3);
+      // The late answer is never taken over a newer read: the list is read again instead.
+      expect(vi.mocked(api.getInstalledPlugins).mock.calls.length).toBeGreaterThanOrEqual(3);
       expect(api.uninstallPlugin).not.toHaveBeenCalled();
     });
   }
@@ -204,8 +206,7 @@ describe("the Plugins page's response lifecycle", () => {
       "A",
       "@acme/plugin",
       "Other00000000000",
-      expect.any(Function),
-      expect.any(Function),
+      expect.objectContaining({ onProgress: expect.any(Function) }),
     );
     await click(row("plugin")!.querySelector("button")!);
     await click(document.querySelector("[data-confirm]")!);
@@ -292,8 +293,7 @@ describe("a server module installed for the machine in view", () => {
         "A",
         "@acme/plugin",
         OTHER,
-        expect.any(Function),
-        expect.any(Function),
+        expect.objectContaining({ onProgress: expect.any(Function) }),
       );
       expect(machineReads).toBe(2);
       expect(state.texts()).toEqual(["available"]);

@@ -55,6 +55,8 @@ export * from "./components/actions/button/inline-icon-button";
 export * from "./components/actions/link/link";
 export * from "./components/actions/text-action/text-action";
 export * from "./components/actions/copy-button/copy-button";
+// The one action a thing to install wears in a catalogue, carrying its install in place.
+export * from "./components/actions/install-button/install-button";
 export * from "./components/actions/kbd/kbd";
 export * from "./components/actions/hidden-file-input/hidden-file-input";
 
@@ -104,6 +106,8 @@ export * from "./components/overlays/tooltip/tooltip";
 export * from "./components/overlays/esc-layers/esc-layers";
 export * from "./components/overlays/modal/modal";
 export * from "./components/overlays/confirm-modal/confirm-modal";
+// The one decision an action needs, asked beside the control that started it (a sheet on a phone).
+export * from "./components/overlays/confirm-popover/confirm-popover";
 export * from "./components/overlays/report-dialog/report-dialog";
 // The problem report kit: a report, its redaction and its GitHub link, the one rule for which
 // errors offer one, where reports open from, and the crash notice.
@@ -197,6 +201,7 @@ export * from "./components/layout/entity-header/entity-header";
 export * from "./components/data/list-row/list-row";
 export * from "./components/data/key-value/key-value";
 export * from "./components/data/log-view/log-view";
+export * from "./components/data/log-view/log-fold";
 export * from "./components/data/table/table";
 // The review before a removal: groups of one-line rows to choose from, with Select all.
 export * from "./components/data/review-list/review-list";
@@ -380,6 +385,9 @@ export * from "./components/data/checklist/checklist";
 // grid, the selected carousel and its turn-taking, and a product page's parts.
 export * from "./components/showcase/cover";
 export * from "./components/showcase/cover-card";
+// The card a catalogue lists a thing with — its cover, or its icon in a list — its action in a
+// fixed place, and its grid.
+export * from "./components/showcase/store-card";
 export * from "./components/showcase/showcase-layout-toggle";
 export * from "./components/showcase/carousel-rotation";
 export * from "./components/showcase/showcase-carousel";

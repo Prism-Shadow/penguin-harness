@@ -1,9 +1,14 @@
 /**
- * Market setup against a running server:
- * - The card and detail manage the server copy and individual Agent copies independently.
- * - A bundled Agent skill can coexist with a service awaiting project activation.
- * - In either language, Tab reaches the service impact before activation; Enter and Space toggle it.
- * - Namesakes expose their IDs. At phone width the selected action fits, and only its Agent receives the copy.
+ * Market installs against a running server:
+ * - A plugin on the server reads "Add to agent"; its popover, pre-selecting the current agent,
+ *   adds it to every agent ticked there in one press. The plugin's agents list manages each
+ *   Agent's copy, a member's without uninstall, and the More menu uninstalls it from the server.
+ * - A bundled Agent skill can coexist with a service awaiting project activation: Install
+ *   enables the module in one press.
+ * - In either language the popover says where the install goes, takes focus on its one button,
+ *   and Escape closes it and hands focus back.
+ * - Namesakes expose their IDs. At phone width the popover is a sheet whose button is in view,
+ *   and only the ticked Agent receives the copy.
  */
 import { test, expect } from "@playwright/test";
 import { ADMIN_ID, ADMIN_PASSWORD, login, provisionAndLogin } from "./auth.mjs";
@@ -18,7 +23,7 @@ const pkg = "@test/" + name;
 const title = "Step Notes";
 const api = BASE + "/api/projects/default_project";
 
-test("a server install and two Agent installs can be managed independently from the card and detail", async ({
+test("a plugin on the server is added to two Agents in one press, and each copy is managed on its own", async ({
   page,
   browser,
 }) => {
@@ -56,26 +61,17 @@ test("a server install and two Agent installs can be managed independently from 
     body: {},
   });
   await page.goto("/plugins");
+  // All shelves the categories; the search lists the plugin in one grid.
+  await page.getByPlaceholder("Search plugins").fill(title);
   const card = page.locator('article[data-plugin="' + name + '"]');
-  const flow = page.getByRole("dialog", { name: "Install " + title, exact: true });
-  const back = flow.getByRole("button", { name: "Back to server" });
-  const forward = flow.getByRole("button", { name: "Continue to Agents" });
-  await card.getByRole("button", { name: "Install · " + title, exact: true }).click();
-  await back.focus();
-  await page.keyboard.press("Enter");
-  await expect(flow).toContainText("is on the server");
+  // On the server and on no Agent: the button adds it, and its popover asks only which Agents.
+  await card.getByRole("button", { name: "Add to agent · " + title, exact: true }).click();
+  const popover = page.getByRole("dialog", { name: "Add " + title, exact: true });
+  await expect(popover.locator('input[value="default_agent"]')).toBeChecked();
+  await popover.locator('input[value="' + helper + '"]').check();
   expect(await holders()).toEqual([]);
-  await forward.click();
-  for (const id of [helper, "default_agent"]) {
-    await flow.locator('input[type="radio"][value="' + id + '"]').check();
-    await flow
-      .getByRole("button", {
-        name: id === helper ? "Add to Step helper" : "Add to General Agent",
-        exact: true,
-      })
-      .click();
-    await expect(flow.getByRole("button", { name: "Uninstall " + id, exact: true })).toBeVisible();
-  }
+  await popover.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(popover).toBeHidden();
   await expect.poll(holders).toEqual(["default_agent", helper]);
   const visitor = await browser.newContext({
     baseURL: BASE,
@@ -88,16 +84,11 @@ test("a server install and two Agent installs can be managed independently from 
     await setAccountPrefs(visitor.request, { lang: "zh" });
     const tab = await visitor.newPage();
     await tab.addInitScript(() => localStorage.setItem("penguin.lastProjectId", "default_project"));
-    await tab.goto("/plugins");
-    await tab
-      .locator('[data-plugin="' + name + '"] button[aria-label*=" · "]')
-      .first()
-      .click();
-    const steps = tab.getByRole("dialog").last();
-    await expect(steps.getByText("Step helper", { exact: true })).toBeVisible();
-    await expect(steps.getByRole("button", { name: /卸载/ })).toHaveCount(0);
-    await steps.getByRole("button", { name: /返回.*服务端/ }).click();
-    await expect(steps.getByRole("button", { name: /卸载/ })).toHaveCount(0);
+    await tab.goto("/plugins/" + name);
+    await tab.getByRole("button", { name: "2 个 Agent 已装", exact: true }).click();
+    const agents = tab.getByRole("dialog").last();
+    await expect(agents.getByText("Step helper", { exact: true })).toBeVisible();
+    await expect(agents.getByRole("button", { name: /卸载/ })).toHaveCount(0);
     expect(
       (await visitor.request.delete(api + "/agents/" + helper + "/plugins/" + name)).status(),
     ).toBe(403);
@@ -110,23 +101,23 @@ test("a server install and two Agent installs can be managed independently from 
   } finally {
     await visitor.close();
   }
-  await back.click();
-  await forward.click();
-  await page.keyboard.press("Escape");
   await page.reload();
   await page.getByRole("button", { name: "List view", exact: true }).click();
-  await card.locator(".showcase-card-open").click();
-  await page.getByRole("button", { name: "Install on Agent " + name, exact: true }).click();
-  await flow.locator('input[type="radio"][value="' + helper + '"]').check();
-  await flow.getByRole("button", { name: "Uninstall " + helper, exact: true }).click();
+  await page.getByPlaceholder("Search plugins").fill(title);
+  await card.locator("a").first().click();
+  await expect(page).toHaveURL(new RegExp("/plugins/" + name + "$"));
+  const head = page.locator("[data-part='product-hero']");
+  await head.getByRole("button", { name: "Installed on 2 Agents", exact: true }).click();
+  const list = page.getByRole("dialog", { name: "Agents for " + title, exact: true });
+  await list.locator('input[type="radio"][value="' + helper + '"]').check();
+  await list.getByRole("button", { name: "Uninstall " + helper, exact: true }).click();
   const confirmAgent = page.getByRole("dialog", { name: "Uninstall " + title, exact: true });
   await confirmAgent.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(await holders()).toEqual(["default_agent", helper]);
-  await flow.getByRole("button", { name: "Uninstall " + helper, exact: true }).click();
+  await list.getByRole("button", { name: "Uninstall " + helper, exact: true }).click();
   await confirmAgent.getByRole("button", { name: "Uninstall", exact: true }).click();
   await expect.poll(holders).toEqual(["default_agent"]);
-  await back.click();
-  const remove = flow.getByRole("button", { name: "Uninstall from server" });
+  await list.getByRole("button", { name: "Done", exact: true }).click();
   // Interrupt the first read of the affected Agents. No destructive action is available until a successful retry.
   let failHolders = true;
   await page.route(
@@ -136,19 +127,21 @@ test("a server install and two Agent installs can be managed independently from 
         ? r.fulfill({ status: 409, json: { error: "busy", message: "Please retry" } })
         : r.continue(),
   );
-  await remove.click();
-  const confirmServer = page.getByRole("dialog", {
-    name: "Uninstall " + name + " from the server",
-    exact: true,
-  });
-  const confirm = confirmServer.getByRole("button", { name: "Uninstall from server" });
-  await expect(confirm).toBeDisabled();
-  await expect(confirmServer.getByRole("alert")).toBeVisible();
+  // Uninstall is the install backwards: one popover, the agents that have it ticked, and the
+  // server's copy, which waits until who else has it is known.
+  await head.getByRole("button", { name: "Uninstall", exact: true }).click();
+  const uninstall = page.getByRole("dialog", { name: "Uninstall " + title, exact: true });
+  await expect(uninstall.locator('input[value="default_agent"]')).toBeChecked();
+  const fromServer = uninstall.getByTestId("uninstall-server");
+  await expect(fromServer).toBeDisabled();
+  await expect(uninstall).toContainText("Couldn't find which other agents have it");
   failHolders = false;
-  await confirmServer.getByRole("button", { name: "Retry" }).click();
-  await expect(confirm).toBeEnabled();
-  await expect(confirmServer).toContainText("General Agent");
-  await confirm.click();
+  await uninstall.getByRole("button", { name: "Retry" }).click();
+  // Nothing else on the server uses it, so it leaves the server too.
+  await expect(fromServer).toBeEnabled();
+  await expect(fromServer).toBeChecked();
+  await uninstall.getByRole("button", { name: "Uninstall", exact: true }).click();
+  await expect(uninstall).toBeHidden();
   await expect
     .poll(async () => (await (await page.request.get(endpoint)).json()).onServer)
     .toBe(false);
@@ -177,13 +170,16 @@ test("an administrator activates the bundled Computer Use module from the market
   const parts = await (await page.request.get(prefix + "/agents/default_agent/plugins")).json();
   expect(parts.skills.map((entry) => entry.name)).toContain("computer-use");
   await page.addInitScript((id) => localStorage.setItem("penguin.lastProjectId", id), projectId);
-  await page.goto("/plugins");
-  const card = page.locator('article[data-plugin="computer-use"]');
-  await card.getByRole("button", { name: "Install · Computer Use", exact: true }).click();
-  const flow = page.getByRole("dialog", { name: "Install Computer Use", exact: true });
-  await flow.getByRole("button", { name: "Enable server module", exact: true }).click();
+  await page.goto("/plugins/computer-use");
+  const head = page.locator("[data-part='product-hero']");
+  await head.getByRole("button", { name: "Install · Computer Use", exact: true }).click();
+  const popover = page.getByRole("dialog", { name: "Install Computer Use", exact: true });
+  // The Agent that has its Skill already is listed as having it; the one press enables the module.
+  await expect(popover.locator('input[value="default_agent"]')).toBeChecked();
+  await expect(popover.locator('input[value="default_agent"]')).toBeDisabled();
+  await popover.getByRole("button", { name: "Install", exact: true }).click();
   await expect.poll(async () => (await status())?.active, { timeout: 20000 }).toBe(true);
-  await expect(flow.getByRole("button", { name: "Back to server" })).toBeVisible();
+  await expect(popover).toBeHidden();
   const settings = await page.request.put(BASE + "/api/admin/plugin-config", {
     data: { name: "computer-use", values: { enabled: false } },
   });
@@ -193,21 +189,19 @@ test("an administrator activates the bundled Computer Use module from the market
   });
   expect(await retry.json()).toMatchObject({ ok: false, message: "Computer Use is off." });
   await page.reload();
-  await expect(card.getByRole("button", { name: /Installed on 1 Agent/ })).toBeVisible();
+  await expect(head.getByRole("button", { name: /Installed on 1 Agent/ })).toBeVisible();
   expect((await status())?.active).toBe(true);
 
-  await card.locator("button.showcase-card-open").click();
+  await head.getByRole("button", { name: "More actions for Computer Use", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Disable server module/ }).click();
   await page
-    .getByRole("button", { name: "Disable server module computer-use", exact: true })
-    .click();
-  await page
-    .getByRole("dialog", { name: "Disable the server module of computer-use", exact: true })
+    .getByRole("dialog", { name: "Disable the server module of Computer Use", exact: true })
     .getByRole("button", { name: "Disable server module", exact: true })
     .click();
   await expect.poll(status).toBeUndefined();
-  await page.goto("/plugins");
+  await page.reload();
   await expect(
-    card.getByRole("button", { name: "Install · Computer Use", exact: true }),
+    head.getByRole("button", { name: "Install · Computer Use", exact: true }),
   ).toBeVisible();
 });
 
@@ -219,7 +213,7 @@ for (const lang of ["en", "zh"]) {
     : "生产环境突发事件响应和客户技术支持跨团队协作与服务协调智能体";
   const displayName = english ? "On-call" : "值班";
 
-  test(`the ${lang} sheet exposes the service impact to the keyboard before enabling it`, async ({
+  test(`the ${lang} popover says where the install goes, takes focus on its button, and gives it back`, async ({
     page,
   }) => {
     await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -231,34 +225,27 @@ for (const lang of ["en", "zh"]) {
       ).status(),
     ).toBe(201);
     await page.addInitScript((id) => localStorage.setItem("penguin.lastProjectId", id), id);
-    await page.goto("/plugins");
-    await page
-      .locator('article[data-plugin="computer-use"] .showcase-card-bar button')
-      .first()
-      .click();
-    const flow = page.getByRole("dialog").last();
-    const impact = flow.getByText(english ? "How this affects the server" : "对服务端的影响", {
-      exact: true,
-    });
-    await page.keyboard.press("Tab");
-    await expect(impact).toBeFocused();
-    await page.keyboard.press("Enter");
-    const warning = flow.getByText(
-      english ? /running agents are not affected/i : /正在运行的 Agent 不受影响/,
-    );
-    await expect(warning).toBeVisible();
-    await page.keyboard.press("Space");
-    await expect(warning).toBeHidden();
-    await page.keyboard.press("Tab");
+    await page.goto("/plugins/computer-use");
+    const trigger = page.locator("[data-part='product-hero'] [data-install-button]");
+    await trigger.click();
+    const popover = page.getByRole("dialog").last();
     await expect(
-      flow.getByRole("button", {
-        name: english ? "Enable server module" : "启用服务端模块",
-        exact: true,
-      }),
+      popover.getByText(
+        english
+          ? "Enables its server module for this Project; nothing is downloaded."
+          : "为当前项目启用它的服务端模块，不需要下载。",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    await expect(
+      popover.getByRole("button", { name: english ? "Install" : "安装", exact: true }),
     ).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(popover).toBeHidden();
+    await expect(trigger).toBeFocused();
   });
 
-  test(`the ${lang} Agent chooser identifies namesakes and fits the selected action on a 320px phone`, async ({
+  test(`the ${lang} popover identifies namesakes and is a sheet with its button in view on a 320px phone`, async ({
     page,
   }) => {
     await login(page.request, ADMIN_ID, ADMIN_PASSWORD);
@@ -279,40 +266,27 @@ for (const lang of ["en", "zh"]) {
       });
       expect(create.ok(), await create.text()).toBe(true);
     }
+    // A new Project's default Agent comes with Data Analysis: taken off it, no Agent has it, and
+    // the page's button installs it.
+    await page.request.delete(agents + "/default_agent/plugins/data-analysis");
     await page.setViewportSize({ width: 320, height: 720 });
     await page.addInitScript((id) => localStorage.setItem("penguin.lastProjectId", id), projectId);
-    await page.goto("/plugins");
-    await page
-      .locator('article[data-plugin="data-analysis"] .showcase-card-bar button')
-      .first()
-      .click();
-    const flow = page.getByRole("dialog").last();
-    const action = flow.getByRole("button", {
-      name: (english ? "Add to " : "添加给 ") + longName,
-      exact: true,
-    });
-    await flow.getByRole("radio", { name: longName, exact: true }).check();
-    await action.scrollIntoViewIfNeeded();
-    await expect(action).toContainText(english ? "Add" : "添加");
-    // The visible verb and both button edges fit its action row, even if the button overflows to the left.
-    const bounds = await action.evaluate((button) => {
-      const box = button.getBoundingClientRect();
-      const parent = button.parentElement.getBoundingClientRect();
-      return { left: box.left - parent.left, right: parent.right - box.right };
-    });
-    expect.soft(bounds.left).toBeGreaterThanOrEqual(0);
-    expect.soft(bounds.right).toBeGreaterThanOrEqual(0);
-    await expect.soft(action).toBeInViewport({ ratio: 1 });
+    await page.goto("/plugins/data-analysis");
+    await page.locator("[data-part='product-hero'] [data-install-button]").click();
+    const sheet = page.locator('[data-confirm-popover="sheet"]');
+    await expect(sheet).toBeVisible();
     for (const id of ["alpha", "beta"]) {
-      const row = flow.getByRole("radio", { name: new RegExp(displayName + ".*" + id) });
-      await expect(flow.getByText(id, { exact: true })).toBeVisible();
-      await row.check();
+      await expect(sheet.getByText(displayName + " (" + id + ")", { exact: true })).toBeVisible();
     }
-    await flow
-      .getByRole("button", {
-        name: new RegExp((english ? "Add to " : "添加给 ") + displayName + ".*beta"),
-      })
-      .click();
+    await expect(sheet.getByText(longName, { exact: true })).toBeVisible();
+    // Only beta: whatever was ticked for the reader is unticked.
+    for (const box of await sheet.locator('[data-testid="install-agents"] input:checked').all()) {
+      await box.uncheck();
+    }
+    await sheet.locator('input[value="beta"]').check();
+    const action = sheet.getByRole("button", { name: english ? "Install" : "安装", exact: true });
+    await expect(action).toBeInViewport({ ratio: 1 });
+    await action.click();
     const installed = async (id) =>
       (await (await page.request.get(agents + "/" + id + "/plugins")).json()).skills.map(
         (skill) => skill.name,

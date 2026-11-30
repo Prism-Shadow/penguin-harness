@@ -38,23 +38,21 @@
  * `MachineDetailBody` is a pure function of its props. The dialog around it adds the one read the
  * machines list does not carry: the host block (the list is the ssh config's aliases only).
  */
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import type { MachineInfo, MachineJob, SshHostResponse } from "@prismshadow/penguin-server/api";
 import type { ToldFailure } from "@prismshadow/penguin-ui";
 import {
   Button,
-  Chevron,
   CopyButton,
   Dot,
   FailureText,
   GlyphIcon,
   ICONS,
-  ICON_GAP,
   ICON_SIZE,
   KeyValue,
   KeyValueRow,
-  LogView,
+  LogFold as SharedLogFold,
   MachineStatusPill,
   MachineToolbar as MachineToolbarView,
   Modal,
@@ -334,41 +332,17 @@ export function JobSteps({ steps }: { steps: readonly JobStep[] }) {
   );
 }
 
-/**
- * The job's log behind a fold: a row naming itself with the app's collapse chevron, over a panel
- * that stays in the DOM and is `hidden` while closed (the WAI-ARIA disclosure pattern). Open from
- * the start while the job runs; closed or opened, it stays so while the dialog is open.
- */
+/** The job's log behind the shared fold: open from the start while the job runs. */
 export function LogFold({ job }: { job: MachineJob }) {
-  const [open, setOpen] = useState(() => job.running);
-  const panelId = useId();
   return (
-    <div className="mt-3 border-t border-line pt-2">
-      <div className="flex items-center justify-between gap-2">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls={panelId}
-          onClick={() => setOpen((was) => !was)}
-          className={`flex items-center ${ICON_GAP.tight} rounded-sm text-xs font-semibold text-fg-muted transition-colors duration-150 hover:text-fg`}
-        >
-          <Chevron open={open} size={ICON_SIZE.chevronDense} />
-          {S.machines.detail.showLog}
-        </button>
-        {/* The whole log, as a code block copies its code: the button the code block wears. */}
-        {open && (
-          <CopyButton size="sm" text={job.log.join("\n")} label={S.machines.detail.copyLog} />
-        )}
-      </div>
-      <div id={panelId} hidden={!open} className="pt-3">
-        <LogView
-          lines={job.log}
-          highlightLast={job.running}
-          maxHeight="sm"
-          label={S.machines.detail.logLabel}
-        />
-      </div>
-    </div>
+    <SharedLogFold
+      lines={job.log}
+      running={job.running}
+      label={S.machines.detail.showLog}
+      copyLabel={S.machines.detail.copyLog}
+      logLabel={S.machines.detail.logLabel}
+      className="mt-3 border-t border-line pt-2"
+    />
   );
 }
 

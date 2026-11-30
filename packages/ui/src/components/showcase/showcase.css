@@ -350,6 +350,26 @@
      its own (the Web App's card is one, for its controls). */
   container: showcase-grid / inline-size;
 }
+/* The store grid (store-card.tsx): four columns at most — a wide screen gives each card more room
+   rather than adding a fifth — down to three, then two, as the column narrows (each column at
+   least 12rem), never fewer than two, so a phone's column holds two narrow cards side by side.
+   The gutter between columns is wider than the one between rows: the row reads as a shelf, and
+   the shelves stay close. */
+.showcase-store-grid {
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(max(12rem, calc((100% - 5.25rem) / 4)), calc(50% - 0.875rem)), 1fr)
+  );
+  gap: 1.25rem 1.75rem;
+}
+@media (width < 40rem) {
+  .showcase-store-grid {
+    grid-template-columns: repeat(auto-fill, minmax(min(12rem, calc(50% - 0.375rem)), 1fr));
+    gap: 0.75rem;
+  }
+}
+
 /* A phone's single column: the card lies down — the cover a thumbnail beside the title and the
    description — so a list of thirty is a few screens long, not thirty covers tall. */
 @container showcase-grid (width < 29rem) {
@@ -863,6 +883,11 @@
   align-items: center;
   gap: 0.5rem;
   margin-top: 1.125rem;
+}
+/* What is happening to it now (an install's bar, its step and its bytes), under the actions. */
+.showcase-product-status {
+  margin-top: 0.875rem;
+  max-width: 32rem;
 }
 .showcase-product-facts {
   margin-top: 0.875rem;

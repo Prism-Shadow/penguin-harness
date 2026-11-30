@@ -278,25 +278,20 @@ test("clicking the current Project in the dropdown: Agent and Session lists must
   await page.getByRole("link", { name: "应用中心" }).click();
   await page.locator('li[data-app="system_agent/plugins"] > button').click();
   await expect(page).toHaveURL(/\/plugins$/);
-  // agent-optimization is the Default RSI Toolkit's only skill. The market card opens its
-  // detail, whose "Install on Agent" opens the install flow on its Agents' step (the server has
-  // it); Escape closes the flow, then the detail.
-  const manageInstalls = async () => {
-    await page.locator('[data-plugin="default-rsi-toolkit"] .showcase-card-open').click();
-    await page.getByRole("button", { name: "安装到 Agent default-rsi-toolkit" }).click();
-  };
-  await manageInstalls();
-  await expect(page.getByRole("button", { name: "卸载 default_agent" })).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
+  // agent-optimization is the Default RSI Toolkit's only skill: the card's button starts the
+  // plugin on the Agent that has it.
+  const rsi = page.locator('[data-plugin="default-rsi-toolkit"] [data-install-button]');
+  await expect(rsi).toHaveAttribute("data-action", "quick");
 
-  // Staying on the plugin library page while switching to target: the same-named default_agent's state must flip to "Install" (not installed).
+  // Staying on the plugin library page while switching to target: the same-named default_agent's
+  // state must flip to Install (not installed), its popover ticking it as one still to add.
   await page.getByRole("button", { name: U }).first().click();
   await byName.first().click();
-  await manageInstalls();
-  const selected = page.getByRole("dialog", { name: /安装/ }).last();
-  await expect(selected.locator('input[value="default_agent"]')).toBeChecked();
-  await expect(selected.getByRole("button", { name: /^添加给 / })).toBeVisible();
+  await expect(rsi).toHaveAttribute("data-action", "install");
+  await rsi.click();
+  const popover = page.getByRole("dialog").last();
+  await expect(popover.locator('input[value="default_agent"]')).toBeChecked();
+  await expect(popover.locator('input[value="default_agent"]')).toBeEnabled();
   await page.keyboard.press("Escape");
 });
 

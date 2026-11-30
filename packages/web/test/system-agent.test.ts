@@ -18,7 +18,7 @@
  *   other tab included: the overview names it from the dictionary and offers no save or export,
  *   and the Plugins tab lists the system apps the viewer sees, read-only, each opening its page:
  *   Machines is available to administrators.
- * - The plugin market's manage-installs list offers neither this server's system Agent nor a
+ * - The plugin market's install popover offers neither this server's system Agent nor a
  *   machine's.
  */
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -29,7 +29,7 @@ import { en } from "../src/lib/strings-en";
 import { AgentsPage } from "../src/features/agents/agents-page";
 import { AGENTS_GROUP_BY_KEY } from "../src/features/agents/agent-groups";
 import { AgentSettingsPage } from "../src/features/agents/agent-settings-page";
-import { PluginsPage } from "../src/features/plugins/plugins-page";
+import { PluginPage } from "../src/features/plugins/plugin-page";
 import {
   AGENT_ID,
   PROJECT_ID,
@@ -265,7 +265,7 @@ const CHARTS = {
   mcpServers: [],
 } as unknown as PluginItem;
 
-describe("the plugin market's manage-installs list", () => {
+describe("the plugin market's install popover", () => {
   beforeAll(() => setActiveStrings(en));
   afterAll(() => setActiveStrings(zh));
   afterEach(async () => {
@@ -288,13 +288,13 @@ describe("the plugin market's manage-installs list", () => {
       moreAgents: [SYSTEM],
       machines: [{ ...GPU, library: [CHARTS] }],
     });
-    await mountAgentApp(h(PluginsPage), { route: "/plugins", at: "/plugins?plugin=charts" });
-    await waitFor(() => hasButton(`${en.plugins.installModel.installAgent} charts`));
-    await click(button(`${en.plugins.installModel.installAgent} charts`));
+    await mountAgentApp(h(PluginPage), { route: "/plugins/:pluginName", at: "/plugins/charts" });
+    await waitFor(() => hasButton(`${en.skills.install} · Charts`));
+    await click(button(`${en.skills.install} · Charts`));
     const rows = () =>
-      [...topDialog().querySelectorAll<HTMLInputElement>('input[type="radio"]')].map(
-        (input) => input.value,
-      );
+      [
+        ...topDialog().querySelectorAll<HTMLInputElement>('[data-testid="install-agents"] input'),
+      ].map((input) => input.value);
     const machineDefault = "gpu1/default_agent";
     await waitFor(() => rows().includes(machineDefault));
     expect(rows()).toEqual([AGENT_ID, machineDefault]);

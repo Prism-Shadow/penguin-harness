@@ -105,6 +105,8 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
     "InfoPopover",
     // A date or time picker's panel (2026-11-12): a popover dialog over the page.
     "PickerPanel",
+    // An action's one decision, beside the control that asked (2026-11-28): a popover dialog.
+    "ConfirmPopover",
     "Tooltip",
     "TooltipLayer",
     "TooltipPanel",
@@ -205,6 +207,8 @@ const HOSTS: Readonly<Record<(typeof HOOKS)[number], readonly string[]>> = {
     "HarnessHistoryOverlay",
     "Lightbox",
     "PickerPanel",
+    // Its sheet on a phone.
+    "ConfirmPopover",
   ],
   // Text as it arrives (2026-09-30): the one streaming body (2026-10-03) — the reply through
   // AssistantText, a thinking row's text, a compaction's summary and a tool call's output.

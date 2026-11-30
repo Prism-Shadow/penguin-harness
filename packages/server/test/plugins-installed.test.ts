@@ -571,15 +571,21 @@ describe("installed plugins", () => {
       const events = parseSSE(await res.text());
       // The first event hands the work to npm (npm's own download is npm's to report); the
       // last one carries the finished answer; between them the stream says each step — the
-      // registry check, then the index's channel — and the channel's download.
+      // registry check, then the index's channel — the channel's download, and its log.
       expect(events[0]).toEqual({ event: "npm", data: "{}" });
       expect(events.at(-1)!.event).toBe("result");
       expect(events.filter((e) => e.event === "stage").map((e) => JSON.parse(e.data))).toEqual([
         { stage: "checking" },
         { stage: "installing", source: "channel" },
       ]);
-      expect(events.slice(1, -1).every((e) => e.event === "stage" || e.event === "download")).toBe(
-        true,
+      expect(
+        events
+          .slice(1, -1)
+          .every((e) => e.event === "stage" || e.event === "download" || e.event === "log"),
+      ).toBe(true);
+      const log = events.filter((e) => e.event === "log").map((e) => JSON.parse(e.data).text);
+      expect(log).toContainEqual(
+        expect.stringMatching(/^The registry does not have it .+; fetching its release asset /s),
       );
       const result = JSON.parse(events.at(-1)!.data) as InstalledPluginsResponse;
       // A Skills-only package joins the library, not the Project's table.
@@ -612,8 +618,15 @@ describe("installed plugins", () => {
     const res = await postStream(cookie, "@acme/denied");
     expect(res.status).toBe(200); // the stream itself answers well
     const events = parseSSE(await res.text());
-    expect(events.map((e) => e.event)).toEqual(["npm", "stage", "stage", "error"]);
-    expect(JSON.parse(events[3]!.data)).toMatchObject({
+    const log = events.filter((e) => e.event === "log").map((e) => JSON.parse(e.data));
+    const steps = events.filter((e) => e.event !== "log");
+    expect(steps.map((e) => e.event)).toEqual(["npm", "stage", "stage", "error"]);
+    // The log's last line is the failure, as the error event says it.
+    expect(log.at(-1)).toMatchObject({
+      level: "error",
+      text: expect.stringContaining("npm: npm error code EACCES"),
+    });
+    expect(JSON.parse(steps[3]!.data)).toMatchObject({
       status: 400,
       code: "plugin_install_failed",
       message: expect.stringContaining("npm: npm error code EACCES"),

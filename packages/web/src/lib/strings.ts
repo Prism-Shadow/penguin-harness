@@ -3471,46 +3471,23 @@ export const zh = {
       disableBody: (name: string) =>
         `将为本 Project 停用 ${name} 的服务端模块；仍有其他 Project 启用它时，它继续运行。`,
       installServer: "安装到服务端",
-      uninstallServer: "从服务端卸载",
       enableModule: "启用服务端模块",
       disableModule: "停用服务端模块",
-      /** A member's server control: held, saying why. */
-      adminOnly: "只有管理员能改动服务端",
-      installAgent: "安装到 Agent",
-      /** The install flow: the server first, then the Agents. */
+      /** The install popover's heading. */
       flowTitle: (name: string) => `安装 ${name}`,
-      backToServer: "返回服务端步骤",
-      toAgents: "继续选择 Agent",
-      ready: "服务端已准备好",
-      /** Where the plugin installs, under its name, when no machine is selected. */
-      thisServer: "这台服务器",
-      /** The primary button of a plugin the server already carries. */
-      enableNow: "启用",
-      installDetails: "对服务端的影响",
       chooseAgent: "选择智能体",
       chooseAgentHelp: "选择要使用这款插件的智能体。你可以依次添加给多个智能体。",
-      /** The same step right after this sheet installed the plugin. */
-      chooseAfterInstall: "插件已经装好。选一个智能体来使用它；添加之前，没有智能体会用到它。",
-      chooseLater: "以后再选",
-      addAnother: "添加给其他智能体",
-      prepareForAgents: "这台服务器上的所有项目共用一份插件。安装后，选择哪些智能体可以使用它。",
-      preparePackage: "这台服务器上的所有项目共用一份插件。安装后即可查看它提供的功能。",
-      prepareService: "这台服务器上的所有项目共用一份插件。这项服务无需添加给智能体。",
-      projectServiceOff: "当前项目尚未启用这项服务。你仍可将插件添加给智能体。",
-      projectReady: "当前项目已启用这款插件的服务。",
-      projectServiceHelp: "插件已随服务端提供，启用后当前项目就能使用这项服务。",
       add: "添加",
       addToAgent: (name: string) => `添加给 ${name}`,
       addedToAgent: "已添加",
-      serverDone: (name: string) => `${name} 已在服务端，所有 Project 共用。`,
       askTitle: "需要管理员来安装",
       askBody:
-        "这款插件还没有装到这台服务器，只有管理员能安装。点下面的按钮告诉管理员，装好后再回来选择智能体。",
+        "只有管理员能把插件装到这台服务器。请管理员安装，装好后你就能把它添加给自己的智能体。",
       askAdmin: "请管理员安装",
       askedTitle: "已经告诉管理员",
-      asked: "管理员装好之后，回到这里选择要使用它的智能体。",
+      asked: "装好后，回来把它添加给智能体。",
       finish: "完成",
-      /** The install sheet while the server works: one sentence per stage. */
+      /** An install under way, in its popover: one sentence per stage. */
       starting: "正在准备…",
       checking: "正在查找这款插件…",
       installing: "正在下载并安装…",
@@ -3525,26 +3502,16 @@ export const zh = {
         installing: "安装中…",
         fromOffline: "安装中…",
         loading: "启动中…",
+        adding: "添加中…",
+        removing: "移除中…",
+        removingServer: "卸载中…",
       },
       progressLabel: (name: string) => `${name} 的安装进度`,
-      noCancel: "安装开始后不能中途取消。关掉这个窗口，安装会在后台继续。",
-      background: "在后台继续",
-      /** The sheet once everything it started is complete. */
+      noCancel: "安装开始后不能中途取消。关掉这里或离开页面，安装都会继续。",
+      /** What a screen reader hears once an install has run to the end. */
       doneTitle: (name: string) => `${name} 可以用了`,
-      doneAgents: (agents: string) => `已添加给 ${agents}。`,
-      doneService: "它已经装到这台服务器，当前项目现在就能使用。",
-      /** The sheet when the server install failed. */
-      failedTitle: (name: string) => `没能装上 ${name}`,
-      failedHelp: "可以再试一次；一直失败的话，换一个插件源，或者从文件导入。",
-      /** The server-uninstall confirm. */
-      uninstallTitle: (name: string) => `从服务端卸载 ${name}`,
-      uninstallBody: (name: string, agents: number) =>
-        agents === 0
-          ? `将从服务端卸载 ${name}。没有 Agent 装有它。`
-          : `将从服务端卸载 ${name}，并同时从 ${agents} 个 Agent 卸载。`,
       uninstallCopies: "这些 Agent 上的副本会被删除，包括本地改动，以及 Workbench 的数据与历史。",
       holdersLoading: "正在查找装有它的 Agent…",
-      moreAgents: (n: number) => `还有 ${n} 个 Agent`,
       sharedRefused: (projects: string) =>
         `${projects} 的插件表为所有机器列入了它：先在 Project 配置中移除，再从服务端卸载。`,
       uninstalledToast: (name: string, agents: number) =>
@@ -3568,6 +3535,60 @@ export const zh = {
       /** The administrator's request row for a package not on the server yet. */
       requestNotOnServer: "尚未安装到服务端：先在插件页把它安装到服务端，再启用。",
       openPlugins: "打开插件页",
+      /** The install popover: the button that adds a plugin already on the server, its heading, and the list's label. */
+      addToAgents: "添加给智能体",
+      addTitle: (name: string) => `添加 ${name}`,
+      addTo: "添加给",
+      /** Where an install puts the plugin, in one line over its button. */
+      whereServer: "装到这台服务器，所有项目共用；正在运行的智能体不受影响。",
+      whereMachine: (machine: string) => `装到 ${machine}，由它自己下载。`,
+      whereEnable: "为当前项目启用它的服务端模块，不需要下载。",
+      /** A running install, pressed: the popover's heading, and the last stage in a sentence. */
+      installingTitle: (name: string) => `正在安装 ${name}`,
+      adding: (agents: string) => `正在添加给 ${agents}…`,
+      /** An install that reached the server and stopped before its agents. */
+      attachFailed: (name: string, agents: string, reason: string) =>
+        `${name} 已装到服务器，但没能添加给 ${agents}：${reason}`,
+      machineNotYet: (machine: string) => `${machine} 还没下载好它，稍后再试。`,
+      readCommandsFirst: (name: string) =>
+        `${name} 已装到服务器。它会为每个智能体运行一条命令，看过命令后再用它的按钮添加给智能体。`,
+      /** The list of every agent with the plugin's actions on each. */
+      agentsTitle: (name: string) => `${name} 的智能体`,
+      /** The uninstall popover: the agents it leaves, the server's copy, and what holds it there. */
+      uninstallFlowTitle: (name: string) => `卸载 ${name}`,
+      removeFrom: "从这些智能体移除",
+      alsoServer: "同时从这台服务器卸载",
+      alsoMachine: (machine: string) => `同时从 ${machine} 卸载`,
+      serverTakesAll: "从服务器卸载时，这台服务器上装着它的智能体都会移除它。",
+      elsewhere: (n: number) => `另有 ${n} 个其他项目的智能体装着它，也会一并移除。`,
+      builtInStays: "它随服务器自带，不能从服务器卸载，只会从选中的智能体移除。",
+      holdersFailed: (reason: string) => `查不到还有哪些智能体装着它：${reason}`,
+      /** An uninstall under way: its heading, and the step in a sentence. */
+      uninstallingTitle: (name: string) => `正在卸载 ${name}`,
+      removing: (agents: string) => `正在从 ${agents} 移除…`,
+      removingServer: "正在从服务器卸载…",
+      noCancelUninstall: "卸载开始后不能中途取消。关掉这里或离开页面，卸载都会继续。",
+      /** An uninstall that stopped: at the agents, or at the server once the agents were done. */
+      uninstallFailed: (name: string, agents: string, reason: string) =>
+        `没能把 ${name} 从 ${agents} 移除：${reason}`,
+      serverUninstallFailed: (name: string, reason: string) =>
+        `${name} 已从选中的智能体移除，但没能从服务器卸载：${reason}`,
+      /** The run's log on the plugin's page, and the lines the page writes into it itself. */
+      showLog: "查看日志",
+      copyLog: "复制日志",
+      logLabel: (name: string) => `${name} 的日志`,
+      log: {
+        added: (agent: string) => `已添加给 ${agent}`,
+        addFailed: (agent: string, reason: string) => `没能添加给 ${agent}：${reason}`,
+        removed: (agent: string) => `已从 ${agent} 移除`,
+        nothingOn: (agent: string) => `${agent} 上已经没有它了`,
+        partStayed: (agent: string, part: string, reason: string) =>
+          `${agent} 上的 ${part} 没能删除：${reason}`,
+        removeFailed: (agent: string, reason: string) => `没能从 ${agent} 移除：${reason}`,
+        fromServer: "开始从服务器卸载",
+        again: "重试",
+        failedLine: (text: string) => `错误：${text}`,
+      },
     },
     moduleInstall: {
       enabled: (said: string) => `${said}。它的服务端模块已启用。`,
@@ -3616,6 +3637,21 @@ export const zh = {
     applyConfirmWarning: (install: boolean) =>
       `${install ? "安装" : "移除"}会重新装载服务器插件；正在运行的 Agent 不受影响。`,
     pageTitle: "插件",
+    /** A plugin's page: the way back to the market, and a name the market does not list. */
+    backToMarket: "插件市场",
+    notListed: (name: string) => `插件市场里没有名为 ${name} 的插件，回到插件市场再找找。`,
+    /** The page's More menu: its button's name and hover words. */
+    moreActions: (name: string) => `${name} 的更多操作`,
+    moreActionsHint: "更多操作",
+    /** A section of All: the press that opens its tab. */
+    seeAll: "查看全部",
+    /** The Installed view: its button, the way back, its two sections and what an empty one says. */
+    installedView: "已安装",
+    allPlugins: "全部插件",
+    updatesSection: "可更新",
+    updateAll: "全部更新",
+    installedSection: "已安装",
+    installedEmpty: "还没有在用的插件。到「全部插件」里装一个。",
     /** The header's machine picker: which machine's plugins the page shows and edits. */
     viewMachine: "机器",
     thisServer: "本机",
@@ -3726,6 +3762,7 @@ export const zh = {
       license: "许可证",
       package: "包名",
       links: "链接",
+      updated: "更新时间",
     },
     /** The description of a shipped package the registry has no entry for. */
     shippedNoEntry: "随本次构建自带；市场里还没有它的条目。",
@@ -3845,12 +3882,10 @@ export const zh = {
     usedByAgents: (n: number): string => (n === 0 ? "未被使用" : `${n} 个 Agent 在用`),
     marketAgentInstalls: (n: number): string => `${n} 个 Agent 已装`,
     marketServerInstalled: "服务端已装",
-    quickAction: "快速调用",
     noQuickAction: "这个插件没有快速调用示例。",
     packageUpdateBody: (name: string, from: string, to: string) =>
       `将插件库中的 ${name} 从 v${from} 更新到 v${to}。完成后，可将新版本应用到使用它的 Agent。`,
-    /** The market explains quick start using the selected Agent’s installation. */
-    quickStartHint: "在当前 Agent 的新对话中打开示例草稿。",
+    quickStartOn: (agent: string) => `在 ${agent} 的新对话中打开示例草稿`,
     quickStartInstallTitle: (plugin: string, agent: string) =>
       `先把 ${plugin} 安装到 ${agent} 再快速开始？`,
     quickStartAfterInstall: "请先安装此插件，再快速调用。",
@@ -3874,7 +3909,7 @@ export const zh = {
     uninstallConfirmTitle: (name: string): string => `卸载 ${name}`,
     uninstallConfirmBody: (plugin: string, agent: string, withMcp: boolean): string =>
       `确定从 ${agent} 卸载 ${plugin} 吗？其已安装的技能与钩子文件（含本地改动）${withMcp ? "以及它的 MCP 服务器" : ""}将被删除。`,
-    /** An MCP server's marks (the detail dialog, the install flow's Agent step): icons whose hover sentence says what stands between the server and its tools. */
+    /** An MCP server's marks (the detail dialog, the plugin's agents list): icons whose hover sentence says what stands between the server and its tools. */
     mcpNeedsSetup: (keys: string[]): string => `待设置：${keys.join("、")}`,
     /** Appended to the needs-setup sentence: where the values go, and who may write them. */
     mcpSetUpWhere: "在「密钥保险柜」中填写",

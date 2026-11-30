@@ -3,9 +3,11 @@
  *
  * - The plan lists only the stages that will happen: an install here checks, fetches and starts;
  *   enabling a shipped plugin and an install on another machine only start; a package known to
- *   carry no server part does not start; Agents come last only where the reader chooses them.
+ *   carry no server part does not start; adding it to agents comes last, wherever the install
+ *   adds it to some.
  * - Through every order the server reports an install in, the bar never moves back, and it is
- *   not full while the server works or while the Agents are still to be chosen.
+ *   not full while the server works or while the plugin is still being added to its agents,
+ *   which counts them once there is more than one.
  * - A failed install's bar stops where the server's last report stood.
  */
 import { describe, expect, it } from "vitest";
@@ -97,11 +99,15 @@ describe("the bar through an install", () => {
     expect(shares(enable, [LOADING])).toEqual([0]);
   });
 
-  it("waits on the Agents with the server's stages full, and is full only when done", () => {
+  it("adds to the agents as its last stage, counting them, and is full only when done", () => {
     const stages = planStages(full);
-    const choosing = installBar(full, "agents", null);
-    expect(choosing).toEqual({ current: 3, status: "waiting" });
-    expect(stagedShare(stages, choosing.current)).toBeLessThan(1);
+    const at = (added: number, total: number) =>
+      installBar(full, "running", placeOf(full, installReading(null, null, { added, total })));
+    const adding = at(1, 2);
+    expect(adding).toEqual({ current: 3, value: 0.5, status: "running" });
+    expect(stagedShare(stages, adding.current, adding.value)).toBeLessThan(1);
+    // One agent has no amount to show: a live mark, never an invented one.
+    expect(at(0, 1)).toEqual({ current: 3, status: "running" });
     expect(stagedShare(stages, installBar(full, "done", null).current)).toBe(1);
   });
 

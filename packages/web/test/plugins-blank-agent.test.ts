@@ -1,16 +1,14 @@
 // @vitest-environment jsdom
 /**
- * The plugin market's 「新建空白 Agent」 (features/plugins/blank-agent.tsx, in plugin-card.tsx's
- * manage-installs dialog): a new Agent made for one plugin through the Agents page's Create agent
- * dialog, opened over the list.
+ * The plugin market's 「新建空白 Agent」 (features/plugins/blank-agent.tsx, from plugin-card.tsx's
+ * install popover): a new Agent made for one plugin through the Agents page's Create agent dialog.
  *
- * - Given the manage-installs list of a library plugin, its first row opens Create agent over the
- *   list, named after the plugin's title; Create sends one request that creates the Agent with
- *   the plugin, and nothing else is installed on the side.
- * - Once created, the dialog closes, the list stays open — the page goes nowhere — and the new
- *   Agent is in it, already reading Installed when the list shows again.
- * - One Escape closes the untouched Create agent dialog without asking and leaves the list; the
- *   next closes the list.
+ * - Given the install popover of a library plugin on the server, its new blank agent closes the
+ *   popover and opens Create agent, named after the plugin's title; Create sends one request that
+ *   creates the Agent with the plugin, and nothing else is installed on the side.
+ * - Once created, the dialog closes — the page goes nowhere — and the plugin's button reads what
+ *   the plugin is for on the new Agent.
+ * - One Escape closes the untouched Create agent dialog without asking, and leaves the page.
  * - A plugin with a stdio MCP server asks before the Agent is created, naming the command it runs
  *   on this server; nothing is created until that is confirmed.
  */
@@ -19,7 +17,7 @@ import { createElement as h } from "react";
 import type { PluginItem } from "@prismshadow/penguin-server/api";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { PluginsPage } from "../src/features/plugins/plugins-page";
+import { PluginPage } from "../src/features/plugins/plugin-page";
 import {
   PROJECT_ID,
   agentServer,
@@ -74,10 +72,7 @@ const MAIL = {
 
 const AGENTS_PATH = `/api/projects/${PROJECT_ID}/agents`;
 
-/**
- * The plugin market with `plugin`'s manage-installs list open, over the plugin's detail: the
- * market card itself carries no Install on Agent, its detail does.
- */
+/** The plugin's page in the market, with its install popover open. */
 async function openInstalls(plugin: PluginItem, others: PluginItem[] = []) {
   // jsdom has no ResizeObserver, which the card grid's container queries do not need here.
   vi.stubGlobal(
@@ -89,30 +84,29 @@ async function openInstalls(plugin: PluginItem, others: PluginItem[] = []) {
     },
   );
   const server = agentServer(undefined, { library: [plugin, ...others] });
-  const router = await mountAgentApp(h(PluginsPage), {
-    route: "/plugins",
+  const router = await mountAgentApp(h(PluginPage), {
+    route: "/plugins/:pluginName",
     at: detailPath(plugin),
   });
-  const manage = `${en.plugins.installModel.installAgent} ${plugin.name}`;
+  const manage = `${en.skills.install} · ${plugin.title ?? plugin.name}`;
   await waitFor(() => hasButton(manage));
   await click(button(manage));
-  await waitFor(() => hasButton(en.plugins.installModel.addToAgent("Helper")));
+  await waitFor(() => hasButton(en.plugins.blankAgent));
   return { server, router };
 }
 
-/** The market's address with `plugin`'s detail open. */
-const detailPath = (plugin: PluginItem) => `/plugins?plugin=${plugin.name}`;
+/** The address of `plugin`'s page. */
+const detailPath = (plugin: PluginItem) => `/plugins/${plugin.name}`;
 
-/** The detail, then the list over it: the dialogs open before Create agent. */
-const UNDER = 2;
+/** The popover closes as Create agent opens: no dialog stays under it. */
+const UNDER = 0;
 
-/** Presses the list's first row: Create agent opens over it. */
+/** Presses the popover's new blank agent: Create agent opens in its place. */
 async function openBlank() {
-  await click(buttonIn(topDialog(), en.plugins.blankAgentCreate));
+  await click(buttonIn(topDialog(), en.plugins.blankAgent));
   await waitFor(() => dialogs().length === UNDER + 1);
 }
 
-const listTitle = (plugin: PluginItem) => en.plugins.installModel.flowTitle(plugin.title!);
 const create = () => buttonIn(topDialog(), en.common.create);
 
 describe("installing a plugin on a new blank Agent", () => {
@@ -161,33 +155,24 @@ describe("installing a plugin on a new blank Agent", () => {
     });
   });
 
-  it("closes the dialog and keeps the list open, the new Agent in it reading Installed", async () => {
+  it("closes the dialog on the plugin's page, its button reading what the plugin is for on the new Agent", async () => {
     const { router } = await openInstalls(CHARTS);
     await openBlank();
     await type(fieldIn(topDialog(), en.agent.id), "chart_maker");
     await click(create());
     await waitFor(() => dialogs().length === UNDER);
-    expect(topDialog().getAttribute("aria-label")).toBe(listTitle(CHARTS));
-    // Already Installed when the list shows again: the row never passes through Install.
-    const target = topDialog().querySelector<HTMLInputElement>('input[value="chart_maker"]')!;
-    expect(target.closest("label")?.textContent).toContain(en.plugins.installModel.addedToAgent);
-    await click(target);
-    expect(hasButton(`${en.skills.uninstall} chart_maker`)).toBe(true);
-    expect(hasButton(en.plugins.installModel.addToAgent("Charts"))).toBe(false);
+    // Never Install again: the new Agent carries it, and the button ends on its quick start.
+    await waitFor(() => hasButton(`${en.skills.quickInvoke} · Charts`));
     expect(whereIs(router)).toBe(detailPath(CHARTS));
   });
 
-  it("closes the untouched dialog on one Escape without asking, and the list on the next", async () => {
+  it("closes the untouched dialog on one Escape without asking, and leaves the page", async () => {
     await openInstalls(CHARTS);
     await openBlank();
     await pressEscape();
     expect(hasButton(en.common.discard)).toBe(false);
     expect(dialogs()).toHaveLength(UNDER);
-    expect(topDialog().getAttribute("aria-label")).toBe(listTitle(CHARTS));
-    await pressEscape();
-    // The list is closed; the detail it was opened from stays.
-    expect(dialogs()).toHaveLength(UNDER - 1);
-    expect(topDialog().getAttribute("aria-label")).not.toBe(listTitle(CHARTS));
+    expect(document.querySelector("h1")?.textContent).toBe("Charts");
   });
 
   it("asks before creating an Agent whose plugin runs a stdio server, and creates nothing until confirmed", async () => {
