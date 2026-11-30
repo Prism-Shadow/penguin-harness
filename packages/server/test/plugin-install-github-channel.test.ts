@@ -3,10 +3,13 @@
  * (plugin/install.ts installPluginChannel, plugin/registry.ts indexChannelLookup +
  * indexChannelOf, and the install route's npm-first fallthrough):
  *
- * - The channel's release URL is a spec npm natively understands, so each address's attempt
- *   is npm itself installing it; what npm actually installed is verified after the fact —
- *   the lockfile entry's integrity against the sha512 the entry pins, the installed
- *   manifest against the entry's name and version.
+ * - The channel's release asset is downloaded by the server itself (the default path): the
+ *   bytes are counted as they land, a download that keeps moving has no time limit while a
+ *   stalled one is cut, and the file is verified against the entry's sha512 before npm
+ *   unpacks the local tarball — what npm actually installed is checked afterwards against
+ *   the entry's name and version. A caller may still stand npm's own install in (the
+ *   injected `install`, the shape the tests below exercise): the address is then handed
+ *   over as npm's spec, and the lockfile's integrity record verifies it.
  * - A mismatch, an unreadable integrity, or a channel listed without an integrity refuses the
  *   install with the reason; a refused install is uninstalled — nothing unverified stays.
  * - npm stays the first source: a name npm installs never consults the index, and a channel
@@ -23,12 +26,16 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  assetFileName,
+  digestOf,
   installPluginChannel,
   npmFailureKind,
   npmRegistryNamed,
   PluginInstallError,
   pluginsPrefix,
+  type NpmRun,
 } from "../src/plugin/install.js";
+import { readPackageTarball, readTarballPackageJson } from "../src/plugin/tarball.js";
 import {
   indexChannelLookup,
   indexChannelOf,
@@ -275,6 +282,488 @@ describe("installPluginChannel", () => {
     expect(installed).toEqual({ name: channel.name, version: channel.version });
     expect(npm.specs).toEqual([channel.url, mirrorUrl]);
     expect(npm.uninstalls).toEqual([]);
+  });
+});
+
+describe("installPluginChannel, the default download path (the server fetches the asset itself)", () => {
+  /**
+   * A stand-in for npm as the default path uses it: one `npm install` of the local tarball
+   * per call, the spec read off the args (`install … -- ./archives/<file>`). It "unpacks"
+   * by writing the entry's package into node_modules, so the post-check's manifest read has
+   * something to read — as npm unpacking the verified bytes would. An Error stands for npm
+   * failing on the local file, which nothing here does when the bytes verify.
+   */
+  /**
+   * Real-archive npm stand-in: reads `package.json` directly from the supplied local `.tgz`
+   * archive, computes its actual sha512 integrity, and writes `package.json`,
+   * `package-lock.json`, and `node_modules/<name>/package.json` the way real npm does.
+   */
+  const npmSpy = (opts?: { failOnSpec?: (spec: string) => Error | null }) => {
+    const specs: string[] = [];
+    const uninstalls: string[] = [];
+    const windows: number[] = [];
+    const run: NpmRun = async (prefix, args, _cwd, window) => {
+      const spec = args[args.length - 1]!;
+      specs.push(spec);
+      windows.push(window ?? Number.NaN);
+      const forced = opts?.failOnSpec?.(spec) ?? null;
+      if (forced !== null) throw forced;
+      const archivePath = path.resolve(prefix, spec);
+      const archiveBytes = await fs.readFile(archivePath);
+      const files = readPackageTarball(archiveBytes);
+      const manifestRaw = files.get("package.json");
+      if (manifestRaw === undefined) throw new Error("archive missing package.json");
+      const manifest = JSON.parse(Buffer.from(manifestRaw.data).toString("utf8")) as {
+        name: string;
+        version: string;
+      };
+      const fileRel = `file:${spec.replace(/^\.\//, "")}`;
+      const actualIntegrity = digest(archiveBytes);
+      await fs.mkdir(path.join(prefix, "node_modules", ...manifest.name.split("/")), {
+        recursive: true,
+      });
+      await fs.writeFile(
+        path.join(prefix, "node_modules", ...manifest.name.split("/"), "package.json"),
+        JSON.stringify({ name: manifest.name, version: manifest.version }),
+      );
+      const pkgPath = path.join(prefix, "package.json");
+      const pkgJson = JSON.parse(await fs.readFile(pkgPath, "utf8")) as {
+        dependencies?: Record<string, string>;
+      };
+      pkgJson.dependencies = { ...(pkgJson.dependencies ?? {}), [manifest.name]: fileRel };
+      await fs.writeFile(pkgPath, JSON.stringify(pkgJson, null, 2));
+      const lockPath = path.join(prefix, "package-lock.json");
+      let lock: {
+        packages: Record<string, { version?: string; resolved?: string; integrity?: string }>;
+      };
+      try {
+        lock = JSON.parse(await fs.readFile(lockPath, "utf8"));
+      } catch {
+        lock = { packages: {} };
+      }
+      lock.packages[`node_modules/${manifest.name}`] = {
+        version: manifest.version,
+        resolved: fileRel,
+        integrity: actualIntegrity,
+      };
+      await fs.writeFile(lockPath, JSON.stringify(lock, null, 2));
+      return "";
+    };
+    const uninstall = async (_prefix: string, name: string) => {
+      uninstalls.push(name);
+    };
+    return { run, uninstall, specs, uninstalls, windows };
+  };
+
+  /** Serves the given bytes for exactly the address asked, 404 for everything else. */
+  const serve = (
+    byUrl: Record<string, Uint8Array | ReadableStream<Uint8Array> | (() => Response)>,
+  ): typeof fetch =>
+    (async (input: unknown) => {
+      const answer = byUrl[String(input)];
+      if (answer === undefined) return new Response("no such address", { status: 404 });
+      if (typeof answer === "function") return answer();
+      if (answer instanceof ReadableStream) {
+        return new Response(answer, { status: 200 });
+      }
+      return new Response(Buffer.from(answer), {
+        status: 200,
+        headers: { "content-length": String(answer.byteLength) },
+      });
+    }) as unknown as typeof fetch;
+
+  it("downloads the asset itself, reports byte progress, and npm installs the local file", async () => {
+    const root = await tempRoot();
+    const bytes = await packTarball(channel.name, channel.version);
+    const npm = npmSpy();
+    const progress: Array<{ received: number; total: number | null }> = [];
+    const installed = await installPluginChannel(
+      root,
+      { ...channel, integrity: digest(bytes) },
+      {
+        npm: npm.run,
+        fetch: serve({ [channel.url]: bytes }),
+        uninstall: npm.uninstall,
+        onProgress: (received, total) => progress.push({ received, total }),
+      },
+    );
+    expect(installed).toEqual({ name: channel.name, version: channel.version });
+    // npm never saw the URL — it unpacked the already-verified local file.
+    const expectedFile = assetFileName(digestOf(digest(bytes))!);
+    expect(npm.specs).toEqual([`./archives/${expectedFile}`]);
+    // Local unpacking of an already-downloaded archive imposes no fixed clock limit (0),
+    // so large model/binary plugins are not killed mid-unpack.
+    expect(npm.windows).toEqual([0]);
+    // The tarball is in the archives under its content-addressed name, the staging partial is gone.
+    const prefix = pluginsPrefix(root);
+    await fs.access(path.join(prefix, "archives", expectedFile));
+    await expect(fs.readdir(path.join(prefix, ".staging"))).resolves.toEqual([]);
+    // Byte progress: a first event at zero, the completion carrying the real total.
+    expect(progress[0]).toEqual({ received: 0, total: bytes.byteLength });
+    expect(progress.at(-1)).toEqual({ received: bytes.byteLength, total: bytes.byteLength });
+    expect(npm.uninstalls).toEqual([]);
+  });
+
+  it("a stalled download is cut and the next address serves the bytes", async () => {
+    const root = await tempRoot();
+    const stalledUrl = "https://github.com/o/r/releases/download/v0.0.2/stalled.tgz";
+    const mirrorUrl = "https://cdn-mirror.example/o/r/releases/download/v0.0.2/stalled.tgz";
+    const bytes = await packTarball(channel.name, channel.version);
+    const npm = npmSpy();
+    const tried: string[] = [];
+    // The first address delivers a header and three bytes, then goes quiet: it is cut at
+    // the stall window, and the mirror carries the whole file.
+    const baseFetch = serve({
+      [stalledUrl]: new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(new Uint8Array([1, 2, 3]));
+        },
+      }),
+      [mirrorUrl]: bytes,
+    });
+    const fetch: typeof globalThis.fetch = (input, init) => {
+      tried.push(String(input));
+      return baseFetch(input, init);
+    };
+    const installed = await installPluginChannel(
+      root,
+      { ...channel, url: stalledUrl, integrity: digest(bytes), mirrors: [mirrorUrl] },
+      { npm: npm.run, fetch, uninstall: npm.uninstall, stallMs: 50 },
+    );
+    expect(installed).toEqual({ name: channel.name, version: channel.version });
+    expect(tried).toEqual([stalledUrl, mirrorUrl]);
+    // One local install, of the content-addressed file the mirror's download verified.
+    expect(npm.specs).toEqual([`./archives/${assetFileName(digestOf(digest(bytes))!)}`]);
+    expect(npm.uninstalls).toEqual([]);
+  });
+
+  it("a slow-but-steady download that outlasts stallMs finishes without being cut", async () => {
+    const root = await tempRoot();
+    const bytes = await packTarball(channel.name, channel.version);
+    const npm = npmSpy();
+    const progress: Array<{ received: number; total: number | null }> = [];
+    // Four chunks spaced 30 ms apart (120 ms total) with an 80 ms stall window: each chunk
+    // resets the watchdog, so the slow stream completes intact.
+    const parts = 4;
+    const size = Math.ceil(bytes.byteLength / parts);
+    const fetch = serve({
+      [channel.url]: () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            async start(c) {
+              for (let i = 0; i < bytes.byteLength; i += size) {
+                await new Promise((r) => setTimeout(r, 30));
+                c.enqueue(bytes.subarray(i, Math.min(i + size, bytes.byteLength)));
+              }
+              c.close();
+            },
+          }),
+          { status: 200, headers: { "content-length": String(bytes.byteLength) } },
+        ),
+    });
+    const installed = await installPluginChannel(
+      root,
+      { ...channel, integrity: digest(bytes) },
+      {
+        npm: npm.run,
+        fetch,
+        uninstall: npm.uninstall,
+        stallMs: 80,
+        onProgress: (received, total) => progress.push({ received, total }),
+      },
+    );
+    expect(installed).toEqual({ name: channel.name, version: channel.version });
+    expect(progress[0]).toEqual({ received: 0, total: bytes.byteLength });
+    expect(progress.at(-1)).toEqual({ received: bytes.byteLength, total: bytes.byteLength });
+  });
+
+  it("bytes that do not match the entry's sha512 never reach npm — the address is refused", async () => {
+    const root = await tempRoot();
+    const npm = npmSpy();
+    await expect(
+      installPluginChannel(root, channel, {
+        npm: npm.run,
+        fetch: serve({ [channel.url]: new TextEncoder().encode("tampered bytes") }),
+        uninstall: npm.uninstall,
+      }),
+    ).rejects.toThrow(/does not match the sha512/);
+    expect(npm.specs).toEqual([]);
+    expect(npm.uninstalls).toEqual([]);
+    const prefix = pluginsPrefix(root);
+    await expect(fs.readdir(path.join(prefix, "archives")).catch(() => [])).resolves.toEqual([]);
+    await expect(fs.readdir(path.join(prefix, ".staging")).catch(() => [])).resolves.toEqual([]);
+  });
+
+  it("an entry whose pin is not a sha512 digest refuses before anything is fetched", async () => {
+    const root = await tempRoot();
+    const npm = npmSpy();
+    const fetchSpy = vi.fn<typeof fetch>();
+    await expect(
+      installPluginChannel(
+        root,
+        { ...channel, integrity: "md5-abc" },
+        { npm: npm.run, fetch: fetchSpy, uninstall: npm.uninstall },
+      ),
+    ).rejects.toThrow(/pins no readable sha512/);
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(npm.specs).toEqual([]);
+    expect(npm.uninstalls).toEqual([]);
+  });
+
+  it("rejects path-traversal versions before fetching and keeps colliding package names isolated", async () => {
+    const root = await tempRoot();
+    const fetchSpy = vi.fn<typeof fetch>();
+    await expect(
+      installPluginChannel(
+        root,
+        { ...channel, version: "../../escaped" },
+        { npm: npmSpy().run, fetch: fetchSpy },
+      ),
+    ).rejects.toThrow(/not a valid package version/);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    const aBytes = await packTarball("@foo/bar-baz", "1.0.0");
+    const bBytes = await packTarball("@foo-bar/baz", "1.0.0");
+    const aUrl = "https://github.com/o/r/releases/download/v1.0.0/a.tgz";
+    const bUrl = "https://github.com/o/r/releases/download/v1.0.0/b.tgz";
+    const npm = npmSpy();
+    const [resA, resB] = await Promise.all([
+      installPluginChannel(
+        root,
+        { name: "@foo/bar-baz", version: "1.0.0", url: aUrl, integrity: digest(aBytes) },
+        { npm: npm.run, fetch: serve({ [aUrl]: aBytes }), uninstall: npm.uninstall },
+      ),
+      installPluginChannel(
+        root,
+        { name: "@foo-bar/baz", version: "1.0.0", url: bUrl, integrity: digest(bBytes) },
+        { npm: npm.run, fetch: serve({ [bUrl]: bBytes }), uninstall: npm.uninstall },
+      ),
+    ]);
+    expect(resA).toEqual({ name: "@foo/bar-baz", version: "1.0.0" });
+    expect(resB).toEqual({ name: "@foo-bar/baz", version: "1.0.0" });
+    expect(new Set(npm.specs).size).toBe(2);
+    const prefix = pluginsPrefix(root);
+    await expect(fs.readdir(path.join(prefix, ".staging"))).resolves.toEqual([]);
+  });
+
+  it("fails over cleanly without hanging when the staging writer fails before the first body chunk", async () => {
+    const root = await tempRoot();
+    const prefix = pluginsPrefix(root);
+    const bytes = await packTarball(channel.name, channel.version);
+    const mirrorUrl = "https://cdn-mirror.example/o/r/releases/download/v0.0.2/writer-fail.tgz";
+    const npm = npmSpy();
+    let cancelledFirstBody = false;
+    let calls = 0;
+
+    const fetchImpl: typeof fetch = (async (input: unknown) => {
+      calls += 1;
+      if (String(input) === channel.url) {
+        // Corrupt .staging into a regular file right before returning headers so fs.open(partial, "wx") fails.
+        const staging = path.join(prefix, ".staging");
+        await fs.rm(staging, { recursive: true, force: true });
+        await fs.writeFile(staging, "blocked");
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              c.enqueue(bytes);
+            },
+            async cancel() {
+              cancelledFirstBody = true;
+              // Restore .staging once attempt 1 cancels its unfinished body, before attempt 2 starts.
+              const stagingDir = path.join(prefix, ".staging");
+              await fs.rm(stagingDir, { recursive: true, force: true });
+              await fs.mkdir(stagingDir, { recursive: true });
+            },
+          }),
+          { status: 200, headers: { "content-length": String(bytes.byteLength) } },
+        );
+      }
+      return new Response(Buffer.from(bytes), {
+        status: 200,
+        headers: { "content-length": String(bytes.byteLength) },
+      });
+    }) as unknown as typeof fetch;
+
+    const installed = await installPluginChannel(
+      root,
+      { ...channel, integrity: digest(bytes), mirrors: [mirrorUrl] },
+      { npm: npm.run, fetch: fetchImpl, uninstall: npm.uninstall, stallMs: 200 },
+    );
+    expect(installed).toEqual({ name: channel.name, version: channel.version });
+    expect(calls).toBe(2);
+    expect(cancelledFirstBody).toBe(true);
+  });
+
+  it("refuses a mislabeled tarball before npm and preserves any pre-existing working install", async () => {
+    const root = await tempRoot();
+    const goodBytes = await packTarball(channel.name, channel.version);
+    const wrongBytes = await packTarball("@other/wrong-plugin", "9.9.9");
+    const npm = npmSpy();
+    // Pre-install the working package first.
+    await installPluginChannel(
+      root,
+      { ...channel, integrity: digest(goodBytes) },
+      { npm: npm.run, fetch: serve({ [channel.url]: goodBytes }), uninstall: npm.uninstall },
+    );
+    const beforeSpecs = npm.specs.length;
+
+    // Attempt an install where the digest matches wrongBytes, but package.json declares the wrong package.
+    await expect(
+      installPluginChannel(
+        root,
+        {
+          ...channel,
+          url: "https://github.com/o/r/releases/download/v0.0.2/wrong.tgz",
+          integrity: digest(wrongBytes),
+        },
+        {
+          npm: npm.run,
+          fetch: serve({
+            "https://github.com/o/r/releases/download/v0.0.2/wrong.tgz": wrongBytes,
+          }),
+          uninstall: npm.uninstall,
+        },
+      ),
+    ).rejects.toThrow(/wrong-plugin/);
+    // npm was never invoked for the mislabeled tarball and the existing install was preserved.
+    expect(npm.specs.length).toBe(beforeSpecs);
+    expect(npm.uninstalls).toEqual([]);
+    const prefix = pluginsPrefix(root);
+    const kept = JSON.parse(
+      await fs.readFile(
+        path.join(prefix, "node_modules", ...channel.name.split("/"), "package.json"),
+        "utf8",
+      ),
+    ) as { name: string; version: string };
+    expect(kept).toEqual({ name: channel.name, version: channel.version });
+
+    // Also verify an npm failure during an upgrade preserves the existing install and removes the unreferenced new archive.
+    const v3Bytes = await packTarball(channel.name, "0.0.3");
+    const v3Url = "https://github.com/o/r/releases/download/v0.0.3/pkg.tgz";
+    const v3File = assetFileName(digestOf(digest(v3Bytes))!);
+    const failingNpm = npmSpy({ failOnSpec: () => new Error("npm EBUSY") });
+    await expect(
+      installPluginChannel(
+        root,
+        { ...channel, version: "0.0.3", url: v3Url, integrity: digest(v3Bytes) },
+        {
+          npm: failingNpm.run,
+          fetch: serve({ [v3Url]: v3Bytes }),
+          uninstall: failingNpm.uninstall,
+        },
+      ),
+    ).rejects.toThrow(/npm EBUSY/);
+    expect(failingNpm.uninstalls).toEqual([]);
+    await expect(fs.access(path.join(prefix, "archives", v3File))).rejects.toThrow();
+    const stillKept = JSON.parse(
+      await fs.readFile(
+        path.join(prefix, "node_modules", ...channel.name.split("/"), "package.json"),
+        "utf8",
+      ),
+    ) as { version: string };
+    expect(stillKept.version).toBe(channel.version);
+  });
+
+  it("enforces maxBytes, rejects https->http downgrade redirects, ignores Content-Length under Content-Encoding, and emits first nonzero byte", async () => {
+    const root = await tempRoot();
+    const bytes = await packTarball(channel.name, channel.version);
+    const hugeUrl = "https://github.com/o/r/releases/download/v0.0.2/huge.tgz";
+    const downgradeUrl = "https://mirror1.example/pkg.tgz";
+    const goodUrl = "https://mirror2.example/pkg.tgz";
+    const npm = npmSpy();
+    const progress: Array<{ received: number; total: number | null }> = [];
+    const tried: string[] = [];
+
+    const fetchImpl: typeof fetch = (async (input: unknown) => {
+      const url = String(input);
+      tried.push(url);
+      if (url === hugeUrl) {
+        return new Response(new Uint8Array(bytes.byteLength + 5000), { status: 200 });
+      }
+      if (url === downgradeUrl) {
+        return new Response(null, {
+          status: 302,
+          headers: { location: "http://evil.example/pkg.tgz" },
+        });
+      }
+      if (url === goodUrl) {
+        // Two small chunks (< 256 KiB) with Content-Encoding: gzip and a misleading Content-Length: 1.
+        const mid = Math.max(1, Math.floor(bytes.byteLength / 2));
+        return new Response(
+          new ReadableStream<Uint8Array>({
+            start(c) {
+              c.enqueue(bytes.subarray(0, mid));
+              c.enqueue(bytes.subarray(mid));
+              c.close();
+            },
+          }),
+          {
+            status: 200,
+            headers: { "content-encoding": "gzip", "content-length": "1" },
+          },
+        );
+      }
+      return new Response("not found", { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const installed = await installPluginChannel(
+      root,
+      { ...channel, url: hugeUrl, integrity: digest(bytes), mirrors: [downgradeUrl, goodUrl] },
+      {
+        npm: npm.run,
+        fetch: fetchImpl,
+        uninstall: npm.uninstall,
+        maxBytes: bytes.byteLength + 100,
+        onProgress: (received, total) => progress.push({ received, total }),
+      },
+    );
+    expect(installed).toEqual({ name: channel.name, version: channel.version });
+    expect(tried).toEqual([hugeUrl, downgradeUrl, goodUrl]);
+    // Content-Length was ignored because Content-Encoding was gzip, and first nonzero chunk was emitted.
+    expect(
+      progress.some((p) => p.received > 0 && p.received < bytes.byteLength && p.total === null),
+    ).toBe(true);
+    expect(progress.at(-1)).toEqual({ received: bytes.byteLength, total: null });
+  });
+
+  it("streams only package.json from a tarball without buffering preceding large entries", async () => {
+    const root = await tempRoot();
+    // Build a plain tar with a 1 MiB binary payload entry BEFORE package/package.json.
+    const makeHeader = (name: string, size: number) => {
+      const block = Buffer.alloc(512, 0);
+      block.write(name, 0, "utf8");
+      block.write("0000644\0", 100, "utf8");
+      block.write("0000000\0", 108, "utf8");
+      block.write("0000000\0", 116, "utf8");
+      block.write(`${size.toString(8).padStart(11, "0")}\0`, 124, "utf8");
+      block.write("00000000000\0", 136, "utf8");
+      block.fill(0x20, 148, 156);
+      block.write("0", 156, "utf8");
+      block.write("ustar\0", 257, "utf8");
+      block.write("00", 263, "utf8");
+      let sum = 0;
+      for (let i = 0; i < 512; i += 1) sum += block[i]!;
+      block.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148, "utf8");
+      return block;
+    };
+    const bigPayload = Buffer.alloc(1024 * 1024, 0x41);
+    const manifestJson = JSON.stringify({ name: "@acme/large-model", version: "2.0.0" });
+    const manifestBuf = Buffer.from(manifestJson, "utf8");
+    const manifestPad = Buffer.alloc((512 - (manifestBuf.length % 512)) % 512, 0);
+    const tarPath = path.join(root, "large.tar");
+    await fs.writeFile(
+      tarPath,
+      Buffer.concat([
+        makeHeader("package/weights.bin", bigPayload.length),
+        bigPayload,
+        makeHeader("package/package.json", manifestBuf.length),
+        manifestBuf,
+        manifestPad,
+        Buffer.alloc(1024, 0),
+      ]),
+    );
+    const read = await readTarballPackageJson(tarPath);
+    expect(read).toBe(manifestJson);
   });
 });
 

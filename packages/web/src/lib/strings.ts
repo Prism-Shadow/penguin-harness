@@ -3535,7 +3535,73 @@ export const zh = {
       doneService: "它已经装到这台服务器，当前项目现在就能使用。",
       /** The sheet when the server install failed. */
       failedTitle: (name: string) => `没能装上 ${name}`,
-      failedHelp: "可以再试一次；一直失败的话，换一个插件源，或者从文件导入。",
+      failedHelp:
+        "建议检查或配置插件下载源与镜像（例如 npmmirror 或 gh-proxy.com），你可以手动设置，或让智能体帮你配置，也可以从文件导入。",
+      configureWithAi: "让 Agent 帮忙配置",
+      configureWithAiNoAgent:
+        "当前项目还没有可用的智能体，无法发起配置对话。请先手动打开插件源设置进行配置。",
+      configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
+        [
+          "以下插件下载或安装失败，请帮我排查网络并配置合适的插件下载源/镜像（例如 npm registry 设为 npmmirror，或在插件镜像中启用 gh-proxy.com / npm-registry / github-raw），配置完成后告诉我如何重试：",
+          ...failed.map((f) => `- ${f.specifier}: ${f.error}`),
+        ].join("\n"),
+      batch: {
+        headerReview: (count: number) => `下载 ${count} 个插件`,
+        headerRunning: (current: number, total: number) => `正在下载 ${current}/${total} 个插件…`,
+        headerDone: (done: number, total: number) => `已安装 ${done}/${total} 个插件`,
+        headerQueued: (queued: number, total: number) => `已派发 ${queued}/${total} 个插件`,
+        headerCompleted: (installed: number, queued: number, loading: number, total: number) => {
+          if (queued === 0 && loading === 0) return `已安装 ${installed}/${total} 个插件`;
+          if (installed === 0 && loading === 0) return `已派发 ${queued}/${total} 个插件`;
+          const parts: string[] = [];
+          if (installed > 0) parts.push(`已安装 ${installed}`);
+          if (queued > 0) parts.push(`已派发 ${queued}`);
+          if (loading > 0) parts.push(`加载中 ${loading}`);
+          return parts.join("，");
+        },
+        headerFailed: (failed: number) => `${failed} 个插件下载失败`,
+        startDownload: (count: number) => `下载 (${count})`,
+        progressLabel: (count: number) => `${count} 个插件的统一安装进度`,
+        statusPending: "等待",
+        statusDone: "已完成",
+        statusQueued: "已派发",
+        statusLoading: "加载中",
+        statusFailed: "失败",
+        failedRecommendTitle: "下载失败，建议配置插件源",
+        fold: "折叠下载面板",
+        expand: "展开下载面板",
+        foldedReview: (count: number) => `待下载 ${count} 个插件`,
+        foldedRunning: (current: number, total: number) => `正在下载 ${current}/${total} 个插件…`,
+        foldedDone: (done: number, total: number) => `已安装 ${done}/${total} 个插件`,
+        foldedCompleted: (installed: number, queued: number, loading: number, total: number) => {
+          if (queued === 0 && loading === 0) return `已安装 ${installed}/${total} 个插件`;
+          if (installed === 0 && loading === 0) return `已派发 ${queued}/${total} 个插件`;
+          const parts: string[] = [];
+          if (installed > 0) parts.push(`已安装 ${installed}`);
+          if (queued > 0) parts.push(`已派发 ${queued}`);
+          if (loading > 0) parts.push(`加载中 ${loading}`);
+          return parts.join("，");
+        },
+        foldedFailed: (failed: number) => `${failed} 个插件下载失败`,
+        retryFailed: (count: number) => `重试失败 (${count})`,
+        machinesCount: (count: number) => `${count} 台机器`,
+        machineCountBadge: (count: number) => `${count} 个`,
+        machineFailedBadge: (failed: number) => `${failed} 失败`,
+        reasonManual: "手动选择",
+        reasonForPrefix: "用于 ",
+        reasonRequestedByPrefix: "由 ",
+        reasonRequestedBySuffix: " 请求",
+        reasonRequiredByPrefix: "被 ",
+        reasonRequiredBySuffix: " 依赖",
+        reasonListSep: "、",
+        reasonUpdate: (from: string, to: string) => `更新 ${from} → ${to}`,
+        selectMode: "批量下载",
+        exitSelectMode: "退出批量",
+        selectedCount: (count: number) => `已选 ${count} 个插件`,
+        selectAllDownloadable: (count: number) => `全选可下载 (${count})`,
+        clearSelection: "清空选择",
+        downloadSelected: (count: number) => `下载所选 (${count})`,
+      },
       /** The server-uninstall confirm. */
       uninstallTitle: (name: string) => `从服务端卸载 ${name}`,
       uninstallBody: (name: string, agents: number) =>
