@@ -10,7 +10,10 @@
  */
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MessageStream, type StreamRenderContext } from "@prismshadow/penguin-library-session/web/chat/message-stream";
+import {
+  MessageStream,
+  type StreamRenderContext,
+} from "@prismshadow/penguin-library-session/web/chat/message-stream";
 import type { ChatItem } from "../src/lib/amsp/stream-model";
 import { S } from "../src/lib/strings";
 import { LocaleProvider } from "../src/state/locale";
