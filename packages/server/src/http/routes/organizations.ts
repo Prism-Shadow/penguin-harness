@@ -5,7 +5,7 @@
  */
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Hono } from "hono";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { ProjectLifecycle } from "@prismshadow/penguin-library-project";
 import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";

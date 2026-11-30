@@ -26,7 +26,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { IfaceTable } from "@prismshadow/penguin-core/kernel";
-import { renderDts } from "../plugin/iface-check.js";
+import { renderDts } from "@prismshadow/penguin-library-plugin/iface-check";
 import { IDLE_RELEASE_MS } from "./subscribe.js";
 
 export const HARNESS_DIR = ".harness";

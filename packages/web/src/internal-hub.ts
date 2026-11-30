@@ -14,16 +14,14 @@ export * from "./features/schedules";
 export * from "./features/semantic-id";
 export * from "./features/skills";
 export * from "./features/todos";
-export * from "./features/workbenches";
 export * from "./features/workspace";
 
-export { TileIcon, systemShortcutsOf } from "./features/app-center/index";
 export {
   PathCapsulesProvider,
   parseOrgKey,
   switchDeskModel,
   useCompany,
-} from "./features/company/index";
+} from "@prismshadow/penguin-library-organization/web";
 export { MachinePicker, jobFor } from "./features/machines";
 export type { MachineChoice } from "./features/machines";
 export { retryStatus } from "./features/machines/index";
@@ -89,3 +87,4 @@ export { groupShape } from "@prismshadow/penguin-library-model/web/models/connec
 export * from "@prismshadow/penguin-library-plugin/web";
 export { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
 export { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
+export * from "@prismshadow/penguin-library-workbench/web";

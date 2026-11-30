@@ -5,8 +5,8 @@
  * is read in the organization's timezone, and a disabled event is nobody's rota.
  */
 import { describe, expect, it } from "vitest";
-import { rotaWarnings } from "../src/runtime/organization/rota.js";
-import type { RotaEvent } from "../src/runtime/organization/rota.js";
+import { rotaWarnings } from "@prismshadow/penguin-library-organization/runtime/rota";
+import type { RotaEvent } from "@prismshadow/penguin-library-organization/runtime/rota";
 
 const TZ = "Asia/Shanghai";
 const NOW = Date.parse("2026-09-01T01:00:00Z");

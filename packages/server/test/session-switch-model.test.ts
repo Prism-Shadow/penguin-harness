@@ -50,8 +50,8 @@ import type {
   TaskCreateResponse,
 } from "../src/api/types.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { ORG_CONFIG_DEFAULTS } from "../src/organization/files.js";
-import { OrgStore } from "../src/organization/store.js";
+import { ORG_CONFIG_DEFAULTS } from "@prismshadow/penguin-library-organization/files";
+import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import type { RuntimeSession, SessionLoader } from "../src/runtime/session-manager.js";
 import { HttpError } from "../src/http/errors.js";
 import { compactionThresholdFor } from "../src/services/context-breakdown.js";

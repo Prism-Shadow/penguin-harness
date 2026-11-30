@@ -21,7 +21,7 @@ import {
   createPreviewTokenSigner,
 } from "../../services/preview-token.js";
 import { Interface, Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { WorkspaceFiles } from "../../mechanisms/workspace.js";

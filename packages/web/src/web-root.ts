@@ -40,13 +40,12 @@ import {
 } from "@prismshadow/penguin-library-session/web";
 import { AgentsWebModule } from "@prismshadow/penguin-library-agent/web";
 import { ModelsModule, MainSidebarBadgesModule } from "@prismshadow/penguin-library-model/web";
-import { AppCenterModule } from "./features/app-center/module";
+import { AppCenterModule, WorkbenchesModule } from "@prismshadow/penguin-library-workbench/web";
 import { PluginsModule } from "@prismshadow/penguin-library-plugin/web";
 import { MachinesModule } from "./features/machines/module";
 import { UsageModule } from "@prismshadow/penguin-library-observability/web/usage/module";
 import { TerminalModule } from "./features/terminal/module";
-import { WorkbenchesModule } from "./features/workbenches/module";
-import { CompanyModule } from "./features/company/module";
+import { CompanyModule } from "@prismshadow/penguin-library-organization/web";
 import { SettingsModule } from "@prismshadow/penguin-library-setting/web";
 import { SchedulesModule } from "./features/schedules/module";
 import { ProjectsWebModule } from "@prismshadow/penguin-library-project/web";

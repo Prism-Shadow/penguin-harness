@@ -55,7 +55,7 @@ import type {
   MachinesCheckoutImage,
 } from "../api/types.js";
 import { readServerLock } from "../lock.js";
-import { SESSION_COOKIE } from "../auth/middleware.js";
+import { SESSION_COOKIE } from "@prismshadow/penguin-library-auth/middleware";
 import http from "node:http";
 import {
   appendHostBlock,
@@ -126,7 +126,7 @@ import { ADOPTED_AT_HEADER } from "../runtime/session-sources.js";
 import { startRemoteServer, stopRemoteServer } from "./server-control.js";
 import type { MachineRow } from "@prismshadow/penguin-library-machine/machine";
 import { Interface, Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import { machinesRoutes } from "../http/routes/machines.js";
 import { machinesProxy } from "./proxy.js";
@@ -151,7 +151,7 @@ import type { DatabaseSync } from "node:sqlite";
 import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
 import type { Auth, Users } from "@prismshadow/penguin-library-auth";
 import type { Traces } from "@prismshadow/penguin-library-trace";
-import type { LiveStreams } from "../auth/live-streams.js";
+import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { streamRevocation } from "../http/sse.js";
 import type { SseRevocation } from "../http/sse.js";
 import { userChannelKey } from "../http/routes/events.js";

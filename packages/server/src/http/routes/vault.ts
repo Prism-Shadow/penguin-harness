@@ -7,7 +7,7 @@
  */
 import { Hono } from "hono";
 import type { VaultEntryUpdate, VaultUpdateRequest } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { badRequest, readJson, requireString, requireValidId } from "../validate.js";
 import type { SessionManager } from "../../runtime/session-manager.js";
 import type { AgentConfig } from "../../mechanisms/agents.js";

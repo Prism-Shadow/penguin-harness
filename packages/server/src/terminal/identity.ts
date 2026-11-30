@@ -10,7 +10,7 @@
  * channel pretending to be a resource. The registry carries resources and capabilities;
  * a function derivable from an already-claimed capability is neither.
  */
-import { parseCookieHeader, sessionCookies } from "../auth/middleware.js";
+import { parseCookieHeader, sessionCookies } from "@prismshadow/penguin-library-auth/middleware";
 
 export interface IdentifiedUser {
   userId: string;

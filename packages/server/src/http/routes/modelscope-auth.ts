@@ -4,7 +4,7 @@ import type {
   ModelScopeAuthFlowStatusResponse,
   ModelScopeAuthStartResponse,
 } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ModelScopeAuth } from "../../services/modelscope-auth-service.js";
 import { HttpError } from "../errors.js";
 import { requireValidId } from "../validate.js";

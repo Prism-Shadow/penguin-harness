@@ -20,7 +20,7 @@ import {
 } from "@prismshadow/penguin-core";
 import { Paths } from "../hmr/capabilities.js";
 import type { DataLayout } from "../mechanisms/data-layout.js";
-import { pluginsPrefix } from "../plugin/install.js";
+import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { agentStateRepoDir } from "../workbenches/repo.js";
 import { deletingDir } from "./agent-service.js";
 

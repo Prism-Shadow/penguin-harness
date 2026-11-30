@@ -72,11 +72,11 @@ import type {
   PluginLibraryResponse,
   PluginReadmeResponse,
 } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ServerConfig } from "../../config.js";
 import type { Config, Hmr } from "../../hmr/capabilities.js";
 import type { AgentConfig } from "../../mechanisms/agents.js";
-import type { ModuleActor, PluginModules } from "../../mechanisms/plugins.js";
+import type { ModuleActor, PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
 import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
@@ -94,7 +94,7 @@ import {
   localPluginDisplay,
   mergeIndexes,
   withoutIcon,
-} from "../../plugin/registry.js";
+} from "@prismshadow/penguin-library-plugin/registry";
 import { indexMirrorRules } from "@prismshadow/penguin-library-plugin/mirror-settings";
 import { offlineArchives, type OfflineArchive } from "../../plugin/offline-archives.js";
 import type {
@@ -102,19 +102,23 @@ import type {
   IndexDocumentEntry,
   IndexSnapshot,
   PluginRegistry,
-} from "../../plugin/registry.js";
-import { IndexSources } from "../../plugin/index-config.js";
+} from "@prismshadow/penguin-library-plugin/registry";
+import { IndexSources } from "@prismshadow/penguin-library-plugin/index-config";
 import { PACKAGE_NAME, pluginBases, resolvePluginPackage } from "../../plugin/loader.js";
 import type { PluginBase } from "../../plugin/loader.js";
-import { installedPackageDir, pluginsPrefix, prefixDependencies } from "../../plugin/install.js";
+import {
+  installedPackageDir,
+  pluginsPrefix,
+  prefixDependencies,
+} from "@prismshadow/penguin-library-plugin/install";
 import {
   pluginArchiveResponse,
   unscopedName,
   zipPluginPackage,
-} from "../../services/plugin-archive.js";
+} from "@prismshadow/penguin-library-plugin/plugin-archive";
 import { migrateWorkbenches } from "../../workbenches/migrate.js";
-import type { PluginLibrary } from "../../plugin/library-module.js";
-import { uninstallAgentPlugin } from "../../services/plugin-uninstall.js";
+import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
+import { uninstallAgentPlugin } from "@prismshadow/penguin-library-plugin/plugin-uninstall";
 import { refuseSystemAgentInstall } from "../../services/system-agent.js";
 
 /** What these route groups reach — bound by their component below. */
@@ -130,7 +134,7 @@ export interface PluginsRouteDeps {
   modules?: PluginModules;
 }
 import { errorBody, HttpError } from "../errors.js";
-import { iconRef, iconResponse } from "../icon-response.js";
+import { iconRef, iconResponse } from "@prismshadow/penguin-library-plugin/icon-response";
 import { badRequest, optionalStringArray, readJson, requireValidId } from "../validate.js";
 import {
   agentHookIconRoute,
@@ -141,7 +145,7 @@ import {
   toHookItem,
   toPluginItem,
   toSkillItem,
-} from "../../services/plugin-library.js";
+} from "@prismshadow/penguin-library-plugin/plugin-library";
 
 /** A server name another owner holds, as the answer: what it is and who has it; nothing was written. */
 async function refusingTakenNames<T>(install: () => Promise<T>): Promise<T> {

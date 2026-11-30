@@ -19,8 +19,8 @@
  */
 import { isValidId } from "@prismshadow/penguin-core";
 import type { MiddlewareHandler } from "hono";
-import type { AppEnv } from "../auth/middleware.js";
-import { bearerToken } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { bearerToken } from "@prismshadow/penguin-library-auth/middleware";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { HttpError } from "../http/errors.js";
 import type { AgentApi, AgentApiRow } from "@prismshadow/penguin-library-agent-api/agent-api";

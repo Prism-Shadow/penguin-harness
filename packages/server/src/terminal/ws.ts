@@ -20,7 +20,7 @@ import { format } from "node:url";
 import { TLSSocket } from "node:tls";
 import type { Duplex } from "node:stream";
 import { WebSocketServer } from "ws";
-import { parseCookieHeader, sessionCookies } from "../auth/middleware.js";
+import { parseCookieHeader, sessionCookies } from "@prismshadow/penguin-library-auth/middleware";
 import {
   acceptsOrigin,
   publicOrigin,

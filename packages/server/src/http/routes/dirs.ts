@@ -39,7 +39,7 @@ import os from "node:os";
 import path from "node:path";
 import { Hono } from "hono";
 import type { DirAccessResponse, DirEntryInfo, DirListResponse } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HttpError } from "../errors.js";
 import { requireValidId } from "../validate.js";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";

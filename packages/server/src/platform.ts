@@ -30,8 +30,8 @@ import {
   Proxy,
   ResourceGroups,
 } from "./hmr/capabilities.js";
-import { ScryptHasher, PasswordHasher } from "./auth/password.js";
-import { LiveStreamRegistry, LiveStreams } from "./auth/live-streams.js";
+import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
+import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
 import {
   DefaultMessagingTuning,
@@ -44,9 +44,16 @@ import { QQTransportProvider } from "@prismshadow/penguin-library-messaging/qq-c
 import { QQScanTransportProvider } from "@prismshadow/penguin-library-messaging/qq-scan";
 import { WeChatTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-connector";
 import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
-import { PluginConfig, PluginConfigProvider } from "./plugin/config.js";
-import { PluginConfigAdmin, PluginConfigPage } from "./plugin/config-page.js";
-import { IndexSources, PluginIndexSettings, StoredIndexSources } from "./plugin/index-config.js";
+import { PluginConfig, PluginConfigProvider } from "@prismshadow/penguin-library-plugin/config";
+import {
+  PluginConfigAdmin,
+  PluginConfigPage,
+} from "@prismshadow/penguin-library-plugin/config-page";
+import {
+  IndexSources,
+  PluginIndexSettings,
+  StoredIndexSources,
+} from "@prismshadow/penguin-library-plugin/index-config";
 import { PluginCliCommandsProvider } from "./plugin/cli-commands.js";
 import { ToolModelBindings, ToolModelBindingsProvider } from "./services/tool-model-bindings.js";
 import {
@@ -126,7 +133,7 @@ import { SchedulerRoutes } from "./http/routes/schedules.js";
 import { Machines, MachinesModule } from "./machines/service.js";
 import { OrganizationModule, OrgScheduler, OrgService } from "./runtime/organization/service.js";
 import { OrgRoutes } from "./http/routes/organizations.js";
-import { OrgRuns, OrgSessions } from "./runtime/organization/deps.js";
+import { OrgRuns, OrgSessions } from "@prismshadow/penguin-library-organization/runtime/deps";
 import { TerminalRelay } from "./machines/terminal-relay.js";
 import { SessionForwardRoutes } from "./machines/session-forward.js";
 import { HistoryLinesRoutes } from "./http/routes/history-lines.js";
@@ -151,19 +158,21 @@ import { EventsRoutes } from "./http/routes/events.js";
 import { PluginRegistryRoutes, PluginRoutes } from "./http/routes/plugins.js";
 import { InstalledPluginRoutes } from "./http/routes/plugins-installed.js";
 import { AdminPluginRoutes } from "./http/routes/admin-plugins.js";
-import { NpmPluginPackages } from "./plugin/packages.js";
-import { PluginSourceSettings } from "./plugin/source-settings.js";
+import { NpmPluginPackages } from "@prismshadow/penguin-library-plugin/packages";
+import { PluginSourceSettings } from "@prismshadow/penguin-library-plugin/source-settings";
 import { PluginMirrorSettings } from "@prismshadow/penguin-library-plugin/mirror-settings";
-import { PluginLibraryModule } from "./plugin/library-module.js";
+import {
+  PluginLibraryModule,
+  configurePluginLibraryHost,
+} from "@prismshadow/penguin-library-plugin/library-module";
 import { serverPackageDir } from "./plugin/library-host.js";
 import { pushedLibraryDir } from "./hmr/asset-archives.js";
-import { configurePluginLibraryHost } from "@prismshadow/penguin-library-plugin/library-module";
 import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
-import { SystemAppModule } from "./plugin/system-app-modules.js";
+import { SystemAppModule } from "@prismshadow/penguin-library-plugin/system-app-modules";
 import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
 import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
-import { PluginModules } from "./mechanisms/plugins.js";
+import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { PluginModulesServiceProvider } from "./services/plugin-modules.js";
 import { PluginModuleRoutes } from "./http/routes/plugin-modules.js";
 import { SuggestIdRoutes } from "./http/routes/suggest-id.js";

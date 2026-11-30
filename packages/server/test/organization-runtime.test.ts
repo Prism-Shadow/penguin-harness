@@ -27,14 +27,21 @@ import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organiza
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
-import { OrgStore } from "../src/organization/store.js";
-import { parseChannelConfig, serializeCalendarEvent } from "../src/organization/files.js";
-import { DEFAULT_CHANNEL_ID, ticketMonth, ticketPath } from "../src/organization/paths.js";
-import { zonedDate } from "../src/organization/zoned.js";
+import { OrgStore } from "@prismshadow/penguin-library-organization/store";
+import {
+  parseChannelConfig,
+  serializeCalendarEvent,
+} from "@prismshadow/penguin-library-organization/files";
+import {
+  DEFAULT_CHANNEL_ID,
+  ticketMonth,
+  ticketPath,
+} from "@prismshadow/penguin-library-organization/paths";
+import { zonedDate } from "@prismshadow/penguin-library-organization/zoned";
 import type { ErrorRecordArgs } from "@prismshadow/penguin-library-observability";
-import { DEFAULT_EMPLOYEE_PLUGINS } from "../src/runtime/organization/deps.js";
-import type { OrgDeps } from "../src/runtime/organization/deps.js";
-import { OrganizationScheduler } from "../src/runtime/organization/scheduler.js";
+import { DEFAULT_EMPLOYEE_PLUGINS } from "@prismshadow/penguin-library-organization/runtime/deps";
+import type { OrgDeps } from "@prismshadow/penguin-library-organization/runtime/deps";
+import { OrganizationScheduler } from "@prismshadow/penguin-library-organization/runtime/scheduler";
 import { OrganizationService } from "../src/runtime/organization/service.js";
 import { ProjectConfigService } from "../src/services/project-config-service.js";
 import { SEMANTIC_ID_RULES } from "../src/services/semantic-id.js";

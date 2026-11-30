@@ -23,7 +23,7 @@ import type {
 } from "@prismshadow/penguin-core/plugin";
 import { providerDimensions, requestedDimensions } from "./dimensions.js";
 import { Interface, Module, Provide } from "@prismshadow/penguin-core/kernel";
-import { pluginHostFrom, pluginPackageOf } from "../plugin/host.js";
+import { pluginHostFrom, pluginPackageOf } from "@prismshadow/penguin-library-plugin/host";
 import type { Slot, ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
 
 interface MountedProvider {

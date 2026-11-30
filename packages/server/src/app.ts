@@ -64,20 +64,24 @@ import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/session
 import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import { authMiddleware, jsonOnlyWrites, sameOriginWrites } from "./auth/middleware.js";
+import {
+  authMiddleware,
+  jsonOnlyWrites,
+  sameOriginWrites,
+} from "@prismshadow/penguin-library-auth/middleware";
 import type { Http } from "./http/app.js";
 import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
 import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
-import { mintApiToken, storeApiToken } from "./auth/api-token.js";
+import { mintApiToken, storeApiToken } from "@prismshadow/penguin-library-auth/api-token";
 import type { Identity } from "./terminal/identity.js";
 import { terminalRoutes } from "./terminal/routes.js";
 import type { TerminalManager } from "./terminal/manager.js";
-import { PLUGINS_RESOURCE_ID, type PluginHost } from "./plugin/host.js";
-import type { AppEnv } from "./auth/middleware.js";
+import { PLUGINS_RESOURCE_ID, type PluginHost } from "@prismshadow/penguin-library-plugin/host";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { AuthService } from "./auth/service.js";
-import { newAuthRuntimeState } from "./auth/runtime-state.js";
+import { newAuthRuntimeState } from "@prismshadow/penguin-library-auth/runtime-state";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { ensureInstallId } from "./install-id.js";
 import { handleError, HttpError, errorBody } from "./http/errors.js";

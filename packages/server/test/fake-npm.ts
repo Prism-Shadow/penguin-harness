@@ -10,7 +10,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { strFromU8, strToU8 } from "fflate";
-import { PluginInstallError, type InstalledPackage } from "../src/plugin/install.js";
+import {
+  PluginInstallError,
+  type InstalledPackage,
+} from "@prismshadow/penguin-library-plugin/install";
 
 export type Files = Record<string, string | Uint8Array>;
 

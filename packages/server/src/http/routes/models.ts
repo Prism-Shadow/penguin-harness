@@ -23,7 +23,7 @@ import { Hono } from "hono";
 import { providerInfo } from "../../model-catalog/catalog.js";
 import type { DefaultModelResponse, ModelBalanceResponse } from "../../api/types.js";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { badRequest, pathParam, readJson, requireString, requireValidId } from "../validate.js";
 import { HttpError } from "../errors.js";
 import { isHttpUrl } from "../../services/protocol-detect.js";

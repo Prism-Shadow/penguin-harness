@@ -56,9 +56,12 @@ import {
   parsePluginIndex,
   sandboxDefaultsFor,
   selectIndexChannel,
-} from "../src/plugin/registry.js";
-import { indexUrlsOf } from "../src/plugin/index-config.js";
-import type { IndexDocumentEntry, PluginRegistry } from "../src/plugin/registry.js";
+} from "@prismshadow/penguin-library-plugin/registry";
+import { indexUrlsOf } from "@prismshadow/penguin-library-plugin/index-config";
+import type {
+  IndexDocumentEntry,
+  PluginRegistry,
+} from "@prismshadow/penguin-library-plugin/registry";
 import { pluginRegistryRoutes } from "../src/http/routes/plugins.js";
 import { fakeFetch, fetchFailed, jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";

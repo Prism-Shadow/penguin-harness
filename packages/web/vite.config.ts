@@ -107,12 +107,16 @@ const LIBRARY_WEB_DOMAINS = [
   "messaging",
   "model",
   "observability",
+  "organization",
   "plugin",
   "project",
   "session",
   "setting",
   "trace",
+  "workbench",
 ] as const;
+
+const LEGACY_WEB_FEATURES = ["ai-create", "semantic-id", "skills", "workspace"] as const;
 
 /**
  * The server's `model-catalog` subpath is a re-export of the model domain's catalog, so the two
@@ -152,6 +156,10 @@ export const libraryWebAliases = [
       replacement: fileURLToPath(new URL(`../../library/${domain}/src/web/$1`, import.meta.url)),
     },
   ]),
+  ...LEGACY_WEB_FEATURES.map((feature) => ({
+    find: new RegExp(`^@prismshadow/penguin-web/features/${feature}$`),
+    replacement: fileURLToPath(new URL(`./src/features/${feature}/index.ts`, import.meta.url)),
+  })),
   ...serverModelCatalogAliases,
 ];
 

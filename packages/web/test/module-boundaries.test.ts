@@ -396,11 +396,13 @@ describe("module boundaries in packages/web/src and the library web halves", () 
       "messaging",
       "model",
       "observability",
+      "organization",
       "plugin",
       "project",
       "session",
       "setting",
       "trace",
+      "workbench",
     ]);
   });
 

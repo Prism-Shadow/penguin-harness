@@ -31,7 +31,7 @@ import path from "node:path";
 import { iconImage, MAX_ICON_BYTES } from "@prismshadow/penguin-core";
 import type { IconImage } from "@prismshadow/penguin-core";
 import type { AppCenterUnavailable, IconRef } from "../api/types.js";
-import { iconRev } from "../http/icon-response.js";
+import { iconRev } from "@prismshadow/penguin-library-plugin/icon-response";
 import type { AppCenterShortcut, WorkbenchAppCenter } from "@prismshadow/penguin-library-workbench";
 import { readLoadStatus } from "./compile.js";
 import {

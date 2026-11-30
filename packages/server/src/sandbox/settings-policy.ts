@@ -14,7 +14,7 @@
 import type { ApprovalMode, SessionSandboxPreset } from "@prismshadow/penguin-library-session";
 import type { SandboxMode, SandboxSettings as Policy } from "@prismshadow/penguin-core/plugin";
 import type { PluginConfigNotice, PluginConfiguration } from "../api/types.js";
-import { resolveTable } from "../plugin/config.js";
+import { resolveTable } from "@prismshadow/penguin-library-plugin/config";
 import { requestedDimensions } from "./dimensions.js";
 
 /** The preset a new Session starts from while the card has never chosen one. */

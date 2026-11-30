@@ -59,7 +59,7 @@ import type {
 import { HttpError } from "../errors.js";
 import { requireValidId } from "../validate.js";
 import { answerOf } from "../../socket/stream-answer.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { MachinesService } from "../../machines/service.js";
 import type { MachineEventHub } from "../../machines/event-hub.js";
 import { machineEventsStream } from "../../machines/aggregate-stream.js";

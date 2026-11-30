@@ -51,7 +51,7 @@ import type {
   PluginLibraryResponse,
   PluginIndexResponse,
 } from "../src/api/types.js";
-import { installPluginFiles } from "../src/plugin/install.js";
+import { installPluginFiles } from "@prismshadow/penguin-library-plugin/install";
 import { contentTable, writeClassPackage } from "./plugin-fixtures.js";
 import { fakeNpm, type Files } from "./fake-npm.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, tokenClient } from "./helpers.js";

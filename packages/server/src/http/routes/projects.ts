@@ -7,7 +7,7 @@ import type {
   ProjectUpdateResponse,
   ProjectsResponse,
 } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import {
   badRequest,
   optionalString,

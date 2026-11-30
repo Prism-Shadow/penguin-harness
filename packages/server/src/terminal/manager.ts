@@ -27,7 +27,7 @@ import {
   type TerminalSessionInfo,
 } from "./session.js";
 import { Interface, Bind, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import { Config, Hmr, ResourceGroups } from "../hmr/capabilities.js";
 import type { SessionEnv } from "../runtime/session-manager.js";

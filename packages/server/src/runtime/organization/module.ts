@@ -11,7 +11,7 @@ import type { ChannelHub } from "../channel.js";
 import { userChannelKey } from "../../http/routes/events.js";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
-import type { ModuleActor, PluginModules } from "../../mechanisms/plugins.js";
+import type { ModuleActor, PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type {
   AgentIndex,
   Members,

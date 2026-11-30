@@ -55,11 +55,14 @@ import {
   embeddedMarketDocument,
   marketSource,
   parseMarketDocument,
-} from "../src/plugin/market.js";
-import type { MarketSnapshot } from "../src/plugin/market.js";
-import { MARKET_PICTURE_FRESH_MS, marketPictures } from "../src/plugin/market-pictures.js";
-import type { MarketPictures } from "../src/plugin/market-pictures.js";
-import type { PluginProxyRule } from "../src/plugin/registry.js";
+} from "@prismshadow/penguin-library-plugin/market";
+import type { MarketSnapshot } from "@prismshadow/penguin-library-plugin/market";
+import {
+  MARKET_PICTURE_FRESH_MS,
+  marketPictures,
+} from "@prismshadow/penguin-library-plugin/market-pictures";
+import type { MarketPictures } from "@prismshadow/penguin-library-plugin/market-pictures";
+import type { PluginProxyRule } from "@prismshadow/penguin-library-plugin/registry";
 import { fakeFetch, fetchFailed, jsonResponse, stubFetch } from "./fixtures/fetch.js";
 import type { FetchCall, FetchFake } from "./fixtures/fetch.js";
 import { createTestApp, loginAdmin } from "./helpers.js";

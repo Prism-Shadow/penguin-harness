@@ -45,7 +45,7 @@ import WebSocket, { WebSocketServer } from "ws";
 import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { Reassembly } from "../src/hmr/capabilities.js";
-import { PluginHost } from "../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { HttpError } from "../src/http/errors.js";
 import type { UpgradeCaller } from "../src/http/upgrade-endpoints.js";
 import { attachUpgradeSeam, platformUpgradeDeps } from "../src/hmr/upgrade-seam.js";

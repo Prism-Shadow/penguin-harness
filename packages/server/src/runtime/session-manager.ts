@@ -134,7 +134,7 @@ import { Sandbox, SandboxModule } from "../sandbox/service.js";
 import { agentWritableRoots } from "../workbenches/data-dirs.js";
 import { SANDBOX_GROUP } from "../sandbox/settings-store.js";
 import { sandboxEnabledOf, sandboxPresetsOf, sandboxStartOf } from "../sandbox/settings-policy.js";
-import { PluginConfig } from "../plugin/config.js";
+import { PluginConfig } from "@prismshadow/penguin-library-plugin/config";
 import {
   SessionService,
   type ArchivedRow,

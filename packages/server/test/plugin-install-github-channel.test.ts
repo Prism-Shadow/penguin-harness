@@ -28,13 +28,13 @@ import {
   npmRegistryNamed,
   PluginInstallError,
   pluginsPrefix,
-} from "../src/plugin/install.js";
+} from "@prismshadow/penguin-library-plugin/install";
 import {
   indexChannelLookup,
   indexChannelOf,
   type IndexChannel,
   type IndexDocumentEntry,
-} from "../src/plugin/registry.js";
+} from "@prismshadow/penguin-library-plugin/registry";
 import { installNamedOrChanneled } from "../src/http/routes/plugins-installed.js";
 
 const execFileAsync = promisify(execFile);

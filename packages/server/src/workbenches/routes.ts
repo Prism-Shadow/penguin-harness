@@ -63,10 +63,10 @@ import type {
   WorkbenchSidebarResponse,
   WorkbenchSidebarSetResponse,
 } from "../api/types.js";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Paths } from "../hmr/capabilities.js";
 import { HttpError } from "../http/errors.js";
-import { iconResponse } from "../http/icon-response.js";
+import { iconResponse } from "@prismshadow/penguin-library-plugin/icon-response";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
 import { badRequest, readJson, requireString, requireValidId } from "../http/validate.js";
 import type { AgentConfig } from "../mechanisms/agents.js";

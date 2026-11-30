@@ -116,7 +116,7 @@ import {
 } from "./compile.js";
 import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
-import { checkIfaces, ifaceQuestions } from "../plugin/iface-check.js";
+import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-plugin/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "../plugin/typescript.js";
 import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
 import { AgentStateRepo, agentStateRepoDir } from "./repo.js";

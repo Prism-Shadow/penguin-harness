@@ -12,10 +12,13 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { SandboxDimension } from "@prismshadow/penguin-core/plugin";
 import type { PluginConfigNotice, PluginStatusCheck, PluginStatusReport } from "../api/types.js";
-import type { PluginConfigUnavailable, SettingsGroupStatus } from "../plugin/config-page.js";
-import { pluginHostFrom, pluginTitleOf } from "../plugin/host.js";
-import { sandboxDefaultsFor } from "../plugin/registry.js";
-import type { PluginHost } from "../plugin/host.js";
+import type {
+  PluginConfigUnavailable,
+  SettingsGroupStatus,
+} from "@prismshadow/penguin-library-plugin/config-page";
+import { pluginHostFrom, pluginTitleOf } from "@prismshadow/penguin-library-plugin/host";
+import { sandboxDefaultsFor } from "@prismshadow/penguin-library-plugin/registry";
+import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { Sandbox, SandboxModule } from "./service.js";
 import { SANDBOX_DIMENSIONS, requestedDimensions } from "./dimensions.js";
 import {

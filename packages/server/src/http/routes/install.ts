@@ -21,7 +21,7 @@
  */
 import { Hono } from "hono";
 import type { InstallResponse } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ServerConfig } from "../../config.js";
 
 /** What this route group reaches — bound by its module (src/modules). */
