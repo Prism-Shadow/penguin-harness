@@ -128,8 +128,7 @@ async function page(info: MachineInfo, projectId = "p1") {
   vi.resetModules();
   const { MachineDetailDialog } =
     await import("@prismshadow/penguin-library-machine/web/machine-detail-dialog");
-  const { setActiveStrings } = await import("../src/lib/strings");
-  const { en } = await import("../src/lib/strings-en");
+  const { en, setActiveStrings } = await import("@prismshadow/penguin-web/internal");
   setActiveStrings(en);
   await mount(
     h(MachineDetailDialog, {
