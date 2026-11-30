@@ -115,10 +115,12 @@ const excludeGlobs = args.flatMap((a, i) =>
 const excluded = (fileName) =>
   excludeGlobs.some((glob) => {
     const pattern = glob
-      .replace(/[.+{}()]/g, "\\$&")
-      .replace(/\*\*/g, "\0")
+      .replace(/[.+{}()[\]^$|\\?]/g, "\\$&")
+      .replace(/\*\*\//g, "\0")
+      .replace(/\*\*/g, "\u0001")
       .replace(/\*/g, "[^/]*")
-      .replace(/\0/g, ".*");
+      .replace(/\0/g, "(?:[^/]*/)*")
+      .replace(/\1/g, ".*");
     return new RegExp(`^${pattern}$`).test(fileName);
   });
 /** The name in the package.json nearest above `fileName` (null when there is none). */
@@ -163,7 +165,7 @@ const projectsFile = (sf) =>
   !excluded(sf.fileName);
 if (projects.length === 0 || outPath === null) {
   console.error(
-    "usage: gen-ifaces --project <tsconfig> [--project ...] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--root-modules] [--check]",
+    "usage: gen-ifaces --project <tsconfig> [--project ...] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
   );
   process.exit(2);
 }
@@ -277,6 +279,25 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     }
     return null;
   };
+  /**
+   * Explicit `@Interface("<pkg>#<Name>")` pins, by the class's symbol, collected from every
+   * source file of the program rather than only the ones this run projects: a `@Use` contract
+   * copy is generated from a declaration outside the run's sources, and its key must be the
+   * pin the host's own table carries, not the declaring package's name.
+   */
+  const explicitKeyBySymbol = new Map();
+  for (const sf of program.getSourceFiles()) {
+    if (sf.isDeclarationFile || sf.fileName.includes("/node_modules/")) continue;
+    const visit = (node) => {
+      if (ts.isClassDeclaration(node) && node.name) {
+        const symbol = checker.getSymbolAtLocation(node.name);
+        const key = ifaceKeyOverrideOf(node);
+        if (symbol && key && !explicitKeyBySymbol.has(symbol)) explicitKeyBySymbol.set(symbol, key);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+  }
   const isInterfaceClassDecl = (d) =>
     ts.isClassDeclaration(d) &&
     (hasInterfaceDecorator(d) ||
@@ -637,6 +658,7 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     const key =
       componentKeyBySymbol.get(symbol) ??
       ifaceKeyOverrideOf(decl) ??
+      explicitKeyBySymbol.get(symbol) ??
       `${moduleNameOf(owner.fileName)}#${symbol.getName()}`;
     keys.set(symbol, key);
     pending.push({ symbol, decl, key });
