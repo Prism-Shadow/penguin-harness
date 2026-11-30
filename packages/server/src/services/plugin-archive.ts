@@ -6,23 +6,20 @@
  *
  * On the way in nothing is trusted that has not been checked: the caps are read from the
  * central directory before a byte inflates (as the Skill archive's are), every path is
- * zip-slip-checked, and the package must be a built plugin: its `ifaces.json` (penguin-gen-ifaces
- * writes it) contributes Skills, a hook package, MCP servers or workbenches that the library would
- * read as they are (checked with the library's own reader), or lists server modules with a code
- * entry (core plugin/kinds.ts). Installing it is then npm's (plugin/install.ts).
+ * zip-slip-checked, and the package passes unified admission (`vet.ts`): pure native/data
+ * backing packages with a valid `package.json` are admitted without an `ifaces.json`; packages
+ * declaring runtime modules require a valid `ifaces.json` and code entry; library plugins are
+ * checked with the library's own reader. Installing it is then npm's (plugin/install.ts).
  */
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { strFromU8, unzipSync, zipSync } from "fflate";
-import {
-  PLUGIN_NAME_PATTERN,
-  libraryParts,
-  readLibraryPackage,
-  readPluginTable,
-} from "@prismshadow/penguin-core";
+import { PLUGIN_NAME_PATTERN, readLibraryPackage } from "@prismshadow/penguin-core";
 import { HttpError } from "../http/errors.js";
 import { PACKAGE_NAME } from "../plugin/loader.js";
+import { packedFiles } from "../plugin/packlist.js";
+import { vetPluginDirectory } from "../plugin/vet.js";
 import { assertSafeEntryPath } from "@prismshadow/penguin-library-http/skill-import-limits";
 
 /** Decoded zip cap: the Skill archive's, which stays within the 20MB body limit after base64. */
@@ -69,6 +66,10 @@ export interface PluginArchive {
 function unzipBounded(archive: Uint8Array): Record<string, Uint8Array> {
   let files = 0;
   let declared = 0;
+  const seenRaw = new Set<string>();
+  const seenFolded = new Map<string, string>();
+  const seenDirs = new Map<string, string>();
+  const seenFiles = new Set<string>();
   return unzipSync(archive, {
     filter: ({ name, originalSize }) => {
       if (name.endsWith("/")) return false;
@@ -81,6 +82,48 @@ function unzipBounded(archive: Uint8Array): Record<string, Uint8Array> {
       ) {
         throw pluginTooLarge();
       }
+      try {
+        assertSafeEntryPath(name);
+      } catch (err) {
+        throw invalid(err instanceof Error ? err.message : String(err));
+      }
+      if (name.includes("\\") || name.startsWith("/") || name.includes("//")) {
+        throw invalid(`Invalid zip entry path: ${name}`);
+      }
+      const segments = name.split("/");
+      if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) {
+        throw invalid(`Invalid zip entry path (non-canonical segment): ${name}`);
+      }
+      if (seenRaw.has(name)) {
+        throw invalid(`Zip archive contains duplicate entry path '${name}'.`);
+      }
+      seenRaw.add(name);
+      const folded = name.normalize("NFC").toLowerCase();
+      const prior = seenFolded.get(folded);
+      if (prior !== undefined) {
+        throw invalid(
+          `Zip archive contains colliding entry paths '${prior}' and '${name}' that resolve to the same destination.`,
+        );
+      }
+      if (seenDirs.has(folded)) {
+        throw invalid(`Zip archive entry '${name}' collides with a parent directory path.`);
+      }
+      for (let i = 1; i < segments.length; i++) {
+        const rawDir = segments.slice(0, i).join("/");
+        const dirPrefix = rawDir.normalize("NFC").toLowerCase();
+        if (seenFiles.has(dirPrefix)) {
+          throw invalid(`Zip archive entry '${name}' collides with a file at '${dirPrefix}'.`);
+        }
+        const existingDir = seenDirs.get(dirPrefix);
+        if (existingDir !== undefined && existingDir !== rawDir) {
+          throw invalid(
+            `Zip archive contains colliding directory spellings '${existingDir}' and '${rawDir}'.`,
+          );
+        }
+        seenDirs.set(dirPrefix, rawDir);
+      }
+      seenFolded.set(folded, name);
+      seenFiles.add(folded);
       return true;
     },
   });
@@ -111,14 +154,21 @@ export async function parsePluginArchive(archive: Uint8Array): Promise<PluginArc
     } catch (err) {
       throw invalid(err instanceof Error ? err.message : String(err));
     }
-    if (name.split("/").includes("node_modules")) {
+    if (name.includes("\\") || name.startsWith("/") || name.includes("//")) {
+      throw invalid(`Invalid zip entry path: ${name}`);
+    }
+    const segments = name.split("/");
+    if (segments.some((seg) => seg === "" || seg === "." || seg === "..")) {
+      throw invalid(`Invalid zip entry path (non-canonical segment): ${name}`);
+    }
+    if (segments.includes("node_modules")) {
       throw invalid(
         `node_modules is not part of a plugin package — installing it resolves the dependencies: ${name}`,
       );
     }
     // npm reads a .npmrc in the directory it runs in, and the package is packed in its own:
     // one in the zip would configure npm on the server. npm never packs one into a package.
-    if (name.split("/").at(-1) === ".npmrc") {
+    if (segments.at(-1) === ".npmrc") {
       throw invalid(
         `.npmrc is not part of a plugin package — it would configure npm on the server: ${name}`,
       );
@@ -137,10 +187,19 @@ export async function parsePluginArchive(archive: Uint8Array): Promise<PluginArc
     prefix = `${dir}/`;
   }
   const rel = new Map<string, Uint8Array>();
+  const seenFolded = new Map<string, string>();
   for (const [name, data] of files) {
     const at = name.slice(prefix.length);
     // A file named like the top-level directory leaves nothing once the prefix is off.
     if (at === "") throw invalid(`Invalid zip entry path (names a directory): ${name}`);
+    const folded = at.normalize("NFC").toLowerCase();
+    const existing = seenFolded.get(folded);
+    if (existing !== undefined) {
+      throw invalid(
+        `Zip archive contains colliding entry paths '${existing}' and '${at}' that resolve to the same destination.`,
+      );
+    }
+    seenFolded.set(folded, at);
     rel.set(at, data);
   }
 
@@ -165,16 +224,26 @@ export async function parsePluginArchive(archive: Uint8Array): Promise<PluginArc
     throw invalid("package.json must carry a release version such as 1.2.0.");
   }
 
-  const { library, modules } = await checkWithLibrary(rel);
+  // Vet the exact publishable file set that `installFiles` will pack (applying package.json
+  // `files` and `.npmignore` once), while returning the original validated `rel` map so the
+  // installer runs that single pack pass once without dropping `.npmignore` exceptions.
+  const published = new Map<string, Uint8Array>(
+    packedFiles(rel).map((entry) => [entry, rel.get(entry)!]),
+  );
+  if (rel.has("ifaces.json") && !published.has("ifaces.json")) {
+    throw invalid(
+      `ifaces.json is present in the archive but excluded by package.json "files" — add "ifaces.json" to "files" so the plugin declaration survives packing.`,
+    );
+  }
+  const { library, modules } = await checkWithLibrary(published);
   return { name, version: manifest.version, files: rel, library, modules };
 }
 
 /**
- * Reads a package the way the server will once it is installed (a temp copy, removed after): its
- * table must be there (the package was built), and what kind of plugin it is follows from it; a
- * library plugin is read with the library's own reader. What the reader refuses is refused here,
- * naming the file inside the package; what it reads with a warning, it lists with that field
- * missing.
+ * Vets a package's publishable tree (in a temp copy, removed after) under the same unified
+ * admission rule used on installed directories: pure native/data backing packages pass without
+ * an `ifaces.json`; packages declaring runtime modules require a valid `ifaces.json` and entry;
+ * library plugins are additionally checked with `readLibraryPackage`.
  */
 async function checkWithLibrary(
   files: ReadonlyMap<string, Uint8Array>,
@@ -194,32 +263,18 @@ async function checkWithLibrary(
       await fs.mkdir(path.dirname(file), { recursive: true });
       await fs.writeFile(file, bytes);
     }
-    let table: ReturnType<typeof readPluginTable>;
-    try {
-      table = readPluginTable(dir);
-    } catch (err) {
-      throw inPackage(err);
+    const vetted = vetPluginDirectory(dir);
+    if (!vetted.ok) {
+      throw invalid(vetted.reason);
     }
-    if (table === null) {
-      throw invalid(
-        "The package has no ifaces.json: build it first (its build runs penguin-gen-ifaces), then zip the built package.",
-      );
-    }
-    const parts = libraryParts(dir);
-    const library = parts.skills || parts.hooks || parts.mcp || parts.workbenches;
-    if (!library && !parts.modules) {
-      throw invalid(
-        "Not a PenguinHarness plugin: its ifaces.json contributes no Skills, hook package, MCP servers or workbenches, and lists no server modules with a code entry.",
-      );
-    }
-    if (library) {
+    if (vetted.library) {
       try {
         readLibraryPackage(dir);
       } catch (err) {
         throw inPackage(err);
       }
     }
-    return { library, modules: parts.modules };
+    return { library: vetted.library, modules: vetted.modules };
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }
@@ -232,6 +287,8 @@ async function checkWithLibrary(
  */
 export async function zipPluginPackage(dir: string, rootName: string): Promise<Uint8Array> {
   const out: Record<string, Uint8Array> = {};
+  const seenFolded = new Map<string, string>();
+  const seenDirs = new Map<string, string>();
   let count = 0;
   let total = 0;
   const walk = async (at: string, rel: string): Promise<void> => {
@@ -244,6 +301,37 @@ export async function zipPluginPackage(dir: string, rootName: string): Promise<U
       if (entry.isDirectory()) {
         await walk(child, childRel);
       } else if (entry.isFile()) {
+        const fullEntryPath = `${rootName}/${childRel}`;
+        const segments = fullEntryPath.split("/");
+        const folded = fullEntryPath.normalize("NFC").toLowerCase();
+        const prior = seenFolded.get(folded);
+        if (prior !== undefined) {
+          throw invalid(
+            `Package contains colliding paths '${prior}' and '${fullEntryPath}' that cannot round-trip.`,
+          );
+        }
+        if (seenDirs.has(folded)) {
+          throw invalid(
+            `Package path '${fullEntryPath}' collides with directory '${seenDirs.get(folded)}' and cannot round-trip.`,
+          );
+        }
+        for (let i = 1; i < segments.length; i++) {
+          const rawDir = segments.slice(0, i).join("/");
+          const dirKey = rawDir.normalize("NFC").toLowerCase();
+          if (seenFolded.has(dirKey)) {
+            throw invalid(
+              `Package directory '${rawDir}' collides with file '${seenFolded.get(dirKey)}' and cannot round-trip.`,
+            );
+          }
+          const existingDir = seenDirs.get(dirKey);
+          if (existingDir !== undefined && existingDir !== rawDir) {
+            throw invalid(
+              `Package contains colliding directory spellings '${existingDir}' and '${rawDir}' that cannot round-trip.`,
+            );
+          }
+          seenDirs.set(dirKey, rawDir);
+        }
+        seenFolded.set(folded, fullEntryPath);
         const bytes = await fs.readFile(child);
         count += 1;
         total += bytes.byteLength;
@@ -254,7 +342,7 @@ export async function zipPluginPackage(dir: string, rootName: string): Promise<U
         ) {
           throw pluginTooLarge();
         }
-        out[`${rootName}/${childRel}`] = new Uint8Array(bytes);
+        out[fullEntryPath] = new Uint8Array(bytes);
       }
     }
   };

@@ -24,9 +24,9 @@
  *
  * WHAT IS REFUSED after the fact: the prefix resolves before the shipped plugins, so a package
  * under the name of a module the build ships would replace it for every Project — a zip saying
- * so is refused before it installs, and a link (whose name npm reads) is removed again; so is a
- * package that turns out to be no plugin at all. The refusal says that its install scripts have
- * already run.
+ * so is refused before it installs, and a link or install that fails vetting (or tries to replace
+ * an active module with a non-bootable package) is rolled back. Pure native/data backing packages
+ * with a valid `package.json` are admitted to disk without entering `[plugins]`.
  *
  * WHERE THE LIST LIVES. In the Project's own config (the `[plugins]` table of `.project_config.toml`,
  * package name → requirement, Cargo's `[dependencies]` shape, plus a `[plugins.<machineId>]`
@@ -56,6 +56,7 @@
  * view answers how each such module stands for the Project (`modules`).
  */
 import { Hono } from "hono";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { AppEnv } from "../../auth/middleware.js";
@@ -86,6 +87,7 @@ import {
   pluginBases,
   readPluginClosure,
   readPluginDeclaration,
+  resolvePluginPackage,
 } from "../../plugin/loader.js";
 import type { ModuleActor, PluginModules, PluginPackages } from "../../mechanisms/plugins.js";
 import { pluginTableEdits } from "../../services/plugin-tables.js";
@@ -101,6 +103,7 @@ import {
   type InstalledPackage,
 } from "../../plugin/install.js";
 import { indexChannelLookup, type IndexChannel } from "../../plugin/registry.js";
+import { vetPluginDirectory } from "../../plugin/vet.js";
 import { IndexSources } from "../../plugin/index-config.js";
 import { parsePluginSource, type PluginSource } from "../../plugin/source.js";
 import { parsePluginArchive } from "../../services/plugin-archive.js";
@@ -618,12 +621,20 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     if (names.length === 0) return;
     const bases = pluginBases(deps.root, deps.assetsDir());
     for (const name of names) {
-      const declared = await readPluginDeclaration(name, bases);
-      if ("error" in declared) {
+      const resolved = resolvePluginPackage(name, bases);
+      if (resolved === null) {
         throw new HttpError(
           400,
           "plugin_not_installed",
           `'${name}' is not installed on this machine; install it with POST first.`,
+        );
+      }
+      const vetted = vetPluginDirectory(resolved.dir);
+      if (!vetted.ok) {
+        throw new HttpError(
+          400,
+          "not_a_plugin",
+          `'${name}' is not a valid PenguinHarness plugin: ${vetted.reason}.`,
         );
       }
     }
@@ -633,11 +644,59 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
   const shippedNames = () => discoverBuiltinPlugins(pluginBases(deps.root, deps.assetsDir()));
 
   /**
-   * Takes back a package an install just put in the prefix and refuses the install: one under the
-   * name of a shipped module (409 `plugin_shipped`), or one that is no plugin (400
-   * `not_a_plugin`). Its install scripts have run by now, and the refusal says so — and says so
-   * too when taking it back failed, which leaves it for the operator to remove. An install made
-   * without npm ran nothing of the package, and the refusal says only what happened.
+   * Resolves package names actively referenced by any Project's closure on this machine,
+   * including BOTH bare package specifiers AND absolute closure paths under
+   * `<prefix>/node_modules/<pkg>`. When `modulesOnly` is true, filters to entries that the
+   * loader's own `readPluginDeclaration` recognizes as shipping bootable modules.
+   */
+  const readActivePackageNames = async (modulesOnly = false): Promise<Set<string>> => {
+    const active = new Set<string>();
+    const closure = await readPluginClosure(deps.root, deps.machineId);
+    const prefixNm = path.resolve(pluginsPrefix(deps.root), "node_modules");
+    const prefixNmReal = await fs.realpath(prefixNm).catch(() => prefixNm);
+    const bases = modulesOnly ? pluginBases(deps.root, deps.assetsDir()) : [];
+    const packageNameFromUnder = (baseDir: string, targetPath: string): string | null => {
+      const rel = path.relative(baseDir, targetPath);
+      if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return null;
+      const parts = rel.split(path.sep).filter(Boolean);
+      if (parts.length === 0) return null;
+      if (parts[0]!.startsWith("@")) {
+        return parts.length >= 2 ? `${parts[0]}/${parts[1]}` : null;
+      }
+      return parts[0]!;
+    };
+    for (const entry of closure) {
+      if (!path.isAbsolute(entry)) {
+        if (modulesOnly) {
+          const decl = await readPluginDeclaration(entry, bases);
+          if ("error" in decl || decl.modules.length + decl.replaces.length === 0) continue;
+        }
+        active.add(entry);
+        continue;
+      }
+      if (modulesOnly) {
+        const exists = await fs.stat(entry).then(
+          (s) => s.isFile(),
+          () => false,
+        );
+        if (!exists) continue;
+      }
+      const lexicalPkg = packageNameFromUnder(prefixNm, path.resolve(entry));
+      if (lexicalPkg !== null) active.add(lexicalPkg);
+      const realEntry = await fs.realpath(entry).catch(() => null);
+      if (realEntry !== null) {
+        const canonicalPkg = packageNameFromUnder(prefixNmReal, realEntry);
+        if (canonicalPkg !== null) active.add(canonicalPkg);
+      }
+    }
+    return active;
+  };
+  const readActiveModulePackageNames = () => readActivePackageNames(true);
+
+  /**
+   * Takes back a package an install just put in the prefix and refuses the install: one under
+   * the name of a shipped module (409 `plugin_shipped`), one downgrading an active module
+   * (409 `plugin_in_use`), or one that is no plugin (400 `not_a_plugin`).
    */
   const refuseInstalled = async (
     installed: InstalledPackage,
@@ -661,7 +720,10 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
   };
 
   /** What an install put in the prefix, checked before anything lists it (see the header). */
-  const vetInstalled = async (installed: InstalledPackage) => {
+  const vetInstalled = async (
+    installed: InstalledPackage,
+    activeBefore: ReadonlySet<string> = new Set(),
+  ) => {
     if ((await shippedNames()).includes(installed.name)) {
       return refuseInstalled(
         installed,
@@ -670,16 +732,26 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         `${installed.name} ships with this server: a package under its name would replace it for every Project.`,
       );
     }
-    const kinds = kindsOf(installed.name);
-    if (!kinds.library && !kinds.modules) {
+    const vetted = vetPluginDirectory(
+      installedPackageDir(pluginsPrefix(deps.root), installed.name),
+    );
+    if (!vetted.ok) {
       return refuseInstalled(
         installed,
         400,
         "not_a_plugin",
-        `${installed.name} is not a PenguinHarness plugin: its ifaces.json contributes no Skills, hook package, MCP servers or workbenches, and lists no server modules with a code entry (a package without an ifaces.json was never built: its build runs penguin-gen-ifaces).`,
+        `${installed.name} is not a valid PenguinHarness plugin: ${vetted.reason}.`,
       );
     }
-    return kinds;
+    if (!vetted.modules && activeBefore.has(installed.name)) {
+      return refuseInstalled(
+        installed,
+        409,
+        "plugin_in_use",
+        `Plugin ${installed.name} is active in [plugins] and cannot be replaced by a package without bootable server modules.`,
+      );
+    }
+    return { library: vetted.library, modules: vetted.modules };
   };
 
   /** The answer to an install: the Project's list, and what landed on this server. */
@@ -754,8 +826,9 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
           "A link installs on this server only; install it on that machine from its own Plugins page.",
         );
       }
+      const activeBefore = await readActiveModulePackageNames();
       const installed = await installSpecifier(source, report.onProgress, onStage);
-      if ((await vetInstalled(installed)).modules) {
+      if ((await vetInstalled(installed, activeBefore)).modules) {
         await listing(installed.name, {}, deps.machineId);
       }
       return answered(installed);
@@ -766,13 +839,14 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     // and npm failing must leave the deployment unchanged. A plugin asked of another machine
     // only is downloaded THERE, by that machine, when the list reaches it.
     const shipped = await shippedNames();
-    const installed =
-      runsHere && !shipped.includes(source.name)
-        ? await installSpecifier(source, report.onProgress, onStage)
-        : null;
+    const shouldInstall = runsHere && !shipped.includes(source.name);
+    const activeBefore = shouldInstall ? await readActiveModulePackageNames() : new Set<string>();
+    const installed = shouldInstall
+      ? await installSpecifier(source, report.onProgress, onStage)
+      : null;
     // A package of Skills, hooks or MCP servers alone is the library's from here on: no table
     // loads it.
-    const kinds = installed !== null ? await vetInstalled(installed) : null;
+    const kinds = installed !== null ? await vetInstalled(installed, activeBefore) : null;
     if (kinds === null || kinds.modules) {
       // `pkg@1.2.3` installs that version, and the table records it as what this Project asks
       // of the package; the key is the bare name, which is what the loader resolves.
@@ -838,33 +912,68 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     const projectId = scope(c);
     const body = await readJson(c);
     const { dir, overwrite, force } = linkOptions(body);
-    if (deps.link === undefined) {
+    const linkFn = deps.link;
+    if (linkFn === undefined) {
       throw new HttpError(400, "bad_request", "linking is not available on this server.");
+    }
+    // Resolve and pre-vet the link target BEFORE touching the prefix so a rejected package
+    // never destroys a working installation or probes outside the prefix.
+    let resolvedDir: string;
+    try {
+      resolvedDir = await fs.realpath(dir);
+    } catch {
+      throw new HttpError(400, "not_a_plugin", "Link target directory does not exist.");
+    }
+    const preVetted = vetPluginDirectory(resolvedDir);
+    if (!preVetted.ok) {
+      throw new HttpError(
+        400,
+        "not_a_plugin",
+        `Link target is not a valid PenguinHarness plugin: ${preVetted.reason}.`,
+      );
+    }
+    const targetManifest = JSON.parse(
+      await fs.readFile(path.join(resolvedDir, "package.json"), "utf8"),
+    ) as { name?: unknown };
+    // Validate the raw name without trimming so route validation matches `install.ts`'s raw read.
+    const targetName = typeof targetManifest.name === "string" ? targetManifest.name : "";
+    if (!PACKAGE_NAME.test(targetName)) {
+      throw new HttpError(
+        400,
+        "not_a_plugin",
+        `Link target package.json has an invalid npm package name: ${JSON.stringify(targetManifest.name)}.`,
+      );
+    }
+    const activeBefore = await readActiveModulePackageNames();
+    if ((await shippedNames()).includes(targetName) && force !== true) {
+      throw new HttpError(
+        409,
+        "plugin_shipped",
+        `${targetName} ships with this server: a package under its name would replace it for every Project. Pass force (penguin plugin link --force) to replace it anyway — the build's own copy returns when this link is removed.`,
+      );
+    }
+    if (!preVetted.modules && activeBefore.has(targetName)) {
+      throw new HttpError(
+        409,
+        "plugin_in_use",
+        `Plugin ${targetName} is active in [plugins] and cannot be replaced by a package without bootable server modules.`,
+      );
     }
     let linked: InstalledPackage;
     try {
-      linked = await deps.link(dir, overwrite);
+      linked = await linkFn(resolvedDir, overwrite);
     } catch (err) {
       if (err instanceof PluginInstallError) {
         throw new HttpError(400, "plugin_link_refused", err.message);
       }
       throw err;
     }
-    if ((await shippedNames()).includes(linked.name) && force !== true) {
-      await deps.packages.remove(deps.root, linked.name);
-      throw new HttpError(
-        409,
-        "plugin_shipped",
-        `${linked.name} ships with this server: a package under its name would replace it for every Project. Pass force (penguin plugin link --force) to replace it anyway — the build's own copy returns when this link is removed.`,
-      );
-    }
-    const kinds = kindsOf(linked.name);
-    if (!kinds.library && !kinds.modules) {
-      await deps.packages.remove(deps.root, linked.name);
+    if (linked.name !== targetName) {
+      await deps.packages.remove(deps.root, linked.name).catch(() => undefined);
       throw new HttpError(
         400,
         "not_a_plugin",
-        `${linked.name} is not a PenguinHarness plugin: its ifaces.json contributes no Skills, hook package, MCP servers or workbenches, and lists no server modules with a code entry (a package without an ifaces.json was never built: its build runs penguin-gen-ifaces).`,
+        `Link target changed identity during linking (${targetName} vs ${linked.name}).`,
       );
     }
     return c.json(await answer(projectId, viewerOf(c), { name: linked.name, version: null }), 201);
@@ -884,7 +993,12 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         `${archive.name} ships with this server: a package under its name would replace it for every Project.`,
       );
     }
-    const current = await readInstalledVersion(pluginsPrefix(deps.root), archive.name);
+    const prefix = pluginsPrefix(deps.root);
+    const current = await readInstalledVersion(prefix, archive.name);
+    const occupiedOnDisk = await fs.lstat(installedPackageDir(prefix, archive.name)).then(
+      () => true,
+      () => false,
+    );
     if (current === archive.version) {
       return c.json(
         await answer(
@@ -895,20 +1009,30 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
         ),
       );
     }
-    // Another version is on this server: replacing it is the admin's to confirm. The message
-    // tail is what the dialog's question is built from (pinned by the route test).
-    if (current !== null && body.overwrite !== true) {
+    // Another copy is on this server (even if its version is unreadable): replacing it is the
+    // admin's to confirm. The message tail is pinned by the route test.
+    if ((current !== null || occupiedOnDisk) && body.overwrite !== true) {
       throw new HttpError(
         409,
         "plugin_exists",
-        `Plugin ${archive.name} is installed at ${current}; the zip holds ${archive.version}.`,
+        `Plugin ${archive.name} is installed at ${current ?? "unknown"}; the zip holds ${archive.version}.`,
+      );
+    }
+    const activeBefore = await readActiveModulePackageNames();
+    // Check active use independently of whether the existing package's version was readable.
+    if (!archive.modules && activeBefore.has(archive.name)) {
+      throw new HttpError(
+        409,
+        "plugin_in_use",
+        `Plugin ${archive.name} is active in [plugins] and cannot be replaced by a package without bootable server modules.`,
       );
     }
     const installed = await viaNpm(() =>
       deps.packages.installFiles(deps.root, Object.fromEntries(archive.files)),
     );
+    const kinds = await vetInstalled(installed, activeBefore);
     // Uploaded, so this server's alone (see the header): listed for this machine only.
-    if (kindsOf(installed.name).modules) {
+    if (archive.modules && kinds.modules) {
       await list(projectId, installed.name, {}, deps.machineId);
       deps.syncFleet(projectId);
     }
@@ -920,13 +1044,8 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     const projectId = scope(c);
     const specifier = nameOf(c.req.query("specifier"));
     const machineId = machineOf(c.req.query("machineId"));
-    // A link goes with this verb too: `npm uninstall` takes a `file:` dependency out the same
-    // way it takes any package out — the symlink and the manifest entry both go, the author's
-    // directory stays. npm's uninstall is idempotent, so is this. An uploaded zip's tarball
-    // install is also a `file:` dependency, but it is not a LINK (linkedPackages leaves it
-    // out) — it goes through the Project-table removal below like any install.
     if ((await linkedPackages(pluginsPrefix(deps.root))).has(specifier)) {
-      if (!(await readPluginClosure(deps.root, deps.machineId)).includes(specifier)) {
+      if (!(await readActivePackageNames()).has(specifier)) {
         await deps.packages.remove(deps.root, specifier);
       }
       deps.syncFleet(projectId);
@@ -950,10 +1069,9 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
             machines: { ...tables.machines, [machineId]: without(tables.machines[machineId]) },
           },
     );
-    // The package goes too — but only once no Project asks THIS server for it. The prefix is
-    // the harness's to keep tidy; removing it while another Project still lists it would
-    // break that Project at the next load.
-    if (!(await readPluginClosure(deps.root, deps.machineId)).includes(specifier)) {
+    // The package goes too — but only once no Project asks THIS server for it (including
+    // absolute closure paths pointing into `<prefix>/node_modules/<specifier>`).
+    if (!(await readActivePackageNames()).has(specifier)) {
       try {
         await deps.packages.remove(deps.root, specifier);
       } catch (err) {
@@ -990,10 +1108,12 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       .getPluginTables(projectId)
       .then((t) => t.all)
       .catch(() => ({}));
-    await requireOnMachine(names.filter((s) => !(s in already)));
+    await requireOnMachine(names.filter((s) => !Object.hasOwn(already, s)));
     await edit(projectId, (tables) => ({
       ...tables,
-      all: Object.fromEntries(names.map((s) => [s, tables.all[s] ?? {}])),
+      all: Object.fromEntries(
+        names.map((s) => [s, Object.hasOwn(tables.all, s) ? tables.all[s]! : {}]),
+      ),
     }));
     deps.syncFleet(projectId);
     return c.json(await view(projectId, viewerOf(c)));
