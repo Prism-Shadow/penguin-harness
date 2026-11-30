@@ -27,4 +27,7 @@ export function apiSocketRef(userId: string, sessionIsLive: () => boolean): ApiS
 }
 
 export const isApiSocketRef = (attached: object): attached is ApiSocketRef =>
-  "apiSocket" in attached && (attached as { apiSocket: unknown }).apiSocket === true;
+  "apiSocket" in attached &&
+  attached.apiSocket === true &&
+  "sessionIsLive" in attached &&
+  typeof attached.sessionIsLive === "function";

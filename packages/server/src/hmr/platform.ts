@@ -359,7 +359,7 @@ async function createInner(
   if (claim.kind === "refused") {
     throw new Error(
       `this runtime publishes no business capabilities this platform can claim ` +
-        `(${claim.reason}) — update the installation itself; a push replaces the ` +
+        `(${claim.reason}) — upgrade the Desktop app or server installation; a push replaces the ` +
         `platform, never the runtime`,
     );
   }
@@ -905,7 +905,16 @@ export const platformImpl: Impl<PlatformApi, PlatformCtx> = {
       http: (request) => inner.api.http(request),
       terminals: () => inner.api.terminals(),
       attachStream: (ws, ref, url, log) => {
-        if (!isApiSocketRef(ref)) return inner.api.attachStream(ws, ref, url, log);
+        if (!isApiSocketRef(ref)) {
+          // A malformed API ref must not fall through to terminal handling.
+          if ("apiSocket" in ref && ref.apiSocket === true) {
+            return ws.close(
+              1008,
+              "API socket requires a host upgrade; update the Desktop app or server",
+            );
+          }
+          return inner.api.attachStream(ws, ref, url, log);
+        }
         // The API socket: served here, as the user the handshake authenticated, with every
         // call entering the inner App of the moment — a re-assembly under an open socket is
         // invisible to it. A bare kernel has no routes to enter.
