@@ -116,7 +116,7 @@ const excluded = (fileName) =>
   excludeGlobs.some((glob) => {
     const pattern = glob
       .replace(/[.+{}()[\]^$|\\?]/g, "\\$&")
-      .replace(/\*\*\//g, "\0")
+      .replace(/(^|\/)\*\*\//g, "$1\0")
       .replace(/\*\*/g, "\u0001")
       .replace(/\*/g, "[^/]*")
       .replace(/\0/g, "(?:[^/]*/)*")
