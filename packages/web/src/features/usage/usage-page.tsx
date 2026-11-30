@@ -52,7 +52,11 @@ import {
 import * as api from "../../api/endpoints";
 import { S } from "../../lib/strings";
 import { useDocumentTitle } from "../../lib/use-document-title";
-import { useUpdateBadges, dismissTodo, refreshProjectTodos } from "../todos";
+import {
+  useUpdateBadges,
+  dismissTodo,
+  refreshProjectTodos,
+} from "@prismshadow/penguin-web/internal";
 import { formatMoney, humanizeTokens } from "../../lib/format";
 import { catalogEntryFor, providerInfo } from "@prismshadow/penguin-server/model-catalog";
 import { scoped, scopedValue, type Scoped } from "../../lib/project-scope";

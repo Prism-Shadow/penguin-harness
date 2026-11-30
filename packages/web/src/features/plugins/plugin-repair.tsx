@@ -9,7 +9,11 @@ import { useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { ConfirmModal, ICONS, toastError } from "@prismshadow/penguin-ui";
-import { useAiBridge, pickDefaultAgent, type AiChatRequest } from "../ai-create";
+import {
+  useAiBridge,
+  pickDefaultAgent,
+  type AiChatRequest,
+} from "@prismshadow/penguin-library-agent/web/ai-create";
 
 import { S } from "../../lib/strings";
 

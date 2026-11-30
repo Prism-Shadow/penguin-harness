@@ -372,6 +372,9 @@ export { ReportEnvironmentSync } from "./lib/report-environment";
 export * from "./lib/strings-en";
 export * from "./lib/unsaved/unsaved-prompt";
 
+// Leaf bindings consumed by the moved schedules/skills/ai-create/admin web halves:
+export * from "./lib/session-row-contributions";
+
 export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";
 export * from "@prismshadow/penguin-library-project/web";

@@ -75,7 +75,7 @@ import { BOOK_ICON, localizedText } from "../../lib/skill-use";
 import { useLocale } from "../../state/locale";
 import { getLibraryPluginReadme, getPluginFiles, getPluginReadme } from "../../api/endpoints";
 import { ApiError } from "../../api/client";
-import { SkillTile } from "../skills";
+import { SkillTile } from "@prismshadow/penguin-library-agent/web/skills";
 import { PluginCover } from "./plugin-cover";
 import { PluginMcpSection } from "./plugin-mcp";
 import type { ModulePart, PluginRow } from "./plugin-groups";

@@ -16,7 +16,7 @@
  */
 import { GlyphIcon, ImageIcon, type CoverHue } from "@prismshadow/penguin-ui";
 import type { IconRef } from "@prismshadow/penguin-server/api";
-import { BOOK_ICON } from "../../lib/skill-use";
+import { BOOK_ICON } from "@prismshadow/penguin-web/internal";
 
 /**
  * Per-name tile colors (soft tinted tile + colored line-art stroke, light/dark pairs).

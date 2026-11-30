@@ -5,11 +5,13 @@
 import { useEffect, useMemo, useRef } from "react";
 import { useMatch } from "react-router";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { S } from "../../lib/strings";
-import type { RowAction } from "../../lib/session-row-contributions";
-import { useProject } from "../../state/project";
-import { useSessions } from "../../state/sessions";
-import { useLocalShown } from "../../lib/local-first";
+import {
+  S,
+  useLocalShown,
+  useProject,
+  useSessions,
+  type RowAction,
+} from "@prismshadow/penguin-web/internal";
 import { pendingScheduleSessions } from "./schedule-panel-state";
 import { useSchedulesAcross } from "./schedule-store";
 

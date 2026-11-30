@@ -92,7 +92,8 @@ import {
   failedList,
   firstFailure,
   noticeCounts,
-} from "../todos";
+  pluginPickItems,
+} from "@prismshadow/penguin-web/internal";
 import { useAuth } from "../../state/auth";
 import { useLocale } from "../../state/locale";
 import { agentDisplayName, useProject } from "../../state/project";
@@ -123,8 +124,7 @@ import {
 } from "./market-rows";
 import { viewedMachine } from "./viewed-machine";
 import { SettingsDialog } from "../settings";
-import { pickDefaultAgent } from "../ai-create";
-import { pluginPickItems } from "@prismshadow/penguin-web/internal";
+import { pickDefaultAgent } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { toneInk } from "../../lib/tone";
 import { appWindowPath } from "../../lib/app-center-path";
 import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";

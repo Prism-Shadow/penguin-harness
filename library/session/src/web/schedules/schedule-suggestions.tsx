@@ -7,8 +7,8 @@
  * dialog with that prompt filled in, and the same rows are the dialog's clickable examples.
  */
 import { GlyphIcon, ICONS, ICON_GAP, ICON_SIZE } from "@prismshadow/penguin-ui";
-import { S } from "../../lib/strings";
-import type { AiExample } from "../ai-create";
+import { S } from "@prismshadow/penguin-web/internal";
+import type { AiExample } from "@prismshadow/penguin-library-agent/web/ai-create";
 
 export type ScheduleSuggestionKey = "dailyBrief" | "weeklyReview" | "followUp" | "monitor";
 

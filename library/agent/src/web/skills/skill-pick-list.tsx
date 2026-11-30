@@ -19,9 +19,7 @@
 import { useState } from "react";
 import type { SkillMetadataItem } from "@prismshadow/penguin-server/api";
 import { ICON_SIZE, MenuItem, SearchInput } from "@prismshadow/penguin-ui";
-import { S } from "../../lib/strings";
-import { useLocale } from "../../state/locale";
-import { filterSkills, localizedShortText } from "../../lib/skill-use";
+import { S, filterSkills, localizedShortText, useLocale } from "@prismshadow/penguin-web/internal";
 import { SkillIcon } from "./skill-icon-view";
 
 /** A bulk-row action: a plain text button, sized to sit inside the panel's chrome without competing with the rows. */

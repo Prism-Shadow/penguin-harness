@@ -23,7 +23,7 @@ import { S } from "../../lib/strings";
 import { glyphOf } from "../../lib/nav-icons";
 import type { PluginPage, PluginSectionRef } from "../../lib/plugin-pages";
 import { useSessionsIfAny } from "../../state/sessions";
-import { SkillIcon } from "../skills";
+import { SkillIcon } from "@prismshadow/penguin-library-agent/web/skills";
 import { PluginsSection } from "./plugins-section";
 import { useSettingsNavigation } from "./settings-navigation";
 

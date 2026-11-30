@@ -14,8 +14,7 @@
 import { useCallback } from "react";
 import { useNavigate } from "react-router";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
-import { useAuth } from "../../state/auth";
-import { rememberProject, useProject } from "../../state/project";
+import { rememberProject, useAuth, useProject } from "@prismshadow/penguin-web/internal";
 import {
   DRAFT_SESSION_ID,
   draftKey,

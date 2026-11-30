@@ -86,7 +86,7 @@ import { locatedAppKey } from "../../lib/app-center-path";
 import { downloadArchive } from "@prismshadow/penguin-web/internal";
 import { useLocale } from "../../state/locale";
 import { agentDisplayName } from "../../state/project";
-import { SkillTile } from "../skills";
+import { SkillTile } from "@prismshadow/penguin-library-agent/web/skills";
 import { packageUpdate } from "./plugin-package-update";
 import { MarketPluginCard } from "./plugin-market-card";
 import type { InstallStage } from "../../api/endpoints";

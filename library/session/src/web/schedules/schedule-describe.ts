@@ -8,9 +8,7 @@
  * `now` the caller passes.
  */
 import type { ScheduleItem } from "@prismshadow/penguin-server/api";
-import { S } from "../../lib/strings";
-import { formatMonthDay, localYmd } from "../../lib/format";
-import type { Locale } from "../../state/locale";
+import { S, formatMonthDay, localYmd, type Locale } from "@prismshadow/penguin-web/internal";
 
 /** The fields the line reads; the rest of ScheduleItem does not change it. */
 export type ScheduleLineInput = Pick<ScheduleItem, "status" | "period" | "startAt" | "nextFireAt">;

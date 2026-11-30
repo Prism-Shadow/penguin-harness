@@ -1,11 +1,9 @@
-import { machineForSession } from "../../lib/session-machines";
 import { EmptyState, ICONS } from "@prismshadow/penguin-ui";
-import { S } from "../../lib/strings";
-import { panelLabel } from "@prismshadow/penguin-library-session/web";
-import type { DockPanelBodyProps, PanelId } from "@prismshadow/penguin-library-session/web";
+import { S, machineForSession, useChatSession } from "@prismshadow/penguin-web/internal";
+
+import { panelLabel, type DockPanelBodyProps, type PanelId } from "../dock/index";
 
 import { SchedulePanel } from "./schedule-panel";
-import { useChatSession } from "../../lib/chat-session";
 function draftPlaceholder(id: PanelId) {
   return (
     <EmptyState

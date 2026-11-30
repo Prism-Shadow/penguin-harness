@@ -20,16 +20,19 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { Button, ConfirmModal, GlyphIcon, ICONS, toastError } from "@prismshadow/penguin-ui";
-import type { FailedWorkbench } from "../../lib/workbench-load-failure";
+import {
+  apiErrorText,
+  failureOf,
+  pickDefaultAgent,
+  readMachineAgents,
+  S,
+  toastFailure,
+  toldFailure,
+  useMachineInfo,
+  useProject,
+  type FailedWorkbench,
+} from "@prismshadow/penguin-web/internal";
 import { useAiBridge, type AiChatRequest } from "./ai-bridge";
-
-import { apiErrorText } from "../../lib/api-error";
-import { pickDefaultAgent } from "../../lib/default-agent";
-import { failureOf, toldFailure } from "../../lib/failure";
-import { readMachineAgents, useMachineInfo } from "../../lib/machine-agent-lists";
-import { S } from "../../lib/strings";
-import { toastFailure } from "../../lib/toast-api-error";
-import { useProject } from "../../state/project";
 
 /**
  * The chat a repair opens: the default Agent of the server the workbench lives on (see

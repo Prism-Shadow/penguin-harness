@@ -22,14 +22,16 @@ import {
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-ui";
-import { ApiError } from "../../api/client";
-import * as api from "../../api/endpoints";
-import { S } from "../../lib/strings";
-import { apiErrorText } from "../../lib/api-error";
-import { USERNAME_PATTERN } from "../../lib/semantic-id";
-import { formatDateTime } from "../../lib/format";
-import { failureNode } from "../../lib/failure";
-import { useAuth } from "../../state/auth";
+import * as api from "@prismshadow/penguin-web/internal";
+import {
+  ApiError,
+  S,
+  USERNAME_PATTERN,
+  apiErrorText,
+  failureNode,
+  formatDateTime,
+  useAuth,
+} from "@prismshadow/penguin-web/internal";
 
 export function AdminUsersSection() {
   const { user, desktopMode } = useAuth();

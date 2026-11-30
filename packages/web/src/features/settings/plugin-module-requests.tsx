@@ -49,7 +49,7 @@ import { localizedText } from "../../lib/skill-use";
 import { S } from "../../lib/strings";
 import { toastApiError } from "../../lib/toast-api-error";
 import { webLocale } from "@prismshadow/penguin-web-plugin";
-import { SkillTile } from "../skills";
+import { SkillTile } from "@prismshadow/penguin-library-agent/web/skills";
 
 /** Waiting rows first, newest first; then decided ones, the latest decision first. */
 function ordered(requests: readonly PluginModuleRequest[]): PluginModuleRequest[] {

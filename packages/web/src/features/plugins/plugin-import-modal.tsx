@@ -31,7 +31,11 @@ import { ApiError } from "../../api/client";
 import { S } from "../../lib/strings";
 import { failureOf } from "../../lib/failure";
 import { toneInk } from "../../lib/tone";
-import { AiExamples, PromptFold, useAiBridge } from "../ai-create";
+import {
+  AiExamples,
+  PromptFold,
+  useAiBridge,
+} from "@prismshadow/penguin-library-agent/web/ai-create";
 import {
   buildPluginImportPrompt,
   isNpmPluginName,

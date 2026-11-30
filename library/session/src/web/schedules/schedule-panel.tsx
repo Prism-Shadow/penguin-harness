@@ -40,14 +40,17 @@ import {
   Switch,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
-import * as api from "../../api/endpoints";
-import { AgentLocationContext } from "../../lib/agent-location";
-import { useAgentsOn } from "../../lib/machine-agent-lists";
-import { S } from "../../lib/strings";
-import { toneInk } from "../../lib/tone";
-import { useLocale } from "../../state/locale";
-import { useProject } from "../../state/project";
-import { AiCreateButtons } from "../ai-create";
+import * as api from "@prismshadow/penguin-web/internal";
+import {
+  AgentLocationContext,
+  S,
+  toastApiError,
+  toneInk,
+  useAgentsOn,
+  useLocale,
+  useProject,
+} from "@prismshadow/penguin-web/internal";
+import { AiCreateButtons } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { describeSchedule } from "./schedule-describe";
 import { ScheduleAiModal } from "./schedule-ai-modal";
 import { ScheduleFormModal } from "./schedule-form-modal";
@@ -62,7 +65,6 @@ import {
 import { refreshSchedules, useProjectSchedules } from "./schedule-store";
 import { ScheduleSuggestions } from "./schedule-suggestions";
 import { toggleBody } from "./schedule-upsert";
-import { toastApiError } from "../../lib/toast-api-error";
 
 /** How often the list refetches while on screen — about the server's own re-read cadence for the schedule directory. */
 const REFRESH_MS = 30_000;

@@ -10,7 +10,7 @@
 import type { PluginArt } from "@prismshadow/penguin-server/api";
 import { Cover, type CoverSource } from "@prismshadow/penguin-ui";
 import { PENGUIN_LOGO_URL } from "../../lib/brand-logo";
-import { skillTileHue } from "../skills";
+import { skillTileHue } from "@prismshadow/penguin-library-agent/web/skills";
 import type { PluginRow } from "./plugin-groups";
 import { marketIcon } from "./plugin-market";
 
