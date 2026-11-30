@@ -1174,10 +1174,12 @@ export class SessionManager {
     // A non-user drive has no Project-wide authority. It can continue its own verified children.
     if (!allowed() || address.startsWith("subagent-")) {
       const own = (await this.deps.traces?.ownedSubagents(caller)) ?? [];
-      const matching = own.filter((child) =>
-        address.startsWith("subagent-")
-          ? child.alias === address
-          : child.sessionId === suffix || (suffix.length >= 8 && child.sessionId.endsWith(suffix)),
+      const matching = own.filter(
+        (child) =>
+          (address.startsWith("subagent-") &&
+            (child.alias === address || child.alias === suffix)) ||
+          child.sessionId === suffix ||
+          (suffix.length >= 8 && child.sessionId.endsWith(suffix)),
       );
       if (matching.length > 1)
         throw new Error("Ambiguous Session suffix. Supply more characters or the full Session ID.");
