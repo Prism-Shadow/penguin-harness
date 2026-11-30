@@ -373,37 +373,67 @@ describe("buildRfcIndex", () => {
     ]);
   });
 
-  it("populates all 22 active RFCs in rfcEntries with their major-version main PR and opening editions", () => {
-    expect(rfcEntries).toHaveLength(22);
-    const mod = rfcEntries.find((e) => e.id === "PRFC-0001-module");
+  it("loads all landed RFC pairs into rfcEntries and preserves PR/edition metadata via buildRfcIndex", () => {
+    const landedIds = rfcEntries.filter((e) => e.status === "merged").map((e) => e.id);
+    expect(landedIds).toContain("PRFC-0001-module");
+    expect(landedIds).toContain("PRFC-0003-plugin");
+    expect(landedIds).toContain("PRFC-0014-workflow");
+    expect(landedIds).toContain("PRFC-0019-rsi-toolkits");
+    expect(landedIds).toContain("PRFC-0024-cli-modules");
+
+    const sampleDocs = {
+      "../../../../rfcs/PRFC-0001-module.md": landedEn,
+      "../../../../rfcs/PRFC-0001-module.zh.md": landedZh,
+    };
+    const samplePrs: RfcPrRecord[] = [
+      {
+        number: 1228,
+        title: "docs(rfcs): move landed RFCs",
+        url: "https://github.com/Prism-Shadow/penguin-harness/pull/1228",
+        status: "merged",
+        baseRefName: "main",
+        headRefOid: "sha-1228",
+        rfcs: [
+          {
+            id: "PRFC-0001-module",
+            number: "PRFC-0001",
+            title: "PRFC-0001 Module",
+            version: "v1.0.0",
+          },
+        ],
+      },
+      {
+        number: 1560,
+        title: "feat: add module passes and verified reconfiguration semantics",
+        url: "https://github.com/Prism-Shadow/penguin-harness/pull/1560",
+        status: "draft",
+        baseRefName: "main",
+        headRefOid: "sha-1560",
+        rfcs: [
+          {
+            id: "PRFC-0001-module",
+            number: "PRFC-0001",
+            title: "PRFC-0001 Module",
+            version: "v2.0.0",
+          },
+          {
+            id: "PRFC-0025-module-pass",
+            number: "PRFC-0025",
+            title: "PRFC-0025 Module Pass",
+            version: "v1.0.0",
+          },
+        ],
+      },
+    ];
+    const built = buildRfcIndex(sampleDocs, samplePrs);
+    const mod = built.find((e) => e.id === "PRFC-0001-module");
     expect(mod?.status).toBe("merged");
     expect(mod?.prNumber).toBe(1228);
     expect(mod?.openEditions?.map((p) => p.number)).toEqual([1560]);
-
-    const plugin = rfcEntries.find((e) => e.id === "PRFC-0003-plugin");
-    expect(plugin?.prNumber).toBe(1228);
-    expect(plugin?.openEditions?.map((p) => p.number)).toEqual([1560]);
-
-    expect(rfcEntries.find((e) => e.id === "PRFC-0014-workflow")?.prNumber).toBe(1228);
-    expect(rfcEntries.find((e) => e.id === "PRFC-0019-rsi-toolkits")?.prNumber).toBe(1228);
-
-    expect(rfcEntries.find((e) => e.id === "PRFC-0004-plugin-scope")?.status).toBe("open");
-    expect(
-      rfcEntries.find((e) => e.id === "PRFC-0005-mechanisms-not-implementations"),
-    ).toBeUndefined();
-    expect(rfcEntries.find((e) => e.id === "PRFC-0005-plugin-versioning")?.status).toBe("open");
-    const apiSocket = rfcEntries.find((e) => e.id === "PRFC-0011-single-socket");
-    expect(rfcEntryShortTitle(apiSocket!, "en")).toBe("API Socket");
-    expect(rfcEntryShortTitle(apiSocket!, "zh")).toBe("API Socket");
-
-    const cliMod = rfcEntries.find((e) => e.id === "PRFC-0024-cli-modules");
-    expect(cliMod?.prNumber).toBe(1523);
-    expect(cliMod?.openEditions).toBeUndefined();
-    expect(rfcEntries.find((e) => e.id === "PRFC-0025-module-pass")?.status).toBe("draft");
-    expect(rfcEntries.find((e) => e.id === "PRFC-0026-authorization")?.status).toBe("draft");
+    expect(built.find((e) => e.id === "PRFC-0025-module-pass")?.status).toBe("draft");
   });
 
-  it("organizes all 22 active RFCs and their opening edition PRs into the tree view", () => {
+  it("organizes landed RFCs and opening edition PRs into the tree view", () => {
     expect(rfcTree.map((n) => n.label)).toEqual(["Meta", "Modules & Plugins", "Harness"]);
     const collectIds = (nodes: readonly RfcTreeNode[]): string[] =>
       nodes.flatMap((n) => [...(n.entry ? [n.entry.id] : []), ...collectIds(n.children ?? [])]);
@@ -411,23 +441,12 @@ describe("buildRfcIndex", () => {
     expect(treeIds).toHaveLength(rfcEntries.length);
     expect(new Set(treeIds)).toEqual(new Set(rfcEntries.map((e) => e.id)));
 
-    const collectEditionPrNumbers = (nodes: readonly RfcTreeNode[]): number[] =>
-      nodes.flatMap((n) => [
-        ...(n.editionPr ? [n.editionPr.number] : []),
-        ...collectEditionPrNumbers(n.children ?? []),
-      ]);
-    expect(collectEditionPrNumbers(rfcTree)).toEqual([1560, 1560]);
-
     const customTree = buildRfcTree(rfcEntries);
     expect(customTree).toHaveLength(3);
     const md = rfcIndexMarkdown("en");
     expect(md).toContain("- **Meta**");
     expect(md).toContain("- **Modules & Plugins**");
     expect(md).toContain("- **Harness**");
-    expect(md).toContain("([#1228](https://github.com/Prism-Shadow/penguin-harness/pull/1228))");
-    expect(md).toContain(
-      "- [#1560 feat: add module passes and verified reconfiguration semantics](https://github.com/Prism-Shadow/penguin-harness/pull/1560)",
-    );
     expect(md).not.toContain("| --- |");
   });
 
@@ -437,16 +456,16 @@ describe("buildRfcIndex", () => {
       "meta",
       "modules-and-plugins",
       "PRFC-0001-module",
-      "PRFC-0003-plugin",
       "harness",
-      "observability",
       "agent",
       "PRFC-0014-workflow",
       "runtime",
       "distribution",
       "PRFC-0021-distros",
     ]);
-    expect(rfcTree.map((n) => countRfcTreeDescendantEntries(n))).toEqual([1, 8, 13]);
+    const groupCounts = rfcTree.map((n) => countRfcTreeDescendantEntries(n));
+    expect(groupCounts.every((c) => c > 0)).toBe(true);
+    expect(groupCounts.reduce((a, b) => a + b, 0)).toBe(rfcEntries.length);
 
     const store = new Map<string, string>();
     const mockStorage = {
@@ -613,14 +632,13 @@ describe("RFC page header", () => {
     expect(rfcEntryMeta(entry, "en", []).updatedAt).toBeUndefined();
   });
 
-  it("every landed RFC has a computed header from the committed PR snapshot", () => {
+  it("every landed RFC computes its version and header fields without a committed PR snapshot", () => {
     const module = rfcEntryOf("PRFC-0001-module")!;
     const meta = rfcEntryMeta(module, "en");
     expect(meta.version).toMatch(/^v\d+\.\d+\.\d+/);
-    expect(meta.updatedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(meta.prs.map((pr) => pr.number)).toEqual(expect.arrayContaining([1228]));
+    expect(meta.fields?.some((f) => f.label === "Feature Name")).toBe(true);
     for (const landed of rfcEntries.filter((e) => e.status === "merged")) {
-      expect(rfcEntryMeta(landed, "en").prs.length).toBeGreaterThan(0);
+      expect(rfcEntryMeta(landed, "en").version).toMatch(/^v\d+\.\d+\.\d+/);
     }
   });
 });

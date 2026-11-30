@@ -17,7 +17,6 @@
     "forbidCodeLinks": true,
     "requirePrChecklist": true,
     "duplicateAllowed": ["0005"],
-    "seedFile": "packages/landing/src/lib/rfc-pr-status.json",
     "cacheFile": "packages/landing/node_modules/.cache/artspec/rfc-pr-status.json"
   },
   "changelog": {
