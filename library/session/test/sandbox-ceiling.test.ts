@@ -4,11 +4,8 @@
  */
 import { describe, expect, it } from "vitest";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
-import { aboveSandboxCeiling } from "@prismshadow/penguin-library-session/sandbox-ceiling";
-import {
-  applySandboxPick,
-  sessionSandboxOf,
-} from "@prismshadow/penguin-library-session/session-service";
+import { aboveSandboxCeiling } from "../src/sandbox-ceiling.js";
+import { applySandboxPick, sessionSandboxOf } from "../src/session-service.js";
 
 describe("the non-admin ceiling on a Session's sandbox", () => {
   const settings: SandboxSettings = {

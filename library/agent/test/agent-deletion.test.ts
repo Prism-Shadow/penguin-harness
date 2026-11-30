@@ -12,9 +12,9 @@
  *   every Agent is released from the deleting state.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AgentDeletionInfo } from "../src/api/types.js";
+import type { AgentDeletionInfo } from "@prismshadow/penguin-server/api";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
-import { removeAgents } from "@prismshadow/penguin-library-agent/agent-deletion";
+import { removeAgents } from "../src/agent-deletion.js";
 
 const PROJECT = "olivia-default_project";
 /** The one wait the module gives aborted runs, at most (its own constant is not exported). */

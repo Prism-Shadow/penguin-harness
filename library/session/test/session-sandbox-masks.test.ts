@@ -1,7 +1,7 @@
 // `masksPaths` marks a Session whose policy hides paths; `maskPathsSupported` says whether a
 // backend here can enforce it.
 import { describe, expect, it } from "vitest";
-import { sessionSandboxOf } from "@prismshadow/penguin-library-session/session-service";
+import { sessionSandboxOf } from "../src/session-service.js";
 
 describe("a Session's view when its policy masks paths", () => {
   it("is marked only by masked paths, never by a closed temp", () => {
