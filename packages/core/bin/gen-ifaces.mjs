@@ -115,10 +115,12 @@ const excludeGlobs = args.flatMap((a, i) =>
 const excluded = (fileName) =>
   excludeGlobs.some((glob) => {
     const pattern = glob
-      .replace(/[.+{}()]/g, "\\$&")
-      .replace(/\*\*/g, "\0")
+      .replace(/[.+{}()[\]^$|\\?]/g, "\\$&")
+      .replace(/\*\*\//g, "\0")
+      .replace(/\*\*/g, "\u0001")
       .replace(/\*/g, "[^/]*")
-      .replace(/\0/g, ".*");
+      .replace(/\0/g, "(?:[^/]*/)*")
+      .replace(/\1/g, ".*");
     return new RegExp(`^${pattern}$`).test(fileName);
   });
 /** The name in the package.json nearest above `fileName` (null when there is none). */
@@ -163,7 +165,7 @@ const projectsFile = (sf) =>
   !excluded(sf.fileName);
 if (projects.length === 0 || outPath === null) {
   console.error(
-    "usage: gen-ifaces --project <tsconfig> [--project ...] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--root-modules] [--check]",
+    "usage: gen-ifaces --project <tsconfig> [--project ...] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
   );
   process.exit(2);
 }
