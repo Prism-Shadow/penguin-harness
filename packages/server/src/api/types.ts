@@ -3003,6 +3003,8 @@ export type StartMetricData = {
 /** A start-page count as GET /api/contributions answers it. */
 export type StartMetricContribution = WebContribution & StartMetricData;
 
+/** A running external plugin that ships a built `./web` bundle the SPA imports at runtime. */
+
 export interface ContributionsResponse {
   pages: WebPageContribution[];
   pageRemovals: WebPageRemovalContribution[];
@@ -3017,6 +3019,7 @@ export interface ContributionsResponse {
   modules?: string[];
   /** The start page's contributed counts; this server always sends the list, an older one none. */
   startMetrics?: StartMetricContribution[];
+  /** Built `./web` bundles of active external plugins for the SPA to import at runtime. */
 }
 
 export interface PluginConfigResponse {

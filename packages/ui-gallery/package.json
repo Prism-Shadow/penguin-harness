@@ -35,6 +35,7 @@
     "@penguinharness/skilladam-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-skilladam-rsi-toolkit-0.2.19-rc.2.tgz",
     "@penguinharness/skillopt-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-skillopt-rsi-toolkit-0.2.19-rc.2.tgz",
     "@penguinharness/storage": "workspace:*",
+    "@penguinharness/task-manager": "workspace:*",
     "@penguinharness/trace-rsi-toolkit": "https://github.com/Prism-Shadow/penguin-harness-rsi-platform/releases/download/v0.2.0/penguinharness-trace-rsi-toolkit-0.2.19-rc.2.tgz",
     "@prismshadow/a2ui": "workspace:*",
     "@prismshadow/amsp": "workspace:*",

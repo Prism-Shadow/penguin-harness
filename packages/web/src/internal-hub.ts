@@ -17,6 +17,7 @@ export * from "./features/todos";
 
 export {
   PathCapsulesProvider,
+  openTempSession,
   parseOrgKey,
   switchDeskModel,
   useCompany,

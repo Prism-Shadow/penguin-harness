@@ -1,9 +1,10 @@
 # The changelog contract
 
-Loaded on demand from `SKILL.md`, which states the rule: every change ships a bilingual entry in
-`changelog/unreleased/`, inside the PR that makes the change. This file is the shape of that
-entry and the traps around it. `changelog/README.md` is the full spec — read it rather than
-pattern-matching a neighbouring entry.
+The core zero-conflict changelog rules live in the bundled **`artspec-changelog`** skill
+(`.agents/skills/artspec-changelog/SKILL.md`, configured by `artspec.config.json`). Load
+`artspec-changelog` first, then apply the PenguinHarness-specific rules and traps below;
+`changelog/README.md` is the full repo spec. Validate with
+`pnpm --filter @prismshadow/penguin-landing exec artspec check-changelog --base origin/main`.
 
 ## The pair
 

@@ -2,13 +2,8 @@
 
 [中文版](PRFC-0019-rsi-toolkits.zh.md)
 
-> **Source**: `rfcs/PRFC-0019-rsi-toolkits.md` from the design repository [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) — the revision of design PR [#421](https://github.com/Prism-Shadow/penguin-harness-design/pull/421) (plugin library content as module contributions), which lands on the default branch `main` before this mirror; the previous rev took the landed commit [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac).
-> **Rev**: v1.1.0; the conventions for this surface are in [README.md](README.md), and changes from version to version are recorded in `## Changes` at the end.
-
 - Feature Name: `rsi_toolkits`
 - Start Date: 2026-10-10
-- PRFC PR: [Prism-Shadow/penguin-harness-design#293](https://github.com/Prism-Shadow/penguin-harness-design/pull/293)
-- Implementation PR: [Prism-Shadow/penguin-harness#1030](https://github.com/Prism-Shadow/penguin-harness/pull/1030) (replaces [#985](https://github.com/Prism-Shadow/penguin-harness/pull/985))
 - Related: 02 "TAX-020", 04 "MVP-005", 05 "Plugin library", "Benchmark evaluation and optimization"
 
 ## Summary

@@ -689,6 +689,8 @@ export interface PluginItem {
   icon?: IconRef;
   /** The demo the Plugins page's quick start pre-fills (the card's `quickStart`); absent = pre-select its first skill. */
   quickStart?: QuickStartItem;
+  /** The workbench the Plugins page opens after installing on an Agent (the card's `onboarding`); absent = no auto-open. */
+  onboarding?: string;
   /** The card's `composerMode`: an Agent with the hook package gets it as a switch in the composer's "+" menu (sent as `TaskCreateRequest.promptHooks`). */
   composerMode?: true;
   /** Optional slash name contributed by this composer mode. */

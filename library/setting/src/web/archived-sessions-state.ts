@@ -43,6 +43,7 @@ import type {
   SessionStatus,
 } from "@prismshadow/penguin-server/api";
 import * as api from "@prismshadow/penguin-web/internal";
+import { isPageSource } from "@prismshadow/amsp/records";
 import { apiErrorText, activityKeyOf, failureOf } from "@prismshadow/penguin-web/internal";
 import {
   ARCHIVE_ROW_PAGE,
@@ -264,7 +265,8 @@ export function touchesArchive(ev: ServerEvent): boolean {
     (ev.source === "api" ||
       ev.source === "schedule" ||
       ev.source === "cli" ||
-      ev.source === "workbench")
+      ev.source === "workbench" ||
+      isPageSource(ev.source))
   );
 }
 
