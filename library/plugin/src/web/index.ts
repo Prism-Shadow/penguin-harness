@@ -58,7 +58,11 @@ export type { AgentPluginGroup, AgentPluginGroups, AgentPluginStatus } from "./a
 export { PackageUpdateDialog, packageUpdate, type PackageUpdate } from "./plugin-package-update";
 
 export { PluginBatchInstallModal } from "./plugin-batch-install";
-export type { BatchCompleteSummary, BatchInstallResult, BatchPluginItem } from "./plugin-batch-install";
+export type {
+  BatchCompleteSummary,
+  BatchInstallResult,
+  BatchPluginItem,
+} from "./plugin-batch-install";
 
 export { usePluginSourceAssist } from "./plugin-source-assist";
 
