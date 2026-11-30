@@ -358,11 +358,6 @@ export { useSafeMode } from "./rescue/safe-mode";
 export { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
 export { modelCalledKeyless, providerInfo } from "@prismshadow/penguin-server/model-catalog";
 
-export * from "@prismshadow/penguin-library-agent/web";
-export * from "@prismshadow/penguin-library-model/web";
-export * from "@prismshadow/penguin-library-project/web";
-export * from "@prismshadow/penguin-library-trace/web";
-
 // Additional leaf bindings consumed by library/{messaging,observability,plugin,setting}:
 export * from "./components/account/change-password-dialog";
 export * from "./lib/account-sync/theme-packs";
@@ -384,3 +379,8 @@ export * from "./lib/bulk-update";
 export * from "./lib/company-context";
 export * from "./state/user-events";
 export * from "./lib/amsp/user-events";
+
+export * from "@prismshadow/penguin-library-agent/web";
+export * from "@prismshadow/penguin-library-model/web";
+export * from "@prismshadow/penguin-library-project/web";
+export * from "@prismshadow/penguin-library-trace/web";

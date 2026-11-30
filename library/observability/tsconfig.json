@@ -24,7 +24,8 @@
       "@prismshadow/penguin-library-trace/trace": ["../trace/src/trace.ts"],
       "@prismshadow/penguin-library-trace/repos/trace-index": ["../trace/src/repos/trace-index.ts"],
       "@prismshadow/penguin-library-trace/repos": ["../trace/src/repos/index.ts"],
-      "@prismshadow/penguin-library-trace/dates": ["../trace/src/dates.ts"]
+      "@prismshadow/penguin-library-trace/dates": ["../trace/src/dates.ts"],
+      "@prismshadow/penguin-library-trace/cost": ["../trace/src/cost.ts"]
     }
   },
   "include": ["src"],

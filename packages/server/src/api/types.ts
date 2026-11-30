@@ -335,7 +335,6 @@ export type {
 } from "@prismshadow/penguin-library-organization/types";
 export { TICKET_SLUG_PATTERN } from "@prismshadow/penguin-library-organization/types";
 export type {
-  AgentDeletionInfo,
   AgentDeleteResponse,
   AgentDeletionResponse,
 } from "@prismshadow/penguin-library-agent/types";
