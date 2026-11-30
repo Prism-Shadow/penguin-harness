@@ -113,6 +113,7 @@ const LIBRARY_WEB_DOMAINS = [
   "terminal",
   "trace",
   "workbench",
+  "workspace",
 ] as const;
 
 const LEGACY_WEB_FEATURES = [
