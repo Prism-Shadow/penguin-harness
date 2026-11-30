@@ -28,7 +28,7 @@ import {
   TimelineChart,
   type TraceHighlight,
 } from "@prismshadow/penguin-library-trace/web/traces/timeline-chart";
-import { TrendChart } from "@prismshadow/penguin-library-observability/web";
+import { TrendChart } from "@prismshadow/penguin-library-observability/web/usage/trend-chart";
 import {
   RequestsChart,
   TokenBarChart,
