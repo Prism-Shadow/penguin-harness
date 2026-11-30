@@ -26,6 +26,8 @@ export default defineConfig({
     "src/llm/context-limits.ts",
     // Hot-update kernel: zero-dependency subpath so web can bundle it directly.
     "src/kernel/index.ts",
+    // The `penguin-gen-ifaces` CLI, bundled from modular TS sources under src/gen-ifaces/.
+    "src/gen-ifaces/cli.ts",
   ],
   format: ["esm"],
   target: "node24",
@@ -36,6 +38,8 @@ export default defineConfig({
   // static export of core; it has no dependency of its own and holds no state, so the copy in
   // core's dist and the one a host imports beside it are the same pure functions.
   noExternal: ["@prismshadow/amsp", "@prismshadow/skills"],
+  // `typescript` stays dynamically resolved at runtime by gen-ifaces via loadTypeScript().
+  external: ["typescript"],
   // Declarations stay on in every build: the packages built after core in a runtime build
   // (hmr, the CLI, the library) bundle against them from its dist, and a fresh checkout has
   // no earlier declarations to fall back on.
