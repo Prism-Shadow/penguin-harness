@@ -122,7 +122,6 @@ const LEGACY_WEB_FEATURES = [
   "semantic-id",
   "skills",
   "usage",
-  "workspace",
 ] as const;
 
 /**
