@@ -192,7 +192,7 @@ export {
 export type { DraftUploads } from "./lib/draft-uploads";
 export { dropRegionAction, isFileDrag, splitDroppedFiles } from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
-export { isFilePathLike, toWorkspaceRelative } from "./lib/file-path";
+export * from "./lib/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
 export { elidedArgumentsPreview, elidedPreview } from "./lib/history/elided-preview";
@@ -254,7 +254,7 @@ export {
 export type { PermissionLevel, PermissionPick, PresetBlock } from "./lib/permission-level";
 export { onPluginConfigSaved } from "./lib/plugin-config-event";
 export { randomHex } from "./lib/random-id";
-export { resolveReplyLink } from "./lib/reply-link";
+export * from "./lib/reply-link";
 export { inEditable, writeSelectionCopy } from "./lib/selection-copy";
 export {
   LINK_MENU_ITEMS,
@@ -344,25 +344,20 @@ export * from "./lib/workbench-theme";
 export * from "./state/user-events";
 
 // Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
-export { filesApi, filesScopeKey, type FilesScope } from "./api/workspace-files";
-export {
-  dismissNotice,
-  envOnlyNoticeId,
-  skippedNoticeId,
-  useNoticeDismissed,
-} from "./lib/notice-dismissals";
-export { useReaderFind } from "./lib/reader-find";
-export { fetchTextPreview } from "./lib/text-preview";
-export { isShortcut } from "./lib/shortcuts/match";
-export { keymap } from "./lib/shortcuts/store";
+export * from "./api/workspace-files";
+export * from "./lib/notice-dismissals";
+export * from "./lib/reader-find";
+export * from "./lib/text-preview";
+export * from "./lib/shortcuts/match";
+export * from "./lib/shortcuts/store";
 export { adminGetSettings, adminPutSettings, getSession, getWorkbenches } from "./api/endpoints";
-export { ErrorBoundary } from "./rescue/error-boundary";
-export { RescuePanel } from "./rescue/rescue-panel";
-export { useVisualViewportHeight } from "./lib/use-visual-viewport-height";
-export { terminalClipboardAction } from "./lib/shortcuts/terminal-clipboard";
-export { terminalKeyAction } from "./lib/shortcuts/terminal-keys";
-export { HttpStatusError, fetchJson, probeJson } from "./lib/terminal-http";
-export { SETTINGS_SCOPE } from "./lib/unsaved/scopes";
+export * from "./rescue/error-boundary";
+export * from "./rescue/rescue-panel";
+export * from "./lib/use-visual-viewport-height";
+export * from "./lib/shortcuts/terminal-clipboard";
+export * from "./lib/shortcuts/terminal-keys";
+export * from "./lib/terminal-http";
+export * from "./lib/unsaved/scopes";
 
 export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";
