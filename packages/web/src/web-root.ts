@@ -40,7 +40,7 @@ import { AppCenterModule } from "./features/app-center/module";
 import { ModelsModule } from "./features/models/module";
 import { PluginsModule } from "@prismshadow/penguin-library-plugin/web";
 import { MachinesModule } from "./features/machines/module";
-import { BenchmarkModule, UsageModule } from "@prismshadow/penguin-library-observability/web";
+import { UsageModule } from "@prismshadow/penguin-library-observability/web";
 import { TerminalModule } from "./features/terminal/module";
 import { WorkbenchesModule } from "./features/workbenches/module";
 import { CompanyModule } from "./features/company/module";
@@ -52,7 +52,6 @@ import { MessagingModule } from "@prismshadow/penguin-library-messaging/web";
 import { DockModule } from "./features/dock/module";
 import { WorkspaceModule } from "./features/workspace/module";
 import { TracesModule } from "./features/traces/module";
-import { AudioModule } from "./features/audio/module";
 
 @Module({
   children: [
@@ -67,7 +66,6 @@ import { AudioModule } from "./features/audio/module";
     PluginsModule,
     MachinesModule,
     UsageModule,
-    BenchmarkModule,
     TerminalModule,
     WorkbenchesModule,
     CompanyModule,
@@ -79,7 +77,6 @@ import { AudioModule } from "./features/audio/module";
     DockModule,
     WorkspaceModule,
     TracesModule,
-    AudioModule,
   ],
 })
 export class WebRoot {}

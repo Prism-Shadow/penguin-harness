@@ -17,6 +17,7 @@
 import {
   useInstalledPluginPrefix,
   useLibraryHost,
+  usePreinstallExclusions,
   usePushedPluginLibrary,
 } from "@prismshadow/penguin-core";
 import { createRequire } from "node:module";
@@ -28,6 +29,8 @@ const host = serverPackageDir();
 usePushedPluginLibrary(null);
 useInstalledPluginPrefix(null);
 useLibraryHost(host);
+// The cards' own preinstalled set; a test App narrows it (helpers.ts `preinstallRsiWorkbench`).
+usePreinstallExclusions([]);
 
 // The Node loader's copy, inside the plugin domain snapshot (see above). The require form is
 // used because this file belongs to the run's module graph: an `import` here would resolve
@@ -48,10 +51,12 @@ try {
     usePushedPluginLibrary(dir: string | null): void;
     useInstalledPluginPrefix(prefix: string | null): void;
     useLibraryHost(dir: string | null): void;
+    usePreinstallExclusions(names: readonly string[]): void;
   };
   nodeCopy.usePushedPluginLibrary(null);
   nodeCopy.useInstalledPluginPrefix(null);
   nodeCopy.useLibraryHost(host);
+  nodeCopy.usePreinstallExclusions([]);
 } catch {
   // No snapshot beside the server (an install whose plugin domain is a symlink, a future
   // install layout): the graph's copy is then the only one, and it is already named.

@@ -2571,36 +2571,6 @@ export interface AgentAvatarResponse {
 }
 
 // ---------------------------------------------------------------------------
-// Benchmark scoring (display), manual creation and deletion
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// The benchmark domain's vocabulary moved to the benchmark domain package
-// (@prismshadow/penguin-library-benchmark/types, services+http+cli restack S2); re-exported
-// here so the API contract keeps spelling them.
-// ---------------------------------------------------------------------------
-export type {
-  BenchmarkArchiveGitOrigin,
-  BenchmarkCaseScore,
-  BenchmarkCaseSummary,
-  BenchmarkCasesResponse,
-  BenchmarkCreateCase,
-  BenchmarkCreateRequest,
-  BenchmarkCreateResponse,
-  BenchmarkEvaluation,
-  BenchmarkManifestProblem,
-  BenchmarkOrigin,
-  BenchmarkOriginKind,
-  BenchmarkRunScore,
-  BenchmarkStatus,
-  BenchmarkSummary,
-  BenchmarksResponse,
-  BenchmarkArchiveImportRequest,
-  BenchmarkArchiveImportResponse,
-  CaseMaterial,
-} from "@prismshadow/penguin-library-benchmark/types";
-
-// ---------------------------------------------------------------------------
 // Plugin library, and an Agent's installed skills and hooks
 // ---------------------------------------------------------------------------
 
@@ -3549,8 +3519,11 @@ export interface MachinesStopUsingRequest {
 // Web contributions (GET /api/contributions)
 // ---------------------------------------------------------------------------
 
-/** How the web app renders a contributed surface: a name from its own registry, or an iframe. */
-export type RendererRef = { builtin: string } | { iframe: { src: string; namespace: string } };
+/**
+ * How the web app draws a contributed surface: in an iframe of a document the contributing
+ * module serves. There is no other renderer; a contribution naming one does not fit the slot.
+ */
+export type RendererRef = { iframe: { src: string; namespace: string } };
 
 /** One contribution to a web slot: its id, the contributing module, and the slot's data. */
 export interface WebContribution {
@@ -3589,19 +3562,6 @@ export type WebPageData = {
 export type WebPageContribution = WebContribution & WebPageData;
 
 /**
- * The data of one `WebModule.fileRenderers` contribution: the Workspace files it draws, by
- * extension (without the dot, compared case-insensitively), and the renderer that draws one.
- * Where the app shows it is the app's own choice (below a reply's paragraph that links the file).
- */
-export type WebFileRendererData = {
-  extensions: string[];
-  renderer: RendererRef;
-};
-
-/** A file renderer contribution as GET /api/contributions answers it. */
-export type WebFileRendererContribution = WebContribution & WebFileRendererData;
-
-/**
  * The data of one `WebModule.pageRemovals` contribution: the key of a page the web app drops —
  * one of its own or one another plugin contributed. The app drops the routes under the page's
  * path and the pages under it with it, and keeps the page its catch-all leads to.
@@ -3635,7 +3595,6 @@ export type StartMetricContribution = WebContribution & StartMetricData;
 
 export interface ContributionsResponse {
   pages: WebPageContribution[];
-  fileRenderers: WebFileRendererContribution[];
   pageRemovals: WebPageRemovalContribution[];
   agentTabs: WebContribution[];
   sessionTabs: WebContribution[];
@@ -3767,15 +3726,20 @@ export interface InstalledPluginsResponse {
 /**
  * What a backend's link can do. The shell cannot create tabs (the Web App's <webview> does) and
  * throttles and measures its guests; the extension creates, closes and focuses tabs itself and
- * has no cookie store the server may touch.
+ * has no cookie store the server may touch. A machine's hub link (the server that added it) is
+ * the extension's kind, but its tabs belong to Sessions and it hears the agents' activity.
  */
 export interface BrowserLinkCapabilities {
-  /** `open-tab`, `close-tab` and `activate-tab` are answered (chrome). */
+  /** `open-tab`, `close-tab` and `activate-tab` are answered (chrome, hub). */
   createsTabs: boolean;
   /** `throttle` and the `metrics` events (builtin). */
   throttles: boolean;
   /** `set-cookies` and `clear-data` (builtin). */
   cookieStore: boolean;
+  /** Each tab belongs to a Session, and an action sees only its own Session's (builtin, hub). */
+  sessionScoped: boolean;
+  /** `activity` is answered: the far side shows the agents at work itself (hub). */
+  hearsActivity: boolean;
 }
 
 /**

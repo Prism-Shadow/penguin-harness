@@ -520,7 +520,7 @@ export interface OrganizationPatchRequest {
  * ids carry a `co_` / `ch_` prefix, a non-admin's Project id its owner's `<username>-`, a
  * Benchmark id is kebab-case — and its own set of ids to avoid.
  */
-export type SemanticIdKind = "org" | "channel" | "project" | "agent" | "benchmark";
+export type SemanticIdKind = "org" | "channel" | "project" | "agent";
 
 /**
  * A semantic id proposed for a display name — every create dialog that names an object with a
