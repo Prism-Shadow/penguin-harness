@@ -11,7 +11,7 @@
  * change hands between engines at any commit.
  */
 
-/** Relative '/'-separated path inside a subtree (no leading/trailing '/', no '.', '..', or '\'). */
+/** Validated relative '/'-separated input/extractable path (no leading/trailing '/', no '.', '..', or '\'). */
 export type GitRelPath = string;
 
 /** Full lowercase hex Git object id (40 hex for SHA-1; 64 hex reserved for SHA-256). */
@@ -35,8 +35,10 @@ export interface GitTimestamp {
 /**
  * Source of a file's bytes for a commit: direct filesystem path for bulk/large files, bytes for
  * tests or tiny generated files. Disk sources are expected to be caller-owned files; engines detect
- * concurrent modifications via size/inode/ctime/mtime checks (and deny write-sharing on Windows
- * when the native OS API is available) and reject them with `SOURCE_CHANGED`.
+ * concurrent modifications via size/inode/ctime/mtime checks (and deny write-sharing + verify file
+ * identity on Windows when the native OS API is available) and reject them with `SOURCE_CHANGED`.
+ * Engines enforce a 256 MiB per-blob ceiling (`IO_ERROR`) on both commits and extractions so a
+ * commit can never publish a blob that another engine cannot safely restore in bounded memory.
  */
 export type GitFileSource = { kind: "file"; path: string } | { kind: "bytes"; body: Uint8Array };
 
@@ -81,8 +83,8 @@ export interface GitCommitInput {
 }
 
 export interface GitTreeEntry {
-  /** Relative '/'-separated entry path (may include legacy names such as '\' from existing trees for caller filtering; `extractTree` validates extractability). */
-  rel: GitRelPath;
+  /** Raw '/'-separated entry path from the tree object (may include legacy names such as '\' for caller filtering; `extractTree` validates `GitRelPath` extractability). */
+  rel: string;
   /** Git blob OID (content hash), returned directly from the tree object at zero extra cost. */
   oid: GitOid;
   mode: GitFileMode;

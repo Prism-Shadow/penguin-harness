@@ -9,7 +9,6 @@
  * `git hash-object -w -t tree|commit`, and advances refs atomically via interactive
  * `git update-ref --no-deref --stdin`.
  */
-import { AsyncLocalStorage } from "node:async_hooks";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
@@ -37,7 +36,11 @@ export interface CliGitProgram {
 const NULL_CONFIG = process.platform === "win32" ? "NUL" : "/dev/null";
 const EXTRACT_LOCK_NAME = ".git";
 const MAX_SYMREF_DEPTH = 8;
-const WIN32_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+const MAX_BLOB_BYTES = 256 * 1024 * 1024;
+const OPEN_PROBE_TIMEOUT_MS = 10_000;
+const REF_PREFIX_BYTES = Buffer.from("ref:", "ascii");
+const WIN32_RESERVED =
+  /^(con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])(\.|$)/i;
 
 function isolatedEnv(git: CliGitProgram, extraEnv?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
@@ -94,13 +97,26 @@ function runGit(
   git: CliGitProgram,
   gitdir: string,
   args: string[],
-  opts: { input?: Uint8Array; env?: NodeJS.ProcessEnv; allowNonZero?: boolean } = {},
+  opts: {
+    input?: Uint8Array;
+    env?: NodeJS.ProcessEnv;
+    allowNonZero?: boolean;
+    timeoutMs?: number;
+  } = {},
 ): Promise<{ status: number; stdout: Buffer; stderr: string }> {
   return new Promise((resolve, reject) => {
     let settled = false;
+    let timedOut = false;
+    let timer: NodeJS.Timeout | undefined;
+    let fallbackTimer: NodeJS.Timeout | undefined;
+    const clearTimers = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      if (fallbackTimer !== undefined) clearTimeout(fallbackTimer);
+    };
     const fail = (err: Error) => {
       if (settled) return;
       settled = true;
+      clearTimers();
       reject(err);
     };
     const child = startGit(git, gitdir, args, opts.env);
@@ -110,6 +126,21 @@ function runGit(
     if (!child.stdin || !child.stdout || !child.stderr) {
       fail(gitError("IO_ERROR", `git ${args[0] ?? ""}: failed to open stdio pipes`));
       return;
+    }
+    if (opts.timeoutMs !== undefined) {
+      timer = setTimeout(() => {
+        timedOut = true;
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          // ignore
+        }
+        fallbackTimer = setTimeout(() => {
+          fail(gitError("IO_ERROR", `git ${args[0] ?? ""}: timed out after ${opts.timeoutMs}ms`));
+        }, 1_000);
+        fallbackTimer.unref?.();
+      }, opts.timeoutMs);
+      timer.unref?.();
     }
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
@@ -123,6 +154,11 @@ function runGit(
     child.on("close", (code, signal) => {
       if (settled) return;
       settled = true;
+      clearTimers();
+      if (timedOut) {
+        reject(gitError("IO_ERROR", `git ${args[0] ?? ""}: timed out after ${opts.timeoutMs}ms`));
+        return;
+      }
       if (signal !== null) {
         reject(gitError("IO_ERROR", `git ${args[0] ?? ""}: killed by ${signal}`));
         return;
@@ -246,25 +282,40 @@ function parseCommit(oid: string, body: Buffer): RawCommit {
   const text = body.toString("utf8");
   const split = text.indexOf("\n\n");
   const header = split === -1 ? text : text.slice(0, split);
-  let tree = "";
-  const parents: string[] = [];
-  let committerTime = 0;
-  for (const line of header.split("\n")) {
-    if (line.startsWith("tree ")) {
-      tree = line.slice(5).trim();
-    } else if (line.startsWith("parent ")) {
-      const pid = line.slice(7).trim();
-      if (!isHexOid(pid)) {
-        throw gitError("REPO_CORRUPT", `commit ${oid} has invalid parent oid: ${pid}`);
-      }
-      parents.push(pid);
-    } else if (line.startsWith("committer ")) {
-      const m = /\s(-?\d+)\s+[+-]\d{4}$/.exec(line);
-      if (m) committerTime = Number(m[1]);
-    }
+  const lines = header.split("\n");
+  if (lines.length === 0 || !lines[0]!.startsWith("tree ")) {
+    throw gitError("REPO_CORRUPT", `commit ${oid} is missing a leading tree header`);
   }
+  const tree = lines[0]!.slice(5);
   if (!isHexOid(tree)) {
-    throw gitError("REPO_CORRUPT", `commit ${oid} is missing a valid tree header`);
+    throw gitError("REPO_CORRUPT", `commit ${oid} has invalid tree oid: ${tree}`);
+  }
+  const parents: string[] = [];
+  let idx = 1;
+  while (idx < lines.length && lines[idx]!.startsWith("parent ")) {
+    const pid = lines[idx]!.slice(7);
+    if (!isHexOid(pid)) {
+      throw gitError("REPO_CORRUPT", `commit ${oid} has invalid parent oid: ${pid}`);
+    }
+    parents.push(pid);
+    idx += 1;
+  }
+  if (idx >= lines.length || !lines[idx]!.startsWith("author ")) {
+    throw gitError("REPO_CORRUPT", `commit ${oid} is missing author header`);
+  }
+  idx += 1;
+  if (idx >= lines.length || !lines[idx]!.startsWith("committer ")) {
+    throw gitError("REPO_CORRUPT", `commit ${oid} is missing committer header`);
+  }
+  const committerMatch = /\s(-?\d+)\s+[+-]\d{4}$/.exec(lines[idx]!);
+  if (!committerMatch) {
+    throw gitError("REPO_CORRUPT", `commit ${oid} has invalid committer timestamp`);
+  }
+  const committerTime = Number(committerMatch[1]);
+  for (let i = idx + 1; i < lines.length; i++) {
+    if (lines[i]!.startsWith("tree ") || lines[i]!.startsWith("parent ")) {
+      throw gitError("REPO_CORRUPT", `commit ${oid} has misplaced header: ${lines[i]}`);
+    }
   }
   return { tree, parents, committerTime };
 }
@@ -303,13 +354,19 @@ async function writeAll(fh: fs.FileHandle, buf: Buffer): Promise<void> {
   }
 }
 
+type ActiveDiscard = {
+  remaining: number;
+  finish: () => void;
+  reject: (err: Error) => void;
+};
+
 class CatFileBatch {
   private child: ChildProcessWithoutNullStreams | null = null;
   private pending: Buffer[] = [];
   private waiting: BatchRequest[] = [];
   private activeBuffer: Extract<BatchRequest, { kind: "buffer" }> | null = null;
   private activeStream: Extract<BatchRequest, { kind: "stream" }> | null = null;
-  private skipBytes = 0;
+  private activeDiscard: ActiveDiscard | null = null;
   private failed: Error | null = null;
   private closed = false;
   private closing: Promise<void> | null = null;
@@ -348,7 +405,7 @@ class CatFileBatch {
         this.waiting.length > 0 ||
         this.activeStream !== null ||
         this.activeBuffer !== null ||
-        this.skipBytes > 0
+        this.activeDiscard !== null
       ) {
         const msg = Buffer.concat(stderr).toString("utf8").trim();
         this.failAll(
@@ -362,7 +419,6 @@ class CatFileBatch {
   private failAll(err: Error): void {
     this.failed = err;
     this.pending = [];
-    this.skipBytes = 0;
     const child = this.child;
     this.child = null;
     if (child !== null) {
@@ -372,6 +428,9 @@ class CatFileBatch {
         // ignore
       }
     }
+    const activeDiscard = this.activeDiscard;
+    this.activeDiscard = null;
+    if (activeDiscard !== null) activeDiscard.reject(err);
     const activeBuf = this.activeBuffer;
     this.activeBuffer = null;
     if (activeBuf !== null) activeBuf.reject(err);
@@ -393,39 +452,53 @@ class CatFileBatch {
     this.pending = [];
 
     while (buf.length > 0 || this.waiting.length > 0) {
-      if (this.skipBytes > 0) {
+      if (this.activeDiscard !== null) {
         if (buf.length === 0) break;
-        const drop = Math.min(buf.length, this.skipBytes);
-        buf = buf.subarray(drop);
-        this.skipBytes -= drop;
+        const req = this.activeDiscard;
+        if (req.remaining > 0) {
+          const drop = Math.min(buf.length, req.remaining);
+          buf = buf.subarray(drop);
+          req.remaining -= drop;
+          if (req.remaining > 0 || buf.length === 0) continue;
+        }
+        if (buf[0] !== 0x0a) {
+          this.failAll(gitError("REPO_CORRUPT", "cat-file --batch missing trailing LF"));
+          return;
+        }
+        buf = buf.subarray(1);
+        this.activeDiscard = null;
+        req.finish();
         continue;
       }
 
       if (this.activeBuffer !== null) {
         if (buf.length === 0) break;
         const req = this.activeBuffer;
-        const take = Math.min(buf.length, req.remaining);
-        if (take > 0) {
+        if (req.remaining > 0) {
+          const take = Math.min(buf.length, req.remaining);
           req.chunks.push(Buffer.from(buf.subarray(0, take)));
           buf = buf.subarray(take);
           req.remaining -= take;
+          if (req.remaining > 0 || buf.length === 0) continue;
         }
-        if (req.remaining === 0) {
-          this.activeBuffer = null;
-          this.skipBytes = 1;
-          req.resolve({ type: req.type, body: Buffer.concat(req.chunks) });
+        if (buf[0] !== 0x0a) {
+          this.failAll(gitError("REPO_CORRUPT", "cat-file --batch missing trailing LF"));
+          return;
         }
+        buf = buf.subarray(1);
+        this.activeBuffer = null;
+        req.resolve({ type: req.type, body: Buffer.concat(req.chunks) });
         continue;
       }
 
       if (this.activeStream !== null) {
         if (buf.length === 0) break;
         const req = this.activeStream;
-        const take = Math.min(buf.length, req.remaining);
-        const slice = Buffer.from(buf.subarray(0, take));
-        buf = buf.subarray(take);
-        req.remaining -= take;
-        if (take > 0) {
+        if (req.remaining > 0) {
+          const take = Math.min(buf.length, req.remaining);
+          const slice = Buffer.from(buf.subarray(0, take));
+          buf = buf.subarray(take);
+          req.remaining -= take;
           this.pendingWrites += 1;
           this.child?.stdout.pause();
           req.writing = req.writing.then(async () => {
@@ -444,29 +517,32 @@ class CatFileBatch {
               if (this.pendingWrites === 0) this.child?.stdout.resume();
             }
           });
+          if (req.remaining > 0 || buf.length === 0) continue;
         }
-        if (req.remaining === 0) {
-          this.activeStream = null;
-          this.skipBytes = 1;
-          const finishReq = req;
-          void finishReq.writing.then(async () => {
-            const fh = finishReq.fh;
-            finishReq.fh = null;
-            if (finishReq.writeError !== null) {
-              await fh?.close().catch(() => undefined);
-              finishReq.reject(
-                gitError("IO_ERROR", `cannot write ${finishReq.targetPath}`, finishReq.writeError),
-              );
-              return;
-            }
-            try {
-              if (fh !== null) await fh.close();
-              finishReq.resolve(finishReq.totalBytes);
-            } catch (err) {
-              finishReq.reject(gitError("IO_ERROR", `cannot write ${finishReq.targetPath}`, err));
-            }
-          });
+        if (buf[0] !== 0x0a) {
+          this.failAll(gitError("REPO_CORRUPT", "cat-file --batch missing trailing LF"));
+          return;
         }
+        buf = buf.subarray(1);
+        this.activeStream = null;
+        const finishReq = req;
+        void finishReq.writing.then(async () => {
+          const fh = finishReq.fh;
+          finishReq.fh = null;
+          if (finishReq.writeError !== null) {
+            await fh?.close().catch(() => undefined);
+            finishReq.reject(
+              gitError("IO_ERROR", `cannot write ${finishReq.targetPath}`, finishReq.writeError),
+            );
+            return;
+          }
+          try {
+            if (fh !== null) await fh.close();
+            finishReq.resolve(finishReq.totalBytes);
+          } catch (err) {
+            finishReq.reject(gitError("IO_ERROR", `cannot write ${finishReq.targetPath}`, err));
+          }
+        });
         continue;
       }
 
@@ -501,44 +577,46 @@ class CatFileBatch {
 
       if (head.kind === "buffer") {
         if (head.expectedType !== undefined && type !== head.expectedType) {
-          // Discard wrong-type payload without buffering it in memory.
-          this.skipBytes = len + 1;
-          head.resolve({ wrongType: type });
+          // Discard wrong-type payload without buffering it, keeping the request active until trailing LF.
+          this.activeDiscard = {
+            remaining: len,
+            finish: () => head.resolve({ wrongType: type }),
+            reject: head.reject,
+          };
           continue;
         }
-        if (len === 0) {
-          this.skipBytes = 1;
-          head.resolve({ type, body: Buffer.alloc(0) });
-        } else {
-          head.type = type;
-          head.remaining = len;
-          this.activeBuffer = head;
-        }
+        head.type = type;
+        head.remaining = len;
+        this.activeBuffer = head;
       } else {
         if (type !== "blob") {
           void head.fh?.close().catch(() => undefined);
-          head.reject(gitError("REPO_CORRUPT", `expected blob object, got ${type}`));
-          this.skipBytes = len + 1;
+          this.activeDiscard = {
+            remaining: len,
+            finish: () =>
+              head.reject(gitError("REPO_CORRUPT", `expected blob object, got ${type}`)),
+            reject: head.reject,
+          };
+          continue;
+        }
+        if (len > MAX_BLOB_BYTES) {
+          void head.fh?.close().catch(() => undefined);
+          this.activeDiscard = {
+            remaining: len,
+            finish: () =>
+              head.reject(
+                gitError(
+                  "IO_ERROR",
+                  `blob exceeds maximum extraction size (${len} > ${MAX_BLOB_BYTES} bytes)`,
+                ),
+              ),
+            reject: head.reject,
+          };
           continue;
         }
         head.remaining = len;
         head.totalBytes = len;
-        if (len === 0) {
-          this.skipBytes = 1;
-          const finishReq = head;
-          void finishReq.writing.then(async () => {
-            const fh = finishReq.fh;
-            finishReq.fh = null;
-            try {
-              if (fh !== null) await fh.close();
-              finishReq.resolve(0);
-            } catch (err) {
-              finishReq.reject(gitError("IO_ERROR", `cannot write ${finishReq.targetPath}`, err));
-            }
-          });
-        } else {
-          this.activeStream = head;
-        }
+        this.activeStream = head;
       }
     }
 
@@ -732,14 +810,24 @@ async function findPackedRef(filePath: string, ref: string): Promise<string | nu
           : rawLine;
       if (line.length === 0 || line[0] === 0x23 || line[0] === 0x5e) return null;
       const sp = line.indexOf(0x20);
-      if (sp === -1) {
+      if (sp !== 40) {
         throw gitError("INVALID_REF", `malformed record in packed-refs`);
       }
       const oid = line.subarray(0, sp).toString("latin1");
       if (!isHexOid(oid)) {
         throw gitError("INVALID_REF", `malformed oid in packed-refs`);
       }
-      if (Buffer.compare(line.subarray(sp + 1), wantName) !== 0) return null;
+      const refBytes = line.subarray(sp + 1);
+      if (refBytes.length === 0) {
+        throw gitError("INVALID_REF", `missing ref name in packed-refs`);
+      }
+      for (let i = 0; i < refBytes.length; i++) {
+        const b = refBytes[i]!;
+        if (b <= 0x20 || b === 0x7f) {
+          throw gitError("INVALID_REF", `malformed ref name in packed-refs`);
+        }
+      }
+      if (Buffer.compare(refBytes, wantName) !== 0) return null;
       return oid;
     };
     for (;;) {
@@ -805,13 +893,14 @@ async function resolveHeadFs(
 ): Promise<{ ref: string; commit: string | null }> {
   const headPath = path.join(gitdir, "HEAD");
   let ref: string;
-  const headLink = await fs
-    .lstat(headPath)
-    .then((st) => (st.isSymbolicLink() ? fs.readlink(headPath) : null))
-    .catch(() => null);
-  if (headLink !== null) {
-    // Legacy symlink HEAD: validate link text as a ref name without following arbitrary filesystem paths.
-    if (!isValidRefName(headLink)) {
+  const headStat = await fs.lstat(headPath).catch(() => null);
+  if (headStat?.isSymbolicLink()) {
+    // Legacy symlink HEAD: read raw bytes and require strict UTF-8 ref name without following filesystem paths.
+    const headLinkBuf = await fs.readlink(headPath, { encoding: "buffer" }).catch((err) => {
+      throw gitError("INVALID_REF", `cannot read symbolic link HEAD in ${gitdir}`, err);
+    });
+    const headLink = decodeStrictUtf8(headLinkBuf);
+    if (headLink === null || !isValidRefName(headLink)) {
       throw gitError("INVALID_REF", `${gitdir} has an invalid symbolic link HEAD`);
     }
     ref = headLink;
@@ -905,7 +994,7 @@ function classifyUpdateRefError(stderr: string): GitErrorCode {
     return "IO_ERROR";
   }
   if (
-    /is at [0-9a-f]+ but expected|reference is missing but expected|but expected [0-9a-f]+|reference already exists|exists; cannot create|unable to resolve reference|unable to create .*\.lock.*file exists|another git process/i.test(
+    /is at [0-9a-f]+ but expected|reference is missing but expected|but expected [0-9a-f]+|reference already exists|exists; cannot create|cannot lock ref .*(?:exists|is at|expected|file exists|not a directory|is a directory)|unable to create .*\.lock.*file exists|another git process/i.test(
       stderr,
     )
   ) {
@@ -975,14 +1064,15 @@ async function updateRefCas(
       } else {
         void readRegularFileNonblock(refPath, ref, 64 * 1024, true).then(
           (looseBytes) => {
-            if (looseBytes !== null) {
-              const decoded = decodeStrictUtf8(looseBytes);
-              if (decoded !== null && /^ref:[ \t]+/.test(stripEol(decoded))) {
-                abortedReason = `ref ${ref} is a symbolic ref`;
-                child.stdin.write("abort\n");
-                child.stdin.end();
-                return;
-              }
+            if (
+              looseBytes !== null &&
+              looseBytes.length >= 4 &&
+              looseBytes.subarray(0, 4).equals(REF_PREFIX_BYTES)
+            ) {
+              abortedReason = `ref ${ref} is a symbolic ref`;
+              child.stdin.write("abort\n");
+              child.stdin.end();
+              return;
             }
             child.stdin.write("commit\n");
             child.stdin.end();
@@ -1078,39 +1168,49 @@ function hashFileHandleToBlob(
   });
 }
 
+function validateCommitPaths(paths: readonly string[]): void {
+  const seenFiles = new Set<string>();
+  const seenDirs = new Set<string>();
+  for (const rel of paths) {
+    if (!isSafeRelPath(rel)) {
+      throw gitError("INVALID_PATH", `unsafe path: ${rel}`);
+    }
+    if (seenFiles.has(rel) || seenDirs.has(rel)) {
+      throw gitError("INVALID_PATH", `conflicting or duplicate path: ${rel}`);
+    }
+    seenFiles.add(rel);
+    let idx = rel.indexOf("/");
+    while (idx !== -1) {
+      const dir = rel.slice(0, idx);
+      if (seenFiles.has(dir)) {
+        throw gitError("INVALID_PATH", `conflicting file/directory path: ${dir} vs ${rel}`);
+      }
+      seenDirs.add(dir);
+      idx = rel.indexOf("/", idx + 1);
+    }
+  }
+}
+
 function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
   let closed = false;
   let closing: Promise<void> | null = null;
   const batch = new CatFileBatch(git, gitdir);
-  const opContext = new AsyncLocalStorage<object>();
-  const activeOps = new Map<object, Promise<unknown>>();
+  const activeOps = new Set<Promise<unknown>>();
 
   const runAdmitted = <T>(fn: () => Promise<T>): Promise<T> => {
     if (closed) return Promise.reject(gitError("IO_ERROR", "GitRepo has been closed"));
-    const token = {};
-    let resolveDone!: () => void;
-    const done = new Promise<void>((r) => {
-      resolveDone = r;
-    });
-    activeOps.set(token, done);
     let p: Promise<T>;
     try {
-      p = opContext.run(token, fn);
+      p = fn();
     } catch (err) {
-      activeOps.delete(token);
-      resolveDone();
       return Promise.reject(err);
     }
-    void p.then(
-      () => {
-        activeOps.delete(token);
-        resolveDone();
-      },
-      () => {
-        activeOps.delete(token);
-        resolveDone();
-      },
+    const settled = p.then(
+      () => undefined,
+      () => undefined,
     );
+    activeOps.add(settled);
+    void settled.finally(() => activeOps.delete(settled));
     return p;
   };
 
@@ -1156,12 +1256,10 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
   async function hashCommitFiles(
     files: readonly GitCommitFile[],
   ): Promise<Array<{ rel: string; oid: string; mode: GitFileMode }>> {
+    validateCommitPaths(files.map((f) => f.rel));
     const out: Array<{ rel: string; oid: string; mode: GitFileMode }> = new Array(files.length);
     for (let i = 0; i < files.length; i++) {
       const f = files[i]!;
-      if (!isSafeRelPath(f.rel)) {
-        throw gitError("INVALID_PATH", `unsafe path: ${f.rel}`);
-      }
       const mode: GitFileMode = f.mode === "100755" ? "100755" : "100644";
       if (f.source.kind === "file") {
         const filePath = f.source.path;
@@ -1186,6 +1284,12 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           const stBefore = await fh.stat({ bigint: true });
           if (!stBefore.isFile()) {
             throw gitError("IO_ERROR", `${filePath} is not a regular file`);
+          }
+          if (stBefore.size > BigInt(MAX_BLOB_BYTES)) {
+            throw gitError(
+              "IO_ERROR",
+              `${filePath} exceeds maximum blob size (${stBefore.size} > ${MAX_BLOB_BYTES} bytes)`,
+            );
           }
           const sourceChanged = async (): Promise<boolean> => {
             const stHandle = await fh.stat({ bigint: true }).catch(() => null);
@@ -1230,6 +1334,12 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           await fh.close().catch(() => undefined);
         }
       } else {
+        if (f.source.body.byteLength > MAX_BLOB_BYTES) {
+          throw gitError(
+            "IO_ERROR",
+            `${f.rel} exceeds maximum blob size (${f.source.body.byteLength} > ${MAX_BLOB_BYTES} bytes)`,
+          );
+        }
         const res = await runGit(git, gitdir, ["hash-object", "-w", "--no-filters", "--stdin"], {
           input: f.source.body,
         });
@@ -1455,21 +1565,31 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
             files.push(e.rel);
           }
 
+          if (lockOwned) {
+            lockOwned = false;
+            try {
+              await fs.unlink(lockPath);
+            } catch (err) {
+              if ((err as NodeJS.ErrnoException).code !== "ENOENT") {
+                throw gitError("IO_ERROR", `cannot remove extraction lock ${lockPath}`, err);
+              }
+            }
+          }
           return { files, totalBytes };
         } finally {
           if (lockOwned) {
-            await fs.rm(lockPath, { force: true }).catch(() => undefined);
+            await fs.unlink(lockPath).catch(() => undefined);
           }
         }
       });
     },
 
-    commit(input: GitCommitInput): Promise<string> {
-      return runAdmitted(async () => {
-        const refName = input.ref;
-        const parentOid = input.parent;
-        const prefix = input.prefix;
-        const beforeMoveRef = input.beforeMoveRef;
+    async commit(input: GitCommitInput): Promise<string> {
+      const refName = input.ref;
+      const parentOid = input.parent;
+      const prefix = input.prefix;
+      const beforeMoveRef = input.beforeMoveRef;
+      const prepared = await runAdmitted(async () => {
         if (!isValidRefName(refName)) {
           throw gitError("INVALID_REF", `invalid ref name: ${refName}`);
         }
@@ -1722,29 +1842,21 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         const ct = await runGit(git, gitdir, ["hash-object", "-w", "-t", "commit", "--stdin"], {
           input: commitPayload,
         });
-        const commitOid = ct.stdout.toString("utf8").trim();
-
-        if (beforeMoveRef !== undefined) {
-          await beforeMoveRef.call(input, { commit: commitOid, tree: treeOid });
-          if (closed) throw gitError("IO_ERROR", "GitRepo has been closed");
-        }
-
-        await updateRefCas(git, gitdir, refName, commitOid, parentOid);
-        return commitOid;
+        return { commit: ct.stdout.toString("utf8").trim(), tree: treeOid };
       });
+
+      if (beforeMoveRef !== undefined) {
+        await beforeMoveRef.call(input, prepared);
+      }
+
+      await runAdmitted(() => updateRefCas(git, gitdir, refName, prepared.commit, parentOid));
+      return prepared.commit;
     },
 
     close(): Promise<void> {
       closed = true;
       if (closing === null) {
-        closing = Promise.allSettled([...activeOps.values()]).then(async () => {
-          await batch.close();
-          opContext.disable();
-        });
-      }
-      const selfToken = opContext.getStore();
-      if (selfToken !== undefined && activeOps.has(selfToken)) {
-        return Promise.resolve();
+        closing = Promise.allSettled([...activeOps]).then(() => batch.close());
       }
       return closing;
     },
@@ -1782,6 +1894,7 @@ export function createCliGitEngine(
       await cfgFh?.close().catch(() => undefined);
       const check = await runGit(git, gitdir, ["rev-parse", "--show-object-format"], {
         allowNonZero: true,
+        timeoutMs: OPEN_PROBE_TIMEOUT_MS,
       });
       if (check.status !== 0) {
         throw gitError("IO_ERROR", `${gitdir} is not a valid git repository: ${check.stderr}`);
@@ -1792,6 +1905,7 @@ export function createCliGitEngine(
       }
       const refFmt = await runGit(git, gitdir, ["rev-parse", "--show-ref-format"], {
         allowNonZero: true,
+        timeoutMs: OPEN_PROBE_TIMEOUT_MS,
       });
       const backend = refFmt.status === 0 ? refFmt.stdout.toString("utf8").trim() : "";
       // Older Git (< 2.45) echoes unknown `--show-ref-format` with exit 0; fall back to probing `reftable/`.

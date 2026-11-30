@@ -106,7 +106,7 @@ import {
   socketPathIn,
   type WorkbenchPlace,
 } from "./data-dirs.js";
-import { migrateWorkbenches } from "./migrate.js";
+import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
 import { WorkbenchSubscriptions } from "./subscribe.js";
 import {
   BUILD_DIR,
@@ -374,8 +374,8 @@ export class WorkbenchService implements Workbenches {
   private readonly removing = new Set<string>();
   /** Loaded revisions whose version commit has not yet succeeded (e.g. engine started later). */
   private readonly unrecorded = new Map<string, { revision: string; by?: VersionAuthor }>();
-  /** In-flight deferred history retries, drained alongside `loading` by `remove()` and `releaseAgent()`. */
-  private readonly recording = new Map<string, Promise<void>>();
+  /** Single per-workbench queue serializing both loads and deferred history retries. */
+  private readonly queue = new Map<string, Promise<unknown>>();
   private resources: ClassCtx["resources"] | null = null;
   private disposed = false;
   /**
@@ -564,13 +564,15 @@ export class WorkbenchService implements Workbenches {
     enabled: boolean,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
-    const folder = await this.folder(projectId, agentId, workbenchId);
-    await writeSwitch(folder.dir, enabled);
-    const all = await this.agentEnabled(projectId, agentId);
-    const { info, loaded } = await this.settle(projectId, agentId, folder, all, by);
-    // A load announces itself; anything else is announced here, so open pages follow the switch.
-    if (!loaded) this.notify(projectId, agentId, info);
-    return info;
+    return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
+      const folder = await this.folder(projectId, agentId, workbenchId);
+      await writeSwitch(folder.dir, enabled);
+      const all = await this.agentEnabled(projectId, agentId);
+      const { info, loaded } = await this.settle(projectId, agentId, folder, all, by);
+      // A load announces itself; anything else is announced here, so open pages follow the switch.
+      if (!loaded) this.notify(projectId, agentId, info);
+      return info;
+    });
   }
 
   async setAgentEnabled(
@@ -578,16 +580,18 @@ export class WorkbenchService implements Workbenches {
     agentId: string,
     enabled: boolean,
   ): Promise<{ workbenches: WorkbenchInfo[]; enabled: boolean }> {
-    await this.migrate(projectId, agentId);
-    const base = workbenchesDir(this.paths.root, projectId, agentId);
-    await writeSwitch(base, enabled);
-    const workbenches: WorkbenchInfo[] = [];
-    for (const folder of await listFolders(base)) {
-      const { info, loaded } = await this.settle(projectId, agentId, folder, enabled);
-      if (!loaded) this.notify(projectId, agentId, info);
-      workbenches.push(info);
-    }
-    return { workbenches, enabled };
+    return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
+      await this.migrate(projectId, agentId);
+      const base = workbenchesDir(this.paths.root, projectId, agentId);
+      await writeSwitch(base, enabled);
+      const workbenches: WorkbenchInfo[] = [];
+      for (const folder of await listFolders(base)) {
+        const { info, loaded } = await this.settle(projectId, agentId, folder, enabled);
+        if (!loaded) this.notify(projectId, agentId, info);
+        workbenches.push(info);
+      }
+      return { workbenches, enabled };
+    });
   }
 
   /**
@@ -746,76 +750,83 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
     by?: VersionAuthor,
   ): Promise<void> {
-    const folder = await this.folder(projectId, agentId, workbenchId);
-    const k = key(projectId, agentId, workbenchId);
-    // Nothing may write into the folder while it is deleted: a load writes `.build/`, and a
-    // file recreated there mid-delete fails the rm on Windows (ENOTEMPTY). Pending reloads are
-    // dropped, none is scheduled until the folder is gone, and one already running finishes.
     const root = this.paths.root;
     const agent = agentDir(root, projectId, agentId);
-    if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
-    this.removing.add(k);
-    try {
-      const t = this.pending.get(k);
-      if (t) clearTimeout(t);
-      this.pending.delete(k);
-      await this.loading.get(k)?.catch(() => undefined);
-      await this.recording.get(k)?.catch(() => undefined);
-      // Move the live folder to a dot-prefixed sibling first so filesystem write permission is
-      // verified atomically before touching Git history, and roll back the rename if Git fails.
-      const staged = path.join(
-        path.dirname(folder.dir),
-        `.${folder.id}.removing-${crypto.randomBytes(4).toString("hex")}`,
-      );
-      await fs.promises.rename(folder.dir, staged);
+    return serializeAgentWorkbenches(agent, async () => {
+      const folder = await this.folder(projectId, agentId, workbenchId);
+      const k = key(projectId, agentId, workbenchId);
+      // Nothing may write into the folder while it is deleted: a load writes `.build/`, and a
+      // file recreated there mid-delete fails the rm on Windows (ENOTEMPTY). Pending reloads are
+      // dropped, none is scheduled until the folder is gone, and one already running finishes.
+      if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
+      this.removing.add(k);
       try {
-        const hasRepo = await fs.promises
-          .stat(agentStateRepoDir(agent))
-          .then((s) => s.isDirectory())
-          .catch((err: unknown) => {
-            if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return false;
-            throw err;
-          });
-        if (hasRepo) {
-          await this.repo(projectId, agentId).removePath(
-            repoPath(workbenchId),
-            `workbench ${workbenchId}: removed`,
-            { by },
-          );
+        const t = this.pending.get(k);
+        if (t) clearTimeout(t);
+        this.pending.delete(k);
+        await this.queue.get(k)?.catch(() => undefined);
+        // Move the live folder to a dot-prefixed sibling first so filesystem write permission is
+        // verified atomically before touching Git history, and roll back the rename if Git fails.
+        const staged = path.join(
+          path.dirname(folder.dir),
+          `.${folder.id}.removing-${crypto.randomBytes(4).toString("hex")}`,
+        );
+        await fs.promises.rename(folder.dir, staged);
+        try {
+          const hasRepo = await fs.promises
+            .stat(agentStateRepoDir(agent))
+            .then((s) => s.isDirectory())
+            .catch((err: unknown) => {
+              if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+              throw err;
+            });
+          if (hasRepo) {
+            await this.repo(projectId, agentId).removePath(
+              repoPath(workbenchId),
+              `workbench ${workbenchId}: removed`,
+              { by },
+            );
+          }
+        } catch (err) {
+          try {
+            await fs.promises.rename(staged, folder.dir);
+          } catch (restoreErr) {
+            this.log.line(
+              `[workbenches] ${k}: restore after failed remove failed: ${messageOf(restoreErr)}`,
+            );
+            throw new AggregateError(
+              [err, restoreErr],
+              `Failed to remove workbench ${workbenchId} and could not restore original folder from ${staged}.`,
+            );
+          }
+          throw err;
         }
-      } catch (err) {
-        await fs.promises.rename(staged, folder.dir).catch((restoreErr: unknown) => {
-          this.log.line(
-            `[workbenches] ${k}: restore after failed remove failed: ${messageOf(restoreErr)}`,
-          );
-        });
-        throw err;
+        await fs.promises
+          .rm(staged, {
+            recursive: true,
+            force: true,
+            maxRetries: 5,
+            retryDelay: 100,
+          })
+          .catch((err: unknown) => {
+            this.log.line(`[workbenches] ${k}: ${staged} not removed: ${messageOf(err)}`);
+          });
+      } finally {
+        this.removing.delete(k);
       }
-      await fs.promises
-        .rm(staged, {
-          recursive: true,
-          force: true,
-          maxRetries: 5,
-          retryDelay: 100,
-        })
-        .catch((err: unknown) => {
-          this.log.line(`[workbenches] ${k}: ${staged} not removed: ${messageOf(err)}`);
+      // Its data, cache and state folders go with it, so a workbench made later under the same id
+      // starts empty. A link the Agent left on the way to them is never followed.
+      for (const [base, dir] of [
+        [agent, workbenchDataDir(root, projectId, agentId, folder.id)],
+        [agent, workbenchCacheDir(root, projectId, agentId, folder.id)],
+        [root, workbenchStateDir(root, projectId, agentId, folder.id)],
+      ] as const) {
+        await removeBelow(base, dir).catch((err: unknown) => {
+          this.log.line(`[workbenches] ${k}: ${dir} not removed: ${messageOf(err)}`);
         });
-    } finally {
-      this.removing.delete(k);
-    }
-    // Its data, cache and state folders go with it, so a workbench made later under the same id
-    // starts empty. A link the Agent left on the way to them is never followed.
-    for (const [base, dir] of [
-      [agent, workbenchDataDir(root, projectId, agentId, folder.id)],
-      [agent, workbenchCacheDir(root, projectId, agentId, folder.id)],
-      [root, workbenchStateDir(root, projectId, agentId, folder.id)],
-    ] as const) {
-      await removeBelow(base, dir).catch((err: unknown) => {
-        this.log.line(`[workbenches] ${k}: ${dir} not removed: ${messageOf(err)}`);
-      });
-    }
-    this.forget(projectId, agentId, workbenchId);
+      }
+      this.forget(projectId, agentId, workbenchId);
+    });
   }
 
   async appCenter(
@@ -906,13 +917,15 @@ export class WorkbenchService implements Workbenches {
     workbenchId: string,
     show: boolean,
   ): Promise<WorkbenchInfo> {
-    const folder = await this.folder(projectId, agentId, workbenchId);
-    await writeSwitch(folder.dir, show, HIDDEN_FROM_SIDEBAR);
-    const all = await this.agentEnabled(projectId, agentId);
-    const { info, loaded } = await this.settle(projectId, agentId, folder, all);
-    // A marker changes no source, so nothing reloads: the answer is the news open pages need.
-    if (!loaded) this.notify(projectId, agentId, info);
-    return info;
+    return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
+      const folder = await this.folder(projectId, agentId, workbenchId);
+      await writeSwitch(folder.dir, show, HIDDEN_FROM_SIDEBAR);
+      const all = await this.agentEnabled(projectId, agentId);
+      const { info, loaded } = await this.settle(projectId, agentId, folder, all);
+      // A marker changes no source, so nothing reloads: the answer is the news open pages need.
+      if (!loaded) this.notify(projectId, agentId, info);
+      return info;
+    });
   }
 
   async setAppCenter(
@@ -922,20 +935,22 @@ export class WorkbenchService implements Workbenches {
     show: boolean,
     by?: VersionAuthor,
   ): Promise<WorkbenchInfo> {
-    const folder = await this.folder(projectId, agentId, workbenchId);
-    try {
-      await writeAppCenterShow(folder.dir, show);
-    } catch (err) {
-      if (!(err instanceof AppCenterManifestInvalid)) throw err;
-      throw new HttpError(
-        409,
-        "workbench_manifest_invalid",
-        `The workbench's ${err.message}, so it cannot be changed from here.`,
-      );
-    }
-    // The watcher sees the same edit; a load of the revision just written is shared, not repeated.
-    // One that does not run is written all the same and answered from its folder.
-    return this.reloadIfEnabled(projectId, agentId, workbenchId, by);
+    return serializeAgentWorkbenches(agentDir(this.paths.root, projectId, agentId), async () => {
+      const folder = await this.folder(projectId, agentId, workbenchId);
+      try {
+        await writeAppCenterShow(folder.dir, show);
+      } catch (err) {
+        if (!(err instanceof AppCenterManifestInvalid)) throw err;
+        throw new HttpError(
+          409,
+          "workbench_manifest_invalid",
+          `The workbench's ${err.message}, so it cannot be changed from here.`,
+        );
+      }
+      // The watcher sees the same edit; a load of the revision just written is shared, not repeated.
+      // One that does not run is written all the same and answered from its folder.
+      return this.reloadIfEnabled(projectId, agentId, workbenchId, by);
+    });
   }
 
   async releaseAgent(projectId: string, agentId: string): Promise<void> {
@@ -950,12 +965,11 @@ export class WorkbenchService implements Workbenches {
       clearTimeout(t);
       this.pending.delete(k);
     }
-    await Promise.all([
-      ...[...this.loading].filter(([k]) => k.startsWith(prefix)).map(([, p]) => p.catch(() => {})),
-      ...[...this.recording]
-        .filter(([k]) => k.startsWith(prefix))
-        .map(([, p]) => p.catch(() => {})),
-    ]);
+    for (;;) {
+      const inflight = [...this.queue].filter(([k]) => k.startsWith(prefix)).map(([, p]) => p);
+      if (inflight.length === 0) break;
+      await Promise.all(inflight.map((p) => p.catch(() => {})));
+    }
     for (const [k, l] of this.loaded) {
       if (!k.startsWith(prefix)) continue;
       l.tree?.dispose();
@@ -1183,7 +1197,7 @@ export class WorkbenchService implements Workbenches {
       }
     }
     // A load that started before the switch went off still lands; it is let go with the rest.
-    await this.loading.get(k)?.catch(() => undefined);
+    await this.queue.get(k)?.catch(() => undefined);
     const unloaded = this.unload(k);
     const info = await this.idleInfo(
       projectId,
@@ -1214,22 +1228,26 @@ export class WorkbenchService implements Workbenches {
    * member whose request asked for it, who the version it records is by; a caller that shares
    * a load already running for the same revision shares its author too.
    */
-  private load(
+  private async load(
     projectId: string,
     agentId: string,
     folder: WorkbenchFolder,
     by?: VersionAuthor,
   ): Promise<Loaded> {
+    const agentKey = `${projectId}/${agentId}`;
+    for (let held = this.held.get(agentKey); held; held = this.held.get(agentKey)) await held;
+    if (this.disposed) throw new Error("workbench service disposed");
     const k = key(projectId, agentId, folder.id);
-    if (this.removing.has(k)) return Promise.reject(new WorkbenchNotFound("no such workbench"));
+    if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
     // The tab list, iframe and watcher can arrive together. They share one load of the same
     // revision instead of recompiling it and disposing its newly created tree for each caller.
     const inFlight = this.loading.get(k);
     if (inFlight && this.loadingRevision.get(k) === folder.revision) return inFlight;
-    const after = this.loading.get(k) ?? Promise.resolve();
+    const after = this.queue.get(k) ?? Promise.resolve();
     const run = after
       .catch(() => undefined)
       .then(async () => {
+        if (this.disposed) throw new Error("workbench service disposed");
         if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
         const current = (await readFolder(folder.dir, folder.id)) ?? folder;
         // Checked in the queue, after the loads before it: a switch turned off since this was
@@ -1238,6 +1256,7 @@ export class WorkbenchService implements Workbenches {
         if (this.loading.get(k) === run) this.loadingRevision.set(k, current.revision);
         return this.loadNow(projectId, agentId, current, by);
       });
+    this.queue.set(k, run);
     this.loading.set(k, run);
     this.loadingRevision.set(k, folder.revision);
     // Once per run: a caller that shares the run above hears nothing new.
@@ -1249,6 +1268,7 @@ export class WorkbenchService implements Workbenches {
     });
     void run
       .finally(() => {
+        if (this.queue.get(k) === run) this.queue.delete(k);
         if (this.loading.get(k) === run) {
           this.loading.delete(k);
           this.loadingRevision.delete(k);
@@ -1363,18 +1383,6 @@ export class WorkbenchService implements Workbenches {
         uiBuild: pages === null ? null : folder.revision,
         appCenter,
       };
-      // Recording the version is bookkeeping around a load that has already succeeded, so it
-      // cannot be inside the try that decides whether the load failed: a repository that
-      // cannot be written would hand the caller back the tree disposed just above, and leak
-      // the one that is actually serving.
-      previous?.tree?.dispose();
-      pruneBuilds(folder.dir, folder.revision);
-      if (folder.refused.length > 0) {
-        this.log.line(
-          `[workbenches] ${k}@${folder.revision}: not in its versions, git refuses the name: ${folder.refused.join(", ")}`,
-        );
-      }
-      await this.recordRevision(projectId, agentId, folder, by);
     } catch (err) {
       const error = messageOf(err);
       this.log.line(`[workbenches] ${k}@${folder.revision}: ${error}`);
@@ -1388,6 +1396,9 @@ export class WorkbenchService implements Workbenches {
       } catch {
         // Left aside; the next load of this revision clears it.
       }
+      if (this.disposed) {
+        throw new Error("workbench service disposed");
+      }
       next = {
         folder,
         tree: previous?.tree ?? null,
@@ -1398,19 +1409,42 @@ export class WorkbenchService implements Workbenches {
         uiBuild: previous?.uiBuild ?? null,
         appCenter,
       };
+      writeLoadStatus(folder.dir, {
+        revision: folder.revision,
+        checkedAt: loadedAt,
+        error: next.error,
+        tabs: next.tabs.map((tab) => tab.key),
+        hints: hintsOf(next),
+      });
+      this.loaded.set(k, next);
+      this.notify(projectId, agentId, await this.info(projectId, agentId, folder.id, next));
+      return next;
     }
     if (this.disposed) {
       next.tree?.dispose();
-      return next;
+      throw new Error("workbench service disposed");
     }
+    // Swap the serving instance and retire the previous one synchronously (no intervening await)
+    // so concurrent requests never observe a disposed tree in `this.loaded`.
+    this.loaded.set(k, next);
+    previous?.tree?.dispose();
     writeLoadStatus(folder.dir, {
       revision: folder.revision,
       checkedAt: loadedAt,
-      error: next.error,
+      error: null,
       tabs: next.tabs.map((tab) => tab.key),
       hints: hintsOf(next),
     });
-    this.loaded.set(k, next);
+    pruneBuilds(folder.dir, folder.revision);
+    if (folder.refused.length > 0) {
+      this.log.line(
+        `[workbenches] ${k}@${folder.revision}: not in its versions, git refuses the name: ${folder.refused.join(", ")}`,
+      );
+    }
+    await this.recordRevision(projectId, agentId, folder, by);
+    if (this.disposed) {
+      throw new Error("workbench service disposed");
+    }
     this.notify(projectId, agentId, await this.info(projectId, agentId, folder.id, next));
     return next;
   }
@@ -1577,33 +1611,35 @@ export class WorkbenchService implements Workbenches {
     }
   }
 
-  /** Serializes a deferred version retry without ever booting or returning a stale instance. */
+  /** Serializes a deferred version retry on the same per-workbench queue as loads. */
   private retryRecordRevision(
     projectId: string,
     agentId: string,
     folder: WorkbenchFolder,
   ): Promise<void> {
     const k = key(projectId, agentId, folder.id);
-    if (this.removing.has(k)) return Promise.resolve();
-    const afterLoad = this.loading.get(k) ?? Promise.resolve();
-    const afterRec = this.recording.get(k) ?? Promise.resolve();
-    const run = Promise.allSettled([afterLoad, afterRec]).then(async () => {
-      const current = this.loaded.get(k);
-      const pending = this.unrecorded.get(k);
-      if (
-        !this.disposed &&
-        !this.removing.has(k) &&
-        current &&
-        current.folder.revision === folder.revision &&
-        pending?.revision === folder.revision
-      ) {
-        await this.recordRevision(projectId, agentId, folder, pending.by);
-      }
-    });
-    this.recording.set(k, run);
+    if (this.removing.has(k) || this.held.has(`${projectId}/${agentId}`)) return Promise.resolve();
+    const after = this.queue.get(k) ?? Promise.resolve();
+    const run = after
+      .catch(() => undefined)
+      .then(async () => {
+        const current = this.loaded.get(k);
+        const pending = this.unrecorded.get(k);
+        if (
+          !this.disposed &&
+          !this.removing.has(k) &&
+          !this.held.has(`${projectId}/${agentId}`) &&
+          current &&
+          current.folder.revision === folder.revision &&
+          pending?.revision === folder.revision
+        ) {
+          await this.recordRevision(projectId, agentId, folder, pending.by);
+        }
+      });
+    this.queue.set(k, run);
     void run
       .finally(() => {
-        if (this.recording.get(k) === run) this.recording.delete(k);
+        if (this.queue.get(k) === run) this.queue.delete(k);
       })
       .catch(() => undefined);
     return run;

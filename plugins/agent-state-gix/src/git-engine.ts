@@ -1,7 +1,6 @@
 /**
  * The `GitEngine` / `GitRepo` implementation on gitoxide (`NativeRepo` AsyncTask handle).
  */
-import { AsyncLocalStorage } from "node:async_hooks";
 import { types as utilTypes } from "node:util";
 import type {
   GitCommitFile,
@@ -62,38 +61,25 @@ function toNativeFile(f: GitCommitFile): NativeRepoCommitFileInput {
 function wrapRepo(handle: NativeRepo): GitRepo {
   let closed = false;
   let closing: Promise<void> | null = null;
-  const opContext = new AsyncLocalStorage<object>();
-  const activeOps = new Map<object, Promise<unknown>>();
+  const activeOps = new Set<Promise<unknown>>();
   const runAdmitted = <T>(fn: () => Promise<T>): Promise<T> => {
     if (closed) {
       return Promise.reject(
         Object.assign(new Error("GitRepo has been closed"), { code: "IO_ERROR" as const }),
       );
     }
-    const token = {};
-    let resolveDone!: () => void;
-    const done = new Promise<void>((r) => {
-      resolveDone = r;
-    });
-    activeOps.set(token, done);
     let p: Promise<T>;
     try {
-      p = opContext.run(token, fn);
+      p = fn();
     } catch (err) {
-      activeOps.delete(token);
-      resolveDone();
       return Promise.reject(err);
     }
-    void p.then(
-      () => {
-        activeOps.delete(token);
-        resolveDone();
-      },
-      () => {
-        activeOps.delete(token);
-        resolveDone();
-      },
+    const settled = p.then(
+      () => undefined,
+      () => undefined,
     );
+    activeOps.add(settled);
+    void settled.finally(() => activeOps.delete(settled));
     return p;
   };
 
@@ -169,79 +155,69 @@ function wrapRepo(handle: NativeRepo): GitRepo {
       });
     },
 
-    commit(input: GitCommitInput): Promise<string> {
-      return runAdmitted(async () => {
-        // Snapshot mutable operands and callback before first await so mutations cannot redirect CAS.
-        const refName = input.ref;
-        const parentOid = input.parent;
-        const beforeMoveRef = input.beforeMoveRef;
-        const identity = (who: GitCommitInput["author"]) => ({
-          name: who.name,
-          email: who.email,
-          whenSeconds: input.when.seconds,
-          whenOffsetMinutes: input.when.offset,
-        });
-        const nativeInput =
-          input.change.kind === "replace"
-            ? {
-                refName,
-                parent: parentOid ?? undefined,
-                prefix: input.prefix,
-                changeKind: "replace" as const,
-                files:
-                  input.change.files === null ? undefined : input.change.files.map(toNativeFile),
-                message: input.message,
-                author: identity(input.author),
-                committer: identity(input.committer),
-              }
-            : {
-                refName,
-                parent: parentOid ?? undefined,
-                prefix: input.prefix,
-                changeKind: "patch" as const,
-                files: input.change.upsert.map(toNativeFile),
-                remove: [...input.change.remove],
-                message: input.message,
-                author: identity(input.author),
-                committer: identity(input.committer),
-              };
+    async commit(input: GitCommitInput): Promise<string> {
+      // Snapshot mutable operands and callback before first await so mutations cannot redirect CAS.
+      const refName = input.ref;
+      const parentOid = input.parent;
+      const beforeMoveRef = input.beforeMoveRef;
+      const identity = (who: GitCommitInput["author"]) => ({
+        name: who.name,
+        email: who.email,
+        whenSeconds: input.when.seconds,
+        whenOffsetMinutes: input.when.offset,
+      });
+      const nativeInput =
+        input.change.kind === "replace"
+          ? {
+              refName,
+              parent: parentOid ?? undefined,
+              prefix: input.prefix,
+              changeKind: "replace" as const,
+              files: input.change.files === null ? undefined : input.change.files.map(toNativeFile),
+              message: input.message,
+              author: identity(input.author),
+              committer: identity(input.committer),
+            }
+          : {
+              refName,
+              parent: parentOid ?? undefined,
+              prefix: input.prefix,
+              changeKind: "patch" as const,
+              files: input.change.upsert.map(toNativeFile),
+              remove: [...input.change.remove],
+              message: input.message,
+              author: identity(input.author),
+              committer: identity(input.committer),
+            };
 
-        let prepared: { commit: string; tree: string };
+      const prepared = await runAdmitted(async () => {
         try {
-          prepared = await handle.prepareCommit(nativeInput);
+          return await handle.prepareCommit(nativeInput);
         } catch (err) {
           wrapGitError(err);
         }
-        const preparedCommit = prepared.commit;
-        const preparedTree = prepared.tree;
-        if (beforeMoveRef !== undefined) {
-          await beforeMoveRef.call(input, { commit: preparedCommit, tree: preparedTree });
-          if (closed) {
-            throw Object.assign(new Error("GitRepo has been closed"), {
-              code: "IO_ERROR" as const,
-            });
-          }
-        }
+      });
+      const preparedCommit = prepared.commit;
+      const preparedTree = prepared.tree;
+      if (beforeMoveRef !== undefined) {
+        await beforeMoveRef.call(input, { commit: preparedCommit, tree: preparedTree });
+      }
+      await runAdmitted(async () => {
         try {
           await handle.casRef(refName, preparedCommit, parentOid ?? undefined);
         } catch (err) {
           wrapGitError(err);
         }
-        return preparedCommit;
       });
+      return preparedCommit;
     },
 
     close(): Promise<void> {
       closed = true;
       if (closing === null) {
-        closing = Promise.allSettled([...activeOps.values()]).then(() => {
+        closing = Promise.allSettled([...activeOps]).then(() => {
           handle.close();
-          opContext.disable();
         });
-      }
-      const selfToken = opContext.getStore();
-      if (selfToken !== undefined && activeOps.has(selfToken)) {
-        return Promise.resolve();
       }
       return closing;
     },

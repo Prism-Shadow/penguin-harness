@@ -38,7 +38,14 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import type { GitEngine } from "@prismshadow/penguin-core/plugin";
 import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
-import { isWorkbenchId, readFolder, readLoadedSource, type WorkbenchFolder } from "./store.js";
+import {
+  DISABLED_MARKER,
+  isWorkbenchId,
+  readFolder,
+  readLoadedSource,
+  writeSwitch,
+  type WorkbenchFolder,
+} from "./store.js";
 
 /** How long an entry must have been left alone before it is moved. */
 export const SETTLE_MS = 10 * 60 * 1000;
@@ -103,25 +110,39 @@ export async function migrateWorkbenchesIntoState(
 ): Promise<string[]> {
   const old = path.join(agentDir, "workbenches");
   const target = path.join(agentDir, "agent_state", "workbenches");
-  let kind: import("node:fs").Stats;
-  try {
-    kind = await fs.lstat(old);
-  } catch (err) {
-    if (codeOf(err) === "ENOENT") return [];
-    throw err;
-  }
-  if (kind.isSymbolicLink()) {
-    await fs.mkdir(target, { recursive: true });
-    return [];
-  }
-  if (!kind.isDirectory()) return [];
-
+  const linkPending = path.join(agentDir, ".workbench-migration", "link-pending");
   const log = opts.log ?? ((line: string) => console.log(line));
   const once = (key: string, line: string) => {
     if (reported.has(key)) return;
     reported.add(key);
     log(line);
   };
+  let kind: import("node:fs").Stats;
+  try {
+    kind = await fs.lstat(old);
+  } catch (err) {
+    if (codeOf(err) === "ENOENT") {
+      if (await exists(linkPending)) {
+        await createLegacyLink(old, target, linkPending, once);
+      }
+      return [];
+    }
+    throw err;
+  }
+  if (kind.isSymbolicLink()) {
+    await fs.rm(linkPending, { force: true }).catch(() => undefined);
+    await fs.mkdir(target, { recursive: true });
+    return [];
+  }
+  if (!kind.isDirectory()) return [];
+
+  // Carry the Agent-wide off marker forward BEFORE publishing any migrated workbench into State.
+  const legacyDisabled = path.join(old, DISABLED_MARKER);
+  if (await exists(legacyDisabled)) {
+    await fs.mkdir(target, { recursive: true });
+    await writeSwitch(target, false);
+    await fs.rm(legacyDisabled, { force: true });
+  }
   const taken = new Set(
     (await fs.readdir(target).catch(() => [] as string[])).map((name) => folded(name)),
   );
@@ -215,33 +236,50 @@ export async function migrateWorkbenchesIntoState(
     }
     await fs.rmdir(history).catch(() => undefined);
   }
-  await linkOldPlace(old, target, once);
+  await linkOldPlace(old, target, linkPending, once);
   return pending;
 }
 
-/** Replaces the emptied old directory with a link to the new one; a real directory otherwise. */
-async function linkOldPlace(
+async function createLegacyLink(
   old: string,
   target: string,
+  linkPending: string,
   once: (key: string, line: string) => void,
 ): Promise<void> {
-  if (reported.has(`link:${old}`)) return;
-  try {
-    // Fails while anything is left in it, which then waits for a later access.
-    await fs.rmdir(old);
-  } catch {
-    return;
-  }
   await fs.mkdir(target, { recursive: true });
   try {
     // A junction needs no privilege on Windows and takes an absolute target; elsewhere a
     // relative one keeps the link valid wherever the data root is moved.
     if (process.platform === "win32") await fs.symlink(target, old, "junction");
     else await fs.symlink(path.join("agent_state", "workbenches"), old, "dir");
+    await fs.rm(linkPending, { force: true }).catch(() => undefined);
   } catch (err) {
-    await fs.mkdir(old, { recursive: true });
+    await fs.mkdir(old, { recursive: true }).catch(() => undefined);
+    await fs.rm(linkPending, { force: true }).catch(() => undefined);
     once(`link:${old}`, `[workbenches] ${old} not linked to ${target}: ${messageOf(err)}`);
   }
+}
+
+/** Replaces the emptied old directory with a link to the new one; a real directory otherwise. */
+async function linkOldPlace(
+  old: string,
+  target: string,
+  linkPending: string,
+  once: (key: string, line: string) => void,
+): Promise<void> {
+  const remaining = await fs.readdir(old).catch(() => null);
+  if (remaining === null || remaining.length > 0) return;
+  await fs.mkdir(target, { recursive: true });
+  await fs.mkdir(path.dirname(linkPending), { recursive: true });
+  await fs.writeFile(linkPending, "1\n");
+  try {
+    // Fails while anything appeared in it, which then waits for a later access.
+    await fs.rmdir(old);
+  } catch {
+    await fs.rm(linkPending, { force: true }).catch(() => undefined);
+    return;
+  }
+  await createLegacyLink(old, target, linkPending, once);
 }
 
 /**

@@ -104,14 +104,26 @@ class Objects {
 
   constructor(git: GitProgram, gitdir: string) {
     this.child = start(git, gitdir, ["cat-file", "--batch"]);
+    this.done = finish(this.child, "cat-file", undefined, { keepStdout: false });
+    const failWaiting = (err: Error) => {
+      this.failed = err;
+      for (const w of this.waiting.splice(0)) w.reject(err);
+    };
+    this.done.then(
+      () => {
+        if (this.waiting.length > 0) {
+          failWaiting(new Error("cat-file exited before answering all requests"));
+        }
+      },
+      (err: Error) => failWaiting(err),
+    );
+    if (!this.child.stdout || !this.child.stdin) {
+      failWaiting(new Error("cat-file failed to open stdio pipes"));
+      return;
+    }
     this.child.stdout.on("data", (chunk: Buffer) => {
       this.pending.push(chunk);
       this.drain();
-    });
-    this.done = finish(this.child, "cat-file", undefined, { keepStdout: false });
-    this.done.catch((err: Error) => {
-      this.failed = err;
-      for (const w of this.waiting.splice(0)) w.reject(err);
     });
   }
 
@@ -193,18 +205,30 @@ export function gitEngine(git: GitProgram, version: string, source = "dugite"): 
 /** `git version`'s answer, or why there is none. */
 function probe(git: GitProgram): Promise<string> {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const done = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
     const child = spawn(git.program, ["version"], {
       env: gitEnv(git),
       windowsHide: true,
       stdio: ["ignore", "pipe", "ignore"],
     });
+    child.on("error", (err: NodeJS.ErrnoException) =>
+      done(() => reject(new Error(err.code ?? err.message))),
+    );
+    if (!child.stdout) {
+      done(() => reject(new Error("failed to open stdout pipe")));
+      return;
+    }
     let out = "";
     child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
-    child.on("error", (err: NodeJS.ErrnoException) => reject(new Error(err.code ?? err.message)));
     child.on("close", (code, signal) => {
       const version = /^git version (\S+)/.exec(out)?.[1];
-      if (code === 0 && version !== undefined) resolve(version);
-      else reject(new Error(signal !== null ? `killed by ${signal}` : `exit ${code}`));
+      if (code === 0 && version !== undefined) done(() => resolve(version));
+      else done(() => reject(new Error(signal !== null ? `killed by ${signal}` : `exit ${code}`)));
     });
   });
 }

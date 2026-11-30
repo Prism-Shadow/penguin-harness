@@ -13,22 +13,38 @@ let remembered: Promise<FoundGit | null> | undefined;
 
 function runVersion(program = "git"): Promise<FoundGit> {
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const done = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
     const child = spawn(program, ["version"], {
       windowsHide: true,
       stdio: ["ignore", "pipe", "ignore"],
     });
+    child.on("error", (err) => done(() => reject(err)));
+    if (!child.stdout) {
+      done(() => reject(new Error("failed to open stdout pipe")));
+      return;
+    }
     let out = "";
     child.stdout.on("data", (chunk: Buffer) => (out += chunk.toString()));
-    child.on("error", (err) => reject(err));
     child.on("close", (code, signal) => {
       const version = /^git version (\S+)/.exec(out)?.[1];
-      if (code === 0 && version !== undefined) resolve({ git: { program }, version });
-      else reject(new Error(signal !== null ? `killed by ${signal}` : `exit ${code}`));
+      if (code === 0 && version !== undefined) done(() => resolve({ git: { program }, version }));
+      else done(() => reject(new Error(signal !== null ? `killed by ${signal}` : `exit ${code}`)));
     });
   });
 }
 
 export function probeGit(): Promise<FoundGit | null> {
-  remembered ??= runVersion().catch(() => null);
+  if (remembered === undefined) {
+    const p = runVersion().catch(() => {
+      if (remembered === p) remembered = undefined;
+      return null;
+    });
+    remembered = p;
+  }
   return remembered;
 }

@@ -157,11 +157,14 @@ fn is_platform_extractable_path(rel: &str) -> bool {
                 return false;
             }
             let stem = seg.split('.').next().unwrap_or("");
+            let upper = stem.to_uppercase();
             if matches!(
-                stem.to_ascii_uppercase().as_str(),
+                upper.as_str(),
                 "CON" | "PRN" | "AUX" | "NUL"
                     | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6" | "COM7" | "COM8" | "COM9"
+                    | "COM\u{00B9}" | "COM\u{00B2}" | "COM\u{00B3}"
                     | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6" | "LPT7" | "LPT8" | "LPT9"
+                    | "LPT\u{00B9}" | "LPT\u{00B2}" | "LPT\u{00B3}"
             ) {
                 return false;
             }
@@ -170,11 +173,91 @@ fn is_platform_extractable_path(rel: &str) -> bool {
     true
 }
 
-fn open_regular_file_nonblock(
+const MAX_BLOB_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_COMMIT_BYTES: u64 = 16 * 1024 * 1024;
+
+#[cfg(windows)]
+#[repr(C)]
+struct Win32FileTime {
+    low: u32,
+    high: u32,
+}
+
+#[cfg(windows)]
+#[repr(C)]
+struct Win32ByHandleFileInformation {
+    file_attributes: u32,
+    creation_time: Win32FileTime,
+    last_access_time: Win32FileTime,
+    last_write_time: Win32FileTime,
+    volume_serial_number: u32,
+    file_size_high: u32,
+    file_size_low: u32,
+    number_of_links: u32,
+    file_index_high: u32,
+    file_index_low: u32,
+}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+extern "system" {
+    fn GetFileInformationByHandle(
+        h_file: *mut std::ffi::c_void,
+        lp_file_information: *mut Win32ByHandleFileInformation,
+    ) -> i32;
+    fn GetFinalPathNameByHandleW(
+        h_file: *mut std::ffi::c_void,
+        lpsz_file_path: *mut u16,
+        cch_file_path: u32,
+        dw_flags: u32,
+    ) -> u32;
+}
+
+#[cfg(windows)]
+fn windows_file_id(file: &File) -> io::Result<(u32, u32, u32)> {
+    use std::os::windows::io::AsRawHandle;
+    let mut info = std::mem::MaybeUninit::<Win32ByHandleFileInformation>::zeroed();
+    let ok = unsafe { GetFileInformationByHandle(file.as_raw_handle(), info.as_mut_ptr()) };
+    if ok == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let info = unsafe { info.assume_init() };
+    Ok((info.volume_serial_number, info.file_index_high, info.file_index_low))
+}
+
+#[cfg(windows)]
+fn windows_final_path(file: &File) -> io::Result<std::path::PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::io::AsRawHandle;
+    let handle = file.as_raw_handle();
+    let mut cap: u32 = 260;
+    for _ in 0..4 {
+        let mut buf = vec![0u16; cap as usize];
+        let written = unsafe { GetFinalPathNameByHandleW(handle, buf.as_mut_ptr(), cap, 0) };
+        if written == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if written < cap {
+            return Ok(std::path::PathBuf::from(std::ffi::OsString::from_wide(
+                &buf[..written as usize],
+            )));
+        }
+        cap = written + 1;
+    }
+    Err(io::Error::new(io::ErrorKind::Other, "path length kept changing"))
+}
+
+enum OpenRegularErr {
+    NotDir(String),
+    NotRegular(String),
+    Io(String),
+}
+
+fn open_regular_file_nonblock_raw(
     path: &Path,
     label: &str,
     allow_dir_as_absent: bool,
-) -> Result<Option<File>> {
+) -> std::result::Result<Option<File>, OpenRegularErr> {
     let mut opts = fs::OpenOptions::new();
     opts.read(true);
     #[cfg(unix)]
@@ -189,10 +272,16 @@ fn open_regular_file_nonblock(
         match fs::symlink_metadata(path) {
             Ok(m) if allow_dir_as_absent && m.file_type().is_dir() => return Ok(None),
             Ok(m) if !m.file_type().is_file() => {
-                return Err(git_err("INVALID_REF", format!("{label} is not a regular file")));
+                return Err(OpenRegularErr::NotRegular(format!("{label} is not a regular file")));
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(git_err("IO_ERROR", format!("cannot stat {label}: {e}"))),
+            Err(e) => {
+                // ERROR_PATH_NOT_FOUND (3) or ERROR_DIRECTORY (267) can occur when an ancestor is a file.
+                if matches!(e.raw_os_error(), Some(267)) {
+                    return Err(OpenRegularErr::NotDir(format!("ref path conflict at {label}: {e}")));
+                }
+                return Err(OpenRegularErr::Io(format!("cannot stat {label}: {e}")));
+            }
             Ok(_) => {}
         }
         opts.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
@@ -206,26 +295,34 @@ fn open_regular_file_nonblock(
                 return Ok(None);
             }
             #[cfg(unix)]
-            if allow_dir_as_absent && matches!(e.raw_os_error(), Some(libc::ENOTDIR)) {
-                return Err(git_err("CAS_CONFLICT", format!("ref path conflict at {label}: {e}")));
+            if matches!(e.raw_os_error(), Some(libc::ENOTDIR)) {
+                return Err(OpenRegularErr::NotDir(format!("ref path conflict at {label}: {e}")));
             }
             #[cfg(unix)]
             if matches!(e.raw_os_error(), Some(libc::ELOOP) | Some(libc::EISDIR)) {
-                return Err(git_err("INVALID_REF", format!("{label} is not a regular file")));
+                return Err(OpenRegularErr::NotRegular(format!("{label} is not a regular file")));
             }
-            return Err(git_err("IO_ERROR", format!("cannot open {label}: {e}")));
+            return Err(OpenRegularErr::Io(format!("cannot open {label}: {e}")));
         }
     };
     let meta = file
         .metadata()
-        .map_err(|e| git_err("IO_ERROR", format!("cannot stat {label}: {e}")))?;
+        .map_err(|e| OpenRegularErr::Io(format!("cannot stat {label}: {e}")))?;
     if allow_dir_as_absent && meta.file_type().is_dir() {
         return Ok(None);
     }
     if !meta.file_type().is_file() {
-        return Err(git_err("INVALID_REF", format!("{label} is not a regular file")));
+        return Err(OpenRegularErr::NotRegular(format!("{label} is not a regular file")));
     }
     Ok(Some(file))
+}
+
+fn map_open_err_for_ref(err: OpenRegularErr, not_dir_code: &str) -> Error {
+    match err {
+        OpenRegularErr::NotDir(m) => git_err(not_dir_code, m),
+        OpenRegularErr::NotRegular(m) => git_err("INVALID_REF", m),
+        OpenRegularErr::Io(m) => git_err("IO_ERROR", m),
+    }
 }
 
 fn verify_regular_file_nonblock(
@@ -233,7 +330,9 @@ fn verify_regular_file_nonblock(
     label: &str,
     allow_dir_as_absent: bool,
 ) -> Result<bool> {
-    Ok(open_regular_file_nonblock(path, label, allow_dir_as_absent)?.is_some())
+    open_regular_file_nonblock_raw(path, label, allow_dir_as_absent)
+        .map(|f| f.is_some())
+        .map_err(|e| map_open_err_for_ref(e, "INVALID_REF"))
 }
 
 fn read_regular_file_nonblock(
@@ -243,7 +342,9 @@ fn read_regular_file_nonblock(
 ) -> Result<Option<String>> {
     use std::io::Read;
     const MAX_REF_BYTES: u64 = 64 * 1024;
-    let Some(file) = open_regular_file_nonblock(path, label, allow_dir_as_absent)? else {
+    let Some(file) = open_regular_file_nonblock_raw(path, label, allow_dir_as_absent)
+        .map_err(|e| map_open_err_for_ref(e, "INVALID_REF"))?
+    else {
         return Ok(None);
     };
     let mut bytes = Vec::new();
@@ -258,16 +359,58 @@ fn read_regular_file_nonblock(
     Ok(Some(buf))
 }
 
+/// Probes whether the filesystem hosting `gitdir` treats `HEAD` and `head` as the same file.
+fn probe_fs_ignore_case(gitdir: &Path) -> bool {
+    let upper = gitdir.join("HEAD");
+    let lower = gitdir.join("head");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        match (fs::symlink_metadata(&upper), fs::symlink_metadata(&lower)) {
+            (Ok(a), Ok(b)) => a.dev() == b.dev() && a.ino() == b.ino(),
+            _ => false,
+        }
+    }
+    #[cfg(windows)]
+    {
+        match (
+            open_regular_file_nonblock_raw(&upper, "HEAD", false).ok().flatten(),
+            open_regular_file_nonblock_raw(&lower, "head", false).ok().flatten(),
+        ) {
+            (Some(a), Some(b)) => match (windows_file_id(&a), windows_file_id(&b)) {
+                (Ok(id_a), Ok(id_b)) => id_a == id_b,
+                _ => true,
+            },
+            _ => false,
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        false
+    }
+}
+
+fn refs_alias_ignore_case(a: &[u8], b: &[u8]) -> bool {
+    if a == b || a.eq_ignore_ascii_case(b) {
+        return true;
+    }
+    match (std::str::from_utf8(a), std::str::from_utf8(b)) {
+        (Ok(sa), Ok(sb)) => sa.to_lowercase() == sb.to_lowercase() || sa.to_uppercase() == sb.to_uppercase(),
+        _ => false,
+    }
+}
+
 /// Streams `packed-refs` to EOF over a non-blocking regular-file handle, rejecting any
-/// ancestor/descendant D/F conflict (and on case-insensitive filesystems, case-aliasing refs such
-/// as `Topic` vs `topic`) without silently truncating large files.
+/// ancestor/descendant D/F conflict (and on case-insensitive volumes, Unicode case-aliasing refs)
+/// without silently truncating large files.
 fn check_packed_refs_df_conflict(
     packed_path: &Path,
     ref_name: &str,
     ignore_case: bool,
 ) -> Result<()> {
     use std::io::{BufRead, BufReader};
-    let Some(file) = open_regular_file_nonblock(packed_path, "packed-refs", false)
+    let Some(file) = open_regular_file_nonblock_raw(packed_path, "packed-refs", false)
+        .map_err(|e| map_open_err_for_ref(e, "IO_ERROR"))
         .map_err(|e| git_err("IO_ERROR", e.reason))?
     else {
         return Ok(());
@@ -277,7 +420,7 @@ fn check_packed_refs_df_conflict(
     let mut raw_line = Vec::new();
     let eq_bytes = |a: &[u8], b: &[u8]| -> bool {
         if ignore_case {
-            a.eq_ignore_ascii_case(b)
+            refs_alias_ignore_case(a, b)
         } else {
             a == b
         }
@@ -395,7 +538,16 @@ fn write_blob_from_file(repo: &gix::Repository, path: &str) -> Result<gix::hash:
         return Err(git_err("IO_ERROR", format!("{path} is not a regular file")));
     }
     let expected = meta_before.len();
+    if expected > MAX_BLOB_BYTES {
+        return Err(git_err(
+            "IO_ERROR",
+            format!("{path} ({expected} bytes) exceeds maximum blob size ({MAX_BLOB_BYTES} bytes)"),
+        ));
+    }
     let mtime_before = meta_before.modified().ok();
+    #[cfg(windows)]
+    let win_id_before = windows_file_id(&file)
+        .map_err(|e| git_err("IO_ERROR", format!("cannot query file id for {path}: {e}")))?;
     #[cfg(unix)]
     let (dev_before, ino_before, ctime_before, ctime_nsec_before) = {
         use std::os::unix::fs::MetadataExt;
@@ -456,7 +608,30 @@ fn write_blob_from_file(repo: &gix::Repository, path: &str) -> Result<gix::hash:
                 && meta_after.ctime() == ctime_before
                 && meta_after.ctime_nsec() == ctime_nsec_before
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+            const FILE_SHARE_READ: u32 = 0x1;
+            const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+            const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+            match fs::OpenOptions::new()
+                .read(true)
+                .share_mode(FILE_SHARE_READ)
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+                .open(path)
+            {
+                Ok(reopened) => match (reopened.metadata(), windows_file_id(&reopened)) {
+                    (Ok(rm), Ok(win_id_after)) => {
+                        rm.file_type().is_file()
+                            && (rm.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT) == 0
+                            && win_id_after == win_id_before
+                    }
+                    _ => false,
+                },
+                Err(_) => false,
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
         {
             true
         }
@@ -473,41 +648,73 @@ fn write_blob_from_file(repo: &gix::Repository, path: &str) -> Result<gix::hash:
     Ok(oid)
 }
 
+struct CommitMeta {
+    tree_id: gix::hash::ObjectId,
+    first_parent: Option<gix::hash::ObjectId>,
+    committer_time: i64,
+}
+
 fn find_commit_strict<'a>(
     repo: &'a gix::Repository,
     commit_id: gix::hash::ObjectId,
 ) -> Result<Option<gix::Commit<'a>>> {
-    let obj = repo
-        .try_find_object(commit_id)
-        .map_err(|e| git_err("REPO_CORRUPT", format!("cannot read commit {commit_id}: {e}")))?;
-    let Some(obj) = obj else {
+    let Some(hdr) = repo
+        .try_find_header(commit_id)
+        .map_err(|e| git_err("REPO_CORRUPT", format!("cannot read commit header {commit_id}: {e}")))?
+    else {
         return Ok(None);
     };
-    if obj.kind != gix::objs::Kind::Commit {
+    if hdr.kind() != gix::objs::Kind::Commit {
         return Err(git_err(
             "INVALID_OID",
-            format!("object {commit_id} is a {}, not a commit", obj.kind),
+            format!("object {commit_id} is a {}, not a commit", hdr.kind()),
         ));
     }
-    let commit = obj.into_commit();
+    if hdr.size() > MAX_COMMIT_BYTES {
+        return Err(git_err(
+            "REPO_CORRUPT",
+            format!("commit {commit_id} ({} bytes) exceeds maximum commit size", hdr.size()),
+        ));
+    }
+    let commit = repo
+        .find_object(commit_id)
+        .map_err(|e| git_err("REPO_CORRUPT", format!("cannot read commit {commit_id}: {e}")))?
+        .into_commit();
     commit
         .decode()
         .map_err(|e| git_err("REPO_CORRUPT", format!("commit {commit_id} malformed: {e}")))?;
     Ok(Some(commit))
 }
 
-fn subtree_oid(
+fn read_commit_meta(
     repo: &gix::Repository,
     commit_id: gix::hash::ObjectId,
-    prefix: &str,
-) -> Result<Option<gix::hash::ObjectId>> {
+) -> Result<Option<CommitMeta>> {
     let Some(commit) = find_commit_strict(repo, commit_id)? else {
         return Ok(None);
     };
-    let mut tree_id = commit
-        .tree_id()
-        .map_err(|e| git_err("REPO_CORRUPT", format!("commit {commit_id} has no tree: {e}")))?
-        .detach();
+    let decoded = commit
+        .decode()
+        .map_err(|e| git_err("REPO_CORRUPT", format!("commit {commit_id} malformed: {e}")))?;
+    let tree_id = decoded.tree();
+    let first_parent = decoded.parents().next();
+    let committer_time = decoded
+        .committer()
+        .map_err(|e| git_err("REPO_CORRUPT", format!("commit {commit_id} committer invalid: {e}")))?
+        .seconds();
+    Ok(Some(CommitMeta {
+        tree_id,
+        first_parent,
+        committer_time,
+    }))
+}
+
+fn subtree_oid_from_tree(
+    repo: &gix::Repository,
+    root_tree_id: gix::hash::ObjectId,
+    prefix: &str,
+) -> Result<Option<gix::hash::ObjectId>> {
+    let mut tree_id = root_tree_id;
     if !prefix.is_empty() {
         for segment in prefix.split('/') {
             let tree = repo
@@ -538,6 +745,17 @@ fn subtree_oid(
         .decode()
         .map_err(|e| git_err("REPO_CORRUPT", format!("tree {tree_id} malformed: {e}")))?;
     Ok(Some(tree_id))
+}
+
+fn subtree_oid(
+    repo: &gix::Repository,
+    commit_id: gix::hash::ObjectId,
+    prefix: &str,
+) -> Result<Option<gix::hash::ObjectId>> {
+    let Some(meta) = read_commit_meta(repo, commit_id)? else {
+        return Ok(None);
+    };
+    subtree_oid_from_tree(repo, meta.tree_id, prefix)
 }
 
 #[napi(object)]
@@ -802,63 +1020,59 @@ fn walk_history_sync(
         .map_err(|e| git_err("REPO_CORRUPT", format!("cannot read shallow commits: {e}")))?
         .map(|s| s.iter().copied().collect())
         .unwrap_or_default();
-    let mut oid = Some(start_id);
-    let mut tree = subtree_oid(repo, start_id, prefix)?;
+    let Some(start_meta) = read_commit_meta(repo, start_id)? else {
+        return Ok(out);
+    };
+    let mut cur = Some((start_id, start_meta));
+    let mut tree = subtree_oid_from_tree(repo, cur.as_ref().unwrap().1.tree_id, prefix)?;
     let current = tree;
     let mut oldest: Option<(gix::hash::ObjectId, i64)> = None;
     let mut walked = 0usize;
 
-    while let (Some(curr_oid), Some(curr_tree)) = (oid, tree) {
+    while let (Some((curr_oid, curr_meta)), Some(curr_tree)) = (cur.take(), tree) {
         if out.len() >= limit || walked >= max_walk {
             break;
         }
         walked += 1;
-        let commit = find_commit_strict(repo, curr_oid)?
-            .ok_or_else(|| git_err("REPO_CORRUPT", format!("commit {curr_oid} missing")))?;
-        let decoded = commit
-            .decode()
-            .map_err(|e| git_err("REPO_CORRUPT", format!("commit {curr_oid} malformed: {e}")))?;
-        let committer_time = decoded
-            .committer()
-            .map_err(|e| git_err("REPO_CORRUPT", format!("commit {curr_oid} committer invalid: {e}")))?
-            .seconds();
-        oldest = Some((curr_oid, committer_time));
+        oldest = Some((curr_oid, curr_meta.committer_time));
         let parent = if shallow_set.contains(&curr_oid) {
             None
         } else {
-            decoded.parents().next()
+            curr_meta.first_parent
         };
-        let before = match parent {
+        let (next_cur, before) = match parent {
             Some(p) => {
-                let parent_commit = find_commit_strict(repo, p).map_err(|e| {
-                    git_err(
-                        "REPO_CORRUPT",
-                        format!("parent commit {p} of {curr_oid} is invalid: {}", e.reason),
-                    )
-                })?;
-                if parent_commit.is_none() {
-                    return Err(git_err(
-                        "REPO_CORRUPT",
-                        format!("parent commit {p} of {curr_oid} is missing"),
-                    ));
-                }
-                subtree_oid(repo, p, prefix).map_err(|e| {
+                let parent_meta = read_commit_meta(repo, p)
+                    .map_err(|e| {
+                        git_err(
+                            "REPO_CORRUPT",
+                            format!("parent commit {p} of {curr_oid} is invalid: {}", e.reason),
+                        )
+                    })?
+                    .ok_or_else(|| {
+                        git_err(
+                            "REPO_CORRUPT",
+                            format!("parent commit {p} of {curr_oid} is missing"),
+                        )
+                    })?;
+                let parent_sub = subtree_oid_from_tree(repo, parent_meta.tree_id, prefix).map_err(|e| {
                     git_err(
                         "REPO_CORRUPT",
                         format!("parent tree of {p} is invalid: {}", e.reason),
                     )
-                })?
+                })?;
+                (Some((p, parent_meta)), parent_sub)
             }
-            None => None,
+            None => (None, None),
         };
         if before != Some(curr_tree) {
             out.push(NativeHistoryEntry {
                 commit: curr_oid.to_string(),
                 tree: curr_tree.to_string(),
-                committer_time: committer_time as f64,
+                committer_time: curr_meta.committer_time as f64,
             });
         }
-        oid = parent;
+        cur = next_cur;
         tree = before;
     }
 
@@ -885,12 +1099,33 @@ const EXTRACT_LOCK_NAME: &str = ".git";
 #[cfg(unix)]
 struct PinnedLockGuard {
     dir_fd: std::os::unix::io::RawFd,
+    armed: bool,
+}
+#[cfg(unix)]
+impl PinnedLockGuard {
+    fn release(&mut self) -> Result<()> {
+        if !self.armed {
+            return Ok(());
+        }
+        self.armed = false;
+        let c_lock = std::ffi::CString::new(EXTRACT_LOCK_NAME).expect("static");
+        let rc = unsafe { libc::unlinkat(self.dir_fd, c_lock.as_ptr(), 0) };
+        if rc != 0 {
+            let e = io::Error::last_os_error();
+            if e.kind() != io::ErrorKind::NotFound {
+                return Err(git_err("IO_ERROR", format!("cannot remove extraction lock: {e}")));
+            }
+        }
+        Ok(())
+    }
 }
 #[cfg(unix)]
 impl Drop for PinnedLockGuard {
     fn drop(&mut self) {
-        let c_lock = std::ffi::CString::new(EXTRACT_LOCK_NAME).expect("static");
-        unsafe { libc::unlinkat(self.dir_fd, c_lock.as_ptr(), 0) };
+        if self.armed {
+            let c_lock = std::ffi::CString::new(EXTRACT_LOCK_NAME).expect("static");
+            unsafe { libc::unlinkat(self.dir_fd, c_lock.as_ptr(), 0) };
+        }
     }
 }
 
@@ -923,11 +1158,29 @@ fn open_windows_pinned_dir(dir: &Path, label: &str) -> Result<File> {
 #[cfg(not(unix))]
 struct PathLockGuard {
     lock_path: std::path::PathBuf,
+    armed: bool,
+}
+#[cfg(not(unix))]
+impl PathLockGuard {
+    fn release(&mut self) -> Result<()> {
+        if !self.armed {
+            return Ok(());
+        }
+        self.armed = false;
+        if let Err(e) = fs::remove_file(&self.lock_path) {
+            if e.kind() != io::ErrorKind::NotFound {
+                return Err(git_err("IO_ERROR", format!("cannot remove extraction lock: {e}")));
+            }
+        }
+        Ok(())
+    }
 }
 #[cfg(not(unix))]
 impl Drop for PathLockGuard {
     fn drop(&mut self) {
-        let _ = fs::remove_file(&self.lock_path);
+        if self.armed {
+            let _ = fs::remove_file(&self.lock_path);
+        }
     }
 }
 
@@ -1042,7 +1295,7 @@ fn extract_tree_sync(
     };
 
     #[cfg(unix)]
-    let _lock = {
+    let mut lock_guard = {
         use std::os::unix::io::AsRawFd;
         let c_lock = std::ffi::CString::new(EXTRACT_LOCK_NAME).expect("static");
         let lfd = unsafe {
@@ -1061,7 +1314,10 @@ fn extract_tree_sync(
             return Err(git_err("IO_ERROR", format!("cannot lock {dest_dir}: {e}")));
         }
         unsafe { libc::close(lfd) };
-        let guard = PinnedLockGuard { dir_fd: pinned_dest.as_raw_fd() };
+        let guard = PinnedLockGuard {
+            dir_fd: pinned_dest.as_raw_fd(),
+            armed: true,
+        };
         if unix_dir_has_other_entries(pinned_dest.as_raw_fd())? {
             return Err(git_err("DEST_NOT_EMPTY", format!("{dest_dir} is not empty")));
         }
@@ -1070,29 +1326,35 @@ fn extract_tree_sync(
 
     #[cfg(not(unix))]
     let (dest_resolved, _dest_pin) = {
-        match fs::symlink_metadata(dest) {
-            Ok(meta) => {
-                if !meta.file_type().is_dir() {
-                    return Err(git_err("DEST_NOT_EMPTY", format!("{dest_dir} exists and is not a directory")));
-                }
+        if let Err(e) = fs::create_dir_all(dest) {
+            if e.kind() != io::ErrorKind::AlreadyExists {
+                return Err(git_err("IO_ERROR", format!("cannot create {dest_dir}: {e}")));
             }
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                fs::create_dir_all(dest)
-                    .map_err(|e| git_err("IO_ERROR", format!("cannot create {dest_dir}: {e}")))?;
-            }
-            Err(e) => return Err(git_err("IO_ERROR", format!("cannot stat {dest_dir}: {e}"))),
         }
-        let resolved = fs::canonicalize(dest)
-            .map_err(|e| git_err("IO_ERROR", format!("cannot resolve {dest_dir}: {e}")))?;
         #[cfg(windows)]
-        let pin = open_windows_pinned_dir(&resolved, dest_dir)?;
+        {
+            // Pin the requested destination with no-follow FIRST so a final-component reparse swap
+            // cannot redirect canonicalization; derive the canonical path directly from that handle.
+            let pin = open_windows_pinned_dir(dest, dest_dir)?;
+            let resolved = windows_final_path(&pin)
+                .map_err(|e| git_err("IO_ERROR", format!("cannot resolve {dest_dir}: {e}")))?;
+            (resolved, pin)
+        }
         #[cfg(not(windows))]
-        let pin = ();
-        (resolved, pin)
+        {
+            let meta = fs::symlink_metadata(dest)
+                .map_err(|e| git_err("IO_ERROR", format!("cannot stat {dest_dir}: {e}")))?;
+            if !meta.file_type().is_dir() {
+                return Err(git_err("DEST_NOT_EMPTY", format!("{dest_dir} exists and is not a directory")));
+            }
+            let resolved = fs::canonicalize(dest)
+                .map_err(|e| git_err("IO_ERROR", format!("cannot resolve {dest_dir}: {e}")))?;
+            (resolved, ())
+        }
     };
 
     #[cfg(not(unix))]
-    let _lock = {
+    let mut lock_guard = {
         let lock_path = dest_resolved.join(EXTRACT_LOCK_NAME);
         let mut lock_opts = fs::OpenOptions::new();
         lock_opts.write(true).create_new(true);
@@ -1111,7 +1373,7 @@ fn extract_tree_sync(
                 }
             })?;
         drop(lf);
-        let guard = PathLockGuard { lock_path };
+        let guard = PathLockGuard { lock_path, armed: true };
         for ent in fs::read_dir(&dest_resolved).map_err(|e| git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")))? {
             let ent = ent.map_err(|e| git_err("IO_ERROR", format!("cannot read {dest_dir}: {e}")))?;
             if ent.file_name() != EXTRACT_LOCK_NAME {
@@ -1146,7 +1408,6 @@ fn extract_tree_sync(
     let mut files = Vec::new();
     let mut total_bytes: u64 = 0;
 
-    const MAX_EXTRACT_BLOB_BYTES: u64 = 256 * 1024 * 1024;
     for entry in selected {
         let blob_id = oid_of(&entry.oid).map_err(|e| git_err("REPO_CORRUPT", e.reason))?;
         let hdr = repo
@@ -1158,11 +1419,11 @@ fn extract_tree_sync(
                 format!("tree entry {} points to {}, not blob", entry.rel, hdr.kind()),
             ));
         }
-        if hdr.size() > MAX_EXTRACT_BLOB_BYTES {
+        if hdr.size() > MAX_BLOB_BYTES {
             return Err(git_err(
                 "IO_ERROR",
                 format!(
-                    "blob {} ({} bytes) exceeds in-process extraction budget ({MAX_EXTRACT_BLOB_BYTES} bytes)",
+                    "blob {} ({} bytes) exceeds maximum blob size ({MAX_BLOB_BYTES} bytes)",
                     entry.rel,
                     hdr.size()
                 ),
@@ -1211,7 +1472,13 @@ fn extract_tree_sync(
                     )
                 };
                 if next_fd < 0 {
-                    return Err(git_err("INVALID_PATH", format!("cannot traverse dir for {}: {}", entry.rel, io::Error::last_os_error())));
+                    let e = io::Error::last_os_error();
+                    let code = if matches!(e.raw_os_error(), Some(libc::ELOOP) | Some(libc::ENOTDIR)) {
+                        "INVALID_PATH"
+                    } else {
+                        "IO_ERROR"
+                    };
+                    return Err(git_err(code, format!("cannot traverse dir for {}: {e}", entry.rel)));
                 }
                 cur_owned = Some(unsafe { OwnedFd::from_raw_fd(next_fd) });
                 cur_fd = cur_owned.as_ref().unwrap().as_raw_fd();
@@ -1296,6 +1563,7 @@ fn extract_tree_sync(
         files.push(entry.rel);
     }
 
+    lock_guard.release()?;
     Ok(NativeExtractResult {
         files,
         total_bytes: total_bytes as f64,
@@ -1511,8 +1779,36 @@ fn prepare_commit_sync(
         .edit_tree(foundation)
         .map_err(|e| git_err("REPO_CORRUPT", format!("cannot edit tree: {e}")))?;
 
+    let validate_files = |files: &[OwnedRepoCommitFile]| -> Result<()> {
+        let mut seen_files: HashSet<&str> = HashSet::new();
+        let mut seen_dirs: HashSet<&str> = HashSet::new();
+        for file in files {
+            if !is_safe_rel_path(&file.rel) {
+                return Err(git_err("INVALID_PATH", format!("unsafe path: {}", file.rel)));
+            }
+            if seen_files.contains(file.rel.as_str()) || seen_dirs.contains(file.rel.as_str()) {
+                return Err(git_err("INVALID_PATH", format!("conflicting or duplicate path: {}", file.rel)));
+            }
+            seen_files.insert(file.rel.as_str());
+            for (idx, _) in file.rel.match_indices('/') {
+                let dir = &file.rel[..idx];
+                if seen_files.contains(dir) {
+                    return Err(git_err(
+                        "INVALID_PATH",
+                        format!("conflicting file/directory path: {dir} vs {}", file.rel),
+                    ));
+                }
+                seen_dirs.insert(dir);
+            }
+        }
+        Ok(())
+    };
+
     match input.change_kind.as_str() {
         "replace" => {
+            if let Some(ref files) = input.files {
+                validate_files(files)?;
+            }
             if !input.prefix.is_empty() && prefix_exists {
                 editor
                     .remove(input.prefix.as_str())
@@ -1520,15 +1816,19 @@ fn prepare_commit_sync(
             }
             if let Some(ref files) = input.files {
                 for file in files {
-                    if !is_safe_rel_path(&file.rel) {
-                        return Err(git_err("INVALID_PATH", format!("unsafe path: {}", file.rel)));
-                    }
                     let blob_id = match (&file.file_path, &file.body) {
                         (Some(path), _) => write_blob_from_file(repo, path)?,
-                        (None, Some(buf)) => repo
-                            .write_blob(buf.as_slice())
-                            .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", file.rel)))?
-                            .detach(),
+                        (None, Some(buf)) => {
+                            if (buf.as_slice().len() as u64) > MAX_BLOB_BYTES {
+                                return Err(git_err(
+                                    "IO_ERROR",
+                                    format!("{} exceeds maximum blob size ({MAX_BLOB_BYTES} bytes)", file.rel),
+                                ));
+                            }
+                            repo.write_blob(buf.as_slice())
+                                .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", file.rel)))?
+                                .detach()
+                        }
                         (None, None) => {
                             return Err(git_err(
                                 "INVALID_PATH",
@@ -1548,6 +1848,9 @@ fn prepare_commit_sync(
             }
         }
         "patch" => {
+            if let Some(ref files) = input.files {
+                validate_files(files)?;
+            }
             if let Some(ref removes) = input.remove {
                 for rel in removes {
                     if !is_safe_rel_path(rel) {
@@ -1561,15 +1864,19 @@ fn prepare_commit_sync(
             }
             if let Some(ref files) = input.files {
                 for file in files {
-                    if !is_safe_rel_path(&file.rel) {
-                        return Err(git_err("INVALID_PATH", format!("unsafe path: {}", file.rel)));
-                    }
                     let blob_id = match (&file.file_path, &file.body) {
                         (Some(path), _) => write_blob_from_file(repo, path)?,
-                        (None, Some(buf)) => repo
-                            .write_blob(buf.as_slice())
-                            .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", file.rel)))?
-                            .detach(),
+                        (None, Some(buf)) => {
+                            if (buf.as_slice().len() as u64) > MAX_BLOB_BYTES {
+                                return Err(git_err(
+                                    "IO_ERROR",
+                                    format!("{} exceeds maximum blob size ({MAX_BLOB_BYTES} bytes)", file.rel),
+                                ));
+                            }
+                            repo.write_blob(buf.as_slice())
+                                .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", file.rel)))?
+                                .detach()
+                        }
                         (None, None) => {
                             return Err(git_err(
                                 "INVALID_PATH",
@@ -1732,12 +2039,9 @@ fn cas_ref_sync(
     let had_packed_before = verify_regular_file_nonblock(&packed_path, "packed-refs", false)
         .map_err(|e| git_err("IO_ERROR", e.reason))?;
     let loose_path = repo.git_dir().join(ref_name);
-    let _ = verify_regular_file_nonblock(&loose_path, ref_name, true).map_err(|e| {
-        if e.reason.starts_with("GIT_ERROR:CAS_CONFLICT:") {
-            e
-        } else {
-            git_err("IO_ERROR", e.reason)
-        }
+    let _ = open_regular_file_nonblock_raw(&loose_path, ref_name, true).map_err(|e| match e {
+        OpenRegularErr::NotDir(m) => git_err("CAS_CONFLICT", m),
+        OpenRegularErr::NotRegular(m) | OpenRegularErr::Io(m) => git_err("IO_ERROR", m),
     })?;
 
     let edit = RefEdit::update(full_name.clone(), new_id, expected, "");
@@ -1780,10 +2084,7 @@ fn cas_ref_sync(
             drop(prepared);
             return Err(git_err("CAS_CONFLICT", format!("ref {ref_name} already exists")));
         }
-        let ignore_case = repo
-            .config_snapshot()
-            .boolean("core.ignoreCase")
-            .unwrap_or(cfg!(any(target_os = "macos", target_os = "windows")));
+        let ignore_case = probe_fs_ignore_case(repo.git_dir());
         if let Err(err) = check_packed_refs_df_conflict(&packed_path, ref_name, ignore_case) {
             drop(prepared);
             return Err(err);

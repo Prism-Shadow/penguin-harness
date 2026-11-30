@@ -637,7 +637,8 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
 
   app.post("/:id/rollback", async (c) => {
     const { projectId, agentId } = scope(c);
-    const body = (await c.req.json().catch(() => ({}))) as { revision?: unknown };
+    const raw = await c.req.json().catch(() => null);
+    const body = raw !== null && typeof raw === "object" ? (raw as { revision?: unknown }) : {};
     if (typeof body.revision !== "string")
       throw new HttpError(400, "bad_request", "revision is required");
     const workbench = await oneAtATime(projectId, agentId, () =>
