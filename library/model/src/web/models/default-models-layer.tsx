@@ -36,9 +36,6 @@ import { ProjectDefaultModelsDialog } from "./default-models";
 import { connectPath } from "./connect-link";
 import { TOKENDANCE_PROVIDER_ID } from "./tokendance-banner";
 
-/** The providers the guide offers to connect: each hands the Project a key through its own flow. */
-const GUIDE_PROVIDERS = [TOKENDANCE_PROVIDER_ID, PENGUIN_GO_PROVIDER_ID] as const;
-
 /**
  * Where the layer is: nothing on screen; the guide; waiting for a key while the reader is on the
  * Models page; the dialog, opened by the onboarding or by a request.
@@ -46,6 +43,8 @@ const GUIDE_PROVIDERS = [TOKENDANCE_PROVIDER_ID, PENGUIN_GO_PROVIDER_ID] as cons
 type Phase = "idle" | "guide" | "waiting" | "dialog";
 
 export function DefaultModelsLayer() {
+  /** The providers the guide offers to connect: each hands the Project a key through its own flow. */
+  const GUIDE_PROVIDERS = [TOKENDANCE_PROVIDER_ID, PENGUIN_GO_PROVIDER_ID] as const;
   const navigate = useNavigate();
   const { pathname } = useLocation();
   /** The chat pages, the only ones the onboarding opens anything over on its own. */

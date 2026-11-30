@@ -46,7 +46,8 @@ describe("the Markdown pipeline every renderer shares", () => {
           offenders.push(`${file.id}: ${prop}`);
         }
       }
-      if (!file.text.includes(HOME[file.root]!)) offenders.push(`${file.id}: not the shared lists`);
+      const expectedHome = file.root === "ui" ? HOME.ui! : HOME.web!;
+      if (!file.text.includes(expectedHome)) offenders.push(`${file.id}: not the shared lists`);
     }
     expect(offenders).toEqual([]);
   });
