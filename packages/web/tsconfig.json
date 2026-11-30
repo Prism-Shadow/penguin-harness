@@ -12,6 +12,8 @@
       ],
       "@prismshadow/penguin-web/internal": ["./src/internal.ts"],
       "@prismshadow/penguin-web/internal-hub": ["./src/internal-hub.ts"],
+      "@prismshadow/penguin-web/test-helpers/*": ["./test/helpers/*"],
+      "@prismshadow/penguin-web/test/socket-stand-in": ["./test/socket-stand-in.ts"],
       "@prismshadow/penguin-library-agent/web": ["../../library/agent/src/web/index.ts"],
       "@prismshadow/penguin-library-agent/web/*": ["../../library/agent/src/web/*"],
       "@prismshadow/penguin-library-model/web": ["../../library/model/src/web/index.ts"],

@@ -48,10 +48,26 @@ const socketStandInPlugin: Plugin = {
   },
 };
 
+/**
+ * Test-only aliases, on top of the app build's table: a moved half's test reads the host's test
+ * helpers and the socket stand-in through the app's package name, never through a fragile
+ * relative path out of the library tree.
+ */
+const testOnlyAliases = [
+  {
+    find: /^@prismshadow\/penguin-web\/test-helpers\/(.*)$/,
+    replacement: fileURLToPath(new URL("./test/helpers/$1", import.meta.url)),
+  },
+  {
+    find: /^@prismshadow\/penguin-web\/test\/socket-stand-in$/,
+    replacement: socketStandIn,
+  },
+];
+
 export default defineConfig({
   // The library web halves' faces resolve to their TypeScript source, like the app build's
   // (vite.config.ts, which owns the table; keep the two in step through that export).
-  resolve: { alias: libraryWebAliases },
+  resolve: { alias: [...libraryWebAliases, ...testOnlyAliases] },
   plugins: [socketStandInPlugin],
   test: {
     environment: "node",
@@ -62,7 +78,7 @@ export default defineConfig({
     include: [
       "test/**/*.test.ts",
       "src/features/*/test/**/*.test.ts",
-      "../../library/terminal/src/web/test/**/*.test.ts",
+      "../../library/*/src/web/test/**/*.test.ts",
     ],
     // Every vi.stubGlobal (fetch, localStorage, …) is undone before the next test starts.
     unstubGlobals: true,
