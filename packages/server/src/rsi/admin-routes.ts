@@ -23,16 +23,17 @@
  * also refuse the local API token every tool subprocess holds (`requireHuman`).
  */
 import { randomBytes } from "node:crypto";
+import { rm } from "node:fs/promises";
+import path from "node:path";
 import type { Context } from "hono";
 import { Hono } from "hono";
-import { isValidId } from "@prismshadow/penguin-core";
-import { DOMAIN_NAMES, RsiError } from "@prismshadow/rsi-protocol";
-import type {
-  AccessLevel,
-  ConnectionMode,
-  HarnessCapabilities,
-  HarnessType,
-  VisibilityMap,
+import { isValidId, skillsDir } from "@prismshadow/penguin-core";
+import {
+  ACCESS_LEVELS,
+  DOMAIN_NAMES,
+  HARNESS_TYPES,
+  RsiError,
+  type VisibilityMap,
 } from "@prismshadow/rsi-protocol";
 import type {
   RsiRevisionPinRow,
@@ -46,6 +47,7 @@ import type {
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { AppEnv } from "../auth/middleware.js";
 import { requireHuman } from "../auth/middleware.js";
+import type { Paths } from "../hmr/capabilities.js";
 import { HttpError, badRequest } from "../http/errors.js";
 import {
   parseNonNegativeInt,
@@ -53,31 +55,28 @@ import {
   requireEnum,
   requireString,
   requireValidId,
-  optionalString,
 } from "../http/validate.js";
 import type { AgentConfig } from "../mechanisms/agents.js";
 import { generateRsiToken } from "./keys.js";
 import type { RsiIngest } from "./ingest.js";
+import {
+  DEFAULT_CAPABILITIES,
+  parseCapabilities,
+  parseConnectionModes,
+  parseShortStrings,
+  parseVisibility,
+} from "./validate.js";
 
 export interface RsiAdminDeps {
   store: RsiStore;
   ingest: RsiIngest;
   access: Pick<Access, "requireProjectAccess" | "requireProjectOwner">;
   agentConfig: Pick<AgentConfig, "exists">;
+  paths: Pick<Paths, "root">;
   now: () => Date;
 }
 
-const HARNESS_TYPES: readonly HarnessType[] = [
-  "codex",
-  "claude_code",
-  "opencode",
-  "penguin",
-  "custom",
-];
-const ACCESS_LEVELS: readonly AccessLevel[] = ["white_box", "gray_box", "black_box"];
-const CONNECTION_MODES: readonly ConnectionMode[] = ["push", "pull"];
 const TOKEN_ROLES: readonly RsiTokenRole[] = ["ingest", "control"];
-const DOMAIN_STATES = ["available", "partial", "unavailable", "unknown"] as const;
 
 /** What a token of each role may be granted; a role's default is its first entry. */
 const SCOPES: Record<RsiTokenRole, readonly string[]> = {
@@ -87,9 +86,6 @@ const SCOPES: Record<RsiTokenRole, readonly string[]> = {
 
 const SOURCE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const MAX_PAGE = 200;
-
-type Obj = Record<string, unknown>;
-const isObject = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 
 // ---- Views: snake_case, and never a token's hash --------------------------------------------
 
@@ -173,81 +169,13 @@ const pinView = (p: RsiRevisionPinRow) => ({
 
 // ---- Body checks ----------------------------------------------------------------------------
 
-function booleans(obj: unknown, keys: readonly string[], where: string): Obj {
-  if (!isObject(obj)) throw badRequest(`${where} must be an object.`);
-  for (const key of keys) {
-    if (typeof obj[key] !== "boolean") throw badRequest(`${where}.${key} must be a boolean.`);
-  }
-  return obj;
-}
-
-function strings(v: unknown, where: string): string[] {
-  if (!Array.isArray(v) || !v.every((s) => typeof s === "string" && s !== "" && s.length <= 128)) {
-    throw badRequest(`${where} must be an array of non-empty strings.`);
-  }
-  return v as string[];
-}
-
-/** A source that has said nothing yet can push traces and nothing else. */
-const DEFAULT_CAPABILITIES: HarnessCapabilities = {
-  traces: { list: false, pull: false, push: true, source_replay: false },
-  skills: {
-    pull: false,
-    push: false,
-    rollback: false,
-    needs_manual_approval: false,
-    scopes: [],
-    writable: false,
-  },
-  hooks: { install: false, events: [] },
-  eval: { run: false },
-};
-
-function capabilitiesOf(v: unknown): HarnessCapabilities {
-  if (v === undefined) return DEFAULT_CAPABILITIES;
-  if (!isObject(v)) throw badRequest("capabilities must be an object.");
-  const traces = booleans(
-    v.traces,
-    ["list", "pull", "push", "source_replay"],
-    "capabilities.traces",
-  );
-  const skills = booleans(
-    v.skills,
-    ["pull", "push", "rollback", "needs_manual_approval", "writable"],
-    "capabilities.skills",
-  );
-  const hooks = booleans(v.hooks, ["install"], "capabilities.hooks");
-  const evaluation = booleans(v.eval, ["run"], "capabilities.eval");
-  return {
-    traces,
-    skills: { ...skills, scopes: strings(skills.scopes, "capabilities.skills.scopes") },
-    hooks: { ...hooks, events: strings(hooks.events, "capabilities.hooks.events") },
-    eval: evaluation,
-  } as unknown as HarnessCapabilities;
-}
-
-function visibilityOf(v: unknown): VisibilityMap {
+function defaultVisibility(): VisibilityMap {
   const map = {} as VisibilityMap;
-  if (v === undefined) {
-    for (const domain of DOMAIN_NAMES) map[domain] = "unknown";
-    return map;
-  }
-  if (!isObject(v)) throw badRequest("default_visibility must be an object.");
-  for (const domain of DOMAIN_NAMES) map[domain] = requireEnum(v, domain, DOMAIN_STATES, domain);
+  for (const domain of DOMAIN_NAMES) map[domain] = "unknown";
   return map;
 }
 
-function connectionModesOf(v: unknown): ConnectionMode[] {
-  if (v === undefined) return ["push"];
-  const modes = strings(v, "connection_modes");
-  if (modes.length === 0 || !modes.every((m) => CONNECTION_MODES.includes(m as ConnectionMode))) {
-    throw badRequest("connection_modes must list push and/or pull.");
-  }
-  return [...new Set(modes)] as ConnectionMode[];
-}
-
-function endpointUrlOf(v: string | undefined): string | null {
-  if (v === undefined) return null;
+function endpointUrlOf(v: string): string {
   let url: URL;
   try {
     url = new URL(v);
@@ -308,22 +236,6 @@ export function rsiAdminRoutes(deps: RsiAdminDeps): Hono<AppEnv> {
     return records;
   };
 
-  /** A pin of this Project's, found through its Sessions: the store reads pins by revision. */
-  const pinOf = (projectId: string, pinId: string): RsiRevisionPinRow | null => {
-    for (let offset = 0; ; offset += MAX_PAGE) {
-      const { items } = store.listSessionsByProject(projectId, { limit: MAX_PAGE, offset });
-      for (const session of items) {
-        for (const rev of store.listRevisions(session.sourceId, session.sessionId)) {
-          const pin = store
-            .listPinsByRevision(session.sourceId, session.sessionId, rev.revision)
-            .find((p) => p.pinId === pinId);
-          if (pin !== undefined) return pin;
-        }
-      }
-      if (items.length < MAX_PAGE) return null;
-    }
-  };
-
   // ---- Sources and tokens -------------------------------------------------------------------
 
   app.get("/sources", (c) => {
@@ -343,28 +255,55 @@ export function rsiAdminRoutes(deps: RsiAdminDeps): Hono<AppEnv> {
     if (existing !== null && existing.projectId !== projectId) {
       throw new HttpError(409, "source_id_taken", "That source_id belongs to another Project.");
     }
-    const agentId = optionalString(body, "agent_id", { maxLen: 128 }) ?? null;
+    const agentId =
+      body.agent_id === undefined
+        ? (existing?.agentId ?? null)
+        : body.agent_id === null
+          ? null
+          : requireString(body, "agent_id", { maxLen: 128 });
     if (
       agentId !== null &&
+      body.agent_id !== undefined &&
       (!isValidId(agentId) || !(await deps.agentConfig.exists(projectId, agentId)))
     ) {
       throw badRequest("agent_id names no Agent of this Project.");
     }
+    const harnessVersion =
+      body.harness_version === undefined
+        ? (existing?.harnessVersion ?? null)
+        : body.harness_version === null
+          ? null
+          : requireString(body, "harness_version", { maxLen: 128 });
+    const endpointUrl =
+      body.endpoint_url === undefined
+        ? (existing?.endpointUrl ?? null)
+        : body.endpoint_url === null
+          ? null
+          : endpointUrlOf(requireString(body, "endpoint_url", { maxLen: 2048 }));
     const now = deps.now().toISOString();
     const row: RsiSourceRow = {
       sourceId,
       projectId,
       agentId,
       harnessType: requireEnum(body, "harness_type", HARNESS_TYPES),
-      harnessVersion: optionalString(body, "harness_version", { maxLen: 128 }) ?? null,
+      harnessVersion,
       accessLevel:
         body.access_level === undefined
-          ? "black_box"
+          ? (existing?.accessLevel ?? "black_box")
           : requireEnum(body, "access_level", ACCESS_LEVELS),
-      connectionModes: connectionModesOf(body.connection_modes),
-      capabilities: capabilitiesOf(body.capabilities),
-      defaultVisibility: visibilityOf(body.default_visibility),
-      endpointUrl: endpointUrlOf(optionalString(body, "endpoint_url", { maxLen: 2048 })),
+      connectionModes:
+        body.connection_modes === undefined
+          ? (existing?.connectionModes ?? ["push"])
+          : parseConnectionModes(body.connection_modes, "connection_modes", badRequest),
+      capabilities:
+        body.capabilities === undefined
+          ? (existing?.capabilities ?? DEFAULT_CAPABILITIES)
+          : parseCapabilities(body.capabilities, "capabilities", badRequest),
+      defaultVisibility:
+        body.default_visibility === undefined
+          ? (existing?.defaultVisibility ?? defaultVisibility())
+          : parseVisibility(body.default_visibility, "default_visibility", badRequest),
+      endpointUrl,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
     };
@@ -380,6 +319,16 @@ export function rsiAdminRoutes(deps: RsiAdminDeps): Hono<AppEnv> {
       throw new HttpError(409, "revision_pinned", "A Benchmark pins a revision of this source.");
     }
     await deps.ingest.deleteUnreferencedBlobs(result.unreferencedBlobs);
+    for (const backup of result.removedBackups) {
+      await rm(
+        path.join(
+          skillsDir(deps.paths.root, backup.projectId, backup.agentId),
+          ".rsi-backups",
+          backup.backupId,
+        ),
+        { recursive: true, force: true },
+      ).catch(() => undefined);
+    }
     return c.body(null, 204);
   });
 
@@ -398,7 +347,10 @@ export function rsiAdminRoutes(deps: RsiAdminDeps): Hono<AppEnv> {
     const name = requireString(body, "name", { maxLen: 64 }).trim();
     if (name === "") throw badRequest("name must be 1-64 characters.");
     const allowed = SCOPES[role];
-    const scopes = body.scopes === undefined ? [allowed[0]!] : strings(body.scopes, "scopes");
+    const scopes =
+      body.scopes === undefined
+        ? [allowed[0]!]
+        : parseShortStrings(body.scopes, "scopes", badRequest);
     if (scopes.length === 0 || !scopes.every((s) => allowed.includes(s))) {
       throw badRequest(`A ${role} token's scopes are among ${allowed.join(", ")}.`);
     }
@@ -528,8 +480,7 @@ export function rsiAdminRoutes(deps: RsiAdminDeps): Hono<AppEnv> {
 
   app.delete("/pins/:pinId", (c) => {
     const projectId = projectOf(c);
-    const pin = pinOf(projectId, c.req.param("pinId"));
-    if (pin === null || !store.unpinRevision(pin.pinId)) {
+    if (!store.unpinRevisionForProject(projectId, c.req.param("pinId"))) {
       throw new HttpError(404, "pin_not_found", "This Project has no pin with that id.");
     }
     return c.body(null, 204);

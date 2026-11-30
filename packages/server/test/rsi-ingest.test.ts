@@ -193,12 +193,27 @@ describe("RSI API: traces.push and the Project routes", () => {
         harness_type: "codex",
         harness_version: "0.172.0",
         connection_modes: ["push", "pull"],
+        endpoint_url: "http://127.0.0.1:9999",
       });
       expect(again.status).toBe(200);
       expect(store.getSource(SOURCE)).toMatchObject({
         projectId: PROJECT,
         harnessVersion: "0.172.0",
         connectionModes: ["push", "pull"],
+        endpointUrl: "http://127.0.0.1:9999/",
+      });
+      // A subsequent partial update preserves omitted optional fields rather than resetting them.
+      const partial = await admin.post(`${ADMIN}/sources`, {
+        source_id: SOURCE,
+        harness_type: "codex",
+        harness_version: "0.172.1",
+      });
+      expect(partial.status).toBe(200);
+      expect(store.getSource(SOURCE)).toMatchObject({
+        projectId: PROJECT,
+        harnessVersion: "0.172.1",
+        connectionModes: ["push", "pull"],
+        endpointUrl: "http://127.0.0.1:9999/",
       });
     });
 
@@ -337,6 +352,23 @@ describe("RSI API: traces.push and the Project routes", () => {
         400,
         "invalid_request",
       );
+      for (const badHeaderField of [
+        { workspace: { nested: true } },
+        { ended_at: 123 },
+        { normalization: "bogus" },
+        { integrity: { dropped_lines: -1, torn_tail: false } },
+        { raw_path: 42 },
+      ]) {
+        await refusal(
+          await push({
+            mode: "snapshot",
+            source_id: SOURCE,
+            snapshot: { ...snapshot, ...badHeaderField },
+          }),
+          400,
+          "invalid_request",
+        );
+      }
     });
 
     it("a body that is not application/json is 415 in the protocol's body", async () => {
@@ -355,6 +387,62 @@ describe("RSI API: traces.push and the Project routes", () => {
       expect(res.status).toBe(404);
       expect(res.headers.get("access-control-allow-origin")).toBeNull();
       expect(await envelopeOf(res)).toMatchObject({ code: "invalid_request", phase: "discovery" });
+    });
+
+    it("non-penguin sources are refused with 501 on native adapter routes, and M2 hook/eval stubs return 501 after auth", async () => {
+      const { secret: fullControl } = await mint(SOURCE, {
+        role: "control",
+        name: "full-ctl",
+        scopes: ["control:read", "hooks:read", "hooks:manage", "skills:write", "eval:run"],
+      });
+      const { secret: readOnly } = await mint(SOURCE, {
+        role: "control",
+        name: "ro-ctl",
+        scopes: ["control:read"],
+      });
+      const nativeRes = await t.app.request(`${PREFIX}/traces/list`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${fullControl}`,
+        },
+        body: "{}",
+      });
+      expect(nativeRes.status).toBe(501);
+      expect(await envelopeOf(nativeRes)).toMatchObject({
+        code: "unsupported_capability",
+        phase: "pull_traces",
+      });
+
+      // Unauthenticated -> 401; under-scoped -> 403; authorized -> 501 unsupported_capability
+      expect((await t.app.request(`${PREFIX}/hooks/status`)).status).toBe(401);
+      expect(
+        (
+          await t.app.request(`${PREFIX}/hooks/status`, {
+            headers: { authorization: `Bearer ${readOnly}` },
+          })
+        ).status,
+      ).toBe(403);
+      for (const [method, route, phase] of [
+        ["POST", "/hooks", "hook"],
+        ["GET", "/hooks/status", "hook"],
+        ["DELETE", "/hooks/h1", "hook"],
+        ["POST", "/eval/run", "eval"],
+      ] as const) {
+        const res = await t.app.request(`${PREFIX}${route}`, {
+          method,
+          headers: {
+            authorization: `Bearer ${fullControl}`,
+            ...(method === "POST" ? { "content-type": "application/json" } : {}),
+          },
+          ...(method === "POST" ? { body: "{}" } : {}),
+        });
+        expect(res.status, `${method} ${route}`).toBe(501);
+        expect(await envelopeOf(res)).toMatchObject({
+          code: "unsupported_capability",
+          phase,
+        });
+      }
     });
 
     it("a preflight is not answered with a CORS grant, and a success carries none", async () => {
@@ -512,6 +600,42 @@ describe("RSI API: traces.push and the Project routes", () => {
         connection: 1,
       });
       expect(bad.status).toBe(400);
+
+      // Empty capabilities object is malformed (400), not accepted as valid capabilities.
+      const emptyCaps = await push({
+        ...snapshotPush([record("c3")], { session_id: "c3" }),
+        connection: { ...connection, capabilities: {} },
+      });
+      expect(emptyCaps.status).toBe(400);
+
+      // An ingest token cannot escalate capabilities, enable pull mode, or change harness_type.
+      const currentCaps = store.getSource(SOURCE)!.capabilities;
+      const escalateCaps = await push({
+        ...snapshotPush([record("c4")], { session_id: "c4" }),
+        connection: {
+          ...connection,
+          capabilities: {
+            ...currentCaps,
+            skills: { ...currentCaps.skills, push: true, writable: true },
+          },
+        },
+      });
+      expect(escalateCaps.status).toBe(403);
+      expect((await envelopeOf(escalateCaps)).code).toBe("permission_denied");
+
+      const escalatePull = await push({
+        ...snapshotPush([record("c5")], { session_id: "c5" }),
+        connection: { ...connection, connection_modes: ["push", "pull"] },
+      });
+      expect(escalatePull.status).toBe(403);
+      expect((await envelopeOf(escalatePull)).code).toBe("permission_denied");
+
+      const changeHarness = await push({
+        ...snapshotPush([record("c6")], { session_id: "c6" }),
+        connection: { ...connection, harness_type: "penguin" },
+      });
+      expect(changeHarness.status).toBe(403);
+      expect((await envelopeOf(changeHarness)).code).toBe("permission_denied");
     });
 
     it("concurrent pushes of one revision store it once and acknowledge the rest as duplicates", async () => {
@@ -567,6 +691,10 @@ describe("RSI API: traces.push and the Project routes", () => {
       );
       expect(store.getRevision(SOURCE, "s1", 1)).not.toBeNull();
 
+      // Another Project cannot unpin this Project's pin.
+      expect(
+        (await admin.delete(`/api/projects/${OTHER_PROJECT}/rsi/pins/${pin.pin_id}`)).status,
+      ).toBe(404);
       expect((await admin.delete(`${ADMIN}/pins/${pin.pin_id}`)).status).toBe(204);
       expect((await admin.delete(`${ADMIN}/pins/${pin.pin_id}`)).status).toBe(404);
       expect((await admin.delete(`${ADMIN}/sessions/${SOURCE}/s1/revisions/1`)).status).toBe(204);
@@ -738,6 +866,12 @@ describe("RSI API: traces.push and the Project routes", () => {
         const res = await push(snapshotPush([filler(15 * 1024 * 1024)], { session_id: "big" }));
         expect(res.status).toBe(200);
         expect(await res.json()).toMatchObject({ accepted: "stored" });
+        const imported = await admin.post(
+          `${ADMIN}/sessions/import`,
+          snapshotPush([filler(15 * 1024 * 1024)], { session_id: "big-import" }),
+        );
+        expect(imported.status).toBe(200);
+        expect(await imported.json()).toMatchObject({ accepted: "stored" });
       } finally {
         await admin.put("/api/admin/settings", { attachmentTotalMb: 120, attachmentMaxMb: 100 });
       }

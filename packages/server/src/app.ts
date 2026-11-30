@@ -504,7 +504,7 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // The Agent API is called from browsers too: its CORS header (amsp/cors.ts) has to reach these
   // two refusals, which answer before its group runs, or a caller reads a CORS failure, not the code.
   app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
-  let capped: { size: number; mw: MiddlewareHandler } | null = null;
+  const cappedBySize = new Map<number, MiddlewareHandler>();
   app.use("/api/*", (c, next) => {
     // An Agent package is uploaded raw, under the package cap rather than the attachment budget;
     // the RSI API's pushes under the protocol's own caps (rsi/http-edge.ts).
@@ -513,24 +513,24 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
       (isAgentImport(c.req.method, c.req.path)
         ? MAX_PACKAGE_BYTES
         : bodyLimitBytes(settings().getAttachmentLimitsMb()));
-    if (capped === null || capped.size !== size) {
-      capped = {
-        size,
-        mw: bodyLimit({
-          maxSize: size,
-          // Its default is a bare text/plain 413; throw the App's own error instead so the
-          // response stays the documented `payload_too_large` body that every client handles.
-          onError: () => {
-            throw new HttpError(
-              413,
-              "payload_too_large",
-              `Request body exceeds the ${Math.floor(size / (1024 * 1024))}MB limit.`,
-            );
-          },
-        }),
-      };
+    let mw = cappedBySize.get(size);
+    if (mw === undefined) {
+      if (cappedBySize.size >= 8) cappedBySize.clear();
+      mw = bodyLimit({
+        maxSize: size,
+        // Its default is a bare text/plain 413; throw the App's own error instead so the
+        // response stays the documented `payload_too_large` body that every client handles.
+        onError: () => {
+          throw new HttpError(
+            413,
+            "payload_too_large",
+            `Request body exceeds the ${Math.floor(size / (1024 * 1024))}MB limit.`,
+          );
+        },
+      });
+      cappedBySize.set(size, mw);
     }
-    return capped.mw(c, next);
+    return mw(c, next);
   });
   // The route groups that judge their callers' origin themselves are the current generation's
   // to name (`origin: "own"`, Http.ownOrigin); one pushed before it could name them has the

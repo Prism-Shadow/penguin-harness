@@ -52,7 +52,7 @@ export function requireRsiAuth(deps: RsiGateDeps, opts: RsiAuthOptions): Middlew
     if (
       token === null ||
       token.revokedAt !== null ||
-      (token.expiresAt !== null && Date.parse(token.expiresAt) <= now.getTime())
+      (token.expiresAt !== null && !(Date.parse(token.expiresAt) > now.getTime()))
     ) {
       throw unauthorized();
     }

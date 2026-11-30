@@ -17,20 +17,23 @@ export const RSI_PREFIX = "/api/rsi/v1";
 
 const MB = 1024 * 1024;
 
-/** `traces.push` carries up to 16 MB (PRFC-0028); `skills.push` a 14 MB bundle in a 20 MB JSON body. */
+/** `traces.push` and in-process `sessions/import` carry up to 16 MB (PRFC-0028); `skills.push` a 14 MB bundle in a 20 MB JSON body. */
 const TRACES_PUSH_BYTES = 16 * MB;
-const WRITE_BYTES = 20 * MB;
-const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const SKILLS_PUSH_BYTES = 20 * MB;
+const SESSIONS_IMPORT_PATH = /^\/api\/projects\/[^/]+\/rsi\/sessions\/import$/;
 
 export function isRsiPath(path: string): boolean {
   return path === RSI_PREFIX || path.startsWith(`${RSI_PREFIX}/`);
 }
 
-/** The body cap of a write to the protocol's routes; null for every other request. */
+/** The body cap of the protocol's large push/import endpoints; null for every other request. */
 export function rsiBodyLimitBytes(method: string, path: string): number | null {
-  if (!isRsiPath(path) || !WRITE_METHODS.has(method)) return null;
-  if (method === "POST" && path === `${RSI_PREFIX}/traces/push`) return TRACES_PUSH_BYTES;
-  return WRITE_BYTES;
+  if (method !== "POST") return null;
+  if (path === `${RSI_PREFIX}/traces/push` || SESSIONS_IMPORT_PATH.test(path)) {
+    return TRACES_PUSH_BYTES;
+  }
+  if (path === `${RSI_PREFIX}/skills/push`) return SKILLS_PUSH_BYTES;
+  return null;
 }
 
 /** The phase a failure on this path belongs to, for a refusal made before any handler said. */

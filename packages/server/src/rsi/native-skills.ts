@@ -57,12 +57,10 @@ export interface NativeSkillsDeps extends AgentResolverDeps {
   store: Pick<
     RsiStore,
     | "getSkillEpoch"
-    | "bumpSkillEpoch"
     | "getSkillPushReceipt"
-    | "saveSkillPushReceipt"
-    | "insertSkillBackup"
     | "getSkillBackup"
-    | "markSkillBackupRestored"
+    | "recordSkillPush"
+    | "recordSkillRollback"
   >;
   paths: Pick<Paths, "root">;
   now: () => Date;
@@ -274,7 +272,7 @@ export async function pullNativeSkills(
 // skills.push
 // ---------------------------------------------------------------------------
 
-function diffOf(
+export function diffSkillFiles(
   name: string,
   before: readonly SkillBundleRawFile[],
   after: readonly SkillBundleRawFile[],
@@ -416,7 +414,7 @@ export async function pushNativeSkills(
         details: { name, expected_base: baseHashes[name]!, actual: currentHash },
       });
     }
-    const diffs = [diffOf(name, installed?.files ?? [], decoded.files)];
+    const diffs = [diffSkillFiles(name, installed?.files ?? [], decoded.files)];
     if (body.dry_run === true) {
       return {
         applied: [name],
@@ -437,6 +435,7 @@ export async function pushNativeSkills(
     const existedBefore = installed !== null;
     let movedToBackup = false;
     let movedIn = false;
+    let response!: SkillsPushResponse;
     try {
       await mkdir(stagingDir, { recursive: true });
       for (const file of decoded.files) {
@@ -452,7 +451,7 @@ export async function pushNativeSkills(
       await mkdir(skillsRoot, { recursive: true });
       await rename(stagingDir, targetDir);
       movedIn = true;
-      const response: SkillsPushResponse = {
+      response = {
         backup_id: backupId,
         applied: [name],
         skipped: [],
@@ -462,28 +461,34 @@ export async function pushNativeSkills(
         trust_state: TRUST_STATE,
       };
       const at = deps.now().toISOString();
-      deps.store.insertSkillBackup({
-        backupId,
-        sourceId: source.sourceId,
-        projectId: source.projectId,
-        agentId,
-        manifest: [
-          { name, existedBefore, previousHash: currentHash, appliedHash: candidate, backupDirRel },
-        ],
-        createdAt: at,
-        restoredAt: null,
-      });
-      deps.store.saveSkillPushReceipt({
-        sourceId: source.sourceId,
-        agentId,
-        requestId,
-        epoch,
-        payloadSha256: intent,
-        response,
-        createdAt: at,
-      });
-      await rm(stagingRoot, { recursive: true, force: true });
-      return response;
+      deps.store.recordSkillPush(
+        {
+          backupId,
+          sourceId: source.sourceId,
+          projectId: source.projectId,
+          agentId,
+          manifest: [
+            {
+              name,
+              existedBefore,
+              previousHash: currentHash,
+              appliedHash: candidate,
+              backupDirRel,
+            },
+          ],
+          createdAt: at,
+          restoredAt: null,
+        },
+        {
+          sourceId: source.sourceId,
+          agentId,
+          requestId,
+          epoch,
+          payloadSha256: intent,
+          response,
+          createdAt: at,
+        },
+      );
     } catch (error) {
       if (movedIn) {
         // Only the ledger failed: take the new bytes back out so the disk matches it.
@@ -493,6 +498,9 @@ export async function pushNativeSkills(
       await rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
       throw error;
     }
+    // Cleanup runs outside the rollback catch: once the ledger committed, never undo the swap.
+    await rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
+    return response;
   });
 }
 
@@ -510,11 +518,17 @@ export async function rollbackNativeSkills(
   const backupId = requireText(body, "backup_id", phase);
   const expected = requireStringMap(body, "expected_current_hashes", phase);
   const wanted = body.names;
-  if (
-    wanted !== undefined &&
-    !(Array.isArray(wanted) && wanted.every((name) => typeof name === "string"))
-  ) {
-    throw invalidRequest(phase, "names must be an array of strings.");
+  if (wanted !== undefined) {
+    if (
+      !Array.isArray(wanted) ||
+      wanted.length === 0 ||
+      !wanted.every((name) => typeof name === "string" && name !== "")
+    ) {
+      throw invalidRequest(phase, "names must be a non-empty array of strings.");
+    }
+    if (new Set(wanted).size !== wanted.length) {
+      throw invalidRequest(phase, "names must not contain duplicates.");
+    }
   }
   const requestedAgent = await resolveAgentId(deps, source, body.agent_id, phase);
 
@@ -631,8 +645,7 @@ export async function rollbackNativeSkills(
       await rmdir(path.join(skillsRoot, BACKUPS, backupId)).catch(() => undefined);
 
       const at = deps.now().toISOString();
-      deps.store.markSkillBackupRestored(backupId, at);
-      deps.store.bumpSkillEpoch(source.sourceId, agentId, at);
+      deps.store.recordSkillRollback(backupId, source.sourceId, agentId, at);
       return answer(false);
     },
   );

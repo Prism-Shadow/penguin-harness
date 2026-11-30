@@ -576,6 +576,55 @@ describe("RSI API: the native Penguin Adapter", () => {
       expect(snapshot.metadata_sha256).toBe(computeSessionMetadataSha256(snapshot));
     });
 
+    it("skips subagent origin-carrying records and honors raw_log === partial for include_raw_path", async () => {
+      const originSession = "session-2026-11-26-10-00-00-0a0a0007";
+      const childRecord = {
+        ...assistantText("from child subagent"),
+        origin: ["child-session-1"],
+      } as AmspRecord;
+      await seedSession(
+        PROJECT,
+        originSession,
+        [[metaOf(originSession), userText("main"), childRecord, assistantText("main reply")]],
+        "2026-11-26T05:00:00.000Z",
+      );
+      const partialRawSource = "penguin-partial-raw";
+      await register(partialRawSource, {
+        default_visibility: { ...AVAILABLE, raw_log: "partial" },
+      });
+      const partialControl = await mint(partialRawSource, "control", ["control:read"]);
+      const res = await pull({ session_id: originSession, include_raw_path: true }, partialControl);
+      expect(res.status).toBe(200);
+      const { snapshot } = (await res.json()) as TracesPullResponse;
+      expect(snapshot.records.map(textOf).filter(Boolean)).toEqual(["main", "main reply"]);
+      expect(snapshot.raw_path).toHaveLength(1);
+    });
+
+    it("refuses widening a native Penguin source's visibility via traces.push connection summary", async () => {
+      const limitedIngest = await mint(limited, "ingest");
+      const { snapshot } = (await (
+        await pull({ session_id: SESSION_B }, await mint(limited, "control"))
+      ).json()) as TracesPullResponse;
+      const res = await call(
+        "/traces/push",
+        {
+          mode: "snapshot",
+          source_id: limited,
+          snapshot,
+          connection: {
+            harness_type: "penguin",
+            access_level: "white_box",
+            connection_modes: ["push"],
+            capabilities: OFFERED,
+            default_visibility: AVAILABLE,
+          },
+        },
+        limitedIngest,
+      );
+      expect(res.status).toBe(403);
+      expect((await errorOf(res)).code).toBe("permission_denied");
+    });
+
     it("imports in-process and pushes as the same revision, by the same digests", async () => {
       const { snapshot } = (await (await pull({})).json()) as TracesPullResponse;
       const body = { mode: "snapshot", source_id: SOURCE, snapshot };
@@ -1157,6 +1206,12 @@ describe("RSI API: the native Penguin Adapter", () => {
       for (const body of [
         { backup_id: backupId },
         { backup_id: backupId, expected_current_hashes: {} },
+        { backup_id: backupId, expected_current_hashes: { [name]: hashOf(v2) }, names: [] },
+        {
+          backup_id: backupId,
+          expected_current_hashes: { [name]: hashOf(v2) },
+          names: [name, name],
+        },
         { backup_id: backupId, expected_current_hashes: { [name]: hashOf(v2) }, names: ["nope"] },
         { backup_id: "", expected_current_hashes: {} },
       ]) {
@@ -1166,6 +1221,37 @@ describe("RSI API: the native Penguin Adapter", () => {
       }
       // None of the refusals touched the Skill.
       expect(await fs.readFile(skillPath(name, "SKILL.md"), "utf8")).toBe(v2["SKILL.md"]);
+    });
+
+    it("deleting a source removes its .rsi-backups directories from disk", async () => {
+      const disposable = "penguin-disposable-backups";
+      await register(disposable);
+      const dispControl = await mint(disposable, "control", ["control:read", "skills:write"]);
+      const name = freshName("disposable");
+      const v1: Files = { "SKILL.md": skillMd(name, "v1") };
+      const v2: Files = { "SKILL.md": skillMd(name, "v2") };
+      await install(name, v1);
+      const pushed = await push(
+        name,
+        v2,
+        hashOf(v1),
+        {
+          verification: proofFor({
+            name,
+            base: hashOf(v1),
+            candidate: hashOf(v2),
+            sourceId: disposable,
+          }),
+        },
+        dispControl,
+      );
+      expect(pushed.status).toBe(200);
+      const { backup_id } = (await pushed.json()) as SkillsPushResponse;
+      const backupDir = path.join(skillsRoot(), ".rsi-backups", backup_id!);
+      expect((await fs.stat(backupDir)).isDirectory()).toBe(true);
+
+      expect((await admin.delete(`${ADMIN}/sources/${disposable}`)).status).toBe(204);
+      await expect(fs.stat(backupDir)).rejects.toMatchObject({ code: "ENOENT" });
     });
 
     it("is 500 rollback_failed when the backup directory is gone, and changes nothing", async () => {

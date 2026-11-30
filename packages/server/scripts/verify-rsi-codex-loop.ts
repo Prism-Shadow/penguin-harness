@@ -51,9 +51,7 @@ import {
   computeSessionContentSha256,
   computeSessionMetadataSha256,
   computeSkillBundleSha256,
-  relPathProblem,
   RsiError,
-  SKILL_LIMITS,
   toRsiErrorEnvelope,
   validateAndDecodeSkillBundle,
   verifyVerificationProof,
@@ -71,7 +69,6 @@ import type {
   SkillBundle,
   SkillBundleFile,
   SkillBundleRawFile,
-  SkillDiff,
   SkillsPullResponse,
   SkillsPushResponse,
   SkillsRollbackResponse,
@@ -81,6 +78,7 @@ import type {
   VerificationProof,
   VisibilityMap,
 } from "@prismshadow/rsi-protocol";
+import { diffSkillFiles, readInstalledSkillBundle } from "../src/rsi/native-skills.js";
 import { createTestApp, TEST_ADMIN_PASSWORD } from "../test/helpers.js";
 import type { TestApp } from "../test/helpers.js";
 
@@ -346,103 +344,6 @@ interface L2BackupRecord {
 const STAGING_DIR = ".rsi-staging";
 const BACKUPS_DIR = ".rsi-backups";
 
-function textOfUtf8(bytes: Uint8Array): string | null {
-  if (bytes.includes(0)) return null;
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    return Buffer.from(text, "utf8").equals(bytes) ? text : null;
-  } catch {
-    return null;
-  }
-}
-
-function diffSkillFiles(
-  name: string,
-  before: readonly SkillBundleRawFile[],
-  after: readonly SkillBundleRawFile[],
-): SkillDiff {
-  const prev = new Map(before.map((f) => [f.rel_path, f.bytes]));
-  const next = new Map(after.map((f) => [f.rel_path, f.bytes]));
-  return {
-    name,
-    added: [...next.keys()].filter((p) => !prev.has(p)).sort(),
-    modified: [...next.keys()]
-      .filter((p) => prev.has(p) && Buffer.compare(prev.get(p)!, next.get(p)!) !== 0)
-      .sort(),
-    removed: [...prev.keys()].filter((p) => !next.has(p)).sort(),
-  };
-}
-
-async function readCodexInstalledSkill(
-  skillsRoot: string,
-  name: string,
-  phase: RsiErrorPhase,
-): Promise<{ bundle: SkillBundle; files: SkillBundleRawFile[] } | null> {
-  const root = path.join(skillsRoot, name);
-  const top = await lstat(root).catch(() => null);
-  if (top === null) return null;
-  if (top.isSymbolicLink() || !top.isDirectory()) {
-    throw new RsiError("skill_invalid_format", `Skill ${name} is not a real directory.`, {
-      phase,
-      details: { name },
-    });
-  }
-  const files: SkillBundleRawFile[] = [];
-  let total = 0;
-  const visit = async (dir: string, rel: string): Promise<void> => {
-    for (const entry of (await readdir(dir)).sort()) {
-      const abs = path.join(dir, entry);
-      const relPath = (rel === "" ? entry : `${rel}/${entry}`).normalize("NFC");
-      const st = await lstat(abs);
-      if (st.isSymbolicLink()) {
-        throw new RsiError("skill_invalid_format", `Symlink rejected in ${name}.`, {
-          phase,
-          details: { name, rel_path: relPath },
-        });
-      }
-      if (st.isDirectory()) {
-        await visit(abs, relPath);
-        continue;
-      }
-      if (!st.isFile()) continue;
-      const problem = relPathProblem(relPath);
-      if (problem !== null) {
-        throw new RsiError("skill_invalid_format", `Invalid path ${relPath}: ${problem}.`, {
-          phase,
-          details: { name, reason: problem, rel_path: relPath },
-        });
-      }
-      if (files.length >= SKILL_LIMITS.maxFiles || total + st.size > SKILL_LIMITS.maxTotalBytes) {
-        throw new RsiError("skill_too_large", `Skill ${name} exceeds size limits.`, { phase });
-      }
-      total += st.size;
-      files.push({ rel_path: relPath, bytes: await readFile(abs) });
-    }
-  };
-  await visit(root, "");
-  const wire: SkillBundleFile[] = [...files]
-    .sort((a, b) => (a.rel_path < b.rel_path ? -1 : a.rel_path > b.rel_path ? 1 : 0))
-    .map((f) => {
-      const txt = textOfUtf8(f.bytes);
-      return txt !== null
-        ? { rel_path: f.rel_path, encoding: "utf8", content: txt }
-        : {
-            rel_path: f.rel_path,
-            encoding: "base64",
-            content: Buffer.from(f.bytes).toString("base64"),
-          };
-    });
-  return {
-    files,
-    bundle: {
-      name,
-      kind: "skill",
-      content_sha256: computeSkillBundleSha256(files),
-      files: wire,
-    },
-  };
-}
-
 function createL2CodexAdapter(opts: {
   liveCodexHome: string;
   sourceId: string;
@@ -522,7 +423,7 @@ function createL2CodexAdapter(opts: {
       .sort();
     const skills: SkillBundle[] = [];
     for (const name of names) {
-      const installed = await readCodexInstalledSkill(skillsRoot, name, "skills");
+      const installed = await readInstalledSkillBundle(skillsRoot, name, "skills");
       if (installed && installed.files.some((f) => f.rel_path === "SKILL.md")) {
         skills.push(installed.bundle);
       }
@@ -611,7 +512,7 @@ function createL2CodexAdapter(opts: {
       }
 
       // Step 4: optimistic lock against live disk
-      const installed = await readCodexInstalledSkill(skillsRoot, name, phase);
+      const installed = await readInstalledSkillBundle(skillsRoot, name, phase);
       const currentHash = installed === null ? "absent" : installed.bundle.content_sha256;
       const bundleHashes = { [name]: candidate };
       if (currentHash === candidate) {

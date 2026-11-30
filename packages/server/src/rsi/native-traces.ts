@@ -146,6 +146,7 @@ async function readRecords(
         READ_BATCH,
       );
       for (const event of events) {
+        if (Array.isArray(event.origin) && event.origin.length > 0) continue;
         const type = (event.payload as { type?: unknown }).type;
         if (typeof type === "string" && PARTIAL_TYPES.has(type)) continue;
         records.push(event);
@@ -209,7 +210,9 @@ export async function pullNativeTrace(
   if (read === null) throw notFound();
 
   const visibility = source.defaultVisibility;
-  const raw = body.include_raw_path === true && visibility.raw_log === "available";
+  const raw =
+    body.include_raw_path === true &&
+    (visibility.raw_log === "available" || visibility.raw_log === "partial");
   const snapshot: SessionSnapshot = {
     session_id: row.sessionId,
     source_id: source.sourceId,

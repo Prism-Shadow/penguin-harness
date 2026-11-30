@@ -9,11 +9,9 @@ import { RsiError } from "@prismshadow/rsi-protocol";
 import type { RsiErrorPhase } from "@prismshadow/rsi-protocol";
 import type { RsiSourceRow } from "@prismshadow/penguin-library-rsi";
 import type { AgentConfig } from "../mechanisms/agents.js";
+import { isObject, type Obj } from "./validate.js";
 
-export type Obj = Record<string, unknown>;
-
-export const isObject = (v: unknown): v is Obj =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
+export { isObject, type Obj };
 
 export const invalidRequest = (
   phase: RsiErrorPhase,

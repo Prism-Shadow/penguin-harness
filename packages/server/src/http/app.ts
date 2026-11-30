@@ -219,7 +219,7 @@ export class HttpModule {
     // their refusals answer before the Agent API's group runs, and a browser caller must read the
     // code, not a CORS failure.
     app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
-    let capped: { size: number; mw: MiddlewareHandler } | null = null;
+    const cappedBySize = new Map<number, MiddlewareHandler>();
     app.use("/api/*", (c, next) => {
       // An Agent package is uploaded raw, under the package cap rather than the attachment budget;
       // the RSI API's pushes under the protocol's own caps (rsi/http-edge.ts).
@@ -228,22 +228,22 @@ export class HttpModule {
         (isAgentImport(c.req.method, c.req.path)
           ? MAX_PACKAGE_BYTES
           : bodyLimitBytes(this.settings.getAttachmentLimitsMb()));
-      if (capped === null || capped.size !== size) {
-        capped = {
-          size,
-          mw: bodyLimit({
-            maxSize: size,
-            onError: () => {
-              throw new HttpError(
-                413,
-                "payload_too_large",
-                `Request body exceeds the ${Math.floor(size / (1024 * 1024))}MB limit.`,
-              );
-            },
-          }),
-        };
+      let mw = cappedBySize.get(size);
+      if (mw === undefined) {
+        if (cappedBySize.size >= 8) cappedBySize.clear();
+        mw = bodyLimit({
+          maxSize: size,
+          onError: () => {
+            throw new HttpError(
+              413,
+              "payload_too_large",
+              `Request body exceeds the ${Math.floor(size / (1024 * 1024))}MB limit.`,
+            );
+          },
+        });
+        cappedBySize.set(size, mw);
       }
-      return capped.mw(c, next);
+      return mw(c, next);
     });
     const origins = originRule(this.config);
 

@@ -79,6 +79,7 @@ export class RsiRoutes {
       ingest: this.ingest,
       access: this.access,
       agentConfig: this.agentConfig,
+      paths: this.paths,
       now,
     });
   }

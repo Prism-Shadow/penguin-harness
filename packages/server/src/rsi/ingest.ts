@@ -10,15 +10,16 @@
 import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import {
+  ACCESS_LEVELS,
   arbitrateRevisionPush,
-  DOMAIN_NAMES,
+  HARNESS_TYPES,
   RsiError,
+  SESSION_STATUSES,
   type ConnectionSummary,
   type SnapshotHeader,
   type StoredRevision,
   type TracesPushPayload,
   type TracesPushResponse,
-  type VisibilityMap,
 } from "@prismshadow/rsi-protocol";
 import {
   RsiBlobError,
@@ -27,6 +28,15 @@ import {
 } from "@prismshadow/penguin-library-rsi";
 import type { RsiSourceRow, RsiStore } from "@prismshadow/penguin-library-rsi";
 import type { Clock, Paths } from "../hmr/capabilities.js";
+import {
+  capabilitiesWiden,
+  isObject,
+  parseCapabilities,
+  parseConnectionModes,
+  parseVisibility,
+  visibilityWidens,
+  type Obj,
+} from "./validate.js";
 
 /** PRFC-0028's per-Session ceilings. */
 export const MAX_SESSION_RECORDS = 50_000;
@@ -52,21 +62,13 @@ export abstract class RsiIngest {
 
 const PHASE = "push_traces" as const;
 const SHA256_HEX = /^[a-f0-9]{64}$/;
-const HARNESS_TYPES = ["codex", "claude_code", "opencode", "penguin", "custom"] as const;
-const SESSION_STATUSES = ["running", "idle", "completed", "interrupted", "unknown"] as const;
-const DOMAIN_STATES = ["available", "partial", "unavailable", "unknown"] as const;
-const CONNECTION_MODES = ["push", "pull"] as const;
-const ACCESS_LEVELS = ["white_box", "gray_box", "black_box"] as const;
+const NORMALIZATION_KINDS = ["native", "normalized", "unknown"] as const;
 
 const invalid = (message: string, details?: Record<string, unknown>): RsiError =>
   new RsiError("invalid_request", message, {
     phase: PHASE,
     ...(details !== undefined ? { details } : {}),
   });
-
-type Obj = Record<string, unknown>;
-
-const isObject = (v: unknown): v is Obj => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function str(obj: Obj, key: string, where: string, maxLen = 512): string {
   const v = obj[key];
@@ -90,11 +92,31 @@ function digest(obj: Obj, key: string, where: string): string {
   return v;
 }
 
-function visibilityOf(v: unknown, where: string): VisibilityMap {
-  if (!isObject(v)) throw invalid(`${where} must be an object.`);
-  const map = {} as VisibilityMap;
-  for (const domain of DOMAIN_NAMES) map[domain] = oneOf(v, domain, DOMAIN_STATES, where);
-  return map;
+function optionalStr(obj: Obj, key: string, where: string, maxLen = 512): void {
+  if (obj[key] !== undefined) str(obj, key, where, maxLen);
+}
+
+function optionalNullableStr(obj: Obj, key: string, where: string, maxLen = 512): void {
+  if (obj[key] !== undefined && obj[key] !== null) str(obj, key, where, maxLen);
+}
+
+function optionalObjectArray(obj: Obj, key: string, where: string): void {
+  const v = obj[key];
+  if (v === undefined) return;
+  if (!Array.isArray(v) || !v.every(isObject)) {
+    throw invalid(`${where}.${key} must be an array of objects.`);
+  }
+}
+
+function optionalStringArray(obj: Obj, key: string, where: string, maxLen = 512): void {
+  const v = obj[key];
+  if (v === undefined) return;
+  if (
+    !Array.isArray(v) ||
+    !v.every((item) => typeof item === "string" && item !== "" && item.length <= maxLen)
+  ) {
+    throw invalid(`${where}.${key} must be an array of non-empty strings.`);
+  }
 }
 
 function recordsOf(v: unknown, where: string): AmspRecord[] {
@@ -110,7 +132,7 @@ function recordsOf(v: unknown, where: string): AmspRecord[] {
 }
 
 /**
- * A header as the store keeps it: the fields every column needs checked, the rest as pushed.
+ * A header as the store keeps it: every column and structured field checked before SQLite sees it.
  * `sync` is the receiver's to fill and `records` is not a header field, so neither is kept.
  */
 function headerOf(v: unknown, where: string): SnapshotHeader {
@@ -118,35 +140,83 @@ function headerOf(v: unknown, where: string): SnapshotHeader {
   str(v, "session_id", where);
   str(v, "source_id", where);
   oneOf(v, "harness_type", HARNESS_TYPES, where);
+  optionalStr(v, "harness_version", where, 128);
+  if (v.normalization !== undefined) oneOf(v, "normalization", NORMALIZATION_KINDS, where);
+  optionalStr(v, "workspace", where, 4096);
+  optionalNullableStr(v, "parent_session_id", where);
+  optionalNullableStr(v, "forked_from_id", where);
+  optionalObjectArray(v, "child_sessions", where);
   str(v, "started_at", where);
   str(v, "started_at_source", where);
   str(v, "updated_at", where);
+  optionalStr(v, "ended_at", where, 128);
   oneOf(v, "status", SESSION_STATUSES, where);
   digest(v, "content_sha256", where);
   digest(v, "metadata_sha256", where);
   if (typeof v.revision !== "number" || !Number.isInteger(v.revision) || v.revision < 1) {
     throw invalid(`${where}.revision must be an integer of at least 1.`);
   }
-  const visibility = visibilityOf(v.visibility, `${where}.visibility`);
+  optionalObjectArray(v, "contexts", where);
+  optionalObjectArray(v, "tasks", where);
+  if (v.summary !== undefined && !isObject(v.summary)) {
+    throw invalid(`${where}.summary must be an object.`);
+  }
+  optionalStringArray(v, "active_skills", where, 128);
+  optionalObjectArray(v, "skill_evidence", where);
+  optionalObjectArray(v, "gaps", where);
+  if (v.integrity !== undefined) {
+    if (
+      !isObject(v.integrity) ||
+      typeof v.integrity.dropped_lines !== "number" ||
+      !Number.isInteger(v.integrity.dropped_lines) ||
+      v.integrity.dropped_lines < 0 ||
+      typeof v.integrity.torn_tail !== "boolean"
+    ) {
+      throw invalid(
+        `${where}.integrity must carry non-negative dropped_lines and boolean torn_tail.`,
+      );
+    }
+  }
+  if (v.raw_path !== undefined) {
+    const ok =
+      (typeof v.raw_path === "string" && v.raw_path !== "" && v.raw_path.length <= 4096) ||
+      (Array.isArray(v.raw_path) &&
+        v.raw_path.every((p) => typeof p === "string" && p !== "" && p.length <= 4096));
+    if (!ok) throw invalid(`${where}.raw_path must be a non-empty string or array of strings.`);
+  }
+  const visibility = parseVisibility(v.visibility, `${where}.visibility`, invalid);
   const { sync: _sync, records: _records, ...rest } = v;
   return { ...rest, visibility } as unknown as SnapshotHeader;
 }
 
 function connectionOf(v: unknown): ConnectionSummary {
   if (!isObject(v)) throw invalid("connection must be an object.");
-  oneOf(v, "access_level", ACCESS_LEVELS, "connection");
-  if (!isObject(v.capabilities)) throw invalid("connection.capabilities must be an object.");
-  const modes = v.connection_modes;
-  if (
-    !Array.isArray(modes) ||
-    modes.length === 0 ||
-    !modes.every((m) => CONNECTION_MODES.includes(m as (typeof CONNECTION_MODES)[number]))
-  ) {
-    throw invalid("connection.connection_modes must list push and/or pull.");
-  }
-  if (v.harness_version !== undefined) str(v, "harness_version", "connection", 128);
-  visibilityOf(v.default_visibility, "connection.default_visibility");
-  return v as unknown as ConnectionSummary;
+  const harnessType =
+    v.harness_type === undefined
+      ? undefined
+      : oneOf(v, "harness_type", HARNESS_TYPES, "connection");
+  const accessLevel = oneOf(v, "access_level", ACCESS_LEVELS, "connection");
+  const capabilities = parseCapabilities(v.capabilities, "connection.capabilities", invalid);
+  const connectionModes = parseConnectionModes(
+    v.connection_modes,
+    "connection.connection_modes",
+    invalid,
+  );
+  const harnessVersion =
+    v.harness_version === undefined ? undefined : str(v, "harness_version", "connection", 128);
+  const defaultVisibility = parseVisibility(
+    v.default_visibility,
+    "connection.default_visibility",
+    invalid,
+  );
+  return {
+    ...(harnessType !== undefined ? { harness_type: harnessType } : {}),
+    ...(harnessVersion !== undefined ? { harness_version: harnessVersion } : {}),
+    access_level: accessLevel,
+    connection_modes: connectionModes,
+    capabilities,
+    default_visibility: defaultVisibility,
+  } as ConnectionSummary;
 }
 
 /** The wire body as a `TracesPushPayload`, or the `invalid_request` / `protocol_version_unsupported` it earns. */
@@ -220,6 +290,45 @@ export class RsiIngestService implements RsiIngest {
         phase: PHASE,
       });
     }
+    if (payload.connection !== undefined) {
+      const c = payload.connection;
+      if (
+        (c as { harness_type?: string }).harness_type !== undefined &&
+        c.harness_type !== source.harnessType
+      ) {
+        throw new RsiError(
+          "permission_denied",
+          "A push connection summary cannot change harness_type.",
+          { phase: PHASE },
+        );
+      }
+      if (capabilitiesWiden(source.capabilities, c.capabilities)) {
+        throw new RsiError(
+          "permission_denied",
+          "A push connection summary cannot enable additional source capabilities.",
+          { phase: PHASE },
+        );
+      }
+      if (c.connection_modes.includes("pull") && !source.connectionModes.includes("pull")) {
+        throw new RsiError(
+          "permission_denied",
+          "A push connection summary cannot enable pull mode.",
+          {
+            phase: PHASE,
+          },
+        );
+      }
+      if (
+        source.harnessType === "penguin" &&
+        visibilityWidens(source.defaultVisibility, c.default_visibility)
+      ) {
+        throw new RsiError(
+          "permission_denied",
+          "A push connection summary cannot widen a native Penguin source's visibility.",
+          { phase: PHASE },
+        );
+      }
+    }
     // The arbiter refuses a header naming another source than the payload does, so this is the
     // only identity check the push needs.
     const header = payload.mode === "snapshot" ? payload.snapshot : payload.header;
@@ -259,18 +368,20 @@ export class RsiIngestService implements RsiIngest {
     if (row === null) return null;
     let records: AmspRecord[] = [];
     if (withRecords) {
+      let loaded: AmspRecord[] | null = null;
       try {
-        records = (await this.blobs.readRecords(row.contentSha256)) ?? [];
+        loaded = await this.blobs.readRecords(row.contentSha256);
       } catch (err) {
         if (!(err instanceof RsiBlobError)) throw err;
       }
-      if (records.length !== row.recordCount) {
+      if (loaded === null || loaded.length !== row.recordCount) {
         throw new RsiError(
           "source_unavailable",
           "The stored records of this Session cannot be read; push a full snapshot.",
           { phase: PHASE },
         );
       }
+      records = loaded;
     }
     return {
       revision: row.storedRevision,
@@ -325,8 +436,10 @@ export class RsiIngestService implements RsiIngest {
               { phase: PHASE, details: { limit: MAX_SESSION_RECORDS } },
             );
           }
-          checkSessionBytes(decision.records);
-          await this.blobs.writeRecords(decision.header.content_sha256, decision.records);
+          if (payload.mode === "delta") checkSessionBytes(decision.records);
+          await this.blobs.writeRecords(decision.header.content_sha256, decision.records, {
+            verified: true,
+          });
           try {
             this.store.commitRevision({
               projectId: source.projectId,
@@ -367,8 +480,7 @@ export class RsiIngestService implements RsiIngest {
     const now = this.clock.now().toISOString();
     if (payload.connection !== undefined) {
       const c = payload.connection;
-      this.store.upsertSource({
-        ...source,
+      this.store.updateSourceConnection(source.sourceId, {
         harnessVersion: c.harness_version ?? null,
         accessLevel: c.access_level,
         connectionModes: c.connection_modes,

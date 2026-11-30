@@ -85,6 +85,16 @@ function infoOf(source: RsiSourceRow): HarnessInfo {
   };
 }
 
+function requireNativePenguin(source: RsiSourceRow, phase: RsiErrorPhase, method: string): void {
+  if (source.harnessType !== "penguin") {
+    throw new RsiError(
+      "unsupported_capability",
+      `${method} on this endpoint is served only for native Penguin sources.`,
+      { phase },
+    );
+  }
+}
+
 export function rsiPublicRoutes(deps: RsiPublicDeps): Hono<AppEnv> {
   const app = new Hono<RsiEnv>();
 
@@ -99,7 +109,7 @@ export function rsiPublicRoutes(deps: RsiPublicDeps): Hono<AppEnv> {
 
   app.post(
     "/traces/push",
-    requireRsiAuth(deps, { role: "ingest", phase: "push_traces" }),
+    requireRsiAuth(deps, { role: "ingest", scope: "traces:push", phase: "push_traces" }),
     async (c) => {
       const body = await readJsonBody(c, "push_traces");
       return c.json(await deps.ingest.ingestPush(c.var.rsiAuth.source, body));
@@ -115,42 +125,91 @@ export function rsiPublicRoutes(deps: RsiPublicDeps): Hono<AppEnv> {
   app.post(
     "/traces/list",
     requireRsiAuth(deps, { role: "control", scope: "control:read", phase: "pull_traces" }),
-    async (c) =>
-      c.json(
-        await listNativeTraces(deps, c.var.rsiAuth.source, await readObjectBody(c, "pull_traces")),
-      ),
+    async (c) => {
+      const source = c.var.rsiAuth.source;
+      requireNativePenguin(source, "pull_traces", "traces.list");
+      return c.json(await listNativeTraces(deps, source, await readObjectBody(c, "pull_traces")));
+    },
   );
 
   app.post(
     "/traces/pull",
     requireRsiAuth(deps, { role: "control", scope: "control:read", phase: "pull_traces" }),
-    async (c) =>
-      c.json(
-        await pullNativeTrace(deps, c.var.rsiAuth.source, await readObjectBody(c, "pull_traces")),
-      ),
+    async (c) => {
+      const source = c.var.rsiAuth.source;
+      requireNativePenguin(source, "pull_traces", "traces.pull");
+      return c.json(await pullNativeTrace(deps, source, await readObjectBody(c, "pull_traces")));
+    },
   );
 
   app.post(
     "/skills/pull",
     requireRsiAuth(deps, { role: "control", scope: "control:read", phase: "skills" }),
-    async (c) =>
-      c.json(await pullNativeSkills(deps, c.var.rsiAuth.source, await readObjectBody(c, "skills"))),
+    async (c) => {
+      const source = c.var.rsiAuth.source;
+      requireNativePenguin(source, "skills", "skills.pull");
+      return c.json(await pullNativeSkills(deps, source, await readObjectBody(c, "skills")));
+    },
   );
 
   app.post(
     "/skills/push",
     requireRsiAuth(deps, { role: "control", scope: "skills:write", phase: "push" }),
-    async (c) =>
-      c.json(await pushNativeSkills(deps, c.var.rsiAuth.source, await readObjectBody(c, "push"))),
+    async (c) => {
+      const source = c.var.rsiAuth.source;
+      requireNativePenguin(source, "push", "skills.push");
+      return c.json(await pushNativeSkills(deps, source, await readObjectBody(c, "push")));
+    },
   );
 
   app.post(
     "/skills/rollback",
     requireRsiAuth(deps, { role: "control", scope: "skills:write", phase: "rollback" }),
-    async (c) =>
-      c.json(
-        await rollbackNativeSkills(deps, c.var.rsiAuth.source, await readObjectBody(c, "rollback")),
-      ),
+    async (c) => {
+      const source = c.var.rsiAuth.source;
+      requireNativePenguin(source, "rollback", "skills.rollback");
+      return c.json(await rollbackNativeSkills(deps, source, await readObjectBody(c, "rollback")));
+    },
+  );
+
+  app.post(
+    "/hooks",
+    requireRsiAuth(deps, { role: "control", scope: "hooks:manage", phase: "hook" }),
+    () => {
+      throw new RsiError("unsupported_capability", "Hook installation is not supported in M1.", {
+        phase: "hook",
+      });
+    },
+  );
+
+  app.get(
+    "/hooks/status",
+    requireRsiAuth(deps, { role: "control", scope: "hooks:read", phase: "hook" }),
+    () => {
+      throw new RsiError("unsupported_capability", "Hook status is not supported in M1.", {
+        phase: "hook",
+      });
+    },
+  );
+
+  app.delete(
+    "/hooks/:hook_id",
+    requireRsiAuth(deps, { role: "control", scope: "hooks:manage", phase: "hook" }),
+    () => {
+      throw new RsiError("unsupported_capability", "Hook removal is not supported in M1.", {
+        phase: "hook",
+      });
+    },
+  );
+
+  app.post(
+    "/eval/run",
+    requireRsiAuth(deps, { role: "control", scope: "eval:run", phase: "eval" }),
+    () => {
+      throw new RsiError("unsupported_capability", "Remote evaluation is not supported in M1.", {
+        phase: "eval",
+      });
+    },
   );
 
   app.all("*", (c) => {

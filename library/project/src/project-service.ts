@@ -363,9 +363,7 @@ export class ProjectService implements ProjectLifecycle {
     // A link where a level belongs is left alone rather than followed; the deletion stands.
     await removeBelow(this.root, projectRunDir(this.root, projectId)).catch(() => undefined);
     if (unreferencedRsiBlobs.length > 0) {
-      await this.rsiCleanup
-        ?.deleteUnreferencedBlobs(unreferencedRsiBlobs)
-        .catch(() => undefined);
+      await this.rsiCleanup?.deleteUnreferencedBlobs(unreferencedRsiBlobs).catch(() => undefined);
     }
   }
 

@@ -205,7 +205,10 @@ describe("step 4: the gate", () => {
   it.each([
     ["no override object", (p: any) => (p.override = null)],
     ["an empty approved_by", (p: any) => (p.override = { ...override, approved_by: "" })],
-    ["a whitespace-only approved_by", (p: any) => (p.override = { ...override, approved_by: "   " })],
+    [
+      "a whitespace-only approved_by",
+      (p: any) => (p.override = { ...override, approved_by: "   " }),
+    ],
     ["an empty reason", (p: any) => (p.override = { ...override, reason: "" })],
     ["a whitespace-only reason", (p: any) => (p.override = { ...override, reason: "\t\n" })],
     ["an empty approved_at", (p: any) => (p.override = { ...override, approved_at: "" })],
