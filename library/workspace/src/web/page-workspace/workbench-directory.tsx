@@ -17,10 +17,10 @@ import {
   failureNode,
   useLocale,
   useProject,
-  TileIcon,
   useSafeMode,
   type RunningShortcut,
 } from "@prismshadow/penguin-web/internal";
+import { TileIcon } from "@prismshadow/penguin-web/internal-hub";
 
 export function WorkbenchDirectory({ path }: { path: string }) {
   const { currentProject } = useProject();

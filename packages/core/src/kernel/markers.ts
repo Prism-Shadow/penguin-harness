@@ -42,15 +42,10 @@ export type IfaceHandle<T> = (abstract new () => T) &
  * A decorated class must be exactly a declaration: no heritage, no constructor, no
  * concrete or private member. The generator rejects the rest rather than deciding what
  * belongs in the contract.
- * The interface's key in a table is `<declaring package>#<Name>`; the optional argument
- * pins it instead. A package move changes the declaring package, and a manifest names the
- * interface by key — so a class the platform has already published carries the key its
- * consumers wrote, wherever the class comes to live:
  *
- * ```ts
- * @Interface("@acme/server#Db")
- * export abstract class Db { ... }
- * ```
+ * The optional `key` pins the interface-table key the host ships the class under — a
+ * plugin-facing interface keeps its key while its declaration moves between packages,
+ * so the manifests that require it by name keep resolving.
  */
 export function Interface<T = unknown>(key?: string): IfaceHandle<T> {
   // Applied as a decorator it is called with the class and hands it back untouched;

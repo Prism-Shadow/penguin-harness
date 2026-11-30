@@ -1,8 +1,8 @@
+import { S } from "@prismshadow/penguin-web/internal";
 import {
-  S,
   subscribeTerminalPanelOffered,
   terminalPanelOffered,
-} from "@prismshadow/penguin-web/internal";
+} from "@prismshadow/penguin-library-session/web";
 import { ICONS } from "@prismshadow/penguin-ui";
 
 import { terminalApiSupported, watchTerminals } from "./terminal-list";

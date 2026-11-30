@@ -17,9 +17,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Button, ConfirmModal, GlyphIcon, ICON_SIZE, PanelTabs } from "@prismshadow/penguin-ui";
 import type { PanelTabItem } from "@prismshadow/penguin-ui";
+import { S, NAV_ICONS, useShortcutLabel } from "@prismshadow/penguin-web/internal";
 import {
-  S,
-  NAV_ICONS,
   createShell,
   dockVersion,
   ownTerminals,
@@ -27,9 +26,8 @@ import {
   shownTerminalId,
   subscribeDock,
   useDockSessionId,
-  useShortcutLabel,
   type DockPanelBodyProps,
-} from "@prismshadow/penguin-web/internal";
+} from "@prismshadow/penguin-library-session/web";
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { useTerminalChrome } from "./terminal-appearance";
 import {

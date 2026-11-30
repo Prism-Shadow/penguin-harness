@@ -266,16 +266,32 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
    * on a class that declares its own abstract members, or `extends Interface<…>()` for
    * an interface that IS an existing type (see core kernel/markers.ts).
    */
-  /** Read an explicit `@Interface("<pkg>#<Name>")` pin directly from a symbol's declarations
-   * so out-of-sources `@Use` contract copies carry the host's pinned key rather than falling back
-   * to the declaring package's name. */
+  /** An explicit key pins the table key: `@Interface("<pkg>#<Name>")` on the class. */
+  const ifaceKeyOverrideOf = (d) => {
+    for (const dec of ts.getDecorators?.(d) ?? []) {
+      if (
+        ts.isCallExpression(dec.expression) &&
+        ts.isIdentifier(dec.expression.expression) &&
+        dec.expression.expression.text === "Interface" &&
+        dec.expression.arguments.length > 0 &&
+        ts.isStringLiteral(dec.expression.arguments[0]) &&
+        dec.expression.arguments[0].text
+      )
+        return dec.expression.arguments[0].text;
+    }
+    return null;
+  };
+  /**
+   * The explicit `@Interface("<pkg>#<Name>")` pin on a symbol, read from the symbol's own
+   * declarations when the key chain needs it: a `@Use` contract copy is generated from a
+   * declaration outside the run's sources, and its key must be the pin the host's own table
+   * carries, not the declaring package's name.
+   */
   const explicitKeyOf = (symbol) => {
     for (const d of symbol.declarations ?? []) {
-      if (!ts.isClassDeclaration(d)) continue;
-      const call = decoratorCall(d, "Interface");
-      if (call && call.arguments.length > 0 && ts.isStringLiteralLike(call.arguments[0])) {
-        const text = call.arguments[0].text;
-        if (text.includes("#")) return text;
+      if (ts.isClassDeclaration(d)) {
+        const key = ifaceKeyOverrideOf(d);
+        if (key) return key;
       }
     }
     return null;
@@ -533,45 +549,35 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
   const componentKeyBySymbol = new Map();
   for (const [sym, { node, meta, file, kind, className }] of moduleClasses) {
     // A node is named by its class: `export class AuthService` is the node `AuthService`.
+    // An explicit `name` in the meta keeps a moved implementation's node name (the assembly's
+    // plugin-facing contract) — the class it wraps carries a different name.
     const declId = `${file}\0${className}`;
     if ("name" in meta) {
-      if (!namedNodes.has(declId)) {
+      if (typeof meta.name !== "string" || meta.name === "") {
         errors.push(
-          `${file}: @${kind === "module" ? "Module" : "Component"} meta names the node — a node is named by its class ('${className}')`,
+          `${file}: @${kind === "module" ? "Module" : "Component"} meta name must be a non-empty string on '${className}'`,
         );
+        continue;
       }
-      continue;
+    } else {
+      meta.name = className;
     }
-    meta.name = className;
     namedNodes.add(declId);
     moduleNameBySymbol.set(sym, meta.name);
     moduleNameByClassName.set(className, meta.name);
     // `export default class X` names its symbol "default"; the class keeps its own name.
-    if (kind === "component")
-      componentKeyBySymbol.set(sym, `${moduleNameOf(node.getSourceFile().fileName)}#${className}`);
-  }
-  /** Explicit interface keys (`@Interface("<module>#<Name>")`), by class symbol. */
-  const ifaceKeyBySymbol = new Map();
-  for (const sf of program.getSourceFiles()) {
-    if (!projectsFile(sf)) continue;
-    const file = path.relative(process.cwd(), sf.fileName);
-    const visit = (node) => {
-      if (ts.isClassDeclaration(node) && node.name) {
-        const call = decoratorCall(node, "Interface");
-        if (call && call.arguments.length > 0) {
-          const arg = call.arguments[0];
-          if (!ts.isStringLiteralLike(arg))
-            errors.push(
-              `${file}: @Interface key must be a string literal (got '${arg.getText()}')`,
-            );
-          else if (!arg.text.includes("#"))
-            errors.push(`${file}: @Interface key must be '<module>#<Name>' (got '${arg.text}')`);
-          else ifaceKeyBySymbol.set(checker.getSymbolAtLocation(node.name), arg.text);
-        }
+    // An explicit `key` pins the manifest key the component keeps while its declaration
+    // moves between packages (`pkg#Name`), the way `@Interface("pkg#Name")` does.
+    if (kind === "component") {
+      if (meta.key !== undefined && (typeof meta.key !== "string" || !meta.key.includes("#"))) {
+        errors.push(`${file}: @Component key must be a 'pkg#Name' string on '${className}'`);
+        continue;
       }
-      ts.forEachChild(node, visit);
-    };
-    visit(sf);
+      componentKeyBySymbol.set(
+        sym,
+        meta.key ?? `${moduleNameOf(node.getSourceFile().fileName)}#${className}`,
+      );
+    }
   }
   // The plugin declaration: `export default { modules: [...], replaces: [...] }`, or a
   // default-exported binding initialized to that literal (`const plugin: Plugin = {...}`).
@@ -655,7 +661,7 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     if (
       exportingFile === null ||
       (exportingFile === decl.getSourceFile() &&
-        (ifaceKeyBySymbol.has(symbol) || explicitKeyOf(symbol) !== null)) ||
+        (ifaceKeyOverrideOf(decl) !== null || explicitKeyOf(symbol) !== null)) ||
       componentKeyBySymbol.has(symbol) ||
       externalHost
     )
@@ -677,7 +683,7 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     const owner = exportingFile && !externalHost ? exportingFile : declFile;
     const key =
       componentKeyBySymbol.get(symbol) ??
-      ifaceKeyBySymbol.get(symbol) ??
+      ifaceKeyOverrideOf(decl) ??
       explicitKeyOf(symbol) ??
       `${moduleNameOf(owner.fileName)}#${symbol.getName()}`;
     if (!claimKey(key, decl)) {
@@ -784,25 +790,6 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     if (!(symbol.flags & (ts.SymbolFlags.Interface | ts.SymbolFlags.TypeAlias))) return null;
     const suffix =
       args && args.length > 0 ? `<${args.map((a) => checker.typeToString(a)).join(",")}>` : "";
-    // A data type can pin its table key the way an interface class does with
-    // `@Interface("<module>#<Name>")` — a `@pinnedKey "<module>#<Name>"` tag on its
-    // declaration, which a moved type carries so the references already written into a
-    // published table keep pointing at it.
-    for (const tag of ts.getJSDocTags(decl) ?? []) {
-      if (tag.tagName.text !== "pinnedKey") continue;
-      const text = (tag.comment ?? "").trim().replace(/^["']|["']$/g, "");
-      if (args && args.length > 0) {
-        errors.push(`${where(decl)}: @pinnedKey does not apply to a generic type`);
-        return null;
-      }
-      if (!text.includes("#")) {
-        errors.push(
-          `${where(decl)}: @pinnedKey must be '<module>#<Name>' (got '${tag.comment ?? ""}')`,
-        );
-        return null;
-      }
-      return text;
-    }
     return `${moduleNameOf(decl.getSourceFile().fileName)}#${name}${suffix}`;
   }
 
@@ -1021,23 +1008,6 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     if (!prop) return null;
     const t = checker.getNonNullableType(checker.getTypeOfSymbol(prop));
     if (!t.isStringLiteral()) return null;
-    // A moved opaque can pin its identity the way an interface class pins its key — a
-    // `@pinnedKey "<module>#<Name>"` tag on the alias declaring the `Opaque<"Name", …>` —
-    // so the references a published table already wrote keep pointing at it.
-    const aliasDecl = type.aliasSymbol?.declarations?.[0];
-    if (aliasDecl) {
-      for (const tag of ts.getJSDocTags(aliasDecl) ?? []) {
-        if (tag.tagName.text !== "pinnedKey") continue;
-        const text = (tag.comment ?? "").trim().replace(/^["']|["']$/g, "");
-        if (!text.includes("#")) {
-          errors.push(
-            `${where(aliasDecl)}: @pinnedKey must be '<module>#<Name>' (got '${tag.comment ?? ""}')`,
-          );
-          break;
-        }
-        return text;
-      }
-    }
     const parts = type.isIntersection()
       ? type.types.filter((x) => !x.getProperty("__opaque") || x.getProperties().length > 1)
       : [type];
@@ -1356,11 +1326,7 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     if (isExternalHostSource(declFile)) {
       return keyOf(sym, decl);
     }
-    return (
-      ifaceKeyBySymbol.get(sym) ??
-      explicitKeyOf(sym) ??
-      `${moduleNameOf(declFile.fileName)}#${sym.getName()}`
-    );
+    return ifaceKeyOverrideOf(decl) ?? `${moduleNameOf(declFile.fileName)}#${sym.getName()}`;
   };
   /** The component a bare `@Use()` field is wired to: the one its type names, if any. */
   const componentOfType = (typeNode) => {

@@ -2,11 +2,11 @@ import { useEffect, useState, type DragEvent as ReactDragEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   PAGE_DRAG_TYPE,
-  isNarrow,
   sessionAppPair,
   slotDomId,
   usePageWorkspace,
 } from "@prismshadow/penguin-web/internal";
+import { isNarrow } from "@prismshadow/penguin-library-session/web";
 
 /** During dragover the data store is protected. The ID was readable at the native dragstart. */
 export function useAppDockDrop() {

@@ -1,4 +1,3 @@
-import { fileURLToPath } from "node:url";
 /**
  * Vitest config kept separate from vite.config.ts (vitest's embedded vite types conflict with
  * this package's vite 7 plugin types). A node environment suffices: the tests cover the
@@ -8,6 +7,7 @@ import { fileURLToPath } from "node:url";
  * under e2e/ are Playwright's (`test:e2e`), not vitest's.
  */
 import { defineConfig } from "vitest/config";
+import { libraryWebAliases } from "../web/vite.config";
 import { mockWebNetwork } from "./src/app/mock/vite-plugin";
 import { RSI_WORKBENCH_SEEDS, rsiWorkbenchSeedsDir } from "./src/app/mock/rsi-workbench-seeds";
 
@@ -15,10 +15,7 @@ export default defineConfig({
   plugins: [mockWebNetwork()],
   resolve: {
     alias: [
-      {
-        find: "@prismshadow/penguin-web/internal",
-        replacement: fileURLToPath(new URL("../web/src/internal.ts", import.meta.url)),
-      },
+      ...libraryWebAliases,
       { find: RSI_WORKBENCH_SEEDS, replacement: rsiWorkbenchSeedsDir() },
     ],
   },

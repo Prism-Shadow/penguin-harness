@@ -947,9 +947,11 @@ describe("token reads", () => {
   // at computed-value time, silently, in every theme. So every `--ui-*` name the source spells —
   // in stylesheets and in string literals, never in comments — must be in the contract.
   const GALLERY = join(REPO_ROOT, "packages", "ui-gallery", "src");
+  const SESSION_WEB = join(REPO_ROOT, "library", "session", "src", "web");
   const roots = {
     ui: SRC_DIR,
     web: join(WEB_DIR, "src"),
+    ...(existsSync(SESSION_WEB) ? { sessionWeb: SESSION_WEB } : {}),
     ...(existsSync(GALLERY) ? { gallery: GALLERY } : {}),
   };
   const scan = scanSourceRoots(roots, { repoRoot: REPO_ROOT });

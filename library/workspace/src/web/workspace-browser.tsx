@@ -159,10 +159,10 @@ import {
   STAT_ICONS,
   toneInk,
   setCloseGuard,
-  tabKey,
   toastApiError,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
+import { tabKey } from "@prismshadow/penguin-library-session/web";
 import type {
   FilesScope,
   DragSignal,

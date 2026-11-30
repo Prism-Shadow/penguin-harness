@@ -2795,18 +2795,9 @@ export interface AgentPluginsInstallResponse {
   moduleActions?: PluginModuleAction[];
 }
 
-/** What one install, or one explicit ask, did about a plugin's server module. */
-export interface PluginModuleAction {
-  plugin: string;
-  /**
-   * `enabled`: listed for this Project on this server, and running (or waiting for a restart);
-   * `requested`: an administrator is asked; `blocked`: the administrator stopped this module;
-   * `failed`: listed, and the module did not start (`reason`) — when the App would not boot with
-   * it, the listing was undone.
-   */
-  action: "enabled" | "requested" | "blocked" | "failed";
-  reason?: string;
-}
+/** What one install, or one explicit ask, did about a plugin's server module (the agent library's `AgentPluginModuleAction`). */
+export type { AgentPluginModuleAction as PluginModuleAction } from "@prismshadow/penguin-library-agent/ports";
+import type { AgentPluginModuleAction as PluginModuleAction } from "@prismshadow/penguin-library-agent/ports";
 
 /** POST /api/projects/:p/plugins/modules `{ plugin }` (any member): enable a plugin's server module, or ask the administrator to. */
 export interface PluginModuleAskRequest {

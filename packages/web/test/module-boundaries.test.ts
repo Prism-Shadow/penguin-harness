@@ -4,11 +4,9 @@
  * is invisible to it, so these rules are held here, over every file under `src/`:
  *
  * 1. A library — anything outside `features/` and `web-app/` (`lib/`, `api/`, `state/`, `rescue/`,
- *    `components/`, the root files) — imports nothing under `features/`. The exceptions are the
+ *    `components/`, the root files) — imports nothing under `features/`. The one exception is the
  *    composition root, `web-root.ts`, which imports each feature's `module.ts` to list it in the
- *    tree, and the internal hub, `internal.ts`, which re-exports the app's internals — the
- *    features that have not grown a package face yet included — for the web halves it compiles
- *    in from the domain libraries.
+ *    tree.
  * 2. A file of one module directory — `features/<a>/`, or `web-app/`, the frame's module — reaches
  *    another only through its `index.ts` (or `index.tsx`), never one of its inner files.
  * 3. No import cycle between module directories. An edge `features/a -> features/b` is reported
@@ -17,41 +15,39 @@
  *    and nothing else: a module reaches another through slots and interfaces, never through its
  *    class.
  *
- * The domain packages' web halves the app compiles in are part of the same graph: each half
- * the manifest of `web-modules.ts` registers is scanned as the module directory
- * `external/<name>/`, with the package faces resolved — a half's `@prismshadow/penguin-web/internal`
- * lands on the hub, an app file's `@prismshadow/penguin-library-<name>/web` on the half's entry —
- * so a cycle through the hub seam (dock ↔ terminal, say) is still an edge the scan sees.
- *
  * The code predates the rules, so what breaks them today is listed, one line per edge, in
  * `module-boundaries.baseline.txt`. A violation missing from the baseline fails; so does a
  * baseline line that no longer occurs. The list can only shrink: whoever removes a violation
  * deletes its line in the same change.
  */
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { WEB_MODULES } from "./web-modules";
 
 const SRC = fileURLToPath(new URL("../src", import.meta.url));
-const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const BASELINE = fileURLToPath(new URL("./module-boundaries.baseline.txt", import.meta.url));
+/** The repo root: the base of the domains' library packages the app compiles in. */
+const REPO_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
-/** The domain packages' web halves, as virtual module directories: `external/<name>` → root. */
-const EXTERNAL_ROOTS = new Map<string, string>([
-  ...WEB_MODULES.filter((m) => m.externalRoot !== undefined).map((m): [string, string] => [
-    `external/${m.name}`,
-    join(REPO_ROOT, m.externalRoot!),
-  ]),
-  // Domain web halves without a standalone web-modules.ts test/strings entry still participate in
-  // the boundary ratchet so code moved out of packages/web/src never loses boundary coverage.
-  ...(["machine", "sandbox", "workspace"] as const).map((name): [string, string] => [
-    `external/${name}`,
-    join(REPO_ROOT, `library/${name}/src/web`),
-  ]),
-]);
+/**
+ * The library domains' web halves (`library/<domain>/src/web/`), keyed by domain: the app
+ * compiles that TypeScript source in (vite.config.ts's alias table), so the same rules hold
+ * there — one wave of moves must not take a guard's subject out of its scan.
+ */
+const LIBRARY_ROOTS: Readonly<Record<string, string>> = (() => {
+  const libraries = join(REPO_ROOT, "library");
+  if (!existsSync(libraries)) return {};
+  const roots: Record<string, string> = {};
+  for (const entry of readdirSync(libraries, { withFileTypes: true })) {
+    const web = join(libraries, entry.name, "src", "web");
+    if (entry.isDirectory() && existsSync(web) && statSync(web).isDirectory()) {
+      roots[entry.name] = web;
+    }
+  }
+  return roots;
+})();
 
 /** Every `.ts`/`.tsx` under `dir`, as POSIX paths relative to it. */
 function sourceFiles(dir: string, rel = ""): string[] {
@@ -70,10 +66,9 @@ function specifiers(text: string): string[] {
 }
 
 /**
- * The file a relative specifier lands on, as a key in the scan's space (src-relative, or
- * `external/<name>/…` for a domain package's web half), `null` for a bare package or anything
- * outside the scanned roots (the UI package, the server's types), and `undefined` when nothing
- * matches — which fails the test rather than silently narrowing it.
+ * The src-relative file a relative specifier lands on, `null` for a bare package or anything
+ * outside src (the UI package, the server's types), and `undefined` when nothing matches — which
+ * fails the test rather than silently narrowing it.
  */
 function resolveImport(
   from: string,
@@ -83,52 +78,23 @@ function resolveImport(
   if (!spec.startsWith(".")) return null;
   const base = posix.normalize(posix.join(posix.dirname(from), spec));
   if (base.startsWith("../")) return null;
-  // An asset (a stylesheet, the generated interface table) is not part of the graph.
-  if (/\.(css|json|svg|png|wasm)$/.test(base)) return null;
   const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
   return candidates.find(isFile);
-}
-
-/**
- * The file a bare package specifier lands on when it names one of the graph's own surfaces:
- * the internal hub, or a domain package's `./web` face — its entry, or a `./web/*` subpath
- * (the package manifest's deep export). `null` for every other package.
- */
-function resolvePackageImport(spec: string, isFile: (rel: string) => boolean): string | null {
-  if (spec === "@prismshadow/penguin-web/internal") return INTERNAL_HUB;
-  const face = /^@prismshadow\/penguin-library-([^/]+)\/web(?:\/(.+))?$/.exec(spec);
-  if (face !== null && EXTERNAL_ROOTS.has(`external/${face[1]!}`)) {
-    const prefix = `external/${face[1]!}`;
-    if (face[2] === undefined) return `${prefix}/index.ts`;
-    const base = `${prefix}/${face[2]!.replace(/\.js$/, "")}`;
-    // An explicit `.ts` in the spec lands on the file itself first; the extensions and the
-    // directory entry follow, as the relative resolver and `web-modules.test.ts` order them.
-    const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
-    // A deep export that resolves counts on its file; one that doesn't still names its
-    // module's directory as a `.ts` file, so the face's rules read it rather than drop it.
-    return candidates.find(isFile) ?? `${base}.ts`;
-  }
-  return null;
 }
 
 /** The composition root: the one file that lists module classes. */
 const COMPOSITION_ROOT = "web-root.ts";
 
-/** The internal hub: the one file that re-exports the app's internals to its web halves. */
-const INTERNAL_HUB = "internal.ts";
-
 /** Whether a file declares a module class. */
 const isModuleFile = (file: string): boolean => /(^|\/|\.)module\.ts$/.test(file);
 
 /**
- * The module directory a file belongs to: `features/<name>`, `web-app` for the frame, whose
- * modules (the web-app and its sidebar) reach features through their index files like any feature,
- * or `external/<name>` for a domain package's web half the app compiles in; null for a library.
+ * The module directory a file belongs to: `features/<name>`, or `web-app` for the frame, whose
+ * modules (the web-app and its sidebar) reach features through their index files like any feature;
+ * null for a library.
  */
 function moduleDirOf(file: string): string | null {
   if (file.startsWith("web-app/")) return "web-app";
-  const external = /^external\/([^/]+)\//.exec(file);
-  if (external !== null) return `external/${external[1]}`;
   const match = /^features\/([^/]+)\//.exec(file);
   return match === null ? null : `features/${match[1]}`;
 }
@@ -179,68 +145,81 @@ interface Scan {
   unresolved: string[];
 }
 
-/** Applies the rules to a set of files; `read` and `isFile` take src-relative paths. */
+/**
+ * The rules a scanned root is held to, spelled for that root's layout: the app's `src/` and
+ * each library web half share the shape (module directories with an `index.ts`, one composition
+ * root), but their names differ.
+ */
+interface ScanRules {
+  /** The one file that may import module classes. */
+  compositionRoot: string;
+  /** The module directory a file belongs to, `null` for a library file of the root. */
+  moduleDirOf(file: string): string | null;
+  /** Whether a library file of the root may import into the module directory at all. */
+  libraryMayImport(other: string): boolean;
+  /** Whether a module directory's public surface (its `index.ts`) may reach another module directory at all. */
+  isIndexFile(target: string): boolean;
+  /** Whether the composition root may import a module directory's `index.ts` (the library entries list their modules). */
+  compositionRootMayImportIndex: boolean;
+}
+
+/** The app's `src/` spelling of the rules. */
+const SRC_RULES: ScanRules = {
+  compositionRoot: COMPOSITION_ROOT,
+  moduleDirOf,
+  libraryMayImport: (other) => other === "web-app",
+  isIndexFile: (target) => /^(features\/[^/]+|web-app)\/index\.tsx?$/.test(target),
+  compositionRootMayImportIndex: false,
+};
+
+/** A library web half's spelling: its modules sit one level down, the entry `index.ts` is the composition root. */
+const libraryRules = (): ScanRules => ({
+  compositionRoot: "index.ts",
+  moduleDirOf: (file) => {
+    const match = /^([^/]+)\//.exec(file);
+    return match === null ? null : match[1]!;
+  },
+  libraryMayImport: () => false,
+  isIndexFile: (target) => /^([^/]+)\/index\.tsx?$/.test(target),
+  compositionRootMayImportIndex: true,
+});
+
+/** Applies the rules to a set of files; `read` and `isFile` take root-relative paths. */
 function scan(
   files: readonly string[],
   read: (rel: string) => string,
   isFile: (rel: string) => boolean,
+  rules: ScanRules = SRC_RULES,
 ): Scan {
   const violations = new Set<string>();
   const unresolved: string[] = [];
   const featureEdges = new Map<string, Set<string>>();
   for (const file of files) {
-    const own = moduleDirOf(file);
+    const own = rules.moduleDirOf(file);
     for (const spec of specifiers(read(file))) {
-      const found = resolveImport(file, spec, isFile);
-      // `undefined` is a relative import that lands on no file — fail loudly; `null` is a
-      // bare package or an asset, which the graph only knows when it names one of its own
-      // surfaces.
-      const target = found === null ? resolvePackageImport(spec, isFile) : found;
+      const target = resolveImport(file, spec, isFile);
       if (target === undefined) unresolved.push(`${file}: ${spec}`);
       if (target == null || !/\.tsx?$/.test(target)) continue;
-      // The hub is a graph node of its own: an edge a module half draws to it, or one its
-      // re-exports draw from it to a module, closes cycles like any feature-to-feature edge.
-      if (target === INTERNAL_HUB) {
-        if (own !== null) {
-          const set = featureEdges.get(own) ?? new Set<string>();
-          set.add(INTERNAL_HUB);
-          featureEdges.set(own, set);
-        }
-        continue;
-      }
-      const other = moduleDirOf(target);
-      // A module class is the composition root's to import — except a module directory's own
-      // entry, which carries its module class out (an external half's face re-exports it).
-      if (
-        isModuleFile(target) &&
-        file !== COMPOSITION_ROOT &&
-        !(other === own && /(^|\/)index\.tsx?$/.test(file))
-      ) {
+      if (isModuleFile(target) && file !== rules.compositionRoot) {
         violations.add(`${file} -> ${target}`);
         continue;
       }
+      const other = rules.moduleDirOf(target);
       if (other === null || other === own) continue;
-      if (file === COMPOSITION_ROOT && isModuleFile(target)) continue;
-      if (own === null) {
-        // A library may use WebApp's public surface (the router's types) and the internal hub may
-        // re-export a feature whose package face has not landed yet; the composition root imports
-        // each compiled-in half through its entry, as it does its own features' module classes.
-        // Never anything else.
-        if (
-          other !== "web-app" &&
-          file !== INTERNAL_HUB &&
-          !(file === COMPOSITION_ROOT && /\/index\.tsx?$/.test(target))
-        )
-          violations.add(`${file} -> ${target}`);
-        else if (file === INTERNAL_HUB && other !== null) {
-          // The hub's re-export of a module's surface is an edge of the cycle graph too.
-          const set = featureEdges.get(INTERNAL_HUB) ?? new Set<string>();
-          set.add(other);
-          featureEdges.set(INTERNAL_HUB, set);
-        }
+      if (file === rules.compositionRoot && isModuleFile(target)) continue;
+      if (
+        file === rules.compositionRoot &&
+        rules.compositionRootMayImportIndex &&
+        rules.isIndexFile(target)
+      ) {
         continue;
       }
-      if (!/^(features\/[^/]+|web-app|external\/[^/]+)\/index\.tsx?$/.test(target)) {
+      if (own === null) {
+        // A library may use WebApp's public surface (the router's types); never a feature.
+        if (!rules.libraryMayImport(other)) violations.add(`${file} -> ${target}`);
+        continue;
+      }
+      if (!rules.isIndexFile(target)) {
         violations.add(`${file} -> ${target}`);
       }
       const set = featureEdges.get(own) ?? new Set<string>();
@@ -253,22 +232,40 @@ function scan(
 }
 
 function scanSrc(): Scan {
-  // One graph over the app's own sources and the domain packages' web halves it compiles in.
-  const roots = [
-    { prefix: "", root: SRC },
-    ...[...EXTERNAL_ROOTS].map(([prefix, root]) => ({ prefix: `${prefix}/`, root })),
-  ];
-  const files = roots.flatMap(({ prefix, root }) =>
-    sourceFiles(root).map((rel) => `${prefix}${rel}`),
+  const isFile = (rel: string): boolean => {
+    try {
+      return statSync(join(SRC, rel)).isFile();
+    } catch {
+      return false;
+    }
+  };
+  return scan(sourceFiles(SRC), (rel) => readFileSync(join(SRC, rel), "utf8"), isFile);
+}
+
+/** The prefix that names a library web half's file in the findings, unambiguous against `src/`'s. */
+const libraryPrefix = (domain: string) => `library/${domain}/src/web/`;
+
+/** Applies the module rules to a library web half; its findings carry the {@link libraryPrefix}. */
+function scanLibrary(domain: string): Scan {
+  const root = LIBRARY_ROOTS[domain]!;
+  const isFile = (rel: string): boolean => {
+    try {
+      return statSync(join(root, rel)).isFile();
+    } catch {
+      return false;
+    }
+  };
+  const result = scan(
+    sourceFiles(root),
+    (rel) => readFileSync(join(root, rel), "utf8"),
+    isFile,
+    libraryRules(),
   );
-  const byKey = new Map(
-    roots.flatMap(({ prefix, root }) =>
-      sourceFiles(root).map((rel) => [`${prefix}${rel}`, join(root, rel)] as const),
-    ),
-  );
-  const isFile = (rel: string): boolean => byKey.has(rel);
-  const read = (rel: string): string => readFileSync(byKey.get(rel)!, "utf8");
-  return scan(files, read, isFile);
+  const prefix = libraryPrefix(domain);
+  return {
+    violations: result.violations.map((line) => prefix + line),
+    unresolved: result.unresolved.map((line) => prefix + line),
+  };
 }
 
 function baseline(): string[] {
@@ -368,42 +365,6 @@ describe("the import scan", () => {
     ]);
   });
 
-  it("resolves a deep-path face import that names its file, extensionless or with .ts", () => {
-    expect(
-      resolvePackageImport(
-        "@prismshadow/penguin-library-terminal/web/module.ts",
-        (rel) => rel === "external/terminal/module.ts",
-      ),
-    ).toBe("external/terminal/module.ts");
-    expect(
-      resolvePackageImport(
-        "@prismshadow/penguin-library-terminal/web/terminal-keys",
-        (rel) => rel === "external/terminal/terminal-keys.ts",
-      ),
-    ).toBe("external/terminal/terminal-keys.ts");
-    expect(
-      resolvePackageImport("@prismshadow/penguin-library-terminal/web", (rel) =>
-        rel.startsWith("external/terminal/"),
-      ),
-    ).toBe("external/terminal/index.ts");
-  });
-
-  it("reads a deep-path face import of a module class through the half's rules", () => {
-    const tree: Record<string, string> = {
-      "web-app/index.ts": "",
-      "web-app/router.tsx":
-        'import { TerminalModule } from "@prismshadow/penguin-library-terminal/web/module.ts";',
-      "external/terminal/index.ts": "",
-      "external/terminal/module.ts": "",
-    };
-    const result = scan(
-      Object.keys(tree),
-      (rel) => tree[rel]!,
-      (rel) => rel in tree,
-    );
-    expect(result.violations).toEqual(["web-app/router.tsx -> external/terminal/module.ts"]);
-  });
-
   it("reports a relative import that lands on no file", () => {
     const broken = scan(
       ["lib/a.ts"],
@@ -414,9 +375,30 @@ describe("the import scan", () => {
   });
 });
 
-describe("module boundaries in packages/web/src", () => {
-  const actual = scanSrc();
+describe("module boundaries in packages/web/src and the library web halves", () => {
+  const actual = (() => {
+    const src = scanSrc();
+    const libraries = Object.keys(LIBRARY_ROOTS).map(scanLibrary);
+    return {
+      violations: [...src.violations, ...libraries.flatMap((s) => s.violations)].sort(),
+      unresolved: [...src.unresolved, ...libraries.flatMap((s) => s.unresolved)].sort(),
+    };
+  })();
   const recorded = baseline();
+
+  it("scans the library web halves the app compiles in", () => {
+    expect(Object.keys(LIBRARY_ROOTS).sort()).toEqual([
+      "agent",
+      "machine",
+      "model",
+      "project",
+      "sandbox",
+      "session",
+      "terminal",
+      "trace",
+      "workspace",
+    ]);
+  });
 
   it("resolves every relative import", () => {
     expect(actual.unresolved).toEqual([]);
