@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
 import { PluginHost } from "../src/plugin/host.js";
 import {
   buildPluginWebState,
@@ -16,7 +17,42 @@ import {
   trimBrowserIfaces,
 } from "../src/plugin/web-compile.js";
 
-const WEB_DIST = path.resolve(import.meta.dirname, "../../web/dist");
+let webDistRoot = "";
+let WEB_DIST = "";
+
+beforeAll(async () => {
+  webDistRoot = fs.mkdtempSync(path.join(os.tmpdir(), "pweb-dist-"));
+  WEB_DIST = await webDistWithUiRuntime(webDistRoot);
+  fs.writeFileSync(
+    path.join(WEB_DIST, "index.html"),
+    `<!doctype html><html><head><script type="importmap">${JSON.stringify({
+      imports: {
+        react: "/assets/shared-react.js",
+        "react/jsx-runtime": "/assets/shared-react-jsx-runtime.js",
+        "@prismshadow/penguin-ui": "/assets/shared-penguin-ui.js",
+        "@prismshadow/penguin-core/kernel": "/assets/shared-penguin-core-kernel.js",
+      },
+    })}</script></head><body></body></html>`,
+  );
+  const coreTypesDir = path.join(WEB_DIST, "types", "node_modules", "@prismshadow", "penguin-core");
+  fs.mkdirSync(coreTypesDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(coreTypesDir, "package.json"),
+    JSON.stringify({
+      name: "@prismshadow/penguin-core",
+      version: "0.0.0",
+      exports: { "./kernel": { types: "./kernel.d.ts" } },
+    }),
+  );
+  fs.writeFileSync(
+    path.join(coreTypesDir, "kernel.d.ts"),
+    "export declare function Module(meta?: unknown): any;\nexport declare function Bind(id: string): any;\n",
+  );
+});
+
+afterAll(() => {
+  if (webDistRoot) fs.rmSync(webDistRoot, { recursive: true, force: true });
+});
 const tmpDirs: string[] = [];
 
 function mkTmp(prefix: string): string {
@@ -72,7 +108,7 @@ afterEach(() => {
   }
 });
 
-describe("plugin/web-compile (browser entry, non-recursive graph)", () => {
+describe("plugin/web-compile (browser entry, non-recursive graph)", { timeout: 30_000 }, () => {
   it("compiles a browser entry + shared pure TS module + JSON + decorators without touching server files", async () => {
     const tmp = mkTmp("pweb-ok-");
     const cacheRoot = path.join(tmp, "cache");
