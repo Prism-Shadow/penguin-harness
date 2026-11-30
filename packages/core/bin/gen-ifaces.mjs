@@ -97,6 +97,32 @@ const componentsOut = opt("--components-out");
 const checkOnly = args.includes("--check");
 // A target may read another target's types without collecting its runtime modules.
 const rootModulesOnly = args.includes("--root-modules");
+/** `--exclude <glob>` (repeatable): source files whose module set belongs to another kernel's
+ * table (a host collecting library sources skips the library's web halves, whose modules the
+ * web app's own table carries). The glob resolves against the run's directory like `--sources`
+ * does, and matches the absolute, `/`-separated file name: a single star stays inside one path
+ * segment, and a double star spans any number of them. */
+const excludeGlobs = args.flatMap((a, i) =>
+  a === "--exclude"
+    ? [
+        `${path
+          .resolve(args[i + 1])
+          .split(path.sep)
+          .join("/")}`,
+      ]
+    : [],
+);
+const excluded = (fileName) =>
+  excludeGlobs.some((glob) => {
+    const pattern = glob
+      .replace(/[.+{}()[\]^$|\\?]/g, "\\$&")
+      .replace(/(^|\/)\*\*\//g, "$1\0")
+      .replace(/\*\*/g, "\u0001")
+      .replace(/\*/g, "[^/]*")
+      .replace(/\0/g, "(?:[^/]*/)*")
+      .replace(/\1/g, ".*");
+    return new RegExp(`^${pattern}$`).test(fileName);
+  });
 /** The name in the package.json nearest above `fileName` (null when there is none). */
 const packageNames = new Map();
 function packageNameOf(fileName) {
@@ -130,14 +156,16 @@ const sourceRoots = args.flatMap((a, i) =>
       ]
     : [],
 );
-/** A source file this run projects: not a declaration, not installed, and under --sources if given. */
+/** A source file this run projects: not a declaration, not installed, under --sources if
+ * given, and not claimed by another kernel's table via --exclude. */
 const projectsFile = (sf) =>
   !sf.isDeclarationFile &&
   !sf.fileName.includes("/node_modules/") &&
-  (sourceRoots.length === 0 || sourceRoots.some((root) => sf.fileName.startsWith(root)));
+  (sourceRoots.length === 0 || sourceRoots.some((root) => sf.fileName.startsWith(root))) &&
+  !excluded(sf.fileName);
 if (projects.length === 0 || outPath === null) {
   console.error(
-    "usage: gen-ifaces --project <tsconfig> [--project ...] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--root-modules] [--check]",
+    "usage: gen-ifaces --project <tsconfig> [--project ...] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
   );
   process.exit(2);
 }
@@ -236,6 +264,20 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
    * on a class that declares its own abstract members, or `extends Interface<…>()` for
    * an interface that IS an existing type (see core kernel/markers.ts).
    */
+  /** Read an explicit `@Interface("<pkg>#<Name>")` pin directly from a symbol's declarations
+   * so out-of-sources `@Use` contract copies carry the host's pinned key rather than falling back
+   * to the declaring package's name. */
+  const explicitKeyOf = (symbol) => {
+    for (const d of symbol.declarations ?? []) {
+      if (!ts.isClassDeclaration(d)) continue;
+      const call = decoratorCall(d, "Interface");
+      if (call && call.arguments.length > 0 && ts.isStringLiteralLike(call.arguments[0])) {
+        const text = call.arguments[0].text;
+        if (text.includes("#")) return text;
+      }
+    }
+    return null;
+  };
   const isInterfaceClassDecl = (d) =>
     ts.isClassDeclaration(d) &&
     (hasInterfaceDecorator(d) ||
@@ -606,6 +648,7 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     const key =
       componentKeyBySymbol.get(symbol) ??
       ifaceKeyBySymbol.get(symbol) ??
+      explicitKeyOf(symbol) ??
       `${moduleNameOf(owner.fileName)}#${symbol.getName()}`;
     keys.set(symbol, key);
     pending.push({ symbol, decl, key });
@@ -1283,7 +1326,11 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     ) {
       return keyOf(sym, decl);
     }
-    return ifaceKeyBySymbol.get(sym) ?? `${moduleNameOf(declFile.fileName)}#${sym.getName()}`;
+    return (
+      ifaceKeyBySymbol.get(sym) ??
+      explicitKeyOf(sym) ??
+      `${moduleNameOf(declFile.fileName)}#${sym.getName()}`
+    );
   };
   /** The component a bare `@Use()` field is wired to: the one its type names, if any. */
   const componentOfType = (typeNode) => {
