@@ -24,7 +24,7 @@ import { nagsAboutInitialPassword } from "../lib/account-menu";
 import { useSidebarWidth } from "../lib/sidebar-width";
 import { S } from "../lib/strings";
 import { onCommand } from "../lib/shortcuts/dispatcher";
-import { onAiChatRequested } from "../lib/plugin-source-assist";
+import { onAiChatRequested } from "@prismshadow/penguin-web/internal";
 import { useAiBridge } from "../features/ai-create";
 import { useWebAppLayers } from "./index";
 import { webAppDeps } from "./deps";

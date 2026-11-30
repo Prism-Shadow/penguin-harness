@@ -38,7 +38,8 @@
       "@prismshadow/penguin-library-session/schedule-file": ["../session/src/schedule-file.ts"],
       "@prismshadow/penguin-library-session/schedules": ["../session/src/schedules.ts"],
       "@prismshadow/penguin-library-session/session": ["../session/src/session.ts"],
-      "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"]
+      "@prismshadow/penguin-library-setting": ["../setting/src/index.ts"],
+      "@prismshadow/penguin-library-workbench/ui-runtime": ["../workbench/src/ui-runtime.ts"]
     }
   },
   "include": ["src"],

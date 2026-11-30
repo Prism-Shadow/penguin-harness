@@ -588,6 +588,9 @@
       "@prismshadow/penguin-library-plugin/market-pictures": [
         "../../library/plugin/src/market-pictures.ts"
       ],
+      "@prismshadow/penguin-library-plugin/web-compile": [
+        "../../library/plugin/src/web-compile.ts"
+      ],
       "@prismshadow/penguin-library-plugin/mechanisms": ["../../library/plugin/src/mechanisms.ts"],
       "@prismshadow/penguin-library-plugin/mirror-settings": [
         "../../library/plugin/src/mirror-settings.ts"

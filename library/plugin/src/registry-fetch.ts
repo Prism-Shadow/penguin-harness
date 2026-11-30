@@ -13,7 +13,7 @@
  *   only caps byte sizes when `maxBytes` is explicitly provided.
  */
 import { userAgent } from "@prismshadow/penguin-core";
-import { fetchFailureText } from "../net/fetch-error.js";
+import { fetchFailureText } from "./fetch-error.js";
 
 /** Long enough for a registry document over a slow link; short enough that a dead address is not a hang. */
 export const DOCUMENT_TIMEOUT_MS = 30_000;

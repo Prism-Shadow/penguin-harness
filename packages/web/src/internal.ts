@@ -57,9 +57,7 @@ export * from "./lib/model-group-order";
 export * from "./lib/model-onboarding";
 export * from "./lib/model-tags";
 export * from "./lib/nav-icons";
-export * from "./lib/plugin-install-progress";
 export * from "./lib/plugin-modules";
-export * from "./lib/plugin-source-assist";
 export * from "./lib/project-change-events";
 export * from "./lib/project-scope";
 export * from "./lib/project-settings-location";
@@ -368,6 +366,11 @@ export * from "./lib/shortcuts/terminal-clipboard";
 export * from "./lib/shortcuts/terminal-keys";
 export * from "./lib/terminal-http";
 export { SETTINGS_SCOPE } from "@prismshadow/penguin-library-setting/web/lib/unsaved/scopes";
+
+// Leaf bindings for the plugin web half's shared lib layer (moved in S20-S22; the entities
+// live in the plugin package, the hosts and pages read them here):
+export * from "@prismshadow/penguin-library-plugin/web/install-progress";
+export * from "@prismshadow/penguin-library-plugin/web/lib/plugin-source-assist";
 
 export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";
