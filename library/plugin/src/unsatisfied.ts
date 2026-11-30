@@ -112,11 +112,18 @@ function listed(
 // Under pnpm dev, the server's linked core and an injected library copy can hold distinct
 // ModuleBootError constructors; accept either the same constructor or the matching error shape.
 function isModuleBootError(err: unknown): err is ModuleBootError {
+  if (err instanceof ModuleBootError) return true;
+  if (!(err instanceof Error) || err.name !== "ModuleBootError") return false;
+  const problems = (err as { problems?: unknown }).problems;
   return (
-    err instanceof ModuleBootError ||
-    (err instanceof Error &&
-      err.name === "ModuleBootError" &&
-      Array.isArray((err as ModuleBootError).problems))
+    Array.isArray(problems) &&
+    problems.every(
+      (p) =>
+        typeof p === "object" &&
+        p !== null &&
+        typeof (p as { path?: unknown }).path === "string" &&
+        typeof (p as { kind?: unknown }).kind === "string",
+    )
   );
 }
 

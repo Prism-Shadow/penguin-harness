@@ -245,6 +245,17 @@ describe("the generated list of plugin web halves", () => {
       "--project",
       "tsconfig.json",
     ]);
+    // When libraryDir also contains a matching workspace package, even an injected copy resolves to
+    // the workspace source so gen-ifaces does not read the same library twice.
+    library(join(root, "library", "messaging"), "@prismshadow/penguin-library-messaging");
+    const withLibraryDir = pluginWebEntries(web, {
+      pluginsDir: join(root, "plugins"),
+      libraryDir: join(root, "library"),
+    });
+    expect(separateProjects(withLibraryDir)).toEqual([]);
+    expect(withLibraryDir[1]!.tsconfig).toBe(
+      join(root, "library", "messaging", "tsconfig.web.json"),
+    );
   });
 
   it("refuses a listed dependency that is not installed, naming it", () => {

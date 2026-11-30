@@ -13,7 +13,7 @@ export interface PluginWebSource {
 
 export function pluginWebEntries(
   webDir: string,
-  options?: { pluginsDir?: string | null },
+  options?: { pluginsDir?: string | null; libraryDir?: string | null },
 ): PluginWebSource[];
 
 export function separateProjects(entries: readonly PluginWebSource[]): PluginWebSource[];
@@ -22,5 +22,11 @@ export function pluginWebModuleSource(entries: readonly PluginWebSource[]): stri
 
 export function writePluginWebModules(
   webDir: string,
-  options?: { pluginsDir?: string | null },
+  options?: { pluginsDir?: string | null; libraryDir?: string | null },
 ): PluginWebSource[];
+
+export function genIfacesProjects(
+  webDir: string,
+  entries: readonly PluginWebSource[],
+  mainProject?: string,
+): string[];

@@ -203,7 +203,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/**", "../../library/*/src/**"],
-      exclude: [...coverageConfigDefaults.exclude, "../../library/*/src/web/**"],
+      exclude: [...coverageConfigDefaults.exclude, "**/library/*/src/web/**"],
       allowExternal: true,
       // CI uploads these even after a failure; preserve the diagnostics for that run.
       reportOnFailure: true,

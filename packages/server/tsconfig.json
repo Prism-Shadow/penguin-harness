@@ -627,5 +627,5 @@
       "@prismshadow/penguin-server/plugin": ["./src/plugin/index.ts"]
     }
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "../../library/plugin/src/safe-regex.d.ts"]
 }
