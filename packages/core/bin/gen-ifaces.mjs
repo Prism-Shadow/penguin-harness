@@ -116,7 +116,7 @@ const excluded = (fileName) =>
   excludeGlobs.some((glob) => {
     const pattern = glob
       .replace(/[.+{}()[\]^$|\\?]/g, "\\$&")
-      .replace(/\*\*\//g, "\0")
+      .replace(/(^|\/)\*\*\//g, "$1\0")
       .replace(/\*\*/g, "\u0001")
       .replace(/\*/g, "[^/]*")
       .replace(/\0/g, "(?:[^/]*/)*")
@@ -280,24 +280,20 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     return null;
   };
   /**
-   * Explicit `@Interface("<pkg>#<Name>")` pins, by the class's symbol, collected from every
-   * source file of the program rather than only the ones this run projects: a `@Use` contract
-   * copy is generated from a declaration outside the run's sources, and its key must be the
-   * pin the host's own table carries, not the declaring package's name.
+   * The explicit `@Interface("<pkg>#<Name>")` pin on a symbol, read from the symbol's own
+   * declarations when the key chain needs it: a `@Use` contract copy is generated from a
+   * declaration outside the run's sources, and its key must be the pin the host's own table
+   * carries, not the declaring package's name.
    */
-  const explicitKeyBySymbol = new Map();
-  for (const sf of program.getSourceFiles()) {
-    if (sf.isDeclarationFile || sf.fileName.includes("/node_modules/")) continue;
-    const visit = (node) => {
-      if (ts.isClassDeclaration(node) && node.name) {
-        const symbol = checker.getSymbolAtLocation(node.name);
-        const key = ifaceKeyOverrideOf(node);
-        if (symbol && key && !explicitKeyBySymbol.has(symbol)) explicitKeyBySymbol.set(symbol, key);
+  const explicitKeyOf = (symbol) => {
+    for (const d of symbol.declarations ?? []) {
+      if (ts.isClassDeclaration(d)) {
+        const key = ifaceKeyOverrideOf(d);
+        if (key) return key;
       }
-      ts.forEachChild(node, visit);
-    };
-    visit(sf);
-  }
+    }
+    return null;
+  };
   const isInterfaceClassDecl = (d) =>
     ts.isClassDeclaration(d) &&
     (hasInterfaceDecorator(d) ||
@@ -658,7 +654,7 @@ const manifestOwner = new Map(); // manifest name → `${file}\${className}`
     const key =
       componentKeyBySymbol.get(symbol) ??
       ifaceKeyOverrideOf(decl) ??
-      explicitKeyBySymbol.get(symbol) ??
+      explicitKeyOf(symbol) ??
       `${moduleNameOf(owner.fileName)}#${symbol.getName()}`;
     keys.set(symbol, key);
     pending.push({ symbol, decl, key });
