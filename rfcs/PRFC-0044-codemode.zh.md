@@ -4,7 +4,7 @@
 
 - Feature Name: `codemode-sandbox`
 - Start Date: 2026-11-29
-- PRFC PR: 本仓库草案，v1.0.0
+- PRFC PR: [#1987](https://github.com/Prism-Shadow/penguin-harness/pull/1987)（草案，v1.0.0）
 - Implementation PR: 待提交，与本 RFC 分开合入
 - Related: [PRFC-0001 Module](./PRFC-0001-module.zh.md), [PRFC-0002 HMR](./PRFC-0002-hmr.zh.md), [PRFC-0003 Plugin](./PRFC-0003-plugin.zh.md), [PRFC-0009 Agent Sandbox](./PRFC-0009-sandbox.zh.md), [PRFC-0015 Agent State](./PRFC-0015-agent-state.zh.md), [PRFC-0018 AMSP and Agent API](./PRFC-0018-amsp.zh.md), [PRFC-0019 RSI Toolkits](./PRFC-0019-rsi-toolkits.zh.md), [PRFC-0020 Agent Workbench](./PRFC-0020-agent-workbench.zh.md), [PRFC-0021 Distro Channels](./PRFC-0021-distros.zh.md), [PRFC-0022 RFC Invariant](./PRFC-0022-rfc-invariant.zh.md), [PRFC-0024 CLI Modules](./PRFC-0024-cli-modules.zh.md)
 
