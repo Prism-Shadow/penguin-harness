@@ -11,6 +11,10 @@
  * The control plane also promises that each shell is filed under the conversation that
  * opened it (`sessionId`, null for none), which only its own user can change, through PATCH:
  * that label is what keeps one conversation's terminals out of another's dock.
+ * - Given Dock shells at the user's terminal limit, deleting one Session removes its shell
+ *   and frees a slot without touching another Session's shell.
+ * - Given Dock shells for several archived Sessions, batch deletion frees every selected slot
+ *   without touching another Session's shell.
  */
 import { sessionRow } from "./fixtures/session.js";
 import { describe, expect, it, vi, afterEach } from "vitest";
@@ -608,6 +612,51 @@ describePty("terminal API", () => {
         await (await member.post(path + "/close", { sessionIds: [sessionId] })).json(),
       ).toEqual({ results: [{ sessionId, closed: 1 }] });
       expect(await (await owner.get(path)).json()).toEqual({ counts: { [sessionId]: 1 } });
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it.each([
+    ["single Session deletion", ["dock-deleted"]],
+    ["archived batch deletion", ["dock-deleted", "dock-also-deleted"]],
+  ])("frees only the deleted Sessions' Dock slots after %s", async (route, deleted) => {
+    const t = await createTestApp();
+    try {
+      const api = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+      const kept = "dock-kept";
+      const project = "/api/terminals/projects/default_project/session-resources";
+      const open = (id: string) => api.post(`${project}/${id}/open`, {});
+      expect(
+        (await api.put("/api/admin/settings", { terminalMaxOpen: deleted.length + 1 })).ok,
+      ).toBe(true);
+      for (const id of [...deleted, kept, "dock-next"]) {
+        t.deps.sessionsRepo.insert(sessionRow(id, { workspace: t.root }));
+      }
+      const terminals = new Map<string, string>();
+      for (const id of [...deleted, kept]) {
+        const terminal = await open(id);
+        expect(terminal.status).toBe(200);
+        terminals.set(id, ((await terminal.json()) as { id: string }).id);
+      }
+      expect((await open("dock-next")).status).toBe(429);
+
+      if (route === "single Session deletion") {
+        expect((await api.delete(`/api/sessions/${deleted[0]}`)).status).toBe(204);
+      } else {
+        for (const id of deleted) {
+          expect((await api.patch(`/api/sessions/${id}`, { archived: true })).status).toBe(200);
+        }
+        const batch = await api.post("/api/me/archived-sessions/delete", { sessionIds: deleted });
+        expect(batch.status).toBe(200);
+        expect(await batch.json()).toEqual({ done: deleted.length, missing: [] });
+      }
+
+      for (const id of deleted) {
+        expect((await api.get(`/api/terminals/${terminals.get(id)}`)).status).toBe(404);
+      }
+      expect((await api.get(`/api/terminals/${terminals.get(kept)}`)).status).toBe(200);
+      expect((await open("dock-next")).status).toBe(200);
     } finally {
       await t.cleanup();
     }

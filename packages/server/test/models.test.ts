@@ -2293,6 +2293,36 @@ describe("group connections ([providers.<id>])", () => {
     }
   });
 
+  it("rejects unsupported row and group client types on both save routes without changing the models", async () => {
+    const model = { provider: "my-lab", modelId: "lab-chat" };
+    const models = [model];
+    const saved = await api.put(url(), {
+      models,
+      providers: { "my-lab": { clientType: "openai-chat", apiKey: "fixture-key" } },
+      defaultModel: model,
+    });
+    expect(saved.status).toBe(200);
+    const before = await saved.json();
+    const unsupported = { clientType: "openai-completions" };
+    const changes = [
+      [url(), { models: [{ ...model, ...unsupported }] }, "models[0].clientType"],
+      [url(), { models, providers: { "my-lab": unsupported } }, "providers.my-lab.clientType"],
+      [groupUrl("my-lab"), unsupported, "clientType"],
+    ] as const;
+    for (const [endpoint, body, field] of changes) {
+      const res = await api.put(endpoint, body);
+      expect(res.status, field).toBe(400);
+      const { error } = (await res.json()) as ErrorBody;
+      expect(error.code).toBe("bad_request");
+      expect(error.message).toContain(field);
+      expect(error.message).toContain(unsupported.clientType);
+      expect(await (await api.get(url())).json()).toEqual(before);
+    }
+
+    const session = await api.post(`/api/projects/${projectId}/agents/default_agent/sessions`, {});
+    expect(session.status, await session.text()).toBe(201);
+  });
+
   it("a group base URL that is not an absolute http(s) URL is a 400 on both write routes and writes nothing; a valid one is stored and a blank one clears it", async () => {
     const models = [{ provider: "vllm", modelId: "qwen3.8-27b-local" }];
     expect((await api.put(url(), { models })).status).toBe(200);

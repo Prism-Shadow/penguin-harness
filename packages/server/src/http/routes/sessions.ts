@@ -133,6 +133,7 @@ export interface SessionsRouteDeps {
   drivers?: SessionDrivers;
   /** Users' unsent drafts, which go with the Session they were written for. */
   drafts: Pick<UserDraftsStore, "deleteBySession">;
+  terminals: Pick<Terminals, "disposeBySession">;
 }
 import {
   assertAttachmentBudget,
@@ -177,6 +178,7 @@ import type { Machines } from "../../machines/service.js";
 import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "../../auth/live-streams.js";
+import type { Terminals } from "@prismshadow/penguin-library-terminal/manager";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
 import type { OrgService } from "../../runtime/organization/service.js";
@@ -504,6 +506,7 @@ export function sessionDeletionDeps(
     | "messaging"
     | "sessionSources"
     | "drafts"
+    | "terminals"
   >,
 ): SessionDeletionDeps {
   return {
@@ -512,6 +515,7 @@ export function sessionDeletionDeps(
     traces: deps.traceService,
     sessions: deps.sessionsRepo,
     unbindMessaging: (sessionId) => deps.messaging.unbindSession(sessionId),
+    disposeTerminals: (sessionId) => deps.terminals.disposeBySession(sessionId),
     sources: deps.sessionSources,
     drafts: deps.drafts,
   };
@@ -1947,6 +1951,7 @@ export class SessionApiRoutes {
   @Use() private readonly orgService!: OrgService;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
+  @Use() private readonly terminals!: Terminals;
   /** Optional for trees without the model tools group: every model then gets the chat probe. */
   @Use() private readonly toolModelBindings?: ToolModelBindings;
   @Bind("session-api.model-oauth-callback") modelOauthCallbackRoutes!: Hono<AppEnv>;
@@ -1999,6 +2004,7 @@ export class SessionApiRoutes {
       auth: this.auth,
       drivers: this.drivers,
       drafts: this.drafts,
+      terminals: this.terminals,
     };
     const modelOAuthDeps = {
       config: this.config,

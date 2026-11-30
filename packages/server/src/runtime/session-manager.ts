@@ -2279,8 +2279,8 @@ export class SessionManager {
 
   /**
    * Hands `input` to the entry's running Task as steering and mirrors it (see `steer`); false,
-   * with nothing changed, when there is no Task to take it — the Session is not running one, or
-   * core refuses (no engine yet, or the run is settling).
+   * with nothing changed, when there is no Task to take it — the Session is not running one,
+   * Stop already cancelled it, or core refuses (no engine yet, or the run is settling).
    *
    * Steering never makes anyone the run's driver; a message from anyone but its driver (`driver`
    * is the signed-in sender, absent for the local token) leaves the run with no driver at all.
@@ -2291,7 +2291,9 @@ export class SessionManager {
     recall: RecallStore,
     driver?: string,
   ): boolean {
-    if (entry.status !== "running" || !entry.session.steer(input)) return false;
+    if (entry.status !== "running" || entry.abort?.signal.aborted || !entry.session.steer(input)) {
+      return false;
+    }
     if ((driver ?? null) !== (entry.runDriver ?? null)) entry.runDriver = null;
     entry.pendingSteering.push({
       info: {

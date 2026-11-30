@@ -4,6 +4,8 @@
  * - Given an idle Session, a steer is a 409 not_running (the composer falls back to a task).
  * - Given a running one, the trimmed text reaches the core Session; a message with nothing in
  *   it, and malformed image URLs or file parts, are 400s.
+ * - Given a streamed reply stopped before idle, when a stale composer sends a steer, then it
+ *   gets 409 not_running and can queue the same message to receive a reply from the next Task.
  * - Images ride along with the text, or carry the message alone.
  * - File attachments land in the Session's scratchpad and ride the text as
  *   `[attached file: <path>]` lines; a refused steer cleans them up again.
@@ -18,8 +20,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import {
+  abortEvent,
   approvalDecision,
   assistantText,
+  partialText,
   scratchpadDir,
   toolCall,
   userSteeringText,
@@ -32,6 +36,14 @@ import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
 const PROJECT = "steerer-default_project";
+
+function gate() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((release) => {
+    resolve = release;
+  });
+  return { promise, resolve };
+}
 
 /** A recorded steering input, one `text:`/`img:` line per message, in delivered order. */
 const shape = (input: AmspRecord[]): string[] =>
@@ -92,6 +104,87 @@ describe("steer route", () => {
     const body = (await res.json()) as { error: { code: string } };
     expect(body.error.code).toBe("not_running");
     expect(steered).toEqual([]);
+  });
+
+  it("a steer sent after Stop but before idle falls back to a task and gets a reply", async ({
+    onTestFinished,
+  }) => {
+    const sid = uniqueSessionId();
+    const base = `/api/sessions/${sid}`;
+    const streaming = gate();
+    const stopping = gate();
+    const settle = gate();
+    const finished = gate();
+    const replies: string[] = [];
+    let idleCount = 0;
+    const manager = t.deps.manager;
+    const unsubscribe = t.deps.channels.get(sid).subscribe((event) => {
+      if (event.event === "server_event") {
+        const state = JSON.parse(event.data) as { type: string; state?: string };
+        if (state.type === "task_state" && state.state === "idle" && ++idleCount === 2) {
+          finished.resolve();
+        }
+      } else if (event.event === undefined) {
+        const { payload } = JSON.parse(event.data) as AmspRecord;
+        if (!("type" in payload)) return;
+        if (payload.type === "partial_text" && payload.event_type === "delta") streaming.resolve();
+        if (payload.type === "abort") stopping.resolve();
+        if (payload.type === "text" && payload.role === "assistant") replies.push(payload.text);
+      }
+    });
+    onTestFinished(() => {
+      unsubscribe();
+      manager.abortTask(sid);
+      settle.resolve();
+    });
+
+    adoptSession(
+      t.deps,
+      fakeSession(sid, {
+        // Core's steering window can still be open while its aborted run unwinds.
+        steer: () => true,
+        async *run(input, { signal }) {
+          const prompt = (input[0]?.payload as { text?: string } | undefined)?.text;
+          if (prompt !== "first prompt") {
+            yield assistantText(`Reply to ${prompt}`);
+            return;
+          }
+          yield partialText("start");
+          yield partialText("delta", "Drafting…");
+          if (!signal.aborted) {
+            await new Promise<void>((resolve) => {
+              signal.addEventListener("abort", () => resolve(), { once: true });
+            });
+          }
+          yield partialText("stop");
+          yield assistantText("Drafting…");
+          yield abortEvent();
+          await settle.promise;
+        },
+      }),
+      { projectId: PROJECT },
+    );
+    const send = (text: string, queueIfBusy = false) =>
+      api.post(`${base}/tasks`, { input: [{ type: "text", text }], queueIfBusy });
+
+    expect((await send("first prompt")).status).toBe(202);
+    await streaming.promise;
+    expect((await api.post(`${base}/abort`, {})).status).toBe(202);
+    await stopping.promise;
+    expect(manager.statusOf(sid)).toBe("running");
+
+    const text = "keep it short";
+    const steer = await api.post(`${base}/steer`, { text });
+    expect(steer.status).toBe(409);
+    expect(await steer.json()).toMatchObject({ error: { code: "not_running" } });
+    const queued = await send(text, true);
+    expect(queued.status).toBe(202);
+    expect(await queued.json()).toMatchObject({ queued: true });
+
+    settle.resolve();
+    await finished.promise;
+    expect(replies).toEqual(["Drafting…", "Reply to keep it short"]);
+    expect(manager.returnedSteeringOf(sid)).toEqual([]);
   });
 
   it("running → 202, the trimmed text reaches the core session; a message with nothing in it → 400", async () => {

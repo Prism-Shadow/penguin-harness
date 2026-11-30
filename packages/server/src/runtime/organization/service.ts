@@ -608,49 +608,47 @@ export class OrganizationService {
     if (mission === "") throw badRequest("mission must not be empty.");
     const timezone = req.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
     if (!isValidTimeZone(timezone)) throw badRequest(`Unknown timezone: ${timezone}`);
-    if (await this.deps.store.exists(projectId, orgId)) {
-      throw new HttpError(409, "org_exists", `Organization id is already taken: ${orgId}`);
-    }
     const ceo = ceoAgentId(orgId);
-    if (await this.deps.agents.exists(projectId, ceo)) {
-      throw new HttpError(409, "agent_exists", `The CEO's Agent id is already taken: ${ceo}`);
-    }
-    const name = req.name?.trim() || orgId;
-    if (req.model !== undefined) await this.validateModel(projectId, req.model);
-    // Its desks run on the Project's default when it names no model: with none, the CEO's first
-    // run, and every run after it, would fail.
-    else if ((await this.deps.projectConfig.loadConfig(projectId)).default_model === undefined) {
-      throw new HttpError(
-        400,
-        "no_default_model",
-        "This Project has no default model: choose the model the organization runs on, or set the Project's default model first.",
-      );
-    }
-    const workspace =
-      req.workspace !== undefined ? await this.requireWorkspaceDir(req.workspace) : undefined;
-    // The mission decides the working language unless the request names one: a company given
-    // a Chinese mission writes in Chinese, without anyone having to ask for it.
-    const language = req.language ?? detectLanguage(mission);
-    const config: OrgConfig = {
-      name,
-      mission,
-      status: "active",
-      timezone,
-      language,
-      approvalMode: ORG_CONFIG_DEFAULTS.approvalMode,
-      mentionChainLimit: ORG_CONFIG_DEFAULTS.mentionChainLimit,
-      budgetWarnRatio: ORG_CONFIG_DEFAULTS.budgetWarnRatio,
-      budgetPauseRatio: ORG_CONFIG_DEFAULTS.budgetPauseRatio,
-      createdBy: userId,
-      ...(workspace !== undefined ? { workspace } : {}),
-      ...(req.model !== undefined ? { model: req.model } : {}),
-    };
     const dir = this.deps.store.dir(projectId, orgId);
-    // The layout is written under the organization's lock — the same one a delete holds when
-    // it moves the directory to the trash. Unlocked, a delete landing between the exists
-    // check above and the lock below would move the half-made directory away and leave this
-    // method writing chart and handbook beside a config that is no longer there.
+    // Check and create under the same lock: a competing create must see the completed
+    // organization before checking its CEO id, and a delete must not move a half-made layout.
     await this.scheduler.withLock(projectId, orgId, async () => {
+      if (await this.deps.store.exists(projectId, orgId)) {
+        throw new HttpError(409, "org_exists", `Organization id is already taken: ${orgId}`);
+      }
+      if (await this.deps.agents.exists(projectId, ceo)) {
+        throw new HttpError(409, "agent_exists", `The CEO's Agent id is already taken: ${ceo}`);
+      }
+      const name = req.name?.trim() || orgId;
+      if (req.model !== undefined) await this.validateModel(projectId, req.model);
+      // Its desks run on the Project's default when it names no model: with none, the CEO's first
+      // run, and every run after it, would fail.
+      else if ((await this.deps.projectConfig.loadConfig(projectId)).default_model === undefined) {
+        throw new HttpError(
+          400,
+          "no_default_model",
+          "This Project has no default model: choose the model the organization runs on, or set the Project's default model first.",
+        );
+      }
+      const workspace =
+        req.workspace !== undefined ? await this.requireWorkspaceDir(req.workspace) : undefined;
+      // The mission decides the working language unless the request names one: a company given
+      // a Chinese mission writes in Chinese, without anyone having to ask for it.
+      const language = req.language ?? detectLanguage(mission);
+      const config: OrgConfig = {
+        name,
+        mission,
+        status: "active",
+        timezone,
+        language,
+        approvalMode: ORG_CONFIG_DEFAULTS.approvalMode,
+        mentionChainLimit: ORG_CONFIG_DEFAULTS.mentionChainLimit,
+        budgetWarnRatio: ORG_CONFIG_DEFAULTS.budgetWarnRatio,
+        budgetPauseRatio: ORG_CONFIG_DEFAULTS.budgetPauseRatio,
+        createdBy: userId,
+        ...(workspace !== undefined ? { workspace } : {}),
+        ...(req.model !== undefined ? { model: req.model } : {}),
+      };
       await this.deps.store.createLayout(dir, new Date(this.now()).toISOString());
       try {
         await this.deps.store.writeConfig(dir, config);
