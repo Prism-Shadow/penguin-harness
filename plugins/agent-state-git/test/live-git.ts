@@ -26,7 +26,7 @@ export async function liveGit(): Promise<{ engine: GitEngine; git: GitProgram } 
   return mustRun("agent-state-git", why) ? { engine: engine!, git: found!.git } : null;
 }
 
-/** The slice of the server's ./workbenches/repo.ts these suites drive. */
+/** The slice of library/workbench/src/repo.ts these suites drive. */
 export interface RepoUnderTest {
   commitPath(
     rel: string,
@@ -56,7 +56,7 @@ export interface Server {
 }
 
 export const server = (await import(
-  fileURLToPath(new URL("../../../packages/server/src/workbenches/repo.ts", import.meta.url))
+  fileURLToPath(new URL("../../../library/workbench/src/repo.ts", import.meta.url))
 )) as Server;
 
 /** No identity from this machine: the commits under test are the same everywhere. */

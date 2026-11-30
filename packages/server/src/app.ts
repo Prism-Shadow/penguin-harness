@@ -58,7 +58,6 @@ import { ensureCliShim, resolveCli, shimFromResolution } from "./services/cli-sh
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
-import { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -72,8 +71,8 @@ import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
 import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
 import { mintApiToken, storeApiToken } from "./auth/api-token.js";
-import type { Identity } from "./terminal/identity.js";
-import { terminalRoutes } from "./terminal/routes.js";
+import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
+import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
 import type { TerminalManager } from "./terminal/manager.js";
 import { PLUGINS_RESOURCE_ID, type PluginHost } from "./plugin/host.js";
 import type { AppEnv } from "./auth/middleware.js";
@@ -94,29 +93,6 @@ import {
 } from "./runtime/session-manager.js";
 import { SessionSources } from "./runtime/session-sources.js";
 import { Scheduler } from "./runtime/scheduler.js";
-import { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
-import { FeishuConnector } from "@prismshadow/penguin-library-messaging/feishu-connector";
-import { createLarkSdk } from "@prismshadow/penguin-library-messaging/feishu-sdk";
-import type { FeishuSdk } from "@prismshadow/penguin-library-messaging/feishu-sdk";
-import { TelegramConnector } from "@prismshadow/penguin-library-messaging/telegram-connector";
-import { createTelegramTransport } from "@prismshadow/penguin-library-messaging/telegram-api";
-import type { TelegramTransport } from "@prismshadow/penguin-library-messaging/telegram-api";
-import { QQConnector } from "@prismshadow/penguin-library-messaging/qq-connector";
-import { createQQTransport } from "@prismshadow/penguin-library-messaging/qq-api";
-import type { QQTransport } from "@prismshadow/penguin-library-messaging/qq-api";
-import {
-  QQScanService,
-  createQQScanTransport,
-} from "@prismshadow/penguin-library-messaging/qq-scan";
-import { WeChatConnector } from "@prismshadow/penguin-library-messaging/wechat-connector";
-import { createWeChatTransport } from "@prismshadow/penguin-library-messaging/wechat-api";
-import type { WeChatTransport } from "@prismshadow/penguin-library-messaging/wechat-api";
-import {
-  WeChatScanService,
-  createWeChatScanTransport,
-} from "@prismshadow/penguin-library-messaging/wechat-scan";
-import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
-import type { QQScanTransport } from "@prismshadow/penguin-library-messaging/qq-scan";
 import { TitleGenerator, TitleNotifier } from "./runtime/title-generator.js";
 import { AdminService } from "./services/admin-service.js";
 import { DesktopService } from "./services/desktop-service.js";
@@ -160,7 +136,6 @@ import { commandPolicyRoutes } from "./http/routes/command-policy.js";
 import { vaultRoutes } from "./http/routes/vault.js";
 import { memoryRoutes } from "./http/routes/memory.js";
 import { scheduleRoutes } from "@prismshadow/penguin-library-session/schedules";
-import { benchmarksRoutes } from "./http/routes/benchmarks.js";
 import { agentSkillsRoutes } from "./http/routes/skills.js";
 import { agentHooksRoutes } from "./http/routes/hooks.js";
 import { agentPluginsRoutes, pluginLibraryRoutes } from "./http/routes/plugins.js";
@@ -171,9 +146,8 @@ import { agentConfigRoutes } from "./http/routes/agent-config.js";
 import { agentTracesRoutes } from "./http/routes/agent-traces.js";
 import { usageRoutes } from "./http/routes/usage.js";
 import { agentSessionsRoutes, sessionsRoutes } from "./http/routes/sessions.js";
-import { sessionMessagingRoutes } from "@prismshadow/penguin-library-messaging/routes";
 import { versionRoutes } from "./http/routes/version.js";
-import { machinesRoutes } from "./http/routes/machines.js";
+import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { UsageRecorder } from "./runtime/usage-recorder.js";
 import { previewRoutes } from "./http/routes/preview.js";
 import { MachinesService } from "./machines/service.js";

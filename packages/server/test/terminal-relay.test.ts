@@ -24,7 +24,7 @@ import {
   isRemoteTerminalRef,
   parseRemoteTerminalRef,
   relayTerminalStream,
-} from "../src/machines/terminal-relay.js";
+} from "@prismshadow/penguin-library-machine/terminal-relay";
 
 describe("remote terminal references", () => {
   it("parses <terminalId>@<machineId>@<userId>", () => {

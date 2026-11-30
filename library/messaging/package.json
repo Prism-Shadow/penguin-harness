@@ -124,6 +124,14 @@
       "types": "./dist/routes.d.ts",
       "import": "./dist/routes.js"
     },
+    "./scan-flow": {
+      "types": "./dist/scan-flow.d.ts",
+      "import": "./dist/scan-flow.js"
+    },
+    "./scan-routes": {
+      "types": "./dist/scan-routes.d.ts",
+      "import": "./dist/scan-routes.js"
+    },
     "./task-attachments": {
       "types": "./dist/task-attachments.d.ts",
       "import": "./dist/task-attachments.js"
@@ -176,7 +184,7 @@
     "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/a2ui": "workspace:*",
-    "hono": "^4.13.11",
+    "hono": "4.13.13",
     "undici": "^7.29.1",
     "remark-parse": "^11.0.0",
     "unified": "^11.0.5",

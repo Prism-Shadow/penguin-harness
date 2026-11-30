@@ -14,13 +14,13 @@ import type { Socket as NetSocket } from "node:net";
 import { WebSocket } from "ws";
 import { createTestApp, loginAdmin, provisionUser, apiClient } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
-import { attachTerminalWebSocket } from "../src/terminal/ws.js";
+import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import {
   TerminalStreamOpcode,
   decodeTerminalFrame,
   encodeTerminalFrame,
   framePayloadText,
-} from "../src/terminal/frames.js";
+} from "@prismshadow/penguin-library-terminal/frames";
 
 const TEST_TIMEOUT = 20_000;
 

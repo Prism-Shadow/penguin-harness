@@ -28,11 +28,15 @@ import { describe, expect, it } from "vitest";
 import { serve } from "@hono/node-server";
 import type { ModelEntry } from "@prismshadow/penguin-core";
 import type { ModelsResponse, ModelsUpdateRequest } from "../src/api/types.js";
-import { envSourced, planModelSync, syncModelsToMachine } from "../src/machines/models-sync.js";
-import type { LocalModels } from "../src/machines/models-sync.js";
+import {
+  envSourced,
+  planModelSync,
+  syncModelsToMachine,
+} from "@prismshadow/penguin-library-machine/models-sync";
+import type { LocalModels } from "@prismshadow/penguin-library-machine/models-sync";
 import { catalogEntryFor } from "../src/model-catalog/catalog.js";
-import { machineApi } from "../src/machines/machine-api.js";
-import type { MachineApi } from "../src/machines/machine-api.js";
+import { machineApi } from "@prismshadow/penguin-library-machine/machine-api";
+import type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
 import { createTestApp } from "./helpers.js";
 
 /**

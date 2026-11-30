@@ -8,6 +8,7 @@
  *   penguin-gen-ifaces --project tsconfig.json --out ifaces.json   # a plugin package's build
  *   penguin-gen-ifaces ... --check                                 # CI: fail when the file on disk is stale
  *   penguin-gen-ifaces ... --sources src                           # project only the files under src/
+ *   penguin-gen-ifaces ... --root-modules                          # collect only the configured roots' modules
  *
  * `--sources <dir>` (repeatable) limits what is projected to the source files under those
  * directories. Without it every source file of the program outside node_modules is projected,
@@ -59,6 +60,7 @@
  * A type that recurses into itself is cut at the cycle and compared by name (a warning).
  */
 import fs from "node:fs";
+import { readInterfaceProject } from "./iface-project.mjs";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -93,6 +95,34 @@ const projects = args.flatMap((a, i) => (a === "--project" ? [args[i + 1]] : [])
 const outPath = opt("--out");
 const componentsOut = opt("--components-out");
 const checkOnly = args.includes("--check");
+// A target may read another target's types without collecting its runtime modules.
+const rootModulesOnly = args.includes("--root-modules");
+/** `--exclude <glob>` (repeatable): source files whose module set belongs to another kernel's
+ * table (a host collecting library sources skips the library's web halves, whose modules the
+ * web app's own table carries). The glob resolves against the run's directory like `--sources`
+ * does, and matches the absolute, `/`-separated file name: a single star stays inside one path
+ * segment, and a double star spans any number of them. */
+const excludeGlobs = args.flatMap((a, i) =>
+  a === "--exclude"
+    ? [
+        `${path
+          .resolve(args[i + 1])
+          .split(path.sep)
+          .join("/")}`,
+      ]
+    : [],
+);
+const excluded = (fileName) =>
+  excludeGlobs.some((glob) => {
+    const pattern = glob
+      .replace(/[.+{}()[\]^$|\\?]/g, "\\$&")
+      .replace(/(?<=^|\/)\*\*\//g, "\0")
+      .replace(/\*\*/g, "\u0001")
+      .replace(/\*/g, "[^/]*")
+      .replace(/\0/g, "(?:[^/]*/)*")
+      .replace(/\1/g, ".*");
+    return new RegExp(`^${pattern}$`).test(fileName);
+  });
 /** The name in the package.json nearest above `fileName` (null when there is none). */
 const packageNames = new Map();
 function packageNameOf(fileName) {
@@ -111,7 +141,7 @@ function packageNameOf(fileName) {
 }
 /**
  * The package this table is generated for: the one around the first root file of the first
- * `--project` (set when that project is read; a tsconfig may live outside the package it names).
+ * `--project` (a tsconfig may live outside the package it names).
  */
 let ownPackage;
 
@@ -126,20 +156,23 @@ const sourceRoots = args.flatMap((a, i) =>
       ]
     : [],
 );
-/** A source file this run projects: not a declaration, not installed, and under --sources if given. */
+/** A source file this run projects: not a declaration, not installed, under --sources if
+ * given, and not claimed by another kernel's table via --exclude. */
 const projectsFile = (sf) =>
   !sf.isDeclarationFile &&
   !sf.fileName.includes("/node_modules/") &&
-  (sourceRoots.length === 0 || sourceRoots.some((root) => sf.fileName.startsWith(root)));
+  (sourceRoots.length === 0 || sourceRoots.some((root) => sf.fileName.startsWith(root))) &&
+  !excluded(sf.fileName);
 if (projects.length === 0 || outPath === null) {
   console.error(
-    "usage: gen-ifaces --project <tsconfig> [--project ...] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--check]",
+    "usage: gen-ifaces --project <tsconfig> [--project ...] --out <ifaces.json> [--components-out <cli-commands.gen.ts>] [--exclude <glob>] [--root-modules] [--check]",
   );
   process.exit(2);
 }
 
 const warnings = [];
 const errors = [];
+const fatalErrors = [];
 /** The last reason dataOf answered null, for the error that follows it. */
 let notData = "";
 
@@ -177,6 +210,9 @@ function moduleNameOf(fileName) {
 }
 
 const table = {};
+/** Re-exports keep the interface available under each exporting package. */
+const exportAliases = new Map();
+const ownerByKey = new Map();
 /** `@Use` fields typed by a component class — a dependency on an implementation, not a mechanism. */
 const implementationDeps = [];
 /** Named data types, keyed like interfaces; signatures reference them as { "$ref": key }. */
@@ -190,41 +226,31 @@ const manifests = {};
  */
 let pluginDecl = null;
 
-// Per-project symbol → manifest name (rebound each project; read after the loop for the
-// last project's symbols) and class name → manifest name, across ALL projects: a module class one package imports from
-// another (a resource command contributed from the server package into the CLI's module
-// tree) resolves through the importing project's declaration file, whose symbol is not the
-// source symbol the declaring project registered — the class name is the shared key.
+// A single compiler graph supplies symbol identities for this target. The class-name
+// fallback resolves modules referenced through an external declaration file.
 const moduleNameByClassName = new Map();
 let moduleNameBySymbol = new Map();
-// Children whose symbol has not resolved yet; finished after every project is read.
+// Children whose symbol has not resolved yet; finished after module collection.
 const pendingChildren = [];
-/** Every project's @Module / @Component classes, keyed by class symbol; read after the loop. */
+/** This target's @Module / @Component classes, keyed by class symbol. */
 const moduleClasses = new Map(); // class symbol → { node, meta, file }
-// Named nodes and manifest owners, across ALL projects: the naming and manifest loops run
-// once per project over the shared `moduleClasses`, and a class each program re-declares
-// gets a fresh map entry per project (the symbol differs). The identity that survives the
-// re-scan is the declaration's file and class name — the same pair is the same class seen
-// again (skip silently), a different pair under one class name is a real collision (refuse;
-// scan order must not decide which implementation the table keeps).
+// Track declaration identity when exports name a class more than once. Two different
+// declarations with the same module name are refused instead of selected by scan order.
 const namedNodes = new Set(); // `${file}\0${className}`
 const manifestOwner = new Map(); // manifest name → `${file}\${className}`
 
-for (const project of projects) {
-  const configPath = path.resolve(project);
-  const parsed = ts.getParsedCommandLineOfConfigFile(
-    configPath,
-    {},
-    {
-      ...ts.sys,
-      onUnRecoverableConfigFileDiagnostic: (d) => {
-        throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n"));
-      },
-    },
-  );
-  const program = ts.createProgram({ rootNames: parsed.fileNames, options: parsed.options });
+{
+  const inputs = readInterfaceProject(ts, projects);
+  const program = ts.createProgram(inputs);
+  const roots = new Set(inputs.rootNames.map((file) => path.resolve(file)));
+  // A source file this run collects modules from: one it projects (its own package's sources
+  // under --sources, else every source file of the program), and — for a host target, with
+  // --root-modules — one of the configured roots: a target may read another target's types
+  // without collecting its runtime modules.
+  const isModuleSource = (sf) =>
+    projectsFile(sf) && (!rootModulesOnly || roots.has(path.resolve(sf.fileName)));
   const checker = program.getTypeChecker();
-  if (ownPackage === undefined) ownPackage = packageNameOf(parsed.fileNames[0] ?? configPath);
+  if (ownPackage === undefined) ownPackage = packageNameOf(inputs.rootNames[0] ?? projects[0]);
 
   const sourceFiles = program.getSourceFiles().filter(projectsFile);
   /** An `@Interface()` decorator, like every other decorator here a factory call. */
@@ -240,6 +266,36 @@ for (const project of projects) {
    * on a class that declares its own abstract members, or `extends Interface<…>()` for
    * an interface that IS an existing type (see core kernel/markers.ts).
    */
+  /** An explicit key pins the table key: `@Interface("<pkg>#<Name>")` on the class. */
+  const ifaceKeyOverrideOf = (d) => {
+    for (const dec of ts.getDecorators?.(d) ?? []) {
+      if (
+        ts.isCallExpression(dec.expression) &&
+        ts.isIdentifier(dec.expression.expression) &&
+        dec.expression.expression.text === "Interface" &&
+        dec.expression.arguments.length > 0 &&
+        ts.isStringLiteral(dec.expression.arguments[0]) &&
+        dec.expression.arguments[0].text
+      )
+        return dec.expression.arguments[0].text;
+    }
+    return null;
+  };
+  /**
+   * The explicit `@Interface("<pkg>#<Name>")` pin on a symbol, read from the symbol's own
+   * declarations when the key chain needs it: a `@Use` contract copy is generated from a
+   * declaration outside the run's sources, and its key must be the pin the host's own table
+   * carries, not the declaring package's name.
+   */
+  const explicitKeyOf = (symbol) => {
+    for (const d of symbol.declarations ?? []) {
+      if (ts.isClassDeclaration(d)) {
+        const key = ifaceKeyOverrideOf(d);
+        if (key) return key;
+      }
+    }
+    return null;
+  };
   const isInterfaceClassDecl = (d) =>
     ts.isClassDeclaration(d) &&
     (hasInterfaceDecorator(d) ||
@@ -457,7 +513,7 @@ for (const project of projects) {
     return null;
   };
   for (const sf of program.getSourceFiles()) {
-    if (!projectsFile(sf)) continue;
+    if (!isModuleSource(sf)) continue;
     const file = path.relative(process.cwd(), sf.fileName);
     const visit = (node) => {
       if (ts.isClassDeclaration(node) && node.name) {
@@ -493,22 +549,35 @@ for (const project of projects) {
   const componentKeyBySymbol = new Map();
   for (const [sym, { node, meta, file, kind, className }] of moduleClasses) {
     // A node is named by its class: `export class AuthService` is the node `AuthService`.
+    // An explicit `name` in the meta keeps a moved implementation's node name (the assembly's
+    // plugin-facing contract) — the class it wraps carries a different name.
     const declId = `${file}\0${className}`;
     if ("name" in meta) {
-      if (!namedNodes.has(declId)) {
+      if (typeof meta.name !== "string" || meta.name === "") {
         errors.push(
-          `${file}: @${kind === "module" ? "Module" : "Component"} meta names the node — a node is named by its class ('${className}')`,
+          `${file}: @${kind === "module" ? "Module" : "Component"} meta name must be a non-empty string on '${className}'`,
         );
+        continue;
       }
-      continue;
+    } else {
+      meta.name = className;
     }
-    meta.name = className;
     namedNodes.add(declId);
     moduleNameBySymbol.set(sym, meta.name);
     moduleNameByClassName.set(className, meta.name);
     // `export default class X` names its symbol "default"; the class keeps its own name.
-    if (kind === "component")
-      componentKeyBySymbol.set(sym, `${moduleNameOf(node.getSourceFile().fileName)}#${className}`);
+    // An explicit `key` pins the manifest key the component keeps while its declaration
+    // moves between packages (`pkg#Name`), the way `@Interface("pkg#Name")` does.
+    if (kind === "component") {
+      if (meta.key !== undefined && (typeof meta.key !== "string" || !meta.key.includes("#"))) {
+        errors.push(`${file}: @Component key must be a 'pkg#Name' string on '${className}'`);
+        continue;
+      }
+      componentKeyBySymbol.set(
+        sym,
+        meta.key ?? `${moduleNameOf(node.getSourceFile().fileName)}#${className}`,
+      );
+    }
   }
   // The plugin declaration: `export default { modules: [...], replaces: [...] }`, or a
   // default-exported binding initialized to that literal (`const plugin: Plugin = {...}`).
@@ -516,7 +585,7 @@ for (const project of projects) {
   // package's own files declare it: a default export in another package's file is that package's
   // (the Web App's program compiles in the plugin web halves it lists, each with its own).
   for (const sf of program.getSourceFiles()) {
-    if (!projectsFile(sf) || packageNameOf(sf.fileName) !== ownPackage) continue;
+    if (!isModuleSource(sf) || packageNameOf(sf.fileName) !== ownPackage) continue;
     for (const st of sf.statements) {
       if (!ts.isExportAssignment(st) || st.isExportEquals) continue;
       let literal = unwrap(st.expression);
@@ -574,13 +643,56 @@ for (const project of projects) {
   // An exported interface class is keyed by the EXPORTING module (a re-export from elsewhere in
   // the package keeps that module's name); a type only reached through a signature is
   // keyed by where it is declared.
+  const isExternalHostSource = (sf) =>
+    !sf.isDeclarationFile && !sf.fileName.includes("/node_modules/") && !projectsFile(sf);
+
+  const claimKey = (key, decl) => {
+    const id = `${path.resolve(decl.getSourceFile().fileName)}:${decl.getStart()}`;
+    const prev = ownerByKey.get(key);
+    if (prev && prev.id !== id) {
+      fatalErrors.push(`${where(decl)}: interface key '${key}' is already claimed by ${prev.loc}`);
+      return false;
+    }
+    ownerByKey.set(key, { id, loc: where(decl) });
+    return true;
+  };
+
+  const recordAlias = (primary, symbol, decl, exportingFile, externalHost) => {
+    if (
+      exportingFile === null ||
+      (exportingFile === decl.getSourceFile() &&
+        (ifaceKeyOverrideOf(decl) !== null || explicitKeyOf(symbol) !== null)) ||
+      componentKeyBySymbol.has(symbol) ||
+      externalHost
+    )
+      return;
+    const alias = `${moduleNameOf(exportingFile.fileName)}#${symbol.getName()}`;
+    if (alias !== primary && claimKey(alias, decl)) {
+      exportAliases.set(alias, primary);
+    }
+  };
+
   const keyOf = (symbol, decl, exportingFile = null) => {
-    if (keys.has(symbol)) return keys.get(symbol);
-    const owner = exportingFile ?? decl.getSourceFile();
+    const declFile = decl.getSourceFile();
+    const externalHost = isExternalHostSource(declFile);
+    if (keys.has(symbol)) {
+      const primary = keys.get(symbol);
+      recordAlias(primary, symbol, decl, exportingFile, externalHost);
+      return primary;
+    }
+    const owner = exportingFile && !externalHost ? exportingFile : declFile;
     const key =
-      componentKeyBySymbol.get(symbol) ?? `${moduleNameOf(owner.fileName)}#${symbol.getName()}`;
+      componentKeyBySymbol.get(symbol) ??
+      ifaceKeyOverrideOf(decl) ??
+      explicitKeyOf(symbol) ??
+      `${moduleNameOf(owner.fileName)}#${symbol.getName()}`;
+    if (!claimKey(key, decl)) {
+      keys.set(symbol, key);
+      return key;
+    }
     keys.set(symbol, key);
     pending.push({ symbol, decl, key });
+    recordAlias(key, symbol, decl, exportingFile, externalHost);
     return key;
   };
 
@@ -983,7 +1095,7 @@ for (const project of projects) {
       // A plain object shape some member of which is not data (a Buffer field, a callback
       // property): structured, compared member by member.
       if (
-        !hasMethods(type, atNode) &&
+        (!hasMethods(type, atNode) || anonymous) &&
         !(symbol && symbol.flags & ts.SymbolFlags.Class) &&
         !stack.includes(type)
       ) {
@@ -1211,15 +1323,10 @@ for (const project of projects) {
     // sources) is not projected as the package's own, so it is written in as a copy: the copy is
     // what the loader compares with the host's own table when it loads the plugin.
     const declFile = decl.getSourceFile();
-    if (
-      sourceRoots.length > 0 &&
-      !declFile.isDeclarationFile &&
-      !declFile.fileName.includes("/node_modules/") &&
-      !projectsFile(declFile)
-    ) {
+    if (isExternalHostSource(declFile)) {
       return keyOf(sym, decl);
     }
-    return `${moduleNameOf(declFile.fileName)}#${sym.getName()}`;
+    return ifaceKeyOverrideOf(decl) ?? `${moduleNameOf(declFile.fileName)}#${sym.getName()}`;
   };
   /** The component a bare `@Use()` field is wired to: the one its type names, if any. */
   const componentOfType = (typeNode) => {
@@ -1309,18 +1416,15 @@ for (const project of projects) {
       (m.exports ??= []).push(isym.getName());
     }
     for (const child of meta.children ?? []) {
-      // Resolve after every project is read: a child may be a module class this package
-      // imports from another one (its symbol belongs to the importing project's program).
+      // Resolve after module collection: a child may be declared in a source file that
+      // has not been visited yet, or reached through an external declaration.
       const ordinal = m.children.length;
       m.children.push(child?.$id ?? "?");
       pendingChildren.push({ m, sym: child?.$id, file, name: child?.$name, ordinal });
     }
-    // A class named by an earlier project has its manifest built: the map is shared across
-    // projects, and building it twice would read as a module defined twice. Keyed by the
-    // declaration's file + class name (symbols and nodes differ across programs): the same
-    // class re-visited by the next project's pass re-enters here and is skipped silently;
-    // a DIFFERENT declaration claiming the same class name is a real collision and is
-    // refused — scan order must not decide which implementation the table keeps.
+    // A declaration reached through another export keeps its manifest. A different
+    // declaration claiming the same module name is refused: scan order must not decide
+    // which implementation the table keeps.
     const ownerDeclId = manifestOwner.get(meta.name);
     if (ownerDeclId !== undefined) {
       if (ownerDeclId !== `${file}\0${className}`) {
@@ -1354,9 +1458,14 @@ for (const project of projects) {
     }
     table[key].slots = slotsOf(symbol, decl);
   }
+  // Manifests and slot code can discover interfaces after the first drain.
+  while (pending.length > 0) {
+    const { symbol, decl, key } = pending.shift();
+    table[key] = ifaceOf(symbol, decl);
+  }
 }
 
-// Resolve the deferred children now that every project's module classes are registered.
+// Resolve the deferred children now that this target's module classes are registered.
 for (const { m, sym, file, name, ordinal } of pendingChildren) {
   const childName =
     (sym && moduleNameBySymbol.get(sym)) ??
@@ -1367,10 +1476,8 @@ for (const { m, sym, file, name, ordinal } of pendingChildren) {
     errors.push(`${file}: children: an entry is not a @Module or @Component class`);
     continue;
   }
-  // The placeholder sits at the entry's own ordinal — symbol identity is not a reliable
-  // key here (a class this package imports from another one resolves through the importing
-  // project's declaration file, a different symbol object), so indexOf can miss and a
-  // push would order the child wrongly. Replace in place, in the source's order.
+  // Replace each placeholder at its original ordinal to preserve the declared order,
+  // including children resolved through an external declaration's class-name fallback.
   m.children[ordinal] = childName;
 }
 
@@ -1409,11 +1516,15 @@ for (const { m, sym, file, name, ordinal } of pendingChildren) {
   }
 }
 
+for (const [alias, primary] of exportAliases) {
+  if (table[primary] !== undefined) table[alias] = table[primary];
+}
 for (const w of warnings) console.warn(`gen-ifaces: warning: ${w}`);
 // A node depends on mechanisms, never on implementations: a `@Use` field typed by a
 // @Component class is refused. The component implements an interface class; require that.
 for (const dep of implementationDeps)
   errors.push(`${dep}: a @Use field names an implementation; require the interface it implements`);
+errors.unshift(...fatalErrors);
 if (errors.length > 0) {
   for (const e of errors) console.error(`gen-ifaces: error: ${e}`);
   process.exit(1);
@@ -1448,14 +1559,19 @@ const componentsText = () => {
     if (!meta.contributes || !(SLOT_KEY in meta.contributes)) continue;
     found.push({ file, className });
   }
-  found.sort((a, b) => (a.file + a.className < b.file + b.className ? -1 : 1));
+  const outputDir = path.dirname(path.resolve(componentsOut));
+  const orderKey = ({ file, className }) =>
+    path.relative(outputDir, path.resolve(file)).replaceAll(path.sep, "/") + className;
+  found.sort((a, b) => (orderKey(a) < orderKey(b) ? -1 : 1));
   const byImport = new Map(); // import specifier → class names, in order
   for (const { file, className } of found) {
     // The CLI package's own classes come in by relative path (the file is under this
     // package's `src/`); the server package's classes come in through its `cli` subpath.
-    const spec = file.startsWith(`..${path.sep}server${path.sep}`)
+    const source = path.resolve(file);
+    const serverDir = path.resolve(outputDir, "../../server");
+    const spec = source.startsWith(serverDir + path.sep)
       ? "@prismshadow/penguin-server/cli"
-      : `./${path.relative("src", file).replaceAll(path.sep, "/").replace(/\.ts$/, ".js")}`;
+      : `./${path.relative(outputDir, source).replaceAll(path.sep, "/").replace(/\.ts$/, ".js")}`;
     if (!byImport.has(spec)) byImport.set(spec, []);
     byImport.get(spec).push(className);
   }

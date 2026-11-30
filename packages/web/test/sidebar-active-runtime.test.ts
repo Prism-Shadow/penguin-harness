@@ -4,8 +4,8 @@ import { MemoryRouter } from "react-router";
 import { beforeAll, afterEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import { sidebarDeps } from "../src/web-app/sidebar/deps";
-import { sessionListDeps } from "../src/features/session-list/deps";
-import { MainSessionListSection } from "../src/features/session-list/main-sidebar-fragments";
+import { sessionListDeps } from "@prismshadow/penguin-library-session/web/session-list/deps";
+import { MainSessionListSection } from "@prismshadow/penguin-library-session/web/session-list/main-sidebar-fragments";
 import { PagesContext } from "../src/lib/web-app-pages";
 import { mount, unmountAll, type, run } from "./helpers/dom";
 const fixture = vi.hoisted(() => ({
@@ -61,7 +61,7 @@ vi.mock("../src/features/schedules", () => ({
   pendingScheduleSessions: () => new Set(),
   useSchedulesAcross: () => null,
 }));
-vi.mock("../src/features/workspace", () => ({ WorkspaceSelect: () => null }));
+vi.mock("@prismshadow/penguin-library-workspace/web", () => ({ WorkspaceSelect: () => null }));
 vi.mock("../src/web-app/sidebar/user-menu", () => ({ UserMenu: () => null }));
 const rows = { sessionEntries: [], marks: [], workspaceEntries: [] };
 const Full = sessionListDeps.provide(

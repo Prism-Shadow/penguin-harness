@@ -12,7 +12,7 @@ import {
   machinesProxy,
   parseProxyPath,
   rewriteLocation,
-} from "../src/machines/proxy.js";
+} from "@prismshadow/penguin-library-machine/proxy";
 
 /** A machine, by the id it minted. */
 const A = "QS7J4YVgSovi-Z2c";

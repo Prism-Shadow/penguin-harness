@@ -101,8 +101,14 @@ import { useSessions } from "../../state/sessions";
 import { agentKey } from "../../lib/agent-location";
 import { mixAgents, useMachineAgents } from "../../lib/machine-agent-lists";
 import { readKey, useRead } from "../../lib/read-store";
-import { MachinePicker, type MachineChoice } from "../machines";
-import { DRAFT_SESSION_ID, draftKey, loadDraft, saveDraft, prepareNewChatDraft } from "../chat";
+import { MachinePicker, type MachineChoice } from "@prismshadow/penguin-library-machine/web";
+import {
+  DRAFT_SESSION_ID,
+  draftKey,
+  loadDraft,
+  prepareNewChatDraft,
+  saveDraft,
+} from "@prismshadow/penguin-library-session/web";
 import { localizedText } from "../../lib/skill-use";
 import { PackageUpdateDialog, packageUpdate, type PackageUpdate } from "./plugin-package-update";
 import { usePluginRepair } from "./plugin-repair";
@@ -118,7 +124,7 @@ import {
 import { viewedMachine } from "./viewed-machine";
 import { SettingsDialog } from "../settings";
 import { pickDefaultAgent } from "../ai-create";
-import { pluginPickItems } from "../agents";
+import { pluginPickItems } from "@prismshadow/penguin-web/internal";
 import { toneInk } from "../../lib/tone";
 import { appWindowPath } from "../../lib/app-center-path";
 import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";

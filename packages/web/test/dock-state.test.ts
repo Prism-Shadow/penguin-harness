@@ -6,9 +6,9 @@
  *
  * - A panel opens as a right-dock tab by default and stays a singleton: opening it in the other
  *   dock moves the tab, and reopening shows it where it lives; the scheduled-tasks panel and the
- *   built-in browser open like any other. Closing a tab removes it, and the last one puts the
- *   dock away.
- * - An open dock with no tabs is visible (the picker); toggling a dock closed keeps its tabs.
+ *   built-in browser open like any other. Closing a tab removes it, and closing the last one
+ *   leaves the dock open on its start page, which the dock's own × still puts away.
+ * - An open dock with no tabs is visible (its start page); toggling a dock closed keeps its tabs.
  * - A panel with no tab yet lands in the dock asked for, else at its own default edge (the
  *   terminal's is the bottom), and stays one tab; the shell the terminal panel shows is kept per
  *   conversation.
@@ -23,6 +23,8 @@
  * - The panel toggle (Ctrl+`) reports a missing tab so the caller opens the panel, hides the
  *   shown panel's dock and restores it, and brings the panel to the front when another tab
  *   covers it.
+ * - A Session tool docked in a panel's place counts as that panel open in its own conversation
+ *   (not in another) until it is detached, exactly as the panel's own tab does.
  * - Each scope's arrangement round-trips across a reload, the terminal's shown shell included
  *   (sizes are one preference); a stored tab key that is no well-formed id is dropped, not the
  *   dock, while a well-formed id nothing has registered (a plugin's panel not loaded yet) is kept;
@@ -34,10 +36,14 @@
  * - There is one view per open dock; a hidden dock keeps its view to stay mounted on, an empty
  *   one has none.
  * - At most one surface is fullscreen, and only an open dock with tabs enters it. It lasts while
- *   that dock is open with tabs and no dock it covers comes forward: the right dock's cover is its
- *   own row, so the bottom dock opening or activating leaves it, while the bottom dock's cover
- *   reaches the right dock, so the right dock opening or activating ends it. Hiding the surface or
- *   closing its last tab ends either; switching tabs within it does not.
+ *   that dock is open and no dock it covers comes forward: the right dock's cover is its own row,
+ *   so the bottom dock opening or activating leaves it, while the bottom dock's cover reaches the
+ *   right dock, so the right dock opening or activating ends it. Hiding the surface ends either;
+ *   switching tabs within it does not, nor does closing its last tab, which leaves its start page
+ *   at full screen.
+ * - An app page closed in its dock leaves the dock open, on its start page when it was the last
+ *   tab; one moved away, or one that stood in for a panel the conversation already had, puts the
+ *   dock back as it was before the page came.
  * - Given Sessions with different fullscreen docks, switching away and back restores each one's
  *   fullscreen without applying it to a new Session; explicitly exiting stays exited on return.
  * - Given a fullscreen draft, its first send hands fullscreen to the new Session, but never
@@ -49,7 +55,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { memoryStorage } from "./helpers/storage";
 
-let dock: typeof import("../src/features/dock/dock-state");
+let dock: typeof import("@prismshadow/penguin-library-session/web/dock/dock-state");
 
 beforeAll(async () => {
   // Not vi.stubGlobal: the package config unstubs globals before every test, and the module
@@ -58,7 +64,7 @@ beforeAll(async () => {
     configurable: true,
     value: memoryStorage(),
   });
-  dock = await import("../src/features/dock/dock-state");
+  dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
 });
 
 let scopeSeq = 0;
@@ -105,7 +111,7 @@ describe("panel tabs", () => {
     expect(dock.isTabShown("builtin-browser")).toBe(true);
   });
 
-  it("closing a panel tab removes it; closing the last one puts the dock away", () => {
+  it("closing a panel tab removes it; the last one leaves the dock open on its start page", () => {
     dock.openPanel("workspace", "right");
     dock.openPanel("memory", "right");
     dock.closePanel("memory");
@@ -113,6 +119,12 @@ describe("panel tabs", () => {
     expect(dock.dockActiveKey("right")).toBe("workspace");
     expect(dock.isDockVisible("right")).toBe(true);
     dock.closePanel("workspace");
+    expect(dock.isDockVisible("right")).toBe(true);
+    expect(dock.dockViews()).toEqual([
+      { position: "right", merged: false, tabs: [], activeKey: null },
+    ]);
+    // Only the dock's own controls put it away.
+    dock.hideView(dock.dockViews()[0]!);
     expect(dock.isDockVisible("right")).toBe(false);
   });
 });
@@ -326,7 +338,7 @@ describe("persistence", () => {
     dock.setDockScope(owner);
     expect(dock.dockActiveKey("right")).toBe(":app:penguin_support/support");
     vi.resetModules();
-    dock = await import("../src/features/dock/dock-state");
+    dock = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
     dock.setDockScope(owner);
     expect(dock.dockActiveKey("right")).toBe("memory");
     expect(dock.dockTabs("right").map(dock.tabKey)).toEqual(["memory", "agents"]);
@@ -345,7 +357,7 @@ describe("persistence", () => {
 
     // Reload: a second module instance reading the same storage back from scratch.
     vi.resetModules();
-    const reloaded = await import("../src/features/dock/dock-state");
+    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
     reloaded.setDockScope(a);
     expect(reloaded.panelDock("workspace")).toBe("right");
     expect(reloaded.isDockVisible("right")).toBe(true);
@@ -366,7 +378,7 @@ describe("persistence", () => {
       JSON.stringify({ scopes: { s: { right: { tabs, active: "acme.kanban", open: true } } } }),
     );
     vi.resetModules();
-    const reloaded = await import("../src/features/dock/dock-state");
+    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
     reloaded.setDockScope("s");
     expect(reloaded.dockTabs("right").map(reloaded.tabKey)).toEqual(["schedules", "acme.kanban"]);
     expect(reloaded.dockActiveKey("right")).toBe("acme.kanban");
@@ -394,7 +406,7 @@ describe("persistence", () => {
       }),
     );
     vi.resetModules();
-    const reloaded = await import("../src/features/dock/dock-state");
+    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
     reloaded.setDockScope("session-old");
     expect(reloaded.dockTabs("right").map(reloaded.tabKey)).toEqual(["workspace", "terminal"]);
     expect(reloaded.dockActiveKey("right")).toBe("terminal");
@@ -412,7 +424,7 @@ describe("persistence", () => {
     dock.setDockScope(scope);
     dock.openPanel("builtin-browser", "bottom");
     vi.resetModules();
-    const reloaded = await import("../src/features/dock/dock-state");
+    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
     reloaded.setDockScope(scope);
     expect(reloaded.panelDock("builtin-browser")).toBe("bottom");
     expect(reloaded.dockActiveKey("bottom")).toBe("builtin-browser");
@@ -424,7 +436,7 @@ describe("persistence", () => {
       '{"scopes": {"s": {"right": {"tabs": [42]}}}, "bottomRatio": "x"}',
     );
     vi.resetModules();
-    const reloaded = await import("../src/features/dock/dock-state");
+    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
     reloaded.setDockScope("s");
     expect(reloaded.dockTabs("right")).toHaveLength(0);
     expect(reloaded.isDockVisible("right")).toBe(false);
@@ -474,7 +486,7 @@ describe("view models", () => {
       tabs: dock.dockTabs("right"),
       activeKey: "memory",
     });
-    // The last tab's × takes the dock away with it: no body left to keep.
+    // A hidden dock emptied of its tabs has no body left to keep.
     dock.closePanel("workspace");
     dock.closePanel("memory");
     expect(dock.closedDockView("right")).toBeNull();
@@ -511,13 +523,15 @@ describe("fullscreen", () => {
     expect(dock.fullscreenDock()).toBeNull();
   });
 
-  it("outlives closing one of its tabs and exits with the last", () => {
+  it("outlives closing its tabs, the last one included, and exits when the dock hides", () => {
     dock.openPanel("workspace", "bottom");
     dock.openPanel("memory", "bottom");
     dock.setDockFullscreen("bottom");
     dock.closePanel("memory");
     expect(dock.fullscreenDock()).toBe("bottom");
     dock.closePanel("workspace");
+    expect(dock.fullscreenDock()).toBe("bottom");
+    dock.toggleDock("bottom");
     expect(dock.fullscreenDock()).toBeNull();
   });
 
@@ -598,7 +612,7 @@ describe("fullscreen", () => {
     expect(dock.fullscreenDock()).toBe("right");
     dock.setBottomRatio(0.6);
     vi.resetModules();
-    const reloaded = await import("../src/features/dock/dock-state");
+    const reloaded = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
     reloaded.setDockScope(owner);
     expect(reloaded.dockTabs("right").map(reloaded.tabKey)).toEqual(["workspace", "memory"]);
     expect(reloaded.bottomRatio()).toBe(0.6);
@@ -614,9 +628,12 @@ describe("fullscreen", () => {
           change = listener;
         },
       }),
+      // The shortcuts store subscribes to cross-tab storage events as its module loads.
+      addEventListener: () => {},
+      removeEventListener: () => {},
     });
     vi.resetModules();
-    const responsive = await import("../src/features/dock/dock-state");
+    const responsive = await import("@prismshadow/penguin-library-session/web/dock/dock-state");
     const a = `responsive-a-${scopeSeq}`;
     const b = `responsive-b-${scopeSeq}`;
     responsive.setDockScope(a);
@@ -657,6 +674,19 @@ it("offers only explicit registered panel opens to the Session workbench adapter
   }
 });
 
+it("an app page closed in its dock leaves the dock open, on its start page when it was the last", () => {
+  dock.openPanel(":app:board");
+  dock.openPanel(":app:notes");
+  dock.setDockFullscreen("right");
+  dock.closeDockPage(":app:notes");
+  expect(dock.dockActiveKey("right")).toBe(":app:board");
+  dock.closeDockPage(":app:board");
+  expect(dock.dockViews()).toEqual([
+    { position: "right", merged: false, tabs: [], activeKey: null },
+  ]);
+  expect(dock.fullscreenDock()).toBe("right");
+});
+
 it("removing app tabs restores the user's last active ordinary panel", () => {
   dock.openPanel("memory");
   dock.openPanel("agents");
@@ -693,9 +723,14 @@ it("separates same-ID machine workbench docks without writing new saved layouts"
   expect(saved["studio-window"]).toBeUndefined();
 });
 
-it.each(["right", "bottom"] as const)(
-  "temporarily presents a saved %s panel in the right dock and restores its arrangement",
-  (edge) => {
+it.each([
+  ["right", "detachDockPage"],
+  ["bottom", "detachDockPage"],
+  ["right", "closeDockPage"],
+  ["bottom", "closeDockPage"],
+] as const)(
+  "temporarily presents a saved %s panel in the right dock and restores its arrangement (%s)",
+  (edge, leave) => {
     dock.openPanel("memory", edge);
     dock.toggleDock(edge);
     const scope = dock.currentDockScope()!;
@@ -708,7 +743,7 @@ it.each(["right", "bottom"] as const)(
     );
     expect(dock.borrowedDockPanel(key)).toBe("memory");
     expect(saved()).toEqual(original);
-    dock.detachDockPage(key);
+    dock[leave](key);
     expect(dock.dockViews()).toEqual([]);
     expect(dock.closedDockView(edge)?.tabs.map(dock.tabKey)).toEqual(["memory"]);
     expect(saved()).toEqual(original);
@@ -725,4 +760,22 @@ it("reuses an attached Session tool when a panel request arrives before its fore
   dock.detachDockPage(key);
   dock.openPanel("agents");
   expect(dock.dockViews()[0]?.tabs.map(dock.tabKey)).toEqual(["agents"]);
+});
+
+it("counts a Session tool standing in for a panel as that panel open, in its conversation, until it closes", () => {
+  const owner = dock.currentDockScope();
+  const key = ":app:session-tool/memory/standing-in";
+  expect(dock.isPanelOpen("memory")).toBe(false);
+  dock.openDockPage(key, "memory");
+  expect(dock.panelDock("memory")).toBeNull();
+  expect(dock.isPanelOpen("memory")).toBe(true);
+  expect(dock.isPanelOpen("agents")).toBe(false);
+  dock.setDockScope(`another-conversation-${scopeSeq}`);
+  expect(dock.isPanelOpen("memory")).toBe(false);
+  dock.setDockScope(owner);
+  expect(dock.isPanelOpen("memory")).toBe(true);
+  dock.detachDockPage(key);
+  expect(dock.isPanelOpen("memory")).toBe(false);
+  dock.openPanel("memory");
+  expect(dock.isPanelOpen("memory")).toBe(true);
 });

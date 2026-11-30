@@ -79,6 +79,36 @@ credential, by design.
 A name that is not ready to be public is marked `"private": true` instead. The release skips it,
 and `check-publishable.mjs` fails if a published package depends on it.
 
+## The runner image is a build input
+
+`ubuntu-latest` is a label, and it moves. node-pty publishes prebuilt bindings for darwin and
+win32 only, so on Linux its binding is compiled when it is installed, against the installing
+machine's glibc — and the release used to ship the copy its runner compiled. Through 0.2.18 that
+runner was Ubuntu 24.04 and the binding needed GLIBC_2.34. For 0.2.19 the label had become Ubuntu
+26.04, whose glibc 2.42 versions `cfsetispeed` and `cfsetospeed` anew, and the binding needed
+GLIBC_2.42: every terminal on a Linux machine with an older glibc failed with "version
+`GLIBC_2.42' not found" ([#1900](https://github.com/Prism-Shadow/penguin-harness/issues/1900)).
+0.2.19 and 0.2.20 shipped it, and nothing failed, because every runner that built or tested it had
+that glibc. The desktop's install image was the other half: packed on macOS, it carried no Linux
+binding at all.
+
+Since then:
+
+- `scripts/build-linux-pty.sh` builds both Linux bindings in a pinned
+  `quay.io/pypa/manylinux_2_28_<machine>` image (glibc 2.28, the floor nodejs.org's Node 24
+  needs), once per run, through `.github/workflows/linux-pty.yml`.
+- Every job that packs node-pty stages them first (`scripts/stage-linux-pty.mjs`): into
+  `prebuilds/linux-x64` and `prebuilds/linux-arm64`, and in place of the runner-built
+  `build/Release` binding — before the carried store, the install image or `lib/` is packed.
+- `scripts/check-native-glibc.mjs` reads what ships — the payload tarballs, the carried store, the
+  desktop's `dist/` and plugins — and fails the release, the desktop build and CI's npm packaging
+  when a Linux `*.node` needs glibc newer than 2.28, or when a carrier lacks either binding.
+
+So: check the property that matters on the artifact itself, never by its passing on a runner that
+happens to satisfy it. A new native dependency goes through the same check. Raising the floor is
+a decision with three places to move together: `GLIBC_FLOOR` in the check, the manylinux image in
+the build script, and `TERMINAL_GLIBC` in `packages/server/src/machines/diagnose.ts`.
+
 ## Order
 
 1. Branch `release/<version>` off `main`, in a worktree.
@@ -117,10 +147,19 @@ in the PR body:
 - An external built-in plugin (a `@penguinharness/*` package from another repository, pinned in
   `packages/server`, `packages/cli` and `packages/desktop`; `plugins/README.md`) is not on the
   release's line at all. The stamp and `check-plugin-versions.mjs` leave it alone and the release
-  publishes nothing for it; its version moves only through a pin-raising pull request (the three
-  pins, its `minimumReleaseAgeExclude` entry, `pnpm install`) after its own release is registered
-  in the plugin index. The build fetches its locked tarball, so a release run needs npm (or the
-  index's github channel) the way it needs the registry for the native dependencies.
+  publishes nothing for it; its version moves only through a pin-raising pull request after its
+  own release is registered in the plugin index. The pin takes one of two forms, and the pull
+  request follows it:
+  - a GitHub Release asset URL in `devDependencies`, what the RSI toolkits and
+    `@penguinharness/rsi-workbench` use: change the URL in each host that pins it and run
+    `pnpm install`. pnpm's `minimumReleaseAge` reads a registry version's publish time, which a URL
+    does not have, so this form needs no `minimumReleaseAgeExclude` entry;
+  - an exact npm version in `dependencies`: change the three versions, move its
+    `<name>@<version>` entry in `minimumReleaseAgeExclude` (`pnpm-workspace.yaml`) to the new
+    version, and run `pnpm install`.
+
+  The build fetches its locked tarball, so a release run needs GitHub or npm (or the index's
+  github channel) the way it needs the registry for the native dependencies.
 - A package created mid-cycle at whatever number its author typed is the other case. `packages/hmr`
   arrived from #656 at 0.2.9 and was pulled into lockstep at 0.2.12: it is `private: true` and never
   published, so nothing ships wrong either way, and a package inside `packages/*` sitting three

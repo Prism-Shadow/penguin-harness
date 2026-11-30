@@ -28,8 +28,8 @@ import {
   removeBelow,
   socketPathIn,
   WorkbenchDirError,
-} from "../src/workbenches/data-dirs.js";
-import type { WorkbenchPlace } from "../src/workbenches/data-dirs.js";
+} from "@prismshadow/penguin-library-workbench/data-dirs";
+import type { WorkbenchPlace } from "@prismshadow/penguin-library-workbench/data-dirs";
 
 let base: string;
 const data = () => path.join(base, "app", "data", "deck");

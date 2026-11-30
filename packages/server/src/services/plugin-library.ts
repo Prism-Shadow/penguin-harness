@@ -27,7 +27,7 @@ import type {
   SkillMetadataItem,
 } from "../api/types.js";
 import { HttpError } from "../http/errors.js";
-import { iconRef } from "../http/icon-response.js";
+import { iconRef } from "@prismshadow/penguin-library-http/icon-response";
 import type { PluginLibrary } from "../plugin/library-module.js";
 
 /**

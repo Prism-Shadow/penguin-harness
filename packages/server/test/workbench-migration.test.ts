@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { convertWorkflows } from "../src/workbenches/migrate.js";
-import { readFolder } from "../src/workbenches/store.js";
+import { convertWorkflows } from "@prismshadow/penguin-library-workbench/migrate";
+import { readFolder } from "@prismshadow/penguin-library-workbench/store";
 
 let dir: string;
 beforeEach(async () => {

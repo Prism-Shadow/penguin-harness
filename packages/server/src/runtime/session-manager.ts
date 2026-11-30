@@ -98,7 +98,6 @@ import type {
   StopReason,
   SubagentMessageOptions,
   SubagentMessageOutcome,
-  TextPayload,
   ThinkingLevelName,
   ToolDetachResult,
 } from "@prismshadow/penguin-core";
@@ -132,10 +131,14 @@ import {
   type Opaque,
 } from "@prismshadow/penguin-core/kernel";
 import { Sandbox, SandboxModule } from "../sandbox/service.js";
-import { agentWritableRoots } from "../workbenches/data-dirs.js";
+import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
 import { SANDBOX_GROUP } from "../sandbox/settings-store.js";
-import { sandboxEnabledOf, sandboxPresetsOf, sandboxStartOf } from "../sandbox/settings-policy.js";
-import { PluginConfig } from "../plugin/config.js";
+import {
+  sandboxEnabledOf,
+  sandboxPresetsOf,
+  sandboxStartOf,
+} from "@prismshadow/penguin-library-sandbox/policy";
+import { PluginConfig, resolveTable } from "../plugin/config.js";
 import {
   SessionService,
   type ArchivedRow,
@@ -207,12 +210,21 @@ function compactUnavailable(why: Exclude<CompactAvailability, "ok">): HttpError 
  * dressed up as a target problem.
  */
 function switchRefusal(err: unknown, ref: ModelRefDto): HttpError {
-  if (!(err instanceof ModelSwitchRefusedError)) throw err;
+  // `instanceof` matches this bundle's own class; the tagged name matches a Session object
+  // built by another core instance (a hot-pushed platform's injected copy, e.g. reached
+  // through the session package's published entry): the class is per-bundle, the name is one.
+  const refusal =
+    err instanceof ModelSwitchRefusedError
+      ? err
+      : err instanceof Error && err.name === "ModelSwitchRefusedError"
+        ? (err as ModelSwitchRefusedError)
+        : null;
+  if (!refusal) throw err;
   const message =
-    err.reason === "model_unavailable" && isMissingCredential(err)
+    refusal.reason === "model_unavailable" && isMissingCredential(refusal)
       ? `Model ${ref.modelId} has no API key yet. Configure it on the Models page first.`
-      : err.message;
-  return new HttpError(409, err.reason, message);
+      : refusal.message;
+  return new HttpError(409, refusal.reason, message);
 }
 
 /** Finish the accepted switch's stream and retain its outcome before the driver announces idle. */
@@ -554,7 +566,10 @@ function followUpInfo(f: QueuedFollowUp): PendingFollowUpInfo {
  * which builds on it when a caller wrote file attachments. Re-exported so the session
  * runtime's callers keep their spelling.
  */
-import { recallStoreOf as _recallStoreOf } from "@prismshadow/penguin-library-messaging/recall";
+import {
+  isPlainText,
+  recallStoreOf as _recallStoreOf,
+} from "@prismshadow/penguin-library-messaging/recall";
 export const recallStoreOf = _recallStoreOf;
 
 /** If msg is a run_subagent tool call carrying a `prompt`, return its id and prompt (for use as the subagent's title); otherwise null. */
@@ -660,19 +675,6 @@ function stripApprovalOrigin(
       ...(restOrigin.length > 0 ? { origin: restOrigin } : {}),
       ...(pending.reason !== undefined ? { reason: pending.reason } : {}),
     },
-  };
-}
-
-/** Predicate for a plain-text message on the main session (no origin): title material is drawn only from user/model text. */
-function isPlainText(role: "user" | "assistant") {
-  return (msg: AmspRecord): msg is AmspRecord<TextPayload> => {
-    const payload = msg.payload as { type?: string; role?: string };
-    return (
-      msg.type === "model_msg" &&
-      payload.type === "text" &&
-      payload.role === role &&
-      (!msg.origin || msg.origin.length === 0)
-    );
   };
 }
 
@@ -4549,6 +4551,7 @@ export class SessionsModule {
     });
     const sessionService = new SessionService({
       root: config.root,
+      createAgent,
       sessions: sessionsRepo,
       manager,
       projectConfig,
@@ -4575,12 +4578,19 @@ export class SessionsModule {
       sandboxBackends: () => sandbox.backends().map((b) => b.name),
       // The Sandbox card's presets, read per view: a rename there reaches the next read.
       sandboxPresets: () =>
-        sandboxPresetsOf(pluginConfig.schema(SANDBOX_GROUP), pluginConfig.get(SANDBOX_GROUP)),
+        sandboxPresetsOf(
+          pluginConfig.schema(SANDBOX_GROUP),
+          pluginConfig.get(SANDBOX_GROUP),
+          resolveTable,
+        ),
       sandboxSwitchOn: () => sandboxEnabledOf(pluginConfig.get(SANDBOX_GROUP)),
       // The default preset's approval mode, while the switch is on.
       sandboxDefaultApproval: () =>
-        sandboxStartOf(pluginConfig.schema(SANDBOX_GROUP), pluginConfig.get(SANDBOX_GROUP))
-          .approvalMode,
+        sandboxStartOf(
+          pluginConfig.schema(SANDBOX_GROUP),
+          pluginConfig.get(SANDBOX_GROUP),
+          resolveTable,
+        ).approvalMode,
     });
     this.manager = manager;
     this.sessionService = sessionService;

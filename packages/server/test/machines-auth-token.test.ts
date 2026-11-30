@@ -13,9 +13,13 @@
  * the second is not, and confusing them strands every machine carrying an older build.
  */
 import { describe, expect, it } from "vitest";
-import { authTokenCommand, mintTokenOnRemote, parseToken } from "../src/machines/remote-token.js";
-import { remoteLayoutFor } from "../src/machines/layout.js";
-import type { ExecResult } from "../src/machines/transport/index.js";
+import {
+  authTokenCommand,
+  mintTokenOnRemote,
+  parseToken,
+} from "@prismshadow/penguin-library-machine/remote-token";
+import { remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
+import type { ExecResult } from "@prismshadow/penguin-library-machine/transport";
 
 const ok = (stdout: string): ExecResult => ({ code: 0, stdout, stderr: "", timedOut: false });
 

@@ -19,8 +19,12 @@ import os from "node:os";
 import path from "node:path";
 import git from "isomorphic-git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isGitName } from "../src/workbenches/repo.js";
-import { readFolder, readLoadedSource, restoreSource } from "../src/workbenches/store.js";
+import { isGitName } from "@prismshadow/penguin-library-workbench/repo";
+import {
+  readFolder,
+  readLoadedSource,
+  restoreSource,
+} from "@prismshadow/penguin-library-workbench/store";
 import { gitEngineForTests } from "./helpers/agent-state-git-engine.js";
 import {
   agentStateRepoScenarios,

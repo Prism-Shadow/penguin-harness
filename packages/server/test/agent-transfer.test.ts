@@ -16,7 +16,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { gzipSync } from "node:zlib";
 import { agentDir, agentStateDir, workbenchesDir } from "@prismshadow/penguin-core";
 import type { Workbenches } from "../src/mechanisms/workbenches.js";
-import { AgentStateRepo, agentStateRepoDir, isGitName } from "../src/workbenches/repo.js";
+import {
+  AgentStateRepo,
+  agentStateRepoDir,
+  isGitName,
+} from "@prismshadow/penguin-library-workbench/repo";
 
 /** A gzipped tar holding exactly these entries under exactly these names, as a crafted package would. */
 function rawPackage(entries: Record<string, string>): Buffer {

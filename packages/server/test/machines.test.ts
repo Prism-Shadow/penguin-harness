@@ -13,19 +13,28 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { classifyUpgradeAnswer, readPushedBuild, refusalDetail } from "../src/machines/upgrade.js";
-import { machineIdentity, parseHostAliases, parseHostEntries } from "../src/machines/ssh-config.js";
+import {
+  machineIdentity,
+  parseHostAliases,
+  parseHostEntries,
+} from "@prismshadow/penguin-library-machine/ssh-config";
 import {
   parseProbe,
   probeServerState,
   readServerStateCommand,
-} from "../src/machines/server-state.js";
-import { parseProbeOutput, posixProbe, windowsProbe } from "../src/machines/detect.js";
-import { profileFromEnv, remoteLayoutFor } from "../src/machines/layout.js";
-import { startRemoteServer } from "../src/machines/server-control.js";
+} from "@prismshadow/penguin-library-machine/server-state";
+import {
+  parseProbeOutput,
+  posixProbe,
+  windowsProbe,
+} from "@prismshadow/penguin-library-machine/detect";
+import { profileFromEnv, remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
+import { startRemoteServer } from "@prismshadow/penguin-library-machine/server-control";
 import {
   cmdQuote,
   isAliveCommand,
   launchedPid,
+  remotePenguin,
   runInstallScriptCommand,
   startServerCommand,
   uninstallCommand,
@@ -34,11 +43,18 @@ import {
   shQuote,
   sshArgs,
   sessionArgs,
-} from "../src/machines/commands.js";
-import { installedRelease, resolvePushPlan, shippedImage } from "../src/machines/install-server.js";
-import { askpassPlan, passwordEnv } from "../src/machines/transport/login.js";
-import { explainSshFailure, sshFailureText } from "../src/machines/ssh-failure.js";
-import { SshPasswords, passwordProblem } from "../src/machines/ssh-passwords.js";
+} from "@prismshadow/penguin-library-machine/commands";
+import {
+  installedRelease,
+  resolvePushPlan,
+  shippedImage,
+} from "@prismshadow/penguin-library-machine/install-server";
+import { askpassPlan, passwordEnv } from "@prismshadow/penguin-library-machine/transport/login";
+import {
+  explainSshFailure,
+  sshFailureText,
+} from "@prismshadow/penguin-library-machine/ssh-failure";
+import { SshPasswords, passwordProblem } from "@prismshadow/penguin-library-machine/ssh-passwords";
 
 const RELEASE = remoteLayoutFor("release");
 const DEV = remoteLayoutFor("dev");
@@ -789,6 +805,14 @@ describe("startServerCommand", () => {
     expect(command).not.toMatch(/nohup PENGUIN_HOME=/);
     expect(command).toContain("server --host 127.0.0.1 --port 7371");
     expect(command).toContain('"$HOME/.penguin-dev/data/server.log"');
+  });
+
+  it("starts the server knowing it is a machine, and only the server", () => {
+    // The flag rides in the same `env` as the data root, so nohup still runs the program.
+    expect(startServerCommand(7371, DEV)).toMatch(
+      /nohup env PENGUIN_HOME="[^"]+" PENGUIN_PROFILE=dev PENGUIN_MACHINE=1 "/,
+    );
+    expect(remotePenguin("linux", DEV)).not.toContain("PENGUIN_MACHINE");
   });
 
   it("prints the launched pid, and nothing else reads as one", () => {

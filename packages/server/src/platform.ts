@@ -32,11 +32,7 @@ import {
 } from "./hmr/capabilities.js";
 import { ScryptHasher, PasswordHasher } from "./auth/password.js";
 import { LiveStreamRegistry, LiveStreams } from "./auth/live-streams.js";
-import {
-  Messaging,
-  MessagingTaskRunner,
-  QQScan,
-} from "@prismshadow/penguin-library-messaging/bridge";
+import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
 import {
   DefaultMessagingTuning,
   MessagingAccountsModule,
@@ -72,7 +68,7 @@ import {
   UpdateCheck,
 } from "./services/update-check-service.js";
 import { UpdateJobService } from "./services/update-job.js";
-import { HarnessHistoryStore } from "./services/harness-history.js";
+import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
@@ -98,7 +94,7 @@ import { SessionDriverRegistry } from "./runtime/session-drivers.js";
 import { ErrorRecorder } from "./runtime/error-recorder.js";
 import { UsageRecorder } from "./runtime/usage-recorder.js";
 import { UsageServiceProvider } from "./services/usage-service.js";
-import { ProjectConfigService } from "./services/project-config-service.js";
+import { ProjectConfigServiceProvider } from "./services/project-config-service.js";
 import { ModelOAuthProvider } from "./services/model-oauth-service.js";
 import { PlatformAuth, PlatformAuthProvider } from "./services/platform-auth-service.js";
 import { ModelScopeAuth, ModelScopeAuthProvider } from "./services/modelscope-auth-service.js";
@@ -107,26 +103,21 @@ import { TraceServiceProvider } from "./services/trace-service.js";
 import { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/workspace-files-service";
 import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "./services/project-access.js";
-import { ProjectNotifier } from "./services/project-events.js";
-import {
-  ProjectService,
-  ProjectRuns,
-  ShippedBuiltinBenchmarkSeeds,
-} from "./services/project-service.js";
+import { ProjectNotifierProvider } from "./services/project-events.js";
+import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
 import { AuthService, InitialProjectProvisioner } from "./auth/service.js";
 import { AdminService } from "./services/admin-service.js";
 import { Scheduler, ScheduleSessionCreator, ScheduleTaskRunner } from "./runtime/scheduler.js";
 import { AgentConfigServiceProvider } from "./services/agent-config-service.js";
 import { SnapshotServiceProvider } from "./services/snapshot-service.js";
 import { AgentRoutes } from "./services/agent-routes.js";
-import { AgentService } from "./services/agent-service.js";
+import { AgentServiceProvider } from "./services/agent-service.js";
 import { DeletingFoldersService } from "./services/deleting-folders.js";
 import { RootDataLayout } from "./services/data-layout.js";
 import { DataLayout } from "./mechanisms/data-layout.js";
 import { DeletingFolders } from "./mechanisms/deleting-folders.js";
 import { SessionActivity } from "./runtime/session-activity.js";
 import { MemoryServiceProvider } from "./services/memory-service.js";
-import { BenchmarkServiceProvider } from "./services/benchmark-service.js";
 import { ProjectsRoutes } from "./http/routes/dirs.js";
 import { SandboxModule } from "./sandbox/service.js";
 import { SandboxSettings } from "./sandbox/settings-store.js";
@@ -136,7 +127,7 @@ import { Machines, MachinesModule } from "./machines/service.js";
 import { OrganizationModule, OrgScheduler, OrgService } from "./runtime/organization/service.js";
 import { OrgRoutes } from "./http/routes/organizations.js";
 import { OrgRuns, OrgSessions } from "./runtime/organization/deps.js";
-import { TerminalRelay } from "./machines/terminal-relay.js";
+import { TerminalRelay } from "@prismshadow/penguin-library-machine/terminal-relay";
 import { SessionForwardRoutes } from "./machines/session-forward.js";
 import { HistoryLinesRoutes } from "./http/routes/history-lines.js";
 import { HistoryRoutes } from "./http/routes/history.js";
@@ -167,6 +158,7 @@ import { PluginLibraryModule } from "./plugin/library-module.js";
 import { SystemAppModule } from "./plugin/system-app-modules.js";
 import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
+import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
 import { PluginModules } from "./mechanisms/plugins.js";
 import { PluginModulesService } from "./services/plugin-modules.js";
 import { PluginModuleRoutes } from "./http/routes/plugin-modules.js";
@@ -176,8 +168,8 @@ import { SemanticIdModule } from "./services/semantic-id-kinds.js";
 import { StartPageModule } from "./http/routes/start-page.js";
 import { AppData, SystemAgentAppData } from "./services/app-data.js";
 import { AppSeeds, HostAppSeeds } from "./services/app-seeds.js";
-import { AgentTasks, HostAgentTasks } from "./services/agent-tasks.js";
-import { AgentSkills, InstalledAgentSkills } from "./services/agent-skills.js";
+import { AgentTasks, HostAgentTasksProvider } from "./services/agent-tasks.js";
+import { AgentSkills, InstalledAgentSkillsProvider } from "./services/agent-skills.js";
 import { LanguageRoutes } from "./http/routes/languages.js";
 import { Languages, LanguagesModule } from "./languages/service.js";
 import { TerminalModule } from "./terminal/manager.js";
@@ -213,7 +205,7 @@ import {
   UsageStore,
 } from "@prismshadow/penguin-library-observability";
 import { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
-import { AgentConfig, AgentLifecycle, Benchmarks, Memory, Snapshots } from "./mechanisms/agents.js";
+import { AgentConfig, AgentLifecycle, Memory, Snapshots } from "./mechanisms/agents.js";
 import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
 import { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import {
@@ -367,12 +359,12 @@ export class IdentityModule {}
     MembersRepo,
     AgentsRepo,
     ProjectAccess,
-    ProjectNotifier,
-    ShippedBuiltinBenchmarkSeeds,
+    ProjectNotifierProvider,
     SystemAgentAppData,
     HostAppSeeds,
-    ProjectService,
-    ProjectConfigService,
+    ProjectDataMigrationsRepo,
+    ProjectServiceProvider,
+    ProjectConfigServiceProvider,
     ModelOAuthProvider,
     PlatformAuthProvider,
     ModelScopeAuthProvider,
@@ -412,7 +404,7 @@ export class ProjectsModule {}
     SessionApiRoutes,
     SchedulerRoutes,
     EventsRoutes,
-    HostAgentTasks,
+    HostAgentTasksProvider,
   ],
   exports: [
     SessionIndex,
@@ -513,22 +505,13 @@ export class TracesModule {}
   children: [
     AgentConfigServiceProvider,
     SnapshotServiceProvider,
-    AgentService,
+    AgentServiceProvider,
     DeletingFoldersService,
     MemoryServiceProvider,
-    BenchmarkServiceProvider,
-    InstalledAgentSkills,
+    InstalledAgentSkillsProvider,
     AgentRoutes,
   ],
-  exports: [
-    AgentConfig,
-    Snapshots,
-    AgentLifecycle,
-    Memory,
-    Benchmarks,
-    DeletingFolders,
-    AgentSkills,
-  ],
+  exports: [AgentConfig, Snapshots, AgentLifecycle, Memory, DeletingFolders, AgentSkills],
 })
 export class AgentsModule {}
 
@@ -552,7 +535,7 @@ export class WorkspaceModule {}
     MessagingModule,
     MessagingAccountsModule,
   ],
-  exports: [Messaging, QQScan, MessagingBindings],
+  exports: [Messaging, MessagingBindings],
 })
 export class MessagingHubModule {}
 
@@ -572,7 +555,7 @@ export class CompanyModule {}
     GlobalFetch,
     UpdateCheckService,
     UpdateJobService,
-    HarnessHistoryStore,
+    HarnessHistoryServiceProvider,
     HttpModule,
     StartPageModule,
     WebModule,

@@ -26,6 +26,15 @@ const CI_ONLY = new Map([
   ["scripts/test/ci-gate.test.mjs", null],
   // The npm job's steps: npm packaging walks `stamp` and `test-smoke`; release.yml runs the rest.
   ["scripts/release-npm.sh", "packaging"],
+  // node-pty's portable Linux bindings: built (linux-pty.yml), staged and checked by npm
+  // packaging, as release.yml and desktop-build.yml do. Their suites run in style.
+  ["scripts/build-linux-pty.sh", "packaging"],
+  ["scripts/stage-linux-pty.mjs", "packaging"],
+  ["scripts/check-native-glibc.mjs", "packaging"],
+  ["scripts/lib/elf.mjs", "packaging"],
+  ["scripts/test/check-native-glibc.test.mjs", null],
+  ["scripts/test/stage-linux-pty.test.mjs", null],
+  ["scripts/test/elf-fixture.mjs", null],
 ]);
 const quote = (value) => `'${value.replaceAll("'", "'\\''")}'`;
 const command = (names, task) =>
@@ -154,8 +163,7 @@ export function planCI({ cwd = process.cwd(), base, full = false } = {}) {
     // Electron carries web/dist via a file mapping, not an npm dependency.
     if (affected.has(`${prefix}web`)) implicit.add(`${prefix}desktop`);
     if (affected.has(`${prefix}server`)) for (const name of serverSourceReaders) implicit.add(name);
-    // Landing imports gallery/UI helpers and docs navigation, and its tests read
-    // core's builtin benchmark catalog.
+    // Landing imports gallery/UI helpers, docs navigation and core.
     if (["core", "docs", "ui", "ui-gallery"].some((name) => affected.has(`${prefix}${name}`))) {
       implicit.add(`${prefix}landing`);
     }

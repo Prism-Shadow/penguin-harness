@@ -67,7 +67,7 @@ import type { Channels, Clock, Config, Hmr, Log, Paths } from "../hmr/capabiliti
 import { userChannelKey } from "../http/routes/events.js";
 import type { AgentConfig } from "../mechanisms/agents.js";
 import type { Traces } from "@prismshadow/penguin-library-trace";
-import { workbenchResult } from "./result.js";
+import { workbenchResult } from "@prismshadow/penguin-library-workbench/result";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type {
   WorkbenchApprovalMode,
@@ -98,15 +98,18 @@ import {
   readAppCenterManifest,
   writeAppCenterShow,
   type AppCenterManifest,
-} from "./app-center.js";
+} from "@prismshadow/penguin-library-workbench/app-center";
 import {
   ensureDir,
   levelFolders,
   removeBelow,
   socketPathIn,
   type WorkbenchPlace,
-} from "./data-dirs.js";
-import { migrateWorkbenches, serializeAgentWorkbenches } from "./migrate.js";
+} from "@prismshadow/penguin-library-workbench/data-dirs";
+import {
+  migrateWorkbenches,
+  serializeAgentWorkbenches,
+} from "@prismshadow/penguin-library-workbench/migrate";
 import { WorkbenchSubscriptions } from "./subscribe.js";
 import {
   BUILD_DIR,
@@ -114,15 +117,24 @@ import {
   pruneBuilds,
   readLoadStatus,
   writeLoadStatus,
-} from "./compile.js";
-import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
+} from "@prismshadow/penguin-library-workbench/compile";
+import {
+  compileWorkbenchUi,
+  hasTsxPages,
+  type UiBuild,
+} from "@prismshadow/penguin-library-workbench/compile-ui";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
 import { checkIfaces, ifaceQuestions } from "../plugin/iface-check.js";
 import { loadTypeScript, nodeTypesRoot } from "../plugin/typescript.js";
-import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
-import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
+import {
+  openUiRuntime,
+  requireUiRuntime,
+  type UiRuntime,
+  type WebFiles,
+} from "@prismshadow/penguin-library-workbench/ui-runtime";
+import { AgentStateRepo, agentStateRepoDir } from "@prismshadow/penguin-library-workbench/repo";
 import type { AgentStateEngines } from "./engines.js";
-import type { VersionAuthor } from "./git-identity.js";
+import type { VersionAuthor } from "@prismshadow/penguin-library-workbench/git-identity";
 import {
   HIDDEN_FROM_SIDEBAR,
   isSafeRelPath,
@@ -142,7 +154,7 @@ import {
   writeState,
   writeSwitch,
   type WorkbenchFolder,
-} from "./store.js";
+} from "@prismshadow/penguin-library-workbench/store";
 
 const PKG = "@prismshadow/penguin-server";
 export const HOST_MODULE = "Host";
@@ -267,9 +279,13 @@ function contributedTabs(manifests: readonly Manifest[], uiBase: string): Workbe
         );
       }
       keys.add(tab.key);
-      if (!("iframe" in tab.renderer)) {
-        tabs.push(tab);
-        continue;
+      // A tab is a page of the workbench and is drawn in a frame, the one way the host draws
+      // one: a manifest naming another renderer is wrong, not a tab to skip.
+      const renderer: unknown = (entry as { renderer?: unknown }).renderer;
+      if (typeof renderer !== "object" || renderer === null || !("iframe" in renderer)) {
+        throw new Error(
+          `contribution '${tab.id}': renderer must be { "iframe": { "src": "${UI_DIR}/…" } }, the only renderer a tab has`,
+        );
       }
       const src = tab.renderer.iframe.src;
       if (!isSafeRelPath(src) || !src.startsWith(`${UI_DIR}/`)) {

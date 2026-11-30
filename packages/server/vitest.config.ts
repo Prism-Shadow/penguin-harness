@@ -75,6 +75,11 @@ export default defineConfig({
         new URL("./src/api/types.ts", import.meta.url),
       ),
     },
+    // The moved domain services live in workspace packages whose injected copies carry their
+    // own node_modules: without this, a library import of core evaluates a second copy beside
+    // the one the test setup names the plugin library's host on, and the two copies' module
+    // state (the named host, the kernel's interface tables) stops being shared.
+    dedupe: ["@prismshadow/penguin-core"],
   },
   test: {
     server: {
@@ -83,9 +88,17 @@ export default defineConfig({
         // theme-pack and the UI package's pack rules, whose package exports are TypeScript
         // sources; left external, the run's Node loader reaches them and refuses the
         // extension. Inlining the libraries lets vite transform the chain the way it
-        // transforms this package's own imports.
+        // transforms this package's own imports. The project and model domain libraries
+        // join them for a second reason: their sources import core, and an externalized
+        // package's imports are resolved by Node — which finds core inside the injected
+        // copy's own node_modules, a second core evaluation whose module state (the named
+        // plugin library host, the kernel's interface tables) the setup file's naming on
+        // the vite-resolved copy never reaches. Inline puts those imports back through
+        // vite's resolver, whose dedupe entry below keeps one core copy.
         inline: [
           /@prismshadow\/penguin-library-setting/,
+          /@prismshadow\/penguin-library-project/,
+          /@prismshadow\/penguin-library-model/,
           /@prismshadow\/penguin-theme-pack/,
           /@prismshadow\/penguin-ui/,
         ],
@@ -103,10 +116,12 @@ export default defineConfig({
     // which teardown reports on and removes; every file sweeps the temp roots it was handed.
     globalSetup: ["test/setup/run-temp-dir.ts"],
     setupFiles: ["test/setup/temp-roots.ts", "test/setup/library-host.ts"],
-    // `vitest run --coverage` maps every file under src/, loaded by a test or not.
+    // `vitest run --coverage` maps every file under src/, loaded by a test or not — and every
+    // domain implementation the server compiles in from library/, whose code the server's tests
+    // exercise since the modules moved there.
     coverage: {
       provider: "v8",
-      include: ["src/**"],
+      include: ["src/**", "../../library/*/src/**"],
       // CI uploads these even after a failure; preserve the diagnostics for that run.
       reportOnFailure: true,
     },

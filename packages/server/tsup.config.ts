@@ -77,7 +77,6 @@ export default defineConfig({
     "@prismshadow/penguin-library-db",
     "@prismshadow/penguin-library-setting",
     "@prismshadow/penguin-library-auth",
-    "@prismshadow/penguin-library-benchmark",
     "@prismshadow/penguin-library-observability",
     "@prismshadow/penguin-library-trace",
     "@prismshadow/penguin-library-project",
@@ -89,6 +88,8 @@ export default defineConfig({
     "@prismshadow/penguin-library-http",
     "@prismshadow/penguin-library-machine",
     "@prismshadow/penguin-library-model",
+    "@prismshadow/penguin-library-sandbox",
+    "@prismshadow/penguin-library-terminal",
     "@prismshadow/penguin-library-workbench",
     // The CLI face: the `cli` subpath re-exports it, and the `lock` entry its lock reader.
     "@prismshadow/penguin-library-cli",

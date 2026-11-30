@@ -26,8 +26,11 @@ import {
   zipTopDirectory,
 } from "@prismshadow/penguin-library-agent/agent-zip";
 import { refuseSystemAgentChange } from "../../services/system-agent.js";
-import { migrateWorkbenches, serializeAgentWorkbenches } from "../../workbenches/migrate.js";
-import { ensureWorkbenchLinkTarget } from "../../workbenches/migrate-state.js";
+import {
+  migrateWorkbenches,
+  serializeAgentWorkbenches,
+} from "@prismshadow/penguin-library-workbench/migrate";
+import { ensureWorkbenchLinkTarget } from "@prismshadow/penguin-library-workbench/migrate-state";
 import type { AgentStateEngines } from "../../workbenches/engines.js";
 import { HttpError } from "../errors.js";
 import { badRequest, requireValidId } from "../validate.js";
