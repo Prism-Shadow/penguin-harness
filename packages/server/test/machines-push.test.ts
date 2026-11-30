@@ -14,10 +14,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as tar from "tar";
-import { installOnRemote, packHmrState } from "../src/machines/install-server.js";
-import { remoteLayoutFor } from "../src/machines/layout.js";
-import type { PushPlan } from "../src/machines/install-server.js";
-import type { ExecResult, MachineChannel } from "../src/machines/transport/index.js";
+import { installOnRemote, packHmrState } from "@prismshadow/penguin-library-machine/install-server";
+import { remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
+import type { PushPlan } from "@prismshadow/penguin-library-machine/install-server";
+import type { ExecResult, MachineChannel } from "@prismshadow/penguin-library-machine/transport";
 
 const RELEASE = remoteLayoutFor("release");
 

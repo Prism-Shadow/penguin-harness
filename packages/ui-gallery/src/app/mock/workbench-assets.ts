@@ -5,7 +5,7 @@ import { dirname, join, relative, posix } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Plugin } from "vite";
 import { EARLY_SUPPORT } from "./workbench-revisions";
-import { pageSdkFile } from "../../../../server/src/workbenches/page-sdk";
+import { pageSdkFile } from "../../../../../library/workbench/src/page-sdk";
 
 const root = fileURLToPath(new URL("../../../../../", import.meta.url));
 const shipped = (plugin: string, id: string) =>

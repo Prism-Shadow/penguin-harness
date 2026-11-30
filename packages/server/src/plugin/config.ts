@@ -47,7 +47,7 @@ import { Settings } from "@prismshadow/penguin-library-setting";
 import { maskApiKey } from "../services/project-config-service.js";
 import { pluginHostFrom, pluginPackageDisplayOf, pluginPackageOf, pluginTitleOf } from "./host.js";
 import type { PluginPackageDisplay } from "./host.js";
-import { iconRef } from "../http/icon-response.js";
+import { iconRef } from "@prismshadow/penguin-library-http/icon-response";
 
 export type { PluginConfigField, PluginConfigNotice, PluginConfiguration } from "../api/types.js";
 

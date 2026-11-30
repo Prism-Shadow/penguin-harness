@@ -32,8 +32,12 @@ import {
   agentStateRepoDir,
   builtinEngine,
   isGitName,
-} from "../src/workbenches/repo.js";
-import { readFolder, readLoadedSource, restoreSource } from "../src/workbenches/store.js";
+} from "@prismshadow/penguin-library-workbench/repo";
+import {
+  readFolder,
+  readLoadedSource,
+  restoreSource,
+} from "@prismshadow/penguin-library-workbench/store";
 import {
   agentStateRepoScenarios,
   DEMO,

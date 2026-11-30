@@ -40,7 +40,7 @@ export interface SkillsRouteDeps {
 }
 import { HttpError } from "../errors.js";
 import { badRequest, readJson, requireString, requireValidId } from "../validate.js";
-import { iconResponse } from "../icon-response.js";
+import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { agentSkillIconRoute, toSkillItem } from "../../services/plugin-library.js";
 import {
   MAX_ARCHIVE_BYTES,

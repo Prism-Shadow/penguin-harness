@@ -14,7 +14,7 @@ import { PENGUIN_FAMILY, HMR_INTERFACES_RESOURCE_ID } from "../src/hmr/capabilit
 import { packagedPlatform } from "../src/hmr/platform.js";
 import { PluginHost, PLUGINS_RESOURCE_ID } from "../src/plugin/host.js";
 import { SandboxService } from "../src/sandbox/index.js";
-import { agentWritableRoots } from "../src/workbenches/data-dirs.js";
+import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
 import type {
   SandboxDimension,
   SandboxPolicy,
@@ -447,7 +447,10 @@ describe("sandbox settings ride the parked context across a swap", () => {
           manifest: parseManifest({
             name: "observer",
             requires: {
-              sandbox: { iface: "@prismshadow/penguin-server#Sandbox", from: "SandboxModule" },
+              sandbox: {
+                iface: "@prismshadow/penguin-server#Sandbox",
+                from: "SandboxModule",
+              },
             },
             provides: {},
             contributes: {},

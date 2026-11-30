@@ -104,12 +104,16 @@ function katexWoff2Only(): Plugin {
  */
 const LIBRARY_WEB_DOMAINS = [
   "agent",
+  "machine",
   "model",
   "organization",
   "project",
+  "sandbox",
   "session",
+  "terminal",
   "trace",
   "workbench",
+  "workspace",
 ] as const;
 
 const LEGACY_WEB_FEATURES = [
@@ -119,7 +123,6 @@ const LEGACY_WEB_FEATURES = [
   "semantic-id",
   "skills",
   "usage",
-  "workspace",
 ] as const;
 
 /**

@@ -15,8 +15,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { planOver, runningBuild, runsPlan } from "../src/machines/install-server.js";
-import type { PushPlan } from "../src/machines/install-server.js";
+import {
+  planOver,
+  runningBuild,
+  runsPlan,
+} from "@prismshadow/penguin-library-machine/install-server";
+import type { PushPlan } from "@prismshadow/penguin-library-machine/install-server";
 
 const HARNESS = {
   source: null,

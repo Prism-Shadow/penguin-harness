@@ -57,10 +57,13 @@ import type {
   WorkbenchVersion,
 } from "../src/api/types.js";
 import { FsLimiter, purgeTree } from "../src/services/tree-purge.js";
-import { migrateWorkbenches } from "../src/workbenches/migrate.js";
-import { migrateWorkbenchesIntoState, SETTLE_MS } from "../src/workbenches/migrate-state.js";
-import { AgentStateRepo, agentStateRepoDir } from "../src/workbenches/repo.js";
-import { readFolder } from "../src/workbenches/store.js";
+import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
+import {
+  migrateWorkbenchesIntoState,
+  SETTLE_MS,
+} from "@prismshadow/penguin-library-workbench/migrate-state";
+import { AgentStateRepo, agentStateRepoDir } from "@prismshadow/penguin-library-workbench/repo";
+import { readFolder } from "@prismshadow/penguin-library-workbench/store";
 import { apiClient, createTestApp, provisionUser, type TestApp } from "./helpers.js";
 
 /** The versions the old history recorded, oldest first. */

@@ -16,9 +16,9 @@ import {
   carriedStorePointers,
   layCarriedStore,
   readCarriedStore,
-} from "./carried-store.js";
-import type { CarriedSource } from "./carried-store.js";
-export { carriedStore as carriedBody } from "./machines/install-server.js";
+} from "@prismshadow/penguin-library-machine/carried-store";
+import type { CarriedSource } from "@prismshadow/penguin-library-machine/carried-store";
+export { carriedStore as carriedBody } from "@prismshadow/penguin-library-machine/install-server";
 
 export type SyncOutcome =
   | { kind: "copied"; source: CarriedSource }

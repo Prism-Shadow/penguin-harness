@@ -15,8 +15,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { RELEASE_SOURCES } from "../src/machines/diagnose.js";
-import { releaseCache } from "../src/machines/release-cache.js";
+import { RELEASE_SOURCES } from "@prismshadow/penguin-library-machine/diagnose";
+import { releaseCache } from "@prismshadow/penguin-library-machine/release-cache";
 import { makeTempRoot } from "./helpers.js";
 
 const PACKAGE = Buffer.from("the linux-x64 package");

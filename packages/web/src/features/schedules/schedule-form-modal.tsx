@@ -48,7 +48,7 @@ import { S } from "../../lib/strings";
 import { useProject } from "../../state/project";
 import { useAgentLocation } from "../../lib/agent-location";
 import { ModelCatalogSelect, sameModelRef } from "@prismshadow/penguin-web/internal";
-import { WorkspaceSelect } from "../workspace";
+import { WorkspaceSelect } from "@prismshadow/penguin-library-workspace/web";
 import { itemModelRef } from "./schedule-upsert";
 import { failureNode } from "../../lib/failure";
 

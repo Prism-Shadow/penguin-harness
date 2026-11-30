@@ -48,9 +48,9 @@ import {
   blobOid,
   treeId,
   type SourceFile,
-} from "../../src/workbenches/repo.js";
-import { readFolder, readLoadedSource } from "../../src/workbenches/store.js";
-import type { IdentitySources } from "../../src/workbenches/git-identity.js";
+} from "@prismshadow/penguin-library-workbench/repo";
+import { readFolder, readLoadedSource } from "@prismshadow/penguin-library-workbench/store";
+import type { IdentitySources } from "@prismshadow/penguin-library-workbench/git-identity";
 
 export const REL = "workbenches/demo";
 export const T1 = new Date("2026-11-03T08:00:00.000Z");

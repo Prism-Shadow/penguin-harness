@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 import { Button, EmptyState, Waiting } from "@prismshadow/penguin-ui";
 import { api, S, useDocumentTitle, failureNode } from "@prismshadow/penguin-web/internal";
 
-import { WorkspaceBrowser } from "@prismshadow/penguin-web/features/workspace";
+import { WorkspaceBrowser } from "@prismshadow/penguin-library-workspace/web";
 
 import { useOrg } from "./org-layout";
 

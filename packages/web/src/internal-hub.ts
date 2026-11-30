@@ -14,40 +14,15 @@ export * from "./features/schedules";
 export * from "./features/semantic-id";
 export * from "./features/skills";
 export * from "./features/todos";
-export * from "./features/workspace";
 
-export {
-  TileIcon,
-  systemShortcutsOf,
-  useWorkbenchActions,
-} from "@prismshadow/penguin-library-workbench/web";
-export { workbenchLoadFailure } from "./lib/workbench-load-failure";
-export type { LoadFailedActions } from "./lib/workbench-actions";
 export {
   PathCapsulesProvider,
   parseOrgKey,
   switchDeskModel,
   useCompany,
 } from "@prismshadow/penguin-library-organization/web";
-export { jobFor } from "./features/machines";
-export { retryStatus } from "./features/machines/index";
-export { readMachine, retryReading } from "./features/machines/machines-view";
-export type { RetryReading } from "./features/machines/machines-view";
 export { MessagingBindingModal } from "./features/messaging/index";
 export { SettingsDialog } from "./features/settings/index";
-export {
-  HttpStatusError,
-  fetchJson,
-  liveTerminals,
-  noteTerminalCreated,
-  noteTerminalReowned,
-  refreshTerminals,
-  subscribeTerminals,
-  terminalApiSupported,
-  terminalsOf,
-  watchTerminals,
-} from "./features/terminal/index";
-export type { TerminalInfo } from "./features/terminal/index";
 
 // Domain halves that already moved out of features/ into library/*/src/web:
 export * from "@prismshadow/penguin-library-session/web";
@@ -84,3 +59,27 @@ export type {
   ThinkingSwitchItem,
 } from "@prismshadow/penguin-library-model/web";
 export { groupShape } from "@prismshadow/penguin-library-model/web/models/connection";
+
+// Moved in S16-S19 (machine, terminal, workspace):
+export * from "@prismshadow/penguin-library-workspace/web";
+export {
+  jobFor,
+  readMachine,
+  retryReading,
+  retryStatus,
+} from "@prismshadow/penguin-library-machine/web";
+export type { RetryReading } from "@prismshadow/penguin-library-machine/web";
+export {
+  HttpStatusError,
+  fetchJson,
+  liveTerminals,
+  noteTerminalCreated,
+  noteTerminalReowned,
+  refreshTerminals,
+  subscribeTerminals,
+  terminalApiSupported,
+  terminalsOf,
+  watchTerminals,
+} from "@prismshadow/penguin-library-terminal/web";
+export type { TerminalInfo } from "@prismshadow/penguin-library-terminal/web";
+export * from "@prismshadow/penguin-library-workbench/web";

@@ -91,7 +91,7 @@ export * from "./state/use-tool-bindings";
 // Additional leaf bindings consumed by library/session/src/web:
 export * as api from "./api/endpoints";
 export { probeSession } from "./api/session-probe";
-export { apiSocket } from "./api/socket";
+export * from "./api/socket";
 export { VersionStamp } from "./components/account/version-stamp";
 export { chordKeys } from "./components/ui/chord-kbd";
 export * from "./components/ui/group-list";
@@ -192,7 +192,7 @@ export {
 export type { DraftUploads } from "./lib/draft-uploads";
 export { dropRegionAction, isFileDrag, splitDroppedFiles } from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
-export { isFilePathLike, toWorkspaceRelative } from "./lib/file-path";
+export * from "./lib/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
 export { elidedArgumentsPreview, elidedPreview } from "./lib/history/elided-preview";
@@ -254,7 +254,7 @@ export {
 export type { PermissionLevel, PermissionPick, PresetBlock } from "./lib/permission-level";
 export { onPluginConfigSaved } from "./lib/plugin-config-event";
 export { randomHex } from "./lib/random-id";
-export { resolveReplyLink } from "./lib/reply-link";
+export * from "./lib/reply-link";
 export { inEditable, writeSelectionCopy } from "./lib/selection-copy";
 export {
   LINK_MENU_ITEMS,
@@ -269,39 +269,8 @@ export {
 export { apiUrl } from "./lib/server-context";
 export * from "./lib/session-activity";
 export * from "./lib/session-app-dock";
-export {
-  SIDEBAR_PAGE_SIZE,
-  TIME_LIST_KEY,
-  aggregateWorkspaceCounts,
-  aggregateWorkspaceLatest,
-  clampGroupPage,
-  completeWorkspaceGroups,
-  cutAtWatermark,
-  groupPageCount,
-  groupPageOf,
-  groupPageSlice,
-  groupSessionsByTime,
-  groupSessionsByWorkspace,
-  isSidebarRow,
-  isTempWorkspace,
-  latestConversation,
-  matchesSessionQuery,
-  revealPlan,
-  revealStep,
-  sectionWindow,
-  withoutOrgSessions,
-  workspaceGroupKey,
-  workspaceGroupPath,
-  workspaceGroupQuery,
-  workspaceLabel,
-} from "./lib/session-grouping";
-export type { WorkspaceGroup } from "./lib/session-grouping";
-export {
-  machineForSession,
-  rememberSessionMachine,
-  routedUrl,
-  sessionKnownHere,
-} from "./lib/session-machines";
+export * from "./lib/session-grouping";
+export * from "./lib/session-machines";
 export {
   applyManualReorder,
   initialSessionSortMode,
@@ -334,18 +303,17 @@ export * from "./lib/shortcuts/use-keymap";
 export type { Chord, CommandId, Keymap } from "./lib/shortcuts/types";
 export { currentModeIndex, sectionsIn } from "./lib/sidebar-modes";
 export { stripAnsi } from "./lib/strip-ansi";
-export { rememberTerminalMachine } from "./lib/terminal-machines";
+export * from "./lib/terminal-machines";
 export * from "./lib/textarea-fit";
 export { toolDisplayName } from "./lib/tool-alias";
 export { versionBadgeFor } from "./lib/update-flow";
-export { splitBySize } from "./lib/upload-limits";
+export * from "./lib/upload-limits";
 export { useCoarsePointer } from "./lib/use-coarse-pointer";
 export { useFreshRead } from "./lib/use-fresh-read";
 export { openAppInfo, useUpdateFlow } from "./lib/use-update-flow";
 export { useVersionInfo } from "./lib/use-version-info";
-export { nameOnMachine } from "./lib/workspace-machines";
-export { lineSuffix } from "./lib/workspace-tree";
-export type { ComposerReference } from "./lib/workspace-tree";
+export * from "./lib/workspace-machines";
+export * from "./lib/workspace-tree";
 export * from "./state/sessions";
 export * from "./rescue/safe-mode";
 export { DRAFT_SESSION_ID } from "@prismshadow/penguin-server/api";
@@ -374,6 +342,22 @@ export * from "./lib/workbench-actions";
 export * from "./lib/workbench-load-failure";
 export * from "./lib/workbench-theme";
 export * from "./state/user-events";
+
+// Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
+export * from "./api/workspace-files";
+export * from "./lib/notice-dismissals";
+export * from "./lib/reader-find";
+export * from "./lib/text-preview";
+export * from "./lib/shortcuts/match";
+export * from "./lib/shortcuts/store";
+export { adminGetSettings, adminPutSettings, getSession, getWorkbenches } from "./api/endpoints";
+export * from "./rescue/error-boundary";
+export * from "./rescue/rescue-panel";
+export * from "./lib/use-visual-viewport-height";
+export * from "./lib/shortcuts/terminal-clipboard";
+export * from "./lib/shortcuts/terminal-keys";
+export * from "./lib/terminal-http";
+export * from "./lib/unsaved/scopes";
 
 export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";

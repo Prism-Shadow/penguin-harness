@@ -66,37 +66,46 @@ import type {
 import type { AppEnv } from "../auth/middleware.js";
 import type { Paths } from "../hmr/capabilities.js";
 import { HttpError } from "../http/errors.js";
-import { iconResponse } from "../http/icon-response.js";
+import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
 import { badRequest, readJson, requireString, requireValidId } from "../http/validate.js";
 import type { AgentConfig } from "../mechanisms/agents.js";
 import type { Access, Projects } from "@prismshadow/penguin-library-project";
 import type { UiPrefsStore } from "@prismshadow/penguin-library-setting";
 import { MAX_ARCHIVE_BYTES } from "@prismshadow/penguin-library-http/skill-import-limits";
-import { forwardToMachine } from "../machines/proxy.js";
-import { MachineSocketRelay } from "../machines/socket-relay.js";
+import { forwardToMachine } from "@prismshadow/penguin-library-machine/proxy";
+import { MachineSocketRelay } from "@prismshadow/penguin-library-machine/socket-relay";
 import type { Machines } from "../machines/service.js";
 import type { Workbenches } from "../mechanisms/workbenches.js";
-import type { VersionAuthor } from "./git-identity.js";
+import type { VersionAuthor } from "@prismshadow/penguin-library-workbench/git-identity";
 import type { WorkbenchRequest, WorkbenchResponse } from "@prismshadow/penguin-library-workbench";
 import {
   parseAppCenterLayout,
   readAppCenterLayout,
   writeAppCenterLayout,
-} from "./app-center-layout.js";
+} from "@prismshadow/penguin-library-workbench/app-center-layout";
 import {
   collectWorkbenchArchive,
   folderNameFor,
   parseWorkbenchArchive,
   workbenchArchiveName,
   writeWorkbenchSource,
-} from "./archive.js";
-import { migrateWorkbenches } from "./migrate.js";
-import { withUiRuntime } from "./page-html.js";
-import { etagMatches, isPageSdkName, PAGE_SDK_CONTENT_TYPE, pageSdkFile } from "./page-sdk.js";
+} from "@prismshadow/penguin-library-workbench/archive";
+import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
+import { withUiRuntime } from "@prismshadow/penguin-library-workbench/page-html";
+import {
+  etagMatches,
+  isPageSdkName,
+  PAGE_SDK_CONTENT_TYPE,
+  pageSdkFile,
+} from "@prismshadow/penguin-library-workbench/page-sdk";
 import { contributedAppIcon, WorkbenchNotFound } from "./service.js";
-import { workbenchManifest } from "./manifest.js";
-import { isWorkbenchId, readFolder, workbenchesDir } from "./store.js";
+import { workbenchManifest } from "@prismshadow/penguin-library-workbench/manifest";
+import {
+  isWorkbenchId,
+  readFolder,
+  workbenchesDir,
+} from "@prismshadow/penguin-library-workbench/store";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
