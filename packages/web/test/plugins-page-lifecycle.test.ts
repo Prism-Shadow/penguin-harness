@@ -34,7 +34,9 @@ vi.mock("../src/state/project", () => ({
     setCurrentAgentId: vi.fn(),
     reloadAgents: vi.fn(),
   }),
+  useProjectIfAny: () => null,
   agentDisplayName: () => "Agent",
+  projectDisplayName: () => "Project",
 }));
 vi.mock("../src/state/auth", () => ({
   useAuth: () => ({ user: { userId: "admin", isAdmin: true } }),
@@ -42,11 +44,12 @@ vi.mock("../src/state/auth", () => ({
 vi.mock("../src/state/locale", () => ({ useLocale: () => ({ locale: "en" }) }));
 vi.mock("../src/state/sessions", () => ({
   useSessions: () => ({ machineIds: context.machines, machineLabels: new Map() }),
+  useSessionsIfAny: () => null,
 }));
 vi.mock("../src/lib/use-update-badges", () => ({
   useUpdateBadges: () => ({ todos: {} }),
 }));
-vi.mock("../src/features/plugins/plugin-repair", () => ({
+vi.mock("@prismshadow/penguin-library-plugin/web/plugin-repair", () => ({
   usePluginRepair: () => ({ repair: vi.fn(), modal: null }),
 }));
 vi.mock("@prismshadow/penguin-library-setting/web/settings-dialog", () => ({
@@ -72,10 +75,12 @@ vi.mock("../src/features/machines/machine-picker", () => ({
       ),
     ),
 }));
-vi.mock("../src/features/plugins/plugin-card", () => ({
+vi.mock("@prismshadow/penguin-library-plugin/web/plugin-card", () => ({
   libraryQuickStart: () => null,
   ModuleApplyBody: () => null,
-  PluginCard: (props: import("../src/features/plugins/plugin-card").PluginCardProps) =>
+  PluginCard: (
+    props: import("@prismshadow/penguin-library-plugin/web/plugin-card").PluginCardProps,
+  ) =>
     h(
       "div",
       {

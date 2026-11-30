@@ -46,6 +46,12 @@ import {
   FONT_FOLLOWS_THEME,
   effectiveAccent,
 } from "@prismshadow/penguin-web/internal";
+import {
+  launcherHiddenVersion,
+  readLauncherHidden,
+  subscribeLauncherHidden,
+  writeLauncherHidden,
+} from "@prismshadow/penguin-web/internal-hub";
 import { BackgroundControls } from "./background-controls";
 import { ThemePacksSection } from "./theme-packs-section";
 
