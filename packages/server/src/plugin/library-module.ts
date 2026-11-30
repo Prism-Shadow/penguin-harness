@@ -25,6 +25,8 @@ import type {
   HookPackageContribution,
   McpServerContribution,
   PluginCard,
+  PluginDepsContribution,
+  PluginFeatureContribution,
   SkillContribution,
   WorkbenchContribution,
 } from "@prismshadow/penguin-core/plugin";
@@ -61,6 +63,10 @@ export interface PluginLibrarySlots {
   mcpServers: McpServerContribution;
   /** One Workbench app: its source directory. */
   workbenches: WorkbenchContribution;
+  /** PRFC-0027 additive/config features declared by this plugin (read statically by gen-ifaces). */
+  features: PluginFeatureContribution;
+  /** PRFC-0027 conditional or unconditional package dependencies (read statically by gen-ifaces). */
+  deps: PluginDepsContribution;
 }
 
 /** The library core reads from disk. */

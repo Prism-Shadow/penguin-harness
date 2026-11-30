@@ -23,13 +23,15 @@ import { ICON_EXTENSIONS_TEXT, iconFormatOfName } from "./icon-format.js";
 import { PLUGIN_NAME_PATTERN, PLUGIN_VERSION_PATTERN } from "./package-json.js";
 import type { PluginTable } from "./table.js";
 
-/** The five slots, by the key a contribution names. */
+/** The slots of `PluginLibraryModule`, by the key a contribution names. */
 export const LIBRARY_SLOTS = {
   cards: "PluginLibraryModule.cards",
   skills: "PluginLibraryModule.skills",
   hooks: "PluginLibraryModule.hooks",
   mcpServers: "PluginLibraryModule.mcpServers",
   workbenches: "PluginLibraryModule.workbenches",
+  features: "PluginLibraryModule.features",
+  deps: "PluginLibraryModule.deps",
 } as const;
 
 /** A hook package as read: its dated version, its directory, one command list per hook point (absent → empty). */

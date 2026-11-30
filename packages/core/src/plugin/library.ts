@@ -143,3 +143,31 @@ export interface WorkbenchContribution {
   /** The app's source directory inside the package, e.g. `workbenches/support`. */
   path: string;
 }
+
+/** `PluginLibraryModule.features` — one additive or config feature declared by this plugin (PRFC-0027). */
+export interface PluginFeatureContribution {
+  /** Feature identifier (e.g. `"gix"`, `"pdf"`). */
+  name: string;
+  kind: "additive" | "config";
+  default?: boolean;
+  title?: string;
+  titleZh?: string;
+}
+
+/** One conditional or unconditional package dependency inside `PluginLibraryModule.deps` (PRFC-0027). */
+export interface PluginDepItem {
+  /** Target package specifier (`name@version` for lockstep subpackages, or bare `name`). */
+  package: string;
+  /** Optional `FeatureExpr` string or array shorthand (implicit `&&`); omitted = unconditional. */
+  when?: string | string[];
+  /** Optional upstream additive features requested from `package`. */
+  features?: string[];
+}
+
+/** `PluginLibraryModule.deps` — conditional or unconditional package dependencies declared by this plugin (PRFC-0027). */
+export interface PluginDepsContribution {
+  /** Built-in PartitionFeature namespaces allowed in `when` (e.g. `["target"]`, `["os", "arch"]`). */
+  byFeature?: string[];
+  /** Package dependency entries. */
+  deps: PluginDepItem[];
+}
