@@ -21,7 +21,20 @@
       "@prismshadow/penguin-library-session/web": ["../../library/session/src/web/index.ts"],
       "@prismshadow/penguin-library-session/web/*": ["../../library/session/src/web/*"],
       "@prismshadow/penguin-library-trace/web": ["../../library/trace/src/web/index.ts"],
-      "@prismshadow/penguin-library-trace/web/*": ["../../library/trace/src/web/*"]
+      "@prismshadow/penguin-library-trace/web/*": ["../../library/trace/src/web/*"],
+      "@prismshadow/penguin-library-organization/web": [
+        "../../library/organization/src/web/index.ts"
+      ],
+      "@prismshadow/penguin-library-organization/web/*": ["../../library/organization/src/web/*"],
+      "@prismshadow/penguin-library-workbench/web": ["../../library/workbench/src/web/index.ts"],
+      "@prismshadow/penguin-library-workbench/web/*": ["../../library/workbench/src/web/*"],
+      "@prismshadow/penguin-web/features/ai-create": ["./src/features/ai-create/index.ts"],
+      "@prismshadow/penguin-web/features/messaging": ["./src/features/messaging/index.ts"],
+      "@prismshadow/penguin-web/features/plugins": ["./src/features/plugins/index.ts"],
+      "@prismshadow/penguin-web/features/semantic-id": ["./src/features/semantic-id/index.ts"],
+      "@prismshadow/penguin-web/features/skills": ["./src/features/skills/index.ts"],
+      "@prismshadow/penguin-web/features/usage": ["./src/features/usage/index.ts"],
+      "@prismshadow/penguin-web/features/workspace": ["./src/features/workspace/index.ts"]
     }
   },
   "include": ["src", "test", "scripts", "vite.config.ts", "vitest.config.ts"]

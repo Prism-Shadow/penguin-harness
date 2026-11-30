@@ -34,7 +34,7 @@ import type {
 import { hasUnsaved, toastStore } from "@prismshadow/penguin-ui";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { AgentSelect } from "@prismshadow/penguin-library-agent/web/agents/agent-select";
-import { EmployeeAvatar } from "../src/features/company/employee-avatar";
+import { EmployeeAvatar } from "@prismshadow/penguin-library-organization/web/company/employee-avatar";
 import { CompanyContext, type CompanyContextValue } from "../src/lib/company-context";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";

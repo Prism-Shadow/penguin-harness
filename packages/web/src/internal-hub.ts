@@ -14,16 +14,21 @@ export * from "./features/schedules";
 export * from "./features/semantic-id";
 export * from "./features/skills";
 export * from "./features/todos";
-export * from "./features/workbenches";
 export * from "./features/workspace";
 
-export { TileIcon, systemShortcutsOf } from "./features/app-center/index";
+export {
+  TileIcon,
+  systemShortcutsOf,
+  useWorkbenchActions,
+} from "@prismshadow/penguin-library-workbench/web";
+export { workbenchLoadFailure } from "./lib/workbench-load-failure";
+export type { LoadFailedActions } from "./lib/workbench-actions";
 export {
   PathCapsulesProvider,
   parseOrgKey,
   switchDeskModel,
   useCompany,
-} from "./features/company/index";
+} from "@prismshadow/penguin-library-organization/web";
 export { jobFor } from "./features/machines";
 export { retryStatus } from "./features/machines/index";
 export { readMachine, retryReading } from "./features/machines/machines-view";

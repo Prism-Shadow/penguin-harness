@@ -390,9 +390,11 @@ describe("module boundaries in packages/web/src and the library web halves", () 
     expect(Object.keys(LIBRARY_ROOTS).sort()).toEqual([
       "agent",
       "model",
+      "organization",
       "project",
       "session",
       "trace",
+      "workbench",
     ]);
   });
 

@@ -102,7 +102,25 @@ function katexWoff2Only(): Plugin {
  * table. TypeScript resolves the same specifiers through the matching `paths` in tsconfig.json;
  * keep the two in step.
  */
-const LIBRARY_WEB_DOMAINS = ["agent", "model", "project", "session", "trace"] as const;
+const LIBRARY_WEB_DOMAINS = [
+  "agent",
+  "model",
+  "organization",
+  "project",
+  "session",
+  "trace",
+  "workbench",
+] as const;
+
+const LEGACY_WEB_FEATURES = [
+  "ai-create",
+  "messaging",
+  "plugins",
+  "semantic-id",
+  "skills",
+  "usage",
+  "workspace",
+] as const;
 
 /**
  * The server's `model-catalog` subpath is a re-export of the model domain's catalog, so the two
@@ -142,6 +160,10 @@ export const libraryWebAliases = [
       replacement: fileURLToPath(new URL(`../../library/${domain}/src/web/$1`, import.meta.url)),
     },
   ]),
+  ...LEGACY_WEB_FEATURES.map((feature) => ({
+    find: new RegExp(`^@prismshadow/penguin-web/features/${feature}$`),
+    replacement: fileURLToPath(new URL(`./src/features/${feature}/index.ts`, import.meta.url)),
+  })),
   ...serverModelCatalogAliases,
 ];
 

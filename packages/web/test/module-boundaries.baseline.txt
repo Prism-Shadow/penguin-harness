@@ -8,8 +8,6 @@
 # still under `features/` whose surface a moved half consumes. These lines are the migration seam
 # and leave as the features they name grow faces of their own.
 internal-hub.ts -> features/ai-create/index.ts
-internal-hub.ts -> features/app-center/index.ts
-internal-hub.ts -> features/company/index.ts
 internal-hub.ts -> features/machines/index.ts
 internal-hub.ts -> features/machines/machines-view.ts
 internal-hub.ts -> features/messaging/index.ts
@@ -20,5 +18,4 @@ internal-hub.ts -> features/settings/index.ts
 internal-hub.ts -> features/skills/index.ts
 internal-hub.ts -> features/terminal/index.ts
 internal-hub.ts -> features/todos/index.ts
-internal-hub.ts -> features/workbenches/index.ts
 internal-hub.ts -> features/workspace/index.ts

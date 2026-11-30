@@ -316,6 +316,8 @@ async function compileEntry(entry, outfile) {
           ];
     for (const [p, dir] of sources) args.push("--sources", path.join(ROOT, "packages", p, dir));
     args.push("--sources", path.join(ROOT, "library"));
+    args.push("--exclude", path.join(ROOT, "library", "*", "src", "web", "**"));
+    args.push("--exclude", path.join(ROOT, "plugins", "*", "src", "web", "**"));
     args.push("--out", path.join(ROOT, "packages", pkg, "src", "ifaces.json"));
     if (pkg === "cli")
       args.push("--components-out", path.join(ROOT, "packages/cli/src/cli-commands.gen.ts"));
