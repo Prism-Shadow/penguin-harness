@@ -377,4 +377,117 @@ CREATE TABLE IF NOT EXISTS org_desk_notices (   -- DERIVED CACHE (company mode):
   at         TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_org_desk_notices_agent ON org_desk_notices(project_id, org_id, agent_id);
+CREATE TABLE IF NOT EXISTS rsi_sources (        -- RSI API (PRFC-0028): one row per connected harness; NOT rebuildable. Kept apart from sessions / trace_*, which index local Trace files, while the rsi_* tables hold the only copy of what an outside harness pushed
+  source_id               TEXT PRIMARY KEY,
+  project_id              TEXT NOT NULL,
+  agent_id                TEXT,                  -- the Agent the source is bound to, once it is
+  harness_type            TEXT NOT NULL,         -- codex | claude_code | opencode | penguin | custom
+  harness_version         TEXT,
+  access_level            TEXT NOT NULL,         -- white_box | gray_box | black_box
+  connection_modes_json   TEXT NOT NULL,         -- JSON array of 'push' | 'pull'
+  capabilities_json       TEXT NOT NULL,         -- JSON HarnessCapabilities
+  default_visibility_json TEXT NOT NULL,         -- JSON VisibilityMap
+  endpoint_url            TEXT,                  -- the adapter's address; set only for a bidirectional source
+  created_at              TEXT NOT NULL,
+  updated_at              TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rsi_sources_project ON rsi_sources(project_id);
+CREATE TABLE IF NOT EXISTS rsi_tokens (         -- a credential bound to one source, stored only hashed; the caller alone holds the token
+  token_id     TEXT PRIMARY KEY,
+  source_id    TEXT NOT NULL REFERENCES rsi_sources(source_id) ON DELETE CASCADE,
+  project_id   TEXT NOT NULL,
+  role         TEXT NOT NULL,                    -- 'ingest' | 'control'
+  scopes_json  TEXT NOT NULL,                    -- JSON array of scope strings
+  token_hash   TEXT NOT NULL UNIQUE,             -- sha256(token) hex
+  prefix       TEXT NOT NULL,                    -- the token's leading characters, shown in the list
+  name         TEXT NOT NULL,
+  created_by   TEXT NOT NULL,
+  created_at   TEXT NOT NULL,
+  expires_at   TEXT,
+  revoked_at   TEXT,
+  last_used_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_rsi_tokens_source ON rsi_tokens(source_id);
+CREATE TABLE IF NOT EXISTS rsi_sessions (       -- the latest stored state of one pushed Session
+  source_id          TEXT NOT NULL REFERENCES rsi_sources(source_id) ON DELETE CASCADE,
+  session_id         TEXT NOT NULL,
+  project_id         TEXT NOT NULL,
+  harness_type       TEXT NOT NULL,
+  harness_version    TEXT,
+  normalization      TEXT,
+  workspace          TEXT,
+  parent_session_id  TEXT,
+  forked_from_id     TEXT,
+  child_sessions_json TEXT,
+  started_at         TEXT NOT NULL,
+  started_at_source  TEXT NOT NULL,
+  ended_at           TEXT,
+  status             TEXT NOT NULL,
+  stored_revision    INTEGER NOT NULL,           -- the newest revision stored; only ever grows
+  sync_state         TEXT NOT NULL,              -- 'synced' | 'syncing' | 'stale' | 'unreached' | 'error'
+  content_sha256     TEXT NOT NULL,
+  metadata_sha256    TEXT NOT NULL,
+  visibility_json    TEXT NOT NULL,
+  gaps_json          TEXT,
+  active_skills_json TEXT,
+  skill_evidence_json TEXT,
+  integrity_json     TEXT,
+  raw_path           TEXT,
+  record_count       INTEGER NOT NULL DEFAULT 0,
+  updated_at         TEXT NOT NULL,              -- when this platform last stored it, not the source's own time
+  PRIMARY KEY (source_id, session_id)
+);
+CREATE INDEX IF NOT EXISTS idx_rsi_sessions_project ON rsi_sessions(project_id, updated_at DESC);
+CREATE TABLE IF NOT EXISTS rsi_revisions (      -- every revision a Session was stored at; the records live in <dataRoot>/rsi/blobs/<blob_sha256>.json
+  source_id       TEXT NOT NULL,
+  session_id      TEXT NOT NULL,
+  revision        INTEGER NOT NULL,
+  content_sha256  TEXT NOT NULL,
+  metadata_sha256 TEXT NOT NULL,
+  header_json     TEXT NOT NULL,                 -- the full normalized SnapshotHeader
+  blob_sha256     TEXT NOT NULL,                 -- equals content_sha256; revisions with equal content share one blob
+  record_count    INTEGER NOT NULL DEFAULT 0,
+  created_at      TEXT NOT NULL,
+  PRIMARY KEY (source_id, session_id, revision),
+  FOREIGN KEY (source_id, session_id) REFERENCES rsi_sessions(source_id, session_id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_rsi_revisions_blob ON rsi_revisions(blob_sha256);
+CREATE TABLE IF NOT EXISTS rsi_revision_pins (  -- a Benchmark's hold on one revision: a pinned revision is never purged
+  pin_id         TEXT PRIMARY KEY,
+  source_id      TEXT NOT NULL,
+  session_id     TEXT NOT NULL,
+  revision       INTEGER NOT NULL,
+  content_sha256 TEXT NOT NULL,
+  benchmark_id   TEXT NOT NULL,
+  created_at     TEXT NOT NULL,
+  FOREIGN KEY (source_id, session_id, revision) REFERENCES rsi_revisions(source_id, session_id, revision) ON DELETE RESTRICT
+);
+CREATE INDEX IF NOT EXISTS idx_rsi_pins_revision ON rsi_revision_pins(source_id, session_id, revision);
+CREATE TABLE IF NOT EXISTS rsi_skill_epochs (   -- a rollback bumps the epoch, which retires every request_id of the earlier one
+  source_id  TEXT NOT NULL,
+  agent_id   TEXT NOT NULL,
+  epoch      INTEGER NOT NULL DEFAULT 0,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (source_id, agent_id)
+);
+CREATE TABLE IF NOT EXISTS rsi_skill_push_receipts ( -- skills.push idempotency: the response a request_id was answered with
+  source_id      TEXT NOT NULL,
+  agent_id       TEXT NOT NULL,
+  request_id     TEXT NOT NULL,
+  epoch          INTEGER NOT NULL,
+  payload_sha256 TEXT NOT NULL,                -- a retry with another payload under the same request_id is a conflict
+  response_json  TEXT NOT NULL,
+  created_at     TEXT NOT NULL,
+  PRIMARY KEY (source_id, agent_id, request_id, epoch)
+);
+CREATE TABLE IF NOT EXISTS rsi_skill_backups (  -- what skills.rollback restores: one manifest per skills.push that wrote
+  backup_id     TEXT PRIMARY KEY,
+  source_id     TEXT NOT NULL,
+  project_id    TEXT NOT NULL,
+  agent_id      TEXT NOT NULL,
+  manifest_json TEXT NOT NULL,                 -- per Skill: name, whether it existed, previous and applied hash, backup directory
+  created_at    TEXT NOT NULL,
+  restored_at   TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_rsi_skill_backups_agent ON rsi_skill_backups(source_id, agent_id, created_at DESC);
 `;
