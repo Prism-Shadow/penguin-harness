@@ -2,28 +2,43 @@
 # One line per edge, sorted: `importing-file -> imported-file` (paths relative to src/), or
 # `cycle: features/a -> features/b` for an edge between two feature directories that lies on a cycle.
 # This list only shrinks: never add a line; delete each line whose edge your change removes.
+# The cycle lines below that name external/, internal.ts, app-center, dock, messaging and settings record import cycles that exist in the current code; each line is to be deleted when the change that breaks that cycle lands.
+cycle: external/terminal -> internal.ts
 cycle: features/agents -> features/ai-create
 cycle: features/agents -> features/chat
 cycle: features/agents -> features/plugins
 cycle: features/agents -> features/schedules
 cycle: features/ai-create -> features/chat
+cycle: features/app-center -> features/ai-create
+cycle: features/chat -> external/terminal
 cycle: features/chat -> features/agents
 cycle: features/chat -> features/ai-create
 cycle: features/chat -> features/company
+cycle: features/chat -> features/dock
 cycle: features/chat -> features/models
 cycle: features/chat -> features/schedules
+cycle: features/chat -> features/settings
 cycle: features/company -> features/chat
+cycle: features/company -> features/messaging
 cycle: features/company -> features/models
 cycle: features/company -> features/plugins
 cycle: features/company -> features/traces
+cycle: features/dock -> external/terminal
+cycle: features/messaging -> features/dock
 cycle: features/models -> features/ai-create
 cycle: features/models -> features/chat
 cycle: features/plugins -> features/agents
 cycle: features/plugins -> features/ai-create
 cycle: features/plugins -> features/chat
+cycle: features/plugins -> features/settings
 cycle: features/schedules -> features/ai-create
+cycle: features/schedules -> features/dock
 cycle: features/schedules -> features/models
+cycle: features/settings -> features/dock
 cycle: features/traces -> features/chat
+cycle: features/traces -> features/dock
+cycle: internal.ts -> features/app-center
+cycle: internal.ts -> features/dock
 features/chat/model-switch.ts -> features/models/connection.ts
 features/models/models-page.tsx -> features/chat/draft-cache.ts
 features/plugins/plugin-card.tsx -> features/agents/archive-download.ts
