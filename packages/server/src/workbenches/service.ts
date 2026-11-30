@@ -718,23 +718,38 @@ export class WorkbenchService implements Workbenches {
       throw new WorkbenchNotFound("no such workbench");
     }
     if (!/^[0-9a-f]{12}$/.test(revision)) throw new WorkbenchNotFound("no such version");
-    let found = true;
-    await restoreSourceFromDir(folder, async (incoming) => {
-      const extracted = await this.fromRepo(key(projectId, agentId, workbenchId), () =>
-        this.repo(projectId, agentId).extractAt(repoPath(workbenchId), revision, incoming, {
-          validatePath: (fileRel) => {
-            if (!isSourcePath(fileRel))
-              throw new Error(`that version holds ${fileRel}, which is not workbench source`);
-          },
-        }),
-      );
-      if (extracted === null) {
-        found = false;
-        throw new WorkbenchNotFound("no such version");
-      }
-      return extracted;
-    });
-    if (!found) throw new WorkbenchNotFound("no such version");
+    const k = key(projectId, agentId, workbenchId);
+    // Serialize the live file swap on this workbench's queue so no concurrent reload can compile
+    // or commit a half-restored tree while files are moving into place.
+    const prev = this.queue.get(k) ?? Promise.resolve();
+    const swap = prev
+      .catch(() => undefined)
+      .then(async () => {
+        if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
+        let found = true;
+        await restoreSourceFromDir(folder, async (incoming) => {
+          const extracted = await this.fromRepo(k, () =>
+            this.repo(projectId, agentId).extractAt(repoPath(workbenchId), revision, incoming, {
+              validatePath: (fileRel) => {
+                if (!isSourcePath(fileRel))
+                  throw new Error(`that version holds ${fileRel}, which is not workbench source`);
+              },
+            }),
+          );
+          if (extracted === null) {
+            found = false;
+            throw new WorkbenchNotFound("no such version");
+          }
+          return extracted;
+        });
+        if (!found) throw new WorkbenchNotFound("no such version");
+      });
+    this.queue.set(k, swap);
+    try {
+      await swap;
+    } finally {
+      if (this.queue.get(k) === swap) this.queue.delete(k);
+    }
     return this.reloadIfEnabled(projectId, agentId, workbenchId, by);
   }
 
@@ -795,16 +810,17 @@ export class WorkbenchService implements Workbenches {
           }
           throw err;
         }
-        await fs.promises
-          .rm(staged, {
+        try {
+          await fs.promises.rm(staged, {
             recursive: true,
             force: true,
             maxRetries: 5,
             retryDelay: 100,
-          })
-          .catch((err: unknown) => {
-            this.log.line(`[workbenches] ${k}: ${staged} not removed: ${messageOf(err)}`);
           });
+        } catch (err) {
+          this.forget(projectId, agentId, workbenchId);
+          throw err;
+        }
       } finally {
         this.removing.delete(k);
       }
@@ -968,6 +984,9 @@ export class WorkbenchService implements Workbenches {
       if (!k.startsWith(prefix)) continue;
       l.tree?.dispose();
       this.loaded.delete(k);
+    }
+    for (const k of this.unrecorded.keys()) {
+      if (k.startsWith(prefix)) this.unrecorded.delete(k);
     }
   }
 

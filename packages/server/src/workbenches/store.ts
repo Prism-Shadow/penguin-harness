@@ -20,6 +20,7 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { HttpError } from "../http/errors.js";
 import { removeLeftovers } from "./leftovers.js";
 import { blobOid, isGitName, treeId, type SourceFile } from "./repo.js";
 import { agentDir, readPluginIcon } from "@prismshadow/penguin-core";
@@ -104,7 +105,7 @@ export function isSafeRelPath(rel: string): boolean {
 
 /** A name the folder's source can hold: not the server's (dot entries, staged writes), not installed packages. */
 function isSourceName(name: string): boolean {
-  return name !== "node_modules" && !name.startsWith(".") && !isTempName(name);
+  return name.toLowerCase() !== "node_modules" && !name.startsWith(".") && !isTempName(name);
 }
 
 /** The workbench's own document at the folder's root, under any case a disk may fold onto it. */
@@ -358,12 +359,16 @@ export async function restoreSourceFromDir(
       if (blocker !== null) {
         const st = await fs.lstat(blocker).catch(() => null);
         if (st?.isSymbolicLink()) {
-          throw new Error(
+          throw new HttpError(
+            409,
+            "workbench_conflict",
             `cannot replace symlink ${path.relative(folder.dir, blocker)}: symlinks are excluded from versioning`,
           );
         }
         if (st?.isDirectory() && (await hasExcludedEntries(folder.dir, blocker))) {
-          throw new Error(
+          throw new HttpError(
+            409,
+            "workbench_conflict",
             `cannot replace directory ${path.relative(folder.dir, blocker)} with a file: it contains files excluded from versioning`,
           );
         }

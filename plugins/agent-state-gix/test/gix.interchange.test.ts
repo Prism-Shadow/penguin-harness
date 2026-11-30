@@ -338,7 +338,7 @@ describe.skipIf(native === null)("agent-state-gix interchange with real Git", ()
     const tip = (await fs.readFile(path.join(c.gitdir, c.ref), "utf8")).trim();
     const files = Array.from({ length: 200 }, (_, i) => ({
       rel: `dir${i % 10}/file-${String(i).padStart(4, "0")}.txt`,
-      body: Buffer.from(`payload ${i}\n${"x".repeat(8192)}\n`),
+      bodyBase64: Buffer.from(`payload ${i}\n${"x".repeat(8192)}\n`).toString("base64"),
     }));
 
     // Commit must return a Promise and settle in a later libuv turn (never blocking the JS tick).

@@ -15,91 +15,57 @@ use std::path::Path;
 use std::sync::{Arc, RwLock};
 
 use gix::objs::Write as _;
-use napi::bindgen_prelude::{AsyncTask, Buffer, FromNapiValue, ToNapiValue, TypeName, TypedArrayType, ValidateNapiValue};
+use napi::bindgen_prelude::{AsyncTask, Buffer};
 use napi::{Env, Error, Result, Status, Task};
 use napi_derive::napi;
 
 /// Byte buffer copied at the N-API boundary ONLY after verifying its backing store is a private
 /// (non-shared) `ArrayBuffer`, preventing UB from concurrent `SharedArrayBuffer` writes.
-pub struct PrivateBytes(pub Vec<u8>);
-
-impl TypeName for PrivateBytes {
-    fn type_name() -> &'static str {
-        "Buffer"
+fn decode_base64(input: &str) -> Result<Vec<u8>> {
+    let bytes = input.as_bytes();
+    if bytes.is_empty() {
+        return Ok(Vec::new());
     }
-
-    fn value_type() -> napi::ValueType {
-        napi::ValueType::Object
+    if bytes.len() % 4 != 0 {
+        return Err(git_err("INVALID_PATH", "invalid base64 length"));
     }
-}
-
-impl ValidateNapiValue for PrivateBytes {}
-
-impl ToNapiValue for PrivateBytes {
-    unsafe fn to_napi_value(
-        env: napi::sys::napi_env,
-        val: Self,
-    ) -> Result<napi::sys::napi_value> {
-        Buffer::to_napi_value(env, Buffer::from(val.0))
+    let val = |b: u8| -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    };
+    let pad = bytes.iter().rev().take(2).take_while(|&&b| b == b'=').count();
+    let mut out = Vec::with_capacity((bytes.len() / 4) * 3 - pad);
+    for (idx, chunk) in bytes.chunks_exact(4).enumerate() {
+        let is_last = (idx + 1) * 4 == bytes.len();
+        let a = val(chunk[0]).ok_or_else(|| git_err("INVALID_PATH", "invalid base64 byte"))?;
+        let b = val(chunk[1]).ok_or_else(|| git_err("INVALID_PATH", "invalid base64 byte"))?;
+        if chunk[2] == b'=' {
+            if !is_last || chunk[3] != b'=' {
+                return Err(git_err("INVALID_PATH", "invalid base64 padding"));
+            }
+            out.push((a << 2) | (b >> 4));
+        } else {
+            let c = val(chunk[2]).ok_or_else(|| git_err("INVALID_PATH", "invalid base64 byte"))?;
+            out.push((a << 2) | (b >> 4));
+            if chunk[3] == b'=' {
+                if !is_last {
+                    return Err(git_err("INVALID_PATH", "invalid base64 padding"));
+                }
+                out.push((b << 4) | (c >> 2));
+            } else {
+                let d = val(chunk[3]).ok_or_else(|| git_err("INVALID_PATH", "invalid base64 byte"))?;
+                out.push((b << 4) | (c >> 2));
+                out.push((c << 6) | d);
+            }
+        }
     }
-}
-
-impl FromNapiValue for PrivateBytes {
-    unsafe fn from_napi_value(
-        env: napi::sys::napi_env,
-        napi_val: napi::sys::napi_value,
-    ) -> Result<Self> {
-        let mut is_typedarray = false;
-        let st = napi::sys::napi_is_typedarray(env, napi_val, &mut is_typedarray);
-        if st != napi::sys::Status::napi_ok || !is_typedarray {
-            return Err(git_err("INVALID_PATH", "expected a Uint8Array or Buffer"));
-        }
-        let mut ta_type = 0;
-        let mut length = 0usize;
-        let mut data: *mut std::ffi::c_void = std::ptr::null_mut();
-        let mut arraybuffer: napi::sys::napi_value = std::ptr::null_mut();
-        let mut byte_offset = 0usize;
-        let st = napi::sys::napi_get_typedarray_info(
-            env,
-            napi_val,
-            &mut ta_type,
-            &mut length,
-            &mut data,
-            &mut arraybuffer,
-            &mut byte_offset,
-        );
-        if st != napi::sys::Status::napi_ok {
-            return Err(git_err("INVALID_PATH", "cannot inspect buffer"));
-        }
-        if !matches!(
-            TypedArrayType::from(ta_type),
-            TypedArrayType::Uint8 | TypedArrayType::Uint8Clamped
-        ) {
-            return Err(git_err(
-                "INVALID_PATH",
-                "expected byte-oriented Uint8Array or Buffer",
-            ));
-        }
-        // In Node/V8 N-API, napi_is_arraybuffer returns false for SharedArrayBuffer across all realms.
-        let mut is_ab = false;
-        let st = napi::sys::napi_is_arraybuffer(env, arraybuffer, &mut is_ab);
-        if st != napi::sys::Status::napi_ok || !is_ab {
-            return Err(git_err(
-                "INVALID_PATH",
-                "SharedArrayBuffer-backed buffers cannot be passed directly to native code",
-            ));
-        }
-        if length == 0 {
-            return Ok(PrivateBytes(Vec::new()));
-        }
-        if data.is_null() {
-            return Err(git_err("INVALID_PATH", "buffer has null backing pointer"));
-        }
-        let mut out = Vec::with_capacity(length);
-        std::ptr::copy_nonoverlapping(data as *const u8, out.as_mut_ptr(), length);
-        out.set_len(length);
-        Ok(PrivateBytes(out))
-    }
+    Ok(out)
 }
 
 /// Structured error encoded for TypeScript `GitError` decoding.
@@ -158,7 +124,7 @@ fn is_platform_extractable_path(rel: &str) -> bool {
             if seg.bytes().any(|b| b < 0x20 || matches!(b, b'<' | b'>' | b':' | b'"' | b'|' | b'?' | b'*')) {
                 return false;
             }
-            let stem = seg.split('.').next().unwrap_or("");
+            let stem = seg.split('.').next().unwrap_or("").trim_end_matches(' ');
             let upper = stem.to_uppercase();
             if matches!(
                 upper.as_str(),
@@ -606,6 +572,9 @@ fn walk_history_sync(
 ) -> Result<Vec<NativeHistoryEntry>> {
     let mut out = Vec::new();
     let start_id = oid_of(from_commit).map_err(|e| git_err("INVALID_OID", e.reason))?;
+    if !prefix.is_empty() && !is_safe_rel_path(prefix) {
+        return Err(git_err("INVALID_PATH", format!("unsafe prefix: {prefix}")));
+    }
     if limit == 0 || max_walk == 0 {
         return Ok(out);
     }
@@ -799,6 +768,9 @@ fn extract_tree_sync(
                             format!("directory path or case collision at {rel_dir}"),
                         ));
                     }
+                    if matches!(e.raw_os_error(), Some(36) | Some(63) | Some(206)) {
+                        return Err(git_err("INVALID_PATH", format!("path too long at {rel_dir}: {e}")));
+                    }
                     return Err(git_err("IO_ERROR", format!("cannot create dir for {}: {e}", entry.rel)));
                 }
                 created_dirs.insert(rel_dir.clone());
@@ -815,6 +787,8 @@ fn extract_tree_sync(
         let mut f = open_opts.open(&target).map_err(|e| {
             if e.kind() == io::ErrorKind::AlreadyExists {
                 git_err("INVALID_PATH", format!("path or case collision at {}", entry.rel))
+            } else if matches!(e.raw_os_error(), Some(36) | Some(63) | Some(206)) {
+                git_err("INVALID_PATH", format!("path too long at {}: {e}", entry.rel))
             } else {
                 git_err("IO_ERROR", format!("cannot create {}: {e}", target.display()))
             }
@@ -847,8 +821,8 @@ pub struct RepoCommitFileInput {
     pub rel: String,
     /// Present for `kind: "file"` (direct streaming from disk).
     pub file_path: Option<String>,
-    /// Present for `kind: "bytes"`.
-    pub body: Option<PrivateBytes>,
+    /// Present for `kind: "bytes"` (base64-encoded immutable JS string).
+    pub body_base64: Option<String>,
     /// "100644" (default) or "100755".
     pub mode: Option<String>,
 }
@@ -869,7 +843,7 @@ pub struct RepoCommitInput {
 struct OwnedRepoCommitFile {
     rel: String,
     file_path: Option<String>,
-    body: Option<Vec<u8>>,
+    body_base64: Option<String>,
     mode: Option<String>,
 }
 
@@ -897,7 +871,7 @@ impl From<RepoCommitInput> for OwnedRepoCommitInput {
                     .map(|f| OwnedRepoCommitFile {
                         rel: f.rel,
                         file_path: f.file_path,
-                        body: f.body.map(|b| b.0),
+                        body_base64: f.body_base64,
                         mode: f.mode,
                     })
                     .collect()
@@ -1020,7 +994,7 @@ fn prepare_commit_sync(
 
     let removing_only = matches!(input.change_kind.as_str(), "replace" | "patch")
         && input.files.as_ref().map_or(true, |f| f.is_empty());
-    let allow_replace_terminal_file = input.change_kind == "replace";
+    let allow_replace_terminal_file = input.change_kind == "replace" && !removing_only;
     let prefix_exists = if parent.is_some() {
         check_prefix_ancestors(
             repo,
@@ -1074,16 +1048,18 @@ fn prepare_commit_sync(
             }
             if let Some(ref files) = input.files {
                 for file in files {
-                    let blob_id = match (&file.file_path, &file.body) {
+                    let blob_id = match (&file.file_path, &file.body_base64) {
                         (Some(path), _) => write_blob_from_file(repo, path)?,
-                        (None, Some(buf)) => repo
-                            .write_blob(buf.as_slice())
-                            .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", file.rel)))?
-                            .detach(),
+                        (None, Some(b64)) => {
+                            let bytes = decode_base64(b64)?;
+                            repo.write_blob(bytes.as_slice())
+                                .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", file.rel)))?
+                                .detach()
+                        }
                         (None, None) => {
                             return Err(git_err(
                                 "INVALID_PATH",
-                                format!("file {} has neither filePath nor body", file.rel),
+                                format!("file {} has neither filePath nor bodyBase64", file.rel),
                             ));
                         }
                     };
@@ -1115,12 +1091,14 @@ fn prepare_commit_sync(
             }
             if let Some(ref files) = input.files {
                 for file in files {
-                    let blob_id = match (&file.file_path, &file.body) {
+                    let blob_id = match (&file.file_path, &file.body_base64) {
                         (Some(path), _) => write_blob_from_file(repo, path)?,
-                        (None, Some(buf)) => repo
-                            .write_blob(buf.as_slice())
-                            .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", file.rel)))?
-                            .detach(),
+                        (None, Some(b64)) => {
+                            let bytes = decode_base64(b64)?;
+                            repo.write_blob(bytes.as_slice())
+                                .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", file.rel)))?
+                                .detach()
+                        }
                         (None, None) => {
                             return Err(git_err(
                                 "INVALID_PATH",
@@ -1585,7 +1563,7 @@ impl NativeRepo {
 #[napi(object)]
 pub struct FileEntry {
     pub rel: String,
-    pub body: PrivateBytes,
+    pub body_base64: String,
 }
 
 #[napi(object)]
@@ -1602,7 +1580,7 @@ pub struct CommitInput {
 
 struct OwnedFileEntry {
     rel: String,
-    body: Vec<u8>,
+    body_base64: String,
 }
 
 struct OwnedCommitInput {
@@ -1627,7 +1605,7 @@ impl From<CommitInput> for OwnedCommitInput {
                 fs.into_iter()
                     .map(|f| OwnedFileEntry {
                         rel: f.rel,
-                        body: f.body.0,
+                        body_base64: f.body_base64,
                     })
                     .collect()
             }),
@@ -1678,8 +1656,10 @@ fn commit_sync(input: &OwnedCommitInput) -> Result<String> {
                     .map_err(|e| refuse(format!("cannot replace {}: {e}", input.rel)))?;
             }
             for file in files {
+                let body = decode_base64(&file.body_base64)
+                    .map_err(|e| refuse(format!("cannot decode {}: {}", file.rel, e.reason)))?;
                 let blob = repo
-                    .write_blob(file.body.as_slice())
+                    .write_blob(body.as_slice())
                     .map_err(|e| refuse(format!("cannot write {}: {e}", file.rel)))?;
                 let path = format!("{}/{}", input.rel, file.rel);
                 editor

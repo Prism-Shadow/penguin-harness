@@ -36,7 +36,9 @@ const NULL_CONFIG = process.platform === "win32" ? "NUL" : "/dev/null";
 const ZERO_OID = "0".repeat(40);
 const MAX_SYMREF_DEPTH = 8;
 const WIN32_RESERVED =
-  /^(con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])(\.|$)/i;
+  /^(con|prn|aux|nul|com[1-9\u00b9\u00b2\u00b3]|lpt[1-9\u00b9\u00b2\u00b3])( *\.|$)/i;
+const CORRUPT_GIT_STDERR =
+  /not a tree object|too-short tree object|bad object|corrupt|inflate|loose object|packed object|could not read|unable to read|invalid object|missing object|unknown type/i;
 
 function isolatedEnv(git: CliGitProgram, extraEnv?: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
@@ -372,8 +374,9 @@ class CatFileBatch {
         this.activeDiscard !== null
       ) {
         const msg = Buffer.concat(stderr).toString("utf8").trim();
+        const errCode: GitErrorCode = CORRUPT_GIT_STDERR.test(msg) ? "REPO_CORRUPT" : "IO_ERROR";
         this.failAll(
-          gitError("IO_ERROR", `cat-file --batch closed unexpectedly (${signal ?? code}): ${msg}`),
+          gitError(errCode, `cat-file --batch closed unexpectedly (${signal ?? code}): ${msg}`),
         );
       }
     });
@@ -527,7 +530,10 @@ class CatFileBatch {
         if (head.kind === "buffer") {
           head.resolve(null);
         } else {
-          void head.fh?.close().catch(() => undefined);
+          if (head.fh !== null) {
+            this.cleanupPromises.push(head.fh.close().catch(() => undefined));
+            head.fh = null;
+          }
           head.reject(gitError("REPO_CORRUPT", `missing blob object: ${parts[0]}`));
         }
         continue;
@@ -558,7 +564,10 @@ class CatFileBatch {
         this.activeBuffer = head;
       } else {
         if (type !== "blob") {
-          void head.fh?.close().catch(() => undefined);
+          if (head.fh !== null) {
+            this.cleanupPromises.push(head.fh.close().catch(() => undefined));
+            head.fh = null;
+          }
           this.activeDiscard = {
             remaining: len,
             finish: () =>
@@ -601,8 +610,9 @@ class CatFileBatch {
     try {
       fh = await fs.open(targetPath, "wx", mode);
     } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === "EEXIST") {
-        throw gitError("INVALID_PATH", `path or case collision at ${targetPath}`, err);
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === "EEXIST" || code === "ENAMETOOLONG") {
+        throw gitError("INVALID_PATH", `path collision or name too long at ${targetPath}`, err);
       }
       throw gitError("IO_ERROR", `cannot create ${targetPath}`, err);
     }
@@ -683,16 +693,26 @@ async function resolveHeadCli(
       ref = nextSym.stdout.toString("utf8").replace(/\r?\n$/, "");
       continue;
     }
-    const show = await runGit(git, gitdir, ["show-ref", "--verify", "--", ref], {
+    let show = await runGit(git, gitdir, ["show-ref", "--verify", "--", ref], {
       allowNonZero: true,
     });
     if (show.status !== 0) {
-      // Distinguish a corrupt/empty loose ref file on disk from a clean unborn branch.
+      if (!/not a valid ref/i.test(show.stderr)) {
+        throw gitError("INVALID_REF", `${ref} in ${gitdir} is corrupt: ${show.stderr}`);
+      }
+      // Distinguish a corrupt/empty loose ref file from a clean unborn branch (re-checking once
+      // so a concurrent first commit appearing between checks is resolved rather than misclassified).
       const looseSt = await fs.lstat(path.join(gitdir, ...ref.split("/"))).catch(() => null);
       if (looseSt !== null && !looseSt.isDirectory()) {
-        throw gitError("INVALID_REF", `${ref} in ${gitdir} is corrupt or unreadable`);
+        show = await runGit(git, gitdir, ["show-ref", "--verify", "--", ref], {
+          allowNonZero: true,
+        });
+        if (show.status !== 0) {
+          throw gitError("INVALID_REF", `${ref} in ${gitdir} is corrupt or unreadable`);
+        }
+      } else {
+        return { ref, commit: null };
       }
-      return { ref, commit: null };
     }
     const oid =
       show.stdout
@@ -1010,9 +1030,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           : ["ls-tree", "-r", "-z", tree];
         const res = await runGit(git, gitdir, args, { allowNonZero: true });
         if (res.status !== 0) {
-          const code = /not a tree object|bad object|could not read|unable to read|corrupt/i.test(
-            res.stderr,
-          )
+          const code: GitErrorCode = CORRUPT_GIT_STDERR.test(res.stderr)
             ? "REPO_CORRUPT"
             : "IO_ERROR";
           throw gitError(code, `git ls-tree: ${res.stderr || `exit ${res.status}`}`);
@@ -1025,6 +1043,9 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
       return runAdmitted(async () => {
         if (!isHexOid(opts.fromCommit)) {
           throw gitError("INVALID_OID", `invalid commit oid: ${opts.fromCommit}`);
+        }
+        if (opts.prefix !== "" && !isSafeRelPath(opts.prefix)) {
+          throw gitError("INVALID_PATH", `unsafe prefix: ${opts.prefix}`);
         }
         if (opts.limit <= 0 || opts.maxWalk <= 0) return [];
         const shallow = new Set<string>();
@@ -1125,9 +1146,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         if (tree === null) return { files: [], totalBytes: 0 };
         const ls = await runGit(git, gitdir, ["ls-tree", "-r", "-z", tree], { allowNonZero: true });
         if (ls.status !== 0) {
-          const code = /not a tree object|bad object|could not read|unable to read|corrupt/i.test(
-            ls.stderr,
-          )
+          const code: GitErrorCode = CORRUPT_GIT_STDERR.test(ls.stderr)
             ? "REPO_CORRUPT"
             : "IO_ERROR";
           throw gitError(code, `git ls-tree: ${ls.stderr || `exit ${ls.status}`}`);
@@ -1156,8 +1175,12 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
               try {
                 await fs.mkdir(curDir);
               } catch (err) {
-                if ((err as NodeJS.ErrnoException).code === "EEXIST") {
-                  throw gitError("INVALID_PATH", `directory path or case collision at ${relDir}`);
+                const code = (err as NodeJS.ErrnoException).code;
+                if (code === "EEXIST" || code === "ENAMETOOLONG") {
+                  throw gitError(
+                    "INVALID_PATH",
+                    `directory collision or name too long at ${relDir}`,
+                  );
                 }
                 throw gitError("IO_ERROR", `cannot create directory ${relDir}`, err);
               }
@@ -1393,7 +1416,10 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         const parentRootTree = parentOid !== null ? await subtreeOid(parentOid, "") : null;
         const prefixSegs = prefix === "" ? [] : prefix.split("/");
         let nextSubtree: string | null;
-        const allowReplaceTerminalFile = input.change.kind === "replace";
+        const allowReplaceTerminalFile =
+          input.change.kind === "replace" &&
+          input.change.files !== null &&
+          input.change.files.length > 0;
         if (input.change.kind === "replace") {
           if (input.change.files === null) {
             nextSubtree = null;
@@ -1485,7 +1511,8 @@ export function createCliGitEngine(
         throw gitError("IO_ERROR", `${gitdir} is not a valid git repository: ${check.stderr}`);
       }
       const fmt = check.stdout.toString("utf8").trim();
-      if (fmt !== "sha1") {
+      // Older Git (< 2.29) echoes unknown `--show-object-format` with exit 0; those only support sha1.
+      if (fmt !== "sha1" && !fmt.startsWith("--")) {
         throw gitError("IO_ERROR", `unsupported object format in ${gitdir}: ${fmt || "unknown"}`);
       }
       const refFmt = await runGit(git, gitdir, ["rev-parse", "--show-ref-format"], {

@@ -335,14 +335,25 @@ export function agentPluginsRoutes(deps: PluginsRouteDeps): Hono<AppEnv> {
     const name = requireValidId(c, "name");
     await deps.agentConfigService.requireExists(projectId, agentId);
     const root = deps.config.root;
-    // Workbenches in the layout before Agent State are found where they move to.
-    await migrateWorkbenches(agentDir(root, projectId, agentId), () => deps.engines.current());
-    const result = await uninstallAgentPlugin(
-      { root, library: deps.library, workbenches: deps.workbenches },
-      projectId,
-      agentId,
-      name,
-    );
+    const result = await serializeAgentWorkbenches(agentDir(root, projectId, agentId), async () => {
+      // Workbenches in the layout before Agent State are found where they move to.
+      const pending = await migrateWorkbenches(agentDir(root, projectId, agentId), () =>
+        deps.engines.current(),
+      );
+      if (pending.length > 0) {
+        throw new HttpError(
+          503,
+          "workbench_migration_pending",
+          `Workbenches awaiting migration before uninstall: ${pending.join(", ")}`,
+        );
+      }
+      return uninstallAgentPlugin(
+        { root, library: deps.library, workbenches: deps.workbenches },
+        projectId,
+        agentId,
+        name,
+      );
+    });
     if (result === null) {
       throw new HttpError(
         404,
