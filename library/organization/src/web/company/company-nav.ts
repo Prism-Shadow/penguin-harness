@@ -5,7 +5,6 @@
  */
 export {
   COMPANY_NAV_KEYS,
-  ORG_PAGE_RENDERERS,
   ORG_ROUTE_PREFIX,
   groupOrganizationsByProject,
   homePath,
@@ -18,4 +17,4 @@ export {
   parseOrgKey,
   resolveOrgLanding,
 } from "@prismshadow/penguin-web/internal";
-export type { CompanyNavKey, OrgPageRenderer, WorkMode } from "@prismshadow/penguin-web/internal";
+export type { CompanyNavKey, WorkMode } from "@prismshadow/penguin-web/internal";
