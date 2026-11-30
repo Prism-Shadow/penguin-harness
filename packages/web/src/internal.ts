@@ -11,23 +11,18 @@
  * the sibling hub (`@prismshadow/penguin-web/internal-hub`, src/internal-hub.ts), which the moved
  * halves read their feature names through only where the name is read after loading.
  *
- * The re-
-// Top-of-file leaf bindings read at module evaluation time by moved session modules:
-export { subscribeAccountApplied, syncedStorage, writeCached } from "./lib/account-sync/cache";
-export { LAUNCHER_HIDDEN_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
-export { onCommand } from "./lib/shortcuts/dispatcher";
-export { chordEquals, chordOf, parseChord } from "./lib/shortcuts/chord";
-export { subscribeAccountApplied, syncedStorage, writeCached } from "./lib/account-sync/cache";
-export { LAUNCHER_HIDDEN_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
-export { onCommand } from "./lib/shortcuts/dispatcher";
-export { chordEquals, chordOf, parseChord } from "./lib/shortcuts/chord";
-
-export order is the load cycle's protection: the library-face re-exports below pull the
+ * The re-export order is the load cycle's protection: the library-face re-exports below pull the
  * moved code back in while this file is still loading, and a moved module's body can run then —
  * so every leaf a moved module's body reads is re-exported above those faces.
  *
  * Deliberately a re-export hub and nothing more: no logic, no defaults.
  */
+
+// Top-of-file leaf bindings read at module evaluation time by moved session modules:
+export { subscribeAccountApplied, syncedStorage, writeCached } from "./lib/account-sync/cache";
+export { LAUNCHER_HIDDEN_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
+export { onCommand } from "./lib/shortcuts/dispatcher";
+export { chordEquals, chordOf, parseChord } from "./lib/shortcuts/chord";
 export * from "./api/client";
 export * from "./api/endpoints";
 export * from "./api/tool-types";
