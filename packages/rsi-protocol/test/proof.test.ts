@@ -205,7 +205,9 @@ describe("step 4: the gate", () => {
   it.each([
     ["no override object", (p: any) => (p.override = null)],
     ["an empty approved_by", (p: any) => (p.override = { ...override, approved_by: "" })],
+    ["a whitespace-only approved_by", (p: any) => (p.override = { ...override, approved_by: "   " })],
     ["an empty reason", (p: any) => (p.override = { ...override, reason: "" })],
+    ["a whitespace-only reason", (p: any) => (p.override = { ...override, reason: "\t\n" })],
     ["an empty approved_at", (p: any) => (p.override = { ...override, approved_at: "" })],
   ])("override_by_user with %s fails", (_what, edit) => {
     const proof = resealed((p) => {
@@ -213,6 +215,41 @@ describe("step 4: the gate", () => {
       edit(p);
     });
     expect(failure(proof)).toMatchObject({ step: 4, reason: "override_incomplete" });
+  });
+
+  it("override_by_user with an unacknowledged regression fails without leaking case ids", () => {
+    const proof = resealed((p) => {
+      p.gate_decision = "override_by_user";
+      p.regressions = [{ case_id: "SECRET-CASE-9", baseline_score: 90, candidate_score: 20 }];
+      p.override = { ...override, acknowledged_regressions: [] };
+    });
+    const verdict = failure(proof);
+    expect(verdict).toMatchObject({
+      step: 4,
+      reason: "unacknowledged_regression",
+      details: { unacknowledged: "1" },
+    });
+    expect(JSON.stringify(verdict)).not.toContain("SECRET-CASE-9");
+  });
+
+  it("score_strict rejects a positive delta when candidate metrics did not beat baseline", () => {
+    const proof = resealed((p) => {
+      p.candidate.metrics.score = p.baseline.metrics.score - 5;
+      p.candidate.evaluation_id = computeEvaluationId(p.candidate);
+      p.delta.score = 10;
+    });
+    expect(failure(proof)).toMatchObject({ step: 4, reason: "score_not_improved" });
+  });
+
+  it("an empty string bundle_sha256 is rejected at step 1", () => {
+    const proof = resealed((p) => {
+      p.baseline.bundle_sha256 = "";
+    });
+    expect(failure(proof)).toMatchObject({
+      step: 1,
+      reason: "proof_malformed",
+      details: { path: "baseline.bundle_sha256" },
+    });
   });
 
   it("override_by_user without acknowledged_regressions is malformed (step 1)", () => {
@@ -278,6 +315,65 @@ describe("step 5: coverage and symmetry decide an automatic approval", () => {
   it("different run counts on the two sides fail", () => {
     const verdict = failure(resealed((p) => (p.candidate.runs_per_case = 3)));
     expect(verdict).toMatchObject({ step: 5, reason: "runs_per_case_asymmetric" });
+  });
+
+  it("zero evaluated sessions fail even when all domain counts are zero", () => {
+    const zeroDomain = { available: 0, partial: 0, unavailable: 0, unknown: 0 };
+    const verdict = failure(
+      resealed((p) => {
+        for (const side of ["baseline", "candidate"]) {
+          p[side].data_coverage = {
+            sessions: 0,
+            excluded_sessions: 0,
+            domains: {
+              messages: { ...zeroDomain },
+              tool_calls: { ...zeroDomain },
+              skill_usage: { ...zeroDomain },
+              subagents: { ...zeroDomain },
+              raw_log: { ...zeroDomain },
+            },
+          };
+        }
+      }),
+    );
+    expect(verdict).toMatchObject({
+      step: 5,
+      reason: "sessions_empty",
+      details: { side: "baseline" },
+    });
+  });
+
+  it("asymmetric session counts between baseline and candidate fail", () => {
+    const oneAvail = { available: 1, partial: 0, unavailable: 0, unknown: 0 };
+    const verdict = failure(
+      resealed((p) => {
+        p.candidate.data_coverage = {
+          sessions: 1,
+          excluded_sessions: 0,
+          domains: {
+            messages: { ...oneAvail },
+            tool_calls: { ...oneAvail },
+            skill_usage: { ...oneAvail },
+            subagents: { ...oneAvail },
+            raw_log: { ...oneAvail },
+          },
+        };
+      }),
+    );
+    expect(verdict).toMatchObject({ step: 5, reason: "sessions_asymmetric" });
+  });
+
+  it("inconsistent domain state totals fail even when available equals sessions", () => {
+    const verdict = failure(
+      resealed((p) => {
+        p.baseline.data_coverage.domains.messages.unavailable = 1;
+      }),
+    );
+    expect(verdict).toMatchObject({
+      step: 5,
+      reason: "coverage_counts_inconsistent",
+      details: { side: "baseline", domain: "messages" },
+    });
   });
 
   it("a human override is not held to coverage", () => {

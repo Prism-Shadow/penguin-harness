@@ -309,4 +309,48 @@ describe("digest and encoding integrity", () => {
       rel_path: "x.bin",
     });
   });
+
+  it("rejects file/directory path prefix collisions in either order and across case", () => {
+    const fileFirst = skillBundle("ok", {
+      "SKILL.md": SKILL_MD("ok"),
+      sub: "file",
+      "sub/child.md": "nested",
+    });
+    expect(rejection(fileFirst)).toMatchObject({
+      kind: "skill_invalid_format",
+      reason: "path_file_directory_collision",
+    });
+    const dirFirst = skillBundle("ok", {
+      "SKILL.md": SKILL_MD("ok"),
+      "Sub/child.md": "nested",
+      sub: "file",
+    });
+    expect(rejection(dirFirst)).toMatchObject({
+      kind: "skill_invalid_format",
+      reason: "path_file_directory_collision",
+    });
+  });
+
+  it("rejects Windows reserved device names in any rel_path segment", () => {
+    const bundle = skillBundle("ok", {
+      "SKILL.md": SKILL_MD("ok"),
+      "refs/CON.txt": "bad",
+    });
+    expect(rejection(bundle)).toMatchObject({
+      kind: "skill_invalid_format",
+      reason: "path_reserved_name",
+      rel_path: "refs/CON.txt",
+    });
+  });
+
+  it("rejects SKILL.md with unclosed YAML frontmatter", () => {
+    const bundle = skillBundle("ok", {
+      "SKILL.md": "---\nname: ok\n# missing closing fence\n",
+    });
+    expect(rejection(bundle)).toMatchObject({
+      kind: "skill_invalid_format",
+      reason: "skill_md_name_missing",
+      rel_path: "SKILL.md",
+    });
+  });
 });

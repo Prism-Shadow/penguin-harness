@@ -4,10 +4,10 @@
  * in the spec's order, so a caller's `422 verification_gate_failed` always names the same step
  * for the same input.
  */
+import { DOMAIN_STATES, HARNESS_TYPES } from "./constants.js";
 import { computeEvaluationId, computeProofSha256 } from "./hash.js";
+import { DOMAIN_NAMES } from "./visibility.js";
 import type {
-  DomainName,
-  DomainState,
   ProofDataCoverage,
   ProofEvaluation,
   ProofMetrics,
@@ -37,16 +37,6 @@ export type ProofVerdict =
       /** Identifiers and digests only: nothing that would leak a Benchmark's scoring. */
       details: Record<string, string>;
     };
-
-const DOMAINS: readonly DomainName[] = [
-  "messages",
-  "tool_calls",
-  "skill_usage",
-  "subagents",
-  "raw_log",
-];
-const STATES: readonly DomainState[] = ["available", "partial", "unavailable", "unknown"];
-const HARNESS_TYPES = ["codex", "claude_code", "opencode", "penguin", "custom"];
 
 const fail = (
   step: ProofVerificationStep,
@@ -133,8 +123,21 @@ interface StepFailure {
 function checkGate(proof: VerificationProof): StepFailure | null {
   if (proof.gate_decision === "override_by_user") {
     const o = proof.override;
-    const complete = o !== null && o.approved_by !== "" && o.approved_at !== "" && o.reason !== "";
-    return complete ? null : { reason: "override_incomplete", details: {} };
+    const complete =
+      o !== null &&
+      o.approved_by.trim() !== "" &&
+      o.approved_at.trim() !== "" &&
+      o.reason.trim() !== "";
+    if (!complete) return { reason: "override_incomplete", details: {} };
+    const acked = new Set(o.acknowledged_regressions);
+    const unacknowledged = proof.regressions.filter((r) => !acked.has(r.case_id)).length;
+    if (unacknowledged > 0) {
+      return {
+        reason: "unacknowledged_regression",
+        details: { unacknowledged: String(unacknowledged) },
+      };
+    }
+    return null;
   }
   if (proof.regressions.length > 0) {
     return {
@@ -143,7 +146,9 @@ function checkGate(proof: VerificationProof): StepFailure | null {
     };
   }
   if (proof.gate_policy === "score_strict") {
-    return proof.delta.score > 0 ? null : { reason: "score_not_improved", details: {} };
+    return proof.delta.score > 0 && proof.candidate.metrics.score > proof.baseline.metrics.score
+      ? null
+      : { reason: "score_not_improved", details: {} };
   }
   return proof.pareto_improved ? null : { reason: "pareto_not_improved", details: {} };
 }
@@ -151,8 +156,18 @@ function checkGate(proof: VerificationProof): StepFailure | null {
 function checkCoverageAndSymmetry(proof: VerificationProof): StepFailure | null {
   for (const side of ["baseline", "candidate"] as const) {
     const { data_coverage: coverage, runs_per_case: runs } = proof[side];
+    if (coverage.sessions < 1) {
+      return { reason: "sessions_empty", details: { side } };
+    }
     if (coverage.excluded_sessions !== 0) {
       return { reason: "sessions_excluded", details: { side } };
+    }
+    for (const domain of DOMAIN_NAMES) {
+      const counts = coverage.domains[domain];
+      const total = counts.available + counts.partial + counts.unavailable + counts.unknown;
+      if (total !== coverage.sessions) {
+        return { reason: "coverage_counts_inconsistent", details: { side, domain } };
+      }
     }
     for (const domain of ["messages", "tool_calls"] as const) {
       if (coverage.domains[domain].available !== coverage.sessions) {
@@ -160,6 +175,9 @@ function checkCoverageAndSymmetry(proof: VerificationProof): StepFailure | null 
       }
     }
     if (runs < 2) return { reason: "runs_per_case_below_two", details: { side } };
+  }
+  if (proof.baseline.data_coverage.sessions !== proof.candidate.data_coverage.sessions) {
+    return { reason: "sessions_asymmetric", details: {} };
   }
   if (proof.baseline.runs_per_case !== proof.candidate.runs_per_case) {
     return { reason: "runs_per_case_asymmetric", details: {} };
@@ -314,10 +332,13 @@ function readOverride(value: unknown): NonNullable<VerificationProof["override"]
 
 function readEvaluation(value: unknown, path: string): ProofEvaluation {
   const e = rec(value, path);
-  const bundle =
-    e.bundle_sha256 === null || e.bundle_sha256 === undefined
-      ? null
-      : text(e.bundle_sha256, `${path}.bundle_sha256`);
+  let bundle: string | null;
+  if (e.bundle_sha256 === null || e.bundle_sha256 === undefined) {
+    bundle = null;
+  } else {
+    bundle = text(e.bundle_sha256, `${path}.bundle_sha256`);
+    if (bundle === "") bad(`${path}.bundle_sha256`);
+  }
   return {
     evaluation_id: text(e.evaluation_id, `${path}.evaluation_id`),
     time: text(e.time, `${path}.time`),
@@ -348,12 +369,12 @@ function readCoverage(value: unknown, path: string): ProofDataCoverage {
   const c = rec(value, path);
   const domains = rec(c.domains, `${path}.domains`);
   const read = Object.fromEntries(
-    DOMAINS.map((domain) => {
+    DOMAIN_NAMES.map((domain) => {
       const states = rec(domains[domain], `${path}.domains.${domain}`);
       return [
         domain,
         Object.fromEntries(
-          STATES.map((state) => [
+          DOMAIN_STATES.map((state) => [
             state,
             count(states[state], `${path}.domains.${domain}.${state}`),
           ]),

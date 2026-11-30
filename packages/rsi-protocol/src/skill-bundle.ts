@@ -38,6 +38,7 @@ export type SkillBundleResult =
 const NAME = /^[A-Za-z0-9_-]+$/;
 const DRIVE_LETTER = /^[A-Za-z]:/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 const invalid = (reason: string, rel_path?: string): SkillBundleResult => ({
@@ -68,6 +69,7 @@ export function relPathProblem(relPath: string): string | null {
   for (const segment of relPath.split("/")) {
     if (segment === "") return "path_empty_segment";
     if (segment === "." || segment === "..") return "path_traversal";
+    if (WINDOWS_RESERVED.test(segment)) return "path_reserved_name";
   }
   return null;
 }
@@ -76,12 +78,14 @@ export function relPathProblem(relPath: string): string | null {
 export function readSkillFrontmatterName(markdown: string): string | null {
   const lines = markdown.replace(/^\uFEFF/, "").split(/\r?\n/);
   if (lines[0]?.trimEnd() !== "---") return null;
+  let found: string | null = null;
   for (let i = 1; i < lines.length; i++) {
     const line = lines[i]!;
-    if (line.trimEnd() === "---") return null;
+    if (line.trimEnd() === "---") return found;
+    if (found !== null) continue;
     const match = /^name:[ \t]*(.*)$/.exec(line);
     if (match === null) continue;
-    return scalar(match[1]!);
+    found = scalar(match[1]!);
   }
   return null;
 }
@@ -150,6 +154,7 @@ export function validateAndDecodeSkillBundle(bundle: unknown): SkillBundleResult
 
   const decoded: SkillBundleRawFile[] = [];
   const seen = new Map<string, string>();
+  const dirs = new Set<string>();
   let total = 0;
   for (const entry of files as unknown[]) {
     if (!isRecord(entry) || typeof entry.rel_path !== "string") return invalid("file_malformed");
@@ -160,6 +165,14 @@ export function validateAndDecodeSkillBundle(bundle: unknown): SkillBundleResult
     const clash = seen.get(folded);
     if (clash !== undefined)
       return invalid(clash === relPath ? "path_duplicate" : "path_case_collision", relPath);
+    if (dirs.has(folded)) return invalid("path_file_directory_collision", relPath);
+    const segments = folded.split("/");
+    let prefix = "";
+    for (let i = 0; i < segments.length - 1; i++) {
+      prefix = i === 0 ? segments[0]! : `${prefix}/${segments[i]!}`;
+      if (seen.has(prefix)) return invalid("path_file_directory_collision", relPath);
+      dirs.add(prefix);
+    }
     seen.set(folded, relPath);
     if (typeof entry.encoding !== "string" || typeof entry.content !== "string") {
       return invalid("file_malformed", relPath);

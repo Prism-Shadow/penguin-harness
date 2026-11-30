@@ -1,4 +1,12 @@
 export type * from "./types.js";
+export {
+  ACCESS_LEVELS,
+  CONNECTION_MODES,
+  DOMAIN_STATES,
+  HARNESS_TYPES,
+  SESSION_STATUSES,
+  SYNC_STATE_VALUES,
+} from "./constants.js";
 export { canonicalize, JcsError } from "./jcs.js";
 export {
   computeBenchmarkContentSha256,
