@@ -10,6 +10,7 @@ cycle: features/agents -> features/plugins
 cycle: features/agents -> features/schedules
 cycle: features/ai-create -> features/chat
 cycle: features/app-center -> features/ai-create
+cycle: features/app-center -> features/plugins
 cycle: features/chat -> external/terminal
 cycle: features/chat -> features/agents
 cycle: features/chat -> features/ai-create

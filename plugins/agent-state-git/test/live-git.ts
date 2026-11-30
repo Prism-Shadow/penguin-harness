@@ -53,7 +53,7 @@ export interface Server {
 }
 
 export const server = (await import(
-  fileURLToPath(new URL("../../../packages/server/src/workbenches/repo.ts", import.meta.url))
+  fileURLToPath(new URL("../../../library/workbench/src/repo.ts", import.meta.url))
 )) as Server;
 
 /** No identity from this machine: the commits under test are the same everywhere. */

@@ -17,7 +17,6 @@
     "LICENSE"
   ],
   "type": "module",
-  "main": "./dist/index.js",
   "exports": {
     "./package.json": "./package.json",
     "./manager": {

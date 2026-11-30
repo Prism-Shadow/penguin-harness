@@ -46,7 +46,6 @@
     "@prismshadow/a2ui": "workspace:*",
     "@prismshadow/mmsp": "^0.5.12",
     "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/penguin-library-machine": "workspace:*",
     "@prismshadow/penguin-server": "workspace:*",
     "commander": "^13.0.0",
     "dotenv": "^17.0.0",

@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 /**
  * Vitest config kept separate from vite.config.ts (vitest's embedded vite types conflict with
  * this package's vite 7 plugin types). A node environment suffices: the tests cover the
@@ -12,6 +13,14 @@ import { RSI_WORKBENCH_SEEDS, rsiWorkbenchSeedsDir } from "./src/app/mock/rsi-wo
 
 export default defineConfig({
   plugins: [mockWebNetwork()],
-  resolve: { alias: { [RSI_WORKBENCH_SEEDS]: rsiWorkbenchSeedsDir() } },
+  resolve: {
+    alias: [
+      {
+        find: "@prismshadow/penguin-web/internal",
+        replacement: fileURLToPath(new URL("../web/src/internal.ts", import.meta.url)),
+      },
+      { find: RSI_WORKBENCH_SEEDS, replacement: rsiWorkbenchSeedsDir() },
+    ],
+  },
   test: { environment: "node", include: ["test/**/*.test.ts"] },
 });
