@@ -134,10 +134,15 @@ export type {
 } from "./lib/amsp/stream-controller";
 export {
   approvalKey,
+  agentIdFromStatePath,
+  buildDedupIndex,
   createStreamModel,
+  discardFragmentFor,
   elidedRecordsOf,
   finalizeHistory,
+  findToolCard,
   hasPendingWithinOrigin,
+  isDuplicate,
   localWorkTime,
   pushMessage,
   pushMessages,
@@ -154,11 +159,13 @@ export type {
   NestedSessionMeta,
   ReconnectItem,
   StreamModel,
+  SubagentItem,
   ThinkingItem,
   ToolCallItem,
 } from "./lib/amsp/stream-model";
 export {
   bucketCostUsd,
+  createTaskStatsTracker,
   formatTaskStats,
   liveSessionElapsedMs,
   mergedIntervalMs,
@@ -358,6 +365,12 @@ export * from "./lib/shortcuts/terminal-clipboard";
 export * from "./lib/shortcuts/terminal-keys";
 export * from "./lib/terminal-http";
 export * from "./lib/unsaved/scopes";
+export * from "./lib/install-scope";
+export { BUILTIN_PRESETS, fsModeBlock, menuPresets, networkBlock } from "./lib/permission-level";
+export type { PermissionMenuRow } from "./lib/permission-level";
+export { ReportEnvironmentSync } from "./lib/report-environment";
+export * from "./lib/strings-en";
+export * from "./lib/unsaved/unsaved-prompt";
 
 export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";
