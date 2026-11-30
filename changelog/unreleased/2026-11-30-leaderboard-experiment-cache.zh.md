@@ -3,6 +3,7 @@
 - **Date:** 2026-11-30
 - **Type:** fix
 - **Scope:** `landing`
+- **PR:** [#1986](https://github.com/Prism-Shadow/penguin-harness/pull/1986)
 
 [English](2026-11-30-leaderboard-experiment-cache.md)
 
