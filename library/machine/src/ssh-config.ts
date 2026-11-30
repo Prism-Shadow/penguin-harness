@@ -169,19 +169,21 @@ export interface SshHostProblem {
 
 /** A value that fits on one config line as one token: no whitespace, no comment, no newline. */
 const isToken = (value: string) => value !== "" && !/[\s#]/.test(value);
+const isHostToken = (value: string) => isToken(value) && !value.startsWith("-");
 
 /**
  * The first thing wrong with an entry, or null. Strict where ssh is lenient, because this
  * block is appended to a file a person also edits: an alias with a glob character would
  * declare a pattern, a value with a space would need quoting we do not do, and a `#` would
- * comment out the rest of its own line.
+ * comment out the rest of its own line. Host and user tokens cannot start with a dash.
  */
 export function validateHostEntry(entry: SshHostEntry): SshHostProblem | null {
   if (entry.alias.trim() === "") return { field: "alias", why: "required" };
-  if (!isToken(entry.alias) || isPattern(entry.alias)) return { field: "alias", why: "invalid" };
+  if (!isHostToken(entry.alias) || isPattern(entry.alias))
+    return { field: "alias", why: "invalid" };
   if (entry.hostName.trim() === "") return { field: "hostName", why: "required" };
-  if (!isToken(entry.hostName)) return { field: "hostName", why: "invalid" };
-  if (entry.user !== undefined && entry.user !== "" && !isToken(entry.user)) {
+  if (!isHostToken(entry.hostName)) return { field: "hostName", why: "invalid" };
+  if (entry.user !== undefined && entry.user !== "" && !isHostToken(entry.user)) {
     return { field: "user", why: "invalid" };
   }
   if (

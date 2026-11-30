@@ -3533,6 +3533,23 @@ describe("machines API", () => {
       expect(body.machines.some((m) => m.id === "ssh:orchid-2")).toBe(true);
     });
 
+    it.each([0, -1, 99999])(
+      "rejects SSH port %i with a range message and writes nothing",
+      async (port) => {
+        const written: string[] = [];
+        await boot({ appendHost: (block) => void written.push(block) });
+        const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", port });
+        expect(res.status).toBe(400);
+        expect(await res.json()).toMatchObject({
+          error: {
+            code: "ssh_host_invalid",
+            message: "port: must be an integer between 1 and 65535",
+          },
+        });
+        expect(written).toEqual([]);
+      },
+    );
+
     it("refuses an alias the config already declares, writing nothing", async () => {
       const written: string[] = [];
       await boot({ appendHost: (block) => void written.push(block) });

@@ -181,12 +181,15 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
   /** The password a body sets: a string stores it, null deletes it, anything else leaves it. */
   const passwordBody = (body: Record<string, unknown>): string | null | undefined =>
     typeof body.password === "string" ? body.password : body.password === null ? null : undefined;
-  const invalid = (problem: { field: string; why: string }) =>
-    new HttpError(
-      400,
-      "ssh_host_invalid",
-      `${problem.field}: ${problem.why === "required" ? "required" : "must be one word, with no space or #"}`,
-    );
+  const invalid = (problem: { field: string; why: string }) => {
+    const message =
+      problem.why === "required"
+        ? "required"
+        : problem.field === "port"
+          ? "must be an integer between 1 and 65535"
+          : "must be one word, with no space or #";
+    return new HttpError(400, "ssh_host_invalid", `${problem.field}: ${message}`);
+  };
   /** The refusals a host write and its password share. */
   const hostRefused = (
     refused:
