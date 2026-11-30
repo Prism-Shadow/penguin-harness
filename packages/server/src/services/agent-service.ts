@@ -14,7 +14,7 @@ import type { Paths } from "../hmr/capabilities.js";
 import type { AgentIndex } from "@prismshadow/penguin-library-project";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
-import { migrateWorkbenches } from "../workbenches/migrate.js";
+import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import { HttpError } from "../http/errors.js";
 import { resolveDirectorySkills } from "./directory-skills.js";
 import {

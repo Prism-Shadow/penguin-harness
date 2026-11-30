@@ -124,14 +124,14 @@
     "./web/plugin-module-requests": "./src/web/plugin-module-requests.tsx",
     "./web/plugins-section": "./src/web/plugins-section.tsx",
     "./web/proxy-section": "./src/web/proxy-section.tsx",
-    "./web/resource-limits-section": "./src/web/resource-limits-section.tsx",
     "./web/settings-dialog": "./src/web/settings-dialog.tsx",
     "./web/settings-layer": "./src/web/settings-layer.tsx",
     "./web/shortcut-runtime": "./src/web/shortcut-runtime.tsx",
     "./web/shortcuts-section": "./src/web/shortcuts-section.tsx",
     "./web/theme-packs-section": "./src/web/theme-packs-section.tsx",
     "./web/trace-import-row": "./src/web/trace-import-row.tsx",
-    "./web/uploads-section": "./src/web/uploads-section.tsx"
+    "./web/uploads-section": "./src/web/uploads-section.tsx",
+    "./web/lib/unsaved/scopes": "./src/web/lib/unsaved/scopes.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",

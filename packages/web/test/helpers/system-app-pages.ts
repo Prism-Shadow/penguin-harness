@@ -7,7 +7,7 @@ import { moduleMetaOf, type Contributed, type ModuleClass } from "@prismshadow/p
 import { pageTableOf, type WebAppPage } from "../../src/web-app/page-table";
 import { AgentsWebModule } from "@prismshadow/penguin-library-agent/web/agents/module";
 import { AppCenterModule } from "@prismshadow/penguin-library-workbench/web";
-import { MachinesModule } from "../../src/features/machines/module";
+import { MachinesModule } from "@prismshadow/penguin-library-machine/web";
 import { ModelsModule } from "@prismshadow/penguin-library-model/web/models/module";
 import { PluginsModule } from "@prismshadow/penguin-library-plugin/web";
 import { UsageModule } from "@prismshadow/penguin-library-observability/web/usage/module";

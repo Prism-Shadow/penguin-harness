@@ -53,10 +53,6 @@
       "types": "./dist/host.d.ts",
       "import": "./dist/host.js"
     },
-    "./icon-response": {
-      "types": "./dist/icon-response.d.ts",
-      "import": "./dist/icon-response.js"
-    },
     "./iface-check": {
       "types": "./dist/iface-check.d.ts",
       "import": "./dist/iface-check.js"

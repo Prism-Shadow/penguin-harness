@@ -9,7 +9,7 @@ import {
   type PluginUninstallWorkbenches,
 } from "@prismshadow/penguin-library-plugin/ports";
 import { unpackedAssetsDir } from "../hmr/asset-archives.js";
-import { profileFromEnv } from "../machines/layout.js";
+import { profileFromEnv } from "@prismshadow/penguin-library-machine/layout";
 import type { Workbenches } from "../mechanisms/workbenches.js";
 import { WorkbenchNotFound } from "../workbenches/errors.js";
 import platformTable from "../ifaces.json" with { type: "json" };

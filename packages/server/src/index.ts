@@ -36,7 +36,7 @@ import { clearInitialAdminPassword, renderFirstLoginNotice } from "./initial-pas
 import { applyProxySettings, installGlobalProxyDispatcher } from "./net/proxy.js";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { loadPlugins } from "./plugin/loader.js";
-import { attachTerminalWebSocket } from "./terminal/ws.js";
+import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { attachUpgradeSeam, platformUpgradeDeps } from "./hmr/upgrade-seam.js";
 import { loopbackHostRoles } from "./services/preview-token.js";

@@ -1,11 +1,15 @@
 import { mainPanelDefinition as mainAgents } from "@prismshadow/penguin-library-session/web/chat/main-agents-panel";
 import { mainPanelDefinition as mainMemory } from "@prismshadow/penguin-library-session/web/chat/main-memory-panel";
-import { mainPanelDefinition as mainWorkspace } from "../src/features/workspace/main-dock-panel";
+import { mainPanelDefinition as mainWorkspace } from "@prismshadow/penguin-library-workspace/web/main-dock-panel";
 import { mainPanelDefinition as mainTrace } from "@prismshadow/penguin-library-trace/web/traces/main-dock-panel";
 import { mainPanelDefinition as mainMessaging } from "@prismshadow/penguin-library-messaging/web/main-dock-panel";
 import { mainPanelDefinition as mainSchedules } from "../src/features/schedules/main-dock-panel";
 import { mainPanelDefinition as mainBrowser } from "../../../plugins/browser-automation/src/web/main-dock-panel";
-import { TerminalModule } from "../src/features/terminal/module";
+import {
+  TerminalModule,
+  TerminalPage,
+  TerminalDockRuntime,
+} from "@prismshadow/penguin-library-terminal/web";
 import {
   dockPanelDefinition,
   type DockPanelDefinition,
@@ -80,7 +84,6 @@ import { en } from "../src/lib/strings-en";
 import { glyphOf } from "../src/lib/nav-icons";
 import { systemAppsOf } from "../src/lib/system-apps";
 import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
-import { TerminalPage, TerminalDockRuntime } from "../src/features/terminal";
 import { OrgRoutes } from "@prismshadow/penguin-library-organization/web/company/org-routes";
 import { HomeRedirect } from "@prismshadow/penguin-library-organization/web/company/home-redirect";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";

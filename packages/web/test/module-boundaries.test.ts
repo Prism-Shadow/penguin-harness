@@ -393,16 +393,20 @@ describe("module boundaries in packages/web/src and the library web halves", () 
   it("scans the library web halves the app compiles in", () => {
     expect(Object.keys(LIBRARY_ROOTS).sort()).toEqual([
       "agent",
+      "machine",
       "messaging",
       "model",
       "observability",
       "organization",
       "plugin",
       "project",
+      "sandbox",
       "session",
       "setting",
+      "terminal",
       "trace",
       "workbench",
+      "workspace",
     ]);
   });
 

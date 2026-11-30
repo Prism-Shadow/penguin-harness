@@ -104,11 +104,12 @@
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/penguin-library-db": "workspace:*",
-    "hono": "^4.13.11",
-    "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-cli": "workspace:*",
-    "@prismshadow/penguin-library-agent-api": "workspace:*"
+    "@prismshadow/penguin-library-db": "workspace:*",
+    "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-trace": "workspace:*",
+    "hono": "^4.13.11"
   },
   "devDependencies": {
     "tsup": "^8.3.0",

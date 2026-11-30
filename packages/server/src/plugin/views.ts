@@ -15,7 +15,7 @@
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { ModelsResponse } from "@prismshadow/penguin-library-model";
-import type { MachineApi } from "../machines/machine-api.js";
+import type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
 
 @Interface()
 export abstract class ProjectModels {

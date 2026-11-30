@@ -38,7 +38,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { PluginsRouteDeps } from "./plugins.js";
 import { HttpError } from "../errors.js";
 import { badRequest, readJson, requireString, requireValidId } from "../validate.js";
-import { iconResponse } from "@prismshadow/penguin-library-plugin/icon-response";
+import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { agentHookIconRoute, toHookItem } from "@prismshadow/penguin-library-plugin/plugin-library";
 import {
   MAX_ARCHIVE_BYTES,

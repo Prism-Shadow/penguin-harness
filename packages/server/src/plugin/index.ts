@@ -55,7 +55,7 @@ export { requireHuman } from "@prismshadow/penguin-library-auth/require-human";
 export { userChannelKey } from "../http/user-channel.js";
 export { ensureInstallId } from "../install-id.js";
 export { shellPortOf } from "@prismshadow/penguin-library-setting/desktop-update-port";
-export { profileFromEnv } from "../machines/profile.js";
+export { profileFromEnv } from "@prismshadow/penguin-library-machine/profile";
 export type { Sandbox, SandboxSlots } from "../sandbox/service.js";
 export type { AgentStateEngines, AgentStateEnginesSlots } from "../workbenches/engines.js";
 export type { Terminals } from "../terminal/manager.js";
@@ -131,7 +131,7 @@ export type {
 } from "../services/semantic-id-kinds.js";
 export type { StartPage, StartPageSlots } from "../http/routes/start-page.js";
 export type { ProjectMachines, ProjectModels } from "./views.js";
-export type { MachineApi } from "../machines/machine-api.js";
+export type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
 export type { WorkspaceFiles } from "../mechanisms/workspace.js";
 export { containedFile, isSafeRelPath, uiFileResponse } from "../http/static-files.js";
 export {
@@ -149,5 +149,8 @@ export {
   specialEntries,
 } from "@prismshadow/penguin-library-http/zip-entries";
 
-export { closeSessionResources, countSessionResources } from "../http/session-resources.js";
-export type { SessionResourceAccess } from "../http/session-resources.js";
+export {
+  closeSessionResources,
+  countSessionResources,
+} from "@prismshadow/penguin-library-session/resources";
+export type { SessionResourceAccess } from "@prismshadow/penguin-library-session/resources";

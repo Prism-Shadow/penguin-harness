@@ -13,6 +13,93 @@
  * Docs: packages/docs/content/server-api.{zh,en}.md (site path /docs/server-api) is the
  * public route/SSE reference for this contract — keep it in sync when changing DTOs.
  */
+// The machines domain's vocabulary moved to the machines package
+// (@prismshadow/penguin-library-machine/contract, machines restack S16); these re-exports keep
+// the server's own import paths and every reader of this file unchanged.
+import type {
+  CommandPolicyActionDto,
+  CommandPolicyRuleDto,
+  DirEntryInfo,
+  DirListResponse,
+  MachineCheck,
+  MachineConfigSync,
+  MachineDiagnosis,
+  MachineEnvOnly,
+  MachineEvent,
+  MachineInfo,
+  MachineJob,
+  MachinePhase,
+  MachineReconnect,
+  MachineServerStatus,
+  MachineSkippedModel,
+  MachineSocketFact,
+  MachineSourceReach,
+  MachineSshFailure,
+  MachineUninstallRequest,
+  MachineUseRefusal,
+  MachinesAddRequest,
+  MachinesCheckoutImage,
+  MachinesResponse,
+  MachinesStopUsingRequest,
+  InstalledPlugin,
+  InstalledPluginsResponse,
+  MachinesUseRequest,
+  MachinesUseResponse,
+  PluginInstallOutcome,
+  SshHostRequest,
+  SshHostResponse,
+  SshHostSummary,
+  SshHostsResponse,
+} from "@prismshadow/penguin-library-machine/contract";
+import {
+  API_SOCKET_PATH,
+  MACHINE_PHASES,
+  SESSION_COOKIE,
+  apiSocketPath,
+} from "@prismshadow/penguin-library-machine/contract";
+export type {
+  CommandPolicyActionDto,
+  CommandPolicyRuleDto,
+  DirEntryInfo,
+  DirLocation,
+  DirStandardFolders,
+  DirListResponse,
+  MachineCheck,
+  MachineConfigSync,
+  MachineDiagnosis,
+  MachineEnvOnly,
+  MachineEvent,
+  MachineInfo,
+  MachineJob,
+  MachinePhase,
+  MachineReconnect,
+  MachineServerStatus,
+  MachineSkippedModel,
+  MachineSocketFact,
+  MachineSourceReach,
+  MachineSshFailure,
+  MachineUninstallRequest,
+  MachineUseRefusal,
+  MachinesAddRequest,
+  MachinesCheckoutImage,
+  MachinesResponse,
+  MachinesStopUsingRequest,
+  InstalledPlugin,
+  InstalledPluginsResponse,
+  MachinesUseRequest,
+  MachinesUseResponse,
+  PluginInstallOutcome,
+  SshHostRequest,
+  SshHostResponse,
+  SshHostSummary,
+  SshHostsResponse,
+} from "@prismshadow/penguin-library-machine/contract";
+export {
+  API_SOCKET_PATH,
+  MACHINE_PHASES,
+  SESSION_COOKIE,
+  apiSocketPath,
+} from "@prismshadow/penguin-library-machine/contract";
 import type {
   ChatDefaultsDto,
   MemberInfo,
@@ -36,7 +123,14 @@ import type {
 // Build/harness identity is not an interface contract — it ships from the barrel (core's version-info.ts).
 import type { HarnessInfo, VersionReport, HarnessHistory } from "@prismshadow/penguin-core";
 import type { IfacesDiff } from "@prismshadow/penguin-hmr";
-import type { AppCenterShortcut, WorkbenchInfo } from "@prismshadow/penguin-library-workbench";
+import type {
+  AppCenterLayout,
+  AppCenterLayoutItem,
+  AppCenterShortcut,
+  AppCenterUnavailable,
+  WorkbenchInfo,
+} from "@prismshadow/penguin-library-workbench";
+import type { IconRef } from "@prismshadow/penguin-library-http/icon-response";
 // Vocabulary this file's own DTOs reference and the setting domain library owns (re-exported below).
 import type { StoredKeybindings } from "@prismshadow/penguin-library-setting/types";
 // The vocabulary whose ownership moved to the domain libraries (the contracts name it):
@@ -155,22 +249,7 @@ import type {
   ApprovalReason,
   ApprovalMode,
   SessionBackgroundTasks,
-  // The Session view moved to the session domain library (services+http+cli restack S14):
-  // imported for the DTOs below, re-exported where it was defined so
-  // `@prismshadow/penguin-server/api` keeps spelling it.
-  SessionInfo,
 } from "@prismshadow/penguin-library-session";
-import type {
-  ArchivedSessionSource,
-  ArchivedSessionsQuery,
-  ArchivedSessionGroupServers,
-  ArchivedSessionGroup,
-  ArchivedSessionGroupsResponse,
-  ArchivedSessionsResponse,
-  ArchivedSessionsBatch,
-  ArchivedSessionsBatchFilter,
-  ArchivedSessionsBatchResponse,
-} from "@prismshadow/penguin-library-session/archived-sessions-service";
 import type { MessagingChannel } from "@prismshadow/penguin-library-messaging/vocabulary";
 import type {
   UnreadableChart,
@@ -334,9 +413,12 @@ export type {
   UnreadableChart,
 } from "@prismshadow/penguin-library-organization/types";
 export { TICKET_SLUG_PATTERN } from "@prismshadow/penguin-library-organization/types";
+import type { PluginUpdateRef } from "@prismshadow/penguin-library-agent/types";
 export type {
   AgentDeleteResponse,
+  AgentDeletionInfo,
   AgentDeletionResponse,
+  PluginUpdateRef,
 } from "@prismshadow/penguin-library-agent/types";
 import type { UserInfo } from "@prismshadow/penguin-library-auth";
 import type {
@@ -677,11 +759,17 @@ export interface ProxyProbeResponse {
 }
 
 /**
- * One draft-screen shortcut: the canonical declaration is the workspace library's drafts
- * (a prompt the user wrote, filed under a name they chose).
+ * One draft-screen shortcut: a prompt the user wrote, filed under a name they chose. Clicking it
+ * fills the composer exactly like a built-in example does, and sends nothing. Deliberately holds
+ * no Skill list — a saved prompt is not authored against a known Skill catalog the way a shipped
+ * example is, and the Agent it will run under is picked after the click.
  */
-export type { DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
-import type { DraftShortcut } from "@prismshadow/penguin-library-workspace/drafts";
+export interface DraftShortcut {
+  /** Stable client-generated id: what an edit or a delete addresses the row by. Unique per user. */
+  id: string;
+  title: string;
+  prompt: string;
+}
 
 /**
 
@@ -711,8 +799,8 @@ export interface UiPrefs {
   /**
    * The draft screen's user-defined shortcuts, in display order. Replaced whole on every write
    * (the merge is shallow, so the array is one field like any other) and bounded on write by
-   * the workspace library's draft-shortcuts module — count, title length and prompt length —
-   * because this is the one known key holding user-authored text rather than a flag or an id.
+   * services/draft-shortcuts.ts — count, title length and prompt length — because this is the one
+   * known key holding user-authored text rather than a flag or an id.
    */
   draftShortcuts?: DraftShortcut[];
   /** Keyboard shortcut overrides, replaced whole on every write and validated by the keybindings validator (the setting domain library). */
@@ -819,14 +907,24 @@ export interface BackgroundImagePutResponse {
   imageId: string | null;
 }
 
-// The drafts vocabulary moved to the workspace domain library (drafts.ts there); each is
-// imported and re-exported — the server→library direction only.
-export {
-  DRAFT_KINDS,
-  DRAFT_VALUE_MAX_CHARS,
-  DRAFTS_PATCH_MAX_ENTRIES,
-} from "@prismshadow/penguin-library-workspace/drafts";
-export type { DraftKind } from "@prismshadow/penguin-library-workspace/drafts";
+/**
+ * The kinds of draft the account keeps, as the first segment of a draft key
+ * (`<kind>:<id>`). The id names what the draft belongs to, so the server can drop it with that
+ * thing: `chat` — a Project's new-conversation draft (`chat:<projectId>`); `parked` — a
+ * Project's parked draft conversations (`parked:<projectId>`); `org` — a Project's
+ * create-organization form (`org:<projectId>`); `channel` — a company-mode channel's composer
+ * (`channel:<projectId>.<orgId>.<channelId>`); `session` — a Session's composer
+ * (`session:<sessionId>`); `a2ui` — a reply's form answers in progress
+ * (`a2ui:<sessionId>:<block>`).
+ */
+export const DRAFT_KINDS = ["chat", "parked", "org", "channel", "session", "a2ui"] as const;
+export type DraftKind = (typeof DRAFT_KINDS)[number];
+
+/** One draft's cap, in characters of its JSON text. */
+export const DRAFT_VALUE_MAX_CHARS = 256 * 1024;
+
+/** Draft writes one PATCH may carry. */
+export const DRAFTS_PATCH_MAX_ENTRIES = 50;
 
 /** GET /api/me/drafts: every draft the account keeps, by key, as the JSON each was written with. */
 export interface DraftsResponse {
@@ -1036,15 +1134,48 @@ export interface DefaultModelResponse {
 }
 
 /**
- * The balance wire shapes moved to the model domain package
- * (@prismshadow/penguin-library-model, services+http+cli restack S13), beside the amount and
- * error-code vocabulary they build on; re-exported here so the API contract keeps spelling them.
+ * Why a group's balance could not be read:
+ * - `unsupported`: the group publishes no balance endpoint (no `balance` descriptor in the catalog);
+ * - `no_key`: the group has no API key to ask with — none stored, and no vendor variable that
+ *   MMSP's vendor client reads for the group's base URL;
+ * - `upstream_failed`: the vendor could not be reached in time, refused the request, or answered
+ *   without a readable balance.
  */
-export type {
-  ModelBalanceResponse,
-  ModelBalanceReading,
-  ModelBalanceFailure,
-} from "@prismshadow/penguin-library-model";
+
+/**
+ * GET /api/projects/:p/models/balance?provider=<group>[&force=1] (Project member): the account
+ * balance behind the group's API key — the stored one, or else the environment key MMSP's
+ * vendor client reads for the group's base URL (DeepSeek's DEEPSEEK_API_KEY) — read server-side
+ * from the endpoint the catalog's `balance` descriptor names. The key never reaches the browser, and
+ * neither does the vendor's own text. Like the connectivity test, a balance that cannot be read is an answer
+ * (`ok: false` with a code), not a failed request. Readings and vendor failures are cached for
+ * 60 s per Project and group, for as long as the group's key is the same; `force=1` skips the
+ * cache and refreshes it.
+ */
+export type ModelBalanceResponse = ModelBalanceReading | ModelBalanceFailure;
+
+export interface ModelBalanceReading extends ModelBalanceAmount {
+  ok: true;
+  provider: string;
+  /** Whether the account can make requests right now (DeepSeek's `is_available`); absent when the vendor does not say. */
+  available?: boolean;
+  /** Further currencies the account holds, after the one in `amount` / `currency`; absent when there is only one. */
+  others?: ModelBalanceAmount[];
+  /** When the server read it from the vendor (ISO 8601); a cached answer keeps its original time. */
+  fetchedAt: string;
+}
+
+export interface ModelBalanceFailure {
+  ok: false;
+  provider: string;
+  error: ModelBalanceErrorCode;
+  /** The vendor's HTTP status, when it answered with an error. */
+  status?: number;
+  /** English detail for logs and bug reports; the Web App words each code itself. */
+  message: string;
+  /** When the answer was settled (ISO 8601). */
+  fetchedAt: string;
+}
 
 // ---------------------------------------------------------------------------
 // Provider key-minting flows (/api/projects/:p/model-oauth, owner)
@@ -1171,35 +1302,6 @@ export interface PlatformModelSyncResponse extends ModelsResponse {
 // ---------------------------------------------------------------------------
 
 /**
- * What a command-policy hit does: `deny` refuses the call outright; `ask` puts it to a person
- * whatever the approval mode (deny-all still denies).
- */
-export type CommandPolicyActionDto = "deny" | "ask";
-
-/**
- * One rule of the sandbox command policy — plain project-editable data. The factory rules
- * are seeded into new projects and carry no special status thereafter: every rule can be
- * edited, disabled, or deleted.
- */
-export interface CommandPolicyRuleDto {
-  name: string;
-  /** JavaScript regex source, matched against the whitespace-normalized command. */
-  pattern: string;
-  /** What the rule catches (free text). */
-  description?: string;
-  /** Per-rule switch, effective value (defaults on). */
-  enabled: boolean;
-  /** What a hit does; absent = `deny` (served only for an `ask` rule, as it is stored). */
-  action?: CommandPolicyActionDto;
-  /**
-   * Read-only, served only for a stored rule whose pattern this server's engine cannot
-   * compile: the engine's reason. Such a rule is skipped when commands are matched, so the
-   * settings page marks it; a PUT ignores the field (and refuses the pattern).
-   */
-  patternError?: string;
-}
-
-/**
  * Per-Project sandbox command policy: rules for shell commands, evaluated ahead of the
  * approval mode (a `deny` hit is refused and an `ask` hit is put to a person even under
  * allow-all). Serves as the GET response and the PUT response. The PUT request body carries
@@ -1259,16 +1361,9 @@ export type {
   HostCommandMessage,
 } from "@prismshadow/penguin-library-setting/types";
 export { HOST_COMMANDS, LEGACY_HOST_COMMANDS } from "@prismshadow/penguin-library-setting/types";
-import type {
-  AgentDeletionInfo,
-  PluginUpdateRef,
-  Employment,
-  OrgStatus,
-} from "@prismshadow/penguin-library-agent/types";
 export type {
   AgentArchiveQuery,
   AgentCompactionConfigDto,
-  AgentDeletionInfo,
   AgentConfigDto,
   AgentConfigResponse,
   AgentConfigUpdateRequest,
@@ -1290,7 +1385,6 @@ export type {
   MemoryScopeExport,
   MemoryScopeInfo,
   MemoryTransferFile,
-  PluginUpdateRef,
   VaultEntryInfo,
   VaultEntryUpdate,
   VaultResponse,
@@ -1567,12 +1661,123 @@ export interface AgentApiKeyCreateResponse {
 // Memory
 // ---------------------------------------------------------------------------
 
-/**
- * One Session as the list and the single GET serve it — the shape lives with the session
- * contract (@prismshadow/penguin-library-session, services+http+cli restack S14); re-exported
- * here so the API contract keeps spelling it.
- */
-export type { SessionInfo } from "@prismshadow/penguin-library-session";
+export interface SessionInfo {
+  sessionId: string;
+  projectId: string;
+  agentId: string;
+  /**
+   * Provider group of the session's **current** model (paired with `modelId` to form a model
+   * reference). It moves with each in-session switch (`POST /api/sessions/:id/switch-model`).
+   */
+  provider: string;
+  /** Last confirmed target while it waits for, or is carrying out, a model handoff. */
+  pendingModel?: ModelRefDto;
+  /** Single-Session GET: the latest accepted switch that later failed, while its live channel exists. */
+  modelSwitchFailure?: ModelRefDto & { id: string };
+  /** Upstream model_id of the session's current model (the request id sent to MMSP). */
+  modelId: string;
+  workspace: string;
+  approvalMode: ApprovalMode;
+  /** The Session's own sandbox policy (see {@link SessionSandbox}). */
+  sandbox: SessionSandbox;
+  /**
+   * Thinking level pinned for this Session (set via PATCH; the Web App's in-chat picker).
+   * Unset = never pinned: each model context the Session opens reads the Agent config's
+   * `model.thinking_level`, so config edits keep taking effect. Once pinned it survives
+   * reloads and applies from the Session's very next LLM request — the thinking level is
+   * the soft-limited runtime parameter, changeable mid-context at the cost of the
+   * provider's cached context (the picker advises compacting first) — and every later
+   * context opens at it; an Agent-config change no longer moves it.
+   */
+  thinkingLevel?: ThinkingLevelName;
+  /** Short title auto-generated by the model after the first turn; unset until generated (frontend shows "New Chat"). */
+  title?: string;
+  /**
+   * What kind of conversation this is, read from core session_meta — the single source of
+   * truth (the DB stores no source). With the user's marks it decides where the Session is
+   * listed (`archived`): a `user` Session is in the sidebar until archived; an `api`,
+   * `schedule`, `cli` or `workbench` Session is archived until the user keeps it, and in the sidebar marked
+   * with its source once kept; a `subagent` or `company` Session is in no list — its parent's
+   * Agent panel and company mode's own views open them. A Trace head that records no source
+   * (written before it was required) reads as `company` for a row the organization runtime
+   * opened (`client: "org"`), else as `user`; so does such a row before its first run. Absent
+   * only while any other row is not yet classified (its Trace head has not been read yet),
+   * which renders as `user`.
+   */
+  source?: SessionSource;
+  createdAt: string;
+  /**
+   * Last activity the server drove for this Session (ISO 8601, same convention as
+   * createdAt), monotonic — it never moves backwards. Set to createdAt at creation, then
+   * stamped when a run starts and again when it ends; a run here is one Task, one
+   * compaction, or one whole goal loop (every round of a goal belongs to a single run, so
+   * an N-round goal stamps twice, not 2N times).
+   *
+   * Two kinds of row therefore stay at createdAt no matter how busy they look: Sessions
+   * adopted from a CLI Trace (this server drives none of their runs) and subagent rows
+   * (their work is driven through the parent Session's entry). Reading real activity for
+   * those would mean consulting the Trace tree, which this field deliberately does not do.
+   *
+   * Rows that predate the field are backfilled once at startup from the Session's most
+   * recent request timestamp, falling back to createdAt.
+   */
+  lastActiveAt: string;
+  status: SessionStatus;
+  /** Number of approvals awaiting human decision (a persisted count outside server events, for list badges). */
+  pendingApprovalCount: number;
+  /** Number of queued follow-up tasks (`queueIfBusy`) awaiting auto-start once the session is idle. */
+  pendingFollowUpCount: number;
+  /** Whether a Trace record exists (a Task has been started). */
+  hasTrace: boolean;
+  /**
+   * Whether the Session is archived — the listing rule's answer, never the bare mark: the user
+   * archived it, or a program opened it (source `api`, `schedule`, `cli` or `workbench`) and the user has
+   * not kept it. An archived Session is left out of the sidebar and listed on the archive page
+   * (`/api/me/archived-sessions`). Always false for a `subagent` or `company` Session, which is
+   * in no list.
+   */
+  archived: boolean;
+  /**
+   * Absolute path of the session's latest Trace file (the current context shard); absent
+   * when no Trace exists yet. Populated on the **single-session GET only** — list rows omit
+   * it (locating it costs a directory walk per Session). The web's `/model` switch puts it
+   * into the new session's `[model_switch_from]` block so the model can read the source
+   * history itself when it needs it.
+   */
+  tracePath?: string;
+  /** Present when the Session has an ENABLED messaging binding: its channel (the sidebar row's per-channel indicator). */
+  messagingChannel?: MessagingChannel;
+  /**
+   * Company mode: the organization that owns this Session — a desk session of one of its
+   * employees, or a session contributing to one of its tickets — read from the organization
+   * caches. Absent for every ordinary Session. Development mode's list asks the server to
+   * leave every such row out (`excludeOrg=1` on the list route — page and totals alike) and
+   * still drops one that reaches it by another door; the company sidebar's 工位 group and the
+   * tickets are where these Sessions are reached instead.
+   */
+  orgId?: string;
+  /**
+   * Which client opened the Session, as stored on the index row: "cli" from the CLI (a
+   * Session adopted from a legacy CLI-direct Trace included), "org" from the organization
+   * runtime (a desk or a ticket session, and every sub-session one of those spawns), "api"
+   * from an Agent API run (the only Sessions the API may continue), "web" otherwise. Absent
+   * only on a row that predates the column, which reads as "web". Unlike
+   * {@link SessionInfo.orgId} — projected from the organization caches, so it disappears with
+   * the organization and is not read while company mode is off — this is a durable stamp on
+   * the row: development mode's list hides an "org" Session either way.
+   */
+  client?: "web" | "cli" | "org" | "api" | "workbench";
+  /**
+   * Background work the Session's loaded runtime still owns: command sessions running past
+   * their yield window (`exec_command` promotions and `run_in_background` launches) and
+   * background subagent sessions mid-round. Read from the runtime's in-memory registries —
+   * no Trace is consulted — and present only while at least one count is non-zero, so a
+   * Session that is not loaded (a resumed entry starts with empty registries) and one with
+   * nothing running both omit it. Changes are pushed as `session_background` on the user
+   * channel; list rows and the single-session GET carry the same field.
+   */
+  backgroundTasks?: SessionBackgroundTasks;
+}
 
 /** The background-task counts moved to @prismshadow/penguin-library-session (the AgentState
  * closed shape reaches them); re-exported here for the `@prismshadow/penguin-server/api` path. */
@@ -1642,22 +1847,111 @@ export interface SessionsResponse {
 }
 
 /**
- * The archive page's query and response shapes live with the archive-page service
- * (@prismshadow/penguin-library-session/archived-sessions-service, services+http+cli restack
- * S14); re-exported here so the API contract keeps spelling them.
+ * The archive page's source filter: `user` is a conversation the user archived by hand (source
+ * `user`, or a row whose Trace has not been read yet); the other three are what a program
+ * opened. `subagent` and `company` Sessions are never archived, so never listed.
  */
-export type {
-  ArchivedSessionSource,
-  ArchivedSessionsQuery,
-  ArchivedSessionsRowsQuery,
-  ArchivedSessionGroupServers,
-  ArchivedSessionGroup,
-  ArchivedSessionGroupsResponse,
-  ArchivedSessionsResponse,
-  ArchivedSessionsBatch,
-  ArchivedSessionsBatchFilter,
-  ArchivedSessionsBatchResponse,
-} from "@prismshadow/penguin-library-session/archived-sessions-service";
+export type ArchivedSessionSource = "user" | "api" | "schedule" | "cli" | "workbench";
+
+/** Query of GET /api/me/archived-sessions/groups, and the part every archive query shares. */
+export interface ArchivedSessionsQuery {
+  /** Case-insensitive substring of the title (the DB title, else the Trace's first-prompt title); at most 200 characters. */
+  q?: string;
+  source?: ArchivedSessionSource;
+  /** One Project the user can open (404 `project_not_found` otherwise); absent = every Project they own or are a member of. */
+  projectId?: string;
+}
+
+/**
+ * Which servers' groups GET /api/me/archived-sessions/groups answers with: `here` this server's
+ * alone, never waiting on a machine; `machines` the machines' alone. Absent: both, in one answer.
+ * The Web App asks the two apart, so a machine that answers nothing never holds this server's.
+ */
+export type ArchivedSessionGroupServers = "here" | "machines";
+
+/** One group of the archive page: one Workspace of one Project, on this server or on one machine. */
+export interface ArchivedSessionGroup {
+  projectId: string;
+  projectName: string;
+  /** The Workspace path, as the sidebar groups it; `temp` for the merged temporary Workspaces. */
+  workspace: string;
+  /** Archived Sessions in the group matching the query. */
+  count: number;
+  /** The newest `lastActiveAt` in the group — the order the groups come in, newest first. */
+  latest: string;
+  /** The machine the group's Sessions live on (its own id); absent on this server's groups. */
+  machineId?: string;
+  /** That machine's ssh alias, for the group's header. */
+  machineAlias?: string;
+  /** That machine's own time when it counted the group: a batch on the whole group passes it as `until`. */
+  asOf?: string;
+}
+
+/** GET /api/me/archived-sessions/groups. */
+export interface ArchivedSessionGroupsResponse {
+  groups: ArchivedSessionGroup[];
+  /** Sum of the groups' counts. */
+  total: number;
+  /**
+   * The server's time when these counts were taken (ISO). A group's batch passes it as its
+   * filter's `until`, so it acts on the Sessions the count saw and on none that came after.
+   */
+  asOf: string;
+  /** Machines the user's Projects use whose archive could not be read (not connected, or no answer). */
+  unreachable?: Array<{ machineId: string; alias: string }>;
+}
+
+/** Query of GET /api/me/archived-sessions: one group's page, newest activity first. */
+export interface ArchivedSessionsRowsQuery extends ArchivedSessionsQuery {
+  projectId: string;
+  /** The group's `workspace` (a path, or `temp`). */
+  workspace: string;
+  /** 1–100. */
+  limit: number;
+  /** `<lastActiveAt>,<sessionId>` of the last row held, as the Session list's cursor. */
+  before?: string;
+  /** The group's machine (`ArchivedSessionGroup.machineId`): the page is read from it. */
+  machineId?: string;
+}
+
+/** GET /api/me/archived-sessions. */
+export interface ArchivedSessionsResponse {
+  /** `title` falls back to the Trace's first-prompt title when the row has none. */
+  sessions: SessionInfo[];
+  hasMore: boolean;
+}
+
+/**
+ * What an archive-page batch acts on: explicit ids (1–500), or every archived row a filter
+ * matches — on this server, or with `machineId` on that machine (the filter then names its Project).
+ */
+export type ArchivedSessionsBatch = (
+  { sessionIds: string[] } | { filter: ArchivedSessionsBatchFilter }
+) & { machineId?: string };
+
+/** A batch's filter: the archive query, one group's Workspace, and the snapshot it was counted at. */
+export interface ArchivedSessionsBatchFilter extends ArchivedSessionsQuery {
+  workspace?: string;
+  /**
+   * The groups response's `asOf` the user acted on (ISO): only Sessions archived by then and
+   * not active since are acted on, so one archived or run after the count is left alone.
+   */
+  until?: string;
+  /** Sessions left out although the filter matches them — rows unticked after Select all (1–500). */
+  exclude?: string[];
+}
+
+/** POST /api/me/archived-sessions/unarchive and /delete. */
+export interface ArchivedSessionsBatchResponse {
+  /**
+   * Sessions acted on. Unarchive counts only the ones that were archived. Delete counts every
+   * named one; a filter's delete leaves a running Session alone (it is not aborted) and does not
+   * count it.
+   */
+  done: number;
+  /** Ids that name nothing the user can open (the ids form only; a filter never reports any). */
+  missing: string[];
+}
 
 /**
  * One page request inside POST /api/projects/:p/sessions/batch — the same knobs the
@@ -1715,51 +2009,6 @@ export interface SessionsArchiveRequest {
 export interface SessionsArchiveResponse {
   /** Sessions this call archived. */
   done: number;
-}
-
-/** Server directory browsing (the Workspace picker): starts from the home directory by default, can navigate up to the root. */
-export interface DirEntryInfo {
-  name: string;
-  /** Absolute path of this entry (a folder's can be submitted directly as a Workspace). */
-  path: string;
-  /**
-   * `file` for anything that is not a folder (a symlink counts as what it points to). Absent
-   * means a folder: a machine listed over ssh reports folders only.
-   */
-  kind?: "dir" | "file";
-  /** Last modification, epoch milliseconds; absent when unknown (listings over ssh, an entry stat could not reach). */
-  mtime?: number;
-  /** Hidden by the machine's own rules beyond the dot-name convention (Windows hidden/system attribute). */
-  hidden?: true;
-}
-/** A storage location the machine offers beside its folders: a Windows drive, a macOS volume, a Linux root or mount. */
-export interface DirLocation {
-  /** Absolute path it opens (`C:\`, `/`, `/Volumes/USB`, `/media/me/USB`, `/mnt/c`). */
-  path: string;
-  kind: "drive" | "removable" | "network" | "optical" | "volume" | "root";
-  /** The machine's own name for it (volume label, volume name, share `\\nas\media`, WSL `C:`); absent when none. */
-  label?: string;
-}
-/** The platform's standard folders as that machine resolves them; only those that exist. */
-export interface DirStandardFolders {
-  desktop?: string;
-  documents?: string;
-  downloads?: string;
-  pictures?: string;
-}
-export interface DirListResponse {
-  /** Absolute path of the current directory (realpath). */
-  path: string;
-  /** Absolute path of the parent directory; null when already at the root. */
-  parent: string | null;
-  /** Entries sorted by name, hidden ones included (the picker drops them). */
-  entries: DirEntryInfo[];
-  /** The listed machine's `process.platform`; absent for a machine listed over ssh. */
-  platform?: string;
-  /** Home request with `places=1` only. */
-  standardFolders?: DirStandardFolders;
-  /** Home request with `places=1` only, in the order the sidebar lists them. */
-  locations?: DirLocation[];
 }
 
 /** One Skill found in a picked directory: metadata plus which of the two layouts it came from. */
@@ -2411,26 +2660,6 @@ export interface WorkbenchAppCenterResponse {
 }
 
 /**
- * One viewer's arrangement of a Project's App Center: the grid in order, each item an app by its
- * `<agentId>/<workbenchId>` key or a folder of apps. Kept per account in
- * `ui_prefs.appCenterLayouts`, by Project id, and written only through
- * PUT /api/projects/:projectId/app-center/layout.
- */
-export interface AppCenterLayout {
-  v: 1;
-  items: AppCenterLayoutItem[];
-}
-export type AppCenterLayoutItem =
-  { type: "app"; app: string } | { type: "folder"; id: string; name: string; apps: string[] };
-
-export interface AppCenterUnavailable {
-  /** The catalog could not read these Agents or their workbench switch is off. */
-  agents: string[];
-  /** Installed workbenches temporarily unable to contribute a tile. */
-  apps: string[];
-}
-
-/**
  * GET /api/projects/:p/app-center: a shortcut for every workbench of the Project's Agents on this
  * server whose manifest asks to be shown, in Agent list order and by title within an Agent. Read
  * from the manifests, load status and the loads under way; nothing is compiled.
@@ -2547,7 +2776,10 @@ export type VersionResponse = VersionReport;
 
 export type { HarnessHistoryEntry, IfacesSummary } from "@prismshadow/penguin-core";
 export type {
+  AppCenterLayout,
+  AppCenterLayoutItem,
   AppCenterShortcut,
+  AppCenterUnavailable,
   WorkbenchAppCenter,
   WorkbenchInfo,
   WorkbenchVersion,
@@ -2605,23 +2837,6 @@ export interface UpdateCheckResponse {
 export const DRAFT_SESSION_ID = "new";
 
 /**
- * The session cookie's name as every non-browser client spells it (a browser's carries the
- * server's port; auth/middleware.ts): the CLI, a server speaking to a machine it holds, and the
- * desktop shell that mints its window's session. Shared so they all write the cookie the server
- * reads.
- */
-export { SESSION_COOKIE } from "@prismshadow/penguin-library-auth/cookie-name";
-
-/**
- * The API socket (PRFC-0011): one WebSocket per tab, every frame a call to an existing
- * endpoint. It has its own upgrade route, {@link API_SOCKET_PATH}: the runtime's websocket
- * seam authenticates the cookie and the Origin there and hands the socket to the platform,
- * which serves the protocol as the signed-in user (server: socket/ref.ts). Shared so the Web
- * App and anything else that speaks to another server spell the address the same way.
- */
-export const API_SOCKET_PATH = "/api/socket";
-
-/**
  * Paths whose answer depends on the KIND of session behind the request — the desktop shell's
  * own window (`sessionVia === "desktop"`: its update, tray and privacy relays, folder access,
  * revealing a file) or a first-login link (a password change without the old password). The
@@ -2636,10 +2851,6 @@ export function sessionKindPath(pathname: string): boolean {
     /^\/api\/projects\/[^/]+\/dirs\/access$/.test(pathname) ||
     (pathname.startsWith("/api/") && pathname.endsWith("/reveal"))
   );
-}
-/** The API socket's address. No id is involved: the handshake's cookie names the user. */
-export function apiSocketPath(): string {
-  return API_SOCKET_PATH;
 }
 
 /**
@@ -2711,567 +2922,6 @@ export interface UpdateJobStatus {
 export interface RestartResponse {
   restarting: boolean;
   reason?: "no_supervisor";
-}
-
-/**
- * What the API socket this server holds to one machine is doing (machines/machine-sockets.ts) —
- * the fact behind `MachineInfo.socket`. `since` is the instant the state was entered, so the
- * Machines page can say how long a machine has been dialling, failing or connected instead of
- * sending someone to the browser console for it.
- */
-export interface MachineSocketFact {
-  /**
-   * `connected` once the handshake completed, `dialling` while a dial is outstanding, `refused`
-   * when the machine answered the handshake with a status (a program predating the socket),
-   * `unanswered` when its server answers HTTP and never answered the handshake, and `failed` when
-   * the dial did not complete or a socket that was up closed.
-   *
-   * `unanswered` is a server PROCESS older than the socket: an update handed to a running server
-   * swaps its platform and never the process that takes the upgrade, so the machine reports the
-   * current build and still has no socket: it is not running this server's version, which a remote
-   * machine must. A restart of its server, and failing that an update or a reinstall, brings it
-   * there; the Machines page reads the state as needing a restart. It lasts until a handshake
-   * completes: a
-   * machine dialled again keeps it while the dial is outstanding, instead of reading `dialling`.
-   */
-  state: "connected" | "dialling" | "refused" | "unanswered" | "failed";
-  /** When that state was entered (ISO). */
-  since: string;
-  /** The transport's own words where there are any: a refusal's status, a dial's error. */
-  detail?: string;
-}
-
-/**
- * One machine's event, as the machines aggregate stream carries it
- * (`GET /api/projects/:projectId/machines/events`): the machine's own `ServerEvent`, with the
- * machine it came from — one stream carries many machines, and the tag is what keeps their
- * events apart (docs: /docs/server-api § "One event stream per machine").
- */
-export interface MachineEvent {
-  machineId: string;
-  event: ServerEvent;
-}
-
-/** One `Host` entry of the server's `~/.ssh/config`, as the Machines page lists it. */
-export interface MachineInfo {
-  /** `ssh:<alias>` — the id the install route is asked for. */
-  id: string;
-  /**
-   * The alias exactly as written in the config. The list is the config text and nothing
-   * else — no `ssh -G`, no processes, no network — so a config declaring hundreds of hosts
-   * costs one file read; an alias is resolved only when it is actually installed to.
-   */
-  alias: string;
-  /**
-   * The last install THIS server carried out there FOR THIS PROJECT, remembered in web.db so
-   * it survives a restart, a hot push, and installing on some other machine. Null when this
-   * Project has never installed there — a host another Project did is `elsewhere` below.
-   *
-   * A record of what was done, not a survey of the far side: a machine wiped by hand still
-   * reads as installed until the next install probes it and corrects the record. Asking the
-   * remote instead would cost an ssh round trip per host at page load, which is the price
-   * the config-text list exists to avoid.
-   */
-  installed: { version: string; at: string } | null;
-  /**
-   * Installed by this server, but not this Project's machine — another Project's, or nobody's
-   * since it was released — and so not a host nobody has touched either. Absent in every
-   * other case, including when it IS this Project's (where `installed` carries the same record).
-   *
-   * Reported rather than folded into `installed` because the two lead to different actions:
-   * one is a machine to use, the other is a machine to adopt, which costs a row and no ssh.
-   * Reported rather than hidden because a row that silently looked uninstalled would send
-   * someone to spend a 30 MB transfer re-doing what is already done.
-   */
-  elsewhere?: { version: string; at: string };
-  /** This server signs in to the machine with a password it stores for the alias, not a key. */
-  passwordSaved?: true;
-  /**
-   * In this Project's list: the Machines page shows a card for it. A machine joins the list when
-   * it is added (`POST …/machines/add`, which installs nothing) or when an install or a use for
-   * this Project runs on it, and leaves it with stop-using or release. Absent for a host that is
-   * only in the ssh config, or only in another Project's list; never set on `local`, which is
-   * always shown.
-   */
-  member?: true;
-  /**
-   * The machine's OWN id — 16 base64url characters minted by the server that runs there,
-   * stable across renames, re-aliasing and reinstalls. Null until a server has started on
-   * that machine, since nothing has minted one yet.
-   *
-   * This is what anything stored should point at; `id` above is an ADDRESS (`ssh:<alias>`),
-   * and `alias` is what people read. Two aliases for one host share a `machineId`, and an
-   * alias repointed at a different host answers a different one — an id never changes for a
-   * machine, so a change of id is a change of machine.
-   */
-  machineId: string | null;
-  /** The host this server itself runs on. Always present, always installed, never a target. */
-  local: boolean;
-  /**
-   * The connection this server holds to it — the one ssh session everything to the machine
-   * rides (machines/transport/ssh-session.ts): a fact about a process on THIS side, which
-   * outlives the far server. Present means `/server/<id>/api/…` has somewhere to go; whether
-   * a server ANSWERS over there is `status`'s word, from the last probe — and the two must not
-   * be read for each other: taking the connection for the machine's liveness is the mistake
-   * behind the connect loop (#561). Always null for `local`, which needs no connection.
-   */
-  connection: { pid: number } | null;
-  /**
-   * Present while this server is bringing a machine it keeps connected back — the connection
-   * dropped, its server stopped or restarted, or this server itself just started — and absent
-   * otherwise. A machine is kept connected from the moment it is enabled until it is stopped
-   * (`POST …/stop`) or deleted (`POST …/stop-using`); see machines/service.ts's supervision.
-   */
-  reconnect?: MachineReconnect;
-  /**
-   * This server keeps a connection to it: it was enabled, or started, and has not been stopped
-   * or deleted since. Absent otherwise — a machine only added, one whose server was stopped
-   * here, one that never got as far as a connection.
-   */
-  keepConnected?: true;
-  /**
-   * The API socket this server holds to that machine — connected, dialling, refused or failed,
-   * and since when (machines/machine-sockets.ts). Null for `local`, and until a stream has
-   * asked for a socket at all. A fact about one process on THIS side, like `connection` and
-   * for the same reason: it says the socket exists and what it is doing, never that the far
-   * side is answering. The Machines page reads it so a stuck stream does not have to be found
-   * in the browser console.
-   */
-  socket: MachineSocketFact | null;
-  /**
-   * The machine's API as last seen by this server's proxy — stamped by traffic passing
-   * through, never by a probe of its own. `answeredAt` when the last forwarded request got
-   * an HTTP answer (any status: a server that refuses is still answering); `failedAt` and
-   * the transport's own words when the connection had nowhere to deliver. Null until a first
-   * request flows, and only as fresh as the last one — no traffic, no measurement, which is
-   * honest: nothing burns ssh for a page nobody is looking at. Always null for `local`;
-   * this server answering the request that fetched this list is that measurement.
-   */
-  api: { answeredAt: string } | { failedAt: string; detail: string } | null;
-  /**
-   * What the last time this server handed it the Project config came to: at a connect, a Sync
-   * config job, or an automatic sync after a config edit here. Absent until the first one since
-   * this server started; kept in memory only.
-   */
-  configSync?: MachineConfigSync;
-  /**
-   * What the last probe found over there, or null when none has been taken. Never filled in
-   * at list time: a probe costs an ssh round trip per machine, so the list reports the last
-   * answer and the page asks for a fresh one when it wants one — on a widening schedule,
-   * since each probe is an ssh round trip while the list is only the config's text.
-   */
-  status: MachineServerStatus | null;
-  /**
-   * The data root the server there runs on (`PENGUIN_HOME`). This instance's PROFILE decides
-   * it — a dev instance names the machine's dev root and never the release one beside it
-   * (machines/layout.ts) — which is exactly what a reader looking at two instances of this
-   * page needs to tell them apart. Written in that machine's own spelling once its platform
-   * is known, and in the POSIX one before that; for `local` it is this process's own root,
-   * already resolved to an absolute path.
-   */
-  root: string;
-}
-
-/**
- * One config sync to a machine: when it ended, whether every part of it reached the machine for
- * every Project using it, and what did not, in the far side's words.
- */
-export interface MachineConfigSync {
-  /** ISO timestamp the sync ended. */
-  at: string;
-  ok: boolean;
-  /** The parts that did not go through, one per line; absent when `ok`. */
-  detail?: string;
-  /**
-   * The values the Project's models take from this server's environment variables rather than
-   * its config (an API key, or a base URL), which no sync can carry: one row per variable. On
-   * the list answered for a Project, that Project's rows only.
-   */
-  envOnly: MachineEnvOnly[];
-  /**
-   * The model entries the machine refused by name — a hand-added model in a group that takes
-   * only its built-in ones there — left out while the rest of the table went. On the list
-   * answered for a Project, that Project's rows only.
-   */
-  skipped: MachineSkippedModel[];
-}
-
-/** A model entry a machine would not take: its error code and its own words for why. */
-export interface MachineSkippedModel {
-  projectId: string;
-  provider: string;
-  modelId: string;
-  /** The far side's error code (`model_not_addable`, `model_not_routable`). */
-  code: string;
-  reason: string;
-  /**
-   * The entry is one of this server's built-in models for its group, which the machine refused
-   * as not addable: the machine's build does not list it yet, so updating the machine, then
-   * syncing again, carries it. Absent for any other refusal.
-   */
-  builtInHere?: true;
-}
-
-/** A model entry that takes `variable` from this server's environment. */
-export interface MachineEnvOnly {
-  projectId: string;
-  provider: string;
-  modelId: string;
-  variable: string;
-}
-
-/**
- * A machine this server keeps connected, while it is being brought back. Attempts back off
- * from 15 s, doubling, and stop after `maxAttempts` failures in a row — or after the first, when
- * ssh refused in a way no retry fixes, or when a person asks to stop
- * (`POST …/machines/:machineId/stop-reconnecting`) — until a person asks for a Retry
- * (`POST …/machines/:machineId/reconnect`). After three failures in a row the connection check
- * runs on its own, and its answer is what the page shows as the explanation.
- */
-export interface MachineReconnect {
-  /** When this streak began: the moment the machine was found not connected, or the Retry that began it again. */
-  since: string;
-  /** Attempts that failed in this streak; 0 while the first is still to run or running. */
-  attempts: number;
-  /** How many failures in a row end the streak: the page says "attempt n of this". */
-  maxAttempts: number;
-  /** When the next attempt runs; null while one is running, and once the streak stopped. */
-  nextAt: string | null;
-  /**
-   * The streak stopped, and nothing runs until a person asks for a Retry, which begins a new
-   * one: `attempts` — `maxAttempts` failed in a row; `ssh` — ssh refused in a way retrying
-   * cannot fix (a host key unknown or changed, an unusable key file, a key refused, a broken
-   * ssh config), said by `sshReason`; `cancelled` — a person stopped it. An attempt that was
-   * under way when it was stopped runs out: it may still connect the machine, and its failure
-   * is the `lastError`.
-   */
-  gaveUp?: "attempts" | "ssh" | "cancelled";
-  /** The last attempt's failure in the far side's words; null before the first one fails. */
-  lastError: string | null;
-  /** Why ssh refused, when the last failure was ssh's own — for the page to say in its language. */
-  sshReason?: MachineSshFailure;
-  /** The connection check run after three failures in a row; null until then. */
-  diagnosis: MachineDiagnosis | null;
-  /**
-   * The password stored for the machine was refused, or its host takes none (`sshReason`
-   * says which): no attempt runs until a password is saved for it again or removed, since
-   * retrying could lock the account. `nextAt` is null meanwhile.
-   */
-  waitsForPassword?: true;
-}
-
-/**
- * One machine's server state. There is deliberately no separate "ssh" status: ssh is the
- * transport, so a machine it cannot reach reads as `unreachable` with OpenSSH's own
- * diagnostic in `detail` rather than as two statuses a reader has to combine.
- */
-export interface MachineServerStatus {
-  state: "running" | "stopped" | "unreachable";
-  /** ISO timestamp of the probe this answer came from. */
-  checkedAt: string;
-  /** The port it is serving on (`running`). */
-  port?: number;
-  /** Why the machine could not be reached (`unreachable`) — ssh's own words. */
-  detail?: string;
-}
-
-/**
- * The running or last job on a machine — an install, or a connect — polled by GET
- * /api/machines while one runs. One at a time. `log` carries the far side's own words where
- * there are any: ssh's diagnostics and the remote installer's output say more about a
- * refused key or an unusable Node than a paraphrase would.
- */
-export interface MachineJob {
-  /**
-   * `use` is the whole pipeline — install if needed, hand over, connect, sync — as one job;
-   * `connect` is what the page calls Start service; `stop` stops the machine's server and stops
-   * keeping it connected; `uninstall` stops it and removes the program, and the data directory
-   * when asked; `sync` hands a connected machine the Project config.
-   */
-  kind: "install" | "connect" | "restart" | "use" | "stop" | "uninstall" | "sync";
-  machineId: string;
-  alias: string;
-  /** Waiting its turn: a few machines are worked on at once, and a batch queues the rest. */
-  queued: boolean;
-  running: boolean;
-  /**
-   * The steps this job goes through, in order — what the page draws as its stepper. Fixed when
-   * the job is queued; a step the job turns out not to need is passed over, never revisited.
-   */
-  steps: MachinePhase[];
-  /**
-   * Which of `steps` the job is on. Only moves forward. Null until the first step is named; a
-   * finished job keeps its last phase.
-   */
-  phase: MachinePhase | null;
-  log: string[];
-  /**
-   * The connection check run after the job failed at a step it can explain — checking,
-   * installing, connecting: running, then its answer. Absent for every other job.
-   */
-  diagnosis?: { state: "running" } | ({ state: "done" } & MachineDiagnosis);
-  result:
-    | null
-    | { ok: true; installed: "installed" | "already-installed"; version: string | null }
-    | { ok: true; connected: true }
-    /** The machine's server is stopped and stays so until it is started again. */
-    | { ok: true; stopped: true }
-    /** The program is gone from the machine; `dataRemoved` says whether its data root went too. */
-    | { ok: true; uninstalled: true; dataRemoved: boolean }
-    /** Every part of the Project config reached the machine (its `configSync` says the same). */
-    | { ok: true; synced: true }
-    | {
-        ok: false;
-        step: string;
-        message: string;
-        /**
-         * The failure has a next step this side can take, and it needs saying yes to:
-         * installing the PROGRAM over there and restarting it. Every failed install or
-         * connect offers it — a failure that leaves no next step leaves a person stuck —
-         * except a run that was itself that install, and one this server could not act on
-         * (no build of its own to send), which says `false`. Offered rather than done,
-         * because it restarts a server this Project does not own alone.
-         */
-        canReplaceProgram?: boolean;
-        /**
-         * Why ssh refused, when the failure is ssh's own (a host key, a key, a host name, a
-         * route), for the page to say in its language; `message` says it in English, with
-         * ssh's own words after `(ssh: …)`.
-         */
-        sshReason?: MachineSshFailure;
-      };
-}
-
-/**
- * A source checkout's install image (machines/checkout-image.ts), built from the checkout
- * again at each install or use: not built yet, building, built, or failed with the build's
- * own last words.
- */
-export type MachinesCheckoutImage =
-  | { state: "unbuilt" }
-  | { state: "building" }
-  | { state: "built" }
-  | { state: "failed"; detail: string };
-
-/** GET /api/machines, and the 202 body of POST /api/machines/:machineId/install. */
-export interface MachinesResponse {
-  machines: MachineInfo[];
-  /**
-   * The version an install would leave on the remote — the base release, plus a `+hmr.<sha>`
-   * suffix when this server carries a pushed version to replicate. A source checkout answers
-   * with the image it last built, and null before its first build (see `checkoutImage`).
-   * Null otherwise only for a server that carries no image and builds none.
-   */
-  imageVersion: string | null;
-  /**
-   * Present only when this server runs from a source checkout: it builds its install image
-   * from the checkout at each install or use, so no image yet is not a reason to refuse one.
-   */
-  checkoutImage?: MachinesCheckoutImage;
-  /** The most recently started job, running or finished. */
-  job: MachineJob | null;
-  /**
-   * Every job worth showing this generation: the queued ones, the running one, and the last
-   * finished one per machine — so a batch reads as a list of rows each saying where it is.
-   */
-  jobs: MachineJob[];
-}
-
-/**
- * Every step a job may name, in the order they can occur. A job lists its own subset as
- * `MachineJob.steps`: a source checkout's enable starts by building its install image
- * (`build`); a stop is `check`, `stop`; an uninstall `check`, `stop`, `remove`; a config sync
- * `check`, `sync`.
- */
-export const MACHINE_PHASES = [
-  "build",
-  "check",
-  "install",
-  "handover",
-  "restart",
-  "connect",
-  "sync",
-  "stop",
-  "remove",
-] as const;
-export type MachinePhase = (typeof MACHINE_PHASES)[number];
-
-/** `POST /api/projects/:projectId/machines/:machineId/uninstall`. */
-export interface MachineUninstallRequest {
-  /** Remove the machine's data root too — its Sessions, Agents and config there. Default false. */
-  removeData?: boolean;
-}
-
-/**
- * `POST /api/projects/:projectId/machines/ssh-hosts`: append a host block to this server's
- * `~/.ssh/config`. Answers the machines list (201), or 400 `ssh_host_invalid` naming the
- * field, or 409 `ssh_host_exists`.
- */
-export interface SshHostRequest {
-  /** The alias — what `ssh <alias>` will take, and the machine's name everywhere here. */
-  alias: string;
-  hostName: string;
-  user?: string;
-  port?: number;
-  identityFile?: string;
-  /**
-   * Sign in with this password instead of a key: stored on this server in a 0600 file under its
-   * data root, never in the ssh config, and never sent back. On a PUT, `null` deletes the stored
-   * one (back to key sign-in) and leaving it out keeps it. A PUT on a block written by hand may
-   * set it when the other fields are the block as it stands. 400 `ssh_password_invalid` for an
-   * empty or multi-line one; 409 `ssh_password_unsupported` (`details.ssh`: what `ssh -V` said)
-   * when this computer's ssh cannot be handed a password.
-   */
-  password?: string | null;
-}
-
-/**
- * `GET /api/projects/:projectId/machines/ssh-hosts/:alias`: a host's block read back, and
- * whether this app wrote it. Only a block this app wrote may be rewritten
- * (`PUT …/ssh-hosts/:alias`, the same fields less the alias): a hand-written one may carry
- * options this app does not know, and rewriting it would drop them.
- */
-export interface SshHostResponse extends Omit<SshHostRequest, "password"> {
-  editable: boolean;
-  /** A password is stored for this host, which then signs in with it rather than with a key. */
-  passwordSaved?: true;
-}
-
-/**
- * `GET /api/projects/:projectId/machines/ssh-hosts`: every host this server's ssh config declares,
- * its included files' too, with what each one's own block says about reaching it — the literal
- * lines, not what ssh resolves (no `ssh -G`): a `Host *` default or a `Match` block is not
- * applied. For the add dialog's rows; an option the block leaves out is absent.
- */
-export interface SshHostSummary {
-  alias: string;
-  hostName?: string;
-  user?: string;
-  port?: number;
-}
-
-export interface SshHostsResponse {
-  hosts: SshHostSummary[];
-}
-
-/**
- * `POST /api/projects/:projectId/machines/add`: put these machines in this Project's list without
- * installing anything there — each then has a card whose one thing to do is enabling it. Answers
- * like `…/use`, refusals by id (`unknown-machine`, `self`).
- */
-export interface MachinesAddRequest {
-  machines: string[];
-}
-
-/** `POST /api/projects/:projectId/machines/use`: bring these machines into use, as one queued batch. */
-export interface MachinesUseRequest {
-  /** Machine ids (`ssh:<alias>`). Every one is queued; refusals come back by id. */
-  machines: string[];
-  /** Install the program even where its version matches, and restart there — the answer to a job that asked for it. */
-  replaceProgram?: boolean;
-}
-
-/** Why one machine of a batch was not queued; the rest were. */
-export type MachineUseRefusal = "unknown-machine" | "self" | "no-image";
-
-/**
- * Why ssh could not get a session to a machine, read from its own diagnostic
- * (machines/ssh-failure.ts); `other` when it printed none of the ones with a fixed meaning.
- */
-export type MachineSshFailure =
-  | "host-key-unknown"
-  | "host-key-changed"
-  | "key-file"
-  | "auth"
-  | "password-rejected"
-  | "password-not-offered"
-  | "host-not-found"
-  | "refused"
-  | "timeout"
-  | "closed"
-  | "ssh-config"
-  | "other";
-
-/** Whether a machine reaches one release source: the package is there, the source answered without it, or no answer. */
-export type MachineSourceReach = "ok" | "missing" | "unreachable";
-
-/**
- * One check of a machine (machines/diagnose.ts), as facts for the page to word. `pass` is
- * fine, `warn` works with a caveat, `fail` stops an install or a connect, `skip` could not be
- * asked (an earlier check failed, or it does not apply).
- */
-export type MachineCheck =
-  /** A session came up (keys, or the stored password), as this account on that host. */
-  | { id: "ssh"; state: "pass"; user: string; host: string }
-  /** It did not; `said` is ssh's own words, led by what they mean. */
-  | { id: "ssh"; state: "fail"; reason: MachineSshFailure; said: string }
-  /**
-   * `warn` for Windows (installable, not connectable yet), and for a Linux whose glibc runs the
-   * release but is older than `terminalsNeed`, the one its terminal binding loads on.
-   */
-  | {
-      id: "platform";
-      state: "pass" | "warn";
-      os: string;
-      arch: string;
-      glibc?: string;
-      terminalsNeed?: string;
-    }
-  /**
-   * What the release's Node cannot run on: an OS or architecture no release is published for
-   * (`unsupported`, `said` what the machine answered), a glibc older than `need` (`glibc`), or
-   * a musl libc such as Alpine's (`musl`).
-   */
-  | {
-      id: "platform";
-      state: "fail";
-      reason: "unsupported" | "glibc" | "musl";
-      os?: string;
-      arch?: string;
-      glibc?: string;
-      need?: string;
-      said?: string;
-    }
-  /**
-   * What the release installer needs and the machine lacks. `warn` when curl alone is missing:
-   * the release is then sent over ssh rather than downloaded there.
-   */
-  | { id: "tools"; state: "pass" | "warn" | "fail"; missing: string[] }
-  /**
-   * Whether the machine itself reaches release `version` for its platform. `warn`: out of
-   * reach, so an install cannot download it there; `fail`: both sources answered and neither
-   * has it (not published).
-   */
-  | {
-      id: "download";
-      state: "pass" | "warn" | "fail";
-      version: string;
-      github: MachineSourceReach;
-      oss: MachineSourceReach;
-    }
-  /** Free space in the machine's home against what an install needs, in MB. */
-  | { id: "disk"; state: "pass" | "warn" | "fail"; freeMb: number; needMb: number }
-  /** The port its server would start on: free, already its PenguinHarness server's, or taken by something else. */
-  | { id: "port"; state: "pass" | "fail"; port: number; holder: "free" | "penguin" | "other" }
-  | { id: "platform" | "tools" | "download" | "disk" | "port"; state: "skip" };
-
-/**
- * `POST /api/projects/:projectId/machines/:machineId/diagnose`: the checks, in order. Nothing
- * is written on the machine; 409 `job_running` while a job works on it.
- */
-export interface MachineDiagnosis {
-  machineId: string;
-  checkedAt: string;
-  checks: MachineCheck[];
-}
-
-export interface MachinesUseResponse extends MachinesResponse {
-  refused: { machineId: string; why: MachineUseRefusal }[];
-}
-
-/** `POST /api/projects/:projectId/machines/stop-using`: let go of these machines — connection dropped, Project membership released; the install stays. */
-export interface MachinesStopUsingRequest {
-  machines: string[];
 }
 
 // ---------------------------------------------------------------------------
@@ -3384,102 +3034,11 @@ export interface PluginConfigUpdateRequest {
   values: Record<string, unknown>;
 }
 
-/** One plugin a Project lists (GET /api/projects/:projectId/plugins/installed). */
-export interface InstalledPlugin {
-  /** The package specifier as written in the file. */
-  specifier: string;
-  /** Whether the running process holds this package — its modules are in the tree. */
-  active: boolean;
-  /**
-   * Where the package came from: shipped with the build (a hot push's assets, or the
-   * installation's own `plugins/`) rather than fetched from npm. A tag on an installed
-   * plugin — being shipped is not being installed.
-   */
-  builtin: boolean;
-  /** Module names the package declares it adds. */
-  modules: string[];
-  /** Node names the package declares it stands in for. */
-  replaces: string[];
-  /**
-   * The prefix resolves this name through a link `penguin plugin link` parked: the package is
-   * the author's directory, read fresh from disk every time.
-   */
-  linked?: true;
-  /** The author directory the link points at (when `linked`). */
-  linkPath?: string;
-  /**
-   * Why the package is not running: unresolvable, or a load that
-   * failed (an import that threw, a module name another plugin already took). Only ever
-   * reported for a plugin this server is asked to run (`here`).
-   */
-  error?: string;
-  /**
-   * Present when this build cannot fully run the package (see {@link UnsatisfiedPlugin}).
-   * With `disabled`, `active` is false and a restart would not load it; without, the package
-   * runs minus the contributions this build has no slot for. Only reported for a plugin this
-   * server is asked to run (`here`).
-   */
-  unsatisfied?: Pick<UnsatisfiedPlugin, "disabled" | "reason">;
-  /** Listed in the shared `[plugins]` table: every machine runs it. */
-  everywhere: boolean;
-  /** The machines whose own `[plugins.<machineId>]` table lists it, by machine id. */
-  machines: string[];
-  /**
-   * Whether THIS server is asked to run it — shared, or listed for this server's own id. A
-   * plugin listed only for other machines is neither installed nor loaded here, so `active`
-   * is false and no `error` is reported for it.
-   */
-  here: boolean;
-}
-
-/** What an install put on this server (POST …/plugins/installed and …/installed/archive). */
-export interface PluginInstallOutcome {
-  /** The package name npm installed — for a link, the name its package.json carries. */
-  name: string;
-  version: string | null;
-  /** It carries skills, a hook package or MCP servers: the library lists it, and nothing loads it. */
-  library: boolean;
-  /** It carries server modules: the Project's list loads it. */
-  modules: boolean;
-  /** The zip held the version already installed: nothing was installed. */
-  unchanged?: boolean;
-  /**
-   * Where the package came from, for an install by name or link: the npm registry, the link npm
-   * fetched, the published index's github channel, or the offline archive the build carries
-   * (05 「插件库」 「安装从不卡住」). Absent for a zip import and on older servers.
-   */
-  from?: "registry" | "link" | "channel" | "offline";
-}
-
 /** POST /api/projects/:projectId/plugins/installed/archive (admin): a plugin package zip, base64. */
 export interface PluginArchiveImportRequest {
   dataBase64: string;
   /** Replace another installed version of the package (the 409 `plugin_exists` question). */
   overwrite?: boolean;
-}
-
-export interface InstalledPluginsResponse {
-  plugins: InstalledPlugin[];
-  /** After an install: what landed on this server. */
-  installed?: PluginInstallOutcome;
-  /**
-   * After an install: the App was still re-assembling on what it listed when the answer stopped
-   * waiting (60 s) — a module is starting; its row says how it stands once it has.
-   */
-  loading?: true;
-  /**
-   * Specifiers this build SHIPS (the hot push's assets, or the installation's own
-   * `plugins/`): installable without a download, and not installed until listed.
-   */
-  shipped: string[];
-  /** The file the list lives in, named for the page that explains where to edit it by hand. */
-  file: string;
-  /** This server's own machine id — the key of its `[plugins.<machineId>]` table. */
-  machineId: string;
-  /** A listed plugin neither runs, nor failed to load, nor is one this build cannot run: the App could not be re-assembled around it (the previous one was restored), so a restart is what applies it. */
-  restartPending: boolean;
-  /** Every library plugin that ships server modules, as it stands on this server for this Project (PRFC-0031); absent from a server older than that. */
-  modules?: PluginModuleStatus[];
 }
 
 /**

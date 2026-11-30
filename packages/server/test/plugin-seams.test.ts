@@ -50,7 +50,7 @@ import { HttpError } from "../src/http/errors.js";
 import type { UpgradeCaller } from "../src/http/upgrade-endpoints.js";
 import { attachUpgradeSeam, platformUpgradeDeps } from "../src/hmr/upgrade-seam.js";
 import type { UpgradeSeamDeps, UpgradeSurface } from "../src/hmr/upgrade-seam.js";
-import { isRuntimeUpgradePath } from "../src/terminal/ws.js";
+import { isRuntimeUpgradePath } from "@prismshadow/penguin-library-terminal/ws";
 import { apiClient, createTestApp, loginAdmin, makeTempRoot } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { foreignHono } from "./helpers/foreign-hono.js";

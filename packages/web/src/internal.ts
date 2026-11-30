@@ -91,7 +91,7 @@ export * from "./state/use-tool-bindings";
 // Additional leaf bindings consumed by library/session/src/web:
 export * as api from "./api/endpoints";
 export { probeSession } from "./api/session-probe";
-export { apiSocket } from "./api/socket";
+export * from "./api/socket";
 export { VersionStamp } from "./components/account/version-stamp";
 export * from "./components/ui/chord-kbd";
 export * from "./components/ui/group-list";
@@ -192,7 +192,7 @@ export {
 export type { DraftUploads } from "./lib/draft-uploads";
 export { dropRegionAction, isFileDrag, splitDroppedFiles } from "./lib/file-drop";
 export type { DragSignal, DropRegionAction } from "./lib/file-drop";
-export { isFilePathLike, toWorkspaceRelative } from "./lib/file-path";
+export * from "./lib/file-path";
 export { FIND_LOAD_OLDER_EVENT, FIND_MORE_ATTR } from "./lib/find-dom";
 export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
 export { elidedArgumentsPreview, elidedPreview } from "./lib/history/elided-preview";
@@ -254,7 +254,7 @@ export {
 export type { PermissionLevel, PermissionPick, PresetBlock } from "./lib/permission-level";
 export * from "./lib/plugin-config-event";
 export { randomHex } from "./lib/random-id";
-export { resolveReplyLink } from "./lib/reply-link";
+export * from "./lib/reply-link";
 export { inEditable, writeSelectionCopy } from "./lib/selection-copy";
 export {
   LINK_MENU_ITEMS,
@@ -295,11 +295,11 @@ export * from "./lib/shortcuts/use-keymap";
 export * from "./lib/shortcuts/types";
 export { currentModeIndex, sectionsIn } from "./lib/sidebar-modes";
 export { stripAnsi } from "./lib/strip-ansi";
-export { rememberTerminalMachine } from "./lib/terminal-machines";
+export * from "./lib/terminal-machines";
 export * from "./lib/textarea-fit";
 export { toolDisplayName } from "./lib/tool-alias";
 export { versionBadgeFor } from "./lib/update-flow";
-export { splitBySize } from "./lib/upload-limits";
+export * from "./lib/upload-limits";
 export { useCoarsePointer } from "./lib/use-coarse-pointer";
 export { useFreshRead } from "./lib/use-fresh-read";
 export { openAppInfo, useUpdateFlow } from "./lib/use-update-flow";
@@ -353,6 +353,19 @@ export * from "./lib/usage-controls";
 export * from "./state/background";
 export * from "./state/theme-entries";
 export * from "./state/theme-prefs";
+// Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
+export * from "./api/workspace-files";
+export * from "./lib/notice-dismissals";
+export * from "./lib/text-preview";
+export * from "./lib/shortcuts/match";
+export { adminGetSettings, adminPutSettings, getSession, getWorkbenches } from "./api/endpoints";
+export * from "./rescue/error-boundary";
+export * from "./rescue/rescue-panel";
+export * from "./lib/use-visual-viewport-height";
+export * from "./lib/shortcuts/terminal-clipboard";
+export * from "./lib/shortcuts/terminal-keys";
+export * from "./lib/terminal-http";
+export { SETTINGS_SCOPE } from "@prismshadow/penguin-library-setting/web/lib/unsaved/scopes";
 
 export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";

@@ -83,13 +83,13 @@ import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messag
 import type { WeChatScanTransport } from "@prismshadow/penguin-library-messaging/wechat-scan";
 import { MachinesModule, machinesServerProxyRoutes } from "../src/machines/service.js";
 import { OrganizationModule } from "../src/runtime/organization/service.js";
-import { machinesRoutes } from "../src/http/routes/machines.js";
-import { MachineEventHub } from "../src/machines/event-hub.js";
-import { MachineSockets } from "../src/machines/machine-sockets.js";
+import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
+import { MachineEventHub } from "@prismshadow/penguin-library-machine/event-hub";
+import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-sockets";
 import { machineSessionForward } from "../src/machines/session-forward.js";
-import { machineHistory } from "../src/machines/history-routes.js";
-import type { HistorySync } from "../src/machines/history-sync.js";
-import { TraceCache } from "../src/machines/trace-cache.js";
+import { machineHistory } from "@prismshadow/penguin-library-machine/history-routes";
+import type { HistorySync } from "@prismshadow/penguin-library-machine/history-sync";
+import { TraceCache } from "@prismshadow/penguin-library-machine/trace-cache";
 import type { Access } from "@prismshadow/penguin-library-project";
 
 /** The roots {@link makeTempRoot} handed out that nothing has removed yet. */

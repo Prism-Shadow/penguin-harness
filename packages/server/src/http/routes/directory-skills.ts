@@ -23,7 +23,7 @@ import { requireProjectDir, requireValidId } from "../validate.js";
 export interface DirectorySkillsRouteDeps {
   access: Access;
 }
-import { iconResponse } from "@prismshadow/penguin-library-plugin/icon-response";
+import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { HttpError } from "../errors.js";
 import { directorySkillIcon, discoverDirectorySkills } from "../../services/directory-skills.js";
 import { toSkillItem } from "@prismshadow/penguin-library-plugin/plugin-library";

@@ -10,7 +10,6 @@ export default defineConfig({
     "src/config-page.ts",
     "src/direct-install.ts",
     "src/host.ts",
-    "src/icon-response.ts",
     "src/iface-check.ts",
     "src/index-config.ts",
     "src/install.ts",
