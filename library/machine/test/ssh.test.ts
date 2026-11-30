@@ -1,4 +1,8 @@
-/** Host-entry validation and command argument boundaries, without running SSH. */
+/**
+ * Host-entry validation and command argument boundaries, without running SSH.
+ * Colons are refused in aliases but accepted in IPv6 host names; quotes and shell
+ * metacharacters are refused in host names and users.
+ */
 import { describe, expect, it } from "vitest";
 import { scpArgs, sessionArgs, sshArgs } from "../src/commands.js";
 import { validateHostEntry } from "../src/ssh-config.js";
@@ -10,7 +14,26 @@ describe("SSH host validation", () => {
     expect(validateHostEntry({ ...host, [field]: "-dash" })).toEqual({ field, why: "invalid" });
   });
 
-  it("accepts internal dashes in host fields and leaves identity file validation unchanged", () => {
+  it("rejects colons in aliases but accepts IPv6 host names", () => {
+    expect(validateHostEntry({ ...host, alias: "build:box" })).toEqual({
+      field: "alias",
+      why: "invalid",
+    });
+    expect(validateHostEntry({ ...host, hostName: "2001:db8::1" })).toBeNull();
+  });
+
+  it.each(Array.from(`"';&|\`$<>()\\`))("rejects %j in host names and users", (character) => {
+    expect(validateHostEntry({ ...host, hostName: `host${character}name` })).toEqual({
+      field: "hostName",
+      why: "invalid",
+    });
+    expect(validateHostEntry({ ...host, user: `build${character}user` })).toEqual({
+      field: "user",
+      why: "invalid",
+    });
+  });
+
+  it("accepts internal dashes in host fields and allows a leading dash in an identity file", () => {
     expect(validateHostEntry({ ...host, identityFile: "-key" })).toBeNull();
   });
 });

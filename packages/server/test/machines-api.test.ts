@@ -35,6 +35,8 @@
  *   another build, writing nothing, and one not connected; a command policy saved here reaches the
  *   Project's machines. A server still starting is waited for; one whose platform did not boot is
  *   handed nothing, and the sync says the reason that server gave.
+ * - Given an SSH host write with a port of the wrong JSON type or outside the allowed range,
+ *   the API names the port error and leaves the config unchanged.
  * - Given a connected machine, its directories are listed through the alias holding it.
  * - Given a probe, the machine's own id is learned and kept; this machine's id is minted once.
  *   A machine is adopted when this server first records it (hearing its id later changes nothing),
@@ -3516,7 +3518,7 @@ describe("machines API", () => {
           aliases.push("orchid-2");
         },
       });
-      const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", user: "k", port: "2222" });
+      const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", user: "k", port: 2222 });
       expect(res.status).toBe(201);
       expect(written).toEqual([
         [
@@ -3533,8 +3535,8 @@ describe("machines API", () => {
       expect(body.machines.some((m) => m.id === "ssh:orchid-2")).toBe(true);
     });
 
-    it.each([0, -1, 99999])(
-      "rejects SSH port %i with a range message and writes nothing",
+    it.each([0, -1, 99999, false, "22", {}])(
+      "rejects invalid SSH port %j with a range message and writes nothing",
       async (port) => {
         const written: string[] = [];
         await boot({ appendHost: (block) => void written.push(block) });
