@@ -148,7 +148,6 @@
     "@types/node": "^24",
     "@types/react": "^19.1.0",
     "@prismshadow/penguin-ui": "workspace:*",
-    "@prismshadow/penguin-web": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
     "react": "^19.1.0",
     "tsup": "^8.3.0",
