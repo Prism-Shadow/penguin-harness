@@ -114,6 +114,7 @@ jobs:
         env:
           FULL_CI: ${{ needs.full-ci.result }}
           E2E: ${{ needs.e2e-full.result }}
+          EXPECT_E2E: ${{ github.event_name == 'schedule' || inputs.run_full_e2e }}
         run: |
           {
             echo "## Nightly validation"
@@ -127,7 +128,8 @@ jobs:
             success) ;;
             *) echo "full-ci: $FULL_CI"; exit 1 ;;
           esac
-          case "$E2E" in
-            success | skipped) ;;
-            *) echo "e2e-full: $E2E"; exit 1 ;;
-          esac
+          if [ "$EXPECT_E2E" = "true" ]; then
+            [ "$E2E" = "success" ] || { echo "e2e-full: expected success, got $E2E"; exit 1; }
+          else
+            [ "$E2E" = "skipped" ] || { echo "e2e-full: expected skipped, got $E2E"; exit 1; }
+          fi

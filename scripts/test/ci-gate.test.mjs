@@ -23,6 +23,7 @@ function run(selected = true) {
   ];
   const jobs = [
     "plugin-versions",
+    "linux-pty",
     "npm-packaging",
     "typecheck",
     "test",

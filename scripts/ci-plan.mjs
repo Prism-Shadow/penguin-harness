@@ -2,7 +2,14 @@
 // pnpm owns the workspace/dependency graph. This file adds CI shard placement and the
 // file-based dependencies that package.json cannot describe (bundled web assets and catalogs).
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+} from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { lockfileImporters } from "./ci-lockfile.mjs";
@@ -29,7 +36,14 @@ const OS_SENSITIVE_FILE = /(?:win32|darwin|macos|pty|spawn|process-lock|install\
  * Files whose content branches on the OS without saying so in their name: measured the same way
  * as the OS-named ones.
  */
-const OS_SENSITIVE_PATHS = new Set(["library/workspace/src/workspace-files-service.ts"]);
+const OS_SENSITIVE_PATHS = new Set([
+  "library/workspace/src/workspace-files-service.ts",
+  "library/workbench/src/migrate-state.ts",
+  "library/workbench/src/data-dirs.ts",
+  "library/plugin/src/npm-requirement.ts",
+  "library/machine/src/ssh-passwords.ts",
+  "library/machine/src/transport/login.ts",
+]);
 /**
  * Packages whose own sources carry OS-specific behavior (process spawning, the terminal's ptys,
  * the sandbox plugins, the packed app): a pull request changing one keeps macOS and Windows
@@ -57,7 +71,7 @@ const WEB_SIDE = new Set([`${prefix}web`, `${prefix}ui-gallery`]);
  * sources (the manifest and icons of every plugin, declared or not).
  */
 const PLUGIN_METADATA =
-  /^(?:package\.json|README(?:\.zh)?\.md|icon\.[a-z]+|skills\/|workbench\/|THIRD-PARTY-NOTICES\.md)/;
+  /^(?:package\.json|README(?:\.zh)?\.md|icon\.[a-z]+|skills\/|workbenches?\/|THIRD-PARTY-NOTICES\.md)/;
 /** A plugin's build configuration: it changes what the server's suites load from the plugin. */
 const PLUGIN_BUILD_CONFIG = /^(?:tsup\.config\.|vitest\.config\.|tsconfig)/;
 /** Import specifiers of a module's text: static, type-only, dynamic, side-effect, and require. */
@@ -221,12 +235,29 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
             "/",
           );
           if (base.startsWith("..")) continue;
+          const isFile = (full) => {
+            try {
+              return statSync(full).isFile();
+            } catch {
+              return false;
+            }
+          };
+          const tsMapped = base.endsWith(".js")
+            ? ["ts", "tsx", "mts", "cts"].map((e) => `${base.slice(0, -2)}${e}`)
+            : base.endsWith(".jsx")
+              ? [`${base.slice(0, -3)}tsx`]
+              : base.endsWith(".mjs")
+                ? [`${base.slice(0, -3)}mts`]
+                : base.endsWith(".cjs")
+                  ? [`${base.slice(0, -3)}cts`]
+                  : [];
           const candidates = [
             base,
+            ...tsMapped,
             ...MODULE_EXTENSIONS.map((e) => `${base}.${e}`),
             ...MODULE_EXTENSIONS.map((e) => `${base}/index.${e}`),
           ];
-          const target = candidates.find((c) => existsSync(join(ownerPath, c)));
+          const target = candidates.find((c) => isFile(join(ownerPath, c)));
           if (target && !seen.has(target)) queue.push(target);
         }
       }
@@ -314,30 +345,29 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       return {};
     }
   };
-  const pluginWebHalfCache = new Map();
-  /**
-   * Whether the plugin ships a web half the Web App imports (the `./web` export), as the base or
-   * the current tree says: a change that removes the export and its sources still selects the
-   * web side, whose generated table reads both.
-   */
-  const pluginHasWebHalf = (owner) => {
-    if (!pluginWebHalfCache.has(owner.name)) {
+  const pluginExportCache = new Map();
+  /** Whether the plugin manifest exports `subpath` in either the comparison base or HEAD. */
+  const pluginHasExport = (owner, subpath) => {
+    const key = `${owner.name}::${subpath}`;
+    if (!pluginExportCache.has(key)) {
       let atHead;
       try {
         atHead = readFileSync(join(owner.path, "package.json"), "utf8");
       } catch {
         atHead = null;
       }
-      pluginWebHalfCache.set(
-        owner.name,
+      pluginExportCache.set(
+        key,
         Boolean(
-          manifestExports(show(base, `${owner.dir}/package.json`) ?? "")["./web"] ??
-          manifestExports(atHead ?? "")["./web"],
+          manifestExports(show(base, `${owner.dir}/package.json`) ?? "")[subpath] ??
+          manifestExports(atHead ?? "")[subpath],
         ),
       );
     }
-    return pluginWebHalfCache.get(owner.name);
+    return pluginExportCache.get(key);
   };
+  const pluginHasWebHalf = (owner) => pluginHasExport(owner, "./web");
+  const pluginHasCliHalf = (owner) => pluginHasExport(owner, "./cli");
   const pluginClosureCache = new Map();
   /**
    * The plugin files its web half reaches through relative imports: the server half owns the
@@ -390,6 +420,7 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         // The web table is generated from the manifests' exports, so the Web App rebuilds —
         // with its dependents, when the change removes the export a web half shipped through.
         if (rest === "package.json" && pluginHasWebHalf(owner)) add(`${prefix}web`);
+        if (rest === "package.json" && pluginHasCliHalf(owner)) addDirect(`${prefix}cli`);
       } else if (rest.startsWith("src/web/")) {
         // The plugin's web half: only the Web App imports it.
         if (pluginHasWebHalf(owner)) add(`${prefix}web`);
@@ -771,7 +802,13 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     // The live provider tests call the model APIs: they run when the core sources that speak
     // to the providers changed (or everything did). They cost API credits and a secret, so
     // they never ride along with a package that merely resolves core.
-    live_provider: full || files.some((file) => file.startsWith("packages/core/src/llm/")),
+    live_provider:
+      full ||
+      files.some(
+        (file) =>
+          file.startsWith("packages/core/src/llm/") ||
+          file === "packages/core/test/llm.e2e.test.ts",
+      ),
   };
 }
 
@@ -794,8 +831,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const crossOS = plan.full
       ? "Cross-OS tests (macOS, Windows) run in full."
       : plan.macos_tests || plan.windows_tests
-        ? "Cross-OS tests (macOS, Windows) run: OS-sensitive input changed (an OS-coupled package's own sources, an OS-named or OS-branched file, the lockfile, or the installer or runtime paths)."
-        : "Cross-OS tests (macOS, Windows) are skipped: no OS-sensitive input changed. Pushes to main and the nightly workflow keep the complete cross-OS suite; the ci:full label forces it on a pull request.";
+        ? event !== "pull_request"
+          ? "Cross-OS tests (macOS, Windows) run for affected packages on this non-PR event."
+          : "Cross-OS tests (macOS, Windows) run: OS-sensitive input changed (an OS-coupled package's own sources, an OS-named or OS-branched file, the lockfile, or the installer or runtime paths)."
+        : "Cross-OS tests (macOS, Windows) are skipped: no OS-sensitive input changed. Pushes to main run cross-OS checks for affected packages, the nightly workflow runs the complete cross-OS suite, and the ci:full label forces full coverage on a pull request.";
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,
       `## CI scope\n\n${plan.reason}\n\n${plan.packages.length ? plan.packages.map((name) => `- \`${name}\``).join("\n") : "No package tasks are needed."}\n\n${crossOS}\n`,

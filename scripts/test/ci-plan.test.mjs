@@ -294,7 +294,7 @@ describe("affected CI", { concurrency: false }, () => {
     write("pnpm-workspace.yaml", 'packages:\n  - "packages/*"\n  - "plugins/*"\n  - "library/*"\n');
     allPackages = new Set([
       addPackage("core"),
-      addPackage("server", ["core", "session", "db", "panel"]),
+      addPackage("server", ["core", "session", "db"]),
       addPackage("cli", ["server"]),
       addPackage("desktop", ["cli"]),
       addPackage("ui", ["core"]),
@@ -305,13 +305,14 @@ describe("affected CI", { concurrency: false }, () => {
       addPackage("session", ["core"], "library", true, {
         exports: {
           ".": "./src/index.js",
-          "./catalog": "./src/catalog/index.js",
+          "./catalog": "./dist/catalog/index.js",
           "./web": "./src/web/index.js",
         },
       }),
       addPackage("db", ["core"], "library"),
       addPackage("terminal", ["core"], "library"),
       addPackage("workspace", [], "library"),
+      addPackage("workbench", [], "library"),
       addPackage("web-plugin"),
       addPackage("sandbox-example", ["core"], "plugins"),
       addPackage("catalog-only", [], "plugins", false),
@@ -337,11 +338,8 @@ describe("affected CI", { concurrency: false }, () => {
       'import { shared } from "./shared.js";\nexport const manager = shared;\n',
     );
     write("library/session/src/shared.js", "export const shared = true;\n");
-    write(
-      "library/session/src/catalog/index.js",
-      'import { data } from "./data.js";\nexport const catalog = data;\n',
-    );
-    write("library/session/src/catalog/data.js", "export const data = true;\n");
+    write("library/session/src/catalog/index.ts", 'export { data } from "./data.js";\n');
+    write("library/session/src/catalog/data.ts", "export const data = true;\n");
     write("library/session/src/web/index.js", 'export { App } from "./App.js";\n');
     write(
       "library/session/src/web/App.js",
@@ -349,7 +347,7 @@ describe("affected CI", { concurrency: false }, () => {
     );
     write(
       "library/session/src/web/Catalog.js",
-      'import { data } from "../catalog/data.js";\nexport const Catalog = data;\n',
+      'import { data } from "../catalog/index.js";\nexport const Catalog = data;\n',
     );
     // plugins/panel ships three halves its manifest exports: the root barrel and the CLI's
     // inputs on the server side, the web half beside them, and a types module both halves read.
@@ -724,6 +722,23 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(plan.packages.includes(name("web")), "and the web half reads it too");
   });
 
+  it("removing a plugin's ./cli export still checks the CLI that read it", () => {
+    const manifest = JSON.parse(readFileSync(join(cwd, "plugins/panel/package.json"), "utf8"));
+    delete manifest.exports["./cli"];
+    write("plugins/panel/package.json", JSON.stringify(manifest));
+    commit();
+    const plan = planCI({ cwd, base });
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes(name("cli")), "removing ./cli checks the CLI");
+  });
+
+  it("a plugin's workbenches/ catalog metadata routes to catalog readers without full CI", () => {
+    const plan = changed("plugins/catalog-only/workbenches/support/package.json");
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes(name("landing")));
+    assert.ok(plan.packages.includes(name("server")));
+  });
+
   it("a plugin's ./cli inputs check the CLI's command graph without the server", () => {
     const plan = changed("plugins/panel/src/cli/run.js");
     assert.equal(plan.full, false);
@@ -800,7 +815,7 @@ describe("affected CI", { concurrency: false }, () => {
   });
 
   it("a library file behind a non-web subpath export reaches the server and the web", () => {
-    const plan = changed("library/session/src/catalog/data.js");
+    const plan = changed("library/session/src/catalog/data.ts");
     assert.equal(plan.full, false);
     assert.ok(
       plan.packages.includes(name("server")),
@@ -912,6 +927,13 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(plan.full, false);
     assert.equal(plan.installer, true, "the installer tests read the offered sources");
     assert.equal(plan.e2e, false);
+  });
+
+  it("editing the live provider test file itself runs the live e2e without installer jobs", () => {
+    const plan = changed("packages/core/test/llm.e2e.test.ts", { event: "pull_request" });
+    assert.equal(plan.full, false);
+    assert.equal(plan.live_provider, true);
+    assert.equal(plan.installer, false);
   });
 
   it("the provider sources run the live e2e without the installer jobs", () => {
@@ -1151,6 +1173,12 @@ describe("affected CI", { concurrency: false }, () => {
       });
       assert.equal(files.macos_tests, true);
       assert.equal(files.windows_tests, true);
+      git("reset", "--hard", "--quiet", base);
+      const migrate = changed("library/workbench/src/migrate-state.ts", {
+        event: "pull_request",
+      });
+      assert.equal(migrate.macos_tests, true);
+      assert.equal(migrate.windows_tests, true);
     });
 
     it("a lockfile change keeps macOS and Windows on a pull request", () => {

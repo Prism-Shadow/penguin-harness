@@ -10,6 +10,7 @@ export function checkCIGate(needs) {
   const gates = {
     style: null,
     "plugin-versions": "plugins",
+    "linux-pty": "packaging",
     "npm-packaging": "packaging",
     typecheck: "typecheck",
     test: "tests",

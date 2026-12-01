@@ -32,7 +32,7 @@ on:
         required: false
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ inputs.ref || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_call' && github.run_id || inputs.ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -655,6 +655,7 @@ jobs:
         style,
         browser-smoke,
         plugin-versions,
+        linux-pty,
         npm-packaging,
         typecheck,
         test,
@@ -667,9 +668,9 @@ jobs:
       ]
     runs-on: ubuntu-latest
     steps:
+      # Always check out this workflow revision's gate script (never an older inputs.ref) so
+      # Nightly runs targeting older commits cannot silently bypass newly added gates.
       - uses: actions/checkout@v5
-        with:
-          ref: ${{ inputs.ref || '' }}
       - name: Every selected gate passed
         env:
           CI_NEEDS: ${{ toJSON(needs) }}
