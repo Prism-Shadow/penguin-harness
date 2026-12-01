@@ -649,7 +649,10 @@ describe("affected CI", { concurrency: false }, () => {
   });
 
   it("a plugin's manifest change also rebuilds the Web App that generates its web table", () => {
-    const plan = changed("plugins/panel/package.json");
+    const manifest = JSON.parse(readFileSync(join(cwd, "plugins/panel/package.json"), "utf8"));
+    write("plugins/panel/package.json", JSON.stringify({ ...manifest, version: "1.0.1" }));
+    commit();
+    const plan = planCI({ cwd, base });
     assert.ok(plan.packages.includes(name("web")));
     assert.ok(plan.packages.includes(name("landing")));
     assert.equal(plan.packaging, true, "the plugin manifest feeds what npm packs");
@@ -658,10 +661,7 @@ describe("affected CI", { concurrency: false }, () => {
   it("the goal hooks' scripts run under core", () => {
     const plan = changed("plugins/goal/hooks/run.js");
     assert.equal(plan.full, false);
-    assert.deepEqual(
-      new Set(plan.packages),
-      new Set(["@penguinharness/goal", name("core"), name("landing")]),
-    );
+    assert.deepEqual(new Set(plan.packages), new Set(["@penguinharness/goal", name("core")]));
     assert.equal(plan.plugins, true);
   });
 
@@ -713,10 +713,13 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(barrel.packages.includes(name("server")));
     assert.ok(barrel.packages.includes(name("web")));
     git("reset", "--hard", "--quiet", base);
-    const manifest = changed("library/session/package.json");
-    assert.ok(manifest.packages.includes(name("server")));
-    assert.ok(manifest.packages.includes(name("web")));
-    assert.equal(manifest.packaging, true, "library manifests feed what npm packs");
+    const manifest = JSON.parse(readFileSync(join(cwd, "library/session/package.json"), "utf8"));
+    write("library/session/package.json", JSON.stringify({ ...manifest, version: "1.0.1" }));
+    commit();
+    const plan = planCI({ cwd, base });
+    assert.ok(plan.packages.includes(name("server")));
+    assert.ok(plan.packages.includes(name("web")));
+    assert.equal(plan.packaging, true, "library manifests feed what npm packs");
   });
 
   it("the library packages run in their own Linux shard", () => {
@@ -734,11 +737,16 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(!rest.packages.includes(name("session")), "the library does not ride the rest shard");
   });
 
-  it("a plugin's web half and a core edit keep the rest shard's gallery guarantee", () => {
-    const plan = changed("packages/web/src/index.js");
+  it("a library web-half change keeps the rest shard's gallery guarantee beside the library shard", () => {
+    const plan = changed("library/session/src/web/App.js");
     const rest = plan.linux.include.find((entry) => entry.shard === "rest");
-    assert.ok(!rest.packages.includes(name("ui-gallery")), "the gallery is not in the rest shard");
-    assert.ok(plan.linux.include.some((entry) => entry.gallery));
+    assert.ok(rest.packages.includes(name("ui-gallery")), "the gallery stays in the rest shard");
+    assert.equal(rest.gallery, true, "and its layout checks run with it");
+    const libraryShards = plan.linux.include.filter(
+      (entry) => entry.shard === "library" || entry.shard.startsWith("library-"),
+    );
+    assert.ok(libraryShards.some((entry) => entry.packages.includes(name("session"))));
+    assert.ok(!rest.packages.includes(name("session")), "the library does not ride the rest shard");
   });
 
   it("a rename between existing packages checks both the old and new owners", () => {

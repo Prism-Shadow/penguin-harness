@@ -345,15 +345,17 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       // The other library packages resolve this one from both halves' sources; their suites run
       // without pulling their own dependents along.
       for (const dependent of dependentsOf(owner.name)) {
-        if (WEB_SIDE.has(dependent)) continue;
-        addDirect(dependent);
+        if (byName.get(dependent)?.dir?.startsWith("library/")) addDirect(dependent);
       }
       if (side === "web") {
         add(`${prefix}web`);
       } else {
         libraryServerTouched = true;
         // The server resolves every library package, and the packages that resolve the server
-        // minus the web side, which reads only the web half.
+        // and this one minus the web side, which reads only the web half.
+        for (const dependent of dependentsOf(owner.name)) {
+          if (!WEB_SIDE.has(dependent)) addDirect(dependent);
+        }
         for (const dependent of dependentsOf(`${prefix}server`)) {
           if (!WEB_SIDE.has(dependent)) addDirect(dependent);
         }
@@ -419,16 +421,18 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
   const nativeAffected = new Set(affected);
   // Packages built against the server's sources run when the server's own sources changed, or
   // when a library's server half did (their programs reach the libraries' sources too). A
-  // plugin's source change runs the server's suites directly and does not need them.
+  // plugin's source change runs the server's suites directly and does not need them. They join
+  // the affected set here, after the native snapshot above them: like the implicit consumers
+  // below, a suite that runs because of another package's change stays Linux-only.
   if (
     libraryServerTouched ||
     changedOwners.has(`${prefix}server`) ||
     graphAffected.has(`${prefix}server`)
   ) {
     for (const name of serverSourceReaders) {
-      addDirect(name);
+      affected.add(name);
       for (const dependent of dependentsOf(name)) {
-        if (!WEB_SIDE.has(dependent)) addDirect(dependent);
+        if (!WEB_SIDE.has(dependent)) affected.add(dependent);
       }
     }
   }
