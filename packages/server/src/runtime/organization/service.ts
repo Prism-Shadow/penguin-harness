@@ -140,7 +140,13 @@ import {
   employeeLeft,
   systemMessage,
 } from "./notices.js";
-import { appendChannelMessage, listTickets, syncApprovalMode, syncCaches } from "./reconcile.js";
+import {
+  appendChannelMessage,
+  listTickets,
+  reconcileOrg,
+  syncApprovalMode,
+  syncCaches,
+} from "./reconcile.js";
 import type { LoadedTicket } from "./reconcile.js";
 import { rotaWarnings } from "./rota.js";
 import { OrganizationScheduler } from "./scheduler.js";
@@ -610,9 +616,9 @@ export class OrganizationService {
     if (!isValidTimeZone(timezone)) throw badRequest(`Unknown timezone: ${timezone}`);
     const ceo = ceoAgentId(orgId);
     const dir = this.deps.store.dir(projectId, orgId);
-    // Check and create under the same lock: a competing create must see the completed
-    // organization before checking its CEO id, and a delete must not move a half-made layout.
-    await this.scheduler.withLock(projectId, orgId, async () => {
+    // Check and create under the same lock, through desk initialization and the first
+    // detail snapshot, so a queued delete cannot interrupt creation.
+    const detail = await this.scheduler.withLock(projectId, orgId, async () => {
       if (await this.deps.store.exists(projectId, orgId)) {
         throw new HttpError(409, "org_exists", `Organization id is already taken: ${orgId}`);
       }
@@ -696,17 +702,15 @@ export class OrganizationService {
         await this.deps.store.remove(dir);
         throw err;
       }
-    });
-    await this.scheduler.withLock(projectId, orgId, async () => {
       const org = await this.requireValidOrg(projectId, orgId);
       const spend = await computeSpend(this.deps, org, []);
       await dispatchToDesk(this.deps, org, ceo, { kind: "init" }, initBody(org), {
         hop: 0,
         budget: budgetLine(org, spend, ceo),
       });
+      await reconcileOrg(this.deps, projectId, orgId, { triggers: this.deps.companyModeEnabled() });
+      return this.detail(projectId, orgId, userId);
     });
-    await this.scheduler.reconcile(projectId, orgId);
-    const detail = await this.detail(projectId, orgId, userId);
     // LAST: the CEO's plugins' server modules may re-assemble the App, and the first run and the
     // reconcile above are this generation's to start.
     await this.deps.agents.ensureModules?.(projectId, ceo, DEFAULT_EMPLOYEE_PLUGINS, actor);

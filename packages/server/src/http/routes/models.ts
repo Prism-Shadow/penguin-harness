@@ -19,7 +19,7 @@ import type {
   PresetSyncMode,
   ProviderConnectionUpdate,
 } from "@prismshadow/penguin-library-model";
-import { routedClientType } from "@prismshadow/mmsp/credentials";
+import { canonicalClientType } from "@prismshadow/penguin-core/model-connection";
 import { Hono } from "hono";
 import { providerInfo } from "../../model-catalog/catalog.js";
 import type { DefaultModelResponse, ModelBalanceResponse } from "../../api/types.js";
@@ -117,13 +117,6 @@ function requireProviderId(id: string, label: string): string {
   );
 }
 
-function validateClientType(clientType: string | null, label: string): void {
-  // Validate an explicit protocol without falling back to inference from a model id.
-  if (clientType && routedClientType("", clientType) === null) {
-    throw badRequest(`${label} is not a supported client type: ${JSON.stringify(clientType)}.`);
-  }
-}
-
 /**
  * Validate one group connection change (`PUT /models/providers/:provider`, or a member of the
  * whole-table PUT's `providers`). Per field: omitted keeps it; `baseUrl` / `clientType` take a
@@ -153,8 +146,7 @@ function parseProviderUpdate(value: unknown, label: string): ProviderConnectionU
     if (p.clientType !== null && (typeof p.clientType !== "string" || p.clientType.length > 64)) {
       throw badRequest(`${label}.clientType must be null or a string of at most 64 characters.`);
     }
-    validateClientType(p.clientType, `${label}.clientType`);
-    update.clientType = p.clientType ? p.clientType : null;
+    update.clientType = canonicalClientType(p.clientType?.trim()) || null;
   }
   if (p.apiKey !== undefined) {
     if (typeof p.apiKey !== "string" || p.apiKey.trim().length === 0) {
@@ -214,10 +206,9 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
       if (typeof m.clientType !== "string" || m.clientType.length > 64) {
         throw badRequest(`models[${i}].clientType must be a string of at most 64 characters.`);
       }
-      validateClientType(m.clientType, `models[${i}].clientType`);
-      // An empty string is treated as "unspecified", leaving MMSP to route by the vendor
-      // family the modelId begins with.
-      if (m.clientType) entry.clientType = m.clientType;
+      // A blank row override follows its group's protocol, then inference from the model id.
+      const clientType = canonicalClientType(m.clientType.trim());
+      if (clientType) entry.clientType = clientType;
     }
     if (m.vision !== undefined) {
       if (typeof m.vision !== "boolean") {

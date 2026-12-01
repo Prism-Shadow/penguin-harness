@@ -2861,6 +2861,30 @@ describe("organization runtime", () => {
       expect(list.desks.map((d) => d.sessionId)).toEqual([renewed.sessionId]);
     });
 
+    it("finishes the CEO desk and initial detail before a queued delete", async () => {
+      let markCeoCreated!: () => void;
+      let continueCreate!: () => void;
+      const ceoCreated = new Promise<void>((resolve) => (markCeoCreated = resolve));
+      const createGate = new Promise<void>((resolve) => (continueCreate = resolve));
+      const createAgent = deps.agents.create;
+      deps.agents.create = async (...args) => {
+        await createAgent(...args);
+        markCeoCreated();
+        await createGate;
+      };
+
+      const creating = service.create(P, { orgId: ORG, mission: "Build it" }, "alice");
+      await Promise.race([ceoCreated, creating]);
+      const deleting = service.delete(P, ORG);
+      continueCreate();
+      const [detail] = await Promise.all([creating, deleting]);
+
+      expect(detail.orgId).toBe(ORG);
+      expect(detail.ceoDeskSessionId).toBe(started[0]?.sessionId);
+      expect(started).toHaveLength(1);
+      expect(await store.exists(P, ORG)).toBe(false);
+    });
+
     it("deletes the organization and nothing else: its files to the trash, its Agents and Sessions left alone", async () => {
       await createOrg();
       const desk = await service.desk(P, ORG, CEO, {});

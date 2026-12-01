@@ -21,6 +21,7 @@ import { spawnHelperHint } from "./spawn-helper.js";
 import { loadedNodePtyDir } from "./pty-module.js";
 import {
   TerminalSession,
+  disposeManagedTerminal,
   expandHomePath,
   type CreateTerminalSessionOptions,
   type TerminalNotice,
@@ -104,12 +105,17 @@ export class TerminalManager {
   /** Paired unregister per pty (register's return): the only way an entry leaves the registry. */
   private readonly unregisters = new Map<string, () => void>();
 
-  async create(request: CreateTerminalRequest): Promise<TerminalSession> {
+  async create(
+    request: CreateTerminalRequest,
+    checkSession?: () => void,
+  ): Promise<TerminalSession> {
     const cwd = await resolveCwd(request.cwd);
 
+    // The Session may have been deleted during cwd I/O. From this check through track(),
+    // nothing yields: deletion either wins here or reaps the registered PTY, and concurrent
+    // first opens see the preceding request's PTY even when the user's quota is full.
+    checkSession?.();
     const owned = this.list(request.ownerUserId).filter((session) => session.alive);
-    // From here through track() no operation yields. Concurrent first opens therefore
-    // see the preceding request's actual PTY, including when the user's quota is full.
     if (request.reuseSession && request.sessionId) {
       const existing = owned.findLast((session) => session.info().sessionId === request.sessionId);
       if (existing) return existing;
@@ -194,7 +200,9 @@ export class TerminalManager {
     );
     this.unregisters.set(
       session.id,
-      this.resources.register(resourceId(session.id), session, () => session.dispose()),
+      this.resources.register(resourceId(session.id), session, () =>
+        disposeManagedTerminal(session),
+      ),
     );
   }
 
@@ -207,18 +215,10 @@ export class TerminalManager {
     for (const id of ids) {
       const session = this.resources.claim<TerminalSession>(resourceId(id));
       if (session === undefined) continue;
-      this.sessions.set(session.id, session);
-      this.exitUnsubs.set(
-        session.id,
-        session.onExit(() => this.scheduleReap(session.id)),
-      );
       // Re-register under THIS generation: the overwrite retires the previous owner's
       // paired unregister (it no-ops from now on), and ours becomes the live one — the
       // registry's ownership rule, applied to adoption.
-      this.unregisters.set(
-        session.id,
-        this.resources.register(resourceId(session.id), session, () => session.dispose()),
-      );
+      this.track(session);
       // Died during the swap freeze: its exit fired into the PREVIOUS generation (whose
       // listeners are detached by then), so this listener will never fire — reap it here
       // or nobody ever releases its registry entry.
@@ -333,10 +333,7 @@ export class TerminalManager {
 
   /** Server shutdown: every pty is a child process and must not outlive us. */
   disposeAll(): void {
-    for (const timer of this.reapTimers.values()) clearTimeout(timer);
-    this.reapTimers.clear();
-    for (const session of this.sessions.values()) session.dispose();
-    this.sessions.clear();
+    for (const id of this.sessions.keys()) this.reap(id);
   }
 }
 

@@ -35,6 +35,10 @@
  *   the row's key, else the group's, on the group's endpoint; a group key reaches only the rows
  *   on its endpoint's origin (never Atria, never a row re-pointed at another host); a
  *   user-defined group's table goes with its last row.
+ * - Model writes trim and normalize client types; blanks remove row overrides or clear a group
+ *   on either route. A whole-table save can echo an unsupported protocol on the row or group
+ *   that already stores it, but new or changed unsupported values are rejected without a write.
+ *   The narrow group route also rejects an explicit unsupported value already stored there.
  * - "Add new models" adds only the missing, non-retired presets with their promotions — a
  *   scheduled row's included, billed on top of its off-peak tier — each stored against its
  *   group's table field by field (a field the table holds is followed, one it lacks is written on
@@ -2290,6 +2294,102 @@ describe("group connections ([providers.<id>])", () => {
       });
     } finally {
       vi.unstubAllEnvs();
+    }
+  });
+
+  it("normalizes padded client types and clears blank overrides on both save routes", async () => {
+    const model = { provider: "my-lab", modelId: "lab-chat" };
+    const baseUrl = "https://lab.example/v1";
+    const group = groupUrl(model.provider);
+    const get = async () => (await (await api.get(url())).json()) as ModelsResponse;
+
+    const saved = await api.put(url(), {
+      models: [{ ...model, clientType: "  OpEnAI\t" }],
+      providers: { "my-lab": { baseUrl, clientType: "  gemini-generate-content  " } },
+    });
+    expect(saved.status).toBe(200);
+    const before = await get();
+    expect(pick(before, model.provider, model.modelId).clientType).toBe("openai-chat");
+    expect(before.providers["my-lab"]?.clientType).toBe("gemini-generate-content");
+
+    const clearedByTable = await api.put(url(), {
+      models: [{ ...model, clientType: " \t" }],
+      providers: { "my-lab": { clientType: " \t" } },
+    });
+    expect(clearedByTable.status).toBe(200);
+    const cleared = await get();
+    expect(pick(cleared, model.provider, model.modelId)).not.toHaveProperty("clientType");
+    expect(cleared.providers["my-lab"]).toEqual({ baseUrl });
+
+    expect((await api.put(group, { clientType: "  OPENAI  " })).status).toBe(200);
+    const setByGroup = await get();
+    expect(pick(setByGroup, model.provider, model.modelId).effective).toMatchObject({
+      clientType: "openai-chat",
+      clientTypeSource: "provider",
+    });
+    expect((await api.put(group, { clientType: " \t" })).status).toBe(200);
+    expect((await get()).providers["my-lab"]).toEqual({ baseUrl });
+  });
+
+  it("round-trips unsupported protocols only on the rows and groups that store them", async () => {
+    const legacy = " unsupported-legacy-protocol ";
+    const old = { provider: "my-lab", modelId: "lab-old" };
+    const other = { provider: "my-lab", modelId: "lab-chat" };
+    await t.deps.projectConfigService.writeRaw(projectId, {
+      providers: { "my-lab": { client_type: legacy } },
+      models: [
+        { provider: old.provider, model_id: old.modelId, client_type: legacy },
+        { provider: other.provider, model_id: other.modelId },
+      ],
+    });
+    const get = async () => (await (await api.get(url())).json()) as ModelsResponse;
+    const loaded = await get();
+    const models = loaded.models.map(({ provider, modelId, clientType }) => ({
+      provider,
+      modelId,
+      clientType,
+      ...(modelId === other.modelId ? { displayName: "Edited model" } : {}),
+    }));
+    const saved = await api.put(url(), { models, providers: loaded.providers });
+    expect(saved.status).toBe(200);
+    const before = await get();
+    expect(pick(before, old.provider, old.modelId).clientType).toBe(legacy);
+    expect(pick(before, other.provider, other.modelId).displayName).toBe("Edited model");
+    expect(before.providers["my-lab"]?.clientType).toBe(legacy);
+
+    const changed = "unknown-protocol";
+    const legacyPatch = { clientType: legacy };
+    const changes = [
+      [url(), { models: [{ ...old, clientType: changed }] }, "models[0].clientType"],
+      [
+        url(),
+        { models: [...models, { ...old, provider: "other-lab", ...legacyPatch }] },
+        "models[2].clientType",
+      ],
+      [
+        url(),
+        { models: [{ ...old, modelId: "lab-renamed", renamedFrom: old, ...legacyPatch }] },
+        "models[0].clientType",
+      ],
+      [
+        url(),
+        { models, providers: { "my-lab": { clientType: changed } } },
+        "providers.my-lab.clientType",
+      ],
+      [
+        url(),
+        { models, providers: { "other-lab": legacyPatch } },
+        "providers.other-lab.clientType",
+      ],
+      [groupUrl("my-lab"), legacyPatch, "body.clientType"],
+    ] as const;
+    for (const [endpoint, body, field] of changes) {
+      const res = await api.put(endpoint, body);
+      expect(res.status, field).toBe(400);
+      const { error } = (await res.json()) as ErrorBody;
+      expect(error.code).toBe("bad_request");
+      expect(error.message).toContain(field);
+      expect(await get()).toEqual(before);
     }
   });
 

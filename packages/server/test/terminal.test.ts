@@ -15,8 +15,10 @@
  *   and frees a slot without touching another Session's shell.
  * - Given Dock shells for several archived Sessions, batch deletion frees every selected slot
  *   without touching another Session's shell.
+ * - If a Session is deleted while an open resolves its cwd, neither route (including the
+ *   scoped home fallback) can leave a shell bound to the deleted Session.
  */
-import { sessionRow } from "./fixtures/session.js";
+import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { describe, expect, it, vi, afterEach } from "vitest";
 import fs from "node:fs/promises";
 import fsSync from "node:fs";
@@ -661,6 +663,53 @@ describePty("terminal API", () => {
       await t.cleanup();
     }
   });
+
+  it.each(["generic", "scoped workspace", "scoped home fallback"])(
+    "rejects a %s open when its Session is deleted during cwd resolution",
+    async (route) => {
+      const t = await createTestApp();
+      try {
+        const api = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+        const sessionId = uniqueSessionId();
+        const workspace = path.join(t.root, "terminal-workspace");
+        const fallback = route === "scoped home fallback";
+        if (!fallback) await fs.mkdir(workspace);
+        t.deps.sessionsRepo.insert(sessionRow(sessionId, { workspace }));
+        const cwd = await fs.realpath(fallback ? os.homedir() : workspace);
+
+        // Hold the real result of the final cwd I/O until the Session DELETE completes.
+        // For the fallback, the missing workspace fails naturally before this home stat.
+        const stat = fs.stat.bind(fs);
+        let deletion: Promise<Response> | undefined;
+        const slowStat = vi.spyOn(fs, "stat").mockImplementation(async (target, options) => {
+          const result = await stat(target, options);
+          if (target === cwd && deletion === undefined) {
+            deletion = Promise.resolve(api.delete(`/api/sessions/${sessionId}`));
+            await deletion;
+          }
+          return result;
+        });
+        let res: Response;
+        try {
+          res =
+            route === "generic"
+              ? await api.post("/api/terminals", { sessionId, cwd: workspace })
+              : await api.post(
+                  `/api/terminals/projects/default_project/session-resources/${sessionId}/open`,
+                  {},
+                );
+        } finally {
+          slowStat.mockRestore();
+        }
+        expect((await deletion)?.status).toBe(204);
+        expect(res.status).toBe(404);
+        expect(await res.json()).toMatchObject({ error: { code: "session_not_found" } });
+        expect(await (await api.get("/api/terminals")).json()).toEqual({ terminals: [] });
+      } finally {
+        await t.cleanup();
+      }
+    },
+  );
 
   it("opens a Session's first shell once across clients and reuses it at the limit", async () => {
     const t = await createTestApp();

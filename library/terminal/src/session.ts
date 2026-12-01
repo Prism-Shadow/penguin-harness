@@ -538,6 +538,28 @@ export class TerminalSession {
   }
 }
 
+// Keep the subscriptions on the held PTY across swaps. An adopted older PTY can
+// carry them without adding a required member to the parked resource contract.
+const DISPOSE_LISTENERS = Symbol.for("penguin-harness.terminal.dispose-listeners");
+type ManagedTerminal = TerminalSession & { [DISPOSE_LISTENERS]?: Set<() => void> };
+
+export function onTerminalDispose(session: TerminalSession, listener: () => void): () => void {
+  const listeners = ((session as ManagedTerminal)[DISPOSE_LISTENERS] ??= new Set());
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** Final disposal, not shell exit: an exited shell stays readable during its grace period. */
+export function disposeManagedTerminal(session: TerminalSession): void {
+  const listeners = (session as ManagedTerminal)[DISPOSE_LISTENERS];
+  if (listeners) {
+    const callbacks = [...listeners];
+    listeners.clear();
+    for (const listener of callbacks) safely(listener);
+  }
+  session.dispose();
+}
+
 function clampDimension(value: number | undefined, fallback: number, max: number): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
   return Math.min(Math.max(Math.trunc(value), 1), max);
