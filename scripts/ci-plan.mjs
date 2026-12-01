@@ -409,15 +409,15 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         }
       } else if (rest.startsWith("src/") || PLUGIN_BUILD_CONFIG.test(rest)) {
         if (pluginWebClosure(owner).has(rest)) {
-          // The plugin's two halves both reach this file: run both sides through the plain
-          // graph rather than guessing one.
+          // The plugin's two halves both reach this file: run the web half beside the
+          // server app edge (the server loads plugins at runtime without naming them in package.json).
           add(owner.name);
-        } else {
-          addServerAppEdge();
-          if (owner.dir === "plugins/agent-state-git") {
-            addDirect(`${prefix}desktop`);
-            runtimeForPackedChecks = true;
-          }
+          if (pluginHasWebHalf(owner)) add(`${prefix}web`);
+        }
+        addServerAppEdge();
+        if (owner.dir === "plugins/agent-state-git") {
+          addDirect(`${prefix}desktop`);
+          runtimeForPackedChecks = true;
         }
       } else if (rest.startsWith("hooks/")) {
         // Hooks are loaded at runtime; core's suite executes the goal hooks' scripts.
