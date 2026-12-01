@@ -31,16 +31,21 @@ interface Group {
   order: number;
   /** The one path this group serves; every path under its prefix when omitted. */
   only?: string;
+  /** A mount-form contribution: the host hands the group it built to this function. */
+  mount?: (app: Hono<AppEnv>) => void;
 }
 
 /** A group that answers with the user the gate put on the context, or "anonymous". */
-function group({ only, ...g }: Group): Contributed {
-  const app = new Hono<AppEnv>();
-  app.all(only ?? "*", (c) =>
-    c.json({ group: g.id, user: (c.var.user as UserRow | undefined)?.userId ?? "anonymous" }),
-  );
+function group({ only, mount, ...g }: Group): Contributed {
+  const code =
+    mount ??
+    ((app: Hono<AppEnv>) => {
+      app.all(only ?? "*", (c) =>
+        c.json({ group: g.id, user: (c.var.user as UserRow | undefined)?.userId ?? "anonymous" }),
+      );
+    });
   const { id, ...data } = g;
-  return { id, from: "test", data, code: app };
+  return { id, from: "test", data, code };
 }
 
 function assemble(groups: Group[]): {
@@ -86,6 +91,35 @@ function assemble(groups: Group[]): {
 }
 
 describe("a route group's auth flag", () => {
+  it("hands a mount the group the host built, as the contribution's data stands", async () => {
+    const handed: unknown[] = [];
+    const app = assemble([
+      { id: "members", prefix: "/api/members", auth: "user", order: 10 },
+      {
+        id: "mounted",
+        prefix: "/api/mounted",
+        auth: "none",
+        order: 11,
+        mount: (group) => {
+          handed.push(group);
+          group.all("*", (c) =>
+            c.json({
+              group: "mounted",
+              user: (c.var.user as UserRow | undefined)?.userId ?? "anonymous",
+            }),
+          );
+        },
+      },
+    ]);
+
+    const res = await app.fetch("/api/mounted/inside");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ group: "mounted", user: "anonymous" });
+    // The group is the host's own Hono copy — the same class the assembled surface runs on.
+    expect(handed).toHaveLength(1);
+    expect(handed[0]).toBeInstanceOf(Hono);
+  });
+
   it("leaves a public /api group public when it is ordered after a protected one", async () => {
     const app = assemble([
       { id: "members", prefix: "/api/members", auth: "user", order: 10 },

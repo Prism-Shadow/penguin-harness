@@ -17,12 +17,10 @@
  */
 import { Bind, Module, Use } from "@prismshadow/penguin-core/plugin";
 import type { ClassCtx } from "@prismshadow/penguin-core/plugin";
-import type { Hono } from "hono";
 import { FsLimiter } from "@prismshadow/penguin-server/plugin";
 import type {
   Access,
   AgentConfig,
-  AppEnv,
   DataLayout,
   DeletingFolders,
   Desktop,
@@ -33,6 +31,7 @@ import type {
   SessionActivity,
   SessionIndex,
   SessionServiceIface,
+  RouteMount,
   TraceIndex,
   TraceIndexStore,
 } from "@prismshadow/penguin-server/plugin";
@@ -75,7 +74,7 @@ export class StorageModule {
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traceStore!: TraceIndexStore;
   @Use() private readonly fileReveal!: FileReveal;
-  @Bind("StorageModule.routes") routes!: Hono<AppEnv>;
+  @Bind("StorageModule.routes") routes!: RouteMount;
   /** Ends this generation's measurements when it is disposed. */
   private readonly stopping = new AbortController();
 

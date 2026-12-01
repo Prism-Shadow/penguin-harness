@@ -70,6 +70,29 @@ export abstract class Http {
 
 export type { UpgradeCaller, WebSocketUpgrade } from "./upgrade-endpoints.js";
 
+/**
+ * A route group's router, as the host hands it to a contributing module: the host's own copy of
+ * Hono, typed for the app's environment (`AppEnv` — the signed-in user, how the session was
+ * established). A plugin never builds one: it mounts its handlers onto the group the host
+ * passes (see {@link RouteMount}), so the whole surface runs on one Hono copy and a plugin's
+ * bundle carries none.
+ */
+export type RouteGroup = Hono<AppEnv>;
+
+/**
+ * The code half of an `HttpModule.routes` contribution: mounts the group's handlers onto the
+ * router the host hands it — `this.routes = mountMyRoutes(deps)` in `setup()`, where
+ * `mountMyRoutes` fills the group it receives and returns nothing. The host builds every group
+ * with its own Hono copy and calls the mount with it, so a plugin imports no `hono` at all
+ * (the route helpers it needs — the error type, the body and query readers, the human gate —
+ * come from `@prismshadow/penguin-server/plugin`).
+ *
+ * An older contribution whose code half is a bare Hono app — a plugin's own bundled copy — is
+ * still mounted, and its default error handler is made to hand errors to the App's handler
+ * (http/foreign-groups.ts); new contributions bind a mount.
+ */
+export type RouteMount = (group: RouteGroup) => void;
+
 export interface HttpSlots {
   /**
    * A route group. `auth: "user"` accepts a cookie or the local API token; `"token"` accepts
@@ -78,12 +101,14 @@ export interface HttpSlots {
    * group judges its callers' origin itself (a caller that is cross-origin by design, such as a
    * browser extension): such groups are mounted ahead of the others and of the same-origin rule
    * for writes, which so never runs for a request one of them answers (http/own-origin.ts). The
-   * code half is the Hono app — any copy of Hono: one built with a plugin's own copy is made to
-   * hand its errors to the App's handler (http/foreign-groups.ts).
+   * code half is a {@link RouteMount}: the host builds the group with its own Hono copy and the
+   * mount fills it. A bare Hono app built with another copy (a plugin's own bundle) is still
+   * mounted, and its default error handler is made to hand its errors to the App's handler
+   * (http/foreign-groups.ts).
    */
   routes: Slot<
     { prefix: string; auth: "user" | "token" | "none"; order: number; origin?: "own" },
-    Opaque<"Hono", Hono<AppEnv>>
+    Opaque<"RouteMount", RouteMount>
   >;
   /**
    * A WebSocket endpoint: the upgrades whose path `prefix` covers (that path, or below it;
@@ -116,14 +141,23 @@ export class HttpModule {
   @Provide() http!: Http;
   setup({ contributions }: ClassCtx) {
     const routes = [...(contributions.routes ?? [])]
-      .map((c) => ({
-        id: c.id,
-        prefix: c.data.prefix as string,
-        auth: c.data.auth as "user" | "token" | "none",
-        order: c.data.order as number,
-        ...(c.data.origin === "own" ? { origin: "own" as const } : {}),
-        app: c.code as Hono<AppEnv>,
-      }))
+      .map((c) => {
+        const group = {
+          id: c.id,
+          prefix: c.data.prefix as string,
+          auth: c.data.auth as "user" | "token" | "none",
+          order: c.data.order as number,
+          ...(c.data.origin === "own" ? { origin: "own" as const } : {}),
+        };
+        // A mount fills the group this copy builds; a bare Hono app (an older contribution's
+        // bundled copy) is mounted as it is, its errors adopted below.
+        if (typeof c.code === "function") {
+          const app = new Hono<AppEnv>();
+          (c.code as RouteMount)(app);
+          return { ...group, app };
+        }
+        return { ...group, app: c.code as Hono<AppEnv> };
+      })
       .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
     for (const r of routes) adoptGroup(r.app);
     const upgrade = upgradeDispatch(

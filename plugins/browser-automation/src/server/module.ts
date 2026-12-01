@@ -28,32 +28,34 @@ import type { DatabaseSync } from "node:sqlite";
 import pkg from "../../package.json" with { type: "json" };
 import { Bind, Component, Interface, Module, Provide, Use } from "@prismshadow/penguin-core/plugin";
 import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/plugin";
-import type { Hono } from "hono";
 import type {
   BrowserBackend,
   BuiltinBrowserServerEvent,
   UiPrefs,
 } from "@prismshadow/penguin-server/api";
-import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
-import { readResourceLimit } from "@prismshadow/penguin-library-setting/resource-limits";
-import { BROWSER_EXTENSIONS_KEY } from "@prismshadow/penguin-library-setting/repos/server-settings";
-import { ensureInstallId, shellPortOf, userChannelKey } from "@prismshadow/penguin-server/plugin";
-import type {
-  Access,
-  AppEnv,
-  Channels,
-  Clock,
-  Config,
-  Db,
-  Desktop,
-  Log,
-  Paths,
-  SessionDrivers,
-  SessionIndex,
-  Settings,
-  UiPrefsStore,
-  Users,
-  WebSocketUpgrade,
+import {
+  BROWSER_EXTENSIONS_KEY,
+  BrowserExtensionsRepo,
+  ensureInstallId,
+  readResourceLimit,
+  shellPortOf,
+  userChannelKey,
+  type Access,
+  type AppEnv,
+  type Channels,
+  type Clock,
+  type Config,
+  type Db,
+  type Desktop,
+  type Log,
+  type Paths,
+  type RouteMount,
+  type SessionDrivers,
+  type SessionIndex,
+  type Settings,
+  type UiPrefsStore,
+  type Users,
+  type WebSocketUpgrade,
 } from "@prismshadow/penguin-server/plugin";
 import type { BrowserExtensionAdmission } from "./extension-hub.js";
 import type { ExtensionSocket } from "./extension-link.js";
@@ -187,8 +189,8 @@ export class BuiltinBrowserRoutes {
   @Use() private readonly access!: Access;
   @Use() private readonly config!: Config;
   @Provide() gate!: BrowserExtensionGate;
-  @Bind("BuiltinBrowserRoutes.routes") routes!: Hono<AppEnv>;
-  @Bind("BuiltinBrowserRoutes.pair") pairRoutes!: Hono<AppEnv>;
+  @Bind("BuiltinBrowserRoutes.routes") routes!: RouteMount;
+  @Bind("BuiltinBrowserRoutes.pair") pairRoutes!: RouteMount;
   @Bind("BuiltinBrowserRoutes.extensionSocket") extensionSocket!: WebSocketUpgrade;
   @Bind("BuiltinBrowserRoutes.hubSocket") hubSocket!: WebSocketUpgrade;
 

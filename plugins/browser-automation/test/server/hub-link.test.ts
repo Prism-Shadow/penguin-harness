@@ -170,7 +170,9 @@ async function machine(
     c.set("sessionVia", admin ? "token" : "desktop");
     await next();
   });
-  app.route("/api/builtin-browser", builtinBrowserRoutes(browser, {}));
+  const group = new Hono<AppEnv>();
+  builtinBrowserRoutes(browser, {})(group);
+  app.route("/api/builtin-browser", group);
   // The host checks the session cookie before the endpoint runs (`auth: "user"`); here the
   // caller is named by a header instead.
   const endpoint = hubUpgrade({ gate: () => browser, log: () => undefined });

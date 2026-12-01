@@ -39,7 +39,6 @@
  * the plugin face). An unavailable browser answers 503 `browser_unavailable` with a `reason`
  * beside the code.
  */
-import { Hono } from "hono";
 import type { Context } from "hono";
 import type {
   BrowserBackend,
@@ -62,6 +61,7 @@ import {
   closeSessionResources,
   countSessionResources,
   type AppEnv,
+  type RouteMount,
   type SessionResourceAccess,
   publicOriginOf,
   requireHuman,
@@ -167,457 +167,465 @@ const adminRequired = () =>
 export function builtinBrowserRoutes(
   browser: BuiltinBrowser,
   deps: BrowserRouteDeps = {},
-): Hono<AppEnv> {
-  const app = new Hono<AppEnv>();
-
-  // The reason travels beside the code; every other error goes to the App's own handler.
-  app.onError((err, c) => {
-    if (err instanceof BrowserUnavailableError) {
-      return c.json({ error: { code: err.code, message: err.message, reason: err.reason } }, 503);
-    }
-    throw err;
-  });
-
-  /**
-   * Who the call acts for: the signed-in user, or — for the admin API token naming a session —
-   * the human driving that session, so an agent drives its own user's Chrome.
-   */
-  const actorOf = (c: Context<AppEnv>, sessionId: string | undefined): Actor => {
-    const own = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
-    const actor =
-      c.var.sessionVia === "token" && sessionId !== undefined
-        ? (deps.driverOf?.(sessionId) ?? own)
-        : own;
-    if (sessionId !== undefined && deps.resourceAccess) {
-      const project =
-        deps.resourceAccess.sessions.findById(sessionId)?.projectId ?? draftProject(sessionId);
-      if (!project) throw new HttpError(404, "session_not_found", "Session is unavailable.");
-      deps.resourceAccess.access.requireProjectAccess(actor.userId, project);
-    }
-    return actor;
-  };
-  const queryActor = (c: Context<AppEnv>) => actorOf(c, sessionIdQuery(c));
-  const bodyActor = (c: Context<AppEnv>, body: Body) =>
-    actorOf(c, sessionIdOf(body) ?? sessionIdQuery(c));
-  const hub = () => {
-    if (browser.extensions === null || deps.pairing === undefined) {
-      throw new HttpError(404, "not_found", "This server does not offer driving your own Chrome.");
-    }
-    return { extensions: browser.extensions, pairing: deps.pairing };
-  };
-
-  app.get("/status", async (c) =>
-    c.json((await browser.status(queryActor(c), sessionIdQuery(c))) satisfies BuiltinBrowserStatus),
-  );
-
-  app.get("/backend", (c) =>
-    c.json(browser.backendChoice(queryActor(c)) satisfies BrowserBackendResponse),
-  );
-
-  app.put("/backend", async (c) => {
-    requireHuman(c);
-    const body = await jsonBody(c);
-    const backend = body.backend;
-    if (typeof backend !== "string" || !BACKENDS.includes(backend as BrowserBackend)) {
-      throw badRequest('backend is "builtin" or "chrome".');
-    }
-    const actor = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
-    return c.json(
-      browser.setBackend(actor, backend as BrowserBackend) satisfies BrowserBackendResponse,
-    );
-  });
-
-  app.post("/extension/pairings", (c) => {
-    requireHuman(c);
-    const { extensions, pairing } = hub();
-    const userId = c.var.user.userId;
-    if (extensions.unavailability(userId) === "extension_disabled") {
-      throw new BrowserUnavailableError("extension_disabled");
-    }
-    const minted = pairing.mint(userId);
-    return c.json({
-      ...minted,
-      // The address the extension is to pair with is the one the browser is on. Not the
-      // request's `Origin`: a call over the API socket carries none, and a relay may rewrite it.
-      origin: publicOriginOf(c, deps.trustProxy ?? false),
-    } satisfies BrowserExtensionPairingResponse);
-  });
-
-  app.get("/extension", (c) =>
-    c.json(hub().extensions.list(c.var.user.userId) satisfies BrowserExtensionsResponse),
-  );
-
-  app.delete("/extension/:id", (c) => {
-    if (!hub().extensions.revoke(c.var.user.userId, c.req.param("id"))) {
-      throw new HttpError(404, "not_found", "No Chrome with that id is paired to your account.");
-    }
-    return c.body(null, 204);
-  });
-
-  const management = deps.resourceAccess;
-  if (management) {
-    const path = "/projects/:projectId/session-resources";
-    app.get(path, (c) => {
-      requireHuman(c);
-      const actor = actorOf(c, undefined);
-      return c.json(
-        countSessionResources(management, actor.userId, c.req.param("projectId"), () =>
-          browser.managedTabInventory(actor),
-        ),
-      );
+): RouteMount {
+  return (app) => {
+    // The reason travels beside the code; every other error goes to the App's own handler.
+    app.onError((err, c) => {
+      if (err instanceof BrowserUnavailableError) {
+        return c.json({ error: { code: err.code, message: err.message, reason: err.reason } }, 503);
+      }
+      throw err;
     });
-    const groupPath = "/projects/:projectId/session-resources/:sessionId/tabs";
-    const groupActor = (c: Context<AppEnv>, projectId: string, sessionId: string) => {
-      requireHuman(c);
-      const actor = actorOf(c, sessionId);
-      management.access.requireProjectAccess(actor.userId, projectId);
-      if (management.sessions.findById(sessionId)?.projectId !== projectId)
-        throw new HttpError(404, "session_not_found", "Session is unavailable.");
+
+    /**
+     * Who the call acts for: the signed-in user, or — for the admin API token naming a session —
+     * the human driving that session, so an agent drives its own user's Chrome.
+     */
+    const actorOf = (c: Context<AppEnv>, sessionId: string | undefined): Actor => {
+      const own = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
+      const actor =
+        c.var.sessionVia === "token" && sessionId !== undefined
+          ? (deps.driverOf?.(sessionId) ?? own)
+          : own;
+      if (sessionId !== undefined && deps.resourceAccess) {
+        const project =
+          deps.resourceAccess.sessions.findById(sessionId)?.projectId ?? draftProject(sessionId);
+        if (!project) throw new HttpError(404, "session_not_found", "Session is unavailable.");
+        deps.resourceAccess.access.requireProjectAccess(actor.userId, project);
+      }
       return actor;
     };
-    app.get(groupPath, (c) => {
-      const { projectId, sessionId } = c.req.param();
-      const actor = groupActor(c, projectId, sessionId);
-      return c.json({
-        tabs: browser.managedTabs(actor).filter((tab) => tab.sessionId === sessionId),
-      });
-    });
-    app.post(groupPath, async (c) => {
-      const { projectId, sessionId } = c.req.param();
-      const actor = groupActor(c, projectId, sessionId);
-      const body = await jsonBody(c);
-      return c.json(
-        { tab: await browser.openManagedTab(actor, sessionId, optString(body, "url")) },
-        201,
-      );
-    });
-    app.post(`${groupPath}/:tab/activate` as const, async (c) => {
-      const { projectId, sessionId, tab } = c.req.param();
-      await browser.activateManagedTab(groupActor(c, projectId, sessionId), Number(tab), sessionId);
-      return c.body(null, 204);
-    });
-    app.delete(`${groupPath}/:tab` as const, async (c) => {
-      const { projectId, sessionId, tab } = c.req.param();
-      const actor = groupActor(c, projectId!, sessionId!);
-      await browser.closeManagedTab(actor, Number(tab), sessionId!);
-      return c.body(null, 204);
-    });
-    app.post(path + "/close", async (c) => {
-      requireHuman(c);
-      const actor = actorOf(c, undefined);
-      const body = await jsonBody(c);
-      return c.json(
-        await closeSessionResources(
-          management,
-          actor.userId,
-          c.req.param("projectId")!,
-          body.sessionIds,
-          () => browser.managedTabs(actor),
-          (id, sessionId) => browser.closeManagedTab(actor, id, sessionId),
-        ),
-      );
-    });
-  }
-  app.get("/tabs", async (c) => c.json(await browser.listTabs(queryActor(c), sessionIdQuery(c))));
-
-  app.post("/tabs", async (c) => {
-    const body = await jsonBody(c);
-    const url = optString(body, "url");
-    const activate = optBool(body, "activate");
-    const sessionId = sessionIdOf(body);
-    const projectId = c.var.sessionVia === "token" ? undefined : optString(body, "projectId");
-    const actor = bodyActor(c, body);
-    if (projectId !== undefined && management) {
-      management.access.requireProjectAccess(actor.userId, projectId);
-      if (
-        sessionId !== undefined &&
-        (management.sessions.findById(sessionId)?.projectId ?? draftProject(sessionId)) !==
-          projectId
-      ) {
-        throw new HttpError(404, "session_not_found", "Session is unavailable.");
+    const queryActor = (c: Context<AppEnv>) => actorOf(c, sessionIdQuery(c));
+    const bodyActor = (c: Context<AppEnv>, body: Body) =>
+      actorOf(c, sessionIdOf(body) ?? sessionIdQuery(c));
+    const hub = () => {
+      if (browser.extensions === null || deps.pairing === undefined) {
+        throw new HttpError(
+          404,
+          "not_found",
+          "This server does not offer driving your own Chrome.",
+        );
       }
-    }
-    const tab = await browser.openTab(actor, {
-      ...(projectId !== undefined ? { projectId } : {}),
-      ...(url !== undefined ? { url } : {}),
-      ...(activate !== undefined ? { activate } : {}),
-      ...(sessionId !== undefined ? { sessionId } : {}),
-    });
-    return c.json({ tab } satisfies { tab: BuiltinBrowserTab });
-  });
+      return { extensions: browser.extensions, pairing: deps.pairing };
+    };
 
-  app.post("/tabs/session", async (c) => {
-    requireHuman(c);
-    const body = await jsonBody(c);
-    const fromSessionId = requiredString(body, "fromSessionId").slice(0, 200);
-    const sessionId = requiredString(body, "sessionId").slice(0, 200);
-    const actor = actorOf(c, sessionId);
-    if (management) {
-      const target = management.sessions.findById(sessionId);
-      const sourceProject =
-        management.sessions.findById(fromSessionId)?.projectId ?? draftProject(fromSessionId);
-      if (!target || target.projectId !== sourceProject)
-        throw new HttpError(404, "session_not_found", "Session is unavailable.");
-    }
-    browser.adoptSession(actor, fromSessionId, sessionId);
-    return c.body(null, 204);
-  });
-
-  app.post("/tabs/claim", async (c) => {
-    const body = await jsonBody(c);
-    const requestId = requiredString(body, "requestId");
-    const tabId = optInt(body, "tabId", 0, Number.MAX_SAFE_INTEGER);
-    if (tabId === undefined) throw badRequest("tabId is required.");
-    await browser.claim(actorOf(c, undefined), requestId, tabId);
-    return c.body(null, 204);
-  });
-
-  app.post("/tabs/on-screen", async (c) => {
-    const body = await jsonBody(c);
-    const tabId = body.tabId;
-    if (
-      tabId !== null &&
-      (typeof tabId !== "number" || !Number.isSafeInteger(tabId) || tabId < 0)
-    ) {
-      throw badRequest("tabId is the tab on screen, or null for none.");
-    }
-    browser.setOnScreen(actorOf(c, undefined), tabId);
-    return c.body(null, 204);
-  });
-
-  app.post("/tabs/:tab/activate", async (c) => {
-    const body = await jsonBody(c);
-    const tab = await browser.activate(
-      bodyActor(c, body),
-      c.req.param("tab"),
-      sessionIdOf(body) ?? sessionIdQuery(c),
-    );
-    return c.json({ tab } satisfies { tab: BuiltinBrowserTab });
-  });
-
-  app.delete("/tabs/:tab", async (c) => {
-    await browser.close(queryActor(c), c.req.param("tab"), sessionIdQuery(c));
-    return c.body(null, 204);
-  });
-
-  app.post("/tabs/:tab/navigate", async (c) => {
-    const body = await jsonBody(c);
-    const tab = await browser.navigate(
-      bodyActor(c, body),
-      c.req.param("tab"),
-      body.url,
-      sessionIdOf(body) ?? sessionIdQuery(c),
-    );
-    return c.json({ tab } satisfies { tab: BuiltinBrowserTab });
-  });
-
-  app.post("/tabs/:tab/scan", async (c) => {
-    const body = await jsonBody(c);
-    const textOnly = optBool(body, "textOnly");
-    const maxChars = optInt(body, "maxChars", 500, 2_000_000);
-    const instruction = optString(body, "instruction");
-    const result = await browser.scan(
-      bodyActor(c, body),
-      c.req.param("tab"),
-      {
-        ...(textOnly !== undefined ? { textOnly } : {}),
-        ...(maxChars !== undefined ? { maxChars } : {}),
-        ...(instruction !== undefined ? { instruction } : {}),
-      },
-      sessionIdOf(body) ?? sessionIdQuery(c),
-    );
-    return c.json(result);
-  });
-
-  app.post("/tabs/:tab/exec", async (c) => {
-    const body = await jsonBody(c);
-    const script = requiredString(body, "script");
-    const noMonitor = optBool(body, "noMonitor");
-    const timeoutMs = optInt(body, "timeoutMs", 1_000, 600_000);
-    const acceptDialogs = optBool(body, "acceptDialogs");
-    const result = await browser.exec(
-      bodyActor(c, body),
-      c.req.param("tab"),
-      script,
-      {
-        ...(noMonitor !== undefined ? { noMonitor } : {}),
-        ...(timeoutMs !== undefined ? { timeoutMs } : {}),
-        ...(acceptDialogs !== undefined ? { acceptDialogs } : {}),
-      },
-      sessionIdOf(body) ?? sessionIdQuery(c),
-    );
-    return c.json(result);
-  });
-
-  app.post("/tabs/:tab/click", async (c) => {
-    const body = await jsonBody(c);
-    const selector = optString(body, "selector");
-    const x = optNumber(body, "x");
-    const y = optNumber(body, "y");
-    let target: { selector: string; index?: number } | { x: number; y: number };
-    if (selector !== undefined && selector.trim() !== "") {
-      const index = optInt(body, "index", 0, 100_000);
-      target = { selector, ...(index !== undefined ? { index } : {}) };
-    } else if (x !== undefined && y !== undefined) {
-      target = { x, y };
-    } else {
-      throw badRequest(
-        "Name the element to click with selector (and index), or a point with x and y.",
-      );
-    }
-    const acceptDialogs = optBool(body, "acceptDialogs");
-    return c.json(
-      await browser.click(
-        bodyActor(c, body),
-        c.req.param("tab"),
-        target,
-        acceptDialogs !== undefined ? { acceptDialogs } : {},
-        sessionIdOf(body) ?? sessionIdQuery(c),
+    app.get("/status", async (c) =>
+      c.json(
+        (await browser.status(queryActor(c), sessionIdQuery(c))) satisfies BuiltinBrowserStatus,
       ),
     );
-  });
 
-  app.post("/tabs/:tab/type", async (c) => {
-    const body = await jsonBody(c);
-    const text = requiredString(body, "text", true);
-    const selector = optString(body, "selector");
-    const submit = optBool(body, "submit");
-    const acceptDialogs = optBool(body, "acceptDialogs");
-    return c.json(
-      await browser.type(
+    app.get("/backend", (c) =>
+      c.json(browser.backendChoice(queryActor(c)) satisfies BrowserBackendResponse),
+    );
+
+    app.put("/backend", async (c) => {
+      requireHuman(c);
+      const body = await jsonBody(c);
+      const backend = body.backend;
+      if (typeof backend !== "string" || !BACKENDS.includes(backend as BrowserBackend)) {
+        throw badRequest('backend is "builtin" or "chrome".');
+      }
+      const actor = { userId: c.var.user.userId, isAdmin: c.var.user.isAdmin };
+      return c.json(
+        browser.setBackend(actor, backend as BrowserBackend) satisfies BrowserBackendResponse,
+      );
+    });
+
+    app.post("/extension/pairings", (c) => {
+      requireHuman(c);
+      const { extensions, pairing } = hub();
+      const userId = c.var.user.userId;
+      if (extensions.unavailability(userId) === "extension_disabled") {
+        throw new BrowserUnavailableError("extension_disabled");
+      }
+      const minted = pairing.mint(userId);
+      return c.json({
+        ...minted,
+        // The address the extension is to pair with is the one the browser is on. Not the
+        // request's `Origin`: a call over the API socket carries none, and a relay may rewrite it.
+        origin: publicOriginOf(c, deps.trustProxy ?? false),
+      } satisfies BrowserExtensionPairingResponse);
+    });
+
+    app.get("/extension", (c) =>
+      c.json(hub().extensions.list(c.var.user.userId) satisfies BrowserExtensionsResponse),
+    );
+
+    app.delete("/extension/:id", (c) => {
+      if (!hub().extensions.revoke(c.var.user.userId, c.req.param("id"))) {
+        throw new HttpError(404, "not_found", "No Chrome with that id is paired to your account.");
+      }
+      return c.body(null, 204);
+    });
+
+    const management = deps.resourceAccess;
+    if (management) {
+      const path = "/projects/:projectId/session-resources";
+      app.get(path, (c) => {
+        requireHuman(c);
+        const actor = actorOf(c, undefined);
+        return c.json(
+          countSessionResources(management, actor.userId, c.req.param("projectId"), () =>
+            browser.managedTabInventory(actor),
+          ),
+        );
+      });
+      const groupPath = "/projects/:projectId/session-resources/:sessionId/tabs";
+      const groupActor = (c: Context<AppEnv>, projectId: string, sessionId: string) => {
+        requireHuman(c);
+        const actor = actorOf(c, sessionId);
+        management.access.requireProjectAccess(actor.userId, projectId);
+        if (management.sessions.findById(sessionId)?.projectId !== projectId)
+          throw new HttpError(404, "session_not_found", "Session is unavailable.");
+        return actor;
+      };
+      app.get(groupPath, (c) => {
+        const { projectId, sessionId } = c.req.param();
+        const actor = groupActor(c, projectId, sessionId);
+        return c.json({
+          tabs: browser.managedTabs(actor).filter((tab) => tab.sessionId === sessionId),
+        });
+      });
+      app.post(groupPath, async (c) => {
+        const { projectId, sessionId } = c.req.param();
+        const actor = groupActor(c, projectId, sessionId);
+        const body = await jsonBody(c);
+        return c.json(
+          { tab: await browser.openManagedTab(actor, sessionId, optString(body, "url")) },
+          201,
+        );
+      });
+      app.post(`${groupPath}/:tab/activate` as const, async (c) => {
+        const { projectId, sessionId, tab } = c.req.param();
+        await browser.activateManagedTab(
+          groupActor(c, projectId, sessionId),
+          Number(tab),
+          sessionId,
+        );
+        return c.body(null, 204);
+      });
+      app.delete(`${groupPath}/:tab` as const, async (c) => {
+        const { projectId, sessionId, tab } = c.req.param();
+        const actor = groupActor(c, projectId!, sessionId!);
+        await browser.closeManagedTab(actor, Number(tab), sessionId!);
+        return c.body(null, 204);
+      });
+      app.post(path + "/close", async (c) => {
+        requireHuman(c);
+        const actor = actorOf(c, undefined);
+        const body = await jsonBody(c);
+        return c.json(
+          await closeSessionResources(
+            management,
+            actor.userId,
+            c.req.param("projectId")!,
+            body.sessionIds,
+            () => browser.managedTabs(actor),
+            (id, sessionId) => browser.closeManagedTab(actor, id, sessionId),
+          ),
+        );
+      });
+    }
+    app.get("/tabs", async (c) => c.json(await browser.listTabs(queryActor(c), sessionIdQuery(c))));
+
+    app.post("/tabs", async (c) => {
+      const body = await jsonBody(c);
+      const url = optString(body, "url");
+      const activate = optBool(body, "activate");
+      const sessionId = sessionIdOf(body);
+      const projectId = c.var.sessionVia === "token" ? undefined : optString(body, "projectId");
+      const actor = bodyActor(c, body);
+      if (projectId !== undefined && management) {
+        management.access.requireProjectAccess(actor.userId, projectId);
+        if (
+          sessionId !== undefined &&
+          (management.sessions.findById(sessionId)?.projectId ?? draftProject(sessionId)) !==
+            projectId
+        ) {
+          throw new HttpError(404, "session_not_found", "Session is unavailable.");
+        }
+      }
+      const tab = await browser.openTab(actor, {
+        ...(projectId !== undefined ? { projectId } : {}),
+        ...(url !== undefined ? { url } : {}),
+        ...(activate !== undefined ? { activate } : {}),
+        ...(sessionId !== undefined ? { sessionId } : {}),
+      });
+      return c.json({ tab } satisfies { tab: BuiltinBrowserTab });
+    });
+
+    app.post("/tabs/session", async (c) => {
+      requireHuman(c);
+      const body = await jsonBody(c);
+      const fromSessionId = requiredString(body, "fromSessionId").slice(0, 200);
+      const sessionId = requiredString(body, "sessionId").slice(0, 200);
+      const actor = actorOf(c, sessionId);
+      if (management) {
+        const target = management.sessions.findById(sessionId);
+        const sourceProject =
+          management.sessions.findById(fromSessionId)?.projectId ?? draftProject(fromSessionId);
+        if (!target || target.projectId !== sourceProject)
+          throw new HttpError(404, "session_not_found", "Session is unavailable.");
+      }
+      browser.adoptSession(actor, fromSessionId, sessionId);
+      return c.body(null, 204);
+    });
+
+    app.post("/tabs/claim", async (c) => {
+      const body = await jsonBody(c);
+      const requestId = requiredString(body, "requestId");
+      const tabId = optInt(body, "tabId", 0, Number.MAX_SAFE_INTEGER);
+      if (tabId === undefined) throw badRequest("tabId is required.");
+      await browser.claim(actorOf(c, undefined), requestId, tabId);
+      return c.body(null, 204);
+    });
+
+    app.post("/tabs/on-screen", async (c) => {
+      const body = await jsonBody(c);
+      const tabId = body.tabId;
+      if (
+        tabId !== null &&
+        (typeof tabId !== "number" || !Number.isSafeInteger(tabId) || tabId < 0)
+      ) {
+        throw badRequest("tabId is the tab on screen, or null for none.");
+      }
+      browser.setOnScreen(actorOf(c, undefined), tabId);
+      return c.body(null, 204);
+    });
+
+    app.post("/tabs/:tab/activate", async (c) => {
+      const body = await jsonBody(c);
+      const tab = await browser.activate(
+        bodyActor(c, body),
+        c.req.param("tab"),
+        sessionIdOf(body) ?? sessionIdQuery(c),
+      );
+      return c.json({ tab } satisfies { tab: BuiltinBrowserTab });
+    });
+
+    app.delete("/tabs/:tab", async (c) => {
+      await browser.close(queryActor(c), c.req.param("tab"), sessionIdQuery(c));
+      return c.body(null, 204);
+    });
+
+    app.post("/tabs/:tab/navigate", async (c) => {
+      const body = await jsonBody(c);
+      const tab = await browser.navigate(
+        bodyActor(c, body),
+        c.req.param("tab"),
+        body.url,
+        sessionIdOf(body) ?? sessionIdQuery(c),
+      );
+      return c.json({ tab } satisfies { tab: BuiltinBrowserTab });
+    });
+
+    app.post("/tabs/:tab/scan", async (c) => {
+      const body = await jsonBody(c);
+      const textOnly = optBool(body, "textOnly");
+      const maxChars = optInt(body, "maxChars", 500, 2_000_000);
+      const instruction = optString(body, "instruction");
+      const result = await browser.scan(
         bodyActor(c, body),
         c.req.param("tab"),
         {
-          text,
-          ...(selector !== undefined && selector.trim() !== "" ? { selector } : {}),
-          ...(submit !== undefined ? { submit } : {}),
+          ...(textOnly !== undefined ? { textOnly } : {}),
+          ...(maxChars !== undefined ? { maxChars } : {}),
+          ...(instruction !== undefined ? { instruction } : {}),
+        },
+        sessionIdOf(body) ?? sessionIdQuery(c),
+      );
+      return c.json(result);
+    });
+
+    app.post("/tabs/:tab/exec", async (c) => {
+      const body = await jsonBody(c);
+      const script = requiredString(body, "script");
+      const noMonitor = optBool(body, "noMonitor");
+      const timeoutMs = optInt(body, "timeoutMs", 1_000, 600_000);
+      const acceptDialogs = optBool(body, "acceptDialogs");
+      const result = await browser.exec(
+        bodyActor(c, body),
+        c.req.param("tab"),
+        script,
+        {
+          ...(noMonitor !== undefined ? { noMonitor } : {}),
+          ...(timeoutMs !== undefined ? { timeoutMs } : {}),
           ...(acceptDialogs !== undefined ? { acceptDialogs } : {}),
         },
         sessionIdOf(body) ?? sessionIdQuery(c),
+      );
+      return c.json(result);
+    });
+
+    app.post("/tabs/:tab/click", async (c) => {
+      const body = await jsonBody(c);
+      const selector = optString(body, "selector");
+      const x = optNumber(body, "x");
+      const y = optNumber(body, "y");
+      let target: { selector: string; index?: number } | { x: number; y: number };
+      if (selector !== undefined && selector.trim() !== "") {
+        const index = optInt(body, "index", 0, 100_000);
+        target = { selector, ...(index !== undefined ? { index } : {}) };
+      } else if (x !== undefined && y !== undefined) {
+        target = { x, y };
+      } else {
+        throw badRequest(
+          "Name the element to click with selector (and index), or a point with x and y.",
+        );
+      }
+      const acceptDialogs = optBool(body, "acceptDialogs");
+      return c.json(
+        await browser.click(
+          bodyActor(c, body),
+          c.req.param("tab"),
+          target,
+          acceptDialogs !== undefined ? { acceptDialogs } : {},
+          sessionIdOf(body) ?? sessionIdQuery(c),
+        ),
+      );
+    });
+
+    app.post("/tabs/:tab/type", async (c) => {
+      const body = await jsonBody(c);
+      const text = requiredString(body, "text", true);
+      const selector = optString(body, "selector");
+      const submit = optBool(body, "submit");
+      const acceptDialogs = optBool(body, "acceptDialogs");
+      return c.json(
+        await browser.type(
+          bodyActor(c, body),
+          c.req.param("tab"),
+          {
+            text,
+            ...(selector !== undefined && selector.trim() !== "" ? { selector } : {}),
+            ...(submit !== undefined ? { submit } : {}),
+            ...(acceptDialogs !== undefined ? { acceptDialogs } : {}),
+          },
+          sessionIdOf(body) ?? sessionIdQuery(c),
+        ),
+      );
+    });
+
+    app.post("/tabs/:tab/screenshot", async (c) => {
+      const body = await jsonBody(c);
+      const fullPage = optBool(body, "fullPage");
+      const shot = await browser.screenshot(
+        bodyActor(c, body),
+        c.req.param("tab"),
+        fullPage !== undefined ? { fullPage } : {},
+        sessionIdOf(body) ?? sessionIdQuery(c),
+      );
+      return c.json(shot satisfies BuiltinBrowserScreenshot);
+    });
+
+    app.post("/tabs/:tab/cdp", async (c) => {
+      const body = await jsonBody(c);
+      const method = requiredString(body, "method");
+      if (!/^[A-Za-z]+\.[A-Za-z]+$/.test(method)) {
+        throw badRequest("method is a CDP method name, Domain.method (e.g. Page.navigate).");
+      }
+      const params = body.params;
+      if (
+        params !== undefined &&
+        (typeof params !== "object" || params === null || Array.isArray(params))
+      ) {
+        throw badRequest("params must be a JSON object.");
+      }
+      const result = await browser.cdp(
+        bodyActor(c, body),
+        c.req.param("tab"),
+        method,
+        params as Record<string, unknown> | undefined,
+        sessionIdOf(body) ?? sessionIdQuery(c),
+      );
+      return c.json({ result });
+    });
+
+    app.get("/import/sources", async (c) =>
+      c.json(
+        (await browser.listImportSources(
+          queryActor(c),
+        )) satisfies BuiltinBrowserImportSourcesResponse,
       ),
     );
-  });
 
-  app.post("/tabs/:tab/screenshot", async (c) => {
-    const body = await jsonBody(c);
-    const fullPage = optBool(body, "fullPage");
-    const shot = await browser.screenshot(
-      bodyActor(c, body),
-      c.req.param("tab"),
-      fullPage !== undefined ? { fullPage } : {},
-      sessionIdOf(body) ?? sessionIdQuery(c),
-    );
-    return c.json(shot satisfies BuiltinBrowserScreenshot);
-  });
-
-  app.post("/tabs/:tab/cdp", async (c) => {
-    const body = await jsonBody(c);
-    const method = requiredString(body, "method");
-    if (!/^[A-Za-z]+\.[A-Za-z]+$/.test(method)) {
-      throw badRequest("method is a CDP method name, Domain.method (e.g. Page.navigate).");
-    }
-    const params = body.params;
-    if (
-      params !== undefined &&
-      (typeof params !== "object" || params === null || Array.isArray(params))
-    ) {
-      throw badRequest("params must be a JSON object.");
-    }
-    const result = await browser.cdp(
-      bodyActor(c, body),
-      c.req.param("tab"),
-      method,
-      params as Record<string, unknown> | undefined,
-      sessionIdOf(body) ?? sessionIdQuery(c),
-    );
-    return c.json({ result });
-  });
-
-  app.get("/import/sources", async (c) =>
-    c.json(
-      (await browser.listImportSources(
-        queryActor(c),
-      )) satisfies BuiltinBrowserImportSourcesResponse,
-    ),
-  );
-
-  app.post("/import", async (c) => {
-    const body = await jsonBody(c);
-    const sourceId = requiredString(body, "sourceId");
-    const cookies = optBool(body, "cookies");
-    const history = optBool(body, "history");
-    const domains = body.domains;
-    if (
-      domains !== undefined &&
-      (!Array.isArray(domains) || !domains.every((d) => typeof d === "string"))
-    ) {
-      throw badRequest("domains must be a list of site names.");
-    }
-    const result = await browser.importFrom(bodyActor(c, body), {
-      sourceId,
-      ...(sessionIdOf(body) !== undefined ? { sessionId: sessionIdOf(body)! } : {}),
-      ...(c.var.sessionVia !== "token" && typeof body.projectId === "string"
-        ? { projectId: body.projectId }
-        : {}),
-      ...(cookies !== undefined ? { cookies } : {}),
-      ...(history !== undefined ? { history } : {}),
-      ...(Array.isArray(domains)
-        ? { domains: (domains as string[]).map((d) => d.trim()).filter((d) => d !== "") }
-        : {}),
+    app.post("/import", async (c) => {
+      const body = await jsonBody(c);
+      const sourceId = requiredString(body, "sourceId");
+      const cookies = optBool(body, "cookies");
+      const history = optBool(body, "history");
+      const domains = body.domains;
+      if (
+        domains !== undefined &&
+        (!Array.isArray(domains) || !domains.every((d) => typeof d === "string"))
+      ) {
+        throw badRequest("domains must be a list of site names.");
+      }
+      const result = await browser.importFrom(bodyActor(c, body), {
+        sourceId,
+        ...(sessionIdOf(body) !== undefined ? { sessionId: sessionIdOf(body)! } : {}),
+        ...(c.var.sessionVia !== "token" && typeof body.projectId === "string"
+          ? { projectId: body.projectId }
+          : {}),
+        ...(cookies !== undefined ? { cookies } : {}),
+        ...(history !== undefined ? { history } : {}),
+        ...(Array.isArray(domains)
+          ? { domains: (domains as string[]).map((d) => d.trim()).filter((d) => d !== "") }
+          : {}),
+      });
+      return c.json(result satisfies BuiltinBrowserImportResult);
     });
-    return c.json(result satisfies BuiltinBrowserImportResult);
-  });
 
-  app.get("/settings", async (c) => {
-    if (!c.var.user.isAdmin) throw adminRequired();
-    return c.json((await browser.getSettings()) satisfies BuiltinBrowserSettings);
-  });
+    app.get("/settings", async (c) => {
+      if (!c.var.user.isAdmin) throw adminRequired();
+      return c.json((await browser.getSettings()) satisfies BuiltinBrowserSettings);
+    });
 
-  app.put("/settings", async (c) => {
-    if (!c.var.user.isAdmin) throw adminRequired();
-    const body = await jsonBody(c);
-    if (!("homepage" in body)) {
-      throw badRequest("homepage is required: a web address, or null for none.");
-    }
-    const saved = await browser.updateSettings({ homepage: body.homepage });
-    return c.json(saved satisfies BuiltinBrowserSettings);
-  });
+    app.put("/settings", async (c) => {
+      if (!c.var.user.isAdmin) throw adminRequired();
+      const body = await jsonBody(c);
+      if (!("homepage" in body)) {
+        throw badRequest("homepage is required: a web address, or null for none.");
+      }
+      const saved = await browser.updateSettings({ homepage: body.homepage });
+      return c.json(saved satisfies BuiltinBrowserSettings);
+    });
 
-  app.get("/history", (c) => {
-    const raw = c.req.query("limit");
-    const limit = raw === undefined || raw === "" ? 20 : Number(raw);
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
-      throw badRequest("limit must be an integer from 1 to 500.");
-    }
-    const entries = browser.searchHistory(queryActor(c), c.req.query("q") ?? "", limit);
-    return c.json({ entries } satisfies BuiltinBrowserHistoryResponse);
-  });
+    app.get("/history", (c) => {
+      const raw = c.req.query("limit");
+      const limit = raw === undefined || raw === "" ? 20 : Number(raw);
+      if (!Number.isSafeInteger(limit) || limit < 1 || limit > 500) {
+        throw badRequest("limit must be an integer from 1 to 500.");
+      }
+      const entries = browser.searchHistory(queryActor(c), c.req.query("q") ?? "", limit);
+      return c.json({ entries } satisfies BuiltinBrowserHistoryResponse);
+    });
 
-  app.delete("/history", (c) => {
-    browser.clearHistory(queryActor(c));
-    return c.body(null, 204);
-  });
+    app.delete("/history", (c) => {
+      browser.clearHistory(queryActor(c));
+      return c.body(null, 204);
+    });
 
-  app.post("/clear-data", async (c) => {
-    const body = await jsonBody(c);
-    const storages = body.storages;
-    if (
-      !Array.isArray(storages) ||
-      storages.length === 0 ||
-      !storages.every((s) => typeof s === "string" && STORAGES.has(s))
-    ) {
-      throw badRequest('storages is a non-empty list of "cookies", "cache" and "storage".');
-    }
-    await browser.clearData(
-      bodyActor(c, body),
-      storages as ("cookies" | "cache" | "storage")[],
-      sessionIdOf(body),
-      c.var.sessionVia === "token" ? undefined : optString(body, "projectId"),
-    );
-    return c.body(null, 204);
-  });
-
-  return app;
+    app.post("/clear-data", async (c) => {
+      const body = await jsonBody(c);
+      const storages = body.storages;
+      if (
+        !Array.isArray(storages) ||
+        storages.length === 0 ||
+        !storages.every((s) => typeof s === "string" && STORAGES.has(s))
+      ) {
+        throw badRequest('storages is a non-empty list of "cookies", "cache" and "storage".');
+      }
+      await browser.clearData(
+        bodyActor(c, body),
+        storages as ("cookies" | "cache" | "storage")[],
+        sessionIdOf(body),
+        c.var.sessionVia === "token" ? undefined : optString(body, "projectId"),
+      );
+      return c.body(null, 204);
+    });
+  };
 }
 
 /**
@@ -628,59 +636,59 @@ export function builtinBrowserRoutes(
  * server on the loopback or the LAN; any other Origin is refused outright, and a request with
  * none (a tool, a test) is let through.
  */
-export function extensionPairRoutes(pairing: ExtensionPairing | null): Hono<AppEnv> {
-  const app = new Hono<AppEnv>();
-  /** The extension's origin may read the answer; a web page's is refused, none is a tool. */
-  const answer = (c: Context<AppEnv>, respond: () => Response | Promise<Response>) => {
-    const origin = c.req.header("origin");
-    if (origin !== undefined && !isPenguinExtensionOrigin(origin)) {
-      return c.json(
-        errorBody("forbidden_origin", "Only the PenguinHarness Browser extension pairs here."),
-        403,
-      );
-    }
-    if (origin !== undefined) {
-      c.header("Access-Control-Allow-Origin", origin);
-      c.header("Vary", "Origin");
-    }
-    return respond();
+export function extensionPairRoutes(pairing: ExtensionPairing | null): RouteMount {
+  return (app) => {
+    /** The extension's origin may read the answer; a web page's is refused, none is a tool. */
+    const answer = (c: Context<AppEnv>, respond: () => Response | Promise<Response>) => {
+      const origin = c.req.header("origin");
+      if (origin !== undefined && !isPenguinExtensionOrigin(origin)) {
+        return c.json(
+          errorBody("forbidden_origin", "Only the PenguinHarness Browser extension pairs here."),
+          403,
+        );
+      }
+      if (origin !== undefined) {
+        c.header("Access-Control-Allow-Origin", origin);
+        c.header("Vary", "Origin");
+      }
+      return respond();
+    };
+    app.options("/", (c) =>
+      answer(c, () => {
+        c.header("Access-Control-Allow-Methods", "POST, OPTIONS");
+        c.header("Access-Control-Allow-Headers", "content-type");
+        c.header("Access-Control-Max-Age", "600");
+        if (c.req.header("access-control-request-private-network") === "true") {
+          c.header("Access-Control-Allow-Private-Network", "true");
+        }
+        return c.body(null, 204);
+      }),
+    );
+    app.post("/", (c) =>
+      answer(c, async () => {
+        try {
+          if (pairing === null) {
+            throw new HttpError(
+              404,
+              "not_found",
+              "This server does not offer driving your own Chrome.",
+            );
+          }
+          const body = await jsonBody(c);
+          const paired = pairing.pair({
+            code: requiredString(body, "code"),
+            name: requiredString(body, "name"),
+            version: requiredString(body, "version"),
+          });
+          return c.json(paired satisfies BrowserExtensionPairResponse);
+        } catch (err) {
+          // Answered here, with the CORS headers, so the extension can read why.
+          if (err instanceof HttpError) {
+            return c.json(errorBody(err.code, err.message), err.status as 400);
+          }
+          throw err;
+        }
+      }),
+    );
   };
-  app.options("/", (c) =>
-    answer(c, () => {
-      c.header("Access-Control-Allow-Methods", "POST, OPTIONS");
-      c.header("Access-Control-Allow-Headers", "content-type");
-      c.header("Access-Control-Max-Age", "600");
-      if (c.req.header("access-control-request-private-network") === "true") {
-        c.header("Access-Control-Allow-Private-Network", "true");
-      }
-      return c.body(null, 204);
-    }),
-  );
-  app.post("/", (c) =>
-    answer(c, async () => {
-      try {
-        if (pairing === null) {
-          throw new HttpError(
-            404,
-            "not_found",
-            "This server does not offer driving your own Chrome.",
-          );
-        }
-        const body = await jsonBody(c);
-        const paired = pairing.pair({
-          code: requiredString(body, "code"),
-          name: requiredString(body, "name"),
-          version: requiredString(body, "version"),
-        });
-        return c.json(paired satisfies BrowserExtensionPairResponse);
-      } catch (err) {
-        // Answered here, with the CORS headers, so the extension can read why.
-        if (err instanceof HttpError) {
-          return c.json(errorBody(err.code, err.message), err.status as 400);
-        }
-        throw err;
-      }
-    }),
-  );
-  return app;
 }

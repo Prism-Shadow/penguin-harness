@@ -21,7 +21,7 @@
 import { Bind, Component, Use } from "@prismshadow/penguin-core/plugin";
 import type { ClassCtx, Plugin } from "@prismshadow/penguin-core/plugin";
 import type { CliCommandCode } from "@prismshadow/penguin-core/cli";
-import type { Hono } from "hono";
+import type { RouteMount } from "@prismshadow/penguin-server/plugin";
 import { bindingCode, type BindingCode } from "./accepts.js";
 import { cancelCommand, listCommand, operationCommand, statusCommand } from "./cli.js";
 import {
@@ -32,7 +32,7 @@ import {
   ProjectModels,
   SessionLookup,
 } from "./host.js";
-import { toolRoutes, type RouteEnv } from "./routes.js";
+import { toolRoutes } from "./routes.js";
 import { busySessions } from "./runs.js";
 import { ToolStore } from "./store.js";
 import { Tools } from "./tools.js";
@@ -328,7 +328,7 @@ export class MultimodalToolRoutes {
   @Use() private readonly layout!: DataLayout;
   @Use() private readonly access!: ProjectAccess;
   @Use() private readonly sessions!: SessionLookup;
-  @Bind("multimodal-tools.routes") routes!: Hono<RouteEnv>;
+  @Bind("multimodal-tools.routes") routes!: RouteMount;
 
   setup() {
     const tools = new Tools({

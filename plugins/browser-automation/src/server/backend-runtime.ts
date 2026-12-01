@@ -22,7 +22,6 @@
  * Every agent action names a tab (`active` included), makes it the active one, and is
  * bracketed by `builtin_browser_activity` events so the window can show the agent at work.
  */
-import { DEFAULT_BROWSER_LIMIT } from "@prismshadow/penguin-library-setting/resource-limits";
 import os from "node:os";
 import type {
   BrowserBackend,
@@ -38,7 +37,7 @@ import type {
   DesktopBrowserCommand,
   DesktopBrowserEvent,
 } from "@prismshadow/penguin-server/api";
-import { HttpError } from "@prismshadow/penguin-server/plugin";
+import { DEFAULT_BROWSER_LIMIT, HttpError } from "@prismshadow/penguin-server/plugin";
 import { BrowserActions, DEFAULT_ACTION_TIMING } from "./actions.js";
 import type { ActionTiming } from "./actions.js";
 import { BrowserDriver, mapLinkError, tabCrashedError } from "./driver.js";

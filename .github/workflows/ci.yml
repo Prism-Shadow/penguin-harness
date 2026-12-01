@@ -99,6 +99,11 @@ jobs:
       - name: Lint (oxlint)
         run: pnpm lint
 
+      # Pure DI for plugins: no direct `hono`, private `library/*`, cross-plugin or server
+      # imports, no `resources.claim()`; the library cross-import ratchet may only shrink.
+      - name: Plugin & library boundaries
+        run: pnpm check:plugin-boundary
+
       # A workflow that does not parse produces a run with zero jobs and no annotation
       # anywhere useful -- the failure this very file shipped once, over a double-quoted
       # string in a ${{ }} expression, where only single quotes are legal. Cheap to catch.

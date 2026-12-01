@@ -9,7 +9,8 @@ import fs from "node:fs/promises";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
 import type { ProjectAccess, SessionLookup } from "../src/host.js";
-import { toolRoutes, type RouteEnv } from "../src/routes.js";
+import type { AppEnv } from "@prismshadow/penguin-server/plugin";
+import { toolRoutes } from "../src/routes.js";
 import { Tools } from "../src/tools.js";
 import { answer, bindings, modelTable, PNG, scriptedModel, tempRoot } from "./helpers.js";
 
@@ -53,16 +54,15 @@ async function setup() {
     models: modelTable([{ ...IMAGE }]),
     root,
   });
-  const app = new Hono<RouteEnv>();
+  const app = new Hono<AppEnv>();
   app.use(async (c, next) => {
-    c.set("user", { userId: "u1", isAdmin: false });
+    c.set("user", { userId: "u1", isAdmin: false } as AppEnv["Variables"]["user"]);
     await next();
   });
   // Mounted as the host mounts it, under the Project's id.
-  app.route(
-    "/api/projects/:projectId/multimodal-tools",
-    toolRoutes({ tools: () => tools, access, sessions }),
-  );
+  const group = new Hono<AppEnv>();
+  toolRoutes({ tools: () => tools, access, sessions })(group);
+  app.route("/api/projects/:projectId/multimodal-tools", group);
   const runs = async (sessionId: string) =>
     (
       (await (await app.request(`${BASE}/sessions/${sessionId}/runs`)).json()) as {

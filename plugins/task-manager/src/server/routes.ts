@@ -14,9 +14,13 @@
  * once per Project and Agent.
  */
 import { hostname } from "node:os";
-import { Hono } from "hono";
 import type { Context } from "hono";
-import { errorBody, type AppEnv, type PendingApproval } from "@prismshadow/penguin-server/plugin";
+import {
+  errorBody,
+  type AppEnv,
+  type PendingApproval,
+  type RouteMount,
+} from "@prismshadow/penguin-server/plugin";
 import type { ToolCallListing } from "@prismshadow/penguin-core";
 import {
   NO_TOKENS,
@@ -169,218 +173,216 @@ function pendingSeed(approval: PendingApproval): ToolCallSeed {
   };
 }
 
-export function taskRoutes(deps: TaskRouteDeps): Hono<AppEnv> {
-  const routes = new Hono<AppEnv>();
+export function taskRoutes(deps: TaskRouteDeps): RouteMount {
+  return (routes) => {
+    routes.get("/", async (c) => {
+      const now = deps.now();
+      const machine = hostname();
+      const projects = await deps.projectsOf(deps.userIdOf(c));
+      if (projects.length === 0) return c.json(emptyTree(now, machine));
+      const fromTs = new Date(now.getTime() - USAGE_WINDOW_MS).toISOString();
 
-  routes.get("/", async (c) => {
-    const now = deps.now();
-    const machine = hostname();
-    const projects = await deps.projectsOf(deps.userIdOf(c));
-    if (projects.length === 0) return c.json(emptyTree(now, machine));
-    const fromTs = new Date(now.getTime() - USAGE_WINDOW_MS).toISOString();
+      const rawIdleLimit = c.req.query("idleLimit");
+      const parsedIdleLimit =
+        rawIdleLimit !== undefined ? Number.parseInt(rawIdleLimit, 10) : Number.NaN;
+      const idleLimit =
+        Number.isFinite(parsedIdleLimit) && parsedIdleLimit >= 0
+          ? Math.min(parsedIdleLimit, MAX_IDLE_LIMIT)
+          : DEFAULT_IDLE_LIMIT;
 
-    const rawIdleLimit = c.req.query("idleLimit");
-    const parsedIdleLimit =
-      rawIdleLimit !== undefined ? Number.parseInt(rawIdleLimit, 10) : Number.NaN;
-    const idleLimit =
-      Number.isFinite(parsedIdleLimit) && parsedIdleLimit >= 0
-        ? Math.min(parsedIdleLimit, MAX_IDLE_LIMIT)
-        : DEFAULT_IDLE_LIMIT;
+      const pages: PageSeed[] = [];
+      const allSessions: SessionSeed[] = [];
+      const toolCalls = new Map<string, readonly ToolCallSeed[]>();
+      const processes = new Map<string, readonly ProcessSeed[]>();
+      const tokens: UsageSeed[] = [];
+      const costs = new Map<string, number>();
 
-    const pages: PageSeed[] = [];
-    const allSessions: SessionSeed[] = [];
-    const toolCalls = new Map<string, readonly ToolCallSeed[]>();
-    const processes = new Map<string, readonly ProcessSeed[]>();
-    const tokens: UsageSeed[] = [];
-    const costs = new Map<string, number>();
-
-    for (const project of projects) {
-      for (const agent of await deps.agentsOf(project.projectId)) {
-        const agentPages = await deps.pagesOf(project.projectId, agent.agentId);
-        pages.push(...agentPages);
-        const pageIds = new Set(agentPages.map((page) => page.pageId));
-        // Every Session of the Agent, whoever opened it: a page's own goes under that page, a
-        // person's or a program's shows beside the apps.
-        const listed = await deps.sessionsOf(project.projectId, agent.agentId);
-        const owned = listed.filter(
-          (session) => session.source !== undefined && pageIds.has(session.source),
-        );
-        const mine = listed.filter(
-          (session) =>
-            !pageIds.has(session.source ?? "") &&
-            !(
-              session.status === "idle" &&
-              (session.archived === true || session.source === "subagent")
-            ),
-        );
-        allSessions.push(...owned, ...mine);
+      for (const project of projects) {
+        for (const agent of await deps.agentsOf(project.projectId)) {
+          const agentPages = await deps.pagesOf(project.projectId, agent.agentId);
+          pages.push(...agentPages);
+          const pageIds = new Set(agentPages.map((page) => page.pageId));
+          // Every Session of the Agent, whoever opened it: a page's own goes under that page, a
+          // person's or a program's shows beside the apps.
+          const listed = await deps.sessionsOf(project.projectId, agent.agentId);
+          const owned = listed.filter(
+            (session) => session.source !== undefined && pageIds.has(session.source),
+          );
+          const mine = listed.filter(
+            (session) =>
+              !pageIds.has(session.source ?? "") &&
+              !(
+                session.status === "idle" &&
+                (session.archived === true || session.source === "subagent")
+              ),
+          );
+          allSessions.push(...owned, ...mine);
+        }
       }
-    }
 
-    // Cap idle sessions to `idleLimit` (most recently active first) before querying per-session
-    // runtime state, tokens and costs so a server with many historical sessions stays fast.
-    const activeSessions = allSessions.filter((session) => session.status !== "idle");
-    const idleSessions = allSessions
-      .filter((session) => session.status === "idle")
-      .sort(
-        (a, b) =>
-          b.lastActiveAt.localeCompare(a.lastActiveAt) || a.sessionId.localeCompare(b.sessionId),
-      );
-    const idleTotal = idleSessions.length;
-    const sessions = [...activeSessions, ...idleSessions.slice(0, idleLimit)];
+      // Cap idle sessions to `idleLimit` (most recently active first) before querying per-session
+      // runtime state, tokens and costs so a server with many historical sessions stays fast.
+      const activeSessions = allSessions.filter((session) => session.status !== "idle");
+      const idleSessions = allSessions
+        .filter((session) => session.status === "idle")
+        .sort(
+          (a, b) =>
+            b.lastActiveAt.localeCompare(a.lastActiveAt) || a.sessionId.localeCompare(b.sessionId),
+        );
+      const idleTotal = idleSessions.length;
+      const sessions = [...activeSessions, ...idleSessions.slice(0, idleLimit)];
 
-    const idsByProject = new Map<string, string[]>();
-    for (const session of sessions) {
-      toolCalls.set(session.sessionId, [
-        ...deps
-          .pendingOf(session.sessionId)
-          .filter((a) => !a.origin?.length || a.origin[a.origin.length - 1] === session.sessionId)
-          .map(pendingSeed),
-        ...deps.toolCallsOf(session.sessionId).map((call) => ({
-          toolCallId: call.toolCallId,
-          name: call.name,
-          startedAtMs: call.startedAtMs,
-          ...(call.detail !== undefined ? { detail: call.detail } : {}),
-          ...(call.description !== undefined ? { description: call.description } : {}),
-          ...(call.pid !== undefined ? { pid: call.pid } : {}),
-          ...(call.subagentSessionId !== undefined
-            ? { subagentSessionId: call.subagentSessionId }
-            : {}),
-        })),
-      ]);
-      processes.set(session.sessionId, deps.processesOf(session.sessionId));
-      const list = idsByProject.get(session.projectId) ?? [];
-      list.push(session.sessionId);
-      idsByProject.set(session.projectId, list);
-    }
-
-    for (const [projectId, ids] of idsByProject) {
-      tokens.push(...deps.usage.tokensOf(projectId, ids, fromTs));
-      for (const [sessionId, cost] of await deps.usage.costsOf(projectId, ids)) {
-        costs.set(sessionId, cost);
+      const idsByProject = new Map<string, string[]>();
+      for (const session of sessions) {
+        toolCalls.set(session.sessionId, [
+          ...deps
+            .pendingOf(session.sessionId)
+            .filter((a) => !a.origin?.length || a.origin[a.origin.length - 1] === session.sessionId)
+            .map(pendingSeed),
+          ...deps.toolCallsOf(session.sessionId).map((call) => ({
+            toolCallId: call.toolCallId,
+            name: call.name,
+            startedAtMs: call.startedAtMs,
+            ...(call.detail !== undefined ? { detail: call.detail } : {}),
+            ...(call.description !== undefined ? { description: call.description } : {}),
+            ...(call.pid !== undefined ? { pid: call.pid } : {}),
+            ...(call.subagentSessionId !== undefined
+              ? { subagentSessionId: call.subagentSessionId }
+              : {}),
+          })),
+        ]);
+        processes.set(session.sessionId, deps.processesOf(session.sessionId));
+        const list = idsByProject.get(session.projectId) ?? [];
+        list.push(session.sessionId);
+        idsByProject.set(session.projectId, list);
       }
-    }
 
-    const pids = [
-      ...new Set([
-        ...[...toolCalls.values()]
-          .flat()
-          .flatMap((call) => (call.pid === undefined || call.pid === null ? [] : [call.pid])),
-        ...[...processes.values()]
-          .flat()
-          .flatMap((process) => (process.pid === null ? [] : [process.pid])),
-      ]),
-    ];
-    const measured =
-      pids.length === 0
-        ? new Map()
-        : await measureProcesses(pids, {
-            ...(deps.readFile !== undefined ? { readFile: deps.readFile } : {}),
-          });
-    const input: TreeInput = {
-      now,
-      machine,
-      projects,
-      pages,
-      sessions,
-      toolCalls,
-      processes,
-      usage: measured,
-      tokens,
-      costs,
-      idleLimit,
-      idleTotal,
-    };
-    return c.json(buildTree(input));
-  });
+      for (const [projectId, ids] of idsByProject) {
+        tokens.push(...deps.usage.tokensOf(projectId, ids, fromTs));
+        for (const [sessionId, cost] of await deps.usage.costsOf(projectId, ids)) {
+          costs.set(sessionId, cost);
+        }
+      }
 
-  routes.post("/sessions/:sessionId/kill", async (c) => {
-    const sessionId = c.req.param("sessionId") ?? "";
-    if (!deps.killSession || !(await deps.killSession(deps.userIdOf(c), sessionId))) {
+      const pids = [
+        ...new Set([
+          ...[...toolCalls.values()]
+            .flat()
+            .flatMap((call) => (call.pid === undefined || call.pid === null ? [] : [call.pid])),
+          ...[...processes.values()]
+            .flat()
+            .flatMap((process) => (process.pid === null ? [] : [process.pid])),
+        ]),
+      ];
+      const measured =
+        pids.length === 0
+          ? new Map()
+          : await measureProcesses(pids, {
+              ...(deps.readFile !== undefined ? { readFile: deps.readFile } : {}),
+            });
+      const input: TreeInput = {
+        now,
+        machine,
+        projects,
+        pages,
+        sessions,
+        toolCalls,
+        processes,
+        usage: measured,
+        tokens,
+        costs,
+        idleLimit,
+        idleTotal,
+      };
+      return c.json(buildTree(input));
+    });
+
+    routes.post("/sessions/:sessionId/kill", async (c) => {
+      const sessionId = c.req.param("sessionId") ?? "";
+      if (!deps.killSession || !(await deps.killSession(deps.userIdOf(c), sessionId))) {
+        return c.json(
+          errorBody("session_not_found", "Session does not exist or you do not have access."),
+          404,
+        );
+      }
+      return c.body(null, 204);
+    });
+
+    routes.post("/sessions/:sessionId/processes/:processId/signal", async (c) => {
+      const sessionId = c.req.param("sessionId") ?? "";
+      const processId = c.req.param("processId") ?? "";
+      const parsed: unknown = await c.req.json().catch(() => null);
+      const rawSignal =
+        parsed !== null && typeof parsed === "object"
+          ? (parsed as Record<string, unknown>).signal
+          : undefined;
+      if (
+        typeof rawSignal !== "string" ||
+        !(TASK_PROCESS_SIGNALS as readonly string[]).includes(rawSignal)
+      ) {
+        return c.json(
+          errorBody("bad_request", `signal must be one of ${TASK_PROCESS_SIGNALS.join(", ")}.`),
+          400,
+        );
+      }
+      const signal = rawSignal as TaskProcessSignal;
+
+      if (deps.canAccessSession && !(await deps.canAccessSession(deps.userIdOf(c), sessionId))) {
+        return c.json(
+          errorBody("session_not_found", "Session does not exist or you do not have access."),
+          404,
+        );
+      }
+
+      const sendSignal = deps.signalPid ?? sendProcessSignal;
+
+      // 1. Background command registered under this session.
+      const bgProc = deps.processesOf(sessionId).find((proc) => proc.processId === processId);
+      if (bgProc !== undefined) {
+        if (!bgProc.running) {
+          deps.removeProcess?.(sessionId, processId);
+          return c.body(null, 204);
+        }
+        if (signal === "SIGTERM") {
+          deps.killProcess?.(sessionId, processId);
+          return c.body(null, 204);
+        }
+        if (signal === "SIGKILL") {
+          if (bgProc.pid !== null) sendSignal(bgProc.pid, "SIGKILL");
+          deps.killProcess?.(sessionId, processId);
+          return c.body(null, 204);
+        }
+        // SIGINT / SIGHUP: deliver the signal to the process group without forcibly reaping the entry.
+        if (bgProc.pid !== null) sendSignal(bgProc.pid, signal);
+        return c.body(null, 204);
+      }
+
+      // 2. Executing tool call in this session.
+      const call = deps.toolCallsOf(sessionId).find((tc) => tc.toolCallId === processId);
+      if (call !== undefined) {
+        if (call.pid !== undefined && call.pid !== null) {
+          sendSignal(call.pid, signal);
+        } else if (call.subagentSessionId !== undefined && call.subagentSessionId.length > 0) {
+          deps.abortSession?.(call.subagentSessionId);
+        } else {
+          deps.abortSession?.(sessionId);
+        }
+        return c.body(null, 204);
+      }
+
+      // 3. Pending tool approval in this session.
+      const pending = deps
+        .pendingOf(sessionId)
+        .find((app) => app.toolCall.payload.tool_call_id === processId);
+      if (pending !== undefined) {
+        deps.denyApproval?.(sessionId, processId);
+        return c.body(null, 204);
+      }
+
       return c.json(
-        errorBody("session_not_found", "Session does not exist or you do not have access."),
+        errorBody("process_not_found", "Process does not exist or has already exited."),
         404,
       );
-    }
-    return c.body(null, 204);
-  });
-
-  routes.post("/sessions/:sessionId/processes/:processId/signal", async (c) => {
-    const sessionId = c.req.param("sessionId") ?? "";
-    const processId = c.req.param("processId") ?? "";
-    const parsed: unknown = await c.req.json().catch(() => null);
-    const rawSignal =
-      parsed !== null && typeof parsed === "object"
-        ? (parsed as Record<string, unknown>).signal
-        : undefined;
-    if (
-      typeof rawSignal !== "string" ||
-      !(TASK_PROCESS_SIGNALS as readonly string[]).includes(rawSignal)
-    ) {
-      return c.json(
-        errorBody("bad_request", `signal must be one of ${TASK_PROCESS_SIGNALS.join(", ")}.`),
-        400,
-      );
-    }
-    const signal = rawSignal as TaskProcessSignal;
-
-    if (deps.canAccessSession && !(await deps.canAccessSession(deps.userIdOf(c), sessionId))) {
-      return c.json(
-        errorBody("session_not_found", "Session does not exist or you do not have access."),
-        404,
-      );
-    }
-
-    const sendSignal = deps.signalPid ?? sendProcessSignal;
-
-    // 1. Background command registered under this session.
-    const bgProc = deps.processesOf(sessionId).find((proc) => proc.processId === processId);
-    if (bgProc !== undefined) {
-      if (!bgProc.running) {
-        deps.removeProcess?.(sessionId, processId);
-        return c.body(null, 204);
-      }
-      if (signal === "SIGTERM") {
-        deps.killProcess?.(sessionId, processId);
-        return c.body(null, 204);
-      }
-      if (signal === "SIGKILL") {
-        if (bgProc.pid !== null) sendSignal(bgProc.pid, "SIGKILL");
-        deps.killProcess?.(sessionId, processId);
-        return c.body(null, 204);
-      }
-      // SIGINT / SIGHUP: deliver the signal to the process group without forcibly reaping the entry.
-      if (bgProc.pid !== null) sendSignal(bgProc.pid, signal);
-      return c.body(null, 204);
-    }
-
-    // 2. Executing tool call in this session.
-    const call = deps.toolCallsOf(sessionId).find((tc) => tc.toolCallId === processId);
-    if (call !== undefined) {
-      if (call.pid !== undefined && call.pid !== null) {
-        sendSignal(call.pid, signal);
-      } else if (call.subagentSessionId !== undefined && call.subagentSessionId.length > 0) {
-        deps.abortSession?.(call.subagentSessionId);
-      } else {
-        deps.abortSession?.(sessionId);
-      }
-      return c.body(null, 204);
-    }
-
-    // 3. Pending tool approval in this session.
-    const pending = deps
-      .pendingOf(sessionId)
-      .find((app) => app.toolCall.payload.tool_call_id === processId);
-    if (pending !== undefined) {
-      deps.denyApproval?.(sessionId, processId);
-      return c.body(null, 204);
-    }
-
-    return c.json(
-      errorBody("process_not_found", "Process does not exist or has already exited."),
-      404,
-    );
-  });
-
-  return routes;
+    });
+  };
 }

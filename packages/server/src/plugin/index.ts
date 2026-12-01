@@ -49,6 +49,13 @@ export type { MeRoutes, MeRoutesSlots, OwnedPref } from "../http/routes/me.js";
 export { HttpError, badRequest, errorBody, isHttpError } from "../http/errors.js";
 export { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 export { parseNonNegativeInt, readJson } from "@prismshadow/penguin-library-http/validate";
+// The host's settings vocabulary a browser plugin mounts its limits and its extension switch
+// with, and the registry of the Chromes it drives — values that compute from their arguments
+// or from the Settings a module already has, so a bundled copy never splits state.
+export { readResourceLimit } from "@prismshadow/penguin-library-setting/resource-limits";
+export { DEFAULT_BROWSER_LIMIT } from "@prismshadow/penguin-library-setting/resource-limits";
+export { BROWSER_EXTENSIONS_KEY } from "@prismshadow/penguin-library-setting/repos/server-settings";
+export { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
 export { listingViewOfRequest } from "../runtime/listing-view.js";
 export { FsLimiter } from "../services/tree-purge.js";
 export { requireHuman } from "@prismshadow/penguin-library-auth/require-human";
@@ -84,6 +91,7 @@ export type {
   SettingsGroupStatus,
 } from "@prismshadow/penguin-library-plugin/config-page";
 export type { Http, HttpSlots } from "../http/app.js";
+export type { RouteGroup, RouteMount } from "../http/app.js";
 export type { WebShell, WebShellSlots } from "../http/routes/contributions.js";
 export type {
   PluginLibrary,
