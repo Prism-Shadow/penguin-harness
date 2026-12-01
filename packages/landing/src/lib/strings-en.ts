@@ -1160,7 +1160,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     copyPrompt: "Copy adapter prompt",
     copied: "Copied",
     agentPrompt: (specUrl: string) =>
-      `Read the PRFC-0028 RSI API v1 specification at ${specUrl}, then implement a thin adapter exposing /api/rsi/v1 for the target agent harness.\n\nRequirements:\n1. Implement GET /info, POST /traces/list, POST /traces/pull, POST /skills/pull, POST /skills/push (plus optional POST /skills/rollback, POST /hooks, GET /hooks/status, DELETE /hooks/:hook_id, POST /eval/run), and push incremental SessionSnapshot payloads to POST /traces/push.\n2. Authenticate with Bearer Token + JSON only (separate control and ingest scopes), binding 127.0.0.1:7364 by default.\n3. Use a restart-stable source_id (never cwd), assign monotonic revision numbers from a single writer, and compute content_sha256 and metadata_sha256.\n4. Enforce five-domain, four-state visibility (available / partial / unavailable / unknown); omit unavailable or unknown fields with a Gap entry and never coerce unknown to 0 or [].\n5. Restrict skills.push to mode="merge" and backup_before_write=true, running the 8-step VerificationProof check and base_hashes optimistic lock before staging backup and atomic rename.`,
+      `Read the PRFC-0028 RSI API v1 specification at ${specUrl}, then implement a thin adapter exposing /v1 for the target agent harness.\n\nRequirements:\n1. On the L2 adapter (127.0.0.1:7374) implement GET /v1/info, POST /v1/traces/list, POST /v1/traces/pull, POST /v1/skills/pull, POST /v1/skills/push (plus optional POST /v1/skills/rollback, POST /v1/hooks, GET /v1/hooks/status, DELETE /v1/hooks/:hook_id, POST /v1/eval/run), and push incremental SessionSnapshot payloads to the L3 RSI server POST /v1/traces/push at 127.0.0.1:7373.\n2. Authenticate with Bearer Token + JSON only (separate control and ingest scopes). The L3 server binds 127.0.0.1:7373 and the L2 adapter binds 127.0.0.1:7374.\n3. Use a restart-stable source_id (never cwd), assign monotonic revision numbers from a single writer, and compute content_sha256 and metadata_sha256.\n4. Enforce five-domain, four-state visibility (available / partial / unavailable / unknown); omit unavailable or unknown fields with a Gap entry and never coerce unknown to 0 or [].\n5. Restrict skills.push to mode="merge" and backup_before_write=true, running the 8-step VerificationProof check and base_hashes optimistic lock before staging backup and atomic rename.`,
 
     player: {
       label: "Protocol loop replay",
@@ -1171,7 +1171,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       },
       pause: "Pause",
       play: "Play",
-      wireLabel: "Wire (/api/rsi/v1)",
+      wireLabel: "Wire (/v1)",
       stateLabel: "Live state & gate outcome",
       sourceLabel: "Source capability",
       accessLevels: {
@@ -1226,7 +1226,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
     architecture: {
       title: "Three-layer architecture and 6-step loop",
       subtitle:
-        "External harnesses run without blocking while a thin adapter translates to /api/rsi/v1. The RSI platform stores snapshots in isolated rsi_* tables, pins frozen benchmarks, iterates v1 offline, and signs a VerificationProof before any writeback.",
+        "External harnesses run without blocking while a thin adapter translates to /v1. The RSI platform stores snapshots in isolated rsi_* tables, pins frozen benchmarks, iterates v1 offline, and signs a VerificationProof before any writeback.",
       perspectiveLabel: "Access-level perspective",
       accessLevels: {
         white_box: "White box (white_box)",
@@ -1241,7 +1241,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         },
         adapter: {
           title: "L2 Thin Adapter Boundary",
-          subtitle: "Exposes /api/rsi/v1 contract",
+          subtitle: "Exposes /v1 contract",
           note: "Persists local buffer, assigns monotonic revision, runs 8-step Proof checks",
         },
         platform: {
@@ -1447,7 +1447,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
           summary:
             "Report external harness identity, stable source_id, connection modes, access level, capabilities, and default visibility.",
           fields: {
-            protocol_version: 'Protocol version, fixed to "v1" matching /api/rsi/v1.',
+            protocol_version: 'Protocol version, fixed to "v1" matching /v1.',
             source_id:
               "Restart-stable adapter instance identifier (host + home + profile), never cwd.",
             harness_type: "Closed harness enum: codex, claude_code, opencode, penguin, or custom.",
@@ -1619,6 +1619,15 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
             session_id: "Opaque session identifier from the external harness.",
             source_id: "Restart-stable adapter identifier.",
             harness_type: "External harness type enum.",
+            harness_version: "Harness version, separate from the adapter version.",
+            workspace: "Session workspace path, present only when the source reports it.",
+            forked_from_id:
+              "Session this one was forked from. Null or omitted when there is no fork.",
+            started_at_source: "Session start time recorded by the source (UTC ISO 8601).",
+            child_sessions:
+              "Child session references. Omit the field and record a Gap when the domain is unknown or unavailable.",
+            "child_sessions[].source_id": "source_id of the adapter that owns the child session.",
+            "child_sessions[].relation": "Relation to the parent session, for example subagent.",
             normalization:
               "native for Penguin sessions or normalized for external harnesses (omit unknown fields with a gap).",
             status:
@@ -1674,6 +1683,14 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
               "Baseline v0 evaluation fingerprint, metrics, symmetric runs_per_case (>= 2), and coverage.",
             candidate:
               "Candidate v1 evaluation fingerprint, metrics, symmetric runs_per_case, and coverage.",
+            "baseline.metrics.tokens":
+              "Baseline input and output token counts. They are part of the evaluation_id fingerprint.",
+            "candidate.metrics.tokens":
+              "Candidate input and output token counts. They are part of the evaluation_id fingerprint.",
+            "baseline.data_coverage.sessions":
+              "Benchmark sessions the baseline covered. Auto-approval requires each domain's available count to equal sessions.",
+            "candidate.data_coverage.sessions":
+              "Benchmark sessions the candidate covered. The count must match the baseline.",
             delta: "Metric differences between candidate and baseline.",
             pareto_improved:
               "True only when no comparable metric regresses and at least one strictly improves.",
@@ -1691,7 +1708,8 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
           fields: {
             "error.code": "Closed snake_case error code.",
             "error.message": "Redacted human-readable error message.",
-            "error.phase": "Protocol phase where the error occurred.",
+            "error.phase":
+              "Error phase: discovery, pull_traces, push_traces, hook, skills, push, rollback, eval, or internal.",
             "error.retryable": "Whether retrying or backfilling can succeed.",
             "error.repair_hint":
               "Deterministic recovery hint without leaking private benchmark rubrics.",
@@ -1724,7 +1742,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
           coverage_and_symmetry: {
             title: "Coverage & symmetry",
             detail:
-              "Require excluded_sessions == 0, full messages/tool_calls, and symmetric runs_per_case >= 2",
+              "Require excluded_sessions == 0, messages and tool_calls available counts equal to sessions, and symmetric runs_per_case >= 2",
           },
           target_matched: {
             title: "Target matched",
@@ -1806,7 +1824,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
       step1: {
         title: "Choose deployment topology and declare capabilities",
         subtitle:
-          "Bind 127.0.0.1:7364 by default with Bearer Token + JSON. Cross-host links must use a TLS reverse proxy or SSH tunnel.",
+          "The L3 RSI server binds 127.0.0.1:7373 and the L2 adapter binds 127.0.0.1:7374, using Bearer Token + JSON. Cross-host links must use a TLS reverse proxy or SSH tunnel.",
         modesLabel: "Connection modes",
         bindLabel: "Default bind",
         securityNote:
@@ -1825,7 +1843,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         },
       },
       step2: {
-        title: "Verify the minimal /api/rsi/v1 contract",
+        title: "Verify the minimal /v1 contract",
         label: "Choose example",
         curl: "HTTP curl",
         typescript: "TypeScript skeleton",

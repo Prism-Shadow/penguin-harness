@@ -1,6 +1,6 @@
 /**
  * Copies the coding-agent prompt that reads `rfcs/PRFC-0028-rsi-api.md` and scaffolds a thin
- * `/api/rsi/v1` Adapter for a target harness. Shared by the hero and quickstart sections.
+ * `/v1` Adapter for a target harness. Shared by the hero and quickstart sections.
  */
 import { useEffect, useState } from "react";
 import { CheckIcon, TerminalIcon, writeSiteClipboard } from "@prismshadow/penguin-ui/site";

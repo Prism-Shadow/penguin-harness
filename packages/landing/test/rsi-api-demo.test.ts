@@ -8,7 +8,8 @@
  *   domains, with `black_box` rejecting steps 3/5/6 (`unsupported_501`) and skill attribution.
  * - `RSI_CATALOG_GROUPS` & `RSI_CATALOG_DOCS` cover all 11 methods + 4 models (15 entries) with
  *   valid JSON examples, complete `VerificationProof` required fields, and resolvable field docs.
- * - `RSI_BASE_URL`, `RSI_CURL_FLOW`, `RSI_TS_ADAPTER`, and `RSI_CURL_RESPONSE` match v1 contracts.
+ * - `RSI_SERVER_URL`, `RSI_ADAPTER_URL`, `RSI_CURL_FLOW`, `RSI_TS_ADAPTER`, and `RSI_CURL_RESPONSE`
+ *   match the standalone `/v1` contract (L3 :7373, L2 :7374).
  */
 import { describe, expect, it } from "vitest";
 import {
@@ -26,9 +27,10 @@ import {
   rsiExampleOf,
 } from "../src/lib/rsi-api-catalog";
 import {
-  RSI_BASE_URL,
+  RSI_ADAPTER_URL,
   RSI_CURL_FLOW,
   RSI_CURL_RESPONSE,
+  RSI_SERVER_URL,
   RSI_TOPOLOGIES,
   RSI_TS_ADAPTER,
 } from "../src/lib/rsi-api-quickstart";
@@ -101,11 +103,11 @@ describe("RSI API scripted scenarios", () => {
   it("matches verified_push, partial_gaps, and conflict_rollback exact protocol assertions", () => {
     const verified = RSI_SCENARIOS.find((s) => s.id === "verified_push")!;
     expect(verified.steps.map((s) => s.route)).toEqual([
-      "/info",
-      "/traces/push",
-      "/skills/pull",
+      "/v1/info",
+      "/v1/traces/push",
+      "/v1/skills/pull",
       "Proof 8-step check",
-      "/skills/push",
+      "/v1/skills/push",
     ]);
     const proofStep = verified.steps[3]!;
     expect(proofStep.kind).toBe("proof_check");
@@ -116,6 +118,9 @@ describe("RSI API scripted scenarios", () => {
       expect(proofStep.candidate_score).toBe(81.0);
       expect(proofStep.regressions).toEqual([]);
       expect(proofStep.gate_decision).toBe("approved");
+      expect(proofStep.baseline_tokens).toEqual({ input: 18000, output: 4200 });
+      expect(proofStep.candidate_tokens).toEqual({ input: 17200, output: 3900 });
+      expect(proofStep.coverage_sessions).toBe(8);
     }
     const pushStep = verified.steps[4]!;
     expect(pushStep.kind).toBe("http");
@@ -125,7 +130,11 @@ describe("RSI API scripted scenarios", () => {
     }
 
     const partial = RSI_SCENARIOS.find((s) => s.id === "partial_gaps")!;
-    expect(partial.steps.map((s) => s.route)).toEqual(["/info", "/traces/push", "/hooks/status"]);
+    expect(partial.steps.map((s) => s.route)).toEqual([
+      "/v1/info",
+      "/v1/traces/push",
+      "/v1/hooks/status",
+    ]);
     const traceStep = partial.steps[1]!;
     if (traceStep.kind === "http" && traceStep.payload.type === "traces_push") {
       expect(traceStep.payload.visibility).toEqual({
@@ -139,6 +148,9 @@ describe("RSI API scripted scenarios", () => {
         method: "shell_read",
         confidence: "heuristic",
       });
+      expect(traceStep.payload.gaps.find((gap) => gap.domain === "raw_log")?.reason).toBe(
+        "unreported",
+      );
     }
     const hookStep = partial.steps[2]!;
     if (hookStep.kind === "http" && hookStep.payload.type === "hooks_status") {
@@ -149,10 +161,10 @@ describe("RSI API scripted scenarios", () => {
 
     const conflict = RSI_SCENARIOS.find((s) => s.id === "conflict_rollback")!;
     expect(conflict.steps.map((s) => s.route)).toEqual([
-      "/skills/push",
-      "/skills/pull",
-      "/skills/push",
-      "/skills/rollback",
+      "/v1/skills/push",
+      "/v1/skills/pull",
+      "/v1/skills/push",
+      "/v1/skills/rollback",
     ]);
     expect(conflict.steps[0]).toMatchObject({
       status: 409,
@@ -234,7 +246,9 @@ describe("RSI_CATALOG_GROUPS and RSI_CATALOG_DOCS", () => {
       }
       if (doc.kind === "method") {
         expect(doc.httpMethod).toBeDefined();
-        expect(doc.route).toMatch(/^\/api\/rsi\/v1\//);
+        expect(doc.route).toMatch(/^\/v1\//);
+        if (doc.id === "traces.push") expect(doc.provider).toBe("rsi_receiver");
+        else expect(doc.provider).toBe("adapter");
       }
     }
   });
@@ -261,9 +275,12 @@ describe("RSI_CATALOG_GROUPS and RSI_CATALOG_DOCS", () => {
       expect(side.agent_state_version).toBeTruthy();
       expect(side.benchmark_content_sha256).toBe(proof.benchmark_content_sha256);
       expect(side.runs_per_case).toBeGreaterThanOrEqual(2);
+      expect(side.data_coverage.sessions).toBe(8);
       expect(side.data_coverage.excluded_sessions).toBe(0);
       expect(Object.keys(side.data_coverage.domains).sort()).toEqual([...ALL_DOMAINS].sort());
     }
+    expect(proof.baseline.metrics.tokens).toEqual({ input: 18000, output: 4200 });
+    expect(proof.candidate.metrics.tokens).toEqual({ input: 17200, output: 3900 });
   });
 
   it("defines 8 proof checklist steps, 3 revision merge branches, and 6 recovery actions", () => {
@@ -292,12 +309,20 @@ describe("tones and quickstart snippets", () => {
   });
 
   it("exports valid quickstart endpoints, curl flow, TS skeleton, and JSON response excerpt", () => {
-    expect(RSI_BASE_URL).toBe("http://127.0.0.1:7364/api/rsi/v1");
-    expect(RSI_CURL_FLOW).toContain(`${RSI_BASE_URL}/info`);
-    expect(RSI_CURL_FLOW).toContain(`${RSI_BASE_URL}/traces/push`);
-    expect(RSI_CURL_FLOW).toContain(`${RSI_BASE_URL}/skills/push`);
-    expect(RSI_TS_ADAPTER).toContain("/api/rsi/v1");
+    expect(RSI_SERVER_URL).toBe("http://127.0.0.1:7373/v1");
+    expect(RSI_ADAPTER_URL).toBe("http://127.0.0.1:7374/v1");
+    expect(RSI_CURL_FLOW).toContain(`${RSI_ADAPTER_URL}/info`);
+    expect(RSI_CURL_FLOW).toContain(`${RSI_SERVER_URL}/traces/push`);
+    expect(RSI_CURL_FLOW).toContain(`${RSI_ADAPTER_URL}/skills/push`);
+    expect(RSI_CURL_FLOW).not.toContain("7364");
+    expect(RSI_CURL_FLOW).not.toContain("/api/rsi/v1");
+    expect(RSI_TS_ADAPTER).toContain('const BASE = "/v1"');
+    expect(RSI_TS_ADAPTER).toContain("startRsiAdapter(port = 7374)");
+    expect(RSI_TS_ADAPTER).not.toContain("7364");
+    expect(RSI_TS_ADAPTER).not.toContain("/api/rsi/v1");
+    expect(RSI_TS_ADAPTER).not.toContain('phase: "common"');
     expect(RSI_TOPOLOGIES.map((t) => t.id)).toEqual(["bidirectional", "outbound_only"]);
+    expect(RSI_TOPOLOGIES[0]?.bindAddress).toBe("127.0.0.1:7373 (L3) / 127.0.0.1:7374 (L2)");
     expect(() => JSON.parse(RSI_CURL_RESPONSE)).not.toThrow();
   });
 });

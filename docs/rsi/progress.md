@@ -1,6 +1,6 @@
 # RSI API 开发进度
 
-> 最后更新：2026-12-01。改这张表的人顺手改这一行。
+> 最后更新：2026-12-01（独立进程重构设计定稿）。改这张表的人顺手改这一行。
 
 这份文件只记状态和分工，不重复设计细节；细节看同目录下的计划、调研与验证文档。
 
@@ -15,31 +15,28 @@
 
 | 里程碑 | 范围 | 载体 | 状态（2026-12-01） |
 | --- | --- | --- | --- |
-| M0 | PRFC-0028 规范定稿 | `rfcs/PRFC-0028-rsi-api.md` 与 `.zh.md`，分支 `docs/prfc-0028-rsi-api` | PR [#1978](https://github.com/Prism-Shadow/penguin-harness/pull/1978) OPEN，MERGEABLE，等评审 |
-| M1 | 协议核心、隔离存储、平台接收端、原生 Adapter（7/11 接口） | 分支 `feat/rsi-api`，98 文件 / +21576 | PR [#1985](https://github.com/Prism-Shadow/penguin-harness/pull/1985) OPEN，MERGEABLE，等评审 |
-| M1 展示页 | `/rsi-api` 协议展示页 | 分支 `feat/rsi-api-landing` | PR [#1979](https://github.com/Prism-Shadow/penguin-harness/pull/1979) OPEN，MERGEABLE，等评审 |
-| M2 | Codex CLI `0.172.0` 外部 Adapter（5 个堆叠 PR，22–30 人日） | 仅计划，代码未开工 | `rsi-api-next-steps-plan.md` 阶段 B |
-| M3 | Benchmark 冻结 pin、`VerificationProof` 签发、Workbench 联调 | 仅计划，代码未开工 | `rsi-api-next-steps-plan.md` 阶段 C |
+| M0 | PRFC-0028 规范定稿（已修订为独立进程 + `/v1` 路由 + 对称 L2 Adapter） | `rfcs/PRFC-0028-rsi-api.md` 与 `.zh.md`，分支 `docs/prfc-0028-rsi-api` | PR [#1978](https://github.com/Prism-Shadow/penguin-harness/pull/1978) OPEN，已按独立进程方向修订草案，待评审 |
+| M1 | 协议核心、独立 L3 进程 `packages/rsi-server`、独立 L2 进程 `packages/rsi-adapter`（Penguin 驱动） | 分支 `feat/rsi-api`（设计稿见 `rsi-api-standalone-design.md`） | 架构调整方案已落盘，待评审确认后将现有 PR [#1985](https://github.com/Prism-Shadow/penguin-harness/pull/1985) 剥离 `packages/server` 并拆分为独立进程 PR 栈 |
+| M1 展示页 | `/rsi-api` 协议展示页 | 分支 `feat/rsi-api-landing` | PR [#1979](https://github.com/Prism-Shadow/penguin-harness/pull/1979) OPEN，待同步更新为独立进程端口（`:7373` / `:7374`）与 `/v1` 路由 |
+| M2 | Codex CLI `0.172.0` 驱动（并入 `packages/rsi-adapter`） | 仅计划，代码未开工 | `rsi-api-next-steps-plan.md` 阶段 B（架构已对齐独立 Adapter 包） |
+| M3 | Benchmark 冻结 pin、`VerificationProof` 签发、Workbench Node 侧直连 `:7373` 联调 | 仅计划，代码未开工 | `rsi-api-next-steps-plan.md` 阶段 C |
 
 M0 里有一项不是任务、是缺输入：PRFC-0028 把外部 AMCP 样例到 `AmspRecord` 的映射标为 M0 阻塞输入，
 仓库内没有样例，所以在拿到样例前 M2 的 AMCP 部分无法收口（见 PRFC-0028 第 359 行附近的未决项）。
 
 ## 当前卡点
 
-1. **#1985 已合 upstream/main，全量 server 测试还没跑。** 冲突 4 个文件已解（server 的
-   `package.json`、`src/app.ts`、`tsconfig.json`、`pnpm-lock.yaml`），并顺手把 RSI 路由里指向已搬走的
-   `../auth/middleware.js` 改到 `@prismshadow/penguin-library-auth/middleware`。已过：两个新包的 typecheck、
-   server 的 typecheck、RSI 的 104 个测试、`pnpm lint`、frozen-lockfile 安装。还差
-   `pnpm --filter @prismshadow/penguin-server test` 全量。
+1. **架构方向已决定改为独立进程（待设计评审后动手重构）。** 团队决定不再将 RSI API 做进 Penguin 服务端（`packages/server`）与 `web.db`，改按 `rsi-api-standalone-design.md` 拆为独立 L3 进程 `packages/rsi-server`（`:7373`）与独立 L2 进程 `packages/rsi-adapter`（`:7374`，内置 Penguin 驱动，M2 直接加 Codex 驱动），路由前缀改为 `/v1/*`。原 `#1985` 中的服务端侵入改动将在重构阶段全部撤回。
 2. **上游没有写权限。** fork 对 `Prism-Shadow/penguin-harness` 只有 pull，三个 PR 的合并都只能等上游。
-3. **#1985 的体量对评审不友好。** 22.9k 行一个 PR，计划文档自己把 M2 拆成 5 个 PR；是否把 M1 也拆开待定。
+3. **#1985 需拆分为独立小 PR。** 按 `rsi-api-standalone-design.md` §7.2 拆为 `packages/rsi-protocol`、`packages/rsi-server`、`packages/rsi-adapter` 三个聚焦 PR，避免单 PR 22.9k 行难以评审。
 4. **AMCP 样例没有来源。** 见上节，M2 的 AMCP 映射等外部输入。
 
 ## 文档索引
 
 | 文件 | 内容 |
 | --- | --- |
-| `rsi-api-implementation-plan.md` | 三层边界、11 个标准接口、五层架构落点、实现前必避的 5 个坑、M1–M3 切分 |
+| `rsi-api-standalone-design.md` | **最新架构设计**：独立 L3 进程 `packages/rsi-server`、独立 L2 进程 `packages/rsi-adapter`（A 方案 Penguin 驱动）、`/v1` 路由、存储拆分、减法清单与 PR 拆分 |
+| `rsi-api-implementation-plan.md` | 早期内嵌 server 版的实现笔记（保留作历史对照；进程与路由落点以 `rsi-api-standalone-design.md` 为准） |
 | `rsi-api-m1-verification.md` | M1 已实现范围、未实现的 4 个接口、提交栈、测试结果、Codex 六阶段闭环实测 |
 | `rsi-api-m2-research.md` | M2 前置调研：Codex CLI 实测结论、推荐架构、风险、实施切分 |
 | `rsi-api-m2-proposal.md` | M2 实施工单：包与入口、快照口径、交付语义、归一化金样、控制接口 |

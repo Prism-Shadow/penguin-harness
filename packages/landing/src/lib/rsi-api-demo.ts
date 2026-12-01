@@ -132,6 +132,9 @@ export type RsiWireStep =
       gate_decision: GateDecision;
       candidate_hash: string;
       proof_sha256: string;
+      baseline_tokens: { input: number; output: number };
+      candidate_tokens: { input: number; output: number };
+      coverage_sessions: number;
     };
 
 export interface RsiScenario {
@@ -207,7 +210,7 @@ const VERIFIED_PUSH_STEPS = timed("2026-11-27T10:15:00.000Z", [
       methodId: "harness.info",
       family: "discovery",
       httpMethod: "GET",
-      route: "/info",
+      route: "/v1/info",
       status: 200,
       payload: {
         type: "harness_info",
@@ -228,7 +231,7 @@ const VERIFIED_PUSH_STEPS = timed("2026-11-27T10:15:00.000Z", [
       methodId: "traces.push",
       family: "traces",
       httpMethod: "POST",
-      route: "/traces/push",
+      route: "/v1/traces/push",
       status: 200,
       payload: {
         type: "traces_push",
@@ -261,7 +264,7 @@ const VERIFIED_PUSH_STEPS = timed("2026-11-27T10:15:00.000Z", [
       methodId: "skills.pull",
       family: "skills",
       httpMethod: "POST",
-      route: "/skills/pull",
+      route: "/v1/skills/pull",
       status: 200,
       payload: {
         type: "skills_pull",
@@ -293,6 +296,9 @@ const VERIFIED_PUSH_STEPS = timed("2026-11-27T10:15:00.000Z", [
       gate_decision: "approved",
       candidate_hash: "9bc35cd5",
       proof_sha256: "85a28ed4",
+      baseline_tokens: { input: 18000, output: 4200 },
+      candidate_tokens: { input: 17200, output: 3900 },
+      coverage_sessions: 8,
     },
   ],
   [
@@ -303,7 +309,7 @@ const VERIFIED_PUSH_STEPS = timed("2026-11-27T10:15:00.000Z", [
       methodId: "skills.push",
       family: "skills",
       httpMethod: "POST",
-      route: "/skills/push",
+      route: "/v1/skills/push",
       status: 200,
       payload: {
         type: "skills_push_ok",
@@ -327,7 +333,7 @@ const PARTIAL_GAPS_STEPS = timed("2026-11-27T10:18:00.000Z", [
       methodId: "harness.info",
       family: "discovery",
       httpMethod: "GET",
-      route: "/info",
+      route: "/v1/info",
       status: 200,
       payload: {
         type: "harness_info",
@@ -348,7 +354,7 @@ const PARTIAL_GAPS_STEPS = timed("2026-11-27T10:18:00.000Z", [
       methodId: "traces.push",
       family: "traces",
       httpMethod: "POST",
-      route: "/traces/push",
+      route: "/v1/traces/push",
       status: 200,
       payload: {
         type: "traces_push",
@@ -373,7 +379,7 @@ const PARTIAL_GAPS_STEPS = timed("2026-11-27T10:18:00.000Z", [
           },
           {
             domain: "raw_log",
-            reason: "unknown",
+            reason: "unreported",
             recovery: "manual_handle",
           },
         ],
@@ -397,7 +403,7 @@ const PARTIAL_GAPS_STEPS = timed("2026-11-27T10:18:00.000Z", [
       methodId: "hooks.status",
       family: "hooks",
       httpMethod: "GET",
-      route: "/hooks/status",
+      route: "/v1/hooks/status",
       status: 200,
       payload: {
         type: "hooks_status",
@@ -426,7 +432,7 @@ const CONFLICT_ROLLBACK_STEPS = timed("2026-11-27T10:22:00.000Z", [
       methodId: "skills.push",
       family: "skills",
       httpMethod: "POST",
-      route: "/skills/push",
+      route: "/v1/skills/push",
       status: 409,
       errorCode: "skill_conflict_detected",
       payload: {
@@ -448,7 +454,7 @@ const CONFLICT_ROLLBACK_STEPS = timed("2026-11-27T10:22:00.000Z", [
       methodId: "skills.pull",
       family: "skills",
       httpMethod: "POST",
-      route: "/skills/pull",
+      route: "/v1/skills/pull",
       status: 200,
       payload: {
         type: "skills_pull",
@@ -466,7 +472,7 @@ const CONFLICT_ROLLBACK_STEPS = timed("2026-11-27T10:22:00.000Z", [
       methodId: "skills.push",
       family: "skills",
       httpMethod: "POST",
-      route: "/skills/push",
+      route: "/v1/skills/push",
       status: 200,
       payload: {
         type: "skills_push_ok",
@@ -487,7 +493,7 @@ const CONFLICT_ROLLBACK_STEPS = timed("2026-11-27T10:22:00.000Z", [
       methodId: "skills.rollback",
       family: "skills",
       httpMethod: "POST",
-      route: "/skills/rollback",
+      route: "/v1/skills/rollback",
       status: 200,
       payload: {
         type: "skills_rollback",

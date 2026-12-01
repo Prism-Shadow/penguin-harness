@@ -1143,7 +1143,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     copyPrompt: "复制 Adapter 提示词",
     copied: "已复制",
     agentPrompt: (specUrl: string) =>
-      `请先阅读 PRFC-0028（RSI API v1 规范）：${specUrl}，然后为目标 Agent Harness 实现一个符合 /api/rsi/v1 协议的薄 Adapter。\n\n接入与实现要求：\n1. 实现 GET /info、POST /traces/list、POST /traces/pull、POST /skills/pull、POST /skills/push（可选 POST /skills/rollback、POST /hooks、GET /hooks/status、DELETE /hooks/:hook_id、POST /eval/run），并将增量快照推送到 RSI 接收端 POST /traces/push。\n2. 仅使用 Bearer Token + JSON（按 control 与 ingest scope 分权），默认绑定 127.0.0.1:7364。\n3. 使用跨重启稳定的 source_id（严禁使用 cwd），由单实例单调递增分配 revision 并计算 content_sha256 与 metadata_sha256。\n4. 严格区分五域四态 visibility（available / partial / unavailable / unknown）；unknown 或 unavailable 必须省略对应字段并附 Gap，严禁派生为 0 或 []。\n5. skills.push 仅允许 mode="merge" 且 backup_before_write=true，先执行 VerificationProof 8 步校验与 base_hashes 乐观锁校验，再通过 staging 备份与原子 rename 写入。`,
+      `请先阅读 PRFC-0028（RSI API v1 规范）：${specUrl}，然后为目标 Agent Harness 实现一个符合 /v1 协议的薄 Adapter。\n\n接入与实现要求：\n1. 在 L2 Adapter（127.0.0.1:7374）实现 GET /v1/info、POST /v1/traces/list、POST /v1/traces/pull、POST /v1/skills/pull、POST /v1/skills/push（可选 POST /v1/skills/rollback、POST /v1/hooks、GET /v1/hooks/status、DELETE /v1/hooks/:hook_id、POST /v1/eval/run），并将增量快照推送到 L3 RSI Server（127.0.0.1:7373）POST /v1/traces/push。\n2. 仅使用 Bearer Token + JSON（按 control 与 ingest scope 分权）。L3 接收端绑定 127.0.0.1:7373，L2 Adapter 绑定 127.0.0.1:7374。\n3. 使用跨重启稳定的 source_id（严禁使用 cwd），由单实例单调递增分配 revision 并计算 content_sha256 与 metadata_sha256。\n4. 严格区分五域四态 visibility（available / partial / unavailable / unknown）；unknown 或 unavailable 必须省略对应字段并附 Gap，严禁派生为 0 或 []。\n5. skills.push 仅允许 mode="merge" 且 backup_before_write=true，先执行 VerificationProof 8 步校验与 base_hashes 乐观锁校验，再通过 staging 备份与原子 rename 写入。`,
 
     player: {
       label: "协议闭环回放",
@@ -1154,7 +1154,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       },
       pause: "暂停",
       play: "播放",
-      wireLabel: "协议通信 (/api/rsi/v1)",
+      wireLabel: "协议通信 (/v1)",
       stateLabel: "实时状态与门禁判定",
       sourceLabel: "来源能力",
       accessLevels: {
@@ -1209,7 +1209,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     architecture: {
       title: "三层解耦架构与 6 步闭环",
       subtitle:
-        "外部 Harness 保持零阻塞运行，由薄 Adapter 翻译为统一的 /api/rsi/v1 契约，平台在物理隔离的 rsi_* 表空间与隔离 Runner 内完成基准冻结、离线优化与 VerificationProof 签发。切换接入层级查看各步可用性与轨迹数据完整度。",
+        "外部 Harness 保持零阻塞运行，由薄 Adapter 翻译为统一的 /v1 契约，平台在物理隔离的 rsi_* 表空间与隔离 Runner 内完成基准冻结、离线优化与 VerificationProof 签发。切换接入层级查看各步可用性与轨迹数据完整度。",
       perspectiveLabel: "接入层级视角",
       accessLevels: {
         white_box: "白盒 white_box",
@@ -1224,7 +1224,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         },
         adapter: {
           title: "L2 薄 Adapter 边界",
-          subtitle: "暴露 /api/rsi/v1 契约",
+          subtitle: "暴露 /v1 契约",
           note: "持久化本地队列、分配单调 revision、执行 8 步 Proof 校验",
         },
         platform: {
@@ -1426,7 +1426,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
           summary:
             "探测外部 Harness 身份、稳定 source_id、连接方向、接入层级、能力位与五域默认可见性。",
           fields: {
-            protocol_version: '协议版本，固定为 "v1"，须与路径 /api/rsi/v1 一致。',
+            protocol_version: '协议版本，固定为 "v1"，须与路径 /v1 一致。',
             source_id: "Adapter 实例稳定标识（机器 + home + profile），跨重启不变，严禁使用 cwd。",
             harness_type: "闭合来源枚举：codex、claude_code、opencode、penguin 或 custom。",
             harness_version: "外部 Harness 自身版本号（与 Adapter 版本分离）。",
@@ -1573,6 +1573,13 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
             session_id: "来源原生 opaque 会话 ID。",
             source_id: "Adapter 跨重启稳定标识。",
             harness_type: "来源 Harness 枚举。",
+            harness_version: "外部 Harness 自身版本号（与 Adapter 版本分离）。",
+            workspace: "会话工作区路径，仅在来源上报时出现。",
+            forked_from_id: "分叉来源会话 ID。无分叉时为 null 或省略。",
+            started_at_source: "来源侧记录的会话开始时间（UTC ISO 8601）。",
+            child_sessions: "子会话引用列表。unknown 或 unavailable 时省略本字段并记 Gap。",
+            "child_sessions[].source_id": "子会话所在 Adapter 的 source_id。跨来源时填写。",
+            "child_sessions[].relation": "与父会话的关系，例如 subagent。",
             normalization: "native（Penguin 原生）或 normalized（外部转换，未知省略并记 gap）。",
             status: "会话运行态：running、idle、completed、interrupted 或 unknown（不设 failed）。",
             revision: "Adapter 持久化单调版本号（>= 1）。",
@@ -1618,6 +1625,13 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
             evaluator: "执行 Runner 类型、版本与隔离策略。",
             baseline: "基线 v0 评测侧摘要、指标、runs_per_case（>= 2）与五域覆盖度。",
             candidate: "候选 v1 评测侧摘要、指标、runs_per_case（须与基线对称）与五域覆盖度。",
+            "baseline.metrics.tokens":
+              "基线评测的 input 与 output token 计数，计入 evaluation_id 指纹。",
+            "candidate.metrics.tokens":
+              "候选评测的 input 与 output token 计数，计入 evaluation_id 指纹。",
+            "baseline.data_coverage.sessions":
+              "基线覆盖的 Benchmark 会话数。自动放行要求各域 available 等于 sessions。",
+            "candidate.data_coverage.sessions": "候选覆盖的 Benchmark 会话数，须与基线对称。",
             delta: "候选相对基线的各维度指标差值。",
             pareto_improved: "所有可比维度不退化且至少一维严格更好时为 true。",
             regressions: "逐题回归列表；自动放行时必须为空数组 []。",
@@ -1634,7 +1648,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
             "error.code": "闭合 snake_case 错误码。",
             "error.message": "脱敏后的人类可读错误说明。",
             "error.phase":
-              "发生错误的阶段标识（如 hook、pull_traces、push_traces、push、rollback）。",
+              "错误阶段：discovery、pull_traces、push_traces、hook、skills、push、rollback、eval 或 internal。",
             "error.retryable": "是否允许原样或补拉后重试。",
             "error.repair_hint": "给用户或修复 Agent 的确定性恢复指引（不含私有评分规则）。",
             "error.details": "脱敏上下文（如预期与实际 hash），严禁包含 Benchmark 私有细则。",
@@ -1666,7 +1680,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
           coverage_and_symmetry: {
             title: "覆盖与对称",
             detail:
-              "自动放行须 excluded_sessions=0、messages/tool_calls 全 available 且 runs_per_case>=2 对称",
+              "自动放行须 excluded_sessions=0、messages/tool_calls 的 available 等于 sessions，且 runs_per_case>=2 对称",
           },
           target_matched: {
             title: "目标匹配",
@@ -1741,7 +1755,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
       step1: {
         title: "选择连接拓扑并声明能力",
         subtitle:
-          "默认本地绑定 127.0.0.1:7364，使用 Bearer Token + JSON 通信；跨机部署必须走 TLS 反向代理或 SSH 隧道，禁止裸露公网。",
+          "L3 RSI Server 绑定 127.0.0.1:7373，L2 Adapter 绑定 127.0.0.1:7374，使用 Bearer Token + JSON 通信；跨机部署必须走 TLS 反向代理或 SSH 隧道，禁止裸露公网。",
         modesLabel: "连接方向",
         bindLabel: "默认地址",
         securityNote: "按 ingest token（写 trace）与 control token（读数据与写 Skill）分权隔离。",
@@ -1759,7 +1773,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
         },
       },
       step2: {
-        title: "验证 /api/rsi/v1 最小契约",
+        title: "验证 /v1 最小契约",
         label: "选择验证方式",
         curl: "HTTP curl",
         typescript: "TypeScript 骨架",
