@@ -11,9 +11,9 @@ import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { ConfirmModal, ICONS, toastError } from "@prismshadow/penguin-ui";
 import {
   useAiBridge,
-  pickDefaultAgent,
   type AiChatRequest,
 } from "@prismshadow/penguin-library-agent/web/ai-create";
+import { pickDefaultAgent } from "@prismshadow/penguin-web/internal";
 
 import { S } from "../../lib/strings";
 
