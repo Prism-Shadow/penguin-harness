@@ -13,6 +13,7 @@
  *   run.
  */
 import type { ReactElement, ReactNode } from "react";
+import { AlertDialogAction, AlertDialogBody } from "@prismshadow/penguin-ui/primitives";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ModelsResponse, PresetSyncResponse } from "@prismshadow/penguin-server/api";
@@ -82,19 +83,45 @@ describe("the catalog actions send the server's sync in their own mode", () => {
     expect(syncRequests(fetch)).toEqual([]);
   });
 
+  const isElement = (v: unknown): v is ReactElement<{ children?: ReactNode }> =>
+    typeof v === "object" && v !== null && "props" in v && "type" in v;
+
+  function readConfirm(node: ReactNode): { props: { onConfirm: () => void; children: ReactNode } } {
+    const root = node as ReactElement<Record<string, unknown>>;
+    if (typeof root.props.onConfirm === "function") {
+      return root as unknown as { props: { onConfirm: () => void; children: ReactNode } };
+    }
+    const walk = (n: ReactNode): ReactElement<Record<string, unknown>>[] =>
+      ([] as ReactNode[])
+        .concat(n)
+        .filter(isElement)
+        .flatMap((el) => [el as ReactElement<Record<string, unknown>>, ...walk(el.props.children)]);
+    const all = walk(node);
+    const body = all.find((el) => el.type === AlertDialogBody);
+    const action = all.find((el) => el.type === AlertDialogAction);
+    return {
+      props: {
+        onConfirm: (action?.props.onClick ?? (() => {})) as () => void,
+        children: (body?.props.children ?? root.props.children) as ReactNode,
+      },
+    };
+  }
+
   it('the "Add new models" confirm posts mode "add", adopts the answer, then closes', async () => {
     const fetch = stubFetch(() => json(ANSWER));
     const page = host();
     let closed!: () => void;
     const closing = new Promise<void>((resolve) => (closed = resolve));
-    const confirm = AddNewModelsConfirm({
-      host: page,
-      title: "",
-      items: ["openrouter/x"],
-      busy: false,
-      setSyncing: () => {},
-      onClose: () => closed(),
-    }) as ReactElement<{ onConfirm: () => void }>;
+    const confirm = readConfirm(
+      AddNewModelsConfirm({
+        host: page,
+        title: "",
+        items: ["openrouter/x"],
+        busy: false,
+        setSyncing: () => {},
+        onClose: () => closed(),
+      }),
+    );
     confirm.props.onConfirm();
     await closing;
 
@@ -109,12 +136,14 @@ describe("the catalog actions send the server's sync in their own mode", () => {
     const syncing: boolean[] = [];
     let closed!: () => void;
     const closing = new Promise<void>((resolve) => (closed = resolve));
-    const confirm = RestoreDefaultsConfirm({
-      host: page,
-      busy: false,
-      setSyncing: (on) => syncing.push(on),
-      onClose: () => closed(),
-    }) as ReactElement<{ onConfirm: () => void }>;
+    const confirm = readConfirm(
+      RestoreDefaultsConfirm({
+        host: page,
+        busy: false,
+        setSyncing: (on) => syncing.push(on),
+        onClose: () => closed(),
+      }),
+    );
     confirm.props.onConfirm();
     await closing;
 
@@ -127,12 +156,14 @@ describe("the catalog actions send the server's sync in their own mode", () => {
 
   it("the Restore defaults confirmation draws its warning and sends nothing until confirmed", () => {
     const fetch = stubFetch(() => json(ANSWER));
-    const confirm = RestoreDefaultsConfirm({
-      host: host(),
-      busy: false,
-      setSyncing: () => {},
-      onClose: () => {},
-    }) as ReactElement<{ children: ReactNode }>;
+    const confirm = readConfirm(
+      RestoreDefaultsConfirm({
+        host: host(),
+        busy: false,
+        setSyncing: () => {},
+        onClose: () => {},
+      }),
+    );
     // The body is what the dialog shows above its buttons (the modal itself portals, which the
     // node renderer cannot draw).
     const body = renderToStaticMarkup(confirm.props.children as ReactElement);
@@ -144,14 +175,16 @@ describe("the catalog actions send the server's sync in their own mode", () => {
   it("a refused sync adopts nothing, and still lowers the busy flag and re-probes the badge", async () => {
     const fetch = stubFetch(() => apiError(403, "forbidden"));
     const page = host();
-    const confirm = AddNewModelsConfirm({
-      host: page,
-      title: "",
-      items: [],
-      busy: false,
-      setSyncing: () => {},
-      onClose: () => {},
-    }) as ReactElement<{ onConfirm: () => void }>;
+    const confirm = readConfirm(
+      AddNewModelsConfirm({
+        host: page,
+        title: "",
+        items: [],
+        busy: false,
+        setSyncing: () => {},
+        onClose: () => {},
+      }),
+    );
     confirm.props.onConfirm();
     await page.settled;
 

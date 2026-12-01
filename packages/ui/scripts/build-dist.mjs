@@ -62,6 +62,8 @@ const { version } = JSON.parse(readFileSync(join(PKG, "package.json"), "utf8"));
 
 const ENTRIES = {
   index: "src/index.ts",
+  primitives: "src/primitives/index.ts",
+  icons: "src/primitives/lucide-icons.tsx",
   a2ui: "src/a2ui.ts",
   "chat-markdown": "src/markdown/index.ts",
   highlighter: "src/components/content/code-block/highlighter-core.ts",
@@ -70,13 +72,15 @@ const ENTRIES = {
 /** What a page's import map resolves, by specifier, to the runtime file that answers it. */
 const RUNTIME_IMPORTS = {
   "@prismshadow/penguin-ui": "penguin-ui.js",
+  "@prismshadow/penguin-ui/primitives": "penguin-ui-primitives.js",
+  "@prismshadow/penguin-ui/icons": "penguin-ui-icons.js",
   react: "react.js",
   "react/jsx-runtime": "react-jsx-runtime.js",
   "react-dom": "react-dom.js",
   "react-dom/client": "react-dom-client.js",
 };
 const REACT_SPECIFIERS = Object.keys(RUNTIME_IMPORTS).filter(
-  (s) => s !== "@prismshadow/penguin-ui",
+  (s) => !s.startsWith("@prismshadow/penguin-ui"),
 );
 
 /**
@@ -213,7 +217,14 @@ async function buildDeclarations() {
  * assets. Bare imports other than stylesheets stay external, so only the package's own modules
  * are read: what the build is for is their CSS, in their import order.
  */
-async function buildStylesheet({ name, imports, assetsDir, plugins = [] }) {
+async function buildStylesheet({
+  name,
+  imports,
+  outCssPath,
+  assetsOutDir,
+  assetsDir,
+  plugins = [],
+}) {
   const out = mkdtempSync(join(tmpdir(), "penguin-ui-css-"));
   const entry = `\0penguin-ui-${name}`;
   try {
@@ -268,36 +279,49 @@ async function buildStylesheet({ name, imports, assetsDir, plugins = [] }) {
     );
     if (sheets.length !== 1)
       throw new Error(`${name}.css: expected one stylesheet, got ${sheets.join(", ")}`);
-    cpSync(join(out, `${name}.css`), join(DIST, `${name}.css`));
-    cpSync(join(out, assetsDir), join(DIST, assetsDir), { recursive: true });
+    const targetCss = outCssPath ?? join(DIST, `${name}.css`);
+    mkdirSync(dirname(targetCss), { recursive: true });
+    cpSync(join(out, `${name}.css`), targetCss);
+    const targetAssets = assetsOutDir ?? join(DIST, assetsDir);
+    if (existsSync(join(out, assetsDir))) {
+      cpSync(join(out, assetsDir), targetAssets, { recursive: true });
+    }
   } finally {
     rmSync(out, { recursive: true, force: true });
   }
 }
 
-/** dist/styles.css and KaTeX's faces in dist/assets/, with the licences of what dist bundles. */
+const katexWoff2Plugin = {
+  name: "katex-woff2-only",
+  enforce: "pre",
+  transform(code, id) {
+    if (!id.includes("/katex/dist/") || !id.includes(".css")) return null;
+    return { code: dropNonWoff2FontSources(code), map: null };
+  },
+};
+
+/** dist/styles.css, dist/workbench/penguin-ui.css, and KaTeX's faces + licences in dist/assets/. */
 async function buildStyles() {
   await buildStylesheet({
     name: "styles",
     imports: [join(PKG, "scripts/styles.entry.css"), join(PKG, ENTRIES.index)],
     assetsDir: "assets",
-    plugins: [
-      tailwindcss(),
-      {
-        name: "katex-woff2-only",
-        enforce: "pre",
-        transform(code, id) {
-          if (!id.includes("/katex/dist/") || !id.includes(".css")) return null;
-          return { code: dropNonWoff2FontSources(code), map: null };
-        },
-      },
-    ],
+    plugins: [tailwindcss(), katexWoff2Plugin],
+  });
+  await buildStylesheet({
+    name: "penguin-ui",
+    imports: [join(PKG, "scripts/workbench-styles.entry.css"), join(PKG, ENTRIES.index)],
+    outCssPath: join(RUNTIME, "penguin-ui.css"),
+    assetsOutDir: join(RUNTIME, "assets"),
+    assetsDir: "assets",
+    plugins: [tailwindcss(), katexWoff2Plugin],
   });
   // KaTeX's stylesheet and faces are in the sheet; the icon sets' outlines are in the modules.
   const licenses = join(DIST, "assets/LICENSES");
   mkdirSync(licenses, { recursive: true });
   cpSync(join(PKG, "node_modules/katex/LICENSE"), join(licenses, "katex.txt"));
   cpSync(join(PKG, "src/components/icons/sets/LICENSES"), licenses, { recursive: true });
+  cpSync(licenses, join(RUNTIME, "assets/LICENSES"), { recursive: true });
 }
 
 /** dist/fonts.css, its faces and their licences in dist/fonts/. */
@@ -321,7 +345,11 @@ async function buildRuntimeModules() {
   };
   await esbuild({
     ...runtime,
-    entryPoints: { "penguin-ui": ENTRIES.index },
+    entryPoints: {
+      "penguin-ui": ENTRIES.index,
+      "penguin-ui-primitives": ENTRIES.primitives,
+      "penguin-ui-icons": ENTRIES.icons,
+    },
     splitting: true,
     chunkNames: "chunks/[name]-[hash]",
   });
@@ -358,8 +386,9 @@ function packageRoot(file) {
  * so a name reached in two versions fails the build rather than picking one. `seed` maps the
  * packages copied whole to their directories, which the closure must agree with.
  */
-function declarationClosure(entry, seed) {
-  const program = ts.createProgram([entry], {
+function declarationClosure(entries, seed) {
+  const entrySet = new Set(entries.map((entry) => resolve(entry)));
+  const program = ts.createProgram(entries, {
     noEmit: true,
     types: [],
     target: ts.ScriptTarget.ES2022,
@@ -370,7 +399,7 @@ function declarationClosure(entry, seed) {
   });
   const packages = new Map(Object.entries(seed).map(([name, dir]) => [name, { dir, files: null }]));
   for (const source of program.getSourceFiles()) {
-    if (resolve(source.fileName) === resolve(entry)) continue;
+    if (entrySet.has(resolve(source.fileName))) continue;
     if (program.isSourceFileDefaultLibrary(source)) continue;
     const dir = packageRoot(source.fileName);
     const { name } = JSON.parse(readFileSync(join(dir, "package.json"), "utf8"));
@@ -384,15 +413,14 @@ function declarationClosure(entry, seed) {
   return [...packages].filter(([, { files }]) => files !== null);
 }
 
-/** The stylesheet, the types tree and the manifest, once the published files exist. */
+/** The types tree and the manifest, once the published files and workbench stylesheet exist. */
 function assembleRuntime() {
-  cpSync(join(DIST, "styles.css"), join(RUNTIME, "penguin-ui.css"));
-  cpSync(join(DIST, "assets"), join(RUNTIME, "assets"), { recursive: true });
-
   const modules = join(RUNTIME, "types/node_modules");
   const own = join(modules, "@prismshadow/penguin-ui");
   mkdirSync(own, { recursive: true });
   cpSync(join(DIST, "index.d.ts"), join(own, "index.d.ts"));
+  cpSync(join(DIST, "primitives.d.ts"), join(own, "primitives.d.ts"));
+  cpSync(join(DIST, "icons.d.ts"), join(own, "icons.d.ts"));
   writeFileSync(
     join(own, "package.json"),
     `${JSON.stringify(
@@ -401,7 +429,11 @@ function assembleRuntime() {
         version,
         type: "module",
         types: "./index.d.ts",
-        exports: { ".": { types: "./index.d.ts" } },
+        exports: {
+          ".": { types: "./index.d.ts" },
+          "./primitives": { types: "./primitives.d.ts" },
+          "./icons": { types: "./icons.d.ts" },
+        },
       },
       null,
       2,
@@ -425,7 +457,10 @@ function assembleRuntime() {
   }
   // The rest of what the package's declarations reach: the files TypeScript loads, the manifest
   // that resolves them, and the licence beside them.
-  for (const [name, { dir, files }] of declarationClosure(join(DIST, "index.d.ts"), whole)) {
+  for (const [name, { dir, files }] of declarationClosure(
+    ["index.d.ts", "primitives.d.ts", "icons.d.ts"].map((file) => join(DIST, file)),
+    whole,
+  )) {
     const licences = readdirSync(dir).filter((file) => /^licen[cs]e/i.test(file));
     for (const file of ["package.json", ...licences, ...files]) {
       mkdirSync(dirname(join(modules, name, file)), { recursive: true });

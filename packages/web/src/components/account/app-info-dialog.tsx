@@ -28,18 +28,20 @@
  */
 import { useId, useState, type ReactNode } from "react";
 
+import { Chevron, Link, PenguinLogo } from "@prismshadow/penguin-ui";
 import {
   Button,
-  Chevron,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
   ICON_GAP,
   ICON_SIZE,
-  Link,
-  Modal,
-  PenguinLogo,
   ProgressBar,
   RuledSection,
   Spinner,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import { PENGUIN_LOGO_URL } from "../../lib/brand-logo";
 import { S } from "../../lib/strings";
 import { stripAnsi } from "../../lib/strip-ansi";
@@ -68,14 +70,16 @@ export function AppInfoDialog() {
   useUpdateFlowOwner();
   const { mode, flow, modalOpen, currentVersion } = useUpdateFlow();
   return (
-    <Modal
-      open={modalOpen}
-      title={S.appInfo.title}
-      onClose={closeAppInfo}
-      widthClass="sm:max-w-2xl"
-    >
-      <AppInfoContent mode={mode} flow={flow} currentVersion={currentVersion} />
-    </Modal>
+    <Dialog open={modalOpen} onClose={closeAppInfo}>
+      <DialogContent widthClass="sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{S.appInfo.title}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <AppInfoContent mode={mode} flow={flow} currentVersion={currentVersion} />
+        </DialogBody>
+      </DialogContent>
+    </Dialog>
   );
 }
 

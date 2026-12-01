@@ -168,16 +168,20 @@ try {
   // `components` is react-markdown's `Components`): each wrong line must be refused.
   const fixtures = {
     "valid.tsx":
-      'import { Badge, Button, Prose } from "@prismshadow/penguin-ui";\n' +
-      'export const view = <Button variant="primary" size="sm"><Badge tone="success">ok</Badge></Button>;\n' +
+      'import { Prose } from "@prismshadow/penguin-ui";\n' +
+      'import { Badge, Button, Dialog, DialogContent, DialogHeader, DialogTitle, cn } from "@prismshadow/penguin-ui/primitives";\n' +
+      'import { PlusIcon } from "@prismshadow/penguin-ui/icons";\n' +
+      'export const view = <Button variant="primary" size="sm" className={cn("px-3")}><PlusIcon /><Badge tone="success">ok</Badge></Button>;\n' +
+      "export const dlg = <Dialog open={false}><DialogContent><DialogHeader><DialogTitle>T</DialogTitle></DialogHeader></DialogContent></Dialog>;\n" +
       'export const md = <Prose text="hi" components={{ p: "span" }} />;\n',
     "wrong.tsx":
-      'import { Button, Prose } from "@prismshadow/penguin-ui";\n' +
+      'import { Prose } from "@prismshadow/penguin-ui";\n' +
+      'import { Button } from "@prismshadow/penguin-ui/primitives";\n' +
       'export const view = <Button variant="loud">Save</Button>;\n' +
       'export const md = <Prose text="hi" components={{ p: 42 }} />;\n',
   };
   /** The 0-based lines of wrong.tsx that pass a wrong prop. */
-  const WRONG_LINES = [1, 2];
+  const WRONG_LINES = [2, 3];
 
   /** Compiles the fixtures in `dir` and returns the diagnostics of each, and of `alsoCheck`. */
   const compile = (dir, options, alsoCheck = []) => {
@@ -224,6 +228,8 @@ try {
 
   const declarations = [
     "dist/index.d.ts",
+    "dist/primitives.d.ts",
+    "dist/icons.d.ts",
     "dist/a2ui.d.ts",
     "dist/chat-markdown.d.ts",
     "dist/highlighter.d.ts",
@@ -259,11 +265,17 @@ try {
   ]);
 
   const mainUi = await import(pathToFileURL(join(installed, "dist/index.js")).href);
+  const primitivesUi = await import(pathToFileURL(join(installed, "dist/primitives.js")).href);
+  const iconsUi = await import(pathToFileURL(join(installed, "dist/icons.js")).href);
   const a2ui = await import(pathToFileURL(join(installed, "dist/a2ui.js")).href);
-  check("4a", "the A2UI entry shares the renderer, registry and action provider", [
+  check("4a", "subpath entries share chunks and identity with the root entry", [
     ...["A2uiBlock", "registerA2uiRenderer", "A2uiActionsProvider"].filter(
       (name) => typeof a2ui[name] !== "function" || a2ui[name] !== mainUi[name],
     ),
+    ...["Button", "Card", "Dialog", "DropdownMenu", "Alert", "Tabs", "Separator"].filter(
+      (name) => typeof primitivesUi[name] !== "function" || primitivesUi[name] !== mainUi[name],
+    ),
+    ...(iconsUi.ICON_SIZE === mainUi.ICON_SIZE ? [] : ["ICON_SIZE differs between icons and root"]),
   ]);
 
   // --- rendered classes --------------------------------------------------------------------
@@ -294,10 +306,33 @@ try {
     Badge: h(lib.Badge, { tone: "success" }, "Done"),
     Pill: h(lib.Pill, { tone: "info" }, "Beta"),
     Card: h(lib.Card, { padding: "md" }, "Body"),
+    CardCompound: h(
+      lib.Card,
+      { padding: "none" },
+      h(
+        lib.CardHeader,
+        null,
+        h(lib.CardTitle, null, "Title"),
+        h(lib.CardDescription, null, "Sub"),
+        h(lib.CardAction, null, h(lib.Button, { size: "sm" }, "Act")),
+      ),
+      h(lib.CardContent, null, "Body"),
+      h(lib.CardFooter, null, h(lib.Button, { size: "sm" }, "Done")),
+    ),
     Input: h(lib.Input, { label: "Name", hint: "Shown to others", defaultValue: "Ada" }),
     Checkbox: h(lib.Checkbox, { checked: true, onChange: noop, label: "Agree" }),
     Switch: h(lib.Switch, { checked: true, onChange: noop, "aria-label": "On" }),
     Notice: h(lib.Notice, { tone: "attention", title: "Heads up" }, "Text"),
+    Alert: h(
+      lib.Alert,
+      { tone: "destructive", variant: "callout", glyph: lib.ICONS.alertCircle },
+      h(lib.AlertTitle, null, "Heads up"),
+      h(lib.AlertDescription, null, "Text"),
+    ),
+    Separator: [
+      h(lib.Separator, { key: "h" }),
+      h(lib.Separator, { key: "v", orientation: "vertical", decorative: false }),
+    ],
     EmptyState: h(lib.EmptyState, { title: "Nothing here", description: "Add one" }),
     ProgressBar: h(lib.ProgressBar, { value: 40, label: "Progress" }),
     Spinner: h(lib.Spinner, { label: "Loading" }),
@@ -310,6 +345,17 @@ try {
       active: "a",
       onChange: noop,
     }),
+    TabsCompound: h(
+      lib.Tabs,
+      { value: "a", onValueChange: noop },
+      h(
+        lib.TabsList,
+        null,
+        h(lib.TabsTrigger, { value: "a" }, "A"),
+        h(lib.TabsTrigger, { value: "b" }, "B"),
+      ),
+      h(lib.TabsContent, { value: "a" }, "Panel"),
+    ),
     Segmented: h(lib.Segmented, {
       options: [
         { value: "a", label: "A" },
@@ -371,6 +417,8 @@ try {
     ...[
       "@prismshadow/penguin-ui/package.json",
       "@prismshadow/penguin-ui/index.d.ts",
+      "@prismshadow/penguin-ui/primitives.d.ts",
+      "@prismshadow/penguin-ui/icons.d.ts",
       "@types/react/package.json",
       "@types/react-dom/package.json",
       "csstype/package.json",
@@ -411,21 +459,23 @@ try {
   // Every module the package's declarations import resolves inside the tree; one that does not
   // would type its props as `any` without a word, as the page compile skips library checks. The
   // package is "type": "module", so they import as ES modules.
-  const ownTypes = join(page, "node_modules/@prismshadow/penguin-ui/index.d.ts");
-  const resolves = (spec) =>
-    ts.resolveModuleName(
-      spec,
-      ownTypes,
-      pageOptions,
-      ts.sys,
-      undefined,
-      undefined,
-      ts.ModuleKind.ESNext,
-    ).resolvedModule !== undefined;
-  const unresolved = [...new Set(importsOf(readFileSync(ownTypes, "utf8")))]
-    .filter((spec) => !spec.startsWith("."))
-    .filter((spec) => !resolves(spec))
-    .map((spec) => `index.d.ts imports ${spec}, which types/node_modules does not carry`);
+  const unresolved = ["index.d.ts", "primitives.d.ts", "icons.d.ts"].flatMap((dtsFile) => {
+    const ownTypes = join(page, "node_modules/@prismshadow/penguin-ui", dtsFile);
+    const resolves = (spec) =>
+      ts.resolveModuleName(
+        spec,
+        ownTypes,
+        pageOptions,
+        ts.sys,
+        undefined,
+        undefined,
+        ts.ModuleKind.ESNext,
+      ).resolvedModule !== undefined;
+    return [...new Set(importsOf(readFileSync(ownTypes, "utf8")))]
+      .filter((spec) => !spec.startsWith("."))
+      .filter((spec) => !resolves(spec))
+      .map((spec) => `${dtsFile} imports ${spec}, which types/node_modules does not carry`);
+  });
   check(6, "the runtime's manifest, imports and types", [
     ...runtimeProblems,
     ...unresolved,

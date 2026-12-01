@@ -25,18 +25,10 @@
  */
 import type { ReactNode } from "react";
 import type { PluginModuleStatus } from "@prismshadow/penguin-server/api";
-import {
-  Button,
-  EntityCardAction,
-  GlyphIcon,
-  ICONS,
-  ICON_GAP,
-  ICON_SIZE,
-  IconButton,
-  ListRow,
-  StatusMark,
-} from "@prismshadow/penguin-ui";
+import { EntityCardAction, GlyphIcon, ICONS, ListRow, StatusMark } from "@prismshadow/penguin-ui";
 import type { ToneName } from "@prismshadow/penguin-ui";
+import { HandIcon, ServerIcon, Trash2Icon } from "@prismshadow/penguin-ui/icons";
+import { Button, ICON_GAP, ICON_SIZE, IconButton } from "@prismshadow/penguin-ui/primitives";
 import { cardBodyClick, S } from "@prismshadow/penguin-web/internal";
 import {
   McpServerMarks,
@@ -155,10 +147,11 @@ export function ModuleActionButton({
       size="sm"
       variant={variant}
       leading={
-        <GlyphIcon
-          d={action === "enable" ? ICONS.server : ICONS.hand}
-          size={ICON_SIZE.iconButton}
-        />
+        action === "enable" ? (
+          <ServerIcon size={ICON_SIZE.iconButton} />
+        ) : (
+          <HandIcon size={ICON_SIZE.iconButton} />
+        )
       }
       loading={actions.running === entry.name}
       disabled={actions.running !== null}
@@ -275,7 +268,7 @@ function rowActions(
           disabled={disabled}
           onClick={() => actions.uninstall(entry)}
         >
-          <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
+          <Trash2Icon size={ICON_SIZE.iconButton} />
         </IconButton>
       )}
     </>

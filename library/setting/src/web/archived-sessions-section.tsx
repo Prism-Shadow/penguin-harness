@@ -24,23 +24,25 @@
  */
 import { useEffect, useState } from "react";
 import type { ArchivedSessionGroup, SessionInfo } from "@prismshadow/penguin-server/api";
+import { FailureText, MoreRow, Pager } from "@prismshadow/penguin-ui";
+import { FolderIcon, Trash2Icon } from "@prismshadow/penguin-ui/icons";
 import {
-  Pill,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
   Checkbox,
-  ConfirmModal,
-  GlyphIcon,
-  ICONS,
   ICON_SIZE,
-  MoreRow,
-  Pager,
+  Pill,
   SearchInput,
   Select,
   SettingsEmpty,
   Spinner,
-  FailureText,
   Waiting,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import { useStore } from "zustand/react";
 import {
   formatDateTime,
@@ -267,27 +269,39 @@ export function ArchivedSessionsSection() {
         )}
       </div>
 
-      <ConfirmModal
+      <AlertDialog
         open={pendingDelete !== null}
-        title={
-          pendingDelete?.title !== undefined
-            ? S.chat.deleteSession
-            : S.archivedSessions.deleteTitle(pendingDelete?.count ?? 0)
-        }
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        busy={state.busy}
         onClose={() => (state.busy ? undefined : setPendingDelete(null))}
-        onConfirm={deletePending}
       >
-        <p className="text-sm text-fg-muted">
-          {pendingDelete === null
-            ? ""
-            : pendingDelete.title !== undefined
-              ? S.chat.deleteSessionConfirm(pendingDelete.title)
-              : S.archivedSessions.deleteConfirm(pendingDelete.count)}
-        </p>
-      </ConfirmModal>
+        <AlertDialogContent
+          title={
+            pendingDelete?.title !== undefined
+              ? S.chat.deleteSession
+              : S.archivedSessions.deleteTitle(pendingDelete?.count ?? 0)
+          }
+        >
+          <AlertDialogBody>
+            <p className="text-sm text-fg-muted">
+              {pendingDelete === null
+                ? ""
+                : pendingDelete.title !== undefined
+                  ? S.chat.deleteSessionConfirm(pendingDelete.title)
+                  : S.archivedSessions.deleteConfirm(pendingDelete.count)}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={state.busy}
+              onClick={() => (state.busy ? undefined : setPendingDelete(null))}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction disabled={state.busy} onClick={deletePending}>
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 }
@@ -336,11 +350,7 @@ function ArchiveGroup({
   return (
     <section>
       <div className="flex items-center gap-2 pb-1.5">
-        <GlyphIcon
-          d={ICONS.folder}
-          size={ICON_SIZE.groupHeaderGlyph}
-          className="shrink-0 text-fg-subtle"
-        />
+        <FolderIcon size={ICON_SIZE.groupHeaderGlyph} className="shrink-0 text-fg-subtle" />
         <h3
           className="min-w-0 flex-1 truncate text-sm font-medium"
           // The heading names the directory by its basename; the path behind it is nowhere else
@@ -463,7 +473,7 @@ function ArchiveRow({
         onClick={onDelete}
         className="flex h-7 w-7 shrink-0 items-center justify-center text-fg-subtle transition-colors duration-150 hover:text-fg disabled:opacity-60"
       >
-        <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
+        <Trash2Icon size={ICON_SIZE.iconButton} />
       </button>
       <Button size="sm" disabled={busy} onClick={onUnarchive} className="shrink-0">
         {S.chat.unarchiveSession}

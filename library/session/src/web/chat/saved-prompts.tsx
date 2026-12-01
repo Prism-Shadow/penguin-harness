@@ -1,15 +1,23 @@
 /** Account shortcuts sit beside suggestions. The editor saves their title and prompt together. */
 import { useEffect, useState, type ReactNode } from "react";
+import { ICONS, PlusIcon } from "@prismshadow/penguin-ui";
+import { PencilIcon, Trash2Icon } from "@prismshadow/penguin-ui/icons";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
-  ConfirmModal,
-  GlyphIcon,
-  ICONS,
-  IconButton,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
   ICON_SIZE,
-  PlusIcon,
-  Modal,
-} from "@prismshadow/penguin-ui";
+  IconButton,
+} from "@prismshadow/penguin-ui/primitives";
 import { S, api, toastApiError } from "@prismshadow/penguin-web/internal";
 
 import {
@@ -140,75 +148,89 @@ export function SavedPrompts({
         : [...actions, ...(manage ? [manage] : [])].map((action) => (
             <PromptButton key={action.id} action={action} />
           ))}
-      <Modal
-        open={managing}
-        title={S.chat.shortcuts.manage}
-        widthClass="sm:max-w-md"
-        onClose={() => setManaging(false)}
-      >
-        <ul>
-          {shortcuts.map((shortcut) => (
-            <li key={shortcut.id} className="flex items-center gap-2 py-1">
-              <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{shortcut.title}</span>
-              <IconButton
-                label={S.common.edit}
-                variant="ghost"
+      <Dialog open={managing} onClose={() => setManaging(false)}>
+        <DialogContent widthClass="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>{S.chat.shortcuts.manage}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <ul>
+              {shortcuts.map((shortcut) => (
+                <li key={shortcut.id} className="flex items-center gap-2 py-1">
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{shortcut.title}</span>
+                  <IconButton
+                    label={S.common.edit}
+                    variant="ghost"
+                    onClick={() => {
+                      setManaging(false);
+                      setDraft({ ...shortcut });
+                    }}
+                  >
+                    <PencilIcon size={ICON_SIZE.rowLead} />
+                  </IconButton>
+                  <IconButton
+                    label={S.common.delete}
+                    variant="ghost"
+                    onClick={() => {
+                      setManaging(false);
+                      setDeleting(shortcut);
+                    }}
+                  >
+                    <Trash2Icon size={ICON_SIZE.rowLead} />
+                  </IconButton>
+                </li>
+              ))}
+            </ul>
+            {canAddShortcut(shortcuts) && (
+              <Button
+                className="mt-2"
+                size="sm"
+                leading={<PlusIcon size={ICON_SIZE.inlineGlyph} />}
                 onClick={() => {
                   setManaging(false);
-                  setDraft({ ...shortcut });
+                  startCreate();
                 }}
               >
-                <GlyphIcon d={ICONS.pencil} size={ICON_SIZE.rowLead} />
-              </IconButton>
-              <IconButton
-                label={S.common.delete}
-                variant="ghost"
-                onClick={() => {
-                  setManaging(false);
-                  setDeleting(shortcut);
-                }}
-              >
-                <GlyphIcon d={ICONS.trash} size={ICON_SIZE.rowLead} />
-              </IconButton>
-            </li>
-          ))}
-        </ul>
-        {canAddShortcut(shortcuts) && (
-          <Button
-            className="mt-2"
-            size="sm"
-            leading={<PlusIcon size={ICON_SIZE.inlineGlyph} />}
-            onClick={() => {
-              setManaging(false);
-              startCreate();
-            }}
-          >
-            {S.chat.shortcuts.new}
-          </Button>
-        )}
-      </Modal>
+                {S.chat.shortcuts.new}
+              </Button>
+            )}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
       {/* Create and edit share one dialog — the fields and the rules are identical, and only the
-          dialog's name says which one is happening (the same Modal + Input idiom as the sidebar's
+          dialog's name says which one is happening (the same Dialog + Input idiom as the sidebar's
           rename dialogs). Mounted per opening, so it starts from what it was opened with. */}
       {draft !== null && (
         <ShortcutDialog opening={draft} onClose={() => setDraft(null)} onSave={saveDraft} />
       )}
 
-      <ConfirmModal
+      <AlertDialog
         open={deleting !== null}
-        title={S.chat.shortcuts.deleteTitle}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-        busy={deletePending}
         onClose={() => {
           if (!deletePending) setDeleting(null);
         }}
-        onConfirm={() => void confirmDelete()}
       >
-        <p className="text-sm text-fg-muted">
-          {deleting !== null ? S.chat.shortcuts.deleteConfirm(deleting.title) : ""}
-        </p>
-      </ConfirmModal>
+        <AlertDialogContent title={S.chat.shortcuts.deleteTitle}>
+          <AlertDialogBody>
+            <p className="text-sm text-fg-muted">
+              {deleting !== null ? S.chat.shortcuts.deleteConfirm(deleting.title) : ""}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                if (!deletePending) setDeleting(null);
+              }}
+              disabled={deletePending}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void confirmDelete()} disabled={deletePending}>
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

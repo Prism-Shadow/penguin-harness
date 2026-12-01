@@ -8,7 +8,8 @@
  * switch is off.
  */
 import type { BrowserBackendInfo } from "@prismshadow/penguin-server/api";
-import { GlyphIcon, ICONS, ICON_SIZE, MenuItem } from "@prismshadow/penguin-ui";
+import { PlugIcon, UnplugIcon } from "@prismshadow/penguin-ui/icons";
+import { DropdownMenuItem, ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
 import { S } from "./strings";
 import { toneInk } from "@prismshadow/penguin-web-plugin";
 
@@ -55,18 +56,19 @@ export function ChromeStatusRow({
         ? { label: S.builtinBrowser.manageChrome, run: onManage }
         : null;
   return (
-    <MenuItem
+    <DropdownMenuItem
       data-testid="browser-chrome-status"
       glyph={
-        <GlyphIcon
-          d={standing === "connected" ? ICONS.plug : ICONS.plugLifted}
-          size={ICON_SIZE.rowLead}
-          className={standing === "connected" ? toneInk.success : "text-fg-subtle"}
-        />
+        standing === "connected" ? (
+          <PlugIcon size={ICON_SIZE.rowLead} className={toneInk.success} />
+        ) : (
+          <UnplugIcon size={ICON_SIZE.rowLead} className="text-fg-subtle" />
+        )
       }
-      label={chromeStatusText(info)}
       disabled={action === null}
       {...(action !== null ? { trailing: action.label, onSelect: action.run } : {})}
-    />
+    >
+      {chromeStatusText(info)}
+    </DropdownMenuItem>
   );
 }

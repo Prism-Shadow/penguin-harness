@@ -39,7 +39,6 @@ import {
 
 import {
   GlyphIcon,
-  ICONS,
   ICON_SIZE,
   LauncherBall,
   LauncherFan,
@@ -51,6 +50,7 @@ import {
   usePrefersReducedMotion,
   type SpringDriver,
 } from "@prismshadow/penguin-ui";
+import { LayoutPanelTopIcon, Maximize2Icon, Minimize2Icon } from "@prismshadow/penguin-ui/icons";
 
 import { useSessionPanelOpener } from "./session-panel-opener";
 import { S, toneInk } from "@prismshadow/penguin-web/internal";
@@ -475,11 +475,14 @@ function FloatingLauncher({
   const captionText = hovered?.label ?? (ballActive ? ballAction : S.dock.launcherCaption);
   const ballGlyph = hovered ? (
     hovered.glyphAt(ICON_SIZE.launcherBall)
+  ) : ballActive ? (
+    fanOpen ? (
+      <Minimize2Icon size={ICON_SIZE.launcherBall} />
+    ) : (
+      <Maximize2Icon size={ICON_SIZE.launcherBall} />
+    )
   ) : (
-    <GlyphIcon
-      d={ballActive ? (fanOpen ? ICONS.cornersIn : ICONS.cornersOut) : ICONS.tiles}
-      size={ICON_SIZE.launcherBall}
-    />
+    <LayoutPanelTopIcon size={ICON_SIZE.launcherBall} />
   );
 
   const label = agentsPending ? `${S.dock.launcher} · ${S.dock.launcherPending}` : S.dock.launcher;

@@ -28,14 +28,24 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
+import { toastSuccess } from "@prismshadow/penguin-ui";
+import { PlugIcon, PuzzleIcon } from "@prismshadow/penguin-ui/icons";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
-  ConfirmModal,
-  GlyphIcon,
-  ICONS,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   ICON_SIZE,
   InfoPopover,
-  Modal,
   SettingsEmpty,
   Table,
   TableBody,
@@ -43,8 +53,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import type { AgentMcpServerItem, McpServerTestResponse } from "@prismshadow/penguin-server/api";
 import {
@@ -282,7 +291,7 @@ export function McpServersSection({
                 disabled={busy || testAllRunning}
                 onClick={() => setTestAllOpen(true)}
               >
-                <GlyphIcon d={ICONS.plug} size={ICON_SIZE.iconButton} />
+                <PlugIcon size={ICON_SIZE.iconButton} />
                 {testAllRunning ? S.agent.mcpTestPending : S.agent.mcpTestAll}
               </Button>
             </th>
@@ -301,7 +310,7 @@ export function McpServersSection({
                         data-tooltip-content="text"
                         className="inline-flex text-fg-subtle"
                       >
-                        <GlyphIcon d={ICONS.puzzle} size={ICON_SIZE.inlineGlyph} />
+                        <PuzzleIcon size={ICON_SIZE.inlineGlyph} />
                       </span>
                     )}
                   </span>
@@ -389,12 +398,17 @@ export function McpServersSection({
       )}
 
       {/* Bulk-test confirm (the group speed-test idiom): explain what will run, then go. */}
-      <Modal
-        open={testAllOpen}
-        title={S.agent.mcpTest}
-        onClose={() => setTestAllOpen(false)}
-        footer={
-          <>
+      <Dialog open={testAllOpen} onClose={() => setTestAllOpen(false)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{S.agent.mcpTest}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {S.agent.mcpTestAllConfirm(servers.length)}
+            </p>
+          </DialogBody>
+          <DialogFooter>
             <Button size="sm" onClick={() => setTestAllOpen(false)}>
               {S.common.cancel}
             </Button>
@@ -408,32 +422,32 @@ export function McpServersSection({
             >
               {S.agent.mcpTestAllStart}
             </Button>
-          </>
-        }
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.agent.mcpTestAllConfirm(servers.length)}
-        </p>
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-      <ConfirmModal
-        open={deleting !== null}
-        title={S.agent.mcpDeleteTitle}
-        busy={busy}
-        onClose={() => setDeleting(null)}
-        onConfirm={() => void confirmDelete()}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deleting !== null ? S.agent.mcpDeleteConfirm(servers[deleting]?.name ?? "") : ""}
-        </p>
-        {deleting !== null && servers[deleting]?.plugin !== undefined && (
-          <p className="mt-2 text-xs text-fg-muted">
-            {S.agent.mcpRemoveFromPlugin(pluginTitle(servers[deleting]!.plugin!))}
-          </p>
-        )}
-      </ConfirmModal>
+      <AlertDialog open={deleting !== null} onClose={() => setDeleting(null)}>
+        <AlertDialogContent title={S.agent.mcpDeleteTitle}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {deleting !== null ? S.agent.mcpDeleteConfirm(servers[deleting]?.name ?? "") : ""}
+            </p>
+            {deleting !== null && servers[deleting]?.plugin !== undefined && (
+              <p className="mt-2 text-xs text-fg-muted">
+                {S.agent.mcpRemoveFromPlugin(pluginTitle(servers[deleting]!.plugin!))}
+              </p>
+            )}
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy} onClick={() => setDeleting(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={() => void confirmDelete()}>
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

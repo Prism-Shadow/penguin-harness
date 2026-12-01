@@ -34,20 +34,27 @@ import type {
   OrgFinanceResponse,
 } from "@prismshadow/penguin-server/api";
 import {
+  Chevron,
+  CloseIcon,
+  GlyphIcon,
+  ICONS,
+  StatTile,
+  noAutofill,
+  toastError,
+  toastSuccess,
+} from "@prismshadow/penguin-ui";
+import { PencilIcon } from "@prismshadow/penguin-ui/icons";
+import {
   Badge,
   Button,
   Card,
   CardHeader,
-  Chevron,
-  CloseIcon,
+  CardTitle,
   EmptyState,
-  GlyphIcon,
-  ICONS,
   ICON_GAP,
   ICON_SIZE,
   InfoPopover,
   Segmented,
-  StatTile,
   Table,
   TableBody,
   TableCell,
@@ -55,11 +62,8 @@ import {
   TableHeaderCell,
   TableRow,
   guardLeave,
-  noAutofill,
-  toastError,
-  toastSuccess,
   useUnsavedChanges,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   S,
@@ -174,7 +178,11 @@ function FinanceCard({
 }) {
   return (
     <Card as="section" className={className}>
-      <CardHeader title={title} {...(info !== undefined ? { info } : {})} level={2} />
+      <CardHeader>
+        <CardTitle level={2} {...(info !== undefined ? { info } : {})}>
+          {title}
+        </CardTitle>
+      </CardHeader>
       {children}
     </Card>
   );
@@ -669,8 +677,7 @@ export function FinancePage() {
                                     ? S.company.noBudget
                                     : formatMoney(employee.budget, currency)}
                                 </span>
-                                <GlyphIcon
-                                  d={ICONS.pencil}
+                                <PencilIcon
                                   size={ICON_SIZE.inlineGlyph}
                                   className="text-gray-300 transition-colors duration-150 group-hover:text-gray-600 dark:text-gray-600 dark:group-hover:text-gray-300"
                                 />

@@ -12,12 +12,17 @@
 import { useState, type ReactNode } from "react";
 import {
   Button,
-  Modal,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   PasswordInput,
   discardUnsaved,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "../../api/endpoints";
 import { ApiError } from "../../api/client";
 import { S } from "../../lib/strings";
@@ -84,12 +89,50 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <Modal
-      open
-      title={S.account.changePassword}
-      onClose={requestClose}
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{S.account.changePassword}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-3">
+            {!noOldPassword && (
+              <PasswordInput
+                label={S.account.oldPassword}
+                required
+                size="sm"
+                value={oldPassword}
+                onChange={(e) => edit({ oldPassword: e.target.value })}
+                error={refused.old}
+                autoComplete="current-password"
+                info={S.account.oldPasswordHint}
+                infoLabel={S.account.oldPassword}
+                autoFocus
+              />
+            )}
+            <PasswordInput
+              label={S.account.newPassword}
+              required
+              size="sm"
+              value={newPassword}
+              onChange={(e) => edit({ newPassword: e.target.value })}
+              error={refused.new}
+              autoComplete="new-password"
+              hint={S.auth.passwordHint}
+              autoFocus={noOldPassword}
+            />
+            <PasswordInput
+              label={S.account.confirmPassword}
+              required
+              size="sm"
+              value={confirmPassword}
+              onChange={(e) => edit({ confirmPassword: e.target.value })}
+              error={mismatch ? S.account.passwordMismatch : undefined}
+              autoComplete="new-password"
+            />
+          </div>
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
@@ -101,45 +144,8 @@ function ChangePasswordForm({ onClose }: { onClose: () => void }) {
           >
             {S.common.save}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        {!noOldPassword && (
-          <PasswordInput
-            label={S.account.oldPassword}
-            required
-            size="sm"
-            value={oldPassword}
-            onChange={(e) => edit({ oldPassword: e.target.value })}
-            error={refused.old}
-            autoComplete="current-password"
-            info={S.account.oldPasswordHint}
-            infoLabel={S.account.oldPassword}
-            autoFocus
-          />
-        )}
-        <PasswordInput
-          label={S.account.newPassword}
-          required
-          size="sm"
-          value={newPassword}
-          onChange={(e) => edit({ newPassword: e.target.value })}
-          error={refused.new}
-          autoComplete="new-password"
-          hint={S.auth.passwordHint}
-          autoFocus={noOldPassword}
-        />
-        <PasswordInput
-          label={S.account.confirmPassword}
-          required
-          size="sm"
-          value={confirmPassword}
-          onChange={(e) => edit({ confirmPassword: e.target.value })}
-          error={mismatch ? S.account.passwordMismatch : undefined}
-          autoComplete="new-password"
-        />
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

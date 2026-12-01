@@ -43,24 +43,33 @@ import {
 } from "react";
 import {
   CloseIcon,
+  CrashBoundary,
   DockFrame,
   DockHeaderButton,
   DockPicker,
   DockTabs,
-  Dropdown,
-  CrashBoundary,
-  EmptyState,
   GlyphAppIcon,
   GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  Menu,
-  MenuItem,
   ResizeHandle,
   usePointerDrag,
   type DockPickerChoice,
   type DockTabItem,
 } from "@prismshadow/penguin-ui";
+import {
+  Maximize2Icon,
+  Minimize2Icon,
+  PanelBottomIcon,
+  PanelRightIcon,
+  PlusIcon,
+} from "@prismshadow/penguin-ui/icons";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  EmptyState,
+  ICON_SIZE,
+} from "@prismshadow/penguin-ui/primitives";
 
 import {
   DockPanelTitle,
@@ -457,37 +466,33 @@ export function DockPanel({
         }));
 
   const addMenu = (
-    <Dropdown
-      open={addOpen}
-      setOpen={setAddOpen}
-      portal={{ direction: "down", align: "right" }}
-      menuClass="w-56"
-      button={
+    <DropdownMenu open={addOpen} onOpenChange={setAddOpen}>
+      <DropdownMenuTrigger>
         <DockHeaderButton
           label={S.dock.addTab}
           coarse={coarsePointer}
           data-testid="dock-add"
           onClick={() => setAddOpen(!addOpen)}
         >
-          <GlyphIcon d={ICONS.plus} size={ICON_SIZE.iconButton} />
+          <PlusIcon size={ICON_SIZE.iconButton} />
         </DockHeaderButton>
-      }
-    >
-      <Menu>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent portal={{ direction: "down", align: "right" }} menuClass="w-56">
         {actions.map((entry) => (
-          <MenuItem
+          <DropdownMenuItem
             key={entry.key}
             data-testid={`dock-add-${entry.key}`}
             glyph={<GlyphIcon d={entry.glyph} size={ICON_SIZE.inlineGlyph} />}
-            label={entry.label}
             onSelect={() => {
               setAddOpen(false);
               entry.choose();
             }}
-          />
+          >
+            {entry.label}
+          </DropdownMenuItem>
         ))}
-      </Menu>
-    </Dropdown>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 
   // ------------------------------------------------------------------------------- render
@@ -686,10 +691,11 @@ export function DockPanel({
               data-testid="dock-move"
               onClick={() => moveDock(position, other)}
             >
-              <GlyphIcon
-                d={position === "right" ? ICONS.panelBottom : ICONS.panelRight}
-                size={ICON_SIZE.rowLead}
-              />
+              {position === "right" ? (
+                <PanelBottomIcon size={ICON_SIZE.rowLead} />
+              ) : (
+                <PanelRightIcon size={ICON_SIZE.rowLead} />
+              )}
             </DockHeaderButton>
           )}
           {/* Not on an empty dock's start page: with no tab there is nothing to show full screen.
@@ -702,10 +708,11 @@ export function DockPanel({
               data-testid="dock-fullscreen"
               onClick={toggleFullscreen}
             >
-              <GlyphIcon
-                d={fullscreen ? ICONS.cornersIn : ICONS.cornersOut}
-                size={ICON_SIZE.rowLead}
-              />
+              {fullscreen ? (
+                <Minimize2Icon size={ICON_SIZE.rowLead} />
+              ) : (
+                <Maximize2Icon size={ICON_SIZE.rowLead} />
+              )}
             </DockHeaderButton>
           )}
           <DockHeaderButton

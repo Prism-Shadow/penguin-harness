@@ -8,12 +8,12 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import {
   Button,
-  FieldLabel,
   Input,
+  Label,
   RuledSection,
   useFormDraft,
   useSaving,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useInstantSetting,
@@ -179,7 +179,7 @@ export function ApiSessionSettings({
     <RuledSection title={S.agent.apiSessionSettings} info={S.agent.apiSessionSettingsHint}>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div className="min-w-0">
-          <FieldLabel>{S.chat.model}</FieldLabel>
+          <Label>{S.chat.model}</Label>
           <ModelCatalogSelect
             models={models?.models ?? []}
             value={value.model}
@@ -202,7 +202,7 @@ export function ApiSessionSettings({
           )}
         </div>
         <div className="min-w-0">
-          <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
+          <Label>{S.chat.thinkingLevel}</Label>
           <ThinkingLevelSelect
             variant="form"
             value={value.thinkingLevel ?? defaultThinking}
@@ -226,7 +226,7 @@ export function ApiSessionSettings({
           )}
         </div>
         <div className="min-w-0 md:col-span-2">
-          <FieldLabel>{S.chat.workspace}</FieldLabel>
+          <Label>{S.chat.workspace}</Label>
           <WorkspaceSelect
             projectId={projectId}
             agentId={agentId}

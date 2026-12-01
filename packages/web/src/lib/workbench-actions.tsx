@@ -6,21 +6,29 @@
  */
 import { useMemo, useRef, useState } from "react";
 import type { WorkbenchInfo, WorkbenchVersion } from "@prismshadow/penguin-server/api";
+import { ICONS, type PaletteAction, type RowActionItem } from "@prismshadow/penguin-ui";
+import { MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
-  ConfirmModal,
-  Dropdown,
-  GlyphIcon,
-  IconButton,
-  ICONS,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   ICON_SIZE,
-  Menu,
-  MenuItem,
-  MenuSeparator,
-  Modal,
-  type PaletteAction,
-  type RowActionItem,
-} from "@prismshadow/penguin-ui";
+  IconButton,
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "../api/endpoints";
 import { downloadArchive } from "./archive-download";
 import { formatDateTime } from "./format";
@@ -165,81 +173,101 @@ export function useWorkbenchActions(
 
   const modals = projectId !== null && (
     <>
-      <Modal
-        open={history !== null}
-        title={S.workbenches.history}
-        onClose={() => setHistory(null)}
-        widthClass="sm:max-w-2xl"
-      >
-        {history?.versions.length === 0 && (
-          <p className="text-sm text-fg-muted">{S.workbenches.noHistory}</p>
-        )}
-        <ul className="divide-y divide-line">
-          {history?.versions.map((version, index) => (
-            <li key={version.commit} className="flex flex-wrap items-center gap-3 py-3 text-sm">
-              <span className="font-mono">{version.revision}</span>
-              <span className="text-fg-muted">{formatDateTime(version.savedAt)}</span>
-              <span className="flex-1" />
-              {/* A restore records an old revision again: only its newest entry is the current one. */}
-              {index === currentVersionAt(history) ? (
-                <span>{S.workbenches.current}</span>
-              ) : (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() =>
-                    setConfirm({ workbench: history.workbench, revision: version.revision })
-                  }
-                >
-                  {S.workbenches.restore}
-                </Button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </Modal>
-      <ConfirmModal
+      <Dialog open={history !== null} onClose={() => setHistory(null)}>
+        <DialogContent widthClass="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{S.workbenches.history}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            {history?.versions.length === 0 && (
+              <p className="text-sm text-fg-muted">{S.workbenches.noHistory}</p>
+            )}
+            <ul className="divide-y divide-line">
+              {history?.versions.map((version, index) => (
+                <li key={version.commit} className="flex flex-wrap items-center gap-3 py-3 text-sm">
+                  <span className="font-mono">{version.revision}</span>
+                  <span className="text-fg-muted">{formatDateTime(version.savedAt)}</span>
+                  <span className="flex-1" />
+                  {/* A restore records an old revision again: only its newest entry is the current one. */}
+                  {index === currentVersionAt(history) ? (
+                    <span>{S.workbenches.current}</span>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() =>
+                        setConfirm({ workbench: history.workbench, revision: version.revision })
+                      }
+                    >
+                      {S.workbenches.restore}
+                    </Button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
+      <AlertDialog
         open={confirm !== null}
-        title={confirm?.revision ? S.workbenches.restoreTitle : S.workbenches.remove}
-        confirmLabel={confirm?.revision ? S.workbenches.restore : S.workbenches.removeYes}
-        cancelLabel={S.workbenches.removeNo}
-        tone={confirm?.revision ? "primary" : "danger"}
-        busy={busy}
         onClose={() => {
           if (!busy) setConfirm(null);
         }}
-        onConfirm={() =>
-          void act(async () => {
-            if (!confirm) return;
-            if (confirm.revision)
-              await api.rollbackWorkbench(
-                projectId,
-                agentId,
-                confirm.workbench.id,
-                confirm.revision,
-                machineId,
-              );
-            else await api.removeWorkbench(projectId, agentId, confirm.workbench.id, machineId);
-            setConfirm(null);
-            setHistory(null);
-          }, true)
-        }
       >
-        {confirm?.revision ? (
-          S.workbenches.restoreConfirm(confirm.revision)
-        ) : (
-          <div className="space-y-2">
-            <p>{S.workbenches.removeConfirm}</p>
-            <p className="break-words font-mono">
-              {agentId} / {confirm?.workbench.id}
-            </p>
-            {confirm?.sourceTitle !== undefined && (
-              <p>{S.agentPlugins.partFromPluginNote(confirm.sourceTitle)}</p>
+        <AlertDialogContent
+          title={confirm?.revision ? S.workbenches.restoreTitle : S.workbenches.remove}
+          tone={confirm?.revision ? "primary" : "danger"}
+        >
+          <AlertDialogBody>
+            {confirm?.revision ? (
+              S.workbenches.restoreConfirm(confirm.revision)
+            ) : (
+              <div className="space-y-2">
+                <p>{S.workbenches.removeConfirm}</p>
+                <p className="break-words font-mono">
+                  {agentId} / {confirm?.workbench.id}
+                </p>
+                {confirm?.sourceTitle !== undefined && (
+                  <p>{S.agentPlugins.partFromPluginNote(confirm.sourceTitle)}</p>
+                )}
+              </div>
             )}
-          </div>
-        )}
-      </ConfirmModal>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={busy}
+              onClick={() => {
+                if (!busy) setConfirm(null);
+              }}
+            >
+              {S.workbenches.removeNo}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy}
+              onClick={() =>
+                void act(async () => {
+                  if (!confirm) return;
+                  if (confirm.revision)
+                    await api.rollbackWorkbench(
+                      projectId,
+                      agentId,
+                      confirm.workbench.id,
+                      confirm.revision,
+                      machineId,
+                    );
+                  else
+                    await api.removeWorkbench(projectId, agentId, confirm.workbench.id, machineId);
+                  setConfirm(null);
+                  setHistory(null);
+                }, true)
+              }
+            >
+              {confirm?.revision ? S.workbenches.restore : S.workbenches.removeYes}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 
@@ -318,12 +346,8 @@ function WorkbenchRowMenu({
     run();
   };
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      menuClass="w-56"
-      portal={{ direction: "down", align: "right" }}
-      button={
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger>
         <IconButton
           size="sm"
           label={label}
@@ -334,46 +358,42 @@ function WorkbenchRowMenu({
           disabled={disabled}
           onClick={() => setOpen(!open)}
         >
-          <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.iconButton} filled />
+          <MoreHorizontalIcon size={ICON_SIZE.iconButton} filled />
         </IconButton>
-      }
-    >
-      <Menu label={label} density="sm" className="py-1">
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        menuClass="w-56"
+        portal={{ direction: "down", align: "right" }}
+        label={label}
+        density="sm"
+        menuListClassName="py-1"
+      >
         {onReload !== undefined && (
-          <MenuItem glyph={ICONS.refresh} label={S.workbenches.reload} onSelect={pick(onReload)} />
+          <DropdownMenuItem glyph={ICONS.refresh} onSelect={pick(onReload)}>
+            {S.workbenches.reload}
+          </DropdownMenuItem>
         )}
         {failed !== undefined && (
           <>
-            <MenuItem
-              glyph={ICONS.sparkles}
-              label={S.plugins.repair}
-              onSelect={pick(failed.onRepair)}
-            />
-            <MenuItem
-              glyph={ICONS.alertCircle}
-              label={S.report.action}
-              onSelect={pick(failed.onReport)}
-            />
+            <DropdownMenuItem glyph={ICONS.sparkles} onSelect={pick(failed.onRepair)}>
+              {S.plugins.repair}
+            </DropdownMenuItem>
+            <DropdownMenuItem glyph={ICONS.alertCircle} onSelect={pick(failed.onReport)}>
+              {S.report.action}
+            </DropdownMenuItem>
           </>
         )}
-        <MenuItem
-          glyph={ICONS.history}
-          label={S.workbenches.historyAction}
-          onSelect={pick(onHistory)}
-        />
-        <MenuItem
-          glyph={ICONS.download}
-          label={S.workbenches.exportWorkbench}
-          onSelect={pick(onExport)}
-        />
-        <MenuSeparator />
-        <MenuItem
-          glyph={ICONS.trash}
-          label={S.workbenches.remove}
-          danger
-          onSelect={pick(onRemove)}
-        />
-      </Menu>
-    </Dropdown>
+        <DropdownMenuItem glyph={ICONS.history} onSelect={pick(onHistory)}>
+          {S.workbenches.historyAction}
+        </DropdownMenuItem>
+        <DropdownMenuItem glyph={ICONS.download} onSelect={pick(onExport)}>
+          {S.workbenches.exportWorkbench}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem glyph={ICONS.trash} danger onSelect={pick(onRemove)}>
+          {S.workbenches.remove}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

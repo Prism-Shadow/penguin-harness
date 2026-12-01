@@ -15,15 +15,25 @@
 import { useState, type ReactNode } from "react";
 import type { OrgChannelItem } from "@prismshadow/penguin-server/api";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
-  ConfirmModal,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Input,
-  Modal,
   Textarea,
   discardUnsaved,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import { api, ApiError, S, apiErrorText, failureNode } from "@prismshadow/penguin-web/internal";
 
 import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
@@ -101,12 +111,52 @@ function NewChannelForm({
   };
 
   return (
-    <Modal
-      open
-      title={S.company.channels.createTitle}
-      onClose={requestClose}
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{S.company.channels.createTitle}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-3">
+            {/* The name comes first and the id is derived from it: an id is the harder half to
+                invent, and naming the channel is where anyone starts anyway. */}
+            <Input
+              label={S.company.channels.nameField}
+              size="sm"
+              value={name}
+              info={S.company.channels.nameHint}
+              autoFocus
+              disabled={busy}
+              onChange={(e) => form.patch({ name: e.target.value })}
+            />
+            <SemanticIdField
+              projectId={projectId}
+              kind="channel"
+              label={S.company.channels.idField}
+              hint={S.company.channels.idHint}
+              value={channelId}
+              source={name}
+              taken={taken}
+              error={idError}
+              disabled={busy}
+              onChange={(next) => {
+                form.patch({ channelId: next });
+                setRefusedId(undefined);
+              }}
+            />
+            <Textarea
+              label={S.company.channels.purpose}
+              size="sm"
+              rows={2}
+              value={purpose}
+              info={S.company.channels.purposeHint}
+              disabled={busy}
+              onChange={(e) => form.patch({ purpose: e.target.value })}
+            />
+            {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
+          </div>
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
@@ -118,48 +168,9 @@ function NewChannelForm({
           >
             {busy ? S.company.channels.creating : S.common.create}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        {/* The name comes first and the id is derived from it: an id is the harder half to
-            invent, and naming the channel is where anyone starts anyway. */}
-        <Input
-          label={S.company.channels.nameField}
-          size="sm"
-          value={name}
-          info={S.company.channels.nameHint}
-          autoFocus
-          disabled={busy}
-          onChange={(e) => form.patch({ name: e.target.value })}
-        />
-        <SemanticIdField
-          projectId={projectId}
-          kind="channel"
-          label={S.company.channels.idField}
-          hint={S.company.channels.idHint}
-          value={channelId}
-          source={name}
-          taken={taken}
-          error={idError}
-          disabled={busy}
-          onChange={(next) => {
-            form.patch({ channelId: next });
-            setRefusedId(undefined);
-          }}
-        />
-        <Textarea
-          label={S.company.channels.purpose}
-          size="sm"
-          rows={2}
-          value={purpose}
-          info={S.company.channels.purposeHint}
-          disabled={busy}
-          onChange={(e) => form.patch({ purpose: e.target.value })}
-        />
-        {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -218,12 +229,46 @@ function ChannelTextForm({
   };
 
   return (
-    <Modal
-      open
-      title={title}
-      onClose={requestClose}
-      footer={
-        <>
+    <Dialog open onClose={requestClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="space-y-3">
+            {multiline ? (
+              <Textarea
+                label={label}
+                size="sm"
+                rows={3}
+                value={value}
+                {...(info !== undefined ? { info } : {})}
+                autoFocus
+                disabled={busy}
+                onChange={(e) => form.setDraft(e.target.value)}
+              />
+            ) : (
+              <Input
+                label={label}
+                size="sm"
+                required={required}
+                value={value}
+                {...(info !== undefined ? { info } : {})}
+                autoFocus
+                disabled={busy}
+                onChange={(e) => form.setDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    void submit();
+                  }
+                }}
+              />
+            )}
+            {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
+          </div>
+        </DialogBody>
+        <DialogFooter>
           <Button size="sm" onClick={requestClose} disabled={busy}>
             {S.common.cancel}
           </Button>
@@ -235,42 +280,9 @@ function ChannelTextForm({
           >
             {busy ? S.common.saving : S.common.save}
           </Button>
-        </>
-      }
-    >
-      <div className="space-y-3">
-        {multiline ? (
-          <Textarea
-            label={label}
-            size="sm"
-            rows={3}
-            value={value}
-            {...(info !== undefined ? { info } : {})}
-            autoFocus
-            disabled={busy}
-            onChange={(e) => form.setDraft(e.target.value)}
-          />
-        ) : (
-          <Input
-            label={label}
-            size="sm"
-            required={required}
-            value={value}
-            {...(info !== undefined ? { info } : {})}
-            autoFocus
-            disabled={busy}
-            onChange={(e) => form.setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void submit();
-              }
-            }}
-          />
-        )}
-        {formError !== null && <ErrorLine message={formError} onRetry={() => void submit()} />}
-      </div>
-    </Modal>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -291,17 +303,22 @@ export function JoinChannelConfirm({
   onConfirm: () => void;
 }) {
   return (
-    <ConfirmModal
-      open={open}
-      title={S.company.channels.joinTitle}
-      tone="primary"
-      confirmLabel={S.company.channels.join}
-      cancelLabel={S.common.cancel}
-      busy={busy}
-      onClose={onClose}
-      onConfirm={onConfirm}
-    >
-      <p className="text-sm text-gray-600 dark:text-gray-300">{S.company.channels.joinConfirm}</p>
-    </ConfirmModal>
+    <AlertDialog open={open} onClose={onClose}>
+      <AlertDialogContent title={S.company.channels.joinTitle} tone="primary">
+        <AlertDialogBody>
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {S.company.channels.joinConfirm}
+          </p>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onClose} disabled={busy}>
+            {S.common.cancel}
+          </AlertDialogCancel>
+          <AlertDialogAction onClick={onConfirm} disabled={busy}>
+            {S.company.channels.join}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

@@ -258,7 +258,7 @@ function unguardedDialogs(file: SourceFile): string[] {
   const found: string[] = [];
   visit(sf, (node) => {
     const tag = jsxTag(node);
-    if (tag !== "Modal" && tag !== "PagedDialog") return;
+    if (tag !== "Modal" && tag !== "Dialog" && tag !== "PagedDialog") return;
     const component = componentOf(node);
     if (EXCUSED_DIALOGS.some(([f, c]) => f === appKey(file) && c === component)) return;
     const onClose = attributeValue(attribute(node, "onClose"));

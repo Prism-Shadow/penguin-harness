@@ -26,12 +26,12 @@ import {
   CopiedStatus,
   GlyphIcon,
   ICONS,
-  ICON_SIZE,
   Md,
   MdExtensionsProvider,
   useCopied,
 } from "@prismshadow/penguin-ui";
 import type { MdExtensions } from "@prismshadow/penguin-ui";
+import { ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
 import { S, STAT_ICONS } from "@prismshadow/penguin-web/internal";
 
 import {

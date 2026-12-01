@@ -12,7 +12,9 @@
  */
 import { useState, type ReactNode } from "react";
 
-import { Chevron, FormPickerTrigger, GlyphIcon, ICONS, ICON_SIZE } from "@prismshadow/penguin-ui";
+import { Chevron } from "@prismshadow/penguin-ui";
+import { FolderIcon } from "@prismshadow/penguin-ui/icons";
+import { FormPickerTrigger, ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 import { WorkspaceFinder } from "./workspace-finder";
 import { baseName } from "./workspace-finder-model";
@@ -128,11 +130,7 @@ export function WorkspaceSelect({
 
   /** Folder glyph shared by both built-in triggers. */
   const folderIcon = (extraClass: string) => (
-    <GlyphIcon
-      d={ICONS.folder}
-      size={ICON_SIZE.rowLead}
-      className={`text-fg-subtle ${extraClass}`}
-    />
+    <FolderIcon size={ICON_SIZE.rowLead} className={`text-fg-subtle ${extraClass}`} />
   );
 
   if (trigger) {

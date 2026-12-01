@@ -20,18 +20,25 @@ import type {
   BrowserExtensionsResponse,
 } from "@prismshadow/penguin-server/api";
 import {
-  Button,
-  ConfirmModal,
   Dot,
-  PrefRow,
-  Segmented,
   SettingRow,
   SettingsEmpty,
   SettingsGroup,
   SettingsSection,
-  Waiting,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Button,
+  PrefRow,
+  Segmented,
+  Waiting,
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "./api";
 import { apiErrorText, formatDateTime, toastApiError } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
@@ -65,24 +72,29 @@ export function RevokeConfirm({
   onRevoked: () => void;
 }) {
   return (
-    <ConfirmModal
-      open={record !== null}
-      title={S.browserSettings.revokeTitle}
-      onClose={onClose}
-      onConfirm={() => {
-        if (record === null) return;
-        onClose();
-        void revokeChrome(record).then((gone) => {
-          if (gone) onRevoked();
-        });
-      }}
-      confirmLabel={S.browserSettings.revoke}
-      cancelLabel={S.common.cancel}
-    >
-      <p className="text-sm text-fg-muted">
-        {record !== null ? S.browserSettings.revokeBody(record.name) : null}
-      </p>
-    </ConfirmModal>
+    <AlertDialog open={record !== null} onClose={onClose}>
+      <AlertDialogContent title={S.browserSettings.revokeTitle}>
+        <AlertDialogBody>
+          <p className="text-sm text-fg-muted">
+            {record !== null ? S.browserSettings.revokeBody(record.name) : null}
+          </p>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onClose}>{S.common.cancel}</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              if (record === null) return;
+              onClose();
+              void revokeChrome(record).then((gone) => {
+                if (gone) onRevoked();
+              });
+            }}
+          >
+            {S.browserSettings.revoke}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

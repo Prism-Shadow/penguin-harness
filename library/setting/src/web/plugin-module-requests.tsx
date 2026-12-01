@@ -31,8 +31,6 @@ import type {
   PluginModuleRequestsResponse,
 } from "@prismshadow/penguin-server/api";
 import {
-  Button,
-  ConfirmModal,
   ICONS,
   ListRow,
   NoticeStrip,
@@ -42,6 +40,15 @@ import {
   toastSuccess,
   type ToneName,
 } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Button,
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import {
@@ -264,24 +271,41 @@ export function PluginModuleRequests({
           );
         })}
       </SettingsList>
-      <ConfirmModal
+      <AlertDialog
         open={stopping !== null}
-        title={stopping === null ? "" : words.stopTitle(titleOf(stopping))}
-        tone="danger"
-        confirmLabel={words.stop}
-        cancelLabel={S.common.cancel}
-        busy={busy !== null}
         onClose={() => {
           if (busy === null) setStopping(null);
         }}
-        onConfirm={() => {
-          if (stopping !== null) void decide(stopping, "decline");
-        }}
       >
-        <p className="text-sm text-fg-muted">
-          {stopping === null ? "" : words.stopBody(titleOf(stopping))}
-        </p>
-      </ConfirmModal>
+        <AlertDialogContent
+          title={stopping === null ? "" : words.stopTitle(titleOf(stopping))}
+          tone="danger"
+        >
+          <AlertDialogBody>
+            <p className="text-sm text-fg-muted">
+              {stopping === null ? "" : words.stopBody(titleOf(stopping))}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              disabled={busy !== null}
+              onClick={() => {
+                if (busy === null) setStopping(null);
+              }}
+            >
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={busy !== null}
+              onClick={() => {
+                if (stopping !== null) void decide(stopping, "decline");
+              }}
+            >
+              {words.stop}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

@@ -18,14 +18,19 @@
 import { useState } from "react";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
 import type { ModelProviderInfo } from "../../model-catalog/index";
+import { ChevronDown, Menu, toastSuccess } from "@prismshadow/penguin-ui";
 import {
-  ChevronDown,
-  ConfirmModal,
-  Dropdown,
-  Menu,
-  MenuItem,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toneDot, toastApiError } from "@prismshadow/penguin-web/internal";
 import { HEADER_TEXT, connectedMenuItems } from "./group-header";
@@ -76,7 +81,7 @@ export function ConnectionMenu({
   return (
     <Menu density="sm">
       {connectedMenuItems(provider).map((item) => (
-        <MenuItem
+        <DropdownMenuItem
           key={item}
           label={label[item]}
           danger={item === "disconnect"}
@@ -157,13 +162,8 @@ export function GroupConnection({
     disconnect: actions.onDisconnect,
   };
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      className="flex shrink-0"
-      menuClass="w-44 max-w-[calc(100vw-2rem)] origin-top-right"
-      portal={{ direction: "down", align: "right" }}
-      button={
+    <DropdownMenu open={open} onOpenChange={setOpen} className="flex shrink-0">
+      <DropdownMenuTrigger>
         <button
           type="button"
           aria-haspopup="menu"
@@ -177,16 +177,21 @@ export function GroupConnection({
           <Status connected />
           <ChevronDown size={10} />
         </button>
-      }
-    >
-      <ConnectionMenu
-        provider={provider}
-        onSelect={(item) => {
-          setOpen(false);
-          run[item]();
-        }}
-      />
-    </Dropdown>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        bare
+        menuClass="w-44 max-w-[calc(100vw-2rem)] origin-top-right"
+        portal={{ direction: "down", align: "right" }}
+      >
+        <ConnectionMenu
+          provider={provider}
+          onSelect={(item) => {
+            setOpen(false);
+            run[item]();
+          }}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -237,21 +242,27 @@ export function DisconnectConfirm({
   onClose: () => void;
 }) {
   return (
-    <ConfirmModal
-      open
-      title={S.models.disconnect}
-      tone="danger"
-      confirmLabel={S.models.disconnect}
-      cancelLabel={S.common.cancel}
-      busy={busy}
-      onClose={onClose}
-      onConfirm={() => {
-        void disconnectGroup(host, provider).finally(onClose);
-      }}
-    >
-      <p className="text-sm text-gray-700 dark:text-gray-300">
-        {S.models.disconnectConfirm(provider.label)}
-      </p>
-    </ConfirmModal>
+    <AlertDialog open onClose={onClose}>
+      <AlertDialogContent title={S.models.disconnect} tone="danger">
+        <AlertDialogBody>
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            {S.models.disconnectConfirm(provider.label)}
+          </p>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onClose} disabled={busy}>
+            {S.common.cancel}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              void disconnectGroup(host, provider).finally(onClose);
+            }}
+            disabled={busy}
+          >
+            {S.models.disconnect}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Input } from "@prismshadow/penguin-ui";
+import { Button, Input } from "@prismshadow/penguin-ui/primitives";
 import type { BuiltinBrowserTab } from "@prismshadow/penguin-server/api";
 import { apiErrorText, type SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { listManagedPages, openManagedPage, closeManagedPage } from "./api";

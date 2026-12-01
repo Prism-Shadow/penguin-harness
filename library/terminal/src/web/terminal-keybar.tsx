@@ -16,7 +16,12 @@
  *   arms it and the next character typed on the soft keyboard consumes it (the composition
  *   happens on the data path in terminal-view.tsx). Tapping again disarms.
  */
-import { GlyphIcon, ICONS, ICON_SIZE } from "@prismshadow/penguin-ui";
+import {
+  ClipboardIcon,
+  KeyboardChevronDownIcon,
+  KeyboardChevronUpIcon,
+} from "@prismshadow/penguin-ui/icons";
+import { ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
 import { useTerminalChrome } from "./terminal-appearance";
 import { S } from "@prismshadow/penguin-web/internal";
 import { arrowSequence, type ArrowKey, type TerminalModifiers } from "./terminal-keys";
@@ -133,17 +138,16 @@ export function TerminalKeyBar({ control, modifiers, onModifiers, focused }: Ter
         testId: "terminal-key-paste",
         label: S.terminal.touchKeys.paste,
         onPress: () => control.current?.paste(),
-        children: <GlyphIcon d={ICONS.clipboard} size={ICON_SIZE.rowLead} />,
+        children: <ClipboardIcon size={ICON_SIZE.rowLead} />,
       })}
       {cap({
         testId: "terminal-key-keyboard",
         label: focused ? S.terminal.touchKeys.hideKeyboard : S.terminal.touchKeys.showKeyboard,
         onPress: () => (focused ? control.current?.blur() : control.current?.focus()),
-        children: (
-          <GlyphIcon
-            d={focused ? ICONS.keyboardChevronDown : ICONS.keyboardChevronUp}
-            size={ICON_SIZE.rowLead}
-          />
+        children: focused ? (
+          <KeyboardChevronDownIcon size={ICON_SIZE.rowLead} />
+        ) : (
+          <KeyboardChevronUpIcon size={ICON_SIZE.rowLead} />
         ),
       })}
       {/* Last on purpose, away from its sibling Ctrl: eleven caps are a hair wider than a

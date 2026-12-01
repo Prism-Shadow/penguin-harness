@@ -25,7 +25,16 @@
  * status dot, the "+") stay, each naming itself.
  */
 import { useCallback, useMemo, useState } from "react";
-import { ConfirmModal, GlyphIcon, ICONS, ICON_SIZE } from "@prismshadow/penguin-ui";
+import { PlusIcon } from "@prismshadow/penguin-ui/icons";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  ICON_SIZE,
+} from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   useCoarsePointer,
@@ -236,7 +245,7 @@ export function TerminalPage() {
           data-tooltip={S.terminal.newShell}
           className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-2 py-1 ${chrome.outlineButton}`}
         >
-          <GlyphIcon d={ICONS.plus} size={ICON_SIZE.rowLead} />
+          <PlusIcon size={ICON_SIZE.rowLead} />
           <span className="hidden sm:inline">{S.terminal.newShell}</span>
         </button>
       </header>
@@ -248,20 +257,25 @@ export function TerminalPage() {
         onCloseRequest={info ? () => setConfirmKill(true) : undefined}
         className="min-h-0 flex-1 overflow-hidden px-2 py-1"
       />
-      <ConfirmModal
-        open={confirmKill}
-        title={S.dock.killConfirmTitle}
-        onClose={() => setConfirmKill(false)}
-        onConfirm={() => void killConfirmed()}
-        confirmLabel={S.terminal.killShell}
-        cancelLabel={S.common.cancel}
-      >
-        {info && (
-          <p className="break-words text-sm text-gray-600 dark:text-gray-300">
-            {S.dock.killConfirmBody(info.name)}
-          </p>
-        )}
-      </ConfirmModal>
+      <AlertDialog open={confirmKill} onClose={() => setConfirmKill(false)}>
+        <AlertDialogContent title={S.dock.killConfirmTitle}>
+          <AlertDialogBody>
+            {info && (
+              <p className="break-words text-sm text-gray-600 dark:text-gray-300">
+                {S.dock.killConfirmBody(info.name)}
+              </p>
+            )}
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setConfirmKill(false)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => void killConfirmed()}>
+              {S.terminal.killShell}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

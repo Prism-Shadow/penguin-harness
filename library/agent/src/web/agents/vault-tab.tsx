@@ -15,15 +15,19 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { VaultEntryInfo, VaultUpdateRequest } from "@prismshadow/penguin-server/api";
+import { NoticeStrip, toastSuccess } from "@prismshadow/penguin-ui";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
-  ConfirmModal,
   HelpFold,
-  NoticeStrip,
   SettingsEmpty,
   Waiting,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,
@@ -233,20 +237,24 @@ export function VaultTab({
         machineId={machineId}
       />
 
-      {/* Delete confirmation (shared ConfirmModal, same pattern as Agent / Session deletion). */}
-      <ConfirmModal
-        open={deleting !== null}
-        title={S.vault.deleteTitle}
-        busy={busy}
-        onClose={() => setDeleting(null)}
-        onConfirm={() => void confirmRemove()}
-        confirmLabel={S.common.delete}
-        cancelLabel={S.common.cancel}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {deleting !== null ? S.vault.deleteConfirm(deleting) : ""}
-        </p>
-      </ConfirmModal>
+      {/* Delete confirmation (shared AlertDialog, same pattern as Agent / Session deletion). */}
+      <AlertDialog open={deleting !== null} onClose={() => setDeleting(null)}>
+        <AlertDialogContent title={S.vault.deleteTitle}>
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {deleting !== null ? S.vault.deleteConfirm(deleting) : ""}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy} onClick={() => setDeleting(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={() => void confirmRemove()}>
+              {S.common.delete}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {error && <p className="text-xs text-red-600 dark:text-red-400">{error}</p>}
     </div>

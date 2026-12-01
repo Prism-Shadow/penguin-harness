@@ -38,19 +38,16 @@ import type {
   OrgTicketStatus,
   OrganizationDetail,
 } from "@prismshadow/penguin-server/api";
+import { Chevron, GlyphIcon, Heading, Text } from "@prismshadow/penguin-ui";
 import {
   Badge,
   Button,
-  Chevron,
   EmptyState,
-  GlyphIcon,
-  Heading,
   ICON_GAP,
   ICON_SIZE,
   RuledSection,
   Segmented,
-  Text,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   S,

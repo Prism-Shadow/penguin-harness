@@ -42,8 +42,18 @@ const GUARDED: ReadonlyArray<readonly [string, string]> = [
   ["library/setting/src/web/archived-sessions-section.tsx", "deletePending"],
 ];
 
-const isOnConfirm = (node: ts.Node): node is ts.JsxAttribute =>
-  ts.isJsxAttribute(node) && node.name.getText() === "onConfirm";
+const isOnConfirm = (node: ts.Node): node is ts.JsxAttribute => {
+  if (!ts.isJsxAttribute(node)) return false;
+  const name = node.name.getText();
+  if (name === "onConfirm") return true;
+  if (name !== "onClick") return false;
+  const owner = node.parent?.parent;
+  return (
+    owner !== undefined &&
+    (ts.isJsxOpeningElement(owner) || ts.isJsxSelfClosingElement(owner)) &&
+    owner.tagName.getText() === "AlertDialogAction"
+  );
+};
 
 /**
  * The references to `action`: those outside a confirmation as "module:line", and how many sit

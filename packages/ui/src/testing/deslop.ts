@@ -26,12 +26,20 @@
  * nesting across component boundaries.
  */
 import ts from "typescript";
+import * as namedIcons from "../primitives/lucide-icons";
 import { parseCssRules, stripCssComments } from "./css";
 import { GRADIENT_RECIPES } from "./gradient-recipes";
 import type { CssStyleRule } from "./css";
 import type { SourceFile } from "./source-roots";
 
 export { GRADIENT_RECIPES };
+
+/** Every named icon component exported from `@prismshadow/penguin-ui/icons` (`*Icon` and bare aliases). */
+export const NAMED_ICON_COMPONENTS: ReadonlySet<string> = new Set(
+  Object.entries(namedIcons)
+    .filter(([, value]) => typeof value === "function")
+    .map(([name]) => name),
+);
 
 // ---------------------------------------------------------------------------
 // Rules and policy
@@ -618,7 +626,19 @@ const isHexColour = (hex: string) =>
 
 /** The components §3 names: tabular figures (15), mono-free labels (16), no eyebrow (22). */
 export const TABULAR_COMPONENTS: readonly string[] = ["StatChip", "Count", "KeyValue"];
-export const LABEL_COMPONENTS: readonly string[] = ["Button", "NavRow", "Heading", "MenuItem"];
+export const LABEL_COMPONENTS: readonly string[] = [
+  "Button",
+  "NavRow",
+  "Heading",
+  "MenuItem",
+  "DropdownMenuItem",
+  "DropdownMenuRadioItem",
+  "DropdownMenuLabel",
+  "DialogTitle",
+  "CardTitle",
+  "AlertDialogTitle",
+  "TabsTrigger",
+];
 export const PAGE_HEADER_COMPONENTS: readonly string[] = ["PageHeader"];
 
 const BORDER_WIDTH = /^border(?:-(?:2|4|8))?$/;
@@ -831,6 +851,7 @@ const tintedIconCheck: Check = (analysis) =>
         (child) =>
           child.kind === "element" &&
           (/^(?:svg|Glyph|GlyphIcon|Chevron)$|Icon$/.test(child.element.tag) ||
+            (NAMED_ICON_COMPONENTS.has(child.element.tag) && child.element.children.length === 0) ||
             (child.element.intrinsic && child.element.children.length === 0)),
       );
     if (!iconOnly) return [];

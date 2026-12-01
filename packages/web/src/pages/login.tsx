@@ -10,15 +10,21 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate, useSearchParams } from "react-router";
+import { PenguinLogo } from "@prismshadow/penguin-ui";
 import {
+  Alert,
+  AlertDescription,
   Button,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Input,
-  Modal,
-  Notice,
   PasswordInput,
-  PenguinLogo,
   Segmented,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import { PENGUIN_LOGO_URL } from "../lib/brand-logo";
 import { S } from "../lib/strings";
 import { useDocumentTitle } from "../lib/use-document-title";
@@ -152,7 +158,11 @@ export function LoginPage() {
               error={errors.password}
               autoComplete="current-password"
             />
-            {errors.form && <Notice tone="danger">{errors.form}</Notice>}
+            {errors.form && (
+              <Alert tone="danger">
+                <AlertDescription>{errors.form}</AlertDescription>
+              </Alert>
+            )}
             <Button
               type="submit"
               variant="primary"
@@ -173,20 +183,23 @@ export function LoginPage() {
       </div>
       {/* Over the form, never instead of it: the link is one way in and the password form is the
           other, so the dialog explains and steps aside. */}
-      <Modal
-        open={noticeOpen}
-        title={S.auth.claimFailedTitle}
-        onClose={() => setNoticeOpen(false)}
-        footer={
-          <Button size="sm" variant="primary" onClick={() => setNoticeOpen(false)}>
-            {S.common.gotIt}
-          </Button>
-        }
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {claimFailure === "desktop" ? S.auth.claimFailedDesktop : S.auth.claimFailedServer}
-        </p>
-      </Modal>
+      <Dialog open={noticeOpen} onClose={() => setNoticeOpen(false)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{S.auth.claimFailedTitle}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {claimFailure === "desktop" ? S.auth.claimFailedDesktop : S.auth.claimFailedServer}
+            </p>
+          </DialogBody>
+          <DialogFooter>
+            <Button size="sm" variant="primary" onClick={() => setNoticeOpen(false)}>
+              {S.common.gotIt}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

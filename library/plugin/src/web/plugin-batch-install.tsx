@@ -16,7 +16,9 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Button, Checkbox, GlyphIcon, ICON_SIZE, ICONS } from "@prismshadow/penguin-ui";
+import { GlyphIcon, ICONS } from "@prismshadow/penguin-ui";
+import { CheckCircle2Icon, ChevronDownIcon, ChevronUpIcon } from "@prismshadow/penguin-ui/icons";
+import { Button, Checkbox, ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
 import {
   ApiError,
   apiErrorText,
@@ -793,7 +795,7 @@ export function PluginBatchInstallModal({
                 </span>
               )}
               <span className="flex shrink-0 items-center text-fg-muted">
-                <GlyphIcon d={ICONS.chevronUp} size={ICON_SIZE.inlineGlyph} />
+                <ChevronUpIcon size={ICON_SIZE.inlineGlyph} />
               </span>
             </button>
           </div>
@@ -819,7 +821,7 @@ export function PluginBatchInstallModal({
                 {headerMeta}
               </span>
               <span className="flex shrink-0 items-center text-fg-muted">
-                <GlyphIcon d={ICONS.chevronDown} size={ICON_SIZE.inlineGlyph} />
+                <ChevronDownIcon size={ICON_SIZE.inlineGlyph} />
               </span>
             </button>
 
@@ -974,7 +976,7 @@ export function PluginBatchInstallModal({
                                     className={`flex shrink-0 items-center ${rightTone}`}
                                     aria-label={B.statusDone}
                                   >
-                                    <GlyphIcon d={ICONS.checkCircle} size={ICON_SIZE.inlineGlyph} />
+                                    <CheckCircle2Icon size={ICON_SIZE.inlineGlyph} />
                                   </span>
                                 ) : rightLabel !== null && rightLabel !== "" ? (
                                   <span

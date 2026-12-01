@@ -1,14 +1,13 @@
+import { ICONS, SidebarControl, SidebarListHeader } from "@prismshadow/penguin-ui";
 import {
-  Dropdown,
-  ICONS,
-  Menu,
-  MenuLabel,
-  MenuRadioItem,
-  MenuSeparator,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
   SearchInput,
-  SidebarControl,
-  SidebarListHeader,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   GROUP_MODE_ICONS,
   NEW_CHAT_ICON,
@@ -74,12 +73,8 @@ export function renderMainListHeader(scope: MainSidebarState) {
           onClick={() => setSearchOpen(true)}
         />
       )}
-      <Dropdown
-        open={listSettingsOpen}
-        setOpen={setListSettingsOpen}
-        portal={{ direction: "down", align: "right" }}
-        menuClass="w-40"
-        button={
+      <DropdownMenu open={listSettingsOpen} onOpenChange={setListSettingsOpen}>
+        <DropdownMenuTrigger>
           <SidebarControl
             label={S.chat.listSettings}
             glyph={ICONS.slidersHorizontal}
@@ -88,62 +83,70 @@ export function renderMainListHeader(scope: MainSidebarState) {
             aria-expanded={listSettingsOpen}
             onClick={() => setListSettingsOpen(!listSettingsOpen)}
           />
-        }
-      >
-        <Menu density="sm">
-          <MenuLabel>{S.chat.groupModeSection}</MenuLabel>
-          <MenuRadioItem
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          portal={{ direction: "down", align: "right" }}
+          menuClass="w-40"
+          density="sm"
+        >
+          <DropdownMenuLabel>{S.chat.groupModeSection}</DropdownMenuLabel>
+          <DropdownMenuRadioItem
             glyph={GROUP_MODE_ICONS.workspace}
-            label={S.chat.groupByWorkspace}
             checked={groupMode === "workspace"}
             onSelect={() => {
               setGroupMode("workspace");
               setListSettingsOpen(false);
             }}
-          />
-          <MenuRadioItem
+          >
+            {S.chat.groupByWorkspace}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem
             glyph={GROUP_MODE_ICONS.agent}
-            label={S.chat.groupByAgent}
             checked={groupMode === "agent"}
             onSelect={() => {
               setGroupMode("agent");
               setListSettingsOpen(false);
             }}
-          />
-          <MenuRadioItem
+          >
+            {S.chat.groupByAgent}
+          </DropdownMenuRadioItem>
+          <DropdownMenuRadioItem
             glyph={GROUP_MODE_ICONS.time}
-            label={S.chat.groupByTime}
             checked={groupMode === "time"}
             onSelect={() => {
               setGroupMode("time");
               setListSettingsOpen(false);
             }}
-          />
-          <MenuSeparator />
-          <MenuLabel>{S.chat.sortModeSection}</MenuLabel>
+          >
+            {S.chat.groupByTime}
+          </DropdownMenuRadioItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuLabel>{S.chat.sortModeSection}</DropdownMenuLabel>
           {/* Manual order is offered only where a drag can actually happen (see canDrag). */}
           {canDrag && (
-            <MenuRadioItem
+            <DropdownMenuRadioItem
               glyph={SORT_MODE_ICONS.manual}
-              label={S.chat.sortManual}
               checked={sortMode === "manual"}
               onSelect={() => {
                 setSortMode("manual");
                 setListSettingsOpen(false);
               }}
-            />
+            >
+              {S.chat.sortManual}
+            </DropdownMenuRadioItem>
           )}
-          <MenuRadioItem
+          <DropdownMenuRadioItem
             glyph={SORT_MODE_ICONS.recent}
-            label={S.chat.sortRecent}
             checked={sortMode === "recent"}
             onSelect={() => {
               setSortMode("recent");
               setListSettingsOpen(false);
             }}
-          />
-        </Menu>
-      </Dropdown>
+          >
+            {S.chat.sortRecent}
+          </DropdownMenuRadioItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {/* Mode-dependent create — what gets created follows the grouping mode, and the
             icon follows suit (the folder with a plus, the robot with a plus badge):
             agent grouping opens the Agents page's existing create dialog (route

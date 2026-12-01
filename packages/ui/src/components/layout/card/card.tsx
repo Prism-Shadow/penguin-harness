@@ -14,7 +14,7 @@
  * the padding, not across the frame, and is no slot. One painted card per region: an item inside a grouped card uses `framed={false}`; a table inside one is a bare `Table` (`framed={false}`). Its panel surface takes
  * the shell's wallpaper tint automatically; a card inside a dialog keeps its normal fill.
  */
-import { createContext, useContext } from "react";
+import { Children, createContext, isValidElement, useContext } from "react";
 import type { HTMLAttributes, ReactNode } from "react";
 import { ICON_GAP } from "../../../icon-scale";
 import { InfoPopover } from "../../overlays/info-popover/info-popover";
@@ -65,24 +65,101 @@ export function Card({
   );
 }
 
-export interface CardHeaderProps {
-  /** What the card holds, in the small muted rung. */
-  title: ReactNode;
-  /** One quiet line under the title. */
-  description?: ReactNode;
+export interface CardTitleProps {
+  children?: ReactNode;
   /** What the card means, disclosed by a "?" beside the title. */
   info?: ReactNode;
-  /** Controls at the end of the row: a filter, a range switch, an add button. */
-  actions?: ReactNode;
-  /** The title's outline level: 3 under a page's sections (the default), 2 under the page title. */
+  /** Accessible subject for `info` when `children` is not a plain string. */
+  infoLabel?: string;
+  /** Outline heading level: 3 by default, 2 under a page title, 4 inside a subsection. */
   level?: 2 | 3 | 4;
   className?: string;
 }
 
+export function CardTitle({
+  children,
+  info,
+  infoLabel,
+  level = 3,
+  className = "",
+}: CardTitleProps) {
+  const Title = level === 2 ? "h2" : level === 4 ? "h4" : "h3";
+  const label = infoLabel ?? (typeof children === "string" ? children : undefined);
+  return (
+    <Title
+      className={`flex min-w-0 items-center ${ICON_GAP.row} text-xs font-medium text-fg-muted${className ? ` ${className}` : ""}`}
+    >
+      {children}
+      {info !== undefined && <InfoPopover label={label}>{info}</InfoPopover>}
+    </Title>
+  );
+}
+
+export function CardDescription({
+  children,
+  className = "",
+  ...rest
+}: HTMLAttributes<HTMLParagraphElement>) {
+  return (
+    <p className={`mt-0.5 text-xs text-fg-subtle${className ? ` ${className}` : ""}`} {...rest}>
+      {children}
+    </p>
+  );
+}
+
+export function CardAction({ children, className = "", ...rest }: HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={`flex shrink-0 flex-wrap items-center gap-2${className ? ` ${className}` : ""}`}
+      {...rest}
+    >
+      {children}
+    </div>
+  );
+}
+
+export function CardContent({ children, className = "", ...rest }: HTMLAttributes<HTMLDivElement>) {
+  const flush = useContext(CardPaddingContext) === "none";
+  return (
+    <div className={`${flush ? "p-3" : ""}${className ? ` ${className}` : ""}`.trim()} {...rest}>
+      {children}
+    </div>
+  );
+}
+
+export function CardFooter({ children, className = "", ...rest }: HTMLAttributes<HTMLDivElement>) {
+  const flush = useContext(CardPaddingContext) === "none";
+  return (
+    <div
+      className={`flex flex-wrap items-center justify-end gap-2 ${
+        flush ? "border-t border-line-muted px-3 py-2" : "mt-3 border-t border-line-muted pt-2"
+      }${className ? ` ${className}` : ""}`}
+      {...rest}
+    >
+      {children}
+    </div>
+  );
+}
+
+export interface CardHeaderProps {
+  /** What the card holds, in the small muted rung (optional when composing `<CardTitle>`). */
+  title?: ReactNode;
+  /** One quiet line under the title (optional when composing `<CardDescription>`). */
+  description?: ReactNode;
+  /** What the card means, disclosed by a "?" beside the title. */
+  info?: ReactNode;
+  /** Controls at the end of the row (optional when composing `<CardAction>`). */
+  actions?: ReactNode;
+  /** The title's outline level: 3 under a page's sections (the default), 2 under the page title. */
+  level?: 2 | 3 | 4;
+  className?: string;
+  children?: ReactNode;
+}
+
 /**
- * The card's header: the title (with its "?"), an optional line under it, and the actions at the
- * end. In a padded card it is the row above the content; in a flush card, a strip ruled off from
- * the rows below.
+ * The card's header: supports both compound slots (`<CardTitle>`, `<CardDescription>`,
+ * `<CardAction>`) and direct props (`title`, `description`, `info`, `actions`), rendering the
+ * identical DOM in both forms.
  */
 export function CardHeader({
   title,
@@ -91,8 +168,37 @@ export function CardHeader({
   actions,
   level = 3,
   className = "",
+  children,
 }: CardHeaderProps) {
   const flush = useContext(CardPaddingContext) === "none";
+  if (title === undefined && children !== undefined) {
+    const titleStack: ReactNode[] = [];
+    const actionNodes: ReactNode[] = [];
+    for (const child of Children.toArray(children)) {
+      if (isValidElement(child) && child.type === CardAction) {
+        actionNodes.push(child);
+      } else {
+        titleStack.push(child);
+      }
+    }
+    return (
+      <div
+        data-slot={flush ? "head" : undefined}
+        className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${
+          flush ? "border-b border-line-muted px-3 py-2" : "mb-2"
+        } ${className}`}
+      >
+        <div className="min-w-0">{titleStack}</div>
+        {actions !== undefined ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+        ) : actionNodes.length === 1 ? (
+          actionNodes[0]
+        ) : actionNodes.length > 1 ? (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">{actionNodes}</div>
+        ) : null}
+      </div>
+    );
+  }
   const Title = level === 2 ? "h2" : level === 4 ? "h4" : "h3";
   return (
     <div

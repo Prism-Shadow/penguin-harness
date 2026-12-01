@@ -36,13 +36,6 @@ import type {
   SshHostResponse,
 } from "@prismshadow/penguin-server/api";
 import {
-  Button,
-  Checkbox,
-  ConfirmModal,
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
   MachineList,
   NoticeStrip,
   PageFrame,
@@ -50,6 +43,19 @@ import {
   TodoNotice,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
+import { PlusIcon } from "@prismshadow/penguin-ui/icons";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Button,
+  Checkbox,
+  EmptyState,
+  ICON_SIZE,
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   useProject,
@@ -420,7 +426,7 @@ export function MachinesPage() {
             disabled={state === null || noImage}
             onClick={() => setAdding(true)}
           >
-            <GlyphIcon d={ICONS.plus} size={ICON_SIZE.inlineGlyph} />
+            <PlusIcon size={ICON_SIZE.inlineGlyph} />
             {S.machines.add}
           </Button>
         }
@@ -500,36 +506,38 @@ export function MachinesPage() {
       {/* Every verb that asks first — the notice's update of all of them included — opens this
           one confirmation by setting `pendingVerb`, and only its confirm runs the verb. */}
       {pendingVerb !== null && verbPrompt !== null && (
-        <ConfirmModal
-          open
-          title={verbPrompt.title}
-          tone={verbPrompt.tone}
-          onClose={() => setPendingVerb(null)}
-          onConfirm={runPendingVerb}
-          confirmLabel={verbPrompt.label}
-          cancelLabel={S.common.cancel}
-        >
-          <p className="text-sm font-medium">{verbPrompt.title}</p>
-          <p className="mt-1 text-sm text-fg-muted">{verbPrompt.body}</p>
-          {/* An uninstall keeps the machine's data unless asked: the box says where it lives. */}
-          {pendingVerb.kind === "uninstall" && (
-            <Checkbox
-              className="mt-3"
-              data-field="removeData"
-              checked={removeData}
-              onChange={setRemoveData}
-              label={S.machines.confirm.removeData}
-              hint={
-                <>
-                  <span className={`block break-all ${MONO}`}>
-                    {machineOf(pendingVerb.id)?.root ?? ""}
-                  </span>
-                  <span className="block">{S.machines.confirm.removeDataWarning}</span>
-                </>
-              }
-            />
-          )}
-        </ConfirmModal>
+        <AlertDialog open onClose={() => setPendingVerb(null)}>
+          <AlertDialogContent title={verbPrompt.title} tone={verbPrompt.tone}>
+            <AlertDialogBody>
+              <p className="text-sm font-medium">{verbPrompt.title}</p>
+              <p className="mt-1 text-sm text-fg-muted">{verbPrompt.body}</p>
+              {/* An uninstall keeps the machine's data unless asked: the box says where it lives. */}
+              {pendingVerb.kind === "uninstall" && (
+                <Checkbox
+                  className="mt-3"
+                  data-field="removeData"
+                  checked={removeData}
+                  onChange={setRemoveData}
+                  label={S.machines.confirm.removeData}
+                  hint={
+                    <>
+                      <span className={`block break-all ${MONO}`}>
+                        {machineOf(pendingVerb.id)?.root ?? ""}
+                      </span>
+                      <span className="block">{S.machines.confirm.removeDataWarning}</span>
+                    </>
+                  }
+                />
+              )}
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setPendingVerb(null)}>
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction onClick={runPendingVerb}>{verbPrompt.label}</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
 
       {state === null ? (

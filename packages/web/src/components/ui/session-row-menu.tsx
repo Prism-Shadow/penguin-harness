@@ -22,11 +22,11 @@
  */
 import {
   ICONS,
-  MenuItem,
   RowHoverActions,
   type AnchorRect,
   type RowActionItem,
 } from "@prismshadow/penguin-ui";
+import { DropdownMenuItem } from "@prismshadow/penguin-ui/primitives";
 
 import { S } from "../../lib/strings";
 
@@ -145,14 +145,15 @@ export function SessionRowMenuRows({
   return (
     <>
       {sessionRowActions(actions, state, onRun).map((item) => (
-        <MenuItem
+        <DropdownMenuItem
           key={item.id}
           density="sm"
           glyph={item.glyph}
-          label={item.label}
           danger={item.danger === true}
           onSelect={item.onSelect}
-        />
+        >
+          {item.label}
+        </DropdownMenuItem>
       ))}
     </>
   );

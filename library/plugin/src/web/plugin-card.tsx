@@ -68,15 +68,22 @@ import type {
 } from "@prismshadow/penguin-server/api";
 import {
   AgentAvatar,
-  Button,
-  ConfirmModal,
   CoverCard,
   EntityCard,
   EntityCardAction,
   ICONS,
   MetaLine,
-  Skeleton,
 } from "@prismshadow/penguin-ui";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  Button,
+  Skeleton,
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import {
@@ -878,83 +885,105 @@ export function PluginCard(props: PluginCardProps) {
         />
       )}
       {plugin !== undefined && pendingUpdate !== null && (
-        <ConfirmModal
-          open
-          title={S.plugins.updateConfirmTitle(title)}
-          tone="primary"
-          // Wide enough for a Skill's name beside its `old → new` versions, read whole.
-          widthClass="sm:max-w-lg"
-          confirmLabel={S.skills.updateAction}
-          cancelLabel={S.common.cancel}
-          busy={updating}
-          onClose={() => setPendingUpdate(null)}
-          onConfirm={() => void confirmUpdate()}
-        >
-          <div className="space-y-3">
-            <p className="text-sm text-gray-600 dark:text-gray-300">
-              {S.plugins.updateConfirmWarning(title)}
-            </p>
-            {/* Per Agent, the parts the reinstall rewrites, old → new, so it is clear exactly what gets overwritten. */}
-            <PluginUpdateParts
-              plugin={plugin}
-              agents={pendingUpdate.map((key) => ({
-                key,
-                name: nameOf(key),
-                installs: installed.get(key),
-              }))}
-            />
-            {/* The reinstall writes the plugin's stdio servers again — perhaps one the Agent did
-                not carry, or a changed command: what each runs here is said before it does. */}
-            {stdioServers(plugin).length > 0 && (
-              <StdioInstallBody plugin={plugin} machine={machineOf(pendingUpdate)} />
-            )}
-          </div>
-        </ConfirmModal>
+        <AlertDialog open onClose={() => setPendingUpdate(null)}>
+          <AlertDialogContent
+            title={S.plugins.updateConfirmTitle(title)}
+            tone="primary"
+            // Wide enough for a Skill's name beside its `old → new` versions, read whole.
+            widthClass="sm:max-w-lg"
+          >
+            <AlertDialogBody>
+              <div className="space-y-3">
+                <p className="text-sm text-gray-600 dark:text-gray-300">
+                  {S.plugins.updateConfirmWarning(title)}
+                </p>
+                {/* Per Agent, the parts the reinstall rewrites, old → new, so it is clear exactly what gets overwritten. */}
+                <PluginUpdateParts
+                  plugin={plugin}
+                  agents={pendingUpdate.map((key) => ({
+                    key,
+                    name: nameOf(key),
+                    installs: installed.get(key),
+                  }))}
+                />
+                {/* The reinstall writes the plugin's stdio servers again — perhaps one the Agent did
+                    not carry, or a changed command: what each runs here is said before it does. */}
+                {stdioServers(plugin).length > 0 && (
+                  <StdioInstallBody plugin={plugin} machine={machineOf(pendingUpdate)} />
+                )}
+              </div>
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={updating} onClick={() => setPendingUpdate(null)}>
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction disabled={updating} onClick={() => void confirmUpdate()}>
+                {S.skills.updateAction}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
       {plugin !== undefined && pendingUninstall !== null && (
-        <ConfirmModal
-          open
-          title={S.plugins.uninstallConfirmTitle(title)}
-          confirmLabel={S.skills.uninstall}
-          cancelLabel={S.common.cancel}
-          onClose={() => setPendingUninstall(null)}
-          onConfirm={() => {
-            const key = pendingUninstall;
-            setPendingUninstall(null);
-            void props.onToggleInstall(key, plugin, false);
-          }}
-        >
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {S.plugins.uninstallConfirmBody(
-              title,
-              nameOf(pendingUninstall),
-              plugin.mcpServers.length > 0,
-            )}
-            {(plugin.workbenches?.length ?? 0) > 0 && ` ${S.plugins.uninstallWorkbenchRecords}`}
-          </p>
-        </ConfirmModal>
+        <AlertDialog open onClose={() => setPendingUninstall(null)}>
+          <AlertDialogContent title={S.plugins.uninstallConfirmTitle(title)}>
+            <AlertDialogBody>
+              <p className="text-sm text-gray-600 dark:text-gray-300">
+                {S.plugins.uninstallConfirmBody(
+                  title,
+                  nameOf(pendingUninstall),
+                  plugin.mcpServers.length > 0,
+                )}
+                {(plugin.workbenches?.length ?? 0) > 0 && ` ${S.plugins.uninstallWorkbenchRecords}`}
+              </p>
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setPendingUninstall(null)}>
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  const key = pendingUninstall;
+                  setPendingUninstall(null);
+                  void props.onToggleInstall(key, plugin, false);
+                }}
+              >
+                {S.skills.uninstall}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
       {plugin !== undefined && pendingStdio !== null && (
-        <ConfirmModal
-          open
-          title={S.plugins.installStdioTitle(title, nameOf(pendingStdio))}
-          tone="primary"
-          glyph={ICONS.terminalPrompt}
-          confirmLabel={S.skills.install}
-          cancelLabel={S.common.cancel}
-          onClose={() => setPendingStdio(null)}
-          onConfirm={() => {
-            const key = pendingStdio;
-            setPendingStdio(null);
-            void addTo(key, plugin);
-          }}
-        >
-          <StdioInstallBody
-            plugin={plugin}
-            lead={S.plugins.installStdioTitle(title, nameOf(pendingStdio))}
-            machine={machineOf([pendingStdio])}
-          />
-        </ConfirmModal>
+        <AlertDialog open onClose={() => setPendingStdio(null)}>
+          <AlertDialogContent
+            title={S.plugins.installStdioTitle(title, nameOf(pendingStdio))}
+            tone="primary"
+            glyph={ICONS.terminalPrompt}
+          >
+            <AlertDialogBody>
+              <StdioInstallBody
+                plugin={plugin}
+                lead={S.plugins.installStdioTitle(title, nameOf(pendingStdio))}
+                machine={machineOf([pendingStdio])}
+              />
+            </AlertDialogBody>
+            <AlertDialogFooter>
+              <AlertDialogCancel onClick={() => setPendingStdio(null)}>
+                {S.common.cancel}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  const key = pendingStdio;
+                  setPendingStdio(null);
+                  void addTo(key, plugin);
+                }}
+              >
+                {S.skills.install}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       )}
       {plugin !== undefined && setUpAgent !== null && props.projectId !== null && (
         <McpSetUpModal

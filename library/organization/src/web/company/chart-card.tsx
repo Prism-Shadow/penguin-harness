@@ -40,16 +40,14 @@
 import { useEffect, type ReactNode } from "react";
 
 import type { OrgEmployeeItem, OrgEmployeeState } from "@prismshadow/penguin-server/api";
+import { Dot, GlyphIcon, Legend, useRowContextMenu, type ToneName } from "@prismshadow/penguin-ui";
+import { FolderIcon, MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
 import {
-  Dot,
-  Dropdown,
-  GlyphIcon,
-  ICONS,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
   ICON_SIZE,
-  Legend,
-  useRowContextMenu,
-  type ToneName,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 
 import {
   S,
@@ -211,7 +209,7 @@ export function ChartCard({
                 <GlyphIcon d={INVALID_ICON} size={10} />
               </span>
             ) : (
-              <GlyphIcon d={ICONS.folder} size={10} />
+              <FolderIcon size={10} />
             )}
             <span className="truncate">
               {missing ? S.company.chart.agentMissing : workspaceTail(employee.workspace)}
@@ -245,15 +243,14 @@ export function ChartCard({
           that follows, instead of toggling. Placement comes from the gesture's anchor, not
           from the wrapper — a secondary click hangs the same panel off the pointer. */}
       <div className="absolute top-1.5 right-1.5">
-        <Dropdown
+        <DropdownMenu
           open={ctx.open}
-          setOpen={ctx.setOpen}
-          portal={{ direction: "down", align: "left" }}
+          onOpenChange={ctx.setOpen}
           anchorRect={ctx.anchor}
           anchorOwner={ctx.anchorOwner}
           returnFocus={ctx.returnFocus}
-          menuClass="w-48"
-          button={
+        >
+          <DropdownMenuTrigger>
             <button
               type="button"
               data-tooltip={S.company.chart.nodeMenu}
@@ -272,15 +269,20 @@ export function ChartCard({
                 ctx.open ? "opacity-100" : "opacity-70"
               }`}
             >
-              <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.groupHeaderAction} filled />
+              <MoreHorizontalIcon size={ICON_SIZE.groupHeaderAction} filled />
             </button>
-          }
-        >
-          {menu(() => {
-            ctx.returnFocus()?.focus();
-            ctx.close();
-          })}
-        </Dropdown>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            portal={{ direction: "down", align: "left" }}
+            menuClass="w-48"
+            density="sm"
+          >
+            {menu(() => {
+              ctx.returnFocus()?.focus();
+              ctx.close();
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </div>
   );

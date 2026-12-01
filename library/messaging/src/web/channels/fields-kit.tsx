@@ -4,7 +4,7 @@
  * text for a field's validation code.
  */
 import type { ReactNode } from "react";
-import { Checkbox, FieldLabel } from "@prismshadow/penguin-ui";
+import { Checkbox, Label } from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 import type { MessagingFormErrors } from "./channel-form";
 
@@ -50,9 +50,9 @@ export function CornerLinkedField({
   return (
     <div className="block">
       <span className="mb-1 flex items-baseline justify-between gap-2">
-        <FieldLabel block={false} {...(required ? { required: true } : {})}>
+        <Label block={false} {...(required ? { required: true } : {})}>
           {label}
-        </FieldLabel>
+        </Label>
         {link}
       </span>
       {children}

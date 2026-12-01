@@ -35,20 +35,23 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import {
   ActivityIcon,
-  Button,
   CloseIcon,
-  Dropdown,
   FolderSection,
   ICONS,
-  ICON_GAP,
-  ICON_SIZE,
   NAV_FILL,
   RailDivider,
-  Waiting,
   railItemClass,
   toastSuccess,
   useRowContextMenu,
 } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  DropdownMenu,
+  DropdownMenuContent,
+  ICON_GAP,
+  ICON_SIZE,
+  Waiting,
+} from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   S,
@@ -295,23 +298,26 @@ function DeskRow({
           <>
             {/* `contents` keeps this wrapper out of the row's flex layout: it draws no box of
                 its own and the panel is portaled against the point the gesture landed on. */}
-            <Dropdown
+            <DropdownMenu
               open={ctx.open}
-              setOpen={ctx.setOpen}
-              portal={{ direction: "down", align: "left" }}
+              onOpenChange={ctx.setOpen}
               anchorRect={ctx.anchor}
               anchorOwner={ctx.anchorOwner}
               returnFocus={ctx.returnFocus}
               className="contents"
-              menuClass="w-36"
-              button={null}
             >
-              <SessionRowMenuRows
-                actions={DESK_ROW_ACTIONS}
-                state={DESK_ROW_STATE}
-                onRun={runFromMenu}
-              />
-            </Dropdown>
+              <DropdownMenuContent
+                bare
+                portal={{ direction: "down", align: "left" }}
+                menuClass="w-36"
+              >
+                <SessionRowMenuRows
+                  actions={DESK_ROW_ACTIONS}
+                  state={DESK_ROW_STATE}
+                  onRun={runFromMenu}
+                />
+              </DropdownMenuContent>
+            </DropdownMenu>
           </>
         )}
       </div>

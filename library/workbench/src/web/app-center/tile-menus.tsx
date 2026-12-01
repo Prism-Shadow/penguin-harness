@@ -11,15 +11,14 @@
  * is shown.
  */
 import { useEffect, useRef, useState } from "react";
+import { FOCUSABLE_SELECTOR, ICONS } from "@prismshadow/penguin-ui";
+import { ChevronRightIcon } from "@prismshadow/penguin-ui/icons";
 import {
-  FOCUSABLE_SELECTOR,
-  GlyphIcon,
-  ICONS,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   ICON_SIZE,
-  MenuItem,
-  MenuLabel,
-  MenuSeparator,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 import {
   canStep,
@@ -66,30 +65,33 @@ function StepRows({ id, actions, close }: { id: string; actions: GridActions; cl
   const { grid } = actions;
   return (
     <>
-      <MenuItem
+      <DropdownMenuItem
         glyph={ICONS.arrowLeftCentered}
-        label={S.appCenter.menu.moveForward}
         disabled={!canStep(grid, id, -1)}
         onSelect={act(close, () => actions.arrange(stepItem(grid, id, -1)))}
-      />
-      <MenuItem
+      >
+        {S.appCenter.menu.moveForward}
+      </DropdownMenuItem>
+      <DropdownMenuItem
         glyph={ICONS.arrowRightCentered}
-        label={S.appCenter.menu.moveBackward}
         disabled={!canStep(grid, id, 1)}
         onSelect={act(close, () => actions.arrange(stepItem(grid, id, 1)))}
-      />
+      >
+        {S.appCenter.menu.moveBackward}
+      </DropdownMenuItem>
     </>
   );
 }
 
 function RestoreRow({ actions, close }: { actions: GridActions; close: () => void }) {
   return (
-    <MenuItem
+    <DropdownMenuItem
       glyph={ICONS.rotateCcw}
-      label={S.appCenter.menu.restoreDefault}
       disabled={!actions.customized}
       onSelect={act(close, actions.restoreDefault)}
-    />
+    >
+      {S.appCenter.menu.restoreDefault}
+    </DropdownMenuItem>
   );
 }
 
@@ -130,25 +132,25 @@ export function AppMenu({
     );
     return (
       <div ref={box} className="contents">
-        <MenuItem
-          glyph={ICONS.arrowLeft}
-          label={S.appCenter.menu.back}
-          onSelect={() => setPage("main")}
-        />
-        <MenuSeparator />
-        <MenuItem
+        <DropdownMenuItem glyph={ICONS.arrowLeft} onSelect={() => setPage("main")}>
+          {S.appCenter.menu.back}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
           glyph={ICONS.folderPlus}
-          label={S.appCenter.menu.newFolder}
           onSelect={act(close, () => actions.newFolder(app))}
-        />
-        {folders.length > 0 && <MenuLabel>{S.appCenter.menu.toFolders}</MenuLabel>}
+        >
+          {S.appCenter.menu.newFolder}
+        </DropdownMenuItem>
+        {folders.length > 0 && <DropdownMenuLabel>{S.appCenter.menu.toFolders}</DropdownMenuLabel>}
         {folders.map((folder) => (
-          <MenuItem
+          <DropdownMenuItem
             key={folder.id}
             glyph={ICONS.folder}
-            label={folder.name}
             onSelect={act(close, () => actions.arrange(moveIntoFolder(grid, app.id, folder.id)))}
-          />
+          >
+            {folder.name}
+          </DropdownMenuItem>
         ))}
       </div>
     );
@@ -156,62 +158,69 @@ export function AppMenu({
 
   return (
     <div ref={box} className="contents">
-      <MenuItem
+      <DropdownMenuItem
         glyph={ICONS.appWindow}
-        label={S.appCenter.menu.open}
         disabled={(building && !actions.isRunning(app)) || app.shortcut.unavailable}
         onSelect={act(close, () => actions.open(app))}
-      />
+      >
+        {S.appCenter.menu.open}
+      </DropdownMenuItem>
       {!system && (
-        <MenuItem
+        <DropdownMenuItem
           glyph={ICONS.cornersOut}
-          label={S.appCenter.menu.openFullScreen}
           disabled={building || app.shortcut.unavailable}
           onSelect={act(close, () => actions.openFullScreen(app))}
-        />
+        >
+          {S.appCenter.menu.openFullScreen}
+        </DropdownMenuItem>
       )}
-      <MenuSeparator />
-      <MenuItem
+      <DropdownMenuSeparator />
+      <DropdownMenuItem
         glyph={ICONS.folder}
-        label={S.appCenter.menu.moveTo}
-        trailing={<GlyphIcon d={ICONS.chevronRight} size={ICON_SIZE.chevronDense} />}
+        trailing={<ChevronRightIcon size={ICON_SIZE.chevronDense} />}
         onSelect={() => setPage("move")}
-      />
+      >
+        {S.appCenter.menu.moveTo}
+      </DropdownMenuItem>
       <StepRows id={app.id} actions={actions} close={close} />
       {holder !== null && (
-        <MenuItem
+        <DropdownMenuItem
           glyph={ICONS.boxArrowOut}
-          label={S.appCenter.menu.removeFromFolder}
           onSelect={act(close, () => actions.arrange(takeOutOfFolder(grid, app.id)))}
-        />
+        >
+          {S.appCenter.menu.removeFromFolder}
+        </DropdownMenuItem>
       )}
       {!system && (
         <>
-          <MenuSeparator />
+          <DropdownMenuSeparator />
           {app.shortcut.build === "failed" && (
-            <MenuItem
+            <DropdownMenuItem
               glyph={ICONS.alertCircle}
-              label={S.appCenter.menu.showError}
               onSelect={act(close, () => actions.showError(app))}
-            />
+            >
+              {S.appCenter.menu.showError}
+            </DropdownMenuItem>
           )}
-          <MenuItem
+          <DropdownMenuItem
             glyph={ICONS.gear}
-            label={S.appCenter.menu.viewInSettings}
             disabled={app.shortcut.unavailable}
             onSelect={act(close, () => actions.viewInSettings(app))}
-          />
-          <MenuItem
+          >
+            {S.appCenter.menu.viewInSettings}
+          </DropdownMenuItem>
+          <DropdownMenuItem
             glyph={ICONS.eyeOff}
-            label={S.appCenter.menu.removeFromAppCenter}
             disabled={app.shortcut.unavailable}
             onSelect={act(close, () => actions.removeFromAppCenter(app))}
-          />
+          >
+            {S.appCenter.menu.removeFromAppCenter}
+          </DropdownMenuItem>
         </>
       )}
       {actions.customized && (
         <>
-          <MenuSeparator />
+          <DropdownMenuSeparator />
           <RestoreRow actions={actions} close={close} />
         </>
       )}
@@ -230,26 +239,29 @@ export function FolderMenu({
 }) {
   return (
     <>
-      <MenuItem
+      <DropdownMenuItem
         glyph={ICONS.folderOpen}
-        label={S.appCenter.menu.open}
         onSelect={act(close, () => actions.openFolder(folder))}
-      />
-      <MenuItem
+      >
+        {S.appCenter.menu.open}
+      </DropdownMenuItem>
+      <DropdownMenuItem
         glyph={ICONS.pencil}
-        label={S.appCenter.menu.rename}
         onSelect={act(close, () => actions.renameFolder(folder))}
-      />
-      <MenuSeparator />
+      >
+        {S.appCenter.menu.rename}
+      </DropdownMenuItem>
+      <DropdownMenuSeparator />
       <StepRows id={folder.id} actions={actions} close={close} />
-      <MenuItem
+      <DropdownMenuItem
         glyph={ICONS.tiles}
-        label={S.appCenter.menu.dissolve}
         onSelect={act(close, () => actions.dissolveFolder(folder))}
-      />
+      >
+        {S.appCenter.menu.dissolve}
+      </DropdownMenuItem>
       {actions.customized && (
         <>
-          <MenuSeparator />
+          <DropdownMenuSeparator />
           <RestoreRow actions={actions} close={close} />
         </>
       )}
@@ -261,11 +273,12 @@ export function FolderMenu({
 export function GridMenu({ actions, close }: { actions: GridActions; close: () => void }) {
   return (
     <>
-      <MenuItem
+      <DropdownMenuItem
         glyph={ICONS.folderPlus}
-        label={S.appCenter.menu.newFolder}
         onSelect={act(close, () => actions.newFolder(null))}
-      />
+      >
+        {S.appCenter.menu.newFolder}
+      </DropdownMenuItem>
       <RestoreRow actions={actions} close={close} />
     </>
   );

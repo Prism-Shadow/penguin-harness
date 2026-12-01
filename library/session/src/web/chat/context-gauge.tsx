@@ -70,14 +70,16 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 
 import { createPortal } from "react-dom";
 import type { SessionContextResponse } from "@prismshadow/penguin-server/api";
+import { ContextRing, Legend, usePointerDrag, usePortalPanel } from "@prismshadow/penguin-ui";
 import {
-  ConfirmModal,
-  ContextRing,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Input,
-  Legend,
-  usePointerDrag,
-  usePortalPanel,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   MIN_COMPACTION_THRESHOLD,
   S,
@@ -783,39 +785,44 @@ function ThresholdDialog({
   const tokens = valid ? Number(trimmed) : 0;
   const capped = valid ? thresholdCappedByWindow(tokens, contextWindow) : null;
   return (
-    <ConfirmModal
-      open
-      title={S.chat.contextThresholdTitle}
-      tone="primary"
-      confirmLabel={S.common.save}
-      cancelLabel={S.common.cancel}
-      confirmDisabled={!valid}
-      busy={busy}
-      onClose={onClose}
-      onConfirm={() => {
-        if (valid) onConfirm(tokens);
-      }}
-    >
-      <p className="text-sm text-gray-600 dark:text-gray-300">
-        {S.chat.contextThresholdBody(agentName, humanizeTokens(current))}
-      </p>
-      <div className="mt-3">
-        <Input
-          size="sm"
-          label={S.chat.contextThresholdField}
-          type="text"
-          inputMode="numeric"
-          autoFocus
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          {...(valid
-            ? capped !== null
-              ? { hint: S.chat.contextThresholdCapped(humanizeTokens(capped)) }
-              : {}
-            : { error: S.chat.contextThresholdInvalid })}
-        />
-      </div>
-    </ConfirmModal>
+    <AlertDialog open onClose={onClose}>
+      <AlertDialogContent title={S.chat.contextThresholdTitle} tone="primary">
+        <AlertDialogBody>
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            {S.chat.contextThresholdBody(agentName, humanizeTokens(current))}
+          </p>
+          <div className="mt-3">
+            <Input
+              size="sm"
+              label={S.chat.contextThresholdField}
+              type="text"
+              inputMode="numeric"
+              autoFocus
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              {...(valid
+                ? capped !== null
+                  ? { hint: S.chat.contextThresholdCapped(humanizeTokens(capped)) }
+                  : {}
+                : { error: S.chat.contextThresholdInvalid })}
+            />
+          </div>
+        </AlertDialogBody>
+        <AlertDialogFooter>
+          <AlertDialogCancel onClick={onClose} disabled={busy}>
+            {S.common.cancel}
+          </AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => {
+              if (valid) onConfirm(tokens);
+            }}
+            disabled={busy || !valid}
+          >
+            {S.common.save}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

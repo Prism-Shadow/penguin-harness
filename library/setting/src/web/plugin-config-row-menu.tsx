@@ -7,7 +7,15 @@
  * the arrow keys move, Enter picks, Esc closes this menu only.
  */
 import { useState } from "react";
-import { Dropdown, GlyphIcon, ICONS, ICON_SIZE, Menu, MenuItem } from "@prismshadow/penguin-ui";
+import { ICONS } from "@prismshadow/penguin-ui";
+import { MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+  ICON_SIZE,
+} from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 import { ICON_BUTTON } from "./plugin-config-table-cells";
 
@@ -77,12 +85,8 @@ export function RowMenu({
   const [open, setOpen] = useState(false);
   if (actions.length === 0) return null;
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      menuClass="w-56"
-      portal={{ direction: "down", align: "right" }}
-      button={
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger>
         <button
           type="button"
           aria-label={S.settings.pluginTableRowMenu(row)}
@@ -94,25 +98,31 @@ export function RowMenu({
           onClick={() => setOpen(!open)}
           className={ICON_BUTTON}
         >
-          <GlyphIcon d={ICONS.ellipsis} size={ICON_SIZE.iconButton} filled />
+          <MoreHorizontalIcon size={ICON_SIZE.iconButton} filled />
         </button>
-      }
-    >
-      <Menu label={S.settings.pluginTableRowMenu(row)} density="sm" className="py-1">
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        menuClass="w-56"
+        portal={{ direction: "down", align: "right" }}
+        label={S.settings.pluginTableRowMenu(row)}
+        density="sm"
+        menuListClassName="py-1"
+      >
         {actions.map((a) => (
-          <MenuItem
+          <DropdownMenuItem
             key={a.id}
             glyph={a.glyph}
-            label={a.label}
             {...(a.danger === true ? { danger: true } : {})}
             {...(a.blocked !== undefined ? { disabled: true, description: a.blocked } : {})}
             onSelect={() => {
               setOpen(false);
               a.run();
             }}
-          />
+          >
+            {a.label}
+          </DropdownMenuItem>
         ))}
-      </Menu>
-    </Dropdown>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

@@ -81,7 +81,8 @@ import {
   type RefObject,
 } from "react";
 import { useLocation, useNavigate } from "react-router";
-import { ComposerBanner, Notice } from "@prismshadow/penguin-ui";
+import { ComposerBanner } from "@prismshadow/penguin-ui";
+import { Alert, AlertDescription } from "@prismshadow/penguin-ui/primitives";
 import type {
   AgentModelConfigDto,
   AgentSummary,
@@ -1000,13 +1001,13 @@ export function DraftView({
   const composer = (
     <>
       {models && chatModels.length === 0 && (
-        <Notice
+        <Alert
           tone="attention"
           role="status"
           action={{ label: S.project.goToModels, onClick: () => navigate("/models") }}
         >
-          {S.project.noChatModels}
-        </Notice>
+          <AlertDescription>{S.project.noChatModels}</AlertDescription>
+        </Alert>
       )}
       <ChatInput
         {...(uploads ? { draftUploads: uploads } : {})}

@@ -11,7 +11,19 @@ import type {
   BuiltinBrowserImportResult,
   BuiltinBrowserImportSource,
 } from "@prismshadow/penguin-server/api";
-import { Button, Checkbox, FieldLabel, Input, Modal, Radio } from "@prismshadow/penguin-ui";
+import {
+  Button,
+  Checkbox,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Label,
+  Radio,
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "./api";
 import { apiErrorText, failureNode, toneInk } from "@prismshadow/penguin-web-plugin";
 import { S } from "./strings";
@@ -148,100 +160,110 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
     );
 
   return (
-    <Modal open={open} title={S.builtinBrowser.importTitle} onClose={onClose} footer={footer}>
-      {result !== null ? (
-        <ImportOutcome result={result} route={route} />
-      ) : (
-        <div className="flex flex-col gap-4">
-          <p className={noteInk}>{S.builtinBrowser.importIntro}</p>
-          {loadError !== null ? (
-            <p className={`text-xs ${toneInk.danger}`}>{loadError}</p>
-          ) : sources === null ? (
-            <p className={noteInk}>{S.builtinBrowser.importLoading}</p>
-          ) : sources.length === 0 ? (
-            <p className={noteInk}>{S.builtinBrowser.importNone}</p>
+    <Dialog open={open} onClose={onClose}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{S.builtinBrowser.importTitle}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          {result !== null ? (
+            <ImportOutcome result={result} route={route} />
           ) : (
-            <>
-              <div role="radiogroup" aria-label={S.builtinBrowser.importSource}>
-                <FieldLabel>{S.builtinBrowser.importSource}</FieldLabel>
-                <div className="flex flex-col gap-2">
-                  {groupSources(sources).map((group) => (
-                    <div key={group.key} className="flex flex-col gap-1">
-                      <span className="text-xs font-medium text-gray-800 dark:text-gray-200">
-                        {group.key === "extension"
-                          ? S.builtinBrowser.importExtensionGroup
-                          : group.browserName}
-                      </span>
-                      {group.sources.map((s) => (
-                        <Radio
-                          key={s.id}
-                          name="builtin-browser-import-source"
-                          checked={s.id === sourceId}
-                          disabled={!sourceImportable(s) || running}
-                          onChange={() => setSourceId(s.id)}
-                          className={`${optionInk} pl-3`}
-                          {...(s.via === "extension"
-                            ? { hint: S.builtinBrowser.importExtensionHint }
-                            : {})}
-                          label={
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              <span className="min-w-0 truncate">{s.profileName}</span>
-                              {s.profileName !== s.profile && (
-                                <span className="shrink-0 text-gray-400 dark:text-gray-500">
-                                  {s.profile}
+            <div className="flex flex-col gap-4">
+              <p className={noteInk}>{S.builtinBrowser.importIntro}</p>
+              {loadError !== null ? (
+                <p className={`text-xs ${toneInk.danger}`}>{loadError}</p>
+              ) : sources === null ? (
+                <p className={noteInk}>{S.builtinBrowser.importLoading}</p>
+              ) : sources.length === 0 ? (
+                <p className={noteInk}>{S.builtinBrowser.importNone}</p>
+              ) : (
+                <>
+                  <div role="radiogroup" aria-label={S.builtinBrowser.importSource}>
+                    <Label>{S.builtinBrowser.importSource}</Label>
+                    <div className="flex flex-col gap-2">
+                      {groupSources(sources).map((group) => (
+                        <div key={group.key} className="flex flex-col gap-1">
+                          <span className="text-xs font-medium text-gray-800 dark:text-gray-200">
+                            {group.key === "extension"
+                              ? S.builtinBrowser.importExtensionGroup
+                              : group.browserName}
+                          </span>
+                          {group.sources.map((s) => (
+                            <Radio
+                              key={s.id}
+                              name="builtin-browser-import-source"
+                              checked={s.id === sourceId}
+                              disabled={!sourceImportable(s) || running}
+                              onChange={() => setSourceId(s.id)}
+                              className={`${optionInk} pl-3`}
+                              {...(s.via === "extension"
+                                ? { hint: S.builtinBrowser.importExtensionHint }
+                                : {})}
+                              label={
+                                <span className="flex min-w-0 items-center gap-1.5">
+                                  <span className="min-w-0 truncate">{s.profileName}</span>
+                                  {s.profileName !== s.profile && (
+                                    <span className="shrink-0 text-gray-400 dark:text-gray-500">
+                                      {s.profile}
+                                    </span>
+                                  )}
                                 </span>
-                              )}
-                            </span>
-                          }
-                        />
+                              }
+                            />
+                          ))}
+                        </div>
                       ))}
                     </div>
-                  ))}
-                </div>
-              </div>
-              <div role="group" aria-label={S.builtinBrowser.importWhat}>
-                <FieldLabel>{S.builtinBrowser.importWhat}</FieldLabel>
-                <div className="flex flex-col gap-1.5">
-                  <Checkbox
-                    checked={cookies && source?.hasCookies === true}
-                    disabled={source?.hasCookies !== true || running}
-                    onChange={setCookies}
-                    label={S.builtinBrowser.importCookies}
-                    className={optionInk}
+                  </div>
+                  <div role="group" aria-label={S.builtinBrowser.importWhat}>
+                    <Label>{S.builtinBrowser.importWhat}</Label>
+                    <div className="flex flex-col gap-1.5">
+                      <Checkbox
+                        checked={cookies && source?.hasCookies === true}
+                        disabled={source?.hasCookies !== true || running}
+                        onChange={setCookies}
+                        label={S.builtinBrowser.importCookies}
+                        className={optionInk}
+                      />
+                      <Checkbox
+                        checked={history && source?.hasHistory === true}
+                        disabled={source?.hasHistory !== true || running}
+                        onChange={setHistory}
+                        label={S.builtinBrowser.importHistory}
+                        className={optionInk}
+                      />
+                    </div>
+                  </div>
+                  {/* Filters cookies only: history is small and not a credential. */}
+                  <Input
+                    size="sm"
+                    label={S.builtinBrowser.importDomains}
+                    hint={S.builtinBrowser.importDomainsHint}
+                    placeholder={S.builtinBrowser.importDomainsPlaceholder}
+                    value={domains}
+                    disabled={!cookiesChosen || running}
+                    onChange={(e) => setDomains(e.target.value)}
                   />
-                  <Checkbox
-                    checked={history && source?.hasHistory === true}
-                    disabled={source?.hasHistory !== true || running}
-                    onChange={setHistory}
-                    label={S.builtinBrowser.importHistory}
-                    className={optionInk}
-                  />
-                </div>
-              </div>
-              {/* Filters cookies only: history is small and not a credential. */}
-              <Input
-                size="sm"
-                label={S.builtinBrowser.importDomains}
-                hint={S.builtinBrowser.importDomainsHint}
-                placeholder={S.builtinBrowser.importDomainsPlaceholder}
-                value={domains}
-                disabled={!cookiesChosen || running}
-                onChange={(e) => setDomains(e.target.value)}
-              />
-              {source !== null &&
-                cookiesChosen &&
-                keychainPromptLikely(navigator.userAgent, source.browser) && (
-                  <p className={noteInk}>{S.builtinBrowser.importKeychainNote}</p>
-                )}
-              {source !== null && cookiesChosen && appBoundLikely(navigator.userAgent, source) && (
-                <p className={noteInk}>{S.builtinBrowser.importAppBoundHint(route)}</p>
+                  {source !== null &&
+                    cookiesChosen &&
+                    keychainPromptLikely(navigator.userAgent, source.browser) && (
+                      <p className={noteInk}>{S.builtinBrowser.importKeychainNote}</p>
+                    )}
+                  {source !== null &&
+                    cookiesChosen &&
+                    appBoundLikely(navigator.userAgent, source) && (
+                      <p className={noteInk}>{S.builtinBrowser.importAppBoundHint(route)}</p>
+                    )}
+                  {error !== null && <p className={`text-xs ${toneInk.danger}`}>{error}</p>}
+                </>
               )}
-              {error !== null && <p className={`text-xs ${toneInk.danger}`}>{error}</p>}
-            </>
+            </div>
           )}
-        </div>
-      )}
-    </Modal>
+        </DialogBody>
+        <DialogFooter>{footer}</DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

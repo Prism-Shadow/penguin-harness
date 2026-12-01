@@ -17,22 +17,18 @@ import { useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import type { OrgChannelItem } from "@prismshadow/penguin-server/api";
 import {
-  Pill,
-  Button,
   FolderSection,
   GlyphIcon,
   ICONS,
-  ICON_GAP,
-  ICON_SIZE,
   NAV_FILL,
   PlusIcon,
   RailDivider,
   RailItem,
-  Waiting,
   Text,
   railItemClass,
   toastSuccess,
 } from "@prismshadow/penguin-ui";
+import { Button, ICON_GAP, ICON_SIZE, Pill, Waiting } from "@prismshadow/penguin-ui/primitives";
 import {
   api,
   S,

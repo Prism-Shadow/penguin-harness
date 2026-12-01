@@ -56,9 +56,6 @@ import {
   ActivityGroup,
   DISCLOSURE_BODY_MD_CLASS,
   DisclosureRow,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
   LiveDuration,
   ReportIssueAction,
   StatusIcon,
@@ -66,6 +63,8 @@ import {
   toldReport,
   type ActivityGroupRow,
 } from "@prismshadow/penguin-ui";
+import { CheckCircle2Icon } from "@prismshadow/penguin-ui/icons";
+import { ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
 
 import {
   S,
@@ -292,7 +291,7 @@ export function CompactionBanner({
                 data-tooltip-content="text"
                 className="flex shrink-0 text-tone-attention-fg"
               >
-                <GlyphIcon d={ICONS.checkCircle} size={ICON_SIZE.rowLead} />
+                <CheckCircle2Icon size={ICON_SIZE.rowLead} />
               </span>
             ),
           }

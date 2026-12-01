@@ -217,16 +217,22 @@ describe("the Chrome surface", () => {
   });
 });
 
-type Row = ReactElement<{ label: ReactNode; onSelect?: () => void; trailing?: ReactNode }>;
+type Row = ReactElement<{
+  label?: ReactNode;
+  children?: ReactNode;
+  onSelect?: () => void;
+  trailing?: ReactNode;
+}>;
+const rowLabel = (r: Row) => r.props.label ?? r.props.children;
 
 describe("the Chrome surface's menu row", () => {
   const handlers = () => ({ onConnect: vi.fn(), onManage: vi.fn() });
   const row = (info: BrowserBackendInfo, h = handlers()) => ChromeStatusRow({ info, ...h }) as Row;
 
   it("says how the user's Chrome stands, naming a connected one", () => {
-    expect(row(CHROME).props.label).toBe(B.builtinBrowser.chromeConnected("Chrome 130 on macOS"));
-    expect(row(UNPAIRED).props.label).toBe(B.builtinBrowser.chromeNotPaired);
-    expect(row(DISCONNECTED).props.label).toBe(B.builtinBrowser.chromeNotConnected);
+    expect(rowLabel(row(CHROME))).toBe(B.builtinBrowser.chromeConnected("Chrome 130 on macOS"));
+    expect(rowLabel(row(UNPAIRED))).toBe(B.builtinBrowser.chromeNotPaired);
+    expect(rowLabel(row(DISCONNECTED))).toBe(B.builtinBrowser.chromeNotConnected);
   });
 
   it.each([
@@ -242,7 +248,7 @@ describe("the Chrome surface's menu row", () => {
 
   it("gives the row no action while the admin's switch is off", () => {
     const disabled = row(DISABLED);
-    expect(disabled.props.label).toBe(B.builtinBrowser.chromeDisabled);
+    expect(rowLabel(disabled)).toBe(B.builtinBrowser.chromeDisabled);
     expect(disabled.props.onSelect).toBeUndefined();
   });
 });

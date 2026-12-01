@@ -17,15 +17,9 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import {
-  DownloadIcon,
-  EmptyState,
-  GlyphIcon,
-  ICONS,
-  ICON_SIZE,
-  NoticeStrip,
-  Skeleton,
-} from "@prismshadow/penguin-ui";
+import { DownloadIcon, ICONS, NoticeStrip } from "@prismshadow/penguin-ui";
+import { FileIcon } from "@prismshadow/penguin-ui/icons";
+import { EmptyState, ICON_SIZE, Skeleton } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, formatBytes, failureNode } from "@prismshadow/penguin-web/internal";
 import { TraceFileView } from "./trace-file-view";
@@ -160,7 +154,7 @@ export function TracePanel({
       />
     ) : (
       <span className="flex min-w-0 items-center gap-1 px-2.5 py-1 text-xs text-fg-muted">
-        <GlyphIcon d={ICONS.file} size={ICON_SIZE.rowLead} />
+        <FileIcon size={ICON_SIZE.rowLead} />
         <span className="min-w-0 truncate tabular-nums">
           {fileName(activeFile)} · {formatBytes(activeFile.sizeBytes)}
         </span>

@@ -22,7 +22,8 @@
  * plain server with no desktop app, so it has no browser of its own to show.
  */
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Button, EmptyState, Waiting, useWindowShown } from "@prismshadow/penguin-ui";
+import { useWindowShown } from "@prismshadow/penguin-ui";
+import { Button, EmptyState, Waiting } from "@prismshadow/penguin-ui/primitives";
 import type { SessionWorkbenchScope } from "@prismshadow/penguin-web-plugin";
 import { showWorkbenchGroup } from "./dock-scope";
 import { ManagedBrowserPages } from "./managed-browser-pages";

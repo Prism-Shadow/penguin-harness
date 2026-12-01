@@ -18,7 +18,7 @@
  */
 import { useState } from "react";
 import type { SkillMetadataItem } from "@prismshadow/penguin-server/api";
-import { ICON_SIZE, MenuItem, SearchInput } from "@prismshadow/penguin-ui";
+import { DropdownMenuItem, ICON_SIZE, SearchInput } from "@prismshadow/penguin-ui/primitives";
 import { S } from "../../lib/strings";
 import { useLocale } from "../../state/locale";
 import { filterSkills, localizedShortText } from "../../lib/skill-use";
@@ -103,7 +103,7 @@ export function SkillPickList({
           filtered.map((s) => {
             const on = selected.includes(s.name);
             return (
-              <MenuItem
+              <DropdownMenuItem
                 key={s.name}
                 density="sm"
                 aria-pressed={on}
@@ -118,17 +118,14 @@ export function SkillPickList({
                     className="shrink-0 text-gray-400 dark:text-gray-500"
                   />
                 }
-                // The name, then the short description (falls back to the full description if
-                // missing, per the UI language), muted, which gives way when the row runs out.
-                label={
-                  <>
-                    <span className="font-mono">{s.name}</span>{" "}
-                    <span className="text-gray-400 dark:text-gray-500">
-                      {localizedShortText(locale, s)}
-                    </span>
-                  </>
-                }
-              />
+              >
+                {/* The name, then the short description (falls back to the full description if
+                    missing, per the UI language), muted, which gives way when the row runs out. */}
+                <span className="font-mono">{s.name}</span>{" "}
+                <span className="text-gray-400 dark:text-gray-500">
+                  {localizedShortText(locale, s)}
+                </span>
+              </DropdownMenuItem>
             );
           })
         )}

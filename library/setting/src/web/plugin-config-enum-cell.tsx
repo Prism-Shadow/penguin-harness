@@ -7,7 +7,12 @@
  * picks, Esc closes this menu only, not an enclosing dialog.
  */
 import { useState } from "react";
-import { Dropdown, Menu, MenuRadioItem } from "@prismshadow/penguin-ui";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@prismshadow/penguin-ui/primitives";
 
 export interface EnumCellOption {
   value: string;
@@ -36,12 +41,8 @@ export function EnumCell({
     if (option.value !== value) onChange(option.value);
   };
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      menuClass="w-56"
-      portal={{ direction: "down", align: "left" }}
-      button={
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger>
         <button
           type="button"
           aria-label={`${label}: ${current?.title ?? value}`}
@@ -54,20 +55,26 @@ export function EnumCell({
         >
           {current?.title ?? value}
         </button>
-      }
-    >
-      <Menu label={label} density="sm" className="py-1">
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        menuClass="w-56"
+        portal={{ direction: "down", align: "left" }}
+        label={label}
+        density="sm"
+        menuListClassName="py-1"
+      >
         {options.map((o) => (
-          <MenuRadioItem
+          <DropdownMenuRadioItem
             key={o.value}
-            label={o.title}
             checked={o.value === value}
             disabled={o.unavailable !== undefined}
             {...(o.unavailable !== undefined ? { description: o.unavailable } : {})}
             onSelect={() => pick(o)}
-          />
+          >
+            {o.title}
+          </DropdownMenuRadioItem>
         ))}
-      </Menu>
-    </Dropdown>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

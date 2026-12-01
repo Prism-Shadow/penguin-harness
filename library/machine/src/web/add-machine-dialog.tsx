@@ -39,10 +39,17 @@ import {
   AddMachineShell,
   MachineHostList,
   MachineHostRow,
-  Modal,
+} from "@prismshadow/penguin-ui";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   useFormDraft,
   useGuardedClose,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import { api, ApiError, S, failureNode } from "@prismshadow/penguin-web/internal";
 import { ADD_TABS, addPlan, hostRows, type AddTab, type HostRow } from "./add-machine-view";
 import { highlightSegments } from "./machines-match";
@@ -334,41 +341,43 @@ export function AddMachineDialog({
 
   const count = tab === "config" ? picked.size : 1;
   return (
-    <Modal
-      open
-      title={a.title}
-      onClose={requestClose}
-      widthClass="sm:max-w-lg"
-      footer={
-        <AddMachineFooter
-          installNow={installNow}
-          onInstallNow={(on) => draft.patch({ installNow: on })}
-          submitLabel={count > 1 ? a.submitCount(count) : a.submit}
-          canSubmit={canSubmit}
-          busy={busy}
-          onCancel={requestClose}
-          onSubmit={() => void submit()}
-        />
-      }
-    >
-      <AddMachineBody
-        tab={tab}
-        onTab={(next) => {
-          setTab(next);
-          setError(null);
-        }}
-        rows={rows}
-        offered={offered}
-        query={query}
-        onQuery={setQuery}
-        picked={picked}
-        onPick={pick}
-        form={form}
-        errors={errors}
-        onField={field}
-        onSignIn={signIn}
-        error={error}
-      />
-    </Modal>
+    <Dialog open onClose={requestClose}>
+      <DialogContent widthClass="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{a.title}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <AddMachineBody
+            tab={tab}
+            onTab={(next) => {
+              setTab(next);
+              setError(null);
+            }}
+            rows={rows}
+            offered={offered}
+            query={query}
+            onQuery={setQuery}
+            picked={picked}
+            onPick={pick}
+            form={form}
+            errors={errors}
+            onField={field}
+            onSignIn={signIn}
+            error={error}
+          />
+        </DialogBody>
+        <DialogFooter>
+          <AddMachineFooter
+            installNow={installNow}
+            onInstallNow={(on) => draft.patch({ installNow: on })}
+            submitLabel={count > 1 ? a.submitCount(count) : a.submit}
+            canSubmit={canSubmit}
+            busy={busy}
+            onCancel={requestClose}
+            onSubmit={() => void submit()}
+          />
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

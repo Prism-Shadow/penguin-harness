@@ -11,17 +11,26 @@
  * the dialog stays open with what was typed.
  */
 import { useState, type ReactNode } from "react";
+import { FailureText, type Failure } from "@prismshadow/penguin-ui";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogBody,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
   Button,
-  ConfirmModal,
-  FailureText,
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
   Input,
-  Modal,
   PasswordInput,
   useFormDraft,
   useGuardedClose,
-  type Failure,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** Vault key naming rule (consistent with core/server): shell environment variable name. */
@@ -92,12 +101,37 @@ function VaultAddForm({ existingKeys, onAdd, onClose }: VaultAddDialogProps) {
 
   return (
     <>
-      <Modal
-        open
-        title={S.vault.addTitle}
-        onClose={requestClose}
-        footer={
-          <>
+      <Dialog open onClose={requestClose}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{S.vault.addTitle}</DialogTitle>
+          </DialogHeader>
+          <DialogBody>
+            <div className="space-y-3">
+              <Input
+                size="sm"
+                label={S.vault.key}
+                required
+                hint={S.vault.keyHint}
+                error={refused ?? (keyBroken ? S.vault.keyInvalid : undefined)}
+                value={form.draft.key}
+                onChange={(e) => edit({ key: e.target.value })}
+                className="font-mono"
+                placeholder="OPENAI_API_KEY"
+                autoComplete="off"
+              />
+              <PasswordInput
+                size="sm"
+                label={S.vault.value}
+                required
+                value={form.draft.value}
+                onChange={(e) => edit({ value: e.target.value })}
+                className="font-mono"
+                autoComplete="off"
+              />
+            </div>
+          </DialogBody>
+          <DialogFooter>
             <Button size="sm" onClick={requestClose}>
               {S.common.cancel}
             </Button>
@@ -109,49 +143,28 @@ function VaultAddForm({ existingKeys, onAdd, onClose }: VaultAddDialogProps) {
             >
               {S.vault.add}
             </Button>
-          </>
-        }
-      >
-        <div className="space-y-3">
-          <Input
-            size="sm"
-            label={S.vault.key}
-            required
-            hint={S.vault.keyHint}
-            error={refused ?? (keyBroken ? S.vault.keyInvalid : undefined)}
-            value={form.draft.key}
-            onChange={(e) => edit({ key: e.target.value })}
-            className="font-mono"
-            placeholder="OPENAI_API_KEY"
-            autoComplete="off"
-          />
-          <PasswordInput
-            size="sm"
-            label={S.vault.value}
-            required
-            value={form.draft.value}
-            onChange={(e) => edit({ value: e.target.value })}
-            className="font-mono"
-            autoComplete="off"
-          />
-        </div>
-      </Modal>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Overwrite confirmation: the add dialog stays underneath, so Cancel returns to the form. */}
-      <ConfirmModal
-        open={overwriting !== null}
-        title={S.vault.overwriteTitle}
-        tone="primary"
-        confirmLabel={S.common.save}
-        cancelLabel={S.common.cancel}
-        busy={busy}
-        onClose={() => setOverwriting(null)}
-        onConfirm={() => void write()}
-      >
-        <p className="text-sm text-gray-600 dark:text-gray-300">
-          {overwriting !== null ? S.vault.overwriteConfirm(overwriting) : ""}
-        </p>
-      </ConfirmModal>
+      <AlertDialog open={overwriting !== null} onClose={() => setOverwriting(null)}>
+        <AlertDialogContent title={S.vault.overwriteTitle} tone="primary">
+          <AlertDialogBody>
+            <p className="text-sm text-gray-600 dark:text-gray-300">
+              {overwriting !== null ? S.vault.overwriteConfirm(overwriting) : ""}
+            </p>
+          </AlertDialogBody>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy} onClick={() => setOverwriting(null)}>
+              {S.common.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction disabled={busy} onClick={() => void write()}>
+              {S.common.save}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }

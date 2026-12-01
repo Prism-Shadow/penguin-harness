@@ -45,20 +45,17 @@ import {
 import { useNavigate } from "react-router";
 
 import type { ModelInfo, ModelRefDto } from "@prismshadow/penguin-server/api";
+import { ChoiceCheck, NavList, ProviderLogo, navRowClass } from "@prismshadow/penguin-ui";
+import { KeyOffIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
-  Pill,
-  ChoiceCheck,
   CloseButton,
-  GlyphIcon,
-  ICONS,
+  Dialog,
+  DialogContent,
   ICON_SIZE,
-  Modal,
-  NavList,
-  ProviderLogo,
+  Pill,
   SearchInput,
-  navRowClass,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   hasConfiguredKey,
@@ -121,20 +118,18 @@ export interface ModelPickerModalProps {
 
 export function ModelPickerModal({ open, onClose, title, ...body }: ModelPickerModalProps) {
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title={title}
-      headerless
-      bare
-      // Sized to its rows — a logo, a name and a few marks on one line — so the list does not
-      // open an empty band between a name and its check. Full screen on a phone: the rail needs a
-      // strip of its own above the list, and a bottom sheet leaves too little height for both.
-      fullScreenOnPhone
-      widthClass="sm:h-[min(32rem,80vh)] sm:max-w-xl max-sm:border-0"
-    >
-      <ModelPickerBody {...body} onClose={onClose} />
-    </Modal>
+    <Dialog open={open} onClose={onClose}>
+      <DialogContent
+        ariaLabel={title}
+        // Sized to its rows — a logo, a name and a few marks on one line — so the list does not
+        // open an empty band between a name and its check. Full screen on a phone: the rail needs a
+        // strip of its own above the list, and a bottom sheet leaves too little height for both.
+        fullScreenOnPhone
+        widthClass="sm:h-[min(32rem,80vh)] sm:max-w-xl max-sm:border-0"
+      >
+        <ModelPickerBody {...body} onClose={onClose} />
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -333,7 +328,7 @@ function ModelPickerBody({
               aria-label={S.models.noKey}
               className="shrink-0 text-fg-subtle"
             >
-              <GlyphIcon d={ICONS.keyOff} size={ICON_SIZE.inlineGlyph} />
+              <KeyOffIcon size={ICON_SIZE.inlineGlyph} />
             </span>
           )}
           <ChoiceCheck on={current} />
@@ -479,7 +474,7 @@ function ModelPickerBody({
             className="absolute inset-0 z-raised flex flex-col items-center justify-center gap-3 bg-surface/90 p-6 text-center"
           >
             <span aria-hidden="true" className="text-fg-subtle">
-              <GlyphIcon d={ICONS.keyOff} size={ICON_SIZE.sectionMark} />
+              <KeyOffIcon size={ICON_SIZE.sectionMark} />
             </span>
             <div className="max-w-xs space-y-1">
               <p className="text-sm font-medium text-fg">{S.modelPicker.noKeyTitle}</p>

@@ -2,16 +2,15 @@ import { Fragment, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
 
+import { Heading, ICONS, PenguinLogo, TextAction } from "@prismshadow/penguin-ui";
 import {
-  Dropdown,
-  Heading,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
   ICON_SIZE,
-  ICONS,
-  MenuItem,
-  PenguinLogo,
   SearchInput,
-  TextAction,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import {
   PENGUIN_LOGO_URL,
   S,
@@ -280,7 +279,7 @@ function AppPickList({
             const title = appShortcutTitle(app, locale);
             const on = exampleText !== null && promptOf(app) === exampleText;
             return (
-              <MenuItem
+              <DropdownMenuItem
                 key={`${app.agentId}/${app.workbenchId}`}
                 density="sm"
                 aria-pressed={on}
@@ -294,15 +293,12 @@ function AppPickList({
                     className="shrink-0 text-fg-subtle"
                   />
                 }
-                label={
-                  <>
-                    <span>{title}</span>{" "}
-                    <span className="text-fg-subtle">
-                      {app.agentName} / {app.workbenchId}
-                    </span>
-                  </>
-                }
-              />
+              >
+                <span>{title}</span>{" "}
+                <span className="text-fg-subtle">
+                  {app.agentName} / {app.workbenchId}
+                </span>
+              </DropdownMenuItem>
             );
           })
         )}
@@ -357,25 +353,29 @@ function ExamplesSection({
         glyph: current ? ICONS.check : TASK_GLYPHS[id],
         run: () => setOpenMenu(open ? null : id),
         wrap: (button) => (
-          <Dropdown
-            button={button}
+          <DropdownMenu
             open={open}
-            setOpen={(next) => setOpenMenu(next ? id : null)}
-            portal={{ direction: "down", align: "left" }}
-            menuClass="w-[26rem]"
+            onOpenChange={(next) => setOpenMenu(next ? id : null)}
             className="min-w-0 max-w-full"
           >
-            <AppPickList
-              list={list}
-              locale={locale}
-              exampleText={exampleText}
-              promptOf={promptOf}
-              onPick={(app) => {
-                setOpenMenu(null);
-                fill(promptOf(app), task.skills);
-              }}
-            />
-          </Dropdown>
+            <DropdownMenuTrigger>{button}</DropdownMenuTrigger>
+            <DropdownMenuContent
+              bare
+              portal={{ direction: "down", align: "left" }}
+              menuClass="w-[26rem]"
+            >
+              <AppPickList
+                list={list}
+                locale={locale}
+                exampleText={exampleText}
+                promptOf={promptOf}
+                onPick={(app) => {
+                  setOpenMenu(null);
+                  fill(promptOf(app), task.skills);
+                }}
+              />
+            </DropdownMenuContent>
+          </DropdownMenu>
         ),
       };
     }

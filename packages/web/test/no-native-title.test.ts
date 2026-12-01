@@ -18,6 +18,7 @@
  * assistive technology and shows no tooltip; and an SVG `<title>` child, which is an element,
  * not this attribute (the app's own icons use `data-tooltip` on the `<svg>` instead).
  */
+import { NAMED_ICON_COMPONENTS } from "@prismshadow/penguin-ui/testing";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { expectEveryRootScanned, scanSources, type SourceFile } from "./helpers/roots";
@@ -127,7 +128,13 @@ function hasContent(children: ts.NodeArray<ts.JsxChild>, source: ts.SourceFile):
     if (ts.isJsxElement(child) || ts.isJsxSelfClosingElement(child)) {
       const opening = openingOf(child);
       const tag = opening.tagName.getText(source);
-      if (!/^[a-z]/.test(tag)) return !WORDLESS_COMPONENT.test(tag);
+      if (!/^[a-z]/.test(tag)) {
+        if (WORDLESS_COMPONENT.test(tag)) return false;
+        if (NAMED_ICON_COMPONENTS.has(tag)) {
+          return ts.isJsxElement(child) && hasContent(child.children, source);
+        }
+        return true;
+      }
       if (sets(opening.attributes, ["aria-label", "aria-labelledby"], source)) return true;
       return ts.isJsxElement(child) && hasContent(child.children, source);
     }
@@ -229,6 +236,7 @@ describe("native title tooltips", () => {
     expect(
       check('const A = () => <button data-tooltip="Copy"><CopyIcon /></button>;'),
     ).toHaveLength(1);
+    expect(check('const A = () => <button data-tooltip="Copy"><Copy /></button>;')).toHaveLength(1);
     expect(check('const A = () => <span data-tooltip="Queued" className="dot" />;')).toHaveLength(
       1,
     );
