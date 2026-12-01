@@ -345,7 +345,7 @@ describe("installOnRemote", () => {
 
   it("fails replication when harness.json changes after planning, before sending the tar", async () => {
     const p = plan();
-    fs.appendFileSync(path.join(p.hmrDir!, "harness.json"), "\n");
+    fs.writeFileSync(path.join(p.hmrDir!, "harness.json"), HARNESS.replace("cafe", "feed"));
     const channel = scripted({
       probe: 'Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n',
     });
@@ -443,6 +443,9 @@ describe("installOnRemote", () => {
       `${assetsDir}/helper`,
       `${assetsDir}/data.tmp`,
       `${assetsDir}/.unpacked/spawn-helper`,
+      `${assetsDir}/.unpacked.123.tmp/spawn-helper`,
+      `${assetsDir}/.unpacked.config`,
+      `${assetsDir}/archives/node-pty.tgz`,
       blobPath(liveBlob),
       blobPath(obsoleteBlob),
     ]) {
@@ -470,11 +473,12 @@ describe("installOnRemote", () => {
     expect(files.sort()).toEqual([
       "harness.json",
       `${assetsDir}/.manifest.json`,
+      `${assetsDir}/.unpacked.config`,
+      `${assetsDir}/archives/node-pty.tgz`,
       `${assetsDir}/data.tmp`,
       `${assetsDir}/helper`,
       blobPath(liveBlob),
     ]);
-    expect(files).not.toContain(`${assetsDir}/.unpacked/spawn-helper`);
   });
 
   describe("a machine that cannot download the release itself", () => {
@@ -834,7 +838,7 @@ describe("installOnRemote", () => {
     "packs %s with archive %s and omits unpacked caches: %s",
     async (assetsDir, archive, omitsCache) => {
       const hmrDir = path.join(work, "hmr-asset-archives");
-      const unpacked = [".unpacked/native.node", ".unpacked.123.tmp/native.node"];
+      const unpacked = [".unpacked/spawn-helper", ".unpacked.123.tmp/native.node"];
       const payload = "resources/.unpacked/native.node";
       const files = archive === null ? [payload] : [payload, archive];
       for (const file of [...files, ...unpacked]) {

@@ -73,6 +73,7 @@ function referencedStoreEntries(
     };
     addIfPresent(manifest.platform?.bundle);
     addIfPresent(manifest.cli?.bundle);
+    addIfPresent(manifest.web?.manifest);
     const assetsDir =
       typeof manifest.assets?.dir === "string" &&
       manifest.assets.dir.startsWith("store/") &&
@@ -140,9 +141,10 @@ export async function packHmrState(hmrDir: string, expectedHarness?: string): Pr
     // HMR writes temps beside bundles and blobs. Asset trees keep user content, including .tmp.
     filter: (entryPath) =>
       (unpacked === undefined ||
-        (entryPath !== unpacked &&
-          !entryPath.startsWith(`${unpacked}/`) &&
-          !entryPath.startsWith(`${unpacked}.`))) &&
+        !(
+          entryPath.startsWith(unpacked) &&
+          /^(?:\.\d+\.tmp)?(?:\/|$)/.test(entryPath.slice(unpacked.length))
+        )) &&
       !/^store\/(?:[^/]+|blobs\/[0-9a-f]{2})\/[^/]+\.tmp$/.test(entryPath),
   });
   for (const entry of entries.length > 0 ? entries : ["store"]) stream.add(entry);

@@ -248,12 +248,7 @@ function retryBootRead(
       try {
         await reload();
       } catch (err) {
-        if (
-          err instanceof ApiError &&
-          (err.code === "identity_changed" || err.code === "session_revoked")
-        ) {
-          return;
-        }
+        if (err instanceof ApiError && err.code === "identity_changed") return;
       }
     }
     if (cancelled || !needsList()) return;

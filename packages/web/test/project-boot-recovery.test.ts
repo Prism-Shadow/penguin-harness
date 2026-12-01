@@ -88,19 +88,20 @@ describe("ProjectProvider boot recovery", () => {
     expect(view().agents).toHaveLength(1);
   });
 
-  it.each(["identity_changed", "session_revoked"])("stops boot recovery after %s", async (code) => {
+  it.each(["identity_changed", "session_revoked"])("boot recovery after %s", async (code) => {
     let projectCalls = 0;
     stubFetch(({ path }) => {
-      if (path !== "/api/projects") return json({});
+      if (path !== "/api/projects") return json({ agents: [DEFAULT_AGENT] });
       if (++projectCalls === 1) throw new Error(code);
       return json({ projects: [DEFAULT_PROJECT] });
     });
 
-    await mountProject();
+    const { view } = await mountProject();
     await flush();
     expect(projectCalls).toBe(1);
-    await flush(10_000);
-    expect(projectCalls).toBe(1);
+    await flush(1_000);
+    expect(projectCalls).toBe(code === "identity_changed" ? 1 : 2);
+    expect(view().agents).toEqual(code === "identity_changed" ? [] : [DEFAULT_AGENT]);
   });
 
   it("retries boot after a transient proxy HTML 401", async () => {
