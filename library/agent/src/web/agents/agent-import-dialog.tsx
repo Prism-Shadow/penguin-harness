@@ -31,7 +31,8 @@ import {
   agentDisplayName,
   useProject,
 } from "@prismshadow/penguin-web/internal";
-import { PromptFold, pickDefaultAgent, useAiBridge } from "@prismshadow/penguin-web/internal-hub";
+import { PromptFold, useAiBridge } from "@prismshadow/penguin-web/internal-hub";
+import { pickDefaultAgent } from "@prismshadow/penguin-web/internal";
 import { ARCHIVE_ACCEPT, ARCHIVE_BUTTON_CLASS, agentIdFromArchiveName } from "./archive-file";
 import {
   MIGRATION_SOURCES,
