@@ -127,6 +127,19 @@ describe("qidKey / qidsEqual", () => {
     expect(qidsEqual(base, qidOf("222222223", SCOPE_UID, "ses", "42", 3))).toBe(false);
   });
 
+  it("returns strictly frozen Qid objects from qidOf and parseQid (R2 MAJOR-3)", () => {
+    const built = qidOf(SERVER, SCOPE_UID, "ses", "42");
+    const builtVers = qidOf(SERVER, SCOPE_UID, "ses", "42", 2);
+    const parsed = parseQid(formatQid(built));
+    const parsedVers = parseQid(formatQid(builtVers));
+    for (const q of [built, builtVers, parsed, parsedVers]) {
+      expect(Object.isFrozen(q)).toBe(true);
+      expect(() => {
+        (q as { resourceUid: string }).resourceUid = "tampered";
+      }).toThrow(TypeError);
+    }
+  });
+
   it("survives a slug rename: the Qid never carries the readable path", () => {
     // the readable path renamed from `penguin` to `penguin-renamed` — same owner-minted uids
     const before = qidOf(SERVER, SCOPE_UID, "ses", "42");

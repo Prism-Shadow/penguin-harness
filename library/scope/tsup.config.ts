@@ -8,6 +8,7 @@ export default defineConfig({
     "src/instance-id.ts",
     "src/scope.ts",
     "src/qid.ts",
+    "src/resource-ref.ts",
     "src/provider.ts",
     "src/registry.ts",
     "src/lifecycle.ts",

@@ -91,7 +91,12 @@ export interface RegisteredLifecycleParticipant {
 }
 
 function messageOf(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
+  if (err instanceof Error) return typeof err.message === "string" ? err.message : "Error";
+  try {
+    return String(err);
+  } catch {
+    return "[unprintable error]";
+  }
 }
 
 /** The default cascade: the contribution order in, the reverse order out. */

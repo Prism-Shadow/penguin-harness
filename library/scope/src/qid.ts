@@ -19,15 +19,15 @@ import type { ResourceRef } from "./resource-ref.js";
 /** The qualified resource identity: who owns it, what it is, and what its owner minted for it. */
 export interface Qid {
   /** The owning server's id, in its canonical 9-character Base58 form. */
-  serverId: string;
+  readonly serverId: string;
   /** The owner-minted uid of the scope the resource lives under — immutable where the scope's slugs are not. */
-  scopeUid: string;
+  readonly scopeUid: string;
   /** The resource's kind — a session, a ticket, a page, a file, … as the owning domain names it. */
-  kind: string;
+  readonly kind: string;
   /** The owner-minted uid of the resource itself, unique within the scope and kind by the owner's guarantee. */
-  resourceUid: string;
+  readonly resourceUid: string;
   /** The optional monotonic version caches and live streams key. */
-  vers?: number;
+  readonly vers?: number;
 }
 
 /** Builds a Qid from its parts. */
@@ -38,9 +38,11 @@ export function qidOf(
   resourceUid: string,
   vers?: number,
 ): Qid {
-  const qid: Qid = { serverId, scopeUid, kind, resourceUid };
-  if (vers !== undefined) qid.vers = vers;
-  return qid;
+  return Object.freeze(
+    vers === undefined
+      ? { serverId, scopeUid, kind, resourceUid }
+      : { serverId, scopeUid, kind, resourceUid, vers },
+  );
 }
 
 /**
@@ -134,7 +136,7 @@ export function parseQid(text: string): Qid {
     resourceUid: resourceUid!,
   };
   assertValidQid(qid);
-  return vers === undefined ? qid : { ...qid, vers };
+  return Object.freeze(vers === undefined ? qid : { ...qid, vers });
 }
 
 /** The non-throwing {@link parseQid}: null for any other text. */

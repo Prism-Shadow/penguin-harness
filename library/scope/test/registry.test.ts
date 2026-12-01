@@ -122,9 +122,9 @@ describe("parse / validate", () => {
     await expect(registry.resolve(doubled, NO_CTX)).rejects.toBeInstanceOf(ScopeParseError);
     await expect(
       registry.authorize({ scope: doubled, capability: "x", actorId: "u" }),
-    ).rejects.toBeInstanceOf(ScopeParseError);
+    ).rejects.toBeInstanceOf(TypeError);
     await expect(registry.membership({ scope: doubled, actorId: "u" })).rejects.toBeInstanceOf(
-      ScopeParseError,
+      TypeError,
     );
     await expect(registry.layout(doubled, NO_CTX)).rejects.toBeInstanceOf(ScopeParseError);
   });
@@ -361,6 +361,27 @@ describe("authorize", () => {
         actorId: "u1",
       }),
     ).rejects.toBeInstanceOf(UnknownScopeDimensionError);
+  });
+
+  it("rejects malformed capability or actorId before invoking provider.parse() (R2 MAJOR-2)", async () => {
+    let parseCalls = 0;
+    const provider = fakeProvider({
+      kind: "project",
+      parse: (id) => {
+        parseCalls++;
+        return { kind: "project", id };
+      },
+    });
+    const registry = registryWith(provider);
+    const scope = scopeOf(SERVER, [{ kind: "project", id: "penguin" }]);
+    await expect(
+      registry.authorize({ scope, capability: "", actorId: "u" }),
+    ).rejects.toBeInstanceOf(TypeError);
+    await expect(
+      registry.authorize({ scope, capability: "project.read", actorId: "" }),
+    ).rejects.toBeInstanceOf(TypeError);
+    await expect(registry.membership({ scope, actorId: "" })).rejects.toBeInstanceOf(TypeError);
+    expect(parseCalls).toBe(0);
   });
 
   it("validates scope, capability and actorId at the start, before invoking any provider (MAJOR-4)", async () => {

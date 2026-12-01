@@ -91,44 +91,33 @@ describe("isValidScope", () => {
     expect(isValidScope(sparse)).toBe(false);
   });
 
-  it("rejects two containers of one kind in a single scope (MAJOR-3)", () => {
-    expect(
-      isValidScope(
-        scopeOf(SERVER, [
-          { kind: "project", id: "penguin" },
-          { kind: "project", id: "acme" },
-        ]),
-      ),
-    ).toBe(false);
-    expect(
-      isValidScope(
-        scopeOf(SERVER, [
-          { kind: "project", id: "penguin" },
-          { kind: "org", id: "acme" },
-          { kind: "org", id: "globex" },
-        ]),
-      ),
-    ).toBe(false);
-    // different kinds stay fine, however deep
-    expect(
-      isValidScope(
-        scopeOf(SERVER, [
-          { kind: "project", id: "penguin" },
-          { kind: "org", id: "acme" },
-          { kind: "agent", id: "coder" },
-        ]),
-      ),
-    ).toBe(true);
-    // a malformed container among the duplicates still fails validation
+  it("rejects two containers of one kind in a single scope (MAJOR-3 / R2 MINOR-1)", () => {
     expect(
       isValidScope({
         serverId: SERVER,
         containers: [
-          { kind: "Project", id: "x" },
-          { kind: "project", id: "y" },
+          { kind: "project", id: "penguin" },
+          { kind: "project", id: "acme" },
         ],
       }),
     ).toBe(false);
+    expect(
+      isValidScope({
+        serverId: SERVER,
+        containers: [
+          { kind: "project", id: "penguin" },
+          { kind: "org", id: "acme" },
+          { kind: "org", id: "globex" },
+        ],
+      }),
+    ).toBe(false);
+    expect(() =>
+      scopeOf(SERVER, [
+        { kind: "project", id: "penguin" },
+        { kind: "project", id: "acme" },
+      ]),
+    ).toThrow(ScopeParseError);
+    expect(() => parseScope(`@${SERVER}/project/penguin/project/acme`)).toThrow(ScopeParseError);
   });
 });
 

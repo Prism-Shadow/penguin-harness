@@ -100,12 +100,19 @@ export function scopeOf(
     text = encodeServerId(serverId);
   }
   const list = [...containers];
+  const seenKinds = new Set<string>();
   for (const container of list) {
     if (!isValidScopeContainer(container)) {
       throw new ScopeParseError(
         `a scope container needs a lowercase kind and a URL-safe id, got ${JSON.stringify(container)}`,
       );
     }
+    if (seenKinds.has(container.kind)) {
+      throw new ScopeParseError(
+        `a scope cannot carry duplicate container kind '${container.kind}'`,
+      );
+    }
+    seenKinds.add(container.kind);
   }
   return { serverId: text, containers: list };
 }
@@ -146,6 +153,7 @@ export function parseScope(text: string): Scope {
     );
   }
   const containers: ScopeContainer[] = [];
+  const seenKinds = new Set<string>();
   for (let i = 0; i < rest.length; i += 2) {
     const kind = rest[i]!;
     const id = rest[i + 1]!;
@@ -153,6 +161,12 @@ export function parseScope(text: string): Scope {
     if (!isValidScopeContainer(container)) {
       throw new ScopeParseError(`'/${kind}/${id}' is not a /<kind>/<id> pair`);
     }
+    if (seenKinds.has(kind)) {
+      throw new ScopeParseError(
+        `a scope cannot carry duplicate container kind '${kind}' in '${text}'`,
+      );
+    }
+    seenKinds.add(kind);
     containers.push(container);
   }
   return { serverId, containers };

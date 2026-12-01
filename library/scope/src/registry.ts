@@ -72,7 +72,7 @@ export interface ResolvedScope {
 @Interface()
 export abstract class ScopeRegistry {
   /** Every registered dimension, in contribution order. */
-  abstract providers(): RegisteredScopeProvider[];
+  abstract providers(): ReadonlyArray<Readonly<RegisteredScopeProvider>>;
   /** The provider owning one dimension, or undefined when none registered it. */
   abstract providerOf(kind: string): ScopeProvider | undefined;
   /** Parses a canonical scope text and validates it against the registered dimensions. */
@@ -109,11 +109,9 @@ export class DefaultScopeRegistry implements ScopeRegistry {
     }
   }
 
-  providers(): RegisteredScopeProvider[] {
+  providers(): ReadonlyArray<Readonly<RegisteredScopeProvider>> {
     // frozen copies: a caller trimming or retitling an entry must not reach the registry's own state
-    return Object.freeze(
-      this.entries.map((entry) => Object.freeze({ ...entry }) as RegisteredScopeProvider),
-    ) as RegisteredScopeProvider[];
+    return Object.freeze(this.entries.map((entry) => Object.freeze({ ...entry })));
   }
 
   providerOf(kind: string): ScopeProvider | undefined {
@@ -168,12 +166,16 @@ export class DefaultScopeRegistry implements ScopeRegistry {
   }
 
   async membership(req: ScopeMembershipRequest): Promise<boolean> {
-    this.validate(req.scope);
+    // Provider-free structural & scalar validation runs first so malformed inputs never reach provider code.
+    if (req === null || typeof req !== "object" || !isValidScope(req.scope)) {
+      throw new TypeError(`membership requires a well-formed scope`);
+    }
     if (req.actorId !== undefined && (typeof req.actorId !== "string" || req.actorId === "")) {
       throw new TypeError(
         `an actorId is a non-empty string or undefined, got ${typeof req.actorId}`,
       );
     }
+    this.validate(req.scope);
     for (const container of req.scope.containers) {
       const provider = this.providerOf(container.kind)!;
       if (provider.hasMembership === undefined) continue;
@@ -183,8 +185,10 @@ export class DefaultScopeRegistry implements ScopeRegistry {
   }
 
   async authorize(req: ScopeAuthorizeRequest): Promise<boolean> {
-    // every input is validated before any provider runs: a provider never sees a malformed question
-    this.validate(req.scope);
+    // Provider-free structural & scalar validation runs first so malformed inputs never reach provider code.
+    if (req === null || typeof req !== "object" || !isValidScope(req.scope)) {
+      throw new TypeError(`authorize requires a well-formed scope`);
+    }
     if (typeof req.capability !== "string" || req.capability === "") {
       throw new TypeError(
         `a capability is a non-empty string, got ${JSON.stringify(req.capability)}`,
@@ -195,6 +199,7 @@ export class DefaultScopeRegistry implements ScopeRegistry {
         `an actorId is a non-empty string or undefined, got ${typeof req.actorId}`,
       );
     }
+    this.validate(req.scope);
     for (const container of req.scope.containers) {
       const provider = this.providerOf(container.kind)!;
       const question: ScopeDimensionAuthorizeRequest = { ...req, container };

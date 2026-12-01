@@ -207,6 +207,27 @@ describe("error handling around the hooks", () => {
     expect(outcome.error).toBe("just a string");
   });
 
+  it("handles null-prototype thrown errors without interrupting cleanup (R2 MINOR-2)", async () => {
+    let secondRan = false;
+    const nullProtoErr = Object.create(null);
+    const outcome = await lifecycleWith(
+      {
+        onScopeDeleted: () => {
+          secondRan = true;
+        },
+      },
+      {
+        onScopeDeleted: () => {
+          throw nullProtoErr;
+        },
+      },
+    ).deleteScope(SCOPE, CTX, NO_DELETE);
+    expect(outcome.deleted).toBe(true);
+    expect(secondRan).toBe(true);
+    expect(outcome.cleanupErrors).toHaveLength(1);
+    expect(outcome.cleanupErrors![0]).toContain("[unprintable error]");
+  });
+
   it("never throws, whatever the participants and the owner do", async () => {
     const lifecycle = lifecycleWith({
       onScopeDeleting: () => {
