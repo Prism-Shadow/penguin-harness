@@ -4,7 +4,8 @@
  * A machine's Agents are that machine's own (lib/agent-location.ts): each machine contributes its
  * own list, kept apart from this server's and from every other machine's, even where ids repeat.
  * The machines are the Project's installed ones, read from the one live account of the machines
- * (state/machines.tsx), so a list follows a machine the moment the Machines page sees it change.
+ * (the app's servers seam, state/servers.tsx), so a list follows a machine the moment the
+ * Machines page sees it change.
  *
  * Every machine's list lives in ONE read store (lib/read-store.ts, `agentLists`), keyed by the
  * Project and the machine, and remembered across reloads (lib/machine-cache.ts): every reader of
@@ -14,18 +15,34 @@
  * that failed to answer, contributes what it was last seen holding, marked as not live and with
  * the reason in the words the composer uses: a list that silently dropped a machine's Agents
  * would read as Agents lost rather than as a machine out of reach.
+ *
+ * The machines themselves come from the app's servers seam (`useServers`, state/servers.tsx):
+ * this module is the reading the app registers as its fleet, so its functions are what the
+ * seam's `useServer*` wrappers answer with.
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { AgentSummary, MachinesResponse } from "@prismshadow/penguin-server/api";
-import * as api from "../api/endpoints";
-import { cachedMachineAgents, rememberMachineAgents } from "./machine-cache";
-import { isSystemAgent } from "./builtin-agents";
-import { machineLink, remoteAgentsEmpty } from "./machine-link";
-import type { MachineLink } from "./machine-link";
-import { createReadStore, readKey, useRead, useReads } from "./read-store";
-import type { ReadState, ReadStorage, ReadStore } from "./read-store";
-import { useMachines } from "../state/machines";
-import { useProject } from "../state/project";
+import {
+  api,
+  cachedMachineAgents,
+  createReadStore,
+  isSystemAgent,
+  machineLink,
+  readKey,
+  rememberMachineAgents,
+  remoteAgentsEmpty,
+  useProject,
+  useRead,
+  useReads,
+  useServers,
+} from "@prismshadow/penguin-web/internal";
+import type {
+  MachineAgents,
+  MachineLink,
+  ReadState,
+  ReadStorage,
+  ReadStore,
+} from "@prismshadow/penguin-web/internal";
 
 /** The Project and machine each list key is about, as {@link agentListKey} made it. */
 const keyOwners = new Map<string, { projectId: string; machineId: string }>();
@@ -135,7 +152,7 @@ export function agentMachines(
 
 /** One machine as an Agent page reads it; null for this server, and for an id the list does not name. */
 export function useMachineInfo(machineId: string | null): AgentMachineInfo | null {
-  const machines = useMachines();
+  const machines = useServers();
   return useMemo(
     () =>
       machineId === null
@@ -263,7 +280,7 @@ export function useMachineAgents(projectId: string | null): {
    */
   reload: (machineId?: string) => void;
 } {
-  const machines = useMachines();
+  const machines = useServers();
   /** The machines as last handed out: one whose facts did not change keeps its object. */
   const lastInfos = useRef<AgentMachineInfo[]>([]);
   const infos = keepSame(
@@ -337,7 +354,7 @@ export function useMachineAgents(projectId: string | null): {
 export function useHeldMachineAgents(
   projectId: string | null,
 ): ReadonlyMap<string, readonly AgentSummary[]> {
-  const machines = useMachines();
+  const machines = useServers();
   const ids =
     projectId === null
       ? []
@@ -391,6 +408,17 @@ export async function readMachineAgents(
  */
 export function machineAgentsOutOfReach(projectId: string, machineId: string): void {
   agentLists.invalidate(agentListKey(projectId, machineId));
+}
+
+/**
+ * What the machine was last seen holding, as a page would list it — its own system Agent left
+ * out (a list the Machines page and the composer would show). The fleet's `cachedAgents`.
+ */
+export function cachedListedMachineAgents(
+  projectId: string,
+  machineId: string,
+): readonly AgentSummary[] {
+  return shownMachineAgents(cachedMachineAgents(projectId, machineId));
 }
 
 /**

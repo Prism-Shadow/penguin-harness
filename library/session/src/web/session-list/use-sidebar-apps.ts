@@ -7,7 +7,7 @@ import {
   nameOnMachine,
   systemAppKey,
   useLocale,
-  useMachines,
+  useServers,
   usePageAgent,
   useProject,
   useRunningAppRecords,
@@ -42,7 +42,7 @@ export function useSidebarApps(pages: readonly OpenPage[] | undefined) {
       : currentAgent && projectId
         ? { projectId, agentId: currentAgent.agentId, machineId: null }
         : null;
-  const machines = useMachines().state;
+  const machines = useServers().state;
   const systems = useSystemApps();
   const running = useRunningAppRecords();
   const { locale } = useLocale();

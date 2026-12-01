@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * The Project's machines as one live account (state/machines.tsx): what every machine surface
- * (the Machines page, the composer's machine link, the Session list's sources, the terminals)
- * reads, so all of them see the same machines at the same moment.
+ * The Project's machines as one live account (the machines domain's machines-account.tsx): what
+ * every machine surface (the Machines page, the composer's machine link, the Session list's
+ * sources, the terminals) reads, so all of them see the same machines at the same moment.
  *
  * - Given an admin, the list is read once when the account mounts, and again each time the
  *   server says it changed; changes that arrive while a read is in flight cost one more read,
@@ -24,6 +24,7 @@ import { apiError, json, stubFetch } from "./helpers/fetch";
 
 const PROJECTS = ["alpha", "beta"] as const;
 type ProjectId = (typeof PROJECTS)[number];
+import type { ServersAccount } from "../../src/state/servers";
 
 const MEMBER_ME: MeResponse = { ...ADMIN_ME, user: { ...ADMIN_ME.user, isAdmin: false } };
 
@@ -118,15 +119,16 @@ function machinesServer(me: MeResponse = ADMIN_ME) {
 /** The account and the Project store, from one module graph (they share contexts). */
 async function mountAccount() {
   vi.resetModules();
-  const machines = await import("../src/state/machines");
+  const machines = await import("@prismshadow/penguin-library-machine/web");
+  const servers = await import("../../src/state/servers");
   const auth = await import("../src/state/auth");
   const project = await import("../src/state/project");
   const handles: {
-    account?: ReturnType<typeof machines.useMachines>;
+    account?: ServersAccount;
     switchTo?: (projectId: string) => void;
   } = {};
   function Probe() {
-    const account = machines.useMachines();
+    const account = servers.useServers();
     handles.account = account;
     handles.switchTo = project.useProject().setCurrentProjectId;
     const aliases = account.state?.machines.map((m) => m.alias).join(",") ?? "—";

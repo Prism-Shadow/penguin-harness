@@ -21,7 +21,8 @@
  * machine added there has a card at once — enabling, it shows its progress; added only, its
  * dialog offers Enable — and keeps it, a failed first install included, until it is deleted.
  *
- * The list is the one live account of the machines (state/machines.tsx): the server says when
+ * The list is the one live account of the machines (the servers seam, state/servers.tsx): the
+ * server says when
  * it changed and the page reads it again, so a job's steps advance as they happen. While a job is
  * on its way the page also reads it every few seconds, in case a word from the server was lost.
  * The servers are re-probed on a widening schedule (probe-schedule.ts) so a machine that went
@@ -54,7 +55,7 @@ import {
   api,
   useProject,
   useLocale,
-  useMachines,
+  useServers,
   S,
   useDocumentTitle,
   toastApiError,
@@ -104,7 +105,7 @@ export function MachinesPage() {
   // THIS Project — the same one whose Model credentials it will be handed.
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
-  const account = useMachines();
+  const account = useServers();
   const state = account.state;
   const { accept, refresh } = account;
   /** What the last request from this page answered with when it failed; the list's own read error otherwise. */

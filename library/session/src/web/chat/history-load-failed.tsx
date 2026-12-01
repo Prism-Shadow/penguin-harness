@@ -19,10 +19,13 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { ICONS, LoadFailed, exceptionReport, isReportable } from "@prismshadow/penguin-ui";
-import { HistoryMachineRetry } from "./history-machine-retry";
-import { S, machineForSession, machineLink, useMachines } from "@prismshadow/penguin-web/internal";
-
-import { machineAway } from "./machine-away";
+import {
+  S,
+  machineForSession,
+  machineLink,
+  useServers,
+} from "@prismshadow/penguin-web/internal";
+import { conversationViews } from "./conversation-views";
 
 export function HistoryLoadFailed({
   projectId,
@@ -40,11 +43,14 @@ export function HistoryLoadFailed({
   /** Reads the history again. */
   onRetry: () => void;
 }) {
-  const machines = useMachines();
+  const machines = useServers();
   const navigate = useNavigate();
   const machineId = machineForSession(sessionId);
   const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
-  const away = machineId === null ? null : machineAway(machines.state, machines.settled, machineId);
+  // The machine's half of the notice — its sentence and its retry row — is the contributed
+  // standing's (ChatModule.offlineHistory); null while nothing is known to be wrong with the
+  // machine, in which case the read's own failure is the notice.
+  const standing = conversationViews().useStanding(projectId, machineId);
 
   // Back from being away: read the history again, once per return. A failure while the machine
   // still reads as connected waits for a Retry — nothing about it is known to have changed.
@@ -60,7 +66,7 @@ export function HistoryLoadFailed({
     onRetry();
   }, [link, onRetry]);
 
-  if (away === null) {
+  if (standing === null) {
     return (
       <LoadFailed
         title={S.chat.historyLoadFailed}
@@ -79,12 +85,12 @@ export function HistoryLoadFailed({
   return (
     <LoadFailed
       glyph={ICONS.server}
-      title={away.headline}
+      title={standing.headline}
       description={S.chat.machineAway.hint}
       action={{ label: S.chat.machineAway.openMachines, onClick: () => navigate("/machines") }}
       details={{ title: S.chat.machineAway.details, text: error }}
     >
-      {away.retry !== null && <HistoryMachineRetry projectId={projectId} away={away} />}
+      {standing.retry}
     </LoadFailed>
   );
 }

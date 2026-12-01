@@ -5,7 +5,8 @@
  *
  * Only an administrator reads machines (the machines list and the proxy refuse anyone else), so
  * for anyone else this lists nothing. The machines are the Project's installed ones as the one
- * live account of them has them (state/machines.tsx), so a machine joins or leaves the moment the
+ * live account of them has them (the app's servers seam, state/servers.tsx), so a machine
+ * joins or leaves the moment the
  * Machines page sees it do so.
  *
  * Answers live in a catalog store (lib/catalog-storage.ts) under a key naming the Project, the
@@ -17,26 +18,17 @@
  * answer with it.
  */
 import { useEffect, useRef } from "react";
-import { useAuth } from "../state/auth";
-import { useMachines } from "../state/machines";
-import { catalogKey, catalogScope } from "./catalog-storage";
-import { agentMachines, type AgentMachineInfo } from "./machine-agent-lists";
-import { useReads, type ReadStore } from "./read-store";
+import {
+  agentMachines,
+  catalogKey,
+  catalogScope,
+  useAuth,
+  useReads,
+  useServers,
+} from "@prismshadow/penguin-web/internal";
+import type { AgentMachineInfo, MachineCatalog, ReadStore } from "@prismshadow/penguin-web/internal";
 
-/** A machine's answer once asked: what it last answered, and whether that is its word right now. */
-export interface MachineCatalog<T> {
-  machine: AgentMachineInfo;
-  /** The last answer, from this tab or from its storage; null when nothing is known. */
-  value: T | null;
-  /** The machine is connected and answered in this page load, and its last read did not fail. */
-  live: boolean;
-  /** The last read's failure in words; null when it answered. */
-  error: string | null;
-  /** Asks the machine again (readers on screen read at once). */
-  refresh: () => void;
-  /** Asks the machine again and settles once it has answered or failed (a write waits on it). */
-  reread: () => Promise<void>;
-}
+export type { MachineCatalog };
 
 /** How long an answer stands before a page that mounts asks again (ms). */
 const FRESH_MS = 60_000;
@@ -47,7 +39,7 @@ export function useMachineCatalogs<T>(
   load: (projectId: string, machineId: string) => Promise<T>,
 ): MachineCatalog<T>[] {
   const { user } = useAuth();
-  const { state, settled } = useMachines();
+  const { state, settled } = useServers();
   const scope = user?.isAdmin && projectId ? catalogScope(projectId, user.userId) : null;
   const machines = scope ? agentMachines(state, settled) : [];
   const keys = machines.map((m) => catalogKey(scope!, m.machineId));

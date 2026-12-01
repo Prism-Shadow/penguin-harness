@@ -10,7 +10,8 @@
  * A snapshot is display data only: the caller's `snapshot` strips what a page never needs from a
  * cached copy (paths, file locations, setup references) before it is written. The key is the
  * caller's read key, which names the Project, the signed-in account and the machine
- * (lib/machine-catalogs.ts), so another account in the same tab reads nothing of it.
+ * (the machines module's machine-catalogs.ts), so another account in the same tab reads
+ * nothing of it.
  *
  * Losing access revokes the copy: a read the machine refuses (401, 403) or answers as gone (404)
  * drops it (`discardOnError`), and {@link forgetCatalogs} drops the copies of keys that no longer

@@ -42,7 +42,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import * as api from "../../api/endpoints";
 import { AgentLocationContext } from "../../lib/agent-location";
-import { useAgentsOn } from "../../lib/machine-agent-lists";
+import { useServerAgentsOn } from "../../state/servers";
 import { S } from "../../lib/strings";
 import { toneInk } from "../../lib/tone";
 import { useLocale } from "../../state/locale";
@@ -147,7 +147,7 @@ export function SchedulePanel({
   const projectId = currentProject?.projectId ?? null;
   const isOwner = currentProject?.role === "owner";
   /** The Agents of the server the conversation runs on: the AI dialog names its Agent from them. */
-  const agents = useAgentsOn(machineId);
+  const agents = useServerAgentsOn(machineId);
   // The shared store's list, narrowed to this conversation; only the first load's failure shows
   // in place, and row actions report via toast.
   const { items: projectItems, error } = useProjectSchedules(

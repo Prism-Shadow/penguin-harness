@@ -160,7 +160,7 @@ export interface InstallMachine {
   label: string;
   /**
    * Whether its Agents can be acted on right now: connected, and its list answered in this page
-   * load (lib/machine-agent-lists.ts). Absent reads as live.
+   * load (the seam's machine-agents.ts). Absent reads as live.
    */
   live?: boolean;
   /** Why it is not live, in words; null while a connected machine's first answer is awaited. */

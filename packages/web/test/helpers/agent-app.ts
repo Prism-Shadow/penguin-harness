@@ -133,7 +133,7 @@ import type {
 import { AuthProvider } from "../../src/state/auth";
 import { LocaleProvider } from "../../src/state/locale";
 import { ProjectProvider } from "../../src/state/project";
-import { MachinesProvider } from "../../src/state/machines";
+import { MachinesProvider } from "@prismshadow/penguin-library-machine/web";
 import { SessionsProvider } from "../../src/state/sessions";
 import { NavigationGuard } from "../../src/lib/unsaved/navigation-guard";
 import { UnsavedPrompt } from "../../src/lib/unsaved/unsaved-prompt";

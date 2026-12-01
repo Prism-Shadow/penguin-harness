@@ -88,7 +88,7 @@ import {
   workspaceMachines,
   newEntryName,
   useSessions,
-  useMachines,
+  useServers,
   toastApiError,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
@@ -244,9 +244,9 @@ export function WorkspaceFinder({
   const machineRef = useRef(machine);
   machineRef.current = machine;
   // The machines a workspace can live on: this Project's, from the one live account of the
-  // machines (state/machines.tsx) — the list is the local server's own, whichever server the
+  // machines (the servers seam, state/servers.tsx) — the list is the local server's own, whichever server the
   // rest of the window is using.
-  const machinesAccount = useMachines();
+  const machinesAccount = useServers();
   const machines = useMemo<WorkspaceMachine[]>(
     () => (chooseMachine === true ? workspaceMachines(machinesAccount.state) : []),
     [chooseMachine, machinesAccount.state],

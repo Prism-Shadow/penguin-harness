@@ -28,7 +28,7 @@
  *   MCP servers among the Agent's servers as an entry it installed — which is why the page reads
  *   the three lists per Agent (agent-installs.ts). Uninstall is one request, which the server
  *   carries out part by part. The dialog lists this server's Agents and each machine's
- *   own in one list, in the Agents page's order (lib/machine-agent-lists.ts `mixAgents`): a
+ *   own in one list, in the Agents page's order (the servers seam's `mixAgents`): a
  *   machine's Agent is installed on, read back from and updated on that machine, from that
  *   machine's library, and counts towards the card's "used by" and status — with what the
  *   machine last answered while it is out of reach. The update notice and the nav badge it
@@ -107,11 +107,11 @@ import {
   useLocale,
   agentDisplayName,
   useProject,
-  useMachines,
+  useServers,
   useSessions,
   agentKey,
   mixAgents,
-  useMachineAgents,
+  useServerAgents,
   readKey,
   useRead,
   localizedText,
@@ -434,8 +434,8 @@ export function PluginsPage() {
   };
 
   const { machineIds, machineLabels } = useSessions();
-  /** Every machine of the Project with its Agents, reachable or not (lib/machine-agent-lists.ts). */
-  const { lists: machineLists, reload: reloadMachineAgents } = useMachineAgents(projectId);
+  /** Every machine of the Project with its Agents, reachable or not (the seam's machine-agents.ts). */
+  const { lists: machineLists, reload: reloadMachineAgents } = useServerAgents(projectId);
   /** The machine picked in the header; null shows every machine's cards ("All machines"). */
   const [pickedMachine, setPickedMachine] = useState<string | null>(null);
   /** Installs written on an Agent and not answered yet, by target key: what the dialog shows meanwhile. */
@@ -810,7 +810,7 @@ export function PluginsPage() {
   // A machine that leaves the Project's list takes what was read from it along: its Agents'
   // installs and the modules it ran are forgotten, here and in storage. Only a list that has
   // answered counts: the empty one a Project switch passes through is not every machine leaving.
-  const machinesState = useMachines().state;
+  const machinesState = useServers().state;
   const listedMachines =
     machinesState === null ? null : machineLists.map((list) => list.machine.machineId).join(",");
   const lastListed = useRef<{ projectId: string; ids: string[] } | null>(null);

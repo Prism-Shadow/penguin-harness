@@ -1,7 +1,8 @@
 /**
  * How a surface outside the Machines page reads one machine by its own id: whether it can be
  * asked anything right now, and if not, why — taken from the one live account of the machines
- * (state/machines.tsx), the same one the Machines page shows. A surface that judged a machine by
+ * (the servers seam, state/servers.tsx), the same one the Machines page shows. A surface that
+ * judged a machine by
  * whether its own last request went through kept its answer after the machine came back.
  */
 import type { MachinesResponse } from "@prismshadow/penguin-server/api";

@@ -87,7 +87,7 @@ import {
   machineLink,
   toneInk,
   type Tone,
-  useMachines,
+  useServers,
   useProject,
   toastApiError,
   toastFailure,
@@ -301,7 +301,7 @@ export function useMessagingBinding(
 ): MessagingBindingEditorState {
   const { poll, onChanged, onLoadFailed } = opts;
   const projectId = useProject().currentProject?.projectId ?? null;
-  const machines = useMachines();
+  const machines = useServers();
   const { machineId } = bindingLocation(sessionId);
   const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
   /** The machine's ssh alias, its id until the list has named it. */

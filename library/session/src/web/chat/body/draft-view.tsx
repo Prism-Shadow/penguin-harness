@@ -56,7 +56,7 @@ import {
   requestDefaultModels,
   toastApiError,
   useAuth,
-  useMachines,
+  useServers,
   usePaneFocus,
   useProject,
   useSessions,
@@ -249,7 +249,7 @@ export function DraftView({
    * from the one live account of the machines, so this composer and that page never disagree:
    * the Agents are asked for when the machine is connected, and asked again the moment it is.
    */
-  const machines = useMachines();
+  const machines = useServers();
   const remoteLink: MachineLink | null =
     workspaceMachine === null
       ? null

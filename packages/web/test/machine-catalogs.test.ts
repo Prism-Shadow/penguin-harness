@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /**
- * One read per machine (lib/machine-catalogs.ts), as the App Center reads each machine's apps.
+ * One read per machine (the machines domain's machine-catalogs.ts), as the App Center reads each
+ * machine's apps.
  *
  * - Given a connected machine, it is asked once and its answer shows, live.
  * - Given a machine that goes out of reach, its last answer stands, not live; when it connects
@@ -14,10 +15,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import { ApiError } from "../src/api/client";
 import { createCatalogStore } from "../src/lib/catalog-storage";
-import { useMachineCatalogs } from "../src/lib/machine-catalogs";
+import { useServerCatalogs } from "../../src/state/servers";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { publishMachinesChanged } from "../src/state/machines";
+import { publishMachinesChanged } from "@prismshadow/penguin-library-machine/web";
 import { useProject } from "../src/state/project";
 import { agentServer, mountAgentApp } from "./helpers/agent-app";
 import type { FakeMachine } from "./helpers/agent-app";
@@ -37,7 +38,7 @@ const askedOf = (machineId: string) => asked.filter((id) => id === machineId).le
 /** A page's reading of every machine: one line per machine, its state and its apps. */
 function CatalogsProbe() {
   const projectId = useProject().currentProject?.projectId ?? null;
-  const catalogs = useMachineCatalogs(store, projectId, load);
+  const catalogs = useServerCatalogs(store, projectId, load);
   return h(
     "ul",
     null,

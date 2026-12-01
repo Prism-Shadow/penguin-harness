@@ -25,13 +25,13 @@
  *
  * A machine's Agents are that machine's own (lib/agent-location.ts), and they sit in the same
  * list as this server's, the way the sidebar mixes machine Workspaces with local ones: one order
- * for all (lib/machine-agent-lists.ts `mixAgents`), each machine card named `[SSH: alias]` after
+ * for all (the servers seam's `mixAgents`), each machine card named `[SSH: alias]` after
  * the Agent's name as a machine's Workspace group is. Every control on such a card acts on that
  * machine — its settings page there, a new chat in its temporary workspace, its delete. A machine
  * out of reach keeps what it was last seen holding on the list, greyed, every control off, with
  * the reason beside the tag and on each control. A connected machine's cards show what it last
  * answered from the first paint, greyed and inert without the plug until it answers in this page
- * load (lib/machine-agent-lists.ts); back on the page later they are live at once.
+ * load (the seam's held lists); back on the page later they are live at once.
  *
  * The list is grouped by who made each Agent unless the reader picks no grouping, a choice this
  * browser remembers (agent-groups.ts): collapsible sections in the Plugins page's shape, each
@@ -93,7 +93,7 @@ import {
   agentKey,
   agentSettingsPath,
   mixAgents,
-  useMachineAgents,
+  useServerAgents,
   type PlacedAgent,
   toneInk,
   employmentsOf,
@@ -335,8 +335,8 @@ export function AgentsPage() {
   const [deleteError, setDeleteError] = useState<ReactNode>(null);
 
   const projectId = currentProject?.projectId;
-  /** Each installed machine's own Agents, mixed into this server's list (lib/machine-agent-lists.ts). */
-  const { lists: machineLists, reload: reloadMachine } = useMachineAgents(projectId ?? null);
+  /** Each installed machine's own Agents, mixed into this server's list (the seam's machine-agents.ts). */
+  const { lists: machineLists, reload: reloadMachine } = useServerAgents(projectId ?? null);
 
   /**
    * The dialog created an Agent: close it, and land on the new Agent's settings — on the machine

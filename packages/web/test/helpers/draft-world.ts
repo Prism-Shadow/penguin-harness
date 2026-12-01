@@ -36,7 +36,7 @@ import type {
 import { AuthProvider } from "../../src/state/auth";
 import { LocaleProvider } from "../../src/state/locale";
 import { ProjectProvider, useProject } from "../../src/state/project";
-import { MachinesProvider } from "../../src/state/machines";
+import { MachinesProvider } from "@prismshadow/penguin-library-machine/web";
 import { SessionsProvider, useSessions } from "../../src/state/sessions";
 import { DraftView } from "@prismshadow/penguin-library-session/web/chat/body/draft-view";
 import { ADMIN_ME } from "./admin-settings";

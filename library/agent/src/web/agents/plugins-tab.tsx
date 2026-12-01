@@ -57,14 +57,14 @@ import {
   useInstantSetting,
   onPluginsChanged,
   useOnPluginModulesChanged,
-  publishMachineAgentsChanged,
-  readMachineAgents,
-  useAgentsOn,
+  publishServerAgentsChanged,
+  readServerAgents,
+  useServerAgentsOn,
   S,
   WORKBENCH_UPDATED_EVENT,
   useAuth,
   useLocale,
-  useMachines,
+  useServers,
   agentDisplayName,
   useProject,
   failureNode,
@@ -142,9 +142,9 @@ export function PluginsTab({
   const isAdmin = useAuth().user?.isAdmin === true;
   /** The machine the Agent lives on (null: this server), and the Agents that server runs. */
   const machineId = useAgentLocation();
-  const agent = useAgentsOn(machineId).find((a) => a.agentId === agentId);
+  const agent = useServerAgentsOn(machineId).find((a) => a.agentId === agentId);
   const agentName = agent ? agentDisplayName(agent) : agentId;
-  const machines = useMachines();
+  const machines = useServers();
   /** The machine's ssh alias, where a stdio server's command would run; undefined here. */
   const machineLabel =
     machineId === null
@@ -237,8 +237,8 @@ export function PluginsTab({
     if (machineId === null) {
       void reloadAgents().catch(() => undefined);
     } else {
-      publishMachineAgentsChanged(machineId);
-      void readMachineAgents(projectId, machineId).catch(() => undefined);
+      publishServerAgentsChanged(machineId);
+      void readServerAgents(projectId, machineId).catch(() => undefined);
     }
   }, [load, projectId, machineId, reloadAgents]);
 

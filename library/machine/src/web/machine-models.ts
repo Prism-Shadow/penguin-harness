@@ -9,16 +9,15 @@
  * its default is the machine's default.
  *
  * The machine is asked while it is connected, and again each time it becomes so: the one live
- * account of the machines says when (state/machines.tsx), so a page opened while the machine was
- * coming back fills in the moment it is back. Its last answer is kept in memory for as long as
- * the page lives, so going back and forth between a local and a machine workspace does not blank
- * the picker. Nothing is written to storage: the answer carries the groups' masked keys.
+ * account of the machines says when (the app's servers seam, state/servers.tsx), so a page opened
+ * while the machine was coming back fills in the moment it is back. Its last answer is kept in
+ * memory for as long as the page lives, so going back and forth between a local and a machine
+ * workspace does not blank the picker. Nothing is written to storage: the answer carries the
+ * groups' masked keys.
  */
 import { useEffect, useState } from "react";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
-import * as api from "../api/endpoints";
-import { machineLink } from "./machine-link";
-import { useMachines } from "../state/machines";
+import { api, machineLink, useServers } from "@prismshadow/penguin-web/internal";
 
 /** What each machine last answered, by Project and machine. */
 const answered = new Map<string, ModelsResponse>();
@@ -33,7 +32,7 @@ export function useMachineModels(
   projectId: string | null,
   machineId: string | null,
 ): ModelsResponse | null {
-  const machines = useMachines();
+  const machines = useServers();
   const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
   const key = projectId === null || machineId === null ? null : keyOf(projectId, machineId);
   const [latest, setLatest] = useState<{ key: string; models: ModelsResponse } | null>(null);

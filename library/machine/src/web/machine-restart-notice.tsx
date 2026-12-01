@@ -6,18 +6,20 @@
  * the Update and the reinstall.
  *
  * Its own component, reading the machines account itself: the chat page does not re-render on
- * every change to the machines list, a running job's log lines among them.
+ * every change to the machines list, a running job's log lines among them. A conversation on this
+ * server (machineId null) has nothing to say.
  */
 import { useNavigate } from "react-router";
 import { Notice } from "@prismshadow/penguin-ui";
-import { S, useMachines } from "@prismshadow/penguin-web/internal";
+import { S, useServers } from "@prismshadow/penguin-web/internal";
+import type { ComposerNoticeProps } from "@prismshadow/penguin-web-plugin";
 
 import { machineRestartNeeded } from "./machine-away";
 
-export function MachineRestartNotice({ machineId }: { machineId: string }) {
-  const machines = useMachines();
+export function MachineRestartNotice({ machineId }: ComposerNoticeProps) {
+  const machines = useServers();
   const navigate = useNavigate();
-  const machine = machineRestartNeeded(machines.state, machineId);
+  const machine = machineId !== null ? machineRestartNeeded(machines.state, machineId) : null;
   if (machine === null) return null;
   const words = S.chat.machineRestartNeeded;
   return (

@@ -43,6 +43,13 @@ export type {
 export { defineStrings, webLocale } from "./strings";
 export type { WebLocale } from "./strings";
 export type {
+  ChatComposerCover,
+  ChatComposerNotice,
+  ChatConversationViews,
+  ChatOfflineRead,
+  ChatOfflineView,
+  ChatServerStanding,
+  ComposerNoticeProps,
   DockLayoutListener,
   DockPanelBody,
   DockPanelData,

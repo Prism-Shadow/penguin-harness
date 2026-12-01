@@ -44,9 +44,9 @@ const fixture = vi.hoisted(() => {
 vi.mock("../src/state/project", () => ({
   useProject: () => ({ currentProject: { projectId: "project" }, agents: fixture.agents }),
 }));
-vi.mock("../src/lib/machine-agent-lists", async (original) => ({
-  ...(await original<typeof import("../src/lib/machine-agent-lists")>()),
-  useMachineAgents: () => ({ lists: fixture.machines }),
+vi.mock("../src/state/servers", async (original) => ({
+  ...(await original<typeof import("../src/state/servers")>()),
+  useServerAgents: () => ({ lists: fixture.machines }),
 }));
 vi.mock("../src/lib/page-workspace-context", () => ({
   usePageWorkspace: () => ({ openBesideSession: fixture.open }),

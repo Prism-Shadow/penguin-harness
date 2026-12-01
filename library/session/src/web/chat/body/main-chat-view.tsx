@@ -19,8 +19,6 @@ import type { useChatController } from "../session/use-chat-controller";
 import { agentPagePath } from "../session/main-chat-dock";
 
 import { handoffFailure } from "../request-notice";
-import { MachineCover } from "../machine-cover";
-import { offlineCover } from "../offline-session-history";
 
 export function createMainChatView(
   scope: ReturnType<typeof useChatController> & {
@@ -210,16 +208,11 @@ export function createMainChatView(
         : {})}
       onPendingModelChange={onDraftPendingModelChange}
       // The conversation's machine out of reach: the box says where it stands, over what is
-      // typed in it, which stays as it was until the machine is back.
+      // typed in it, which stays as it was until the machine is back. The cover itself is the
+      // contributed view's (ChatModule.offlineHistory).
       cover={
         offlineHistory
-          ? (drafted) => (
-              <MachineCover
-                projectId={projectId}
-                reading={offlineCover(offlineHistory, !stream.loading && !stream.error)}
-                drafted={drafted}
-              />
-            )
+          ? (drafted: boolean) => offlineHistory.cover(drafted)
           : null
       }
     />

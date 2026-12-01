@@ -2,7 +2,7 @@
 /**
  * What a conversation, or a new chat, on a machine reads from that machine: its Agent's memory
  * (features/chat/use-memory-listing.ts), its Agent's Skills (features/chat/use-agent-skills.ts)
- * and the models a Session there can take (lib/machine-models.ts).
+ * and the models a Session there can take (the machines domain's machine-models.ts).
  *
  * - Given a Session on a machine, its memory listing is read from that machine and nothing is
  *   asked of this server; the same Agent id on this server is another Agent, so its listing never
@@ -232,8 +232,8 @@ describe("a Session's Skills on a machine", () => {
 describe("the models a page on a machine offers", () => {
   /** The hook and the providers around it, from one module graph (they share contexts). */
   interface Modules {
-    models: typeof import("../src/lib/machine-models");
-    machines: typeof import("../src/state/machines");
+    models: typeof import("@prismshadow/penguin-library-machine/web/machine-models");
+    machines: typeof import("@prismshadow/penguin-library-machine/web");
     auth: typeof import("../src/state/auth");
     project: typeof import("../src/state/project");
   }
@@ -272,8 +272,8 @@ describe("the models a page on a machine offers", () => {
   async function fresh(): Promise<Modules> {
     vi.resetModules();
     return {
-      models: await import("../src/lib/machine-models"),
-      machines: await import("../src/state/machines"),
+      models: await import("@prismshadow/penguin-library-machine/web/machine-models"),
+      machines: await import("@prismshadow/penguin-library-machine/web"),
       auth: await import("../src/state/auth"),
       project: await import("../src/state/project"),
     };

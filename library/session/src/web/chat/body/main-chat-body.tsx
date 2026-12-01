@@ -1,6 +1,7 @@
 import { Activity, type ReactNode } from "react";
 import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
+import type { ChatItem } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
@@ -16,7 +17,7 @@ import {
 import { HistoryLoadFailed } from "../history-load-failed";
 import { HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
-import { MachineRestartNotice } from "../machine-restart-notice";
+import { composerNotices } from "../conversation-views";
 import {
   ChatDockArea,
   DockPanel,
@@ -204,7 +205,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               }
                             >
                               <MessageStream
-                                items={showCopy ? copy : allItems}
+                                // The view's copy is the model's own items, mutable under the
+                                // readonly face the slot hands across modules.
+                                items={showCopy ? (copy as ChatItem[]) : allItems}
                                 // The copy's own count, apart from every live version.
                                 version={showCopy ? -1 - copy.length : stream.version}
                                 ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
@@ -277,10 +280,18 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                 regular stop (one abort ends the whole goal loop). */}
                               {/* A conversation on a machine whose server needs a restart: its live
                                 updates stay away until then, and this says so instead of the
-                                stream retrying in silence. */}
-                              {!draft && pageMachineId !== null && (
-                                <MachineRestartNotice machineId={pageMachineId} />
-                              )}
+                                stream retrying in silence. The notices a module contributed to
+                                stand here (ChatModule.composerNotices), each saying nothing
+                                while its subject is not in play. */}
+                              {!draft &&
+                                pageMachineId !== null &&
+                                composerNotices().map(({ from, Notice }) => (
+                                  <Notice
+                                    key={from}
+                                    machineId={pageMachineId}
+                                    projectId={projectId}
+                                  />
+                                ))}
                               {stream.goal && <GoalStatusBanner goal={stream.goal} />}
                               {input}
                             </div>

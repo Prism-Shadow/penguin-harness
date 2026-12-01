@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Each machine's Agents (lib/machine-agent-lists.ts), as the Agents page, the plugin market and
- * the session list read them.
+ * Each machine's Agents (the machines domain's machine-agents.ts), as the Agents page, the plugin
+ * market and the session list read them.
  *
  * One list across servers (`mixAgents`), as the Agents page and Install on Agent show it:
  * - A machine's Agents fall where their creation puts them among this server's: no machine goes
@@ -25,12 +25,12 @@ import { S, setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import {
   mixAgents,
-  publishMachineAgentsChanged,
-  useMachineAgents,
-} from "../src/lib/machine-agent-lists";
-import type { MachineAgents } from "../src/lib/machine-agent-lists";
+  publishServerAgentsChanged,
+  useServerAgents,
+} from "../../src/state/servers";
+import type { MachineAgents } from "../../src/state/servers";
 import { remoteAgentsEmpty } from "../src/lib/machine-link";
-import { publishMachinesChanged } from "../src/state/machines";
+import { publishMachinesChanged } from "@prismshadow/penguin-library-machine/web";
 import { useProject } from "../src/state/project";
 import { PROJECT_ID, agentServer, mountAgentApp } from "./helpers/agent-app";
 import type { FakeMachine } from "./helpers/agent-app";
@@ -112,7 +112,7 @@ const LAB: FakeMachine = { machineId: "lab1", alias: "lab", agents: ["trainer"] 
 /** A page's reading of every machine: one line per machine, its state and its Agents. */
 function MachineListsProbe() {
   const projectId = useProject().currentProject?.projectId ?? null;
-  const { lists } = useMachineAgents(projectId);
+  const { lists } = useServerAgents(projectId);
   return h(
     "ul",
     null,
@@ -194,7 +194,7 @@ describe("each machine's Agent list", () => {
     await waitFor(() => shown("gpu-box") === "live: default_agent,helper");
 
     server.failNext("gpu1", /\/agents$/);
-    await run(() => publishMachineAgentsChanged("gpu1"));
+    await run(() => publishServerAgentsChanged("gpu1"));
     await waitFor(() => shown("gpu-box")?.startsWith("not live") === true);
     expect(shown("gpu-box")).toMatch(/^not live \(.*gpu1 did not answer\): default_agent,helper$/);
     expect(listReads(server, "gpu1")).toBe(2);
@@ -210,7 +210,7 @@ describe("each machine's Agent list", () => {
     // probe renders is its last known Agents — a string never reaches the list where a list of
     // Agents belongs (the `.map` in the probe is the render that would break).
     server.pageNext("gpu1", /\/agents$/);
-    await run(() => publishMachineAgentsChanged("gpu1"));
+    await run(() => publishServerAgentsChanged("gpu1"));
     const page = S.errors.notTheServer.page(200);
     await waitFor(() => shown("gpu-box")?.startsWith("not live") === true);
     expect(shown("gpu-box")).toBe(

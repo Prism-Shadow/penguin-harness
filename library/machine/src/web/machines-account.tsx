@@ -10,43 +10,59 @@
  * connected, because nothing ever told it otherwise.
  *
  * Now the server says when the list changed (`machines_changed` on the user event stream, which
- * state/sessions.tsx forwards through `publishMachinesChanged`), and this provider reads it again:
- * every surface sees the same machines at the same moment, and a job's steps arrive as they
- * happen rather than between polls. Reads are coalesced — one in flight, at most one more after
- * it, so a burst of changes costs two reads — and an answer about a Project the user has since
- * left is dropped.
+ * this module's share of the stream, `machinesUserEvents`, answers by `publishMachinesChanged`),
+ * and the provider reads it again: every surface sees the same machines at the same moment, and
+ * a job's steps arrive as they happen rather than between polls. Reads are coalesced — one in
+ * flight, at most one more after it, so a burst of changes costs two reads — and an answer about
+ * a Project the user has since left is dropped.
+ *
+ * The account lives in the Web App's servers seam (state/servers.tsx): this module reads it and
+ * publishes each answer there (`publishServersAccount`), and registers the reading of the
+ * machines as the app's fleet (`registerServerFleet`, below, at import time) — the per-machine
+ * Agent, model and catalog readings the rest of the app reaches through the seam's wrappers.
+ * The provider itself is a `sessionProviders` contribution: it mounts inside the session tree,
+ * and the surfaces that read the account see it through the store, not through a context.
  *
  * Machines are an admin's: anyone else has nothing to read, which is not a failure — `settled`
  * says the account is complete either way, and is what a surface waits for before it decides that
  * no machine is reachable.
  */
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { MachinesResponse } from "@prismshadow/penguin-server/api";
-import * as api from "../api/endpoints";
 import {
+  api,
   catalogAccessDenied,
   catalogKey,
   catalogScope,
+  failureNode,
   forgetCatalogs,
   inCatalogScope,
-} from "../lib/catalog-storage";
-import { useAuth } from "./auth";
-import { useProject } from "./project";
-import { failureNode } from "../lib/failure";
+  publishServersAccount,
+  registerServerFleet,
+  useAuth,
+  useProject,
+} from "@prismshadow/penguin-web/internal";
+import type { ServersAccount } from "@prismshadow/penguin-web/internal";
+import type { UserEventHandler } from "@prismshadow/penguin-web-plugin";
+
+import {
+  cachedListedMachineAgents,
+  machineAgentsOutOfReach,
+  publishMachineAgentsChanged,
+  readMachineAgents,
+  subscribeMachineAgentsChanged,
+  useMachineAgents,
+  useMachineCatalogs,
+  useMachineInfo,
+  useMachineModels,
+  useHeldMachineAgents,
+  useAgentsOn,
+} from "./machine-agents";
 
 const changeListeners = new Set<() => void>();
 
-/** The server said the machines list changed: every mounted provider reads it again. */
+/** The server said the machines list changed: the provider reads it again. */
 export function publishMachinesChanged(): void {
   for (const listener of changeListeners) listener();
 }
@@ -58,29 +74,6 @@ export function subscribeMachinesChanged(listener: () => void): () => void {
     changeListeners.delete(listener);
   };
 }
-
-export interface MachinesAccount {
-  /** The list as last read; null before the first answer, and for a user with no machines to read. */
-  state: MachinesResponse | null;
-  /** The first read has answered — or there is none to make for this user. */
-  settled: boolean;
-  /** The last read's failure, in words and with its report for a failure; null when it answered. */
-  error: ReactNode;
-  /** Reads the list again now. */
-  refresh: () => Promise<void>;
-  /** Takes an answer a request already brought: every machines POST answers with the list. */
-  accept: (next: MachinesResponse) => void;
-}
-
-const NONE: MachinesAccount = {
-  state: null,
-  settled: false,
-  error: null,
-  refresh: async () => {},
-  accept: () => {},
-};
-
-const MachinesContext = createContext<MachinesAccount>(NONE);
 
 export function MachinesProvider({ children }: { children: ReactNode }) {
   const { currentProject } = useProject();
@@ -168,7 +161,7 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
   );
 
   const visible = scope !== null && current.current === scope;
-  const value = useMemo<MachinesAccount>(
+  const value = useMemo<ServersAccount>(
     () => ({
       state: visible ? state : null,
       settled: visible ? settled : projectId !== null && !admin,
@@ -178,10 +171,34 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
     }),
     [visible, projectId, admin, state, settled, error, refresh, accept],
   );
-  return <MachinesContext.Provider value={value}>{children}</MachinesContext.Provider>;
+
+  // The account into the app's servers store: every reader sees this reading from now on.
+  useEffect(() => {
+    publishServersAccount(value);
+  }, [value]);
+
+  return <>{children}</>;
 }
 
-/** The Project's machines, live (see the module doc). */
-export function useMachines(): MachinesAccount {
-  return useContext(MachinesContext);
-}
+/** The machines' share of the user event stream: the list changed on this server, read it again. */
+export const machinesUserEvents: UserEventHandler = {
+  event(ev, source) {
+    if (ev.type === "machines_changed" && source === null) publishMachinesChanged();
+  },
+};
+
+// The reading of the machines, into the app's seam — this module's import is what registers it,
+// so a test that mounts a helper by hand (no module tree booted) sees the machines all the same.
+registerServerFleet({
+  useAgents: useMachineAgents,
+  useHeldAgents: useHeldMachineAgents,
+  useInfo: useMachineInfo,
+  useAgentsOn,
+  useCatalogs: useMachineCatalogs,
+  useModels: useMachineModels,
+  readAgents: readMachineAgents,
+  publishAgentsChanged: publishMachineAgentsChanged,
+  subscribeAgentsChanged: subscribeMachineAgentsChanged,
+  agentsOutOfReach: machineAgentsOutOfReach,
+  cachedAgents: cachedListedMachineAgents,
+});

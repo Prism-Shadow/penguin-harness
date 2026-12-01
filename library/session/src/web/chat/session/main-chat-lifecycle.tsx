@@ -363,7 +363,8 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
    * out of reach. It is not gone — so the redirect must not fire and the row must not be
    * dropped — but it is not loading either, and a skeleton that never resolves reads as a
    * hung page. Say what is actually the matter instead, and let the machine list open it when
-   * the connection is back — the server says so the moment it is (state/machines.tsx).
+   * the connection is back — the server says so the moment it is (the machines account, read
+   * through the app's servers seam).
    */
   const routeSessionOffline = routeSessionPending && probeFailedKey === probeKey;
   /** The direct lookup of the routed Session, one per page (route-probe.ts). */

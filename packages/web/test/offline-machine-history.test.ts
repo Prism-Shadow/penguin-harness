@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /**
  * Opening a conversation on a machine the hub cannot reach: the conversation's reads
- * (features/chat/use-session-stream.ts, held while the machine is known to be down), the offline
- * view in their place (features/chat/offline-session-history.tsx), and the machine's state on a
- * cover over the conversation's input box (features/chat/machine-cover.tsx), laid out as the chat
- * page lays them. The history and live streams are the boundary this suite fakes (api/sse.ts);
- * the machines account is the test's.
+ * (the chat page's use-session-stream.ts, held while the machine is known to be down), the
+ * offline view in their place (the chat page's offline-session-history.tsx), and the machine's
+ * state on a
+ * cover over the conversation's input box (the machines domain's machine-cover.tsx), laid out as
+ * the chat page lays them. The history and live streams are the boundary this suite fakes
+ * (api/sse.ts); the machines account is the test's.
  *
  * - Given a machine the machines account reads as away, opening its conversation asks the machine
  *   nothing — no history read of it, no live subscription — and the machine's state shows at once
@@ -30,13 +31,11 @@ import type {
   MachinesResponse,
 } from "@prismshadow/penguin-server/api";
 import type { HistoryStreamHandlers, HistoryStreamQuery } from "../src/api/sse";
-import { MachineCover } from "@prismshadow/penguin-library-session/web/chat/machine-cover";
+import { useMachineHold, useOfflineSessionHistory } from "@prismshadow/penguin-library-machine/web/offline-history";
+import type { ChatOfflineRead } from "@prismshadow/penguin-web-plugin";
 import {
   OfflineHistoryNote,
-  offlineCover,
   offlineItems,
-  useMachineHold,
-  useOfflineSessionHistory,
 } from "@prismshadow/penguin-library-session/web/chat/offline-session-history";
 import { useSessionStream } from "@prismshadow/penguin-library-session/web/chat/use-session-stream";
 import { forgetSessionMachines, rememberSessionMachine } from "../src/lib/session-machines";
@@ -62,22 +61,19 @@ vi.mock("../src/api/sse", async (original) => ({
   openTraceBodyStream: () => ({ close: () => undefined }),
 }));
 
-const account = vi.hoisted(() => ({ machines: [] as MachineInfo[] }));
-vi.mock("../src/state/machines", async (original) => ({
-  ...(await original<typeof import("../src/state/machines")>()),
-  useMachines: () => ({
-    state: {
-      machines: account.machines,
-      imageVersion: null,
-      job: null,
-      jobs: [],
-    } as unknown as MachinesResponse,
+import { publishServersAccount } from "../src/state/servers";
+import type { ServersAccount } from "../src/state/servers";
+
+/** Publishes the account the machines module would have read: the machines `list` names. */
+const setAccount = (machines: MachineInfo[]) => {
+  publishServersAccount({
+    state: { machines, imageVersion: null, job: null, jobs: [] } as unknown as MachinesResponse,
     settled: true,
     error: null,
     refresh: async () => {},
     accept: () => {},
-  }),
-}));
+  } satisfies ServersAccount);
+};
 
 const SESSION = "remote";
 const MACHINE = "box";
@@ -117,7 +113,19 @@ const noCopy: HistoryStreamError = { code: "history_cache_miss", message: "No sa
 function Conversation() {
   const hold = useMachineHold("p", "u", SESSION, null);
   const stream = useSessionStream(SESSION, "idle", () => {}, "page", hold);
-  const offline = useOfflineSessionHistory("p", "u", SESSION, stream, stream.model.items);
+  // What the read reports, as the page wires it (main-chat-transcript.tsx).
+  const read: ChatOfflineRead = {
+    sessionId: stream.sessionId,
+    machineId: stream.historyMachineId,
+    held: stream.held,
+    loading: stream.loading,
+    failed: stream.error != null,
+    failureCause: stream.errorCause,
+    waitingReason: stream.transfer.window?.waiting?.reason ?? null,
+    retry: stream.retry,
+    reconnect: stream.reconnect,
+  };
+  const offline = useOfflineSessionHistory("p", "u", SESSION, read, stream.model.items);
   return h(
     MemoryRouter,
     null,
@@ -130,9 +138,9 @@ function Conversation() {
     ),
     h(ComposerCard, {
       textarea: { defaultValue: "Look at the hooks cases" },
-      cover: offline
-        ? h(MachineCover, { projectId: "p", reading: offlineCover(offline), drafted: true })
-        : null,
+      // The composer's cover, typed as the composer card takes it: the machine's state, drafted
+      // over what is in the box (the test's textarea starts non-empty).
+      cover: offline ? offline.cover(true) : null,
     }),
   );
 }
@@ -152,12 +160,12 @@ beforeEach(() => {
 afterEach(async () => {
   await unmountAll();
   forgetSessionMachines();
-  account.machines = [];
+  setAccount([]);
 });
 
 describe("a conversation on a machine the hub cannot reach", () => {
   it("asks a machine known to be down nothing, says so at once, and opens once the account pushes it back", async () => {
-    account.machines = [machine({ connection: null })];
+    setAccount([machine({ connection: null })]);
     const ui = await mount(h(Conversation));
     await settle();
     expect(streams.history.map((read) => read.query.kind)).toEqual(["cached"]);
@@ -169,7 +177,7 @@ describe("a conversation on a machine the hub cannot reach", () => {
     expect(transcript()).toBe(words.miss);
     expect(typed.value).toBe("Look at the hooks cases");
 
-    account.machines = [machine({ connection: { pid: 2 } })];
+    setAccount([machine({ connection: { pid: 2 } })]);
     await ui.rerender(h(Conversation));
     await settle();
     expect(streams.live).toBe(1);
@@ -181,9 +189,7 @@ describe("a conversation on a machine the hub cannot reach", () => {
   });
 
   it("falls back to the offline line with a Retry when a read gives up, and reads again when the socket comes up or on Retry", async () => {
-    account.machines = [
-      machine({ socket: { state: "failed", since: "2026-11-26T10:00:00.000Z" } }),
-    ];
+    setAccount([machine({ socket: { state: "failed", since: "2026-11-26T10:00:00.000Z" } })]);
     const ui = await mount(h(Conversation));
     await settle();
     expect(streams.live).toBe(1);
@@ -194,16 +200,12 @@ describe("a conversation on a machine the hub cannot reach", () => {
     expect(covered()).toContain(cover.noService("studio"));
     expect(transcript()).toBe(words.miss);
     // The account read again with nothing changed about the socket: no reason to ask.
-    account.machines = [
-      machine({ socket: { state: "failed", since: "2026-11-26T10:00:00.000Z" } }),
-    ];
+    setAccount([machine({ socket: { state: "failed", since: "2026-11-26T10:00:00.000Z" } })]);
     await ui.rerender(h(Conversation));
     await settle();
     expect(reads("tail")).toHaveLength(1);
 
-    account.machines = [
-      machine({ socket: { state: "connected", since: "2026-11-26T10:05:00.000Z" } }),
-    ];
+    setAccount([machine({ socket: { state: "connected", since: "2026-11-26T10:05:00.000Z" } })]);
     await ui.rerender(h(Conversation));
     await settle();
     expect(reads("tail")).toHaveLength(2);
@@ -216,7 +218,7 @@ describe("a conversation on a machine the hub cannot reach", () => {
   });
 
   it("opens a conversation on a reachable machine as before, and keeps a mid-load wait on the loading row", async () => {
-    account.machines = [machine()];
+    setAccount([machine()]);
     await mount(h(Conversation));
     await settle();
     expect(streams.live).toBe(1);

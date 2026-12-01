@@ -2447,7 +2447,8 @@ export const importAgentArchive = (
 /**
  * The server's ssh hosts, the version it would install, and every machine's job. Read again
  * whenever the server says the list changed (`machines_changed` on the user event stream, see
- * state/machines.tsx): the one account of every machine the page and the composer share.
+ * the servers seam, state/servers.tsx): the one account of every machine the page and the
+ * composer shares.
  */
 export const getMachines = (projectId: string) =>
   apiFetch<MachinesResponse>(`/api/projects/${encodeURIComponent(projectId)}/machines`);
