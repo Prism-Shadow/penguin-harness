@@ -264,3 +264,8 @@ export function useAuth(): AuthContextValue {
   if (!ctx) throw new Error("useAuth must be used within an AuthProvider");
   return ctx;
 }
+
+/** The auth context when there is one, null outside an AuthProvider (a test helper, an overlay). */
+export function useAuthIfAny(): AuthContextValue | null {
+  return useContext(AuthContext);
+}

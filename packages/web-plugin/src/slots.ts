@@ -239,10 +239,21 @@ export interface ChatOfflineView<Item> {
  * A machine's standing while a conversation's history read stands still: the one sentence for
  * it (`headline`), and its own retry row (`retry`), null when nothing is known to be wrong
  * with the machine — a conversation whose history merely loads slowly says so for itself.
+ *
+ * The rest is the contributor's own wording for the notice the page stands the standing in:
+ * `hint`, the sentence under the headline (the read's own error stands there when left out);
+ * `action`, the one recovery press beside it (a Retry of the read when left out); `details`,
+ * the title of the fold the read's error goes behind (plain "details" when left out).
  */
 export interface ChatServerStanding {
   headline: string;
   retry: ReactNode;
+  /** The sentence under the headline; the read's own error stands there when left out. */
+  hint?: string;
+  /** The recovery press offered beside it; a Retry of the read when left out. */
+  action?: { label: string; onClick: () => void };
+  /** The title of the fold the read's own error goes behind; plain "details" when left out. */
+  details?: string;
 }
 
 /**
@@ -250,8 +261,12 @@ export interface ChatServerStanding {
  * contributor hold, cover and stand in for a conversation whose subject is out of reach. All
  * are plain hooks a consumer calls unconditionally in render order; the app's own is to show
  * the conversation for itself, and a consumer that gets `null` does exactly that.
+ *
+ * `Item` is the transcript item the consumer holds and the contributor's offline copy carries
+ * — opaque to this contract, which never reads one: the consumer renders the copy it handed
+ * over, or its own. Unknown unless both ends name it.
  */
-export interface ChatConversationViews<Item = any> {
+export interface ChatConversationViews<Item = unknown> {
   /** Whether the conversation's reads wait for its machine (`held` in {@link ChatOfflineRead}). */
   useHold(
     projectId: string | null,

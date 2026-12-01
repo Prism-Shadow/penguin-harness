@@ -6,9 +6,10 @@
  * the Agent settings page take, so the chat never disagrees with the Machines page.
  */
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
-import { ApiError, MachineLink, S, machineLink } from "@prismshadow/penguin-web/internal";
+import { ApiError, S } from "@prismshadow/penguin-web/internal";
 import { readMachine, retryReading } from "@prismshadow/penguin-web/internal-hub";
 import type { RetryReading } from "@prismshadow/penguin-web/internal-hub";
+import { machineLink, type MachineLink } from "./machine-link";
 
 export interface MachineAway {
   link: Exclude<MachineLink, "connected" | "unknown">;

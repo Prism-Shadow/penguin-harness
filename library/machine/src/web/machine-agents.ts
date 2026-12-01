@@ -16,9 +16,9 @@
  * the reason in the words the composer uses: a list that silently dropped a machine's Agents
  * would read as Agents lost rather than as a machine out of reach.
  *
- * The machines themselves come from the app's servers seam (`useServers`, state/servers.tsx):
- * this module is the reading the app registers as its fleet, so its functions are what the
- * seam's `useServer*` wrappers answer with.
+ * The machines themselves come from the domain's own account (`useMachines`,
+ * machines-account.tsx): this module is the reading the app registers as its fleet (module.ts's
+ * setup), so its functions are what the seam's `useServer*` wrappers answer with.
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { AgentSummary, MachinesResponse } from "@prismshadow/penguin-server/api";
@@ -27,21 +27,22 @@ import {
   cachedMachineAgents,
   createReadStore,
   isSystemAgent,
-  machineLink,
   readKey,
   rememberMachineAgents,
   remoteAgentsEmpty,
   useProject,
   useRead,
   useReads,
-  useServers,
 } from "@prismshadow/penguin-web/internal";
 import type {
-  MachineLink,
+  AgentMachineInfo,
   ReadState,
   ReadStorage,
   ReadStore,
 } from "@prismshadow/penguin-web/internal";
+import { machineLink } from "./machine-link";
+import type { MachineLink } from "./machine-link";
+import { useMachines } from "./machines-account";
 
 /** The Project and machine each list key is about, as {@link agentListKey} made it. */
 const keyOwners = new Map<string, { projectId: string; machineId: string }>();
@@ -112,22 +113,11 @@ export function subscribeMachineAgentsChanged(listener: (machineId: string) => v
   };
 }
 
-/** A machine whose Agents a page lists. */
-export interface AgentMachineInfo {
-  /** The machine's own id: what its proxy and every remembered list are keyed by. */
-  machineId: string;
-  /** Its ssh alias — the SSH address the page writes after an Agent's name. */
-  label: string;
-  /** Whether it can be asked anything right now, and if not, why. */
-  link: MachineLink;
-  /** The port its server listens on over there, when the last probe saw it running. */
-  port: number | null;
-}
-
 /**
  * The Project's installed machines that have an id, this server left out, in name order (the
  * Machines page's order). A machine with nothing installed, or none minted yet, has no Agents
- * to list.
+ * to list. The membership and link derivation lives here, in the machines domain; the servers
+ * seam publishes each machine's facts already resolved (`fleetMachines`).
  */
 export function agentMachines(
   state: MachinesResponse | null,
@@ -151,7 +141,7 @@ export function agentMachines(
 
 /** One machine as an Agent page reads it; null for this server, and for an id the list does not name. */
 export function useMachineInfo(machineId: string | null): AgentMachineInfo | null {
-  const machines = useServers();
+  const machines = useMachines();
   return useMemo(
     () =>
       machineId === null
@@ -279,7 +269,7 @@ export function useMachineAgents(projectId: string | null): {
    */
   reload: (machineId?: string) => void;
 } {
-  const machines = useServers();
+  const machines = useMachines();
   /** The machines as last handed out: one whose facts did not change keeps its object. */
   const lastInfos = useRef<AgentMachineInfo[]>([]);
   const infos = keepSame(
@@ -353,7 +343,7 @@ export function useMachineAgents(projectId: string | null): {
 export function useHeldMachineAgents(
   projectId: string | null,
 ): ReadonlyMap<string, readonly AgentSummary[]> {
-  const machines = useServers();
+  const machines = useMachines();
   const ids =
     projectId === null
       ? []

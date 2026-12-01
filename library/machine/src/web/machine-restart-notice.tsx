@@ -11,13 +11,14 @@
  */
 import { useNavigate } from "react-router";
 import { Notice } from "@prismshadow/penguin-ui";
-import { S, useServers } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { useMachines } from "./machines-account";
 import type { ComposerNoticeProps } from "@prismshadow/penguin-web-plugin";
 
 import { machineRestartNeeded } from "./machine-away";
 
 export function MachineRestartNotice({ machineId }: ComposerNoticeProps) {
-  const machines = useServers();
+  const machines = useMachines();
   const navigate = useNavigate();
   const machine = machineId !== null ? machineRestartNeeded(machines.state, machineId) : null;
   if (machine === null) return null;

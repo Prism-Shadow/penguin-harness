@@ -149,8 +149,7 @@ export function PluginsTab({
   const machineLabel =
     machineId === null
       ? undefined
-      : (machines.state?.machines.find((m) => !m.local && m.machineId === machineId)?.alias ??
-        machineId);
+      : (machines.machines.find((m) => !m.local && m.machineId === machineId)?.label ?? machineId);
 
   const skillsSwitch = usePromptInjection({
     agentId,

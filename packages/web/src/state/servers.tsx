@@ -6,10 +6,17 @@
  *
  * This file is the seam the Web App owns: the account's shape, the store it is read into, and
  * the pure views over one answer. The reading itself belongs to the feature that knows how to
- * ask a machine — a module registers that reading as a {@link ServerFleet} at boot
- * (`registerServerFleet`, an import side effect), and every consumer here falls back to an
- * account that holds nothing and a fleet that answers nothing when none is registered, so the
- * app runs, unchanged in shape, with that feature absent.
+ * ask a machine — a module registers that reading as a {@link ServerFleet} at its own setup
+ * (`registerServerFleet`), and every consumer here falls back to an account that holds nothing
+ * and a fleet that answers nothing when none is registered, so the app runs, unchanged in shape,
+ * with that feature absent.
+ *
+ * The account is a projection the machines feature publishes (`publishServersAccount`): the
+ * Project's fleet with membership, ports and links already resolved, nothing of the wire shape
+ * left in, and nothing a reader could write back. It is published for a scope — the user and
+ * Project it was read for — and `useServers` hands out exactly that scope's account: a reader
+ * under any other sees an empty one at once, never the previous Project's or user's fleet, and
+ * the publishing provider's unmount clears what it published.
  *
  * Consumers see the account through `useServers` (a store hook, not a context: a registered
  * provider mounts inside the session tree, below the surfaces that read it) and the per-machine
@@ -17,45 +24,76 @@
  */
 import { useSyncExternalStore, type ReactNode } from "react";
 
-import type {
-  AgentSummary,
-  MachinesResponse,
-  ModelsResponse,
-} from "@prismshadow/penguin-server/api";
-import { machineLink } from "../lib/machine-link";
-import type { MachineLink } from "../lib/machine-link";
+import type { AgentSummary, ModelsResponse } from "@prismshadow/penguin-server/api";
+import type { MachineLink } from "@prismshadow/penguin-library-machine/web";
 import type { ReadStore } from "../lib/read-store";
-import { useProject } from "./project";
+import { useAuthIfAny } from "./auth";
+import { useProject, useProjectIfAny } from "./project";
+
+/** One machine of the Project's fleet, as the machines feature resolves it. */
+export type { MachineLink };
+
+/**
+ * One machine of the fleet, as the projection resolves it: membership decided (every machine the
+ * list names, this server included), its link judged, its port probed. `machineId` null is this
+ * server — and an installed machine with no identity minted yet, which nothing can be keyed by.
+ */
+export interface FleetMachine {
+  /** The machine's own id; null for this server, and for an installed machine with no identity minted yet. */
+  machineId: string | null;
+  /** Its ssh alias — or this host's name for the local entry. */
+  label: string;
+  /** True for the machine serving this page. */
+  local: boolean;
+  /** Whether anything is installed on it. */
+  installed: boolean;
+  /** Whether it can be asked anything right now, and if not, why; null for this server and for a machine with no id. */
+  link: MachineLink | null;
+  /** The port its server listens on over there, when the last probe saw it running. */
+  port: number | null;
+}
+
+/** The user and Project an account was read for. */
+export interface FleetScope {
+  userId: string | null;
+  projectId: string | null;
+}
+
+const sameScope = (a: FleetScope, b: FleetScope): boolean =>
+  a.userId === b.userId && a.projectId === b.projectId;
 
 // ------------------------------------------------------------------ The account
 
 export interface ServersAccount {
-  /** The list as last read; null before the first answer, and for a user with no machines to read. */
-  state: MachinesResponse | null;
+  /**
+   * The Project's fleet as last read, resolved (see {@link FleetMachine}); empty before the
+   * first answer, and for a user with no machines to read.
+   */
+  machines: readonly FleetMachine[];
   /** The first read has answered — or there is none to make for this user. */
   settled: boolean;
   /** The last read's failure, in words and with its report for a failure; null when it answered. */
   error: ReactNode;
   /** Reads the list again now. */
   refresh: () => Promise<void>;
-  /** Takes an answer a request already brought: every machines POST answers with the list. */
-  accept: (next: MachinesResponse) => void;
 }
 
 const NONE: ServersAccount = {
-  state: null,
+  machines: [],
   settled: false,
   error: null,
   refresh: async () => {},
-  accept: () => {},
 };
 
-let account: ServersAccount = NONE;
+let published: { scope: FleetScope; account: ServersAccount } | null = null;
 const accountListeners = new Set<() => void>();
 
-/** The account as it stands right now, for a reader outside React. */
-export function serversAccountSnapshot(): ServersAccount {
-  return account;
+/**
+ * The account published for `scope` — or an empty one, when nothing is published for it: an
+ * account is never shown under a user or Project it was not read for.
+ */
+export function serversAccountSnapshot(scope: FleetScope): ServersAccount {
+  return published !== null && sameScope(published.scope, scope) ? published.account : NONE;
 }
 
 /** Hears every `publishServersAccount`; the returned function stops it. */
@@ -66,15 +104,30 @@ export function subscribeServersAccount(listener: () => void): () => void {
   };
 }
 
-/** The registered reading published a new account: every reader sees it at once. */
-export function publishServersAccount(next: ServersAccount): void {
-  account = next;
+/** The registered reading published a new account: every reader of its scope sees it at once. */
+export function publishServersAccount(account: ServersAccount, scope: FleetScope): void {
+  published = { scope, account };
   for (const listener of accountListeners) listener();
 }
 
-/** The Project's machines, live (see the module that registers the fleet). */
+/** Clears what was published for `scope` — the owning provider's unmount (its reader's call). */
+export function discardServersAccount(scope: FleetScope): void {
+  if (published !== null && sameScope(published.scope, scope)) {
+    published = null;
+    for (const listener of accountListeners) listener();
+  }
+}
+
+/** The Project's machines, live (see the module that publishes the account). */
 export function useServers(): ServersAccount {
-  return useSyncExternalStore(subscribeServersAccount, serversAccountSnapshot, () => NONE);
+  const auth = useAuthIfAny();
+  const project = useProjectIfAny();
+  const scope: FleetScope = {
+    userId: auth?.user?.userId ?? null,
+    projectId: project?.currentProject?.projectId ?? null,
+  };
+  const read = () => serversAccountSnapshot(scope);
+  return useSyncExternalStore(subscribeServersAccount, read, read);
 }
 
 // ------------------------------------------------------------------ Pure views over one answer
@@ -92,28 +145,16 @@ export interface AgentMachineInfo {
 }
 
 /**
- * The Project's installed machines that have an id, this server left out, in name order (the
- * machines page's order). A machine with nothing installed, or none minted yet, has no Agents
- * to list.
+ * One machine's resolved link, for a page that judges a machine by its id: the projection's own
+ * answer for a machine the fleet names, `missing` once the account has answered without it, and
+ * `unknown` while it has not. Null for this server — which is always reachable as itself.
  */
-export function agentMachines(
-  state: MachinesResponse | null,
-  settled: boolean,
-): AgentMachineInfo[] {
-  if (state === null) return [];
-  const out: AgentMachineInfo[] = [];
-  for (const machine of state.machines) {
-    if (machine.local || machine.installed === null || machine.machineId === null) continue;
-    out.push({
-      machineId: machine.machineId,
-      label: machine.alias,
-      link: machineLink(state, settled, machine.machineId),
-      port: machine.status?.port ?? null,
-    });
-  }
-  return out.sort((a, b) =>
-    a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" }),
-  );
+export function useServerLink(machineId: string | null): MachineLink | null {
+  const { machines, settled } = useServers();
+  if (machineId === null) return null;
+  const known = machines.find((machine) => machine.machineId === machineId);
+  if (known !== undefined) return known.link;
+  return settled ? "missing" : "unknown";
 }
 
 /** One machine's Agents, as a page shows them. */
@@ -239,7 +280,7 @@ export interface ServerFleet {
 
 let fleet: ServerFleet | null = null;
 
-/** Registers the reading of the machines, once at boot (an import side effect of its module). */
+/** Registers the reading of the machines, from the owning module's setup. */
 export function registerServerFleet(reading: ServerFleet): void {
   fleet = reading;
 }

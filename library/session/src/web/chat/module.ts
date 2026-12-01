@@ -25,6 +25,7 @@ import type {
   Ordered,
   SessionHandover,
 } from "@prismshadow/penguin-web-plugin";
+import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
 import { ChatPage } from "./chat-page";
 import { chatDrafts } from "./chat-drafts";
@@ -91,6 +92,9 @@ export class ChatModule {
     );
     setComposerNotices(
       byOrder(contributions.composerNotices).map((c) => ({
+        // The contribution's own id, as the composer's React key (an id is unique where a
+        // module's name is not).
+        id: c.id,
         from: c.from,
         Notice: c.code as ChatComposerNotice,
       })),
@@ -102,7 +106,8 @@ export class ChatModule {
       })),
     );
     setConversationViews(
-      (byOrder(contributions.offlineHistory)[0]?.code as ChatConversationViews | undefined) ?? null,
+      (byOrder(contributions.offlineHistory)[0]?.code as
+        ChatConversationViews<ChatItem> | undefined) ?? null,
     );
     this.page = ChatPage;
     this.chat = {};

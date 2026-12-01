@@ -21,7 +21,8 @@ import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import type { MachineJob } from "@prismshadow/penguin-server/api";
 import { ComposerCover, Spinner, TextAction } from "@prismshadow/penguin-ui";
-import { S, useServers } from "@prismshadow/penguin-web/internal";
+import { S } from "@prismshadow/penguin-web/internal";
+import { useMachines } from "./machines-account";
 import { jobFor } from "@prismshadow/penguin-web/internal-hub";
 import { HistoryMachineRetry } from "./history-machine-retry";
 import { listedAway, machineAway } from "./machine-away";
@@ -62,7 +63,7 @@ export function MachineCover({
   /** Something is typed or staged in the box under the cover. */
   drafted: boolean;
 }) {
-  const machines = useServers();
+  const machines = useMachines();
   const navigate = useNavigate();
   const words = S.chat.machineCover;
   const { alias, away, stopped } = reading;
@@ -195,7 +196,7 @@ export function useListedAwayCover(
   projectId: string | null,
   machineId: string | null,
 ): ((drafted: boolean) => ReactNode) | null {
-  const machines = useServers();
+  const machines = useMachines();
   if (machineId === null || !listedAway(machines.state, machines.settled, machineId)) return null;
   const away = machineAway(machines.state, machines.settled, machineId);
   const reading: MachineCoverReading = {

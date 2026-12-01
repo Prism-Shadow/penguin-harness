@@ -48,7 +48,6 @@ import {
   draftUploads,
   failureNode,
   isConversationAgent,
-  machineLink,
   onPluginConfigSaved,
   rememberMachineAgents,
   rememberSessionMachine,
@@ -56,7 +55,7 @@ import {
   requestDefaultModels,
   toastApiError,
   useAuth,
-  useServers,
+  useServerLink,
   usePaneFocus,
   useProject,
   useSessions,
@@ -249,11 +248,7 @@ export function DraftView({
    * from the one live account of the machines, so this composer and that page never disagree:
    * the Agents are asked for when the machine is connected, and asked again the moment it is.
    */
-  const machines = useServers();
-  const remoteLink: MachineLink | null =
-    workspaceMachine === null
-      ? null
-      : machineLink(machines.state, machines.settled, workspaceMachine);
+  const remoteLink: MachineLink | null = useServerLink(workspaceMachine);
   // The draft's docks belong to no Session yet, so they offer no terminal; the Workspace
   // chosen here is still theirs (the Files panel, the sidebar's "browse files"). "" is the
   // temporary Workspace, whose directory the server only creates with the Session.

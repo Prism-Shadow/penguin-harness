@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   agentDisplayName,
   bucketCostUsd,
@@ -24,6 +25,8 @@ export function createMainChatView(
   scope: ReturnType<typeof useChatController> & {
     projectId: string;
     pageAgentId: string | null;
+    /** The contributed covers' first answer for this conversation (chat-page.tsx), or null. */
+    sessionCover: ((drafted: boolean) => ReactNode) | null;
   },
 ) {
   const {
@@ -71,6 +74,7 @@ export function createMainChatView(
     modelPricing,
     setFailureShown,
     offlineHistory,
+    sessionCover,
   } = scope;
 
   // Header statistics (chip row + info dropdown), live while a Task runs; recomputed every
@@ -208,9 +212,14 @@ export function createMainChatView(
         : {})}
       onPendingModelChange={onDraftPendingModelChange}
       // The conversation's machine out of reach: the box says where it stands, over what is
-      // typed in it, which stays as it was until the machine is back. The cover itself is the
-      // contributed view's (ChatModule.offlineHistory).
-      cover={offlineHistory ? (drafted: boolean) => offlineHistory.cover(drafted) : null}
+      // typed in it, which stays as it was until the machine is back. The offline view's own
+      // cover goes first (ChatModule.offlineHistory); the contributed covers'
+      // answer (ChatModule.sessionCovers, chat-page.tsx) stands when there is none.
+      cover={
+        offlineHistory
+          ? (drafted: boolean) => offlineHistory.cover(drafted)
+          : (sessionCover ?? null)
+      }
     />
   );
 

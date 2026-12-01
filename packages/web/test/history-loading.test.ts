@@ -41,12 +41,12 @@ import {
 } from "@prismshadow/penguin-library-session/web/chat/history-loading";
 import { machineConversationViews } from "@prismshadow/penguin-library-machine/web";
 import { S } from "../src/lib/strings";
-import { publishServersAccount } from "../src/state/servers";
+import { clearFleet, fleetAccount, publishFleet } from "./helpers/machines";
 import type { ServersAccount } from "../src/state/servers";
 import { button, click, mount, run, unmountAll } from "./helpers/dom";
 
-/** The account once it has answered: machine `m1`, connected, under the alias `box`. */
-function answered(): ServersAccount {
+/** The raw answer the tests read: machine `m1`, connected, under the alias `box`. */
+function boxState(): MachinesResponse {
   const machine = {
     id: "ssh:box",
     alias: "box",
@@ -58,21 +58,13 @@ function answered(): ServersAccount {
     api: null,
     status: null,
   } as unknown as MachineInfo;
-  const state = {
-    machines: [machine],
-    imageVersion: null,
-    job: null,
-  } as unknown as MachinesResponse;
-  return { state, settled: true, error: null, refresh: async () => {}, accept: () => {} };
+  return { machines: [machine], imageVersion: null, job: null } as unknown as MachinesResponse;
 }
 
-const unanswered = (): ServersAccount => ({
-  state: null,
-  settled: false,
-  error: null,
-  refresh: async () => {},
-  accept: () => {},
-});
+/** The account once it has answered: machine `m1`, connected, under the alias `box`. */
+const answered = (): ServersAccount => fleetAccount(boxState(), true);
+
+const unanswered = (): ServersAccount => fleetAccount(null, false);
 
 beforeEach(() => {
   // Fake time that also moves with real time: the DOM helpers settle on a zero-delay timer.
@@ -80,10 +72,11 @@ beforeEach(() => {
   // The machines module's conversation views, as the app holds them once it boots — the
   // machine's own retry row on the transfer row comes from the contributed standing.
   setConversationViews(machineConversationViews);
-  publishServersAccount(answered());
+  publishFleet(boxState(), true);
 });
 afterEach(async () => {
   await unmountAll();
+  clearFleet();
   vi.useRealTimers();
 });
 
@@ -120,7 +113,7 @@ describe("the transcript's place while history loads", () => {
   });
 
   it("waits for the machines account before the row, so the machine is named from its first frame", async () => {
-    publishServersAccount(unanswered());
+    publishFleet(null, false);
     // A fresh element per render, as a parent re-rendering on the account's change makes.
     const element = () =>
       h(HistoryLoading, {
@@ -133,7 +126,7 @@ describe("the transcript's place while history loads", () => {
     await run(() => vi.advanceTimersByTime(3_000));
     expect(bar(container)).toBeNull();
     expect(container.textContent).not.toContain(words.window(null));
-    await run(() => publishServersAccount(answered()));
+    await run(() => publishFleet(boxState(), true));
     await rerender(element());
     expect(container.textContent).toContain(words.window("box"));
   });
@@ -223,7 +216,7 @@ describe("the line at the transcript's top while a read runs behind it", () => {
 
 describe("the line names the machine only once the machines list has answered", () => {
   it("says nothing until then, so its words never change when the name arrives", async () => {
-    publishServersAccount(unanswered());
+    publishFleet(null, false);
     const line = () =>
       h(HistoryTransferLine, {
         loading: true,
@@ -233,7 +226,7 @@ describe("the line names the machine only once the machines list has answered", 
     const { container, rerender } = await mount(line());
     await run(() => vi.advanceTimersByTime(3_000));
     expect(container.textContent).toBe("");
-    await run(() => publishServersAccount(answered()));
+    await run(() => publishFleet(boxState(), true));
     await rerender(line());
     expect(container.textContent).toContain(words.slow("box"));
   });

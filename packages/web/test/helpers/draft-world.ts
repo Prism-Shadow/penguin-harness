@@ -36,7 +36,7 @@ import type {
 import { AuthProvider } from "../../src/state/auth";
 import { LocaleProvider } from "../../src/state/locale";
 import { ProjectProvider, useProject } from "../../src/state/project";
-import { MachinesProvider } from "@prismshadow/penguin-library-machine/web";
+import { MachinesProvider, registerMachineFleet } from "@prismshadow/penguin-library-machine/web";
 import { SessionsProvider, useSessions } from "../../src/state/sessions";
 import { DraftView } from "@prismshadow/penguin-library-session/web/chat/body/draft-view";
 import { ADMIN_ME } from "./admin-settings";
@@ -142,6 +142,9 @@ export function draftWorld(
   } = {},
 ): DraftWorld {
   socketWorld.reset();
+  // The world mounts the account's provider by hand, so the fleet's readings are registered the
+  // way the module's setup registers them for the booted app.
+  registerMachineFleet();
   projectModels = options.models ?? MODELS;
   /** Every Session by id, with the server that holds it (null = this one). */
   const sessions = new Map<string, { info: SessionInfo; machine: string | null }>();

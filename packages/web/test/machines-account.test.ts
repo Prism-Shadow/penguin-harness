@@ -24,7 +24,6 @@ import { apiError, json, stubFetch } from "./helpers/fetch";
 
 const PROJECTS = ["alpha", "beta"] as const;
 type ProjectId = (typeof PROJECTS)[number];
-import type { ServersAccount } from "../src/state/servers";
 
 const MEMBER_ME: MeResponse = { ...ADMIN_ME, user: { ...ADMIN_ME.user, isAdmin: false } };
 
@@ -123,15 +122,11 @@ async function mountAccount() {
   const servers = await import("../src/state/servers");
   const auth = await import("../src/state/auth");
   const project = await import("../src/state/project");
-  const handles: {
-    account?: ServersAccount;
-    switchTo?: (projectId: string) => void;
-  } = {};
+  const handles: { switchTo?: (projectId: string) => void } = {};
   function Probe() {
     const account = servers.useServers();
-    handles.account = account;
     handles.switchTo = project.useProject().setCurrentProjectId;
-    const aliases = account.state?.machines.map((m) => m.alias).join(",") ?? "—";
+    const aliases = account.machines.map((m) => m.label).join(",") || "—";
     return h("p", null, `${account.settled ? "settled" : "waiting"} ${aliases} `, account.error);
   }
   const mounted = await mount(
@@ -147,7 +142,11 @@ async function mountAccount() {
     shown: () => mounted.container.textContent?.trim() ?? "",
     changed: () => run(() => machines.publishMachinesChanged()),
     switchTo: (projectId: ProjectId) => run(() => handles.switchTo!(projectId)),
-    accept: (next: MachinesResponse) => run(() => handles.account!.accept(next)),
+    accept: (next: MachinesResponse) => run(() => machines.machinesAccountSnapshot().accept(next)),
+    /** What the servers seam holds for a scope, read outside React. */
+    seam: (scope: { userId: string | null; projectId: string | null }) =>
+      servers.serversAccountSnapshot(scope),
+    unmount: () => mounted.unmount(),
   };
 }
 
@@ -214,5 +213,23 @@ describe("the machines account", () => {
     await account.accept(machineList("installed-box"));
     expect(account.shown()).toBe("settled installed-box");
     expect(server.reads()).toHaveLength(1);
+  });
+
+  it("publishes the projection for its own scope only, and clears it on unmount", async () => {
+    const server = machinesServer();
+    const account = await mountAccount();
+    const own = { userId: "admin", projectId: "alpha" as string | null };
+    const other = { userId: "admin", projectId: "beta" };
+    // The account is readable for the scope it was read for — and for no other, whose reader
+    // sees the empty account at once, never alpha's fleet.
+    expect(account.shown()).toBe("settled alpha-box");
+    expect(account.seam(own).machines.map((m) => m.label)).toEqual(["alpha-box"]);
+    expect(account.seam(other).machines).toEqual([]);
+    expect(account.seam(other).settled).toBe(false);
+
+    // Unmounting the provider clears what it published: a late re-mount starts from nothing.
+    await account.unmount();
+    expect(account.seam(own).machines).toEqual([]);
+    expect(account.seam(own).settled).toBe(false);
   });
 });

@@ -24,15 +24,17 @@ import {
   pushMessages,
   readHistory,
   seedHistoryWindow,
-  useServers,
+  S,
+  type ChatItem,
 } from "@prismshadow/penguin-web/internal";
-import type { ChatItem } from "@prismshadow/penguin-web/internal";
+import { useMachines } from "./machines-account";
 import type {
   ChatConversationViews,
   ChatOfflineRead,
   ChatOfflineView,
   ChatServerStanding,
 } from "@prismshadow/penguin-web-plugin";
+import { navigate } from "@prismshadow/penguin-web-plugin";
 
 import { HistoryMachineRetry } from "./history-machine-retry";
 import { listedAway, machineAway, stoppedWaiting, type StoppedReason } from "./machine-away";
@@ -56,7 +58,7 @@ export function useMachineHold(
   sessionId: string | null,
   owner: string | null,
 ): boolean {
-  const machines = useServers();
+  const machines = useMachines();
   const machineId =
     sessionId && projectId && userId ? (machineForSession(sessionId) ?? owner) : null;
   return machineId !== null && listedAway(machines.state, machines.settled, machineId);
@@ -70,7 +72,7 @@ export function useOfflineSessionHistory(
   items: readonly ChatItem[],
   owner?: { machineId: string; alias: string } | null,
 ): ChatOfflineView<ChatItem> | null {
-  const machines = useServers();
+  const machines = useMachines();
   const ownStream = sessionId !== null && read.sessionId === sessionId;
   const machineId = sessionId
     ? (machineForSession(sessionId) ??
@@ -230,19 +232,26 @@ export function useOfflineSessionHistory(
  * The machine's standing while a conversation's history read stands still: the one sentence for
  * it, and its own retry row — what the transfer row and the could-not-load notice show of the
  * machine, read exactly as the Machines page reads it; null while nothing is known to be wrong
- * with the machine.
+ * with the machine. Its hint, recovery press and details title are the machine's own wording for
+ * the notice the page stands the standing in (ChatServerStanding).
  */
 export function useServerStanding(
   projectId: string | null,
   machineId: string | null,
 ): ChatServerStanding | null {
-  const machines = useServers();
+  const machines = useMachines();
   if (machineId === null) return null;
   const away = machineAway(machines.state, machines.settled, machineId);
   if (away === null) return null;
   return {
     headline: away.headline,
     retry: away.retry !== null ? <HistoryMachineRetry projectId={projectId} away={away} /> : null,
+    hint: S.chat.machineAway.hint,
+    action: {
+      label: S.chat.machineAway.openMachines,
+      onClick: () => navigate("/machines"),
+    },
+    details: S.chat.machineAway.details,
   };
 }
 

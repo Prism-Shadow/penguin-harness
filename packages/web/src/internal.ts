@@ -28,6 +28,7 @@ export * from "./api/endpoints";
 export * from "./api/tool-types";
 export * from "./api/sse";
 export * from "./state/servers";
+export * from "./state/session-events";
 export * from "./components/ui/avatar-picker";
 export * from "./components/ui/stat-hint";
 export * from "./lib/agent-avatar";

@@ -55,13 +55,13 @@ import {
   api,
   useProject,
   useLocale,
-  useServers,
   S,
   useDocumentTitle,
   toastApiError,
   failureNode,
   toldNode,
 } from "@prismshadow/penguin-web/internal";
+import { useMachines } from "./machines-account";
 import {
   anyJobPending,
   imageNotice,
@@ -105,7 +105,7 @@ export function MachinesPage() {
   // THIS Project — the same one whose Model credentials it will be handed.
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
-  const account = useServers();
+  const account = useMachines();
   const state = account.state;
   const { accept, refresh } = account;
   /** What the last request from this page answered with when it failed; the list's own read error otherwise. */

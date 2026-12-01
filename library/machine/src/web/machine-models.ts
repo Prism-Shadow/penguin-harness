@@ -17,7 +17,9 @@
  */
 import { useEffect, useState } from "react";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
-import { api, machineLink, useServers } from "@prismshadow/penguin-web/internal";
+import { api } from "@prismshadow/penguin-web/internal";
+import { machineLink } from "./machine-link";
+import { useMachines } from "./machines-account";
 
 /** What each machine last answered, by Project and machine. */
 const answered = new Map<string, ModelsResponse>();
@@ -32,7 +34,7 @@ export function useMachineModels(
   projectId: string | null,
   machineId: string | null,
 ): ModelsResponse | null {
-  const machines = useServers();
+  const machines = useMachines();
   const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
   const key = projectId === null || machineId === null ? null : keyOf(projectId, machineId);
   const [latest, setLatest] = useState<{ key: string; models: ModelsResponse } | null>(null);

@@ -5,7 +5,7 @@ import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-server/
 import { useOfflineSessionHistory } from "@prismshadow/penguin-library-machine/web/offline-history";
 import type { ChatOfflineRead } from "@prismshadow/penguin-web-plugin";
 import { forgetSessionMachines, rememberSessionMachine } from "../src/lib/session-machines";
-import { publishServersAccount } from "../src/state/servers";
+import { clearFleet, publishFleet } from "./helpers/machines";
 import { mount, unmountAll } from "./helpers/dom";
 
 const { open, machines } = vi.hoisted(() => ({
@@ -17,21 +17,13 @@ vi.mock("../src/api/sse", async (original) => ({
   openHistoryStream: open,
 }));
 
-/** Publishes the machines list as the account the servers seam holds. */
+/** Publishes the machines list as the module publishes it: raw store and servers seam alike. */
 const setMachines = (list: MachineInfo[]) => {
   machines.list = list;
-  publishServersAccount({
-    state: {
-      machines: list,
-      imageVersion: null,
-      job: null,
-      jobs: [],
-    } as unknown as MachinesResponse,
-    settled: true,
-    error: null,
-    refresh: async () => {},
-    accept: () => {},
-  });
+  publishFleet(
+    { machines: list, imageVersion: null, job: null, jobs: [] } as unknown as MachinesResponse,
+    true,
+  );
 };
 
 type Read = ChatOfflineRead;
@@ -61,7 +53,7 @@ beforeEach(() => {
 afterEach(async () => {
   await unmountAll();
   forgetSessionMachines();
-  setMachines([]);
+  clearFleet();
 });
 
 it("believes a session's confirmed disconnect even while the machine list still shows a connection", async () => {

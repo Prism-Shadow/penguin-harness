@@ -145,7 +145,7 @@ export function useAppCenter(
     projectId,
     hidden ? loadRemoteHidden : loadRemoteApps,
   );
-  const { state: machineList, settled: machinesSettled } = useServers();
+  const { settled: machinesSettled } = useServers();
   const catalogs = useRef(remotes);
   catalogs.current = remotes;
   useEffect(() => {
@@ -246,7 +246,7 @@ export function useAppCenter(
         return true;
       return appAwaited(
         key,
-        machinesSettled && machineList !== null
+        machinesSettled
           ? remotes.map((r) => ({ machineId: r.machine.machineId, answered: r.live }))
           : null,
       );

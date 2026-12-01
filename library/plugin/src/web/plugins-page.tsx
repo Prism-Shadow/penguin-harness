@@ -810,9 +810,10 @@ export function PluginsPage() {
   // A machine that leaves the Project's list takes what was read from it along: its Agents'
   // installs and the modules it ran are forgotten, here and in storage. Only a list that has
   // answered counts: the empty one a Project switch passes through is not every machine leaving.
-  const machinesState = useServers().state;
-  const listedMachines =
-    machinesState === null ? null : machineLists.map((list) => list.machine.machineId).join(",");
+  const { settled: machinesSettled } = useServers();
+  const listedMachines = machinesSettled
+    ? machineLists.map((list) => list.machine.machineId).join(",")
+    : null;
   const lastListed = useRef<{ projectId: string; ids: string[] } | null>(null);
   useEffect(() => {
     if (projectId === null || listedMachines === null) return;

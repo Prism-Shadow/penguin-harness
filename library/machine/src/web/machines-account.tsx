@@ -16,18 +16,32 @@
  * flight, at most one more after it, so a burst of changes costs two reads — and an answer about
  * a Project the user has since left is dropped.
  *
- * The account lives in the Web App's servers seam (state/servers.tsx): this module reads it and
- * publishes each answer there (`publishServersAccount`), and registers the reading of the
- * machines as the app's fleet (`registerServerFleet`, below, at import time) — the per-machine
- * Agent, model and catalog readings the rest of the app reaches through the seam's wrappers.
+ * The raw answer lives here, in the machines domain; two readers take it from the provider:
+ *
+ * - The domain's own surfaces (the Machines page, the covers and standings a conversation's
+ *   machine stands under) read the raw answer through the domain store (`useMachines`).
+ * - Every other surface reads the servers seam (state/servers.tsx), which the provider hands a
+ *   projection of this scope's answer (`publishServersAccount`): the machines with membership,
+ *   ports and links already resolved, and nothing a reader could write back. The projection is
+ *   published for the `(userId, projectId)` it was read for — a reader under any other scope
+ *   sees an empty account at once, and the provider's unmount clears what it published.
+ *
+ * The provider also owns the machines aggregate (GET /api/projects/:projectId/machines/events,
+ * opened once this window's own content is on screen): each machine's word is routed into the
+ * session list as that machine's (routeSessionEvent) and re-published wrapped, so subscribers of
+ * this channel (the archive page) keep seeing the shape they always did. The hub's own events
+ * (resync_required after a replay the buffer could not honour) are this server's: the list facts
+ * missed are this list's.
+ *
  * The provider itself is a `sessionProviders` contribution: it mounts inside the session tree,
- * and the surfaces that read the account see it through the store, not through a context.
+ * and the surfaces that read the account see it through the stores, not through a context.
  *
  * Machines are an admin's: anyone else has nothing to read, which is not a failure — `settled`
  * says the account is complete either way, and is what a surface waits for before it decides that
  * no machine is reachable.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
 
 import type { MachinesResponse } from "@prismshadow/penguin-server/api";
 import {
@@ -35,30 +49,23 @@ import {
   catalogAccessDenied,
   catalogKey,
   catalogScope,
+  discardServersAccount,
   failureNode,
   forgetCatalogs,
   inCatalogScope,
+  openMachineEvents,
   publishServersAccount,
+  publishUserEvent,
   registerServerFleet,
+  routeSessionEvent,
   useAuth,
+  useLocalShown,
   useProject,
 } from "@prismshadow/penguin-web/internal";
-import type { ServersAccount } from "@prismshadow/penguin-web/internal";
+import type { FleetMachine, FleetScope, ServersAccount } from "@prismshadow/penguin-web/internal";
 import type { UserEventHandler } from "@prismshadow/penguin-web-plugin";
 
-import {
-  cachedListedMachineAgents,
-  machineAgentsOutOfReach,
-  publishMachineAgentsChanged,
-  readMachineAgents,
-  subscribeMachineAgentsChanged,
-  useMachineAgents,
-  useMachineInfo,
-  useHeldMachineAgents,
-  useAgentsOn,
-} from "./machine-agents";
-import { useMachineCatalogs } from "./machine-catalogs";
-import { useMachineModels } from "./machine-models";
+import { machineLink } from "./machine-link";
 
 const changeListeners = new Set<() => void>();
 
@@ -75,7 +82,93 @@ export function subscribeMachinesChanged(listener: () => void): () => void {
   };
 }
 
+/** The machines' raw answer, as the domain's own surfaces read it. */
+export interface MachinesAccount {
+  /** The list as last read; null before the first answer, and for a user with no machines to read. */
+  state: MachinesResponse | null;
+  /** The first read has answered — or there is none to make for this user. */
+  settled: boolean;
+  /** The last read's failure, in words and with its report for a failure; null when it answered. */
+  error: ReactNode;
+  /** Reads the list again now. */
+  refresh: () => Promise<void>;
+  /** Takes an answer a request already brought: every machines POST answers with the list. */
+  accept: (next: MachinesResponse) => void;
+}
+
+const NO_ACCOUNT: MachinesAccount = {
+  state: null,
+  settled: false,
+  error: null,
+  refresh: async () => {},
+  accept: () => {},
+};
+
+let account: MachinesAccount = NO_ACCOUNT;
+const accountListeners = new Set<() => void>();
+
+/** The machines' raw answer as it stands right now, for a reader outside React. */
+export function machinesAccountSnapshot(): MachinesAccount {
+  return account;
+}
+
+/** Hears every `publishMachinesAccount`; the returned function stops it. */
+export function subscribeMachinesAccount(listener: () => void): () => void {
+  accountListeners.add(listener);
+  return () => {
+    accountListeners.delete(listener);
+  };
+}
+
+/** The domain store takes the provider's latest reading (the provider's call). */
+export function publishMachinesAccount(next: MachinesAccount): void {
+  account = next;
+  for (const listener of accountListeners) listener();
+}
+
+/** The machines' raw answer, for a render. */
+export function useMachines(): MachinesAccount {
+  return useSyncExternalStore(
+    subscribeMachinesAccount,
+    machinesAccountSnapshot,
+    machinesAccountSnapshot,
+  );
+}
+
+/**
+ * One machine of the Project's fleet, as the projection resolves it: membership decided (every
+ * machine the list names, this server included), its link judged, its port probed. `machineId`
+ * null is this server — and an installed machine with no identity minted yet, which no list of
+ * Agents or Sessions can be keyed by either.
+ */
+export type { FleetMachine };
+
+/**
+ * The fleet as the raw answer names it, links resolved: this server first, the machines after,
+ * in the list's own order. A null `state` (before the first answer, or withheld) is an empty
+ * fleet — never a Project with no machines, which `settled` says.
+ */
+export function fleetMachines(state: MachinesResponse | null, settled: boolean): FleetMachine[] {
+  if (state === null) return [];
+  return state.machines.map((machine) => ({
+    machineId: machine.local ? null : (machine.machineId ?? null),
+    label: machine.alias,
+    local: machine.local,
+    installed: machine.installed !== null,
+    link:
+      machine.local || machine.machineId === null
+        ? null
+        : machineLink(state, settled, machine.machineId),
+    port: machine.status?.port ?? null,
+  }));
+}
+
 export function MachinesProvider({ children }: { children: ReactNode }) {
+  // The per-machine readings the rest of the app reaches through the seam's wrappers, registered
+  // with the provider that owns the account — so a world that mounts the provider by hand (a
+  // test's frame) reads the app's own fleet, and a boot without this module registers nothing.
+  // The registry is a plain slot: re-registration is the same readings, so once is enough.
+  useState(registerMachineFleet);
   const { currentProject } = useProject();
   const projectId = currentProject?.projectId ?? null;
   const { user } = useAuth();
@@ -161,7 +254,7 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
   );
 
   const visible = scope !== null && current.current === scope;
-  const value = useMemo<ServersAccount>(
+  const raw = useMemo<MachinesAccount>(
     () => ({
       state: visible ? state : null,
       settled: visible ? settled : projectId !== null && !admin,
@@ -172,10 +265,48 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
     [visible, projectId, admin, state, settled, error, refresh, accept],
   );
 
-  // The account into the app's servers store: every reader sees this reading from now on.
+  // The domain's own surfaces (the Machines page, the machine covers and standings) read the raw
+  // answer from the domain store. The provider's unmount clears it, so a late re-mount starts
+  // from nothing rather than from a reading whose scope is gone.
   useEffect(() => {
-    publishServersAccount(value);
-  }, [value]);
+    publishMachinesAccount(raw);
+  }, [raw]);
+  useEffect(() => () => publishMachinesAccount(NO_ACCOUNT), []);
+
+  // The projection into the app's servers store: every other surface sees this reading from now
+  // on, scoped to the user and Project it was read for; the unmount clears what was published.
+  const userId = user?.userId ?? null;
+  const projection = useMemo<ServersAccount>(
+    () => ({
+      machines: fleetMachines(raw.state, raw.settled),
+      settled: raw.settled,
+      error: raw.error,
+      refresh: raw.refresh,
+    }),
+    [raw],
+  );
+  useEffect(() => {
+    const fleetScope: FleetScope = { userId, projectId };
+    publishServersAccount(projection, fleetScope);
+    return () => discardServersAccount(fleetScope);
+  }, [projection, userId, projectId]);
+
+  // The machines aggregate (one stream for every connected machine, per Project): each machine's
+  // word routed as that machine's into the session list, and re-published wrapped for the
+  // channel's other subscribers (the archive page). Opened once this window's own content is on
+  // screen; reconnects on Project switches, with the stream itself.
+  const shown = useLocalShown();
+  useEffect(() => {
+    if (projectId === null || !shown) return;
+    const conn = openMachineEvents(projectId, {
+      onMachineEvent: (machineId, event) => {
+        routeSessionEvent(event, machineId);
+        publishUserEvent({ type: "machine_event", machineId, event });
+      },
+      onHubEvent: (ev) => routeSessionEvent(ev, null),
+    });
+    return () => conn.close();
+  }, [projectId, shown]);
 
   return <>{children}</>;
 }
@@ -187,18 +318,37 @@ export const machinesUserEvents: UserEventHandler<{ type?: string }> = {
   },
 };
 
-// The reading of the machines, into the app's seam — this module's import is what registers it,
-// so a test that mounts a helper by hand (no module tree booted) sees the machines all the same.
-registerServerFleet({
-  useAgents: useMachineAgents,
-  useHeldAgents: useHeldMachineAgents,
-  useInfo: useMachineInfo,
+import {
   useAgentsOn,
-  useCatalogs: useMachineCatalogs,
-  useModels: useMachineModels,
-  readAgents: readMachineAgents,
-  publishAgentsChanged: publishMachineAgentsChanged,
-  subscribeAgentsChanged: subscribeMachineAgentsChanged,
-  agentsOutOfReach: machineAgentsOutOfReach,
-  cachedAgents: cachedListedMachineAgents,
-});
+  cachedListedMachineAgents,
+  machineAgentsOutOfReach,
+  publishMachineAgentsChanged,
+  readMachineAgents,
+  subscribeMachineAgentsChanged,
+  useHeldMachineAgents,
+  useMachineAgents,
+  useMachineInfo,
+} from "./machine-agents";
+import { useMachineCatalogs } from "./machine-catalogs";
+import { useMachineModels } from "./machine-models";
+
+/**
+ * Registers the per-machine Agent, model and catalog readings the rest of the app reaches
+ * through the seam's wrappers — with the provider that owns the account, so a boot without the
+ * machines module registers nothing.
+ */
+export function registerMachineFleet(): void {
+  registerServerFleet({
+    useAgents: useMachineAgents,
+    useHeldAgents: useHeldMachineAgents,
+    useInfo: useMachineInfo,
+    useAgentsOn,
+    useCatalogs: useMachineCatalogs,
+    useModels: useMachineModels,
+    readAgents: readMachineAgents,
+    publishAgentsChanged: publishMachineAgentsChanged,
+    subscribeAgentsChanged: subscribeMachineAgentsChanged,
+    agentsOutOfReach: machineAgentsOutOfReach,
+    cachedAgents: cachedListedMachineAgents,
+  });
+}

@@ -21,7 +21,8 @@
 import { describe, expect, it } from "vitest";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
 import { machineRestartNeeded } from "@prismshadow/penguin-library-machine/web/machine-away";
-import { machineLink, remoteAgentsEmpty } from "../src/lib/machine-link";
+import { machineLink } from "@prismshadow/penguin-library-machine/web/machine-link";
+import { remoteAgentsEmpty } from "../src/lib/machine-link";
 import { S } from "../src/lib/strings";
 
 const machine = (machineId: string, over: Partial<MachineInfo> = {}): MachineInfo => ({

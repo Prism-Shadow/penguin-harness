@@ -40,6 +40,7 @@ vi.mock("../src/state/project", () => ({
 }));
 vi.mock("../src/state/auth", () => ({
   useAuth: () => ({ user: { userId: "admin", isAdmin: true } }),
+  useAuthIfAny: () => ({ user: { userId: "admin", isAdmin: true } }),
 }));
 vi.mock("../src/state/locale", () => ({ useLocale: () => ({ locale: "en" }) }));
 vi.mock("../src/state/sessions", () => ({

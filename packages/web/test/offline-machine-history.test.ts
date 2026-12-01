@@ -64,18 +64,14 @@ vi.mock("../src/api/sse", async (original) => ({
   openTraceBodyStream: () => ({ close: () => undefined }),
 }));
 
-import { publishServersAccount } from "../src/state/servers";
-import type { ServersAccount } from "../src/state/servers";
+import { clearFleet, publishFleet } from "./helpers/machines";
 
 /** Publishes the account the machines module would have read: the machines `list` names. */
 const setAccount = (machines: MachineInfo[]) => {
-  publishServersAccount({
-    state: { machines, imageVersion: null, job: null, jobs: [] } as unknown as MachinesResponse,
-    settled: true,
-    error: null,
-    refresh: async () => {},
-    accept: () => {},
-  } satisfies ServersAccount);
+  publishFleet(
+    { machines, imageVersion: null, job: null, jobs: [] } as unknown as MachinesResponse,
+    true,
+  );
 };
 
 const SESSION = "remote";
@@ -163,7 +159,7 @@ beforeEach(() => {
 afterEach(async () => {
   await unmountAll();
   forgetSessionMachines();
-  setAccount([]);
+  clearFleet();
 });
 
 describe("a conversation on a machine the hub cannot reach", () => {

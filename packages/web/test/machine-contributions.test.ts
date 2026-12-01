@@ -29,13 +29,15 @@ import {
   useSessionCover,
 } from "@prismshadow/penguin-library-session/web/chat/conversation-views";
 import type { ChatOfflineRead } from "@prismshadow/penguin-web-plugin";
-import { publishServersAccount } from "../src/state/servers";
-import type { ServersAccount } from "../src/state/servers";
+import type { ChatItem } from "@prismshadow/penguin-web/internal";
+import { publishFleet, clearFleet } from "./helpers/machines";
 import { S } from "../src/lib/strings";
 import { mount, settle, unmountAll } from "./helpers/dom";
 
 const MACHINE = "m1";
 const since = "2026-10-19T23:16:00.000Z";
+/** One stable empty transcript across renders: the offline view's copy identity, not a new `[]`. */
+const NO_ITEMS: readonly ChatItem[] = [];
 
 /** The Project's machine list: `box`, out of reach unless the test says otherwise. */
 function machineList(state: "away" | "connected" | "restart"): MachinesResponse {
@@ -75,13 +77,7 @@ function machineList(state: "away" | "connected" | "restart"): MachinesResponse 
 
 /** The account as the machines module would publish it: the list in the state the test sets. */
 function setAccount(state: "away" | "connected" | "restart" | "none"): void {
-  publishServersAccount({
-    state: state === "none" ? null : machineList(state),
-    settled: state !== "none",
-    error: null,
-    refresh: async () => {},
-    accept: () => {},
-  } satisfies ServersAccount);
+  publishFleet(state === "none" ? null : machineList(state), state !== "none");
 }
 
 /**
@@ -90,7 +86,9 @@ function setAccount(state: "away" | "connected" | "restart" | "none"): void {
  */
 function Probe({ sessionId, machineId }: { sessionId: string; machineId: string | null }) {
   const views = conversationViews();
-  const hold = views.useHold("p", "u", sessionId, null);
+  // The machine a deep link was routed to, before the sidebar knows the Session: what makes the
+  // hold (and the views under it) stand for a conversation the machines list alone cannot place.
+  const hold = views.useHold("p", "u", sessionId, machineId);
   const standing = views.useStanding("p", machineId);
   // The read as the page reports it while it waits for its machine (its copy is the page's).
   const read: ChatOfflineRead = {
@@ -104,7 +102,7 @@ function Probe({ sessionId, machineId }: { sessionId: string; machineId: string 
     retry: () => {},
     reconnect: () => {},
   };
-  const offline = views.useOfflineView("p", "u", sessionId, read, [], null);
+  const offline = views.useOfflineView("p", "u", sessionId, read, NO_ITEMS, null);
   const cover = useSessionCover("p", machineId);
   return h(
     MemoryRouter,
@@ -130,6 +128,7 @@ const notice = (machineId: string | null) =>
 
 afterEach(async () => {
   await unmountAll();
+  clearFleet();
 });
 
 describe("with no machine module's contributions held", () => {
@@ -155,7 +154,9 @@ describe("with no machine module's contributions held", () => {
 describe("with the machines module's contributions held", () => {
   beforeEach(() => {
     setConversationViews(machineConversationViews);
-    setComposerNotices([{ from: "machines", Notice: MachineRestartNotice }]);
+    setComposerNotices([
+      { id: "machines-restart", from: "machines", Notice: MachineRestartNotice },
+    ]);
     setSessionCovers([{ from: "machines", cover: useListedAwayCover }]);
   });
   afterEach(() => {

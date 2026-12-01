@@ -77,7 +77,7 @@ import { createStore } from "zustand/vanilla";
 import * as api from "../api/endpoints";
 import { ApiError } from "../api/client";
 import { probeSession } from "../api/session-probe";
-import { openMachineEvents, openUserEvents } from "../api/sse";
+import { openUserEvents } from "../api/sse";
 import type { UserEventHandler } from "./user-events";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
@@ -98,9 +98,9 @@ import {
   subscribeServerAgentsChanged,
   useServers,
 } from "./servers";
+import { setSessionEventRouter } from "./session-events";
 import { setTerminalMachines } from "../lib/terminal-machines";
 import { noteLocalShown, useLocalShown } from "../lib/local-first";
-import { machineIdOf } from "../lib/workspace-machines";
 import {
   SIDEBAR_PAGE_SIZE,
   activityKeyOf,
@@ -1872,24 +1872,25 @@ export function SessionsProvider({
    */
   const machines = useServers();
   const machineFacts = useMemo(() => {
-    const installed = (machines.state?.machines ?? []).filter(
-      (machine) => !machine.local && machine.installed !== null && machine.machineId !== null,
+    // The fleet as the machines feature resolves it: every installed machine with an id, its
+    // link already judged — held is exactly its "connected" (its connection up, nothing being
+    // brought back), offline the rest of them.
+    const listed = machines.machines.filter(
+      (machine) => !machine.local && machine.installed && machine.machineId !== null,
     );
-    const isHeld = (machine: (typeof installed)[number]) =>
-      machine.connection !== null && machine.reconnect === undefined;
-    const ids = (list: typeof installed) =>
-      list.map(machineIdOf).filter((id): id is string => id !== null);
+    const ids = (list: typeof listed) =>
+      list.map((machine) => machine.machineId).filter((id): id is string => id !== null);
     return {
-      held: ids(installed.filter(isHeld)),
-      offline: ids(installed.filter((machine) => !isHeld(machine))),
+      held: ids(listed.filter((machine) => machine.link === "connected")),
+      offline: ids(listed.filter((machine) => machine.link !== "connected")),
       /**
        * machineId → its ssh alias. What the list is FOR: a Workspace group from another machine
        * is named with the alias that reaches it, and an alias is the only part of a machine a
        * person recognises.
        */
-      labels: installed.map((machine) => [machine.machineId, machine.alias] as const),
+      labels: listed.map((machine) => [machine.machineId, machine.label] as const),
     };
-  }, [machines.state]);
+  }, [machines.machines]);
   // Strings, so an unchanged answer keeps its identity and effects keyed on them stay put.
   const machineIdsKey = machineFacts.held.join(",");
   const offlineMachineIdsKey = machineFacts.offline.join(",");
@@ -2043,27 +2044,17 @@ export function SessionsProvider({
     return () => conn.close();
   }, [store, userEvents]);
 
-  // The machines aggregate (GET /api/projects/:projectId/machines/events): one stream for every
-  // connected machine, each event routed as that machine's word — the routing the retired HTTP
-  // relay once fed into this server's own stream — and re-published wrapped, so every subscriber
-  // of this channel (the archive page) keeps seeing the shape it always did. The hub's own
-  // events (resync_required after a replay the buffer could not honour) are this server's: the
-  // list facts missed are this list's. Reconnects on Project switches; the stream is per Project.
-  // Opened once this window's own content is on screen: it is what sets the hub dialling the
-  // machines.
+  // The routing other streams hand their server events to (state/session-events.ts): the
+  // machines aggregate's words, chiefly, routed as the machine's — the same dispatch the local
+  // entry-server stream's events go through above. Registered first, so a stream a contributed
+  // provider opens once this window's content is shown routes from its first event; cleared on
+  // unmount, so a late event routes nowhere rather than into a torn-down store.
   useEffect(() => {
-    if (projectId === null || !shown) return;
-    const conn = openMachineEvents(projectId, {
-      onMachineEvent: (machineId, event) => {
-        applyUserEvent(store, userEvents, event, () => window.location.reload(), machineId);
-        publishUserEvent({ type: "machine_event", machineId, event });
-      },
-      onHubEvent: (ev) => {
-        applyUserEvent(store, userEvents, ev, () => window.location.reload());
-      },
-    });
-    return () => conn.close();
-  }, [store, projectId, shown, userEvents]);
+    setSessionEventRouter((ev, source) =>
+      applyUserEvent(store, userEvents, ev, () => window.location.reload(), source),
+    );
+    return () => setSessionEventRouter(null);
+  }, [store, userEvents]);
 
   // The store is told about a Project switch in the effect above, one commit after useProject()
   // reports it — and in that commit every descendant's effects run before this Provider's. So

@@ -133,7 +133,7 @@ import type {
 import { AuthProvider } from "../../src/state/auth";
 import { LocaleProvider } from "../../src/state/locale";
 import { ProjectProvider } from "../../src/state/project";
-import { MachinesProvider } from "@prismshadow/penguin-library-machine/web";
+import { MachinesProvider, registerMachineFleet } from "@prismshadow/penguin-library-machine/web";
 import { SessionsProvider } from "../../src/state/sessions";
 import { NavigationGuard } from "../../src/lib/unsaved/navigation-guard";
 import { UnsavedPrompt } from "../../src/lib/unsaved/unsaved-prompt";
@@ -1550,6 +1550,9 @@ export async function mountAgentApp(
   );
   vi.stubGlobal("EventSource", SilentEventSource);
   vi.stubGlobal("matchMedia", unmatchedQuery);
+  // The world mounts the account's provider by hand, so the fleet's readings are registered the
+  // way the module's setup registers them for the booted app.
+  registerMachineFleet();
   const table = { pages, pending: false, quickStarts: [], refresh: async () => null };
   await mount(
     h(

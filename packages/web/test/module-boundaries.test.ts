@@ -26,6 +26,8 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
+import { libraryWebAliases } from "../vite.config";
+
 const SRC = fileURLToPath(new URL("../src", import.meta.url));
 const BASELINE = fileURLToPath(new URL("./module-boundaries.baseline.txt", import.meta.url));
 /** The repo root: the base of the domains' library packages the app compiles in. */
@@ -249,27 +251,132 @@ function scanSrc(): Scan {
 /** The prefix that names a library web half's file in the findings, unambiguous against `src/`'s. */
 const libraryPrefix = (domain: string) => `library/${domain}/src/web/`;
 
-/** Applies the module rules to a library web half; its findings carry the {@link libraryPrefix}. */
-function scanLibrary(domain: string): Scan {
-  const root = LIBRARY_ROOTS[domain]!;
-  const isFile = (rel: string): boolean => {
+/** The plugin face's sources: `@prismshadow/penguin-web-plugin`, the one package a plugin's web half may use. */
+const WEB_PLUGIN_SRC = fileURLToPath(new URL("../../web-plugin/src", import.meta.url));
+
+/** One scanned root: a directory of `.ts`/`.tsx` sources held to one set of module rules. */
+interface Root {
+  /** The prefix that names this root's files in the findings (`""` for the app's `src/`). */
+  prefix: string;
+  dir: string;
+  rules: ScanRules;
+}
+
+/** The library web half a domain compiles in, as one root. */
+const libraryRoot = (domain: string): Root => ({
+  prefix: libraryPrefix(domain),
+  dir: LIBRARY_ROOTS[domain]!,
+  rules: libraryRules(LIBRARY_ROOTS[domain]!),
+});
+
+/** The roots the app compiles in: its own `src/`, every library web half, the plugin face. */
+const ROOTS: readonly Root[] = [
+  { prefix: "", dir: SRC, rules: SRC_RULES },
+  ...Object.keys(LIBRARY_ROOTS).map(libraryRoot),
+  { prefix: "packages/web-plugin/src/", dir: WEB_PLUGIN_SRC, rules: libraryRules(WEB_PLUGIN_SRC) },
+];
+
+/**
+ * The root-relative file an alias specifier (`@prismshadow/penguin-web/internal`, a library
+ * domain's `web` entry, a feature alias) lands on, through the alias table the app compiles with
+ * (vite.config.ts's `libraryWebAliases`): the scanned root it sits in and the path under it.
+ * `null` when nothing in a scanned root matches (the UI package, the server's types — outside
+ * the scan); `undefined` when the alias matches but names no file, which fails the test rather
+ * than silently narrowing it.
+ */
+function resolveAlias(spec: string): { root: Root; rel: string } | null | undefined {
+  for (const { find, replacement } of libraryWebAliases) {
+    const match = typeof find === "string" ? (spec === find ? [spec] : null) : find.exec(spec);
+    if (match === null) continue;
+    const base = match.length > 1 ? replacement.replace("$1", match[1]!) : replacement;
+    const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
+    for (const candidate of candidates) {
+      const root = ROOTS.find((r) => candidate.startsWith(`${r.dir}/`));
+      if (root === undefined) return null; // the alias names a file outside the scanned roots
+      const rel = posix.relative(root.dir, candidate);
+      try {
+        if (statSync(join(root.dir, rel)).isFile()) return { root, rel };
+      } catch {
+        /* not a file: try the next candidate shape */
+      }
+    }
+    return undefined;
+  }
+  return null;
+}
+
+/** Wraps a resolved root-relative path with the root it resolved in. */
+const withRoot = (root: Root) => (rel: string | null | undefined) =>
+  rel === undefined || rel === null ? rel : { root, rel };
+
+/** The module-directory key a file belongs to, prefixed by its root so roots cannot collide. */
+const moduleKeyOf = (root: Root, file: string): string | null => {
+  const dir = root.rules.moduleDirOf(file);
+  return dir === null ? null : `${root.prefix}${dir}`;
+};
+
+/**
+ * The rules applied across all the roots at once: one edge table, one cycle check — the app's
+ * sources, the library web halves and the plugin face are one compiled program, and a boundary
+ * the compilation crosses is a boundary the scan must see.
+ */
+function scanAll(): Scan {
+  const violations = new Set<string>();
+  const unresolved: string[] = [];
+  const featureEdges = new Map<string, Set<string>>();
+  const isFile = (root: Root, rel: string): boolean => {
     try {
-      return statSync(join(root, rel)).isFile();
+      return statSync(join(root.dir, rel)).isFile();
     } catch {
       return false;
     }
   };
-  const result = scan(
-    sourceFiles(root),
-    (rel) => readFileSync(join(root, rel), "utf8"),
-    isFile,
-    libraryRules(root),
-  );
-  const prefix = libraryPrefix(domain);
-  return {
-    violations: result.violations.map((line) => prefix + line),
-    unresolved: result.unresolved.map((line) => prefix + line),
-  };
+  const files = ROOTS.flatMap((root) => sourceFiles(root.dir).map((rel) => ({ root, rel })));
+  for (const { root, rel } of files) {
+    const own = moduleKeyOf(root, rel);
+    const from = `${root.prefix}${rel}`;
+    for (const spec of specifiers(readFileSync(join(root.dir, rel), "utf8"))) {
+      const target = spec.startsWith(".")
+        ? withRoot(root)(resolveImport(rel, spec, (candidate) => isFile(root, candidate)))
+        : resolveAlias(spec);
+      if (target === undefined) unresolved.push(`${from}: ${spec}`);
+      if (target == null || !/\.tsx?$/.test(target.rel)) continue;
+      const to = `${target.root.prefix}${target.rel}`;
+      const targetRules = target.root.rules;
+      // A module class is imported by its own root's composition root — or by the app's
+      // composition root, which lists every module the app compiles in, whatever root it sits in.
+      if (isModuleFile(target.rel)) {
+        if (!(
+          (root === target.root && rel === targetRules.compositionRoot) ||
+          rel === COMPOSITION_ROOT
+        )) {
+          violations.add(`${from} -> ${to}`);
+        }
+        continue;
+      }
+      const other = moduleKeyOf(target.root, target.rel);
+      if (other === null || other === own) continue;
+      if (
+        root === target.root &&
+        targetRules.compositionRootMayImportIndex &&
+        targetRules.isIndexFile(target.rel) &&
+        rel === targetRules.compositionRoot
+      ) {
+        continue;
+      }
+      if (own === null) {
+        // A library may use the frame's public surface (the router's types); never a feature.
+        if (!targetRules.libraryMayImport(other)) violations.add(`${from} -> ${to}`);
+        continue;
+      }
+      if (!targetRules.isIndexFile(target.rel)) violations.add(`${from} -> ${to}`);
+      const set = featureEdges.get(own) ?? new Set<string>();
+      set.add(other);
+      featureEdges.set(own, set);
+    }
+  }
+  for (const line of cycleEdges(featureEdges)) violations.add(line);
+  return { violations: [...violations].sort(), unresolved };
 }
 
 function baseline(): string[] {
@@ -380,33 +487,28 @@ describe("the import scan", () => {
 });
 
 describe("module boundaries in packages/web/src and the library web halves", () => {
-  const actual = (() => {
-    const src = scanSrc();
-    const libraries = Object.keys(LIBRARY_ROOTS).map(scanLibrary);
-    return {
-      violations: [...src.violations, ...libraries.flatMap((s) => s.violations)].sort(),
-      unresolved: [...src.unresolved, ...libraries.flatMap((s) => s.unresolved)].sort(),
-    };
-  })();
+  const actual = scanAll();
   const recorded = baseline();
 
-  it("scans the library web halves the app compiles in", () => {
-    expect(Object.keys(LIBRARY_ROOTS).sort()).toEqual([
-      "agent",
-      "machine",
-      "messaging",
-      "model",
-      "observability",
-      "organization",
-      "plugin",
-      "project",
-      "sandbox",
-      "session",
-      "setting",
-      "terminal",
-      "trace",
-      "workbench",
-      "workspace",
+  it("scans the library web halves the app compiles in, and the plugin face", () => {
+    expect(ROOTS.map((root) => root.prefix).sort()).toEqual([
+      "",
+      "library/agent/src/web/",
+      "library/machine/src/web/",
+      "library/messaging/src/web/",
+      "library/model/src/web/",
+      "library/observability/src/web/",
+      "library/organization/src/web/",
+      "library/plugin/src/web/",
+      "library/project/src/web/",
+      "library/sandbox/src/web/",
+      "library/session/src/web/",
+      "library/setting/src/web/",
+      "library/terminal/src/web/",
+      "library/trace/src/web/",
+      "library/workbench/src/web/",
+      "library/workspace/src/web/",
+      "packages/web-plugin/src/",
     ]);
   });
 

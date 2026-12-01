@@ -152,6 +152,11 @@ async function open(modules: Modules, onRetry: () => void, cause?: unknown) {
     ],
     { initialEntries: ["/chat"] },
   );
+  // The contributed standing's "Go to Machines" presses the face's navigate (bridge.ts), which
+  // the host hands to this router — the same handing-over the app does (plugin-host.ts). The
+  // host is provided inside this test's fresh module graph, the one the views were imported in.
+  const host = await import("@prismshadow/penguin-web-plugin/testing");
+  host.provideTestHost({ navigate: (to) => void router.navigate(to) });
   await mount(
     h(
       modules.auth.AuthProvider,

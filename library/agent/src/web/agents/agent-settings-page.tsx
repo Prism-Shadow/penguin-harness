@@ -85,7 +85,7 @@ import {
   AgentLocationContext,
   machineInSearch,
   useAgentLocation,
-  machineLink,
+  useServerLink,
   remoteAgentsEmpty,
   publishServerAgentsChanged,
   readServerAgents,
@@ -200,13 +200,12 @@ export function AgentSettingsPage() {
   const tab: TabKey = resolveTabKey(searchParams.get("tab"), tabs, "overview", SUBPAGE_TABS);
   const machines = useServers();
   /** Whether that machine can be asked right now; null for this server, which always can. */
-  const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
+  const link = useServerLink(machineId);
   /** The machine's ssh alias, for the header; its id until the list has named it. */
   const machineLabel =
     machineId === null
       ? null
-      : (machines.state?.machines.find((m) => !m.local && m.machineId === machineId)?.alias ??
-        machineId);
+      : (machines.machines.find((m) => !m.local && m.machineId === machineId)?.label ?? machineId);
   /** The page can read the Agent: on this server, or on a connected machine. */
   const reachable = link === null || link === "connected";
   /** This server's Agent list moves with a write here; a machine's is read when its page is next shown. */

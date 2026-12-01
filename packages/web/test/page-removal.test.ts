@@ -31,7 +31,10 @@ import { HOME_PATHS, removedPagesOf, type WebAppPage } from "../src/web-app/page
 
 import { setSafeMode } from "../src/rescue/safe-mode";
 
-vi.mock("../src/state/auth", () => ({ useAuth: () => ({ user: { userId: "bob" } }) }));
+vi.mock("../src/state/auth", () => ({
+  useAuth: () => ({ user: { userId: "bob" } }),
+  useAuthIfAny: () => ({ user: { userId: "bob" } }),
+}));
 vi.mock("../src/api/endpoints", () => ({
   getContributions: vi.fn(() => new Promise<never>(() => undefined)),
 }));

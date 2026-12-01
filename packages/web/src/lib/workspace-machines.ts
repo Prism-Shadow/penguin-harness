@@ -7,7 +7,8 @@
  * that silently omits its answer is indistinguishable from a broken feature. Identified by
  * machine id and labelled by ssh alias.
  */
-import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
+import type { MachineInfo } from "@prismshadow/penguin-server/api";
+import type { FleetMachine } from "../state/servers";
 import { S } from "./strings";
 
 /** One machine a workspace can live on, and whether it can be browsed right now. */
@@ -33,21 +34,20 @@ export interface WorkspaceMachine {
  * matter. Being installed is what makes a machine a candidate; everything from there on
  * says why it is or is not usable.
  */
-export function workspaceMachines(state: MachinesResponse | null): WorkspaceMachine[] {
-  if (state === null) return [];
+export function workspaceMachines(fleet: readonly FleetMachine[]): WorkspaceMachine[] {
   const out: WorkspaceMachine[] = [];
-  for (const machine of state.machines) {
+  for (const machine of fleet) {
     if (machine.local) {
-      out.push({ id: null, label: machine.alias, local: true, selectable: true });
+      out.push({ id: null, label: machine.label, local: true, selectable: true });
       continue;
     }
-    if (machine.installed === null) continue;
+    if (!machine.installed) continue;
     if (machine.machineId === null) {
       // Installed, but nothing has minted an identity there yet — a workspace stored
       // against it could never be matched back, so it cannot be chosen.
       out.push({
         id: null,
-        label: machine.alias,
+        label: machine.label,
         local: false,
         selectable: false,
         reason: "no-identity",
@@ -58,7 +58,7 @@ export function workspaceMachines(state: MachinesResponse | null): WorkspaceMach
     // (see the machines service's listDirs). The tunnel is for reaching that machine's own
     // API, which picking a workspace does not do — requiring one here made a connect a
     // prerequisite for reading a directory listing, which it never was.
-    out.push({ id: machine.machineId, label: machine.alias, local: false, selectable: true });
+    out.push({ id: machine.machineId, label: machine.label, local: false, selectable: true });
   }
   return out;
 }

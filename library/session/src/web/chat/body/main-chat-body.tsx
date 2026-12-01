@@ -281,13 +281,14 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               {/* A conversation on a machine whose server needs a restart: its live
                                 updates stay away until then, and this says so instead of the
                                 stream retrying in silence. The notices a module contributed to
-                                stand here (ChatModule.composerNotices), each saying nothing
-                                while its subject is not in play. */}
+                                stand here (ChatModule.composerNotices), each deciding for itself
+                                whether its subject is in play — a conversation on this server
+                                hands `machineId: null` down, and a notice with nothing to say
+                                about that renders nothing. */}
                               {!draft &&
-                                pageMachineId !== null &&
-                                composerNotices().map(({ from, Notice }) => (
+                                composerNotices().map(({ id, Notice }) => (
                                   <Notice
-                                    key={from}
+                                    key={id}
                                     machineId={pageMachineId}
                                     projectId={projectId}
                                   />

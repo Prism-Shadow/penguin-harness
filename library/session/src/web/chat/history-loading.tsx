@@ -59,8 +59,7 @@ function useMachineAlias(machineId: string | null): { alias: string | null; know
   const alias =
     machineId === null
       ? null
-      : (machines.state?.machines.find((m) => !m.local && m.machineId === machineId)?.alias ??
-        null);
+      : (machines.machines.find((m) => !m.local && m.machineId === machineId)?.label ?? null);
   return { alias, known: machineId === null || alias !== null || machines.settled };
 }
 

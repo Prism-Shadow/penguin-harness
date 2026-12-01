@@ -248,8 +248,8 @@ export function WorkspaceFinder({
   // rest of the window is using.
   const machinesAccount = useServers();
   const machines = useMemo<WorkspaceMachine[]>(
-    () => (chooseMachine === true ? workspaceMachines(machinesAccount.state) : []),
-    [chooseMachine, machinesAccount.state],
+    () => (chooseMachine === true ? workspaceMachines(machinesAccount.machines) : []),
+    [chooseMachine, machinesAccount.machines],
   );
   /**
    * The browsed machine's home listing, asked for with its places: Quick access, the locations,

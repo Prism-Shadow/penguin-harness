@@ -18,14 +18,9 @@
  * answer with it.
  */
 import { useEffect, useRef } from "react";
-import {
-  agentMachines,
-  catalogKey,
-  catalogScope,
-  useAuth,
-  useReads,
-  useServers,
-} from "@prismshadow/penguin-web/internal";
+import { catalogKey, catalogScope, useAuth, useReads } from "@prismshadow/penguin-web/internal";
+import { agentMachines } from "./machine-agents";
+import { useMachines } from "./machines-account";
 import type {
   AgentMachineInfo,
   MachineCatalog,
@@ -43,7 +38,7 @@ export function useMachineCatalogs<T>(
   load: (projectId: string, machineId: string) => Promise<T>,
 ): MachineCatalog<T>[] {
   const { user } = useAuth();
-  const { state, settled } = useServers();
+  const { state, settled } = useMachines();
   const scope = user?.isAdmin && projectId ? catalogScope(projectId, user.userId) : null;
   const machines = scope ? agentMachines(state, settled) : [];
   const keys = machines.map((m) => catalogKey(scope!, m.machineId));

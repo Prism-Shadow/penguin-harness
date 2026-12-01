@@ -16,20 +16,25 @@ import type {
   ChatComposerNotice,
   ChatConversationViews,
 } from "@prismshadow/penguin-web-plugin";
+import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
-let notices: readonly { from: string; Notice: ChatComposerNotice }[] = [];
+let notices: readonly { id: string; from: string; Notice: ChatComposerNotice }[] = [];
 let covers: readonly { from: string; cover: ChatComposerCover }[] = [];
-let views: ChatConversationViews | null = null;
+let views: ChatConversationViews<ChatItem> | null = null;
 
 /** The contributed composer notices, in `order` (module.ts). */
 export function setComposerNotices(
-  next: readonly { from: string; Notice: ChatComposerNotice }[],
+  next: readonly { id: string; from: string; Notice: ChatComposerNotice }[],
 ): void {
   notices = next;
 }
 
 /** The contributed composer notices, in `order`. */
-export function composerNotices(): readonly { from: string; Notice: ChatComposerNotice }[] {
+export function composerNotices(): readonly {
+  id: string;
+  from: string;
+  Notice: ChatComposerNotice;
+}[] {
   return notices;
 }
 
@@ -41,19 +46,19 @@ export function setSessionCovers(
 }
 
 /** The contributed conversation views, in `order` (module.ts). */
-export function setConversationViews(next: ChatConversationViews | null): void {
+export function setConversationViews(next: ChatConversationViews<ChatItem> | null): void {
   views = next;
 }
 
 /** A conversation views that holds nothing: what the page reads when none is contributed. */
-const NO_VIEWS: ChatConversationViews = {
+const NO_VIEWS: ChatConversationViews<ChatItem> = {
   useHold: () => false,
   useOfflineView: () => null,
   useStanding: () => null,
 };
 
 /** The contributed conversation views, or one that holds nothing when none is contributed. */
-export function conversationViews(): ChatConversationViews {
+export function conversationViews(): ChatConversationViews<ChatItem> {
   return views ?? NO_VIEWS;
 }
 

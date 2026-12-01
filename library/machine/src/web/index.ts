@@ -6,7 +6,7 @@ export { retryStatus } from "./machine-card";
 export { jobFor } from "./machines-view";
 export { MachinePicker } from "./machine-picker";
 export { readMachine, retryReading, type RetryReading } from "./machines-view";
-export { MachinesModule } from "./module";
+export { MachinesModule, registerMachineFleet } from "./module";
 export {
   MachinesProvider,
   machinesUserEvents,
@@ -14,5 +14,14 @@ export {
   subscribeMachinesChanged,
 } from "./machines-account";
 export { machineConversationViews } from "./offline-history";
+export {
+  fleetMachines,
+  machinesAccountSnapshot,
+  publishMachinesAccount,
+  subscribeMachinesAccount,
+  useMachines,
+  type MachinesAccount,
+} from "./machines-account";
+export { machineLink, type MachineLink } from "./machine-link";
 
 export type { MachineChoice } from "./machine-picker";

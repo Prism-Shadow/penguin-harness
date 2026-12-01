@@ -15,6 +15,7 @@
  * stands still for its subject (conversation-views.ts). All take the plugin face's types.
  */
 import { Interface, type Slot } from "@prismshadow/penguin-core/kernel";
+import type { ChatItem } from "@prismshadow/penguin-web/internal";
 import type {
   ChatComposerCover,
   ChatComposerNotice,
@@ -62,5 +63,5 @@ export interface ChatSlots {
   /** A cover for the composer while the contributor's subject keeps it from being written in. */
   sessionCovers: Slot<Ordered, ChatComposerCover>;
   /** The hooks a conversation view calls when its history read stands still, first in `order`. */
-  offlineHistory: Slot<Ordered, ChatConversationViews>;
+  offlineHistory: Slot<Ordered, ChatConversationViews<ChatItem>>;
 }
