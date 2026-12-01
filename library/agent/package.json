@@ -155,7 +155,9 @@
     }
   },
   "scripts": {
-    "build": "tsup"
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
@@ -172,8 +174,10 @@
   },
   "devDependencies": {
     "@types/node": "^24",
+    "@types/react": "^19.1.0",
     "tsup": "^8",
-    "@types/react": "^19.1.0"
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
   },
   "private": true
 }

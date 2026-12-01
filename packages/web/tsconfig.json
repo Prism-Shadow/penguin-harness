@@ -59,5 +59,12 @@
       "@prismshadow/penguin-web/test/machines": ["./src/state/machines.tsx"]
     }
   },
-  "include": ["src", "test", "scripts", "vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "src",
+    "test",
+    "scripts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "../../library/*/src/web/test"
+  ]
 }
