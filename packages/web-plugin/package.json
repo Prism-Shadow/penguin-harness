@@ -17,6 +17,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./host": "./src/host.ts",
+    "./state-tree": "./src/state-tree/index.ts",
     "./testing": "./src/testing.ts"
   },
   "scripts": {

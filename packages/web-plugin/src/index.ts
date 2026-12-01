@@ -7,7 +7,8 @@
  * the Web App never imports it except through the generated list of shipped plugins. The host
  * abilities here forward to the Web App's own (bridge.ts); the slot types are the ones the Web
  * App declares its slots with (slots.ts); the string tables follow the language on screen
- * (strings.ts).
+ * (strings.ts); and the state tree (state-tree/) is the one UI tree the Web App and every
+ * plugin's slices hang their state from, re-exported beside the face it may grow on.
  */
 export {
   ApiError,
@@ -31,6 +32,50 @@ export {
   toneInk,
   toneSurface,
 } from "./bridge";
+export {
+  createWebUiStateTree,
+  shallowEqual,
+  useActiveScope,
+  useActor,
+  useHostCapabilities,
+  useNavigation,
+  useScopeResource,
+  useScopeSlice,
+  useStateTree,
+  useStateTreeSelector,
+  useTransport,
+  useViewDraft,
+  WebUiStateTreeProvider,
+} from "./state-tree";
+export type {
+  ActorState,
+  CreateWebUiStateTreeOptions,
+  DraftAttachment,
+  DraftState,
+  GlobalState,
+  HostCapabilitiesState,
+  NavigationSource,
+  NavigationState,
+  OverlayEntry,
+  OverlaysState,
+  PaneState,
+  ResourceEntry,
+  ResourcePatch,
+  ResourceStatus,
+  ScopeDescriptor,
+  ScopeEntry,
+  ScopeSliceContext,
+  ScopeSliceFactory,
+  ScopeSliceInstance,
+  ScopeStatus,
+  TransportEvent,
+  TransportState,
+  TransportStatus,
+  ViewState,
+  WebUiStateTree,
+  WebUiStateTreeProviderProps,
+  WebUiStateTreeStore,
+} from "./state-tree";
 export type {
   ApiErrorClass,
   ApiErrorShape,

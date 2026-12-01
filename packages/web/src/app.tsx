@@ -1,10 +1,15 @@
 /**
- * App root component: ClipboardWriter -> CodeHighlighter -> Locale -> Theme -> Background -> Auth -> LocaleScope ->
+ * App root component: WebUiStateTree -> ClipboardWriter -> CodeHighlighter -> Locale -> Theme -> Background -> Auth -> LocaleScope ->
  * the shell's root (the router, from the booted module tree — see web-root.ts) provider
  * composition, with the app-wide overlays (toasts, tooltips, the unsaved-changes prompt)
  * beside the router. The shared UI package's copy controls get the app's clipboard
  * writer, and every code surface of the package gets the app's worker-backed code highlighter
  * (lib/highlight/code-highlight.ts).
+ * WebUiStateTreeProvider (the L1 UI state tree, packages/web-plugin/src/state-tree) sits
+ * outermost: the tree owns nothing yet but receives the mirrors — the auth context's identity
+ * and host capabilities (state/web-ui-tree.tsx's bridge, inside AuthProvider) and the router's
+ * URL (its navigation mirror, inside the router) — while every existing context keeps working
+ * unchanged; PR-W2 migrates their consumers onto the tree.
  * LocaleScope (a remount boundary) sits inside AuthProvider: switching language rebuilds the UI tree without
  * re-fetching auth, avoiding a full-screen white flash from RequireAuth briefly seeing user=undefined.
  * Also installs the app-wide file-drop guard: a file dropped outside the chat area — the only
@@ -26,10 +31,12 @@ import {
   Toaster,
   TooltipLayer,
 } from "@prismshadow/penguin-ui";
+import { WebUiStateTreeProvider } from "@prismshadow/penguin-web-plugin/state-tree";
 import { LocaleProvider, LocaleScope } from "./state/locale";
 import { ThemeProvider } from "./state/theme";
 import { BackgroundProvider } from "./state/background";
 import { AuthProvider } from "./state/auth";
+import { WebUiIdentityBridge } from "./state/web-ui-tree";
 import type { AppRouterProps } from "./web-app/router";
 import { UnsavedPrompt } from "./lib/unsaved/unsaved-prompt";
 import { RescuePalette } from "./rescue/palette";
@@ -67,52 +74,56 @@ export function App({
     };
   }, []);
   return (
-    <ClipboardWriterProvider write={writeClipboard}>
-      <CodeHighlighterProvider highlight={highlightCode}>
-        <LocaleProvider>
-          <ThemeProvider>
-            <BackgroundProvider>
-              <AuthProvider>
-                <LocaleScope>
-                  {/* What every problem report knows of where it ran. */}
-                  <ReportEnvironmentSync />
-                  {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
-                      CrashBoundary is the last line against a blank window if even the rescue
-                      panel crashes. */}
-                  <CrashBoundary className="h-dvh">
-                    <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
-                      <Root {...(initialPath === undefined ? {} : { initialPath })} />
+    <WebUiStateTreeProvider>
+      <ClipboardWriterProvider write={writeClipboard}>
+        <CodeHighlighterProvider highlight={highlightCode}>
+          <LocaleProvider>
+            <ThemeProvider>
+              <BackgroundProvider>
+                <AuthProvider>
+                  <LocaleScope>
+                    {/* The L1 tree's identity and host mirrors; write-only (state/web-ui-tree.tsx). */}
+                    <WebUiIdentityBridge />
+                    {/* What every problem report knows of where it ran. */}
+                    <ReportEnvironmentSync />
+                    {/* The rescue boundary renders the rescue panel (safe mode, reload) first;
+                        CrashBoundary is the last line against a blank window if even the rescue
+                        panel crashes. */}
+                    <CrashBoundary className="h-dvh">
+                      <ErrorBoundary fallback={(error) => <RescuePanel error={error} />}>
+                        <Root {...(initialPath === undefined ? {} : { initialPath })} />
+                      </ErrorBoundary>
+                    </CrashBoundary>
+                    <ErrorBoundary fallback={() => null}>
+                      <SafeModeMarker />
                     </ErrorBoundary>
-                  </CrashBoundary>
-                  <ErrorBoundary fallback={() => null}>
-                    <SafeModeMarker />
-                  </ErrorBoundary>
-                  {/* The workbench palette's full-page exit (open the rescue panel over
-                      everything): mounted at the root, outside the page tree, so it works on
-                      every route and survives the page that opened the workbench going away. */}
-                  <ErrorBoundary fallback={() => null}>
-                    <RescuePalette />
-                  </ErrorBoundary>
-                  {/* Top toast overlay: portaled to body on the `toast` layer, above dialogs, shared site-wide. */}
-                  <Toaster />
-                  {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
-                  <ReportHost />
-                  {/* Long operations' progress cards, bottom right (an Agent's files being removed). */}
-                  <ProgressToasts />
-                  {/* The one "discard unsaved changes?" prompt every leave asks through, and the
-                    unload guard while a form is dirty. Inside LocaleScope, so it reads the
-                    dictionary of the language on screen. */}
-                  <UnsavedPrompt />
-                  {/* The hover hints of every `data-tooltip` element: one listener set, one panel. */}
-                  <TooltipLayer />
-                  {/* The desktop window's buttons and its band's height; nothing in a browser. */}
-                  <WindowChrome />
-                </LocaleScope>
-              </AuthProvider>
-            </BackgroundProvider>
-          </ThemeProvider>
-        </LocaleProvider>
-      </CodeHighlighterProvider>
-    </ClipboardWriterProvider>
+                    {/* The workbench palette's full-page exit (open the rescue panel over
+                        everything): mounted at the root, outside the page tree, so it works on
+                        every route and survives the page that opened the workbench going away. */}
+                    <ErrorBoundary fallback={() => null}>
+                      <RescuePalette />
+                    </ErrorBoundary>
+                    {/* Top toast overlay: portaled to body on the `toast` layer, above dialogs, shared site-wide. */}
+                    <Toaster />
+                    {/* The problem report opened from a toast, a notice or a crash: one dialog. */}
+                    <ReportHost />
+                    {/* Long operations' progress cards, bottom right (an Agent's files being removed). */}
+                    <ProgressToasts />
+                    {/* The one "discard unsaved changes?" prompt every leave asks through, and the
+                      unload guard while a form is dirty. Inside LocaleScope, so it reads the
+                      dictionary of the language on screen. */}
+                    <UnsavedPrompt />
+                    {/* The hover hints of every `data-tooltip` element: one listener set, one panel. */}
+                    <TooltipLayer />
+                    {/* The desktop window's buttons and its band's height; nothing in a browser. */}
+                    <WindowChrome />
+                  </LocaleScope>
+                </AuthProvider>
+              </BackgroundProvider>
+            </ThemeProvider>
+          </LocaleProvider>
+        </CodeHighlighterProvider>
+      </ClipboardWriterProvider>
+    </WebUiStateTreeProvider>
   );
 }

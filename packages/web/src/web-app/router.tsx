@@ -40,6 +40,7 @@ import { releaseBootWallpaper } from "@prismshadow/penguin-ui/boot";
 import { routePattern } from "../lib/route-pattern";
 import { NavigationGuard } from "../lib/unsaved/navigation-guard";
 import { useAuth } from "../state/auth";
+import { WebUiNavigationMirror } from "../state/web-ui-tree";
 import { useRuntimeLanguages } from "../lib/use-runtime-languages";
 import { ProjectProvider } from "../state/project";
 import { MachinesProvider } from "../state/machines";
@@ -110,6 +111,9 @@ function RootFrame() {
   }, [settled]);
   return (
     <>
+      {/* The URL is the one writer of the tree's navigation (state/web-ui-tree.tsx); every
+          route's address lands here, the login page's included. */}
+      <WebUiNavigationMirror />
       <NavigationGuard />
       <Outlet />
     </>
