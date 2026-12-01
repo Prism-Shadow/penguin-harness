@@ -315,6 +315,8 @@ describe("affected CI", { concurrency: false }, () => {
       addPackage("workspace", [], "library"),
       addPackage("workbench", [], "library"),
       addPackage("machine", [], "library"),
+      addPackage("http", [], "library"),
+      addPackage("plugin", [], "library"),
       (() => {
         const pkgName = "@prismshadow/penguin-library-cli";
         write(
@@ -377,6 +379,16 @@ describe("affected CI", { concurrency: false }, () => {
     );
     write("plugins/goal/hooks/run.js", "export const hook = true;\n");
     write("packages/web/index.html", "<html></html>\n");
+    write("library/http/src/page-csp.ts", "export const WEB_APP_CSP = 'default-src';\n");
+    write(
+      "packages/web/vite.config.ts",
+      'import { WEB_APP_CSP } from "../../library/http/src/page-csp";\nexport default WEB_APP_CSP;\n',
+    );
+    write("library/workbench/src/page-sdk.ts", "export const pageSdkFile = 'sdk';\n");
+    write(
+      "packages/ui-gallery/src/mock/assets.ts",
+      'import { pageSdkFile } from "../../../../library/workbench/src/page-sdk";\nexport const a = pageSdkFile;\n',
+    );
     write("pnpm-lock.yaml", LOCKFILE);
     base = commit();
   });
@@ -771,6 +783,23 @@ describe("affected CI", { concurrency: false }, () => {
     );
   });
 
+  it("library files imported directly by web vite.config or ui-gallery select frontend coverage (MAJOR-2)", () => {
+    const csp = changed("library/http/src/page-csp.ts", { event: "pull_request" });
+    assert.equal(csp.full, false);
+    assert.ok(
+      csp.packages.includes(name("web")),
+      "page-csp.ts is imported by packages/web/vite.config.ts",
+    );
+    assert.equal(csp.e2e, true, "browser-smoke runs for web CSP changes");
+    git("reset", "--hard", "--quiet", base);
+    const sdk = changed("library/workbench/src/page-sdk.ts", { event: "pull_request" });
+    assert.equal(sdk.full, false);
+    assert.ok(
+      sdk.packages.includes(name("ui-gallery")),
+      "page-sdk.ts is imported by packages/ui-gallery",
+    );
+  });
+
   it("the CLI entry point writes GITHUB_OUTPUT and GITHUB_STEP_SUMMARY cleanly for push and PR events", () => {
     write("library/workspace/src/workspace-files-service.ts", "export const x = 1;\n");
     commit();
@@ -790,8 +819,18 @@ describe("affected CI", { concurrency: false }, () => {
         },
         encoding: "utf8",
       });
+      const output = readFileSync(out, "utf8");
+      assert.ok(output.includes("macos_tests=true"), `GITHUB_OUTPUT has macos_tests for ${ev}`);
+      assert.ok(
+        output.includes("live_provider=false"),
+        `GITHUB_OUTPUT has live_provider for ${ev}`,
+      );
       const summary = readFileSync(sum, "utf8");
-      assert.ok(summary.includes("Cross-OS tests"), `summary written for ${ev}`);
+      if (ev === "push") {
+        assert.ok(summary.includes("affected packages on this non-PR event"), summary);
+      } else {
+        assert.ok(summary.includes("OS-sensitive input changed"), summary);
+      }
       rmSync(out, { force: true });
       rmSync(sum, { force: true });
     }
@@ -1259,13 +1298,25 @@ describe("affected CI", { concurrency: false }, () => {
       assert.equal(migrate.windows_tests, true);
       for (const rel of [
         "library/machine/src/checkout-image.ts",
+        "library/machine/src/commands.ts",
         "library/cli/src/console-input.ts",
+        "library/plugin/src/install.ts",
       ]) {
         git("reset", "--hard", "--quiet", base);
         const plan = changed(rel, { event: "pull_request" });
         assert.equal(plan.macos_tests, true, rel);
         assert.equal(plan.windows_tests, true, rel);
       }
+      // Content-based OS branch detection: any unlisted backend file branching on process.platform keeps cross-OS
+      git("reset", "--hard", "--quiet", base);
+      write(
+        "library/session/src/manager.js",
+        'export const isWin = process.platform === "win32";\n',
+      );
+      commit();
+      const dynamicOs = planCI({ cwd, base, event: "pull_request" });
+      assert.equal(dynamicOs.macos_tests, true);
+      assert.equal(dynamicOs.windows_tests, true);
     });
 
     it("a lockfile change keeps macOS and Windows on a pull request", () => {

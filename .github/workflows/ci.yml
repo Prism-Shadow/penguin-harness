@@ -114,7 +114,22 @@ jobs:
           ref: ${{ inputs.ref || '' }}
       - uses: ./.github/actions/setup
       - name: CI and packaging script regressions
-        run: node --test scripts/test/ci-plan.test.mjs scripts/test/ci-gate.test.mjs scripts/test/offline-archives.test.mjs scripts/test/build-plugins.test.mjs scripts/test/check-native-glibc.test.mjs scripts/test/stage-linux-pty.test.mjs
+        run: |
+          all=(
+            scripts/test/ci-plan.test.mjs
+            scripts/test/ci-gate.test.mjs
+            scripts/test/offline-archives.test.mjs
+            scripts/test/build-plugins.test.mjs
+            scripts/test/check-native-glibc.test.mjs
+            scripts/test/stage-linux-pty.test.mjs
+          )
+          if [ -n "${{ inputs.ref }}" ]; then
+            present=()
+            for f in "${all[@]}"; do [ -f "$f" ] && present+=("$f"); done
+            [ "${#present[@]}" -gt 0 ] && node --test "${present[@]}"
+          else
+            node --test "${all[@]}"
+          fi
       - name: Code style (Prettier)
         run: pnpm format:check
 
@@ -198,7 +213,12 @@ jobs:
           name: linux-pty-ci
           path: linux-pty
       - name: Stage the portable Linux node-pty bindings
-        run: node scripts/stage-linux-pty.mjs linux-pty
+        run: |
+          if [ -n "${{ inputs.ref }}" ] && [ ! -f scripts/stage-linux-pty.mjs ]; then
+            echo "Skipping portable node-pty staging: scripts/stage-linux-pty.mjs absent in older ref"
+          else
+            node scripts/stage-linux-pty.mjs linux-pty
+          fi
       # --registry also asks npm which published names do not exist yet. A new package is
       # legitimate, so that is a warning rather than a failure -- but it has to be seen before the
       # tag, because the release's OIDC exchange cannot create a name npm has never seen.

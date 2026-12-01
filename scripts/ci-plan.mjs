@@ -46,7 +46,15 @@ const OS_SENSITIVE_PATHS = new Set([
   "library/machine/src/checkout-image.ts",
   "library/machine/src/commands.ts",
   "library/cli/src/console-input.ts",
+  "library/plugin/src/install.ts",
 ]);
+/**
+ * Content markers of OS-specific runtime branching (excluding browser-only src/web/ code):
+ * a pull request changing any non-web source containing one of these keeps macOS and Windows
+ * automatically, without waiting for the path to be added to a manual list.
+ */
+const OS_SENSITIVE_CONTENT =
+  /\b(?:process\.platform|os\.platform|win32|darwin|cmd\.exe|COMSPEC|powershell|pwsh)\b|["'][^"']*\.cmd["']|["']junction["']/;
 /**
  * Packages whose own sources carry OS-specific behavior (process spawning, the terminal's ptys,
  * the sandbox plugins, the packed app): a pull request changing one keeps macOS and Windows
@@ -214,6 +222,31 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       (entry) => `${subpath}/${entry.replaceAll("\\", "/")}`,
     );
   };
+  const isFile = (full) => {
+    try {
+      return statSync(full).isFile();
+    } catch {
+      return false;
+    }
+  };
+  const resolveModuleFile = (rootPath, relBase) => {
+    const tsMapped = relBase.endsWith(".js")
+      ? ["ts", "tsx", "mts", "cts"].map((e) => `${relBase.slice(0, -2)}${e}`)
+      : relBase.endsWith(".jsx")
+        ? [`${relBase.slice(0, -3)}tsx`]
+        : relBase.endsWith(".mjs")
+          ? [`${relBase.slice(0, -3)}mts`]
+          : relBase.endsWith(".cjs")
+            ? [`${relBase.slice(0, -3)}cts`]
+            : [];
+    const candidates = [
+      relBase,
+      ...tsMapped,
+      ...MODULE_EXTENSIONS.map((e) => `${relBase}.${e}`),
+      ...MODULE_EXTENSIONS.map((e) => `${relBase}/index.${e}`),
+    ];
+    return candidates.find((c) => isFile(join(rootPath, c))) ?? null;
+  };
   const closureCache = new Map();
   /** Files reachable from `entryFiles` through relative imports that stay inside `ownerPath`. */
   const closureFrom = (ownerPath, entryFiles) => {
@@ -233,39 +266,80 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         for (const match of text.matchAll(pattern)) {
           const spec = match[1];
           if (!spec || !spec.startsWith(".")) continue;
-          const base = relative(ownerPath, resolve(ownerPath, dirname(file), spec)).replaceAll(
+          const relBase = relative(ownerPath, resolve(ownerPath, dirname(file), spec)).replaceAll(
             "\\",
             "/",
           );
-          if (base.startsWith("..")) continue;
-          const isFile = (full) => {
-            try {
-              return statSync(full).isFile();
-            } catch {
-              return false;
-            }
-          };
-          const tsMapped = base.endsWith(".js")
-            ? ["ts", "tsx", "mts", "cts"].map((e) => `${base.slice(0, -2)}${e}`)
-            : base.endsWith(".jsx")
-              ? [`${base.slice(0, -3)}tsx`]
-              : base.endsWith(".mjs")
-                ? [`${base.slice(0, -3)}mts`]
-                : base.endsWith(".cjs")
-                  ? [`${base.slice(0, -3)}cts`]
-                  : [];
-          const candidates = [
-            base,
-            ...tsMapped,
-            ...MODULE_EXTENSIONS.map((e) => `${base}.${e}`),
-            ...MODULE_EXTENSIONS.map((e) => `${base}/index.${e}`),
-          ];
-          const target = candidates.find((c) => isFile(join(ownerPath, c)));
+          if (relBase.startsWith("..")) continue;
+          const target = resolveModuleFile(ownerPath, relBase);
           if (target && !seen.has(target)) queue.push(target);
         }
       }
     }
     return seen;
+  };
+  /**
+   * Library files outside `src/web/` that the Web App or UI Gallery imports directly by relative
+   * path (for example `packages/web/vite.config.ts -> library/http/src/page-csp.ts` and
+   * `packages/ui-gallery -> library/workbench/src/page-sdk.ts`), indexed by library dir.
+   */
+  let frontendDirectLibrarySeeds = null;
+  let frontendDirectLibraryImporters = null;
+  const ensureFrontendLibraryScan = () => {
+    if (frontendDirectLibrarySeeds !== null) return;
+    frontendDirectLibrarySeeds = new Map();
+    frontendDirectLibraryImporters = new Map();
+    const scanEntries = [];
+    for (const pkgName of WEB_SIDE) {
+      const pkg = byName.get(pkgName);
+      if (!pkg) continue;
+      for (const f of filesUnder(join(pkg.path, "src"), "src")) {
+        scanEntries.push([pkgName, join(pkg.path, f)]);
+      }
+      for (const cfg of ["vite.config.ts", "vite.config.mts", "vitest.config.ts"]) {
+        const full = join(pkg.path, cfg);
+        if (isFile(full)) scanEntries.push([pkgName, full]);
+      }
+    }
+    for (const [pkgName, full] of scanEntries) {
+      let text;
+      try {
+        text = readFileSync(full, "utf8");
+      } catch {
+        continue;
+      }
+      if (!text.includes("library/")) continue;
+      for (const pattern of IMPORT_SPECS) {
+        for (const match of text.matchAll(pattern)) {
+          const spec = match[1];
+          if (!spec || !spec.startsWith(".")) continue;
+          const resolved = relative(cwd, resolve(dirname(full), spec)).replaceAll("\\", "/");
+          if (!resolved.startsWith("library/")) continue;
+          const parts = resolved.split("/");
+          if (parts.length < 3) continue;
+          const libDir = `${parts[0]}/${parts[1]}`;
+          const relInside = parts.slice(2).join("/");
+          const target = resolveModuleFile(join(cwd, libDir), relInside);
+          if (!target) continue;
+          if (!frontendDirectLibrarySeeds.has(libDir)) {
+            frontendDirectLibrarySeeds.set(libDir, new Set());
+          }
+          frontendDirectLibrarySeeds.get(libDir).add(target);
+          if (!frontendDirectLibraryImporters.has(libDir)) {
+            frontendDirectLibraryImporters.set(libDir, new Set());
+          }
+          frontendDirectLibraryImporters.get(libDir).add(pkgName);
+        }
+      }
+    }
+  };
+  const directWebSeedsForLibrary = (ownerDir) => {
+    ensureFrontendLibraryScan();
+    return [...(frontendDirectLibrarySeeds.get(ownerDir) ?? [])];
+  };
+  const directWebImportersForLibrary = (ownerDir) => {
+    ensureFrontendLibraryScan();
+    return [...(frontendDirectLibraryImporters.get(ownerDir) ?? [])];
   };
   /** A manifest `exports` entry resolved to the source file it ships, when one exists. */
   const exportSource = (ownerPath, target) => {
@@ -292,7 +366,10 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
    */
   const libraryClosures = (owner) => {
     if (!closureCache.has(owner.name)) {
-      const webEntries = filesUnder(join(owner.path, "src/web"), "src/web");
+      const webEntries = [
+        ...filesUnder(join(owner.path, "src/web"), "src/web"),
+        ...directWebSeedsForLibrary(owner.dir),
+      ];
       const barrel = MODULE_EXTENSIONS.map((e) => `src/index.${e}`).find((f) =>
         existsSync(join(owner.path, f)),
       );
@@ -478,6 +555,7 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       const side = librarySide(owner, rest);
       if (side === "both") {
         add(owner.name);
+        for (const importer of directWebImportersForLibrary(owner.dir)) add(importer);
         return true;
       }
       addDirect(owner.name);
@@ -487,7 +565,16 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         if (byName.get(dependent)?.dir?.startsWith("library/")) addDirect(dependent);
       }
       if (side === "web") {
-        add(`${prefix}web`);
+        const directImporters = directWebImportersForLibrary(owner.dir);
+        if (
+          directImporters.length > 0 &&
+          !rest.startsWith("src/web/") &&
+          !directImporters.includes(`${prefix}web`)
+        ) {
+          for (const importer of directImporters) add(importer);
+        } else {
+          add(`${prefix}web`);
+        }
       } else {
         libraryServerTouched = true;
         // The server resolves every library package, and the packages that resolve the server
@@ -774,7 +861,15 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     event !== "pull_request" ||
     full ||
     relocked.size > 0 ||
-    files.some((file) => OS_SENSITIVE_FILE.test(file) || OS_SENSITIVE_PATHS.has(file)) ||
+    files.some((file) => {
+      if (OS_SENSITIVE_FILE.test(file) || OS_SENSITIVE_PATHS.has(file)) return true;
+      if (file.includes("/src/web/") || !/\.[cm]?[jt]sx?$/.test(file)) return false;
+      try {
+        return OS_SENSITIVE_CONTENT.test(readFileSync(join(cwd, file), "utf8"));
+      } catch {
+        return false;
+      }
+    }) ||
     installer ||
     runtime ||
     [...changedOwners].some((name) => {
