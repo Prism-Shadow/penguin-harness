@@ -246,5 +246,10 @@ describe("TSX pages on a server without the page runtime", { timeout: 30_000 }, 
     expect(error).toContain("ui/ has TSX pages, but this server has no page runtime");
     expect(error).toContain(path.join(t.deps.config.webDist, "workbench-runtime", "manifest.json"));
     expect((await reload(owner, "plain")).error).toBeNull();
+
+    // Malformed percent-encoding in ui/* must answer 404 rather than an unhandled URIError 500.
+    const bad = await owner.get(`${BASE}/plain/ui/%E0%A4%A`);
+    expect(bad.status).toBe(404);
+    expect(await bad.json()).toMatchObject({ error: { code: "not_found" } });
   });
 });

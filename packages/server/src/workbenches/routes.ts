@@ -685,7 +685,14 @@ export function workbenchRoutes(deps: WorkbenchRouteDeps): Hono<AppEnv> {
     const { projectId, agentId } = scope(c);
     const id = c.req.param("id");
     const rel = c.req.path.split(`/workbenches/${id}/ui/`)[1] ?? "";
-    const file = await deps.workbenches.uiFile(projectId, agentId, id, decodeURIComponent(rel));
+    let decoded: string | null;
+    try {
+      decoded = decodeURIComponent(rel);
+    } catch {
+      decoded = null;
+    }
+    const file =
+      decoded === null ? null : await deps.workbenches.uiFile(projectId, agentId, id, decoded);
     if (file === null)
       throw new HttpError(404, "not_found", "No such file in the workbench's ui/.");
     const body = await fs.readFile(file.path);
