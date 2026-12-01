@@ -3,7 +3,9 @@
  * written once; the pick list offers each usable id once, in the listing's order, and counts
  * the entries it leaves out; the imported rows keep the order they are given, skip and count
  * the entries that produce no row (duplicates, and ids the config could not hold), and store
- * nothing of the connection — each persists as a bare model that follows its group.
+ * nothing of the connection — each persists as a bare model that follows its group, carrying
+ * the custom-model context default rather than a window the rest of the app would read at the
+ * 128000 unknown-window assumption.
  */
 import { describe, expect, it } from "vitest";
 import type { ModelInfo } from "@prismshadow/penguin-server/api";
@@ -108,7 +110,7 @@ describe("buildImportedRows", () => {
     expect(skipped).toBe(1);
   });
 
-  it("produces rows that persist bare once the group holds the protocol", () => {
+  it("produces rows that persist bare but for the context default once the group holds the protocol", () => {
     const { rows } = buildImportedRows([], "mygw", ["m-x"]);
     // The page judges each row against its group as the import's own request leaves it.
     const group = applyProviderUpdate(undefined, groupImportConnection(config));
@@ -116,7 +118,15 @@ describe("buildImportedRows", () => {
       provider: "mygw",
       modelId: "m-x",
       vision: false,
+      contextWindow: 1000000,
     });
+  });
+
+  it("carries the custom-model context default, so the app never reads an imported model at 128000", () => {
+    // The add-model dialog's save writes the same default for a custom model left blank; the
+    // import path has no dialog, so the default travels on the row itself (issue #2019).
+    const { rows } = buildImportedRows([], "mygw", ["m-x"]);
+    expect(rows[0]!.contextWindow).toBe("1000000");
   });
 
   it("would carry the compatible protocol if the group had none, so no model is left unstartable", () => {
