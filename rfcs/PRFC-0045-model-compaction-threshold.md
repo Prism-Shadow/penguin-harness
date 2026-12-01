@@ -21,6 +21,8 @@ A positive value keeps its current meaning: a manual threshold, capped by the wi
 
 `-1` still turns context-size compaction off.
 
+Agents and model entries already on disk keep today's threshold until their owner runs Update kernel, clears the field, or restores the model defaults.
+
 Under this rule, Gemini 3.1 Pro compacts at 175,000 tokens, below its 200K surcharge, while a 1M-window model without tiers compacts at 967,232 tokens instead of 256,000.
 
 ## Motivation
@@ -137,6 +139,8 @@ A Session whose context rotates from Gemini 3.1 Pro to a flat-priced 1M model mo
 
 On the Agent settings page, an empty "Context token threshold" field on the Runtime tab means automatic.
 
+The field reads "Automatic" rather than a number, because the number depends on the model each Session runs.
+
 The composer's context panel draws its compaction threshold at the automatic value for the Session's model.
 
 ### Setting a manual threshold
@@ -204,21 +208,29 @@ The composer's window notice only fires for a manual value, because an automatic
 
 Clearing it through the Agent config API, or leaving the "Context token threshold" field empty on the Runtime tab, removes the key and returns the Agent to the automatic threshold.
 
-### Seeded defaults and the kernel
+### Existing Agents and Projects
 
 New Agents are seeded without `max_context_length`.
 
 The seeded runtime tab changes, so the kernel advances, and Update kernel rewrites a runtime tab that still equals a recorded default, which removes the key.
 
-A runtime tab the owner edited is kept whole, together with its stored `256000` or `128000`.
+A runtime tab the owner edited is kept whole, and its stored `256000` or `128000` stays a manual threshold.
+
+Nothing tells a seeded value from one the owner chose, so no reader guesses: the owner returns such an Agent to automatic by clearing the field or by choosing the automatic threshold in the context panel's dialog.
+
+A model entry whose pricing still has the three-bucket shape from before [PRFC-0041](./PRFC-0041-tiered-cache-pricing.md#reference-level-explanation), with no `input` rate, carries no tier information.
+
+Its automatic threshold stays at today's `min(256000, W - reserve(W))` until Restore defaults or an edit gives the entry the current pricing shape, the same step that brings its prices up to date under PRFC-0041.
+
+The rule stays for as long as PRFC-0041 reads three-bucket entries.
 
 ### Dependency on the PRFC-0041 tiers
 
 The ceiling reads the tiers that [PRFC-0041](./PRFC-0041-tiered-cache-pricing.md#reference-level-explanation) adds to model entries.
 
-An entry without them has its window as its ceiling.
+An entry in the current pricing shape without tiers has its window as its ceiling, because its pricing declares it flat.
 
-An entry for Gemini 3.1 Pro or Claude Haiku 5.5 that lacks its tiers would therefore compact at 1,015,808 or 967,232, deeper into the surcharge than today.
+Entries priced before PRFC-0041 keep today's threshold, so whichever of the two designs an installation adopts first, no tiered model moves deeper into its surcharge.
 
 ### Corner cases
 
@@ -235,6 +247,8 @@ An entry for Gemini 3.1 Pro or Claude Haiku 5.5 that lacks its tiers would there
   That request and the compaction request after it are billed at the tier rate, and the next context starts below the boundary.
 
 - **Unknown window**: an entry with no usable `context_window` derives from the assumed 128,000 as today, and a boundary below 128,000 still lowers the ceiling.
+
+- **Uncosted entries**: an entry without pricing declares no tiers, so its window is its ceiling.
 
 - **Turn-count compaction**: `max_session_turns` is unaffected.
 
@@ -253,7 +267,7 @@ The manual path keeps today's cap, and the automatic path never exceeds it.
 
 ### The default stays below the first rate tier
 
-> However a model's pricing is declared, an [automatic compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) still sits a reserve below the first boundary of the model's [context-length rate tiers](./PRFC-0041-tiered-cache-pricing.md#guide-level-explanation).
+> However a model's pricing is declared, an [automatic compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) still sits a reserve below the first boundary of the [context-length rate tiers](./PRFC-0041-tiered-cache-pricing.md#guide-level-explanation) that the model's pricing declares.
 
 Crossing a boundary raises the price of every later request in that context.
 
@@ -282,6 +296,8 @@ The Agent's config says whether the threshold is automatic, and the model's wind
 
 - Existing Agents keep their seeded value until the owner runs Update kernel or clears the field.
 
+  Model entries priced before PRFC-0041 keep today's threshold until the owner restores or edits them.
+
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
@@ -305,6 +321,12 @@ The Agent's config says whether the threshold is automatic, and the model's wind
 
   Taking the reserve for the ceiling makes a tiered model behave like a model whose window is the boundary, the size the reserve was designed for.
 
+- **Reading a stored `256000` or `128000` as automatic**. Nothing tells the seed from an owner's choice, so a deliberate setting would change without notice.
+
+- **A one-time migration of Agent configs or model entries**. It rewrites files the owner may have edited by hand, and PRFC-0041 keeps seeded model entries as they are by design.
+
+- **The catalog's tiers for entries that lack them**. Compaction would read a second source of tiers that cost estimates do not, and the two would disagree on the same entry.
+
 - **Doing nothing**. Gemini 3.1 Pro and Claude Haiku 5.5 users keep paying the surcharge between the boundary and 256,000, and 1M models keep compacting at a quarter of their window.
 
 ## Prior art
@@ -325,23 +347,7 @@ None of the three reads price tiers.
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-- **Stored `256000` and `128000` in edited runtime tabs**. Left alone, they keep working as manual thresholds, so nothing breaks, but those Agents keep today's behavior until the owner clears the field.
-
-  The options are to keep them and document the reset path, to read exactly `256000` and `128000` as automatic, or to remove them once in a migration.
-
-  Reading them as automatic cannot tell a deliberate choice from the seed.
-
-  Which option to take is the repository owner's call.
-
-- **Projects whose model rows predate the catalog's tiers**. [PRFC-0041](./PRFC-0041-tiered-cache-pricing.md#drawbacks) keeps seeded `.project_config.toml` rows until the owner restores defaults.
-
-  An Agent moved to automatic on such a Project would compact Gemini 3.1 Pro at 1,015,808.
-
-  The options are to rely on Restore defaults, to let the host supply the catalog's first boundary when a row has no `tiers`, or to add tiers to unedited rows once.
-
-  This is also the owner's call.
-
-- **What the empty Runtime field shows**. It can show the number derived for the Agent's default model or a plain "Automatic" label; the choice will be settled during UI implementation.
+None.
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities

@@ -21,6 +21,8 @@ Agent 的 `compaction.max_context_length` 改为可选，新建 Agent 不再写�
 
 `-1` 仍表示关闭按上下文长度的压缩。
 
+已在盘上的 Agent 与模型条目保持现在的阈值，直到所有者执行「更新内核」、清空该字段或恢复模型默认值。
+
 按此规则，Gemini 3.1 Pro 在 175,000 Token 时压缩，低于它 200K 起的加价档；没有分档的 1M 窗口模型在 967,232 Token 时压缩，不再是 256,000。
 
 ## Motivation
@@ -137,6 +139,8 @@ Session 的上下文从 Gemini 3.1 Pro 轮换到一个固定单价的 1M 模型�
 
 Agent 设置页「运行参数」标签中，「上下文 Token 阈值」留空即表示自动。
 
+该字段显示「自动」而不是一个数，因为这个数取决于每个 Session 运行的模型。
+
 输入框的上下文面板把压缩阈值画在该 Session 模型的自动阈值处。
 
 ### 设置手动阈值
@@ -204,21 +208,29 @@ manual     = min(max_context_length, W - reserve(W))；当 max_context_length > 
 
 通过 Agent 配置接口清空它，或在「运行参数」标签把「上下文 Token 阈值」留空，都会删除该键，让 Agent 回到自动阈值。
 
-### 预置默认值与内核
+### 已有的 Agent 与 Project
 
 新建 Agent 不再写入 `max_context_length`。
 
 预置的 runtime 标签因此改变，内核随之前进；执行「更新内核」时，仍等于某个历史默认值的 runtime 标签会按新默认值重写，从而删除该键。
 
-用户改过的 runtime 标签整体保留，其中存着的 `256000` 或 `128000` 也一并保留。
+用户改过的 runtime 标签整体保留，其中存着的 `256000` 或 `128000` 仍作为手动阈值生效。
+
+预置值与所有者有意设置的值无从区分，所以读取方不做猜测：所有者清空该字段，或在上下文面板的弹窗中选择自动阈值，即可让这类 Agent 回到自动。
+
+计费仍是 [PRFC-0041](./PRFC-0041-tiered-cache-pricing.zh.md#reference-level-explanation) 之前的三段式、没有 `input` 单价的模型条目，不携带分档信息。
+
+它的自动阈值保持现在的 `min(256000, W - reserve(W))`，直到「恢复默认」或一次编辑让条目换成当前的计费格式，这也正是 PRFC-0041 让它的单价更新的那一步。
+
+只要 PRFC-0041 还读取三段式条目，这条规则就保留。
 
 ### 依赖 PRFC-0041 的分档
 
 上界读取 [PRFC-0041](./PRFC-0041-tiered-cache-pricing.zh.md#reference-level-explanation) 为模型条目加入的分档。
 
-没有分档的条目以窗口为上界。
+采用当前计费格式却没有分档的条目以窗口为上界，因为它的计费声明了固定单价。
 
-因此缺少分档的 Gemini 3.1 Pro 或 Claude Haiku 5.5 条目会到 1,015,808 或 967,232 才压缩，比现在更深地落进加价档。
+PRFC-0041 之前计费的条目保持现在的阈值，所以无论一个安装先采用两份设计中的哪一份，有分档的模型都不会更深地落进加价档。
 
 ### 边界情况
 
@@ -235,6 +247,8 @@ manual     = min(max_context_length, W - reserve(W))；当 max_context_length > 
   该请求与随后的压缩请求按高档计费，下一个上下文从分档线以下开始。
 
 - **未知窗口**：没有可用 `context_window` 的条目与现在一样按假定的 128,000 推导，低于 128,000 的分档线仍会降低上界。
+
+- **未计费的条目**：没有计费的条目不声明分档，以窗口为上界。
 
 - **按轮数压缩**：`max_session_turns` 不受影响。
 
@@ -253,7 +267,7 @@ manual     = min(max_context_length, W - reserve(W))；当 max_context_length > 
 
 ### 默认阈值始终低于第一档
 
-> 无论模型计费如何声明，[自动压缩阈值](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation) 始终比模型 [长上下文阶梯费率](./PRFC-0041-tiered-cache-pricing.zh.md#guide-level-explanation) 的第一条分档线低一个预留量。
+> 无论模型计费如何声明，[自动压缩阈值](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation) 始终比模型计费所声明的 [长上下文阶梯费率](./PRFC-0041-tiered-cache-pricing.zh.md#guide-level-explanation) 第一条分档线低一个预留量。
 
 越过分档线后，该上下文里之后的每次请求都会涨价。
 
@@ -282,6 +296,8 @@ Agent 配置决定阈值是否自动，模型的窗口与分档决定阈值落�
 
 - 既有 Agent 在所有者执行「更新内核」或清空该字段之前，保留原来写入的值。
 
+  PRFC-0041 之前计费的模型条目在所有者恢复默认或编辑之前，保持现在的阈值。
+
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
@@ -305,6 +321,12 @@ Agent 配置决定阈值是否自动，模型的窗口与分档决定阈值落�
 
   按上界计算预留量，有分档的模型就与窗口等于分档线的模型行为一致，预留量正是按这种大小设计的。
 
+- **把存着的 `256000` 或 `128000` 读作自动**。预置值与所有者的选择无从区分，有意的设置会被悄悄改掉。
+
+- **一次性迁移 Agent 配置或模型条目**。迁移会改写所有者可能手工编辑过的文件，而 PRFC-0041 按设计保留已写入的模型条目。
+
+- **条目缺少分档时取目录的分档**。压缩会读取一份费用估算不读的分档来源，两者会对同一条目给出不同结论。
+
 - **维持现状**。Gemini 3.1 Pro 与 Claude Haiku 5.5 的用户继续为分档线到 256,000 之间的请求付加价，1M 模型继续只用四分之一窗口就压缩。
 
 ## Prior art
@@ -325,23 +347,7 @@ Agent 配置决定阈值是否自动，模型的窗口与分档决定阈值落�
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-- **改过的 runtime 标签里存着的 `256000` 与 `128000`**。不处理时，它们继续作为手动阈值生效，不会出错，但这些 Agent 在所有者清空字段前保持现在的行为。
-
-  可选做法有三种：保留并写明重置方法；把恰好等于 `256000` 与 `128000` 的值读作自动；或用一次迁移删除它们。
-
-  读作自动的做法无法区分有意设置与预置值。
-
-  选哪一种由仓库维护者决定。
-
-- **模型行早于目录分档的 Project**。[PRFC-0041](./PRFC-0041-tiered-cache-pricing.zh.md#drawbacks) 会保留已写入 `.project_config.toml` 的模型行，直到所有者恢复默认。
-
-  这类 Project 上改为自动的 Agent 会让 Gemini 3.1 Pro 到 1,015,808 才压缩。
-
-  可选做法有三种：依赖恢复默认；模型行没有 `tiers` 时由宿主提供目录中的第一条分档线；或对未改过的模型行一次性补上分档。
-
-  这同样由仓库维护者决定。
-
-- **「运行参数」标签的空字段显示什么**。可以显示按 Agent 默认模型推导出的数，也可以只写「自动」，留待界面实现时确定。
+无。
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
