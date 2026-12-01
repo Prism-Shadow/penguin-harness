@@ -21,7 +21,8 @@
  * - A zip holding another version of an installed package asks before replacing it; the same
  *   version is left as it is when no install is in flight.
  * - Competing uploads for the same package are refused while an install is in flight, even if
- *   the version is already on disk or overwrite is requested.
+ *   the version is already on disk, overwrite is requested, or the router has been hot-swapped.
+ *   A retry on the new router succeeds after the install finishes.
  * - A malicious or malformed zip is refused before anything is installed: a path leaving the
  *   package, node_modules, a .npmrc (npm would read it while packing), no package.json at the
  *   top, a name that is not a package name, a package declaring runtime modules without a valid
@@ -47,7 +48,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { strToU8, unzipSync, zipSync } from "fflate";
+import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
+import { authMiddleware, type AppEnv } from "../src/auth/middleware.js";
+import { handleError } from "../src/http/errors.js";
 import type {
   InstalledPluginsResponse,
   PluginLibraryResponse,
@@ -324,8 +328,31 @@ describe("plugin import and export", () => {
     });
   });
 
-  it("installs only once for eight overlapping uploads, even when one asks to overwrite", async () => {
+  it("blocks overlapping uploads even across a hot swap, then accepts a retry", async () => {
     const admin = await boot();
+    // A distinct module URL re-evaluates the route module like a fresh ESM bundle.
+    const generation = "../src/http/routes/plugins-installed.js?archive-admission-swap";
+    const { installedPluginRoutes } = (await import(
+      generation
+    )) as typeof import("../src/http/routes/plugins-installed.js");
+    const replacement = new Hono<AppEnv>()
+      .onError(handleError)
+      .use(authMiddleware(t.deps.authService, false))
+      .route(
+        "/api/projects/:projectId/plugins/installed",
+        installedPluginRoutes({
+          root: t.root,
+          machineId: "hot-swap-test",
+          assetsDir: () => t.deps.hmr.assetsDir(),
+          running: () => ({ loaded: new Set(), skipped: new Map(), unsatisfied: new Map() }),
+          projectConfig: t.deps.projectConfigService,
+          access: t.deps.access,
+          apply: async () => false,
+          packages: npm,
+          syncFleet: () => {},
+        }),
+      );
+    const nextAdmin = tokenClient(replacement, t.deps.authService.localApiToken()!);
     const files = notesPackage();
     let markOnDisk!: () => void;
     let release!: () => void;
@@ -346,8 +373,9 @@ describe("plugin import and export", () => {
     const first = importZip(admin, files);
     await Promise.race([onDisk, first]);
     const competitors = await Promise.all([
-      ...Array.from({ length: 6 }, () => importZip(admin, files)),
-      importZip(admin, notesPackage("1.1.0"), true),
+      ...Array.from({ length: 5 }, () => importZip(admin, files)),
+      importZip(nextAdmin, files),
+      importZip(nextAdmin, notesPackage("1.1.0"), true),
     ]).finally(release);
     expect((await first).status).toBe(201);
     for (const result of competitors) {
@@ -355,7 +383,7 @@ describe("plugin import and export", () => {
       expect(await result.json()).toMatchObject({ error: { code: "plugin_busy" } });
     }
 
-    const retry = await importZip(admin, files);
+    const retry = await importZip(nextAdmin, files);
     expect(retry.status).toBe(200);
     expect(await retry.json()).toMatchObject({ installed: { unchanged: true } });
     expect(npm.calls).toEqual(["<zip>"]);

@@ -352,8 +352,11 @@ function hostOf(address: string): string {
   }
 }
 
-/** Archive installs still in flight across Apps that share a plugin prefix. */
-const pendingArchiveInstalls = new Set<string>();
+/** Archive installs still in flight across Apps and hot-pushed bundles. */
+const PENDING_ARCHIVE_INSTALLS = Symbol.for("@prismshadow/penguin-server/pendingArchiveInstalls");
+const pendingArchiveInstalls: Set<string> = ((globalThis as Record<symbol, unknown>)[
+  PENDING_ARCHIVE_INSTALLS
+] ??= new Set<string>()) as Set<string>;
 
 export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
