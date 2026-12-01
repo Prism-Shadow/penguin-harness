@@ -251,10 +251,10 @@ describe("resumeTrace", () => {
   });
 
   it("orders persisted tool_call_output and pairing backfill by committed tool_call order ahead of unanswered user text in carryOver and history", () => {
-    // Organic timeline: parallel tc2 finished on disk while earlier tc1 crashed before finishing,
-    // then after restart a follow-up prompt was persisted and aborted before committing (leaving
-    // tc1's synthesized placeholder in memory only). Both carryOver and reconstructed history must
-    // order [tc1 (backfill), tc2 (persisted), userText] matching committedCallIds declaration order.
+    // 1. Carry-over recovery: parallel tc2 finished on disk while earlier tc1 crashed before
+    // finishing, then after restart a follow-up prompt was persisted and aborted before committing
+    // (leaving tc1's synthesized placeholder in memory only). Carry-over orders
+    // [tc1 (backfill), tc2 (persisted), userText] by committed tool_call declaration order.
     const carryResult = resumeTrace([
       meta(),
       userText("go"),
@@ -289,9 +289,52 @@ describe("resumeTrace", () => {
       mergeRecordsToUniMessage(carryResult.carryOver).content_items.map((item) => item.type),
     ).toEqual(["tool_result.done", "tool_result.done", "text.done"]);
 
-    // When a subsequent turn commits on top of that state, history preserves the exact same
-    // [tc1 backfill placeholder, tc2 real tool_call_output, user text] order as live ContextEngine.
-    const historyResult = resumeTrace([
+    // 2. Reconstructed history with missing later call (tc1 persisted after steered user text,
+    // tc2 missing): history must place [tc1 real output, tc2 backfill placeholder] ahead of the
+    // user text rather than prepending tc2's placeholder ahead of tc1 or leaving text first.
+    const historyBackfillSecond = resumeTrace([
+      meta(),
+      userText("go"),
+      requestBegin(),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc1" }),
+      toolCall({ name: "exec_command", arguments: "{}", toolCallId: "tc2" }),
+      requestEnd("completed"),
+      tokenUsage(usage(10), usage(10)),
+      userText("check the remaining file"),
+      toolCallOutput({ output: "done-1", toolCallId: "tc1", status: "completed" }),
+      requestBegin(),
+      assistantText("all caught up"),
+      requestEnd("completed"),
+      tokenUsage(usage(20), usage(30)),
+    ]);
+    expect(historyBackfillSecond.carryOver).toEqual([]);
+    expect(historyBackfillSecond.history.map((m) => (m.payload as { type?: string }).type)).toEqual(
+      ["text", "tool_call", "tool_call", "tool_call_output", "tool_call_output", "text", "text"],
+    );
+    expect(
+      historyBackfillSecond.history
+        .slice(3, 5)
+        .map((m) => (m.payload as { tool_call_id?: string }).tool_call_id),
+    ).toEqual(["tc1", "tc2"]);
+    const historyBackfill = historyBackfillSecond.history[4]!.payload as {
+      output: string;
+      status: string;
+    };
+    expect(historyBackfill.status).toBe("aborted");
+    expect(historyBackfill.output).toContain("interrupted");
+    expect(
+      textsOf([historyBackfillSecond.history[3]!, ...historyBackfillSecond.history.slice(5)]),
+    ).toEqual(["done-1", "check the remaining file", "all caught up"]);
+    expect(
+      mergeRecordsToUniMessage(historyBackfillSecond.history.slice(3, 6)).content_items.map(
+        (item) => item.type,
+      ),
+    ).toEqual(["tool_result.done", "tool_result.done", "text.done"]);
+
+    // 3. Reconstructed history with two real outputs persisted out of declaration order ([tc2, tc1])
+    // and interleaved user text (no backfill): history reorders [tc1, tc2] ahead of user text,
+    // matching live outputsByCall.
+    const historyOutOfOrder = resumeTrace([
       meta(),
       userText("go"),
       requestBegin(),
@@ -300,36 +343,24 @@ describe("resumeTrace", () => {
       requestEnd("completed"),
       tokenUsage(usage(10), usage(10)),
       toolCallOutput({ output: "done-2", toolCallId: "tc2", status: "completed" }),
-      userText("check the remaining file"),
+      userText("while tools ran"),
+      toolCallOutput({ output: "done-1", toolCallId: "tc1", status: "completed" }),
       requestBegin(),
-      assistantText("all caught up"),
+      assistantText("both done"),
       requestEnd("completed"),
       tokenUsage(usage(20), usage(30)),
     ]);
-    expect(historyResult.history.map((m) => (m.payload as { type?: string }).type)).toEqual([
-      "text",
-      "tool_call",
-      "tool_call",
-      "tool_call_output",
-      "tool_call_output",
-      "text",
-      "text",
-    ]);
+    expect(historyOutOfOrder.carryOver).toEqual([]);
     expect(
-      historyResult.history
+      historyOutOfOrder.history
         .slice(3, 5)
         .map((m) => (m.payload as { tool_call_id?: string }).tool_call_id),
     ).toEqual(["tc1", "tc2"]);
-    const historyBackfill = historyResult.history[3]!.payload as {
-      output: string;
-      status: string;
-    };
-    expect(historyBackfill.status).toBe("aborted");
-    expect(historyBackfill.output).toContain("interrupted");
-    expect(textsOf(historyResult.history.slice(4))).toEqual([
+    expect(textsOf(historyOutOfOrder.history.slice(3))).toEqual([
+      "done-1",
       "done-2",
-      "check the remaining file",
-      "all caught up",
+      "while tools ran",
+      "both done",
     ]);
   });
 
