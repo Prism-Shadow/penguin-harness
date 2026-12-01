@@ -299,6 +299,8 @@ export abstract class RsiStore {
   ): RsiRevisionRow | null;
   /** Every stored revision of the Session, oldest first. */
   abstract listRevisions(sourceId: string, sessionId: string): RsiRevisionRow[];
+  /** True while any stored revision still names this blob. */
+  abstract isBlobReferenced(blobSha256: string): boolean;
   /**
    * Upserts the Session row and inserts the revision in one transaction. The revision must be
    * above the stored one, checked inside the transaction so concurrent writers cannot move it

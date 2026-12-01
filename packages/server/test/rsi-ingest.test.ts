@@ -20,6 +20,7 @@
  * - Given Project access, a member reads and an outsider is turned away; only the owner mints.
  */
 import fs from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -35,8 +36,10 @@ import type {
   VisibilityMap,
 } from "@prismshadow/rsi-protocol";
 import type { RsiStore } from "@prismshadow/penguin-library-rsi";
+import { RsiBlobStore } from "@prismshadow/penguin-library-rsi";
 import { bodyLimitBytes } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { rsiBodyLimitBytes } from "../src/rsi/http-edge.js";
+import type { RsiIngest } from "../src/rsi/ingest.js";
 import { hashRsiToken } from "../src/rsi/keys.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
@@ -894,6 +897,79 @@ describe("RSI API: traces.push and the Project routes", () => {
       expect((await admin.delete(`${ADMIN}/sessions/${SOURCE}/s1/revisions/9`)).status).toBe(404);
     });
 
+    it("does not lose a blob when a push names its content after the purge decided it was unreferenced", async () => {
+      // Unique per attempt: vitest retries this file on win32/macOS, and a retry must start from a
+      // fresh Session rather than the one the failed attempt already purged.
+      const tag = randomUUID();
+      const shared = [record(`shared-blob-${tag}`)];
+      const raced = `raced-source-${tag}`;
+      const second = `raced-second-${tag}`;
+      const first = (await (await push(snapshotPush(shared, { session_id: raced }))).json()) as {
+        content_sha256?: string;
+      };
+      expect(first.content_sha256).toBeDefined();
+      const sharedSha = first.content_sha256!;
+      expect(
+        (await push(deltaPush(shared, [record("second")], 1, { session_id: raced, revision: 2 })))
+          .status,
+      ).toBe(200);
+
+      // Hold the blob deletion after the purge has committed its "unreferenced" decision, so a
+      // push of the same content can commit in between — the real race window.
+      const originalDelete = RsiBlobStore.prototype.deleteBlob;
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let reached!: () => void;
+      const reachedDeletion = new Promise<void>((resolve) => {
+        reached = resolve;
+      });
+      let paused = false;
+      RsiBlobStore.prototype.deleteBlob = async function (this: RsiBlobStore, digest: string) {
+        if (digest === sharedSha && !paused) {
+          paused = true;
+          reached();
+          await gate;
+        }
+        return originalDelete.call(this, digest);
+      };
+      try {
+        const deleting = admin.delete(`${ADMIN}/sessions/${SOURCE}/${raced}/revisions/1`);
+        await reachedDeletion;
+        const pushing = push(snapshotPush(shared, { session_id: second }));
+        // Give the push time to reach its commit before the deletion resumes.
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        release();
+        expect((await deleting).status).toBe(204);
+        expect((await pushing).status).toBe(200);
+      } finally {
+        RsiBlobStore.prototype.deleteBlob = originalDelete;
+      }
+
+      const read = await admin.get(`${ADMIN}/sessions/${SOURCE}/${second}`);
+      expect(read.status).toBe(200);
+      expect(((await read.json()) as { records: AmspRecord[] }).records).toEqual(shared);
+      expect((await fs.stat(path.join(t.root, "rsi", "blobs", `${sharedSha}.json`))).isFile()).toBe(
+        true,
+      );
+    });
+
+    it("keeps a blob a revision still names when a deletion asks for it", async () => {
+      const tag = randomUUID();
+      const sessionId = `referenced-${tag}`;
+      const pushed = await push(
+        snapshotPush([record(`referenced-${tag}`)], { session_id: sessionId }),
+      );
+      expect(pushed.status).toBe(200);
+      const { content_sha256: sha } = (await pushed.json()) as { content_sha256: string };
+      const ingest = t.deps.tree.api<RsiIngest>("RsiModule", "RsiIngest");
+      // The state a purge leaves behind when a push names the digest after its decision.
+      await ingest.deleteUnreferencedBlobs([sha]);
+      expect((await fs.stat(path.join(t.root, "rsi", "blobs", `${sha}.json`))).isFile()).toBe(true);
+      expect((await admin.get(`${ADMIN}/sessions/${SOURCE}/${sessionId}`)).status).toBe(200);
+    });
+
     it("a source with a pinned revision cannot be deleted; without one it goes with its Sessions", async () => {
       expect(
         (await admin.post(`${ADMIN}/sources`, { source_id: "doomed", harness_type: "custom" }))
@@ -1039,6 +1115,8 @@ describe("RSI API: traces.push and the Project routes", () => {
         64 * 1024 * 1024,
       );
       expect(rsiBodyLimitBytes("POST", `${PREFIX}/traces/push`)).toBe(16 * 1024 * 1024);
+      // A non-push endpoint keeps the attachment budget; a blanket push cap would fail here.
+      expect(rsiBodyLimitBytes("POST", `${PREFIX}/traces/list`)).toBeNull();
     });
 
     it("a push near 16 MB lands under the lowest admin budget, and an ordinary write over that budget is the generic 413", async () => {

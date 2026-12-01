@@ -16,6 +16,13 @@ import { computeSessionContentSha256 } from "@prismshadow/rsi-protocol";
 
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 
+/**
+ * Per-digest queues, process-wide and keyed by data root + digest. Module-level on purpose: an
+ * App re-assembly boots a new `RsiIngestService` over the same root, and a purge in the successor
+ * must wait for a push still in flight from the predecessor. Entries leave when their queue drains.
+ */
+const DIGEST_LOCKS = new Map<string, Promise<unknown>>();
+
 export type RsiBlobErrorCode = "invalid_sha256" | "digest_mismatch" | "unreadable";
 
 /** A digest that is not a digest, or a blob whose bytes are not the content its name claims. */
@@ -39,6 +46,23 @@ export class RsiBlobStore {
   /** `dataRoot` is the server's data root; the blobs live under `rsi/blobs` in it. */
   constructor(dataRoot: string) {
     this.blobsDir = path.join(dataRoot, "rsi", "blobs");
+  }
+
+  /**
+   * Serializes work that may name this digest: a push committing a revision that references it,
+   * and a deletion that re-checks references before unlinking. The queue is process-wide and
+   * keyed by data root + digest, so it also spans an App re-assembly; the server process is the
+   * only writer of `rsi_*` rows and blobs.
+   */
+  withDigestLock<T>(contentSha256: string, work: () => Promise<T>): Promise<T> {
+    const key = `${this.blobsDir}\u0000${contentSha256}`;
+    const run = (DIGEST_LOCKS.get(key) ?? Promise.resolve()).then(work, work);
+    const tail = run.catch(() => undefined);
+    DIGEST_LOCKS.set(key, tail);
+    void tail.then(() => {
+      if (DIGEST_LOCKS.get(key) === tail) DIGEST_LOCKS.delete(key);
+    });
+    return run;
   }
 
   /**

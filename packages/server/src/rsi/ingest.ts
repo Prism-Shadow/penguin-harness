@@ -345,7 +345,15 @@ export class RsiIngestService implements RsiIngest {
   }
 
   async deleteUnreferencedBlobs(digests: readonly string[]): Promise<void> {
-    for (const digest of digests) await this.blobs.deleteBlob(digest);
+    for (const digest of digests) {
+      // The purge decided outside this lock; a push may have named the blob since. Take the
+      // digest's lock and look again before unlinking, and hold it across the rm so a push
+      // either commits before this check or writes the file again after it.
+      await this.blobs.withDigestLock(digest, async () => {
+        if (this.store.isBlobReferenced(digest)) return;
+        await this.blobs.deleteBlob(digest);
+      });
+    }
   }
 
   private serialized<T>(key: string, work: () => Promise<T>): Promise<T> {
@@ -437,25 +445,36 @@ export class RsiIngestService implements RsiIngest {
             );
           }
           if (payload.mode === "delta") checkSessionBytes(decision.records);
-          await this.blobs.writeRecords(decision.header.content_sha256, decision.records, {
-            verified: true,
-          });
-          try {
-            this.store.commitRevision({
-              projectId: source.projectId,
-              header: decision.header,
-              recordCount: decision.records.length,
-              at: this.clock.now().toISOString(),
-            });
-          } catch (err) {
-            if (!(err instanceof RsiRevisionNotMonotonicError)) throw err;
+          // The commit and a deletion of the same digest take the digest's lock: the deletion
+          // re-checks references inside it, and the commit holds it across the revision write.
+          const conflict = await this.blobs.withDigestLock(
+            decision.header.content_sha256,
+            async () => {
+              await this.blobs.writeRecords(decision.header.content_sha256, decision.records, {
+                verified: true,
+              });
+              try {
+                this.store.commitRevision({
+                  projectId: source.projectId,
+                  header: decision.header,
+                  recordCount: decision.records.length,
+                  at: this.clock.now().toISOString(),
+                });
+                return null;
+              } catch (err) {
+                if (!(err instanceof RsiRevisionNotMonotonicError)) throw err;
+                return err;
+              }
+            },
+          );
+          if (conflict !== null) {
             if (attempt === 0) continue;
             throw new RsiError(
               "revision_conflict",
               "A concurrent push stored this revision first.",
               {
                 phase: PHASE,
-                details: { stored_revision: err.storedRevision },
+                details: { stored_revision: conflict.storedRevision },
               },
             );
           }

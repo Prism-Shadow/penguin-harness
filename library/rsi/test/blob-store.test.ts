@@ -96,10 +96,12 @@ describe("RsiBlobStore", () => {
 
   it("writeRecords with verified: true writes without re-hashing while still validating the digest format", async () => {
     const records = recordsOf("pre-verified");
-    const sha = computeSessionContentSha256(records);
-    await store.writeRecords(sha, records, { verified: true });
-    expect(await store.readRecords(sha)).toEqual(records);
-    expect(await readdir(blobsDir())).toEqual([`${sha}.json`]);
+    // A name the content does not hash to proves the write skipped the re-hash: an implementation
+    // that recomputed would refuse it here instead of writing.
+    const lying = "0".repeat(64);
+    await store.writeRecords(lying, records, { verified: true });
+    expect(await readdir(blobsDir())).toEqual([`${lying}.json`]);
+    await expect(store.readRecords(lying)).rejects.toMatchObject({ code: "digest_mismatch" });
   });
 
   it("deletes a blob, and deleting one that is gone succeeds", async () => {
@@ -109,5 +111,29 @@ describe("RsiBlobStore", () => {
     await store.deleteBlob(sha);
     expect(await store.readRecords(sha)).toBeNull();
     await expect(store.deleteBlob(sha)).resolves.toBeUndefined();
+  });
+
+  it("serializes one digest across store instances sharing a data root", async () => {
+    // A re-assembled App builds another RsiBlobStore over the same root; the queue must span both.
+    const other = new RsiBlobStore(root);
+    const digest = "a".repeat(64);
+    const order: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const first = store.withDigestLock(digest, async () => {
+      order.push("first:start");
+      await gate;
+      order.push("first:end");
+    });
+    const second = other.withDigestLock(digest, async () => {
+      order.push("second");
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(order).toEqual(["first:start"]);
+    release();
+    await Promise.all([first, second]);
+    expect(order).toEqual(["first:start", "first:end", "second"]);
   });
 });

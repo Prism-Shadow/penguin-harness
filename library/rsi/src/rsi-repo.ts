@@ -695,10 +695,17 @@ export class RsiRepo implements RsiStore {
     return { unreferencedBlobs: this.unreferencedBlobs(blobs), removedBackups };
   }
 
+  isBlobReferenced(blobSha256: string): boolean {
+    return (
+      this.db
+        .prepare("SELECT 1 FROM rsi_revisions WHERE blob_sha256 = ? LIMIT 1")
+        .get(blobSha256) !== undefined
+    );
+  }
+
   /** The distinct blobs among `blobs` that no stored revision names any more. */
   private unreferencedBlobs(blobs: readonly string[]): string[] {
-    const named = this.db.prepare("SELECT 1 FROM rsi_revisions WHERE blob_sha256 = ? LIMIT 1");
-    return [...new Set(blobs)].filter((blob) => named.get(blob) === undefined);
+    return [...new Set(blobs)].filter((blob) => !this.isBlobReferenced(blob));
   }
 
   private atomically<T>(work: () => T): T {

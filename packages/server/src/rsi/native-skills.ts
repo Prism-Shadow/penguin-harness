@@ -612,40 +612,84 @@ export async function rollbackNativeSkills(
         }
       }
       const parkingRoot = path.join(skillsRoot, STAGING, `rb-${backupId}`);
-      for (const entry of entries) {
+      const parkedOf = (entry: RsiSkillBackupEntry) => path.join(parkingRoot, entry.name);
+      /** Put one Skill back the way it was before the swap; false when any step failed. */
+      const undoSwap = async (
+        entry: RsiSkillBackupEntry,
+        hadCurrent: boolean,
+      ): Promise<boolean> => {
         const targetDir = path.join(skillsRoot, entry.name);
-        if (!entry.existedBefore) {
-          await rm(targetDir, { recursive: true, force: true });
-          continue;
-        }
-        const parked = path.join(parkingRoot, entry.name);
-        const hadCurrent = (await lstatOrNull(targetDir)) !== null;
-        try {
-          if (hadCurrent) {
-            await mkdir(path.dirname(parked), { recursive: true });
-            await rename(targetDir, parked);
-          }
-          await rename(backupDirOf(entry), targetDir);
-        } catch (error) {
-          if (hadCurrent) await rename(parked, targetDir).catch(() => undefined);
-          throw new RsiError("rollback_failed", "The Skill could not be restored.", {
-            phase,
-            details: {
-              name: entry.name,
-              cause: (error as NodeJS.ErrnoException).code ?? "unknown",
-            },
+        let restored = true;
+        if (entry.existedBefore) {
+          await rename(targetDir, backupDirOf(entry)).catch(() => {
+            restored = false;
+          });
+        } else {
+          await rm(targetDir, { recursive: true, force: true }).catch(() => {
+            restored = false;
           });
         }
-        current[entry.name] = entry.previousHash;
-      }
-      for (const entry of entries) {
-        if (!entry.existedBefore) current[entry.name] = "absent";
+        if (hadCurrent) {
+          await rename(parkedOf(entry), targetDir).catch(() => {
+            restored = false;
+          });
+        }
+        return restored;
+      };
+
+      // Park every current version, then move the backup in. The ledger write comes before any
+      // deletion; a failure we can catch before it puts the disk back, so a retry starts from the
+      // state the client sent. A process kill between the swap and the ledger is not covered here
+      // — that needs a durable intent record and startup reconciliation.
+      const applied: Array<{ entry: RsiSkillBackupEntry; hadCurrent: boolean }> = [];
+      const at = deps.now().toISOString();
+      let restoreFailed = false; // this entry's own parked copy could not be put back
+      try {
+        for (const entry of entries) {
+          const targetDir = path.join(skillsRoot, entry.name);
+          const parked = parkedOf(entry);
+          const hadCurrent = (await lstatOrNull(targetDir)) !== null;
+          try {
+            if (hadCurrent) {
+              await mkdir(path.dirname(parked), { recursive: true });
+              await rename(targetDir, parked);
+            }
+            if (entry.existedBefore) await rename(backupDirOf(entry), targetDir);
+          } catch (error) {
+            if (hadCurrent) {
+              await rename(parked, targetDir).catch(() => {
+                restoreFailed = true;
+              });
+            }
+            throw new RsiError("rollback_failed", "The Skill could not be restored.", {
+              phase,
+              details: {
+                name: entry.name,
+                cause: (error as NodeJS.ErrnoException).code ?? "unknown",
+              },
+            });
+          }
+          applied.push({ entry, hadCurrent });
+          current[entry.name] = entry.existedBefore ? entry.previousHash : "absent";
+        }
+        deps.store.recordSkillRollback(backupId, source.sourceId, agentId, at);
+      } catch (error) {
+        let restored = !restoreFailed;
+        for (const { entry, hadCurrent } of applied.reverse()) {
+          if (!(await undoSwap(entry, hadCurrent))) restored = false;
+        }
+        if (restored) {
+          await rm(parkingRoot, { recursive: true, force: true }).catch(() => undefined);
+        } else {
+          // Keep the parked copies: they may be the only remaining copy of what the swap moved.
+          console.error(
+            `[rsi] rollback ${backupId} failed and could not be fully compensated; kept ${parkingRoot}`,
+          );
+        }
+        throw error;
       }
       await rm(parkingRoot, { recursive: true, force: true }).catch(() => undefined);
       await rmdir(path.join(skillsRoot, BACKUPS, backupId)).catch(() => undefined);
-
-      const at = deps.now().toISOString();
-      deps.store.recordSkillRollback(backupId, source.sourceId, agentId, at);
       return answer(false);
     },
   );

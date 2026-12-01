@@ -1244,6 +1244,42 @@ describe("RSI API: the native Penguin Adapter", () => {
       ).rejects.toThrow();
     });
 
+    it("keeps the disk and the ledger consistent when the rollback record cannot be written", async () => {
+      const { name, v1, v2, backupId } = await updated();
+      const epoch = store.getSkillEpoch(SOURCE, AGENT);
+      const original = store.recordSkillRollback.bind(store);
+      store.recordSkillRollback = () => {
+        throw new Error("simulated sqlite busy");
+      };
+      try {
+        const failed = await rollback(backupId, { [name]: hashOf(v2) });
+        expect(failed.status).toBe(503);
+        expect(await errorOf(failed)).toMatchObject({
+          code: "source_unavailable",
+          phase: "internal",
+          retryable: true,
+        });
+      } finally {
+        store.recordSkillRollback = original;
+      }
+
+      // The failed rollback left the pushed version live, the backup in place, and the epoch alone.
+      expect(await fs.readFile(skillPath(name, "SKILL.md"), "utf8")).toBe(v2["SKILL.md"]);
+      await expect(fs.stat(skillPath(name, "keep.txt"))).rejects.toMatchObject({ code: "ENOENT" });
+      await expect(
+        fs.stat(path.join(skillsRoot(), ".rsi-backups", backupId, name)),
+      ).resolves.toBeTruthy();
+      expect(store.getSkillBackup(backupId)!.restoredAt).toBeNull();
+      expect(store.getSkillEpoch(SOURCE, AGENT)).toBe(epoch);
+
+      // A retry is now a normal rollback, and only it bumps the epoch.
+      const retry = await rollback(backupId, { [name]: hashOf(v2) });
+      expect(retry.status).toBe(200);
+      expect(await fs.readFile(skillPath(name, "SKILL.md"), "utf8")).toBe(v1["SKILL.md"]);
+      expect(store.getSkillEpoch(SOURCE, AGENT)).toBe(epoch + 1);
+      expect(store.getSkillBackup(backupId)!.restoredAt).not.toBeNull();
+    });
+
     it("deletes the directory when it rolls back a Skill the push created", async () => {
       const name = freshName("created");
       const files: Files = { "SKILL.md": skillMd(name) };
