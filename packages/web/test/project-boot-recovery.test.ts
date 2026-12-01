@@ -94,12 +94,17 @@ describe("ProjectProvider boot recovery", () => {
     expect(view().agents).toHaveLength(1);
   });
 
-  it.each([1, 2])("stops when project read %i is refused with identity_changed", async (read) => {
+  it.each([
+    { read: 1, code: "identity_changed" },
+    { read: 2, code: "identity_changed" },
+    { read: 1, code: "session_revoked" },
+    { read: 2, code: "session_revoked" },
+  ])("stops when project read $read is refused with $code", async ({ read, code }) => {
     let projectCalls = 0;
     stubFetch(({ path }) => {
       if (path === "/api/me") return json({ user: { userId: DEFAULT_PROJECT.ownerUserId } });
       if (path !== "/api/projects") return json({ agents: [DEFAULT_AGENT] });
-      if (++projectCalls === read) throw new Error("identity_changed");
+      if (++projectCalls === read) throw new Error(code);
       throw new TypeError("Failed to fetch");
     });
 

@@ -255,7 +255,9 @@ function retryBootRead(
       } catch (err) {
         if (
           err instanceof ApiError &&
-          (err.code === "identity_changed" || (err.status === 401 && err.code !== "not_the_server"))
+          (err.code === "identity_changed" ||
+            err.code === "session_revoked" ||
+            (err.status === 401 && err.code !== "not_the_server"))
         )
           return;
       }
