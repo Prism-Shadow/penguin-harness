@@ -60,7 +60,11 @@ describe("concurrent creates and deletes", () => {
     }
   });
 
-  async function race<T>(url: string, requests: readonly [T, T], conflictCode: string): Promise<T> {
+  async function race<T>(
+    url: string,
+    requests: readonly [T, T],
+    conflict: { code: string; details?: Record<string, string> },
+  ): Promise<T> {
     const [first, second] = await Promise.all([
       admin.post(url, requests[0]),
       admin.post(url, requests[1]),
@@ -68,7 +72,7 @@ describe("concurrent creates and deletes", () => {
     const [winner, loser] = first.status === 201 ? [first, second] : [second, first];
     expect(winner.status, await winner.clone().text()).toBe(201);
     expect(loser.status, await loser.clone().text()).toBe(409);
-    expect(await loser.json()).toMatchObject({ error: { code: conflictCode } });
+    expect(await loser.json()).toMatchObject({ error: conflict });
     return requests[first.status === 201 ? 0 : 1];
   }
 
@@ -86,7 +90,7 @@ describe("concurrent creates and deletes", () => {
         { agentId, name: "Editor", description: "Edit the draft" },
         { agentId, name: "Writer", description: "Write the draft" },
       ],
-      "agent_exists",
+      { code: "agent_exists", details: { agentId } },
     );
 
     const { agents } = await getJson<AgentsResponse>(AGENTS);
@@ -132,7 +136,7 @@ describe("concurrent creates and deletes", () => {
         { orgId, name: "Publishing", mission: "Publish the guide", timezone: "UTC" },
         { orgId, name: "Research", mission: "Research the topic", timezone: "UTC" },
       ],
-      "org_exists",
+      { code: "org_exists" },
     );
 
     const detail = await getJson<OrganizationDetail>(`${ORGANIZATIONS}/${orgId}`);
@@ -161,7 +165,7 @@ describe("concurrent creates and deletes", () => {
     const userId = `race_user_${++sequence}`;
     const first = { userId, password: "first-password" };
     const second = { userId, password: "second-password" };
-    const winner = await race(USERS, [first, second], "user_exists");
+    const winner = await race(USERS, [first, second], { code: "user_exists" });
     const loser = winner === first ? second : first;
 
     const { users } = await getJson<AdminUsersResponse>(USERS);

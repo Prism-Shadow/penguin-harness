@@ -838,9 +838,15 @@ export class AgentService implements AgentLifecycle {
       await fs.mkdir(dir);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-      throw new HttpError(409, "agent_exists", `Agent id is already taken: ${agentId}.`, undefined, {
-        agentId,
-      });
+      throw new HttpError(
+        409,
+        "agent_exists",
+        `Agent id is already taken: ${agentId}.`,
+        undefined,
+        {
+          agentId,
+        },
+      );
     }
     try {
       await this.hostCreateAgent({ root: this.root, projectId, agentId });

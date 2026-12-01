@@ -603,54 +603,27 @@ describe("organization runtime", () => {
     ).rejects.toMatchObject({ code: "invalid_org_id" });
   });
 
-  it("writes the creation layout under the org lock, so a delete landing mid-creation cannot leave a half-made directory behind", async () => {
-    // A delete cannot be timed into the real millisecond window, so the test opens one: the
-    // first writeConfig fires a delete, and — while the layout is written unlocked — holds
-    // create right there until the trash rename has landed, the worst point the race allows.
-    // Under the lock the hold is skipped (create is inside it) and the delete queues behind
-    // the layout instead: the directory is then moved whole, or not at all.
+  it("finishes creation and the CEO desk before a delete queued during the layout write", async () => {
     const realWriteConfig = store.writeConfig.bind(store);
-    const realTrash = store.trash.bind(store);
-    const realWithLock = scheduler.withLock.bind(scheduler);
-    let trashLanded: () => void = () => {};
-    const trashDone = new Promise<void>((resolve) => {
-      trashLanded = resolve;
-    });
-    let insideOrgLock = false;
-    scheduler.withLock = ((projectId: string, orgId: string, fn: () => Promise<unknown>) =>
-      realWithLock(projectId, orgId, async () => {
-        const restore = insideOrgLock;
-        if (projectId === P && orgId === ORG) insideOrgLock = true;
-        try {
-          return await fn();
-        } finally {
-          insideOrgLock = restore;
-        }
-      })) as typeof scheduler.withLock;
-    store.trash = async (projectId, orgId, stamp) => {
-      const target = await realTrash(projectId, orgId, stamp);
-      trashLanded();
-      return target;
-    };
-    let triggered = false;
+    let markConfigWritten!: () => void;
+    let resumeCreate!: () => void;
+    const configWritten = new Promise<void>((resolve) => (markConfigWritten = resolve));
+    const createGate = new Promise<void>((resolve) => (resumeCreate = resolve));
     store.writeConfig = async (dir, cfg) => {
       await realWriteConfig(dir, cfg);
-      if (triggered) return;
-      triggered = true;
-      void service.delete(P, ORG).catch(() => {});
-      const wasInsideLock = insideOrgLock;
-      if (!wasInsideLock) await trashDone;
+      markConfigWritten();
+      await createGate;
     };
 
-    await expect(
-      service.create(P, { orgId: ORG, mission: "Build it" }, "alice"),
-    ).rejects.toMatchObject({ status: 404, code: "org_not_found" });
-    // The delete may still be queued behind the layout when create fails; wait it out so the
-    // assertions below see the final state of the directory either way.
-    await trashDone;
-    // Either way the caller loses the organization. What must never happen is the leftover:
-    // a directory without its config, which every listing skips while the CEO Agent it
-    // already created keeps the id from being reused.
+    const creating = service.create(P, { orgId: ORG, mission: "Build it" }, "alice");
+    await Promise.race([configWritten, creating]);
+    const deleting = service.delete(P, ORG);
+    resumeCreate();
+    const [detail] = await Promise.all([creating, deleting]);
+
+    expect(detail.orgId).toBe(ORG);
+    expect(started).toHaveLength(1);
+    expect(detail.ceoDeskSessionId).toBe(started[0]?.sessionId);
     expect(await store.exists(P, ORG)).toBe(false);
     expect(existsSync(orgDir())).toBe(false);
     expect(existingAgents.has(CEO)).toBe(true);
@@ -2859,30 +2832,6 @@ describe("organization runtime", () => {
       expect(cache.deskSessions(P, ORG)).toHaveLength(3);
       const list = await service.sessions(P, ORG);
       expect(list.desks.map((d) => d.sessionId)).toEqual([renewed.sessionId]);
-    });
-
-    it("finishes the CEO desk and initial detail before a queued delete", async () => {
-      let markCeoCreated!: () => void;
-      let continueCreate!: () => void;
-      const ceoCreated = new Promise<void>((resolve) => (markCeoCreated = resolve));
-      const createGate = new Promise<void>((resolve) => (continueCreate = resolve));
-      const createAgent = deps.agents.create;
-      deps.agents.create = async (...args) => {
-        await createAgent(...args);
-        markCeoCreated();
-        await createGate;
-      };
-
-      const creating = service.create(P, { orgId: ORG, mission: "Build it" }, "alice");
-      await Promise.race([ceoCreated, creating]);
-      const deleting = service.delete(P, ORG);
-      continueCreate();
-      const [detail] = await Promise.all([creating, deleting]);
-
-      expect(detail.orgId).toBe(ORG);
-      expect(detail.ceoDeskSessionId).toBe(started[0]?.sessionId);
-      expect(started).toHaveLength(1);
-      expect(await store.exists(P, ORG)).toBe(false);
     });
 
     it("deletes the organization and nothing else: its files to the trash, its Agents and Sessions left alone", async () => {
