@@ -90,6 +90,13 @@ export type {
   PluginStatusVersion,
   SettingsGroupStatus,
 } from "@prismshadow/penguin-library-plugin/config-page";
+/**
+ * The HTTP surface's two route slots: `HttpModule.routes` hands the host a Hono app the module
+ * built itself, `HttpModule.mounts` gets the group built by the host and fills it (a
+ * {@link RouteMount}). A platform older than `mounts` drops a contribution naming it and keeps
+ * the rest of the module, so a bundle compiled against this face cannot crash an older host
+ * with a mount (the two-slot split exists for exactly that).
+ */
 export type { Http, HttpSlots } from "../http/app.js";
 export type { RouteGroup, RouteMount } from "../http/app.js";
 export type { WebShell, WebShellSlots } from "../http/routes/contributions.js";

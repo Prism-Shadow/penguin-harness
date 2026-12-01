@@ -49,7 +49,7 @@ const STORAGE_FS_SLOTS = 2;
 
 @Module({
   contributes: {
-    "HttpModule.routes": [
+    "HttpModule.mounts": [
       {
         id: "StorageModule.routes",
         prefix: "/api/me/storage",

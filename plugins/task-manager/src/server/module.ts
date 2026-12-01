@@ -51,7 +51,7 @@ const USAGE_WINDOW_MS = 365 * 24 * 60 * 60 * 1000;
  */
 @Module({
   contributes: {
-    "HttpModule.routes": [
+    "HttpModule.mounts": [
       {
         id: "TaskManagerModule.routes",
         prefix: "/api/me/tasks",

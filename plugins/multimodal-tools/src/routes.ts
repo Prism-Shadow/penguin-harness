@@ -1,6 +1,6 @@
 /**
  * This plugin's HTTP routes, mounted by the host at `/api/projects/:projectId/multimodal-tools`
- * behind its sign-in (`HttpModule.routes`). For the Web App: dictation, read-aloud and the
+ * behind its sign-in (`HttpModule.mounts`). For the Web App: dictation, read-aloud and the
  * Session's generated files. Any member of the Project uses them; only an owner changes the
  * transcript-editing settings.
  *

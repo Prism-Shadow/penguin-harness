@@ -125,7 +125,7 @@ function backendPrefs(store: UiPrefsStore) {
 
 @Module({
   contributes: {
-    "HttpModule.routes": [
+    "HttpModule.mounts": [
       {
         id: "BuiltinBrowserRoutes.routes",
         prefix: "/api/builtin-browser",
@@ -189,6 +189,7 @@ export class BuiltinBrowserRoutes {
   @Use() private readonly access!: Access;
   @Use() private readonly config!: Config;
   @Provide() gate!: BrowserExtensionGate;
+  /** The group's fills, bound to this module's `HttpModule.mounts` contributions above. */
   @Bind("BuiltinBrowserRoutes.routes") routes!: RouteMount;
   @Bind("BuiltinBrowserRoutes.pair") pairRoutes!: RouteMount;
   @Bind("BuiltinBrowserRoutes.extensionSocket") extensionSocket!: WebSocketUpgrade;

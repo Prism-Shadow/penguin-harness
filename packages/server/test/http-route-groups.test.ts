@@ -31,21 +31,19 @@ interface Group {
   order: number;
   /** The one path this group serves; every path under its prefix when omitted. */
   only?: string;
-  /** A mount-form contribution: the host hands the group it built to this function. */
+  /** A mount-form contribution: it goes to the `mounts` slot, the host hands the group over. */
   mount?: (app: Hono<AppEnv>) => void;
 }
 
 /** A group that answers with the user the gate put on the context, or "anonymous". */
 function group({ only, mount, ...g }: Group): Contributed {
-  const code =
-    mount ??
-    ((app: Hono<AppEnv>) => {
-      app.all(only ?? "*", (c) =>
-        c.json({ group: g.id, user: (c.var.user as UserRow | undefined)?.userId ?? "anonymous" }),
-      );
-    });
   const { id, ...data } = g;
-  return { id, from: "test", data, code };
+  if (mount !== undefined) return { id, from: "test", data, code: mount };
+  const app = new Hono<AppEnv>();
+  app.all(only ?? "*", (c) =>
+    c.json({ group: g.id, user: (c.var.user as UserRow | undefined)?.userId ?? "anonymous" }),
+  );
+  return { id, from: "test", data, code: app };
 }
 
 function assemble(groups: Group[]): {
@@ -75,7 +73,9 @@ function assemble(groups: Group[]): {
     },
     access: {},
   });
-  http.setup({ contributions: { routes: groups.map(group) } } as unknown as ClassCtx);
+  const mounts = groups.filter((g) => g.mount !== undefined).map(group);
+  const routes = groups.filter((g) => g.mount === undefined).map(group);
+  http.setup({ contributions: { routes, mounts } } as unknown as ClassCtx);
   return {
     fetch: (path, token, cookie) =>
       http.http.fetch(
@@ -118,6 +118,51 @@ describe("a route group's auth flag", () => {
     // The group is the host's own Hono copy — the same class the assembled surface runs on.
     expect(handed).toHaveLength(1);
     expect(handed[0]).toBeInstanceOf(Hono);
+  });
+
+  it("mounts an app contributed as the code half, the routes slot's older contract", async () => {
+    const app = assemble([{ id: "members", prefix: "/api/members", auth: "user", order: 10 }]);
+
+    const res = await app.fetch("/api/members/u1", TOKEN);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ group: "members", user: "u1" });
+  });
+
+  it("assembles the routes and mounts slots together, in order", async () => {
+    const app = assemble([
+      { id: "app-late", prefix: "/api/shared", auth: "none", order: 30 },
+      {
+        id: "mount-early",
+        prefix: "/api/shared",
+        auth: "none",
+        order: 20,
+        mount: (group) => {
+          group.all("/early", (c) => c.json({ group: "mount-early" }));
+        },
+      },
+    ]);
+
+    expect(await (await app.fetch("/api/shared/early")).json()).toEqual({ group: "mount-early" });
+    expect(await (await app.fetch("/api/shared/other")).json()).toEqual({
+      group: "app-late",
+      user: "anonymous",
+    });
+  });
+
+  it("refuses a mount that returned a promise, naming the contribution", () => {
+    expect(() =>
+      assemble([
+        {
+          id: "mounted",
+          prefix: "/api/mounted",
+          auth: "none",
+          order: 11,
+          mount: (async (group: Hono<AppEnv>) => {
+            group.all("*", (c) => c.json({ group: "mounted" }));
+          }) as unknown as (app: Hono<AppEnv>) => void,
+        },
+      ]),
+    ).toThrow(/returned a promise/);
   });
 
   it("leaves a public /api group public when it is ordered after a protected one", async () => {

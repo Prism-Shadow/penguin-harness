@@ -12,7 +12,7 @@
  *                                        purpose `@penguinharness/multimodal-tools:<operation>`
  *   PluginCliCommandsProvider.commands   `penguin tools …`, member commands with file exchange
  *                                        (cli.ts), which the Skill teaches an Agent
- *   HttpModule.routes                    the Web App's routes (routes.ts)
+ *   HttpModule.mounts                    the Web App's routes (routes.ts)
  *
  * Results belong to Sessions and live in the Project directory (store.ts), swept once their
  * Session is gone. The card's `preinstall: true` makes the server module run for every Project, and
@@ -311,7 +311,7 @@ export class MultimodalToolCommands {
 /** The Web App's routes: runs, a Session's generated files, transcript editing, read-aloud. */
 @Component({
   contributes: {
-    "HttpModule.routes": [
+    "HttpModule.mounts": [
       {
         id: "multimodal-tools.routes",
         prefix: "/api/projects/:projectId/multimodal-tools",
