@@ -1,6 +1,6 @@
 # RSI API 独立进程与 A 方案架构设计
 
-> 状态：设计定稿待评审（2026-12-01）。本文档锁定架构、存储边界、接口契约与重构顺序，评审通过后再实施代码迁移。
+> 状态：已实施（2026-12-01）。本文档锁定架构、存储边界、接口契约与重构顺序；代码迁移已随 PR [#1985](https://github.com/Prism-Shadow/penguin-harness/pull/1985) 落地——`c092c6a1f` 将 RSI 拆为独立 `packages/rsi-server` 与 `packages/rsi-adapter`，`95baec322` 同步落地页、changelog 与本文档，`packages/server` 已恢复为相对 main 零改动。
 
 ## 1. 背景与目标
 
