@@ -1,5 +1,9 @@
 {
-  "extends": "../../tsconfig.base.json",
+  // The typecheck reads the host face (`@prismshadow/penguin-server/plugin` — types only; the
+  // bundle's `import type`s are erased) through the server's tsconfig paths, which resolve it
+  // to the server's sources. The plugin does not depend on the server package, which depends
+  // on it.
+  "extends": "../../packages/server/tsconfig.json",
   "compilerOptions": {
     "rootDir": "."
   },
