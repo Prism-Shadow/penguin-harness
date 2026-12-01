@@ -24,7 +24,7 @@ import { apiError, json, stubFetch } from "./helpers/fetch";
 
 const PROJECTS = ["alpha", "beta"] as const;
 type ProjectId = (typeof PROJECTS)[number];
-import type { ServersAccount } from "../../src/state/servers";
+import type { ServersAccount } from "../src/state/servers";
 
 const MEMBER_ME: MeResponse = { ...ADMIN_ME, user: { ...ADMIN_ME.user, isAdmin: false } };
 
@@ -120,7 +120,7 @@ function machinesServer(me: MeResponse = ADMIN_ME) {
 async function mountAccount() {
   vi.resetModules();
   const machines = await import("@prismshadow/penguin-library-machine/web");
-  const servers = await import("../../src/state/servers");
+  const servers = await import("../src/state/servers");
   const auth = await import("../src/state/auth");
   const project = await import("../src/state/project");
   const handles: {

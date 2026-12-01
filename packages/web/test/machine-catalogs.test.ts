@@ -15,7 +15,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createElement as h } from "react";
 import { ApiError } from "../src/api/client";
 import { createCatalogStore } from "../src/lib/catalog-storage";
-import { useServerCatalogs } from "../../src/state/servers";
+import { useServerCatalogs } from "../src/state/servers";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
 import { publishMachinesChanged } from "@prismshadow/penguin-library-machine/web";

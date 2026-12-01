@@ -53,12 +53,12 @@ import {
   readMachineAgents,
   subscribeMachineAgentsChanged,
   useMachineAgents,
-  useMachineCatalogs,
   useMachineInfo,
-  useMachineModels,
   useHeldMachineAgents,
   useAgentsOn,
 } from "./machine-agents";
+import { useMachineCatalogs } from "./machine-catalogs";
+import { useMachineModels } from "./machine-models";
 
 const changeListeners = new Set<() => void>();
 
@@ -181,7 +181,7 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
 }
 
 /** The machines' share of the user event stream: the list changed on this server, read it again. */
-export const machinesUserEvents: UserEventHandler = {
+export const machinesUserEvents: UserEventHandler<{ type?: string }> = {
   event(ev, source) {
     if (ev.type === "machines_changed" && source === null) publishMachinesChanged();
   },

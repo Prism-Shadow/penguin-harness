@@ -213,15 +213,13 @@ export function useOfflineSessionHistory(
      * (a single attempt — the hub retries a machine it gave up on no further).
      */
     stopped:
-      away && !directoryAway && stopped !== null
-        ? { reason: stopped, onRetry: read.retry }
-        : null,
+      away && !directoryAway && stopped !== null ? { reason: stopped, onRetry: read.retry } : null,
     cached: !live && shown !== null && typeof shown === "object",
   };
   return {
     alias: coverReading.alias,
     connected: !away,
-    copy: shown,
+    copy: shown && typeof shown === "object" ? shown.items : shown,
     cover: (drafted: boolean) => (
       <MachineCover projectId={projectId} reading={coverReading} drafted={drafted} />
     ),
@@ -249,7 +247,7 @@ export function useServerStanding(
 }
 
 /** The machines' conversation views, as the chat page's `offlineHistory` slot takes them. */
-export const machineConversationViews: ChatConversationViews = {
+export const machineConversationViews: ChatConversationViews<ChatItem> = {
   useHold: useMachineHold,
   useOfflineView: useOfflineSessionHistory,
   useStanding: useServerStanding,

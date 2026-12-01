@@ -251,7 +251,7 @@ export interface ChatServerStanding {
  * are plain hooks a consumer calls unconditionally in render order; the app's own is to show
  * the conversation for itself, and a consumer that gets `null` does exactly that.
  */
-export interface ChatConversationViews {
+export interface ChatConversationViews<Item = any> {
   /** Whether the conversation's reads wait for its machine (`held` in {@link ChatOfflineRead}). */
   useHold(
     projectId: string | null,
@@ -260,7 +260,7 @@ export interface ChatConversationViews {
     ownerMachineId: string | null,
   ): boolean;
   /** The conversation's offline view; null while its live transcript is the one to show. */
-  useOfflineView<Item>(
+  useOfflineView(
     projectId: string | null,
     userId: string | null,
     sessionId: string | null,

@@ -37,7 +37,6 @@ import {
   useServers,
 } from "@prismshadow/penguin-web/internal";
 import type {
-  MachineAgents,
   MachineLink,
   ReadState,
   ReadStorage,

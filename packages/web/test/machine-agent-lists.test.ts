@@ -23,12 +23,8 @@ import { createElement as h } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { S, setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import {
-  mixAgents,
-  publishServerAgentsChanged,
-  useServerAgents,
-} from "../../src/state/servers";
-import type { MachineAgents } from "../../src/state/servers";
+import { mixAgents, publishServerAgentsChanged, useServerAgents } from "../src/state/servers";
+import type { MachineAgents } from "../src/state/servers";
 import { remoteAgentsEmpty } from "../src/lib/machine-link";
 import { publishMachinesChanged } from "@prismshadow/penguin-library-machine/web";
 import { useProject } from "../src/state/project";

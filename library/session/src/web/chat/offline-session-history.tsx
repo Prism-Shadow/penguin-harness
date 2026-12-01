@@ -22,9 +22,7 @@ export const OFFLINE_CONTEXT: StreamRenderContext = {
 
 /** The messages the offline view shows, or null when it has none to show (yet). */
 export function offlineItems<Item>(view: ChatOfflineView<Item> | null): readonly Item[] | null {
-  return view !== null && view.copy !== null && typeof view.copy === "object"
-    ? view.copy
-    : null;
+  return view !== null && view.copy !== null && typeof view.copy === "object" ? view.copy : null;
 }
 
 /**
@@ -61,13 +59,9 @@ export function OfflineSessionHistory(view: ChatOfflineView<ChatItem>) {
         {items !== null && items.length > 0 ? (
           // The view's copy is the model's own items (the held transcript, or the read's window):
           // mutable under the readonly face the slot hands across modules.
-          <MessageStream
-            items={items as ChatItem[]}
-            version={items.length}
-            ctx={OFFLINE_CONTEXT}
-          />
+          <MessageStream items={items as ChatItem[]} version={items.length} ctx={OFFLINE_CONTEXT} />
         ) : (
-          <OfflineHistoryNote copy={items !== null ? { items } : view.copy} />
+          <OfflineHistoryNote copy={items !== null ? items : view.copy} />
         )}
       </div>
       <WallpaperSurface className="shrink-0 border-t border-gray-200 bg-canvas px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-3 md:pb-3 dark:border-gray-800">

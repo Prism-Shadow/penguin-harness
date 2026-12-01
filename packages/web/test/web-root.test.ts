@@ -1,3 +1,4 @@
+import { MachinesProvider, machinesUserEvents } from "@prismshadow/penguin-library-machine/web";
 import { mainPanelDefinition as mainAgents } from "@prismshadow/penguin-library-session/web/chat/main-agents-panel";
 import { mainPanelDefinition as mainMemory } from "@prismshadow/penguin-library-session/web/chat/main-memory-panel";
 import { mainPanelDefinition as mainWorkspace } from "@prismshadow/penguin-library-workspace/web/main-dock-panel";
@@ -312,11 +313,12 @@ describe("the booted page table", () => {
 });
 
 describe("the booted shell slots", () => {
-  it("keeps company and the main eager badges owner mounted once", () => {
+  it("keeps machines, company and the main eager badges owner mounted once", () => {
     const codes = codeByOrder(sessionProviders);
-    expect(codes[0]).toBe(CompanyProvider);
-    expect(codes).toHaveLength(2);
-    expect(new Set(codes).size).toBe(2);
+    expect(codes[0]).toBe(MachinesProvider);
+    expect(codes[1]).toBe(CompanyProvider);
+    expect(codes).toHaveLength(3);
+    expect(new Set(codes).size).toBe(3);
   });
 
   it("mounts the layers beside the columns in their order, the dock's scope last", () => {
@@ -337,8 +339,13 @@ describe("the booted shell slots", () => {
     ]);
   });
 
-  it("dispatches user events to company, the built-in browser and schedules, in that order", () => {
-    expect(userEvents).toEqual([companyUserEvents, builtinBrowserUserEvents, scheduleUserEvents]);
+  it("dispatches user events to machines, company, the built-in browser and schedules, in that order", () => {
+    expect(userEvents).toEqual([
+      machinesUserEvents,
+      companyUserEvents,
+      builtinBrowserUserEvents,
+      scheduleUserEvents,
+    ]);
   });
 });
 

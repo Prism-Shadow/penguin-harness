@@ -187,7 +187,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             --activity-head-reserve. */}
                         <div className="relative min-h-0 flex-1 max-sm:[--activity-head-reserve:62px]">
                           {showCopy && copy.length === 0 ? (
-                            <OfflineHistoryNote copy={{ items: copy }} />
+                            <OfflineHistoryNote copy={copy} />
                           ) : emptyChat ? (
                             <div className="flex h-full items-center justify-center px-4">
                               <p className="text-lg font-medium text-gray-400 dark:text-gray-500">

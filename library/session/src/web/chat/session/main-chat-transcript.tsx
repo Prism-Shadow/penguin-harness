@@ -108,7 +108,7 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
     retry: stream.retry,
     reconnect: stream.reconnect,
   };
-  const offlineHistory = conversation.useOfflineView<ChatItem>(
+  const offlineHistory = conversation.useOfflineView(
     projectId,
     scope.user?.userId ?? null,
     !scope.draft && !scope.archivedRow && offlineId && !scope.isSessionDeleted(offlineId)
