@@ -9,15 +9,15 @@
 ## Summary
 [summary]: #summary
 
-This RFC decouples in-session model switching in `packages/core/src/session.ts` from mandatory context compaction.
+This RFC decouples in-session model switching from mandatory context compaction.
 
 It adds an explicit `mode` option accepting `"auto"`, `"preserve"`, or `"compact"`, with `"auto"` as the default.
 
-The option spans the core SDK, `POST /api/sessions/:sessionId/switch-model`, CLI `/switch-model`, and the Web App picker.
+The option spans the core Session SDK, `POST /api/sessions/:sessionId/switch-model`, CLI `/switch-model`, and the Web App model picker.
 
-Under `"preserve"`, a switch appends `session_update` to the open Trace shard without summarizing or rotating files.
+Under `"preserve"`, a switch appends `session_update` to the open Trace shard without summarizing or rotating shard files.
 
-The Session keeps its committed [AMSP](./PRFC-0018-amsp.md#reference-level-explanation) history intact and sanitizes foreign-model signatures and images for [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol).
+The Session keeps its committed [AMSP](./PRFC-0018-amsp.md#reference-level-explanation) history intact on disk and projects foreign-model reasoning, signatures, tool-call identifiers, and images in memory for [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol).
 
 ## Motivation
 [motivation]: #motivation
@@ -26,7 +26,7 @@ Current model switching causes three issues in active sessions.
 
 ### Mandatory compaction erases exact code context mid-task
 
-Today, `Session.switchModel` in `packages/core/src/session.ts` always compacts the conversation whenever `sessionTurns > 0`.
+Today, `switchModel` on a running Session always compacts the conversation whenever at least one turn has run.
 
 Developers often read files and run tests on a fast model first.
 
@@ -50,7 +50,7 @@ Model A can no longer reuse its cached prompt prefix from before the switch.
 
 When a Session's current model loses its API key or leaves configuration, the outgoing model cannot summarize.
 
-Today, `Session.switchModel` falls back to `handOverContext` and discards all in-memory turns.
+Today, switching away falls back to a context hand-off that discards all in-memory turns.
 
 It opens the next shard with only a `[model_switch_from]` file-path note.
 
@@ -93,7 +93,7 @@ The user selects Model B with a 200K context window from the session toolbar.
 
 Under `"auto"`, 18K sits well below Model B's compaction threshold, so the Session runs a lossless switch.
 
-`session_update` lands on the current shard, and the switch finishes at once with zero warning modal.
+`session_update` lands on the current shard, and the switch finishes at once with no confirmation dialog.
 
 Model B sees the exact file lines and test output, answers the question, and hands back to Model A.
 
@@ -107,7 +107,7 @@ The user picks a configured model on Provider Y.
 
 Previously, Provider X could not summarize, so the switch dropped history behind a `[model_switch_from]` path note.
 
-Under `"auto"`, `Session.switchModel` checks estimated tokens against Provider Y's threshold before touching Provider X.
+Under `"auto"`, the Session checks estimated tokens against Provider Y's threshold before touching Provider X.
 
 Because the turns fit, `"preserve"` swaps straight to Provider Y and sends zero requests to Provider X.
 
@@ -123,9 +123,9 @@ If an API caller explicitly sends `mode: "preserve"`, the server refuses with `4
 
 ### Web App and CLI experience
 
-In `library/session/src/web/chat/`, picking a target model switches immediately with no modal on zero-turn or `"preserve"` switches.
+In the Web App model picker, selecting a target model switches immediately with no confirmation modal on zero-turn or `"preserve"` switches.
 
-When `sessionTurns > 0` and `"preserve"` applies, the picker also offers an explicit `"Compact & switch"` secondary action.
+When the active context already holds committed turns and `"preserve"` applies, the picker also offers an explicit `"Compact & switch"` secondary action.
 
 The confirmation modal warns about compaction only when `"compact"` will actually run.
 
@@ -134,159 +134,139 @@ In `penguin chat`, `/switch-model <provider> <model_id>` defaults to `"auto"` an
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
 
-### SDK surface and budget check
+### SDK contract and budget check
 
-`ModelSwitchOptions` in `packages/core/src/session.ts` gains an optional `mode`:
+The core Session `switchModel` options accept an optional `mode` (`"auto"` | `"preserve"` | `"compact"`, defaulting to `"auto"`) alongside target `provider`, `modelId`, cancellation signal, and approval callback.
 
-```ts
-export type ModelSwitchMode = "auto" | "preserve" | "compact";
+Model-switch refusal codes gain `"context_exceeds_target"`, thrown via `ModelSwitchRefusedError` before emitting any event when `"preserve"` meets or exceeds the target budget.
 
-export interface ModelSwitchOptions {
-  provider: string;
-  modelId: string;
-  mode?: ModelSwitchMode;
-  signal?: AbortSignal;
-  approve?: ApproveFn;
-}
-```
-
-`ModelSwitchRefusal` gains `"context_exceeds_target"`, thrown via `ModelSwitchRefusedError` before emitting any event when `"preserve"` exceeds the target budget.
-
-The target budget is the compaction threshold [PRFC-0045](./PRFC-0045-model-compaction-threshold.md#reference-level-explanation) derives for the target model's `[[models]]` entry, the number the Agent's compaction check reads once the switch completes:
+The target budget is the compaction threshold [PRFC-0045](./PRFC-0045-model-compaction-threshold.md#reference-level-explanation) derives for the target model's `[[models]]` entry, matching what the Agent's compaction check reads once the switch completes:
 
 - When compaction is on, the budget is the target's automatic threshold, or the Agent's manual threshold capped at the target's window minus that window's reserve.
 
-- When compaction is off (`max_context_length` is `-1`) and `resolveContextWindow(targetContextWindow)` is defined, the ceiling is `targetContextWindow - OUTPUT_SAFETY_MARGIN - MIN_OUTPUT_TOKENS`.
+- When compaction is off (`max_context_length` is `-1`) and the target declares a usable context window, the ceiling is that window minus the output safety margin and minimum output token floor.
 
-  `"preserve"` refuses with `context_exceeds_target` at or above that ceiling, whereas `"auto"` falls back to `"compact"` via `handOverContext`.
+  `"preserve"` refuses with `context_exceeds_target` at or above that ceiling, whereas `"auto"` falls back to `"compact"` via context hand-off.
 
-  When `resolveContextWindow(targetContextWindow)` is undefined while compaction is disabled, no finite ceiling applies and both modes select `"preserve"`.
+  When compaction is disabled and no usable target context window is declared, no finite ceiling applies and both modes select `"preserve"`.
 
-- Estimated context tokens equal `lastRequestTotal + approximateMessagesTokens(pendingCarryOver)`, which `GenerativeModel.setHistory` already seeds on resume.
+- Estimated context tokens equal the last request's reported total tokens plus the approximate token count of any pending carry-over messages.
 
 ### In-place context swap and stranded-session control flow
 
 A Session that has never run reassembles its initial context on the target and writes nothing to disk.
 
-When `this.sessionTurns === 0` with `fromCompaction` set after a prior compaction, `"auto"` and `"preserve"` swap the target context without compacting again.
+Right after a completed compaction when zero turns have run in the new context, `"auto"` and `"preserve"` swap the target context without compacting again.
 
-During `ensureEntry` with `{ switchTo }` in `packages/server/src/runtime/session-manager.ts`, `SessionLoader.load` already runs `resumeTrace` and loads full committed `history` from disk even when `entry.stranded` is set.
+When loading a Session for a switch, Trace recovery loads the full committed history from disk even if the Session was marked stranded.
 
-When `sessionTurns > 0`, `Session.switchModel` resolves `"auto"` or `"preserve"` before checking the outgoing model:
+When the open context already has committed turns, `switchModel` resolves `"auto"` or `"preserve"` before checking the outgoing model:
 
-1. `Session.switchModel` validates only `target` via `modelSwitch.validate(target)` and compares estimated tokens against the target budget.
+1. `switchModel` validates only the target model and compares estimated tokens against the target budget.
 
-2. When the switch resolves to `"preserve"`, `Session.switchModel` skips `modelSwitch.validate(from)` and never calls the outgoing model.
+2. When the switch resolves to `"preserve"`, `switchModel` skips outgoing-model validation and never calls the outgoing model.
 
    Stranded sessions whose history fits the target budget therefore keep full turns and avoid the `[model_switch_from]` note.
 
-3. Only when estimated tokens exceed the target budget under `"auto"`, or when `mode === "compact"`, does `Session.switchModel` check `from`.
+3. Only when estimated tokens meet or exceed the target budget under `"auto"`, or when `mode` is `"compact"`, does `switchModel` check the outgoing model.
 
-   If `from` is unreachable on that `"compact"` path, `switchModel` writes the `[model_switch_from]` hand-off note without calling `from`.
+   If the outgoing model is unreachable on that `"compact"` path, `switchModel` writes the `[model_switch_from]` hand-off note without calling it.
 
-4. On `"preserve"`, `packages/core/src/engine/context-engine.ts` retains committed `CompleteModelMessage[]` turns in memory and clears them only on compaction.
+4. On `"preserve"`, the core context engine retains committed message turns in memory and clears them only on compaction.
 
-5. In `packages/core/src/agent.ts`, `assembleContext` pins the open shard's `current.systemPrompt` instead of re-reading `AGENTS.md`, Memory, Skills, or date from disk.
+5. Context assembly pins the open shard's active system prompt instead of re-reading `AGENTS.md`, Memory, Skills, or the current date from disk.
 
-   Pinning `current.systemPrompt` matches `resumeSession` on an open shard and keeps round-trip prompt-cache prefixes valid when returning to Model A.
+   Pinning the system prompt matches session resume on an open shard and keeps round-trip prompt-cache prefixes valid when returning to Model A.
 
-   `Session` updates its in-memory `meta` fields `provider`, `model_id`, and `model_context_window` without writing a new `session_meta`.
+   The Session updates its in-memory `provider`, `model_id`, and `model_context_window` metadata without writing a new `session_meta`.
 
-   The opener updates `Environment` `toolConfig`, `vault`, and `visionDescriber`, shares `ToolCallIdAllocator`, and emits `tool_list_ready` if tools changed.
+   The environment updates tool configuration, credential vault bindings, and vision fallback, keeps the existing tool-call ID allocator, and emits `tool_list_ready` if the tool list changed.
 
-6. `ContextEngine` projects sanitized `CompleteModelMessage[]` records and passes them to `GenerativeModel.setHistory` in `packages/core/src/llm/generative-model.ts`.
+6. The context engine runs wire projection over committed history and seeds the projected messages into the target LLM client.
 
-7. `ContextEngine` swaps `this.llm`, keeps `sessionTurns` and `pendingCarryOver` intact, and leaves `pendingTraceRotation` set to `false`.
+7. The context engine swaps the active LLM client, keeps the turn counter and pending carry-over intact, and leaves shard rotation unarmed.
 
-8. `Session.switchModel` appends and yields `session_update` naming `target.provider` and `target.model_id` on the active Trace shard.
+8. `switchModel` appends and yields `session_update` naming the target `provider` and `model_id` on the active Trace shard.
 
 ### Zero new AMSP record types and Trace replay
 
-Per [PRFC-0018](./PRFC-0018-amsp.md#reference-level-explanation) and `packages/amsp/src/records/types.ts`, this RFC adds zero new AMSP record types or `model_msg` fields.
+Per [PRFC-0018](./PRFC-0018-amsp.md#reference-level-explanation), this RFC adds zero new AMSP record types or `model_msg` fields.
 
-Since [`#1653`](https://github.com/Prism-Shadow/penguin-harness/pull/1653), `Session.switchModel` already writes `session_update` to the current Trace shard without opening a new shard file eagerly.
+Since [`#1653`](https://github.com/Prism-Shadow/penguin-harness/pull/1653), `switchModel` already writes `session_update` to the current Trace shard without opening a new shard file eagerly.
 
-During turn-by-turn replay in `packages/core/src/trace/resume.ts`, `session_update` is an `event_msg` that never resets accumulated `history` or `sessionTurns`.
+During turn-by-turn Trace replay, `session_update` is an `event_msg` that never resets accumulated history or turn counts, and any subsequent `request_begin` clears the pending model-switch marker.
 
-Once a later `request_begin` lands after `session_update`, `pendingModel` in `packages/amsp/src/records/context-state.ts` already returns `undefined`.
-
-Only three small alignments are needed so a shard stays open right after a lossless switch as well:
+Three alignments keep a shard open right after a lossless switch as well:
 
 1. **Closing switches always record a closing compaction pair.** Reachable `"compact"` switches already write `compaction_begin` and completed `compaction_end` before `session_update`.
 
-   In `handOverContext`, compaction-disabled switches emit `mode: "discard"` without `error_code` before `session_update`.
+   During context hand-off, compaction-disabled switches emit a `mode: "discard"` compaction pair without `error_code` before `session_update`.
 
-   When `handOverContext` runs because credentials on `from` are missing or invalid, it stamps `error_code: "auth"` on `compaction_end`.
+   When context hand-off runs because credentials on the outgoing model are missing or invalid, it stamps `error_code: "auth"` on `compaction_end`.
 
-2. **Trailing uncompacted `session_update` records keep `history` open.** In `packages/core/src/trace/resume.ts`, a trailing `session_update` without `closingCompaction` no longer discards `history` for `[model_switch_from]`.
+2. **Trailing uncompacted `session_update` records keep history open.** During Trace replay, a trailing `session_update` without a closing compaction pair no longer discards committed history for `[model_switch_from]`.
 
-   Instead, `resumeTrace` updates the active `provider` and `model_id` from each `session_update` while keeping committed `history` and `sessionTurns`.
+   Instead, Trace replay updates the active `provider` and `model_id` from each `session_update` while keeping committed history and turn counts intact.
 
-3. **Trace breakdown, pricing, and fork readers follow suit.** Context breakdown in `library/trace/src/context-breakdown.ts` and `packages/server/src/services/context-breakdown.ts` treats only `closingCompaction` as closing the shard.
+3. **Trace breakdown, pricing, and fork readers follow suit.** Context breakdown readers treat only a closing compaction span as closing the shard.
 
-   In `library/trace/src/trace-service.ts`, `readPage`, `analyzeRecords`, and `forkSessionTrace` track `session_update` mid-shard for display, pricing, and fork target models.
+   Trace pagination, cost analysis, and session fork readers track `session_update` mid-shard so turn display, per-turn pricing, and fork target models reflect each turn's model.
 
-### In-memory origin model map and cross-provider thinking hygiene
+### Origin-model tracking and cross-provider wire projection
 
-In `packages/amsp/src/records/types.ts`, `ThinkingPayload` carries readable `thinking: string` and optional `fidelity?: Fidelity` for cryptographic signatures or encrypted reasoning metadata.
+AMSP `thinking` records carry readable `thinking` text and optional `fidelity` for cryptographic signatures or encrypted reasoning metadata, while `inline_thinking` records carry binary or redacted reasoning state and optional `fidelity`.
 
-`InlineThinkingPayload` carries base64 `data: string`, `mime_type: string`, and optional `fidelity?: Fidelity` for binary or redacted reasoning state.
+`text`, `inline_data`, and `tool_call` records likewise carry optional `fidelity` for phase labels and thought signatures.
 
-`TextPayload`, `InlineDataPayload`, and `ToolCallPayload` likewise carry optional `fidelity?: Fidelity` for phase labels and thought signatures.
+The LLM client history boundary accepts only `model_msg` records (`session_meta` and `session_update` never enter it), and the core engine never hardcodes model or vendor names.
 
-`GenerativeModel.setHistory` in `packages/core/src/llm/generative-model.ts` accepts only `CompleteModelMessage[]` `model_msg` records; `session_meta` and `session_update` never enter `CompleteModelMessage[]`.
+Live execution and Trace replay therefore track each committed turn's origin `ModelRef` (`provider` and `model_id`) in memory by stable record `id` or turn envelope alongside committed history.
 
-Core also never hardcodes model or vendor names under `packages/core/src`.
+Keying origin metadata by stable record `id` or turn envelope survives non-mutating record clones (such as historical image folding), unlike object-identity maps (`WeakMap`) whose keys break whenever a record is cloned.
 
-`resumeTrace` and `ContextEngine` therefore maintain an in-memory-only `WeakMap<AmspRecord, ModelRef>` recording each turn's origin model as turns commit.
+Before seeding history into the target LLM client, wire projection builds a sanitized message list in memory while leaving the on-disk Trace untouched:
 
-Before calling `llm.setHistory`, `ContextEngine` builds a sanitized `CompleteModelMessage[]` projection while leaving the on-disk Trace untouched:
+- **Matching origin and target `ModelRef`**: Records pass through unchanged, keeping `thinking`, `inline_thinking`, `tool_call_id`, and `fidelity` intact for [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol).
 
-- **Matching origin and target `ModelRef`**: Records pass through unchanged, keeping `thinking`, `inline_thinking`, and `fidelity` intact for [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol).
+- **Foreign origin `ModelRef`**: Opaque `fidelity` fields and foreign reasoning payloads cannot be verified across models and trigger HTTP `400` rejections or output corruption:
 
-- **Foreign origin `ModelRef`**: Opaque `fidelity` fields cannot be verified by another model or provider and cause HTTP `400` rejections:
+  - Foreign `thinking` and foreign `inline_thinking` records are omitted completely from the projected message list.
 
-  - On `text`, `tool_call`, and `inline_data` records, projection omits `fidelity` while preserving `text`, `name`, `arguments`, and `tool_call_id`.
+  - Committed `text`, `tool_call`, and `inline_data` records remain in place with foreign `fidelity` stripped.
 
-  - Foreign `inline_thinking` records hold opaque binary reasoning bytes and are omitted from the projected `CompleteModelMessage[]` list.
+  - Only if omitting foreign reasoning leaves an entire committed assistant turn with zero `text` and zero `tool_call` records does projection synthesize a minimal placeholder assistant `text` record (`"[prior reasoning omitted]"`).
 
-  - Foreign `thinking` records drop `fidelity`; non-empty `thinking` text converts to an assistant `text` record wrapped in `<thinking>…</thinking>` tags.
-
-  - Empty foreign `thinking` records are omitted; if an assistant turn becomes empty, projection inserts `"[prior reasoning omitted]"`.
-
-  - Every `tool_call` and `tool_call_output` pair remains matched in original order across every switch.
+  - Every `tool_call` and `tool_call_output` pair stays matched 1-to-1 in original order; when target protocol constraints require alphanumeric, length-bounded identifiers, projection normalizes foreign `tool_call_id` strings symmetrically across both sides of each pair while leaving on-disk Trace identifiers byte-for-byte unchanged.
 
 ### Non-vision target projection
 
-When switching losslessly from a vision model to a target with `modelHasVision === false`, prior turns may hold images.
+When switching losslessly from a vision model to a target without vision support, prior turns may hold images.
 
-On disk, the Trace shard keeps every `image_url`, `inline_data`, and `tool_call_output.images` payload untouched for later vision switches.
+On disk, the Trace shard keeps every `image_url`, `inline_data`, and `tool_call_output.images` payload untouched for later switches back to a vision model.
 
-Before `llm.setHistory`, `ContextEngine` folds historical images in memory using the non-mutating pattern in `packages/core/src/engine/rejected-images.ts`.
+Before seeding the target LLM client, wire projection folds historical images in memory without mutating committed Trace records.
 
-Historical `image_url` and image `inline_data` records map to text notes, and `tool_call_output` strips `images` while keeping `tool_call_id`.
+Historical `image_url` and image `inline_data` records map to text notes, and `tool_call_output` strips `images` while keeping its matched `tool_call_id`.
 
-New inputs after the switch use the Session's updated `foldImages` and `Environment` `visionDescriber` as usual.
+New image inputs after the switch follow the target Session's updated image-folding and vision-describer configuration as usual.
 
-### Server HTTP API, `SessionManager`, Web App, and CLI
+### HTTP API, server runtime, Web App, and CLI
 
-- **HTTP route**: `POST /api/sessions/:sessionId/switch-model` in `packages/server/src/http/routes/sessions.ts` accepts optional `mode?: "auto" | "preserve" | "compact"`, defaulting to `"auto"`.
+- **HTTP route**: `POST /api/sessions/:sessionId/switch-model` accepts optional `mode?: "auto" | "preserve" | "compact"`, defaulting to `"auto"`.
 
-- **Refusal status**: `ModelSwitchRefusedError` with `"context_exceeds_target"` maps to HTTP `409` with error code `"context_exceeds_target"` and CLI refusal copy in `packages/server/src/cli/session-runtime.messages.ts`.
+- **Refusal status**: `ModelSwitchRefusedError` with `"context_exceeds_target"` maps to HTTP `409` with error code `"context_exceeds_target"` and plain refusal copy in the CLI.
 
-- **`SessionManager.startSwitch`**: In `packages/server/src/runtime/session-manager.ts`, `"preserve"` broadcasts `session_update`, updates the DB row, clears `entry.stranded`, and avoids publishing `"compacting"` status.
+- **Server session manager**: On `"preserve"`, the server broadcasts `session_update`, updates the Session record, clears any stranded flag, and avoids publishing `"compacting"` status.
 
-  When `whenIdle: true` queues a switch on `RuntimeEntry.queuedModel`, it stores `mode` and validates the target upfront via `validateSwitchTarget`.
+  When `whenIdle: true` queues a switch behind an active run, the server stores `mode`, validates the target model upfront, and evaluates the context budget once the active run finishes.
 
-  It then evaluates the context budget once the active run finishes.
+- **Web App**: The model picker checks whether the shard ends with a completed compaction and compares active context tokens against the target model's compaction threshold.
 
-- **Web App**: `SwitchContextShape` in `library/session/src/web/chat/model-switch.ts` checks `trailingCompaction` and compares active tokens against the target model's compaction threshold.
+  Zero-turn, freshly compacted, and `"preserve"` switches post `mode: "auto"` immediately with no confirmation dialog while keeping `"Compact & switch"` available.
 
-  `"empty"`, `"compacted"`, and `"preserve"` post `mode: "auto"` at once with no confirmation dialog, while keeping `"Compact & switch"` available.
+  The confirmation dialog opens only when compaction or context hand-off will actually run.
 
-  `"compact"` and `"handover"` open the confirmation dialog only when compaction or hand-off will actually run.
-
-- **CLI**: `packages/cli/src/switch-model-command.ts` parses `--preserve` and `--compact`, and `packages/server/src/cli/commands/chat.messages.ts` plus `packages/server/src/cli/commands/run.messages.ts` update help text.
+- **CLI**: `/switch-model` parses `--preserve` and `--compact` and documents all three modes in command help.
 
 ## Invariants
 [invariants]: #invariants
@@ -297,7 +277,7 @@ New inputs after the switch use the Session's updated `foldImages` and `Environm
 
 Adapting history for a target model happens only inside [wire projection](./PRFC-0043-lossless-model-switch.md#guide-level-explanation), never by rewriting or stripping records on disk.
 
-Opening metadata and model-update events establish the [origin model per turn](./PRFC-0043-lossless-model-switch.md#guide-level-explanation) while tool outputs, images, and signatures stay untouched.
+Opening metadata and model-update events establish the [origin model per turn](./PRFC-0043-lossless-model-switch.md#guide-level-explanation) while tool outputs, tool-call IDs, images, and signatures stay untouched.
 
 Mutating Trace lines on switch would break auditability and erase native signatures and images needed when switching back.
 
@@ -307,19 +287,19 @@ Mutating Trace lines on switch would break auditability and erase native signatu
 
 Context closure belongs solely to a completed compaction span, whereas an uncompacted model update advances the model in place.
 
-Live execution and recovery replay both track each turn's origin model and project the open shard onto the latest model.
+Live execution and recovery replay both track each turn's origin model by stable record or turn identity and project the open shard onto the latest model.
 
 Without this equivalence, restarting the server after a lossless switch would silently discard history the live session still held.
 
 ### Foreign provider signatures never cross model boundaries
 
-> Whenever [wire projection](./PRFC-0043-lossless-model-switch.md#guide-level-explanation) prepares history for a target model, opaque fidelity data from turns with a different [origin model per turn](./PRFC-0043-lossless-model-switch.md#guide-level-explanation) is never sent verbatim to the target provider.
+> Whenever [wire projection](./PRFC-0043-lossless-model-switch.md#guide-level-explanation) prepares history for a target model, opaque fidelity data and reasoning records from turns with a different [origin model per turn](./PRFC-0043-lossless-model-switch.md#guide-level-explanation) are never sent verbatim to the target provider.
 
 Cryptographic thinking signatures, binary reasoning payloads, and vendor phase markers are valid only for the model reference that created them.
 
-Wire projection strips foreign fidelity data and converts readable foreign reasoning to plain text while preserving tool-call pairs.
+Wire projection omits foreign reasoning records, strips foreign fidelity data, and normalizes incompatible tool-call IDs symmetrically while preserving assistant text and 1-to-1 tool-call pairs.
 
-Sending one provider's opaque signature to another triggers deterministic validation errors on the very first post-switch turn.
+Sending one provider's opaque signature or incompatible call identifier to another triggers deterministic validation errors on the first post-switch turn.
 
 ## Drawbacks
 [drawbacks]: #drawbacks
@@ -334,7 +314,7 @@ Returning to Model A reuses Model A's cached prefix only up to the turn before M
 
 Pre-switch budget checks rely on the outgoing model's `token_usage` and character heuristics rather than a target tokenizer.
 
-In practice, `compactionReserve` sets aside 8,192 to 32,768 tokens and absorbs normal tokenizer differences safely.
+In practice, the compaction reserve sets aside 8,192 to 32,768 tokens and absorbs normal tokenizer differences safely.
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
@@ -347,15 +327,25 @@ Keeping `"compact"` lets users summarize bloated transcripts intentionally.
 
 Exposing `"preserve"` gives SDK and API callers a strict fail-fast error via `409 context_exceeds_target` instead of silent compaction.
 
+### Omitting foreign reasoning vs wrapping `<thinking>` tags into assistant text
+
+An alternative design converts non-empty foreign `thinking` blocks into visible assistant `text` wrapped in `<thinking>…</thinking>` tags.
+
+Injecting literal `<thinking>` tags into assistant `text` causes target models to imitate raw `<thinking>` tags inside visible user-facing replies.
+
+It also spends context tokens on unverified foreign scratchpads whose conclusions already appear in the turn's committed `text` and `tool_call` records, and clashes with model families where `<think>` and `</think>` are special control tokens while native chat templates already strip prior-turn reasoning.
+
+Omitting foreign `thinking` and `inline_thinking` records, and inserting `"[prior reasoning omitted]"` only when an assistant turn has neither `text` nor `tool_call` records, avoids prompt pollution and matches native multi-turn templates.
+
 ### Keeping `"preserve"` in the same Trace shard vs rotating shards
 
 [Issue #1962](https://github.com/Prism-Shadow/penguin-harness/issues/1962) discussed either keeping one open shard or rotating shards and copying or multi-shard-replaying prior turns.
 
 Copying turns into a new shard duplicates JSONL lines on disk, pollutes search, and breaks message identity.
 
-Multi-shard replay breaks the rule in `packages/core/src/trace/resume.ts` and `library/trace/src/context-breakdown.ts` that one open shard holds the active context.
+Multi-shard replay breaks the Trace invariant that one open shard holds the entire active context.
 
-Keeping `"preserve"` in the current shard preserves that one-shard rule with zero duplicated records.
+Keeping `"preserve"` in the current shard preserves that single-shard rule with zero duplicated records.
 
 ### Reusing `session_update` vs adding a new AMSP record
 
@@ -372,22 +362,22 @@ Every mid-task switch continues wiping exact code context, billing extra summari
 
 [pi-mono](https://github.com/badlogic/pi-mono) supports in-session switching across Anthropic, OpenAI, and Gemini over one unified message list.
 
-It replays thinking signatures verbatim to the same model, converts foreign thinking into `<thinking>` text, and preserves tool pairs.
+It preserves thinking signatures only when replaying to the matching model and strips or omits incompatible thinking across models while keeping tool-call pairs intact.
 
 [Codex CLI](https://github.com/openai/codex) and [OpenCode](https://github.com/sst/opencode) likewise switch models in place over live history and compact only near window limits.
 
-[MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) separates portable `UniMessage` items from opaque `fidelity` maps, providing a clean projection boundary for `packages/core/src/llm/generative-model.ts`.
+[MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) separates portable `UniMessage` items from opaque `fidelity` maps, providing a clean wire-projection boundary at the LLM client layer.
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-- **Legacy shards ending with an uncompacted `session_update`**: Pre-PRFC-0043 `handOverContext` on unreachable models left a trailing `session_update` without `compaction_end` before the next run.
+- **Legacy shards ending with an uncompacted `session_update`**: Before PRFC-0043, context hand-off on unreachable models left a trailing `session_update` without `compaction_end` before the next run.
 
   Under the new rule, resuming such a shard replays its intact turns directly onto the target model when they fit.
 
   Implementation review will confirm whether direct replay is preferred for those existing shards on disk.
 
-- **Same-provider family signatures**: Core checks exact `provider` and `model_id` equality to keep `packages/core/src` free of vendor rules.
+- **Same-provider family signatures**: Core checks exact `provider` and `model_id` equality so the core engine stays free of vendor rules.
 
   Whether [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) later exposes family-level compatibility can evolve independently without changing Trace files.
 
