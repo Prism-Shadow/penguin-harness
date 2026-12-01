@@ -8,13 +8,13 @@
 ## Summary
 [summary]: #summary
 
-This RFC binds selectable thinking levels to per-model and per-protocol capabilities instead of showing one five-level list everywhere.
+This RFC binds selectable thinking levels to per-model and per-protocol capabilities instead of showing one fixed five-level menu on every model.
 
-Catalog presets and Project model entries declare which thinking levels a model accepts, including `"none"` where thinking turns off.
+Built-in catalog presets and `.project_config.toml` `[[models]]` entries declare which thinking levels a model accepts, including `"none"` where extended thinking can be turned off.
 
-When a custom model omits that list, protocol defaults from [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) routing supply a safe baseline.
+When a custom model omits that list, protocol baselines derived from what the routed [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) protocol client transmits on the wire supply a safe default.
 
-`packages/core` stays vendor-neutral, and AMSP stream and Trace records add no new record type or field.
+When no thinking level is pinned on the Session, Agent, or Project `[default_chat]`, the resolved level stays unset (`undefined`) so the provider uses its native default; the core engine stays vendor-neutral, and AMSP adds no new record type or field.
 
 ## Motivation
 [motivation]: #motivation
@@ -23,74 +23,64 @@ When a custom model omits that list, protocol defaults from [MMSP](https://githu
 
 Today the Web App and CLI offer `low`, `medium`, `high`, `xhigh`, and `max` on every model.
 
-See `thinking-level.ts` and `thinking-command.ts`.
-
-Neither `catalog.ts` nor `project-config.ts` records whether a model supports reasoning or which effort tiers it accepts.
+Neither the built-in model catalog nor `.project_config.toml` records whether a model supports reasoning control or which effort tiers it accepts.
 
 This causes four issues in daily use:
 
-First, `openai-chat` gateways show all five levels even though [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) ignores `thinking_level` on generic Chat Completions outside Mistral.
+First, protocols whose [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) client currently ignores `thinking_level` on the wire (such as generic Chat Completions outside Mistral today) still display all five levels.
 
-Changing that picker sends nothing on the wire, yet still opens a modal telling the user to run `/compact`.
+Changing that picker sends nothing on the wire, yet still opens a modal advising the user to run `/compact`.
 
-Second, `openai-responses` gateways such as OpenRouter and ModelScope forward `reasoning.effort` verbatim without vendor-side clamping.
+Second, OpenAI Responses gateways such as OpenRouter and ModelScope forward `reasoning.effort` verbatim without vendor-side clamping.
 
-Selecting `xhigh` or `max` on a model that only accepts `low`, `medium`, and `high` fails with HTTP 400.
+Selecting `xhigh` or `max` on a model that only accepts `low`, `medium`, and `high` fails with HTTP 400, and non-reasoning models fail with HTTP 400 when any `reasoning.effort` value is sent.
 
-Non-reasoning models on `openai-responses` also fail with HTTP 400 when any `reasoning.effort` value is sent.
+Third, `"none"` is hidden in the Web picker and CLI `/thinking`, and the Agent runtime settings form cannot clear a saved level back to unset.
 
-Third, `"none"` is hidden in the Web picker and `/thinking`, and `runtime-form.ts` blocks clearing a saved level.
+Hybrid models such as Claude, Gemini Flash, GPT-5, GPT-6, Qwen3, and GLM support disabling extended thinking for faster turns, and vLLM Qwen3 chat templates require `"none"` to send `{ enable_thinking: false }`.
 
-Hybrid models such as Claude, Gemini Flash, GPT-5, GPT-6, Qwen3, and GLM support disabling thinking for faster turns.
+Fourth, picking a thinking level in the Web draft composer rewrites `model.thinking_level` in the Agent's `system_config.yaml`, and falling back to a hardcoded `"medium"` when unconfigured forces models with sparser ladders (such as `["low", "high", "max"]` on `DeepSeek-V4.1`, `GLM-5.3`, or `Kimi-K3`) away from their native default or down to `"low"` if clamped downward.
 
-On `openai-chat-vllm-adapter`, `"none"` is also the only value that sends `{ enable_thinking: false }` to Qwen3 templates.
-
-Fourth, picking a level in `draft-view.tsx` overwrites `model.thinking_level` in the Agent configuration file.
-
-Choosing `max` for a deep reasoning model leaves the picker stuck on `max` after switching to a fast model.
-
-Finally, changing model or thinking settings on a fresh zero-turn Session warns about compaction when no context exists yet.
+Finally, changing model or thinking settings on a fresh zero-turn Session warns about compaction when no cached history exists yet.
 
 ## Guide-level explanation
 [guide-level-explanation]: #guide-level-explanation
 
 ### Core concepts
 
-- **Thinking capability**: the ordered subset of `ThinkingLevelName` values `none`, `low`, `medium`, `high`, `xhigh`, and `max` that a model accepts.
+- **Thinking capability**: the ordered subset of canonical thinking levels (`none`, `low`, `medium`, `high`, `xhigh`, `max`) that a model accepts on the wire.
 
-- **Thinking off support**: the presence of `"none"` inside a model's thinking capability, allowing extended thinking to be turned off.
+- **Thinking off support**: the presence of `"none"` inside a model's thinking capability, allowing extended thinking to be explicitly disabled.
 
-- **Non-reasoning model**: a model whose thinking capability is `[]`, either because it lacks reasoning control or its protocol ignores `thinking_level`.
+- **Non-reasoning model**: a model whose thinking capability is `[]`, either because the model exposes no reasoning control or its routed protocol client transmits no thinking parameter.
 
-- **Unset vs `"none"`**: omitting `thinking_level` keeps the provider's native default, whereas `"none"` instructs the protocol client to disable thinking.
+- **Unset vs `"none"`**: leaving `thinking_level` unset (`undefined`) omits the parameter on the wire so the provider uses its native default, whereas `"none"` instructs the protocol client to disable extended thinking.
 
 ### What users see in the Web App and CLI
 
 On a hybrid model with thinking off support, the composer picker offers `none` beside its supported effort tiers.
 
-On an `openai-responses` gateway model limited to `low`, `medium`, and `high`, `xhigh` and `max` do not appear.
+On a Responses gateway model limited to `low`, `medium`, and `high`, `xhigh` and `max` do not appear.
 
-On a non-reasoning model or an `openai-chat` model that ignores `thinking_level`, the composer hides or disables the thinking control.
+On a non-reasoning model or a protocol route whose client transmits no thinking parameter, the composer hides or disables the thinking control and explains plainly that the selected model does not expose configurable thinking levels.
 
-Disabled controls explain plainly that the selected model does not expose configurable thinking levels.
+In the Web draft composer, picking a level applies only to the current draft and the Session created from it, without rewriting the Agent's saved `system_config.yaml`.
 
-In `draft-view.tsx`, picking a level applies only to the draft and the newly created Session.
-
-Draft picks no longer rewrite the Agent's saved `system_config.yaml` file defined in `default-config.ts`.
-
-In Agent settings, users can clear `model.thinking_level` back to unset so new chats follow Project or model defaults.
+In Agent settings, users can clear `model.thinking_level` back to unset so new chats follow `[default_chat]` or the model's native provider default.
 
 In the CLI, `/thinking` lists the active model's supported levels and rejects unsupported levels with valid options listed.
 
-### Switching models and spawning subagents
+### Unset defaults, switching models, and spawning subagents
 
-During a mid-session model switch or `run_subagent` call, an inherited thinking level may exceed what the target model accepts.
+When neither the Session, the Agent's `system_config.yaml`, nor Project `[default_chat]` sets a thinking level, the Session leaves `thinking_level` unset (`undefined`) and omits it on the wire so every model runs at its native provider default.
 
-Instead of failing with HTTP 400, the harness clamps inherited or fallback levels to the nearest supported tier.
+When an explicit configured or inherited level exists (from Agent config, Project `[default_chat]`, a draft or in-session model switch, or a `run_subagent` call), it may not appear verbatim in the target model's capability list.
 
-If the target model accepts no thinking parameter and declares `[]`, the harness omits `thinking_level` on the wire.
+Instead of failing with HTTP 400 or silently dropping a `"medium"` preference down to `"low"` on a `["low", "high", "max"]` model, the harness clamps positive tiers to the nearest supported positive tier, breaking ties upward (so `"medium"` maps to `"high"` on `["low", "high", "max"]`).
 
-If a caller explicitly pins an unsupported level via `PATCH /api/sessions/:id` or `/thinking`, the server returns HTTP 400.
+If the target model accepts no thinking parameter (`[]`), the harness omits `thinking_level` on the wire.
+
+If a caller explicitly pins an unsupported level via `PATCH /api/sessions/:sessionId`, `POST /api/projects/:projectId/agents/:agentId/sessions`, or CLI `/thinking`, the server rejects the request with HTTP 400.
 
 ### Compaction prompts only appear when cached history is at risk
 
@@ -100,180 +90,158 @@ On a zero-turn Session, changing `thinking_level` applies immediately without sh
 
 The same applies right after a completed compaction or model switch before the next turn runs.
 
-Models with empty thinking capability never trigger a thinking-switch compaction prompt.
+Models with empty thinking capability (`[]`) never trigger a thinking-switch compaction prompt.
 
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
 
 ### Capability representation across catalog, Project config, and API
 
-#### Built-in catalog and protocol defaults
+#### Built-in catalog and protocol baselines
 
-`ModelCatalogEntry` in `library/model/src/model-catalog/catalog.ts` gains an optional `thinkingLevels?: readonly ThinkingLevelName[]` field.
+Each built-in model catalog preset can declare an optional ordered `thinkingLevels` subset of `none`, `low`, `medium`, `high`, `xhigh`, and `max`.
 
-Levels follow the canonical ladder order: `none`, `low`, `medium`, `high`, `xhigh`, and `max`.
+Alongside catalog presets, the model layer defines a protocol baseline keyed by the routed [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) client type, reflecting what that client actually transmits on the wire:
 
-`library/model/src/model-catalog/client-protocols.ts` adds `protocolThinkingLevels` beside `fastModeProtocol`, keyed by [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `routedClientType`:
+- Protocol clients that ignore `thinking_level` or serve non-chat endpoints (image, embedding, speech, transcription, and web-tool clients, as well as generic Chat Completions routes for as long as the routed MMSP client transmits no reasoning parameter) return `[]`.
 
-- `openai-chat` and non-chat tool clients such as `openai-image`, `openai-embedding`, `openai-speech`, `openai-transcription`, `deepseek-webtool`, `deepseek-speech`, `deepseek-transcription`, and `jina-webtool` return `[]`.
+- Generic Responses protocol clients default to `["low", "medium", "high"]` for uncataloged custom models so third-party gateways avoid HTTP 400 rejections on `xhigh` or `max`.
 
-- `openai-responses` defaults to `["low", "medium", "high"]` for uncataloged custom models so Responses gateways avoid `xhigh` or `max` HTTP 400 errors.
+- vLLM chat-template adapter clients default to `["none", "low", "medium", "high"]` so templates can receive both `{ enable_thinking: false }` and effort tiers.
 
-- `openai-chat-vllm-adapter` defaults to `["none", "low", "medium", "high"]` so vLLM templates receive both `{ enable_thinking: false }` and effort tiers.
+- Direct vendor clients and native MMSP endpoints return the baseline effort tiers transmitted by their respective [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) protocol clients.
 
-- Official vendor clients `anthropic-official`, `ant-messages`, `openai-official`, `google-official`, `google-genai`, `deepseek-official`, `zai-official`, `moonshot-official`, `minimax-official`, and `mmsp` return their [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) baseline tiers.
+Because protocol baselines track what the routed MMSP client sends on the wire, if MMSP later maps `reasoning_effort` on generic Chat Completions or expands another client's wire support, that protocol baseline updates in one place without altering `.project_config.toml` schema or core execution.
 
-Catalog rows set `thinkingLevels` wherever a model differs from its protocol baseline.
-
-Non-reasoning models set `[]`, mandatory-reasoning models omit `"none"`, and flagship reasoning models include `"xhigh"` and `"max"`.
+Built-in catalog rows set explicit `thinkingLevels` wherever a model differs from its protocol baseline: non-reasoning models set `[]`, mandatory-reasoning models omit `"none"`, models with sparser ladders (such as `["low", "high", "max"]`) list their exact tiers, and flagship reasoning models include `"xhigh"` and `"max"`.
 
 #### Project configuration
 
-`ModelEntry` in `packages/core/src/state/project-config.ts` gains an optional `thinking_levels?: ThinkingLevelName[]` field on `[[models]]`.
+Each `[[models]]` entry in `.project_config.toml` gains an optional `thinking_levels` list of thinking level names.
 
-`library/model/src/model-catalog/seed.ts` writes `thinking_levels` when seeding a new Project, adding new models, or restoring defaults.
+Project seeding writes `thinking_levels` when creating a new Project, adding catalog models, or restoring model defaults.
 
-For custom user-added models, `thinking_levels` stays optional in `.project_config.toml`:
+For custom or pre-existing `[[models]]` entries, `thinking_levels` remains optional on disk:
 
 - When `thinking_levels` is present on a `[[models]]` row, that list is authoritative, including `[]` for non-reasoning models.
 
-- When `thinking_levels` is omitted, the server derives effective capabilities from `protocolThinkingLevels` without rewriting `.project_config.toml` unprompted.
+- When `thinking_levels` is omitted, the host layer derives effective capabilities from the routed protocol baseline without rewriting `.project_config.toml` unprompted.
 
-- Users can override `thinking_levels` per `[[models]]` row via the model settings API and UI when custom models accept extra tiers.
+- Users can override `thinking_levels` per `[[models]]` row through the model settings API and UI when a custom model supports additional tiers.
 
-#### Vendor-neutrality in core
+#### Vendor-neutral core boundary
 
-`packages/core` imports no catalog data from `library/model` and inspects no model IDs, provider IDs, or vendor hostnames.
+The core engine imports no model catalog tables and inspects no model IDs, provider IDs, or gateway hostnames.
 
-`packages/core/src/agent.ts` reads `modelEntry.thinking_levels` from `ProjectConfig` and accepts host-resolved protocol defaults via `AgentAssembly` when omitted on disk.
+Core assembly reads `thinking_levels` from the active model's Project config entry, falling back to the host-supplied protocol baseline when omitted on disk.
 
-All clamping and wire omission inside `packages/core` operate solely on that `ThinkingLevelName[]` array.
+All clamping and wire omission inside the core engine operate solely on that resolved capability array.
 
-#### Server DTO projection
+#### Server HTTP model metadata
 
-`ModelInfo` in `library/model/src/model.ts`, re-exported under the same name in `packages/server/src/api/types.ts`, adds two resolved fields:
+Model metadata returned by the server HTTP API exposes two resolved fields on each model entry:
 
-- `thinkingLevels: ThinkingLevelName[]`: the effective ordered list of selectable levels for this model.
+- `thinkingLevels`: the effective ordered list of selectable thinking levels for this model.
 
-- `supportsThinkingOff: boolean`: `true` if and only if `"none"` is present in `thinkingLevels`.
+- `supportsThinkingOff`: `true` if and only if `"none"` is present in `thinkingLevels`.
 
-`ModelInfo` also adds optional `configuredThinkingLevels?: ThinkingLevelName[]` so the models settings form distinguishes user overrides from protocol defaults.
+Model settings payloads also expose optional `configuredThinkingLevels` so settings forms can distinguish an explicit per-model override from a protocol-derived default.
 
-### Explicit `"none"` vs unset semantics
+### Unset vs explicit `"none"` semantics
 
-The harness separates omitting `thinking_level` from setting `"none"` across configuration, runtime, and wire translation:
+The harness distinguishes omitting `thinking_level` from setting `"none"` across configuration, runtime state, and wire translation:
 
-- **Unset `undefined`**: no level is pinned on the Session, and either no fallback applies or `thinkingLevels` is `[]`.
+- **Unset (`undefined`)**: neither the Session, the Agent's `system_config.yaml`, nor Project `[default_chat]` specifies a level, or `thinkingLevels` is `[]`.
 
-  `GenerativeModel.requestConfig` in `packages/core/src/llm/generative-model.ts` omits `thinking_level` from [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `UniConfig`, preserving the provider's native default.
+  The LLM request builder omits `thinking_level` from [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `UniConfig`, preserving the model's native provider default instead of inventing a synthetic `"medium"` fallback.
 
-- **Explicit `"none"`**: the caller or config chose `"none"` on a model where `supportsThinkingOff` is `true`.
+- **Explicit `"none"`**: the caller or configuration chose `"none"` on a model where `supportsThinkingOff` is `true`.
 
-  `GenerativeModel.requestConfig` maps `"none"` to `ThinkingLevel.NONE` in [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `UniConfig` to disable extended thinking on the wire.
+  The LLM request builder maps `"none"` to `ThinkingLevel.NONE` in [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `UniConfig` to disable extended thinking on the wire (for example, Anthropic `disabled`, Gemini `thinkingBudget: 0`, OpenAI Responses `effort: "none"`, or vLLM `{ enable_thinking: false }`).
 
-  Examples include Anthropic `disabled` mode, Gemini `thinkingBudget: 0`, OpenAI Responses `effort: "none"`, and vLLM `{ enable_thinking: false }`.
+Clearing the thinking setting in the Agent runtime form sends `model.thinkingLevel: null` to `PUT /api/projects/:projectId/agents/:agentId/config`, which removes `thinking_level` from `system_config.yaml`; omitting `model.thinkingLevel` in a partial update keeps the stored value unchanged.
 
-In `thinking-level-select.tsx` and `runtimeUpdateOf` in `library/agent/src/web/agents/runtime-form.ts`, clearing sends `model.thinkingLevel: null` to `PUT /api/projects/:p/agents/:a/config`.
-
-Sending `null` deletes `thinking_level` from `system_config.yaml`, whereas omitting `model.thinkingLevel` in a partial merge preserves the stored value.
-
-`[default_chat].thinking_level` in `project-config.ts` and `SUBAGENT_THINKING_LEVELS` in `run-subagent.ts` expand to `ThinkingLevelName` to allow `"none"` on hybrid models.
+Project `[default_chat].thinking_level` and the `run_subagent` tool's optional thinking parameter also accept `"none"` alongside positive tiers.
 
 ### AMSP record stability
 
 Per [PRFC-0018](./PRFC-0018-amsp.md#reference-level-explanation), AMSP records form a closed vocabulary.
 
-Allowing `"none"` across configuration, `environment.ts`, and `project-config.ts` touches only configuration and session parameter schemas.
+Allowing `"none"` across configuration and session parameters touches only configuration and API schemas; persisted and streamed AMSP records gain zero new record types, payload fields, or enum values:
 
-Persisted and streamed `AmspRecord` payloads in `packages/amsp/src/records/types.ts` gain zero new record types, payload fields, or record enum values:
+- AMSP `ThinkingLevelName` already includes `"none"`, and `request_begin.thinking_level` is already optional.
 
-- `packages/amsp/src/records/types.ts` already includes `"none"` in `ThinkingLevelName` and marks `request_begin.thinking_level` optional, while `environment.ts` exports `THINKING_LEVEL_NAMES`.
+- When `UniConfig.thinking_level` is sent on the wire (including `"none"`), `request_begin` records that value; when `UniConfig.thinking_level` is omitted, `request_begin` omits `thinking_level`.
 
-- When `UniConfig.thinking_level` goes out on the wire, including `"none"`, `request_begin` records that value.
-
-- When `UniConfig.thinking_level` is omitted, `request_begin` omits `thinking_level`.
-
-- Capabilities on `ModelEntry` and `ModelInfo`, Session pins on `SessionRow`, Agent defaults, and `run_subagent` arguments stay outside `AmspRecord`.
+- Model capability lists, Session pins, Agent defaults, and `run_subagent` arguments stay outside AMSP records.
 
 ### Deterministic clamping vs explicit HTTP `400` validation
 
-#### Clamping rule for inherited and fallback state
+#### Clamping rule for configured and inherited levels
 
-Define `clampThinkingLevel` over a `requested` `ThinkingLevelName | undefined` and a `supported` `readonly ThinkingLevelName[] | undefined`:
+Define `clampThinkingLevel(requested, supported)` over an explicit or inherited `requested` level (`ThinkingLevelName | undefined`) and the target model's `supported` capability list (`readonly ThinkingLevelName[] | undefined`):
 
-- If `supported` is `undefined` on a raw SDK call without capability metadata, return `requested`.
+- If `supported` is `undefined` (for example, a raw SDK call constructed without capability metadata), return `requested` unchanged.
 
-- If `requested` is `undefined` or `supported` is empty `[]`, return `undefined` so `thinking_level` stays off the wire.
+- If `requested` is `undefined` or `supported` is empty (`[]`), return `undefined` so `thinking_level` stays off the wire.
 
-- Branch 1 for `requested === "none"`: return `"none"` when `"none"` is in `supported`, and return `undefined` when `"none"` is unsupported.
+- **When `requested === "none"`**: return `"none"` if `"none"` is in `supported`; otherwise return `undefined` rather than forcing a positive thinking tier.
 
-- Branch 2 for a positive tier from `low` to `max`: inspect only positive tiers in `supported`.
+- **When `requested` is a positive tier** (`low`, `medium`, `high`, `xhigh`, `max`): inspect only the positive tiers in `supported` along their canonical ordinal positions (`low` = 0, `medium` = 1, `high` = 2, `xhigh` = 3, `max` = 4):
 
-  Return `requested` if supported, else pick the nearest lower positive tier, else pick the nearest higher positive tier.
+  - If `requested` is in `supported`, return `requested`.
 
-- Branch 3 when `supported` contains no positive tiers: return `undefined`, never clamping a positive tier to `"none"`.
+  - Otherwise, return the positive tier in `supported` with the smallest ordinal distance `|index(candidate) - index(requested)|`, breaking ties toward the higher tier (for example, `"medium"` on `["low", "high", "max"]` resolves to `"high"`, while `"xhigh"` on `["low", "medium", "high"]` resolves to `"high"`).
 
-A positive tier such as `"max"` or `"low"` never clamps to `"none"`.
-
-An unsupported `"none"` falls back to `undefined` rather than forcing thinking on.
+- **When `supported` contains no positive tiers** (such as `["none"]`), a positive `requested` tier returns `undefined` and never clamps to `"none"`.
 
 #### Where clamping applies
 
-- **Config fallback resolution**: `configuredThinkingLevel` in `packages/core/src/agent.ts` resolves Agent, Project `default_chat`, then `"medium"`, and clamps against `thinkingLevels`.
+- **Configured default resolution**: When Agent `model.thinking_level` or Project `[default_chat].thinking_level` sets a default level, core assembly clamps that configured value against the active model's `thinkingLevels`.
 
-  When `thinkingLevels` is `[]`, `configuredThinkingLevel` resolves to `undefined`.
+  When neither Agent config nor Project `[default_chat]` sets a level, no default is synthesized and the unpinned level remains `undefined`.
 
-- **In-session model switch**: `POST /api/sessions/:id/switch-model` in `sessions.ts` and `session-manager.ts` clamps an unsupported Session pin to the target model.
+- **In-session model switch**: `POST /api/sessions/:sessionId/switch-model` clamps any existing Session thinking pin against the target model's `thinkingLevels`; if clamping yields `undefined`, the Session pin clears to `null` and updated Session metadata is returned.
 
-  If the clamped result is `undefined`, the stored Session pin clears to `null` and updated `SessionInfo` returns.
+- **Subagent spawning**: `run_subagent` clamps an inherited or valid `ThinkingLevelName` argument against the child model's `thinkingLevels` so a parent Agent without catalog knowledge cannot trigger an upstream HTTP 400 on the child Session.
 
-- **Subagent spawning**: `run-subagent.ts` clamps inherited or valid `ThinkingLevelName` arguments to the child model's `thinkingLevels`.
-
-  This prevents a parent Agent without catalog knowledge from triggering an upstream HTTP 400 on the child Session.
-
-  Strings outside `ThinkingLevelName` still fail tool validation.
+  Strings outside `ThinkingLevelName` still fail tool-argument validation.
 
 #### Where explicit HTTP `400` applies
 
-- **Session PATCH**: passing `thinkingLevel: null` to `PATCH /api/sessions/:id` in `sessions.ts` clears the Session pin.
+- **Session PATCH**: passing `thinkingLevel: null` to `PATCH /api/sessions/:sessionId` clears the Session pin; passing a level outside the active model's `thinkingLevels` returns HTTP `400` `invalid_thinking_level` listing the supported levels.
 
-  Passing a `thinkingLevel` outside the Session model's `thinkingLevels` returns HTTP `400` `invalid_thinking_level` naming supported levels.
+- **Session creation**: passing an explicit `thinkingLevel` to `POST /api/projects/:projectId/agents/:agentId/sessions` outside the resolved model's `thinkingLevels` returns HTTP `400` `invalid_thinking_level`; omitting `thinkingLevel` leaves the newly created Session unpinned.
 
-- **Session creation**: passing `SessionCreateRequest.thinkingLevel` to `POST /api/projects/:p/agents/:a/sessions` in `packages/server/src/api/types.ts` outside the resolved model's `thinkingLevels` returns HTTP `400` `invalid_thinking_level`.
-
-  Omitting `SessionCreateRequest.thinkingLevel` leaves the newly created Session unpinned.
-
-- **CLI flags and commands**: `--thinking` and `/thinking` in `thinking-command.ts` validate against the target model's `thinkingLevels` and fail fast.
+- **CLI flags and commands**: `--thinking` and `/thinking` validate against the target model's `thinkingLevels` and fail fast when unsupported.
 
 ### Web composer, draft scoping, and zero-turn compaction guards
 
 #### Draft composer scoping
 
-In `library/session/src/web/chat/body/draft-view.tsx`, picking a thinking level updates local draft state instead of calling `PUT /api/projects/:p/agents/:a/config`.
+In the Web draft composer, selecting a thinking level updates local draft state instead of writing to `PUT /api/projects/:projectId/agents/:agentId/config`.
 
-When the user switches the draft model after picking a level, that draft pick clamps to the new model's `thinkingLevels`.
+If the user switches the draft model after choosing a draft level, that draft choice clamps to the new model's `thinkingLevels`.
 
-If the user has not picked a draft level, the displayed level re-derives from the clamped Agent and Project fallback.
+If the user has not chosen a draft level, the composer reflects the clamped Agent or Project `[default_chat]` default when configured, or the unset default state when neither is configured.
 
-When the first message creates the Session, an explicit draft pick goes out as the initial Session `thinkingLevel` pin.
+When the first message creates the Session, an explicit draft choice is sent as the initial Session `thinkingLevel` pin; otherwise `thinkingLevel` is omitted.
 
 #### Active-session picker and non-reasoning presentation
 
-`thinking-level-select.tsx` receives the active model's `thinkingLevels` instead of reading `SELECTABLE_THINKING_LEVELS` from `thinking-level.ts`.
+The active-session thinking picker renders only the active model's `thinkingLevels`.
 
-When `thinkingLevels` is empty, the composer hides or disables the thinking control with a clear reason and skips `needsThinkingSwitchConfirm`.
+When `thinkingLevels` is empty (`[]`), the composer hides or disables the thinking control with a plain explanation and never prompts for compaction.
 
-#### Fixing misleading zero-turn compaction warnings
+#### Suppressing zero-turn compaction warnings
 
-`prefixCacheAtRisk` in `thinking-level.ts` and `/thinking` in `packages/cli/src/commands/chat.ts` check whether any model request ran in the active context:
+Both the Web App and CLI `/thinking` check whether at least one model request has executed in the current open context:
 
-- A fresh zero-turn Session created via sidebar, API, or CLI `--resume` has no upstream prefix cache or history to compact.
+- A fresh zero-turn Session has no upstream prefix cache or history to compact.
 
-- A context opened via completed compaction or `POST /switch-model` with zero model requests since that boundary has no uncompacted turns.
+- A context immediately following a completed compaction or model switch with zero model requests since that boundary likewise has no uncompacted turns.
 
-In both cases, Web applies the thinking switch immediately without opening the compaction modal.
-
-Likewise, CLI prints a direct confirmation without advising `/compact`.
+In both cases, changing `thinking_level` applies immediately without opening a compaction modal or printing a `/compact` warning.
 
 ## Invariants
 [invariants]: #invariants
@@ -284,21 +252,19 @@ Likewise, CLI prints a direct confirmation without advising `/compact`.
 
 This property preserves the boundary between model knowledge and request execution.
 
-Catalog presets and protocol defaults belong to the catalog and Project seeding layer.
-
-The core engine sees only the capability list on the configured model entry.
+Catalog presets and protocol baselines belong to the model catalog and Project configuration layer, while the core engine sees only the capability list on the resolved model entry.
 
 Breaking this invariant would force every new model family or gateway quirk to patch core execution logic.
 
 ### Exposed thinking levels stay within model capability
 
-> However a caller interacts with a model through interactive pickers, commands, or session pins, selectable options never exceed that model's [thinking capability](./PRFC-0040-model-thinking-capabilities.md#guide-level-explanation), and inherited fallbacks clamp into it before reaching the wire.
+> However a caller interacts with a model through interactive pickers, commands, or session pins, selectable options never exceed that model's [thinking capability](./PRFC-0040-model-thinking-capabilities.md#guide-level-explanation), and configured or inherited levels clamp into it before reaching the wire.
 
-Offering tiers that the active model or protocol rejects turns routine choices into HTTP 400 errors or silent no-ops.
+Offering tiers that the active model or protocol client rejects turns routine choices into HTTP 400 errors or silent no-ops.
 
-Explicit pins outside declared capability fail fast, while inherited levels from switches, subagents, or defaults clamp deterministically.
+Unconfigured Sessions omit `thinking_level` to preserve native provider defaults, explicit pins outside declared capability fail fast, and configured or inherited levels clamp deterministically.
 
-Breaking this invariant reintroduces silent wire no-ops and avoidable gateway rejections.
+Breaking this invariant reintroduces silent wire no-ops, unintended effort downgrades, and avoidable gateway rejections.
 
 ### Thinking capability adds no AMSP record
 
@@ -306,70 +272,66 @@ Breaking this invariant reintroduces silent wire no-ops and avoidable gateway re
 
 Every reader of Trace files and AMSP event streams depends on a closed message vocabulary.
 
-Request-start records already record the effective wire thinking level when sent and omit it when unset.
-
-Model capabilities remain in configuration and HTTP API metadata.
+Request-start records already record the effective wire thinking level when sent and omit it when unset, keeping capability metadata in configuration and HTTP API responses.
 
 Breaking this invariant would burden every replay and stream consumer with configuration metadata outside the event log.
 
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-Every built-in reasoning model refresh in `catalog.ts` must now verify supported thinking levels alongside pricing, context window, and vision.
+Every built-in reasoning model addition or refresh in the catalog must verify supported thinking levels alongside pricing, context window, and vision support.
 
-Custom `openai-responses` models default to `low`, `medium`, and `high`, so users must enable `none` or `xhigh` when supported.
+Uncataloged custom Responses models default to `low`, `medium`, and `high`, so owners must enable `none` or `xhigh` in model settings when their custom endpoint supports them.
 
-Separating draft picks from Agent settings changes the earlier flow where changing the draft picker saved a new Agent default.
+Separating draft picks from Agent settings changes the earlier behavior where changing the draft picker also saved a new Agent default.
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
-**Protocol baseline plus per-model override**: deriving defaults from the routed [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) client handles custom models automatically.
+- **Leaving unconfigured Sessions unset instead of synthesizing `"medium"`**: Inventing a fallback `"medium"` when neither Agent nor Project `[default_chat]` sets a level overrides each provider's native default and, under downward-first clamping, silently forces `["low", "high", "max"]` models (`DeepSeek-V4.1`, `GLM-5.3`, `Kimi-K3`) down to `"low"`.
 
-Per-model overrides in `catalog.ts` and `.project_config.toml` capture model-specific differences such as `"none"` support or `xhigh` ceilings.
+  Keeping unconfigured Sessions at `undefined` lets every model use its native default, while nearest-positive-tier clamping with upward tie-breaking maps an explicit inherited `"medium"` onto `"high"` rather than minimum effort.
 
-**Clamping inherited levels while rejecting invalid explicit pins**: rejecting inherited pins on `POST /switch-model` or `run_subagent` would break cross-model transitions.
+- **Protocol baseline tied to MMSP wire support plus per-model overrides**: Deriving fallback capabilities from what the routed [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) client actually transmits handles custom models automatically and adapts naturally if a protocol client later gains reasoning support.
 
-Clamping keeps model transitions smooth, while HTTP 400 on direct `PATCH` or `/thinking` catches mistyped explicit requests right away.
+  Per-model overrides in the built-in catalog and `.project_config.toml` capture model-specific differences such as `"none"` support, sparser tier ladders, or `xhigh` and `max` ceilings.
 
-**Alternative: clamp everything inside [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol)**: generic `OpenaiResponsesClient` serves arbitrary model IDs across OpenRouter, ModelScope, and custom proxies.
+- **Clamping inherited levels while rejecting invalid explicit pins**: Failing `POST /api/sessions/:sessionId/switch-model` or `run_subagent` when an inherited level is missing on the target model would break routine model transitions.
 
-[MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) cannot know which third-party model accepts `xhigh` or `none`, and the UI still needs capability metadata before sending requests.
+  Clamping keeps switches and subagents smooth, while HTTP 400 on direct `PATCH`, session creation, or `/thinking` catches mistyped explicit requests immediately.
 
-**Alternative: keep draft picks writing through to Agent config**: writing draft picks into `system_config.yaml` mutates shared Agent state across models.
+- **Clamping inside [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) alone**: Generic Responses clients serve arbitrary third-party model IDs across OpenRouter, ModelScope, and custom proxies.
 
-Keeping permanent defaults in Agent settings and `[default_chat]` matches how model selection and approval mode work in active sessions.
+  [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) cannot know which upstream model accepts `xhigh` or `none`, and the Web App and CLI still need capability lists before sending any request.
 
-**Impact of doing nothing**: `openai-responses` gateways keep failing with HTTP 400 on `xhigh` and `max`.
+- **Keeping draft picks writing through to Agent config**: Writing draft choices into `system_config.yaml` mutates shared Agent state across models; keeping permanent defaults in Agent settings and `[default_chat]` matches how model selection and approval mode already behave.
 
-Meanwhile, `openai-chat` users keep seeing pointless compaction modals, and hybrid models still cannot turn thinking off.
+- **Doing nothing**: Responses gateways keep failing with HTTP 400 on `xhigh` and `max`, non-reasoning routes keep showing pointless compaction modals, and hybrid models still cannot turn extended thinking off.
 
 ## Prior art
 [prior-art]: #prior-art
 
-`fastModeProtocol` in `library/model/src/model-catalog/client-protocols.ts` already derives wire support from [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `routedClientType` before any network call.
+Fast-mode protocol detection in the model layer already derives wire support from the routed [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) client type before any network call.
 
-`ModelEntry.vision` and `ModelEntry.max_tokens` in `project-config.ts` establish seeding model traits from `catalog.ts` so `packages/core` stays vendor-neutral.
+Per-model `vision` and `max_tokens` fields in `.project_config.toml` establish seeding model traits from the built-in catalog into Project config so the core engine stays vendor-neutral.
 
-Multi-provider coding tools such as Cursor, Zed Assistant, and OpenRouter's playground likewise gate reasoning menus per model capability.
+Multi-provider coding tools such as Cursor, Zed Assistant, and OpenRouter's playground likewise gate reasoning controls per model capability and leave unpinned requests at the provider's default.
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-- Existing Projects carry `.project_config.toml` files saved before `thinking_levels` existed.
+- Existing Projects carry `.project_config.toml` files saved before `thinking_levels` existed, and existing Agents may carry seeded `thinking_level` values in `system_config.yaml`.
 
-  Should unseeded preset rows consult `catalog.ts` at read time, or rely strictly on `protocolThinkingLevels` until users add new models?
+  Whether unseeded preset rows consult the built-in catalog at read time or rely on protocol baselines until restored will follow repository backward-compatibility rules during implementation review.
 
-  Per repository backward-compatibility rules, the implementation PR will present the options and let the user decide before changing disk reads.
+- On the models settings page, should `thinking_levels` appear directly on each model row or inside an advanced configuration section?
 
-- On the models settings page, should `thinking_levels` appear directly on every card or inside an advanced section for custom models?
-
-- When `thinkingLevels` is `[]`, should the composer hide the thinking button completely or show a disabled badge with a tooltip?
+- When `thinkingLevels` is `[]`, should the composer hide the thinking control completely or show a disabled control with a plain reason?
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
 
-Once model entries declare thinking capabilities, integer token-budget providers could map discrete tiers onto optional numeric budget presets without touching `packages/core`.
+Once model entries declare thinking capabilities, integer token-budget providers could map discrete tiers onto optional numeric budget presets without changing core engine contracts.
 
 Gateway model discovery from OpenRouter or vLLM `/models` endpoints could prefill `thinking_levels` automatically when adding custom models.
 
