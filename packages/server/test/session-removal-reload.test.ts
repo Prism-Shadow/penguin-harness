@@ -17,6 +17,9 @@
  *   superseded runtime is disposed immediately and cleanup errors are logged without throwing.
  * - Given a stranded `startSwitch` runtime whose switch throws or finishes unmoved, `dropUnmoved`
  *   disposes it unless pending background work or retired runtimes still pin the entry.
+ * - Given concurrent `preload`, `startTask`, `startSwitch`, `adopt`, or mid-load invalidation and
+ *   deletion racing on an unloaded or invalidated Session, plain loads share one runtime and every
+ *   superseded or displaced `RuntimeSession` is disposed without leaking.
  */
 import { expect, it } from "vitest";
 import {
@@ -760,6 +763,233 @@ it("dropping an unmoved stranded model switch disposes the temporary runtime unl
     expect(counts.pinned).toBe(0);
   } finally {
     pinnedNotices = false;
+    await manager.shutdown();
+    channels.dispose();
+    db.close();
+  }
+});
+
+it("concurrent loads, invalidations, switches, and mid-load displacements never orphan a RuntimeSession", async () => {
+  const db = openDatabase(":memory:");
+  const sessions = wire(SessionsRepo, { db });
+  const channels = new ChannelHub();
+  const rowShared = sessionRow("session-concurrent-shared");
+  const rowInvalidated = {
+    ...sessionRow("session-concurrent-invalidated"),
+    projectId: "p-inv",
+    agentId: "a-inv",
+  };
+  const rowDisplaced = sessionRow("session-concurrent-displaced");
+  const rowHealedTarget = sessionRow("session-concurrent-healed-target");
+  const rowSwitch = sessionRow("session-concurrent-switch");
+  const rowDeletedMidReload = sessionRow("session-deleted-mid-reload");
+  for (const r of [rowShared, rowInvalidated, rowDisplaced, rowSwitch, rowDeletedMidReload]) {
+    sessions.insert(r);
+  }
+
+  let sharedLoads = 0;
+  let sharedDisposed = 0;
+  const sharedLoadEntered = gate();
+  const sharedLoadRelease = gate();
+
+  let invLoads = 0;
+  const invDisposed: [number, number, number] = [0, 0, 0];
+  const invFirstLoadEntered = gate();
+  const invFirstLoadRelease = gate();
+  const invFirstDisposeEntered = gate();
+  const invFirstDisposeRelease = gate();
+
+  const displacedLoadEntered = gate();
+  const displacedLoadRelease = gate();
+  let displacedLoadedDisposed = 0;
+  let adoptedTargetDisposed = 0;
+  let adoptedCurrentDisposed = 0;
+
+  let switchLoads = 0;
+  let switchDisposed = 0;
+
+  const deletedReloadEntered = gate();
+  const deletedReloadRelease = gate();
+  let deletedResidentDisposed = 0;
+  let deletedReplacementDisposed = 0;
+
+  const manager = new SessionManager({
+    sessions,
+    channels,
+    sources: new SessionSources(),
+    loader: {
+      load: async (row, opts) => {
+        if (row.sessionId === rowShared.sessionId) {
+          sharedLoads++;
+          sharedLoadEntered.resolve();
+          await sharedLoadRelease.promise;
+          return fakeSession("session-concurrent-shared-healed", {
+            dispose() {
+              sharedDisposed++;
+            },
+          });
+        }
+        if (row.sessionId === rowInvalidated.sessionId) {
+          const idx = invLoads++;
+          if (idx === 0) {
+            invFirstLoadEntered.resolve();
+            await invFirstLoadRelease.promise;
+            return fakeSession(row.sessionId, {
+              async dispose() {
+                invDisposed[0]++;
+                invFirstDisposeEntered.resolve();
+                await invFirstDisposeRelease.promise;
+              },
+            });
+          }
+          return fakeSession(row.sessionId, {
+            dispose() {
+              invDisposed[idx]!++;
+            },
+          });
+        }
+        if (row.sessionId === rowDisplaced.sessionId) {
+          displacedLoadEntered.resolve();
+          await displacedLoadRelease.promise;
+          return fakeSession(rowHealedTarget.sessionId, {
+            dispose() {
+              displacedLoadedDisposed++;
+            },
+          });
+        }
+        if (row.sessionId === rowSwitch.sessionId) {
+          if (!opts?.switchTo) {
+            throw new HttpError(409, "model_unavailable", "original model missing");
+          }
+          switchLoads++;
+          return {
+            ...fakeSession(row.sessionId, {
+              dispose() {
+                switchDisposed++;
+              },
+            }),
+            provider: opts.switchTo.provider,
+            modelId: opts.switchTo.modelId,
+          };
+        }
+        deletedReloadEntered.resolve();
+        await deletedReloadRelease.promise;
+        return fakeSession(row.sessionId, {
+          dispose() {
+            deletedReplacementDisposed++;
+          },
+        });
+      },
+    },
+    recorder: { record: async () => {} },
+    log: () => {},
+  });
+
+  try {
+    // 1. Concurrent preload + startTask on an unloaded (and self-healing) Session share one load.
+    const preloadShared = manager.preload(rowShared.sessionId);
+    const taskShared = manager.startTask(rowShared.sessionId, [userText("hello")]);
+    await sharedLoadEntered.promise;
+    sharedLoadRelease.resolve();
+    const [, startedShared] = await Promise.all([preloadShared, taskShared]);
+    expect(startedShared.sessionId).toBe("session-concurrent-shared-healed");
+    expect(sharedLoads).toBe(1);
+    expect(sharedDisposed).toBe(0);
+
+    // 2. Project invalidation mid-load on an unloaded Session causes queued startTask to reload
+    //    and dispose the stale preload runtime; a further reload while cleanup settles retains it.
+    const preloadInv = manager.preload(rowInvalidated.sessionId);
+    const taskInv = manager.startTask(rowInvalidated.sessionId, [userText("with fresh creds")]);
+    await invFirstLoadEntered.promise;
+    manager.invalidateProjectRuntimes(rowInvalidated.projectId);
+    invFirstLoadRelease.resolve();
+    await Promise.all([preloadInv, taskInv]);
+    await invFirstDisposeEntered.promise;
+    expect(invLoads).toBe(2);
+    expect(invDisposed[0]).toBe(1);
+    expect(invDisposed[1]).toBe(0);
+
+    // Wait for the task on runtime #2 to settle back to idle, then reload while runtime #1 is still disposing.
+    while (manager.statusOf(rowInvalidated.sessionId) !== "idle") {
+      await Promise.resolve();
+    }
+    manager.invalidateAgentRuntimes(rowInvalidated.projectId, rowInvalidated.agentId);
+    await manager.preload(rowInvalidated.sessionId);
+    expect(invLoads).toBe(3);
+    expect(invDisposed[1]).toBe(1);
+    invFirstDisposeRelease.resolve();
+
+    // 3. Entries inserted mid-load at either targetId or healed currentId are disposed, never overwritten silently.
+    const preloadDisplaced = manager.preload(rowDisplaced.sessionId);
+    await displacedLoadEntered.promise;
+    manager.adopt(
+      rowDisplaced,
+      fakeSession(rowDisplaced.sessionId, {
+        dispose() {
+          adoptedTargetDisposed++;
+        },
+      }),
+    );
+    manager.adopt(
+      rowHealedTarget,
+      fakeSession(rowHealedTarget.sessionId, {
+        dispose() {
+          adoptedCurrentDisposed++;
+        },
+      }),
+    );
+    displacedLoadRelease.resolve();
+    await preloadDisplaced;
+    await Promise.resolve();
+    expect(adoptedTargetDisposed).toBe(1);
+    expect(adoptedCurrentDisposed).toBe(1);
+    expect(displacedLoadedDisposed).toBe(0);
+
+    // 4. Concurrent startSwitch (using switchTo) + startTask reuse the switched runtime cleanly.
+    const [switched, switchedTask] = await Promise.all([
+      manager.startSwitch(rowSwitch.sessionId, { provider: "custom", modelId: "target-model" }),
+      manager.startTask(rowSwitch.sessionId, [userText("after switch")]),
+    ]);
+    expect(switched.switched).toBe(true);
+    expect(switchedTask.queued).toBe(false);
+    expect(switchLoads).toBe(1);
+
+    // 5. Row deleted directly mid-reload evicts and disposes both replacement and resident runtimes,
+    //    while scoped deletion of another Session ignores unrelated evicting/in-flight cleanups.
+    manager.adopt(
+      rowDeletedMidReload,
+      fakeSession(rowDeletedMidReload.sessionId, {
+        dispose() {
+          deletedResidentDisposed++;
+        },
+      }),
+    );
+    manager.invalidateAgentRuntimes(rowDeletedMidReload.projectId, rowDeletedMidReload.agentId);
+    const preloadDeleted = manager.preload(rowDeletedMidReload.sessionId);
+    await deletedReloadEntered.promise;
+    expect(manager.beginSessionDeletion("unrelated-session")).toEqual([]);
+    manager.endSessionDeletion("unrelated-session");
+    sessions.deleteById(rowDeletedMidReload.sessionId);
+    deletedReloadRelease.resolve();
+    await preloadDeleted;
+    expect(manager.beginSessionDeletion("unrelated-session")).toEqual([]);
+    manager.endSessionDeletion("unrelated-session");
+    await Promise.resolve();
+    expect(deletedReplacementDisposed).toBe(1);
+    expect(deletedResidentDisposed).toBe(1);
+
+    // Shutting down disposes every remaining live runtime without any orphan left behind.
+    await manager.shutdown();
+    expect(sharedDisposed).toBe(1);
+    expect(invDisposed[2]).toBe(1);
+    expect(displacedLoadedDisposed).toBe(1);
+    expect(switchDisposed).toBe(1);
+  } finally {
+    sharedLoadRelease.resolve();
+    invFirstLoadRelease.resolve();
+    invFirstDisposeRelease.resolve();
+    displacedLoadRelease.resolve();
+    deletedReloadRelease.resolve();
     await manager.shutdown();
     channels.dispose();
     db.close();

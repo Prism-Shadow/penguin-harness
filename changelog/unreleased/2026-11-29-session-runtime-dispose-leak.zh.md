@@ -12,5 +12,5 @@
 
 ## 细节
 
-- 更新 `packages/server/src/runtime/session-manager.ts` 中的 `sweepIdle` 与 `dropUnmoved`，通过 `evictIdleEntry` 释放被移除条目的运行时，并在 `evictingCleanups` 中跟踪尚未完成的清理 Promise，使并发执行的 `beginSessionDeletion`、`beginAgentDeletion`、`abortProject` 和 `shutdown` 在删除磁盘文件前等待清理结束。
-- 更新 `packages/server/src/runtime/session-manager.ts` 中的 `ensureEntry`，对无后台任务的被替换旧运行时立即启动清理（在 `retired` 中保留清理 Promise 直至完成），并通过 `inflightLoads` 跟踪执行中的加载流程，使并发删除或 `shutdown` 等待加载返回并释放刚创建的运行时。
+- 更新 `packages/server/src/runtime/session-manager.ts` 中的 `sweepIdle` 与 `dropUnmoved`，通过 `evictEntry` 释放被移除条目的运行时，并在 `evictingCleanups` 中跟踪尚未完成的清理 Promise，使并发执行的 `beginSessionDeletion`、`beginAgentDeletion`、`abortProject` 和 `shutdown` 在删除磁盘文件前等待清理结束。
+- 更新 `packages/server/src/runtime/session-manager.ts` 中的 `ensureEntry`，按会话串行化并发加载，对被替换或在加载期间新占位的运行时执行退役或立即清理（在 `retired` 中保留清理 Promise 直至完成），并通过 `inflightLoads` 跟踪执行中的加载流程，使并发的凭据失效、删除或 `shutdown` 能正确使新运行时失效或等待其释放。

@@ -12,5 +12,5 @@ Disposed discarded `RuntimeSession` instances across idle eviction, Agent/creden
 
 ## Details
 
-- Updated `sweepIdle` and `dropUnmoved` in `packages/server/src/runtime/session-manager.ts` to dispose evicted entries through `evictIdleEntry` and track in-flight cleanup promises in `evictingCleanups` so racing `beginSessionDeletion`, `beginAgentDeletion`, `abortProject`, and `shutdown` calls still await teardown before deleting files on disk.
-- Updated `ensureEntry` in `packages/server/src/runtime/session-manager.ts` to dispose superseded runtimes that have no active background work (retaining the cleanup promise in `retired` until settled) and to track in-flight loads in `inflightLoads` so a racing deletion or `shutdown` waits for the load and disposes the newly created runtime.
+- Updated `sweepIdle` and `dropUnmoved` in `packages/server/src/runtime/session-manager.ts` to dispose evicted entries through `evictEntry` and track in-flight cleanup promises in `evictingCleanups` so racing `beginSessionDeletion`, `beginAgentDeletion`, `abortProject`, and `shutdown` calls still await teardown before deleting files on disk.
+- Updated `ensureEntry` in `packages/server/src/runtime/session-manager.ts` to serialize concurrent loads per Session, retire or dispose any runtime superseded or displaced mid-load (retaining active cleanup promises in `retired` until settled), and track in-flight loads in `inflightLoads` so a racing invalidation, deletion, or `shutdown` invalidates or disposes the newly created runtime cleanly.
