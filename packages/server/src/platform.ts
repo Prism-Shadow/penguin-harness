@@ -196,6 +196,8 @@ import {
   ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
+import { ProjectScopeProviderBinding } from "@prismshadow/penguin-library-project/scope-provider";
+import { ScopeModule } from "@prismshadow/penguin-library-scope";
 import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
 import {
   AgentState,
@@ -378,6 +380,7 @@ export class IdentityModule {}
     ProjectDataMigrationsRepo,
     ProjectServiceProvider,
     ProjectConfigServiceProvider,
+    ProjectScopeProviderBinding,
     ModelOAuthProvider,
     PlatformAuthProvider,
     ModelScopeAuthProvider,
@@ -652,6 +655,7 @@ export class PluginModulesModule {}
 @Module({
   children: [
     RuntimeModule,
+    ScopeModule,
     SettingsModule,
     AccountDataModule,
     PluginConfigModule,

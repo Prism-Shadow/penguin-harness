@@ -57,6 +57,10 @@
         "../model/src/repos/model-provider-auth-tokens.ts"
       ],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
+      "@prismshadow/penguin-library-scope/layout": ["../scope/src/layout.ts"],
+      "@prismshadow/penguin-library-scope/provider": ["../scope/src/provider.ts"],
+      "@prismshadow/penguin-library-scope/scope": ["../scope/src/scope.ts"],
       "@prismshadow/penguin-library-messaging/mask": ["../messaging/src/mask.ts"],
       "@prismshadow/penguin-library-agent/workbench-dirs": ["../agent/src/workbench-dirs.ts"],
       "@prismshadow/penguin-library-observability": ["../observability/src/index.ts"],

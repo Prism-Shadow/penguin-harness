@@ -5,6 +5,7 @@ export default defineConfig({
     "src/index.ts",
     "src/project.ts",
     "src/ports.ts",
+    "src/scope-provider.ts",
     "src/access.ts",
     "src/project-service.ts",
     "src/events.ts",

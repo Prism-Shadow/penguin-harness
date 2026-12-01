@@ -38,6 +38,10 @@
       "types": "./dist/ports.d.ts",
       "import": "./dist/ports.js"
     },
+    "./scope-provider": {
+      "types": "./dist/scope-provider.d.ts",
+      "import": "./dist/scope-provider.js"
+    },
     "./access": {
       "types": "./dist/access.d.ts",
       "import": "./dist/access.js"
@@ -105,6 +109,7 @@
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
     "@prismshadow/penguin-library-machine": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
