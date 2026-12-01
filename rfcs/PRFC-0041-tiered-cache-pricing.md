@@ -8,17 +8,11 @@
 ## Summary
 [summary]: #summary
 
-This RFC separates plain uncached input from cache creation in token accounting and model pricing.
+This RFC separates plain uncached input from cache creation in token accounting and model pricing, and adds optional prompt-length rate tiers per model.
 
-It also adds optional prompt-length rate tiers per model.
+Usage records and [AMSP](./PRFC-0018-amsp.md#reference-level-explanation) token counts gain an additive optional `input` bucket beside `cache_read`, `cache_write`, and `output`, introducing no `/v1` wire break on `/api/amsp/v1`.
 
-Usage records and [AMSP](./PRFC-0018-amsp.md#reference-level-explanation) `TokenCounts` gain an additive `input` bucket beside `cache_read`, `cache_write`, and `output`.
-
-This introduces no `/v1` wire break on `/api/amsp/v1`.
-
-`ModelPricing` adds `input` and makes `cache_write` optional so it defaults to `input` when omitted.
-
-It also accepts an ordered `tiers` list keyed by `above_prompt_tokens`.
+Model `pricing` adds `input`, makes `cache_write` optional so it defaults to `input` when omitted, and accepts an ordered `tiers` list keyed by `above_prompt_tokens`.
 
 Existing `.project_config.toml` files, `web.db` rows, and three-bucket Trace files remain valid without manual migration.
 
@@ -31,25 +25,17 @@ PenguinHarness currently tracks token usage and pricing in three buckets: `cache
 
 There is no separate `input` bucket for plain uncached prompt tokens that neither hit nor wrote a cache entry.
 
-Upstream in [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol), official Anthropic and OpenAI clients fold uncached `input_tokens` and cache-creation tokens into `prompt_tokens`.
+Upstream in [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol), official Anthropic and OpenAI clients fold uncached input tokens and cache-creation tokens together into `prompt_tokens`.
 
-`usageToTokenCounts` in `generative-model.ts` places the entire `prompt_tokens` count into `cache_write`.
+The harness places that entire `prompt_tokens` count into `cache_write`, while the built-in model catalog stores the 1.25x cache-creation price in `cache_write` for Claude and GPT-6 rows.
 
-Meanwhile, `catalog.ts` stores the 1.25x cache-creation price in `cache_write` for Claude and GPT-6 rows.
-
-For example, `claude-sonnet-5-5` charges `$2.00` per million plain input tokens and `$2.50` for cache writes.
-
-The catalog stores `2.5` in `cache_write`.
-
-`requestCostUsd` in `cost.ts` then bills every uncached prompt token at that 1.25x rate.
+For example, `claude-sonnet-5-5` charges `$2.00` per million plain input tokens and `$2.50` for cache writes, so the catalog stores `2.5` in `cache_write` and every uncached prompt token is billed at that 1.25x rate.
 
 Short prompts below the cache minimum, tokens past Anthropic breakpoints, and ordinary OpenAI cache misses are over-billed by 25%.
 
-A turn on `claude-sonnet-5-5` with `10,100` plain input tokens and `105` output tokens with zero cache writes costs `$0.0213`.
+A turn on `claude-sonnet-5-5` with `10,100` plain input tokens and `105` output tokens with zero cache writes costs `$0.0213`, yet the UI reports `$0.0263`.
 
-The UI instead reports `$0.0263`.
-
-Lowering `cache_write` to `$2.00` fixes uncached turns, but it under-bills real 1.25x or 2x cache-creation turns.
+Lowering `cache_write` to `$2.00` fixes uncached turns, but under-bills real 1.25x or 2x cache-creation turns.
 
 ### Long-context rate tiers are omitted
 
@@ -63,9 +49,7 @@ OpenAI GPT-5.x and GPT-6 models double input and cache rates and charge 1.5x on 
 
 MiniMax M3 doubles every rate above 512K prompt tokens.
 
-Today `ModelPricing` in `project-config.ts` holds one flat rate set per model.
-
-`catalog.ts` likewise records only each model's base tier.
+Today model `pricing` in `.project_config.toml` and in the built-in model catalog holds one flat rate set per model, recording only its base tier.
 
 Long sessions that cross those thresholds are under-billed in both per-turn Trace analysis and Cost Center summaries.
 
@@ -108,15 +92,11 @@ model_id = "claude-sonnet-5-5"
 pricing = { unit = "usd_per_mtok", input = 2, cache_read = 0.1, cache_write = 2.5, output = 10 }
 ```
 
-On the `10,100` plain input and `105` output turn with zero cache writes, `10,100` lands in `input` at `$2.00`.
-
-The `105` reply tokens land in `output` at `$10.00`.
+On the `10,100` plain input and `105` output turn with zero cache writes, `10,100` lands in `input` at `$2.00` and the `105` reply tokens land in `output` at `$10.00`.
 
 The reported cost is `$0.0213` instead of `$0.0263`.
 
-Suppose a later turn writes `20,000` tokens into cache and sends `500` uncached tail tokens.
-
-The `20,000` tokens pay `$2.50`, while the `500` tail tokens pay `$2.00`.
+Suppose a later turn writes `20,000` tokens into cache and sends `500` uncached tail tokens: the `20,000` tokens pay `$2.50`, while the `500` tail tokens pay `$2.00`.
 
 ### Declaring long-context rate tiers
 
@@ -146,99 +126,64 @@ Because `200,000` does not exceed `272,000`, the request uses the base rates.
 
 Suppose a later request in the same session sends `260,000` cached tokens and `25,000` uncached tokens.
 
-Its `285,000` prompt tokens cross `272,000`.
-
-Every bucket of that single request uses the matched tier: `$4.00`, `$0.20`, `$5.00`, and `$15.00`.
+Its `285,000` prompt tokens cross `272,000`, so every bucket of that single request uses the matched tier: `$4.00`, `$0.20`, `$5.00`, and `$15.00`.
 
 This whole-request step matches how upstream cloud vendors bill long-context cliff tiers.
 
 ### Web Model Settings presentation
 
-Inside `DetailsFold` in `model-dialog-details.tsx`, the pricing row keeps three primary inputs: `Input`, `Cache read`, and `Output`.
+In Model Settings, the pricing details section keeps three primary inputs: `Input`, `Cache read`, and `Output`.
 
-Two progressive controls in `models-page.tsx` keep common forms uncluttered:
+Two progressive controls keep common forms uncluttered:
 
 - An optional `Cache write` field stays collapsed when a model has no separate write surcharge.
 
-  It opens automatically when `cache_write` differs from `input`, or when the user toggles it on.
+  It opens automatically when `cache_write` differs from `input`, or when the user enables it.
 
 - An expandable `Long-context tiers` list stays hidden for flat-rate models.
 
-  It opens when `tiers` are configured on the row or when the user clicks to add a tier.
+  It opens when `tiers` are configured on the entry or when the user adds a tier.
 
-Catalog sync via `Add new models` and `Restore defaults` in `seed.ts` populates `input`, `cache_write`, and `tiers`.
+Syncing new models or restoring defaults from the built-in catalog populates `input`, `cache_write`, and `tiers`.
 
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
 
 ### Upstream MMSP and core token mapping
 
-Once [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) surfaces `cache_write_tokens` on `UsageMetadata` beside uncached `prompt_tokens` and `cached_tokens`, `usageToTokenCounts` in `generative-model.ts` maps four buckets:
+Today [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) reports `cached_tokens` separately while folding plain uncached input and cache-creation tokens together inside `prompt_tokens`.
 
-```ts
-input = usage.prompt_tokens ?? 0;
-cache_read = usage.cached_tokens ?? 0;
-cache_write = usage.cache_write_tokens ?? 0;
-output = (usage.thoughts_tokens ?? 0) + (usage.response_tokens ?? 0);
-total = input + cache_read + cache_write + output;
-```
+At the MMSP-to-core boundary, the four buckets obey an explicit disjointness contract:
 
-When an [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) client reports no separate cache-creation count, `cache_write_tokens` is `null` or `0`.
+- `input` records strictly plain uncached prompt tokens that neither hit nor wrote a cache entry.
 
-All uncached prompt tokens then land in `input`.
+- `cache_read` records prompt tokens served from cache (`cached_tokens`).
+
+- `cache_write` records newly cached prompt tokens (`cache_write_tokens`, or `0` when absent).
+
+- `output` sums reasoning and response output tokens (`thoughts_tokens + response_tokens`), and `total` equals `input + cache_read + cache_write + output`.
+
+Whether [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) redefines `prompt_tokens` to report disjoint uncached tokens, exposes a dedicated uncached count, or leaves `prompt_tokens` inclusive of cache creation during transition (where core subtracts `cache_write_tokens`, clamped at `0`), the boundary mapping never double-counts `cache_write` inside `input` or inside `promptTokens = input + cache_read + cache_write`.
+
+When a provider or [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) client reports no separate cache-creation count, `cache_write` is `0` and all uncached prompt tokens land in `input`.
 
 ### AMSP `/v1` and Trace record compatibility
 
-In `types.ts`, `TokenCounts` gains one optional field:
-
-```ts
-export interface TokenCounts {
-  input?: number;
-  cache_read: number;
-  cache_write: number;
-  output: number;
-  total: number;
-}
-```
-
 Under [PRFC-0018](./PRFC-0018-amsp.md#reference-level-explanation), `/v1` permits additive optional fields on existing record payloads.
 
-`/api/amsp/v1` streams `AmspRecord` envelopes directly, where `token_usage` records carry `TokenUsagePayload` with `session` and `request` counts.
+Token-count objects on `token_usage` records (both per-request and cumulative session counts streamed over `/api/amsp/v1`) and in on-disk Trace files gain one optional non-negative integer field, `input`, alongside `cache_read`, `cache_write`, `output`, and `total`.
 
-`emptyTokenCounts` and `addTokenCounts` in `builders.ts` fold `input` with `0` as the fallback.
+Usage accumulators fold `input` with `0` as the fallback, preserving `/v1` wire compatibility across `/api/amsp/v1` consumers and run collectors.
 
-`RunCollector` in `collect.ts` accumulates `RunResult.usage` and `RunResult.sessionUsage` with zero `/v1` wire break.
+Existing three-bucket Trace lines on disk omit `input`, and readers normalize omitted `input` to `0`, so historical Traces keep their exact recorded counts and totals without rewriting files on disk.
 
-Existing three-bucket Trace lines on disk omit `input`, and readers normalize `input` with `counts.input ?? 0`.
-
-Every historical Trace keeps its exact recorded counts and totals without rewriting files on disk.
-
-Total prompt volume per request equals `(counts.input ?? 0) + counts.cache_read + counts.cache_write` on both old and new records.
+Total prompt volume per request equals `(input ?? 0) + cache_read + cache_write` on both old and new records.
 
 Long-context tier evaluation therefore works on historical Traces right away and does not block on [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) updates.
 
-### `ModelPricing` schema and normalization in `.project_config.toml`
+### Pricing schema and normalization in `.project_config.toml`
 
-`project-config.ts` extends `ModelPricing` without adding any vendor knowledge to `packages/core`:
-
-```ts
-export interface ModelPricingTier {
-  above_prompt_tokens: number;
-  input: number;
-  cache_read: number;
-  cache_write?: number;
-  output: number;
-}
-
-export interface ModelPricing {
-  unit: "usd_per_mtok";
-  input?: number;
-  cache_read: number;
-  cache_write?: number;
-  output: number;
-  tiers?: ModelPricingTier[];
-}
-```
+In `.project_config.toml`, a model entry's `pricing` table with `unit = "usd_per_mtok"` carries `input` (optional on legacy entries), `cache_read`, `cache_write` (optional), `output`, and an optional `tiers` array, where each tier entry specifies `above_prompt_tokens`, `input`, `cache_read`, optional `cache_write`, and `output`.
 
 Validation and normalization rules on read:
 
@@ -246,76 +191,50 @@ Validation and normalization rules on read:
 
 - Zero remains a valid `$0` rate, whereas omitting `pricing` entirely still marks the model uncosted.
 
-- At least one of `input` or `cache_write` must be present on `ModelPricing`.
+- At least one of `input` or `cache_write` must be present on `pricing`.
 
-- When `input` is present and `cache_write` is omitted, effective `cacheWrite` resolves to `input`.
+- When `input` is present and `cache_write` is omitted, the effective cache-write rate resolves to `input`.
 
-- When `input` is omitted on an existing three-bucket `.project_config.toml`, effective `input` resolves to `cache_write`.
+- When `input` is omitted on an existing three-bucket `.project_config.toml` entry, the effective input rate resolves to `cache_write`.
 
 - Non-empty `tiers` must be ordered by strictly increasing positive integer `above_prompt_tokens`.
 
 - Within each tier, an omitted `cache_write` resolves to that tier's own `input`.
 
-When `cache_write` equals `input` and was not explicitly set, writers may omit `cache_write` to keep TOML compact.
+When `cache_write` equals `input` and was not explicitly set, config writers may omit `cache_write` to keep TOML compact.
 
 Existing `.project_config.toml` files require zero on-disk migration to load and run.
 
 ### Vendor-neutral rate evaluation and composition with discounts
 
-`model.ts` updates `PricingRates` to carry `input`, `cacheRead`, `cacheWrite`, and `output`.
+For a single request with resolved counts `input`, `cache_read`, `cache_write`, and `output`:
 
-`TieredRates` carries the resolved base rates together with any resolved prompt-length tiers.
+1. Compute `promptTokens = input + cache_read + cache_write`.
 
-For a single request with counts `input`, `cacheRead`, `cacheWrite`, and `output`:
+2. Walk `tiers` in ascending order and pick the last tier with `promptTokens > above_prompt_tokens`, or the base rates when no threshold matches.
 
-1. Compute `promptTokens = input + cacheRead + cacheWrite`.
+3. Apply any active model promotion discount and any scheduled off-peak discount multiplicatively to the selected tier's rates; stored configuration continues to hold list prices only.
 
-2. Walk `tiers` in ascending order and pick the last tier with `promptTokens > tier.abovePromptTokens`.
+4. Compute request cost in USD from the effective per-million rates:
 
-   Use the base tier when no threshold matches.
-
-3. Apply any active promotion `discount` from `model_promotions` and any `offPeakDiscount` schedule from `catalog.ts` multiplicatively.
-
-   Stored config continues to hold list prices only.
-
-4. Compute request cost in `cost.ts`:
-
-```ts
-(counts.input * rates.input +
-  counts.cacheRead * rates.cacheRead +
-  counts.cacheWrite * rates.cacheWrite +
-  counts.output * rates.output) / 1e6
+```text
+cost_usd = (input * rate.input
+          + cache_read * rate.cache_read
+          + cache_write * rate.cache_write
+          + output * rate.output) / 1_000_000
 ```
 
-`packages/core` never inspects model IDs, provider names, or hardcoded token thresholds.
-
-All preset rates and thresholds live in `catalog.ts` and `.project_config.toml`.
+The core runtime never inspects model IDs, provider names, or hardcoded token thresholds; all preset rates and thresholds live in the built-in catalog and `.project_config.toml`.
 
 ### `web.db` schema migration and SQL aggregation
 
-`usage_records` in `schema.ts` gains `input INTEGER NOT NULL DEFAULT 0` in `SCHEMA_SQL`.
+In `web.db`, the `usage_records` table gains an additive `input INTEGER NOT NULL DEFAULT 0` column through an idempotent migration step marked `swapSafe` under [PRFC-0007](./PRFC-0007-schema-migrations.md#guide-level-explanation).
 
-A companion migration step under `library/db/src/migrations/steps` matches `2026-11-19-usage-records-purpose.ts`:
+If a hot-pushed deployment rolls back, older inserts omit `input` so SQLite fills `DEFAULT 0`, and older queries ignore the new column safely.
 
-```ts
-ensureColumn(db, "usage_records", "input", "INTEGER NOT NULL DEFAULT 0");
-```
+Cost Center aggregation summarizes a project's usage in SQL using a parameterized integer `CASE` tier expression over `input + cache_read + cache_write` in `GROUP BY` alongside existing peak/off-peak grouping, built from each model's configured `above_prompt_tokens` thresholds.
 
-Following [PRFC-0007](./PRFC-0007-schema-migrations.md#guide-level-explanation), this migration declares `swapSafe: true`.
-
-If a hot-pushed platform rolls back, the older `INSERT` omits `input` and SQLite fills `DEFAULT 0`.
-
-Older queries ignore the new column safely.
-
-In `usage.ts`, `UsageRepo` aggregates across all models of a project in one SQL query.
-
-`UsageService` in `usage-service.ts` passes the project's configured model tier thresholds into `UsageRepo`, mirroring `peakExpr`.
-
-`UsageRepo` builds a parameterized `prompt_tier` integer `CASE` expression over `input + cache_read + cache_write` in `GROUP BY`.
-
-Untiered models evaluate `prompt_tier` to `0` and still collapse into one row per model reference.
-
-Tiered models sum each tier's requests separately before `UsageService` prices them.
+Untiered models evaluate the tier index to `0` and still collapse into one row per model reference, while tiered models sum each tier's requests separately before pricing them.
 
 Ten `30K`-token turns never trigger a `200K` surcharge, while one `250K`-token turn is priced at its `>200K` tier.
 
@@ -331,9 +250,9 @@ Ten `30K`-token turns never trigger a `200K` surcharge, while one `250K`-token t
 
   Four-bucket math leaves their cost unchanged.
 
-- **Compaction turns**: `RunCollector` folds `token_usage.request` across compaction attempts just like regular turns.
+- **Compaction turns**: run-level usage aggregation folds per-request counts across compaction attempts just like regular turns.
 
-  `usage_records` and `token_usage.request` still record one entry per individual LLM attempt, so each attempt selects its tier from its own prompt size.
+  `usage_records` and per-request `token_usage` records still store one entry per individual LLM attempt, so each attempt selects its tier from its own prompt size.
 
 ## Invariants
 [invariants]: #invariants
@@ -369,13 +288,13 @@ Deterministic fallback rules let old and new data coexist cleanly.
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-- Cost call sites across `library/model`, `library/trace`, `usage.ts`, and `models-page.tsx` grow from three buckets to four.
+- Token accounting, cost calculation, database aggregation, and Model Settings forms widen from three buckets to four.
 
-- `UsageRepo` in `usage.ts` gains a second SQL `CASE` grouping dimension alongside `peakExpr` when tiered models are present.
+- SQL usage aggregation gains an extra `CASE` grouping dimension alongside peak/off-peak grouping when tiered models are present.
 
 - Existing projects keep their seeded `.project_config.toml` snapshot by design.
 
-  Presets already on disk keep legacy three-bucket numbers until the owner runs `Restore defaults` or edits the row.
+  Presets already on disk keep legacy three-bucket numbers until the owner restores defaults or edits the entry.
 
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
@@ -394,7 +313,7 @@ Deterministic fallback rules let old and new data coexist cleanly.
 
 - **SQL `CASE` grouping vs. storing USD in `usage_records`**. Freezing USD at insert time would lock in wrong numbers when users fix a missing price.
 
-  Grouping by `prompt_tier` in `usage.ts` preserves query-time pricing while checking thresholds per request.
+  Grouping requests by matched prompt tier in SQL preserves query-time pricing while checking thresholds per request.
 
 - **Doing nothing**. Anthropic and GPT-6 users continue seeing 25% inflated costs on uncached prompts.
 
@@ -422,13 +341,13 @@ Deterministic fallback rules let old and new data coexist cleanly.
 
 - **Multiple cache-write TTLs in one request**. Anthropic supports both 5-minute 1.25x and 1-hour 2x cache-creation TTLs.
 
-  The catalog records the default 5-minute rate until [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) exposes multi-TTL controls.
+  The built-in catalog records the default 5-minute rate until [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) exposes multi-TTL controls.
 
-- **Retention horizon for three-bucket `.project_config.toml` fallback**. `input ?? cache_write` takes two lines in `project-config.ts`.
+- **Retention horizon for three-bucket `.project_config.toml` fallback**. Resolving omitted `input` from `cache_write` is a tiny read-time rule.
 
   Whether to keep permanent dual-format tolerance or retire `input`-less TOML entries later remains the owner's call.
 
-- **Compact card summary for tiered models**. Model cards in `models-page.tsx` can show base rates with a `tiered` tag or hover details.
+- **Compact card summary for tiered models**. Model cards in Model Settings can show base rates with a tiered indicator or hover details.
 
   The exact presentation will be settled during UI implementation.
 
@@ -439,7 +358,7 @@ Deterministic fallback rules let old and new data coexist cleanly.
 
   Recording `fast_mode` on `usage_records` could select fast-tier rates through the same per-request pipeline.
 
-- **Batch and flex tier pricing**. Half-price batch runs could reuse the same multiplicative modifier chain alongside `discount` and `offPeakDiscount`.
+- **Batch and flex tier pricing**. Half-price batch runs could reuse the same multiplicative modifier chain alongside promotion and off-peak discounts.
 
 - **Context-bar cost markers in the composer**. Once `.project_config.toml` stores `above_prompt_tokens`, the context bar can mark upcoming 2x or 5x threshold steps.
 
