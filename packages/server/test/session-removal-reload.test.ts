@@ -35,10 +35,12 @@ import { wire } from "@prismshadow/penguin-core/kernel";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { HttpError } from "../src/http/errors.js";
+import { AgentStateStore } from "../src/runtime/agent-state.js";
 import { ChannelHub } from "../src/runtime/channel.js";
 import { SessionSources } from "../src/runtime/session-sources.js";
 import { SessionManager } from "../src/runtime/session-manager.js";
 import { fakeSession, sessionRow } from "./fixtures/session.js";
+import { waitFor } from "./helpers.js";
 
 const gate = () => {
   let resolve!: () => void;
@@ -608,12 +610,17 @@ it("reloading a session while an evicted runtime is still disposing preserves th
     expect(manager.liveRun(childId)).not.toBeNull();
 
     // Even if the evicted runtime emits a late callback before its dispose settles, the new
-    // runtime's hosted-child status and live run remain intact.
+    // runtime's hosted-child status and exact live-run records remain uncorrupted.
     forwardOld!(withOrigin(assistantText("stale child output"), childId));
     oldRelease.resolve();
     await Promise.resolve();
     expect(manager.statusOf(childId)).toBe("running");
-    expect(manager.liveRun(childId)).not.toBeNull();
+    expect(
+      manager
+        .liveRun(childId)
+        ?.records.map((r) => (r.payload as { text?: string }).text)
+        .filter(Boolean),
+    ).toEqual(["fresh child output"]);
   } finally {
     oldRelease.resolve();
     childRunningOnNew = false;
@@ -684,11 +691,15 @@ it("dropping an unmoved stranded model switch disposes the temporary runtime unl
   const rowThrow = sessionRow("session-stranded-throw");
   const rowEmpty = sessionRow("session-stranded-empty");
   const rowPinned = sessionRow("session-stranded-pinned");
-  for (const r of [rowThrow, rowEmpty, rowPinned]) sessions.insert(r);
+  const rowRetired = sessionRow("session-stranded-retired");
+  for (const r of [rowThrow, rowEmpty, rowPinned, rowRetired]) sessions.insert(r);
 
-  const counts = { thrown: 0, empty: 0, pinned: 0 };
+  const counts = { thrown: 0, empty: 0, pinned: 0, retiredOld: 0, retiredStranded: 0 };
   const emptyDisposed = gate();
+  const retiredDisposeRelease = gate();
+  const retiredStrandedDisposed = gate();
   let pinnedNotices = true;
+  let allowOrdinaryRetired = false;
 
   const manager = new SessionManager({
     sessions,
@@ -697,6 +708,9 @@ it("dropping an unmoved stranded model switch disposes the temporary runtime unl
     loader: {
       load: async (row, opts) => {
         if (!opts?.switchTo) {
+          if (row.sessionId === rowRetired.sessionId && allowOrdinaryRetired) {
+            return fakeSession(row.sessionId);
+          }
           throw new HttpError(409, "model_unavailable", "missing original model");
         }
         if (row.sessionId === rowThrow.sessionId) {
@@ -719,6 +733,18 @@ it("dropping an unmoved stranded model switch disposes the temporary runtime unl
             dispose() {
               counts.empty++;
               emptyDisposed.resolve();
+            },
+          });
+        }
+        if (row.sessionId === rowRetired.sessionId) {
+          return fakeSession(row.sessionId, {
+            // oxlint-disable-next-line require-yield
+            async *switchModel() {
+              throw new Error("switch refused while retired disposer pending");
+            },
+            dispose() {
+              counts.retiredStranded++;
+              retiredStrandedDisposed.resolve();
             },
           });
         }
@@ -761,8 +787,33 @@ it("dropping an unmoved stranded model switch disposes the temporary runtime unl
     ).rejects.toThrow();
     await Promise.resolve();
     expect(counts.pinned).toBe(0);
+
+    // 4. Stranded switch pinned by an in-flight retired disposer drops once that disposer settles
+    //    and lets a subsequent ordinary startTask succeed once the model recovers.
+    manager.adopt(
+      rowRetired,
+      fakeSession(rowRetired.sessionId, {
+        async dispose() {
+          counts.retiredOld++;
+          await retiredDisposeRelease.promise;
+        },
+      }),
+    );
+    manager.invalidateAgentRuntimes(rowRetired.projectId, rowRetired.agentId);
+    await expect(
+      manager.startSwitch(rowRetired.sessionId, { provider: "custom", modelId: "target-model" }),
+    ).rejects.toThrow();
+    expect(counts.retiredStranded).toBe(0);
+    retiredDisposeRelease.resolve();
+    await retiredStrandedDisposed.promise;
+    expect(counts.retiredOld).toBe(1);
+    expect(counts.retiredStranded).toBe(1);
+    allowOrdinaryRetired = true;
+    const recovered = await manager.startTask(rowRetired.sessionId, [userText("recovered")]);
+    expect(recovered.queued).toBe(false);
   } finally {
     pinnedNotices = false;
+    retiredDisposeRelease.resolve();
     await manager.shutdown();
     channels.dispose();
     db.close();
@@ -910,9 +961,10 @@ it("concurrent loads, invalidations, switches, and mid-load displacements never 
     expect(invDisposed[1]).toBe(0);
 
     // Wait for the task on runtime #2 to settle back to idle, then reload while runtime #1 is still disposing.
-    while (manager.statusOf(rowInvalidated.sessionId) !== "idle") {
-      await Promise.resolve();
-    }
+    await waitFor(() => manager.statusOf(rowInvalidated.sessionId) === "idle");
+    // While runtime #1's disposer is still open, scoped deletion of an unrelated session settles immediately.
+    await Promise.all(manager.beginSessionDeletion("unrelated-session"));
+    manager.endSessionDeletion("unrelated-session");
     manager.invalidateAgentRuntimes(rowInvalidated.projectId, rowInvalidated.agentId);
     await manager.preload(rowInvalidated.sessionId);
     expect(invLoads).toBe(3);
@@ -991,6 +1043,464 @@ it("concurrent loads, invalidations, switches, and mid-load displacements never 
     displacedLoadRelease.resolve();
     deletedReloadRelease.resolve();
     await manager.shutdown();
+    channels.dispose();
+    db.close();
+  }
+});
+
+it("pins an active entry across prompt hooks so sweepIdle never disposes a runtime mid-launch", async () => {
+  const db = openDatabase(":memory:");
+  const sessions = wire(SessionsRepo, { db });
+  const channels = new ChannelHub();
+  const state = new AgentStateStore();
+  const row = sessionRow("session-pinned-hook");
+  sessions.insert(row);
+
+  const hookEntered = gate();
+  const hookRelease = gate();
+  const runEntered = gate();
+  const runRelease = gate();
+  let disposed = 0;
+
+  const manager = new SessionManager({
+    state,
+    sessions,
+    channels,
+    sources: new SessionSources(),
+    loader: { load: async () => fakeSession(row.sessionId) },
+    recorder: { record: async () => {} },
+    log: () => {},
+  });
+
+  try {
+    manager.adopt(
+      row,
+      fakeSession(row.sessionId, {
+        async runUserPromptHook() {
+          hookEntered.resolve();
+          await hookRelease.promise;
+          return { context: "hook context" };
+        },
+        async *run() {
+          runEntered.resolve();
+          await runRelease.promise;
+          yield assistantText("done");
+        },
+        dispose() {
+          disposed++;
+        },
+      }),
+    );
+
+    const taskWithHook = manager.startTask(row.sessionId, [userText("hi")], {
+      promptHooks: ["custom-hook"],
+    });
+    await hookEntered.promise;
+    manager.sweepIdle(Date.now() + 60 * 60 * 1000, 1);
+    expect(disposed).toBe(0);
+
+    hookRelease.resolve();
+    const launched = await taskWithHook;
+    expect(launched.queued).toBe(false);
+    await runEntered.promise;
+    expect(manager.statusOf(row.sessionId)).toBe("running");
+    expect(disposed).toBe(0);
+
+    runRelease.resolve();
+    await waitFor(() => manager.statusOf(row.sessionId) === "idle");
+    expect(disposed).toBe(0);
+  } finally {
+    hookRelease.resolve();
+    runRelease.resolve();
+    await manager.shutdown();
+    expect(disposed).toBe(1);
+    channels.dispose();
+    db.close();
+  }
+});
+
+it("blocks queued and new tasks across beginProjectDeletion..endProjectDeletion and abortProject", async () => {
+  const db = openDatabase(":memory:");
+  const sessions = wire(SessionsRepo, { db });
+  const channels = new ChannelHub();
+  const rowAbort = { ...sessionRow("session-project-abort"), projectId: "p-abort" };
+  const rowDestroy = { ...sessionRow("session-project-destroy"), projectId: "p-destroy" };
+  sessions.insert(rowAbort);
+  sessions.insert(rowDestroy);
+
+  const projLoadEntered = gate();
+  const projLoadRelease = gate();
+  const projDisposeEntered = gate();
+  const projDisposeRelease = gate();
+  let projLoads = 0;
+
+  const destroyLoadEntered = gate();
+  const destroyLoadRelease = gate();
+  const destroyDisposeEntered = gate();
+  const destroyDisposeRelease = gate();
+  let destroyLoads = 0;
+
+  const manager = new SessionManager({
+    sessions,
+    channels,
+    sources: new SessionSources(),
+    loader: {
+      load: async (row) => {
+        if (row.sessionId === rowAbort.sessionId) {
+          projLoads++;
+          projLoadEntered.resolve();
+          await projLoadRelease.promise;
+          return fakeSession(row.sessionId, {
+            async dispose() {
+              projDisposeEntered.resolve();
+              await projDisposeRelease.promise;
+            },
+          });
+        }
+        destroyLoads++;
+        destroyLoadEntered.resolve();
+        await destroyLoadRelease.promise;
+        return fakeSession(row.sessionId, {
+          async dispose() {
+            destroyDisposeEntered.resolve();
+            await destroyDisposeRelease.promise;
+          },
+        });
+      },
+    },
+    recorder: { record: async () => {} },
+    log: () => {},
+  });
+
+  try {
+    // 1. Direct abortProject blocks a queued waiter while the first runtime's disposer settles.
+    const firstAbortTask = manager.startTask(rowAbort.sessionId, [userText("one")]);
+    const secondAbortTask = manager.startTask(rowAbort.sessionId, [userText("two")]);
+    await projLoadEntered.promise;
+    const projTeardown = Promise.all(manager.abortProject(rowAbort.projectId));
+    projLoadRelease.resolve();
+    await expect(firstAbortTask).rejects.toMatchObject({ status: 404 });
+    await projDisposeEntered.promise;
+    await expect(secondAbortTask).rejects.toMatchObject({ status: 404 });
+    expect(projLoads).toBe(1);
+    projDisposeRelease.resolve();
+    await projTeardown;
+
+    // 2. beginProjectDeletion..endProjectDeletion blocks both queued waiters and late admissions
+    //    even after drain settles and before SQLite rows finish deleting.
+    const firstDestroyTask = manager.startTask(rowDestroy.sessionId, [userText("one")]);
+    const secondDestroyTask = manager.startTask(rowDestroy.sessionId, [userText("two")]);
+    await destroyLoadEntered.promise;
+    const destroyRunnings = manager.beginProjectDeletion(rowDestroy.projectId);
+    destroyLoadRelease.resolve();
+    await expect(firstDestroyTask).rejects.toMatchObject({ status: 404 });
+    await destroyDisposeEntered.promise;
+    await expect(secondDestroyTask).rejects.toMatchObject({ status: 404 });
+    expect(destroyLoads).toBe(1);
+    destroyDisposeRelease.resolve();
+    await Promise.allSettled(destroyRunnings);
+    expect(() => manager.assertCanAcceptTask(rowDestroy.sessionId)).toThrowError(
+      expect.objectContaining({ status: 404 }),
+    );
+    await expect(
+      manager.startTask(rowDestroy.sessionId, [userText("three")]),
+    ).rejects.toMatchObject({ status: 404 });
+    sessions.deleteByProject(rowDestroy.projectId);
+    manager.endProjectDeletion(rowDestroy.projectId);
+    expect(manager.statusOf(rowDestroy.sessionId)).toBe("idle");
+  } finally {
+    projLoadRelease.resolve();
+    projDisposeRelease.resolve();
+    destroyLoadRelease.resolve();
+    destroyDisposeRelease.resolve();
+    manager.endProjectDeletion(rowDestroy.projectId);
+    await manager.shutdown();
+    channels.dispose();
+    db.close();
+  }
+});
+
+it("preserves resident runtimes on validation errors, joins self-healed ID locks, and joins overlapping teardowns without cross-scope stalls", async () => {
+  const db = openDatabase(":memory:");
+  const baseSessions = wire(SessionsRepo, { db });
+  let failPostLoadOnce = false;
+  const sessions = new Proxy(baseSessions, {
+    get(target, prop, receiver) {
+      if (prop === "findById") {
+        return (id: string) => {
+          if (failPostLoadOnce && id === "session-val-resident") {
+            failPostLoadOnce = false;
+            throw new Error("transient sqlite read failure");
+          }
+          return target.findById(id);
+        };
+      }
+      const value = Reflect.get(target, prop, receiver);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  const channels = new ChannelHub();
+  const rowVal = { ...sessionRow("session-val-resident"), projectId: "p-val", agentId: "a-val" };
+  const rowHealOld = sessionRow("session-heal-old");
+  const healedNewId = "session-heal-new";
+  const rowOverlap = { ...sessionRow("session-overlap"), projectId: "p-overlap", agentId: "a-ov" };
+  const rowUnrelated = {
+    ...sessionRow("session-unrelated"),
+    projectId: "p-other",
+    agentId: "a-other",
+  };
+  for (const r of [rowVal, rowHealOld, rowOverlap, rowUnrelated]) baseSessions.insert(r);
+
+  let residentDisposed = 0;
+  let candidateDisposed = 0;
+  const healLoadEntered = gate();
+  const healLoadRelease = gate();
+  const healHookEntered = gate();
+  const healHookRelease = gate();
+  const healRunRelease = gate();
+  const overlapDisposeEntered = gate();
+  const overlapDisposeRelease = gate();
+  const unrelatedDisposeEntered = gate();
+  const unrelatedDisposeRelease = gate();
+
+  const manager = new SessionManager({
+    sessions,
+    channels,
+    sources: new SessionSources(),
+    loader: {
+      load: async (row) => {
+        if (row.sessionId === rowVal.sessionId) {
+          failPostLoadOnce = true;
+          return fakeSession(row.sessionId, {
+            dispose() {
+              candidateDisposed++;
+            },
+          });
+        }
+        if (row.sessionId === rowHealOld.sessionId) {
+          healLoadEntered.resolve();
+          await healLoadRelease.promise;
+          return fakeSession(healedNewId, {
+            async runUserPromptHook() {
+              healHookEntered.resolve();
+              await healHookRelease.promise;
+              return { context: "healed hook" };
+            },
+            async *run() {
+              await healRunRelease.promise;
+              yield assistantText("done");
+            },
+          });
+        }
+        return fakeSession(row.sessionId);
+      },
+    },
+    recorder: { record: async () => {} },
+    log: () => {},
+  });
+
+  try {
+    // 1. Validation error after loader.load disposes only the candidate and keeps the live resident.
+    manager.adopt(
+      rowVal,
+      fakeSession(rowVal.sessionId, {
+        dispose() {
+          residentDisposed++;
+        },
+      }),
+    );
+    manager.invalidateProjectRuntimes(rowVal.projectId);
+    await expect(manager.preload(rowVal.sessionId)).rejects.toThrow(
+      "transient sqlite read failure",
+    );
+    await waitFor(() => candidateDisposed === 1);
+    expect(residentDisposed).toBe(0);
+
+    // 2. Queued startTask under oldId and concurrent startTask under healedNewId serialize cleanly.
+    const preloadHeal = manager.preload(rowHealOld.sessionId);
+    await healLoadEntered.promise;
+    const oldIdTask = manager.startTask(rowHealOld.sessionId, [userText("from old id")], {
+      promptHooks: ["custom"],
+    });
+    healLoadRelease.resolve();
+    await preloadHeal;
+    await healHookEntered.promise;
+
+    let secondTaskSettled = false;
+    const newIdTask = manager.startTask(healedNewId, [userText("from new id")]).finally(() => {
+      secondTaskSettled = true;
+    });
+    await Promise.resolve();
+    expect(secondTaskSettled).toBe(false);
+
+    healHookRelease.resolve();
+    const firstLaunched = await oldIdTask;
+    expect(firstLaunched).toEqual({ sessionId: healedNewId, queued: false });
+    await expect(newIdTask).rejects.toMatchObject({ status: 409, code: "task_in_progress" });
+    healRunRelease.resolve();
+    await waitFor(() => manager.statusOf(healedNewId) === "idle");
+
+    // 3. Overlapping session + agent teardowns join the same disposer without waiting on unrelated scopes.
+    manager.adopt(
+      rowUnrelated,
+      fakeSession(rowUnrelated.sessionId, {
+        async dispose() {
+          unrelatedDisposeEntered.resolve();
+          await unrelatedDisposeRelease.promise;
+        },
+      }),
+    );
+    manager.adopt(
+      rowOverlap,
+      fakeSession(rowOverlap.sessionId, {
+        async dispose() {
+          overlapDisposeEntered.resolve();
+          await overlapDisposeRelease.promise;
+        },
+      }),
+    );
+    const unrelatedTeardown = Promise.all(manager.beginSessionDeletion(rowUnrelated.sessionId));
+    await unrelatedDisposeEntered.promise;
+
+    const sessionTeardown = Promise.all(manager.beginSessionDeletion(rowOverlap.sessionId));
+    await overlapDisposeEntered.promise;
+    let agentTeardownDone = false;
+    const agentTeardown = Promise.all(
+      manager.beginAgentDeletion(rowOverlap.projectId, rowOverlap.agentId),
+    ).then(() => {
+      agentTeardownDone = true;
+    });
+    await Promise.resolve();
+    expect(agentTeardownDone).toBe(false);
+
+    overlapDisposeRelease.resolve();
+    await Promise.all([sessionTeardown, agentTeardown]);
+    expect(agentTeardownDone).toBe(true);
+    manager.endSessionDeletion(rowOverlap.sessionId);
+    manager.endAgentDeletion(rowOverlap.projectId, rowOverlap.agentId);
+
+    unrelatedDisposeRelease.resolve();
+    await unrelatedTeardown;
+    manager.endSessionDeletion(rowUnrelated.sessionId);
+  } finally {
+    healLoadRelease.resolve();
+    healHookRelease.resolve();
+    healRunRelease.resolve();
+    overlapDisposeRelease.resolve();
+    unrelatedDisposeRelease.resolve();
+    await manager.shutdown();
+    expect(residentDisposed).toBe(1);
+    channels.dispose();
+    db.close();
+  }
+});
+
+it("guards synchronous and async child-stop failures, identical-runtime reloads, and shutdown during config refresh", async () => {
+  const db = openDatabase(":memory:");
+  const sessions = wire(SessionsRepo, { db });
+  const channels = new ChannelHub();
+  const rowSameObj = { ...sessionRow("session-same-obj"), projectId: "p-same", agentId: "a-same" };
+  const rowSyncThrow = sessionRow("session-sync-child-throw");
+  const rowFallbackAbort = sessionRow("session-fallback-child-abort");
+  const rowShutdownRefresh = { ...sessionRow("session-shutdown-refresh"), projectId: "p-refresh" };
+  for (const r of [rowSameObj, rowSyncThrow, rowFallbackAbort, rowShutdownRefresh]) {
+    sessions.insert(r);
+  }
+
+  let sameDisposed = 0;
+  const sameRuntime = fakeSession(rowSameObj.sessionId, {
+    dispose() {
+      sameDisposed++;
+    },
+  });
+
+  let syncThrowMainDisposed = 0;
+  let fallbackMainDisposed = 0;
+  const abortedChildren: string[] = [];
+
+  const configReadEntered = gate();
+  const configReadRelease = gate();
+  let shutdownRefreshLoads = 0;
+
+  const manager = new SessionManager({
+    sessions,
+    channels,
+    sources: new SessionSources(),
+    projectConfig: {
+      readRaw: async (projectId: string) => {
+        if (projectId === rowShutdownRefresh.projectId) {
+          configReadEntered.resolve();
+          await configReadRelease.promise;
+        }
+        return {};
+      },
+    } as never,
+    loader: {
+      load: async (row) => {
+        if (row.sessionId === rowShutdownRefresh.sessionId) {
+          shutdownRefreshLoads++;
+        }
+        return sameRuntime;
+      },
+    },
+    recorder: { record: async () => {} },
+    log: () => {},
+  });
+
+  try {
+    // 1. Reload returning the identical RuntimeSession object keeps it undisposed until shutdown.
+    manager.adopt(rowSameObj, sameRuntime);
+    manager.invalidateProjectRuntimes(rowSameObj.projectId);
+    await manager.preload(rowSameObj.sessionId);
+    expect(sameDisposed).toBe(0);
+
+    // 2. Synchronous throw from disposeSubagents() and fallback abort errors do not escape sweepIdle.
+    manager.adopt(
+      rowSyncThrow,
+      fakeSession(rowSyncThrow.sessionId, {
+        disposeSubagents() {
+          throw new Error("sync child stop boom");
+        },
+        dispose() {
+          syncThrowMainDisposed++;
+        },
+      }),
+    );
+    const fallbackRuntime = fakeSession(rowFallbackAbort.sessionId, {
+      listBackgroundSubagents: () => [
+        { sessionId: "c1", subagentId: "c1", running: false },
+        { sessionId: "c2", subagentId: "c2", running: false },
+      ],
+      abortBackgroundSubagentRun: (childId) => {
+        abortedChildren.push(childId);
+        if (childId === "c1") throw new Error("sync child abort boom");
+        return true;
+      },
+      dispose() {
+        fallbackMainDisposed++;
+      },
+    });
+    delete (fallbackRuntime as { hasRunningBackgroundSubagents?: unknown })
+      .hasRunningBackgroundSubagents;
+    delete (fallbackRuntime as { disposeSubagents?: unknown }).disposeSubagents;
+    manager.adopt(rowFallbackAbort, fallbackRuntime);
+
+    expect(() => manager.sweepIdle(Date.now() + 60 * 60 * 1000, 1)).not.toThrow();
+    await waitFor(() => syncThrowMainDisposed === 1 && fallbackMainDisposed === 1);
+    expect(abortedChildren).toEqual(["c1", "c2"]);
+
+    // 3. Holding projectConfig.readRaw across shutdown() prevents loader.load from starting afterward.
+    const lateStart = manager.startTask(rowShutdownRefresh.sessionId, [userText("after shutdown")]);
+    await configReadEntered.promise;
+    const shuttingDown = manager.shutdown(50);
+    configReadRelease.resolve();
+    await shuttingDown;
+    await expect(lateStart).rejects.toMatchObject({ status: 503, code: "shutting_down" });
+    expect(shutdownRefreshLoads).toBe(0);
+  } finally {
+    configReadRelease.resolve();
+    await manager.shutdown();
+    expect(sameDisposed).toBe(1);
     channels.dispose();
     db.close();
   }

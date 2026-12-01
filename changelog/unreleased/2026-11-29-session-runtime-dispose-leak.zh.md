@@ -12,5 +12,5 @@
 
 ## 细节
 
-- 更新 `packages/server/src/runtime/session-manager.ts` 中的 `sweepIdle` 与 `dropUnmoved`，通过 `evictEntry` 释放被移除条目的运行时，并在 `evictingCleanups` 中跟踪尚未完成的清理 Promise，使并发执行的 `beginSessionDeletion`、`beginAgentDeletion`、`abortProject` 和 `shutdown` 在删除磁盘文件前等待清理结束。
-- 更新 `packages/server/src/runtime/session-manager.ts` 中的 `ensureEntry`，按会话串行化并发加载，对被替换或在加载期间新占位的运行时执行退役或立即清理（在 `retired` 中保留清理 Promise 直至完成），并通过 `inflightLoads` 跟踪执行中的加载流程，使并发的凭据失效、删除或 `shutdown` 能正确使新运行时失效或等待其释放。
+- 更新 `packages/server/src/runtime/session-manager.ts` 中的 `sweepIdle` 与 `tryDropStranded`，通过 `evictEntry` 释放被移除条目的运行时，在等待任务启动钩子期间固定活跃条目，并在 `evictingCleanups` 中跟踪尚未完成的清理 Promise 以供并发的 `beginSessionDeletion`、`beginAgentDeletion`、`beginProjectDeletion` / `abortProject` 和 `shutdown` 汇聚等待。
+- 更新 `packages/server/src/runtime/session-manager.ts` 中的 `ensureEntry` 与 `adopt`，按会话串行化并发加载（合并自愈 ID 别名锁链），对被替换的运行时执行退役或释放而不误伤相同实例或校验报错时的在线条目，按运行时身份过滤陈旧后台回调，并在 HMR 交接时对托管子会话的父条目改用弱引用。
