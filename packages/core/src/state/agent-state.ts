@@ -11,6 +11,7 @@
  * concrete Session runtime environment fields. Built-in tools and MCP Server config
  * come from `system_config.yaml`.
  */
+import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isMap, isSeq, parseDocument, parse as parseYaml, stringify as stringifyYaml } from "yaml";
@@ -571,35 +572,60 @@ export async function installSkill(
  *
  * Shared with the server's archive-import route, which installs the same directory from a zip.
  */
+/** Per-target promise queue so concurrent replaces of the same directory never race. */
+const replaceDirectoryQueues = new Map<string, Promise<void>>();
+
+async function withDirectoryReplaceLock<T>(dir: string, fn: () => Promise<T>): Promise<T> {
+  const key = path.resolve(dir);
+  const previous = replaceDirectoryQueues.get(key) ?? Promise.resolve();
+  let release!: () => void;
+  const tail = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const next = previous.then(() => tail);
+  replaceDirectoryQueues.set(key, next);
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+    if (replaceDirectoryQueues.get(key) === next) {
+      replaceDirectoryQueues.delete(key);
+    }
+  }
+}
+
 export async function replaceSkillDirectory(
   dir: string,
   files: Iterable<[string, string | Uint8Array]>,
 ): Promise<void> {
-  // A new directory takes no name Windows refuses; one already on disk is replaced as it is.
-  const name = path.basename(dir);
-  if (isWindowsReservedName(name) && (await fs.lstat(dir).catch(() => null)) === null) {
-    throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
-  }
-  const staging = `${path.join(path.dirname(dir), `.${path.basename(dir)}`)}.incoming`;
-  await fs.rm(staging, { recursive: true, force: true });
-  await fs.mkdir(staging, { recursive: true });
-  try {
-    await Promise.all(
-      [...files].map(async ([rel, data]) => {
-        const file = path.join(staging, rel);
-        await fs.mkdir(path.dirname(file), { recursive: true });
-        await fs.writeFile(file, data);
-      }),
-    );
-    // rename(2) refuses to replace a non-empty directory, so the old one goes first. The window
-    // between the two is the one case this cannot make atomic; it is bounded by a single rm and
-    // leaves the Skill absent rather than corrupt.
-    await fs.rm(dir, { recursive: true, force: true });
-    await fs.rename(staging, dir);
-  } catch (err) {
-    await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
-    throw err;
-  }
+  return withDirectoryReplaceLock(dir, async () => {
+    // A new directory takes no name Windows refuses; one already on disk is replaced as it is.
+    const name = path.basename(dir);
+    if (isWindowsReservedName(name) && (await fs.lstat(dir).catch(() => null)) === null) {
+      throw new Error(`Invalid name ${JSON.stringify(name)}: ${WINDOWS_RESERVED_RULE}.`);
+    }
+    const entries = [...files];
+    const staging = `${path.join(path.dirname(dir), `.${name}`)}.incoming.${randomUUID()}`;
+    await fs.mkdir(staging, { recursive: true });
+    try {
+      await Promise.all(
+        entries.map(async ([rel, data]) => {
+          const file = path.join(staging, rel);
+          await fs.mkdir(path.dirname(file), { recursive: true });
+          await fs.writeFile(file, data);
+        }),
+      );
+      // rename(2) refuses to replace a non-empty directory, so the old one goes first. The window
+      // between the two is the one case this cannot make atomic; it is bounded by a single rm and
+      // leaves the Skill absent rather than corrupt.
+      await fs.rm(dir, { recursive: true, force: true });
+      await fs.rename(staging, dir);
+    } catch (err) {
+      await fs.rm(staging, { recursive: true, force: true }).catch(() => undefined);
+      throw err;
+    }
+  });
 }
 
 /** Uninstalls a Skill: deletes the entire `skills/<name>/` directory; idempotent, no error if it doesn't exist. */
