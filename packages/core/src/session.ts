@@ -714,6 +714,10 @@ export class Session {
         }
         yield res.value;
       }
+      if (cutoff === null && opts?.signal?.aborted) {
+        yield* this.sessionRecord(abortEvent("user_abort"));
+        cutoff = { kind: "abort", errorCode: "user_abort" };
+      }
       let next: string | null = null;
       if (this.stopHooks.length > 0) {
         const tracePath = this.trace?.currentPath?.();
@@ -723,6 +727,7 @@ export class Session {
           {
             sessionId: this.sessionId,
             ...(tracePath !== undefined ? { tracePath } : {}),
+            cutoff,
             ...(opts?.signal ? { signal: opts.signal } : {}),
           },
           spawn ? (request) => spawn(request, approve) : undefined,

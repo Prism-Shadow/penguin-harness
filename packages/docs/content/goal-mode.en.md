@@ -98,7 +98,7 @@ When the Task ends, the stop hook reads the Trace and the goal file, and acts on
 
 1. **The file says `complete`.** The goal is done.
 2. **The file says `blocked`.** The model's final reply says what it needs from you. The rules require the same blocking condition to persist for three consecutive rounds before the model may claim `blocked`, so a passing obstacle does not end the goal.
-3. **The Task was cut off**: an `abort` event from a user stop, a last request that failed for good, or the per-Task `max_turns` notice. The goal ends as `aborted`. The model never got to write the file, and another round would hit the same cutoff.
+3. **The Task was cut off**: an `abort` event from a user stop, a last request or mid-Task compaction that failed for good, or the per-Task `max_turns` notice. The goal ends as `aborted`. The model never got to write the file, and another round would hit the same cutoff.
 4. **The wrap-up round just ran.** The goal ends as `budget_limited`.
 5. **100 rounds have run.** The goal ends as `aborted`. This backstop catches a goal with no budget, or a very large one, whose model never writes the file.
 6. **The budget is used up.** One wrap-up round runs next.
