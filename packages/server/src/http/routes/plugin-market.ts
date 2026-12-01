@@ -19,7 +19,7 @@ import { Hono } from "hono";
 import { ICON_CONTENT_TYPES } from "@prismshadow/penguin-core";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Config, Hmr, Log } from "../../hmr/capabilities.js";
 import {
   embeddedMarketDocument,
@@ -28,12 +28,18 @@ import {
   marketSource,
   parseMarketDocument,
   resolvePluginMarketUrl,
-} from "../../plugin/market.js";
-import type { MarketSnapshot, MarketSource } from "../../plugin/market.js";
-import { marketPictureDir, marketPictures } from "../../plugin/market-pictures.js";
-import type { MarketPicture, MarketPictures } from "../../plugin/market-pictures.js";
+} from "@prismshadow/penguin-library-plugin/market";
+import type { MarketSnapshot, MarketSource } from "@prismshadow/penguin-library-plugin/market";
+import {
+  marketPictureDir,
+  marketPictures,
+} from "@prismshadow/penguin-library-plugin/market-pictures";
+import type {
+  MarketPicture,
+  MarketPictures,
+} from "@prismshadow/penguin-library-plugin/market-pictures";
 import { bundledCoversDir, readBundledPicture } from "../../plugin/market-covers.js";
-import { indexMirrorRules } from "../../plugin/mirror-settings.js";
+import { indexMirrorRules } from "@prismshadow/penguin-library-plugin/mirror-settings";
 import { errorBody } from "../errors.js";
 
 /** The headers a picture is answered with, beside its content type. */

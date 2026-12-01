@@ -37,8 +37,8 @@ import type {
   UpdateProfileResponse,
 } from "../../api/types.js";
 import { toUserInfo } from "../../auth/service.js";
-import { cookieOptions, sessionCookieName } from "../../auth/middleware.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import { cookieOptions, sessionCookieName } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { badRequest, readJson, requireString } from "../validate.js";
 import { HttpError } from "../errors.js";
 import type { ServerConfig } from "../../config.js";

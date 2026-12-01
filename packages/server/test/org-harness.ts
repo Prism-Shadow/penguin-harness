@@ -14,12 +14,15 @@ import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organiza
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
-import { OrgStore } from "../src/organization/store.js";
+import { OrgStore } from "@prismshadow/penguin-library-organization/store";
 import type { ErrorRecordArgs } from "@prismshadow/penguin-library-observability";
-import { DEFAULT_EMPLOYEE_PLUGINS } from "../src/runtime/organization/deps.js";
-import type { OrgDeps } from "../src/runtime/organization/deps.js";
-import { OrganizationScheduler } from "../src/runtime/organization/scheduler.js";
+import { DEFAULT_EMPLOYEE_PLUGINS } from "@prismshadow/penguin-library-organization/runtime/deps";
+import type { OrgDeps } from "@prismshadow/penguin-library-organization/runtime/deps";
+import { OrganizationScheduler } from "@prismshadow/penguin-library-organization/runtime/scheduler";
 import { OrganizationService } from "../src/runtime/organization/service.js";
+import { SEMANTIC_ID_RULES } from "../src/services/semantic-id.js";
+import { suggestSemanticId } from "../src/services/semantic-id-suggest.js";
+import { isNewSemanticId } from "../src/services/ids.js";
 import { ProjectConfigService } from "../src/services/project-config-service.js";
 import { makeTempRoot } from "./helpers.js";
 
@@ -210,6 +213,18 @@ export async function makeOrgHarness(opts: {
       dailyCostForSessions: async () => [],
     },
     messagingChannel: () => null,
+    // The semantic-id vocabulary is the server's own; the harness binds it the way the app's
+    // module does, minus the model ask (completeOnce stays unset, as the deps field allows).
+    semanticId: {
+      suggest: ({ projectId, name, kind, taken, completeOnce, recordFailure }) =>
+        suggestSemanticId({ completeOnce, recordFailure }, projectId, {
+          name,
+          kind,
+          rule: SEMANTIC_ID_RULES[kind],
+          taken,
+        }),
+      acceptsNew: isNewSemanticId,
+    },
     errors: { record: (e) => void errors.push(e) },
     notifyProject: (_p, event) => void events.push(event),
     companyModeEnabled: () => flags.companyMode,

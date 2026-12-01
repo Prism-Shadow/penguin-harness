@@ -63,7 +63,7 @@ import type {
   WorkbenchSidebarResponse,
   WorkbenchSidebarSetResponse,
 } from "../api/types.js";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Paths } from "../hmr/capabilities.js";
 import { HttpError } from "../http/errors.js";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";

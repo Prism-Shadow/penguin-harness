@@ -5,7 +5,7 @@ import type {
   PlatformAuthStartResponse,
   PlatformModelSyncResponse,
 } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { PlatformAuth } from "../../services/platform-auth-service.js";
 import { HttpError } from "../errors.js";
 import { requireValidId } from "../validate.js";

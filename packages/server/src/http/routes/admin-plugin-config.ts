@@ -18,10 +18,10 @@
 import { Hono } from "hono";
 import type { IconImage } from "@prismshadow/penguin-core";
 import type { PluginConfigActionResponse, PluginConfigResponse } from "../../api/types.js";
-import { requireHuman } from "../../auth/middleware.js";
-import type { AppEnv } from "../../auth/middleware.js";
-import { PluginConfigError } from "../../plugin/config.js";
-import type { PluginConfigAdmin } from "../../plugin/config-page.js";
+import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { PluginConfigError } from "@prismshadow/penguin-library-plugin/config";
+import type { PluginConfigAdmin } from "@prismshadow/penguin-library-plugin/config-page";
 import { HttpError } from "../errors.js";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { badRequest, readJson, requireString } from "../validate.js";

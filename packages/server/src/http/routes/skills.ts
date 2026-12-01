@@ -29,7 +29,7 @@ import {
   WINDOWS_RESERVED_RULE,
 } from "@prismshadow/penguin-core";
 import type { AgentSkillsResponse } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ServerConfig } from "../../config.js";
 
 /** What this route group reaches — bound by its module (src/modules). */
@@ -41,7 +41,10 @@ export interface SkillsRouteDeps {
 import { HttpError } from "../errors.js";
 import { badRequest, readJson, requireString, requireValidId } from "../validate.js";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
-import { agentSkillIconRoute, toSkillItem } from "../../services/plugin-library.js";
+import {
+  agentSkillIconRoute,
+  toSkillItem,
+} from "@prismshadow/penguin-library-plugin/plugin-library";
 import {
   MAX_ARCHIVE_BYTES,
   MAX_ARCHIVE_FILES,

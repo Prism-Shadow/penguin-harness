@@ -6,6 +6,7 @@
       "@prismshadow/penguin-library-auth": ["../auth/src/index.ts"],
       "@prismshadow/penguin-library-auth/repos/users": ["../auth/src/repos/users.ts"],
       "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
+      "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-http/zip-entries": ["../http/src/zip-entries.ts"],
       "@prismshadow/penguin-library-http/skill-import-limits": [
@@ -16,10 +17,15 @@
       "@prismshadow/penguin-library-session/session-title": ["../session/src/session-title.ts"],
       "@prismshadow/penguin-library-session/system-agent": ["../session/src/system-agent.ts"],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
+      "@prismshadow/penguin-library-model": ["../model/src/index.ts"],
+      "@prismshadow/penguin-library-model/model-catalog/catalog": [
+        "../model/src/model-catalog/catalog.ts"
+      ],
       "@prismshadow/penguin-library-observability": ["../observability/src/index.ts"],
       "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
       "@prismshadow/penguin-library-workbench": ["../workbench/src/index.ts"],
       "@prismshadow/penguin-library-trace": ["../trace/src/index.ts"],
+      "@prismshadow/penguin-library-trace/cost": ["../trace/src/cost.ts"],
       "@prismshadow/penguin-library-workspace": ["../workspace/src/index.ts"],
       "@prismshadow/penguin-library-workspace/directory-skills": [
         "../workspace/src/directory-skills.ts"

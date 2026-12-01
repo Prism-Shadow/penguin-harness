@@ -59,7 +59,7 @@ import { Hono } from "hono";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type {
   InstalledPlugin,
   InstalledPluginsResponse,
@@ -89,9 +89,13 @@ import {
   readPluginDeclaration,
   resolvePluginPackage,
 } from "../../plugin/loader.js";
-import type { ModuleActor, PluginModules, PluginPackages } from "../../mechanisms/plugins.js";
-import { pluginTableEdits } from "../../services/plugin-tables.js";
-import { isSystemAppModule } from "../../plugin/system-app-modules.js";
+import type {
+  ModuleActor,
+  PluginModules,
+  PluginPackages,
+} from "@prismshadow/penguin-library-plugin/mechanisms";
+import { pluginTableEdits } from "@prismshadow/penguin-library-plugin/plugin-tables";
+import { isSystemAppModule } from "@prismshadow/penguin-library-plugin/system-app-modules";
 import {
   currentNpmRegistry,
   installedPackageDir,
@@ -101,19 +105,26 @@ import {
   pluginsPrefix,
   readInstalledVersion,
   type InstalledPackage,
-} from "../../plugin/install.js";
-import { indexChannelLookup, type IndexChannel } from "../../plugin/registry.js";
-import { vetPluginDirectory } from "../../plugin/vet.js";
-import { IndexSources } from "../../plugin/index-config.js";
-import { parsePluginSource, type PluginSource } from "../../plugin/source.js";
-import { parsePluginArchive } from "../../services/plugin-archive.js";
+} from "@prismshadow/penguin-library-plugin/install";
+import {
+  indexChannelLookup,
+  type IndexChannel,
+} from "@prismshadow/penguin-library-plugin/registry";
+import { vetPluginDirectory } from "@prismshadow/penguin-library-plugin/vet";
+import { IndexSources } from "@prismshadow/penguin-library-plugin/index-config";
+import { parsePluginSource, type PluginSource } from "@prismshadow/penguin-library-plugin/source";
+import { parsePluginArchive } from "@prismshadow/penguin-library-plugin/plugin-archive";
 import {
   integrityOf,
   offlineArchiveFor,
   offlineArchives,
   type OfflineArchive,
 } from "../../plugin/offline-archives.js";
-import { PluginHost, pluginHostFrom, PLUGINS_RESOURCE_ID } from "../../plugin/host.js";
+import {
+  PluginHost,
+  pluginHostFrom,
+  PLUGINS_RESOURCE_ID,
+} from "@prismshadow/penguin-library-plugin/host";
 import { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { Machines } from "../../machines/service.js";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";

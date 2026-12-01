@@ -42,7 +42,7 @@ export type { SessionActivity } from "../runtime/session-activity.js";
 export type { ListingView } from "../runtime/listing-view.js";
 export type { AgentConfig } from "../mechanisms/agents.js";
 export type { FileReveal } from "../mechanisms/workspace.js";
-export type { AppEnv } from "../auth/middleware.js";
+export type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 export type { ShellPort } from "@prismshadow/penguin-library-setting/desktop-update-port";
 export type { UpgradeCaller, WebSocketUpgrade } from "../http/upgrade-endpoints.js";
 export type { MeRoutes, MeRoutesSlots, OwnedPref } from "../http/routes/me.js";
@@ -51,7 +51,7 @@ export { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin"
 export { parseNonNegativeInt, readJson } from "@prismshadow/penguin-library-http/validate";
 export { listingViewOfRequest } from "../runtime/listing-view.js";
 export { FsLimiter } from "../services/tree-purge.js";
-export { requireHuman } from "../auth/require-human.js";
+export { requireHuman } from "@prismshadow/penguin-library-auth/require-human";
 export { userChannelKey } from "../http/user-channel.js";
 export { ensureInstallId } from "../install-id.js";
 export { shellPortOf } from "@prismshadow/penguin-library-setting/desktop-update-port";
@@ -75,24 +75,31 @@ export type {
   PluginConfiguration,
   PluginConfigSlots,
   SettingsGroupDecl,
-} from "./config.js";
+} from "@prismshadow/penguin-library-plugin/config";
 export type {
   PluginStatusCheck,
   PluginStatusReport,
   PluginStatusSummary,
   PluginStatusVersion,
   SettingsGroupStatus,
-} from "./config-page.js";
+} from "@prismshadow/penguin-library-plugin/config-page";
 export type { Http, HttpSlots } from "../http/app.js";
 export type { WebShell, WebShellSlots } from "../http/routes/contributions.js";
-export type { PluginLibrary, PluginLibrarySlots } from "./library-module.js";
+export type {
+  PluginLibrary,
+  PluginLibrarySlots,
+} from "@prismshadow/penguin-library-plugin/library-module";
 export type {
   PluginCliCommand,
   PluginCliCommandRun,
   PluginCliCommands,
   PluginCliCommandsSlots,
 } from "./cli-commands.js";
-export type { SystemAppData, SystemApps, SystemAppsSlots } from "./system-app-modules.js";
+export type {
+  SystemAppData,
+  SystemApps,
+  SystemAppsSlots,
+} from "@prismshadow/penguin-library-plugin/system-app-modules";
 export type {
   DeclaredBinding,
   ToolModelBindingCode,

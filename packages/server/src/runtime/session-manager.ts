@@ -139,7 +139,7 @@ import {
   sandboxPresetsOf,
   sandboxStartOf,
 } from "@prismshadow/penguin-library-sandbox/policy";
-import { PluginConfig, resolveTable } from "../plugin/config.js";
+import { PluginConfig, resolveTable } from "@prismshadow/penguin-library-plugin/config";
 import {
   SessionService,
   type ArchivedRow,

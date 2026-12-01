@@ -9,8 +9,12 @@
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import type { AuthResponse } from "../../api/types.js";
-import { cookieOptions, sessionCookieName, sessionCookies } from "../../auth/middleware.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import {
+  cookieOptions,
+  sessionCookieName,
+  sessionCookies,
+} from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { readJson, requireString } from "../validate.js";
 import { HttpError } from "../errors.js";
 import type { ServerConfig } from "../../config.js";

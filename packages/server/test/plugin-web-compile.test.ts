@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { webDistWithUiRuntime } from "./fixtures/workbench-runtime.js";
-import { PluginHost } from "../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import {
   buildPluginWebState,
   compilePluginWeb,
@@ -15,7 +15,7 @@ import {
   resolvePluginBrowserEntry,
   resolveStaticModuleFile,
   trimBrowserIfaces,
-} from "../src/plugin/web-compile.js";
+} from "@prismshadow/penguin-library-plugin/web-compile";
 
 let webDistRoot = "";
 let WEB_DIST = "";

@@ -38,7 +38,7 @@ import { deployPacker, findCheckout } from "@prismshadow/penguin-library-machine
 import { shippedImage } from "@prismshadow/penguin-library-machine/install-server";
 import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
 import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
-import type { LiveStreams } from "../auth/live-streams.js";
+import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { streamRevocation } from "../http/sse.js";
 import { userChannelKey } from "../http/routes/events.js";
 

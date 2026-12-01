@@ -8,8 +8,8 @@
  * Deliberately a re-export hub and nothing more: no logic, no defaults.
  */
 
+export * from "./features/admin";
 export * from "./features/ai-create";
-export * from "./features/plugins";
 export * from "./features/schedules";
 export * from "./features/semantic-id";
 export * from "./features/skills";
@@ -22,13 +22,17 @@ export {
   switchDeskModel,
   useCompany,
 } from "@prismshadow/penguin-library-organization/web";
-export { MessagingBindingModal } from "./features/messaging/index";
-export { SettingsDialog } from "./features/settings/index";
 
 // Domain halves that already moved out of features/ into library/*/src/web:
 export * from "@prismshadow/penguin-library-session/web";
 export * from "@prismshadow/penguin-library-session/web/chat/history-loading";
-export { AgentSelect } from "@prismshadow/penguin-library-agent/web";
+export {
+  AgentSelect,
+  CreateAgentDialog,
+  defaultPicks,
+  pluginPickItems,
+} from "@prismshadow/penguin-library-agent/web";
+export type { CreateAgentDraft, PluginPickItem } from "@prismshadow/penguin-library-agent/web";
 export {
   dropsEmployeeGroup,
   employeesLast,
@@ -64,12 +68,13 @@ export { groupShape } from "@prismshadow/penguin-library-model/web/models/connec
 // Moved in S16-S19 (machine, terminal, workspace):
 export * from "@prismshadow/penguin-library-workspace/web";
 export {
+  MachinePicker,
   jobFor,
   readMachine,
   retryReading,
   retryStatus,
 } from "@prismshadow/penguin-library-machine/web";
-export type { RetryReading } from "@prismshadow/penguin-library-machine/web";
+export type { MachineChoice, RetryReading } from "@prismshadow/penguin-library-machine/web";
 export {
   HttpStatusError,
   fetchJson,
@@ -83,4 +88,8 @@ export {
   watchTerminals,
 } from "@prismshadow/penguin-library-terminal/web";
 export type { TerminalInfo } from "@prismshadow/penguin-library-terminal/web";
+// Moved in S20-S22 (messaging, observability, plugin, setting):
+export * from "@prismshadow/penguin-library-plugin/web";
+export { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
+export { SettingsDialog } from "@prismshadow/penguin-library-setting/web";
 export * from "@prismshadow/penguin-library-workbench/web";

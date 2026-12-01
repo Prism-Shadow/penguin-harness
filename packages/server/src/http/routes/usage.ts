@@ -22,7 +22,7 @@ import type {
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { UsageErrorKind, UsageErrorsClearResponse } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { badRequest, optionalDateParam, paginationQuery, requireValidId } from "../validate.js";
 import type { Access } from "@prismshadow/penguin-library-project";
 

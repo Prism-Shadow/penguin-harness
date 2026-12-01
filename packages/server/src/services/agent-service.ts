@@ -12,12 +12,15 @@ import type { LibraryPlugin } from "@prismshadow/penguin-core";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
 import type { AgentIndex } from "@prismshadow/penguin-library-project";
-import type { PluginLibrary } from "../plugin/library-module.js";
-import type { PluginModules } from "../mechanisms/plugins.js";
+import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
+import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import { HttpError } from "../http/errors.js";
 import { resolveDirectorySkills } from "./directory-skills.js";
-import { resolveLibraryPlugins, seedPluginNames } from "./plugin-library.js";
+import {
+  resolveLibraryPlugins,
+  seedPluginNames,
+} from "@prismshadow/penguin-library-plugin/plugin-library";
 import type { AgentConfig, Snapshots, AgentLifecycle } from "../mechanisms/agents.js";
 import { AgentService } from "@prismshadow/penguin-library-agent/agent-service";
 

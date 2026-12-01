@@ -74,18 +74,20 @@ import type {
   PluginLibraryResponse,
   PluginReadmeResponse,
 } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ServerConfig } from "../../config.js";
 import type { Config, Hmr } from "../../hmr/capabilities.js";
 import type { AgentConfig } from "../../mechanisms/agents.js";
-import type { ModuleActor, PluginModules } from "../../mechanisms/plugins.js";
+import type { ModuleActor, PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
+import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
+import type { PluginUninstallWorkbenches } from "@prismshadow/penguin-library-plugin/ports";
 import type { Sessions as ManagerIface } from "../../runtime/session-manager.js";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
 import { agentHooksRoutes } from "./hooks.js";
-import { filterMarketEntries } from "../../plugin/feature-resolve.js";
+import { filterMarketEntries } from "@prismshadow/penguin-library-plugin/feature-resolve";
 import {
   BUILTIN_REGISTRY_SOURCE,
   builtinPluginRegistry,
@@ -96,27 +98,31 @@ import {
   mergeIndexesWithOwners,
   readConfinedReadme,
   sanitizeRemoteEntryIcon,
-} from "../../plugin/registry.js";
-import { indexMirrorRules } from "../../plugin/mirror-settings.js";
+} from "@prismshadow/penguin-library-plugin/registry";
+import { indexMirrorRules } from "@prismshadow/penguin-library-plugin/mirror-settings";
 import { offlineArchives, type OfflineArchive } from "../../plugin/offline-archives.js";
 import type {
   CachedRegistry,
   IndexDocumentEntry,
   IndexSnapshot,
   PluginRegistry,
-} from "../../plugin/registry.js";
-import { IndexSources } from "../../plugin/index-config.js";
+} from "@prismshadow/penguin-library-plugin/registry";
+import { IndexSources } from "@prismshadow/penguin-library-plugin/index-config";
 import { PACKAGE_NAME, pluginBases, resolvePluginPackage } from "../../plugin/loader.js";
 import type { PluginBase } from "../../plugin/loader.js";
-import { installedPackageDir, pluginsPrefix, prefixDependencies } from "../../plugin/install.js";
+import {
+  installedPackageDir,
+  pluginsPrefix,
+  prefixDependencies,
+} from "@prismshadow/penguin-library-plugin/install";
 import {
   pluginArchiveResponse,
   unscopedName,
   zipPluginPackage,
-} from "../../services/plugin-archive.js";
+} from "@prismshadow/penguin-library-plugin/plugin-archive";
 import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
-import type { PluginLibrary } from "../../plugin/library-module.js";
-import { uninstallAgentPlugin } from "../../services/plugin-uninstall.js";
+import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
+import { uninstallAgentPlugin } from "@prismshadow/penguin-library-plugin/plugin-uninstall";
 import { refuseSystemAgentInstall } from "../../services/system-agent.js";
 
 /** What these route groups reach — bound by their component below. */
@@ -127,7 +133,7 @@ export interface PluginsRouteDeps {
   manager: ManagerIface;
   library: PluginLibrary;
   /** An uninstall removes the plugin's workbenches the way a single removal does. */
-  workbenches: Pick<Workbenches, "remove">;
+  workbenches: PluginUninstallWorkbenches;
   /** A plugin's server modules, brought along by an install (PRFC-0031); absent in tests that build these routes alone. */
   modules?: PluginModules;
 }
@@ -148,7 +154,7 @@ import {
   toHookItem,
   toPluginItem,
   toSkillItem,
-} from "../../services/plugin-library.js";
+} from "@prismshadow/penguin-library-plugin/plugin-library";
 
 /** A server name another owner holds, as the answer: what it is and who has it; nothing was written. */
 async function refusingTakenNames<T>(install: () => Promise<T>): Promise<T> {
@@ -423,7 +429,7 @@ export class PluginRoutes {
       agentConfigService: this.agentConfig,
       manager: this.manager,
       library: this.library,
-      workbenches: this.workbenches,
+      workbenches: pluginUninstallWorkbenches(this.workbenches),
       modules: this.pluginModules,
     };
     this.libraryRoutes = pluginLibraryRoutes(this.library);

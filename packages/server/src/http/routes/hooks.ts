@@ -34,12 +34,12 @@ import {
 } from "@prismshadow/penguin-core";
 import type { HookCommand, HookManifest } from "@prismshadow/penguin-core";
 import type { AgentHooksResponse, HookItem } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { PluginsRouteDeps } from "./plugins.js";
 import { HttpError } from "../errors.js";
 import { badRequest, readJson, requireString, requireValidId } from "../validate.js";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
-import { agentHookIconRoute, toHookItem } from "../../services/plugin-library.js";
+import { agentHookIconRoute, toHookItem } from "@prismshadow/penguin-library-plugin/plugin-library";
 import {
   MAX_ARCHIVE_BYTES,
   MAX_ARCHIVE_FILES,

@@ -108,25 +108,22 @@ function katexWoff2Only(): Plugin {
 const LIBRARY_WEB_DOMAINS = [
   "agent",
   "machine",
+  "messaging",
   "model",
+  "observability",
   "organization",
+  "plugin",
   "project",
   "sandbox",
   "session",
+  "setting",
   "terminal",
   "trace",
   "workbench",
   "workspace",
 ] as const;
 
-const LEGACY_WEB_FEATURES = [
-  "ai-create",
-  "messaging",
-  "plugins",
-  "semantic-id",
-  "skills",
-  "usage",
-] as const;
+const LEGACY_WEB_FEATURES = ["ai-create", "semantic-id", "skills"] as const;
 
 /**
  * The server's `model-catalog` subpath is a re-export of the model domain's catalog, so the two
@@ -192,7 +189,7 @@ export default defineConfig({
   // The module classes (`module.ts`, web-root.ts) use standard decorators, which no browser
   // runs yet. The production build lowers them for its browser target; the dev server
   // transforms for `esnext` by default and would pass them through as a syntax error.
-  esbuild: { target: "es2022" },
+  esbuild: { target: "es2022", jsx: "automatic" },
   build: {
     // Never inline a font. Vite turns any asset under 4 KB into a data: URI, and a font slice the
     // stylesheet references would then ride inside the one render-blocking CSS file for every

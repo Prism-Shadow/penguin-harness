@@ -26,10 +26,10 @@ import { isValidId } from "@prismshadow/penguin-core";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { PluginModuleAskResponse, PluginModuleRequestsResponse } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
-import type { ModuleActor, PluginModules } from "../../mechanisms/plugins.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import type { ModuleActor, PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import { PACKAGE_NAME } from "../../plugin/loader.js";
-import type { PluginLibrary } from "../../plugin/library-module.js";
+import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import { HttpError } from "../errors.js";
 import { readJson, requireEnum, requireString, requireValidId } from "../validate.js";
 

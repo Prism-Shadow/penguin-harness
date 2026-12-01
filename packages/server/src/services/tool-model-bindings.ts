@@ -16,10 +16,10 @@ import type {
   ProjectConfigStore,
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hmr } from "../hmr/capabilities.js";
 import type { Machines } from "../machines/service.js";
-import { pluginHostFrom } from "../plugin/host.js";
+import { pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
 import { toolModelBindingRoutes } from "../http/routes/tool-model-bindings.js";
 import {
   ToolModelBindings,

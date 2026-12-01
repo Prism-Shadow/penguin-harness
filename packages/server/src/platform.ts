@@ -30,8 +30,8 @@ import {
   Proxy,
   ResourceGroups,
 } from "./hmr/capabilities.js";
-import { ScryptHasher, PasswordHasher } from "./auth/password.js";
-import { LiveStreamRegistry, LiveStreams } from "./auth/live-streams.js";
+import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
+import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
 import {
   DefaultMessagingTuning,
@@ -44,9 +44,16 @@ import { QQTransportProvider } from "@prismshadow/penguin-library-messaging/qq-c
 import { QQScanTransportProvider } from "@prismshadow/penguin-library-messaging/qq-scan";
 import { WeChatTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-connector";
 import { WeChatScanTransportProvider } from "@prismshadow/penguin-library-messaging/wechat-scan";
-import { PluginConfig, PluginConfigProvider } from "./plugin/config.js";
-import { PluginConfigAdmin, PluginConfigPage } from "./plugin/config-page.js";
-import { IndexSources, PluginIndexSettings, StoredIndexSources } from "./plugin/index-config.js";
+import { PluginConfig, PluginConfigProvider } from "@prismshadow/penguin-library-plugin/config";
+import {
+  PluginConfigAdmin,
+  PluginConfigPage,
+} from "@prismshadow/penguin-library-plugin/config-page";
+import {
+  IndexSources,
+  PluginIndexSettings,
+  StoredIndexSources,
+} from "@prismshadow/penguin-library-plugin/index-config";
 import { PluginCliCommandsProvider } from "./plugin/cli-commands.js";
 import { ToolModelBindings, ToolModelBindingsProvider } from "./services/tool-model-bindings.js";
 import {
@@ -105,7 +112,7 @@ import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "./services/project-access.js";
 import { ProjectNotifierProvider } from "./services/project-events.js";
 import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
-import { AuthService, InitialProjectProvisioner } from "./auth/service.js";
+import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";
 import { AdminService } from "./services/admin-service.js";
 import { Scheduler, ScheduleSessionCreator, ScheduleTaskRunner } from "./runtime/scheduler.js";
 import { AgentConfigServiceProvider } from "./services/agent-config-service.js";
@@ -126,7 +133,7 @@ import { SchedulerRoutes } from "./http/routes/schedules.js";
 import { Machines, MachinesModule } from "./machines/service.js";
 import { OrganizationModule, OrgScheduler, OrgService } from "./runtime/organization/service.js";
 import { OrgRoutes } from "./http/routes/organizations.js";
-import { OrgRuns, OrgSessions } from "./runtime/organization/deps.js";
+import { OrgRuns, OrgSessions } from "@prismshadow/penguin-library-organization/runtime/deps";
 import { TerminalRelay } from "@prismshadow/penguin-library-machine/terminal-relay";
 import { SessionForwardRoutes } from "./machines/session-forward.js";
 import { HistoryLinesRoutes } from "./http/routes/history-lines.js";
@@ -151,16 +158,22 @@ import { EventsRoutes } from "./http/routes/events.js";
 import { PluginRegistryRoutes, PluginRoutes } from "./http/routes/plugins.js";
 import { InstalledPluginRoutes } from "./http/routes/plugins-installed.js";
 import { AdminPluginRoutes } from "./http/routes/admin-plugins.js";
-import { NpmPluginPackages } from "./plugin/packages.js";
-import { PluginSourceSettings } from "./plugin/source-settings.js";
-import { PluginMirrorSettings } from "./plugin/mirror-settings.js";
-import { PluginLibraryModule } from "./plugin/library-module.js";
-import { SystemAppModule } from "./plugin/system-app-modules.js";
+import { NpmPluginPackages } from "@prismshadow/penguin-library-plugin/packages";
+import { PluginSourceSettings } from "@prismshadow/penguin-library-plugin/source-settings";
+import { PluginMirrorSettings } from "@prismshadow/penguin-library-plugin/mirror-settings";
+import {
+  PluginLibraryModule,
+  configurePluginLibraryHost,
+} from "@prismshadow/penguin-library-plugin/library-module";
+import { serverPackageDir } from "./plugin/library-host.js";
+import { pushedLibraryDir } from "./hmr/asset-archives.js";
+import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
+import { SystemAppModule } from "@prismshadow/penguin-library-plugin/system-app-modules";
 import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-requests";
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
 import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
-import { PluginModules } from "./mechanisms/plugins.js";
-import { PluginModulesService } from "./services/plugin-modules.js";
+import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
+import { PluginModulesServiceProvider } from "./services/plugin-modules.js";
 import { PluginModuleRoutes } from "./http/routes/plugin-modules.js";
 import { SuggestIdRoutes } from "./http/routes/suggest-id.js";
 import { PluginMarketRoutes } from "./http/routes/plugin-market.js";
@@ -340,7 +353,7 @@ export class RuntimeModule {}
     AuthSessionsRepo,
     ScryptHasher,
     LiveStreamRegistry,
-    AuthService,
+    AuthServiceProvider,
     AdminService,
     AdminRoutes,
     MeRoutes,
@@ -627,7 +640,7 @@ export class ThemesModule {}
   children: [
     PluginModuleRequestsRepo,
     PluginModulePreinstallsRepo,
-    PluginModulesService,
+    PluginModulesServiceProvider,
     PluginModuleRoutes,
     SystemAppModule,
   ],
@@ -691,6 +704,15 @@ export function platformDef(
   /** Nodes the previous App hands over, booted as they are in place of fresh ones (hmr/platform.ts: the Agent state). */
   inherited: ReadonlyMap<ModuleClass, object> = new Map(),
 ): ModuleDef {
+  // The plugin library's reader lives in the library package's own copy of core, so the
+  // three places its boot named on the server's copy (hmr/platform.ts) are named here on
+  // the library's too: the library a hot push carried, the server package's dependencies,
+  // and the data root's plugin prefix.
+  configurePluginLibraryHost({
+    pushed: pushedLibraryDir(caps.hmr.assetsDir()),
+    host: serverPackageDir(),
+    installedPrefix: pluginsPrefix(caps.config.root),
+  });
   const instances = new Map<ModuleClass, object>([
     [RuntimeConfig, new RuntimeConfig(caps)],
     [RuntimeDb, new RuntimeDb(caps)],

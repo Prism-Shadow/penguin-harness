@@ -14,7 +14,7 @@ import {
   projectConfigPath,
   renderProjectConfigToml,
 } from "@prismshadow/penguin-core";
-import { withOwnListing } from "./plugin-tables.js";
+import { withOwnListing } from "@prismshadow/penguin-library-plugin/plugin-tables";
 import { migratePenguinGoRoutes } from "./project-config-migrations.js";
 
 /** A Project config that is not TOML, unlike a file that cannot be read or written. */

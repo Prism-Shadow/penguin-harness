@@ -25,6 +25,9 @@
     "@penguinharness/task-manager": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-messaging": "workspace:*",
+    "@prismshadow/penguin-library-observability": "workspace:*",
+    "@prismshadow/penguin-library-plugin": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "@prismshadow/penguin-web-plugin": "workspace:*",
@@ -58,5 +61,10 @@
     "typescript": "^5.6.0",
     "vite": "^7.3.7",
     "vitest": "^4.1.12"
+  },
+  "dependenciesMeta": {
+    "@prismshadow/penguin-library-messaging": {
+      "injected": false
+    }
   }
 }

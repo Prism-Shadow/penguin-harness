@@ -35,7 +35,7 @@ import type {
 import { diffIfaces } from "@prismshadow/penguin-hmr";
 import type { HarnessHistoryIface } from "../../services/harness-history.js";
 import { HttpError } from "../errors.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ServerConfig } from "../../config.js";
 import type { UpdateCheck } from "../../services/update-check-service.js";
 import type { UpdateJob } from "../../services/update-job.js";

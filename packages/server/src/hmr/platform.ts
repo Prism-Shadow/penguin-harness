@@ -62,7 +62,7 @@ import type { AttachedStream } from "../socket/ref.js";
 import { serveApiSocket } from "../socket/serve.js";
 import { carryStreamAnswer } from "../socket/stream-answer.js";
 import { Hono } from "hono";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { AgentStateStore } from "../runtime/agent-state.js";
 import type { SessionManager } from "../runtime/session-manager.js";
 import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
@@ -81,8 +81,8 @@ import {
 } from "./capabilities.js";
 import type { ChannelHub } from "../runtime/channel.js";
 import type { Interfaces, MembersOf, ReassemblyChange } from "./capabilities.js";
-import { PLUGINS_RESOURCE_ID, pluginHostFrom } from "../plugin/host.js";
-import type { PluginHost } from "../plugin/host.js";
+import { PLUGINS_RESOURCE_ID, pluginHostFrom } from "@prismshadow/penguin-library-plugin/host";
+import type { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { loadPluginHost, pluginBases } from "../plugin/loader.js";
 import { listPreinstalledOnce } from "../services/preinstall-once.js";
 import { relistSystemAppModules } from "../services/system-app-relist.js";
@@ -97,11 +97,14 @@ import {
   usePushedPluginLibrary,
   userText,
 } from "@prismshadow/penguin-core";
-import { pluginsPrefix } from "../plugin/install.js";
+import { pluginsPrefix } from "@prismshadow/penguin-library-plugin/install";
 import { serverPackageDir } from "../plugin/library-host.js";
 import { pushedLibraryDir } from "./asset-archives.js";
-import { UnsatisfiedPluginsError, bootWithoutUnsatisfied } from "../plugin/unsatisfied.js";
-import type { PluginSelection } from "../plugin/unsatisfied.js";
+import {
+  UnsatisfiedPluginsError,
+  bootWithoutUnsatisfied,
+} from "@prismshadow/penguin-library-plugin/unsatisfied";
+import type { PluginSelection } from "@prismshadow/penguin-library-plugin/unsatisfied";
 import { takePushSlip } from "./push-plugins.js";
 import type { PushSlip } from "./push-plugins.js";
 import type { Errors } from "@prismshadow/penguin-library-observability";

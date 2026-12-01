@@ -25,7 +25,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { UpdateCheckResponse } from "../api/types.js";
 import { Bind, Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/kernel";
 import { versionRoutes } from "../http/routes/version.js";
