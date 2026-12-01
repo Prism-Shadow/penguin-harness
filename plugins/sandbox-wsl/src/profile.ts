@@ -165,6 +165,140 @@ export function chdirRoots(policy: SandboxPolicy, host: ProfileHost): string[] {
   return workspace === null ? [] : [workspace];
 }
 
+/** Whether `value` is a Windows absolute drive path (`C:\…` or `C:/…`) or UNC path (`\\host\share\…`). */
+export function isWindowsPath(value: string): boolean {
+  return /^[A-Za-z]:[\\/]/.test(value) || /^\\\\[^\\]+\\[^\\]+/.test(value);
+}
+
+/**
+ * The Linux mount roots reachable under `policy` and `host`: everything (`/`) under full
+ * access, every local drive plus the Workspace (and writable roots) when drives are exposed,
+ * otherwise only the Workspace and (under `workspace-write`) the policy's further writable roots.
+ */
+export function visibleRoots(policy: SandboxPolicy, host: ProfileHost): string[] {
+  if (policy.mode === "danger-full-access") return ["/"];
+  const roots: string[] = [];
+  if (host.exposeWindowsDrives) {
+    for (const d of host.drives) roots.push(`${MOUNT_ROOT}/${d}`);
+  }
+  const workspace = toLinuxPath(policy.workspaceRoot, host.distro);
+  if (workspace !== null) roots.push(workspace);
+  if (policy.mode === "workspace-write") {
+    for (const root of policy.writableRoots ?? []) {
+      const linux = toLinuxPath(root, host.distro);
+      if (linux !== null) roots.push(linux);
+    }
+  }
+  return roots;
+}
+
+/** Inline-code flags whose payload is source text rather than file path arguments. */
+function isInlineCodeFlag(program: string, arg: string): boolean {
+  if (program === "/bin/bash" || program === "/bin/sh") {
+    return /^-[A-Za-z]*c[A-Za-z]*$/.test(arg);
+  }
+  if (program === "node") {
+    return (
+      arg === "-e" ||
+      arg === "--eval" ||
+      arg.startsWith("--eval=") ||
+      arg === "-p" ||
+      arg === "--print" ||
+      arg.startsWith("--print=")
+    );
+  }
+  if (program === "python" || program === "python3") {
+    return arg === "-c";
+  }
+  return false;
+}
+
+function hostPathError(target: string): Error {
+  return new Error(
+    `penguin-wsl cannot run ${target} inside the sandbox distro: it is a path on the Windows host that is not accessible inside the sandbox. Hook scripts and local MCP Servers that live on the Windows host need a full-access Session on this backend.`,
+  );
+}
+
+/**
+ * Maps a Windows command argv to the Linux argv bubblewrap runs inside the distro.
+ *
+ * - The host's own runtime running a script file (e.g. hook scripts, which also receive host paths
+ *   on stdin) is refused by name, even when flags precede the script.
+ * - A Windows host executable path that does not map to a distro shell or node is refused by name
+ *   (interop is off, so Windows binaries cannot run in the distro).
+ * - Windows path arguments (including `--flag=C:\…`) are translated to their `/mnt/<drive>/…`
+ *   spelling when they fall inside the sandbox's mounted roots, and refused by name when they lie
+ *   outside the sandbox (such as a plugin's MCP server under `.penguin/data/plugins/…`) instead
+ *   of letting Linux programs resolve `C:\…` relative to the Workspace cwd.
+ */
+export function mapGuestCommand(
+  argv: readonly string[],
+  policy: SandboxPolicy,
+  host: ProfileHost,
+  hostRuntime?: string,
+): string[] {
+  const rawCmd = argv[0] ?? "bash";
+  const program = linuxProgram(rawCmd, hostRuntime);
+  const isHostRuntime = hostRuntime !== undefined && rawCmd === hostRuntime;
+
+  if (
+    !isHostRuntime &&
+    isWindowsPath(rawCmd) &&
+    program !== "/bin/bash" &&
+    program !== "/bin/sh" &&
+    program !== "node"
+  ) {
+    throw hostPathError(rawCmd);
+  }
+
+  const roots = visibleRoots(policy, host);
+  const mappedArgs: string[] = [];
+  let passthrough = false;
+  let afterDoubleDash = false;
+
+  for (const arg of argv.slice(1)) {
+    if (passthrough) {
+      mappedArgs.push(arg);
+      continue;
+    }
+    if (!afterDoubleDash && arg === "--") {
+      afterDoubleDash = true;
+      mappedArgs.push(arg);
+      continue;
+    }
+    if (!afterDoubleDash && isInlineCodeFlag(program, arg)) {
+      passthrough = true;
+      mappedArgs.push(arg);
+      continue;
+    }
+    if (isHostRuntime && (afterDoubleDash || !arg.startsWith("-"))) {
+      throw new Error(
+        `penguin-wsl cannot run ${arg} inside the sandbox distro: it is a script on the Windows host, and neither its path nor the host paths it is given exist there. Hook scripts and MCP Servers that live on the Windows host need a full-access Session on this backend.`,
+      );
+    }
+    if (isWindowsPath(arg)) {
+      const raw = toLinuxPath(arg, host.distro);
+      const linux = raw === null ? null : path.posix.normalize(raw);
+      if (linux === null || !within(linux, roots)) throw hostPathError(arg);
+      mappedArgs.push(linux);
+      continue;
+    }
+    if (!afterDoubleDash) {
+      const eq = /^(--?[A-Za-z0-9_-]+)=(.+)$/.exec(arg);
+      if (eq !== null && isWindowsPath(eq[2]!)) {
+        const raw = toLinuxPath(eq[2]!, host.distro);
+        const linux = raw === null ? null : path.posix.normalize(raw);
+        if (linux === null || !within(linux, roots)) throw hostPathError(eq[2]!);
+        mappedArgs.push(`${eq[1]!}=${linux}`);
+        continue;
+      }
+    }
+    mappedArgs.push(arg);
+  }
+
+  return [program, ...mappedArgs];
+}
+
 /** Whether a Linux path is one of the roots or inside one. */
 export function within(linuxPath: string, roots: readonly string[]): boolean {
   return roots.some(
