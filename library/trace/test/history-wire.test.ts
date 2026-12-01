@@ -14,7 +14,7 @@
  *   another inode, or two known birth times that differ, is another file.
  */
 import { describe, expect, it } from "vitest";
-import type { HistoryHave } from "@prismshadow/penguin-server/api";
+import type { HistoryHave } from "../src/trace.js";
 import {
   decodeHistoryHave,
   encodeHistoryHave,
