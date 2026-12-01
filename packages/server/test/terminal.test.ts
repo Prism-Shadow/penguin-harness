@@ -651,6 +651,72 @@ describePty("terminal API", () => {
     }
   });
 
+  it("reaps session-scoped Dock terminals when their Agent or Project is deleted while keeping unrelated terminals alive", async () => {
+    const t = await createTestApp();
+    try {
+      const { provisionUser } = await import("./helpers.js");
+      const api = apiClient(t.app, (await provisionUser(t.app, "pty_reaper")).cookie);
+      const projectId = "pty_reaper-reap";
+      const keepProjectId = "pty_reaper-keep";
+      expect((await api.post("/api/projects", { projectId, name: "Reap Project" })).status).toBe(
+        201,
+      );
+      expect(
+        (await api.post("/api/projects", { projectId: keepProjectId, name: "Keep Project" }))
+          .status,
+      ).toBe(201);
+      const agentId = "agent_reap";
+      expect(
+        (await api.post(`/api/projects/${projectId}/agents`, { agentId, name: "Reap Agent" }))
+          .status,
+      ).toBe(201);
+
+      const agentSessionId = "sess-agent_reap";
+      const projectSessionId = "sess-proj-reap";
+      const otherProjectSessionId = "sess-other-keep";
+      t.deps.sessionsRepo.insert(
+        sessionRow(agentSessionId, { projectId, agentId, workspace: t.root }),
+      );
+      t.deps.sessionsRepo.insert(
+        sessionRow(projectSessionId, { projectId, agentId: "default_agent", workspace: t.root }),
+      );
+      t.deps.sessionsRepo.insert(
+        sessionRow(otherProjectSessionId, { projectId: keepProjectId, workspace: t.root }),
+      );
+
+      const openTerminal = async (sessionId?: string) => {
+        const res = await api.post("/api/terminals", {
+          cwd: t.root,
+          ...(sessionId !== undefined ? { sessionId } : {}),
+        });
+        expect(res.status).toBe(201);
+        return ((await res.json()) as { id: string }).id;
+      };
+      const freeId = await openTerminal();
+      const otherId = await openTerminal(otherProjectSessionId);
+      const agentTermId = await openTerminal(agentSessionId);
+      const projectTermId = await openTerminal(projectSessionId);
+
+      // Deleting the Agent reaps its session's Dock terminal, leaving other terminals untouched.
+      expect((await api.delete(`/api/projects/${projectId}/agents/${agentId}`)).status).toBe(202);
+      const afterAgent = (await (await api.get("/api/terminals")).json()) as {
+        terminals: Array<{ id: string }>;
+      };
+      expect(afterAgent.terminals.map((x) => x.id).sort()).toEqual(
+        [freeId, otherId, projectTermId].sort(),
+      );
+
+      // Deleting the Project reaps all remaining session terminals in that Project, keeping free and other-Project terminals.
+      expect((await api.delete(`/api/projects/${projectId}`)).status).toBe(204);
+      const afterProject = (await (await api.get("/api/terminals")).json()) as {
+        terminals: Array<{ id: string }>;
+      };
+      expect(afterProject.terminals.map((x) => x.id).sort()).toEqual([freeId, otherId].sort());
+    } finally {
+      await t.cleanup();
+    }
+  });
+
   it("counts concurrent shell creation per user, keeps live shells after lowering the cap and releases the slot on exit", async () => {
     const t = await createTestApp();
     try {

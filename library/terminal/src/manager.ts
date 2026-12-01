@@ -305,6 +305,20 @@ export class TerminalManager {
     return true;
   }
 
+  /** A deleted conversation has no dock to return to; dispose its shells for every owner. */
+  disposeBySession(sessionId: string): void {
+    for (const [id, session] of [...this.sessions]) {
+      if (session.info().sessionId !== sessionId) continue;
+      const timer = this.reapTimers.get(id);
+      if (timer) clearTimeout(timer);
+      this.reapTimers.delete(id);
+      this.sessions.delete(id);
+      // The paired unregister removes the registry entry and disposes the PTY without touching any successor.
+      this.unregisters.get(id)?.();
+      this.unregisters.delete(id);
+    }
+  }
+
   /** Drops the session once nothing can usefully be read from it any more. */
   private scheduleReap(id: string, delayMs = this.graceMs): void {
     const existing = this.reapTimers.get(id);
@@ -378,6 +392,7 @@ export abstract class Terminals {
   abstract list(userId: string): Terminal[];
   abstract listInfo(userId: string): TerminalSessionInfo[];
   abstract kill(id: string, userId: string): void;
+  abstract disposeBySession(sessionId: string): void;
   abstract disposeAll(): void;
 }
 

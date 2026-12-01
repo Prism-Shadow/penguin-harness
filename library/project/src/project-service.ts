@@ -106,6 +106,15 @@ export class ProjectService implements ProjectLifecycle {
     root: string;
     projectId: string;
   }) => Promise<string[]>;
+  private readonly sessionDeletedListeners = new Set<(sessionIds: readonly string[]) => void>();
+
+  /** Subscribes to Session ids dropped when a Project is destroyed; returns an unsubscribe function. */
+  onSessionsDeleted(listener: (sessionIds: readonly string[]) => void): () => void {
+    this.sessionDeletedListeners.add(listener);
+    return () => {
+      this.sessionDeletedListeners.delete(listener);
+    };
+  }
 
   // Access control lives in ProjectAccess (access.ts); these delegate so
   // in-package callers keep one entry point.
@@ -343,9 +352,17 @@ export class ProjectService implements ProjectLifecycle {
     }
     this.projects.delete(projectId); // project_members, machine_project and model_promotions cascade-deleted
     this.agents.deleteByProject(projectId);
+    const sessionIds =
+      this.sessionDeletedListeners.size > 0
+        ? this.sessions.listByProject(projectId).map((s) => s.sessionId)
+        : [];
     // Reads the Session index to find the Sessions' drafts, so before its rows go.
     this.drafts.deleteByProject(projectId);
     this.sessions.deleteByProject(projectId);
+    // Session rows are gone so no new Dock terminal can attach to them; notify cleanup listeners.
+    if (sessionIds.length > 0) {
+      for (const listener of [...this.sessionDeletedListeners]) listener(sessionIds);
+    }
     this.usage.deleteByProject(projectId);
     this.errors.deleteByProject(projectId);
     this.schedules.deleteByProject(projectId);
