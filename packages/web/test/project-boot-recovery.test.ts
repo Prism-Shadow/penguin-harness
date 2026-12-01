@@ -1,18 +1,24 @@
 // @vitest-environment jsdom
+/**
+ * Boot recovery retries failed Project and Agent lists, and stops when the provider unmounts.
+ * A late boot retry must not replace the list read after creating a Project. A dropped Agent
+ * reply must not end recovery if the refresh that superseded it also leaves the list missing.
+ */
 import { act, createElement as h } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createProject } from "../src/api/endpoints";
 import { ProjectProvider, useProject } from "../src/state/project";
 import { mount, unmountAll } from "./helpers/dom";
-import { json, stubFetch } from "./helpers/fetch";
+import { apiError, json, stubFetch } from "./helpers/fetch";
 
-function Probe({
-  onView,
-}: {
-  onView: (v: { projectId: string | null; agentCount: number }) => void;
-}) {
-  const { currentProject, agents } = useProject();
-  onView({ projectId: currentProject?.projectId ?? null, agentCount: agents.length });
-  return null;
+async function mountProject() {
+  let view!: ReturnType<typeof useProject>;
+  function Probe() {
+    view = useProject();
+    return null;
+  }
+  const mounted = await mount(h(ProjectProvider, null, h(Probe)));
+  return { view: () => view, unmount: mounted.unmount };
 }
 
 async function flush(ms = 0): Promise<void> {
@@ -68,29 +74,58 @@ describe("ProjectProvider boot recovery", () => {
       return json({});
     });
 
-    let latest = { projectId: null as string | null, agentCount: 0 };
-    await mount(
-      h(
-        ProjectProvider,
-        null,
-        h(Probe, {
-          onView: (v) => {
-            latest = v;
-          },
-        }),
-      ),
-    );
-    await flush(0);
+    const { view } = await mountProject();
+    await flush();
     expect(projectCalls).toBeGreaterThanOrEqual(1);
-    expect(latest.projectId).toBeNull();
+    expect(view().currentProject).toBeNull();
 
     // Server comes back before the 1s backoff retry fires -> recovers automatically.
     const callsAfterFailure = projectCalls;
     failProjects = false;
     await flush(1_000);
     expect(projectCalls).toBeGreaterThan(callsAfterFailure);
-    expect(latest.projectId).toBe("default_project");
-    expect(latest.agentCount).toBe(1);
+    expect(view().currentProject?.projectId).toBe(DEFAULT_PROJECT.projectId);
+    expect(view().agents).toHaveLength(1);
+  });
+
+  it("keeps the list and selection from a post-create refresh when a boot retry answers late", async () => {
+    const retry = Promise.withResolvers<Response>();
+    const created = { ...DEFAULT_PROJECT, projectId: "new_project" };
+    let projectReads = 0;
+    let listed = [DEFAULT_PROJECT];
+    stubFetch(({ path, method }) => {
+      if (path === "/api/projects") {
+        if (method === "POST") {
+          listed = [...listed, created];
+          return json({ project: created }, 201);
+        }
+        if (++projectReads === 1) throw new TypeError("Failed to fetch");
+        if (projectReads === 2) return retry.promise;
+        return json({ projects: listed });
+      }
+      if (path.endsWith("/agents")) return json({ agents: [DEFAULT_AGENT] });
+      return json({});
+    });
+
+    const { view } = await mountProject();
+    await flush(1_000);
+    expect(projectReads).toBe(2);
+
+    await act(async () => {
+      const { project } = await createProject({ projectId: created.projectId });
+      await view().reloadProjects();
+      view().setCurrentProjectId(project.projectId);
+    });
+    expect(view().currentProject?.projectId).toBe(created.projectId);
+
+    await act(async () => {
+      retry.resolve(json({ projects: [DEFAULT_PROJECT] }));
+    });
+    expect(view().projects.map((project) => project.projectId)).toEqual([
+      DEFAULT_PROJECT.projectId,
+      created.projectId,
+    ]);
+    expect(view().currentProject?.projectId).toBe(created.projectId);
   });
 
   it("retries initial reloadAgents after a transient network error", async () => {
@@ -108,28 +143,50 @@ describe("ProjectProvider boot recovery", () => {
       return json({});
     });
 
-    let latest = { projectId: null as string | null, agentCount: 0 };
-    await mount(
-      h(
-        ProjectProvider,
-        null,
-        h(Probe, {
-          onView: (v) => {
-            latest = v;
-          },
-        }),
-      ),
-    );
-    await flush(0);
-    expect(latest.projectId).toBe("default_project");
+    const { view } = await mountProject();
+    await flush();
+    expect(view().currentProject?.projectId).toBe(DEFAULT_PROJECT.projectId);
     expect(agentCalls).toBeGreaterThanOrEqual(1);
-    expect(latest.agentCount).toBe(0);
+    expect(view().agents).toHaveLength(0);
 
     const callsAfterFailure = agentCalls;
     failAgents = false;
     await flush(1_000);
     expect(agentCalls).toBeGreaterThan(callsAfterFailure);
-    expect(latest.agentCount).toBe(1);
+    expect(view().agents).toHaveLength(1);
+  });
+
+  it("recovers when a newer Agent refresh supersedes the boot read but fails", async () => {
+    const boot = Promise.withResolvers<Response>();
+    const newer = Promise.withResolvers<Response>();
+    let agentCalls = 0;
+    stubFetch(({ path }) => {
+      if (path === "/api/projects") return json({ projects: [DEFAULT_PROJECT] });
+      if (path === "/api/projects/default_project/agents") {
+        if (++agentCalls === 1) return boot.promise;
+        if (agentCalls === 2) return newer.promise;
+        return json({ agents: [DEFAULT_AGENT] });
+      }
+      return json({});
+    });
+
+    const { view } = await mountProject();
+    await flush();
+    expect(agentCalls).toBe(1);
+
+    await act(async () => {
+      const refresh = view().reloadAgents();
+      boot.resolve(json({ agents: [DEFAULT_AGENT] }));
+      // An unanswered refresh still owns the read; a boot retry must not supersede it.
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(agentCalls).toBe(2);
+      newer.resolve(apiError(503, "unavailable"));
+      await expect(refresh).rejects.toThrow("unavailable");
+    });
+    expect(view().agents).toHaveLength(0);
+
+    await flush(2_000);
+    expect(view().agents.map((agent) => agent.agentId)).toEqual([DEFAULT_AGENT.agentId]);
   });
 
   it("cancels pending boot retry timer on unmount", async () => {
@@ -142,12 +199,12 @@ describe("ProjectProvider boot recovery", () => {
       return json({});
     });
 
-    const mounted = await mount(h(ProjectProvider, null, h(Probe, { onView: () => {} })));
-    await flush(0);
+    const { unmount } = await mountProject();
+    await flush();
     expect(projectCalls).toBeGreaterThanOrEqual(1);
 
     const callsBeforeUnmount = projectCalls;
-    await mounted.unmount();
+    await unmount();
     await flush(5_000);
     expect(projectCalls).toBe(callsBeforeUnmount);
   });

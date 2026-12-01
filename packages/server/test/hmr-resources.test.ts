@@ -4,8 +4,8 @@
  * for its successor, which integrates a group only at the same version and hard-stops
  * the rest, in reverse registration order, before adopting anything. Plus the registry's
  * ordering contract and the runtime-capability handshake (hmr/capabilities.ts).
- * Given a business host whose descriptor predates sessionIsLive, booting the platform
- * rejects it with instructions to upgrade the host installation.
+ * Given a released host whose descriptor does not advertise per-connection API socket
+ * refs, the platform claims its capabilities; the refs are checked at attachment.
  */
 import { describe, expect, it, vi } from "vitest";
 import {
@@ -350,20 +350,13 @@ describe("runtime capability handshake", () => {
     expect(claimHmrCapabilities(r)).toMatchObject({ kind: "refused" });
   });
 
-  it("rejects a host without the API socket revocation callback and tells the operator to upgrade", async () => {
+  it("claims a v0.2.19/v0.2.20 host that does not advertise API socket refs", () => {
     const r = new HotResources();
     stubCaps(r);
     const { apiSocketRef: _apiSocketRef, ...legacyHost } = HMR_INTERFACES;
     r.register(HMR_INTERFACES_RESOURCE_ID, legacyHost);
 
-    await expect(
-      boot(
-        packagedPlatform.impl,
-        packagedPlatform.iface,
-        initialDoc(packagedPlatform.iface, packagedPlatform.context),
-        r,
-      ),
-    ).rejects.toThrow(/apiSocketRef: not offered.*upgrade the Desktop app or server installation/);
+    expect(claimHmrCapabilities(r)).toMatchObject({ kind: "claimed" });
   });
 
   it("names no config member added after runtimes shipped, so an older runtime still claims", () => {

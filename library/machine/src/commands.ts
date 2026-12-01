@@ -26,6 +26,7 @@
  * - **The user override rides the command line, never the config.** `-o User=…` selects the
  *   account for this connection; `~/.ssh/config` is read-only to us.
  */
+import { randomUUID } from "node:crypto";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { RemotePlatform } from "./detect.js";
 import type { RemoteLayout } from "./layout.js";
@@ -251,25 +252,33 @@ export function runInstallScriptCommand(
  * writes a `harness.json` and a `store/` that nothing reads — hmr/host.ts fixes the layout at
  * `<root>/hmr` — and the machine goes on answering with whatever it held before, so the
  * replication reports success and achieves nothing.
+ *
+ * Extract privately, publish the store, then commit harness.json. On POSIX, rename files
+ * from the same filesystem so readers already holding one never see it truncated in place.
  */
 export function unpackStoreCommand(platform: RemotePlatform, layout: RemoteLayout): string {
+  const stagingName = `.staging-${randomUUID()}`;
   if (platform === "win32") {
     const root = `${layout.dataRoot.win}\\hmr`;
-    const stage = `${root}\\.staging.%RANDOM%`;
+    const stage = `${root}\\${stagingName}`;
     return (
-      `set "s=${stage}" & (if not exist ${cmdQuote(root)} mkdir ${cmdQuote(root)}) & mkdir "%s%"` +
-      ` && tar -xzf - -C "%s%"` +
-      ` && (if exist "%s%\\store" xcopy /E /I /Y /Q "%s%\\store" ${cmdQuote(`${root}\\store`)} >nul)` +
-      ` && move /Y "%s%\\harness.json" ${cmdQuote(`${root}\\harness.json`)} >nul` +
-      ` && rmdir /S /Q "%s%"` +
-      ` || (rmdir /S /Q "%s%" 2>nul & exit /b 1)`
+      `mkdir ${cmdQuote(stage)}` +
+      ` && (tar -xzf - -C ${cmdQuote(stage)}` +
+      ` && (if exist ${cmdQuote(`${stage}\\store`)} xcopy /E /I /Y /Q ${cmdQuote(`${stage}\\store`)} ${cmdQuote(`${root}\\store`)} >nul)` +
+      ` && move /Y ${cmdQuote(`${stage}\\harness.json`)} ${cmdQuote(`${root}\\harness.json`)} >nul` +
+      ` && rmdir /S /Q ${cmdQuote(stage)}` +
+      ` || (rmdir /S /Q ${cmdQuote(stage)} 2>nul & exit /b 1))`
     );
   }
   const root = `${layout.dataRoot.posix}/hmr`;
-  const stage = `${root}/.staging.$`;
+  const stage = `${root}/${stagingName}`;
   return (
-    `s="${stage}" && rm -rf "$s" && mkdir -p "${root}/store" "$s"` +
-    ` && if tar -xzf - -C "$s" && ([ ! -d "$s/store" ] || cp -Rp "$s/store/." "${root}/store/") && mv -f "$s/harness.json" "${root}/harness.json";` +
+    `s="${stage}" && mkdir -p "${root}/store" && mkdir "$s"` +
+    ` && if tar -xzf - -C "$s"` +
+    ` && ([ ! -d "$s/store" ] || (cd "$s/store"` +
+    ` && find . -type d -exec sh -c 'for d do mkdir -p "$0/$d" || exit; done' "${root}/store" {} +` +
+    ` && find . ! -type d -exec sh -c 'for f do mv -f "$f" "$0/\${f%/*}/" || exit; done' "${root}/store" {} +))` +
+    ` && mv -f "$s/harness.json" "${root}/harness.json";` +
     ` then rm -rf "$s"; else rc=$?; rm -rf "$s"; exit $rc; fi`
   );
 }

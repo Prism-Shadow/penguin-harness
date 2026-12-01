@@ -7,6 +7,9 @@
  * real MachineConnection speaks (transport/connection.ts); here every verb is recorded and
  * answered as the scenario dictates, so what is exercised is what the install asks of a
  * machine, not the far side.
+ *
+ * The archive keeps the manifest that selected its files when a push replaces it mid-pack.
+ * An asset manifest supplies the blob references when the harness omits them.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -373,6 +376,76 @@ describe("installOnRemote", () => {
     if (process.platform !== "win32") {
       expect(files.get("store/assets/a1/spawn-helper")! & 0o111).not.toBe(0);
     }
+  });
+
+  it("packs the manifest bytes that selected the store entries during a concurrent push", async () => {
+    const hmrDir = path.join(work, "hmr-pinned");
+    const oldBundle = "store/platform/old.mjs";
+    const newBundle = "store/platform/new.mjs";
+    fs.mkdirSync(path.join(hmrDir, "store", "platform"), { recursive: true });
+    fs.writeFileSync(path.join(hmrDir, oldBundle), "// old\n");
+    fs.writeFileSync(path.join(hmrDir, newBundle), "// new\n");
+    const harnessText = Buffer.from(
+      `{\n  "platform": {"bundle": "${oldBundle}"},\n  "label": "初版"\n}\n`,
+    );
+    fs.writeFileSync(path.join(hmrDir, "harness.json"), harnessText);
+
+    const packed = packHmrState(hmrDir);
+    fs.writeFileSync(
+      path.join(hmrDir, "harness.json.next"),
+      JSON.stringify({ platform: { bundle: newBundle } }),
+    );
+    fs.renameSync(path.join(hmrDir, "harness.json.next"), path.join(hmrDir, "harness.json"));
+
+    const file = path.join(work, "pinned.tgz");
+    fs.writeFileSync(file, await packed);
+    const unpacked = path.join(work, "unpacked");
+    fs.mkdirSync(unpacked);
+    await tar.x({ file, cwd: unpacked });
+    expect(fs.readFileSync(path.join(unpacked, "harness.json"))).toEqual(harnessText);
+    expect(fs.readFileSync(path.join(unpacked, oldBundle), "utf8")).toBe("// old\n");
+    expect(fs.existsSync(path.join(unpacked, newBundle))).toBe(false);
+  });
+
+  it("packs asset blobs referenced by .manifest.json when the harness omits blobs", async () => {
+    const hmrDir = path.join(work, "hmr-assets");
+    const assetsDir = "store/assets/aaaa111122223333";
+    const liveBlob = "a".repeat(64);
+    const obsoleteBlob = "b".repeat(64);
+    const blobPath = (sha: string) => `store/blobs/${sha.slice(0, 2)}/${sha}`;
+    for (const rel of [
+      `${assetsDir}/helper`,
+      `${assetsDir}/leftover.tmp`,
+      blobPath(liveBlob),
+      blobPath(obsoleteBlob),
+    ]) {
+      fs.mkdirSync(path.dirname(path.join(hmrDir, rel)), { recursive: true });
+      fs.writeFileSync(path.join(hmrDir, rel), rel);
+    }
+    fs.writeFileSync(
+      path.join(hmrDir, assetsDir, ".manifest.json"),
+      JSON.stringify({ files: { helper: liveBlob } }),
+    );
+    fs.writeFileSync(
+      path.join(hmrDir, "harness.json"),
+      JSON.stringify({ assets: { dir: assetsDir } }),
+    );
+
+    const file = path.join(work, "assets.tgz");
+    fs.writeFileSync(file, await packHmrState(hmrDir));
+    const files: string[] = [];
+    await tar.t({
+      file,
+      onReadEntry: (entry) => {
+        if (entry.type === "File") files.push(entry.path);
+      },
+    });
+    expect(files.sort()).toEqual([
+      "harness.json",
+      `${assetsDir}/.manifest.json`,
+      `${assetsDir}/helper`,
+      blobPath(liveBlob),
+    ]);
   });
 
   describe("a machine that cannot download the release itself", () => {
@@ -743,7 +816,7 @@ describe("installOnRemote", () => {
       ).toThrow();
 
       expect(fs.readFileSync(path.join(remoteHmr, "harness.json"), "utf8")).toBe('{"old":true}');
-      expect(fs.readdirSync(remoteHmr).filter((n) => n.startsWith(".staging."))).toEqual([]);
+      expect(fs.readdirSync(remoteHmr).filter((n) => n.startsWith(".staging-"))).toEqual([]);
     },
   );
 });

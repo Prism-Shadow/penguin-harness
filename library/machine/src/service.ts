@@ -3541,13 +3541,13 @@ export class MachinesService {
     target: RemoteTarget,
     say: Say,
   ): Promise<{ ok: true } | { ok: false; detail: string }> {
-    const before = await this.#effects.probe(
-      target,
-      this.#layout,
-      this.#effects.runOn,
-      this.repo.get(address)?.platform ?? null,
-    );
+    const platform = this.repo.get(address)?.platform ?? null;
+    const before = await this.#effects.probe(target, this.#layout, this.#effects.runOn, platform);
     if (before.state.kind === "unreachable") {
+      if (platform === "win32") {
+        say("The Windows build is installed. Server status is unavailable over this connection.");
+        return { ok: true };
+      }
       return { ok: false, detail: before.state.detail };
     }
     if (before.state.kind !== "running") {

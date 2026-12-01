@@ -34,7 +34,6 @@ import type { PlatformApi } from "./platform.js";
 /** The control object the entry built (hmrMain): `current()` and `upgrade()`. */
 export type HmrControlApi = HmrControlOf<PlatformApi>;
 import type { DesktopService } from "../services/desktop-service.js";
-import type { ApiSocketRef } from "@prismshadow/penguin-library-terminal/socket-ref";
 import { Interface, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 
 /**
@@ -87,6 +86,7 @@ export const PENGUIN_FAMILY = "penguin";
  * TypeError inside a request or a sweep timer.
  *
  * `proxy` is a bare callable: an empty member set means "nothing beyond being there".
+ * API socket refs are passed to `attachStream`, not published in the registry.
  */
 interface HmrInterfaces extends Interfaces {
   family: string;
@@ -96,7 +96,6 @@ interface HmrInterfaces extends Interfaces {
   proxy: MembersOf<ProxyControl>;
   hmr: MembersOf<HmrHost>;
   desktop: MembersOf<DesktopService>;
-  apiSocketRef: MembersOf<ApiSocketRef>;
 }
 
 export const HMR_INTERFACES: HmrInterfaces = {
@@ -129,9 +128,6 @@ export const HMR_INTERFACES: HmrInterfaces = {
   // they stand in for. Presence-only — a list has no members to verify.
   overrides: [],
   desktop: ["onShutdownRequest", "requestShutdown", "verifyToken", "redeemLoginToken"],
-  // The runtime supplies this reference to attachStream, not through a registry slot.
-  // Older hosts lack the revocation callback; the bundle must refuse them at boot.
-  apiSocketRef: ["sessionIsLive"],
 };
 
 export const HMR_INTERFACES_RESOURCE_ID = "platform.interfaces";

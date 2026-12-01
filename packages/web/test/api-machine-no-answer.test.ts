@@ -1,6 +1,7 @@
 /**
  * An unanswered read is asked again over HTTP only when HTTP can do better (api/client.ts
- * retriesOverHttp).
+ * retriesOverHttp). A local read refused because the identity changed or the call could
+ * not be framed must not be repeated over HTTP.
  *
  * The incident this pins (53531, 2026-09-28): the relay to one machine could not build its
  * API socket, the page's socket to this server stayed open (its last frame 3.5 s old), and
@@ -28,7 +29,7 @@ const hub = vi.hoisted(() => ({
   answer: (() => "silent") as (
     method: string,
     path: string,
-  ) => { status: number; headers: Record<string, string>; body: unknown } | "silent" | "closed",
+  ) => { status: number; headers: Record<string, string>; body: unknown } | "silent" | Error,
   socketLive: true,
   timeoutError: (() => new Error("socket_timeout")) as (live: boolean) => Error,
 }));
@@ -48,7 +49,7 @@ vi.mock("../test/socket-stand-in", async (importActual) => {
       call: (method: string, path: string) => {
         hub.calls.push({ method, path, at: Date.now() });
         const a = hub.answer(method, path);
-        if (a === "closed") return Promise.reject(new Error("socket_closed"));
+        if (a instanceof Error) return Promise.reject(a);
         if (a !== "silent") return Promise.resolve(a);
         return new Promise((_, reject) =>
           setTimeout(() => reject(hub.timeoutError(hub.socketLive)), actual.ANSWER_TIMEOUT_MS),
@@ -121,7 +122,7 @@ describe("an unanswered read and HTTP", () => {
   });
 
   it("falls back to HTTP for a local read when the socket closes, but never for a write or machine read", async () => {
-    hub.answer = () => "closed";
+    hub.answer = () => new Error("socket_closed");
     void apiFetch("/api/projects");
     await Promise.resolve();
     await Promise.resolve();
@@ -136,6 +137,18 @@ describe("an unanswered read and HTTP", () => {
     });
     expect(fetches).toEqual([]);
   });
+
+  it.each(["identity_changed", "socket_unserializable"])(
+    "does not fall back to HTTP for a local read refused with %s",
+    async (reason) => {
+      hub.answer = () => new Error(reason);
+      const http = vi.fn(async () => Response.json({ projects: [] }));
+      vi.stubGlobal("fetch", http);
+
+      await expect(apiFetch("/api/projects")).rejects.toMatchObject({ code: "network_error" });
+      expect(http).not.toHaveBeenCalled();
+    },
+  );
 
   it("apiRequest follows the same rule for a machine's read", async () => {
     const res = apiRequest(`/server/m1${MACHINE_PATH}`);

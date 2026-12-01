@@ -52,9 +52,9 @@ import type { MachineChannel } from "./transport/index.js";
  * leftovers. Returns null when `harness.json` has no matching store files on disk (e.g.
  * a minimal synthetic fixture), in which case callers fall back to packing `store/`.
  */
-function referencedStoreEntries(hmrDir: string): string[] | null {
+function referencedStoreEntries(hmrDir: string, harnessText: string): string[] | null {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(hmrDir, "harness.json"), "utf8")) as {
+    const raw = JSON.parse(harnessText) as {
       platform?: { bundle?: unknown };
       cli?: { bundle?: unknown };
       web?: { manifest?: unknown };
@@ -78,17 +78,17 @@ function referencedStoreEntries(hmrDir: string): string[] | null {
       for (const sha of raw.blobs) addBlob(sha);
     }
     if (typeof raw.assets?.dir === "string" && raw.assets.dir.startsWith("store/")) {
-      const assetsJson = path.join(hmrDir, ...raw.assets.dir.split("/"), "assets.json");
-      if (fs.existsSync(assetsJson)) {
+      const assetsManifest = path.join(hmrDir, ...raw.assets.dir.split("/"), ".manifest.json");
+      if (fs.existsSync(assetsManifest)) {
         try {
-          const rec = JSON.parse(fs.readFileSync(assetsJson, "utf8")) as {
+          const rec = JSON.parse(fs.readFileSync(assetsManifest, "utf8")) as {
             files?: Record<string, unknown>;
           };
           if (rec.files && typeof rec.files === "object") {
             for (const sha of Object.values(rec.files)) addBlob(sha);
           }
         } catch {
-          /* ignore unreadable assets.json */
+          /* ignore unreadable .manifest.json */
         }
       }
     }
@@ -99,18 +99,28 @@ function referencedStoreEntries(hmrDir: string): string[] | null {
 }
 
 export async function packHmrState(hmrDir: string): Promise<Buffer> {
+  const harnessBytes = fs.readFileSync(path.join(hmrDir, "harness.json"));
   const chunks: Buffer[] = [];
-  // Always pack store entries BEFORE harness.json, and exclude stale *.tmp artifacts.
-  const storeEntries = referencedStoreEntries(hmrDir) ?? ["store"];
-  const stream = tar.c(
-    {
-      gzip: true,
-      cwd: hmrDir,
-      portable: true,
-      filter: (entryPath) => !entryPath.endsWith(".tmp"),
-    },
-    [...storeEntries, "harness.json"],
+  // Queue the store first and exclude stale *.tmp artifacts.
+  const storeEntries = referencedStoreEntries(hmrDir, harnessBytes.toString("utf8")) ?? ["store"];
+  const stream = new tar.Pack({
+    gzip: true,
+    cwd: hmrDir,
+    portable: true,
+    filter: (entryPath) => !entryPath.endsWith(".tmp"),
+  });
+  for (const entry of storeEntries) stream.add(entry);
+  // A concurrent push may replace the manifest while tar reads the store files.
+  const harnessEntry = new tar.ReadEntry(
+    new tar.Header({
+      path: "harness.json",
+      type: "File",
+      mode: 0o644,
+      size: harnessBytes.byteLength,
+    }),
   );
+  stream.end(harnessEntry);
+  harnessEntry.end(harnessBytes);
   for await (const chunk of stream) chunks.push(Buffer.from(chunk as Uint8Array));
   return Buffer.concat(chunks);
 }

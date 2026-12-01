@@ -73,7 +73,8 @@ export function agentDisplayName(a: AgentSummary): string {
 
 /** Store state: the context value's raw ingredients (currentProject/agents/currentAgent are derived by projectView) plus the mutation functions. */
 interface ProjectStoreState {
-  projects: ProjectSummary[];
+  /** Null until a Project list has been applied; an empty list is still a successful read. */
+  projects: ProjectSummary[] | null;
   projectsLoading: boolean;
   currentProjectId: string | null;
 
@@ -98,10 +99,11 @@ function enteredProject(projectId: string | null): Partial<ProjectStoreState> {
 }
 
 function createProjectStore(initialProjectId?: string) {
-  /** Agent-list asks so far: only the newest one's answer is applied (see reloadAgents). */
+  // Only the latest request for each list can publish its answer or clear its loading flag.
+  let projectsAsked = 0;
   let agentsAsked = 0;
   return createStore<ProjectStoreState>((set, get) => ({
-    projects: [],
+    projects: null,
     projectsLoading: true,
     currentProjectId: initialProjectId ?? null,
 
@@ -110,9 +112,11 @@ function createProjectStore(initialProjectId?: string) {
     currentAgentId: null,
 
     reloadProjects: async () => {
+      const ask = ++projectsAsked;
       set({ projectsLoading: true });
       try {
         const res = await api.listProjects();
+        if (ask !== projectsAsked) return;
         const wanted = get().currentProjectId ?? localStorage.getItem(PROJECT_KEY);
         const found = res.projects.find((p) => p.projectId === wanted);
         const next = (found ?? res.projects[0])?.projectId ?? null;
@@ -123,7 +127,7 @@ function createProjectStore(initialProjectId?: string) {
           ...(next === get().currentProjectId ? {} : enteredProject(next)),
         });
       } finally {
-        set({ projectsLoading: false });
+        if (ask === projectsAsked) set({ projectsLoading: false });
       }
     },
 
@@ -204,7 +208,8 @@ export function agentOf(
   );
 }
 
-/** Published while no Agent list of the current Project has been applied: one identity, so effects keyed on it stay put. */
+/** Stable empty lists until the corresponding read applies. */
+const NO_PROJECTS: ProjectSummary[] = [];
 const NO_AGENTS: AgentSummary[] = [];
 
 /**
@@ -219,9 +224,35 @@ function projectView(
   agents: AgentSummary[];
   currentAgent: AgentSummary | null;
 } {
-  const currentProject = state.projects.find((p) => p.projectId === state.currentProjectId) ?? null;
+  const currentProject =
+    state.projects?.find((p) => p.projectId === state.currentProjectId) ?? null;
   const agents = scopedValue(state.agents, state.currentProjectId) ?? NO_AGENTS;
   return { currentProject, agents, currentAgent: agentOf(agents, state.currentAgentId) };
+}
+
+/** Retry until the first list applies, not just until a request resolves. */
+function retryBootRead(
+  reload: () => Promise<void>,
+  needsList: () => boolean,
+  isLoading: () => boolean,
+): () => void {
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let attempt = 0;
+  const load = async (initial = false) => {
+    if (cancelled || !needsList()) return;
+    // A superseded read can resolve without applying. Keep checking for the list, but let the
+    // newer refresh finish before sending a retry that would itself supersede that refresh.
+    if (initial || !isLoading()) await reload().catch(() => undefined);
+    if (cancelled || !needsList()) return;
+    const delayMs = Math.min(10_000, 1_000 * 2 ** attempt++);
+    timer = setTimeout(() => void load(), delayMs);
+  };
+  void load(true);
+  return () => {
+    cancelled = true;
+    clearTimeout(timer);
+  };
 }
 
 export function ProjectProvider({
@@ -234,56 +265,27 @@ export function ProjectProvider({
   const [store] = useState(() => createProjectStore(initialProjectId));
   const state = useStore(store);
 
-  useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let attempt = 0;
-    const load = async () => {
-      try {
-        await store.getState().reloadProjects();
-      } catch {
-        if (cancelled || store.getState().projects.length > 0) return;
-        const delayMs = Math.min(10_000, 1_000 * 2 ** attempt++);
-        timer = setTimeout(() => {
-          void load();
-        }, delayMs);
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-      if (timer !== null) clearTimeout(timer);
-    };
-  }, [store]);
+  useEffect(
+    () =>
+      retryBootRead(
+        store.getState().reloadProjects,
+        () => store.getState().projects === null,
+        () => store.getState().projectsLoading,
+      ),
+    [store],
+  );
 
   const { currentProjectId } = state;
   useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    let attempt = 0;
-    const load = async () => {
-      try {
-        await store.getState().reloadAgents();
-      } catch {
-        if (
-          cancelled ||
-          !currentProjectId ||
-          store.getState().currentProjectId !== currentProjectId ||
-          scopedValue(store.getState().agents, currentProjectId) !== null
-        ) {
-          return;
-        }
-        const delayMs = Math.min(10_000, 1_000 * 2 ** attempt++);
-        timer = setTimeout(() => {
-          void load();
-        }, delayMs);
-      }
-    };
-    void load();
-    return () => {
-      cancelled = true;
-      if (timer !== null) clearTimeout(timer);
-    };
+    if (!currentProjectId) return;
+    return retryBootRead(
+      store.getState().reloadAgents,
+      () => {
+        const { currentProjectId: current, agents } = store.getState();
+        return current === currentProjectId && scopedValue(agents, currentProjectId) === null;
+      },
+      () => store.getState().agentsLoading,
+    );
   }, [store, currentProjectId]);
 
   useEffect(() => {
@@ -299,7 +301,7 @@ export function ProjectProvider({
   const value = useMemo<ProjectContextValue>(() => {
     const { currentProject, agents, currentAgent } = projectView(state);
     return {
-      projects: state.projects,
+      projects: state.projects ?? NO_PROJECTS,
       projectsLoading: state.projectsLoading,
       currentProject,
       setCurrentProjectId: state.setCurrentProjectId,
