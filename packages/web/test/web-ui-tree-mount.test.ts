@@ -243,7 +243,7 @@ describe("a selector that rebuilds its value every call stands still while the t
       return h("span", { id: "keys", "data-keys": keys.join(",") });
     }
     const { container } = await mount(h(WebUiStateTreeProvider, null, h(KeysProbe)));
-    expect(container.querySelector("#keys")!.dataset.keys).toBe("");
+    expect(container.querySelector<HTMLElement>("#keys")!.dataset.keys).toBe("");
     const before = renders;
     // Writes the selector does not read: its value is equal across the new snapshot, so the
     // reference it handed out stands and the probe does not re-render.
@@ -257,7 +257,7 @@ describe("a selector that rebuilds its value every call stands still while the t
       store().setDraft("q1", { text: "hi" });
     });
     expect(renders).toBe(before + 1);
-    expect(container.querySelector("#keys")!.dataset.keys).toBe("q1");
+    expect(container.querySelector<HTMLElement>("#keys")!.dataset.keys).toBe("q1");
     await settle();
     expect(renders).toBe(before + 1);
   });
@@ -277,21 +277,21 @@ describe("a hook whose key changed hears the next store event", () => {
       store().ensureScope("scopeA");
       store().setScopeResource("scopeA", "q1", { status: "ready", data: "a" });
     });
-    expect(container.querySelector("#slot")!.dataset.data).toBe("a");
+    expect(container.querySelector<HTMLElement>("#slot")!.dataset.data).toBe("a");
 
     // The hook's key moves to another slot; the slot it moved to is filled, then deleted:
     await rerender(
       h(WebUiStateTreeProvider, null, h(SlotProbe, { scopeKey: "scopeA", qid: "q2" })),
     );
-    expect(container.querySelector("#slot")!.dataset.data).toBe("");
+    expect(container.querySelector<HTMLElement>("#slot")!.dataset.data).toBe("");
     await run(() => {
       store().setScopeResource("scopeA", "q2", { status: "ready", data: "b" });
     });
-    expect(container.querySelector("#slot")!.dataset.data).toBe("b");
+    expect(container.querySelector<HTMLElement>("#slot")!.dataset.data).toBe("b");
     await run(() => {
       store().removeScopeResource("scopeA", "q2");
     });
-    expect(container.querySelector("#slot")!.dataset.data).toBe("");
+    expect(container.querySelector<HTMLElement>("#slot")!.dataset.data).toBe("");
   });
 });
 
@@ -311,12 +311,12 @@ describe("a slice opens when its scope or its factory appears after the componen
       h(WebUiStateTreeProvider, null, h(SliceProbe, { scopeKey: "late" })),
     );
     // Neither the scope nor the factory exists: nothing to open.
-    expect(container.querySelector("#slice")!.dataset.count).toBe("");
+    expect(container.querySelector<HTMLElement>("#slice")!.dataset.count).toBe("");
     // The scope arrives first: with no factory there is still no slice.
     await run(() => {
       store().ensureScope("late");
     });
-    expect(container.querySelector("#slice")!.dataset.count).toBe("");
+    expect(container.querySelector<HTMLElement>("#slice")!.dataset.count).toBe("");
     // The factory arrives: the registry moves, the slice opens, and its updates land.
     await run(() => {
       store().registerScopeSlice("probe", () => {
@@ -324,13 +324,13 @@ describe("a slice opens when its scope or its factory appears after the componen
         return { state: { count: built } };
       });
     });
-    expect(container.querySelector("#slice")!.dataset.count).toBe("1");
+    expect(container.querySelector<HTMLElement>("#slice")!.dataset.count).toBe("1");
     await run(() => {
       store().setScopeSliceState<{ count: number }>("late", "probe", (previous) => ({
         count: previous.count + 1,
       }));
     });
-    expect(container.querySelector("#slice")!.dataset.count).toBe("2");
+    expect(container.querySelector<HTMLElement>("#slice")!.dataset.count).toBe("2");
   });
 
   it("opens when the scope appears after the factory", async () => {
@@ -339,11 +339,11 @@ describe("a slice opens when its scope or its factory appears after the componen
     const { container } = await mount(
       h(WebUiStateTreeProvider, { store: supplied }, h(SliceProbe, { scopeKey: "late" })),
     );
-    expect(container.querySelector("#slice")!.dataset.count).toBe("");
+    expect(container.querySelector<HTMLElement>("#slice")!.dataset.count).toBe("");
     await run(() => {
       supplied.ensureScope("late");
     });
-    expect(container.querySelector("#slice")!.dataset.count).toBe("7");
+    expect(container.querySelector<HTMLElement>("#slice")!.dataset.count).toBe("7");
     unregister();
   });
 });
