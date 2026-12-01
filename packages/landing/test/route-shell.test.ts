@@ -84,4 +84,21 @@ describe("a route's shell", () => {
   it("claims no canonical for an address that does not exist", () => {
     expect(notFoundShell(SHELL)).not.toMatch(/rel="canonical"/);
   });
+
+  it("names the RSI API page with its own title, description and OG share card", () => {
+    const rsiMeta = {
+      title: "RSI API: Recursive Self-Improvement API",
+      description:
+        "Verifiable self-improvement across agent harnesses: capture traces, surface data gaps honestly, and write back skills only after benchmark proof clears the gate.",
+      image: "https://penguin.ooo/og-rsi-api.png",
+      imageAlt: "RSI API: Recursive Self-Improvement API",
+    };
+    const html = shellFor(SHELL, "https://penguin.ooo/rsi-api/", rsiMeta);
+    expect(titleOf(html)).toBe(rsiMeta.title);
+    expect(html).toContain(`<meta name="description" content="${rsiMeta.description}"`);
+    expect(html).toContain(`<meta property="og:image" content="${rsiMeta.image}"`);
+    expect(html).toContain(`<meta name="twitter:image" content="${rsiMeta.image}"`);
+    expect(html).toContain('<link rel="canonical" href="https://penguin.ooo/rsi-api/" />');
+    expect(html).not.toContain(`content="${HOME_IMAGE}"`);
+  });
 });

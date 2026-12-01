@@ -242,6 +242,7 @@ describe("the site bar", () => {
     leaderboards: "Leaderboards",
     rfcs: "RFCs",
     amsp: "AMSP",
+    rsiApi: "RSI API",
     docs: "Docs",
     gallery: "Theme Packs",
     more: "More",
@@ -300,6 +301,28 @@ describe("the site bar", () => {
     ).toEqual([
       ["RFCs", false],
       ["AMSP", true],
+      ["RSI API", false],
+      ["Theme Packs", false],
+    ]);
+  });
+
+  it("marks More as current on the RSI API page, and RSI API inside it in the phone menu", () => {
+    expect(moreTriggerAt("/rsi-api")).toContain("data-current");
+    expect(currentAt("/rsi-api")).toEqual([]);
+    const group =
+      /<div role="group" aria-labelledby="([^"]+)"[^>]*><span id="\1"[^>]*>More<\/span>(.*?)<\/div>/.exec(
+        barAt("/rsi-api", true),
+      );
+    expect(group).not.toBeNull();
+    expect(
+      [...group![2]!.matchAll(/<a ([^>]*)>([^<]*)<\/a>/g)].map(([, attrs, text]) => [
+        text,
+        attrs!.includes('aria-current="page"'),
+      ]),
+    ).toEqual([
+      ["RFCs", false],
+      ["AMSP", false],
+      ["RSI API", true],
       ["Theme Packs", false],
     ]);
   });

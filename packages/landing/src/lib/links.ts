@@ -40,6 +40,7 @@ export const BENCHMARK_REPO_URL = "https://github.com/Prism-Shadow/penguin-harne
 export const AMSP_NPM_URL = "https://www.npmjs.com/package/@prismshadow/amsp";
 export const AMSP_SOURCE_URL = `${REPO_URL}/tree/main/packages/amsp`;
 export const MMSP_URL = "https://mmsp.penguin.ooo/";
+export const RSI_API_SPEC_URL = `${REPO_URL}/blob/main/rfcs/PRFC-0028-rsi-api.md`;
 
 /**
  * MMSP's model index in the site's language. MMSP serves Chinese under `/zh/` and English at its

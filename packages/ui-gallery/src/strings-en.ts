@@ -16,6 +16,7 @@ export const en: GalleryStrings = {
       leaderboards: "Leaderboards",
       rfcs: "RFCs",
       amsp: "AMSP",
+      rsiApi: "RSI API",
       docs: "Docs",
       gallery: "Theme Packs",
       more: "More",

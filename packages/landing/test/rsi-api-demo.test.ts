@@ -1,0 +1,303 @@
+/**
+ * Contract integrity tests for `/rsi-api` data:
+ * - The 3 hero scenarios (`verified_push`, `partial_gaps`, `conflict_rollback`) follow RSI API v1
+ *   routes, monotonic timestamps, 5-domain visibility invariants (`unknown` never emits `[]` or
+ *   `0`, `partial` always records a content gap, sync pending stays separate from content gaps),
+ *   and 8-step `VerificationProof` / optimistic lock / rollback receipts.
+ * - `ARCHITECTURE_PROFILES` covers `white_box`, `gray_box`, `black_box` across all 6 steps and 5
+ *   domains, with `black_box` rejecting steps 3/5/6 (`unsupported_501`) and skill attribution.
+ * - `RSI_CATALOG_GROUPS` & `RSI_CATALOG_DOCS` cover all 11 methods + 4 models (15 entries) with
+ *   valid JSON examples, complete `VerificationProof` required fields, and resolvable field docs.
+ * - `RSI_BASE_URL`, `RSI_CURL_FLOW`, `RSI_TS_ADAPTER`, and `RSI_CURL_RESPONSE` match v1 contracts.
+ */
+import { describe, expect, it } from "vitest";
+import {
+  ALL_DOMAINS,
+  ARCHITECTURE_PROFILES,
+  PROOF_STEP_IDS,
+  RSI_SCENARIOS,
+} from "../src/lib/rsi-api-demo";
+import {
+  ERROR_RECOVERY_ACTIONS,
+  PROOF_CHECKLIST_STEPS,
+  REVISION_MERGE_BRANCHES,
+  RSI_CATALOG_DOCS,
+  RSI_CATALOG_GROUPS,
+  rsiExampleOf,
+} from "../src/lib/rsi-api-catalog";
+import {
+  RSI_BASE_URL,
+  RSI_CURL_FLOW,
+  RSI_CURL_RESPONSE,
+  RSI_TOPOLOGIES,
+  RSI_TS_ADAPTER,
+} from "../src/lib/rsi-api-quickstart";
+import type {
+  AccessLevel,
+  ArchitectureStepId,
+  CatalogItemId,
+  VerificationProof,
+} from "../src/lib/rsi-api-protocol";
+import {
+  familyOfMethod,
+  RSI_ERROR_TONE,
+  RSI_FAMILY_TONES,
+  toneForFamily,
+  VISIBILITY_TONES,
+} from "../src/lib/rsi-api-tones";
+
+describe("RSI API scripted scenarios", () => {
+  it("defines the exact three scenarios in order with monotonic timestamps", () => {
+    expect(RSI_SCENARIOS.map((s) => s.id)).toEqual([
+      "verified_push",
+      "partial_gaps",
+      "conflict_rollback",
+    ]);
+
+    for (const scenario of RSI_SCENARIOS) {
+      expect(scenario.steps.length).toBeGreaterThanOrEqual(3);
+      const times = scenario.steps.map((step) => Date.parse(step.at));
+      expect(times.every((t, i) => Number.isFinite(t) && (i === 0 || t >= times[i - 1]!))).toBe(
+        true,
+      );
+    }
+  });
+
+  it("enforces 5-domain visibility and gap invariants (unknown never emits [] or 0)", () => {
+    for (const scenario of RSI_SCENARIOS) {
+      for (const step of scenario.steps) {
+        if (step.kind !== "http") continue;
+        if (step.payload.type === "harness_info") {
+          expect(Object.keys(step.payload.default_visibility).sort()).toEqual(
+            [...ALL_DOMAINS].sort(),
+          );
+        }
+        if (step.payload.type === "traces_push") {
+          const { visibility, gaps, omitted_fields } = step.payload;
+          expect(Object.keys(visibility).sort()).toEqual([...ALL_DOMAINS].sort());
+
+          for (const domain of ALL_DOMAINS) {
+            const state = visibility[domain];
+            if (state === "partial") {
+              expect(gaps.some((g) => g.domain === domain)).toBe(true);
+            }
+            if (state === "unavailable" || state === "unknown") {
+              expect(gaps.some((g) => g.domain === domain)).toBe(true);
+              expect(omitted_fields.length).toBeGreaterThan(0);
+            }
+          }
+
+          if (visibility.raw_log === "unknown") {
+            expect(omitted_fields).toContain("raw_path");
+            expect(JSON.stringify(step.payload)).not.toContain('"raw_log":[]');
+            expect(JSON.stringify(step.payload)).not.toContain('"raw_log":0');
+            expect(JSON.stringify(step.payload)).not.toContain('"raw_path":[]');
+          }
+        }
+      }
+    }
+  });
+
+  it("matches verified_push, partial_gaps, and conflict_rollback exact protocol assertions", () => {
+    const verified = RSI_SCENARIOS.find((s) => s.id === "verified_push")!;
+    expect(verified.steps.map((s) => s.route)).toEqual([
+      "/info",
+      "/traces/push",
+      "/skills/pull",
+      "Proof 8-step check",
+      "/skills/push",
+    ]);
+    const proofStep = verified.steps[3]!;
+    expect(proofStep.kind).toBe("proof_check");
+    if (proofStep.kind === "proof_check") {
+      expect(proofStep.checks).toEqual(PROOF_STEP_IDS);
+      expect(proofStep.steps_passed).toBe(8);
+      expect(proofStep.baseline_score).toBe(62.5);
+      expect(proofStep.candidate_score).toBe(81.0);
+      expect(proofStep.regressions).toEqual([]);
+      expect(proofStep.gate_decision).toBe("approved");
+    }
+    const pushStep = verified.steps[4]!;
+    expect(pushStep.kind).toBe("http");
+    if (pushStep.kind === "http" && pushStep.payload.type === "skills_push_ok") {
+      expect(pushStep.payload.backup_id).toBe("bk_20261127_01");
+      expect(pushStep.payload.trust_state).toBe("active");
+    }
+
+    const partial = RSI_SCENARIOS.find((s) => s.id === "partial_gaps")!;
+    expect(partial.steps.map((s) => s.route)).toEqual(["/info", "/traces/push", "/hooks/status"]);
+    const traceStep = partial.steps[1]!;
+    if (traceStep.kind === "http" && traceStep.payload.type === "traces_push") {
+      expect(traceStep.payload.visibility).toEqual({
+        messages: "available",
+        tool_calls: "available",
+        skill_usage: "partial",
+        subagents: "unavailable",
+        raw_log: "unknown",
+      });
+      expect(traceStep.payload.skill_evidence?.[0]).toMatchObject({
+        method: "shell_read",
+        confidence: "heuristic",
+      });
+    }
+    const hookStep = partial.steps[2]!;
+    if (hookStep.kind === "http" && hookStep.payload.type === "hooks_status") {
+      expect(hookStep.payload.hook_status).toBe("pending_trust");
+      expect(hookStep.payload.pending_count).toBe(3);
+      expect(hookStep.payload.sync_state).toBe("pending");
+    }
+
+    const conflict = RSI_SCENARIOS.find((s) => s.id === "conflict_rollback")!;
+    expect(conflict.steps.map((s) => s.route)).toEqual([
+      "/skills/push",
+      "/skills/pull",
+      "/skills/push",
+      "/skills/rollback",
+    ]);
+    expect(conflict.steps[0]).toMatchObject({
+      status: 409,
+      errorCode: "skill_conflict_detected",
+    });
+    expect(conflict.steps[2]).toMatchObject({
+      status: 200,
+      payload: { backup_id: "bk_20261127_02" },
+    });
+    expect(conflict.steps[3]).toMatchObject({
+      status: 200,
+      payload: { restored: ["review-helper"] },
+    });
+  });
+});
+
+describe("ARCHITECTURE_PROFILES", () => {
+  const levels: AccessLevel[] = ["white_box", "gray_box", "black_box"];
+  const stepIds: ArchitectureStepId[] = [1, 2, 3, 4, 5, 6];
+
+  it("maps all 6 steps and 5 domains for white_box, gray_box, and black_box", () => {
+    for (const level of levels) {
+      const profile = ARCHITECTURE_PROFILES[level];
+      expect(profile.accessLevel).toBe(level);
+      expect(profile.steps.map((s) => s.id)).toEqual(stepIds);
+      expect(Object.keys(profile.visibility).sort()).toEqual([...ALL_DOMAINS].sort());
+    }
+
+    expect(ARCHITECTURE_PROFILES.white_box.steps.every((s) => s.availability === "available")).toBe(
+      true,
+    );
+    expect(ARCHITECTURE_PROFILES.gray_box.visibility.skill_usage).toBe("partial");
+    expect(ARCHITECTURE_PROFILES.black_box.skillAttributionAllowed).toBe(false);
+    expect(ARCHITECTURE_PROFILES.black_box.writebackAllowed).toBe(false);
+    expect(
+      ARCHITECTURE_PROFILES.black_box.steps
+        .filter((s) => s.id === 3 || s.id === 5 || s.id === 6)
+        .every((s) => s.availability === "unsupported_501"),
+    ).toBe(true);
+  });
+});
+
+describe("RSI_CATALOG_GROUPS and RSI_CATALOG_DOCS", () => {
+  const expectedIds: CatalogItemId[] = [
+    "harness.info",
+    "hooks.install",
+    "hooks.status",
+    "hooks.uninstall",
+    "traces.list",
+    "traces.pull",
+    "traces.push",
+    "skills.pull",
+    "skills.push",
+    "skills.rollback",
+    "eval.run",
+    "SessionSnapshot",
+    "SkillBundle",
+    "VerificationProof",
+    "RsiError",
+  ];
+
+  it("covers all 11 methods + 4 models without duplicates or omissions", () => {
+    const grouped = RSI_CATALOG_GROUPS.flatMap((g) => [...g.items]);
+    expect(grouped).toHaveLength(15);
+    expect(new Set(grouped).size).toBe(15);
+    expect(grouped.sort()).toEqual([...expectedIds].sort());
+    expect(Object.keys(RSI_CATALOG_DOCS).sort()).toEqual([...expectedIds].sort());
+  });
+
+  it("gives every entry a valid JSON example and resolvable field examples", () => {
+    for (const id of expectedIds) {
+      const doc = RSI_CATALOG_DOCS[id];
+      const roundTrip = JSON.parse(JSON.stringify(doc.example)) as Record<string, unknown>;
+      expect(roundTrip).toEqual(doc.example);
+      expect(doc.fields.length).toBeGreaterThan(0);
+      for (const field of doc.fields) {
+        const example = rsiExampleOf(doc, field);
+        expect(example, `${id}.${field.path} should resolve an example`).not.toBeNull();
+      }
+      if (doc.kind === "method") {
+        expect(doc.httpMethod).toBeDefined();
+        expect(doc.route).toMatch(/^\/api\/rsi\/v1\//);
+      }
+    }
+  });
+
+  it("includes every required VerificationProof field in its JSON example", () => {
+    const proof = RSI_CATALOG_DOCS.VerificationProof.example as unknown as VerificationProof;
+    expect(proof.proof_version).toBe("1");
+    expect(proof.proof_sha256).toBeTruthy();
+    expect(proof.benchmark_status).toBe("published");
+    expect(proof.comparison_basis).toBe("same_model_same_runs");
+    expect(proof.runtime).toMatchObject({
+      provider: expect.any(String),
+      model_id: expect.any(String),
+      thinking: expect.any(String),
+    });
+    expect(proof.evaluator).toMatchObject({
+      kind: expect.any(String),
+      version: expect.any(String),
+      isolation: expect.any(String),
+    });
+    for (const side of [proof.baseline, proof.candidate]) {
+      expect(side.evaluation_id).toBeTruthy();
+      expect(side.time).toBeTruthy();
+      expect(side.agent_state_version).toBeTruthy();
+      expect(side.benchmark_content_sha256).toBe(proof.benchmark_content_sha256);
+      expect(side.runs_per_case).toBeGreaterThanOrEqual(2);
+      expect(side.data_coverage.excluded_sessions).toBe(0);
+      expect(Object.keys(side.data_coverage.domains).sort()).toEqual([...ALL_DOMAINS].sort());
+    }
+  });
+
+  it("defines 8 proof checklist steps, 3 revision merge branches, and 6 recovery actions", () => {
+    expect(PROOF_CHECKLIST_STEPS.map((s) => s.step)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(new Set(PROOF_CHECKLIST_STEPS.map((s) => s.id)).size).toBe(8);
+    expect(REVISION_MERGE_BRANCHES.map((b) => b.id)).toEqual([
+      "revision_lt_stored",
+      "revision_eq_stored",
+      "revision_gt_stored",
+    ]);
+    expect(ERROR_RECOVERY_ACTIONS).toHaveLength(6);
+    expect(new Set(ERROR_RECOVERY_ACTIONS.map((a) => a.id)).size).toBe(6);
+  });
+});
+
+describe("tones and quickstart snippets", () => {
+  it("provides dark-mode safe tones for all domain families, errors, and visibility states", () => {
+    expect(familyOfMethod("harness.info")).toBe("discovery");
+    expect(familyOfMethod("hooks.status")).toBe("hooks");
+    expect(familyOfMethod("traces.push")).toBe("traces");
+    expect(familyOfMethod("skills.push")).toBe("skills");
+    expect(familyOfMethod("eval.run")).toBe("extension");
+    expect(toneForFamily("error")).toEqual(RSI_ERROR_TONE);
+    expect(Object.keys(RSI_FAMILY_TONES)).toHaveLength(6);
+    expect(Object.keys(VISIBILITY_TONES)).toHaveLength(4);
+  });
+
+  it("exports valid quickstart endpoints, curl flow, TS skeleton, and JSON response excerpt", () => {
+    expect(RSI_BASE_URL).toBe("http://127.0.0.1:7364/api/rsi/v1");
+    expect(RSI_CURL_FLOW).toContain(`${RSI_BASE_URL}/info`);
+    expect(RSI_CURL_FLOW).toContain(`${RSI_BASE_URL}/traces/push`);
+    expect(RSI_CURL_FLOW).toContain(`${RSI_BASE_URL}/skills/push`);
+    expect(RSI_TS_ADAPTER).toContain("/api/rsi/v1");
+    expect(RSI_TOPOLOGIES.map((t) => t.id)).toEqual(["bidirectional", "outbound_only"]);
+    expect(() => JSON.parse(RSI_CURL_RESPONSE)).not.toThrow();
+  });
+});

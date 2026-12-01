@@ -25,12 +25,13 @@ export const SITE_PAGES = [
   "docs",
   "rfcs",
   "amsp",
+  "rsiApi",
   "gallery",
 ] as const;
 export type SitePage = (typeof SITE_PAGES)[number];
 
 /** The pages the bar gathers under one "More" entry, which ends its row. */
-const MORE_PAGES: readonly SitePage[] = ["rfcs", "amsp", "gallery"];
+const MORE_PAGES: readonly SitePage[] = ["rfcs", "amsp", "rsiApi", "gallery"];
 
 /** Pages served by the landing router itself. */
 const LANDING_ROUTER_PAGES: readonly SitePage[] = [
@@ -42,6 +43,7 @@ const LANDING_ROUTER_PAGES: readonly SitePage[] = [
   "leaderboards",
   "rfcs",
   "amsp",
+  "rsiApi",
 ];
 
 /**
@@ -76,6 +78,7 @@ export const SITE_NAV_COPY: Record<
       docs: "文档",
       rfcs: "RFCs",
       amsp: "AMSP",
+      rsiApi: "RSI API",
       gallery: "主题包",
       more: "更多",
       github: "GitHub",
@@ -107,6 +110,7 @@ export const SITE_NAV_COPY: Record<
       docs: "Docs",
       rfcs: "RFCs",
       amsp: "AMSP",
+      rsiApi: "RSI API",
       gallery: "Theme Packs",
       more: "More",
       github: "GitHub",
@@ -141,6 +145,7 @@ const PAGE_PATHS: Record<SitePage, string> = {
   leaderboards: "leaderboards",
   rfcs: "rfcs",
   amsp: "amsp",
+  rsiApi: "rsi-api",
   docs: "docs/",
   gallery: "gallery/",
 };
@@ -158,6 +163,7 @@ export function landingPageAt(pathname: string): SitePage | null {
     if (path === `/${page}` || path.startsWith(`/${page}/`)) return page;
   }
   if (path === "/amsp") return "amsp";
+  if (path === "/rsi-api") return "rsiApi";
   return null;
 }
 
