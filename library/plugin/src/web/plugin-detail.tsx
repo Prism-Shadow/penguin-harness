@@ -35,7 +35,6 @@ import {
   FailureText,
   FileBrowser,
   GlyphAction,
-  GlyphIcon,
   ICONS,
   Lightbox,
   MarkdownReader,
@@ -58,7 +57,7 @@ import {
   type ProductShot,
   type TreeToggle,
 } from "@prismshadow/penguin-ui";
-import { AppWindowIcon, SendIcon } from "@prismshadow/penguin-ui/icons";
+import { AppWindowIcon, IconGlyph, SendIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Alert,
   AlertDescription,
@@ -487,7 +486,7 @@ function includedParts(
 ): ProductPart[] {
   const plugin = row.library;
   if (plugin === undefined) return [];
-  const mark = (glyph: string) => <GlyphIcon d={glyph} size={ICON_SIZE.sectionMark} />;
+  const mark = (glyph: string) => <IconGlyph d={glyph} size={ICON_SIZE.sectionMark} />;
   const parts: ProductPart[] = [];
   for (const skill of plugin.skills) {
     const description =

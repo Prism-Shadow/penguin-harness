@@ -19,7 +19,7 @@
  * what became of the module.
  */
 import type { AgentPluginsInstallResponse } from "@prismshadow/penguin-server/api";
-import { toastAttention, toastSuccess } from "@prismshadow/penguin-ui";
+import { toastAttention, toastSuccess } from "@prismshadow/penguin-ui/primitives";
 import * as api from "../api/endpoints";
 import { apiErrorText } from "./api-error";
 import { S } from "./strings";

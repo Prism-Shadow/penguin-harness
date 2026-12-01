@@ -52,15 +52,8 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import type { LoadFailedActions } from "@prismshadow/penguin-web/internal-hub";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import {
-  Button,
-  GlyphAction,
-  ICONS,
-  ListRow,
-  Switch,
-  openReport,
-  toldReport,
-} from "@prismshadow/penguin-ui";
+import { GlyphAction, ICONS, ListRow, openReport, toldReport } from "@prismshadow/penguin-ui";
+import { Button, Switch } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { ChatOrZipImportDialog } from "./chat-or-zip-import-dialog";
 import { buildWorkbenchImportPrompt } from "./workbench-import";

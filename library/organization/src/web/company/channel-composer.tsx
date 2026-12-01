@@ -53,7 +53,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
 
-import { WallpaperSurface, noAutofill } from "@prismshadow/penguin-ui";
+import { WallpaperSurface } from "@prismshadow/penguin-ui";
 import {
   Button,
   DropdownMenu,
@@ -61,6 +61,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
   ICON_GAP,
+  noAutofill,
 } from "@prismshadow/penguin-ui/primitives";
 import { S, fitTextarea } from "@prismshadow/penguin-web/internal";
 

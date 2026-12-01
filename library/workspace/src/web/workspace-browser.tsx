@@ -63,7 +63,6 @@ import {
   DropOverlay,
   FilesPanes,
   FilesToolbar,
-  GlyphIcon,
   HiddenFileInput,
   ICONS,
   PreviewPane,
@@ -80,9 +79,6 @@ import {
   languageForFileName,
   readCodePlace,
   restoreCodePlace,
-  toastError,
-  toastInfo,
-  toastSuccess,
   useFilesLayout,
   useMarkdownReader,
   useRowContextMenu,
@@ -93,6 +89,7 @@ import {
   type WorkspaceFileMenuLabels,
 } from "@prismshadow/penguin-ui";
 import {
+  CheckGlyphIcon,
   DownloadIcon,
   ExternalLinkIcon,
   FolderOpenIcon,
@@ -121,6 +118,9 @@ import {
   Spinner,
   Tooltip,
   noAutofill,
+  toastError,
+  toastInfo,
+  toastSuccess,
   useCopied,
 } from "@prismshadow/penguin-ui/primitives";
 import type { Components } from "react-markdown";
@@ -176,7 +176,6 @@ import {
   writeTreeWidth,
   fetchTextPreview,
   restoreSelection,
-  STAT_ICONS,
   toneInk,
   setCloseGuard,
   toastApiError,
@@ -2457,7 +2456,7 @@ export function WorkspaceBrowser({
             {saving ? (
               <Spinner size="sm" label={S.common.saving} />
             ) : (
-              <GlyphIcon d={STAT_ICONS.check} size={ICON_SIZE.iconButton} />
+              <CheckGlyphIcon size={ICON_SIZE.iconButton} />
             )}
           </button>
         </Tooltip>

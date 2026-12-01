@@ -59,7 +59,6 @@ import { PluginCard } from "./plugin-config-card";
 import { cardsOn, type GroupPage } from "./plugin-config-groups";
 import { withLiveParts } from "./plugin-config-live";
 import { SandboxBackendPrompt } from "./sandbox-backend-prompt";
-import { NoticeStrip, toastError, toastSuccess } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -67,8 +66,11 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
+  AlertStrip,
   SettingsSection,
   guardLeave,
+  toastError,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 
 /**
@@ -437,9 +439,9 @@ export function PluginsSection({
         <div className={partClass}>
           {picker}
           {machine !== null && loadError !== null && (
-            <NoticeStrip tone="attention" as="p" className="rounded-md px-3 py-2 text-xs">
+            <AlertStrip tone="attention" as="p" className="rounded-md px-3 py-2 text-xs">
               {S.plugins.machineUnreadable(nameOf(machine), loadError)}
-            </NoticeStrip>
+            </AlertStrip>
           )}
           <FocusCard focus={focus} ready={entries.length > 0} />
           {plugin !== undefined &&

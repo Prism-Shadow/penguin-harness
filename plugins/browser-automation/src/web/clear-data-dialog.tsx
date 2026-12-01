@@ -5,7 +5,6 @@
  */
 import { browserState } from "./browser-store";
 import { useEffect, useState } from "react";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -14,6 +13,7 @@ import {
   AlertDialogContent,
   AlertDialogFooter,
   Checkbox,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "./api";
 import type { BuiltinBrowserStorage } from "./api";

@@ -1,4 +1,5 @@
-import { Fold, GroupHeader } from "@prismshadow/penguin-ui";
+import { GroupHeader } from "@prismshadow/penguin-ui";
+import { Fold } from "@prismshadow/penguin-ui/primitives";
 import { DRAFTS_GROUP_KEY, NEW_CHAT_ICON, S } from "@prismshadow/penguin-web/internal";
 
 import { DraftRow } from "./main-draft-row";

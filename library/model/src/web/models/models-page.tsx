@@ -86,7 +86,6 @@ import {
   ChevronFlip,
   Link,
   NAV_FILL,
-  NoticeStrip,
   PageFrame,
   PageHeader,
   ProviderLogo,
@@ -94,9 +93,6 @@ import {
   TodoNotice,
   WallpaperSurface,
   setDragPreview,
-  toastError,
-  toastInfo,
-  toastSuccess,
 } from "@prismshadow/penguin-ui";
 import {
   ClockIcon,
@@ -116,6 +112,7 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
+  AlertStrip,
   Button,
   Card,
   Checkbox,
@@ -139,6 +136,9 @@ import {
   Switch,
   Waiting,
   buttonClass,
+  toastError,
+  toastInfo,
+  toastSuccess,
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-ui/primitives";
@@ -2994,7 +2994,7 @@ export function ModelCard({
           own button performs, so the owner lands where the problem is fixed rather than on a
           second explanation. */}
       {fix !== null && (
-        <NoticeStrip
+        <AlertStrip
           tone="attention"
           className="flex items-center justify-between gap-2 border-t px-3 py-2 text-xs"
         >
@@ -3004,7 +3004,7 @@ export function ModelCard({
               {S.models.moveToCustomGroup}
             </Button>
           )}
-        </NoticeStrip>
+        </AlertStrip>
       )}
     </Card>
   );
@@ -3741,7 +3741,7 @@ function ModelDialog({
         {shownErrors.modelId && <FieldError>{shownErrors.modelId}</FieldError>}
       </label>
       {routingFix !== null && (
-        <NoticeStrip
+        <AlertStrip
           tone="attention"
           role="alert"
           className="flex items-center justify-between gap-3 rounded-md border px-2.5 py-2 text-xs"
@@ -3765,7 +3765,7 @@ function ModelDialog({
               {S.models.useCustomGroup}
             </Button>
           )}
-        </NoticeStrip>
+        </AlertStrip>
       )}
       <div className="grid grid-cols-2 gap-2">
         <Input

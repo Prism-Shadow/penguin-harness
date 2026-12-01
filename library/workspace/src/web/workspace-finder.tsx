@@ -56,12 +56,9 @@ import {
   CloseIcon,
   ICONS,
   NavRow,
-  NoticeStrip,
   Text,
   isContextMenuKey,
   isLongPressPointer,
-  toastError,
-  toastSuccess,
   useRowContextMenu,
 } from "@prismshadow/penguin-ui";
 import {
@@ -77,6 +74,7 @@ import {
   SearchIcon,
 } from "@prismshadow/penguin-ui/icons";
 import {
+  AlertStrip,
   Button,
   Dialog,
   DialogContent,
@@ -90,6 +88,8 @@ import {
   IconButton,
   controlBase,
   noAutofill,
+  toastError,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import {
   api,
@@ -1580,7 +1580,7 @@ export function WorkspaceFinder({
     const settingsPane = denied?.settings ?? null;
     body = (
       <div className="px-2 py-3">
-        <NoticeStrip
+        <AlertStrip
           tone={denied !== null ? "attention" : "danger"}
           className="rounded-md border px-3 py-2.5 text-sm"
         >
@@ -1624,7 +1624,7 @@ export function WorkspaceFinder({
               </Button>
             )}
           </div>
-        </NoticeStrip>
+        </AlertStrip>
       </div>
     );
   } else if (view.listing === null) {

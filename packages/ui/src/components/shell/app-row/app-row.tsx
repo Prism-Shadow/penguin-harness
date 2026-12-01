@@ -18,12 +18,15 @@
  */
 import { Fragment, type HTMLAttributes, type ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "../../../primitives/dropdown-menu";
+import { AlertTriangleIcon } from "../../../primitives/lucide-icons";
 import { InstallRing } from "../../icons/spinner/spinner";
 import { NAV_FILL } from "../../navigation/nav-list/nav-list";
-import { Dropdown } from "../../overlays/dropdown/dropdown";
-import { Menu, MenuItem, MenuSeparator } from "../../overlays/menu/menu";
 import { useRowContextMenu } from "../../overlays/portal-panel/use-row-context-menu";
 import { RowHoverActions, type RowActionItem } from "../session-row/session-row";
 
@@ -130,7 +133,7 @@ export function AppRow({
             )}
             {failed && (
               <span className="absolute -right-1 -top-1 rounded-full bg-canvas text-tone-attention-fg">
-                <GlyphIcon d={ICONS.triangleAlert} size={ICON_SIZE.rowMark} />
+                <AlertTriangleIcon size={ICON_SIZE.rowMark} />
               </span>
             )}
           </span>
@@ -163,22 +166,25 @@ export function AppRow({
             onMore={ctx.openAt}
           />
         </div>
-        <Dropdown
+        <DropdownMenu
           open={ctx.open}
           setOpen={ctx.setOpen}
-          portal={{ direction: "down", align: "left" }}
           anchorRect={ctx.anchor}
           anchorOwner={ctx.anchorOwner}
           returnFocus={ctx.returnFocus}
           className="contents"
-          menuClass="w-48"
-          button={null}
         >
-          <Menu label={name} density="sm" className="py-1">
+          <DropdownMenuContent
+            portal={{ direction: "down", align: "left" }}
+            menuClass="w-48"
+            label={name}
+            density="sm"
+            menuListClassName="py-1"
+          >
             {menuActions.map((action) => (
               <Fragment key={action.id}>
-                {action.separated === true && <MenuSeparator />}
-                <MenuItem
+                {action.separated === true && <DropdownMenuSeparator />}
+                <DropdownMenuItem
                   glyph={action.glyph}
                   label={action.label}
                   danger={action.danger === true}
@@ -186,8 +192,8 @@ export function AppRow({
                 />
               </Fragment>
             ))}
-          </Menu>
-        </Dropdown>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </li>
   );

@@ -9,7 +9,7 @@
  * are sorted, so the words change only when the set of silent machines, or which of them are
  * connected, does.
  */
-import { EmptyState } from "@prismshadow/penguin-ui";
+import { EmptyState } from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 
 /** At most this many silent machines are named. */

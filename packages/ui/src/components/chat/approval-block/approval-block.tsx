@@ -22,9 +22,8 @@
  */
 import { useState } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
+import { ShieldAlertIcon } from "../../../primitives/lucide-icons";
 import { Button } from "../../actions/button/button";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
 
 export type ApprovalChoice = "allow" | "deny";
 
@@ -120,7 +119,7 @@ export function ApprovalBlock({
           data-tooltip={reason.hint}
           className={`mb-2 flex items-center ${ICON_GAP.row} text-xs text-fg-muted`}
         >
-          <GlyphIcon d={ICONS.shieldAlert} size={ICON_SIZE.inlineGlyph} />
+          <ShieldAlertIcon size={ICON_SIZE.inlineGlyph} />
           <span className="min-w-0">{reason.text}</span>
         </p>
       )}

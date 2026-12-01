@@ -18,7 +18,7 @@
 import { useState, type ReactNode } from "react";
 
 import { useNavigate } from "react-router";
-import { Menu, UserAvatar, type DropdownPortal } from "@prismshadow/penguin-ui";
+import { UserAvatar } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,8 +29,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuList,
   DropdownMenuTrigger,
   ICON_GAP,
+  type DropdownPortal,
 } from "@prismshadow/penguin-ui/primitives";
 
 import { S } from "../../lib/strings";
@@ -108,7 +110,7 @@ export function UserMenu({
                 personal pages, and the server-global ones inside it stay gated by the
                 section registry rather than by this row. The preference rows that used to
                 stack here live on its pages now. */}
-            <Menu>
+            <DropdownMenuList>
               <DropdownMenuItem
                 onSelect={() => {
                   setOpen(false);
@@ -146,7 +148,7 @@ export function UserMenu({
                   {S.auth.logout}
                 </DropdownMenuItem>
               )}
-            </Menu>
+            </DropdownMenuList>
           </div>
         </DropdownMenuContent>
       </DropdownMenu>

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { AppCenterShortcut } from "@prismshadow/penguin-server/api";
-import { NoticeStrip } from "@prismshadow/penguin-ui";
 import {
+  AlertStrip,
   Button,
   Dialog,
   DialogBody,
@@ -56,22 +56,22 @@ export function HiddenWorkbenchesDialog({
         </DialogHeader>
         <DialogBody>
           {error && (
-            <NoticeStrip tone="danger">
+            <AlertStrip tone="danger">
               {error}
               <Button size="sm" onClick={reload}>
                 {S.workbenches.retryHistory}
               </Button>
-            </NoticeStrip>
+            </AlertStrip>
           )}
           {unavailableMachines.length > 0 && (
-            <NoticeStrip tone="attention">
+            <AlertStrip tone="attention">
               {S.appCenter.machinesOffline(unavailableMachines.join(", "))}
               {retryFailures && (
                 <Button size="sm" onClick={retryFailures}>
                   {S.workbenches.retryHistory}
                 </Button>
               )}
-            </NoticeStrip>
+            </AlertStrip>
           )}
           {shortcuts === null ? (
             !error && <p role="status">{S.appCenter.loading}</p>

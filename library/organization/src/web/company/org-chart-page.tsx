@@ -40,13 +40,7 @@ import {
 
 import { useNavigate } from "react-router";
 import type { OrgChartResponse, OrgEmployeeItem } from "@prismshadow/penguin-server/api";
-import {
-  FailureText,
-  ICONS,
-  toastSuccess,
-  usePointerDrag,
-  type Failure,
-} from "@prismshadow/penguin-ui";
+import { FailureText, ICONS, usePointerDrag, type Failure } from "@prismshadow/penguin-ui";
 import { MinusIcon, PlusIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Alert,
@@ -62,6 +56,7 @@ import {
   DropdownMenuSeparator,
   EmptyState,
   ICON_SIZE,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import {
   api,

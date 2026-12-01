@@ -39,7 +39,7 @@
 import { createContext, useContext } from "react";
 import type { ReactNode, Ref } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { IconGlyph } from "../../../primitives/lucide-icons";
 import { iconTintOf } from "../../icons/sets";
 
 export type NavListOrientation = "vertical" | "responsive";
@@ -245,7 +245,7 @@ export function NavRow({
           data-role="nav"
           data-tint={typeof glyph === "string" ? iconTintOf(glyph) : undefined}
         >
-          {typeof glyph === "string" ? <GlyphIcon d={glyph} size={GLYPH_SIZE[density]} /> : glyph}
+          {typeof glyph === "string" ? <IconGlyph d={glyph} size={GLYPH_SIZE[density]} /> : glyph}
         </span>
       )}
       <span data-slot={primary ? "label" : undefined} className="min-w-0 truncate">

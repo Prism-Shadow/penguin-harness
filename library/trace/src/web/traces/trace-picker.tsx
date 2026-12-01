@@ -19,7 +19,8 @@
  */
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode } from "react";
-import { ChevronDown, GlyphIcon } from "@prismshadow/penguin-ui";
+import { ChevronDown } from "@prismshadow/penguin-ui";
+import { IconGlyph } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
   DropdownMenu,
@@ -137,7 +138,7 @@ export function TracePicker<K extends string | number>({
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={toggle}
-          leading={<GlyphIcon d={glyph} size={ICON_SIZE.rowLead} />}
+          leading={<IconGlyph d={glyph} size={ICON_SIZE.rowLead} />}
         >
           <span className="tabular-nums">{label}</span>
           <ChevronDown className="text-fg-subtle" />

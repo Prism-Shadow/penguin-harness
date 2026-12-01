@@ -18,7 +18,7 @@
 import { useState } from "react";
 import type { ModelsResponse } from "@prismshadow/penguin-server/api";
 import type { ModelProviderInfo } from "../../model-catalog/index";
-import { ChevronDown, Menu, toastSuccess } from "@prismshadow/penguin-ui";
+import { ChevronDown } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,7 +29,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuList,
   DropdownMenuTrigger,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toneDot, toastApiError } from "@prismshadow/penguin-web/internal";
@@ -79,7 +81,7 @@ export function ConnectionMenu({
     disconnect: S.models.disconnect,
   };
   return (
-    <Menu density="sm">
+    <DropdownMenuList density="sm">
       {connectedMenuItems(provider).map((item) => (
         <DropdownMenuItem
           key={item}
@@ -88,7 +90,7 @@ export function ConnectionMenu({
           onSelect={() => onSelect(item)}
         />
       ))}
-    </Menu>
+    </DropdownMenuList>
   );
 }
 

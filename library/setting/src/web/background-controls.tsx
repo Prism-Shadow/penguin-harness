@@ -1,6 +1,6 @@
 /** A file choice reveals the wallpaper controls; each gesture applies immediately. */
 import { useRef, useState } from "react";
-import { Button, Fold, PrefRow, Select } from "@prismshadow/penguin-ui";
+import { Button, Fold, PrefRow, Select } from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   BACKGROUND_MODES,

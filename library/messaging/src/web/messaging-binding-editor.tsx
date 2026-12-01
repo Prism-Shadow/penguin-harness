@@ -67,7 +67,6 @@ import type {
   MessagingRuntimeStatus,
   MessagingUnreachableMachine,
 } from "@prismshadow/penguin-server/api";
-import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import {
   Alert,
   AlertDescription,
@@ -77,6 +76,9 @@ import {
   Label,
   Segmented,
   Switch,
+  toastError,
+  toastInfo,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {

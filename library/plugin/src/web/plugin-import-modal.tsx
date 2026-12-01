@@ -7,13 +7,7 @@
 import { useState, type ChangeEvent, type ReactNode } from "react";
 
 import type { PluginInstallOutcome } from "@prismshadow/penguin-server/api";
-import {
-  FailureText,
-  HiddenFileInput,
-  ICONS,
-  toastSuccess,
-  type Failure,
-} from "@prismshadow/penguin-ui";
+import { FailureText, HiddenFileInput, ICONS, type Failure } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,6 +29,7 @@ import {
   TabsTrigger,
   buttonClass,
   discardUnsaved,
+  toastSuccess,
   useFormDraft,
   useGuardedClose,
   useSaving,

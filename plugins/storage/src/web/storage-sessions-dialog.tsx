@@ -15,8 +15,7 @@
  *   and the page measures again.
  */
 import { useEffect, useRef, useState } from "react";
-import { ReviewList, SettingsEmpty, toastSuccess } from "@prismshadow/penguin-ui";
-import type { ReviewGroup, ReviewItem } from "@prismshadow/penguin-ui";
+import { ReviewList, type ReviewGroup, type ReviewItem } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,8 +32,10 @@ import {
   Input,
   Pill,
   Select,
+  SettingsEmpty,
   Spinner,
   Waiting,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import type {
   StorageSessionListing,

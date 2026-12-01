@@ -17,7 +17,14 @@
  * Props only: the words, the report and what each press does are the caller's.
  */
 import type { ReactNode } from "react";
-import { Modal } from "../modal/modal";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../../../primitives/dialog";
 
 export interface ReportDialogProps {
   open: boolean;
@@ -44,28 +51,30 @@ export function ReportDialog({
   actions,
 }: ReportDialogProps) {
   return (
-    <Modal
-      open={open}
-      title={title}
-      onClose={onClose}
-      widthClass="sm:max-w-[640px]"
-      footer={actions}
-    >
-      <div className="flex flex-col gap-3">
-        {description !== undefined && (
-          <div className="flex flex-col gap-1 text-sm text-fg-muted">{description}</div>
-        )}
-        <pre
-          role="region"
-          aria-label={reportLabel}
-          // Focusable so the keyboard can scroll a report longer than its box.
-          tabIndex={0}
-          data-report=""
-          className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-line bg-surface-muted px-3 py-2 font-mono text-xs leading-relaxed text-fg [overflow-wrap:anywhere]"
-        >
-          {report}
-        </pre>
-      </div>
-    </Modal>
+    <Dialog open={open} onClose={onClose}>
+      <DialogContent widthClass="sm:max-w-[640px]">
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <DialogBody>
+          <div className="flex flex-col gap-3">
+            {description !== undefined && (
+              <div className="flex flex-col gap-1 text-sm text-fg-muted">{description}</div>
+            )}
+            <pre
+              role="region"
+              aria-label={reportLabel}
+              // Focusable so the keyboard can scroll a report longer than its box.
+              tabIndex={0}
+              data-report=""
+              className="max-h-[50vh] overflow-y-auto whitespace-pre-wrap break-words rounded-md border border-line bg-surface-muted px-3 py-2 font-mono text-xs leading-relaxed text-fg [overflow-wrap:anywhere]"
+            >
+              {report}
+            </pre>
+          </div>
+        </DialogBody>
+        {actions && <DialogFooter>{actions}</DialogFooter>}
+      </DialogContent>
+    </Dialog>
   );
 }

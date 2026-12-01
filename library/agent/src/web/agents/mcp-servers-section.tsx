@@ -28,7 +28,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
-import { toastSuccess } from "@prismshadow/penguin-ui";
+import type { Failure } from "@prismshadow/penguin-ui";
 import { PlugIcon, PuzzleIcon } from "@prismshadow/penguin-ui/icons";
 import {
   AlertDialog,
@@ -53,6 +53,7 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import type { AgentMcpServerItem, McpServerTestResponse } from "@prismshadow/penguin-server/api";
@@ -70,7 +71,6 @@ import {
 import { McpServerMarks } from "@prismshadow/penguin-web/internal-hub";
 import { permissionOf, transportOf } from "./mcp-servers-form";
 import { McpServerDialog } from "./mcp-server-dialog";
-import type { Failure } from "@prismshadow/penguin-ui";
 
 /** Table cell summary: the spawn line for stdio, the URL for http/sse. */
 function targetOf(entry: MCPServerConfig): string {

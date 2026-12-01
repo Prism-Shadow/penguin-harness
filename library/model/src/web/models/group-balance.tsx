@@ -12,11 +12,12 @@
 import { useEffect, useState } from "react";
 import { type ModelProviderInfo, providerInfo } from "../../model-catalog/index";
 
-import { ChevronDown, Menu, ProviderLogo } from "@prismshadow/penguin-ui";
+import { ChevronDown, ProviderLogo } from "@prismshadow/penguin-ui";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuList,
   DropdownMenuTrigger,
 } from "@prismshadow/penguin-ui/primitives";
 import {
@@ -102,13 +103,13 @@ export function BalanceMenu({
 }) {
   return (
     <>
-      <Menu density="sm">
+      <DropdownMenuList density="sm">
         <DropdownMenuItem
           label={pinned ? S.models.unpinBalance : S.models.pinBalance}
           onSelect={onPin}
         />
         <DropdownMenuItem label={S.models.balanceRefresh} onSelect={onRefresh} />
-      </Menu>
+      </DropdownMenuList>
       <p className="border-t border-line-muted px-3 py-1.5 text-xs text-fg-muted">{updated}</p>
     </>
   );

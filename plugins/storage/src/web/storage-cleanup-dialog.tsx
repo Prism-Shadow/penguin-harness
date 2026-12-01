@@ -15,14 +15,7 @@
  *   removes, says what went, what it freed and what was left, closes, and the page measures again.
  */
 import { useEffect, useState } from "react";
-import {
-  ReviewList,
-  SettingsEmpty,
-  toastAttention,
-  toastInfo,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
-import type { ReviewGroup, ReviewItem } from "@prismshadow/penguin-ui";
+import { ReviewList, type ReviewGroup, type ReviewItem } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,8 +30,12 @@ import {
   DialogHeader,
   DialogTitle,
   Input,
+  SettingsEmpty,
   Spinner,
   Waiting,
+  toastAttention,
+  toastInfo,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import { useStore } from "zustand/react";
 import {

@@ -21,8 +21,12 @@
  */
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Dropdown } from "../../overlays/dropdown/dropdown";
-import { MenuItem } from "../../overlays/menu/menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../../../primitives/dropdown-menu";
 import { ToolbarTrigger } from "../composer/toolbar-trigger";
 import type { ToolbarTriggerProps } from "../composer/toolbar-trigger";
 
@@ -87,7 +91,7 @@ export function MenuSelectBody<V extends string>({
       {shown(title) && <MenuTitle>{title}</MenuTitle>}
       {children ??
         options?.map((option) => (
-          <MenuItem
+          <DropdownMenuItem
             key={option.value}
             density="sm"
             {...(multiple ? { "aria-pressed": chosen(option.value) } : {})}
@@ -145,27 +149,26 @@ export function MenuSelect<V extends string>({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <Dropdown
-      open={open}
-      setOpen={setOpen}
-      menuClass={menuClass}
-      portal={{ direction, align }}
-      button={<ToolbarTrigger {...trigger} expanded={open} onClick={() => setOpen(!open)} />}
-    >
-      <MenuSelectBody<V>
-        title={title}
-        options={options}
-        value={value}
-        multiple={multiple}
-        note={note}
-        footer={footer}
-        onPick={(picked) => {
-          if (!keepOpen) setOpen(false);
-          onChange?.(picked);
-        }}
-      >
-        {children}
-      </MenuSelectBody>
-    </Dropdown>
+    <DropdownMenu open={open} setOpen={setOpen}>
+      <DropdownMenuTrigger>
+        <ToolbarTrigger {...trigger} expanded={open} onClick={() => setOpen(!open)} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent bare menuClass={menuClass} portal={{ direction, align }}>
+        <MenuSelectBody<V>
+          title={title}
+          options={options}
+          value={value}
+          multiple={multiple}
+          note={note}
+          footer={footer}
+          onPick={(picked) => {
+            if (!keepOpen) setOpen(false);
+            onChange?.(picked);
+          }}
+        >
+          {children}
+        </MenuSelectBody>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

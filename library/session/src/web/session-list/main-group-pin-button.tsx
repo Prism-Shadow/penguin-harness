@@ -1,5 +1,6 @@
-import { ICONS, ICON_SIZE } from "@prismshadow/penguin-ui";
-import { Icon, S } from "@prismshadow/penguin-web/internal";
+import { PinIcon } from "@prismshadow/penguin-ui/icons";
+import { ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
+import { S } from "@prismshadow/penguin-web/internal";
 
 export function GroupPinButton({ pinned, onToggle }: { pinned: boolean; onToggle: () => void }) {
   return (
@@ -15,7 +16,7 @@ export function GroupPinButton({ pinned, onToggle }: { pinned: boolean; onToggle
           : "text-fg-subtle opacity-0 focus-visible:opacity-100 group-hover/header:opacity-100 group-focus-within/header:opacity-100 [@media(hover:none)]:opacity-100"
       }`}
     >
-      <Icon d={ICONS.pin} size={ICON_SIZE.groupHeaderAction} />
+      <PinIcon size={ICON_SIZE.groupHeaderAction} />
     </button>
   );
 }

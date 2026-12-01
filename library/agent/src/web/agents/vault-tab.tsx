@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { VaultEntryInfo, VaultUpdateRequest } from "@prismshadow/penguin-server/api";
-import { NoticeStrip, toastSuccess } from "@prismshadow/penguin-ui";
+import type { Failure } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,10 +23,12 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
+  AlertStrip,
   Button,
   HelpFold,
   SettingsEmpty,
   Waiting,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -41,7 +43,6 @@ import {
 import { AiCreateModal, AiCreateButtons } from "@prismshadow/penguin-web/internal-hub";
 import { usePromptInjection } from "./prompt-injection-controls";
 import { VaultAddDialog } from "./vault-add-dialog";
-import type { Failure } from "@prismshadow/penguin-ui";
 
 export function VaultTab({
   agentId,
@@ -226,9 +227,9 @@ export function VaultTab({
         onClose={() => setAiAdding(false)}
         title={S.vault.aiAddTitle}
         intro={
-          <NoticeStrip tone="attention" className="rounded-md border px-2.5 py-1.5">
+          <AlertStrip tone="attention" className="rounded-md border px-2.5 py-1.5">
             {S.vault.aiAddIntro}
-          </NoticeStrip>
+          </AlertStrip>
         }
         placeholder={S.vault.aiAddPlaceholder}
         examples={S.vault.aiAddExamples}

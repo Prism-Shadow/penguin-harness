@@ -8,7 +8,7 @@
 import { useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { ICONS, toastError } from "@prismshadow/penguin-ui";
+import { ICONS } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -16,6 +16,7 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
+  toastError,
 } from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 import { useAiBridge, pickDefaultAgent } from "@prismshadow/penguin-web/internal-hub";

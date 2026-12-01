@@ -48,7 +48,6 @@ import {
   AppIconShape,
   AppWindow,
   ContextMenu,
-  NoticeStrip,
   PageHeader,
   WindowStack,
 } from "@prismshadow/penguin-ui";
@@ -62,6 +61,7 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
+  AlertStrip,
   Button,
   DropdownMenu,
   DropdownMenuContent,
@@ -539,12 +539,12 @@ export function AppCenterPage() {
                 : {})}
             />
             {error !== null && (
-              <NoticeStrip tone="danger">
+              <AlertStrip tone="danger">
                 {error}
                 <Button variant="secondary" size="sm" onClick={reload}>
                   {S.workbenches.retryHistory}
                 </Button>
-              </NoticeStrip>
+              </AlertStrip>
             )}
             {projectId !== null && (
               <LegacyBenchmarkOffer projectId={projectId} onInstalled={reload} />

@@ -9,9 +9,8 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { toastError } from "@prismshadow/penguin-ui";
 import { SquareIcon, Volume2Icon } from "@prismshadow/penguin-ui/icons";
-import { InlineIconButton, Spinner } from "@prismshadow/penguin-ui/primitives";
+import { InlineIconButton, Spinner, toastError } from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   apiErrorText,

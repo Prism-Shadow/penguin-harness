@@ -45,6 +45,16 @@ vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
   };
 });
 
+vi.mock("@prismshadow/penguin-ui/primitives", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui/primitives")>();
+  return {
+    ...actual,
+    toastSuccess: (text: string) => {
+      toasts.push(text);
+    },
+  };
+});
+
 /** Links handed to the built-in browser (its real call talks to the server and the dock). */
 const openedInBrowser = vi.hoisted(() => [] as string[]);
 

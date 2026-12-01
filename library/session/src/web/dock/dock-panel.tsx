@@ -49,13 +49,13 @@ import {
   DockPicker,
   DockTabs,
   GlyphAppIcon,
-  GlyphIcon,
   ResizeHandle,
   usePointerDrag,
   type DockPickerChoice,
   type DockTabItem,
 } from "@prismshadow/penguin-ui";
 import {
+  IconGlyph,
   Maximize2Icon,
   Minimize2Icon,
   PanelBottomIcon,
@@ -482,7 +482,7 @@ export function DockPanel({
           <DropdownMenuItem
             key={entry.key}
             data-testid={`dock-add-${entry.key}`}
-            glyph={<GlyphIcon d={entry.glyph} size={ICON_SIZE.inlineGlyph} />}
+            glyph={<IconGlyph d={entry.glyph} size={ICON_SIZE.inlineGlyph} />}
             onSelect={() => {
               setAddOpen(false);
               entry.choose();

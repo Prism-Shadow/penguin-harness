@@ -22,8 +22,8 @@ import type {
   PluginSetupKeyItem,
   VaultUpdateRequest,
 } from "@prismshadow/penguin-server/api";
-import { FactList, FactRow, GlyphIcon, ICONS, toastSuccess } from "@prismshadow/penguin-ui";
-import { ExternalLinkIcon } from "@prismshadow/penguin-ui/icons";
+import { FactList, FactRow, ICONS } from "@prismshadow/penguin-ui";
+import { ExternalLinkIcon, IconGlyph } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
   Dialog,
@@ -37,6 +37,7 @@ import {
   PasswordInput,
   RuledSection,
   Skeleton,
+  toastSuccess,
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-ui/primitives";
@@ -61,7 +62,7 @@ function Mark({ glyph, tone, sentence }: { glyph: string; tone: Tone; sentence: 
       data-tooltip-content="text"
       className="inline-flex shrink-0"
     >
-      <GlyphIcon d={glyph} size={ICON_SIZE.inlineGlyph} className={toneInk[tone]} />
+      <IconGlyph d={glyph} size={ICON_SIZE.inlineGlyph} className={toneInk[tone]} />
     </span>
   );
 }

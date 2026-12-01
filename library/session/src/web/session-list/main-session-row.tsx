@@ -22,7 +22,8 @@ import type {
 
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
 
-import { ICONS, SessionRow, toastSuccess } from "@prismshadow/penguin-ui";
+import { ICONS, SessionRow } from "@prismshadow/penguin-ui";
+import { toastSuccess } from "@prismshadow/penguin-ui/primitives";
 
 export function SidebarSessionRow({
   s,

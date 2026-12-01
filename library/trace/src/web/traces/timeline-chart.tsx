@@ -40,15 +40,15 @@ import type {
   TraceToolSpan,
 } from "@prismshadow/penguin-server/api";
 import {
-  Pill,
   Dot,
   Legend,
   TimelineBar,
   TimelineLane,
   TimelineViewport,
-  namedHint,
+  type ChartPaint,
+  type LegendItem,
 } from "@prismshadow/penguin-ui";
-import type { ChartPaint, LegendItem } from "@prismshadow/penguin-ui";
+import { Pill, namedHint } from "@prismshadow/penguin-ui/primitives";
 import { S, humanizeDuration } from "@prismshadow/penguin-web/internal";
 import { packToolLanes, toolSpanBounds, type PackedLane } from "./lane-packing";
 

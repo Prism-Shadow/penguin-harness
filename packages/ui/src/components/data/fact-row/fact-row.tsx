@@ -15,7 +15,7 @@
  */
 import type { ReactNode } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { IconGlyph } from "../../../primitives/lucide-icons";
 
 /** The rows of a detail section, as a list. */
 export function FactList({ children, label }: { children: ReactNode; label?: string }) {
@@ -51,7 +51,7 @@ export function FactRow({
   return (
     <li className={`flex min-w-0 items-center ${ICON_GAP.menu} text-xs`}>
       {glyph !== undefined && (
-        <GlyphIcon d={glyph} size={ICON_SIZE.rowLead} className="shrink-0 text-fg-subtle" />
+        <IconGlyph d={glyph} size={ICON_SIZE.rowLead} className="shrink-0 text-fg-subtle" />
       )}
       <span
         className={`shrink-0 ${mono ? "font-mono" : ""} ${muted ? "text-fg-muted" : "text-fg"}`}

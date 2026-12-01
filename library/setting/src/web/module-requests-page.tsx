@@ -9,7 +9,7 @@
  * same ledger the list and the Plugins page's notice read, so the three agree.
  */
 import { useState } from "react";
-import { SettingsSection } from "@prismshadow/penguin-ui";
+import { SettingsSection } from "@prismshadow/penguin-ui/primitives";
 import { usePluginModuleRequests, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
 import { PluginModuleRequests } from "./plugin-module-requests";
 import { ConfigMachinePicker } from "./plugins-section";

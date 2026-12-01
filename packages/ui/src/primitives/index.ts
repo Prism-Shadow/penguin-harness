@@ -92,3 +92,4 @@ export {
   TableHead as TableHeader,
   TableHeaderCell as TableHeadCell,
 } from "../components/data/table/table";
+export * from "../components/data/key-value/key-value";

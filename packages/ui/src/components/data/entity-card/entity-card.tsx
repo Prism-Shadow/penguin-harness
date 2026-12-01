@@ -31,9 +31,9 @@
 import { createContext, useContext } from "react";
 import type { ButtonHTMLAttributes, HTMLAttributes, MouseEventHandler, ReactNode } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
+import { IconGlyph } from "../../../primitives/lucide-icons";
 import { Button } from "../../actions/button/button";
 import type { ButtonVariant } from "../../actions/button/button";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { StatusIcon } from "../../icons/status-icon/status-icon";
 import { UpdateDot } from "../../icons/update-dot/update-dot";
 import { Card } from "../../layout/card/card";
@@ -215,7 +215,7 @@ export function EntityCardAction({
       disabled={disabled === true || busy}
       {...rest}
     >
-      {busy ? <StatusIcon state="running" /> : <GlyphIcon d={glyph} size={ICON_SIZE.iconButton} />}
+      {busy ? <StatusIcon state="running" /> : <IconGlyph d={glyph} size={ICON_SIZE.iconButton} />}
       {words === "wide" ? (
         <span className="hidden @3xl:inline">{label}</span>
       ) : (

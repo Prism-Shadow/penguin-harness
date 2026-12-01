@@ -15,7 +15,6 @@
  */
 import { useRef, useState } from "react";
 import type { ModelProviderInfo } from "../../model-catalog/index";
-import { Menu } from "@prismshadow/penguin-ui";
 import { SettingsIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
@@ -23,6 +22,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuList,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -51,7 +51,7 @@ export function GroupSettingsMenu({
   settings?: { onOpen: () => void; disabled: boolean } | undefined;
 }) {
   return (
-    <Menu density="sm" label={gearName(provider)}>
+    <DropdownMenuList density="sm" label={gearName(provider)}>
       <DropdownMenuLabel>{S.models.sortHeading}</DropdownMenuLabel>
       {MODEL_GROUP_SORTS.map((mode) => (
         <DropdownMenuRadioItem
@@ -71,7 +71,7 @@ export function GroupSettingsMenu({
           />
         </>
       )}
-    </Menu>
+    </DropdownMenuList>
   );
 }
 

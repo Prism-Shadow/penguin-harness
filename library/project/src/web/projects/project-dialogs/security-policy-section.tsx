@@ -4,7 +4,7 @@ import type {
   CommandPolicyDto,
   CommandPolicyRuleDto,
 } from "@prismshadow/penguin-server/api";
-import { PagedDialogFoot, Pager, toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { PagedDialogFoot, Pager } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,6 +19,8 @@ import {
   SettingRow,
   Switch,
   Waiting,
+  toastError,
+  toastSuccess,
   useFormDraft,
   useSaving,
 } from "@prismshadow/penguin-ui/primitives";

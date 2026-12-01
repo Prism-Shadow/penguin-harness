@@ -24,10 +24,17 @@
  */
 import type { MouseEventHandler } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
+import {
+  IconGlyph,
+  InfoIcon,
+  MessageSquarePlusIcon,
+  ServerIcon,
+  SettingsIcon,
+  Trash2Icon,
+  UploadGlyphIcon,
+} from "../../../primitives/lucide-icons";
 import { Button } from "../../actions/button/button";
 import { Pill } from "../../feedback/pill/pill";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
 import { UpdatePill } from "../../icons/update-dot/update-dot";
 import { Card } from "../../layout/card/card";
 import { MachineStatusPill } from "../machine-status/machine-status";
@@ -89,7 +96,7 @@ export interface MachineCardProps {
 function Stat({ fact }: { fact: MachineCardFact }) {
   return (
     <span className={`inline-flex shrink-0 items-center ${ICON_GAP.tight}`}>
-      <GlyphIcon d={fact.glyph} size={ICON_SIZE.inlineGlyph} />
+      <IconGlyph d={fact.glyph} size={ICON_SIZE.inlineGlyph} />
       {fact.value}
     </span>
   );
@@ -102,11 +109,7 @@ function Stat({ fact }: { fact: MachineCardFact }) {
 function UseWaits({ why }: { why: string }) {
   return (
     <p data-use-waits="" className="flex items-start gap-1.5 text-xs text-fg-muted">
-      <GlyphIcon
-        d={ICONS.info}
-        size={ICON_SIZE.inlineGlyph}
-        className="ui-icon-decor mt-0.5 shrink-0"
-      />
+      <InfoIcon size={ICON_SIZE.inlineGlyph} className="ui-icon-decor mt-0.5 shrink-0" />
       <span>{why}</span>
     </p>
   );
@@ -149,11 +152,7 @@ export function MachineCard({
             className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-sm text-left"
           >
             <span className="flex min-w-0 items-center gap-2">
-              <GlyphIcon
-                d={ICONS.server}
-                size={ICON_SIZE.navRow}
-                className="shrink-0 text-fg-muted"
-              />
+              <ServerIcon size={ICON_SIZE.navRow} className="shrink-0 text-fg-muted" />
               <span className="min-w-0 truncate text-base font-bold">{alias}</span>
             </span>
             {local !== null && <Pill>{local.tag}</Pill>}
@@ -197,7 +196,7 @@ export function MachineCard({
             disabled={sync.disabled === true}
             onClick={sync.onClick}
           >
-            <GlyphIcon d={ICONS.upload} size={ICON_SIZE.iconButton} />
+            <UploadGlyphIcon size={ICON_SIZE.iconButton} />
           </Button>
         )}
         <Button
@@ -207,11 +206,11 @@ export function MachineCard({
           disabled={use.disabled === true}
           onClick={use.onClick}
         >
-          <GlyphIcon d={ICONS.messagePlus} />
+          <MessageSquarePlusIcon />
           {use.label}
         </Button>
         <Button size="sm" data-action="settings" onClick={onOpen}>
-          <GlyphIcon d={ICONS.gear} />
+          <SettingsIcon />
           {settingsLabel}
         </Button>
         {local !== null ? (
@@ -223,7 +222,7 @@ export function MachineCard({
             aria-label={local.undeletable}
             className="inline-flex cursor-not-allowed items-center justify-center rounded-md border border-transparent p-1.5 text-fg-subtle"
           >
-            <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
+            <Trash2Icon size={ICON_SIZE.iconButton} />
           </span>
         ) : (
           <Button
@@ -235,7 +234,7 @@ export function MachineCard({
             disabled={remove.disabled === true}
             onClick={remove.onClick}
           >
-            <GlyphIcon d={ICONS.trash} size={ICON_SIZE.iconButton} />
+            <Trash2Icon size={ICON_SIZE.iconButton} />
           </Button>
         )}
       </div>

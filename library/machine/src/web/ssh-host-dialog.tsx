@@ -26,8 +26,8 @@ import type {
   SshHostRequest,
   SshHostResponse,
 } from "@prismshadow/penguin-server/api";
-import { NoticeStrip, toastSuccess } from "@prismshadow/penguin-ui";
 import {
+  AlertStrip,
   Button,
   Dialog,
   DialogBody,
@@ -39,6 +39,7 @@ import {
   Label,
   PasswordInput,
   Segmented,
+  toastSuccess,
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-ui/primitives";
@@ -365,9 +366,9 @@ export function SshHostDialog({
         <DialogBody>
           <div className="space-y-3">
             {locked && (
-              <NoticeStrip tone="attention" className="rounded-md border px-3 py-2 text-xs">
+              <AlertStrip tone="attention" className="rounded-md border px-3 py-2 text-xs">
                 {m.foreign}
-              </NoticeStrip>
+              </AlertStrip>
             )}
             <HostFields
               form={form}

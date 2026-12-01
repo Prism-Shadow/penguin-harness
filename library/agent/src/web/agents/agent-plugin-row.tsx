@@ -25,9 +25,14 @@
  */
 import type { ReactNode } from "react";
 import type { PluginModuleStatus } from "@prismshadow/penguin-server/api";
-import { EntityCardAction, GlyphIcon, ICONS, ListRow, StatusMark } from "@prismshadow/penguin-ui";
-import type { ToneName } from "@prismshadow/penguin-ui";
-import { HandIcon, ServerIcon, Trash2Icon } from "@prismshadow/penguin-ui/icons";
+import {
+  EntityCardAction,
+  ICONS,
+  ListRow,
+  StatusMark,
+  type ToneName,
+} from "@prismshadow/penguin-ui";
+import { HandIcon, IconGlyph, ServerIcon, Trash2Icon } from "@prismshadow/penguin-ui/icons";
 import { Button, ICON_GAP, ICON_SIZE, IconButton } from "@prismshadow/penguin-ui/primitives";
 import { cardBodyClick, S } from "@prismshadow/penguin-web/internal";
 import {
@@ -240,7 +245,7 @@ function rowActions(
   const worded = (glyph: string, label: string, run: () => void) => (
     <Button
       size="sm"
-      leading={<GlyphIcon d={glyph} size={ICON_SIZE.iconButton} />}
+      leading={<IconGlyph d={glyph} size={ICON_SIZE.iconButton} />}
       loading={busy}
       disabled={disabled}
       aria-label={`${label} ${title}`}

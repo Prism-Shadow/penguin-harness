@@ -13,7 +13,11 @@ import type {
   NoticeDismiss,
   NoticeVariant,
 } from "../components/feedback/notice/notice";
+import { NoticeStrip } from "../components/feedback/notice/notice-strip";
 import type { NoticeStripTone } from "../components/feedback/notice/notice-strip";
+
+export { NoticeStrip as AlertStrip };
+export type { NoticeStripTone as AlertStripTone };
 
 export type AlertTone = NoticeStripTone | "destructive";
 

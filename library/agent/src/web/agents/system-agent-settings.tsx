@@ -1,7 +1,8 @@
 import { AgentOverviewField, AgentStateSection } from "./agent-overview-fields";
 import { useNavigate } from "react-router";
 import type { AgentConfigResponse } from "@prismshadow/penguin-server/api";
-import { Button, GlyphAppIcon, ListRow, Pill, SettingsList } from "@prismshadow/penguin-ui";
+import { GlyphAppIcon, ListRow, SettingsList } from "@prismshadow/penguin-ui";
+import { Button, Pill } from "@prismshadow/penguin-ui/primitives";
 import {
   glyphOf,
   localizedText,

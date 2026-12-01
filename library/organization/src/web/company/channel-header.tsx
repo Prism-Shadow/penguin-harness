@@ -19,17 +19,19 @@ import { useNavigate } from "react-router";
 import type { OrgChannelDetail, OrgChannelMember } from "@prismshadow/penguin-server/api";
 import {
   AvatarStack,
-  GlyphIcon,
   Heading,
   ICONS,
   UserAvatar,
   menuPanelClass,
-  noAutofill,
-  toastSuccess,
   usePortalPanel,
   type AvatarStackItem,
 } from "@prismshadow/penguin-ui";
-import { LogOutIcon, MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
+import {
+  DoorOpenIcon,
+  IconGlyph,
+  LogOutIcon,
+  MoreHorizontalIcon,
+} from "@prismshadow/penguin-ui/icons";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -46,6 +48,8 @@ import {
   ICON_SIZE,
   InfoPopover,
   Input,
+  noAutofill,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 
 import { api, S, useProject, Truncated, toastApiError } from "@prismshadow/penguin-web/internal";
@@ -165,7 +169,7 @@ function MemberPopover({
                       className="shrink-0"
                       disabled={openingDesk !== null}
                       onClick={() => onOpenDesk(m.principal)}
-                      leading={<GlyphIcon d={DESK_ICON} size={ICON_SIZE.inlineGlyph} />}
+                      leading={<DoorOpenIcon size={ICON_SIZE.inlineGlyph} />}
                     >
                       {S.company.openDesk}
                     </Button>
@@ -398,7 +402,7 @@ export function ChannelHeader({
             className={`flex min-w-0 items-center overflow-hidden whitespace-nowrap ${ICON_GAP.row}`}
           >
             <span className="shrink-0 text-gray-400 dark:text-gray-500">
-              <GlyphIcon d={channelGlyph(detail.channelId)} size={FACE_PX.row} />
+              <IconGlyph d={channelGlyph(detail.channelId)} size={FACE_PX.row} />
             </span>
             {label}
             {/* Two paragraphs, not one string per channel kind: what a hop is has to be

@@ -1,5 +1,5 @@
 /** Picking an Agent package to import: a zip export (`<agentId>-<yyyymmdd>.zip`), or an older `.tar.gz` snapshot package. */
-import { buttonClass } from "@prismshadow/penguin-ui";
+import { buttonClass } from "@prismshadow/penguin-ui/primitives";
 
 /** The button look on the `<label>` around the file picker, which cannot be a `<button>`. */
 export const ARCHIVE_BUTTON_CLASS = buttonClass("secondary", "sm");

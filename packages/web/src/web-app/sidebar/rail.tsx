@@ -8,10 +8,10 @@ import {
   Rail,
   RailAccountButton,
   RailItem,
-  Tooltip,
   UpdateDot,
   UserAvatar,
 } from "@prismshadow/penguin-ui";
+import { Tooltip } from "@prismshadow/penguin-ui/primitives";
 
 import { S } from "../../lib/strings";
 import { useShortcutTitle } from "../../lib/shortcuts/use-keymap";

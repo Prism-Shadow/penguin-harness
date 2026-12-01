@@ -25,7 +25,7 @@ import type {
   QQBindingInfo,
   QQScanPollResponse,
 } from "@prismshadow/penguin-server/api";
-import { Button, toastError, toastSuccess } from "@prismshadow/penguin-ui";
+import { Button, toastError, toastSuccess } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { apiErrorText, S, toastApiError } from "@prismshadow/penguin-web/internal";
 

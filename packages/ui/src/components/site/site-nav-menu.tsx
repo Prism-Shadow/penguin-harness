@@ -4,8 +4,12 @@
  */
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 import type { MouseEvent } from "react";
-import { Dropdown } from "../overlays/dropdown/dropdown";
-import { Menu } from "../overlays/menu/menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuList,
+  DropdownMenuTrigger,
+} from "../../primitives/dropdown-menu";
 import { ChevronDownIcon } from "./site-icons";
 import { renderSiteLink } from "./site-link";
 import type { SiteLinkGroup } from "./site-link";
@@ -62,15 +66,14 @@ export function SiteNavMenu({
         if (!event.currentTarget.contains(next) && !pages.current?.contains(next)) close();
       }}
     >
-      <Dropdown
+      <DropdownMenu
         open={open}
         setOpen={(value) => (value ? setOpenedBy("press") : close())}
         // A menu the pointer opened leaves focus where it is: a scripted focus would draw the
         // keyboard ring on its first page as the pointer merely passes.
         focusOnOpen={openedBy !== "hover"}
-        portal={{ direction: "down", align: "left" }}
-        menuClass="site-ui site-ui-nav-menu-panel"
-        button={
+      >
+        <DropdownMenuTrigger>
           <button
             type="button"
             className="site-ui-nav-link site-ui-nav-more"
@@ -82,25 +85,30 @@ export function SiteNavMenu({
             {group.label}
             <ChevronDownIcon className="h-3.5 w-3.5" />
           </button>
-        }
-      >
-        <div ref={pages}>
-          <Menu label={group.label}>
-            {group.links.map((link) => (
-              <Fragment key={link.id}>
-                {renderSiteLink(link, {
-                  href: link.href,
-                  role: "menuitem",
-                  className: "site-ui-nav-menu-item",
-                  "aria-current": link.active ? "page" : undefined,
-                  onClick: close,
-                  children: link.label,
-                })}
-              </Fragment>
-            ))}
-          </Menu>
-        </div>
-      </Dropdown>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent
+          bare
+          portal={{ direction: "down", align: "left" }}
+          menuClass="site-ui site-ui-nav-menu-panel"
+        >
+          <div ref={pages}>
+            <DropdownMenuList label={group.label}>
+              {group.links.map((link) => (
+                <Fragment key={link.id}>
+                  {renderSiteLink(link, {
+                    href: link.href,
+                    role: "menuitem",
+                    className: "site-ui-nav-menu-item",
+                    "aria-current": link.active ? "page" : undefined,
+                    onClick: close,
+                    children: link.label,
+                  })}
+                </Fragment>
+              ))}
+            </DropdownMenuList>
+          </div>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
   );
 }

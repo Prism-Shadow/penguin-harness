@@ -35,14 +35,7 @@ import type {
   MachinesUseResponse,
   SshHostResponse,
 } from "@prismshadow/penguin-server/api";
-import {
-  MachineList,
-  NoticeStrip,
-  PageFrame,
-  PageHeader,
-  TodoNotice,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+import { MachineList, PageFrame, PageHeader, TodoNotice } from "@prismshadow/penguin-ui";
 import { PlusIcon } from "@prismshadow/penguin-ui/icons";
 import {
   AlertDialog,
@@ -51,10 +44,12 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
+  AlertStrip,
   Button,
   Checkbox,
   EmptyState,
   ICON_SIZE,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import {
   api,
@@ -432,17 +427,17 @@ export function MachinesPage() {
         }
       >
         {shownError !== null && (
-          <NoticeStrip tone="danger" className="mt-4 rounded-md border px-3 py-2 text-sm">
+          <AlertStrip tone="danger" className="mt-4 rounded-md border px-3 py-2 text-sm">
             {shownError}
-          </NoticeStrip>
+          </AlertStrip>
         )}
         {noImage && shownError === null && (
-          <NoticeStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-sm">
+          <AlertStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-sm">
             {S.machines.noImage}
-          </NoticeStrip>
+          </AlertStrip>
         )}
         {image?.kind === "buildFailed" && shownError === null && (
-          <NoticeStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-sm">
+          <AlertStrip tone="attention" className="mt-4 rounded-md border px-3 py-2 text-sm">
             <p>
               {toldNode(S.machines.checkoutImageFailed, {
                 what: "the image build for a checkout failed",
@@ -451,7 +446,7 @@ export function MachinesPage() {
             </p>
             {/* The build's own last lines: where pnpm, vite or the packer said what went wrong. */}
             <pre className={`mt-1 break-words whitespace-pre-wrap ${MONO}`}>{image.detail}</pre>
-          </NoticeStrip>
+          </AlertStrip>
         )}
         {/* Machines on another build than this server's, in the one notice shape every page's
             "update all" takes: the count, the update behind a confirmation, and a way to put it

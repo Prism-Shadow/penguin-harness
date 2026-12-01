@@ -36,12 +36,12 @@ import type {
   OrgTicketStatus,
   OrgTicketsResponse,
 } from "@prismshadow/penguin-server/api";
-import { Count, GlyphIcon, toastSuccess } from "@prismshadow/penguin-ui";
-import { ClockCompactIcon } from "@prismshadow/penguin-ui/icons";
+import { AlertCircleIcon, ClockCompactIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Alert,
   AlertDescription,
   Button,
+  Count,
   DateField,
   Dialog,
   DialogBody,
@@ -59,6 +59,7 @@ import {
   Switch,
   Textarea,
   discardUnsaved,
+  toastSuccess,
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-ui/primitives";
@@ -79,7 +80,6 @@ import { useCompany } from "./company-state";
 import { OrgPage, useOrg } from "./org-layout";
 import {
   BlockedBadge,
-  INVALID_ICON,
   PrincipalChip,
   PriorityBadge,
   TitleButton,
@@ -284,7 +284,7 @@ export function TicketsPage() {
           </span>
           {t.invalid !== undefined && (
             <span className={`mt-0.5 shrink-0 ${toneInk.danger}`} data-tooltip={t.invalid}>
-              <GlyphIcon d={INVALID_ICON} size={ICON_SIZE.inlineGlyph} />
+              <AlertCircleIcon size={ICON_SIZE.inlineGlyph} />
               <span className="sr-only">{S.company.tickets.invalid}</span>
             </span>
           )}
@@ -485,7 +485,7 @@ export function TicketsPage() {
               <>
                 <p className="mb-1 flex items-center gap-1.5 font-medium">
                   <span data-slot="icon" className="shrink-0">
-                    <GlyphIcon d={INVALID_ICON} size={ICON_SIZE.inlineGlyph} />
+                    <AlertCircleIcon size={ICON_SIZE.inlineGlyph} />
                   </span>
                   {S.company.tickets.invalidTickets}
                 </p>
@@ -508,7 +508,7 @@ export function TicketsPage() {
               <>
                 <p className="mb-1 flex items-center gap-1.5 font-medium">
                   <span data-slot="icon" className="shrink-0">
-                    <GlyphIcon d={INVALID_ICON} size={ICON_SIZE.inlineGlyph} />
+                    <AlertCircleIcon size={ICON_SIZE.inlineGlyph} />
                   </span>
                   {S.company.tickets.invalidFiles}
                 </p>

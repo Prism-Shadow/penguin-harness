@@ -40,13 +40,7 @@ import type {
   AgentKernelUpdateResponse,
 } from "@prismshadow/penguin-server/api";
 import type { ToolPermission } from "@prismshadow/penguin-core/interfaces";
-import {
-  AgentAvatar,
-  PageFrame,
-  PageHeader,
-  UpdateDot,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+import { AgentAvatar, PageFrame, PageHeader, UpdateDot } from "@prismshadow/penguin-ui";
 import { RotateCwIcon, Trash2Icon } from "@prismshadow/penguin-ui/icons";
 import {
   AlertDialog,
@@ -75,6 +69,7 @@ import {
   TabsTrigger,
   Textarea,
   Waiting,
+  toastSuccess,
   useFormDraft,
   type OptionMenuChoice,
 } from "@prismshadow/penguin-ui/primitives";

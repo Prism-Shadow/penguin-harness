@@ -7,7 +7,7 @@
 import { useRef } from "react";
 
 import { StagedProgress } from "@prismshadow/penguin-ui";
-import type { ProgressBarSize } from "@prismshadow/penguin-ui";
+import type { ProgressBarSize } from "@prismshadow/penguin-ui/primitives";
 import type { InstallStage } from "@prismshadow/penguin-web/internal";
 import {
   furthest,

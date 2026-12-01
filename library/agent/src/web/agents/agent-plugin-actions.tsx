@@ -23,7 +23,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { PluginModuleStatus } from "@prismshadow/penguin-server/api";
-import { ICONS, toastSuccess } from "@prismshadow/penguin-ui";
+import { ICONS } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -31,6 +31,7 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import {
   toastInstall,

@@ -41,23 +41,20 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 
 import type { MachineInfo, MachineJob, SshHostResponse } from "@prismshadow/penguin-server/api";
-import type { ToldFailure } from "@prismshadow/penguin-ui";
 import {
   Chevron,
   Dot,
   FailureText,
-  GlyphIcon,
-  KeyValue,
-  KeyValueRow,
   LogView,
   MachineStatusPill,
   MachineToolbar as MachineToolbarView,
-  NoticeStrip,
   RetryStatus,
+  type ToldFailure,
 } from "@prismshadow/penguin-ui";
 import {
   CheckIcon,
   HourglassIcon,
+  IconGlyph,
   RotateCcwIcon,
   ServerIcon,
   XCircleIcon,
@@ -65,6 +62,7 @@ import {
 import {
   Alert,
   AlertDescription,
+  AlertStrip,
   AlertTitle,
   Button,
   CopyButton,
@@ -75,6 +73,8 @@ import {
   DialogTitle,
   ICON_GAP,
   ICON_SIZE,
+  KeyValue,
+  KeyValueRow,
   Pill,
   RuledSection,
   Spinner,
@@ -217,7 +217,7 @@ const FACT_LABEL_WIDTH: Record<"zh" | "en", string> = {
 function FactLabel({ icon, label, width }: { icon: string; label: string; width: string }) {
   return (
     <span className={`inline-flex items-center gap-1.5 ${width}`}>
-      <GlyphIcon d={icon} size={ICON_SIZE.inlineGlyph} className="ui-icon-decor text-fg-subtle" />
+      <IconGlyph d={icon} size={ICON_SIZE.inlineGlyph} className="ui-icon-decor text-fg-subtle" />
       {label}
     </span>
   );
@@ -402,7 +402,7 @@ function CheckRow({ line }: { line: CheckLine }) {
         {line.glyph === null ? (
           <Dot tone="neutral" />
         ) : (
-          <GlyphIcon d={line.glyph} size={ICON_SIZE.rowLead} className={toneInk[line.tone]} />
+          <IconGlyph d={line.glyph} size={ICON_SIZE.rowLead} className={toneInk[line.tone]} />
         )}
       </span>
       <span className="min-w-0">
@@ -586,9 +586,9 @@ export function MachineDetailBody({
   return (
     <div className="space-y-6">
       {error !== null && (
-        <NoticeStrip tone="danger" className="rounded-md border px-3 py-2 text-sm">
+        <AlertStrip tone="danger" className="rounded-md border px-3 py-2 text-sm">
           {error}
-        </NoticeStrip>
+        </AlertStrip>
       )}
 
       <div className="space-y-3">

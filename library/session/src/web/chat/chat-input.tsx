@@ -111,7 +111,6 @@ import {
   Chip,
   ChipRow,
   ComposerCard,
-  GlyphIcon,
   ICONS,
   MenuSelect,
   MenuTitle,
@@ -119,12 +118,9 @@ import {
   ProviderLogo,
   SendButton,
   SlashMenuRows,
-  noAutofill,
-  toastError,
-  toastInfo,
   type TagInputChip,
 } from "@prismshadow/penguin-ui";
-import { SlidersVerticalIcon, Undo2Icon } from "@prismshadow/penguin-ui/icons";
+import { SlidersVerticalIcon, TargetArrowIcon, Undo2Icon } from "@prismshadow/penguin-ui/icons";
 import {
   Alert,
   AlertDescription,
@@ -138,6 +134,9 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
   ICON_SIZE,
+  noAutofill,
+  toastError,
+  toastInfo,
 } from "@prismshadow/penguin-ui/primitives";
 
 import {
@@ -2617,7 +2616,7 @@ export function ChatInput({
                 goalOn ? (
                   <Chip
                     label={S.chat.goalMode}
-                    glyph={<GlyphIcon d={GOAL_ICON} size={13} className="text-fg-muted" />}
+                    glyph={<TargetArrowIcon size={13} className="text-fg-muted" />}
                     tooltip={S.chat.goalModeDesc}
                     tooltipExtra
                     removeLabel={S.chat.goalRemove}

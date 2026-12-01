@@ -1,5 +1,6 @@
 import { machineForSession } from "../../lib/session-machines";
-import { EmptyState, ICONS } from "@prismshadow/penguin-ui";
+import { ICONS } from "@prismshadow/penguin-ui";
+import { EmptyState } from "@prismshadow/penguin-ui/primitives";
 import { S } from "../../lib/strings";
 import { panelLabel } from "@prismshadow/penguin-library-session/web";
 import type { DockPanelBodyProps, PanelId } from "@prismshadow/penguin-library-session/web";

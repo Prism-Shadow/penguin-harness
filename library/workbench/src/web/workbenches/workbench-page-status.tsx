@@ -12,7 +12,8 @@
  */
 import { useMemo, type ReactNode } from "react";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
-import { Button, FailureText } from "@prismshadow/penguin-ui";
+import { FailureText } from "@prismshadow/penguin-ui";
+import { Button } from "@prismshadow/penguin-ui/primitives";
 import {
   toldFailure,
   S,

@@ -6,7 +6,7 @@
  * confirmation. What was typed or picked is a draft: closing with it asks first.
  */
 import { useId, useState, type ChangeEvent } from "react";
-import { HiddenFileInput, toastSuccess } from "@prismshadow/penguin-ui";
+import { HiddenFileInput } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,6 +25,7 @@ import {
   Input,
   Select,
   discardUnsaved,
+  toastSuccess,
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-ui/primitives";

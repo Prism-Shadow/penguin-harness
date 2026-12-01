@@ -38,8 +38,6 @@ import {
 } from "react";
 
 import {
-  GlyphIcon,
-  ICON_SIZE,
   LauncherBall,
   LauncherFan,
   SPRING_DEFAULT,
@@ -50,7 +48,13 @@ import {
   usePrefersReducedMotion,
   type SpringDriver,
 } from "@prismshadow/penguin-ui";
-import { LayoutPanelTopIcon, Maximize2Icon, Minimize2Icon } from "@prismshadow/penguin-ui/icons";
+import { ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
+import {
+  IconGlyph,
+  LayoutPanelTopIcon,
+  Maximize2Icon,
+  Minimize2Icon,
+} from "@prismshadow/penguin-ui/icons";
 
 import { useSessionPanelOpener } from "./session-panel-opener";
 import { S, toneInk } from "@prismshadow/penguin-web/internal";
@@ -439,7 +443,7 @@ function FloatingLauncher({
     key: entry.key,
     label: entry.label,
     glyphAt: (size) => (
-      <GlyphIcon
+      <IconGlyph
         d={entry.glyph}
         size={size}
         className={entry.key === "hide" ? toneInk.muted : undefined}

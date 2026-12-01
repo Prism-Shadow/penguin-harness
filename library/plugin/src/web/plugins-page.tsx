@@ -68,8 +68,6 @@ import {
   ShowcaseGrid,
   ShowcaseLayoutToggle,
   TodoNotice,
-  toastError,
-  toastSuccess,
   useShowcaseLayout,
 } from "@prismshadow/penguin-ui";
 import { DownloadIcon, SettingsIcon, UploadIcon } from "@prismshadow/penguin-ui/icons";
@@ -89,6 +87,8 @@ import {
   TabsList,
   TabsTrigger,
   Waiting,
+  toastError,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {

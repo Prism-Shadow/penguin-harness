@@ -19,14 +19,8 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 
 import type { AgentSummary, ProjectSummary } from "@prismshadow/penguin-server/api";
-import {
-  HiddenFileInput,
-  PrefRow,
-  Select,
-  UploadIcon,
-  toastError,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+import { HiddenFileInput, UploadIcon } from "@prismshadow/penguin-ui";
+import { PrefRow, Select, toastError, toastSuccess } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   S,

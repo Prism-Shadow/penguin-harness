@@ -38,9 +38,7 @@ import {
   ICONS,
   contextMenuAnchor,
   isContextMenuKey,
-  toastSuccess,
   useRowContextMenu,
-  type AnchorRect,
   type ContextMenuEventLike,
 } from "@prismshadow/penguin-ui";
 import {
@@ -49,6 +47,8 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  toastSuccess,
+  type AnchorRect,
 } from "@prismshadow/penguin-ui/primitives";
 
 import type { LinkRow } from "@prismshadow/penguin-web-plugin";

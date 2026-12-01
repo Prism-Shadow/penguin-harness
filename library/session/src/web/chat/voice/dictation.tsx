@@ -22,11 +22,10 @@ import {
   MicrophoneMeter,
   RecordButton,
   ToolbarTrigger,
-  toastError,
-  toastInfo,
   useEscLayer,
   useMicrophoneLevels,
 } from "@prismshadow/penguin-ui";
+import { toastError, toastInfo } from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   apiErrorText,

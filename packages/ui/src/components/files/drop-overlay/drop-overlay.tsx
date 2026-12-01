@@ -16,7 +16,7 @@
  * Its own paint is clipped there, leaving the target's focus, menus and handles unrestricted.
  */
 import { ICON_SIZE } from "../../../icon-scale";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { IconGlyph } from "../../../primitives/lucide-icons";
 
 /** The card's glyph in the veil: it anchors the card on its own, larger than any row's mark. */
 const VEIL_GLYPH_PX = 28;
@@ -42,7 +42,7 @@ export function DropOverlay({ variant = "veil", title, description, glyph }: Dro
       >
         <div className="absolute inset-1 rounded-lg border-2 border-dashed border-fg-subtle bg-canvas/40" />
         <div className="relative flex items-center gap-2 rounded-md border border-line-emphasis bg-surface/95 px-3 py-1.5 text-xs font-medium text-fg shadow-sm">
-          <GlyphIcon d={glyph} size={ICON_SIZE.rowLead} className="text-fg-subtle" />
+          <IconGlyph d={glyph} size={ICON_SIZE.rowLead} className="text-fg-subtle" />
           <span className="truncate">{title}</span>
         </div>
       </div>
@@ -55,7 +55,7 @@ export function DropOverlay({ variant = "veil", title, description, glyph }: Dro
       data-clip-surface=""
     >
       <div className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-fg-subtle bg-surface/80 px-10 py-8 text-center">
-        <GlyphIcon d={glyph} size={VEIL_GLYPH_PX} className="text-fg-subtle" />
+        <IconGlyph d={glyph} size={VEIL_GLYPH_PX} className="text-fg-subtle" />
         <p className="text-base font-medium text-fg">{title}</p>
         {description !== undefined && <p className="text-xs text-fg-muted">{description}</p>}
       </div>

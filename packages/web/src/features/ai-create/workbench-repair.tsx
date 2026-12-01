@@ -19,7 +19,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
-import { ICONS, toastError } from "@prismshadow/penguin-ui";
+import { ICONS } from "@prismshadow/penguin-ui";
 import { SparklesIcon } from "@prismshadow/penguin-ui/icons";
 import {
   AlertDialog,
@@ -29,6 +29,7 @@ import {
   AlertDialogContent,
   AlertDialogFooter,
   Button,
+  toastError,
 } from "@prismshadow/penguin-ui/primitives";
 import type { FailedWorkbench } from "../../lib/workbench-load-failure";
 import { useAiBridge, type AiChatRequest } from "./ai-bridge";

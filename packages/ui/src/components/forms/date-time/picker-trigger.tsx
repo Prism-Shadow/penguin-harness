@@ -20,8 +20,8 @@
 import { useCallback, useId, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
+import { IconGlyph } from "../../../primitives/lucide-icons";
 import { useUiStrings } from "../../../strings";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 import { CloseIcon } from "../../icons/marks/marks";
 import { Field, controlBase } from "../field/field";
 import { usePortalPanel } from "../../overlays/portal-panel/use-portal-panel";
@@ -182,7 +182,7 @@ export function PickerTrigger({
         >
           <span className={`min-w-0 flex-1 truncate tabular-nums ${ink}`}>{shown}</span>
           {!showClear && (
-            <GlyphIcon
+            <IconGlyph
               d={glyph}
               size={MARK_SIZE[size]}
               className={`pointer-events-none absolute top-1/2 -translate-y-1/2 ${MARK_AT[size]} text-fg-subtle`}

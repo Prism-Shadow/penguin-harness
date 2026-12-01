@@ -15,7 +15,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { UsageErrorItem, UsageErrors } from "@prismshadow/penguin-server/api";
-import { Pager, toastSuccess } from "@prismshadow/penguin-ui";
+import { Pager } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,6 +24,7 @@ import {
   AlertDialogContent,
   AlertDialogFooter,
   Badge,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {

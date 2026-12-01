@@ -82,6 +82,8 @@ export function FieldLabel({
   );
 }
 
+const Label = FieldLabel;
+
 /**
  * A group's title: the `<legend>` of a fieldset whose controls answer one question together (a
  * radio group, a row of choice chips, a segmented control), in the field label's look and with
@@ -175,9 +177,9 @@ export function Field({
       <div className="block">
         <span className="mb-1 flex items-center gap-1">
           {hasLabel && (
-            <FieldLabel required={required} htmlFor={controlId} block={false}>
+            <Label required={required} htmlFor={controlId} block={false}>
               {label}
-            </FieldLabel>
+            </Label>
           )}
           <InfoPopover {...(infoLabel !== undefined ? { label: infoLabel } : {})}>
             {info}
@@ -190,7 +192,7 @@ export function Field({
   }
   return (
     <label className="block">
-      {hasLabel && <FieldLabel required={required}>{label}</FieldLabel>}
+      {hasLabel && <Label required={required}>{label}</Label>}
       {children}
       {below}
     </label>

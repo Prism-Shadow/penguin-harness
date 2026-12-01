@@ -53,6 +53,16 @@ vi.mock("@prismshadow/penguin-ui", async (importOriginal) => {
   };
 });
 
+vi.mock("@prismshadow/penguin-ui/primitives", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-ui/primitives")>();
+  return {
+    ...actual,
+    toastSuccess: (text: string) => toasts.push(`success: ${text}`),
+    toastAttention: (text: string) => toasts.push(`attention: ${text}`),
+    toastError: (text: string) => toasts.push(`error: ${text}`),
+  };
+});
+
 const ORIGIN = "https://ph.example.com";
 
 const tab = (id: number, title: string, url: string): BuiltinBrowserTab => ({

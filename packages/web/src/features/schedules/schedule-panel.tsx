@@ -24,8 +24,8 @@ import type {
   ScheduleItem,
   SessionInfo,
 } from "@prismshadow/penguin-server/api";
-import { GlyphIcon, ICONS, SettingsEmpty, toastSuccess } from "@prismshadow/penguin-ui";
-import { MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
+import { ICONS } from "@prismshadow/penguin-ui";
+import { IconGlyph, MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,8 +41,10 @@ import {
   ICON_SIZE,
   SearchInput,
   Segmented,
+  SettingsEmpty,
   Switch,
   Waiting,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "../../api/endpoints";
 import { AgentLocationContext } from "../../lib/agent-location";
@@ -88,7 +90,7 @@ function StateGlyph({ item }: { item: ScheduleItem }) {
           : ICONS.info;
   return (
     <span className={`shrink-0 ${tone}`} data-tooltip={item.invalidReason ?? name}>
-      <GlyphIcon d={d} size={ICON_SIZE.rowLead} filled={glyph === "play"} />
+      <IconGlyph d={d} size={ICON_SIZE.rowLead} filled={glyph === "play"} />
       <span className="sr-only">{name}</span>
     </span>
   );

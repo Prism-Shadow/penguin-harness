@@ -8,7 +8,13 @@
  * drafted), only the title is drawn: the actions and notices concern the group in use.
  */
 import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
-import { Button, HelpFold, InfoPopover, NoticeStrip, Spinner } from "@prismshadow/penguin-ui";
+import {
+  AlertStrip,
+  Button,
+  HelpFold,
+  InfoPopover,
+  Spinner,
+} from "@prismshadow/penguin-ui/primitives";
 import { S, toneInk, localizedText, type Locale } from "@prismshadow/penguin-web/internal";
 import { switchedOff } from "./plugin-config-draft";
 
@@ -101,9 +107,9 @@ export function ConfigNotices({
               <span className="min-w-0 break-words">{localized(notice.text, notice.textZh)}</span>
             </p>
           ) : notice.tone === "attention" ? (
-            <NoticeStrip tone="attention" as="p" key={i} className="rounded-md px-3 py-2 text-xs">
+            <AlertStrip tone="attention" as="p" key={i} className="rounded-md px-3 py-2 text-xs">
               {localized(notice.text, notice.textZh)}
-            </NoticeStrip>
+            </AlertStrip>
           ) : (
             <p key={i} className="text-xs text-fg-muted">
               {localized(notice.text, notice.textZh)}

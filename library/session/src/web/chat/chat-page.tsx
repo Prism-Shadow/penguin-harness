@@ -1,5 +1,6 @@
 import { useEffect } from "react";
-import { AppWindow, Skeleton, WallpaperSurface, WindowStack } from "@prismshadow/penguin-ui";
+import { AppWindow, WallpaperSurface, WindowStack } from "@prismshadow/penguin-ui";
+import { Skeleton } from "@prismshadow/penguin-ui/primitives";
 import { publishPageAgent, usePaneFocus } from "@prismshadow/penguin-web/internal";
 
 import { useChatController } from "./session/use-chat-controller";

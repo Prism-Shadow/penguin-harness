@@ -36,7 +36,7 @@ import type {
   ProviderConnectionDto,
   ProviderConnectionUpdate,
 } from "@prismshadow/penguin-server/api";
-import { Link, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
+import { Link } from "@prismshadow/penguin-ui";
 import {
   Button,
   Checkbox,
@@ -51,6 +51,8 @@ import {
   Input,
   Label,
   PasswordInput,
+  toastInfo,
+  toastSuccess,
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-ui/primitives";

@@ -16,14 +16,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Chevron,
   ContextMenu,
-  GlyphIcon,
   ICONS,
   PageFrame,
   PageHeader,
   StatusIcon,
-  toastSuccess,
 } from "@prismshadow/penguin-ui";
-import { MessageCircleTextIcon, ServerIcon, UserIcon } from "@prismshadow/penguin-ui/icons";
+import {
+  IconGlyph,
+  MessageCircleTextIcon,
+  ServerIcon,
+  UserIcon,
+} from "@prismshadow/penguin-ui/icons";
 import {
   Button,
   Card,
@@ -35,6 +38,7 @@ import {
   Pill,
   Segmented,
   Skeleton,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import {
   apiErrorText,
@@ -747,7 +751,7 @@ function SessionGroup({
       >
         <div className="flex min-w-48 flex-1 items-center gap-2 pl-3">
           <Chevron open={open} size={12} className="text-fg-muted" />
-          <GlyphIcon d={icon} size={ICON_SIZE.inlineGlyph} className="shrink-0 text-fg-muted" />
+          <IconGlyph d={icon} size={ICON_SIZE.inlineGlyph} className="shrink-0 text-fg-muted" />
           <span className="truncate font-semibold text-fg">{title}</span>
           {meta !== undefined && <span className="min-w-0 truncate text-fg-muted">{meta}</span>}
         </div>

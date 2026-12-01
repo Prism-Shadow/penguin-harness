@@ -40,8 +40,8 @@
 import { useEffect, type ReactNode } from "react";
 
 import type { OrgEmployeeItem, OrgEmployeeState } from "@prismshadow/penguin-server/api";
-import { Dot, GlyphIcon, Legend, useRowContextMenu, type ToneName } from "@prismshadow/penguin-ui";
-import { FolderIcon, MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
+import { Dot, Legend, useRowContextMenu, type ToneName } from "@prismshadow/penguin-ui";
+import { AlertCircleIcon, FolderIcon, MoreHorizontalIcon } from "@prismshadow/penguin-ui/icons";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -61,7 +61,6 @@ import {
 
 import { EmployeeAvatar } from "./employee-avatar";
 import { budgetTone } from "./finance-tree";
-import { INVALID_ICON } from "./shared";
 import { CHART_NODE_H, CHART_NODE_W, workspaceTail } from "./org-chart-tree";
 import { employeeStateTone } from "./chart-view";
 
@@ -206,7 +205,7 @@ export function ChartCard({
           >
             {flag !== undefined ? (
               <span className={toneInk.danger}>
-                <GlyphIcon d={INVALID_ICON} size={10} />
+                <AlertCircleIcon size={10} />
               </span>
             ) : (
               <FolderIcon size={10} />

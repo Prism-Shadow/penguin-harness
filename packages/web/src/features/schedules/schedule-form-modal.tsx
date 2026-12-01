@@ -27,7 +27,7 @@ import type {
   ScheduleUpsertRequest,
   SessionInfo,
 } from "@prismshadow/penguin-server/api";
-import { PickerList, toastSuccess } from "@prismshadow/penguin-ui";
+import { PickerList } from "@prismshadow/penguin-ui";
 import {
   Button,
   Checkbox,
@@ -44,6 +44,7 @@ import {
   Label,
   Select,
   Textarea,
+  toastSuccess,
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-ui/primitives";

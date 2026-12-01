@@ -248,3 +248,6 @@ export function DropdownMenuRadioItem({
 
 export const DropdownMenuSeparator = MenuSeparator;
 export const DropdownMenuLabel = MenuLabel;
+/** Standalone `role="menu"` list container when composing inside `<DropdownMenuContent bare>` or custom surfaces. */
+export const DropdownMenuList = Menu;
+export type { AnchorRect, DropdownPortal, MenuDensity };

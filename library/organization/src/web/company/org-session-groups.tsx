@@ -37,13 +37,12 @@ import {
   ActivityIcon,
   CloseIcon,
   FolderSection,
-  ICONS,
   NAV_FILL,
   RailDivider,
   railItemClass,
-  toastSuccess,
   useRowContextMenu,
 } from "@prismshadow/penguin-ui";
+import { AlertCircleIcon, SendIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
   DropdownMenu,
@@ -51,6 +50,7 @@ import {
   ICON_GAP,
   ICON_SIZE,
   Waiting,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import {
   api,
@@ -62,7 +62,6 @@ import {
   useProject,
   useLiveSessionStatuses,
   writeClipboard,
-  Icon,
   DESK_ROW_ACTIONS,
   SessionRowHoverActions,
   SessionRowMenuRows,
@@ -79,7 +78,6 @@ import { useCompany } from "./company-state";
 
 import { EmployeeAvatar, FACE_PX } from "./employee-avatar";
 
-import { INVALID_ICON } from "./shared";
 import {
   deskRowLabel,
   deskRows,
@@ -260,7 +258,7 @@ function DeskRow({
               data-tooltip={S.messaging.enabledIndicator[messagingChannel]}
               className="shrink-0 text-gray-400 dark:text-gray-500"
             >
-              <Icon d={ICONS.paperPlane} size={ICON_SIZE.rowMark} />
+              <SendIcon size={ICON_SIZE.rowMark} />
               <span className="sr-only">{S.messaging.enabledIndicator[messagingChannel]}</span>
             </span>
           )}
@@ -281,7 +279,7 @@ function DeskRow({
               data-tooltip={S.company.sessionList.agentMissing}
               className={`shrink-0 ${toneInk.danger}`}
             >
-              <Icon d={INVALID_ICON} size={ICON_SIZE.rowMark} />
+              <AlertCircleIcon size={ICON_SIZE.rowMark} />
               <span className="sr-only">{S.company.sessionList.agentMissing}</span>
             </span>
           )}

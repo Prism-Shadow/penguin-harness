@@ -15,13 +15,7 @@
  */
 import { useState, type ChangeEvent } from "react";
 import type { ThemeInvalidDetails, ThemePackDto } from "@prismshadow/penguin-server/api";
-import {
-  DownloadIcon,
-  HiddenFileInput,
-  UploadIcon,
-  toastError,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+import { DownloadIcon, HiddenFileInput, UploadIcon } from "@prismshadow/penguin-ui";
 import { Trash2Icon } from "@prismshadow/penguin-ui/icons";
 import {
   AlertDialog,
@@ -37,6 +31,8 @@ import {
   SettingRow,
   SettingsGroup,
   buttonClass,
+  toastError,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {

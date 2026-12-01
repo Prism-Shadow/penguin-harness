@@ -19,7 +19,6 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { MemoryFolderFile, SessionInfo } from "@prismshadow/penguin-server/api";
 import {
   CodeSurface,
-  GlyphIcon,
   ICONS,
   Md,
   bodyWithoutFrontmatter,
@@ -27,6 +26,7 @@ import {
 } from "@prismshadow/penguin-ui";
 import {
   ArrowLeftCenteredIcon,
+  IconGlyph,
   PaperclipIcon,
   SquareArrowOutUpRightIcon,
 } from "@prismshadow/penguin-ui/icons";
@@ -181,7 +181,7 @@ export function ChatMemoryView({
             <span className="sr-only">{S.chat.memoryBack}</span>
           </button>
           <span data-tooltip={glyph.title} className="shrink-0 text-gray-400">
-            <GlyphIcon d={glyph.d} size={ICON_SIZE.rowLead} />
+            <IconGlyph d={glyph.d} size={ICON_SIZE.rowLead} />
             <span className="sr-only">{glyph.title}</span>
           </span>
           <p className="min-w-0 flex-1 truncate font-mono text-sm font-semibold">
@@ -339,7 +339,7 @@ export function ChatMemoryView({
             <div key={`${group.scope} ${group.scopeKey}`} className="pb-2">
               <div className="flex items-center gap-2 px-3.5 py-1.5">
                 <span className="shrink-0 text-gray-400">
-                  <GlyphIcon d={SCOPE_ICON[group.scope]} size={ICON_SIZE.inlineGlyph} />
+                  <IconGlyph d={SCOPE_ICON[group.scope]} size={ICON_SIZE.inlineGlyph} />
                 </span>
                 <p
                   className="min-w-0 flex-1 truncate text-xs text-gray-500 dark:text-gray-400"

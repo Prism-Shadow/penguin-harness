@@ -39,7 +39,7 @@ import type {
   OrgTicketUpdateRequest,
 } from "@prismshadow/penguin-server/api";
 
-import { Chevron, KeyValue, KeyValueRow, Text, toastSuccess } from "@prismshadow/penguin-ui";
+import { Chevron, Text } from "@prismshadow/penguin-ui";
 import {
   Alert,
   AlertDescription,
@@ -62,6 +62,8 @@ import {
   ICON_GAP,
   ICON_SIZE,
   Input,
+  KeyValue,
+  KeyValueRow,
   Label,
   RuledSection,
   Segmented,
@@ -69,6 +71,7 @@ import {
   Skeleton,
   Textarea,
   guardLeave,
+  toastSuccess,
   useFormDraft,
   useGuardedClose,
   useUnsavedChanges,

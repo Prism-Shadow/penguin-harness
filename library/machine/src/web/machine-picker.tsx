@@ -8,8 +8,7 @@
  * The trigger names the field (`aria-label`); the selected option's text says which machine is
  * in view.
  */
-import { Select } from "@prismshadow/penguin-ui";
-import type { ControlSize } from "@prismshadow/penguin-ui";
+import { Select, type ControlSize } from "@prismshadow/penguin-ui/primitives";
 
 export interface MachineChoice {
   value: string;

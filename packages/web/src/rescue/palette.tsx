@@ -15,7 +15,8 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import type { HostCommand, HostCommandOffer } from "@prismshadow/penguin-server/api";
-import { CommandPalette, toastInfo, type PaletteAction } from "@prismshadow/penguin-ui";
+import { CommandPalette, type PaletteAction } from "@prismshadow/penguin-ui";
+import { toastInfo } from "@prismshadow/penguin-ui/primitives";
 import * as api from "../api/endpoints";
 import { toastApiError } from "../lib/toast-api-error";
 import { setSafeMode, useSafeMode } from "./safe-mode";

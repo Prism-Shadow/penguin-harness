@@ -30,16 +30,7 @@ import type {
   PluginModuleRequest,
   PluginModuleRequestsResponse,
 } from "@prismshadow/penguin-server/api";
-import {
-  ICONS,
-  ListRow,
-  NoticeStrip,
-  SettingsList,
-  StatusMark,
-  toastAttention,
-  toastSuccess,
-  type ToneName,
-} from "@prismshadow/penguin-ui";
+import { ICONS, ListRow, SettingsList, StatusMark, type ToneName } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -47,7 +38,10 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
+  AlertStrip,
   Button,
+  toastAttention,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
@@ -140,9 +134,9 @@ export function PluginModuleRequests({
   // rather than showing an empty list.
   if (ledger.value === null && ledger.error !== null) {
     return (
-      <NoticeStrip tone="attention" as="p" className="rounded-md px-3 py-2 text-xs">
+      <AlertStrip tone="attention" as="p" className="rounded-md px-3 py-2 text-xs">
         {S.settings.moduleRequests.unreadable(machineName ?? null, ledger.error)}
-      </NoticeStrip>
+      </AlertStrip>
     );
   }
 

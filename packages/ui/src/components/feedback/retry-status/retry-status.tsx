@@ -42,10 +42,14 @@
  */
 import { useState } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
+import {
+  HourglassIcon,
+  PauseIcon,
+  XCircleIcon,
+  type NamedIcon,
+} from "../../../primitives/lucide-icons";
 import { TextAction } from "../../actions/text-action/text-action";
 import { ClampedText } from "../../content/clamped-text/clamped-text";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
 import { Spinner } from "../../icons/spinner/spinner";
 import { CountdownText } from "./countdown-text";
 import { useCountdown } from "./use-countdown";
@@ -160,12 +164,12 @@ export interface RetryStatusProps extends Omit<RetryActionsProps, "attemptKey"> 
 const LIVE: ReadonlySet<RetryPhase> = new Set<RetryPhase>(["trying", "waiting"]);
 
 /** The mark each phase draws: a glyph and the ink it takes. The spinner is `trying`'s. */
-const MARK: Record<Exclude<RetryPhase, "trying">, { glyph: string; ink: string }> = {
-  waiting: { glyph: ICONS.hourglass, ink: "text-tone-attention-fg" },
-  gaveUp: { glyph: ICONS.xCircle, ink: "text-tone-danger-fg" },
+const MARK: Record<Exclude<RetryPhase, "trying">, { Icon: NamedIcon; ink: string }> = {
+  waiting: { Icon: HourglassIcon, ink: "text-tone-attention-fg" },
+  gaveUp: { Icon: XCircleIcon, ink: "text-tone-danger-fg" },
   // A person's own stop: nothing runs until they retry, which is the attention tone's meaning.
-  cancelled: { glyph: ICONS.pause, ink: "text-tone-attention-fg" },
-  blocked: { glyph: ICONS.xCircle, ink: "text-tone-danger-fg" },
+  cancelled: { Icon: PauseIcon, ink: "text-tone-attention-fg" },
+  blocked: { Icon: XCircleIcon, ink: "text-tone-danger-fg" },
 };
 
 /**
@@ -185,10 +189,10 @@ function PhaseMark({ phase, label }: { phase: RetryPhase; label: string }) {
       </span>
     );
   }
-  const mark = MARK[phase];
+  const { Icon, ink } = MARK[phase];
   return (
     <span className={MARK_BOX} style={MARK_WIDTH}>
-      <GlyphIcon d={mark.glyph} size={ICON_SIZE.inlineGlyph} className={mark.ink} />
+      <Icon size={ICON_SIZE.inlineGlyph} className={ink} />
     </span>
   );
 }

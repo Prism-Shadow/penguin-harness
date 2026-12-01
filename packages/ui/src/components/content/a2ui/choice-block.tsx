@@ -38,8 +38,7 @@ import type { A2uiStrings } from "../../../strings";
 import { Button } from "../../actions/button/button";
 import { ChoiceGroup } from "../../forms/choice-group/choice-group";
 import type { ChoiceGroupOption } from "../../forms/choice-group/choice-group";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
+import { PenLineIcon } from "../../../primitives/lucide-icons";
 import { useA2uiActions } from "./actions";
 import type { A2uiActions } from "./actions";
 import { useA2uiDraft } from "./draft";
@@ -124,7 +123,7 @@ function SingleChoice({
       value: OTHER,
       label: strings.other,
       // A pen in the disc's place: this one is written, not picked.
-      lead: <GlyphIcon d={ICONS.penLine} size={ICON_SIZE.rowLead} />,
+      lead: <PenLineIcon size={ICON_SIZE.rowLead} />,
       muted: true,
     });
   }

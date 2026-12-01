@@ -33,8 +33,7 @@ import type {
   SessionSandbox,
   SessionSandboxPreset,
 } from "@prismshadow/penguin-server/api";
-import { GlyphIcon } from "@prismshadow/penguin-ui";
-import { MoreHorizontalIcon, SettingsIcon } from "@prismshadow/penguin-ui/icons";
+import { IconGlyph, MoreHorizontalIcon, SettingsIcon } from "@prismshadow/penguin-ui/icons";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -77,7 +76,7 @@ import type {
  */
 function LevelGlyph({ level, size }: { level: PermissionLevel; size: number }) {
   return (
-    <GlyphIcon
+    <IconGlyph
       d={PERMISSION_LEVEL_GLYPH[level]}
       size={size}
       className={toneInk[PERMISSION_LEVEL_TONE[level]]}

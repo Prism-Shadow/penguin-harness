@@ -16,13 +16,12 @@
 import { useState } from "react";
 import type { ComponentType } from "react";
 import {
-  Button,
   ErrorReportDialog,
-  NoticeStrip,
   TextAction,
   exceptionReport,
   type ErrorReport,
 } from "@prismshadow/penguin-ui";
+import { AlertStrip, Button } from "@prismshadow/penguin-ui/primitives";
 import { useShortcutLabel } from "../lib/shortcuts/use-keymap";
 import { S } from "../lib/strings";
 import { HarnessHistoryOverlay } from "./harness-history-overlay";
@@ -55,7 +54,7 @@ export function RescuePanel({
           {t.title}
         </h1>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">{t.desc}</p>
-        <NoticeStrip
+        <AlertStrip
           tone="danger"
           className="mt-4 rounded-md border px-3 py-2 font-mono text-xs break-words whitespace-pre-wrap"
         >
@@ -67,7 +66,7 @@ export function RescuePanel({
           >
             {S.report.action}
           </TextAction>
-        </NoticeStrip>
+        </AlertStrip>
         {safe ? (
           <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">{t.safeNote}</p>
         ) : null}

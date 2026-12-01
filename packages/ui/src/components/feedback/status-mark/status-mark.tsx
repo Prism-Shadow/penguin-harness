@@ -19,8 +19,8 @@
  */
 import type { HTMLAttributes } from "react";
 import { ICON_GAP, ICON_SIZE } from "../../../icon-scale";
+import { IconGlyph } from "../../../primitives/lucide-icons";
 import type { ToneName } from "../../../tokens";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
 
 /** The glyph's ink per tone: the tone's foreground token. */
 const INK: Readonly<Record<ToneName, string>> = {
@@ -68,7 +68,7 @@ export function StatusMark({
         : {})}
       {...rest}
     >
-      <GlyphIcon
+      <IconGlyph
         d={glyph}
         size={ICON_SIZE.inlineGlyph}
         className={tone === undefined ? "text-fg-subtle" : INK[tone]}

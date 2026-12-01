@@ -38,7 +38,7 @@ import { TimeField } from "../../forms/date-time/time-field";
 import {
   FieldError,
   FieldHint,
-  FieldLabel,
+  FieldLabel as Label,
   FieldLegend,
   RequiredMark,
 } from "../../forms/field/field";
@@ -367,9 +367,9 @@ function SwitchField({ field, answer, onChange, disabled }: FieldControlProps) {
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <FieldLabel htmlFor={id} required={field.required} block={false}>
+        <Label htmlFor={id} required={field.required} block={false}>
           <InlineText text={field.label} />
-        </FieldLabel>
+        </Label>
         {field.hint !== undefined && (
           <FieldHint>
             <span id={hintId}>

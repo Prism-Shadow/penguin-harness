@@ -111,6 +111,8 @@ vi.mock("@prismshadow/penguin-ui/primitives", async (original) => ({
   AlertDialogContent: (props: { children?: unknown }) => h("div", null, props.children as never),
   AlertDialogAction: (props: { onClick?: () => void }) =>
     h("button", { "data-confirm": true, onClick: props.onClick }, "confirm"),
+  toastError: vi.fn(),
+  toastSuccess: vi.fn(),
 }));
 vi.mock("../src/api/endpoints", () => ({
   getInstalledPlugins: vi.fn(),

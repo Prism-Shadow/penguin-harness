@@ -9,9 +9,8 @@
  */
 import type { ReactNode } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import { MenuIcon } from "../../../primitives/lucide-icons";
 import { NavigationBackdrop } from "../app-shell/wallpaper";
-import { ICONS } from "../../icons/icons";
 
 export interface MobileTopBarProps {
   /** The product's name beside the button. */
@@ -36,7 +35,7 @@ export function MobileTopBar({ title, menuLabel, menuHint, menuBadge, onMenu }: 
         onClick={onMenu}
         className="relative flex h-9 w-9 items-center justify-center rounded-md text-fg-muted transition-colors duration-150 hover:bg-line-muted hover:text-fg"
       >
-        <GlyphIcon d={ICONS.menu} size={ICON_SIZE.sectionMark} />
+        <MenuIcon size={ICON_SIZE.sectionMark} />
         {menuBadge}
       </button>
       <span className="text-sm font-semibold">{title}</span>

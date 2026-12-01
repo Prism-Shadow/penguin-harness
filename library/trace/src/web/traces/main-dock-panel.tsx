@@ -1,4 +1,4 @@
-import { EmptyState } from "@prismshadow/penguin-ui";
+import { EmptyState } from "@prismshadow/penguin-ui/primitives";
 import { S, NAV_ICONS, useChatSession } from "@prismshadow/penguin-web/internal";
 import { panelLabel, DockPanelBodyProps, PanelId } from "@prismshadow/penguin-web/internal-hub";
 import { TracePanel } from "./trace-panel";

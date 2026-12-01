@@ -34,9 +34,8 @@ import { useId } from "react";
 import type { ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ICON_SIZE } from "../../../icon-scale";
+import { HelpCircleIcon } from "../../../primitives/lucide-icons";
 import { useUiStrings } from "../../../strings";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
 import { useHoverDisclosure } from "../hover-disclosure/use-hover-disclosure";
 import { usePortalPanel } from "../portal-panel/use-portal-panel";
 
@@ -91,7 +90,7 @@ export function InfoPopover({
         {...triggerProps}
         className={`inline-flex shrink-0 items-center justify-center rounded-full text-fg-subtle transition-colors duration-150 hover:text-fg-muted ${className}`}
       >
-        <GlyphIcon d={ICONS.helpCircle} size={size} />
+        <HelpCircleIcon size={size} />
       </button>
       {open &&
         position &&

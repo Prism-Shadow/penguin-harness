@@ -11,7 +11,6 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { ServerSettingsResponse } from "@prismshadow/penguin-server/api";
-import { SettingsGroup, SettingsSection } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,6 +18,8 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
+  SettingsGroup,
+  SettingsSection,
   ToggleRow,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "./api";

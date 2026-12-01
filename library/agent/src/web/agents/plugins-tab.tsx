@@ -40,17 +40,15 @@ import type {
   WorkbenchInfo,
   WorkbenchesResponse,
 } from "@prismshadow/penguin-server/api";
+import { SettingsList, SubPageBar, useMarkedRow } from "@prismshadow/penguin-ui";
 import {
+  AlertStrip,
   Button,
   HelpFold,
-  NoticeStrip,
   SearchInput,
-  SettingsList,
-  SubPageBar,
   ToggleRow,
   toastSuccess,
-  useMarkedRow,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   useAgentLocation,
@@ -526,12 +524,12 @@ export function PluginsTab({
       </HelpFold>
 
       {lists === null && error !== null && (
-        <NoticeStrip tone="danger">
+        <AlertStrip tone="danger">
           {error}
           <Button variant="secondary" size="sm" onClick={() => void load()}>
             {S.common.retry}
           </Button>
-        </NoticeStrip>
+        </AlertStrip>
       )}
 
       {!(lists === null && error !== null) && body[subPage]()}

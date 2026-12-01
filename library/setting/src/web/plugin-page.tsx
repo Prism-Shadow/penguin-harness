@@ -18,7 +18,9 @@
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import type { SettingsSectionCode } from "@prismshadow/penguin-web-plugin";
-import { GlyphIcon, ICON_GAP, ICON_SIZE, ICONS, Pill, RuledSection } from "@prismshadow/penguin-ui";
+import { ICONS } from "@prismshadow/penguin-ui";
+import { IconGlyph } from "@prismshadow/penguin-ui/icons";
+import { ICON_GAP, ICON_SIZE, Pill, RuledSection } from "@prismshadow/penguin-ui/primitives";
 import { S, glyphOf, useSessionsIfAny } from "@prismshadow/penguin-web/internal";
 import { SkillIcon } from "@prismshadow/penguin-web/internal-hub";
 import type { PluginPage, PluginSectionRef } from "./lib/plugin-pages";
@@ -34,7 +36,7 @@ type Page = PluginPage<SettingsSectionCode>;
 export function PluginPageIcon({ page, size }: { page: Page; size: number }) {
   const icon = page.library?.icon ?? page.icon;
   const glyph = glyphOf(page.glyph);
-  if (icon === undefined && glyph !== "") return <GlyphIcon d={glyph} size={size} />;
+  if (icon === undefined && glyph !== "") return <IconGlyph d={glyph} size={size} />;
   return <SkillIcon icon={icon} fallback={ICONS.puzzle} size={size} />;
 }
 

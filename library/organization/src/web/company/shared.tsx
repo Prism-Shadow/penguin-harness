@@ -15,7 +15,7 @@ import type {
   OrgTicketPriority,
   OrgTicketStatus,
 } from "@prismshadow/penguin-server/api";
-import { ICONS, Ring, type BadgeStyle, type ToneName } from "@prismshadow/penguin-ui";
+import { ICONS, Ring, type ToneName } from "@prismshadow/penguin-ui";
 import { ArrowUpRightIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Alert,
@@ -28,6 +28,7 @@ import {
   Label,
   Pill,
   ProgressBar,
+  type BadgeStyle,
 } from "@prismshadow/penguin-ui/primitives";
 
 import { S, formatMoney, formatPercent, toneDot, toneInk } from "@prismshadow/penguin-web/internal";

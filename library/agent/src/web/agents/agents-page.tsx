@@ -49,22 +49,25 @@ import { Link, useLocation, useNavigate } from "react-router";
 import type { AgentAuthor, AgentSummary } from "@prismshadow/penguin-server/api";
 import {
   AgentAvatar,
-  GlyphIcon,
   ICONS,
-  NoticeStrip,
   PageFrame,
   PageHeader,
   Sparkline,
   TodoNotice,
   UpdatePill,
-  toastSuccess,
 } from "@prismshadow/penguin-ui";
 import {
+  BarChart3Icon,
   Building2Icon,
+  ClockCompactIcon,
   DownloadIcon,
+  IconGlyph,
   LayoutPanelTopIcon,
+  MessageCircleTextIcon,
   PlugIcon,
+  PlusGlyphIcon,
   SettingsIcon,
+  Trash2Icon,
   UnplugIcon,
   UploadIcon,
 } from "@prismshadow/penguin-ui/icons";
@@ -75,6 +78,7 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
+  AlertStrip,
   Button,
   Card,
   CollapsibleSection,
@@ -88,6 +92,7 @@ import {
   Skeleton,
   SkeletonCard,
   Waiting,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
@@ -145,22 +150,14 @@ import { CreateAgentDialog, pluginPickItems } from "./create-agent-dialog";
 import { AgentExportDialog } from "./agent-export-dialog";
 import { AgentImportDialog } from "./agent-import-dialog";
 import type { PluginPickItem } from "./create-agent-dialog";
-/** Card button icons (24x24 line path, rendered via GlyphIcon). */
+/** Card stat icons (24x24 line path, rendered via IconGlyph). */
 const CARD_ICONS = {
-  /** New chat (plus sign) */
-  newChat: ICONS.plus,
-  /** Delete (trash can) */
-  trash: ICONS.trash,
-  /** Total session count (chat bubble) */
-  sessions: ICONS.bubbleLines,
   /** Vault key count (key: bow + teeth) */
   vaultKeys: ICONS.key,
   /** Schedule count: the alarm clock every scheduled-task surface wears. */
   schedules: ICONS.alarmClock,
   /** Installed skill count: the open book every skill surface wears (skill-use's BOOK_ICON). */
   skills: ICONS.bookOpen,
-  /** Usage (bar chart, same as sidebar "Usage Center") */
-  usage: ICONS.barChart,
   /** Memory count: the brain every Memory surface wears; opens the settings tab. */
   memory: ICONS.brain,
 } as const;
@@ -672,7 +669,7 @@ export function AgentsPage() {
                 className="inline-flex shrink-0 items-center gap-1 tabular-nums"
                 data-tooltip={S.agent.sessionCount(a.sessionCount)}
               >
-                <GlyphIcon d={CARD_ICONS.sessions} size={ICON_SIZE.inlineGlyph} />
+                <MessageCircleTextIcon size={ICON_SIZE.inlineGlyph} />
                 {a.sessionCount}
               </span>
             )}
@@ -721,7 +718,7 @@ export function AgentsPage() {
                   aria-label={label}
                   onClick={() => openSettingsTab(a.agentId, tab, machineId)}
                 >
-                  <GlyphIcon d={glyph} size={ICON_SIZE.inlineGlyph} />
+                  <IconGlyph d={glyph} size={ICON_SIZE.inlineGlyph} />
                   {count}
                 </button>
               ))}
@@ -742,7 +739,7 @@ export function AgentsPage() {
                 data-tooltip={`${S.agent.updatedAt} ${a.updatedAt ? formatDateTime(a.updatedAt) : "—"}`}
                 data-tooltip-extra={Boolean(a.updatedAt)}
               >
-                <GlyphIcon d={STAT_ICONS.elapsed} size={ICON_SIZE.inlineGlyph} />
+                <ClockCompactIcon size={ICON_SIZE.inlineGlyph} />
                 {a.updatedAt ? formatRelativeDays(a.updatedAt, locale) : "—"}
               </span>
             )}
@@ -777,7 +774,7 @@ export function AgentsPage() {
               {...(offReason !== null ? { title: offReason, "data-tooltip-extra": true } : {})}
               onClick={() => newChat(a.agentId, machineId)}
             >
-              <GlyphIcon d={CARD_ICONS.newChat} />
+              <PlusGlyphIcon />
               {S.chat.newSessionMenu}
             </Button>
           )}
@@ -799,11 +796,7 @@ export function AgentsPage() {
               disabled={machineId !== null}
               onClick={() => navigate(`/usage?agentId=${encodeURIComponent(a.agentId)}`)}
             >
-              <GlyphIcon
-                d={CARD_ICONS.usage}
-                size={15}
-                className="text-gray-600 dark:text-gray-300"
-              />
+              <BarChart3Icon size={15} className="text-gray-600 dark:text-gray-300" />
             </Button>
           )}
           {!system && (
@@ -831,7 +824,7 @@ export function AgentsPage() {
               aria-label={S.agent.builtinUndeletable}
               className="inline-flex cursor-not-allowed items-center justify-center rounded-md border border-transparent p-1.5 text-gray-300 dark:text-gray-600"
             >
-              <GlyphIcon d={CARD_ICONS.trash} size={15} />
+              <Trash2Icon size={15} />
             </span>
           ) : (
             <Button
@@ -851,7 +844,7 @@ export function AgentsPage() {
                 })
               }
             >
-              <GlyphIcon d={CARD_ICONS.trash} size={15} />
+              <Trash2Icon size={15} />
             </Button>
           )}
         </div>
@@ -924,9 +917,9 @@ export function AgentsPage() {
             rather than padding it with a zero the page has no meaning for. The per-card capsule
             below and the per-Agent update in settings are untouched. */}
         {heldSystemId !== null && (
-          <NoticeStrip tone="attention" as="p" className="rounded-md border px-3 py-2 text-xs">
+          <AlertStrip tone="attention" as="p" className="rounded-md border px-3 py-2 text-xs">
             {S.agent.systemIdHeld(agentDisplayName(heldSystemId))}
-          </NoticeStrip>
+          </AlertStrip>
         )}
         {kernelTodo && (
           <TodoNotice

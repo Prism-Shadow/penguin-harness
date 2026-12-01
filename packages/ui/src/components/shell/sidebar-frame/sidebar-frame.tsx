@@ -27,8 +27,7 @@
 import { useState } from "react";
 import type { ReactNode, Ref } from "react";
 import { ICON_SIZE } from "../../../icon-scale";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
+import { IconGlyph, PanelLeftCloseIcon } from "../../../primitives/lucide-icons";
 import { Chevron } from "../../icons/chevron/chevron";
 import { ChevronDown } from "../../icons/marks/marks";
 import { Text } from "../../content/typography/typography";
@@ -99,7 +98,7 @@ export function SidebarFrame({
             onClick={collapse.onClick}
             className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-fg-subtle transition-colors duration-150 hover:bg-fg/7 hover:text-fg"
           >
-            <GlyphIcon d={ICONS.chevronLeftPipe} size={ICON_SIZE.sectionMark} />
+            <PanelLeftCloseIcon size={ICON_SIZE.sectionMark} />
           </button>
         )}
         {switcher}
@@ -267,7 +266,7 @@ export function SidebarControl({
       onClick={onClick}
       className={sidebarControlClass(active)}
     >
-      {typeof glyph === "string" ? <GlyphIcon d={glyph} size={CONTROL_GLYPH} /> : glyph}
+      {typeof glyph === "string" ? <IconGlyph d={glyph} size={CONTROL_GLYPH} /> : glyph}
     </button>
   );
 }

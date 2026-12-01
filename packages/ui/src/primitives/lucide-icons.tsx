@@ -15,6 +15,7 @@ import { ICONS } from "../components/icons/icons";
 import type { IconName } from "../components/icons/icons";
 
 export { ICON_GAP, ICON_SIZE } from "../icon-scale";
+export { GlyphIcon as IconGlyph } from "../components/icons/glyph-icon/glyph-icon";
 export type { IconDecorRole };
 
 export interface NamedIconProps {

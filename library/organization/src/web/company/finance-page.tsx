@@ -33,17 +33,8 @@ import type {
   OrgEmployeeState,
   OrgFinanceResponse,
 } from "@prismshadow/penguin-server/api";
-import {
-  Chevron,
-  CloseIcon,
-  GlyphIcon,
-  ICONS,
-  StatTile,
-  noAutofill,
-  toastError,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
-import { PencilIcon } from "@prismshadow/penguin-ui/icons";
+import { Chevron, CloseIcon, ICONS, StatTile } from "@prismshadow/penguin-ui";
+import { CheckGlyphIcon, PencilIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Badge,
   Button,
@@ -62,6 +53,9 @@ import {
   TableHeaderCell,
   TableRow,
   guardLeave,
+  noAutofill,
+  toastError,
+  toastSuccess,
   useUnsavedChanges,
 } from "@prismshadow/penguin-ui/primitives";
 import {
@@ -265,7 +259,7 @@ export function BudgetEditor({
           onClick={commit}
           className={iconButtonClass}
         >
-          <GlyphIcon d={STAT_ICONS.check} size={ICON_SIZE.inlineGlyph} />
+          <CheckGlyphIcon size={ICON_SIZE.inlineGlyph} />
         </button>
         <button
           type="button"

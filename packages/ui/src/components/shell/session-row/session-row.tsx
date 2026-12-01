@@ -35,12 +35,16 @@ import {
 } from "../../icons/activity-icon/activity-icon";
 import type { ActivityIconState } from "../../icons/activity-icon/activity-icon";
 import { AgentAvatar } from "../../icons/avatars/agent-avatar";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "../../../primitives/dropdown-menu";
+import { IconGlyph, MoreHorizontalIcon } from "../../../primitives/lucide-icons";
 import { ICONS } from "../../icons/icons";
 import { NAV_FILL } from "../../navigation/nav-list/nav-list";
 import { setDragPreview } from "../../overlays/drag-preview/drag-preview";
-import { Dropdown } from "../../overlays/dropdown/dropdown";
-import { MenuItem, MenuSeparator } from "../../overlays/menu/menu";
 import type { AnchorRect } from "../../overlays/portal-panel/context-menu";
 import { useRowContextMenu } from "../../overlays/portal-panel/use-row-context-menu";
 
@@ -108,7 +112,7 @@ export function RowHoverActions({
     >
       {/* Hairline-stroke dots vanish at this size, so the ellipsis is drawn filled: the stroke
             rides on top of the fill, landing the dots at the other glyphs' weight. */}
-      <GlyphIcon d={ICONS.ellipsis} size={ROW_ACTION_GLYPH} filled />
+      <MoreHorizontalIcon size={ROW_ACTION_GLYPH} filled />
     </button>
   );
   return (
@@ -125,7 +129,7 @@ export function RowHoverActions({
             action.danger === true ? "hover:text-tone-danger-fg" : "hover:text-fg"
           }`}
         >
-          <GlyphIcon d={action.glyph} size={ROW_ACTION_GLYPH} />
+          <IconGlyph d={action.glyph} size={ROW_ACTION_GLYPH} />
         </button>
       ))}
       {!moreFirst && more}
@@ -137,7 +141,7 @@ export function RowHoverActions({
 function RowMark({ glyph, label }: { glyph: string; label: string }) {
   return (
     <span data-tooltip={label} className="shrink-0 text-fg-subtle">
-      <GlyphIcon d={glyph} size={ICON_SIZE.rowMark} />
+      <IconGlyph d={glyph} size={ICON_SIZE.rowMark} />
       <span className="sr-only">{label}</span>
     </span>
   );
@@ -374,30 +378,29 @@ export function SessionRow({
             />
           </div>
         </div>
-        <Dropdown
+        <DropdownMenu
           open={ctx.open}
           setOpen={ctx.setOpen}
-          portal={{ direction: "down", align: "left" }}
           anchorRect={ctx.anchor}
           anchorOwner={ctx.anchorOwner}
           returnFocus={ctx.returnFocus}
           className="contents"
-          menuClass="w-36"
-          button={null}
         >
-          {menuActions.map((action) => (
-            <Fragment key={action.id}>
-              {action.separated === true && <MenuSeparator />}
-              <MenuItem
-                density="sm"
-                glyph={action.glyph}
-                label={action.label}
-                danger={action.danger === true}
-                onSelect={fromMenu(action)}
-              />
-            </Fragment>
-          ))}
-        </Dropdown>
+          <DropdownMenuContent bare portal={{ direction: "down", align: "left" }} menuClass="w-36">
+            {menuActions.map((action) => (
+              <Fragment key={action.id}>
+                {action.separated === true && <DropdownMenuSeparator />}
+                <DropdownMenuItem
+                  density="sm"
+                  glyph={action.glyph}
+                  label={action.label}
+                  danger={action.danger === true}
+                  onSelect={fromMenu(action)}
+                />
+              </Fragment>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </li>
   );

@@ -17,9 +17,9 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { DownloadIcon, ICONS, NoticeStrip } from "@prismshadow/penguin-ui";
+import { DownloadIcon, ICONS } from "@prismshadow/penguin-ui";
 import { FileIcon } from "@prismshadow/penguin-ui/icons";
-import { EmptyState, ICON_SIZE, Skeleton } from "@prismshadow/penguin-ui/primitives";
+import { AlertStrip, EmptyState, ICON_SIZE, Skeleton } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, formatBytes, failureNode } from "@prismshadow/penguin-web/internal";
 import { TraceFileView } from "./trace-file-view";
@@ -185,9 +185,9 @@ export function TracePanel({
       {/* A re-list that failed keeps everything below it and says so here; the listing on
           screen is the last one that arrived, so it may be a turn or two behind. */}
       {error !== null && (
-        <NoticeStrip tone="danger" as="p" className="mt-3 rounded-md border px-2.5 py-1.5 text-xs">
+        <AlertStrip tone="danger" as="p" className="mt-3 rounded-md border px-2.5 py-1.5 text-xs">
           {S.tracePanel.loadFailed} · {error}
-        </NoticeStrip>
+        </AlertStrip>
       )}
       {/* The listing tick doubles as the view's re-read signal: every edge that re-lists
           (a re-show, a settled turn while showing) also re-reads the selected file, since

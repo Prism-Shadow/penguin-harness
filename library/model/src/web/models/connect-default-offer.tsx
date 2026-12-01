@@ -12,7 +12,6 @@
 import { useState } from "react";
 import type { DefaultModelOffer, ModelRefDto } from "@prismshadow/penguin-server/api";
 import { providerInfo } from "../../model-catalog/index";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,6 +19,7 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError } from "@prismshadow/penguin-web/internal";

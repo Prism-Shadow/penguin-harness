@@ -20,13 +20,8 @@
  * The surfaces themselves are the UI package's (`SessionRow`, `RowHoverActions`, the `MenuItem`
  * rows); this module says which actions they carry and in what words.
  */
-import {
-  ICONS,
-  RowHoverActions,
-  type AnchorRect,
-  type RowActionItem,
-} from "@prismshadow/penguin-ui";
-import { DropdownMenuItem } from "@prismshadow/penguin-ui/primitives";
+import { ICONS, RowHoverActions, type RowActionItem } from "@prismshadow/penguin-ui";
+import { DropdownMenuItem, type AnchorRect } from "@prismshadow/penguin-ui/primitives";
 
 import { S } from "../../lib/strings";
 

@@ -27,7 +27,7 @@ import type {
   OrgHireRequest,
   PluginItem,
 } from "@prismshadow/penguin-server/api";
-import { ICONS, toastSuccess } from "@prismshadow/penguin-ui";
+import { ICONS } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -51,6 +51,7 @@ import {
   Select,
   Textarea,
   discardUnsaved,
+  toastSuccess,
   useFormDraft,
   useGuardedClose,
   useUnsavedChanges,

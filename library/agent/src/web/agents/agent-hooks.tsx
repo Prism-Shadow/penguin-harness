@@ -24,7 +24,7 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import type { HookItem } from "@prismshadow/penguin-server/api";
-import { DownloadIcon, GlyphAction, ICONS, ListRow, toastSuccess } from "@prismshadow/penguin-ui";
+import { DownloadIcon, GlyphAction, ICONS, ListRow } from "@prismshadow/penguin-ui";
 import { Trash2Icon } from "@prismshadow/penguin-ui/icons";
 import {
   AlertDialog,
@@ -36,6 +36,7 @@ import {
   Badge,
   ICON_SIZE,
   IconButton,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {

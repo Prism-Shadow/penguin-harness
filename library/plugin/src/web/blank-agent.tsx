@@ -13,9 +13,8 @@
  * Escape closes the dialog on top and leaves the list: both join the overlays' shared Escape stack.
  */
 import type { AgentSummary, PluginItem } from "@prismshadow/penguin-server/api";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import { BotPlusIcon } from "@prismshadow/penguin-ui/icons";
-import { Button, ICON_SIZE } from "@prismshadow/penguin-ui/primitives";
+import { Button, ICON_SIZE, toastSuccess } from "@prismshadow/penguin-ui/primitives";
 import { S, agentDisplayName } from "@prismshadow/penguin-web/internal";
 import { CreateAgentDialog, defaultPicks } from "@prismshadow/penguin-web/internal-hub";
 import type { CreateAgentDraft, PluginPickItem } from "@prismshadow/penguin-web/internal-hub";

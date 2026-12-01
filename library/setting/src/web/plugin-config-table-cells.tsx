@@ -3,8 +3,8 @@
  * drag handle.
  */
 import { useLayoutEffect, useRef } from "react";
-import { GlyphIcon, ICONS } from "@prismshadow/penguin-ui";
-import { MenuIcon } from "@prismshadow/penguin-ui/icons";
+import { ICONS } from "@prismshadow/penguin-ui";
+import { IconGlyph, MenuIcon } from "@prismshadow/penguin-ui/icons";
 import { ICON_SIZE, Textarea } from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 
@@ -41,7 +41,7 @@ export function IconToggle({
       onClick={onPress}
       className={`${ICON_BUTTON} ${pressed ? "!text-fg" : ""}`}
     >
-      <GlyphIcon d={glyph} size={ICON_SIZE.iconButton} filled={pressed} />
+      <IconGlyph d={glyph} size={ICON_SIZE.iconButton} filled={pressed} />
     </button>
   );
 }

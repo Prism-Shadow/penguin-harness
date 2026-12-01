@@ -48,19 +48,18 @@ import type { OrgChannelDetail, OrgChannelMessage } from "@prismshadow/penguin-s
 import {
   ChannelBubble,
   ChannelRun,
-  GlyphIcon,
-  NoticeStrip,
   WallpaperSurface,
-  toastSuccess,
   type ChannelSender,
 } from "@prismshadow/penguin-ui";
-import { ArrowDownIcon } from "@prismshadow/penguin-ui/icons";
+import { ArrowDownIcon, IconGlyph } from "@prismshadow/penguin-ui/icons";
 import {
+  AlertStrip,
   Button,
   EmptyState,
   ICON_GAP,
   ICON_SIZE,
   Skeleton,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 
 import {
@@ -635,7 +634,7 @@ export function ChannelView() {
           }}
         />
         {detailError !== null && detail === null && (
-          <NoticeStrip
+          <AlertStrip
             banner
             tone="danger"
             as="p"
@@ -643,7 +642,7 @@ export function ChannelView() {
             className="border-b px-4 py-1.5 text-xs"
           >
             {S.company.channels.channelLoadFailed} · {detailError}
-          </NoticeStrip>
+          </AlertStrip>
         )}
         <div className="flex min-h-0 flex-1 flex-col px-3 pb-3 md:px-4 md:pb-4">
           <div className="relative mx-auto flex min-h-0 w-full max-w-5xl flex-1 flex-col">
@@ -721,16 +720,16 @@ export function ChannelView() {
                 onSend={send}
               />
             ) : detail !== null && detail.archived ? (
-              <NoticeStrip
+              <AlertStrip
                 tone="neutral"
                 as="p"
                 className="mt-3 rounded-md border px-3 py-2 text-xs"
                 role="status"
               >
                 {S.company.channels.archivedNotice}
-              </NoticeStrip>
+              </AlertStrip>
             ) : detail !== null ? (
-              <NoticeStrip
+              <AlertStrip
                 tone="attention"
                 className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border px-3 py-2 text-xs"
               >
@@ -743,7 +742,7 @@ export function ChannelView() {
                 >
                   {joining ? S.company.channels.joining : S.company.channels.join}
                 </Button>
-              </NoticeStrip>
+              </AlertStrip>
             ) : null}
           </div>
         </div>
@@ -783,7 +782,7 @@ function RefChip({
       onClick={onClick}
       className={`inline-flex items-center ${ICON_GAP.tight} rounded-[var(--ui-radius-pill)] border border-gray-200 bg-white px-2 py-0.5 text-xs text-gray-600 transition-colors duration-150 hover:border-gray-300 hover:bg-gray-50 hover:text-gray-900 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-gray-100`}
     >
-      {icon !== undefined && <GlyphIcon d={icon} size={ICON_SIZE.inlineGlyph} />}
+      {icon !== undefined && <IconGlyph d={icon} size={ICON_SIZE.inlineGlyph} />}
       {children}
     </button>
   );

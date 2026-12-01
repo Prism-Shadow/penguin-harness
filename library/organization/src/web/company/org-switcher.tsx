@@ -13,10 +13,11 @@
  */
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { ChevronDown, Count, ICONS } from "@prismshadow/penguin-ui";
+import { ChevronDown, ICONS } from "@prismshadow/penguin-ui";
 import {
   Badge,
   Button,
+  Count,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,

@@ -2,7 +2,7 @@
  * QQ's credential section: the scan block first, the typed App ID and App Secret below it as
  * the fallback for a bot the scan cannot reach, and the replies-only rule under them.
  */
-import { Input, PasswordInput } from "@prismshadow/penguin-ui";
+import { Input, PasswordInput } from "@prismshadow/penguin-ui/primitives";
 import { S } from "@prismshadow/penguin-web/internal";
 import { QQScanConnect } from "../../qq-scan-connect";
 import type { ChannelFieldsProps } from "../channel-form";

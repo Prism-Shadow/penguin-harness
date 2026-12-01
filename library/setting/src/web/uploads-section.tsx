@@ -26,7 +26,7 @@ import {
   toastSuccess,
   useFormDraft,
   useSaving,
-} from "@prismshadow/penguin-ui";
+} from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import {
   ApiError,

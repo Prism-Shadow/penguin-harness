@@ -34,7 +34,6 @@ import type {
   AgentSkillsConfigDto,
   AgentVaultConfigDto,
 } from "@prismshadow/penguin-server/api";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
   Alert,
   AlertDescription,
@@ -43,9 +42,10 @@ import {
   InfoPopover,
   Textarea,
   ToggleRow,
+  toastSuccess,
   useFormDraft,
+  type ToggleRowVariant,
 } from "@prismshadow/penguin-ui/primitives";
-import type { ToggleRowVariant } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, useProject, useAgentLocation, toastApiError } from "@prismshadow/penguin-web/internal";
 export type PromptInjectionFeature = "skills" | "vault" | "schedules" | "hooks";

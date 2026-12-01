@@ -5,7 +5,8 @@
  * whole goal loop server-side). (Round inputs themselves render as regular user messages with a
  * harness-origin caption — see message-item.tsx; no goal-specific message rendering remains.)
  */
-import { Pill, TranscriptNote, type ToneName } from "@prismshadow/penguin-ui";
+import { TranscriptNote, type ToneName } from "@prismshadow/penguin-ui";
+import { Pill } from "@prismshadow/penguin-ui/primitives";
 import { S, humanizeTokens } from "@prismshadow/penguin-web/internal";
 
 import { GOAL_ICON, UNLIMITED_BUDGET, type GoalBannerState } from "./goal-use";

@@ -11,7 +11,6 @@
  * owns the busy flags and the table, and hands them in as a {@link PresetSyncHost}.
  */
 import type { ModelsResponse, PresetSyncMode } from "@prismshadow/penguin-server/api";
-import { toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -20,6 +19,8 @@ import {
   AlertDialogContent,
   AlertDialogFooter,
   Button,
+  toastInfo,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "@prismshadow/penguin-web/internal";
 import { S, toastApiError } from "@prismshadow/penguin-web/internal";

@@ -1,5 +1,6 @@
 import type { SessionInfo } from "@prismshadow/penguin-server/api";
-import { MoreRow, Waiting } from "@prismshadow/penguin-ui";
+import { MoreRow } from "@prismshadow/penguin-ui";
+import { Waiting } from "@prismshadow/penguin-ui/primitives";
 import {
   S,
   SIDEBAR_PAGE_SIZE,

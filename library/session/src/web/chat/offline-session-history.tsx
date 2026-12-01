@@ -12,7 +12,8 @@
  * was held, the machine's API socket coming up again.
  */
 import { useEffect, useRef, useState } from "react";
-import { ComposerCard, EmptyState, Skeleton, WallpaperSurface } from "@prismshadow/penguin-ui";
+import { ComposerCard, WallpaperSurface } from "@prismshadow/penguin-ui";
+import { EmptyState, Skeleton } from "@prismshadow/penguin-ui/primitives";
 import {
   ApiError,
   S,

@@ -5,13 +5,13 @@ import type {
   ModelRefDto,
   ModelsResponse,
 } from "@prismshadow/penguin-server/api";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
   Button,
   InfoPopover,
   Label,
   Select,
   Waiting,
+  toastSuccess,
   useFormDraft,
   useSaving,
 } from "@prismshadow/penguin-ui/primitives";

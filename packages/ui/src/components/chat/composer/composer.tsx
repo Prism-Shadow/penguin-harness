@@ -48,8 +48,7 @@ import {
   NOTICE_TONE_CLASS,
   type NoticeStripTone,
 } from "../../feedback/notice/notice-strip";
-import { GlyphIcon } from "../../icons/glyph-icon/glyph-icon";
-import { ICONS } from "../../icons/icons";
+import { ArrowUpIcon } from "../../../primitives/lucide-icons";
 import { menuPanelClass } from "../../overlays/menu-panel/menu-panel";
 import { TagInput } from "../../forms/tag-input/tag-input";
 import { MenuTitle } from "../menu-select/menu-select";
@@ -317,7 +316,7 @@ export function SendButton({
       ) : (
         // The send arrow on its filled button keeps a heavier line than the family's, whatever
         // the theme's weight: it is the one glyph the eye looks for in the composer.
-        <GlyphIcon d={ICONS.arrowUp} size={17} className="[--ui-icon-stroke:2]" />
+        <ArrowUpIcon size={17} className="[--ui-icon-stroke:2]" />
       )}
     </button>
   );

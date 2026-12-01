@@ -19,7 +19,7 @@
  */
 import { useState, type ReactNode } from "react";
 import type { MCPServerConfig } from "@prismshadow/penguin-core/interfaces";
-import { FailureText, toastSuccess, type Failure } from "@prismshadow/penguin-ui";
+import { FailureText, type Failure } from "@prismshadow/penguin-ui";
 import { KeyIcon } from "@prismshadow/penguin-ui/icons";
 import {
   Button,
@@ -35,6 +35,7 @@ import {
   OptionMenu,
   Segmented,
   Textarea,
+  toastSuccess,
   useFormDraft,
   useGuardedClose,
   type OptionMenuChoice,

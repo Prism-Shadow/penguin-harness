@@ -30,8 +30,8 @@ import { createPortal } from "react-dom";
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 import { useUiStrings } from "../../../strings";
-import { NoticeStrip } from "../../feedback/notice/notice-strip";
-import type { NoticeStripTone } from "../../feedback/notice/notice-strip";
+import { AlertStrip } from "../../../primitives/alert";
+import type { AlertStripTone } from "../../../primitives/alert";
 import { ReportIssueAction } from "../../report/report-action";
 import type { ErrorReport } from "../../report/error-report";
 
@@ -65,7 +65,7 @@ const REPORT_DURATION = 10_000;
 /** The exit animation's length, ms (the web app's `anim-toast-out`). */
 const LEAVE_MS = 160;
 
-const KIND_TONE: Readonly<Record<ToastKind, NoticeStripTone>> = {
+const KIND_TONE: Readonly<Record<ToastKind, AlertStripTone>> = {
   success: "success",
   error: "danger",
   info: "info",
@@ -135,7 +135,7 @@ export function ToastStack({
           className={`max-w-lg rounded-lg bg-overlay ${t.leaving ? "anim-toast-out" : "anim-toast-in"}`}
         >
           {t.report === undefined ? (
-            <NoticeStrip
+            <AlertStrip
               as="button"
               tone={KIND_TONE[t.kind]}
               aria-describedby={hint}
@@ -143,10 +143,10 @@ export function ToastStack({
               className="pointer-events-auto block w-full break-words rounded-md border px-3 py-2 text-left text-sm shadow-lg"
             >
               <span data-slot="body">{t.text}</span>
-            </NoticeStrip>
+            </AlertStrip>
           ) : (
             // Two presses cannot nest in one button: the words dismiss, the action reports.
-            <NoticeStrip
+            <AlertStrip
               as="div"
               tone={KIND_TONE[t.kind]}
               className="pointer-events-auto flex w-full flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md border px-3 py-2 text-sm shadow-lg"
@@ -160,7 +160,7 @@ export function ToastStack({
                 <span data-slot="body">{t.text}</span>
               </button>
               <ReportIssueAction report={t.report} onOpen={() => onDismiss(t.id)} />
-            </NoticeStrip>
+            </AlertStrip>
           )}
         </div>
       ))}

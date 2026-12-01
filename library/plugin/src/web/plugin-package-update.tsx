@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ICONS, toastSuccess } from "@prismshadow/penguin-ui";
+import { ICONS } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -7,6 +7,7 @@ import {
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogFooter,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import type { PluginIndexEntry } from "@prismshadow/penguin-server/api";
 import * as api from "@prismshadow/penguin-web/internal";

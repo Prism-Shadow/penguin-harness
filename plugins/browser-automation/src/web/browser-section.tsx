@@ -19,14 +19,7 @@ import type {
   BrowserExtensionRecord,
   BrowserExtensionsResponse,
 } from "@prismshadow/penguin-server/api";
-import {
-  Dot,
-  SettingRow,
-  SettingsEmpty,
-  SettingsGroup,
-  SettingsSection,
-  toastSuccess,
-} from "@prismshadow/penguin-ui";
+import { Dot } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,7 +30,12 @@ import {
   Button,
   PrefRow,
   Segmented,
+  SettingRow,
+  SettingsEmpty,
+  SettingsGroup,
+  SettingsSection,
   Waiting,
+  toastSuccess,
 } from "@prismshadow/penguin-ui/primitives";
 import * as api from "./api";
 import { apiErrorText, formatDateTime, toastApiError } from "@prismshadow/penguin-web-plugin";

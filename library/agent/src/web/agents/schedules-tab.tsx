@@ -24,7 +24,6 @@ import type {
   SchedulesResponse,
   ScheduleStatus,
 } from "@prismshadow/penguin-server/api";
-import { toastSuccess } from "@prismshadow/penguin-ui";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,6 +42,7 @@ import {
   TableHeaderCell,
   TableRow,
   Waiting,
+  toastSuccess,
   type BadgeStyle,
 } from "@prismshadow/penguin-ui/primitives";
 

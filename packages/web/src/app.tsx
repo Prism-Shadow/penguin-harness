@@ -18,14 +18,12 @@
 import { useEffect, type ComponentType } from "react";
 
 import {
-  ClipboardWriterProvider,
   CodeHighlighterProvider,
   CrashBoundary,
   ProgressToasts,
   ReportHost,
-  Toaster,
-  TooltipLayer,
 } from "@prismshadow/penguin-ui";
+import { ClipboardWriterProvider, Toaster, TooltipLayer } from "@prismshadow/penguin-ui/primitives";
 import { LocaleProvider, LocaleScope } from "./state/locale";
 import { ThemeProvider } from "./state/theme";
 import { BackgroundProvider } from "./state/background";

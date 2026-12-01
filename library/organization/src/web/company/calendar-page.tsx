@@ -28,14 +28,13 @@ import type {
   OrgCalendarOutcome,
   OrgChartResponse,
 } from "@prismshadow/penguin-server/api";
+import { ICONS, usePortalPanel } from "@prismshadow/penguin-ui";
 import {
-  GlyphIcon,
-  ICONS,
-  toastAttention,
-  toastSuccess,
-  usePortalPanel,
-} from "@prismshadow/penguin-ui";
-import { ChevronLeftIcon, ChevronRightIcon, PlusIcon } from "@prismshadow/penguin-ui/icons";
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  IconGlyph,
+  PlusIcon,
+} from "@prismshadow/penguin-ui/icons";
 import {
   Alert,
   AlertDescription,
@@ -63,6 +62,8 @@ import {
   Skeleton,
   Switch,
   Textarea,
+  toastAttention,
+  toastSuccess,
   useFormDraft,
   useGuardedClose,
 } from "@prismshadow/penguin-ui/primitives";
@@ -443,7 +444,7 @@ export function CalendarPage() {
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {outcome !== null && (
           <span className={`inline-flex shrink-0 items-center ${toneInk[OUTCOME_TONE[outcome]]}`}>
-            <GlyphIcon d={OUTCOME_ICON[outcome]} size={ICON_SIZE.inlineGlyph} />
+            <IconGlyph d={OUTCOME_ICON[outcome]} size={ICON_SIZE.inlineGlyph} />
             <span className="sr-only">{S.company.calendarOutcomes[outcome] ?? outcome}</span>
           </span>
         )}

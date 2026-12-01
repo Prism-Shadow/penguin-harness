@@ -15,8 +15,9 @@
  * dock costs no live view.
  */
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { GlyphIcon, PanelTabs } from "@prismshadow/penguin-ui";
+import { PanelTabs } from "@prismshadow/penguin-ui";
 import type { PanelTabItem } from "@prismshadow/penguin-ui";
+import { SquareTerminalIcon } from "@prismshadow/penguin-ui/icons";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,7 +28,7 @@ import {
   Button,
   ICON_SIZE,
 } from "@prismshadow/penguin-ui/primitives";
-import { S, NAV_ICONS, useShortcutLabel } from "@prismshadow/penguin-web/internal";
+import { S, useShortcutLabel } from "@prismshadow/penguin-web/internal";
 import {
   createShell,
   dockVersion,
@@ -141,7 +142,7 @@ export function TerminalPanel({
     label: shellLabel(info, index + 1),
     icon: (
       <span aria-hidden className="shrink-0 text-fg-subtle">
-        <GlyphIcon d={NAV_ICONS.terminal} size={ICON_SIZE.inlineGlyph} />
+        <SquareTerminalIcon size={ICON_SIZE.inlineGlyph} />
       </span>
     ),
     title: `${info.name} — ${info.cwd}`,
