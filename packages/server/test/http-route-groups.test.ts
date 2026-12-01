@@ -165,6 +165,54 @@ describe("a route group's auth flag", () => {
     ).toThrow(/returned a promise/);
   });
 
+  it("catches the promise of a rejecting async mount it refuses, leaking no unhandled rejection", async () => {
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", listener);
+    try {
+      expect(() =>
+        assemble([
+          {
+            id: "mounted",
+            prefix: "/api/mounted",
+            auth: "none",
+            order: 11,
+            mount: (async () => {
+              throw new Error("the async mount's own failure");
+            }) as unknown as (app: Hono<AppEnv>) => void,
+          },
+        ]),
+      ).toThrow(/returned a promise/);
+      // The refused promise settles on its own tick; the host must have caught it already,
+      // so nothing reaches the process's unhandled-rejection path.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", listener);
+    }
+  });
+
+  it("takes a mount returning null as filled, not as a promise", () => {
+    const app = assemble([
+      {
+        id: "mounted",
+        prefix: "/api/mounted",
+        auth: "none",
+        order: 11,
+        mount: ((group: Hono<AppEnv>) => {
+          group.all("*", (c) => c.json({ group: "mounted" }));
+          return null;
+        }) as unknown as (app: Hono<AppEnv>) => void,
+      },
+    ]);
+
+    return app.fetch("/api/mounted/inside").then((res) => {
+      expect(res.status).toBe(200);
+    });
+  });
+
   it("leaves a public /api group public when it is ordered after a protected one", async () => {
     const app = assemble([
       { id: "members", prefix: "/api/members", auth: "user", order: 10 },

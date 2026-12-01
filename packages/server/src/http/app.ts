@@ -172,9 +172,16 @@ export class HttpModule {
         // A mount fills the group this copy builds, synchronously: the surface is assembled
         // the moment this setup returns, so a mount that returned a promise would fill a
         // group nobody serves. TypeScript cannot refuse one (a promise-returning function is
-        // assignable to a void-returning one), so the return is checked here.
+        // assignable to a void-returning one), so the return is checked here — null-safely,
+        // and with the refused promise caught before the refusal is raised, so a rejected
+        // async mount never surfaces as an unhandled rejection on top of the error below.
         const returned = (c.code as RouteMount)(group);
-        if (returned !== undefined && typeof (returned as { then?: unknown }).then === "function") {
+        if (
+          returned !== null &&
+          returned !== undefined &&
+          typeof (returned as { then?: unknown }).then === "function"
+        ) {
+          Promise.resolve(returned).catch(() => {});
           throw new Error(
             `route mount '${c.id}' returned a promise — a mount fills its group synchronously; make the function non-async (HttpModule.mounts)`,
           );

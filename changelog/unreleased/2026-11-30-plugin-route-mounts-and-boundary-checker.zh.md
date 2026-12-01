@@ -14,4 +14,4 @@
 
 - 发布面新增 `RouteGroup` 与 `RouteMount`（宿主的路由器与填装它的 mount），以及值 `readResourceLimit`、`DEFAULT_BROWSER_LIMIT`、`BROWSER_EXTENSIONS_KEY` 与 `BrowserExtensionsRepo`。每个都由传入的参数计算得出，插件 bundle 里的副本不会分裂状态。
 - 提供 HTTP 的四个内置插件（`browser-automation`、`multimodal-tools`、`storage`、`task-manager`）改为绑定 mount；浏览器插件经发布面读取资源限额与浏览器扩展助手。
-- 基线（`scripts/plugin-boundary-baseline.json`）记录仓库今天携带的 library 跨包导入边（54 对 / 208 个值导入）与零插件违例。
+- 基线（`scripts/plugin-boundary-baseline.json`）记录仓库今天携带的 library 跨包导入边（54 对 / 215 个值导入）与零插件违例。

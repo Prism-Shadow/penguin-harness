@@ -14,4 +14,4 @@ A new checker (`scripts/check-plugin-boundary.mjs`, wired into CI as `check:plug
 
 - The face grows `RouteGroup` and `RouteMount` — the host's router and the mount that fills it — and the values `readResourceLimit`, `DEFAULT_BROWSER_LIMIT`, `BROWSER_EXTENSIONS_KEY` and `BrowserExtensionsRepo`. Each computes from the arguments it is given, so a copy inside a plugin's bundle cannot split state.
 - The four built-in plugins that serve HTTP (`browser-automation`, `multimodal-tools`, `storage`, `task-manager`) bind mounts; the browser plugin reads the resource-limit and browser-extension helpers through the face.
-- The baseline (`scripts/plugin-boundary-baseline.json`) records the library cross-import edges the repository carries today (54 pairs / 208 value imports) and zero plugin violations.
+- The baseline (`scripts/plugin-boundary-baseline.json`) records the library cross-import edges the repository carries today (54 pairs / 215 value imports) and zero plugin violations.

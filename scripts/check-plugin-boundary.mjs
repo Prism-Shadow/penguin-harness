@@ -27,9 +27,13 @@
  *    library audit, and every scanned edge count must EQUAL the baseline's — growth fails and
  *    a removed import fails too, so ratcheting down needs an explicit `--update-baseline`.
  *  - `--base-ref <git-ref>`: compare the baseline file against the one at a git ref (a PR's
- *    target branch, `origin/main` in CI) and refuse any edge whose count grew or appeared and
- *    any plugin violation added. A ref or file that does not exist there is reported and
- *    skipped, so the first run against a branch without a baseline still passes.
+ *    target branch or the exact base commit in CI) and refuse any edge whose count grew or
+ *    appeared and any plugin violation added. The ref is verified to name a commit and the
+ *    file's absence there is confirmed with `git cat-file -e` before the comparison is
+ *    skipped (a branch the baseline predates); a present-but-corrupt baseline or an unknown
+ *    ref fails the run. Plugin violations stay zero either way.
+ *  - `--update-baseline` and `--base-ref` do not combine: writing is about this checkout, the
+ *    ratchet is about a ref.
  *
  * Usage:
  *   node scripts/check-plugin-boundary.mjs [--strict] [--check-libraries] [--baseline <json>]
@@ -47,7 +51,6 @@ const require = createRequire(path.join(REPO_ROOT, "package.json"));
 const ts = require("typescript");
 
 const RUNTIME_EXTENSIONS = new Set([".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"]);
-const DECLARATION_EXTENSIONS = new Set([".d.ts", ".d.mts", ".d.cts"]);
 
 function pluginNameOf(relPosix) {
   const m = relPosix.match(/^plugins\/([^/]+)\//);
@@ -110,6 +113,8 @@ const SPECIFIER_KINDS = {
   EXPORT: "export",
   DYNAMIC_IMPORT: "import()",
   REQUIRE: "require()",
+  IMPORT_EQUALS: "import = require()",
+  MODULE_REQUIRE: "module.require()",
 };
 
 /**
@@ -154,10 +159,11 @@ function exportIsTypeOnly(node) {
 
 /**
  * ONE visitor over a source file's runtime module specifiers. Reports every import or
- * re-export that carries runtime meaning (an all-type-only clause is skipped), plus dynamic
- * `import(...)` and `require(...)`, with the literal text and the node for position reports.
- * The plugin scan and the library scan both walk through here, so a rule can never see a form
- * the other misses.
+ * re-export that carries runtime meaning (an all-type-only clause is skipped), the CommonJS
+ * forms — `require(...)`, `import x = require("...")` and `module.require("...")` — plus
+ * dynamic `import(...)`, with the literal text and the node for position reports. The plugin
+ * scan and the library scan both walk through here, so a rule can never see a form the other
+ * misses.
  */
 function collectRuntimeSpecifiers(sf) {
   const found = [];
@@ -175,15 +181,42 @@ function collectRuntimeSpecifiers(sf) {
       if (!exportIsTypeOnly(node)) {
         found.push({ kind: SPECIFIER_KINDS.EXPORT, spec: node.moduleSpecifier.text, node });
       }
+    } else if (
+      // `import x = require("...")`: runtime loading unless declared type-only, and only an
+      // external module reference (an entity name names a local alias, not a module).
+      ts.isImportEqualsDeclaration(node) &&
+      !node.isTypeOnly &&
+      ts.isExternalModuleReference(node.moduleReference) &&
+      isLiteralSpecifier(node.moduleReference.expression)
+    ) {
+      found.push({
+        kind: SPECIFIER_KINDS.IMPORT_EQUALS,
+        spec: node.moduleReference.expression.text,
+        node,
+      });
     }
     if (ts.isCallExpression(node)) {
       const arg0 = node.arguments[0];
       const callee = node.expression;
       const dynamicImport = callee.kind === ts.SyntaxKind.ImportKeyword;
       const cjsRequire = ts.isIdentifier(callee) && callee.text === "require";
-      if ((dynamicImport || cjsRequire) && arg0 !== undefined && isLiteralSpecifier(arg0)) {
+      // `module.require("...")` — CommonJS's own loader call, not a local named `require`.
+      const moduleRequire =
+        ts.isPropertyAccessExpression(callee) &&
+        ts.isIdentifier(callee.expression) &&
+        callee.expression.text === "module" &&
+        callee.name.text === "require";
+      if (
+        (dynamicImport || cjsRequire || moduleRequire) &&
+        arg0 !== undefined &&
+        isLiteralSpecifier(arg0)
+      ) {
         found.push({
-          kind: dynamicImport ? SPECIFIER_KINDS.DYNAMIC_IMPORT : SPECIFIER_KINDS.REQUIRE,
+          kind: dynamicImport
+            ? SPECIFIER_KINDS.DYNAMIC_IMPORT
+            : moduleRequire
+              ? SPECIFIER_KINDS.MODULE_REQUIRE
+              : SPECIFIER_KINDS.REQUIRE,
           spec: arg0.text,
           node,
         });
@@ -205,31 +238,84 @@ function ownerRootOf(repoRelPosix) {
 }
 
 /**
+ * The public entry files of `packages/server`, read off its package.json `exports`: each
+ * subpath's `import` target points at a built `dist/.../*.js`, whose source is the
+ * `src/.../*.ts` a relative import resolves to (`./api` → `src/api/types.ts`, `./plugin` →
+ * `src/plugin/index.ts`). Only these exact files read as the official faces — a relative
+ * import that lands on any other server file is an internal one and is judged as such.
+ */
+function serverPublicEntries() {
+  const faces = new Map();
+  let pkg;
+  try {
+    pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, "packages/server/package.json"), "utf8"));
+  } catch {
+    return faces;
+  }
+  for (const [sub, target] of Object.entries(pkg.exports ?? {})) {
+    const t = typeof target === "string" ? target : (target?.import ?? target?.default);
+    if (typeof t !== "string" || !t.startsWith("./dist/") || !t.endsWith(".js")) continue;
+    const src = `packages/server/src/${t.slice("./dist/".length, -".js".length)}.ts`;
+    faces.set(
+      src,
+      sub === "."
+        ? "@prismshadow/penguin-server"
+        : `@prismshadow/penguin-server${sub.replace(/^\.\//, "/")}`,
+    );
+  }
+  return faces;
+}
+const SERVER_PUBLIC_ENTRIES = serverPublicEntries();
+
+/**
+ * The file a relative specifier resolves to: the target as written (a real `.ts`/`.js` file),
+ * with TypeScript's extension rewriting (a `.js`/`.mjs`/`.cjs` specifier names a
+ * `.ts`/`.tsx`/`.mts`/`.cts` source), an appended extension, or a directory's index. null
+ * when nothing on disk answers — the caller then judges the import un-resolved rather than
+ * handing it an exemption.
+ */
+function resolveRelativeTargetFile(importerRel, spec) {
+  const base = path.resolve(path.dirname(path.join(REPO_ROOT, importerRel)), spec);
+  const candidates = [];
+  if (path.extname(base) !== "") candidates.push(base);
+  const stem = base.slice(0, -path.extname(base).length || undefined);
+  for (const ext of ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"]) {
+    candidates.push(`${stem}.${ext}`);
+  }
+  for (const ext of ["ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs"]) {
+    candidates.push(path.join(base, `index.${ext}`));
+  }
+  for (const c of candidates) {
+    if (fs.existsSync(c) && fs.statSync(c).isFile()) return c;
+  }
+  return null;
+}
+
+/**
  * A relative specifier, judged as the package specifier it reaches: the target file is
  * resolved from the importing file, mapped to its owning workspace root, and named the way
  * the blacklist names packages — `@penguinharness/<plugin>`, `@prismshadow/penguin-library-<lib>`,
- * or `@prismshadow/penguin-server[/...]` with the official public faces kept intact (a path
- * under `packages/server/src/api/` or `/src/plugin/` reads as its face). A target no rule
- * names (packages/core, a repo-external path) answers null and is skipped.
+ * or `@prismshadow/penguin-server[/...]`. Under `packages/server` only the exact public entry
+ * files read as their faces; every other server file — a loader, a helper beside the face —
+ * resolves to a private specifier the blacklist matches. A target no rule names (packages/core,
+ * a repo-external path) answers null and is skipped.
  */
 function specifierOfRelativeTarget(importerRel, spec) {
   if (!spec.startsWith("./") && !spec.startsWith("../")) return null;
-  const resolvedPosix = path
-    .relative(REPO_ROOT, path.resolve(path.dirname(path.join(REPO_ROOT, importerRel)), spec))
-    .split(path.sep)
-    .join("/");
+  const importerAbs = path.join(REPO_ROOT, importerRel);
+  const resolvedAbs =
+    resolveRelativeTargetFile(importerRel, spec) ?? path.resolve(path.dirname(importerAbs), spec);
+  const resolvedPosix = path.relative(REPO_ROOT, resolvedAbs).split(path.sep).join("/");
   const owner = ownerRootOf(resolvedPosix);
   if (owner === null) return null;
   if (owner.area === "plugins") return `@penguinharness/${owner.name}`;
   if (owner.area === "library") return `@prismshadow/penguin-library-${owner.name}`;
   if (owner.name !== "server") return null;
+  const face = SERVER_PUBLIC_ENTRIES.get(resolvedPosix);
+  if (face !== undefined) return face;
   const inServer = resolvedPosix.slice("packages/server/".length);
-  if (inServer.startsWith("src/api/") || inServer.startsWith("src/plugin/")) {
-    return inServer.startsWith("src/api/")
-      ? "@prismshadow/penguin-server/api"
-      : "@prismshadow/penguin-server/plugin";
-  }
-  return `@prismshadow/penguin-server/${inServer.replace(/\.[cm]?[jt]sx?$/, "")}`;
+  if (inServer === "src/index.ts") return "@prismshadow/penguin-server";
+  return `@prismshadow/penguin-server/${inServer.replace(/\.(?:[cm]?tsx?|[cm]?jsx?)$/, "")}`;
 }
 
 /**
@@ -257,12 +343,7 @@ function collectFiles(targetPath, out) {
   if (!fs.existsSync(full)) return;
   const st = fs.statSync(full);
   if (st.isFile()) {
-    const ext = path.extname(full);
-    // `.d.ts`/`.d.mts`/`.d.cts` carry types only; everything else with a runtime extension is
-    // executable source the boundary applies to.
-    if (RUNTIME_EXTENSIONS.has(ext) && !DECLARATION_EXTENSIONS.has(path.basename(full))) {
-      out.push(full);
-    }
+    out.push(full);
     return;
   }
   for (const entry of fs.readdirSync(full, { withFileTypes: true })) {
@@ -271,7 +352,8 @@ function collectFiles(targetPath, out) {
       entry.name.startsWith(".") ||
       entry.name === "node_modules" ||
       entry.name === "dist" ||
-      entry.name === "test"
+      entry.name === "test" ||
+      entry.name === "__tests__"
     ) {
       continue;
     }
@@ -279,81 +361,173 @@ function collectFiles(targetPath, out) {
   }
 }
 
-/** Whether a scanned file name is a test-spec file (`*.test.*`, `*.spec.*`) rather than runtime code. */
-function isTestSpecFile(absPath) {
-  return /\.test\.|\.spec\./.test(absPath.replace(/\\/g, "/"));
+/**
+ * Whether a file is runtime source the boundary applies to: a runtime extension that is
+ * neither a declaration (`.d.ts`/`.d.mts`/`.d.cts` carry types only) nor a test spec
+ * (`*.test.*`, `*.spec.*`, or anything under a `test/` or `__tests__/` directory). The plugin
+ * scan and the library scan both go through here, so neither counts what the other skips.
+ */
+function isRuntimeSourceFile(absPath) {
+  const posix = absPath.replace(/\\/g, "/");
+  if (!RUNTIME_EXTENSIONS.has(path.extname(posix))) return false;
+  if (/\.(?:d\.[cm]?ts)$/.test(posix)) return false;
+  if (/\.test\.|\.spec\./.test(posix)) return false;
+  return !/(?:^|\/)(?:test|__tests__)\//.test(posix);
 }
 
 /**
- * The `resources.claim(...)` receivers a setup method's parameter reaches: the parameter
- * itself (`setup(ctx)` → `ctx.resources.claim`), its destructured `resources` binding
- * (`setup({ resources })` → `resources.claim`), and every `const` alias either picks up
- * inside the method body (`const r = ctx.resources` → `r.claim`).
+ * What a name is known to hold inside a setup method's scopes: the DI context itself, the
+ * resources object the context handed over, the bare `claim` function, or something opaque —
+ * a binding the tracking deliberately knows nothing about (an unrelated destructured field,
+ * a nested function's own parameter), which must never match.
  */
-function resourcesRootsOfSetup(setup) {
-  const param = setup.parameters[0]?.name;
-  const roots = new Set();
-  if (param === undefined) return roots;
-  const track = (text) => {
-    if (text !== undefined) roots.add(text);
-  };
-  const walk = (node) => {
-    // `setup(ctx)` tracks the context's name, so `ctx.resources.claim(...)` reads off it; a
-    // destructured `setup({ resources })` tracks the binding directly.
-    if (ts.isIdentifier(param)) {
-      track(param.text);
-    } else if (ts.isObjectBindingPattern(param)) {
-      for (const element of param.elements) {
-        if (ts.isIdentifier(element.name)) track(element.name.text);
-      }
-    }
-    if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
-      const initText = node.initializer.getText();
-      if (ts.isIdentifier(node.name)) {
-        // `const r = ctx.resources` (and `const r = resources`): the alias reaches what the
-        // tracked expression reaches.
-        if (roots.has(initText)) track(node.name.text);
-        if (
-          ts.isPropertyAccessExpression(node.initializer) &&
-          roots.has(node.initializer.expression.getText()) &&
-          node.initializer.name.text === "resources"
-        ) {
-          track(node.name.text);
-        }
-      } else if (ts.isObjectBindingPattern(node.name)) {
-        // `const { resources } = ctx` and `const { claim } = ctx.resources`: every bound name
-        // reaches what the tracked expression reaches.
-        if (roots.has(initText)) {
-          for (const element of node.name.elements) {
-            if (ts.isIdentifier(element.name)) track(element.name.text);
-          }
-        }
-      }
-    }
-    ts.forEachChild(node, walk);
-  };
-  if (setup.body !== undefined && ts.isBlock(setup.body)) walk(setup.body);
-  return roots;
+const BINDING = { CONTEXT: "context", RESOURCES: "resources", CLAIM: "claim", OPAQUE: "opaque" };
+
+/** The property a binding element destructures: `{ resources }` and `{ resources: r }` → `resources`. */
+function bindingPropertyOf(element) {
+  const prop = element.propertyName;
+  if (prop === undefined) return ts.isIdentifier(element.name) ? element.name.text : undefined;
+  return ts.isIdentifier(prop) || ts.isStringLiteral(prop) ? prop.text : undefined;
 }
 
 /**
- * Whether a call expression's callee reaches into a tracked resources object:
- * `x.claim(...)`, `x["claim"](...)`, `ctx.resources.claim(...)`, and aliases of each.
+ * What an expression is known to hold, read against the current scope chain: a tracked
+ * identifier as it stands, `X.resources` on a context binding, or `X.claim` on a resources
+ * binding. Everything else — `cache`, a helper call, a computed member — is opaque.
  */
-function claimReceiverOf(call, roots) {
-  const callee = call.expression;
+function bindingKindOfExpression(expr, lookup) {
+  if (ts.isIdentifier(expr)) return lookup(expr.text);
   let name = null;
   let receiver = null;
-  if (ts.isPropertyAccessExpression(callee)) {
-    name = callee.name.text;
-    receiver = callee.expression;
-  } else if (ts.isElementAccessExpression(callee) && ts.isStringLiteral(callee.argument)) {
-    name = callee.argument.text;
-    receiver = callee.expression;
+  if (ts.isPropertyAccessExpression(expr)) {
+    name = expr.name.text;
+    receiver = expr.expression;
+  } else if (ts.isElementAccessExpression(expr) && ts.isStringLiteral(expr.argumentExpression)) {
+    name = expr.argumentExpression.text;
+    receiver = expr.expression;
   }
-  if (name !== "claim" || receiver === null) return null;
-  const receiverText = receiver.getText();
-  return roots.has(receiverText) ? receiverText : null;
+  if (name === null || !ts.isIdentifier(receiver)) return BINDING.OPAQUE;
+  const receiverKind = lookup(receiver.text);
+  if (receiverKind === BINDING.CONTEXT && name === "resources") return BINDING.RESOURCES;
+  if (receiverKind === BINDING.RESOURCES && name === "claim") return BINDING.CLAIM;
+  return BINDING.OPAQUE;
+}
+
+/**
+ * The `resources.claim(...)` calls inside one setup method's body, each with its position and
+ * the receiver text to report. What the DI handed over is followed through three kinds of
+ * binding, scope-honestly (a block or nested function binds its own names):
+ *   - the context binding: the parameter itself (`setup(ctx)` → `ctx.resources.claim(...)`);
+ *   - resources bindings: `setup({ resources })` or `setup({ resources: res })` — an
+ *     unrelated field such as `setup({ cache })` is opaque — and `const { resources } = ctx`,
+ *     `const r = ctx.resources`, or an alias of any of these;
+ *   - claim bindings: `const { claim } = ctx.resources` (or from a resources alias), whose
+ *     calls `claim(...)` are reported as directly as `resources.claim(...)`.
+ */
+function resourcesClaimCallsOf(setup) {
+  const calls = [];
+  const param = setup.parameters[0]?.name;
+  if (param === undefined) return calls;
+  // A scope chain: index 0 holds the setup parameter, every block or nested function pushes.
+  const scopes = [new Map()];
+  const lookup = (text) => {
+    for (let i = scopes.length - 1; i >= 0; i -= 1) {
+      const kind = scopes[i].get(text);
+      if (kind !== undefined) return kind;
+    }
+    return BINDING.OPAQUE;
+  };
+  const declare = (text, kind) => {
+    if (text !== undefined) scopes[scopes.length - 1].set(text, kind);
+  };
+  const declarePattern = (name, kind) => {
+    if (ts.isIdentifier(name)) {
+      declare(name.text, kind);
+    } else if (ts.isObjectBindingPattern(name)) {
+      // Destructuring a context yields its `resources` property; destructuring a resources
+      // object yields its bare `claim`. Any other property stays opaque.
+      for (const element of name.elements) {
+        const prop = bindingPropertyOf(element);
+        if (kind === BINDING.CONTEXT && prop === "resources") {
+          declarePattern(element.name, BINDING.RESOURCES);
+        } else if (kind === BINDING.RESOURCES && prop === "claim") {
+          declarePattern(element.name, BINDING.CLAIM);
+        } else {
+          declarePattern(element.name, BINDING.OPAQUE);
+        }
+      }
+    }
+  };
+  if (ts.isIdentifier(param)) {
+    declare(param.text, BINDING.CONTEXT);
+  } else if (ts.isObjectBindingPattern(param)) {
+    // Only the `resources` property is the DI handover; `setup({ cache })` binds a name the
+    // tracking keeps opaque, so `cache.claim(...)` is nobody's violation.
+    for (const element of param.elements) {
+      declarePattern(
+        element.name,
+        bindingPropertyOf(element) === "resources" ? BINDING.RESOURCES : BINDING.OPAQUE,
+      );
+    }
+  }
+
+  const isScopeBoundary = (node) =>
+    ts.isBlock(node) ||
+    ts.isFunctionDeclaration(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isArrowFunction(node) ||
+    ts.isMethodDeclaration(node);
+
+  const visit = (node) => {
+    const pushed = isScopeBoundary(node);
+    if (pushed) scopes.push(new Map());
+    // A nested function's parameters name new things, not the DI handover.
+    if (
+      pushed &&
+      node !== setup &&
+      (ts.isFunctionDeclaration(node) ||
+        ts.isFunctionExpression(node) ||
+        ts.isArrowFunction(node) ||
+        ts.isMethodDeclaration(node))
+    ) {
+      for (const p of node.parameters) declarePattern(p.name, BINDING.OPAQUE);
+    }
+    if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
+      declarePattern(node.name, bindingKindOfExpression(node.initializer, lookup));
+    }
+    if (ts.isCallExpression(node)) {
+      const callee = node.expression;
+      let label = null;
+      if (ts.isIdentifier(callee)) {
+        if (lookup(callee.text) === BINDING.CLAIM) label = `${callee.text}()`;
+      } else {
+        let name = null;
+        let receiver = null;
+        if (ts.isPropertyAccessExpression(callee)) {
+          name = callee.name.text;
+          receiver = callee.expression;
+        } else if (
+          ts.isElementAccessExpression(callee) &&
+          ts.isStringLiteral(callee.argumentExpression)
+        ) {
+          name = callee.argumentExpression.text;
+          receiver = callee.expression;
+        }
+        if (
+          name === "claim" &&
+          receiver !== null &&
+          bindingKindOfExpression(receiver, lookup) === BINDING.RESOURCES
+        ) {
+          label = `${receiver.getText()}.claim`;
+        }
+      }
+      if (label !== null) calls.push({ node, label });
+    }
+    ts.forEachChild(node, visit);
+    if (pushed) scopes.pop();
+  };
+  if (setup.body !== undefined) visit(setup.body);
+  return calls;
 }
 
 function scanFile(absPath) {
@@ -391,30 +565,35 @@ function scanFile(absPath) {
   }
 
   // `no-direct-resources-claim`: only what the DI setup() handed over. Each setup method in
-  // the file is walked with its own parameter, so an unrelated object carrying a
-  // `.resources.claim` property somewhere else in the file is not this rule's.
+  // the file is walked with its own parameter and scope chain, so an unrelated object carrying
+  // a `.claim` property somewhere else in the file is not this rule's.
   const visit = (node) => {
+    let setup = null;
     if (ts.isMethodDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === "setup") {
-      const roots = resourcesRootsOfSetup(node);
-      const findClaims = (inner) => {
-        if (ts.isCallExpression(inner)) {
-          const receiver = claimReceiverOf(inner, roots);
-          if (receiver !== null) {
-            const { line, col } = posOf(inner);
-            violations.push({
-              key: `no-direct-resources-claim|${rel}|${receiver}.claim`,
-              file: rel,
-              line,
-              col,
-              rule: "no-direct-resources-claim",
-              specifier: `${receiver}.claim`,
-              hint: "Do not reach into the DI context's resources.claim() directly from a plugin; declare a DI @Use() dependency or slot.",
-            });
-          }
-        }
-        ts.forEachChild(inner, findClaims);
-      };
-      if (node.body !== undefined && ts.isBlock(node.body)) findClaims(node.body);
+      setup = node;
+    } else if (
+      // A `setup = (ctx) => { ... }` class field is the same contract as the method form.
+      ts.isPropertyDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === "setup" &&
+      node.initializer !== undefined &&
+      (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
+    ) {
+      setup = node.initializer;
+    }
+    if (setup !== null && setup.body !== undefined) {
+      for (const { node: call, label } of resourcesClaimCallsOf(setup)) {
+        const { line, col } = posOf(call);
+        violations.push({
+          key: `no-direct-resources-claim|${rel}|${label}`,
+          file: rel,
+          line,
+          col,
+          rule: "no-direct-resources-claim",
+          specifier: label,
+          hint: "Do not reach into the DI context's resources.claim() directly from a plugin; declare a DI @Use() dependency or slot.",
+        });
+      }
     }
     ts.forEachChild(node, visit);
   };
@@ -431,7 +610,7 @@ function collectLibraryEdges() {
   const files = [];
   collectFiles("library", files);
   const counts = {};
-  for (const absPath of files) {
+  for (const absPath of files.filter((f) => isRuntimeSourceFile(f))) {
     const rel = path.relative(REPO_ROOT, absPath).replace(/\\/g, "/");
     const fromLib = libraryNameOf(rel);
     if (!fromLib) continue;
@@ -489,19 +668,50 @@ function baselineLibraryEdges(base) {
 }
 
 /**
- * The baseline file at a git ref, or null when the ref or the file is not there (a branch the
- * baseline predates): the caller reports the skip instead of failing the run.
+ * The baseline file at a git ref, with the three outcomes said apart rather than collapsed:
+ *   - `{ error }` — the ref names no commit this repository knows, or the file is there but
+ *     unreadable or not valid JSON. An error, never a skip: a typo'd ref or a corrupt
+ *     baseline must not turn the ratchet off.
+ *   - `{ missing: true }` — the ref is a real commit and `git cat-file -e` confirms the
+ *     baseline genuinely does not exist in it (a branch the baseline predates). The one
+ *     bootstrap case a run may skip over.
+ *   - `{ base }` — the baseline, parsed and ready for the ratchet.
+ *
+ * The file's path is resolved against the repository root, so the comparison works from any
+ * working directory the script is invoked in.
  */
 function baselineAtRef(ref, baselinePath) {
-  const rel = path.relative(process.cwd(), baselinePath).split(path.sep).join("/");
+  const rel = path.relative(REPO_ROOT, baselinePath).split(path.sep).join("/");
   try {
-    const raw = execFileSync("git", ["show", `${ref}:${rel}`], {
-      encoding: "utf8",
-      cwd: process.cwd(),
+    execFileSync("git", ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
+      cwd: REPO_ROOT,
+      stdio: ["ignore", "ignore", "ignore"],
     });
-    return JSON.parse(raw);
   } catch {
-    return null;
+    return { error: `--base-ref '${ref}' does not name a commit known to this repository` };
+  }
+  try {
+    execFileSync("git", ["cat-file", "-e", `${ref}:${rel}`], {
+      cwd: REPO_ROOT,
+      stdio: ["ignore", "ignore", "ignore"],
+    });
+  } catch {
+    return { missing: true };
+  }
+  let raw;
+  try {
+    raw = execFileSync("git", ["show", `${ref}:${rel}`], {
+      cwd: REPO_ROOT,
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+    });
+  } catch (err) {
+    return { error: `cannot read ${rel} at '${ref}': ${err.message}` };
+  }
+  try {
+    return { base: JSON.parse(raw) };
+  } catch {
+    return { error: `baseline at '${ref}':${rel} is not valid JSON` };
   }
 }
 
@@ -551,6 +761,11 @@ function run(argv) {
   if (needsValue(argv, baseIdx) || needsValue(argv, baseRefIdx)) {
     die(`--${baseIdx >= 0 ? "baseline" : "base-ref"} needs a value`);
   }
+  // Writing the baseline is about this checkout alone; a base-ref comparison wants a ref that
+  // stays put, and the two answers have nothing to say to each other.
+  if (updateBaseline && baseRef !== null) {
+    die("--update-baseline writes this checkout's baseline and takes no --base-ref");
+  }
   const targets = argv.filter(
     (a, idx) =>
       !a.startsWith("--") &&
@@ -577,14 +792,15 @@ function run(argv) {
 
   const files = [];
   for (const t of scanTargets) collectFiles(t, files);
-  // An explicit target that resolves to nothing is a mistake worth dying on: a scan that
-  // silently covered zero files would exit 0 over whatever the tree carries.
-  if (targets.length > 0 && files.length === 0) {
+  const scanned = files.filter((f) => isRuntimeSourceFile(f));
+  // An explicit target that leaves nothing after the runtime filter is a mistake worth dying
+  // on: a test spec or a declaration file alone would scan zero files and exit 0 over
+  // whatever the tree carries.
+  if (targets.length > 0 && scanned.length === 0) {
     die(
-      `no files scanned — target does not exist or holds no runtime source: ${targets.join(", ")}`,
+      `no runtime source scanned — target does not exist or holds only test/declaration files: ${targets.join(", ")}`,
     );
   }
-  const scanned = files.filter((f) => !isTestSpecFile(f));
 
   const allViolations = [];
   for (const f of scanned) allViolations.push(...scanFile(f));
@@ -653,13 +869,31 @@ function run(argv) {
   }
 
   if (baseRef !== null && baselinePath !== null && headBaseline !== null) {
-    const refBase = baselineAtRef(baseRef, baselinePath);
-    if (refBase === null) {
+    const at = baselineAtRef(baseRef, baselinePath);
+    if (at.error !== undefined) die(at.error);
+    if (at.missing === true) {
+      // The bootstrap case: the ref predates the baseline file, so the library-edge ratchet
+      // has nothing to compare. Zero plugin violations is enforced all the same — a branch
+      // whose first baseline already baselined a violation must not slip through on it.
+      const headViolations = Array.isArray(headBaseline.pluginViolations)
+        ? headBaseline.pluginViolations
+        : [];
+      if (headViolations.length > 0) {
+        console.log(
+          `No baseline at '${baseRef}' — the library-edge comparison is skipped, but plugin violations must stay zero regardless:`,
+        );
+        for (const key of headViolations) {
+          console.log(
+            `  [base-ref-ratchet] plugin violation '${key}' is baselined in this checkout (must stay zero)`,
+          );
+        }
+        process.exit(1);
+      }
       console.log(
-        `No baseline at '${baseRef}' — skipping the base-ref comparison (first run on a branch without one).`,
+        `No baseline at '${baseRef}' — skipping the library-edge comparison (first run on a branch without one); plugin violations are zero.`,
       );
     } else {
-      const ratchet = ratchetAgainstBaseRef(headBaseline, refBase, baseRef);
+      const ratchet = ratchetAgainstBaseRef(headBaseline, at.base, baseRef);
       for (const problem of ratchet) console.log(`  [base-ref-ratchet] ${problem}`);
       if (ratchet.length > 0) process.exit(1);
     }
@@ -686,6 +920,7 @@ export {
   collectLibraryEdges,
   collectRuntimeSpecifiers,
   isPlainObject,
+  isRuntimeSourceFile,
   runtimeSpecifiersOf,
   scanFile,
   specifierOfRelativeTarget,

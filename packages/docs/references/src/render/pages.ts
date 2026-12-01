@@ -140,7 +140,7 @@ export function createPagesRenderer(ctx: RenderContext) {
     </a>
     <a class="adev-callout-card" href="apis/index.html">
       <h3>${ICONS.apis} External APIs (${httpContribs.length} HTTP · ${cliCommands.length} CLI)</h3>
-      <p>${totalHttpEntries} <code>HttpModule.routes</code> contributions (${totalEndpoints} endpoints) and ${cliCommands.length} <code>penguin</code> CLI commands extracted from source.</p>
+      <p>${totalHttpEntries} <code>HttpModule.routes</code>/<code>mounts</code> contributions (${totalEndpoints} endpoints) and ${cliCommands.length} <code>penguin</code> CLI commands extracted from source.</p>
     </a>
     <a class="adev-callout-card" href="contributions/index.html">
       <h3>${ICONS.contributions} Contribution Slots (${slots.length})</h3>
@@ -618,10 +618,10 @@ ${ctx.filterToolbar(
     ["http", "pipe", "H", "HTTP Route Group"],
     ["cli", "function", "F", "CLI Command"],
   ],
-  "HttpModule.routes & CLI",
+  "HttpModule.routes & mounts & CLI",
 )}
 <section class="adev-api-items-section" data-section-group>
-  <header class="adev-api-items-section-header"><h3 id="http"><a class="adev-api-anchor" href="#http">HttpModule.routes (${httpContribs.length})</a></h3></header>
+  <header class="adev-api-items-section-header"><h3 id="http"><a class="adev-api-anchor" href="#http">HttpModule.routes &amp; mounts (${httpContribs.length})</a></h3></header>
   <ul class="adev-api-items-section-grid">${httpContribs.map(httpItem).join("")}</ul>
 </section>
 <section class="adev-api-items-section" data-section-group>
@@ -667,19 +667,26 @@ ${g.endpoints
       : '<p class="muted">No statically resolved Hono route registrations for this route group (mounted dynamically or delegated to a shared helper).</p>';
 
     const toc = `
-    <li class="docs-faceted-list-item"><a href="#contrib">HttpModule.routes</a></li>
+    <li class="docs-faceted-list-item"><a href="#contrib">HttpModule.routes / mounts</a></li>
     <li class="docs-faceted-list-item"><a href="#binds">@Bind Implementation</a></li>
     ${g.endpoints.length ? `<li class="docs-faceted-list-item"><a href="#endpoints">Endpoints (${g.endpoints.length})</a></li>` : ""}`;
 
-    const contribObj = {
-      "HttpModule.routes": g.entries.map((e) => ({
-        id: e.id,
-        prefix: e.prefix,
-        auth: e.auth,
-        order: e.order,
-        ...(e.origin ? { origin: e.origin } : {}),
-      })),
-    };
+    const contribObj = Object.fromEntries(
+      // The manifest is grouped the way the source declares it: every slot the contribution
+      // names (the `routes` app form, the `mounts` mount form) with its entries in order.
+      [...new Set(g.entries.map((e) => e.slot))].map((slot) => [
+        `HttpModule.${slot}`,
+        g.entries
+          .filter((e) => e.slot === slot)
+          .map((e) => ({
+            id: e.id,
+            prefix: e.prefix,
+            auth: e.auth,
+            order: e.order,
+            ...(e.origin ? { origin: e.origin } : {}),
+          })),
+      ]),
+    );
     const contribCode = `contributes: ${JSON.stringify(contribObj, null, 2)}`;
 
     const body = `

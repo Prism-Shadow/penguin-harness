@@ -101,12 +101,27 @@ jobs:
 
       # Pure DI for plugins: no direct `hono`, private `library/*`, cross-plugin or server
       # imports, no `resources.claim()`; the library cross-import ratchet may only shrink, and
-      # never above what main carries. main has no baseline file yet on the first run of this
-      # step -- the checker then says so and compares against the checkout's baseline alone.
+      # never above what the change's base carries. The base is the pull request's base commit
+      # on pull_request, the commit a push replaces on push, and on release tags,
+      # workflow_dispatch and a branch's first push there is no stable parent — there the
+      # checkout's baseline alone is judged. (A branch without a baseline file at its base
+      # skips the library-edge comparison; plugin violations stay zero regardless.)
       - name: Plugin & library boundaries
         run: |
-          git fetch --no-tags --depth=1 origin main
-          pnpm check:plugin-boundary --base-ref origin/main
+          base=''
+          if [ '${{ github.event_name }}' = 'pull_request' ]; then
+            base='${{ github.event.pull_request.base.sha }}'
+          elif [ '${{ github.event_name }}' = 'push' ] && [ '${{ github.event.before }}' != '0000000000000000000000000000000000000000' ]; then
+            base='${{ github.event.before }}'
+          fi
+          if [ -z "$base" ]; then
+            pnpm check:plugin-boundary
+          elif git fetch --no-tags --depth=1 origin "$base"; then
+            pnpm check:plugin-boundary --base-ref "$base"
+          else
+            echo "::warning::Base commit $base is not fetchable; comparing against the checkout's baseline only."
+            pnpm check:plugin-boundary
+          fi
 
       # A workflow that does not parse produces a run with zero jobs and no annotation
       # anywhere useful -- the failure this very file shipped once, over a double-quoted
