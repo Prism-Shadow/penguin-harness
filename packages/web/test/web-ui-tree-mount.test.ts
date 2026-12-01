@@ -34,6 +34,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Fragment, createElement as h, StrictMode, useLayoutEffect } from "react";
 import {
+  createBrowserRouter,
   createMemoryRouter,
   MemoryRouter,
   Route,
@@ -470,24 +471,25 @@ describe("the production root and the router bridge", () => {
     );
   }
 
-  /** The router bridge the app's router mounts: the URL mirror as the first sibling. */
+  /** The data-router bridge AppRouter mounts: WebUiRouterNavigationBridge wrapping RouterProvider. */
   function ProductionRoot() {
-    return h(
-      MemoryRouter,
-      { initialEntries: ["/chat/abc"] },
-      h(
-        Routes,
-        null,
-        h(Route, {
+    const router = createMemoryRouter(
+      [
+        {
           path: "*",
           element: h(
-            Fragment,
+            SignedIn,
             null,
-            h(WebUiNavigationMirror),
-            h(SignedIn, null, h(ProjectProvider, null, h(MachinesProvider, null, h(LegacyProbe)))),
+            h(ProjectProvider, null, h(MachinesProvider, null, h(LegacyProbe))),
           ),
-        }),
-      ),
+        },
+      ],
+      { initialEntries: ["/chat/abc"] },
+    );
+    return h(
+      WebUiRouterNavigationBridge,
+      { router },
+      h(RouterProvider, { router, useTransitions: false }),
     );
   }
 
@@ -727,5 +729,108 @@ describe("R3 navigation ordering, store ownership & error-boundary sync", () => 
       ),
     ).toBe(true);
     external.dispose();
+  });
+});
+
+describe("R4 deferred view-transition sync & same-store handoff", () => {
+  it("MAJOR-1: deferred document.startViewTransition holds navigation until the transition callback commits the new route", async () => {
+    const store = createWebUiStateTree();
+    const observed: Array<{ param: string; hookScope: string | null }> = [];
+    function ChatPage() {
+      const { id = "" } = useParams();
+      const hookScope = useActiveScope();
+      useLayoutEffect(() => {
+        observed.push({ param: id, hookScope });
+      }, [id, hookScope]);
+      return h("div", { id: "vt-chat", "data-scope": hookScope ?? "" }, id);
+    }
+    let deferredCallback: (() => Promise<void> | void) | null = null;
+    let resolveFinished: (() => void) | null = null;
+    const origVt = document.startViewTransition;
+    document.startViewTransition = ((
+      cb?: ViewTransitionUpdateCallback | StartViewTransitionOptions,
+    ) => {
+      deferredCallback = typeof cb === "function" ? cb : (cb?.update ?? null);
+      const finished = new Promise<void>((r) => {
+        resolveFinished = r;
+      });
+      const resolved = Promise.resolve();
+      return {
+        finished,
+        ready: resolved,
+        updateCallbackDone: resolved,
+        skipTransition: () => {},
+        types: new Set<string>(),
+      } as unknown as ViewTransition;
+    }) as Document["startViewTransition"];
+
+    try {
+      window.history.replaceState(null, "", "/chat/A");
+      const router = createBrowserRouter([{ path: "/chat/:id", element: h(ChatPage) }], { window });
+      await mount(
+        h(
+          WebUiStateTreeProvider,
+          { store },
+          h(
+            WebUiRouterNavigationBridge,
+            { router },
+            h(RouterProvider, { router, useTransitions: false }),
+          ),
+        ),
+      );
+      expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
+      observed.length = 0;
+
+      // Trigger a view-transition navigation: outgoing route must stay on chat/A until deferredCallback runs!
+      await run(async () => {
+        await router.navigate("/chat/B", { viewTransition: true });
+      });
+      expect(deferredCallback).not.toBeNull();
+      expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
+      expect(observed).toEqual([]);
+      expect(document.getElementById("vt-chat")?.dataset.scope).toBe("chat/A");
+
+      // Now the browser invokes the deferred view-transition callback: route + navigation commit atomically!
+      // Note: React Router's startViewTransition callback awaits its internal renderPromise, which
+      // resolves during commit effects — so invoke it inside run() and await its completion after!
+      let vtDone: Promise<void> | void;
+      await run(() => {
+        vtDone = deferredCallback!();
+      });
+      await vtDone;
+      await run(() => {
+        resolveFinished?.();
+      });
+      expect(observed).toEqual([{ param: "B", hookScope: "chat/B" }]);
+      expect(store.getState().global.navigation.activeScopeKey).toBe("chat/B");
+      expect(document.getElementById("vt-chat")?.dataset.scope).toBe("chat/B");
+    } finally {
+      document.startViewTransition = origVt;
+      window.history.replaceState(null, "", "/");
+      store.dispose();
+    }
+  });
+
+  it("MINOR-1: handing the provider's owned store back as the store prop does not dispose it", async () => {
+    const seen: Array<ReturnType<typeof createWebUiStateTree>> = [];
+    function Grab() {
+      seen.push(useStateTree());
+      return null;
+    }
+    const { rerender } = await mount(h(WebUiStateTreeProvider, null, h(Grab)));
+    const owned = seen.at(-1)!;
+    owned.ensureScope("chat/keep");
+
+    // Pass the exact same owned store back as the supplied prop:
+    await rerender(h(WebUiStateTreeProvider, { store: owned }, h(Grab)));
+    await new Promise((r) => setTimeout(r, 20));
+
+    // The store must remain live (not disposed): its scope metadata and write tokens still work!
+    const token = owned.beginScopeResourceWrite("chat/keep", "q1");
+    expect(token).not.toBeNull();
+    expect(
+      owned.setScopeResource("chat/keep", "q1", { status: "ready", data: 123 }, { token: token! }),
+    ).toBe(true);
+    owned.dispose();
   });
 });

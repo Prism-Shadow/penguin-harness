@@ -131,8 +131,12 @@ export function WebUiNavigationMirror(): null {
 /** Minimal contract of a React Router data router (`createBrowserRouter` / `createMemoryRouter`). */
 export interface NavigationRouter {
   readonly state: { readonly location: { readonly pathname: string } };
+  readonly window?: Window;
   subscribe(
-    listener: (state: { readonly location: { readonly pathname: string } }) => void,
+    listener: (
+      state: { readonly location: { readonly pathname: string } },
+      opts?: { readonly viewTransitionOpts?: unknown },
+    ) => void,
   ): () => void;
 }
 
@@ -155,11 +159,62 @@ function RouterInitialSync({ router }: { router: NavigationRouter }): null {
 function RouterTransitionSub({ router }: { router: NavigationRouter }): null {
   const store = useStateTree();
   useLayoutEffect(() => {
-    const unsubscribe = router.subscribe((state) => {
+    const doc = router.window?.document;
+    let pendingVtPathname: string | null = null;
+    const origStartVt = doc?.startViewTransition;
+    if (doc !== undefined && typeof origStartVt === "function") {
+      const boundStartVt = origStartVt.bind(doc);
+      doc.startViewTransition = ((
+        cbOrOpts?: ViewTransitionUpdateCallback | StartViewTransitionOptions,
+      ) => {
+        const flushPending = () => {
+          if (pendingVtPathname !== null) {
+            const next = pendingVtPathname;
+            pendingVtPathname = null;
+            store.setNavigation(navigationFromPathname(next));
+          }
+        };
+        if (typeof cbOrOpts === "function") {
+          return boundStartVt(() => {
+            flushPending();
+            return cbOrOpts();
+          });
+        }
+        if (cbOrOpts !== undefined && typeof cbOrOpts.update === "function") {
+          const origUpdate = cbOrOpts.update;
+          return boundStartVt({
+            ...cbOrOpts,
+            update: () => {
+              flushPending();
+              return origUpdate();
+            },
+          });
+        }
+        flushPending();
+        return boundStartVt(cbOrOpts);
+      }) as Document["startViewTransition"];
+    }
+    const unsubscribe = router.subscribe((state, opts) => {
+      if (
+        opts?.viewTransitionOpts != null &&
+        doc !== undefined &&
+        typeof origStartVt === "function"
+      ) {
+        // React Router defers applying the new route until startViewTransition's callback runs;
+        // hold the navigation update until that exact callback so outgoing routes never tear.
+        pendingVtPathname = state.location.pathname;
+        return;
+      }
+      pendingVtPathname = null;
       store.setNavigation(navigationFromPathname(state.location.pathname));
     });
     store.setNavigation(navigationFromPathname(router.state.location.pathname));
-    return unsubscribe;
+    return () => {
+      unsubscribe();
+      if (doc !== undefined && origStartVt !== undefined) {
+        doc.startViewTransition = origStartVt;
+      }
+    };
   }, [store, router]);
   return null;
 }

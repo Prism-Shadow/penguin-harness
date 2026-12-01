@@ -147,19 +147,36 @@ export function WebUiStateTreeProvider(props: WebUiStateTreeProviderProps) {
   // The provider-owned store is disposed when the provider goes away for good. StrictMode
   // replays mount → cleanup → mount on one instance: the replayed mount cancels the disposal
   // the cleanup scheduled, and only an unmount that stays unmounted disposes.
+  const existingRef = useRef(existing);
+  existingRef.current = existing;
   const disposeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
-    if (existing !== undefined) return;
+    if (existing !== undefined) {
+      // If the caller handed our previously owned store back as the supplied prop, cancel any
+      // pending disposal and relinquish ownership without disposing it.
+      if (existing === lazy.current) {
+        if (disposeTimer.current !== null) {
+          clearTimeout(disposeTimer.current);
+          disposeTimer.current = null;
+        }
+        lazy.current = null;
+      }
+      return;
+    }
     if (disposeTimer.current !== null) {
       clearTimeout(disposeTimer.current);
       disposeTimer.current = null;
     }
     return () => {
       const owned = lazy.current;
+      if (owned === null || existingRef.current === owned) {
+        if (existingRef.current === owned) lazy.current = null;
+        return;
+      }
       disposeTimer.current = setTimeout(() => {
         disposeTimer.current = null;
         if (lazy.current === owned) lazy.current = null;
-        owned?.dispose();
+        owned.dispose();
       }, 0);
     };
   }, [existing]);
