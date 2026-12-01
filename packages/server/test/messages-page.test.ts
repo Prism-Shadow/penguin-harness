@@ -738,11 +738,17 @@ describe("messages windowed reads", () => {
     });
     expect(gone.messages).toEqual([]);
     expect(gone.before).toBeUndefined();
-    // Round-trip of the cursor encoding itself.
+    // Round-trip of the cursor encoding itself (including 10-digit shard indices).
     expect(decodeCursor(encodeCursor({ fileIndex: 12, ordinal: 345 }))).toEqual({
       fileIndex: 12,
       ordinal: 345,
     });
+    expect(decodeCursor(encodeCursor({ fileIndex: 1_000_000_000, ordinal: 2 }))).toEqual({
+      fileIndex: 1_000_000_000,
+      ordinal: 2,
+    });
+    expect(decodeCursor("0:1")).toBeNull();
+    expect(decodeCursor("9007199254740992:1")).toBeNull();
     expect(decodeCursor("12:")).toBeNull();
     expect(decodeCursor("a:b")).toBeNull();
   });

@@ -12,5 +12,5 @@
 
 ## 细节
 
-- 在 `packages/core/src/trace/file-name.ts` 中新增 `formatTraceFileName` 与 `parseTraceFileName`，统一匹配 `Writer` 生成的规范前导零正安全整数分片名（`001`..`999`、`1000` 等），并拒绝非规范的 `_000.jsonl`、`_0001.jsonl`、带路径分隔符的字符串及越界整数。
-- 更新 `packages/core/src/trace/resume.ts` 的 `findLatestTraceFile` 与 `latestSessionId`（按解析后的 `sessionId` 与数值分片序号排序）、`library/trace/src/trace-index.ts` 的 `TraceIndexService`、`library/trace/src/trace-service.ts` 的分叉路径重写，以及 `library/agent/src/agent-zip.ts` 的 `unpackAgentZip` / `readPackageTraces`，使其正确处理超过 `_999.jsonl` 的分片。
+- 在 `packages/core/src/trace/file-name.ts` 中新增 `formatTraceFileName`、`parseTraceFileName` 与 `parsePositiveTraceIndex`（并在 `Writer` 中对 `Number.MAX_SAFE_INTEGER` 轮转上限加保护），统一匹配规范前导零正安全整数分片名（`001`..`999`、`1000` 等），拒绝 `_000.jsonl`、`_0001.jsonl`、含路径或换行分隔符的字符串及越界整数。
+- 更新 `packages/core/src/trace/resume.ts` 的 `findLatestTraceFile` 与 `latestSessionId`、`library/trace/src/trace-index.ts` 的 `TraceIndexService`、`library/trace/src/trace-service.ts` 带边界校验的分叉路径重写、`library/trace/` 与 `library/machine/` 的历史流与机器路由分片序号解析，以及 `library/agent/src/agent-zip.ts` 的 `unpackAgentZip` / `readPackageTraces`，使其正确处理超过 `_999.jsonl` 的分片。

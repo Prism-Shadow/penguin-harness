@@ -475,12 +475,15 @@ describe("Agent zip export and import", () => {
     });
   });
 
-  it("exports and imports a Session carrying a 4-digit Trace shard (_1000.jsonl)", async () => {
+  it("exports and imports a Session across shards _999.jsonl and _1000.jsonl in numeric order", async () => {
     const sid = "session-2026-03-10-09-00-00-aaaa1000";
+    const shard999 = trace(sid, "user", "shard nine ninety-nine");
+    const shard1000 = trace(sid, "user", "shard one thousand");
     const pkg = zip({
       "fourdigit/agent_state/system_config.yaml": CONFIG,
-      [`fourdigit/traces/2026-03-10/${sid}_001.jsonl`]: trace(sid, "user", "shard one"),
-      [`fourdigit/traces/2026-03-10/${sid}_1000.jsonl`]: trace(sid, "user", "shard one thousand"),
+      [`fourdigit/traces/2026-03-10/${sid}_1000.jsonl`]: shard1000,
+      [`fourdigit/traces/2026-03-10/${sid}_999.jsonl`]: shard999,
+      "fourdigit/traces/2026-03-10/stray_1000.jsonl/notes.txt": "stray nested file\n",
     });
 
     const imported = await importAs(owner, pkg);
@@ -490,7 +493,25 @@ describe("Agent zip export and import", () => {
       sessions: { imported: 1, skipped: [] },
     });
 
-    const exported = await exportOf("fourdigit", "?traces=last:5");
-    expect(names(exported)).toContain(`fourdigit/traces/2026-03-10/${sid}_1000.jsonl`);
+    const msgsRes = await member.get(`/api/sessions/${sid}/messages`);
+    expect(msgsRes.status).toBe(200);
+    const msgsBody = (await msgsRes.json()) as {
+      messages: { payload?: { text?: string } }[];
+    };
+    expect(msgsBody.messages.map((m) => m.payload?.text).filter(Boolean)).toEqual([
+      "shard nine ninety-nine",
+      "shard one thousand",
+    ]);
+
+    const exported = unzipSync(await exportOf("fourdigit", "?traces=last:5"));
+    expect(Object.keys(exported)).not.toContain(
+      "fourdigit/traces/2026-03-10/stray_1000.jsonl/notes.txt",
+    );
+    expect(new TextDecoder().decode(exported[`fourdigit/traces/2026-03-10/${sid}_999.jsonl`])).toBe(
+      shard999,
+    );
+    expect(
+      new TextDecoder().decode(exported[`fourdigit/traces/2026-03-10/${sid}_1000.jsonl`]),
+    ).toBe(shard1000);
   });
 });

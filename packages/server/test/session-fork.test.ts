@@ -1060,10 +1060,11 @@ describe("a forked summary's paths", () => {
     ).toBe(summaryOf(FORK));
   });
 
-  it("rewrites four-digit Trace shard paths in a forked summary past shard 999", () => {
+  it("rewrites four-digit Trace shard paths in a forked summary past shard 999 without touching lookalikes", () => {
+    const lookalikes = `\nRef: other_${SID}_1000.jsonl, ${SID}_0001.jsonl, ${SID}_1000.jsonl.bak`;
     expect(
       rewriteSummaryPaths(
-        summaryOf(SID, "1000"),
+        `${summaryOf(SID, "1000")}${lookalikes}`,
         `${scratchpads}\\${SID}`,
         `${scratchpads}\\${FORK}`,
         {
@@ -1071,6 +1072,6 @@ describe("a forked summary's paths", () => {
           fork: FORK,
         },
       ),
-    ).toBe(summaryOf(FORK, "1000"));
+    ).toBe(`${summaryOf(FORK, "1000")}${lookalikes}`);
   });
 });

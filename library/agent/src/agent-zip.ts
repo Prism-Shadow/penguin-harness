@@ -105,10 +105,12 @@ export async function unpackAgentZip(
         const rel = name.slice(slash + 1);
         if (rel === "" || rel.endsWith("/")) return false;
         names.push(rel);
-        const [part, date, file] = rel.split("/");
+        const parts = rel.split("/");
+        const [part, date, file] = parts;
         if (part === "agent_state") return keep(rel);
         if (isAppDataEntry(rel)) return keep(rel);
         return (
+          parts.length === 3 &&
           part === "traces" &&
           DATE_DIR.test(date ?? "") &&
           parsePackageTraceFile(file ?? "") !== null

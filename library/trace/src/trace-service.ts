@@ -53,6 +53,7 @@ import {
   isSessionMeta,
   isSteeredBackgroundNotice,
   isTaskBegin,
+  parseTraceFileName,
   isTaskRecord,
   matchAttachedFileLine,
   matchAttachedImageLine,
@@ -233,8 +234,16 @@ export function rewriteSummaryPaths(
   ]);
   let out = text;
   for (const [source, target] of spellings) out = out.split(source).join(target);
-  const traceFile = new RegExp(`${escapeRegExp(sessions.source)}(_\\d{3,}\\.jsonl)`, "g");
-  return out.replace(traceFile, `${sessions.fork}$1`);
+  const traceFile = new RegExp(
+    `(?<![A-Za-z0-9_-])${escapeRegExp(sessions.source)}(_\\d{3,}\\.jsonl)(?![A-Za-z0-9_-]|\\.[A-Za-z0-9_-])`,
+    "g",
+  );
+  return out.replace(traceFile, (match, suffix: string) => {
+    const parsed = parseTraceFileName(`${sessions.source}${suffix}`);
+    return parsed && parsed.sessionId === sessions.source
+      ? formatTraceFileName(sessions.fork, parsed.index)
+      : match;
+  });
 }
 
 /** `value` as it reads inside a JSON string literal (backslashes and quotes escaped). */

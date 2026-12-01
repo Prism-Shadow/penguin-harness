@@ -22,7 +22,9 @@ import { sessionMeta, userText } from "@prismshadow/amsp/records";
 import {
   Writer,
   findLatestTraceFile,
+  formatTraceFileName,
   latestSessionId,
+  parsePositiveTraceIndex,
   parseTraceFileName,
 } from "../src/trace/index.js";
 
@@ -81,7 +83,7 @@ describe("4-digit+ Trace shard filenames", () => {
     expect(await latestSessionId(tracesDir)).toBe(SID);
   });
 
-  it("Writer.rotate from 999 writes _1000.jsonl and findLatestTraceFile locates it", async () => {
+  it("Writer.rotate rolls cleanly across 999 -> 1000 and 9999 -> 10000 and rejects exhaustion past MAX_SAFE_INTEGER", async () => {
     const writer = new Writer({
       tracesDir,
       sessionId: SID,
@@ -93,12 +95,45 @@ describe("4-digit+ Trace shard filenames", () => {
     expect(basename(writer.currentPath())).toBe(`${SID}_1000.jsonl`);
     await writer.write(userText("opening 1000"));
 
-    const latest = await findLatestTraceFile(tracesDir, SID);
-    expect(latest?.index).toBe(1000);
-    expect(basename(latest!.path)).toBe(`${SID}_1000.jsonl`);
+    const latest4 = await findLatestTraceFile(tracesDir, SID);
+    expect(latest4).toEqual({
+      path: join(tracesDir, DATE_DIR, `${SID}_1000.jsonl`),
+      dateDir: DATE_DIR,
+      index: 1000,
+    });
+
+    const writer5 = new Writer({
+      tracesDir,
+      sessionId: SID,
+      dateDir: DATE_DIR,
+      startIndex: 9999,
+    });
+    await writer5.write(userText("closing 9999"));
+    await writer5.rotate();
+    await writer5.write(userText("opening 10000"));
+    const latest5 = await findLatestTraceFile(tracesDir, SID);
+    expect(latest5).toEqual({
+      path: join(tracesDir, DATE_DIR, `${SID}_10000.jsonl`),
+      dateDir: DATE_DIR,
+      index: 10_000,
+    });
+
+    const maxWriter = new Writer({
+      tracesDir,
+      sessionId: SID,
+      dateDir: DATE_DIR,
+      startIndex: Number.MAX_SAFE_INTEGER,
+    });
+    await maxWriter.write(userText("at max safe integer"));
+    await expect(maxWriter.rotate()).rejects.toThrow(RangeError);
+    expect(() => maxWriter.currentPath()).toThrow(RangeError);
+    await expect(maxWriter.write(userText("past max"))).rejects.toThrow(RangeError);
+    expect(() => new Writer({ tracesDir, sessionId: SID, startIndex: 0 })).toThrow(RangeError);
+    expect(() => formatTraceFileName("bad/name", 1)).toThrow(RangeError);
+    expect(() => formatTraceFileName("bad\nname", 1)).toThrow(RangeError);
   });
 
-  it("ignores non-canonical _000, _0001, and unsafe-integer shard filenames", async () => {
+  it("ignores non-canonical _000, _0001, newline-bearing, and unsafe-integer shard filenames", async () => {
     for (const bad of ["000", "0001", "9007199254740992"]) {
       await writeFile(
         join(tracesDir, DATE_DIR, `${SID}_${bad}.jsonl`),
@@ -114,6 +149,13 @@ describe("4-digit+ Trace shard filenames", () => {
     });
     expect(parseTraceFileName("custom_sess_1000_0001.jsonl")).toBeNull();
     expect(parseTraceFileName("2026-11-29/sess_001.jsonl")).toBeNull();
+    expect(parseTraceFileName("bad\nsess_001.jsonl")).toBeNull();
+    expect(parsePositiveTraceIndex("1")).toBe(1);
+    expect(parsePositiveTraceIndex("1000000")).toBe(1_000_000);
+    expect(parsePositiveTraceIndex("9007199254740991")).toBe(Number.MAX_SAFE_INTEGER);
+    expect(parsePositiveTraceIndex("0")).toBeNull();
+    expect(parsePositiveTraceIndex("01")).toBeNull();
+    expect(parsePositiveTraceIndex("9007199254740992")).toBeNull();
   });
 
   it("latestSessionId sorts by parsed sessionId and numeric shard index rather than raw filenames", async () => {
@@ -132,15 +174,17 @@ describe("4-digit+ Trace shard filenames", () => {
       join(tracesDir, DATE_DIR, `${SID}_1000.jsonl`),
       shardContent(SID, "turn in 1000"),
     );
+    // Raw filename sort puts "foo_999.jsonl" ahead of "foo_1_001.jsonl" ('9' > '1'), whereas
+    // parsed sessionId sort puts "foo_1" ahead of "foo".
     await writeFile(join(tracesDir, DATE_DIR, "foo_999.jsonl"), shardContent("foo", "shorter id"));
     await writeFile(
-      join(tracesDir, DATE_DIR, "foo_bar_001.jsonl"),
-      shardContent("foo_bar", "longer id"),
+      join(tracesDir, DATE_DIR, "foo_1_001.jsonl"),
+      shardContent("foo_1", "longer id"),
     );
 
     expect(await latestSessionId(tracesDir)).toBe(SID);
     await rm(join(tracesDir, DATE_DIR, `${SID}_999.jsonl`));
     await rm(join(tracesDir, DATE_DIR, `${SID}_1000.jsonl`));
-    expect(await latestSessionId(tracesDir)).toBe("foo_bar");
+    expect(await latestSessionId(tracesDir)).toBe("foo_1");
   });
 });
