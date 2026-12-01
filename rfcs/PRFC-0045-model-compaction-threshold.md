@@ -267,11 +267,11 @@ The manual path keeps today's cap, and the automatic path never exceeds it.
 
 ### The default stays below the first rate tier
 
-> However a model's pricing is declared, an [automatic compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) still sits a reserve below the first boundary of the [context-length rate tiers](./PRFC-0041-tiered-cache-pricing.md#guide-level-explanation) that the model's pricing declares.
+> However a model's pricing is declared, an [automatic compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) still sits a [compaction reserve](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) below the first boundary of the [context-length rate tiers](./PRFC-0041-tiered-cache-pricing.md#guide-level-explanation) that the model's pricing declares.
 
-Crossing a boundary raises the price of every later request in that context.
+Placing the trigger above that mark would let routine multi-turn growth drift into the surcharged tier and keep paying the higher rate, whereas a single-turn spike past the reserve compacts right after that turn, as noted under [Reference-level explanation](./PRFC-0045-model-compaction-threshold.md#reference-level-explanation).
 
-Only a [manual compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) may cross it, because only the owner can decide that the larger context is worth the rate.
+Only a [manual compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) may place the trigger above the reserve below the first boundary, because only the owner can decide that keeping a larger context across turns is worth the rate.
 
 ### The threshold follows the running model
 

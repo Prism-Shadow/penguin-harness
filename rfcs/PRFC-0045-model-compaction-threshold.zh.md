@@ -267,11 +267,11 @@ PRFC-0041 之前计费的条目保持现在的阈值，所以无论一个安装�
 
 ### 默认阈值始终低于第一档
 
-> 无论模型计费如何声明，[自动压缩阈值](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation) 始终比模型计费所声明的 [长上下文阶梯费率](./PRFC-0041-tiered-cache-pricing.zh.md#guide-level-explanation) 第一条分档线低一个预留量。
+> 无论模型计费如何声明，[自动压缩阈值](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation) 始终比模型计费所声明的 [长上下文阶梯费率](./PRFC-0041-tiered-cache-pricing.zh.md#guide-level-explanation) 第一条分档线低一个 [压缩预留](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation)。
 
-越过分档线后，该上下文里之后的每次请求都会涨价。
+若把触发点设在这一水位之上，常规多轮累积就会滑入加价档并在后续请求上持续付高价；而单轮输入超出预留量的突增会在该轮结束后立即压缩回分档线以下，见 [Reference-level explanation](./PRFC-0045-model-compaction-threshold.zh.md#reference-level-explanation)。
 
-只有 [手动压缩阈值](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation) 可以越过它，因为只有所有者能判断更长的上下文值不值这个价。
+只有 [手动压缩阈值](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation) 可以把触发点设在第一条分档线减预留量之上，因为只有所有者能判断跨轮保留更长的上下文值不值这个价。
 
 ### 阈值跟随当前模型
 
