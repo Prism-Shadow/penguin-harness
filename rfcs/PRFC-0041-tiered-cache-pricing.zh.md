@@ -4,9 +4,6 @@
 
 - Feature Name: `tiered-cache-pricing`
 - Start Date: 2026-11-30
-- PRFC PR: none yet (native to this repository)
-- Design Issue: [Prism-Shadow/penguin-harness#1960](https://github.com/Prism-Shadow/penguin-harness/issues/1960)
-- Implementation PR: —（本 RFC 落地后由它自己的实现 PR 承载）
 
 ## Summary
 [summary]: #summary
@@ -38,15 +35,15 @@
 
 在上游 [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) 中，客户端把普通输入与缓存创建并入 `prompt_tokens`。
 
-[`generative-model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/generative-model.ts) 的 `usageToTokenCounts` 把整个 `prompt_tokens` 归入 `cache_write`。
+`generative-model.ts` 的 `usageToTokenCounts` 把整个 `prompt_tokens` 归入 `cache_write`。
 
-而 [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) 为 Claude 与 GPT-6 存了 1.25 倍价。
+而 `catalog.ts` 为 Claude 与 GPT-6 存了 1.25 倍价。
 
 例如 `claude-sonnet-5-5` 普通输入价为 `$2.00`。
 
 其缓存写入价为 `$2.50`，目录在 `cache_write` 中存了 `2.5`。
 
-[`cost.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/trace/src/cost.ts) 的 `requestCostUsd` 随后把整桶未命中输入按 1.25 倍计费。
+`cost.ts` 的 `requestCostUsd` 随后把整桶未命中输入按 1.25 倍计费。
 
 短请求、断点后尾部输入与 OpenAI 常规未命中都会被多算 25%。
 
@@ -68,9 +65,9 @@ OpenAI 前沿模型在超过 272K 后上调输入与输出倍率。
 
 MiniMax M3 在超过 512K 后所有单价翻倍。
 
-目前 [`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) 里的计费配置只存一套固定单价。
+目前 `project-config.ts` 里的计费配置只存一套固定单价。
 
-[`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) 也只记录了各模型的基础档单价。
+`catalog.ts` 也只记录了各模型的基础档单价。
 
 长会话跨过阈值后，单轮 Trace 分析与统计中心汇总都会少算费用。
 
@@ -161,11 +158,11 @@ tiers = [
 
 ### Web 模型设置界面的渐进展示
 
-[`model-dialog-details.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/models/model-dialog-details.tsx) 的详细配置折叠区保留三个主输入框。
+`model-dialog-details.tsx` 的详细配置折叠区保留三个主输入框。
 
 它们分别是 `输入单价`、`缓存命中单价` 与 `输出单价`。
 
-[`models-page.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/models/models-page.tsx) 通过两个按需控件保持界面清爽：
+`models-page.tsx` 通过两个按需控件保持界面清爽：
 
 - 可选的 `缓存写入单价` 在无溢价模型上默认收起。
 
@@ -175,7 +172,7 @@ tiers = [
 
   当模型带有 `tiers` 或用户点击添加阶梯时，列表才展开。
 
-[`seed.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/seed.ts) 在添加新模型与恢复默认时自动写入 `input`、`cache_write` 与 `tiers`。
+`seed.ts` 在添加新模型与恢复默认时自动写入 `input`、`cache_write` 与 `tiers`。
 
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
@@ -184,7 +181,7 @@ tiers = [
 
 待 [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) 在 `UsageMetadata` 上暴露缓存写入计数。
 
-[`generative-model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/generative-model.ts) 的 `usageToTokenCounts` 随即按四桶转换：
+`generative-model.ts` 的 `usageToTokenCounts` 随即按四桶转换：
 
 ```ts
 input = usage.prompt_tokens ?? 0;
@@ -200,7 +197,7 @@ total = input + cache_read + cache_write + output;
 
 ### AMSP `/v1` 与磁盘 Trace 兼容性
 
-[`types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/types.ts) 中的 `TokenCounts` 新增一个可选字段：
+`types.ts` 中的 `TokenCounts` 新增一个可选字段：
 
 ```ts
 export interface TokenCounts {
@@ -218,9 +215,9 @@ export interface TokenCounts {
 
 其中 `token_usage` 记录承载 `TokenUsagePayload` 快照。
 
-[`builders.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/builders.ts) 的 `emptyTokenCounts` 与 `addTokenCounts` 按缺省值 `0` 累加 `input`。
+`builders.ts` 的 `emptyTokenCounts` 与 `addTokenCounts` 按缺省值 `0` 累加 `input`。
 
-[`collect.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/collect.ts) 的 `RunCollector` 照常汇总 `RunResult.usage` 与 `RunResult.sessionUsage`。
+`collect.ts` 的 `RunCollector` 照常汇总 `RunResult.usage` 与 `RunResult.sessionUsage`。
 
 整条链路保持 `/v1` 线上兼容性。
 
@@ -238,7 +235,7 @@ const promptTokens = (counts.input ?? 0) + counts.cache_read + counts.cache_writ
 
 ### `.project_config.toml` 中的 `ModelPricing` 结构与归一化
 
-[`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) 扩展 `ModelPricing`，不在 [`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core) 引入供应商信息：
+`project-config.ts` 扩展 `ModelPricing`，不在 `packages/core` 引入供应商信息：
 
 ```ts
 export interface ModelPricingTier {
@@ -281,7 +278,7 @@ export interface ModelPricing {
 
 ### 与供应商解耦的费率求值及折扣叠加
 
-[`model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model.ts) 将 `PricingRates` 扩展为 `input`、`cacheRead`、`cacheWrite` 与 `output` 四项。
+`model.ts` 将 `PricingRates` 扩展为 `input`、`cacheRead`、`cacheWrite` 与 `output` 四项。
 
 `TieredRates` 同时携带基础档费率与解析后的提示词长度阶梯。
 
@@ -293,11 +290,11 @@ export interface ModelPricing {
 
    若均不满足或未配置阶梯，则取基础档。
 
-3. 将促销折扣与 [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) 的错峰折扣按乘法叠加到选中档位。
+3. 将促销折扣与 `catalog.ts` 的错峰折扣按乘法叠加到选中档位。
 
    磁盘配置文件始终只保存目录原价。
 
-4. 在 [`cost.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/trace/src/cost.ts) 中统一计算美元费用：
+4. 在 `cost.ts` 中统一计算美元费用：
 
 ```ts
 (counts.input * rates.input +
@@ -306,15 +303,15 @@ export interface ModelPricing {
   counts.output * rates.output) / 1e6
 ```
 
-[`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core) 不读取任何模型 ID、供应商名称或硬编码阈值。
+`packages/core` 不读取任何模型 ID、供应商名称或硬编码阈值。
 
-所有预设单价与阈值均存于 [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) 与项目配置文件中。
+所有预设单价与阈值均存于 `catalog.ts` 与项目配置文件中。
 
 ### `web.db` 迁移与统计中心 SQL 分桶聚合
 
-[`schema.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/db/src/schema.ts) 的 `SCHEMA_SQL` 为 `usage_records` 新增 `input` 整数列。
+`schema.ts` 的 `SCHEMA_SQL` 为 `usage_records` 新增 `input` 整数列。
 
-[`steps`](https://github.com/Prism-Shadow/penguin-harness/tree/main/library/db/src/migrations/steps) 下的配套迁移沿用 [`2026-11-19-usage-records-purpose.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/db/src/migrations/steps/2026-11-19-usage-records-purpose.ts) 的幂等写法：
+`steps` 下的配套迁移沿用 `2026-11-19-usage-records-purpose.ts` 的幂等写法：
 
 ```ts
 ensureColumn(db, "usage_records", "input", "INTEGER NOT NULL DEFAULT 0");
@@ -326,9 +323,9 @@ ensureColumn(db, "usage_records", "input", "INTEGER NOT NULL DEFAULT 0");
 
 此时 SQLite 自动填入默认值 `0`，旧版查询也不碰该列。
 
-[`usage.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/observability/src/repos/usage.ts) 的 `UsageRepo` 会在单条 SQL 中跨模型聚合整个 Project 的用量。
+`usage.ts` 的 `UsageRepo` 会在单条 SQL 中跨模型聚合整个 Project 的用量。
 
-[`usage-service.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/observability/src/usage-service.ts) 的 `UsageService` 将各模型阈值传入 `UsageRepo`，与 `peakExpr` 同构。
+`usage-service.ts` 的 `UsageService` 将各模型阈值传入 `UsageRepo`，与 `peakExpr` 同构。
 
 `UsageRepo` 在 `GROUP BY` 中按三项输入之和生成参数化 `CASE`。
 
@@ -388,11 +385,11 @@ ensureColumn(db, "usage_records", "input", "INTEGER NOT NULL DEFAULT 0");
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-- [`library/model`](https://github.com/Prism-Shadow/penguin-harness/tree/main/library/model) 与 [`library/trace`](https://github.com/Prism-Shadow/penguin-harness/tree/main/library/trace) 都从三桶扩为四桶。
+- `library/model` 与 `library/trace` 都从三桶扩为四桶。
 
-- [`usage.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/observability/src/repos/usage.ts) 与 [`models-page.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/models/models-page.tsx) 的汇总与表单同步扩为四桶。
+- `usage.ts` 与 `models-page.tsx` 的汇总与表单同步扩为四桶。
 
-- 配有阶梯模型时，[`usage.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/observability/src/repos/usage.ts) 会在 `peakExpr` 外多出一维分组。
+- 配有阶梯模型时，`usage.ts` 会在 `peakExpr` 外多出一维分组。
 
 - 既有 Project 按惯例保留创建时的配置文件快照。
 
@@ -415,7 +412,7 @@ ensureColumn(db, "usage_records", "input", "INTEGER NOT NULL DEFAULT 0");
 
 - **SQL `CASE` 分档聚合对比写入时存死美元**。写入时存死金额会让事后修正单价无法回溯生效。
 
-  在 [`usage.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/observability/src/repos/usage.ts) 中按档位分组求和，兼顾了按单判定与实时计价。
+  在 `usage.ts` 中按档位分组求和，兼顾了按单判定与实时计价。
 
 - **维持现状的代价**。Anthropic 与 GPT-6 用户的普通未缓存输入会持续被多算 25%。
 
@@ -443,11 +440,11 @@ ensureColumn(db, "usage_records", "input", "INTEGER NOT NULL DEFAULT 0");
 
   在 [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) 暴露多周期参数前，目录统一记录默认的 5 分钟档单价。
 
-- **三桶配置回退逻辑的保留周期**。[`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) 中的回退逻辑仅占两行代码。
+- **三桶配置回退逻辑的保留周期**。`project-config.ts` 中的回退逻辑仅占两行代码。
 
   长期保留双格式容错还是在后续版本退役旧格式，留由仓库维护者决定。
 
-- **模型卡片上的阶梯价格摘要样式**。[`models-page.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/models/models-page.tsx) 卡片可只显示基础价加标记，或悬停展示档位。
+- **模型卡片上的阶梯价格摘要样式**。`models-page.tsx` 卡片可只显示基础价加标记，或悬停展示档位。
 
   具体样式留待前端实现阶段敲定。
 

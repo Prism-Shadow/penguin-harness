@@ -4,9 +4,6 @@
 
 - Feature Name: `tiered-cache-pricing`
 - Start Date: 2026-11-30
-- PRFC PR: none yet (native to this repository)
-- Design Issue: [Prism-Shadow/penguin-harness#1960](https://github.com/Prism-Shadow/penguin-harness/issues/1960)
-- Implementation PR: — (carried by its own implementation pull request once this RFC lands)
 
 ## Summary
 [summary]: #summary
@@ -36,15 +33,15 @@ There is no separate `input` bucket for plain uncached prompt tokens that neithe
 
 Upstream in [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol), official Anthropic and OpenAI clients fold uncached `input_tokens` and cache-creation tokens into `prompt_tokens`.
 
-`usageToTokenCounts` in [`generative-model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/generative-model.ts) places the entire `prompt_tokens` count into `cache_write`.
+`usageToTokenCounts` in `generative-model.ts` places the entire `prompt_tokens` count into `cache_write`.
 
-Meanwhile, [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) stores the 1.25x cache-creation price in `cache_write` for Claude and GPT-6 rows.
+Meanwhile, `catalog.ts` stores the 1.25x cache-creation price in `cache_write` for Claude and GPT-6 rows.
 
 For example, `claude-sonnet-5-5` charges `$2.00` per million plain input tokens and `$2.50` for cache writes.
 
 The catalog stores `2.5` in `cache_write`.
 
-`requestCostUsd` in [`cost.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/trace/src/cost.ts) then bills every uncached prompt token at that 1.25x rate.
+`requestCostUsd` in `cost.ts` then bills every uncached prompt token at that 1.25x rate.
 
 Short prompts below the cache minimum, tokens past Anthropic breakpoints, and ordinary OpenAI cache misses are over-billed by 25%.
 
@@ -66,9 +63,9 @@ OpenAI GPT-5.x and GPT-6 models double input and cache rates and charge 1.5x on 
 
 MiniMax M3 doubles every rate above 512K prompt tokens.
 
-Today `ModelPricing` in [`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) holds one flat rate set per model.
+Today `ModelPricing` in `project-config.ts` holds one flat rate set per model.
 
-[`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) likewise records only each model's base tier.
+`catalog.ts` likewise records only each model's base tier.
 
 Long sessions that cross those thresholds are under-billed in both per-turn Trace analysis and Cost Center summaries.
 
@@ -157,9 +154,9 @@ This whole-request step matches how upstream cloud vendors bill long-context cli
 
 ### Web Model Settings presentation
 
-Inside `DetailsFold` in [`model-dialog-details.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/models/model-dialog-details.tsx), the pricing row keeps three primary inputs: `Input`, `Cache read`, and `Output`.
+Inside `DetailsFold` in `model-dialog-details.tsx`, the pricing row keeps three primary inputs: `Input`, `Cache read`, and `Output`.
 
-Two progressive controls in [`models-page.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/models/models-page.tsx) keep common forms uncluttered:
+Two progressive controls in `models-page.tsx` keep common forms uncluttered:
 
 - An optional `Cache write` field stays collapsed when a model has no separate write surcharge.
 
@@ -169,14 +166,14 @@ Two progressive controls in [`models-page.tsx`](https://github.com/Prism-Shadow/
 
   It opens when `tiers` are configured on the row or when the user clicks to add a tier.
 
-Catalog sync via `Add new models` and `Restore defaults` in [`seed.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/seed.ts) populates `input`, `cache_write`, and `tiers`.
+Catalog sync via `Add new models` and `Restore defaults` in `seed.ts` populates `input`, `cache_write`, and `tiers`.
 
 ## Reference-level explanation
 [reference-level-explanation]: #reference-level-explanation
 
 ### Upstream MMSP and core token mapping
 
-Once [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) surfaces `cache_write_tokens` on `UsageMetadata` beside uncached `prompt_tokens` and `cached_tokens`, `usageToTokenCounts` in [`generative-model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/generative-model.ts) maps four buckets:
+Once [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) surfaces `cache_write_tokens` on `UsageMetadata` beside uncached `prompt_tokens` and `cached_tokens`, `usageToTokenCounts` in `generative-model.ts` maps four buckets:
 
 ```ts
 input = usage.prompt_tokens ?? 0;
@@ -192,7 +189,7 @@ All uncached prompt tokens then land in `input`.
 
 ### AMSP `/v1` and Trace record compatibility
 
-In [`types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/types.ts), `TokenCounts` gains one optional field:
+In `types.ts`, `TokenCounts` gains one optional field:
 
 ```ts
 export interface TokenCounts {
@@ -208,9 +205,9 @@ Under [PRFC-0018](./PRFC-0018-amsp.md#reference-level-explanation), `/v1` permit
 
 `/api/amsp/v1` streams `AmspRecord` envelopes directly, where `token_usage` records carry `TokenUsagePayload` with `session` and `request` counts.
 
-`emptyTokenCounts` and `addTokenCounts` in [`builders.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/builders.ts) fold `input` with `0` as the fallback.
+`emptyTokenCounts` and `addTokenCounts` in `builders.ts` fold `input` with `0` as the fallback.
 
-`RunCollector` in [`collect.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/collect.ts) accumulates `RunResult.usage` and `RunResult.sessionUsage` with zero `/v1` wire break.
+`RunCollector` in `collect.ts` accumulates `RunResult.usage` and `RunResult.sessionUsage` with zero `/v1` wire break.
 
 Existing three-bucket Trace lines on disk omit `input`, and readers normalize `input` with `counts.input ?? 0`.
 
@@ -222,7 +219,7 @@ Long-context tier evaluation therefore works on historical Traces right away and
 
 ### `ModelPricing` schema and normalization in `.project_config.toml`
 
-[`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) extends `ModelPricing` without adding any vendor knowledge to [`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core):
+`project-config.ts` extends `ModelPricing` without adding any vendor knowledge to `packages/core`:
 
 ```ts
 export interface ModelPricingTier {
@@ -265,7 +262,7 @@ Existing `.project_config.toml` files require zero on-disk migration to load and
 
 ### Vendor-neutral rate evaluation and composition with discounts
 
-[`model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model.ts) updates `PricingRates` to carry `input`, `cacheRead`, `cacheWrite`, and `output`.
+`model.ts` updates `PricingRates` to carry `input`, `cacheRead`, `cacheWrite`, and `output`.
 
 `TieredRates` carries the resolved base rates together with any resolved prompt-length tiers.
 
@@ -277,11 +274,11 @@ For a single request with counts `input`, `cacheRead`, `cacheWrite`, and `output
 
    Use the base tier when no threshold matches.
 
-3. Apply any active promotion `discount` from `model_promotions` and any `offPeakDiscount` schedule from [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) multiplicatively.
+3. Apply any active promotion `discount` from `model_promotions` and any `offPeakDiscount` schedule from `catalog.ts` multiplicatively.
 
    Stored config continues to hold list prices only.
 
-4. Compute request cost in [`cost.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/trace/src/cost.ts):
+4. Compute request cost in `cost.ts`:
 
 ```ts
 (counts.input * rates.input +
@@ -290,15 +287,15 @@ For a single request with counts `input`, `cacheRead`, `cacheWrite`, and `output
   counts.output * rates.output) / 1e6
 ```
 
-[`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core) never inspects model IDs, provider names, or hardcoded token thresholds.
+`packages/core` never inspects model IDs, provider names, or hardcoded token thresholds.
 
-All preset rates and thresholds live in [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) and `.project_config.toml`.
+All preset rates and thresholds live in `catalog.ts` and `.project_config.toml`.
 
 ### `web.db` schema migration and SQL aggregation
 
-`usage_records` in [`schema.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/db/src/schema.ts) gains `input INTEGER NOT NULL DEFAULT 0` in `SCHEMA_SQL`.
+`usage_records` in `schema.ts` gains `input INTEGER NOT NULL DEFAULT 0` in `SCHEMA_SQL`.
 
-A companion migration step under [`library/db/src/migrations/steps`](https://github.com/Prism-Shadow/penguin-harness/tree/main/library/db/src/migrations/steps) matches [`2026-11-19-usage-records-purpose.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/db/src/migrations/steps/2026-11-19-usage-records-purpose.ts):
+A companion migration step under `library/db/src/migrations/steps` matches `2026-11-19-usage-records-purpose.ts`:
 
 ```ts
 ensureColumn(db, "usage_records", "input", "INTEGER NOT NULL DEFAULT 0");
@@ -310,9 +307,9 @@ If a hot-pushed platform rolls back, the older `INSERT` omits `input` and SQLite
 
 Older queries ignore the new column safely.
 
-In [`usage.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/observability/src/repos/usage.ts), `UsageRepo` aggregates across all models of a project in one SQL query.
+In `usage.ts`, `UsageRepo` aggregates across all models of a project in one SQL query.
 
-`UsageService` in [`usage-service.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/observability/src/usage-service.ts) passes the project's configured model tier thresholds into `UsageRepo`, mirroring `peakExpr`.
+`UsageService` in `usage-service.ts` passes the project's configured model tier thresholds into `UsageRepo`, mirroring `peakExpr`.
 
 `UsageRepo` builds a parameterized `prompt_tier` integer `CASE` expression over `input + cache_read + cache_write` in `GROUP BY`.
 
@@ -372,9 +369,9 @@ Deterministic fallback rules let old and new data coexist cleanly.
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-- Cost call sites across [`library/model`](https://github.com/Prism-Shadow/penguin-harness/tree/main/library/model), [`library/trace`](https://github.com/Prism-Shadow/penguin-harness/tree/main/library/trace), [`usage.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/observability/src/repos/usage.ts), and [`models-page.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/models/models-page.tsx) grow from three buckets to four.
+- Cost call sites across `library/model`, `library/trace`, `usage.ts`, and `models-page.tsx` grow from three buckets to four.
 
-- `UsageRepo` in [`usage.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/observability/src/repos/usage.ts) gains a second SQL `CASE` grouping dimension alongside `peakExpr` when tiered models are present.
+- `UsageRepo` in `usage.ts` gains a second SQL `CASE` grouping dimension alongside `peakExpr` when tiered models are present.
 
 - Existing projects keep their seeded `.project_config.toml` snapshot by design.
 
@@ -397,7 +394,7 @@ Deterministic fallback rules let old and new data coexist cleanly.
 
 - **SQL `CASE` grouping vs. storing USD in `usage_records`**. Freezing USD at insert time would lock in wrong numbers when users fix a missing price.
 
-  Grouping by `prompt_tier` in [`usage.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/observability/src/repos/usage.ts) preserves query-time pricing while checking thresholds per request.
+  Grouping by `prompt_tier` in `usage.ts` preserves query-time pricing while checking thresholds per request.
 
 - **Doing nothing**. Anthropic and GPT-6 users continue seeing 25% inflated costs on uncached prompts.
 
@@ -427,11 +424,11 @@ Deterministic fallback rules let old and new data coexist cleanly.
 
   The catalog records the default 5-minute rate until [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) exposes multi-TTL controls.
 
-- **Retention horizon for three-bucket `.project_config.toml` fallback**. `input ?? cache_write` takes two lines in [`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts).
+- **Retention horizon for three-bucket `.project_config.toml` fallback**. `input ?? cache_write` takes two lines in `project-config.ts`.
 
   Whether to keep permanent dual-format tolerance or retire `input`-less TOML entries later remains the owner's call.
 
-- **Compact card summary for tiered models**. Model cards in [`models-page.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/models/models-page.tsx) can show base rates with a `tiered` tag or hover details.
+- **Compact card summary for tiered models**. Model cards in `models-page.tsx` can show base rates with a `tiered` tag or hover details.
 
   The exact presentation will be settled during UI implementation.
 
