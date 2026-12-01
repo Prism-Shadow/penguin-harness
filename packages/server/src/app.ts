@@ -74,7 +74,6 @@ import { legacyOwnOrigin } from "./hmr/legacy-browser.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { WEB_APP_CSP } from "@prismshadow/penguin-library-http/page-csp";
 import { AMSP_PREFIX, amspAllowOrigin } from "./amsp/cors.js";
-import { isRsiPath, rsiBodyLimitBytes, rsiErrorResponse } from "./rsi/http-edge.js";
 import { mintApiToken, storeApiToken } from "@prismshadow/penguin-library-auth/api-token";
 import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
@@ -446,8 +445,6 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
       err,
       ...(projectId !== undefined ? { ctx: { projectId } } : {}),
     });
-    // The RSI API's refusals made before its group runs (413, 415) speak the protocol's body.
-    if (isRsiPath(c.req.path)) return rsiErrorResponse(err, c);
     return handleError(err, c);
   });
   app.notFound((c) => c.json(errorBody("not_found", "Endpoint does not exist."), 404));
@@ -519,33 +516,30 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // The Agent API is called from browsers too: its CORS header (amsp/cors.ts) has to reach these
   // two refusals, which answer before its group runs, or a caller reads a CORS failure, not the code.
   app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
-  const cappedBySize = new Map<number, MiddlewareHandler>();
+  let capped: { size: number; mw: MiddlewareHandler } | null = null;
   app.use("/api/*", (c, next) => {
-    // An Agent package is uploaded raw, under the package cap rather than the attachment budget;
-    // the RSI API's pushes under the protocol's own caps (rsi/http-edge.ts).
-    const size =
-      rsiBodyLimitBytes(c.req.method, c.req.path) ??
-      (isAgentImport(c.req.method, c.req.path)
-        ? MAX_PACKAGE_BYTES
-        : bodyLimitBytes(settings().getAttachmentLimitsMb()));
-    let mw = cappedBySize.get(size);
-    if (mw === undefined) {
-      if (cappedBySize.size >= 8) cappedBySize.clear();
-      mw = bodyLimit({
-        maxSize: size,
-        // Its default is a bare text/plain 413; throw the App's own error instead so the
-        // response stays the documented `payload_too_large` body that every client handles.
-        onError: () => {
-          throw new HttpError(
-            413,
-            "payload_too_large",
-            `Request body exceeds the ${Math.floor(size / (1024 * 1024))}MB limit.`,
-          );
-        },
-      });
-      cappedBySize.set(size, mw);
+    // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
+    const size = isAgentImport(c.req.method, c.req.path)
+      ? MAX_PACKAGE_BYTES
+      : bodyLimitBytes(settings().getAttachmentLimitsMb());
+    if (capped === null || capped.size !== size) {
+      capped = {
+        size,
+        mw: bodyLimit({
+          maxSize: size,
+          // Its default is a bare text/plain 413; throw the App's own error instead so the
+          // response stays the documented `payload_too_large` body that every client handles.
+          onError: () => {
+            throw new HttpError(
+              413,
+              "payload_too_large",
+              `Request body exceeds the ${Math.floor(size / (1024 * 1024))}MB limit.`,
+            );
+          },
+        }),
+      };
     }
-    return mw(c, next);
+    return capped.mw(c, next);
   });
   // The route groups that judge their callers' origin themselves are the current generation's
   // to name (`origin: "own"`, Http.ownOrigin); one pushed before it could name them has the

@@ -665,12 +665,6 @@
       "@prismshadow/penguin-library-plugin/workspace-prefix": [
         "../../library/plugin/src/workspace-prefix.ts"
       ],
-      "@prismshadow/rsi-protocol": ["../rsi-protocol/src/index.ts"],
-      "@prismshadow/rsi-protocol/types": ["../rsi-protocol/src/types.ts"],
-      "@prismshadow/penguin-library-rsi": ["../../library/rsi/src/index.ts"],
-      "@prismshadow/penguin-library-rsi/rsi": ["../../library/rsi/src/rsi.ts"],
-      "@prismshadow/penguin-library-rsi/rsi-repo": ["../../library/rsi/src/rsi-repo.ts"],
-      "@prismshadow/penguin-library-rsi/blob-store": ["../../library/rsi/src/blob-store.ts"],
       "@prismshadow/penguin-library-project": ["../../library/project/src/index.ts"],
       "@prismshadow/penguin-library-project/access": ["../../library/project/src/access.ts"],
       "@prismshadow/penguin-library-project/connect-default-offer": [

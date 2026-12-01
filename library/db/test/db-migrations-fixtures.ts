@@ -98,28 +98,6 @@ export function dropBrowserExtensions(db: DatabaseSync): void {
   db.exec("DROP TABLE IF EXISTS plugin_module_preinstalls;");
   // 2026-11-26-project-data-migrations later still.
   db.exec("DROP TABLE IF EXISTS project_data_migrations;");
-  // 2026-11-30-rsi-tables last of all.
-  dropRsiTables(db);
-}
-
-/** 2026-11-30-rsi-tables' tables and indexes, in dependency-safe order: a database from before them had none. */
-export function dropRsiTables(db: DatabaseSync): void {
-  db.exec(`
-    DROP INDEX IF EXISTS idx_rsi_skill_backups_agent;
-    DROP TABLE IF EXISTS rsi_skill_backups;
-    DROP TABLE IF EXISTS rsi_skill_push_receipts;
-    DROP TABLE IF EXISTS rsi_skill_epochs;
-    DROP INDEX IF EXISTS idx_rsi_pins_revision;
-    DROP TABLE IF EXISTS rsi_revision_pins;
-    DROP INDEX IF EXISTS idx_rsi_revisions_blob;
-    DROP TABLE IF EXISTS rsi_revisions;
-    DROP INDEX IF EXISTS idx_rsi_sessions_project;
-    DROP TABLE IF EXISTS rsi_sessions;
-    DROP INDEX IF EXISTS idx_rsi_tokens_source;
-    DROP TABLE IF EXISTS rsi_tokens;
-    DROP INDEX IF EXISTS idx_rsi_sources_project;
-    DROP TABLE IF EXISTS rsi_sources;
-  `);
 }
 
 /** Takes 2026-09-14-user-profile's two columns off a database built from the current declaration. */

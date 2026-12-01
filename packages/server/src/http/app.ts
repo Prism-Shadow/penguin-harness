@@ -14,7 +14,6 @@ import {
   sameOriginWrites,
 } from "@prismshadow/penguin-library-auth/middleware";
 import { AMSP_PREFIX, amspAllowOrigin } from "../amsp/cors.js";
-import { isRsiPath, rsiBodyLimitBytes, rsiErrorResponse } from "../rsi/http-edge.js";
 import { HttpError, handleError } from "./errors.js";
 import { originRule } from "@prismshadow/penguin-library-http/public-origin";
 import { ownOriginPrefixes } from "./own-origin.js";
@@ -195,8 +194,6 @@ export class HttpModule {
         err,
         ...(projectId !== undefined ? { ctx: { projectId } } : {}),
       });
-      // The RSI API's refusals made before its group runs (413, 415) speak the protocol's body.
-      if (isRsiPath(c.req.path)) return rsiErrorResponse(err, c);
       return handleError(err, c);
     });
     app.notFound(() => declined());
@@ -219,31 +216,28 @@ export class HttpModule {
     // their refusals answer before the Agent API's group runs, and a browser caller must read the
     // code, not a CORS failure.
     app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
-    const cappedBySize = new Map<number, MiddlewareHandler>();
+    let capped: { size: number; mw: MiddlewareHandler } | null = null;
     app.use("/api/*", (c, next) => {
-      // An Agent package is uploaded raw, under the package cap rather than the attachment budget;
-      // the RSI API's pushes under the protocol's own caps (rsi/http-edge.ts).
-      const size =
-        rsiBodyLimitBytes(c.req.method, c.req.path) ??
-        (isAgentImport(c.req.method, c.req.path)
-          ? MAX_PACKAGE_BYTES
-          : bodyLimitBytes(this.settings.getAttachmentLimitsMb()));
-      let mw = cappedBySize.get(size);
-      if (mw === undefined) {
-        if (cappedBySize.size >= 8) cappedBySize.clear();
-        mw = bodyLimit({
-          maxSize: size,
-          onError: () => {
-            throw new HttpError(
-              413,
-              "payload_too_large",
-              `Request body exceeds the ${Math.floor(size / (1024 * 1024))}MB limit.`,
-            );
-          },
-        });
-        cappedBySize.set(size, mw);
+      // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
+      const size = isAgentImport(c.req.method, c.req.path)
+        ? MAX_PACKAGE_BYTES
+        : bodyLimitBytes(this.settings.getAttachmentLimitsMb());
+      if (capped === null || capped.size !== size) {
+        capped = {
+          size,
+          mw: bodyLimit({
+            maxSize: size,
+            onError: () => {
+              throw new HttpError(
+                413,
+                "payload_too_large",
+                `Request body exceeds the ${Math.floor(size / (1024 * 1024))}MB limit.`,
+              );
+            },
+          }),
+        };
       }
-      return mw(c, next);
+      return capped.mw(c, next);
     });
     const origins = originRule(this.config);
 

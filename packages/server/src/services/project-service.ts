@@ -26,8 +26,6 @@ import type { ErrorLog, UsageStore } from "@prismshadow/penguin-library-observab
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
-import type { RsiStore } from "@prismshadow/penguin-library-rsi";
-import type { RsiIngest } from "../rsi/ingest.js";
 import { ProjectRuns, ProjectService } from "@prismshadow/penguin-library-project/project-service";
 
 export * from "@prismshadow/penguin-library-project/project-service";
@@ -54,9 +52,6 @@ export class ProjectServiceProvider {
   @Use() private readonly traceIndex!: TraceIndex;
   /** The Project's Agents' API settings and keys (web.db): a destroyed Project exposes nothing. */
   @Use() private readonly agentApi!: AgentApi;
-  /** The Project's RSI sources, tokens, Sessions, revisions and pins (web.db + blobs): a destroyed Project exposes nothing. */
-  @Use() private readonly rsiStore!: RsiStore;
-  @Use() private readonly rsiIngest!: RsiIngest;
   /** Users' unsent drafts of the Project and of its Sessions: nowhere left to send them. */
   @Use() private readonly drafts!: UserDraftsStore;
   /** The one-time migrations of a Project's files: a Project created here has nothing to migrate. */
@@ -85,12 +80,6 @@ export class ProjectServiceProvider {
       manager: this.manager,
       traceIndex: this.traceIndex,
       agentApi: this.agentApi,
-      rsiCleanup: {
-        deleteProjectRows: (projectId: string): string[] =>
-          this.rsiStore.deleteByProject(projectId),
-        deleteUnreferencedBlobs: (digests: readonly string[]): Promise<void> =>
-          this.rsiIngest.deleteUnreferencedBlobs(digests),
-      },
       drafts: this.drafts,
       dataMigrations: {
         recordMigrated: (projectId: string, at: string): void =>

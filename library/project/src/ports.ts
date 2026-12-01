@@ -55,15 +55,3 @@ export abstract class ProjectChannels {
   /** The user's open user-channel stream, or undefined when none is open. */
   abstract peekUser(userId: string): ProjectChannel | undefined;
 }
-
-/**
- * RSI store cleanup on Project destruction: drops the Project's `rsi_*` rows and deletes
- * unreferenced snapshot blobs from disk without coupling `library/project` to `library/rsi`.
- */
-@Interface()
-export abstract class ProjectRsiCleanup {
-  /** Drops the Project's RSI rows and returns blob digests no remaining revision references. */
-  abstract deleteProjectRows(projectId: string): string[];
-  /** Deletes blob files no remaining revision references. */
-  abstract deleteUnreferencedBlobs(digests: readonly string[]): Promise<void>;
-}

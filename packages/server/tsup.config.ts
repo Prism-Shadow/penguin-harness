@@ -95,10 +95,6 @@ export default defineConfig({
     // The CLI face: the `cli` subpath re-exports it, and the `lock` entry its lock reader.
     "@prismshadow/penguin-library-cli",
     "@prismshadow/penguin-library-workspace",
-    // The RSI API: the store and its blob files, over the private protocol core they share with
-    // the adapters. Neither is published, so the bundle carries both.
-    "@prismshadow/penguin-library-rsi",
-    "@prismshadow/rsi-protocol",
 
     "@prismshadow/penguin-hmr",
     "@prismshadow/penguin-theme-pack",

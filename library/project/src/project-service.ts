@@ -46,7 +46,6 @@ import type {
   ProjectPreinstall,
   ProjectAppSeeds,
   ProjectDataMigrationLedger,
-  ProjectRsiCleanup,
 } from "./ports.js";
 import type { Schedules, SessionIndex, ProjectSummary } from "@prismshadow/penguin-library-session";
 import type { ErrorLog, UsageStore } from "@prismshadow/penguin-library-observability";
@@ -90,8 +89,6 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly traceIndex!: TraceIndex;
   /** The Project's Agents' API settings and keys (web.db): a destroyed Project exposes nothing. */
   @Use() private readonly agentApi!: AgentApi;
-  /** The Project's RSI sources, tokens, Sessions, revisions, pins, and unreferenced blobs. */
-  private readonly rsiCleanup?: ProjectRsiCleanup;
   /** Users' unsent drafts of the Project and of its Sessions: nowhere left to send them. */
   @Use() private readonly drafts!: UserDraftsStore;
   /** The one-time migrations of a Project's files: a Project created here has nothing to migrate. */
@@ -355,16 +352,12 @@ export class ProjectService implements ProjectLifecycle {
     // Before the owner's user row can go (deleteUser destroys their Projects first): a key
     // names its creator.
     this.agentApi.deleteByProject(projectId);
-    const unreferencedRsiBlobs = this.rsiCleanup?.deleteProjectRows(projectId) ?? [];
     this.orgCache.deleteProject(projectId);
     this.traceIndex.removeProject(projectId);
     await fs.rm(projectDir(this.root, projectId), { recursive: true, force: true });
     // Its workbenches' runtime files (sockets, locks) sit apart, at a short path (core's runDir).
     // A link where a level belongs is left alone rather than followed; the deletion stands.
     await removeBelow(this.root, projectRunDir(this.root, projectId)).catch(() => undefined);
-    if (unreferencedRsiBlobs.length > 0) {
-      await this.rsiCleanup?.deleteUnreferencedBlobs(unreferencedRsiBlobs).catch(() => undefined);
-    }
   }
 
   // —— Member authorization ——
