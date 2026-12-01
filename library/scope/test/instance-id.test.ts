@@ -147,13 +147,14 @@ describe("formatInstanceId", () => {
 
   it("rejects a UTC date that is not a real calendar day (MAJOR-6)", () => {
     const suffix = encodeInstancePayload(7, 8);
-    // new Date("2026-02-30") rolls over to March — the formatted text is the lie the guard catches
-    expect(() => formatInstanceId("session", new Date("2026-02-30T00:00:00Z"), suffix)).toThrow(
+    // an invalid Date formats to 'NaN-NaN-NaN' — not a real calendar day
+    expect(() => formatInstanceId("session", new Date("not a date"), suffix)).toThrow(TypeError);
+    // a year beyond 9999 writes a five-digit year — the text is not a date the model can carry
+    expect(() => formatInstanceId("session", new Date(Date.UTC(10000, 0, 1)), suffix)).toThrow(
       TypeError,
     );
-    expect(() => formatInstanceId("session", new Date("2025-02-29T00:00:00Z"), suffix)).toThrow(
-      TypeError,
-    ); // 2025 is not a leap year
+    // Feb 30 never exists: the text form is rejected at parse time (see the parse tests below);
+    // a Date cannot lie about Feb 30 because the constructor already rolled it over.
   });
 
   it("keeps the leap-day and century rules straight", () => {

@@ -99,7 +99,9 @@ describe("qidFromRef", () => {
       kind: "agent",
       resourceUid: "agent-1234",
     });
-    expect(formatQid(qid, { withVers: true })).toBe(`qid:${SERVER}/${SCOPE_UID}/agent/coder`);
+    // the Qid's text carries the owner-minted uid — the ref's readable `coder` stays on the ref
+    expect(formatQid(qid, { withVers: true })).toBe(`qid:${SERVER}/${SCOPE_UID}/agent/agent-1234`);
+    expect(formatResourceRef(ref)).toBe(`@${SERVER}/project/penguin/agent/coder`);
   });
 
   it("carries the version through", () => {
