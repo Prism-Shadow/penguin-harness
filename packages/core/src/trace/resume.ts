@@ -485,7 +485,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
           answeredIds.add(id);
         }
         history.push(
-          ...orderTurnInput(eligible as CompleteModelMessage[], historyBackfill),
+          ...orderTurnInput(eligible as CompleteModelMessage[], historyBackfill, committedCallIds),
           ...outputs,
         );
         for (const id of snapshotOutputIds) answeredIds.add(id);
@@ -610,7 +610,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
 
   return {
     history,
-    carryOver: orderTurnInput(pending, pairingBackfill),
+    carryOver: orderTurnInput(pending, pairingBackfill, committedCallIds),
     contextClosed: false,
     ...(opensWith ? { openingSummary: opening } : {}),
     sessionTokens,
@@ -660,13 +660,30 @@ function lastRequestTotalOf(messages: AmspRecord[]): number {
 }
 
 /**
- * Places all `tool_call_output` items (persisted outputs first, then synthesized backfill
- * placeholders) ahead of non-`tool_call_output` user messages, matching `ContextEngine`'s
- * in-process resend order (`[...turn.toolOutputs, ...backfill]`, `[...structured, flattened]`)
- * and provider APIs that require `tool_result` items immediately after `tool_use` items.
+ * Places all `tool_call_output` items (persisted outputs and synthesized backfill placeholders),
+ * ordered by `committedCallIds` declaration order (preserving relative order as a fallback for any
+ * unknown ID), ahead of non-`tool_call_output` user messages, matching `ContextEngine`'s in-process
+ * resend order (`outputsByCall` + `buildCarryOver`, `[...structured, flattened]`) and provider APIs
+ * that require `tool_result` items immediately after `tool_use` items.
  */
-function orderTurnInput<T extends AmspRecord>(records: T[], backfill: T[]): T[] {
-  const toolOutputs = records.filter((m) => toolCallOutputId(m) !== null);
-  const rest = records.filter((m) => toolCallOutputId(m) === null);
-  return [...toolOutputs, ...backfill, ...rest];
+function orderTurnInput<T extends AmspRecord>(
+  records: T[],
+  backfill: T[],
+  committedCallIds: ReadonlySet<string>,
+): T[] {
+  const callRank = new Map<string, number>();
+  let rank = 0;
+  for (const id of committedCallIds) callRank.set(id, rank++);
+  const rankedOutputs: { record: T; rank: number }[] = [];
+  const rest: T[] = [];
+  for (const m of [...records, ...backfill]) {
+    const id = toolCallOutputId(m);
+    if (id === null) {
+      rest.push(m);
+    } else {
+      rankedOutputs.push({ record: m, rank: callRank.get(id) ?? rank });
+    }
+  }
+  rankedOutputs.sort((a, b) => a.rank - b.rank);
+  return [...rankedOutputs.map((entry) => entry.record), ...rest];
 }
