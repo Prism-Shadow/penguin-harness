@@ -88,6 +88,36 @@ describe("ProjectProvider boot recovery", () => {
     expect(view().agents).toHaveLength(1);
   });
 
+  it.each([
+    [
+      "identity_changed",
+      () => {
+        throw new Error("identity_changed");
+      },
+    ],
+    ["401", () => apiError(401, "unauthorized")],
+  ] as const)("stops boot recovery after %s", async (_name, failure) => {
+    let projectCalls = 0;
+    stubFetch((req) => {
+      if (req.url === "/api/projects") {
+        projectCalls += 1;
+        if (projectCalls === 1) {
+          const result = failure();
+          if (result instanceof Response) return result;
+          throw result;
+        }
+        return json({ projects: [DEFAULT_PROJECT] });
+      }
+      return json({});
+    });
+
+    await mountProject();
+    await flush();
+    expect(projectCalls).toBe(1);
+    await flush(10_000);
+    expect(projectCalls).toBe(1);
+  });
+
   it("keeps the list and selection from a post-create refresh when a boot retry answers late", async () => {
     const retry = Promise.withResolvers<Response>();
     const created = { ...DEFAULT_PROJECT, projectId: "new_project" };

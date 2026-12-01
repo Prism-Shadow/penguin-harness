@@ -19,6 +19,7 @@ import type { AgentSummary, ProjectSummary } from "@prismshadow/penguin-server/a
 import { useStore } from "zustand/react";
 import { createStore } from "zustand/vanilla";
 import * as api from "../api/endpoints";
+import { ApiError } from "../api/client";
 import { isCurrentProject, scoped, scopedValue, type Scoped } from "../lib/project-scope";
 import { isConversationAgent, isSystemAgent } from "../lib/builtin-agents";
 import { S } from "../lib/strings";
@@ -243,7 +244,19 @@ function retryBootRead(
     if (cancelled || !needsList()) return;
     // A superseded read can resolve without applying. Keep checking for the list, but let the
     // newer refresh finish before sending a retry that would itself supersede that refresh.
-    if (initial || !isLoading()) await reload().catch(() => undefined);
+    if (initial || !isLoading()) {
+      try {
+        await reload();
+      } catch (err) {
+        if (
+          (err instanceof Error &&
+            (err.message === "identity_changed" || err.message === "session_revoked")) ||
+          (err instanceof ApiError && err.status === 401)
+        ) {
+          return;
+        }
+      }
+    }
     if (cancelled || !needsList()) return;
     const delayMs = Math.min(10_000, 1_000 * 2 ** attempt++);
     timer = setTimeout(() => void load(), delayMs);

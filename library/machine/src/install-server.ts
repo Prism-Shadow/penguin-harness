@@ -98,17 +98,23 @@ function referencedStoreEntries(hmrDir: string, harnessText: string): string[] |
   }
 }
 
-export async function packHmrState(hmrDir: string): Promise<Buffer> {
+export async function packHmrState(hmrDir: string, expectedHarness?: string): Promise<Buffer> {
   const harnessBytes = fs.readFileSync(path.join(hmrDir, "harness.json"));
+  const harnessText = harnessBytes.toString("utf8");
+  if (expectedHarness !== undefined && harnessText !== expectedHarness) {
+    throw new Error("harness.json changed after the push was planned");
+  }
   const chunks: Buffer[] = [];
   // Queue the store first and exclude stale *.tmp artifacts.
-  const storeEntries = referencedStoreEntries(hmrDir, harnessBytes.toString("utf8")) ?? ["store"];
+  const storeEntries = referencedStoreEntries(hmrDir, harnessText) ?? ["store"];
   const stream = new tar.Pack({
     gzip: true,
     cwd: hmrDir,
     portable: true,
-    // HMR writes temps beside bundles and blobs; asset-tree names are user content.
-    filter: (entryPath) => !/^store\/(?:[^/]+|blobs\/[0-9a-f]{2})\/[^/]+\.tmp$/.test(entryPath),
+    // HMR writes temps beside bundles and blobs. Asset trees keep user content, including .tmp.
+    filter: (entryPath) =>
+      !/^store\/assets\/[^/]+\/\.unpacked(?:\/|$)/.test(entryPath) &&
+      !/^store\/(?:[^/]+|blobs\/[0-9a-f]{2})\/[^/]+\.tmp$/.test(entryPath),
   });
   for (const entry of storeEntries) stream.add(entry);
   // A concurrent push may replace the manifest while tar reads the store files.
@@ -741,7 +747,7 @@ export async function installOnRemote(opts: {
       // here, then handed to the machine's tar on the session's stdin.
       let packed: Buffer;
       try {
-        packed = await packHmrState(plan.hmrDir);
+        packed = await packHmrState(plan.hmrDir, plan.harness ?? undefined);
       } catch (err) {
         return {
           kind: "failed",

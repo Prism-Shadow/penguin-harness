@@ -581,12 +581,16 @@ describe("ssh / scp invocations", () => {
         const dest = path.join(work, ".penguin", "data", "hmr");
         const assetDir = "store/assets/build/resources";
         const native = `${assetDir}/binding.node`;
+        const same = `${assetDir}/same.node`;
         const fresh = `${assetDir}/fresh.bin`;
+        const sameContent = "equal native module";
         fs.mkdirSync(path.join(source, assetDir), { recursive: true });
         fs.mkdirSync(path.join(dest, fresh), { recursive: true }); // block the move
         fs.writeFileSync(path.join(source, native), "incoming native module");
+        fs.writeFileSync(path.join(source, same), sameContent);
         fs.writeFileSync(path.join(source, fresh), "fresh asset");
         fs.writeFileSync(path.join(dest, native), "installed native module");
+        fs.writeFileSync(path.join(dest, same), sameContent);
         fs.writeFileSync(path.join(dest, "harness.json"), "{}");
         const manifest = JSON.stringify({ assets: { dir: "store/assets/build" } });
         fs.writeFileSync(path.join(source, "harness.json"), manifest);
@@ -602,11 +606,14 @@ describe("ssh / scp invocations", () => {
         const blocked = replicate();
         expect(blocked.status, blocked.stderr).toBe(1);
         expect(fs.readFileSync(path.join(dest, "harness.json"), "utf8")).toBe("{}");
+        expect(fs.readFileSync(path.join(dest, native), "utf8")).toBe("incoming native module");
+        expect(fs.readFileSync(path.join(dest, same), "utf8")).toBe(sameContent);
 
         fs.rmdirSync(path.join(dest, fresh));
         const installed = replicate();
         expect(installed.status, installed.stderr).toBe(0);
-        expect(fs.readFileSync(path.join(dest, native), "utf8")).toBe("installed native module");
+        expect(fs.readFileSync(path.join(dest, native), "utf8")).toBe("incoming native module");
+        expect(fs.readFileSync(path.join(dest, same), "utf8")).toBe(sameContent);
         expect(fs.readFileSync(path.join(dest, fresh), "utf8")).toBe("fresh asset");
         expect(fs.readFileSync(path.join(dest, "harness.json"), "utf8")).toBe(manifest);
         expect(fs.readdirSync(dest).some((name) => name.startsWith(".staging-"))).toBe(false);

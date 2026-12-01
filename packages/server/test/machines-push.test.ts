@@ -339,6 +339,27 @@ describe("installOnRemote", () => {
     expect(commands.at(-1)).toContain("uname -s -m");
   });
 
+  it("fails replication when harness.json changes after planning, before sending the tar", async () => {
+    const p = plan();
+    fs.appendFileSync(path.join(p.hmrDir!, "harness.json"), "\n");
+    const channel = scripted({
+      probe: 'Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n',
+    });
+    const outcome = await installOnRemote({
+      target,
+      plan: p,
+      assets,
+      channel,
+      layout: RELEASE,
+    });
+
+    expect(outcome).toMatchObject({ kind: "failed", step: "replicate the pushed version" });
+    expect((outcome as { detail: string }).detail).toContain(
+      "harness.json changed after the push was planned",
+    );
+    expect(channel.calls.some((c) => c.command.includes("tar -xzf -"))).toBe(false);
+  });
+
   it("does nothing when the remote already matches base AND pushed state", async () => {
     const channel = scripted({
       probe: `Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n${HARNESS}\\n`,
@@ -417,6 +438,7 @@ describe("installOnRemote", () => {
     for (const rel of [
       `${assetsDir}/helper`,
       `${assetsDir}/data.tmp`,
+      `${assetsDir}/.unpacked/spawn-helper`,
       blobPath(liveBlob),
       blobPath(obsoleteBlob),
     ]) {
@@ -448,6 +470,7 @@ describe("installOnRemote", () => {
       `${assetsDir}/helper`,
       blobPath(liveBlob),
     ]);
+    expect(files).not.toContain(`${assetsDir}/.unpacked/spawn-helper`);
   });
 
   describe("a machine that cannot download the release itself", () => {

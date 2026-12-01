@@ -261,18 +261,18 @@ export function unpackStoreCommand(platform: RemotePlatform, layout: RemoteLayou
   if (platform === "win32") {
     const root = `${layout.dataRoot.win}\\hmr`;
     const stage = `${root}\\${stagingName}`;
-    // The staging directory is on the same volume. File.Move publishes complete files and
-    // refuses to replace files already present, even if another transfer just added them.
+    // The staging directory is on the same volume. Equal files stay in place so locked native
+    // modules remain usable. Different files are replaced atomically after the complete transfer.
     const publish = [
       "$ErrorActionPreference = 'Stop'",
       "$src = Join-Path $env:PENGUIN_HMR_STAGE 'store'",
       "$dst = Join-Path ([IO.Path]::GetDirectoryName($env:PENGUIN_HMR_STAGE)) 'store'",
       "if ([IO.Directory]::Exists($src)) { foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -File -Force) { " +
         "$to = Join-Path $dst ($file.FullName.Substring($src.Length + 1)); " +
-        "if ([IO.File]::Exists($to)) { continue }; " +
+        "$sourceHash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash; " +
+        "if ([IO.File]::Exists($to) -and ((Get-FileHash -LiteralPath $to -Algorithm SHA256).Hash -eq $sourceHash)) { continue }; " +
         "[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to)); " +
-        "try { [IO.File]::Move($file.FullName, $to) } " +
-        "catch [IO.IOException] { if (-not [IO.File]::Exists($to)) { throw } } } }",
+        "if ([IO.File]::Exists($to)) { [IO.File]::Replace($file.FullName, $to, $null) } else { [IO.File]::Move($file.FullName, $to) } } }",
     ].join("; ");
     return (
       `mkdir ${cmdQuote(stage)}` +

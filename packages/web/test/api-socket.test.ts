@@ -147,6 +147,13 @@ describe("calls", () => {
     expect(socket.isOpen()).toBe(false);
   });
 
+  it("rejects queued calls as session revoked when the server closes with 1008", async () => {
+    const answer = socket.call("GET", "/api/projects");
+    await settle();
+    last().drop({ code: 1008, reason: "login expired or revoked", wasClean: true });
+    await expect(answer).rejects.toThrow("session_revoked");
+  });
+
   it("sends two or more queued calls in the order they were made, every answer reaching its own caller", async () => {
     const first = socket.call("GET", "/api/a");
     const second = socket.call("POST", "/api/b", { body: { n: 2 } });
@@ -270,6 +277,29 @@ describe("identity", () => {
       expect(http).not.toHaveBeenCalled();
     },
   );
+
+  it("rejects in-flight calls as session revoked for a clean 1008 close without HTTP fallback", async () => {
+    vi.stubGlobal("location", { protocol: "http:", host: "test" });
+    vi.resetModules();
+    const { apiSocket } = await import("./socket-stand-in");
+    const { apiFetch } = await import("../src/api/client");
+    const http = vi.fn(async () => Response.json({ projects: [] }));
+    vi.stubGlobal("fetch", http);
+    apiSocket.identityIs("alice");
+    const ready = apiSocket.ready();
+    await settle();
+    const ws = last();
+    ws.open();
+    await expect(ready).resolves.toBe(true);
+
+    const socketRead = apiSocket.call("GET", "/api/agents");
+    const clientRead = apiFetch("/api/projects");
+    ws.drop({ code: 1008, reason: "login expired or revoked", wasClean: true });
+
+    await expect(socketRead).rejects.toThrow("session_revoked");
+    await expect(clientRead).rejects.toMatchObject({ code: "network_error" });
+    expect(http).not.toHaveBeenCalled();
+  });
 
   it("closes on an identity change and opens the next user's on the next call", async () => {
     await openViaReady();

@@ -656,7 +656,7 @@ export class ApiSocket {
         this.#identity = null;
       }
       this.#settleReady(false);
-      this.#dropped();
+      this.#dropped(event?.code === 1008 ? "session_revoked" : undefined);
     };
     ws.onerror = () => {
       // onclose follows; nothing to do here that it will not do.
@@ -870,8 +870,9 @@ export class ApiSocket {
   }
 
   /** The socket is gone: fail the calls, park the streams, and come back on the backoff. */
-  #dropped(): void {
-    this.#refuseCalls("socket_closed");
+  #dropped(reason = "socket_closed"): void {
+    if (reason !== "socket_closed") this.#refuseQueued(reason);
+    this.#refuseCalls(reason);
     for (const entry of this.#streams.values()) {
       entry.openDeadline = this.#clearTimer(entry.openDeadline);
       // The stream is off the socket, so its silence is no longer a fact about it: the drop
