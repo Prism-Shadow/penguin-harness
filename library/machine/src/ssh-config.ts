@@ -167,15 +167,11 @@ export interface SshHostProblem {
   why: "required" | "invalid";
 }
 
-/** An unquoted config token, without whitespace, control characters, comments, or quotes. */
+/** SSH config tokens cannot contain whitespace, controls, comments, or quotes. */
 const isToken = (value: string) => value !== "" && !/[\s\x00-\x1f\x7f#"']/.test(value);
-/** Host and user tokens also exclude shell operators that can affect ProxyCommand. */
-const isCommandToken = (value: string) =>
-  isToken(value) && !value.startsWith("-") && !/[;&|`$<>()]/.test(value);
-const isHostToken = (value: string) => isCommandToken(value) && !value.includes("\\");
-/** A Windows/AD username can contain one backslash between the domain and account. */
-const isUserToken = (value: string) =>
-  isCommandToken(value) && /^[^\\{}]+(?:\\[^\\{}]+)?$/.test(value);
+const isAlias = (value: string) => /^[A-Za-z0-9._][A-Za-z0-9._-]*$/.test(value);
+const isHostName = (value: string) => /^[A-Za-z0-9:][A-Za-z0-9._:%-]*$/.test(value);
+const isUser = (value: string) => /^[A-Za-z0-9._][A-Za-z0-9._@\\-]*$/.test(value);
 
 /**
  * The first thing wrong with an entry, or null. An alias cannot be a pattern or contain
@@ -184,11 +180,10 @@ const isUserToken = (value: string) =>
  */
 export function validateHostEntry(entry: SshHostEntry): SshHostProblem | null {
   if (entry.alias.trim() === "") return { field: "alias", why: "required" };
-  if (!isHostToken(entry.alias) || isPattern(entry.alias) || entry.alias.includes(":"))
-    return { field: "alias", why: "invalid" };
+  if (!isAlias(entry.alias)) return { field: "alias", why: "invalid" };
   if (entry.hostName.trim() === "") return { field: "hostName", why: "required" };
-  if (!isHostToken(entry.hostName)) return { field: "hostName", why: "invalid" };
-  if (entry.user !== undefined && entry.user !== "" && !isUserToken(entry.user)) {
+  if (!isHostName(entry.hostName)) return { field: "hostName", why: "invalid" };
+  if (entry.user !== undefined && entry.user !== "" && !isUser(entry.user)) {
     return { field: "user", why: "invalid" };
   }
   if (
@@ -200,7 +195,7 @@ export function validateHostEntry(entry: SshHostEntry): SshHostProblem | null {
   if (
     entry.identityFile !== undefined &&
     entry.identityFile !== "" &&
-    !isToken(entry.identityFile)
+    (!isToken(entry.identityFile) || entry.identityFile.startsWith("="))
   ) {
     return { field: "identityFile", why: "invalid" };
   }

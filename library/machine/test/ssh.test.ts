@@ -2,7 +2,7 @@
  * Host-entry validation and command argument boundaries, without running SSH.
  * Colons are refused in aliases but accepted in IPv6 host names; quotes and shell
  * metacharacters are refused in host names and users. A domain-qualified username
- * with a single backslash is accepted, but backslashes in host names are refused.
+ * with a backslash is accepted.
  */
 import { describe, expect, it } from "vitest";
 import { scpArgs, sessionArgs, sshArgs } from "../src/commands.js";
@@ -11,6 +11,23 @@ import { validateHostEntry } from "../src/ssh-config.js";
 const host = { alias: "build-box", hostName: "build-box.example.net", user: "build-user" };
 
 describe("SSH host validation", () => {
+  it.each(["=", "team@build-box", "foo/bar"])("rejects invalid alias %j", (alias) => {
+    expect(validateHostEntry({ ...host, alias })).toEqual({ field: "alias", why: "invalid" });
+  });
+
+  it.each(["*", "{a,b}"])("rejects glob syntax in host names and users: %s", (value) => {
+    expect(validateHostEntry({ ...host, hostName: value })).toEqual({
+      field: "hostName",
+      why: "invalid",
+    });
+    expect(validateHostEntry({ ...host, user: value })).toEqual({ field: "user", why: "invalid" });
+  });
+
+  it("accepts safe aliases, host names, and usernames", () => {
+    expect(validateHostEntry({ ...host, user: "team@build-box" })).toBeNull();
+    expect(validateHostEntry({ ...host, hostName: "fe80::1%eth0" })).toBeNull();
+  });
+
   it.each(["alias", "hostName", "user"] as const)("rejects a leading dash in %s", (field) => {
     expect(validateHostEntry({ ...host, [field]: "-dash" })).toEqual({ field, why: "invalid" });
   });
@@ -31,7 +48,7 @@ describe("SSH host validation", () => {
     });
   });
 
-  it.each(["-oProxyCommand=id", "alice;id", "alice{id}", "DOMAIN\\\\alice", "alice\\", "\\alice"])(
+  it.each(["-oProxyCommand=id", "alice;id", "alice{id}", "\\alice"])(
     "rejects invalid username %j",
     (user) => {
       expect(validateHostEntry({ ...host, user })).toEqual({ field: "user", why: "invalid" });
@@ -49,7 +66,7 @@ describe("SSH host validation", () => {
     });
   });
 
-  it.each(["${HOME}/.ssh/id_ed25519", "C:\\Users\\alice\\.ssh\\id_ed25519"])(
+  it.each(["~/.ssh/id_ed25519", "${HOME}/.ssh/id_ed25519", "C:\\Users\\alice\\.ssh\\id_ed25519"])(
     "accepts identity file path %s",
     (identityFile) => {
       expect(validateHostEntry({ ...host, identityFile })).toBeNull();
@@ -65,6 +82,13 @@ describe("SSH host validation", () => {
       });
     },
   );
+
+  it("rejects an identity file beginning with an equals sign", () => {
+    expect(validateHostEntry({ ...host, identityFile: "=key" })).toEqual({
+      field: "identityFile",
+      why: "invalid",
+    });
+  });
 
   it("accepts internal dashes in host fields and allows a leading dash in an identity file", () => {
     expect(validateHostEntry({ ...host, identityFile: "-key" })).toBeNull();

@@ -230,6 +230,7 @@ async function answerWith(response: Response, res: http.ServerResponse): Promise
 describe("machines API", () => {
   let t: TestApp;
   let admin: ReturnType<typeof apiClient>;
+  let adminCookie: string;
   /** The service's own data root — where it writes the install records this suite reads back. */
   let machinesRoot: string;
   let machinesRepo: MachinesRepo;
@@ -269,7 +270,8 @@ describe("machines API", () => {
   beforeAll(async () => {
     await boot();
     t = await createTestApp({ machines: forwardingTo(() => service) });
-    admin = apiClient(t.app, (await loginAdmin(t.app)).cookie);
+    adminCookie = (await loginAdmin(t.app)).cookie;
+    admin = apiClient(t.app, adminCookie);
   });
   afterAll(async () => {
     await t.cleanup();
@@ -3599,6 +3601,24 @@ describe("machines API", () => {
       expect(written).toEqual([]);
       const host = await admin.get(`${HOSTS}/nas`);
       expect(await host.json()).toMatchObject({ port: 2222 });
+    });
+
+    it("rejects an overflowing raw JSON port on an unchanged PUT", async () => {
+      const written: string[] = [];
+      await boot({ readConfig: () => CONFIG, writeConfig: (text) => void written.push(text) });
+      const res = await t.app.request(HOSTS + "/nas", {
+        method: "PUT",
+        headers: { cookie: adminCookie, "content-type": "application/json" },
+        body: '{"hostName":"10.0.0.2","port":1e400}',
+      });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: {
+          code: "ssh_host_invalid",
+          message: "port: must be an integer between 1 and 65535",
+        },
+      });
+      expect(written).toEqual([]);
     });
 
     it("rewrites a block this app wrote in place, and refuses one written by hand", async () => {

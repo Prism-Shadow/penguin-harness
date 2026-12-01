@@ -164,7 +164,7 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
     const str = (key: string) =>
       typeof body[key] === "string" ? (body[key] as string) : undefined;
     const port = body.port;
-    if (port !== undefined && typeof port !== "number") {
+    if (port !== undefined && (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535)) {
       throw invalid({ field: "port", why: "invalid" });
     }
     return {
