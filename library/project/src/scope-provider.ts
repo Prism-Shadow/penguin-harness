@@ -94,6 +94,10 @@ export class ProjectScopeProvider implements ScopeProvider {
     if (req.actorId === undefined) return false;
     // membership is coarse; a capability must be one this dimension declares to be granted at all
     if (!PROJECT_SCOPE_CAPABILITIES.includes(req.capability as never)) return false;
+    if (req.capability === "project.admin") {
+      const row = this.deps.projects.findById(req.container.id);
+      return row !== null && row.ownerUserId === req.actorId;
+    }
     return this.deps.access.canAccess(req.actorId, req.container.id);
   }
 

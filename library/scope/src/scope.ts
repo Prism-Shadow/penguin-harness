@@ -78,7 +78,7 @@ export function isValidScope(scope: unknown): scope is Scope {
 
 /**
  * Builds a Scope, normalizing `serverId` to its canonical encoded text: a 9-character Base58
- * string passes through, a number or bigint (or their decimal text) is encoded. Throws on a
+ * string passes through, and a number or bigint is encoded. Throws on a
  * serverId this package cannot encode, or a container that is not well-formed.
  */
 export function scopeOf(

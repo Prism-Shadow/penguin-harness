@@ -167,42 +167,44 @@ export class DefaultScopeRegistry implements ScopeRegistry {
 
   async membership(req: ScopeMembershipRequest): Promise<boolean> {
     // Provider-free structural & scalar validation runs first so malformed inputs never reach provider code.
-    if (req === null || typeof req !== "object" || !isValidScope(req.scope)) {
+    if (req === null || typeof req !== "object") {
       throw new TypeError(`membership requires a well-formed scope`);
     }
-    if (req.actorId !== undefined && (typeof req.actorId !== "string" || req.actorId === "")) {
-      throw new TypeError(
-        `an actorId is a non-empty string or undefined, got ${typeof req.actorId}`,
-      );
+    const { scope, actorId } = req;
+    if (!isValidScope(scope)) {
+      throw new TypeError(`membership requires a well-formed scope`);
     }
-    this.validate(req.scope);
-    for (const container of req.scope.containers) {
+    if (actorId !== undefined && (typeof actorId !== "string" || actorId === "")) {
+      throw new TypeError(`an actorId is a non-empty string or undefined, got ${typeof actorId}`);
+    }
+    this.validate(scope);
+    for (const container of scope.containers) {
       const provider = this.providerOf(container.kind)!;
       if (provider.hasMembership === undefined) continue;
-      if (!(await provider.hasMembership(container, { actorId: req.actorId }))) return false;
+      if (!(await provider.hasMembership(container, { actorId }))) return false;
     }
     return true;
   }
 
   async authorize(req: ScopeAuthorizeRequest): Promise<boolean> {
     // Provider-free structural & scalar validation runs first so malformed inputs never reach provider code.
-    if (req === null || typeof req !== "object" || !isValidScope(req.scope)) {
+    if (req === null || typeof req !== "object") {
       throw new TypeError(`authorize requires a well-formed scope`);
     }
-    if (typeof req.capability !== "string" || req.capability === "") {
-      throw new TypeError(
-        `a capability is a non-empty string, got ${JSON.stringify(req.capability)}`,
-      );
+    const { scope, capability, actorId } = req;
+    if (!isValidScope(scope)) {
+      throw new TypeError(`authorize requires a well-formed scope`);
     }
-    if (req.actorId !== undefined && (typeof req.actorId !== "string" || req.actorId === "")) {
-      throw new TypeError(
-        `an actorId is a non-empty string or undefined, got ${typeof req.actorId}`,
-      );
+    if (typeof capability !== "string" || capability === "") {
+      throw new TypeError(`a capability is a non-empty string, got ${JSON.stringify(capability)}`);
     }
-    this.validate(req.scope);
-    for (const container of req.scope.containers) {
+    if (actorId !== undefined && (typeof actorId !== "string" || actorId === "")) {
+      throw new TypeError(`an actorId is a non-empty string or undefined, got ${typeof actorId}`);
+    }
+    this.validate(scope);
+    for (const container of scope.containers) {
       const provider = this.providerOf(container.kind)!;
-      const question: ScopeDimensionAuthorizeRequest = { ...req, container };
+      const question: ScopeDimensionAuthorizeRequest = { scope, capability, actorId, container };
       if (!(await provider.authorize(question))) return false;
     }
     return true;

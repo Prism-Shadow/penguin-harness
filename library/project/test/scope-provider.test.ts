@@ -138,6 +138,10 @@ describe("ProjectScopeProvider.authorize — the fine-grained question (MAJOR-5)
     const p = provider();
     expect(await p.authorize(req("penguin", "project.read", "owner"))).toBe(true);
     expect(await p.authorize(req("shared", "project.write", "mate"))).toBe(true);
+    // project.admin is strictly owner-only (R3 MAJOR-1)
+    expect(await p.authorize(req("shared", "project.admin", "someone"))).toBe(true);
+    expect(await p.authorize(req("shared", "project.admin", "mate"))).toBe(false);
+    expect(await p.authorize(req("penguin", "project.admin", "owner"))).toBe(true);
     expect(await p.authorize(req("penguin", "project.admin", "stranger"))).toBe(false);
     expect(await p.authorize(req("ghost", "project.read", "owner"))).toBe(false);
   });

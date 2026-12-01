@@ -91,8 +91,8 @@ export interface RegisteredLifecycleParticipant {
 }
 
 function messageOf(err: unknown): string {
-  if (err instanceof Error) return typeof err.message === "string" ? err.message : "Error";
   try {
+    if (err instanceof Error) return typeof err.message === "string" ? err.message : "Error";
     return String(err);
   } catch {
     return "[unprintable error]";

@@ -382,6 +382,24 @@ describe("authorize", () => {
     ).rejects.toBeInstanceOf(TypeError);
     await expect(registry.membership({ scope, actorId: "" })).rejects.toBeInstanceOf(TypeError);
     expect(parseCalls).toBe(0);
+
+    // Prototype getters on request objects survive forwarding to provider (R3 MINOR-2)
+    let seenCap: string | undefined;
+    let seenActor: string | undefined;
+    const reg2 = registryWith(
+      fakeProvider({
+        kind: "project",
+        authorize: async (q) => {
+          seenCap = q.capability;
+          seenActor = q.actorId;
+          return true;
+        },
+      }),
+    );
+    const protoReq = Object.create({ scope, capability: "project.read", actorId: "alice" });
+    expect(await reg2.authorize(protoReq)).toBe(true);
+    expect(seenCap).toBe("project.read");
+    expect(seenActor).toBe("alice");
   });
 
   it("validates scope, capability and actorId at the start, before invoking any provider (MAJOR-4)", async () => {

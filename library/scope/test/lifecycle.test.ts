@@ -226,6 +226,29 @@ describe("error handling around the hooks", () => {
     expect(secondRan).toBe(true);
     expect(outcome.cleanupErrors).toHaveLength(1);
     expect(outcome.cleanupErrors![0]).toContain("[unprintable error]");
+
+    const throwingMessageErr = new Error("hidden");
+    Object.defineProperty(throwingMessageErr, "message", {
+      get() {
+        throw new Error("getter exploded");
+      },
+    });
+    let ranAfterGetterThrow = false;
+    const outcome2 = await lifecycleWith(
+      {
+        onScopeDeleted: () => {
+          ranAfterGetterThrow = true;
+        },
+      },
+      {
+        onScopeDeleted: () => {
+          throw throwingMessageErr;
+        },
+      },
+    ).deleteScope(SCOPE, CTX, NO_DELETE);
+    expect(outcome2.deleted).toBe(true);
+    expect(ranAfterGetterThrow).toBe(true);
+    expect(outcome2.cleanupErrors![0]).toContain("[unprintable error]");
   });
 
   it("never throws, whatever the participants and the owner do", async () => {
