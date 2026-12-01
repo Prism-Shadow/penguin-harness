@@ -218,6 +218,9 @@ export function buildHostTypeAssets(): { fileName: string; source: string | Uint
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.ESNext,
     moduleResolution: ts.ModuleResolutionKind.Bundler,
+    // The state tree's React half is .tsx: declarations for it only emit with JSX on, and the
+    // root face re-exports it, so the whole SDK's types hang on this.
+    jsx: ts.JsxEmit.ReactJSX,
     skipLibCheck: true,
     strict: true,
     rootDir: srcDir,

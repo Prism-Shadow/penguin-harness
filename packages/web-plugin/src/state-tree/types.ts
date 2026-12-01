@@ -146,6 +146,19 @@ export interface ResourcePatch {
 }
 
 /**
+ * The ticket a resource request carries from `beginScopeResourceWrite` to its answer's
+ * `setScopeResource` write. The write lands only while the ticket is still the newest one for
+ * its slot and its scope instance still exists — a slow answer from a scope the user left, one
+ * that was evicted and reopened, or one a newer request superseded, is rejected.
+ */
+export interface ScopeResourceWriteToken {
+  /** Which generation of the scope instance the request was minted on. */
+  readonly scopeEpoch: number;
+  /** Which request on the `(scope, qid)` slot the answer answers. */
+  readonly requestEpoch: number;
+}
+
+/**
  * One scope: its descriptor, the resources cached under it, and the plugin slices open on it.
  * A scope is retained warm while the user switches between scopes, up to the store's
  * `maxScopes`; the scope the URL points at is never evicted.

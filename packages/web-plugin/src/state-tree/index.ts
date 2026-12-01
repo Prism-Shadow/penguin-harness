@@ -10,7 +10,7 @@
  * the current entry server — are the store's own and are proven in this package's tests.
  */
 export { createWebUiStateTree, shallowEqual } from "./store";
-export type { ResourcePatch, WebUiStateTreeStore } from "./store";
+export type { WebUiStateTreeStore } from "./store";
 export {
   useActiveScope,
   useActor,
@@ -37,9 +37,11 @@ export type {
   OverlaysState,
   PaneState,
   ResourceEntry,
+  ResourcePatch,
   ResourceStatus,
   ScopeDescriptor,
   ScopeEntry,
+  ScopeResourceWriteToken,
   ScopeSliceContext,
   ScopeSliceFactory,
   ScopeSliceInstance,

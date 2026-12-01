@@ -7,6 +7,15 @@
  *   and nothing else does (a resource write is not a navigation).
  * - A write outside the regions a probe reads does not re-render it; a write of a value it
  *   does read does.
+ * - A selector that rebuilds its value every call (an `Object.keys` array) neither loops nor
+ *   re-renders on an unrelated write; its reference stands while the tree stands still.
+ * - A hook whose key changed (a different scope's slot) hears the next store event: a slot
+ *   deleted after the switch updates the UI to absent.
+ * - A plugin slice opens when its scope or its factory appears after the component mounted.
+ * - The router's address is in the tree before any route's layout effect runs, so a route
+ *   that opens scopes the moment it mounts never evicts the scope the URL points at.
+ * - The provider's own store is disposed when the provider unmounts for good (a StrictMode
+ *   replay keeps it), and a caller-supplied store is left alone.
  * - The provider's own `navigationSource` (for hosts without a router mirror) mirrors the
  *   same way: once on mount, again on every move the source reports. Fields the source's
  *   parse decides are replaced — including cleared, with an explicit null; without a parse,
@@ -18,17 +27,21 @@
  * The store-level invariants behind this are the web-plugin package's state-tree suite.
  */
 import { afterEach, describe, expect, it } from "vitest";
-import { createElement as h } from "react";
+import { createElement as h, StrictMode, useLayoutEffect } from "react";
 import { MemoryRouter, useNavigate } from "react-router";
 import {
+  createWebUiStateTree,
   useActiveScope,
+  useScopeResource,
+  useScopeSlice,
   useStateTree,
+  useStateTreeSelector,
   useTransport,
   WebUiStateTreeProvider,
   type NavigationSource,
   type WebUiStateTreeStore,
 } from "@prismshadow/penguin-web-plugin/state-tree";
-import { click, mount, run, unmountAll } from "./helpers/dom";
+import { click, mount, run, settle, unmountAll, type Mounted } from "./helpers/dom";
 import { navigationFromPathname, WebUiNavigationMirror } from "../src/state/web-ui-tree";
 
 /** The store the provider built, as a test reaches it through the tree's own hook. */

@@ -9,7 +9,13 @@
  * - Scopes stay warm up to `maxScopes`, least recently used first, and the scope the URL
  *   points at is never evicted.
  * - A plugin slice builds its per-scope state on demand, notifies only the selectors reading
- *   it, and disposes when its factory is unregistered or its scope is evicted.
+ *   it, and disposes when its factory is unregistered or its scope is evicted — once, and even
+ *   when a subscriber throws.
+ * - A resource request carries a write token: a slow answer whose scope was evicted and
+ *   reopened, or whose slot a newer request took, is rejected and never overwrites fresh
+ *   data.
+ * - The registry epoch tracks the scopes and slice factories, and `subscribe` hears it move.
+ * - Keyed records carry no `Object.prototype`, so a key like `"constructor"` is only a key.
  * - The transport models one connection to the current entry server — four statuses, no
  *   per-server map — and keeps the subscription registry's events beside the state.
  * - Unsent view drafts survive switching between scopes.
@@ -21,6 +27,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createWebUiStateTree, shallowEqual } from "../src/state-tree/store";
 import type {
   CreateWebUiStateTreeOptions,
+  ResourcePatch,
   ScopeSliceContext,
   TransportEvent,
 } from "../src/state-tree/types";
@@ -498,5 +505,285 @@ describe("subscriptions", () => {
     tree.publishTransportEvent("after");
     expect(listener).not.toHaveBeenCalled();
     expect(events).toEqual([]);
+  });
+});
+
+describe("write tokens keep a slow answer from clobbering fresh data", () => {
+  it("a token-guarded write lands while its request is the newest one on its slot", () => {
+    const { tree } = treeWithClock();
+    tree.ensureScope("scopeA");
+    const token = tree.beginScopeResourceWrite("scopeA", "q1");
+    expect(token).not.toBeNull();
+    expect(tree.setScopeResource("scopeA", "q1", { status: "loading" }, { token: token! })).toBe(
+      true,
+    );
+    expect(tree.getState().scopes["scopeA"]?.resources.get("q1")?.status).toBe("loading");
+  });
+
+  it("a newer request for the same slot supersedes the older one's write", () => {
+    const { tree } = treeWithClock();
+    tree.ensureScope("scopeA");
+    const first = tree.beginScopeResourceWrite("scopeA", "q1");
+    const second = tree.beginScopeResourceWrite("scopeA", "q1");
+    expect(first).not.toBeNull();
+    expect(second).not.toBeNull();
+    expect(tree.setScopeResource("scopeA", "q1", { data: "old" }, { token: first! })).toBe(false);
+    expect(tree.setScopeResource("scopeA", "q1", { data: "new" }, { token: second! })).toBe(true);
+    expect(tree.getState().scopes["scopeA"]?.resources.get("q1")?.data).toBe("new");
+    // A token minted on another slot never lands here either:
+    const other = tree.beginScopeResourceWrite("scopeA", "q2");
+    expect(tree.setScopeResource("scopeA", "q1", { data: "cross" }, { token: other! })).toBe(false);
+    expect(tree.getState().scopes["scopeA"]?.resources.get("q1")?.data).toBe("new");
+  });
+
+  it("a slow answer from an evicted-then-reopened scope never overwrites the reopened one", () => {
+    const tree = createWebUiStateTree({ maxScopes: 2 });
+    tree.setNavigation({ activeScopeKey: "active" });
+    tree.ensureScope("victim");
+    const stale = tree.beginScopeResourceWrite("victim", "q1");
+    tree.ensureScope("filler");
+    tree.ensureScope("third"); // 3 > 2: "victim" is the least recently used non-active scope
+    expect(tree.getState().scopes["victim"]).toBeUndefined();
+    tree.ensureScope("victim"); // reopened — a scope instance the stale token never minted on
+    tree.setScopeResource("victim", "q1", { status: "ready", data: "fresh" });
+
+    expect(tree.setScopeResource("victim", "q1", { data: "stale" }, { token: stale! })).toBe(false);
+    expect(tree.getState().scopes["victim"]?.resources.get("q1")?.data).toBe("fresh");
+
+    // A request minted on the reopened instance lands:
+    const fresh = tree.beginScopeResourceWrite("victim", "q1");
+    expect(tree.setScopeResource("victim", "q1", { data: "fresher" }, { token: fresh! })).toBe(
+      true,
+    );
+    expect(tree.getState().scopes["victim"]?.resources.get("q1")?.data).toBe("fresher");
+  });
+
+  it("a vanished scope mints no token, and a stale token never creates one", () => {
+    const tree = createWebUiStateTree({ maxScopes: 2 });
+    tree.setNavigation({ activeScopeKey: "elsewhere" });
+    expect(tree.beginScopeResourceWrite("ghost", "q1")).toBeNull();
+    tree.ensureScope("doomed");
+    const stale = tree.beginScopeResourceWrite("doomed", "q1");
+    tree.ensureScope("a");
+    tree.ensureScope("b"); // 3 > 2: evicts "doomed"
+    expect(tree.getState().scopes["doomed"]).toBeUndefined();
+    expect(
+      tree.setScopeResource("doomed", "q1", { data: 1 }, { token: stale!, create: true }),
+    ).toBe(false);
+    expect(tree.getState().scopes["doomed"]).toBeUndefined();
+  });
+
+  it("the addressed qid stays authoritative: a patch never re-addresses the entry", () => {
+    const { tree } = treeWithClock();
+    tree.ensureScope("scopeA");
+    tree.setScopeResource("scopeA", "q1", { kind: "session", status: "loading" });
+    // A JS caller can smuggle a qid past the type; the slot's address wins:
+    tree.setScopeResource("scopeA", "q1", { qid: "hijacked", data: 1 } as ResourcePatch);
+    const entry = tree.getState().scopes["scopeA"]?.resources.get("q1");
+    expect(entry?.qid).toBe("q1");
+    expect(entry?.data).toBe(1);
+    expect(tree.getState().scopes["scopeA"]?.resources.has("hijacked")).toBe(false);
+  });
+});
+
+describe("the registry epoch tracks scopes and slice factories", () => {
+  it("moves when a scope or a factory comes or goes, and wakes the store's subscribers", () => {
+    const { tree } = treeWithClock();
+    const epochAtStart = tree.getRegistryEpoch();
+    const wakes: number[] = [];
+    tree.subscribe(() => wakes.push(tree.getRegistryEpoch()));
+
+    const unregister = tree.registerScopeSlice("probe", () => ({ state: 0 }));
+    expect(tree.getRegistryEpoch()).toBe(epochAtStart + 1);
+    tree.ensureScope("scopeA");
+    expect(tree.getRegistryEpoch()).toBe(epochAtStart + 2);
+    // Opening a slice and writing a resource move neither the registry nor its epoch:
+    tree.getScopeSlice("scopeA", "probe");
+    tree.setScopeResource("scopeA", "q1", { data: 1 });
+    expect(tree.getRegistryEpoch()).toBe(epochAtStart + 2);
+
+    unregister();
+    expect(tree.getRegistryEpoch()).toBe(epochAtStart + 3);
+    // A factory registration commits no tree, yet the subscriber still hears it:
+    expect(wakes).toContain(epochAtStart + 1);
+    expect(wakes).toContain(epochAtStart + 3);
+  });
+
+  it("moves when a scope is evicted", () => {
+    const tree = createWebUiStateTree({ maxScopes: 2 });
+    const epochAtStart = tree.getRegistryEpoch();
+    tree.ensureScope("s1");
+    tree.ensureScope("s2");
+    tree.ensureScope("s3"); // evicts s1
+    expect(Object.keys(tree.getState().scopes).sort()).toEqual(["s2", "s3"]);
+    expect(tree.getRegistryEpoch()).toBe(epochAtStart + 4);
+  });
+});
+
+describe("unregistering a slice is one snapshot, disposed safely", () => {
+  it("strips every scope in one commit and disposes each instance exactly once", () => {
+    const { tree } = treeWithClock();
+    tree.ensureScope("scopeA");
+    tree.ensureScope("scopeB");
+    const disposed: string[] = [];
+    const unregister = tree.registerScopeSlice("probe", (context) => ({
+      state: 0,
+      dispose: () => disposed.push(context.scopeKey),
+    }));
+    tree.getScopeSlice("scopeA", "probe");
+    tree.getScopeSlice("scopeB", "probe");
+    let commits = 0;
+    tree.subscribe(() => {
+      commits += 1;
+    });
+
+    unregister();
+    expect(commits).toBe(1);
+    expect(disposed).toEqual(["scopeA", "scopeB"]);
+    expect(tree.getState().scopes["scopeA"]?.slices["probe"]).toBeUndefined();
+    expect(tree.getState().scopes["scopeB"]?.slices["probe"]).toBeUndefined();
+    unregister(); // a second call: nothing left to do, nothing disposed twice
+    expect(commits).toBe(1);
+    expect(disposed).toEqual(["scopeA", "scopeB"]);
+  });
+
+  it("disposes the instances even when a subscriber throws", () => {
+    const { tree } = treeWithClock();
+    tree.ensureScope("scopeA");
+    const disposed: string[] = [];
+    const unregister = tree.registerScopeSlice("probe", (context) => ({
+      state: 0,
+      dispose: () => disposed.push(context.scopeKey),
+    }));
+    tree.getScopeSlice("scopeA", "probe");
+    tree.subscribe(() => {
+      throw new Error("a subscriber threw");
+    });
+
+    expect(() => unregister()).toThrow("a subscriber threw");
+    expect(disposed).toEqual(["scopeA"]);
+    expect(tree.getState().scopes["scopeA"]?.slices["probe"]).toBeUndefined();
+  });
+
+  it("an old cleanup never unregisters a newer registration of the same function", () => {
+    const { tree } = treeWithClock();
+    tree.ensureScope("scopeA");
+    const factory = () => ({ state: 0 });
+    const first = tree.registerScopeSlice("probe", factory);
+    first();
+    const second = tree.registerScopeSlice("probe", factory);
+    first(); // the stale cleanup: the newer registration stays
+    expect(tree.getScopeSlice("scopeA", "probe")).toBe(0);
+    second();
+    expect(tree.getScopeSlice("scopeA", "probe")).toBeUndefined();
+  });
+});
+
+describe("a slice updater that moves the store underneath is revalidated", () => {
+  it("an updater that unregisters its own slice drops its result", () => {
+    const { tree } = treeWithClock();
+    tree.ensureScope("scopeA");
+    const unregister = tree.registerScopeSlice("probe", () => ({ state: 0 }));
+    tree.getScopeSlice("scopeA", "probe");
+
+    expect(
+      tree.setScopeSliceState<number>("scopeA", "probe", () => {
+        unregister();
+        return 1;
+      }),
+    ).toBe(true);
+    expect(tree.getState().scopes["scopeA"]?.slices["probe"]).toBeUndefined();
+    expect(tree.getScopeSlice("scopeA", "probe")).toBeUndefined();
+  });
+
+  it("an updater whose scope is evicted and reopened drops its result", () => {
+    const tree = createWebUiStateTree({ maxScopes: 2 });
+    tree.setNavigation({ activeScopeKey: "active" });
+    tree.registerScopeSlice("probe", () => ({ state: 0 }));
+    tree.ensureScope("victim");
+    tree.getScopeSlice("victim", "probe");
+
+    expect(
+      tree.setScopeSliceState<number>("victim", "probe", (previous) => {
+        tree.ensureScope("filler");
+        tree.ensureScope("third"); // evicts "victim"
+        tree.ensureScope("victim"); // reopened — a new generation
+        return previous + 1;
+      }),
+    ).toBe(true);
+    // The reopened scope is a new instance: the updater's result is not its state.
+    expect(tree.getState().scopes["victim"]?.slices["probe"]).toBeUndefined();
+  });
+});
+
+describe("keyed records carry no Object.prototype", () => {
+  it("a scope, slice, draft or pane keyed like a prototype member is only ever a key", () => {
+    const { tree } = treeWithClock();
+    tree.ensureScope("constructor");
+    expect(Object.hasOwn(tree.getState().scopes, "constructor")).toBe(true);
+    expect(tree.getState().scopes["constructor"]?.descriptor.scopeKey).toBe("constructor");
+    expect(tree.getState().scopes["toString"]).toBeUndefined();
+
+    tree.registerScopeSlice("constructor", () => ({ state: "slice" }));
+    expect(tree.getScopeSlice("constructor", "constructor")).toBe("slice");
+    expect(tree.setScopeSliceState<string>("constructor", "constructor", () => "changed")).toBe(
+      true,
+    );
+    expect(tree.getState().scopes["constructor"]?.slices["constructor"]).toBe("changed");
+
+    tree.setDraft("__proto__", { text: "hi" });
+    expect(Object.hasOwn(tree.getState().view.drafts, "__proto__")).toBe(true);
+    expect(tree.getState().view.drafts["__proto__"]?.text).toBe("hi");
+    tree.removeDraft("__proto__");
+    expect(Object.hasOwn(tree.getState().view.drafts, "__proto__")).toBe(false);
+
+    tree.setPane("valueOf", { activeTabId: "t1" });
+    expect(Object.hasOwn(tree.getState().view.panes, "valueOf")).toBe(true);
+    expect(tree.getState().view.panes["valueOf"]?.activeTabId).toBe("t1");
+  });
+
+  it("a resource slot keyed like a prototype member lives in the slot's own map", () => {
+    const { tree } = treeWithClock();
+    tree.ensureScope("scopeA");
+    tree.setScopeResource("scopeA", "constructor", { data: 1 });
+    expect(tree.getState().scopes["scopeA"]?.resources.get("constructor")?.data).toBe(1);
+    tree.removeScopeResource("scopeA", "constructor");
+    expect(tree.getState().scopes["scopeA"]?.resources.has("constructor")).toBe(false);
+  });
+});
+
+describe("the slice instance a store wraps", () => {
+  it("a factory's frozen instance is never mutated: updates land on the store's copy", () => {
+    const { tree } = treeWithClock();
+    tree.ensureScope("scopeA");
+    const disposed: string[] = [];
+    const unregister = tree.registerScopeSlice("frozen", () =>
+      Object.freeze({
+        state: { n: 1 },
+        dispose: () => {
+          disposed.push("scopeA");
+        },
+      }),
+    );
+
+    expect(tree.getScopeSlice<{ n: number }>("scopeA", "frozen")).toEqual({ n: 1 });
+    expect(
+      tree.setScopeSliceState<{ n: number }>("scopeA", "frozen", (p) => ({ n: p.n + 1 })),
+    ).toBe(true);
+    expect(tree.getScopeSlice<{ n: number }>("scopeA", "frozen")).toEqual({ n: 2 });
+    unregister();
+    expect(disposed).toEqual(["scopeA"]);
+  });
+});
+
+describe("shallow equality", () => {
+  it("tells a missing field from an undefined one", () => {
+    expect(shallowEqual({ a: undefined }, { b: undefined })).toBe(false);
+    expect(shallowEqual({ a: undefined }, { a: undefined })).toBe(true);
+    expect(shallowEqual({}, {})).toBe(true);
+    expect(shallowEqual({ a: 1 }, { a: 1 })).toBe(true);
+    expect(shallowEqual({ a: 1 }, { a: 2 })).toBe(false);
+    expect(shallowEqual([1, 2], [1, 2])).toBe(true);
+    expect(shallowEqual([1, 2], [1, 2, 3])).toBe(false);
   });
 });

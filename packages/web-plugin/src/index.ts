@@ -46,7 +46,7 @@ export {
   useTransport,
   useViewDraft,
   WebUiStateTreeProvider,
-} from "./state-tree";
+} from "./state-tree/index";
 export type {
   ActorState,
   CreateWebUiStateTreeOptions,
@@ -64,6 +64,7 @@ export type {
   ResourceStatus,
   ScopeDescriptor,
   ScopeEntry,
+  ScopeResourceWriteToken,
   ScopeSliceContext,
   ScopeSliceFactory,
   ScopeSliceInstance,
@@ -75,7 +76,7 @@ export type {
   WebUiStateTree,
   WebUiStateTreeProviderProps,
   WebUiStateTreeStore,
-} from "./state-tree";
+} from "./state-tree/index";
 export type {
   ApiErrorClass,
   ApiErrorShape,

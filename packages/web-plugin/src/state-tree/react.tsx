@@ -2,16 +2,18 @@
  * React bindings for the Web UI state tree: the provider that owns the store, and the hooks
  * that read it.
  *
- * The provider is mounted once, at the app's root; every hook below it subscribes with
- * `subscribeSelector`, so a component re-renders when the value it reads changed and not when
- * some other region of the tree did. A hook's selector runs against the committed tree on
- * every check and keeps the reference it last returned when the value is equal under its
- * equality — the same contract `useSyncExternalStore` requires, which is why a selector that
- * rebuilds a record should pass `shallowEqual` rather than leave it to `Object.is`.
+ * The provider is mounted once, at the app's root; every hook below it reads through
+ * `useStateTreeSelector`, which keeps the reference it last returned until the value it reads
+ * really changed — a selector that rebuilds a record on every call passes `shallowEqual` so
+ * the record's reference stands while its fields do. The selection is cached against the
+ * immutable root snapshot it was read from, and the subscription is the store's raw one, so a
+ * selector whose closure changed (a different qid, say) is re-read on the next store event
+ * with no stale baseline left behind.
  *
  * The navigation is mirrored in from the URL and never the other way: the provider mirrors
- * what a `navigationSource` reports, and the host app may instead mount its own mirror from
- * its router (packages/web does — see its `state/web-ui-tree.tsx`). No hook here navigates.
+ * what a `navigationSource` reports — while rendering, so every child's effects find it in
+ * place — and the host app may instead mount its own mirror from its router (packages/web
+ * does — see its `state/web-ui-tree.tsx`). No hook here navigates.
  */
 import {
   createContext,
@@ -57,7 +59,8 @@ export interface WebUiStateTreeProviderProps {
   children?: ReactNode;
   /**
    * An existing store — a test's, or a host that owns the tree's lifetime. When absent the
-   * provider creates one from the options below and keeps it for the provider's lifetime.
+   * provider creates one from the options below and disposes it when the provider unmounts
+   * for good (a StrictMode mount → cleanup → mount replay cancels the disposal).
    */
   store?: WebUiStateTreeStore;
   /** Store options, used only when `store` is not given. */
@@ -68,28 +71,61 @@ export interface WebUiStateTreeProviderProps {
   initialHost?: Partial<HostCapabilitiesState>;
   initialTransport?: Partial<TransportState>;
   /**
-   * The URL the navigation mirrors, when the host does not mount its own mirror. Reported
-   * once on mount and again on every move the source's subscription reports — one direction,
-   * URL into the tree, never a navigation back out.
+   * The URL the navigation mirrors, when the host does not mount its own mirror. Mirrored
+   * while the provider renders — before any child renders, and so before any child's effects —
+   * and again on every move the source's subscription reports. One direction, URL into the
+   * tree, never a navigation back out.
    */
   navigationSource?: NavigationSource;
+}
+
+/** Writes what a navigation source reports into the store's navigation. One direction. */
+function mirrorNavigation(store: WebUiStateTreeStore, source: NavigationSource): void {
+  const pathname = source.read();
+  const parsed = source.parse?.(pathname);
+  store.setNavigation({ pathname, ...parsed });
 }
 
 export function WebUiStateTreeProvider(props: WebUiStateTreeProviderProps) {
   const { store: existing, navigationSource, children, ...options } = props;
   const lazy = useRef<WebUiStateTreeStore | null>(null);
-  const store =
-    existing ?? (lazy.current ??= createWebUiStateTree(options as CreateWebUiStateTreeOptions));
+  if (existing === undefined && lazy.current === null) {
+    lazy.current = createWebUiStateTree(options as CreateWebUiStateTreeOptions);
+  }
+  const store = existing ?? lazy.current!;
+
+  // The URL is mirrored while this renders, before any child renders: a route's first effects
+  // (the layout effects that open slices — and so can evict) must find the navigation already
+  // in place, on the first mount as on every move. A write that would change nothing is a
+  // no-op in the store, so a replayed render writes nothing.
+  if (navigationSource !== undefined) mirrorNavigation(store, navigationSource);
+
+  // The provider-owned store is disposed when the provider goes away for good. StrictMode
+  // replays mount → cleanup → mount on one instance: the replayed mount cancels the disposal
+  // the cleanup scheduled, and only an unmount that stays unmounted disposes.
+  const disposeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (existing !== undefined) return;
+    if (disposeTimer.current !== null) {
+      clearTimeout(disposeTimer.current);
+      disposeTimer.current = null;
+    }
+    return () => {
+      const owned = lazy.current;
+      disposeTimer.current = setTimeout(() => {
+        disposeTimer.current = null;
+        owned?.dispose();
+      }, 0);
+    };
+  }, [existing]);
 
   useEffect(() => {
     if (navigationSource === undefined) return;
-    const sync = (): void => {
-      const pathname = navigationSource.read();
-      const parsed = navigationSource.parse?.(pathname);
-      store.setNavigation({ pathname, ...parsed });
-    };
-    sync();
-    return navigationSource.subscribe(sync);
+    // Subscribed before the first read: a move between the two is caught by the read, not
+    // missed until the next one.
+    const unsubscribe = navigationSource.subscribe(() => mirrorNavigation(store, navigationSource));
+    mirrorNavigation(store, navigationSource);
+    return unsubscribe;
   }, [store, navigationSource]);
 
   return <StateTreeContext.Provider value={store}>{children}</StateTreeContext.Provider>;
@@ -104,43 +140,65 @@ export function useStateTree(): WebUiStateTreeStore {
   return store;
 }
 
+/** The store's raw subscription, stable across renders: React subscribes once per component. */
+function useStoreSubscription(): (onStoreChange: () => void) => () => void {
+  const store = useStateTree();
+  return useCallback((onStoreChange: () => void) => store.subscribe(onStoreChange), [store]);
+}
+
 /**
  * Reads any value the tree holds, re-rendering the component only when that value changed
  * under `isEqual` (`Object.is` unless given). The selector must be pure over the tree; one
  * that rebuilds a record on every call passes `shallowEqual` so the reference it last
  * returned stands until the record really changed.
+ *
+ * The selection is cached against the immutable root snapshot, the selector and the equality
+ * it was read with, and a value that is equal across snapshots — or across a selector whose
+ * closure moved — keeps the reference it last handed out. So `useSyncExternalStore` never
+ * sees a value that changed while the tree stood still, which is what would loop a selector
+ * that rebuilds a record under the default equality. The subscription is the store's raw one:
+ * React re-reads through the current selection on every store event, so a selector whose key
+ * changed is re-read with no second baseline left in the store to drop an update.
  */
 export function useStateTreeSelector<T>(
   select: (state: WebUiStateTree) => T,
   isEqual: (a: T, b: T) => boolean = Object.is,
 ): T {
   const store = useStateTree();
-  const latest = useRef({ select, isEqual });
-  latest.current = { select, isEqual };
-  const lastRef = useRef<{ value: T } | null>(null);
+  const cache = useRef<{
+    snapshot: WebUiStateTree;
+    select: (state: WebUiStateTree) => T;
+    isEqual: (a: T, b: T) => boolean;
+    value: T;
+  } | null>(null);
 
-  const getSnapshot = useCallback((): T => {
-    const value = latest.current.select(store.getState());
-    const last = lastRef.current;
-    if (last !== null && latest.current.isEqual(last.value, value)) return last.value;
-    lastRef.current = { value };
-    return value;
-  }, [store]);
+  const getSelection = useMemo(() => {
+    const read = (snapshot: WebUiStateTree): T => {
+      const cached = cache.current;
+      if (
+        cached !== null &&
+        cached.snapshot === snapshot &&
+        cached.select === select &&
+        cached.isEqual === isEqual
+      ) {
+        return cached.value;
+      }
+      const next = select(snapshot);
+      if (cached !== null && cached.isEqual === isEqual && isEqual(cached.value, next)) {
+        // Equal under this equality — across snapshots, and across a selector whose closure
+        // moved: the previous reference stands.
+        cache.current = { snapshot, select, isEqual, value: cached.value };
+        return cached.value;
+      }
+      cache.current = { snapshot, select, isEqual, value: next };
+      return next;
+    };
+    return (): T => read(store.getState());
+  }, [store, select, isEqual]);
 
-  // The subscription stays for the store's lifetime and reads the current selector and
-  // equality through the ref, so a selector whose closure changed (a different qid, say)
-  // keeps firing on the values it now reads.
-  const subscribe = useCallback(
-    (onStoreChange: () => void) =>
-      store.subscribeSelector(
-        (state) => latest.current.select(state),
-        onStoreChange,
-        (a, b) => latest.current.isEqual(a, b),
-      ),
-    [store],
-  );
+  const subscribe = useStoreSubscription();
 
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
+  return useSyncExternalStore(subscribe, getSelection, getSelection);
 }
 
 const selectActor = (state: WebUiStateTree): ActorState => state.global.actor;
@@ -193,23 +251,34 @@ export function useScopeResource(
 
 /**
  * A plugin slice's state on a scope — built with the slice's registered factory the first
- * render after the scope exists (in a layout effect, so the slice is there before the paint),
- * and undefined while the scope is null or not yet open. The state persists per scope: a
- * switch away keeps it warm, an eviction disposes it.
+ * render after both the scope and the factory exist (in a layout effect, so the slice is
+ * there before the paint), and undefined while the scope is null or not yet open. The state
+ * persists per scope: a switch away keeps it warm, an eviction disposes it. The layout effect
+ * is keyed on the store's registry epoch, so a scope or a factory that appeared after this
+ * component mounted still opens its slice; construction stays strictly out of render.
  */
 export function useScopeSlice<S = unknown>(
   pluginId: string,
   scopeKey: string | null,
 ): S | undefined {
   const store = useStateTree();
+  const subscribe = useStoreSubscription();
+  const registryEpoch = useSyncExternalStore(
+    subscribe,
+    () => store.getRegistryEpoch(),
+    () => store.getRegistryEpoch(),
+  );
   useLayoutEffect(() => {
     if (scopeKey !== null) store.getScopeSlice(scopeKey, pluginId);
-  }, [store, pluginId, scopeKey]);
-  return useStateTreeSelector(
-    scopeKey === null
-      ? selectNothing
-      : (state: WebUiStateTree) => state.scopes[scopeKey]?.slices[pluginId] as S | undefined,
+  }, [store, pluginId, scopeKey, registryEpoch]);
+  const select = useMemo(
+    () =>
+      scopeKey === null
+        ? selectNothing
+        : (state: WebUiStateTree) => state.scopes[scopeKey]?.slices[pluginId] as S | undefined,
+    [scopeKey, pluginId],
   );
+  return useStateTreeSelector(select);
 }
 
 /** One unsent view draft by qid — undefined until the first write made it. */
