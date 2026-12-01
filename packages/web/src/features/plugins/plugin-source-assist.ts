@@ -4,7 +4,7 @@
  */
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import { toastError } from "@prismshadow/penguin-ui";
-import { useAiBridge } from "../ai-create";
+import { useAiBridge } from "@prismshadow/penguin-library-agent/web/ai-create";
 import { S } from "../../lib/strings";
 import {
   pluginSourceConfigRequest,
