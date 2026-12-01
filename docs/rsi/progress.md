@@ -16,7 +16,7 @@
 | 里程碑 | 范围 | 载体 | 状态（2026-12-01） |
 | --- | --- | --- | --- |
 | M0 | PRFC-0028 规范定稿 | `rfcs/PRFC-0028-rsi-api.md` 与 `.zh.md`，分支 `docs/prfc-0028-rsi-api` | PR [#1978](https://github.com/Prism-Shadow/penguin-harness/pull/1978) OPEN，MERGEABLE，等评审 |
-| M1 | 协议核心、隔离存储、平台接收端、原生 Adapter（7/11 接口） | 分支 `feat/rsi-api`，98 文件 / +21576 | PR [#1985](https://github.com/Prism-Shadow/penguin-harness/pull/1985) OPEN，CONFLICTING |
+| M1 | 协议核心、隔离存储、平台接收端、原生 Adapter（7/11 接口） | 分支 `feat/rsi-api`，98 文件 / +21576 | PR [#1985](https://github.com/Prism-Shadow/penguin-harness/pull/1985) OPEN，MERGEABLE，等评审 |
 | M1 展示页 | `/rsi-api` 协议展示页 | 分支 `feat/rsi-api-landing` | PR [#1979](https://github.com/Prism-Shadow/penguin-harness/pull/1979) OPEN，MERGEABLE，等评审 |
 | M2 | Codex CLI `0.172.0` 外部 Adapter（5 个堆叠 PR，22–30 人日） | 仅计划，代码未开工 | `rsi-api-next-steps-plan.md` 阶段 B |
 | M3 | Benchmark 冻结 pin、`VerificationProof` 签发、Workbench 联调 | 仅计划，代码未开工 | `rsi-api-next-steps-plan.md` 阶段 C |
@@ -26,11 +26,13 @@ M0 里有一项不是任务、是缺输入：PRFC-0028 把外部 AMCP 样例到 
 
 ## 当前卡点
 
-1. **#1985 与 upstream/main 冲突。** 只读预览（`git merge-tree`）显示冲突 4 个文件：
-   `packages/server/package.json`、`packages/server/src/app.ts`、`packages/server/tsconfig.json`、
-   `pnpm-lock.yaml`。lockfile 重新生成即可，其余三处手解。
+1. **#1985 已合 upstream/main，全量 server 测试还没跑。** 冲突 4 个文件已解（server 的
+   `package.json`、`src/app.ts`、`tsconfig.json`、`pnpm-lock.yaml`），并顺手把 RSI 路由里指向已搬走的
+   `../auth/middleware.js` 改到 `@prismshadow/penguin-library-auth/middleware`。已过：两个新包的 typecheck、
+   server 的 typecheck、RSI 的 104 个测试、`pnpm lint`、frozen-lockfile 安装。还差
+   `pnpm --filter @prismshadow/penguin-server test` 全量。
 2. **上游没有写权限。** fork 对 `Prism-Shadow/penguin-harness` 只有 pull，三个 PR 的合并都只能等上游。
-3. **#1985 的体量对评审不友好。** 21.7k 行一个 PR，计划文档自己把 M2 拆成 5 个 PR；是否把 M1 也拆开待定。
+3. **#1985 的体量对评审不友好。** 22.9k 行一个 PR，计划文档自己把 M2 拆成 5 个 PR；是否把 M1 也拆开待定。
 4. **AMCP 样例没有来源。** 见上节，M2 的 AMCP 映射等外部输入。
 
 ## 文档索引
