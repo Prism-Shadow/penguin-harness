@@ -29,9 +29,9 @@
  *  - `--base-ref <git-ref>`: compare the baseline file against the one at a git ref (a PR's
  *    target branch or the exact base commit in CI) and refuse any edge whose count grew or
  *    appeared and any plugin violation added. The ref is verified to name a commit and the
- *    file's absence there is confirmed with `git cat-file -e` before the comparison is
- *    skipped (a branch the baseline predates); a present-but-corrupt baseline or an unknown
- *    ref fails the run. Plugin violations stay zero either way.
+ *    file's absence there is confirmed with `git ls-tree --name-only` (exit 0, empty output)
+ *    before the comparison is skipped (a branch the baseline predates); a present-but-corrupt
+ *    baseline or an unknown ref fails the run. Plugin violations stay zero either way.
  *  - `--update-baseline` and `--base-ref` do not combine: writing is about this checkout, the
  *    ratchet is about a ref.
  *
@@ -266,6 +266,8 @@ function serverPublicEntries() {
   return faces;
 }
 const SERVER_PUBLIC_ENTRIES = serverPublicEntries();
+/** The specifier texts the exports map answers with — names no unexported file may share. */
+const SERVER_PUBLIC_FACE_SPECS = new Set(SERVER_PUBLIC_ENTRIES.values());
 
 /**
  * The file a relative specifier resolves to: the target as written (a real `.ts`/`.js` file),
@@ -296,8 +298,9 @@ function resolveRelativeTargetFile(importerRel, spec) {
  * resolved from the importing file, mapped to its owning workspace root, and named the way
  * the blacklist names packages — `@penguinharness/<plugin>`, `@prismshadow/penguin-library-<lib>`,
  * or `@prismshadow/penguin-server[/...]`. Under `packages/server` only the exact public entry
- * files read as their faces; every other server file — a loader, a helper beside the face —
- * resolves to a private specifier the blacklist matches. A target no rule names (packages/core,
+ * files read as their faces; every other server file — a loader, a helper beside the face, a
+ * top-level file whose name merely looks like a subpath — resolves to a private specifier the
+ * blacklist matches, never a face's name. A target no rule names (packages/core,
  * a repo-external path) answers null and is skipped.
  */
 function specifierOfRelativeTarget(importerRel, spec) {
@@ -315,7 +318,17 @@ function specifierOfRelativeTarget(importerRel, spec) {
   if (face !== undefined) return face;
   const inServer = resolvedPosix.slice("packages/server/".length);
   if (inServer === "src/index.ts") return "@prismshadow/penguin-server";
-  return `@prismshadow/penguin-server/${inServer.replace(/\.(?:[cm]?tsx?|[cm]?jsx?)$/, "")}`;
+  const stripped = inServer.replace(/\.(?:[cm]?tsx?|[cm]?jsx?)$/, "");
+  // A file the exports map does not name is an internal one, and its specifier must never
+  // read as a face: where stripping the extension would turn the path into a face's name —
+  // `packages/server/plugin.ts` beside the real `src/plugin/index.ts` — the extension stays,
+  // so an unexported file cannot masquerade as the surface it did not export.
+  if (!SERVER_PUBLIC_FACE_SPECS.has(`@prismshadow/penguin-server/${stripped}`)) {
+    return `@prismshadow/penguin-server/${stripped}`;
+  }
+  return `@prismshadow/penguin-server/${
+    /\.(?:[cm]?tsx?|[cm]?jsx?)$/.test(inServer) ? inServer : `${stripped}.ts`
+  }`;
 }
 
 /**
@@ -364,15 +377,20 @@ function collectFiles(targetPath, out) {
 /**
  * Whether a file is runtime source the boundary applies to: a runtime extension that is
  * neither a declaration (`.d.ts`/`.d.mts`/`.d.cts` carry types only) nor a test spec
- * (`*.test.*`, `*.spec.*`, or anything under a `test/` or `__tests__/` directory). The plugin
- * scan and the library scan both go through here, so neither counts what the other skips.
+ * (`*.test.*`, `*.spec.*`, or anything under a `test/` or `__tests__/` directory, judged
+ * against the repository-relative path — a checkout that itself sits under a `/test/`
+ * directory does not filter its own sources away). The plugin scan and the library scan both
+ * go through here, so neither counts what the other skips.
  */
-function isRuntimeSourceFile(absPath) {
+function isRuntimeSourceFile(absPath, repoRoot = REPO_ROOT) {
   const posix = absPath.replace(/\\/g, "/");
   if (!RUNTIME_EXTENSIONS.has(path.extname(posix))) return false;
   if (/\.(?:d\.[cm]?ts)$/.test(posix)) return false;
   if (/\.test\.|\.spec\./.test(posix)) return false;
-  return !/(?:^|\/)(?:test|__tests__)\//.test(posix);
+  // Test directories are read against the repository-relative path, not the absolute one:
+  // every directory above the checkout root is someone else's layout, not this repo's.
+  const rel = path.relative(repoRoot, absPath).split(path.sep).join("/");
+  return !/(?:^|\/)(?:test|__tests__)\//.test(rel);
 }
 
 /**
@@ -416,7 +434,7 @@ function bindingKindOfExpression(expr, lookup) {
 /**
  * The `resources.claim(...)` calls inside one setup method's body, each with its position and
  * the receiver text to report. What the DI handed over is followed through three kinds of
- * binding, scope-honestly (a block or nested function binds its own names):
+ * binding, scope-honestly (a block, a loop, or a nested function binds its own names):
  *   - the context binding: the parameter itself (`setup(ctx)` → `ctx.resources.claim(...)`);
  *   - resources bindings: `setup({ resources })` or `setup({ resources: res })` — an
  *     unrelated field such as `setup({ cache })` is opaque — and `const { resources } = ctx`,
@@ -428,7 +446,8 @@ function resourcesClaimCallsOf(setup) {
   const calls = [];
   const param = setup.parameters[0]?.name;
   if (param === undefined) return calls;
-  // A scope chain: index 0 holds the setup parameter, every block or nested function pushes.
+  // A scope chain: index 0 holds the setup parameter, every block, loop or nested function
+  // pushes.
   const scopes = [new Map()];
   const lookup = (text) => {
     for (let i = scopes.length - 1; i >= 0; i -= 1) {
@@ -476,11 +495,31 @@ function resourcesClaimCallsOf(setup) {
     ts.isFunctionDeclaration(node) ||
     ts.isFunctionExpression(node) ||
     ts.isArrowFunction(node) ||
-    ts.isMethodDeclaration(node);
+    ts.isMethodDeclaration(node) ||
+    ts.isForStatement(node) ||
+    ts.isForInStatement(node) ||
+    ts.isForOfStatement(node);
 
   const visit = (node) => {
     const pushed = isScopeBoundary(node);
     if (pushed) scopes.push(new Map());
+    // A loop's own lexical scope: its `let`/`const` bindings live for the loop only, so a
+    // loop-local name shadows the DI handover inside the loop and cannot overwrite it after
+    // the loop. A for-of/for-in declaration carries no initializer of its own.
+    if (ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) {
+      const list =
+        node.initializer !== undefined && ts.isVariableDeclarationList(node.initializer)
+          ? node.initializer
+          : undefined;
+      for (const d of list?.declarations ?? []) {
+        declarePattern(
+          d.name,
+          d.initializer !== undefined
+            ? bindingKindOfExpression(d.initializer, lookup)
+            : BINDING.OPAQUE,
+        );
+      }
+    }
     // A nested function's parameters name new things, not the DI handover.
     if (
       pushed &&
@@ -651,6 +690,21 @@ function readBaseline(baselinePath) {
   }
 }
 
+/**
+ * Every edge count in a baseline must be a non-negative safe integer, wherever the baseline
+ * comes from: a malformed or non-numeric count is a corrupt baseline, not a permissive zero —
+ * a ratchet fed a count it cannot trust must refuse it loudly rather than compare garbage.
+ * Returns the first offending message, or null when every count is one it can trust.
+ */
+function libraryEdgeCountError(edges) {
+  for (const [edge, count] of Object.entries(edges)) {
+    if (!Number.isSafeInteger(count) || count < 0) {
+      return `library edge '${edge}' is not a non-negative safe integer`;
+    }
+  }
+  return null;
+}
+
 function baselineLibraryEdges(base) {
   const edges = base?.libraryEdges;
   if (!isPlainObject(edges)) {
@@ -659,23 +713,23 @@ function baselineLibraryEdges(base) {
         "baseline carries no `libraryEdges` object — with --baseline the library audit must not be silently disabled; run --update-baseline to write one",
     };
   }
-  for (const [edge, count] of Object.entries(edges)) {
-    if (!Number.isInteger(count) || count < 0) {
-      return { error: `baseline library edge '${edge}' is not a non-negative integer` };
-    }
-  }
+  const countError = libraryEdgeCountError(edges);
+  if (countError !== null) return { error: countError };
   return { edges };
 }
 
 /**
  * The baseline file at a git ref, with the three outcomes said apart rather than collapsed:
- *   - `{ error }` — the ref names no commit this repository knows, or the file is there but
- *     unreadable or not valid JSON. An error, never a skip: a typo'd ref or a corrupt
- *     baseline must not turn the ratchet off.
- *   - `{ missing: true }` — the ref is a real commit and `git cat-file -e` confirms the
- *     baseline genuinely does not exist in it (a branch the baseline predates). The one
- *     bootstrap case a run may skip over.
- *   - `{ base }` — the baseline, parsed and ready for the ratchet.
+ *   - `{ error }` — the ref names no commit this repository knows, a Git error met on the way,
+ *     or the file is there but unreadable, not valid JSON, or carries malformed edge counts.
+ *     An error, never a skip: a typo'd ref, a corrupt repository, or a corrupt baseline must
+ *     not turn the ratchet off.
+ *   - `{ missing: true }` — the ref is a real commit and `git ls-tree --name-only` answers it
+ *     with an empty listing (exit 0, no output): the baseline genuinely does not exist there
+ *     (a branch the baseline predates). The one bootstrap case a run may skip over. A
+ *     non-zero `ls-tree` exit is a Git error and comes back as `{ error }` — swallowing it as
+ *     absence would silently disable the comparison, which a mere `cat-file -e` catch would.
+ *   - `{ base }` — the baseline, parsed, with every `libraryEdges` count validated.
  *
  * The file's path is resolved against the repository root, so the comparison works from any
  * working directory the script is invoked in.
@@ -690,14 +744,17 @@ function baselineAtRef(ref, baselinePath) {
   } catch {
     return { error: `--base-ref '${ref}' does not name a commit known to this repository` };
   }
+  let listed;
   try {
-    execFileSync("git", ["cat-file", "-e", `${ref}:${rel}`], {
+    listed = execFileSync("git", ["ls-tree", "--name-only", ref, "--", rel], {
       cwd: REPO_ROOT,
-      stdio: ["ignore", "ignore", "ignore"],
+      encoding: "utf8",
+      maxBuffer: 1024 * 1024,
     });
-  } catch {
-    return { missing: true };
+  } catch (err) {
+    return { error: `cannot look up ${rel} at '${ref}': ${err.message}` };
   }
+  if (listed.trim() === "") return { missing: true };
   let raw;
   try {
     raw = execFileSync("git", ["show", `${ref}:${rel}`], {
@@ -708,11 +765,27 @@ function baselineAtRef(ref, baselinePath) {
   } catch (err) {
     return { error: `cannot read ${rel} at '${ref}': ${err.message}` };
   }
+  let base;
   try {
-    return { base: JSON.parse(raw) };
+    base = JSON.parse(raw);
   } catch {
     return { error: `baseline at '${ref}':${rel} is not valid JSON` };
   }
+  // The ref's counts feed the ratchet: a malformed or non-numeric one is a corrupt baseline,
+  // not a permissive zero, so the comparison refuses it loudly instead of trusting garbage.
+  const edges = base?.libraryEdges;
+  if (edges !== undefined && !isPlainObject(edges)) {
+    return {
+      error: `baseline at '${ref}':${rel} carries a \`libraryEdges\` that is not an object`,
+    };
+  }
+  if (isPlainObject(edges)) {
+    const countError = libraryEdgeCountError(edges);
+    if (countError !== null) {
+      return { error: `baseline at '${ref}':${rel} ${countError}` };
+    }
+  }
+  return { base };
 }
 
 function ratchetAgainstBaseRef(headBase, refBase, ref) {

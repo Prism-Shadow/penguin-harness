@@ -11,16 +11,21 @@
  * - Given a setup method, when the DI handover is reached — `ctx.resources`, a destructured
  *   `resources`, an alias of either, the bare `claim` — then the call is a violation; an
  *   unrelated field (`{ cache }`), a shadowed name and an object that merely carries a
- *   `.claim` are not, whatever their name.
+ *   `.claim` are not, whatever their name, and a loop's own `let`/`const` bindings shadow the
+ *   handover inside the loop without overwriting it after it.
  * - Given the runtime-file filter, then declarations, test specs and test directories are
- *   never scanned — in the plugin scan and the library scan alike.
+ *   never scanned — in the plugin scan and the library scan alike, the test directories read
+ *   against the repository-relative path.
  * - Given the CLI, then a target that yields no runtime source dies, a malformed or
- *   `libraryEdges`-less baseline dies, `--update-baseline` refuses `--base-ref`, and an
- *   `--update-baseline` run rewrites the checked-in baseline faithfully.
- * - Given `--base-ref`, then an unknown ref dies, a corrupt baseline at the ref dies, a ref
- *   whose tree genuinely lacks the file skips the library-edge comparison only, plugin
- *   violations stay zero even then, an edge grown above the ref fails, a violation added
- *   against the ref fails, and the ref's file is found no matter the working directory.
+ *   `libraryEdges`-less baseline dies, a baseline whose edge counts are not non-negative safe
+ *   integers dies, `--update-baseline` refuses `--base-ref`, and an `--update-baseline` run
+ *   rewrites the checked-in baseline faithfully.
+ * - Given `--base-ref`, then an unknown ref dies, a corrupt baseline at the ref dies, a Git
+ *   error met while looking the file up dies rather than skipping, a ref whose tree genuinely
+ *   lacks the file skips the library-edge comparison only, plugin violations stay zero even
+ *   then, an edge grown above the ref fails, a violation added against the ref fails, and the
+ *   ref's file is found no matter the working directory. The bare git fixtures this describe
+ *   builds are removed with the suite.
  */
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -62,6 +67,8 @@ const kindsOf = (code) => specifiersOf(code).map((s) => s.kind);
 /** The fixture tree every per-file scan and CLI run writes into; outside the repository. */
 let tmpRoot;
 let fixturesInRepo; // a repo-relative fixture dir: `--base-ref` looks the path up in git.
+/** Every bare git fixture's directory, so the suite leaves no temp repositories behind. */
+const gitFixtureDirs = [];
 
 function tmpFile(name, code) {
   const abs = join(tmpRoot, name);
@@ -88,6 +95,7 @@ function runCli(args, opts = {}) {
  */
 function makeGitFixture(commits) {
   const dir = mkdtempSync(join(tmpdir(), "boundary-git-"));
+  gitFixtureDirs.push(dir);
   const git = (args, opts = {}) =>
     execFileSync("git", args, {
       cwd: dir,
@@ -133,6 +141,7 @@ before(() => {
 after(() => {
   rmSync(tmpRoot, { recursive: true, force: true });
   rmSync(fixturesInRepo, { recursive: true, force: true });
+  for (const dir of gitFixtureDirs) rmSync(dir, { recursive: true, force: true });
 });
 
 describe("the runtime specifier visitor", () => {
@@ -380,6 +389,51 @@ describe("the no-direct-resources-claim rule", () => {
     );
   });
 
+  it("scopes a loop's own bindings to the loop, keeping the handover outside it", () => {
+    // A loop-local `ctx` shadows the setup parameter only inside the loop: after it, the name
+    // is the DI context again.
+    assert.deepEqual(
+      scanFile(
+        tmpFile(
+          "loop1.ts",
+          `class M { setup(ctx) { for (const ctx of items) { step(ctx); } ctx.resources.claim("x"); } }`,
+        ),
+      ).map((v) => v.specifier),
+      ["ctx.resources.claim"],
+    );
+    // Inside the loop the shadowed name is the loop's own, so its claim is nobody's violation.
+    assert.deepEqual(
+      rulesOf(
+        tmpFile(
+          "loop2.ts",
+          `class M { setup(ctx) { for (const ctx of items) { ctx.resources.claim("x"); } } }`,
+        ),
+      ),
+      [],
+    );
+    // A for statement's initializer binds into the loop's scope too — a `let ctx` there must
+    // not overwrite the handover past the loop.
+    assert.deepEqual(
+      rulesOf(
+        tmpFile(
+          "loop3.ts",
+          `class M { setup(ctx) { for (let ctx = make(); ctx.more(); ctx = next) { step(ctx); } ctx.resources.claim("x"); } }`,
+        ),
+      ),
+      ["no-direct-resources-claim"],
+    );
+    // A for-of destructure binds the loop's element, not the DI handover.
+    assert.deepEqual(
+      rulesOf(
+        tmpFile(
+          "loop4.ts",
+          `class M { setup({ resources }) { for (const { resources } of pairs) { resources.claim("x"); } } }`,
+        ),
+      ),
+      [],
+    );
+  });
+
   it("does not judge an object that merely carries a claim method", () => {
     assert.deepEqual(
       rulesOf(
@@ -451,6 +505,26 @@ describe("relative import resolution", () => {
     );
   });
 
+  it("never maps an unexported server file onto the face its name shares", () => {
+    // `packages/server/plugin.ts` is not the `/plugin` face's entry (`src/plugin/index.ts`):
+    // its specifier keeps the file's own path, so the blacklist still judges it private.
+    const spec = relative(toServer("plugin.ts"));
+    assert.notEqual(spec, "@prismshadow/penguin-server/plugin");
+    assert.match(spec ?? "", /^@prismshadow\/penguin-server\/plugin\./);
+    const rule = BLACKLIST.find((r) => r.id === "no-direct-server-import");
+    assert.equal(rule.match(spec), true);
+    assert.equal(rule.isExempt(importer, spec), false);
+    // The extensionless twin resolves to the same private file, never the face.
+    const bare = relative(toServer("plugin"));
+    assert.notEqual(bare, "@prismshadow/penguin-server/plugin");
+    assert.equal(rule.match(bare), true);
+    assert.equal(rule.isExempt(importer, bare), false);
+    // The same for the `/api` subpath's top-level twin.
+    const api = relative(toServer("api.ts"));
+    assert.notEqual(api, "@prismshadow/penguin-server/api");
+    assert.equal(rule.match(api), true);
+  });
+
   it("fails closed when the target file does not exist", () => {
     const spec = relative(toServer("src/plugin/no-such-file.js"));
     assert.match(spec ?? "", /^@prismshadow\/penguin-server\//);
@@ -492,6 +566,30 @@ describe("the runtime-file filter", () => {
     assert.equal(isRuntimeSourceFile("/x/y/test/mod.ts"), false);
     assert.equal(isRuntimeSourceFile("/x/y/__tests__/mod.ts"), false);
     assert.equal(isRuntimeSourceFile("/x/y/testing/mod.ts"), true);
+  });
+
+  it("judges test directories against the repository-relative path", () => {
+    // The repository's own `test/` segments still filter, as before.
+    assert.equal(isRuntimeSourceFile(join(REPO_ROOT, "scripts", "test", "sample.ts")), false);
+    assert.equal(isRuntimeSourceFile(join(REPO_ROOT, "plugins", "core", "src", "a.ts")), true);
+    // A checkout that itself sits under a `/test/` directory keeps its sources: the filter
+    // reads the path relative to the checkout root, not the absolute filesystem path.
+    assert.equal(
+      isRuntimeSourceFile("/tmp/test/checkout/plugins/x/src/a.ts", "/tmp/test/checkout"),
+      true,
+    );
+    assert.equal(
+      isRuntimeSourceFile("/tmp/__tests__/checkout/plugins/x/src/a.ts", "/tmp/__tests__/checkout"),
+      true,
+    );
+    assert.equal(
+      isRuntimeSourceFile("/tmp/test/checkout/plugins/x/test/a.ts", "/tmp/test/checkout"),
+      false,
+    );
+    assert.equal(
+      isRuntimeSourceFile("/tmp/test/checkout/plugins/x/a.test.ts", "/tmp/test/checkout"),
+      false,
+    );
   });
 
   it("scans a tree the same way: only runtime source outside test directories survives", () => {
@@ -586,7 +684,19 @@ describe("the CLI", () => {
     );
     const run3 = runCli(["--baseline", negative, "--strict"]);
     assert.equal(run3.status, 1);
-    assert.match(run3.both, /non-negative integer/);
+    assert.match(run3.both, /non-negative safe integer/);
+
+    // A count the JSON carries as anything but a non-negative safe integer is a corrupt
+    // baseline — a string, a float, a float too large to be safe — never a permissive zero.
+    for (const count of ["many", 1.5, 2 ** 53]) {
+      const bad = tmpFile(
+        "non-numeric.json",
+        JSON.stringify({ pluginViolations: [], libraryEdges: { "a->b": count } }) + "\n",
+      );
+      const run4 = runCli(["--baseline", bad, "--strict"]);
+      assert.equal(run4.status, 1, String(count));
+      assert.match(run4.both, /non-negative safe integer/);
+    }
   });
 
   it("rewrites the checked-in baseline faithfully with --update-baseline", () => {
@@ -677,6 +787,51 @@ describe("the CLI", () => {
       );
       assert.equal(run.status, 1);
       assert.match(run.both, /not valid JSON/);
+    });
+
+    it("dies when the ref's baseline carries a non-numeric edge count", () => {
+      headBaseline({ pluginViolations: [], libraryEdges: { "alpha->beta": 1 } });
+      const { dir, shas } = makeGitFixture([
+        {
+          files: {
+            [FIXTURE_REL]: JSON.stringify({
+              pluginViolations: [],
+              libraryEdges: { "alpha->beta": "many" },
+            }),
+          },
+        },
+      ]);
+      const run = runCli(
+        ["--baseline", join(fixturesInRepo, "baseline.json"), "--base-ref", shas[0]],
+        {
+          env: { ...process.env, GIT_DIR: dir },
+        },
+      );
+      assert.equal(run.status, 1);
+      assert.match(run.both, /non-negative safe integer/);
+    });
+
+    it("dies when Git errors while looking the file up, rather than skipping", () => {
+      headBaseline({ pluginViolations: [], libraryEdges: {} });
+      const { dir, shas } = makeGitFixture([
+        { files: { [FIXTURE_REL]: JSON.stringify({ pluginViolations: [], libraryEdges: {} }) } },
+      ]);
+      // Make the ref's root tree unreadable: the commit still verifies, the tree lookup cannot.
+      const tree = execFileSync("git", ["rev-parse", `${shas[0]}^{tree}`], {
+        cwd: dir,
+        encoding: "utf8",
+      }).trim();
+      rmSync(join(dir, "objects", tree.slice(0, 2), tree.slice(2)), { force: true });
+      const run = runCli(
+        ["--baseline", join(fixturesInRepo, "baseline.json"), "--base-ref", shas[0]],
+        {
+          env: { ...process.env, GIT_DIR: dir },
+        },
+      );
+      assert.equal(run.status, 1);
+      assert.match(run.both, /cannot look up/);
+      // A Git error is not the bootstrap absence case: the comparison must not be skipped.
+      assert.doesNotMatch(run.both, /No baseline at/);
     });
 
     it("passes when the ref's baseline matches the checkout's", () => {

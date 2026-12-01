@@ -131,10 +131,11 @@ export function extractHttpContribs(params: {
     if (sf && clsNode) {
       for (const entry of parsedEntries) {
         const entryBinds = node.binds.filter((b) => entry.id && b.id === entry.id);
+        // An entry whose id matches no bind (or carries none at all) still reads the module's
+        // bound callbacks, so a module contributing several slots — routes and mounts
+        // together — does not lose its inline mount endpoints over a missing id.
         const fields = new Set(
-          (entryBinds.length > 0 ? entryBinds : parsedEntries.length === 1 ? node.binds : []).map(
-            (b) => b.field,
-          ),
+          (entryBinds.length > 0 ? entryBinds : node.binds).map((b) => b.field),
         );
         const meta = {
           mountPrefix: entry.prefix || undefined,
