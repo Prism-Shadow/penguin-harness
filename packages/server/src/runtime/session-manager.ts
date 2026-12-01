@@ -1636,13 +1636,7 @@ export class SessionManager {
         const taskInput =
           hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
         this.assertCanAcceptTask(entry.sessionId, opts);
-        if (this.entries.get(entry.sessionId) !== entry) {
-          throw new HttpError(
-            404,
-            "session_not_found",
-            "Session does not exist or you do not have access.",
-          );
-        }
+        this.assertCurrentEntry(entry);
         // The turn can finish and drain its queue while prompt hooks are awaiting.
         if (
           entry.status === "idle" &&
@@ -1675,11 +1669,13 @@ export class SessionManager {
         return { sessionId: entry.sessionId, queued: true };
       }
       this.assertIdle(entry);
-      this.launchTask(
-        entry,
-        hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
-        opts?.driver ?? null,
-      );
+      let taskInput = input;
+      if (hooks.length > 0) {
+        taskInput = await withPromptHooks(entry.session, input, hooks);
+        this.assertCanAcceptTask(entry.sessionId, opts);
+        this.assertCurrentEntry(entry);
+      }
+      this.launchTask(entry, taskInput, opts?.driver ?? null);
       return { sessionId: entry.sessionId, queued: false };
     });
   }
@@ -2913,6 +2909,16 @@ export class SessionManager {
         409,
         "session_deleting",
         "This Session is being deleted; not accepting new Tasks.",
+      );
+    }
+  }
+
+  private assertCurrentEntry(entry: RuntimeEntry): void {
+    if (this.entries.get(entry.sessionId) !== entry) {
+      throw new HttpError(
+        404,
+        "session_not_found",
+        "Session does not exist or you do not have access.",
       );
     }
   }

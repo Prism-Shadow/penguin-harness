@@ -17,6 +17,7 @@
  *   without touching another Session's shell.
  * - If a Session is deleted while an open resolves its cwd, neither route (including the
  *   scoped home fallback) can leave a shell bound to the deleted Session.
+ * - If an open resolves its cwd after the manager quiesces or shuts down, it cannot spawn a shell.
  */
 import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
 import { describe, expect, it, vi, afterEach } from "vitest";
@@ -1033,6 +1034,22 @@ describePty("terminal manager lifecycle", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
   }
+
+  it.each(["quiesce", "disposeAll"] as const)(
+    "refuses to spawn when %s happens during cwd resolution",
+    async (stop) => {
+      const manager = shortGraceManager();
+      const opening = manager.create({ cwd: os.tmpdir(), ownerUserId: "u1", shell: "/bin/sh" });
+      // create has started cwd I/O but cannot resume before this synchronous teardown.
+      manager[stop]();
+      try {
+        await expect(opening).rejects.toMatchObject({ status: 503, code: "terminal_unavailable" });
+        expect(manager.list("u1")).toEqual([]);
+      } finally {
+        manager.disposeAll();
+      }
+    },
+  );
 
   it("keeps an exited session readable for the grace period, then reaps it", async () => {
     const manager = shortGraceManager(80);

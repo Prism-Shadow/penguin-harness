@@ -101,6 +101,7 @@ export class TerminalManager {
     return this.opts.graceMs ?? EXITED_SESSION_GRACE_MS;
   }
 
+  private quiesced = false;
   private readonly sessions = new Map<string, TerminalSession>();
   private readonly reapTimers = new Map<string, ReturnType<typeof setTimeout>>();
   /** Exit-listener unsubscribers, so quiesce() can detach this manager from delivered ptys. */
@@ -113,6 +114,13 @@ export class TerminalManager {
     checkSession?: () => void,
   ): Promise<TerminalSession> {
     const cwd = await resolveCwd(request.cwd);
+    if (this.quiesced) {
+      throw new HttpError(
+        503,
+        "terminal_unavailable",
+        "This server is not accepting new terminals.",
+      );
+    }
 
     // The Session may have been deleted during cwd I/O. From this check through track(),
     // nothing yields: deletion either wins here or reaps the registered PTY, and concurrent
@@ -238,6 +246,7 @@ export class TerminalManager {
    * would release a registry id out from under whoever owns it next.
    */
   quiesce(): void {
+    this.quiesced = true;
     for (const unsub of this.exitUnsubs.values()) unsub();
     this.exitUnsubs.clear();
     for (const id of this.reapTimers.keys()) this.reap(id);
@@ -338,6 +347,7 @@ export class TerminalManager {
 
   /** Server shutdown: every pty is a child process and must not outlive us. */
   disposeAll(): void {
+    this.quiesced = true;
     for (const id of this.sessions.keys()) this.reap(id);
   }
 }

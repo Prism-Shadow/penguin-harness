@@ -6,6 +6,8 @@
  *   it, and malformed image URLs or file parts, are 400s.
  * - Given a streamed reply stopped before idle, when a stale composer sends a steer, then it
  *   gets 409 not_running and can queue the same message to receive a reply from the next Task.
+ * - If a Session is deleted while a task's prompt hook awaits, the submission is rejected
+ *   and never launches, even if the Session was initially idle.
  * - Images ride along with the text, or carry the message alone.
  * - File attachments land in the Session's scratchpad and ride the text as
  *   `[attached file: <path>]` lines; a refused steer cleans them up again.
@@ -258,9 +260,10 @@ describe("steer route", () => {
     },
   );
 
-  it.each(["interrupt", "queueIfBusy"] as const)(
-    "rejects a %s follow-up when its Session is deleted while its prompt hook awaits",
-    async (flag) => {
+  it.each(["interrupt", "queueIfBusy", "initially idle"] as const)(
+    "rejects a task submission (%s) when its Session is deleted while its prompt hook awaits",
+    async (mode) => {
+      const initiallyIdle = mode === "initially idle";
       const sid = uniqueSessionId();
       const base = `/api/sessions/${sid}`;
       const running = gate();
@@ -293,20 +296,22 @@ describe("steer route", () => {
         }),
         { projectId: PROJECT },
       );
-      await manager.startTask(sid, [userText("first")]);
-      await running.promise;
-      const followUp = api.post(`${base}/tasks`, {
-        input: [{ type: "text", text: "follow-up" }],
-        [flag]: true,
+      if (!initiallyIdle) {
+        await manager.startTask(sid, [userText("first")]);
+        await running.promise;
+      }
+      const submission = api.post(`${base}/tasks`, {
+        input: [{ type: "text", text: "next" }],
+        ...(initiallyIdle ? {} : { [mode]: true }),
         promptHooks: ["plan"],
       });
       await hookStarted.promise;
       expect((await api.delete(base)).status).toBe(204);
       finishHook.resolve();
-      const response = await followUp;
+      const response = await submission;
       expect(response.status).toBe(404);
       expect(await response.json()).toMatchObject({ error: { code: "session_not_found" } });
-      expect(runs).toEqual([["text:first"]]);
+      expect(runs).toEqual(initiallyIdle ? [] : [["text:first"]]);
       expect(t.deps.sessionsRepo.findById(sid)).toBeNull();
     },
   );
