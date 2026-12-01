@@ -9,8 +9,8 @@
  *                                 is a registry name, or an https link to a git repository or a
  *                                 tarball (plugin/source.ts), which installs here only
  *   POST   /archive               install an uploaded package zip on this server (admin); 409
- *          { dataBase64,          plugin_exists when another version is installed, unless
- *            overwrite? }         `overwrite`
+ *          { dataBase64,          plugin_busy while the same package is being installed, or
+ *            overwrite? }         plugin_exists if replacing another version without `overwrite`
  *   PUT    / { plugins }          rewrite this Project's shared table, and apply (admin)
  *   DELETE /?specifier=…          drop it from every table of this Project — or, with
  *          [&machineId=…]         `machineId`, from that machine's own table — and apply (admin);
@@ -354,7 +354,7 @@ function hostOf(address: string): string {
 
 export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const pendingArchiveInstalls = new Map<string, number>();
+  const pendingArchiveInstalls = new Set<string>();
 
   const scope = (c: {
     req: { param(n: string): string | undefined };
@@ -988,8 +988,14 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     const archive = await parsePluginArchive(new Uint8Array(Buffer.from(dataBase64, "base64")));
     const prefix = pluginsPrefix(deps.root);
     const pendingKey = `${prefix}\0${archive.name}`;
-    const pendingCount = pendingArchiveInstalls.get(pendingKey) ?? 0;
-    pendingArchiveInstalls.set(pendingKey, pendingCount + 1);
+    if (pendingArchiveInstalls.has(pendingKey)) {
+      throw new HttpError(
+        409,
+        "plugin_busy",
+        `Plugin ${archive.name} is currently being installed.`,
+      );
+    }
+    pendingArchiveInstalls.add(pendingKey);
     try {
       // The prefix resolves first: a zip under a shipped module's name would replace it.
       if ((await shippedNames()).includes(archive.name)) {
@@ -1012,13 +1018,6 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
             { name: archive.name, version: current },
             { unchanged: true },
           ),
-        );
-      }
-      if (pendingCount > 0 && body.overwrite !== true) {
-        throw new HttpError(
-          409,
-          "plugin_exists",
-          `Plugin ${archive.name} is installed at ${current ?? "unknown"}; the zip holds ${archive.version}.`,
         );
       }
       // Another copy is on this server (even if its version is unreadable): replacing it is the
@@ -1050,9 +1049,7 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
       }
       return c.json(await answer(projectId, viewerOf(c), installed), 201);
     } finally {
-      const remaining = (pendingArchiveInstalls.get(pendingKey) ?? 1) - 1;
-      if (remaining === 0) pendingArchiveInstalls.delete(pendingKey);
-      else pendingArchiveInstalls.set(pendingKey, remaining);
+      pendingArchiveInstalls.delete(pendingKey);
     }
   });
 

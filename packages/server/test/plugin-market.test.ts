@@ -27,7 +27,9 @@
  *   ship (a screenshot) is fetched and kept as before, and with the document off it is 404.
  * - Given a path the document names, the picture is fetched from beside the published document and
  *   served typed by its bytes, with nosniff, same-origin CORP and a day's private cache.
- * - Given a missing thumbnail, only its declared source can stand in, regardless of extension.
+ * - Given a missing thumbnail with one declared source, that source can stand in for a minute.
+ * - Given a missing thumbnail with conflicting sources, or a path also used as a source or icon,
+ *   no image stands in for it: the route returns 404.
  * - Given a path the document does not name, it is 404 and nothing is fetched.
  * - Given bytes that are not a WebP, PNG or JPEG picture of 2 MB or less, they are refused (404)
  *   and nothing is kept.
@@ -414,14 +416,17 @@ describe("the plugin market", () => {
       expect(remote.calls.map((c) => c.url)).toEqual([DOC_URL, COVER, THUMB]);
     });
 
-    it("falls back to the declared source, not another plugin's asset matching the thumbnail name", async () => {
+    it("briefly serves the declared source when all uses of a missing thumbnail agree", async () => {
       const src = "alpha/cover.png";
       const original = new URL(src, DOC_URL).href;
       const document = {
         ...DOC,
         plugins: {
           "@example/alpha": { cover: { src, thumb: "alpha/cover-640.webp" } },
-          "@example/beta": { cover: { src: "alpha/cover.webp" } },
+          "@example/beta": {
+            cover: { src: "alpha/cover.webp" },
+            screenshots: [{ src, thumb: "alpha/cover-640.webp" }],
+          },
         },
       };
       const remote = fakeFetch(
@@ -431,7 +436,28 @@ describe("the plugin market", () => {
       expect(res.status).toBe(200);
       expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
       expect(res.headers.get("content-type")).toBe("image/png");
+      expect(res.headers.get("cache-control")).toBe("public, max-age=60");
       expect(remote.calls.map((call) => call.url)).toEqual([DOC_URL, THUMB, original]);
+    });
+
+    const thumbPath = "alpha/cover-640.webp";
+    const otherSrc = "beta/shot.webp";
+    it.each([
+      ["paired with different sources", { screenshots: [{ src: otherSrc, thumb: thumbPath }] }],
+      ["also a direct source", { screenshots: [{ src: thumbPath }] }],
+      ["also an icon", { icon: thumbPath }],
+    ])("returns 404 when a missing thumbnail path is %s", async (_use, entry) => {
+      const document = { ...DOC, plugins: { ...DOC.plugins, "@example/beta": entry } };
+      const remote = fakeFetch(
+        site(document, {
+          [COVER]: () => picture(WEBP),
+          [new URL(otherSrc, DOC_URL).href]: () => picture(PNG),
+        }),
+      );
+      const res = await asset(market(remote), thumbPath);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toMatchObject({ error: { code: "market_picture_unavailable" } });
+      expect(remote.calls.map((call) => call.url)).toEqual([DOC_URL, THUMB]);
     });
 
     it("returns 404 when both a named thumbnail and its original image are unavailable", async () => {

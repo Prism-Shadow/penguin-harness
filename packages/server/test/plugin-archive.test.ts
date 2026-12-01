@@ -19,7 +19,9 @@
  *   install` carries installs as the admin.
  * - A native backing package from a zip installs without joining the library or a Project's list.
  * - A zip holding another version of an installed package asks before replacing it; the same
- *   version is left as it is, even with concurrent uploads.
+ *   version is left as it is when no install is in flight.
+ * - Competing uploads for the same package are refused while an install is in flight, even if
+ *   the version is already on disk or overwrite is requested.
  * - A malicious or malformed zip is refused before anything is installed: a path leaving the
  *   package, node_modules, a .npmrc (npm would read it while packing), no package.json at the
  *   top, a name that is not a package name, a package declaring runtime modules without a valid
@@ -322,29 +324,40 @@ describe("plugin import and export", () => {
     });
   });
 
-  it("installs only once for eight concurrent first-time uploads of the same archive", async () => {
+  it("installs only once for eight overlapping uploads, even when one asks to overwrite", async () => {
     const admin = await boot();
     const files = notesPackage();
-    const results = await Promise.all(Array.from({ length: 8 }, () => importZip(admin, files)));
-    expect(results.filter((result) => result.status === 201)).toHaveLength(1);
-    const conflicts = results.filter((result) => result.status === 409);
-    expect(conflicts).toHaveLength(7);
-    for (const result of conflicts) {
-      expect(await result.json()).toMatchObject({ error: { code: "plugin_exists" } });
-    }
-    expect(npm.calls).toEqual(["<zip>"]);
-  });
+    let markOnDisk!: () => void;
+    let release!: () => void;
+    const onDisk = new Promise<void>((resolve) => (markOnDisk = resolve));
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const installFiles = npm.installFiles;
+    npm.installFiles = async (...args) => {
+      const isFirst = npm.calls.length === 0;
+      const installed = await installFiles(...args);
+      if (isFirst) {
+        // Even after npm has written this version, the install is not finished yet.
+        markOnDisk();
+        await held;
+      }
+      return installed;
+    };
 
-  it("leaves an installed version unchanged for both concurrent uploads of that version", async () => {
-    const admin = await boot();
-    const files = notesPackage();
-    expect((await importZip(admin, files)).status).toBe(201);
-
-    const results = await Promise.all([importZip(admin, files), importZip(admin, files)]);
-    for (const result of results) {
-      expect(result.status).toBe(200);
-      expect(await result.json()).toMatchObject({ installed: { unchanged: true } });
+    const first = importZip(admin, files);
+    await Promise.race([onDisk, first]);
+    const competitors = await Promise.all([
+      ...Array.from({ length: 6 }, () => importZip(admin, files)),
+      importZip(admin, notesPackage("1.1.0"), true),
+    ]).finally(release);
+    expect((await first).status).toBe(201);
+    for (const result of competitors) {
+      expect(result.status).toBe(409);
+      expect(await result.json()).toMatchObject({ error: { code: "plugin_busy" } });
     }
+
+    const retry = await importZip(admin, files);
+    expect(retry.status).toBe(200);
+    expect(await retry.json()).toMatchObject({ installed: { unchanged: true } });
     expect(npm.calls).toEqual(["<zip>"]);
   });
 

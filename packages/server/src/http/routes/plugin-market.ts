@@ -40,24 +40,37 @@ import { errorBody } from "../errors.js";
 const PICTURE_HEADERS: Readonly<Record<string, string>> = {
   "X-Content-Type-Options": "nosniff",
   "Cross-Origin-Resource-Policy": "same-origin",
-  "Cache-Control": "private, max-age=86400",
 };
 
-function pictureResponse(picture: MarketPicture): Response {
+function pictureResponse(picture: MarketPicture, fallback: boolean): Response {
   return new Response(new Uint8Array(picture.bytes), {
     status: 200,
-    headers: { "Content-Type": ICON_CONTENT_TYPES[picture.format], ...PICTURE_HEADERS },
+    headers: {
+      "Content-Type": ICON_CONTENT_TYPES[picture.format],
+      ...PICTURE_HEADERS,
+      "Cache-Control": fallback ? "public, max-age=60" : "private, max-age=86400",
+    },
   });
 }
 
-function pairedSource(document: MarketDocument, thumb: string): string | null {
+/** Only paths used exclusively as thumbnails of one source can fall back to that source. */
+function thumbnailSources(document: MarketDocument): Map<string, string> {
+  const sources = new Map<string, string>();
+  const excluded = new Set<string>();
   for (const plugin of Object.values(document.plugins)) {
-    const images = [plugin.cover, ...(plugin.screenshots ?? [])];
-    for (const image of images) {
-      if (image?.thumb === thumb) return image.src;
+    if (plugin.icon !== undefined) excluded.add(plugin.icon);
+    for (const image of [plugin.cover, ...(plugin.screenshots ?? [])]) {
+      if (image === undefined) continue;
+      const { src, thumb } = image;
+      excluded.add(src);
+      if (thumb === undefined) continue;
+      const previous = sources.get(thumb);
+      if (previous !== undefined && previous !== src) excluded.add(thumb);
+      else sources.set(thumb, src);
     }
   }
-  return null;
+  for (const path of excluded) sources.delete(path);
+  return sources;
 }
 
 /**
@@ -87,15 +100,16 @@ export function pluginMarketRoutes({
     if (!paths.has(path)) {
       return c.json(errorBody("not_found", "The plugin market names no such picture."), 404);
     }
-    const original = pairedSource(document, path);
-    const candidates = original === null || original === path ? [path] : [path, original];
+    const original = thumbnailSources(document).get(path);
+    const candidates = original === undefined ? [path] : [path, original];
     // A path the embedded document names may be a cover this build ships: served as shipped,
     // with no fetch, which is what holds offline and with the published document off.
     for (const candidate of candidates) {
+      const fallback = candidate !== path;
       if (marketPicturePaths(embeddedMarketDocument()).has(candidate)) {
         const dir = bundled();
         const shipped = dir === null ? null : await readBundledPicture(dir, candidate);
-        if (shipped !== null) return pictureResponse(shipped);
+        if (shipped !== null) return pictureResponse(shipped, fallback);
       }
       // Either document's paths sit beside the published one, of which the embedded is a copy.
       // With the published document off there is nowhere to fetch from, and nothing was kept.
@@ -108,7 +122,7 @@ export function pluginMarketRoutes({
         }
       }
       const picture = url === null ? null : await pictures.get(url);
-      if (picture !== null) return pictureResponse(picture);
+      if (picture !== null) return pictureResponse(picture, fallback);
     }
     return c.json(
       errorBody("market_picture_unavailable", "The picture could not be fetched."),
