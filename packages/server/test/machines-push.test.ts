@@ -9,7 +9,8 @@
  * machine, not the far side.
  *
  * The archive keeps the manifest that selected its files when a push replaces it mid-pack.
- * An asset manifest supplies the blob references when the harness omits them.
+ * An asset manifest supplies the blob references when the harness omits them. Packing a
+ * store tree omits HMR temp files but keeps asset files ending in .tmp.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -415,7 +416,7 @@ describe("installOnRemote", () => {
     const blobPath = (sha: string) => `store/blobs/${sha.slice(0, 2)}/${sha}`;
     for (const rel of [
       `${assetsDir}/helper`,
-      `${assetsDir}/leftover.tmp`,
+      `${assetsDir}/data.tmp`,
       blobPath(liveBlob),
       blobPath(obsoleteBlob),
     ]) {
@@ -443,6 +444,7 @@ describe("installOnRemote", () => {
     expect(files.sort()).toEqual([
       "harness.json",
       `${assetsDir}/.manifest.json`,
+      `${assetsDir}/data.tmp`,
       `${assetsDir}/helper`,
       blobPath(liveBlob),
     ]);
@@ -767,6 +769,33 @@ describe("installOnRemote", () => {
     expect(order).toContain(`store/blobs/${liveBlob.slice(0, 2)}/${liveBlob}`);
     expect(order).not.toContain(obsoleteCli);
     expect(order).not.toContain(tmpFile);
+  });
+
+  it("keeps nested .tmp assets while skipping HMR temp files", async () => {
+    const hmrDir = path.join(work, "hmr-temp-files");
+    const asset = "store/assets/build/resources/data.tmp";
+    for (const rel of [
+      asset,
+      "harness.json",
+      "harness.json.tmp",
+      "store/cli/build.tmp",
+      "store/blobs/aa/blob.tmp",
+    ]) {
+      const abs = path.join(hmrDir, ...rel.split("/"));
+      fs.mkdirSync(path.dirname(abs), { recursive: true });
+      fs.writeFileSync(abs, "{}");
+    }
+
+    const file = path.join(work, "temp-files.tgz");
+    fs.writeFileSync(file, await packHmrState(hmrDir));
+    const packed: string[] = [];
+    await tar.t({
+      file,
+      onReadEntry: (entry) => {
+        if (entry.type === "File") packed.push(entry.path);
+      },
+    });
+    expect(packed.sort()).toEqual(["harness.json", asset]);
   });
 
   it("forceInstaller (Reinstall) still replicates HMR store even when remote harness.json already matches plan.harness", async () => {

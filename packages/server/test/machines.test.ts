@@ -4,7 +4,8 @@
  * the Node runtime to send, the container the image travels in, finding the running
  * server's own pushable image, and the exact ssh/scp commands all of that turns into.
  * Replication stages each transfer separately and replaces open POSIX store files without
- * rewriting them in place. No network, no ssh binary.
+ * rewriting them in place. Windows leaves present store files alone and keeps the old
+ * manifest if a new store file cannot be published. No network, no ssh binary.
  */
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -566,6 +567,50 @@ describe("ssh / scp invocations", () => {
         ]);
       } finally {
         for (const fd of opened) fs.closeSync(fd);
+        fs.rmSync(work, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "win32")(
+    "preserves existing Windows store files and commits the manifest only after publishing",
+    async () => {
+      const work = fs.mkdtempSync(path.join(os.tmpdir(), "penguin replicate "));
+      try {
+        const source = path.join(work, "source");
+        const dest = path.join(work, ".penguin", "data", "hmr");
+        const assetDir = "store/assets/build/resources";
+        const native = `${assetDir}/binding.node`;
+        const fresh = `${assetDir}/fresh.bin`;
+        fs.mkdirSync(path.join(source, assetDir), { recursive: true });
+        fs.mkdirSync(path.join(dest, fresh), { recursive: true }); // block the move
+        fs.writeFileSync(path.join(source, native), "incoming native module");
+        fs.writeFileSync(path.join(source, fresh), "fresh asset");
+        fs.writeFileSync(path.join(dest, native), "installed native module");
+        fs.writeFileSync(path.join(dest, "harness.json"), "{}");
+        const manifest = JSON.stringify({ assets: { dir: "store/assets/build" } });
+        fs.writeFileSync(path.join(source, "harness.json"), manifest);
+        const input = await packHmrState(source);
+        const replicate = () =>
+          spawnSync(unpackStoreCommand("win32", RELEASE), {
+            shell: true,
+            env: { ...process.env, USERPROFILE: work },
+            input,
+            encoding: "utf8",
+          });
+
+        const blocked = replicate();
+        expect(blocked.status, blocked.stderr).toBe(1);
+        expect(fs.readFileSync(path.join(dest, "harness.json"), "utf8")).toBe("{}");
+
+        fs.rmdirSync(path.join(dest, fresh));
+        const installed = replicate();
+        expect(installed.status, installed.stderr).toBe(0);
+        expect(fs.readFileSync(path.join(dest, native), "utf8")).toBe("installed native module");
+        expect(fs.readFileSync(path.join(dest, fresh), "utf8")).toBe("fresh asset");
+        expect(fs.readFileSync(path.join(dest, "harness.json"), "utf8")).toBe(manifest);
+        expect(fs.readdirSync(dest).some((name) => name.startsWith(".staging-"))).toBe(false);
+      } finally {
         fs.rmSync(work, { recursive: true, force: true });
       }
     },

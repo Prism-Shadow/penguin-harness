@@ -261,10 +261,24 @@ export function unpackStoreCommand(platform: RemotePlatform, layout: RemoteLayou
   if (platform === "win32") {
     const root = `${layout.dataRoot.win}\\hmr`;
     const stage = `${root}\\${stagingName}`;
+    // The staging directory is on the same volume. File.Move publishes complete files and
+    // refuses to replace files already present, even if another transfer just added them.
+    const publish = [
+      "$ErrorActionPreference = 'Stop'",
+      "$src = Join-Path $env:PENGUIN_HMR_STAGE 'store'",
+      "$dst = Join-Path ([IO.Path]::GetDirectoryName($env:PENGUIN_HMR_STAGE)) 'store'",
+      "if ([IO.Directory]::Exists($src)) { foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -File -Force) { " +
+        "$to = Join-Path $dst ($file.FullName.Substring($src.Length + 1)); " +
+        "if ([IO.File]::Exists($to)) { continue }; " +
+        "[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to)); " +
+        "try { [IO.File]::Move($file.FullName, $to) } " +
+        "catch [IO.IOException] { if (-not [IO.File]::Exists($to)) { throw } } } }",
+    ].join("; ");
     return (
       `mkdir ${cmdQuote(stage)}` +
       ` && (tar -xzf - -C ${cmdQuote(stage)}` +
-      ` && (if exist ${cmdQuote(`${stage}\\store`)} xcopy /E /I /Y /Q ${cmdQuote(`${stage}\\store`)} ${cmdQuote(`${root}\\store`)} >nul)` +
+      ` && set ${cmdQuote(`PENGUIN_HMR_STAGE=${stage}`)}` +
+      ` && powershell -NoProfile -NonInteractive -Command ${cmdQuote(publish)}` +
       ` && move /Y ${cmdQuote(`${stage}\\harness.json`)} ${cmdQuote(`${root}\\harness.json`)} >nul` +
       ` && rmdir /S /Q ${cmdQuote(stage)}` +
       ` || (rmdir /S /Q ${cmdQuote(stage)} 2>nul & exit /b 1))`

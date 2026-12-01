@@ -107,7 +107,8 @@ export async function packHmrState(hmrDir: string): Promise<Buffer> {
     gzip: true,
     cwd: hmrDir,
     portable: true,
-    filter: (entryPath) => !entryPath.endsWith(".tmp"),
+    // HMR writes temps beside bundles and blobs; asset-tree names are user content.
+    filter: (entryPath) => !/^store\/(?:[^/]+|blobs\/[0-9a-f]{2})\/[^/]+\.tmp$/.test(entryPath),
   });
   for (const entry of storeEntries) stream.add(entry);
   // A concurrent push may replace the manifest while tar reads the store files.

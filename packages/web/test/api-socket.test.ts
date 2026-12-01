@@ -1,7 +1,8 @@
 /**
  * The API socket client (api/socket.ts) against a scripted WebSocket: frames out, answers
  * in, streams that outlive the socket, the identity it settles by itself, and a socket that
- * is retried on the backoff however often its handshake fails.
+ * is retried on the backoff however often its handshake fails. A read already sent when
+ * the identity changes is rejected without retrying under the new cookie.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiSocket, SocketTimeoutError } from "../src/api/socket";
@@ -232,6 +233,43 @@ describe("identity", () => {
     expect(asked).toBe(0);
     expect(last().url).toBe("ws://test/socket/alice");
   });
+
+  it.each(["identityChanged", "identityIs"] as const)(
+    "%s refuses in-flight reads before close without falling back to HTTP",
+    async (change) => {
+      vi.stubGlobal("location", { protocol: "http:", host: "test" });
+      vi.resetModules();
+      const { apiSocket } = await import("./socket-stand-in");
+      const { apiFetch } = await import("../src/api/client");
+      const http = vi.fn(async () => Response.json({ projects: [] }));
+      vi.stubGlobal("fetch", http);
+      apiSocket.identityIs("alice");
+      const ready = apiSocket.ready();
+      await settle();
+      const ws = last();
+      ws.open();
+      await expect(ready).resolves.toBe(true);
+      const socketRead = apiSocket.call("GET", "/api/agents");
+      const clientRead = apiFetch("/api/projects");
+      expect(ws.frames().map((f) => f.call)).toEqual([
+        { method: "GET", path: "/api/agents" },
+        { method: "GET", path: "/api/projects" },
+      ]);
+
+      // The browser's close event arrives later, possibly after the answer deadline.
+      const close = vi.spyOn(ws, "close").mockImplementation(() => undefined);
+      const socketRejected = expect(socketRead).rejects.toThrow("identity_changed");
+      const clientRejected = expect(clientRead).rejects.toMatchObject({ code: "network_error" });
+      if (change === "identityChanged") apiSocket.identityChanged();
+      else apiSocket.identityIs("bob");
+      expect(close).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(20_000);
+      await socketRejected;
+      await clientRejected;
+      ws.drop();
+      expect(http).not.toHaveBeenCalled();
+    },
+  );
 
   it("closes on an identity change and opens the next user's on the next call", async () => {
     await openViaReady();

@@ -260,7 +260,7 @@ export class ApiSocket {
     this.#identity = Promise.resolve(userId);
     this.#identityUser = userId;
     if (settled !== undefined && settled !== userId) this.#identityMoved();
-    if (this.#ws !== null && this.#openedFor !== userId) this.#closeOnPurpose();
+    if (this.#ws !== null && this.#openedFor !== userId) this.#closeOnPurpose("identity_changed");
   }
 
   /**
@@ -272,7 +272,7 @@ export class ApiSocket {
     this.#identity = null;
     this.#identityUser = undefined;
     this.#identityMoved();
-    this.#closeOnPurpose();
+    this.#closeOnPurpose("identity_changed");
   }
 
   /**
@@ -286,8 +286,11 @@ export class ApiSocket {
     this.#refuseQueued("identity_changed");
   }
 
-  #closeOnPurpose(): void {
+  #closeOnPurpose(reason?: "identity_changed"): void {
     if (this.#ws === null) return;
+    // Do not wait for the close event: an old call's deadline could trigger HTTP fallback.
+    if (reason !== undefined) this.#refuseCalls(reason);
+    if (this.#closingOnPurpose) return;
     this.#closingOnPurpose = true;
     this.#ws.close();
   }
@@ -388,11 +391,9 @@ export class ApiSocket {
    * already arranged: a call arriving during a reconnect's backoff waits for that attempt
    * rather than starting one of its own. A call is never the reason a fetch is opened beside
    * the socket, because every one of those is a browser connection to this origin and a page
-   * has six. Rejects with `socket_closed` when there is no socket to be had at all (this page
-   * has no WebSocket, nobody is signed in, the server cannot be reached), with
-   * `identity_changed` when the page's identity moved before it was sent, or when the socket
-   * drops after the frame was sent — the caller decides what a lost answer means for its
-   * method.
+   * has six. Rejects with `socket_closed` if no socket is available or it drops before
+   * answering, and with `identity_changed` if the page's identity moves while the call is
+   * waiting to be sent or answered.
    */
   call(
     method: string,
@@ -408,7 +409,7 @@ export class ApiSocket {
         reject,
         generation: this.#generation,
       };
-      if (this.#state === "open" && this.#ws !== null) {
+      if (this.#state === "open" && this.#ws !== null && !this.#closingOnPurpose) {
         this.#send(entry);
         return;
       }
@@ -609,7 +610,7 @@ export class ApiSocket {
       ws.close();
     }, HANDSHAKE_TIMEOUT_MS);
     ws.onopen = () => {
-      if (this.#ws !== ws) return;
+      if (this.#ws !== ws || this.#closingOnPurpose) return;
       this.#handshakeDeadline = this.#clearTimer(this.#handshakeDeadline);
       this.#state = "open";
       this.#attempts = 0;
@@ -860,13 +861,17 @@ export class ApiSocket {
     }
   }
 
-  /** The socket is gone: fail the calls, park the streams, and come back on the backoff. */
-  #dropped(): void {
+  #refuseCalls(reason: string): void {
     for (const pending of this.#calls.values()) {
       clearTimeout(pending.deadline);
-      pending.reject(new Error("socket_closed"));
+      pending.reject(new Error(reason));
     }
     this.#calls.clear();
+  }
+
+  /** The socket is gone: fail the calls, park the streams, and come back on the backoff. */
+  #dropped(): void {
+    this.#refuseCalls("socket_closed");
     for (const entry of this.#streams.values()) {
       entry.openDeadline = this.#clearTimer(entry.openDeadline);
       // The stream is off the socket, so its silence is no longer a fact about it: the drop
