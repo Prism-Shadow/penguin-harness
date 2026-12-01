@@ -65,6 +65,8 @@ export class SessionView {
   private waiters: Array<{ after: number; settle: (err: unknown) => void }> = [];
   /** The run under way at the join, as streamed; drawn by start(). */
   private joinedRun: AmspRecord[] = [];
+  private joinedOmitted = 0;
+  private joinedLegacy = false;
 
   private constructor(
     private readonly opts: SessionViewOptions,
@@ -95,6 +97,8 @@ export class SessionView {
       view.state = live?.status ?? (live !== undefined ? "running" : "idle");
       if (live !== undefined) stream.skipThrough(live.cursor);
       view.joinedRun = (legacy ? live?.fragments : live?.records) ?? [];
+      view.joinedOmitted = legacy ? 0 : (live?.omitted ?? 0);
+      view.joinedLegacy = legacy;
       // MessagesResponse messages are records plus an optional tracePosition tag the renderer
       // ignores.
       const messages = res.messages as unknown as AmspRecord[];
@@ -118,9 +122,12 @@ export class SessionView {
   /** Draws the run under way at the join and follows the Session from there. */
   start(): void {
     const renderer = this.opts.renderer();
+    const initialSeed = !this.joinedLegacy && this.state !== "idle" ? this.joinedRun : undefined;
+    const initialOmitted = !this.joinedLegacy && this.state !== "idle" ? this.joinedOmitted : 0;
     for (const record of this.joinedRun) renderer.handle(record);
     this.joinedRun = [];
-    void this.follow();
+    this.joinedOmitted = 0;
+    void this.follow(initialSeed, initialOmitted);
   }
 
   /** The Session is running a Task or compacting, as far as this view has followed it. */
@@ -172,11 +179,18 @@ export class SessionView {
     });
   }
 
-  private async follow(): Promise<void> {
+  private async follow(
+    initialJoinSeed?: readonly AmspRecord[],
+    initialJoinOmitted = 0,
+  ): Promise<void> {
     const { client, sessionId, t, approvalPrompt, out } = this.opts;
+    let joinSeed = initialJoinSeed;
+    let joinOmitted = initialJoinOmitted;
     try {
       for (;;) {
         if (this.state === "idle") {
+          joinSeed = undefined;
+          joinOmitted = 0;
           const next = await this.nextRun();
           if (next === null) return;
           this.state = next;
@@ -184,12 +198,24 @@ export class SessionView {
         }
         const goal = this.goalNext;
         this.goalNext = false;
+        const seedForWatch = joinSeed;
+        const omittedForWatch = joinOmitted;
+        joinSeed = undefined;
+        joinOmitted = 0;
         await watchTask(this.stream, {
           client,
           sessionId,
           t,
           renderer: this.opts.renderer(),
           approvalPrompt,
+          keepChildApprovalsOnIdle: true,
+          ...(seedForWatch !== undefined
+            ? {
+                seedRecords: seedForWatch,
+                seedOmitted: omittedForWatch,
+                seedRenderedToStream: true,
+              }
+            : {}),
           ...(goal ? { goal: { out } } : {}),
         });
         this.state = "idle";
