@@ -4,8 +4,6 @@
 
 - Feature Name: `codemode-sandbox`
 - Start Date: 2026-11-29
-- PRFC PR: [#1987](https://github.com/Prism-Shadow/penguin-harness/pull/1987)（草案，v1.0.1）
-- Implementation PR: 待提交，与本 RFC 分开合入
 - Related: [PRFC-0001 Module](./PRFC-0001-module.zh.md), [PRFC-0002 HMR](./PRFC-0002-hmr.zh.md), [PRFC-0003 Plugin](./PRFC-0003-plugin.zh.md), [PRFC-0009 Agent Sandbox](./PRFC-0009-sandbox.zh.md), [PRFC-0015 Agent State](./PRFC-0015-agent-state.zh.md), [PRFC-0018 AMSP and Agent API](./PRFC-0018-amsp.zh.md), [PRFC-0019 RSI Toolkits](./PRFC-0019-rsi-toolkits.zh.md), [PRFC-0020 Agent Workbench](./PRFC-0020-agent-workbench.zh.md), [PRFC-0021 Distro Channels](./PRFC-0021-distros.zh.md), [PRFC-0022 RFC Invariant](./PRFC-0022-rfc-invariant.zh.md), [PRFC-0024 CLI Modules](./PRFC-0024-cli-modules.zh.md)
 
 ## Summary
@@ -333,7 +331,7 @@ Agent 要回答“这一版在哪些题上退步了”。第一次可以临时�
 - Penguin 的浏览器自动化把命令、通过文件或标准输入提交脚本的方式和 Agent Skill 放在一起。CodeMode 采用相同的 CLI 习惯。浏览器脚本操作页面，CodeMode 脚本编排当前 Session 的工具。[CLI Modules](./PRFC-0024-cli-modules.zh.md#guide-level-explanation)
 - Cloudflare 和 Anthropic 都展示了让模型写代码调用工具、在执行环境中处理数据、只回传必要结果的方式。这里新增的设计工作集中在 Penguin 的会话身份、审批和 Trace 归属。[Cloudflare Code Mode](https://blog.cloudflare.com/code-mode/) · [Anthropic 的 MCP 代码执行](https://www.anthropic.com/engineering/code-execution-with-mcp)
 - `quickjs-wasi` 提供宿主 Promise 桥接。Penguin 需要自行实现会话授权、取消与资源计量。外部效果评测及其适用范围见 Motivation。[quickjs-wasi](https://github.com/vercel-labs/quickjs-wasi)
-- pi CodeMode（`@earendil-works/pi-codemode` v1.0.4）在 QuickJS-WASM Worker 中运行模型编写的 JavaScript，只暴露显式注入的工具面（`tools`、`ALL_TOOLS`、输出与发现辅助函数、`store`/`load` 以及配置的 globals），不提供文件、网络、定时器或模块加载器等隐式宿主能力。本次修订借鉴了它的以下实现：用共享中断字和 VM 中断处理器送达取消；对永远无法结算的 Promise 立即失败；冻结 prelude 内建对象并在宿主侧校验消息；有界的声明编译，包括单条上限、`$ref` 预算和按 namespace 轮转选取；以及 Worker 和 WASM 的懒加载与自更新场景下的内存副本。它把仅在成功时提交的分支级 `store`/`load` 存储形态记入后续工作。它也记录了不应照搬的部分：由脚本控制超时或输出预算、fail-open 的 Hook 路径、base64 图像注入，以及会让声明标识与审计工具 ID 分离的工具名改写。[pi CodeMode](https://github.com/earendil-works/pi/tree/main/packages/codemode)
+- pi CodeMode（`@earendil-works/pi-codemode` v1.0.4）在 QuickJS-WASM Worker 中运行模型编写的 JavaScript，只暴露显式注入的工具面（`tools`、`ALL_TOOLS`、输出与发现辅助函数、`store`/`load` 以及配置的 globals），不提供文件、网络、定时器或模块加载器等隐式宿主能力。本次修订借鉴了它的以下实现：用共享中断字和 VM 中断处理器送达取消；对永远无法结算的 Promise 立即失败；冻结 prelude 内建对象并在宿主侧校验消息；有界的声明编译，包括单条上限、`$ref` 预算和按 namespace 轮转选取；以及 Worker 和 WASM 的懒加载与自更新场景下的内存副本。它把仅在成功时提交的分支级 `store`/`load` 存储形态记入后续工作。它也记录了不应照搬的部分：由脚本控制超时或输出预算、fail-open 的 Hook 路径、base64 图像注入，以及会让声明标识与审计工具 ID 分离的工具名改写。
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
@@ -355,12 +353,8 @@ Agent 要回答“这一版在哪些题上退步了”。第一次可以临时�
 
 ## Changes
 
-### v1.0.1
-
-- 新增：失败侧的 `completed_calls`、作为完成警告的 `detached_promises`、稳定错误码列表、VM 级中断送达、stalled Promise 检测、prelude 加固、Worker/WASM 懒加载、声明编译规则、后置 Hook 的默认拒绝语义、最终参数审批快照、顺序子调用排序和子调用用量归属。
-- 新增：来自 pi CodeMode v1.0.4 的 Prior art 记录，包括刻意不采用的做法。
-- 更新：失败结果仍保持 `output: null`，但暴露有界的已完成调用摘要；复用 Worker 必须从全新的 VM 和 prelude 开始。
-
 ### v1.0.0
 
 - 首版草案确定面向活跃 Agent 的 CLI 和内置入口、可选 `input`、按标识取证、配套 Skill 思路、逐调用审批和 Trace 归属。以包清单示例验证入口一致性，用两轮评测比较检验上下文和运行效率。
+- 经 pi CodeMode 复核补充：失败侧的 `completed_calls`、作为完成警告的 `detached_promises`、稳定错误码列表、VM 级中断送达、stalled Promise 检测、prelude 加固、Worker/WASM 懒加载、声明编译规则、后置 Hook 的默认拒绝语义、最终参数审批快照、顺序子调用排序和子调用用量归属。
+- 在 Prior art 记录 pi CodeMode v1.0.4，包括刻意不采用的做法；失败结果仍保持 `output: null`，但暴露有界的已完成调用摘要，复用 Worker 必须从全新的 VM 和 prelude 开始。

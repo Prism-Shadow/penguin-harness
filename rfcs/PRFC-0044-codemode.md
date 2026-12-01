@@ -4,8 +4,6 @@
 
 - Feature Name: `codemode-sandbox`
 - Start Date: 2026-11-29
-- PRFC PR: [#1987](https://github.com/Prism-Shadow/penguin-harness/pull/1987) (draft, v1.0.1)
-- Implementation PR: pending, separate from this RFC
 - Related: [PRFC-0001 Module](./PRFC-0001-module.md), [PRFC-0002 HMR](./PRFC-0002-hmr.md), [PRFC-0003 Plugin](./PRFC-0003-plugin.md), [PRFC-0009 Agent Sandbox](./PRFC-0009-sandbox.md), [PRFC-0015 Agent State](./PRFC-0015-agent-state.md), [PRFC-0018 AMSP and Agent API](./PRFC-0018-amsp.md), [PRFC-0019 RSI Toolkits](./PRFC-0019-rsi-toolkits.md), [PRFC-0020 Agent Workbench](./PRFC-0020-agent-workbench.md), [PRFC-0021 Distro Channels](./PRFC-0021-distros.md), [PRFC-0022 RFC Invariant](./PRFC-0022-rfc-invariant.md), [PRFC-0024 CLI Modules](./PRFC-0024-cli-modules.md)
 
 ## Summary
@@ -333,7 +331,7 @@ Byte-deterministic serialization and immutable static tool surfaces are prerequi
 - Penguin browser automation combines a command, file or standard-input script submission, and an Agent Skill. CodeMode adopts its CLI conventions. Browser scripts operate on a page and CodeMode scripts orchestrate the current Session's tools. [CLI Modules](./PRFC-0024-cli-modules.md#guide-level-explanation)
 - Cloudflare and Anthropic demonstrate models writing code to call tools, handling data in the execution environment and returning only the needed results. The Penguin-specific design work concerns Session identity, approval and Trace attribution. [Cloudflare Code Mode](https://blog.cloudflare.com/code-mode/) · [Anthropic on code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp)
 - `quickjs-wasi` provides a host Promise bridge. Penguin must supply Session authorization, cancellation and resource accounting. External evaluation results and their scope appear in Motivation. [quickjs-wasi](https://github.com/vercel-labs/quickjs-wasi)
-- pi CodeMode (`@earendil-works/pi-codemode` v1.0.4) runs model-written JavaScript in a QuickJS-WASM worker with only an explicitly injected tool surface (`tools`, `ALL_TOOLS`, output and discovery helpers, `store`/`load`, and configured globals) and no implicit host access (filesystem, network, timers or module loader). This revision borrows its interrupt delivery through a shared flag and VM interrupt handler, immediate failure of a Promise that can never settle, frozen prelude built-ins with host-side message validation, bounded declaration compilation with a per-tool cap, `$ref` budget and namespace round-robin selection, and lazy loading of the worker and WASM with an in-memory copy for self-updating installs. It records the storage shape for branch-scoped `store`/`load`, committed only on success, as future work. It also records what not to copy: script-controlled timeouts or output budgets, a fail-open hook path, base64 image injection, and tool-name rewriting that lets a declaration identifier diverge from the audited tool ID. [pi CodeMode](https://github.com/earendil-works/pi/tree/main/packages/codemode)
+- pi CodeMode (`@earendil-works/pi-codemode` v1.0.4) runs model-written JavaScript in a QuickJS-WASM worker with only an explicitly injected tool surface (`tools`, `ALL_TOOLS`, output and discovery helpers, `store`/`load`, and configured globals) and no implicit host access (filesystem, network, timers or module loader). This revision borrows its interrupt delivery through a shared flag and VM interrupt handler, immediate failure of a Promise that can never settle, frozen prelude built-ins with host-side message validation, bounded declaration compilation with a per-tool cap, `$ref` budget and namespace round-robin selection, and lazy loading of the worker and WASM with an in-memory copy for self-updating installs. It records the storage shape for branch-scoped `store`/`load`, committed only on success, as future work. It also records what not to copy: script-controlled timeouts or output budgets, a fail-open hook path, base64 image injection, and tool-name rewriting that lets a declaration identifier diverge from the audited tool ID.
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
@@ -355,12 +353,8 @@ Byte-deterministic serialization and immutable static tool surfaces are prerequi
 
 ## Changes
 
-### v1.0.1
-
-- Added: failure-side `completed_calls`, `detached_promises` as a completion warning, a stable error-code list, VM-level interrupt delivery, stalled-Promise detection, prelude hardening, lazy worker/WASM loading, declaration compilation rules, fail-closed post-execution hooks, final-argument approval snapshots, sequential nested-call ordering, and nested usage attribution.
-- Added: Prior art notes from pi CodeMode v1.0.4, including the patterns deliberately not adopted.
-- Updated: failure results keep `output: null` but expose a bounded completed-call summary; a reused worker must start from a fresh VM and prelude.
-
 ### v1.0.0
 
 - Initial draft defining the active Agent's CLI and built-in entry points, optional `input`, evidence lookup by identifier, companion Skill outline, per-call approval and Trace attribution. A package-manifest example checks entry-point parity and a two-evaluation comparison tests context use and runtime efficiency.
+- Added after the pi CodeMode review: failure-side `completed_calls`, `detached_promises` as a completion warning, a stable error-code list, VM-level interrupt delivery, stalled-Promise detection, prelude hardening, lazy worker/WASM loading, declaration compilation rules, fail-closed post-execution hooks, final-argument approval snapshots, sequential nested-call ordering, and nested usage attribution.
+- Recorded pi CodeMode v1.0.4 in Prior art, including the patterns deliberately not adopted; failure results keep `output: null` but expose a bounded completed-call summary, and a reused worker must start from a fresh VM and prelude.
