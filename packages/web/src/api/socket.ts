@@ -599,6 +599,7 @@ export class ApiSocket {
     }
     this.#ws = ws;
     this.#openedFor = userId;
+    const generation = this.#generation;
     this.#handshakeDeadline = setTimeout(() => {
       this.#handshakeDeadline = null;
       if (this.#ws !== ws || this.#state !== "connecting") return;
@@ -656,7 +657,10 @@ export class ApiSocket {
         this.#identity = null;
       }
       this.#settleReady(false);
-      this.#dropped(event?.code === 1008 ? "session_revoked" : undefined);
+      // Calls queued after an identity change do not belong to this closing socket.
+      this.#dropped(
+        event?.code === 1008 && generation === this.#generation ? "session_revoked" : undefined,
+      );
     };
     ws.onerror = () => {
       // onclose follows; nothing to do here that it will not do.

@@ -18,7 +18,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as tar from "tar";
-import { installOnRemote, packHmrState } from "@prismshadow/penguin-library-machine/install-server";
+import {
+  installOnRemote,
+  packHmrState,
+  planOver,
+} from "@prismshadow/penguin-library-machine/install-server";
 import { remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
 import type { PushPlan } from "@prismshadow/penguin-library-machine/install-server";
 import type { ExecResult, MachineChannel } from "@prismshadow/penguin-library-machine/transport";
@@ -400,7 +404,7 @@ describe("installOnRemote", () => {
     }
   });
 
-  it("packs the manifest bytes that selected the store entries during a concurrent push", async () => {
+  it("packs the bytes of a newline-terminated manifest from planOver, even during a concurrent push", async () => {
     const hmrDir = path.join(work, "hmr-pinned");
     const oldBundle = "store/platform/old.mjs";
     const newBundle = "store/platform/new.mjs";
@@ -412,7 +416,7 @@ describe("installOnRemote", () => {
     );
     fs.writeFileSync(path.join(hmrDir, "harness.json"), harnessText);
 
-    const packed = packHmrState(hmrDir);
+    const packed = packHmrState(hmrDir, planOver("0.2.4", hmrDir).harness!);
     fs.writeFileSync(
       path.join(hmrDir, "harness.json.next"),
       JSON.stringify({ platform: { bundle: newBundle } }),
@@ -820,6 +824,44 @@ describe("installOnRemote", () => {
     });
     expect(packed.sort()).toEqual(["harness.json", asset]);
   });
+
+  it.each([
+    ["store/assets/build", "archives/native.tgz", true],
+    ["store/carried/image/assets", "archives/native.tgz", true],
+    ["store/assets/build", null, false],
+    ["store/assets/build", "archives/._native.tgz", false],
+  ] as const)(
+    "packs %s with archive %s and omits unpacked caches: %s",
+    async (assetsDir, archive, omitsCache) => {
+      const hmrDir = path.join(work, "hmr-asset-archives");
+      const unpacked = [".unpacked/native.node", ".unpacked.123.tmp/native.node"];
+      const payload = "resources/.unpacked/native.node";
+      const files = archive === null ? [payload] : [payload, archive];
+      for (const file of [...files, ...unpacked]) {
+        const abs = path.join(hmrDir, assetsDir, file);
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, "asset");
+      }
+      fs.writeFileSync(
+        path.join(hmrDir, "harness.json"),
+        JSON.stringify({ assets: { dir: assetsDir } }),
+      );
+
+      const file = path.join(work, "assets.tgz");
+      fs.writeFileSync(file, await packHmrState(hmrDir));
+      const packed: string[] = [];
+      await tar.t({
+        file,
+        onReadEntry: (entry) => {
+          if (entry.type === "File") packed.push(entry.path);
+        },
+      });
+      const expected = omitsCache ? files : [...files, ...unpacked];
+      expect(packed.sort()).toEqual(
+        ["harness.json", ...expected.map((name) => `${assetsDir}/${name}`)].sort(),
+      );
+    },
+  );
 
   it("forceInstaller (Reinstall) still replicates HMR store even when remote harness.json already matches plan.harness", async () => {
     const existing = `Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n${HARNESS}`;

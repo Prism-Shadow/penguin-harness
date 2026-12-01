@@ -272,7 +272,9 @@ export function unpackStoreCommand(platform: RemotePlatform, layout: RemoteLayou
         "$sourceHash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash; " +
         "if ([IO.File]::Exists($to) -and ((Get-FileHash -LiteralPath $to -Algorithm SHA256).Hash -eq $sourceHash)) { continue }; " +
         "[void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($to)); " +
-        "if ([IO.File]::Exists($to)) { [IO.File]::Replace($file.FullName, $to, $null) } else { [IO.File]::Move($file.FullName, $to) } } }",
+        "if ([IO.File]::Exists($to)) { [IO.File]::Replace($file.FullName, $to, [NullString]::Value) } else { " +
+        "try { [IO.File]::Move($file.FullName, $to) } catch { " +
+        "if (-not ([IO.File]::Exists($to) -and ((Get-FileHash -LiteralPath $to -Algorithm SHA256).Hash -eq $sourceHash))) { throw } } } } }",
     ].join("; ");
     return (
       `mkdir ${cmdQuote(stage)}` +

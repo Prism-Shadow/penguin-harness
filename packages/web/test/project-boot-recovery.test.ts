@@ -88,27 +88,12 @@ describe("ProjectProvider boot recovery", () => {
     expect(view().agents).toHaveLength(1);
   });
 
-  it.each([
-    [
-      "identity_changed",
-      () => {
-        throw new Error("identity_changed");
-      },
-    ],
-    ["401", () => apiError(401, "unauthorized")],
-  ] as const)("stops boot recovery after %s", async (_name, failure) => {
+  it.each(["identity_changed", "session_revoked"])("stops boot recovery after %s", async (code) => {
     let projectCalls = 0;
-    stubFetch((req) => {
-      if (req.url === "/api/projects") {
-        projectCalls += 1;
-        if (projectCalls === 1) {
-          const result = failure();
-          if (result instanceof Response) return result;
-          throw result;
-        }
-        return json({ projects: [DEFAULT_PROJECT] });
-      }
-      return json({});
+    stubFetch(({ path }) => {
+      if (path !== "/api/projects") return json({});
+      if (++projectCalls === 1) throw new Error(code);
+      return json({ projects: [DEFAULT_PROJECT] });
     });
 
     await mountProject();
@@ -116,6 +101,26 @@ describe("ProjectProvider boot recovery", () => {
     expect(projectCalls).toBe(1);
     await flush(10_000);
     expect(projectCalls).toBe(1);
+  });
+
+  it("retries boot after a transient proxy HTML 401", async () => {
+    let projectCalls = 0;
+    stubFetch(({ path }) => {
+      if (path !== "/api/projects") return json({});
+      if (++projectCalls === 1) {
+        return new Response("<html>Unauthorized</html>", {
+          status: 401,
+          headers: { "Content-Type": "text/html" },
+        });
+      }
+      return json({ projects: [DEFAULT_PROJECT] });
+    });
+
+    const { view } = await mountProject();
+    await flush();
+    expect(view().currentProject).toBeNull();
+    await flush(1_000);
+    expect(view().currentProject?.projectId).toBe(DEFAULT_PROJECT.projectId);
   });
 
   it("keeps the list and selection from a post-create refresh when a boot retry answers late", async () => {

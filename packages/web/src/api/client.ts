@@ -358,9 +358,13 @@ async function callOverSocket(
       if (isReadMethod(method)) throw new ApiError(0, "machine_no_answer", S.errors.networkError);
     }
     // For other failures, only a closed or unavailable socket permits local read fallback.
-    // A call refused on identity change must not be reissued with the current cookie.
-    const socketClosed = err instanceof Error && err.message === "socket_closed";
-    if (socketClosed && target === null && isReadMethod(method)) return null;
+    // A call refused on identity change or session revocation must not be reissued over HTTP.
+    if (err instanceof Error) {
+      if (err.message === "identity_changed" || err.message === "session_revoked") {
+        throw new ApiError(0, err.message, S.errors.networkError);
+      }
+      if (err.message === "socket_closed" && target === null && isReadMethod(method)) return null;
+    }
     throw new ApiError(0, "network_error", S.errors.networkError);
   }
   // The socket frames a `text/*` answer as its text (server/src/socket/serve.ts answerOnce), so
