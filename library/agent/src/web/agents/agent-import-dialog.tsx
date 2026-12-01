@@ -30,9 +30,9 @@ import {
   toastApiError,
   agentDisplayName,
   useProject,
+  pickDefaultAgent,
 } from "@prismshadow/penguin-web/internal";
 import { PromptFold, useAiBridge } from "@prismshadow/penguin-web/internal-hub";
-import { pickDefaultAgent } from "@prismshadow/penguin-web/internal";
 import { ARCHIVE_ACCEPT, ARCHIVE_BUTTON_CLASS, agentIdFromArchiveName } from "./archive-file";
 import {
   MIGRATION_SOURCES,

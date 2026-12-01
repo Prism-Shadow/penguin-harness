@@ -93,6 +93,7 @@ import {
   firstFailure,
   noticeCounts,
   pluginPickItems,
+  pickDefaultAgent,
 } from "@prismshadow/penguin-web/internal";
 import { useAuth } from "../../state/auth";
 import { useLocale } from "../../state/locale";
@@ -124,7 +125,6 @@ import {
 } from "./market-rows";
 import { viewedMachine } from "./viewed-machine";
 import { SettingsDialog } from "../settings";
-import { pickDefaultAgent } from "@prismshadow/penguin-web/internal";
 import { toneInk } from "../../lib/tone";
 import { appWindowPath } from "../../lib/app-center-path";
 import { ModuleApplyBody, PluginCard, libraryQuickStart } from "./plugin-card";
