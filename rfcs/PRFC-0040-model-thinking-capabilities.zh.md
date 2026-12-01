@@ -4,9 +4,6 @@
 
 - Feature Name: `model-thinking-capabilities`
 - Start Date: 2026-11-30
-- PRFC PR: none yet (native to this repository)
-- Design Issue: [Prism-Shadow/penguin-harness#1959](https://github.com/Prism-Shadow/penguin-harness/issues/1959)
-- Implementation PR: —（本 RFC 落地后由它自己的实现 PR 承载）
 
 ## Summary
 [summary]: #summary
@@ -19,7 +16,7 @@
 
 自定义模型省略该配置时，由 [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) 协议路由提供安全默认值。
 
-[`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core) 保持厂商中立。
+`packages/core` 保持厂商中立。
 
 AMSP 事件流与 Trace 记录不新增任何类型或字段。
 
@@ -30,9 +27,9 @@ AMSP 事件流与 Trace 记录不新增任何类型或字段。
 
 目前 Web 端与 CLI 对所有模型统一展示五个档位：`low`、`medium`、`high`、`xhigh` 与 `max`。
 
-参见 [`thinking-level.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/model-picker/thinking-level.ts) 与 [`thinking-command.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/cli/src/thinking-command.ts)。
+参见 `thinking-level.ts` 与 `thinking-command.ts`。
 
-[`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) 与 [`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) 均未记录模型推理能力。
+`catalog.ts` 与 `project-config.ts` 均未记录模型推理能力。
 
 日常使用中，这会带来四个问题：
 
@@ -52,13 +49,13 @@ AMSP 事件流与 Trace 记录不新增任何类型或字段。
 
 第三，界面与 `/thinking` 隐藏了 `"none"`。
 
-[`runtime-form.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/agents/runtime-form.ts) 也不支持清空已保存档位。
+`runtime-form.ts` 也不支持清空已保存档位。
 
 Claude、Gemini Flash、GPT-5、GPT-6、Qwen3 与 GLM 都支持关闭思考。
 
 在 `openai-chat-vllm-adapter` 默认 Qwen3 模板下，只有 `"none"` 能关闭思考。
 
-第四，在 [`draft-view.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/chat/body/draft-view.tsx) 选档位会覆写 Agent 的 `model.thinking_level`。
+第四，在 `draft-view.tsx` 选档位会覆写 Agent 的 `model.thinking_level`。
 
 给推理模型选了 `max` 再切回快模型，菜单仍停在 `max`。
 
@@ -91,9 +88,9 @@ Claude、Gemini Flash、GPT-5、GPT-6、Qwen3 与 GLM 都支持关闭思考。
 
 禁用状态用平实文案说明当前模型不提供思考档位调节。
 
-在 [`draft-view.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/chat/body/draft-view.tsx) 选择档位只作用于当前草稿与新 Session。
+在 `draft-view.tsx` 选择档位只作用于当前草稿与新 Session。
 
-草稿选择不再改写 [`default-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/default-config.ts) 定义的 `system_config.yaml`。
+草稿选择不再改写 `default-config.ts` 定义的 `system_config.yaml`。
 
 在 Agent 设置页中，用户可将 `model.thinking_level` 清空回未设置状态。
 
@@ -126,11 +123,11 @@ Claude、Gemini Flash、GPT-5、GPT-6、Qwen3 与 GLM 都支持关闭思考。
 
 #### 内置模型目录与协议默认值
 
-[`library/model/src/model-catalog/catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) 的 `ModelCatalogEntry` 新增可选字段 `thinkingLevels`。
+`library/model/src/model-catalog/catalog.ts` 的 `ModelCatalogEntry` 新增可选字段 `thinkingLevels`。
 
 档位按标准阶梯排序：`none`、`low`、`medium`、`high`、`xhigh`、`max`。
 
-[`library/model/src/model-catalog/client-protocols.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/client-protocols.ts) 在 `fastModeProtocol` 旁新增 `protocolThinkingLevels`。
+`library/model/src/model-catalog/client-protocols.ts` 在 `fastModeProtocol` 旁新增 `protocolThinkingLevels`。
 
 该函数按 [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `routedClientType` 返回各协议默认基线：
 
@@ -156,9 +153,9 @@ Claude、Gemini Flash、GPT-5、GPT-6、Qwen3 与 GLM 都支持关闭思考。
 
 #### Project 配置文件
 
-[`packages/core/src/state/project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) 的 `ModelEntry` 在 `[[models]]` 表新增可选 `thinking_levels`。
+`packages/core/src/state/project-config.ts` 的 `ModelEntry` 在 `[[models]]` 表新增可选 `thinking_levels`。
 
-[`library/model/src/model-catalog/seed.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/seed.ts) 在初始化、添加新模型或恢复默认时写入该字段。
+`library/model/src/model-catalog/seed.ts` 在初始化、添加新模型或恢复默认时写入该字段。
 
 对于用户手动添加的自定义模型，`.project_config.toml` 中的 `thinking_levels` 保持可选：
 
@@ -170,17 +167,17 @@ Claude、Gemini Flash、GPT-5、GPT-6、Qwen3 与 GLM 都支持关闭思考。
 
 #### 核心层的厂商中立边界
 
-[`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core) 不引入 [`library/model`](https://github.com/Prism-Shadow/penguin-harness/tree/main/library/model) 目录数据，不检查模型 ID 或厂商域名。
+`packages/core` 不引入 `library/model` 目录数据，不检查模型 ID 或厂商域名。
 
-[`packages/core/src/agent.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/agent.ts) 从 `ProjectConfig` 读取 `modelEntry.thinking_levels`。
+`packages/core/src/agent.ts` 从 `ProjectConfig` 读取 `modelEntry.thinking_levels`。
 
 磁盘省略该字段时，核心层通过 `AgentAssembly` 接收宿主解析的协议默认值。
 
-[`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core) 内的收敛与参数省略只依赖这个 `ThinkingLevelName[]` 数组。
+`packages/core` 内的收敛与参数省略只依赖这个 `ThinkingLevelName[]` 数组。
 
 #### 服务端 DTO 投影
 
-[`library/model/src/model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model.ts) 的 `ModelInfo` 由 [`packages/server/src/api/types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/api/types.ts) 同名导出，新增两个字段：
+`library/model/src/model.ts` 的 `ModelInfo` 由 `packages/server/src/api/types.ts` 同名导出，新增两个字段：
 
 - `thinkingLevels`：当前模型生效的可选思考档位有序列表。
 
@@ -194,7 +191,7 @@ Claude、Gemini Flash、GPT-5、GPT-6、Qwen3 与 GLM 都支持关闭思考。
 
 - **未设置 `undefined`**：Session 未固定档位，且无回退值或 `thinkingLevels` 为 `[]`。
 
-  [`packages/core/src/llm/generative-model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/generative-model.ts) 不向 [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `UniConfig` 写入 `thinking_level`，保留上游默认行为。
+  `packages/core/src/llm/generative-model.ts` 不向 [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `UniConfig` 写入 `thinking_level`，保留上游默认行为。
 
 - **显式 `"none"`**：在 `supportsThinkingOff` 为 `true` 的模型上选择了 `"none"`。
 
@@ -202,23 +199,23 @@ Claude、Gemini Flash、GPT-5、GPT-6、Qwen3 与 GLM 都支持关闭思考。
 
   常见协议映射包括 Anthropic `disabled`、Gemini `thinkingBudget: 0`、Responses `effort: "none"` 与 vLLM 关闭模板。
 
-在 [`thinking-level-select.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/model-picker/thinking-level-select.tsx) 与 [`packages/web/src/features/agents/runtime-form.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/agents/runtime-form.ts) 中，清空操作发送 `model.thinkingLevel: null`。
+在 `thinking-level-select.tsx` 与 `library/agent/src/web/agents/runtime-form.ts` 中，清空操作发送 `model.thinkingLevel: null`。
 
 `PUT /api/projects/:p/agents/:a/config` 收到 `null` 时从 `system_config.yaml` 删除 `thinking_level`。
 
 增量更新省略 `model.thinkingLevel` 时，接口保留原有的存储值。
 
-[`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) 的 `[default_chat]` 与 [`run-subagent.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/environment/tools/run-subagent.ts) 的 `SUBAGENT_THINKING_LEVELS` 同步放开 `"none"`。
+`project-config.ts` 的 `[default_chat]` 与 `run-subagent.ts` 的 `SUBAGENT_THINKING_LEVELS` 同步放开 `"none"`。
 
 ### AMSP 记录稳定性
 
 根据 [PRFC-0018](./PRFC-0018-amsp.zh.md#reference-level-explanation)，AMSP 记录词汇表默认封闭。
 
-在 [`environment.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/interfaces/environment.ts) 与 [`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) 放开 `"none"` 只改动配置与会话参数层。
+在 `environment.ts` 与 `project-config.ts` 放开 `"none"` 只改动配置与会话参数层。
 
-[`packages/amsp/src/records/types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/types.ts) 的 `AmspRecord` 不新增任何记录类型、负载字段或记录枚举值：
+`packages/amsp/src/records/types.ts` 的 `AmspRecord` 不新增任何记录类型、负载字段或记录枚举值：
 
-- [`packages/amsp/src/records/types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/types.ts) 的 `ThinkingLevelName` 与 [`environment.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/interfaces/environment.ts) 的 `THINKING_LEVEL_NAMES` 已含 `"none"`。
+- `packages/amsp/src/records/types.ts` 的 `ThinkingLevelName` 与 `environment.ts` 的 `THINKING_LEVEL_NAMES` 已含 `"none"`。
 
 - `request_begin.thinking_level` 原本就是可选字段。
 
@@ -254,15 +251,15 @@ Claude、Gemini Flash、GPT-5、GPT-6、Qwen3 与 GLM 都支持关闭思考。
 
 #### 适用收敛规则的场景
 
-- **默认配置链解析**：[`packages/core/src/agent.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/agent.ts) 的 `configuredThinkingLevel` 按 `thinkingLevels` 收敛默认配置链。
+- **默认配置链解析**：`packages/core/src/agent.ts` 的 `configuredThinkingLevel` 按 `thinkingLevels` 收敛默认配置链。
 
   当模型 `thinkingLevels` 为 `[]` 时，结果解析为 `undefined`。
 
-- **会话内切换模型**：[`sessions.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/http/routes/sessions.ts) 与 [`session-manager.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/runtime/session-manager.ts) 在切换模型时收敛超限固定值。
+- **会话内切换模型**：`sessions.ts` 与 `session-manager.ts` 在切换模型时收敛超限固定值。
 
   若收敛结果为 `undefined`，则将固定值清空为 `null` 并返回新 `SessionInfo`。
 
-- **子会话派生**：[`run-subagent.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/environment/tools/run-subagent.ts) 将继承值或合法 `ThinkingLevelName` 参数按子模型能力收敛。
+- **子会话派生**：`run-subagent.ts` 将继承值或合法 `ThinkingLevelName` 参数按子模型能力收敛。
 
   这样父模型无需掌握目录细节，也不会触发子会话 HTTP 400。
 
@@ -270,21 +267,21 @@ Claude、Gemini Flash、GPT-5、GPT-6、Qwen3 与 GLM 都支持关闭思考。
 
 #### 适用显式 HTTP `400` 校验的场景
 
-- **修改会话接口**：向 [`sessions.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/http/routes/sessions.ts) 的 `PATCH /api/sessions/:id` 传入 `null` 会清空固定值。
+- **修改会话接口**：向 `sessions.ts` 的 `PATCH /api/sessions/:id` 传入 `null` 会清空固定值。
 
   传入超出当前模型 `thinkingLevels` 的档位时，返回 HTTP `400` `invalid_thinking_level`。
 
-- **创建会话接口**：[`packages/server/src/api/types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/api/types.ts) 的 `SessionCreateRequest.thinkingLevel` 超限时返回 HTTP `400` `invalid_thinking_level`。
+- **创建会话接口**：`packages/server/src/api/types.ts` 的 `SessionCreateRequest.thinkingLevel` 超限时返回 HTTP `400` `invalid_thinking_level`。
 
   省略 `SessionCreateRequest.thinkingLevel` 则保持新创建的 Session 未固定档位。
 
-- **CLI 参数与命令**：[`thinking-command.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/cli/src/thinking-command.ts) 的 `--thinking` 与 `/thinking` 对照 `thinkingLevels` 校验并快速报错。
+- **CLI 参数与命令**：`thinking-command.ts` 的 `--thinking` 与 `/thinking` 对照 `thinkingLevels` 校验并快速报错。
 
 ### Web 输入框、草稿作用域与零轮压缩守卫
 
 #### 草稿输入框作用域收窄
 
-在 [`packages/web/src/features/chat/body/draft-view.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/chat/body/draft-view.tsx) 中，草稿选档位只更新草稿状态，不再写 Agent 配置。
+在 `library/session/src/web/chat/body/draft-view.tsx` 中，草稿选档位只更新草稿状态，不再写 Agent 配置。
 
 手动选过草稿档位后再切模型时，草稿档位按新模型 `thinkingLevels` 收敛。
 
@@ -294,13 +291,13 @@ Claude、Gemini Flash、GPT-5、GPT-6、Qwen3 与 GLM 都支持关闭思考。
 
 #### 活跃会话选择器与非推理模型展示
 
-[`thinking-level-select.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/model-picker/thinking-level-select.tsx) 读取当前模型的 `thinkingLevels`，不再用 [`thinking-level.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/model-picker/thinking-level.ts) 静态常量。
+`thinking-level-select.tsx` 读取当前模型的 `thinkingLevels`，不再用 `thinking-level.ts` 静态常量。
 
 当 `thinkingLevels` 为空时，输入框隐藏或禁用控件并跳过 `needsThinkingSwitchConfirm`。
 
 #### 修复零轮 Session 上的误导性压缩警告
 
-[`thinking-level.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/model-picker/thinking-level.ts) 的 `prefixCacheAtRisk` 与 [`packages/cli/src/commands/chat.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/cli/src/commands/chat.ts) 的 `/thinking` 检查当前上下文是否跑过请求：
+`thinking-level.ts` 的 `prefixCacheAtRisk` 与 `packages/cli/src/commands/chat.ts` 的 `/thinking` 检查当前上下文是否跑过请求：
 
 - 尚未发送过任何消息的零轮 Session 没有上游前缀缓存与可压缩历史。
 
@@ -350,7 +347,7 @@ CLI 同样只输出普通确认信息，不再建议执行 `/compact`。
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-后续更新 [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) 内置模型时，除价格、窗口与视觉能力外还需核对思考档位。
+后续更新 `catalog.ts` 内置模型时，除价格、窗口与视觉能力外还需核对思考档位。
 
 手动添加的 `openai-responses` 模型默认开放前三档，支持 `none` 或 `xhigh` 时需手动开启。
 
@@ -361,7 +358,7 @@ CLI 同样只输出普通确认信息，不再建议执行 `/compact`。
 
 **协议默认基线加单模型覆盖**：按 [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) 客户端推导默认值，自定义模型开箱可用。
 
-[`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) 与 `.project_config.toml` 的单模型覆盖则能表达 `"none"` 或 `xhigh`。
+`catalog.ts` 与 `.project_config.toml` 的单模型覆盖则能表达 `"none"` 或 `xhigh`。
 
 **继承收敛加显式校验**：若切换模型或子会话因继承值超限报错，流程就会中断。
 
@@ -382,11 +379,11 @@ CLI 同样只输出普通确认信息，不再建议执行 `/compact`。
 ## Prior art
 [prior-art]: #prior-art
 
-[`library/model/src/model-catalog/client-protocols.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/client-protocols.ts) 的 `fastModeProtocol` 已按 [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `routedClientType` 在请求前推导协议支持。
+`library/model/src/model-catalog/client-protocols.ts` 的 `fastModeProtocol` 已按 [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `routedClientType` 在请求前推导协议支持。
 
-[`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) 的 `vision` 与 `max_tokens` 已采用从 [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) 写入配置的模式。
+`project-config.ts` 的 `vision` 与 `max_tokens` 已采用从 `catalog.ts` 写入配置的模式。
 
-这使 [`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core) 始终保持厂商中立。
+这使 `packages/core` 始终保持厂商中立。
 
 Cursor、Zed Assistant 与 OpenRouter Playground 等工具同样按模型能力裁剪推理菜单。
 
@@ -395,7 +392,7 @@ Cursor、Zed Assistant 与 OpenRouter Playground 等工具同样按模型能力�
 
 - 既有 Project 存有早于 `thinking_levels` 保存的 `.project_config.toml` 文件。
 
-  未带该字段的预设行应否读取 [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts)，还是仅按 `protocolThinkingLevels` 推导？
+  未带该字段的预设行应否读取 `catalog.ts`，还是仅按 `protocolThinkingLevels` 推导？
 
   遵循仓库向后兼容原则，实现 PR 会在修改磁盘读取前列出方案由用户决定。
 
@@ -408,7 +405,7 @@ Cursor、Zed Assistant 与 OpenRouter Playground 等工具同样按模型能力�
 
 模型条目具备思考能力列表后，整数预算服务商可将档位映射为可选预算预设。
 
-这一扩展无需改动 [`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core) 接口。
+这一扩展无需改动 `packages/core` 接口。
 
 接入 OpenRouter 或 vLLM `/models` 元数据发现后，添加自定义模型可自动预填 `thinking_levels`。
 

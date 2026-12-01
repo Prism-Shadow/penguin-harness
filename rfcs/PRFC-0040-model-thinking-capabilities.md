@@ -4,9 +4,6 @@
 
 - Feature Name: `model-thinking-capabilities`
 - Start Date: 2026-11-30
-- PRFC PR: none yet (native to this repository)
-- Design Issue: [Prism-Shadow/penguin-harness#1959](https://github.com/Prism-Shadow/penguin-harness/issues/1959)
-- Implementation PR: — (carried by its own implementation pull request once this RFC lands)
 
 ## Summary
 [summary]: #summary
@@ -17,7 +14,7 @@ Catalog presets and Project model entries declare which thinking levels a model 
 
 When a custom model omits that list, protocol defaults from [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) routing supply a safe baseline.
 
-[`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core) stays vendor-neutral, and AMSP stream and Trace records add no new record type or field.
+`packages/core` stays vendor-neutral, and AMSP stream and Trace records add no new record type or field.
 
 ## Motivation
 [motivation]: #motivation
@@ -26,9 +23,9 @@ When a custom model omits that list, protocol defaults from [MMSP](https://githu
 
 Today the Web App and CLI offer `low`, `medium`, `high`, `xhigh`, and `max` on every model.
 
-See [`thinking-level.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/model-picker/thinking-level.ts) and [`thinking-command.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/cli/src/thinking-command.ts).
+See `thinking-level.ts` and `thinking-command.ts`.
 
-Neither [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) nor [`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) records whether a model supports reasoning or which effort tiers it accepts.
+Neither `catalog.ts` nor `project-config.ts` records whether a model supports reasoning or which effort tiers it accepts.
 
 This causes four issues in daily use:
 
@@ -42,13 +39,13 @@ Selecting `xhigh` or `max` on a model that only accepts `low`, `medium`, and `hi
 
 Non-reasoning models on `openai-responses` also fail with HTTP 400 when any `reasoning.effort` value is sent.
 
-Third, `"none"` is hidden in the Web picker and `/thinking`, and [`runtime-form.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/agents/runtime-form.ts) blocks clearing a saved level.
+Third, `"none"` is hidden in the Web picker and `/thinking`, and `runtime-form.ts` blocks clearing a saved level.
 
 Hybrid models such as Claude, Gemini Flash, GPT-5, GPT-6, Qwen3, and GLM support disabling thinking for faster turns.
 
 On `openai-chat-vllm-adapter`, `"none"` is also the only value that sends `{ enable_thinking: false }` to Qwen3 templates.
 
-Fourth, picking a level in [`draft-view.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/chat/body/draft-view.tsx) overwrites `model.thinking_level` in the Agent configuration file.
+Fourth, picking a level in `draft-view.tsx` overwrites `model.thinking_level` in the Agent configuration file.
 
 Choosing `max` for a deep reasoning model leaves the picker stuck on `max` after switching to a fast model.
 
@@ -77,9 +74,9 @@ On a non-reasoning model or an `openai-chat` model that ignores `thinking_level`
 
 Disabled controls explain plainly that the selected model does not expose configurable thinking levels.
 
-In [`draft-view.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/chat/body/draft-view.tsx), picking a level applies only to the draft and the newly created Session.
+In `draft-view.tsx`, picking a level applies only to the draft and the newly created Session.
 
-Draft picks no longer rewrite the Agent's saved `system_config.yaml` file defined in [`default-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/default-config.ts).
+Draft picks no longer rewrite the Agent's saved `system_config.yaml` file defined in `default-config.ts`.
 
 In Agent settings, users can clear `model.thinking_level` back to unset so new chats follow Project or model defaults.
 
@@ -112,11 +109,11 @@ Models with empty thinking capability never trigger a thinking-switch compaction
 
 #### Built-in catalog and protocol defaults
 
-`ModelCatalogEntry` in [`library/model/src/model-catalog/catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) gains an optional `thinkingLevels?: readonly ThinkingLevelName[]` field.
+`ModelCatalogEntry` in `library/model/src/model-catalog/catalog.ts` gains an optional `thinkingLevels?: readonly ThinkingLevelName[]` field.
 
 Levels follow the canonical ladder order: `none`, `low`, `medium`, `high`, `xhigh`, and `max`.
 
-[`library/model/src/model-catalog/client-protocols.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/client-protocols.ts) adds `protocolThinkingLevels` beside `fastModeProtocol`, keyed by [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `routedClientType`:
+`library/model/src/model-catalog/client-protocols.ts` adds `protocolThinkingLevels` beside `fastModeProtocol`, keyed by [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `routedClientType`:
 
 - `openai-chat` and non-chat tool clients such as `openai-image`, `openai-embedding`, `openai-speech`, `openai-transcription`, `deepseek-webtool`, `deepseek-speech`, `deepseek-transcription`, and `jina-webtool` return `[]`.
 
@@ -132,9 +129,9 @@ Non-reasoning models set `[]`, mandatory-reasoning models omit `"none"`, and fla
 
 #### Project configuration
 
-`ModelEntry` in [`packages/core/src/state/project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) gains an optional `thinking_levels?: ThinkingLevelName[]` field on `[[models]]`.
+`ModelEntry` in `packages/core/src/state/project-config.ts` gains an optional `thinking_levels?: ThinkingLevelName[]` field on `[[models]]`.
 
-[`library/model/src/model-catalog/seed.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/seed.ts) writes `thinking_levels` when seeding a new Project, adding new models, or restoring defaults.
+`library/model/src/model-catalog/seed.ts` writes `thinking_levels` when seeding a new Project, adding new models, or restoring defaults.
 
 For custom user-added models, `thinking_levels` stays optional in `.project_config.toml`:
 
@@ -146,15 +143,15 @@ For custom user-added models, `thinking_levels` stays optional in `.project_conf
 
 #### Vendor-neutrality in core
 
-[`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core) imports no catalog data from [`library/model`](https://github.com/Prism-Shadow/penguin-harness/tree/main/library/model) and inspects no model IDs, provider IDs, or vendor hostnames.
+`packages/core` imports no catalog data from `library/model` and inspects no model IDs, provider IDs, or vendor hostnames.
 
-[`packages/core/src/agent.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/agent.ts) reads `modelEntry.thinking_levels` from `ProjectConfig` and accepts host-resolved protocol defaults via `AgentAssembly` when omitted on disk.
+`packages/core/src/agent.ts` reads `modelEntry.thinking_levels` from `ProjectConfig` and accepts host-resolved protocol defaults via `AgentAssembly` when omitted on disk.
 
-All clamping and wire omission inside [`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core) operate solely on that `ThinkingLevelName[]` array.
+All clamping and wire omission inside `packages/core` operate solely on that `ThinkingLevelName[]` array.
 
 #### Server DTO projection
 
-`ModelInfo` in [`library/model/src/model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model.ts), re-exported under the same name in [`packages/server/src/api/types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/api/types.ts), adds two resolved fields:
+`ModelInfo` in `library/model/src/model.ts`, re-exported under the same name in `packages/server/src/api/types.ts`, adds two resolved fields:
 
 - `thinkingLevels: ThinkingLevelName[]`: the effective ordered list of selectable levels for this model.
 
@@ -168,7 +165,7 @@ The harness separates omitting `thinking_level` from setting `"none"` across con
 
 - **Unset `undefined`**: no level is pinned on the Session, and either no fallback applies or `thinkingLevels` is `[]`.
 
-  `GenerativeModel.requestConfig` in [`packages/core/src/llm/generative-model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/generative-model.ts) omits `thinking_level` from [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `UniConfig`, preserving the provider's native default.
+  `GenerativeModel.requestConfig` in `packages/core/src/llm/generative-model.ts` omits `thinking_level` from [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `UniConfig`, preserving the provider's native default.
 
 - **Explicit `"none"`**: the caller or config chose `"none"` on a model where `supportsThinkingOff` is `true`.
 
@@ -176,21 +173,21 @@ The harness separates omitting `thinking_level` from setting `"none"` across con
 
   Examples include Anthropic `disabled` mode, Gemini `thinkingBudget: 0`, OpenAI Responses `effort: "none"`, and vLLM `{ enable_thinking: false }`.
 
-In [`thinking-level-select.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/model-picker/thinking-level-select.tsx) and `runtimeUpdateOf` in [`packages/web/src/features/agents/runtime-form.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/agents/runtime-form.ts), clearing sends `model.thinkingLevel: null` to `PUT /api/projects/:p/agents/:a/config`.
+In `thinking-level-select.tsx` and `runtimeUpdateOf` in `library/agent/src/web/agents/runtime-form.ts`, clearing sends `model.thinkingLevel: null` to `PUT /api/projects/:p/agents/:a/config`.
 
 Sending `null` deletes `thinking_level` from `system_config.yaml`, whereas omitting `model.thinkingLevel` in a partial merge preserves the stored value.
 
-`[default_chat].thinking_level` in [`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) and `SUBAGENT_THINKING_LEVELS` in [`run-subagent.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/environment/tools/run-subagent.ts) expand to `ThinkingLevelName` to allow `"none"` on hybrid models.
+`[default_chat].thinking_level` in `project-config.ts` and `SUBAGENT_THINKING_LEVELS` in `run-subagent.ts` expand to `ThinkingLevelName` to allow `"none"` on hybrid models.
 
 ### AMSP record stability
 
 Per [PRFC-0018](./PRFC-0018-amsp.md#reference-level-explanation), AMSP records form a closed vocabulary.
 
-Allowing `"none"` across configuration, [`environment.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/interfaces/environment.ts), and [`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) touches only configuration and session parameter schemas.
+Allowing `"none"` across configuration, `environment.ts`, and `project-config.ts` touches only configuration and session parameter schemas.
 
-Persisted and streamed `AmspRecord` payloads in [`packages/amsp/src/records/types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/types.ts) gain zero new record types, payload fields, or record enum values:
+Persisted and streamed `AmspRecord` payloads in `packages/amsp/src/records/types.ts` gain zero new record types, payload fields, or record enum values:
 
-- [`packages/amsp/src/records/types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/types.ts) already includes `"none"` in `ThinkingLevelName` and marks `request_begin.thinking_level` optional, while [`environment.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/interfaces/environment.ts) exports `THINKING_LEVEL_NAMES`.
+- `packages/amsp/src/records/types.ts` already includes `"none"` in `ThinkingLevelName` and marks `request_begin.thinking_level` optional, while `environment.ts` exports `THINKING_LEVEL_NAMES`.
 
 - When `UniConfig.thinking_level` goes out on the wire, including `"none"`, `request_begin` records that value.
 
@@ -222,15 +219,15 @@ An unsupported `"none"` falls back to `undefined` rather than forcing thinking o
 
 #### Where clamping applies
 
-- **Config fallback resolution**: `configuredThinkingLevel` in [`packages/core/src/agent.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/agent.ts) resolves Agent, Project `default_chat`, then `"medium"`, and clamps against `thinkingLevels`.
+- **Config fallback resolution**: `configuredThinkingLevel` in `packages/core/src/agent.ts` resolves Agent, Project `default_chat`, then `"medium"`, and clamps against `thinkingLevels`.
 
   When `thinkingLevels` is `[]`, `configuredThinkingLevel` resolves to `undefined`.
 
-- **In-session model switch**: `POST /api/sessions/:id/switch-model` in [`sessions.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/http/routes/sessions.ts) and [`session-manager.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/runtime/session-manager.ts) clamps an unsupported Session pin to the target model.
+- **In-session model switch**: `POST /api/sessions/:id/switch-model` in `sessions.ts` and `session-manager.ts` clamps an unsupported Session pin to the target model.
 
   If the clamped result is `undefined`, the stored Session pin clears to `null` and updated `SessionInfo` returns.
 
-- **Subagent spawning**: [`run-subagent.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/environment/tools/run-subagent.ts) clamps inherited or valid `ThinkingLevelName` arguments to the child model's `thinkingLevels`.
+- **Subagent spawning**: `run-subagent.ts` clamps inherited or valid `ThinkingLevelName` arguments to the child model's `thinkingLevels`.
 
   This prevents a parent Agent without catalog knowledge from triggering an upstream HTTP 400 on the child Session.
 
@@ -238,21 +235,21 @@ An unsupported `"none"` falls back to `undefined` rather than forcing thinking o
 
 #### Where explicit HTTP `400` applies
 
-- **Session PATCH**: passing `thinkingLevel: null` to `PATCH /api/sessions/:id` in [`sessions.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/http/routes/sessions.ts) clears the Session pin.
+- **Session PATCH**: passing `thinkingLevel: null` to `PATCH /api/sessions/:id` in `sessions.ts` clears the Session pin.
 
   Passing a `thinkingLevel` outside the Session model's `thinkingLevels` returns HTTP `400` `invalid_thinking_level` naming supported levels.
 
-- **Session creation**: passing `SessionCreateRequest.thinkingLevel` to `POST /api/projects/:p/agents/:a/sessions` in [`packages/server/src/api/types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/api/types.ts) outside the resolved model's `thinkingLevels` returns HTTP `400` `invalid_thinking_level`.
+- **Session creation**: passing `SessionCreateRequest.thinkingLevel` to `POST /api/projects/:p/agents/:a/sessions` in `packages/server/src/api/types.ts` outside the resolved model's `thinkingLevels` returns HTTP `400` `invalid_thinking_level`.
 
   Omitting `SessionCreateRequest.thinkingLevel` leaves the newly created Session unpinned.
 
-- **CLI flags and commands**: `--thinking` and `/thinking` in [`thinking-command.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/cli/src/thinking-command.ts) validate against the target model's `thinkingLevels` and fail fast.
+- **CLI flags and commands**: `--thinking` and `/thinking` in `thinking-command.ts` validate against the target model's `thinkingLevels` and fail fast.
 
 ### Web composer, draft scoping, and zero-turn compaction guards
 
 #### Draft composer scoping
 
-In [`packages/web/src/features/chat/body/draft-view.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/chat/body/draft-view.tsx), picking a thinking level updates local draft state instead of calling `PUT /api/projects/:p/agents/:a/config`.
+In `library/session/src/web/chat/body/draft-view.tsx`, picking a thinking level updates local draft state instead of calling `PUT /api/projects/:p/agents/:a/config`.
 
 When the user switches the draft model after picking a level, that draft pick clamps to the new model's `thinkingLevels`.
 
@@ -262,13 +259,13 @@ When the first message creates the Session, an explicit draft pick goes out as t
 
 #### Active-session picker and non-reasoning presentation
 
-[`thinking-level-select.tsx`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/model-picker/thinking-level-select.tsx) receives the active model's `thinkingLevels` instead of reading `SELECTABLE_THINKING_LEVELS` from [`thinking-level.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/model-picker/thinking-level.ts).
+`thinking-level-select.tsx` receives the active model's `thinkingLevels` instead of reading `SELECTABLE_THINKING_LEVELS` from `thinking-level.ts`.
 
 When `thinkingLevels` is empty, the composer hides or disables the thinking control with a clear reason and skips `needsThinkingSwitchConfirm`.
 
 #### Fixing misleading zero-turn compaction warnings
 
-`prefixCacheAtRisk` in [`thinking-level.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/model-picker/thinking-level.ts) and `/thinking` in [`packages/cli/src/commands/chat.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/cli/src/commands/chat.ts) check whether any model request ran in the active context:
+`prefixCacheAtRisk` in `thinking-level.ts` and `/thinking` in `packages/cli/src/commands/chat.ts` check whether any model request ran in the active context:
 
 - A fresh zero-turn Session created via sidebar, API, or CLI `--resume` has no upstream prefix cache or history to compact.
 
@@ -318,7 +315,7 @@ Breaking this invariant would burden every replay and stream consumer with confi
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-Every built-in reasoning model refresh in [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) must now verify supported thinking levels alongside pricing, context window, and vision.
+Every built-in reasoning model refresh in `catalog.ts` must now verify supported thinking levels alongside pricing, context window, and vision.
 
 Custom `openai-responses` models default to `low`, `medium`, and `high`, so users must enable `none` or `xhigh` when supported.
 
@@ -329,7 +326,7 @@ Separating draft picks from Agent settings changes the earlier flow where changi
 
 **Protocol baseline plus per-model override**: deriving defaults from the routed [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) client handles custom models automatically.
 
-Per-model overrides in [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) and `.project_config.toml` capture model-specific differences such as `"none"` support or `xhigh` ceilings.
+Per-model overrides in `catalog.ts` and `.project_config.toml` capture model-specific differences such as `"none"` support or `xhigh` ceilings.
 
 **Clamping inherited levels while rejecting invalid explicit pins**: rejecting inherited pins on `POST /switch-model` or `run_subagent` would break cross-model transitions.
 
@@ -350,9 +347,9 @@ Meanwhile, `openai-chat` users keep seeing pointless compaction modals, and hybr
 ## Prior art
 [prior-art]: #prior-art
 
-`fastModeProtocol` in [`library/model/src/model-catalog/client-protocols.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/client-protocols.ts) already derives wire support from [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `routedClientType` before any network call.
+`fastModeProtocol` in `library/model/src/model-catalog/client-protocols.ts` already derives wire support from [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) `routedClientType` before any network call.
 
-`ModelEntry.vision` and `ModelEntry.max_tokens` in [`project-config.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/state/project-config.ts) establish seeding model traits from [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) so [`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core) stays vendor-neutral.
+`ModelEntry.vision` and `ModelEntry.max_tokens` in `project-config.ts` establish seeding model traits from `catalog.ts` so `packages/core` stays vendor-neutral.
 
 Multi-provider coding tools such as Cursor, Zed Assistant, and OpenRouter's playground likewise gate reasoning menus per model capability.
 
@@ -361,7 +358,7 @@ Multi-provider coding tools such as Cursor, Zed Assistant, and OpenRouter's play
 
 - Existing Projects carry `.project_config.toml` files saved before `thinking_levels` existed.
 
-  Should unseeded preset rows consult [`catalog.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/model/src/model-catalog/catalog.ts) at read time, or rely strictly on `protocolThinkingLevels` until users add new models?
+  Should unseeded preset rows consult `catalog.ts` at read time, or rely strictly on `protocolThinkingLevels` until users add new models?
 
   Per repository backward-compatibility rules, the implementation PR will present the options and let the user decide before changing disk reads.
 
@@ -372,7 +369,7 @@ Multi-provider coding tools such as Cursor, Zed Assistant, and OpenRouter's play
 ## Future possibilities
 [future-possibilities]: #future-possibilities
 
-Once model entries declare thinking capabilities, integer token-budget providers could map discrete tiers onto optional numeric budget presets without touching [`packages/core`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core).
+Once model entries declare thinking capabilities, integer token-budget providers could map discrete tiers onto optional numeric budget presets without touching `packages/core`.
 
 Gateway model discovery from OpenRouter or vLLM `/models` endpoints could prefill `thinking_levels` automatically when adding custom models.
 
