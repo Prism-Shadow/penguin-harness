@@ -414,7 +414,9 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   const settings = current(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
   const access = current(() => boot.tree.api<Access>("ProjectsModule", "Access"));
   const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
-  const http = current(() => boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http"));
+  const http = current(() =>
+    boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("HttpCoreModule", "Http"),
+  );
   const ownOrigin = (path: string): boolean => {
     const surface = http();
     return typeof surface.ownOrigin === "function"

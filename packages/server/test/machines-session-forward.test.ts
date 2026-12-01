@@ -340,7 +340,7 @@ describe("a Session-level request for a machine's Session", () => {
       () => false,
     );
     // The platform's entry for a call the API socket carried (hmr/platform.ts), as that user.
-    const platform = t.boot.tree.api<Http>("ApiModule", "Http");
+    const platform = t.boot.tree.api<Http>("HttpCoreModule", "Http");
     const request = new Request(`http://localhost/api/sessions/${id}/stream`, {
       headers: { accept: "text/event-stream" },
     });

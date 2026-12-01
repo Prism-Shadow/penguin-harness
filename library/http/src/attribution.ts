@@ -13,9 +13,10 @@ import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
  * package depend on `@prismshadow/penguin-library-project`, which itself depends on the
  * model package, which (this PR) depends on this one — a manifest cycle. The server
  * supplies its `ProjectAccess` instance; every caller holds an `Access`, which satisfies
- * this shape.
+ * this shape. Exported because the HTTP core opens a slot typed by it
+ * (`HttpModule.accessProbe`): the probe arrives as a contribution, not a requirement.
  */
-interface ProjectAccessProbe {
+export interface ProjectAccessProbe {
   canAccess(userId: string, projectId: string): boolean;
 }
 

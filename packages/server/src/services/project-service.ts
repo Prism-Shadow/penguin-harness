@@ -5,7 +5,13 @@
  * This file keeps the assembly: the Provider binds the service's decorator-injected fields
  * and ports by hand and re-exports the moved shapes for the server's own import paths.
  */
-import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import type {
+  FirstAdminCreatedHook,
+  UserRow,
+  UserDraftsStore,
+  Users,
+} from "@prismshadow/penguin-library-auth";
 import { provisionProjectAgents } from "@prismshadow/penguin-core";
 import type { Paths } from "../hmr/capabilities.js";
 import type { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
@@ -19,7 +25,6 @@ import type {
   ProjectLifecycle,
   Projects,
 } from "@prismshadow/penguin-library-project";
-import type { Users, UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { SessionIndex, Schedules } from "@prismshadow/penguin-library-session";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
 import type { ErrorLog, UsageStore } from "@prismshadow/penguin-library-observability";
@@ -90,5 +95,32 @@ export class ProjectServiceProvider {
       provisionAgents: provisionProjectAgents,
     });
     this.ProjectLifecycle = this.ProjectService;
+  }
+}
+
+/**
+ * The Project domain's first-admin step (`AuthService.firstAdminHooks`): when the built-in
+ * admin is created at first seed, its initial Project is provisioned here — `default_project`,
+ * adopted or created — exactly what the auth service used to call through a direct
+ * InitialProjectProvisioner dependency. Contributed as a hook instead, so the identity domain
+ * requires nothing of the Project domain: a failing step still fails the seed, and the user
+ * row rolls back the same way it always did.
+ */
+@Component({
+  contributes: {
+    "AuthService.firstAdminHooks": [{ id: "InitialProjectHooks.firstAdmin" }],
+  },
+})
+export class InitialProjectHooks implements FirstAdminCreatedHook {
+  @Use() private readonly projectService!: ProjectLifecycle;
+  /** The hook the contribution binds — the one this component contributes. */
+  @Bind("InitialProjectHooks.firstAdmin") firstAdminHook!: FirstAdminCreatedHook;
+
+  onFirstAdminCreated(user: UserRow, isAdmin: boolean): Promise<void> {
+    return this.projectService.provisionInitialProject(user, isAdmin);
+  }
+
+  setup(): void {
+    this.firstAdminHook = this;
   }
 }

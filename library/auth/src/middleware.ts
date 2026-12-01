@@ -14,7 +14,7 @@
  * CSRF: SameSite=Lax plus a Content-Type an HTML form cannot forge (see jsonOnlyWrites).
  * That guard stays for Bearer requests too — the CLI always sends application/json.
  */
-import type { SessionVia, Auth } from "./auth.js";
+import type { SessionVia, AuthVerifier } from "./auth.js";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
@@ -105,7 +105,7 @@ export function currentUser(c: { var: { user: UserRow } }): UserRow {
 }
 
 export function authMiddleware(
-  auth: Auth,
+  auth: AuthVerifier,
   trustProxy: boolean,
   options: { apiTokenOnly?: boolean } = {},
 ): MiddlewareHandler<AppEnv> {
@@ -136,7 +136,7 @@ export function authMiddleware(
       throw new HttpError(401, "unauthorized", "Not signed in or the sign-in has expired.");
     }
     let held: { name: string; token: string } | undefined;
-    let authed: ReturnType<Auth["authenticateWithMeta"]> = null;
+    let authed: ReturnType<AuthVerifier["authenticateWithMeta"]> = null;
     for (const cookie of cookies) {
       authed = auth.authenticateWithMeta(cookie.token);
       if (authed) {

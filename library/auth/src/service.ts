@@ -6,7 +6,15 @@
  * admin. Sessions are rows in auth_sessions (cookie holds the token, the row its sha256), so
  * they outlive a restart and renew in place.
  */
-import type { UserInfo, SessionVia, Auth, AuthSessions, Users } from "./auth.js";
+import type {
+  UserInfo,
+  SessionVia,
+  Auth,
+  AuthVerifier,
+  AuthSessions,
+  FirstAdminCreatedHook,
+  Users,
+} from "./auth.js";
 import { randomBytes } from "node:crypto";
 import { tokensEqual } from "./api-token.js";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
@@ -91,7 +99,7 @@ export function toUserInfo(row: UserRow): UserInfo {
   name: "AuthServiceImpl",
   key: "@prismshadow/penguin-server#AuthService",
 })
-export class AuthService implements Auth {
+export class AuthService implements Auth, AuthVerifier {
   @Use() private readonly users!: Users;
   @Use() private readonly authSessions!: AuthSessions;
   /**
@@ -99,8 +107,12 @@ export class AuthService implements Auth {
    * printed survives a platform push; everything else about auth is rebuilt with the App.
    */
   @Use() private readonly state!: AuthRuntimeState;
-  /** Provisions the initial Project at signup — declared at the consumer, below. */
-  @Use() private readonly provisioner!: InitialProjectProvisioner;
+  /**
+   * What runs when the built-in admin is created at first seed (AuthService.firstAdminHooks
+   * contributions, collected by the provider). Empty on an assembly that contributes none —
+   * seeding then only creates the user row.
+   */
+  firstAdminHooks: FirstAdminCreatedHook[] = [];
   @Use() private readonly config!: AuthConfig;
   @Use() private readonly clock!: AuthClock;
   @Use() private readonly hasher!: PasswordHasher;
@@ -148,9 +160,9 @@ export class AuthService implements Auth {
   }
 
   /**
-   * Startup seeding (idempotent): creates the built-in admin and adopts default_project when
-   * the users table is empty; if the initial Project fails, the user row is rolled back and
-   * the server retries on next startup.
+   * Startup seeding (idempotent): creates the built-in admin and runs every contributed
+   * first-admin step (the initial Project's provisioning among them) when the users table is
+   * empty; if a step fails, the user row is rolled back and the server retries on next startup.
    */
   async seedAdmin(): Promise<void> {
     if (this.users.count() > 0) return;
@@ -173,7 +185,9 @@ export class AuthService implements Auth {
     };
     this.users.insert(user);
     try {
-      await this.provisioner.provisionInitialProject(user, true);
+      for (const hook of this.firstAdminHooks) {
+        await hook.onFirstAdminCreated(user, true);
+      }
     } catch (err) {
       this.users.delete(user.userId);
       throw err;
@@ -420,10 +434,4 @@ export class AuthService implements Auth {
       ttlMs: this.sessionTtlMs,
     }).token;
   }
-}
-
-/** What signing a new user in needs of project administration — declared at the consumer. */
-@Interface("@prismshadow/penguin-server#InitialProjectProvisioner")
-export abstract class InitialProjectProvisioner {
-  abstract provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void>;
 }

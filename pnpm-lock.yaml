@@ -656,6 +656,9 @@ importers:
       '@prismshadow/penguin-library-db':
         specifier: workspace:*
         version: link:../db
+      '@prismshadow/penguin-library-http':
+        specifier: workspace:*
+        version: link:../http
       '@prismshadow/penguin-library-machine':
         specifier: workspace:*
         version: link:../machine

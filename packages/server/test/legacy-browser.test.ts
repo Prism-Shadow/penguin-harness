@@ -46,7 +46,7 @@ describe("the pairing route's origin on an older platform", () => {
     // Its HTTP surface predates `Http.ownOrigin`; whatever the runtime lets through is echoed.
     const older = {
       api: <T>(module: string, alias: string): T =>
-        module === "ApiModule" && alias === "Http" ? ({} as T) : tree.api<T>(module, alias),
+        module === "HttpCoreModule" && alias === "Http" ? ({} as T) : tree.api<T>(module, alias),
     } as unknown as ModuleTree;
     const control = {
       current: async () => ({

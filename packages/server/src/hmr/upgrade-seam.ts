@@ -84,7 +84,7 @@ export function platformUpgradeDeps(
       const tree = typeof platform.api.business === "function" ? platform.api.business() : null;
       if (tree === null) return null;
       try {
-        return tree.api<UpgradeSurface>("ApiModule", "Http");
+        return tree.api<UpgradeSurface>("HttpCoreModule", "Http");
       } catch {
         return null;
       }

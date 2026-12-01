@@ -4,7 +4,7 @@
  */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
-import type { Users } from "../auth.js";
+import type { UserFinder, Users } from "../auth.js";
 
 export interface UserRow {
   userId: string;
@@ -32,7 +32,7 @@ function mapRow(r: Record<string, unknown>): UserRow {
 }
 
 @Component()
-export class UsersRepo implements Users {
+export class UsersRepo implements Users, UserFinder {
   @Use() private readonly db!: Db;
 
   insert(row: UserRow): void {

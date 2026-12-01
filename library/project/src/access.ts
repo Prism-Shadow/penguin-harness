@@ -9,15 +9,32 @@
 import type { ProjectRole, Access, Members, ProjectConfigStore, Projects } from "./project.js";
 import type { ProjectSummary } from "@prismshadow/penguin-library-session";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
+import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
 import type { ProjectRow } from "./repos/projects.js";
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 
-@Component({ key: "@prismshadow/penguin-server#ProjectAccess" })
+@Component({
+  key: "@prismshadow/penguin-server#ProjectAccess",
+  contributes: {
+    // The one question the HTTP core's error attribution asks (HttpModule.accessProbe,
+    // library/http/attribution.ts), answered here so the HTTP core does not require the
+    // Project domain to record an error.
+    "HttpModule.accessProbe": [{ id: "ProjectAccess.accessProbe" }],
+  },
+})
 export class ProjectAccess implements Access {
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
   /** Display names come from each project's own config file. */
   @Use() private readonly projectConfig!: ProjectConfigStore;
+  /** The HTTP core's error-attribution probe, bound by id. */
+  @Bind("ProjectAccess.accessProbe") accessProbe!: ProjectAccessProbe;
+
+  setup(): void {
+    this.accessProbe = {
+      canAccess: (userId: string, projectId: string) => this.canAccess(userId, projectId),
+    };
+  }
 
   /**
    * The sole implementation of the owner / member check: the row with a role when

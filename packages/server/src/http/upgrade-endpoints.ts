@@ -23,7 +23,7 @@ import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
 import { TLSSocket } from "node:tls";
 import { format } from "node:url";
-import type { Auth, SessionVia } from "@prismshadow/penguin-library-auth";
+import type { AuthVerifier, SessionVia } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { parseCookieHeader, sessionCookies } from "@prismshadow/penguin-library-auth/middleware";
 import { acceptsOrigin, sameOriginSite } from "@prismshadow/penguin-library-http/public-origin";
@@ -61,7 +61,8 @@ export interface UpgradeEndpoint {
 }
 
 export interface UpgradeDispatchDeps {
-  auth: Auth;
+  /** The narrow verification face (library/auth): a `user` endpoint's handshake checks the cookie through it. */
+  auth: AuthVerifier;
   rule: OriginRule;
   log(line: string): void;
 }
