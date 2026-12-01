@@ -169,9 +169,13 @@ export interface SshHostProblem {
 
 /** An unquoted config token, without whitespace, control characters, comments, or quotes. */
 const isToken = (value: string) => value !== "" && !/[\s\x00-\x1f\x7f#"']/.test(value);
-/** Host tokens also exclude shell operators that can affect ProxyCommand. */
-const isHostToken = (value: string) =>
-  isToken(value) && !value.startsWith("-") && !/[;&|`$<>()\\]/.test(value);
+/** Host and user tokens also exclude shell operators that can affect ProxyCommand. */
+const isCommandToken = (value: string) =>
+  isToken(value) && !value.startsWith("-") && !/[;&|`$<>()]/.test(value);
+const isHostToken = (value: string) => isCommandToken(value) && !value.includes("\\");
+/** A Windows/AD username can contain one backslash between the domain and account. */
+const isUserToken = (value: string) =>
+  isCommandToken(value) && /^[^\\{}]+(?:\\[^\\{}]+)?$/.test(value);
 
 /**
  * The first thing wrong with an entry, or null. An alias cannot be a pattern or contain
@@ -184,7 +188,7 @@ export function validateHostEntry(entry: SshHostEntry): SshHostProblem | null {
     return { field: "alias", why: "invalid" };
   if (entry.hostName.trim() === "") return { field: "hostName", why: "required" };
   if (!isHostToken(entry.hostName)) return { field: "hostName", why: "invalid" };
-  if (entry.user !== undefined && entry.user !== "" && !isHostToken(entry.user)) {
+  if (entry.user !== undefined && entry.user !== "" && !isUserToken(entry.user)) {
     return { field: "user", why: "invalid" };
   }
   if (

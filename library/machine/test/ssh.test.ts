@@ -1,7 +1,8 @@
 /**
  * Host-entry validation and command argument boundaries, without running SSH.
  * Colons are refused in aliases but accepted in IPv6 host names; quotes and shell
- * metacharacters are refused in host names and users.
+ * metacharacters are refused in host names and users. A domain-qualified username
+ * with a single backslash is accepted, but backslashes in host names are refused.
  */
 import { describe, expect, it } from "vitest";
 import { scpArgs, sessionArgs, sshArgs } from "../src/commands.js";
@@ -22,7 +23,22 @@ describe("SSH host validation", () => {
     expect(validateHostEntry({ ...host, hostName: "2001:db8::1" })).toBeNull();
   });
 
-  it.each(Array.from(`"';&|\`$<>()\\`))("rejects %j in host names and users", (character) => {
+  it("accepts a domain-qualified username but not a backslash in a host name", () => {
+    expect(validateHostEntry({ ...host, user: "DOMAIN\\alice" })).toBeNull();
+    expect(validateHostEntry({ ...host, hostName: "build\\box" })).toEqual({
+      field: "hostName",
+      why: "invalid",
+    });
+  });
+
+  it.each(["-oProxyCommand=id", "alice;id", "alice{id}", "DOMAIN\\\\alice", "alice\\", "\\alice"])(
+    "rejects invalid username %j",
+    (user) => {
+      expect(validateHostEntry({ ...host, user })).toEqual({ field: "user", why: "invalid" });
+    },
+  );
+
+  it.each(Array.from(`"';&|\`$<>()`))("rejects %j in host names and users", (character) => {
     expect(validateHostEntry({ ...host, hostName: `host${character}name` })).toEqual({
       field: "hostName",
       why: "invalid",
