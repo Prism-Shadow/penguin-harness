@@ -3,6 +3,7 @@
 - **Date:** 2026-12-01
 - **Type:** refactor
 - **Scope:** `ui`, `web`, `desktop`, `server`, `library`
+- **PR:** [#2015](https://github.com/Prism-Shadow/penguin-harness/pull/2015)
 
 [English](2026-12-01-standardize-ui-primitives-api.md)
 
