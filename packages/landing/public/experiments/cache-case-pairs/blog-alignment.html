@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="zh-CN" xml:lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="generator" content="pandoc" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
+  <title>缓存案例实验与博客内容核对</title>
+  <style>
+    code{white-space: pre-wrap;}
+    span.smallcaps{font-variant: small-caps;}
+    span.underline{text-decoration: underline;}
+    div.column{display: inline-block; vertical-align: top; width: 50%;}
+    div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+    ul.task-list{list-style: none;}
+    .display.math{display: block; text-align: center; margin: 0.5rem auto;}
+  </style>
+  <style type="text/css">body{max-width:1080px;margin:28px auto;padding:32px 42px;border:1px solid #dce3ec;border-radius:12px;background:white;color:#283545;font:16px/1.8 system-ui,"Noto Sans CJK SC",sans-serif}h1{font-size:28px;line-height:1.5}h2{font-size:21px;margin-top:34px}h3{font-size:18px;margin-top:26px}a{color:#285f99}strong{color:#214871}table{width:100%;border-collapse:collapse;font-size:14px;margin:20px 0}thead{background:#eff4fa}th,td{padding:10px;border-bottom:1px solid #dce3ec;vertical-align:top}pre{padding:18px;background:#f1f5f9;overflow:auto;font-size:13px;line-height:1.65}code{font-size:.88em;overflow-wrap:anywhere}pre code{overflow-wrap:normal}@media(max-width:680px){body{margin:0;padding:20px;border:0}h1{font-size:24px}table{display:block;overflow:auto}th,td{min-width:90px}}</style>
+</head>
+<body>
+<h1 id="缓存案例实验与博客内容核对">缓存案例实验与博客内容核对</h1>
+<p>核对对象：<code>packages/landing/content/blog/testing-agent-harnesses.zh.md</code>
+的“PenguinHarness
+的提示词缓存优化案例”前三节，以及共同实验设置和统计段落。原文
+SHA-256：<code>70f07385078467f9f3e84885fb74b1ffcb7468d0081c626ac9df31a19d2112d4</code>。</p>
+<p><strong>三类问题、各案例的行为与处理逻辑均有实际流程证据支持。博客的共同设置段仍描述旧的“录制后修改副本”实验，引用也指向旧附件，后续不能只替换数字。</strong>
+本次只核对和记录修改项，没有改动博客正文、图表、引用或数据。</p>
+<h2 id="逐项对应">逐项对应</h2>
+<table>
+<thead>
+<tr class="header">
+<th>博客位置</th>
+<th>博客描述</th>
+<th>本轮实际验证</th>
+<th>核对结论</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>第 82 行共同设置</td>
+<td>两个源码阅读任务、10 次请求、任务之间保存并恢复会话</td>
+<td>三个案例两侧均完成 3 次读取加回答、恢复会话、5 次读取加回答，共 10
+次主要请求</td>
+<td>一致</td>
+</tr>
+<tr class="even">
+<td>第 82 行实验方式</td>
+<td>在录制请求副本中分别模拟变化，与未改动请求比较</td>
+<td>问题在实际请求生成、工具加载或历史装载代码中出现，分别录制两侧实际运行结果</td>
+<td>需要说明方法已改变；不是旧实验原样复现</td>
+</tr>
+<tr class="odd">
+<td>第 86 行时间戳问题</td>
+<td>每次请求都刷新时间戳，末尾单个自动缓存断点，导致命中率降到 0</td>
+<td>10 个请求具有 10 个不同秒级时间戳，全部模拟读取为
+0；只有末尾自动断点</td>
+<td>问题设置与结果趋势一致</td>
+</tr>
+<tr class="even">
+<td>第 90 行时间戳处理</td>
+<td>当前上下文固定提示词，恢复时取回原文，新上下文更新</td>
+<td>原有代码固定扩展后的完整提示词；实际恢复后保留原值；附加验证在新上下文更新时间戳</td>
+<td>行为一致；实验额外配置秒级字段，正文的原生 <code>{{DATE}}</code>
+仍是日级日期</td>
+</tr>
+<tr class="odd">
+<td>第 96 行工具问题</td>
+<td>中途改动工具描述，首次使用新描述时额外未命中，之后恢复复用</td>
+<td>恢复接口读取 A 后保存实际描述 B；问题版本在第 5 次请求使用
+B，后续仅复用新前缀</td>
+<td>一致；只改变描述，不改变工具功能</td>
+</tr>
+<tr class="even">
+<td>第 100 行工具处理</td>
+<td>当前上下文继续使用加载的定义，新上下文才应用新配置</td>
+<td>当前上下文仍发送 A，工具执行正常；附加验证中下一上下文实际发送
+B</td>
+<td>一致；不将改配置后再次重建 Agent 的另一条路径混入本案例</td>
+</tr>
+<tr class="odd">
+<td>第 106 行签名问题</td>
+<td>恢复时丢失签名，文本不变，首次恢复请求只能复用前部历史</td>
+<td>三个签名实际保存，问题版本在装载历史时删除；第 5
+次请求发生部分未命中，其他内容逐项一致</td>
+<td>一致</td>
+</tr>
+<tr class="even">
+<td>第 110 行签名处理</td>
+<td><code>resumeTrace</code> 重建历史，<code>setHistory</code>
+转换格式并保留签名</td>
+<td>通过真实 <code>Agent.resumeSession</code>
+触发这条调用链，核对磁盘记录、恢复请求中的签名与工具结果</td>
+<td>一致</td>
+</tr>
+<tr class="odd">
+<td>第 131、135 行统计</td>
+<td>三案例的命中率提升和成本降幅平均值</td>
+<td>仅汇总本轮各组完整 10 次请求；先算各组成本降幅再等权平均</td>
+<td>统计定义一致，具体数值待用户确认后更新</td>
+</tr>
+<tr class="even">
+<td>第 162 行参考资料 12</td>
+<td>指向旧共用基线实验报告及数据包</td>
+<td>本轮有独立成对运行的数据和脚本</td>
+<td>后续需同步引用，不能继续以旧附件支撑新数据</td>
+</tr>
+</tbody>
+</table>
+<h2 id="后续需要调整的内容">后续需要调整的内容</h2>
+<p>共同设置段的“在录制请求的副本中分别模拟三类变化”需要说明为分别运行出现问题的实现与
+PenguinHarness
+处理后的实现，再对实际录制请求做离线缓存估算。任务数量与恢复步骤可以继续保留。</p>
+<p>时间戳案例应交代秒级时间戳属于重现问题的实验输入，保留对项目原生
+<code>{{DATE}}</code>
+和上下文内固定提示词的代码说明。不能把本次实验说成项目默认提示词原本就逐请求更新时间戳。</p>
+<p>前三案例正文、对应图片、汇总图表、文章开头摘要和参考资料 12
+的数据与来源，需要在用户要求修改时一起检查。此次不涉及第四个压缩思考强度案例，也不把其成本倍率并入平均值。</p>
+<p>“提示词固定”与“工具延迟生效”可作为两处具体做法描述，但研究对象是三类缓存失效问题；不再用“三种独立机制”概括实验分类。</p>
+<h2 id="最终判断">最终判断</h2>
+<p><strong>本轮可以作为博客前三组案例的新实验依据，但不能只更新数值而保留旧实验方式与旧引用。</strong>
+已符合的核心条件是逐请求刷新时间戳、上下文中途修改工具描述、真实恢复时丢失签名，以及两个任务共
+10
+次请求、统一末尾缓存断点和一致的计量公式。需要说明的差异是从请求副本扰动转为实际流程成对运行，以及显式加入用于重现问题的秒级时间戳。</p>
+<p>完整设置和结果见 <a href="report.html">实验报告</a>，原文摘录见 <a href="blog-source-snapshot.json">核对快照</a>。</p>
+</body>
+</html>
