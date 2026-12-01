@@ -5,13 +5,18 @@
  * holder itself. This is the seam that lets Project, Agent and Organization deletion grow
  * one shared ordering instead of each hard-depending on the next.
  *
- * Two phases, deliberately asymmetric:
+ * Three steps, deliberately asymmetric:
  *   - `onScopeDeleting` runs in contribution order BEFORE anything is removed. A throw
- *     aborts the cascade: the scope stays, nothing was torn down yet, the caller reports
- *     the failure.
- *   - `onScopeDeleted` runs in REVERSE order AFTER removal — cleanup of what the removal
- *     left behind — and its failures are collected, never propagated: cleanup is
- *     best-effort, one participant's broken sweep must not hide the others' work.
+ *     aborts the cascade before the owner touches anything: the scope stays, nothing was
+ *     torn down yet, the caller reports the failure.
+ *   - the owner-supplied `performDelete` runs exactly once, between the two hook phases —
+ *     it is the only step that actually removes the scope's data, because single-writer
+ *     ownership means only the owning domain knows how. A throw there skips the deleted
+ *     phase entirely and is reported as the outcome's failure: cleanup over data the owner
+ *     failed to remove would be a lie.
+ *   - `onScopeDeleted` runs in REVERSE order AFTER the owner's removal succeeded — cleanup
+ *     of what the removal left behind — and its failures are collected, never propagated:
+ *     cleanup is best-effort, one participant's broken sweep must not hide the others' work.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { Scope } from "./scope.js";
@@ -46,9 +51,13 @@ export interface ScopeLifecycleParticipantInfo {
 export interface ScopeDeletionOutcome {
   /** Whether the scope was released: true even when cleanup later failed. */
   deleted: boolean;
-  /** `"deleting"` when the cascade aborted before removal — the scope still stands. */
-  phase?: "deleting";
-  /** The participant whose `onScopeDeleting` threw, by id. */
+  /**
+   * `"deleting"` when a participant's pre-removal hook aborted the cascade before the owner
+   * removed anything, `"removing"` when the owner-supplied removal itself failed — the
+   * scope's fate is then the owner's to report, not cleanup's to guess.
+   */
+  phase?: "deleting" | "removing";
+  /** Who threw: a participant id, or `"owner"` when the owner-supplied removal failed. */
   failed?: string;
   /** The abort's message. */
   error?: string;
@@ -62,11 +71,16 @@ export abstract class ScopeLifecycle {
   /** Who registered, in contribution order — the order the deleting phase runs in. */
   abstract participants(): ScopeLifecycleParticipantInfo[];
   /**
-   * Runs the unified cascade over `scope`: deleting phase in contribution order (first
-   * throw aborts, nothing removed), then the deleted phase in reverse with failures
-   * collected. Never throws — the outcome carries what went wrong.
+   * Runs the unified cascade over `scope`: the deleting phase in contribution order (first
+   * throw aborts, `performDelete` never runs), then the owner-supplied `performDelete` — the
+   * one step that actually removes the scope's data — then the deleted phase in reverse with
+   * failures collected. Never throws — the outcome carries what went wrong.
    */
-  abstract deleteScope(scope: Scope, ctx: ScopeLifecycleContext): Promise<ScopeDeletionOutcome>;
+  abstract deleteScope(
+    scope: Scope,
+    ctx: ScopeLifecycleContext,
+    performDelete: () => Promise<void> | void,
+  ): Promise<ScopeDeletionOutcome>;
 }
 
 /** One registered participant, as the implementation holds it. */
@@ -88,7 +102,11 @@ export class DefaultScopeLifecycle implements ScopeLifecycle {
     return this.entries.map(({ id, label }) => ({ id, label }));
   }
 
-  async deleteScope(scope: Scope, ctx: ScopeLifecycleContext): Promise<ScopeDeletionOutcome> {
+  async deleteScope(
+    scope: Scope,
+    ctx: ScopeLifecycleContext,
+    performDelete: () => Promise<void> | void,
+  ): Promise<ScopeDeletionOutcome> {
     const cleanupErrors: string[] = [];
     for (const { id, participant } of this.entries) {
       if (participant.onScopeDeleting === undefined) continue;
@@ -103,6 +121,18 @@ export class DefaultScopeLifecycle implements ScopeLifecycle {
           cleanupErrors,
         };
       }
+    }
+    try {
+      await performDelete();
+    } catch (err) {
+      // the data may or may not still be there — the owner reports that, cleanup must not guess
+      return {
+        deleted: false,
+        phase: "removing",
+        failed: "owner",
+        error: messageOf(err),
+        cleanupErrors,
+      };
     }
     for (const { id, participant } of [...this.entries].reverse()) {
       if (participant.onScopeDeleted === undefined) continue;

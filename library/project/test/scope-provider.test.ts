@@ -7,7 +7,7 @@
  * the way the server's tree composes them.
  */
 import { describe, expect, it } from "vitest";
-import { ProjectScopeProvider } from "../src/scope-provider.js";
+import { PROJECT_SCOPE_CAPABILITIES, ProjectScopeProvider } from "../src/scope-provider.js";
 import {
   DefaultScopeRegistry,
   type RegisteredScopeProvider,
@@ -93,52 +93,89 @@ describe("ProjectScopeProvider.parse", () => {
 });
 
 describe("ProjectScopeProvider.resolve", () => {
-  it("answers the row's id for a Project that exists", async () => {
-    const resolved = await provider().resolve({ kind: "project", id: "penguin" }, NO_CTX);
+  it("answers the row's id for a Project that exists, and sees its parent prefix", async () => {
+    const prefix = [{ kind: "server", id: "root" }];
+    const resolved = await provider().resolve({ kind: "project", id: "penguin" }, prefix, NO_CTX);
     expect(resolved).toEqual({ kind: "project", id: "penguin" });
   });
 
   it("answers null for a Project that does not", async () => {
-    expect(await provider().resolve({ kind: "project", id: "ghost" }, NO_CTX)).toBeNull();
+    expect(await provider().resolve({ kind: "project", id: "ghost" }, [], NO_CTX)).toBeNull();
   });
 });
 
-describe("ProjectScopeProvider.authorize", () => {
-  const req = (id: string, actorId?: string) => ({
+describe("ProjectScopeProvider.hasMembership — the coarse question (MAJOR-5)", () => {
+  it("answers the owner and a member as inside, everyone else as outside", async () => {
+    const p = provider();
+    expect(await p.hasMembership({ kind: "project", id: "penguin" }, { actorId: "owner" })).toBe(
+      true,
+    );
+    expect(await p.hasMembership({ kind: "project", id: "shared" }, { actorId: "mate" })).toBe(
+      true,
+    );
+    expect(await p.hasMembership({ kind: "project", id: "shared" }, { actorId: "stranger" })).toBe(
+      false,
+    );
+    expect(await p.hasMembership({ kind: "project", id: "ghost" }, { actorId: "owner" })).toBe(
+      false,
+    );
+  });
+
+  it("answers no membership without an actor", async () => {
+    expect(await provider().hasMembership({ kind: "project", id: "penguin" }, {})).toBe(false);
+  });
+});
+
+describe("ProjectScopeProvider.authorize — the fine-grained question (MAJOR-5)", () => {
+  const req = (id: string, capability: string, actorId?: string) => ({
     scope: scopeOf(SERVER, [{ kind: "project", id }]),
     container: { kind: "project", id },
-    capability: "session.read",
+    capability,
     actorId,
   });
 
-  it("grants the owner and a member, and denies everyone else", async () => {
+  it("grants a declared capability to the owner and a member, and denies everyone else", async () => {
     const p = provider();
-    expect(await p.authorize(req("penguin", "owner"))).toBe(true);
-    expect(await p.authorize(req("shared", "mate"))).toBe(true);
-    expect(await p.authorize(req("penguin", "stranger"))).toBe(false);
-    expect(await p.authorize(req("ghost", "owner"))).toBe(false);
+    expect(await p.authorize(req("penguin", "project.read", "owner"))).toBe(true);
+    expect(await p.authorize(req("shared", "project.write", "mate"))).toBe(true);
+    expect(await p.authorize(req("penguin", "project.admin", "stranger"))).toBe(false);
+    expect(await p.authorize(req("ghost", "project.read", "owner"))).toBe(false);
   });
 
-  it("denies a call with no actor", async () => {
-    expect(await provider().authorize(req("penguin", undefined))).toBe(false);
+  it("declares exactly the project.* vocabulary", () => {
+    expect(PROJECT_SCOPE_CAPABILITIES).toEqual(["project.read", "project.write", "project.admin"]);
+  });
+
+  it("denies a capability the dimension never declared — membership grants nothing else (MAJOR-5)", async () => {
+    const p = provider();
+    // `mate` belongs to `shared` (hasMembership says true) yet holds no capability outside project.*
+    for (const capability of ["session.read", "server.admin", "project.superuser", ""]) {
+      expect(await p.authorize(req("shared", capability, "mate")), capability).toBe(false);
+    }
+  });
+
+  it("denies a call with no actor, whatever the capability", async () => {
+    const p = provider();
+    expect(await p.authorize(req("penguin", "project.read", undefined))).toBe(false);
+    expect(await p.authorize(req("penguin", "made-up.capability", undefined))).toBe(false);
   });
 });
 
 describe("ProjectScopeProvider.resolveLayout", () => {
-  it("answers the Project folder from the layout port", async () => {
+  it("answers the Project folder from the layout port, container in hand", async () => {
     const dirs = new Map<string, string>([["penguin", "/data/projects/penguin"]]);
     const { scopeProvider } = registryWithProject({
       projectDir: (projectId) => dirs.get(projectId) ?? "/data/projects/none",
     });
-    const scope: Scope = scopeOf(SERVER, [{ kind: "project", id: "penguin" }]);
-    expect(await scopeProvider.resolveLayout(scope, NO_CTX)).toEqual({
-      dir: "/data/projects/penguin",
-    });
+    expect(
+      await scopeProvider.resolveLayout({ kind: "project", id: "penguin" }, [], NO_CTX),
+    ).toEqual({ dir: "/data/projects/penguin" });
   });
 
-  it("answers null when the scope carries no project container", async () => {
-    const { scopeProvider } = registryWithProject({ projectDir: () => "/data/projects/x" });
-    expect(await scopeProvider.resolveLayout(scopeOf(SERVER), NO_CTX)).toBeNull();
+  it("answers null when no layout port is wired", async () => {
+    expect(
+      await provider().resolveLayout({ kind: "project", id: "penguin" }, [], NO_CTX),
+    ).toBeNull();
   });
 });
 
@@ -149,16 +186,42 @@ describe("through the registry and the lifecycle, as the tree composes them", ()
     expect(scope).toEqual(scopeOf(SERVER, [{ kind: "project", id: "penguin" }]));
     const resolved = await registry.resolve(scope, { actorId: "owner" });
     expect(resolved.containers).toEqual([{ kind: "project", id: "penguin" }]);
-    expect(await registry.authorize({ scope, capability: "session.read", actorId: "owner" })).toBe(
+    expect(await registry.authorize({ scope, capability: "project.read", actorId: "owner" })).toBe(
       true,
     );
     expect(
-      await registry.authorize({ scope, capability: "session.read", actorId: "stranger" }),
+      await registry.authorize({ scope, capability: "project.read", actorId: "stranger" }),
     ).toBe(false);
+    expect(await registry.authorize({ scope, capability: "session.read", actorId: "owner" })).toBe(
+      false,
+    ); // membership never answers an undeclared capability (MAJOR-5)
+    expect(await registry.membership({ scope, actorId: "owner" })).toBe(true);
+    expect(await registry.membership({ scope, actorId: "stranger" })).toBe(false);
     expect(() => registry.parse(`@${SERVER}/org/acme`)).toThrow(/dimension 'org'/);
   });
 
-  it("runs the cascade over the project scope with a participant registered beside the provider", async () => {
+  it("hands the parent prefix to resolve and layout: empty for the first container", async () => {
+    const { registry, scopeProvider } = registryWithProject({
+      projectDir: () => "/data/projects/penguin",
+    });
+    const seen: unknown[] = [];
+    const original = scopeProvider.resolve.bind(scopeProvider);
+    (scopeProvider as { resolve: typeof original }).resolve = async (container, prefix, ctx) => {
+      seen.push(prefix);
+      return original(container, prefix, ctx);
+    };
+    await registry.resolve(scopeOf(SERVER, [{ kind: "project", id: "penguin" }]), {
+      actorId: "owner",
+    });
+    expect(seen).toEqual([[]]);
+    expect(
+      await registry.layout(scopeOf(SERVER, [{ kind: "project", id: "penguin" }]), NO_CTX),
+    ).toEqual({
+      dir: "/data/projects/penguin",
+    });
+  });
+
+  it("runs the cascade over the project scope: deleting, the owner's removal, deleted (MAJOR-2)", async () => {
     const { registry } = registryWithProject();
     const scope = registry.parse(`@${SERVER}/project/penguin`);
     const calls: string[] = [];
@@ -176,12 +239,42 @@ describe("through the registry and the lifecycle, as the tree composes them", ()
         },
       },
     ]);
-    const outcome = await lifecycle.deleteScope(scope, { reason: "user_delete" });
+    const outcome = await lifecycle.deleteScope(scope, { reason: "user_delete" }, () => {
+      calls.push("owner.remove");
+    });
     expect(outcome.deleted).toBe(true);
-    expect(calls).toEqual(["deleting", "deleted"]);
-    // and the registry still answers for the scope's layout through the same provider
+    expect(calls).toEqual(["deleting", "owner.remove", "deleted"]);
+  });
+
+  it("keeps the owner's failed removal out of the deleted phase, reporting it as the outcome", async () => {
+    const { registry } = registryWithProject();
+    const scope = registry.parse(`@${SERVER}/project/penguin`);
+    const calls: string[] = [];
+    const lifecycle = new DefaultScopeLifecycle([
+      {
+        id: "project.sessions",
+        label: "sessions",
+        participant: {
+          onScopeDeleted: () => {
+            calls.push("deleted");
+          },
+        },
+      },
+    ]);
+    const outcome = await lifecycle.deleteScope(scope, { reason: "cascade" }, () => {
+      throw new Error("project dir removal failed");
+    });
+    expect(outcome.deleted).toBe(false);
+    expect(outcome.phase).toBe("removing");
+    expect(outcome.failed).toBe("owner");
+    expect(outcome.error).toBe("project dir removal failed");
+    expect(calls).toEqual([]); // cleanup never runs over data the owner failed to remove
+  });
+
+  it("still answers for the scope's layout through the same provider", async () => {
     const { scopeProvider } = registryWithProject({ projectDir: () => "/data/projects/penguin" });
-    expect(await scopeProvider.resolveLayout(scope, NO_CTX)).toEqual({
+    const scope: Scope = scopeOf(SERVER, [{ kind: "project", id: "penguin" }]);
+    expect(await scopeProvider.resolveLayout(scope.containers[0]!, [], NO_CTX)).toEqual({
       dir: "/data/projects/penguin",
     });
   });

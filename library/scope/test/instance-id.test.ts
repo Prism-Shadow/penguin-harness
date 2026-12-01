@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { encodeFixedBase58 } from "../src/base58.js";
 import {
   decodeInstancePayload,
   encodeInstancePayload,
@@ -8,6 +9,7 @@ import {
   INSTANCE_ID_CHARS,
   isLegacyInstanceId,
   isSelfRoutingInstanceId,
+  isValidInstanceIdDate,
   parseInstanceId,
   tryDecodeInstancePayload,
 } from "../src/instance-id.js";
@@ -114,6 +116,59 @@ describe("formatInstanceId", () => {
       TypeError,
     );
   });
+
+  it("rejects a suffix whose value reaches 2^80 (MAJOR-6)", () => {
+    // the value exactly 2^80, built from 11 bytes and padded into the 14-character width:
+    // it fits the character width but not the payload, which is the whole point of the check
+    const overflow = encodeFixedBase58(
+      new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      INSTANCE_ID_CHARS,
+    );
+    expect(overflow).toHaveLength(INSTANCE_ID_CHARS);
+    expect(() => formatInstanceId("session", new Date("2026-12-01T00:00:00Z"), overflow)).toThrow(
+      TypeError,
+    );
+    // and the largest text of all: 58^14 - 1, far above 2^80 - 1
+    expect(() =>
+      formatInstanceId("session", new Date("2026-12-01T00:00:00Z"), "zzzzzzzzzzzzzz"),
+    ).toThrow(TypeError);
+  });
+
+  it("keeps the boundary value 2^80 - 1 (ten 0xff bytes) decodable", () => {
+    const boundary = encodeFixedBase58(new Uint8Array(10).fill(255), INSTANCE_ID_CHARS);
+    expect(boundary).toHaveLength(INSTANCE_ID_CHARS);
+    const payload = decodeInstancePayload(boundary);
+    expect(payload.serverId).toBe(0xffffffffffff);
+    expect(payload.random).toBe(0xffffffff);
+    expect(formatInstanceId("session", new Date("2026-12-01T00:00:00Z"), boundary)).toBe(
+      `session-2026-12-01-${boundary}`,
+    );
+  });
+
+  it("rejects a UTC date that is not a real calendar day (MAJOR-6)", () => {
+    const suffix = encodeInstancePayload(7, 8);
+    // new Date("2026-02-30") rolls over to March — the formatted text is the lie the guard catches
+    expect(() => formatInstanceId("session", new Date("2026-02-30T00:00:00Z"), suffix)).toThrow(
+      TypeError,
+    );
+    expect(() => formatInstanceId("session", new Date("2025-02-29T00:00:00Z"), suffix)).toThrow(
+      TypeError,
+    ); // 2025 is not a leap year
+  });
+
+  it("keeps the leap-day and century rules straight", () => {
+    expect(isValidInstanceIdDate("2024-02-29")).toBe(true); // leap year
+    expect(isValidInstanceIdDate("2000-02-29")).toBe(true); // century divisible by 400
+    expect(isValidInstanceIdDate("1900-02-29")).toBe(false); // century not divisible by 400
+    expect(isValidInstanceIdDate("2026-02-30")).toBe(false);
+    expect(isValidInstanceIdDate("2026-13-01")).toBe(false);
+    expect(isValidInstanceIdDate("2026-00-10")).toBe(false);
+    expect(isValidInstanceIdDate("2026-04-31")).toBe(false);
+    expect(isValidInstanceIdDate("2026-12-00")).toBe(false);
+    expect(isValidInstanceIdDate("2026-1-01")).toBe(false); // not zero-padded
+    expect(isValidInstanceIdDate("2026-12-01")).toBe(true);
+    expect(isValidInstanceIdDate("0000-01-01")).toBe(true); // year 0000 is a real UTC day
+  });
 });
 
 describe("parseInstanceId / isSelfRoutingInstanceId / isLegacyInstanceId", () => {
@@ -144,6 +199,33 @@ describe("parseInstanceId / isSelfRoutingInstanceId / isLegacyInstanceId", () =>
     ]) {
       expect(parseInstanceId(text)).toBeNull();
     }
+  });
+
+  it("answers null for an impossible UTC date (MAJOR-6)", () => {
+    const suffix = encodeInstancePayload(7, 8);
+    expect(parseInstanceId(`session-2026-02-30-${suffix}`)).toBeNull();
+    expect(parseInstanceId(`session-2025-02-29-${suffix}`)).toBeNull();
+    expect(parseInstanceId(`session-99999-12-01-${suffix}`)).toBeNull();
+    expect(isSelfRoutingInstanceId(`session-2026-02-30-${suffix}`)).toBe(false);
+  });
+
+  it("answers null for a suffix that overflows 2^80 (MAJOR-6)", () => {
+    const overflow = encodeFixedBase58(
+      new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]),
+      INSTANCE_ID_CHARS,
+    );
+    expect(parseInstanceId(`session-2026-12-01-zzzzzzzzzzzzzz`)).toBeNull();
+    expect(parseInstanceId(`session-2026-12-01-${overflow}`)).toBeNull();
+    expect(isSelfRoutingInstanceId(`session-2026-12-01-zzzzzzzzzzzzzz`)).toBe(false);
+  });
+
+  it("counts only the legacy 8-hex form as legacy, with a real calendar date", () => {
+    expect(isLegacyInstanceId("session-2026-12-01-deadbeef")).toBe(true);
+    expect(isLegacyInstanceId("session-2026-02-30-deadbeef")).toBe(false); // impossible date: broken, not legacy
+    expect(isLegacyInstanceId("session-2026-12-01-deadbeef0")).toBe(false); // 9 hex chars: broken
+    expect(isLegacyInstanceId("session-2026-12-01-zzzzzzzzzzzzzz")).toBe(false); // self-routing shape, overflowing value: broken
+    expect(isLegacyInstanceId(generateInstanceId(1, "session", { random: RANDOM_4B }))).toBe(false);
+    expect(isLegacyInstanceId("not-an-id")).toBe(false);
   });
 });
 

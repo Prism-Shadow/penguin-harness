@@ -92,13 +92,20 @@ export function encodeFixedBase58(bytes: Uint8Array, width: number): string {
 }
 
 /**
- * Decodes exactly `width`-character Base58 (see {@link encodeFixedBase58}) into `byteLength`
- * bytes, big-endian, zero-filled on the left. Throws on a character outside the alphabet or a
- * value that does not fit in `byteLength` bytes.
+ * Decodes exactly `charWidth`-character Base58 (see {@link encodeFixedBase58}) into
+ * `byteLength` bytes, big-endian, zero-filled on the left. Throws on a text whose length is
+ * not `charWidth` (an empty string, an over- or under-padded one), on a character outside
+ * the alphabet, or on a value that does not fit in `byteLength` bytes.
  */
-export function decodeFixedBase58(text: string, byteLength: number): Uint8Array {
+export function decodeFixedBase58(text: string, byteLength: number, charWidth: number): Uint8Array {
   if (!Number.isInteger(byteLength) || byteLength <= 0) {
     throw new RangeError(`byteLength must be a positive integer, got ${byteLength}`);
+  }
+  if (!Number.isInteger(charWidth) || charWidth <= 0) {
+    throw new RangeError(`charWidth must be a positive integer, got ${charWidth}`);
+  }
+  if (text.length !== charWidth) {
+    throw new RangeError(`'${text}' is ${text.length} characters, expected exactly ${charWidth}`);
   }
   let value = 0n;
   for (let i = 0; i < text.length; i++) {

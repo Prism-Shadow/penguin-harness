@@ -1,77 +1,142 @@
 import { describe, expect, it } from "vitest";
-import { formatQid, parseQid, qidKey, qidOf, qidsEqual, tryParseQid } from "../src/qid.js";
-import { scopeOf, type Scope } from "../src/scope.js";
+import {
+  formatQid,
+  parseQid,
+  qidFromRef,
+  qidKey,
+  qidOf,
+  qidsEqual,
+  tryParseQid,
+} from "../src/qid.js";
+import { formatResourceRef, resourceRefOf } from "../src/resource-ref.js";
+import { scopeOf } from "../src/scope.js";
 import { ScopeParseError } from "../src/errors.js";
 
 const SERVER = "111111112";
-const ROOT: Scope = scopeOf(SERVER);
-const PROJECT: Scope = scopeOf(SERVER, [{ kind: "project", id: "penguin" }]);
+const SCOPE_UID = "scope-penguin";
 
 describe("formatQid", () => {
-  it("appends one /<kind>/<id> pair to the scope's canonical text", () => {
-    expect(formatQid(qidOf(ROOT, "agent", "coder"))).toBe(`@${SERVER}/agent/coder`);
-    expect(formatQid(qidOf(PROJECT, "agent", "coder"))).toBe(
-      `@${SERVER}/project/penguin/agent/coder`,
+  it("spells the tuple out behind the qid: scheme", () => {
+    expect(formatQid(qidOf(SERVER, SCOPE_UID, "agent", "coder"))).toBe(
+      `qid:${SERVER}/${SCOPE_UID}/agent/coder`,
+    );
+    expect(formatQid(qidOf(SERVER, SCOPE_UID, "file", "archive.tar.gz"))).toBe(
+      `qid:${SERVER}/${SCOPE_UID}/file/archive.tar.gz`,
     );
   });
 
   it("appends @<vers> when the version is set or asked for", () => {
-    expect(formatQid(qidOf(ROOT, "file", "archive.tar.gz"))).toBe(`@${SERVER}/file/archive.tar.gz`);
-    expect(formatQid(qidOf(ROOT, "ses", "x"), { withVers: true })).toBe(`@${SERVER}/ses/x`);
-    expect(formatQid(qidOf(ROOT, "ses", "x", 0), { withVers: false })).toBe(`@${SERVER}/ses/x`);
-    expect(formatQid(qidOf(ROOT, "ses", "x", 42))).toBe(`@${SERVER}/ses/x@42`);
+    expect(formatQid(qidOf(SERVER, SCOPE_UID, "ses", "x"), { withVers: true })).toBe(
+      `qid:${SERVER}/${SCOPE_UID}/ses/x`,
+    );
+    expect(formatQid(qidOf(SERVER, SCOPE_UID, "ses", "x", 0), { withVers: false })).toBe(
+      `qid:${SERVER}/${SCOPE_UID}/ses/x`,
+    );
+    expect(formatQid(qidOf(SERVER, SCOPE_UID, "ses", "x", 42))).toBe(
+      `qid:${SERVER}/${SCOPE_UID}/ses/x@42`,
+    );
   });
 
-  it("rejects malformed kinds, ids and versions", () => {
-    expect(() => formatQid(qidOf(ROOT, "Agent", "coder"))).toThrow(ScopeParseError);
-    expect(() => formatQid(qidOf(ROOT, "agent", "co der"))).toThrow(ScopeParseError);
-    expect(() => formatQid(qidOf(ROOT, "agent", "coder", -1))).toThrow(ScopeParseError);
-    expect(() => formatQid(qidOf(ROOT, "agent", "coder", 1.5))).toThrow(ScopeParseError);
+  it("rejects malformed serverIds, uids, kinds and versions", () => {
+    expect(() => formatQid(qidOf("deadbeef", SCOPE_UID, "agent", "coder"))).toThrow(
+      ScopeParseError,
+    );
+    expect(() => formatQid(qidOf(SERVER, "scope penguin", "agent", "coder"))).toThrow(
+      ScopeParseError,
+    );
+    expect(() => formatQid(qidOf(SERVER, SCOPE_UID, "Agent", "coder"))).toThrow(ScopeParseError);
+    expect(() => formatQid(qidOf(SERVER, SCOPE_UID, "agent", "co der"))).toThrow(ScopeParseError);
+    expect(() => formatQid(qidOf(SERVER, SCOPE_UID, "agent", "coder", -1))).toThrow(
+      ScopeParseError,
+    );
+    expect(() => formatQid(qidOf(SERVER, SCOPE_UID, "agent", "coder", 1.5))).toThrow(
+      ScopeParseError,
+    );
+  });
+
+  it("rejects a Qid whose fields are not strings at all", () => {
+    expect(() =>
+      formatQid({ serverId: SERVER, scopeUid: SCOPE_UID, kind: "agent", resourceUid: 42 as never }),
+    ).toThrow(ScopeParseError);
   });
 });
 
 describe("parseQid", () => {
-  it("parses its own output back, nested scope included", () => {
-    const qid = qidOf(PROJECT, "ses", "42-fix-auth", 7);
+  it("parses its own output back, version included", () => {
+    const qid = qidOf(SERVER, SCOPE_UID, "ses", "42-fix-auth", 7);
     expect(parseQid(formatQid(qid))).toEqual(qid);
+    expect(parseQid(`qid:${SERVER}/${SCOPE_UID}/ses/x@0`)!.vers).toBe(0);
   });
 
-  it("splits the last pair as the resource and the rest as the scope", () => {
-    expect(parseQid(`@${SERVER}/agent/coder`)).toEqual({ scope: ROOT, kind: "agent", id: "coder" });
-    expect(parseQid(`@${SERVER}/project/penguin/agent/coder@9`)).toEqual({
-      scope: PROJECT,
-      kind: "agent",
-      id: "coder",
-      vers: 9,
-    });
-    expect(parseQid(`@${SERVER}/ses/x@0`)!.vers).toBe(0);
-  });
-
-  it("rejects anything without a resource pair", () => {
-    expect(() => parseQid(`@${SERVER}`)).toThrow(ScopeParseError);
-    expect(() => parseQid(`@${SERVER}/project`)).toThrow(ScopeParseError);
-    expect(() => parseQid(`@${SERVER}/project/penguin/agent`)).toThrow(ScopeParseError);
-    expect(() => parseQid(`@${SERVER}/agent/coder@x`)).toThrow(ScopeParseError);
+  it("rejects anything that is not the tuple", () => {
+    expect(() => parseQid(`@${SERVER}/agent/coder`)).toThrow(ScopeParseError); // a ResourceRef, not a Qid
+    expect(() => parseQid(`qid:${SERVER}/${SCOPE_UID}/agent`)).toThrow(ScopeParseError);
+    expect(() => parseQid(`qid:${SERVER}/${SCOPE_UID}/agent/coder/extra`)).toThrow(ScopeParseError);
+    expect(() => parseQid(`qid:${SERVER}/${SCOPE_UID}/agent/coder@x`)).toThrow(ScopeParseError);
     expect(() => parseQid("agent/coder")).toThrow(ScopeParseError);
+    expect(() => parseQid("")).toThrow(ScopeParseError);
+    expect(() => parseQid(42 as never)).toThrow(ScopeParseError);
   });
 
   it("answers null in the try form", () => {
-    expect(tryParseQid(`@${SERVER}/agent/coder`)).not.toBeNull();
+    expect(tryParseQid(`qid:${SERVER}/${SCOPE_UID}/agent/coder`)).not.toBeNull();
+    expect(tryParseQid(`@${SERVER}/agent/coder`)).toBeNull();
     expect(tryParseQid("agent/coder")).toBeNull();
+  });
+});
+
+describe("qidFromRef", () => {
+  it("bridges the readable ref and the owner-minted uids", () => {
+    const ref = resourceRefOf(
+      scopeOf(SERVER, [{ kind: "project", id: "penguin" }]),
+      "agent",
+      "coder",
+    );
+    const qid = qidFromRef(ref, { scopeUid: SCOPE_UID, resourceUid: "agent-1234" });
+    expect(qid).toEqual({
+      serverId: SERVER,
+      scopeUid: SCOPE_UID,
+      kind: "agent",
+      resourceUid: "agent-1234",
+    });
+    expect(formatQid(qid, { withVers: true })).toBe(`qid:${SERVER}/${SCOPE_UID}/agent/coder`);
+  });
+
+  it("carries the version through", () => {
+    const ref = resourceRefOf(scopeOf(SERVER), "ses", "x");
+    expect(qidFromRef(ref, { scopeUid: SCOPE_UID, resourceUid: "x", vers: 3 }).vers).toBe(3);
   });
 });
 
 describe("qidKey / qidsEqual", () => {
   it("keys canonically with the version when set", () => {
-    expect(qidKey(qidOf(PROJECT, "ses", "42"))).toBe(`@${SERVER}/project/penguin/ses/42`);
-    expect(qidKey(qidOf(PROJECT, "ses", "42", 3))).toBe(`@${SERVER}/project/penguin/ses/42@3`);
+    expect(qidKey(qidOf(SERVER, SCOPE_UID, "ses", "42"))).toBe(`qid:${SERVER}/${SCOPE_UID}/ses/42`);
+    expect(qidKey(qidOf(SERVER, SCOPE_UID, "ses", "42", 3))).toBe(
+      `qid:${SERVER}/${SCOPE_UID}/ses/42@3`,
+    );
   });
 
-  it("compares scope, kind, id and version", () => {
-    const base = qidOf(PROJECT, "ses", "42", 3);
-    expect(qidsEqual(base, qidOf(PROJECT, "ses", "42", 3))).toBe(true);
-    expect(qidsEqual(base, qidOf(PROJECT, "ses", "42"))).toBe(false);
-    expect(qidsEqual(base, qidOf(PROJECT, "ses", "43", 3))).toBe(false);
-    expect(qidsEqual(base, qidOf(ROOT, "ses", "42", 3))).toBe(false);
+  it("compares serverId, scopeUid, kind, resourceUid and version", () => {
+    const base = qidOf(SERVER, SCOPE_UID, "ses", "42", 3);
+    expect(qidsEqual(base, qidOf(SERVER, SCOPE_UID, "ses", "42", 3))).toBe(true);
+    expect(qidsEqual(base, qidOf(SERVER, SCOPE_UID, "ses", "42"))).toBe(false);
+    expect(qidsEqual(base, qidOf(SERVER, SCOPE_UID, "ses", "43", 3))).toBe(false);
+    expect(qidsEqual(base, qidOf(SERVER, "scope-other", "ses", "42", 3))).toBe(false);
+    expect(qidsEqual(base, qidOf("222222223", SCOPE_UID, "ses", "42", 3))).toBe(false);
+  });
+
+  it("survives a slug rename: the Qid never carries the readable path", () => {
+    // the readable path renamed from `penguin` to `penguin-renamed` — same owner-minted uids
+    const before = qidOf(SERVER, SCOPE_UID, "ses", "42");
+    const after = qidOf(SERVER, SCOPE_UID, "ses", "42");
+    expect(qidsEqual(before, after)).toBe(true);
+    expect(formatResourceRefText("penguin")).not.toBe(formatResourceRefText("penguin-renamed"));
   });
 });
+
+/** Formats two readable refs around a rename, to contrast them with the Qids above. */
+function formatResourceRefText(slug: string): string {
+  return formatResourceRef(
+    resourceRefOf(scopeOf(SERVER, [{ kind: "project", id: slug }]), "ses", "42"),
+  );
+}

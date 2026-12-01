@@ -6,10 +6,12 @@
  * an L1 headless deployment addresses everything through it.
  *
  * The canonical string form is `@<serverId9>` followed by `/<kind>/<id>` per container —
- * `@4k9Tz2mPq/project/penguin` — which is the same chain the canonical API routes spell
+ * `@1A4pnjsR1/project/penguin` — which is the same chain the canonical API routes spell
  * (PRFC-0030): the scope's segment of a route is exactly this text. Ids keep to characters a
  * URL path segment survives untouched; kinds keep to the lowercase word-with-hyphens shape
- * the instance ids use.
+ * the instance ids use. A scope descends through at most one container per kind — two
+ * `project` entries in one scope would resolve inconsistently, so a scope like that is
+ * malformed, not a deeper address.
  */
 import { encodeServerId, isValidServerIdText, tryDecodeServerId } from "./server-id.js";
 import { ScopeParseError } from "./errors.js";
@@ -24,7 +26,11 @@ export interface ScopeContainer {
 export interface Scope {
   /** The owning server's id, in its canonical 9-character Base58 form. */
   serverId: string;
-  /** The containers, outermost first; empty for the server root. */
+  /**
+   * The containers, outermost first — `[]` for the bare server root. Always present, never
+   * sparse, and at most one container per kind: two containers of one kind in a single scope
+   * would resolve inconsistently, so that shape is malformed rather than a deeper address.
+   */
   containers: ScopeContainer[];
 }
 
@@ -45,13 +51,29 @@ export function isValidScopeContainer(container: unknown): container is ScopeCon
   );
 }
 
-/** Whether `scope` is structurally a well-formed Scope (decodable serverId, valid containers). */
+/**
+ * Whether `scope` is structurally a well-formed Scope: a decodable serverId, a present and
+ * dense `containers` array (an omitted or sparse array is malformed, not an empty one), at
+ * most one container per kind, and every container well-formed.
+ */
 export function isValidScope(scope: unknown): scope is Scope {
   if (typeof scope !== "object" || scope === null) return false;
   const { serverId, containers } = scope as Record<string, unknown>;
   if (typeof serverId !== "string" || !isValidServerIdText(serverId)) return false;
   if (!Array.isArray(containers)) return false;
-  return containers.every((container) => isValidScopeContainer(container));
+  const list = containers as unknown[];
+  for (let i = 0; i < list.length; i++) {
+    if (!(i in list)) return false; // a sparse array is a broken scope, not a small one
+    const container = list[i];
+    if (!isValidScopeContainer(container)) return false;
+    for (let j = 0; j < i; j++) {
+      const prior = list[j];
+      if (isValidScopeContainer(prior) && prior.kind === container.kind) {
+        return false; // one dimension may appear once in a scope
+      }
+    }
+  }
+  return true;
 }
 
 /**

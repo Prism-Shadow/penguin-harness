@@ -8,6 +8,7 @@ import {
   scopesEqual,
   tryParseScope,
   type Scope,
+  type ScopeContainer,
 } from "../src/scope.js";
 import { encodeServerId } from "../src/server-id.js";
 import { ScopeParseError } from "../src/errors.js";
@@ -78,6 +79,56 @@ describe("isValidScope", () => {
     expect(isValidScope({ serverId: SERVER, containers: [{ kind: "project" }] })).toBe(false);
     expect(isValidScope(null)).toBe(false);
     expect(isValidScope("@111111111")).toBe(false);
+  });
+
+  it("treats a missing or sparse containers array as malformed, not empty (Minors)", () => {
+    expect(isValidScope({ serverId: SERVER })).toBe(false); // containers must be present
+    const sparse: { serverId: string; containers: ScopeContainer[] } = {
+      serverId: SERVER,
+      containers: [],
+    };
+    sparse.containers[2] = { kind: "project", id: "penguin" } as ScopeContainer; // holes at 0 and 1
+    expect(isValidScope(sparse)).toBe(false);
+  });
+
+  it("rejects two containers of one kind in a single scope (MAJOR-3)", () => {
+    expect(
+      isValidScope(
+        scopeOf(SERVER, [
+          { kind: "project", id: "penguin" },
+          { kind: "project", id: "acme" },
+        ]),
+      ),
+    ).toBe(false);
+    expect(
+      isValidScope(
+        scopeOf(SERVER, [
+          { kind: "project", id: "penguin" },
+          { kind: "org", id: "acme" },
+          { kind: "org", id: "globex" },
+        ]),
+      ),
+    ).toBe(false);
+    // different kinds stay fine, however deep
+    expect(
+      isValidScope(
+        scopeOf(SERVER, [
+          { kind: "project", id: "penguin" },
+          { kind: "org", id: "acme" },
+          { kind: "agent", id: "coder" },
+        ]),
+      ),
+    ).toBe(true);
+    // a malformed container among the duplicates still fails validation
+    expect(
+      isValidScope({
+        serverId: SERVER,
+        containers: [
+          { kind: "Project", id: "x" },
+          { kind: "project", id: "y" },
+        ],
+      }),
+    ).toBe(false);
   });
 });
 

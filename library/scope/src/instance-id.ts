@@ -34,10 +34,32 @@ const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const INSTANCE_ID_PATTERN = new RegExp(
   `^(${KIND_SOURCE})-(\\d{4}-\\d{2}-\\d{2})-([${ALPHABET}]{${INSTANCE_ID_CHARS}})$`,
 );
-/** The shape every generated id shares, suffix included — what a legacy id matches too, with any other suffix. */
-export const INSTANCE_ID_SHAPE_PATTERN = new RegExp(
-  `^(${KIND_SOURCE})-(\\d{4}-\\d{2}-\\d{2})-(.+)$`,
+/** The legacy generated id: the same shape with the old 8-hex suffix. */
+const LEGACY_INSTANCE_ID_PATTERN = new RegExp(
+  `^(${KIND_SOURCE})-(\\d{4}-\\d{2}-\\d{2})-([0-9a-f]{8})$`,
 );
+
+const INSTANCE_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const INSTANCE_MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+/**
+ * Whether `date` is a real UTC calendar day written `YYYY-MM-DD`: years `0000`–`9999`, months
+ * `01`–`12`, and a day that exists in that month — leap years included, so `2024-02-29` is a
+ * date while `2026-02-30` is not. The one validator every instance id's date segment goes
+ * through, shared by formatting, generating and parsing.
+ */
+export function isValidInstanceIdDate(date: string): boolean {
+  if (typeof date !== "string") return false;
+  const match = INSTANCE_DATE_PATTERN.exec(date);
+  if (match === null) return false;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (month < 1 || month > 12) return false;
+  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+  const monthDays = month === 2 && isLeap ? 29 : INSTANCE_MONTH_DAYS[month - 1]!;
+  return day >= 1 && day <= monthDays;
+}
 
 /** One decoded suffix: who owns the resource, and its per-server per-day random bits. */
 export interface InstancePayload {
@@ -113,7 +135,7 @@ export function decodeInstancePayload(suffix: string): InstancePayload {
       `an instance payload encodes as exactly ${INSTANCE_ID_CHARS} Base58 characters, got ${suffix.length}`,
     );
   }
-  const bytes = decodeFixedBase58(suffix, INSTANCE_ID_BYTES);
+  const bytes = decodeFixedBase58(suffix, INSTANCE_ID_BYTES, INSTANCE_ID_CHARS);
   return {
     serverId: numberFromBytes(bytes.subarray(0, SERVER_ID_BYTES)),
     random: numberFromBytes(bytes.subarray(SERVER_ID_BYTES)),
@@ -129,19 +151,25 @@ export function tryDecodeInstancePayload(suffix: string): InstancePayload | null
   }
 }
 
-/** Writes the full id around a validated kind, date and 14-character suffix. */
+/** Writes the full id around a validated kind, UTC calendar date and 14-character suffix. */
 export function formatInstanceId(kind: string, date: Date, suffix: string): string {
   if (!INSTANCE_KIND_PATTERN.test(kind)) {
     throw new TypeError(
       `an instance kind must match ${INSTANCE_KIND_PATTERN.source}, got '${kind}'`,
     );
   }
-  if (suffix.length !== INSTANCE_ID_CHARS || !isBase58Text(suffix)) {
+  const dateText = formatDateUtc(date);
+  if (!isValidInstanceIdDate(dateText)) {
     throw new TypeError(
-      `an instance payload encodes as exactly ${INSTANCE_ID_CHARS} Base58 characters, got '${suffix}'`,
+      `an instance id's date is a UTC calendar day YYYY-MM-DD, got '${dateText}'`,
     );
   }
-  return `${kind}-${formatDateUtc(date)}-${suffix}`;
+  if (tryDecodeInstancePayload(suffix) === null) {
+    throw new TypeError(
+      `an instance payload encodes as exactly ${INSTANCE_ID_CHARS} Base58 characters under 2^${INSTANCE_ID_BITS}, got '${suffix}'`,
+    );
+  }
+  return `${kind}-${dateText}-${suffix}`;
 }
 
 /** Mints a fresh self-routing instance id for `serverId` (see the module header). */
@@ -171,6 +199,7 @@ export function generateInstanceId(
 export function parseInstanceId(id: string): ParsedInstanceId | null {
   const match = INSTANCE_ID_PATTERN.exec(id);
   if (match === null) return null;
+  if (!isValidInstanceIdDate(match[2]!)) return null;
   const payload = tryDecodeInstancePayload(match[3]!);
   if (payload === null) return null;
   return {
@@ -187,9 +216,14 @@ export function isSelfRoutingInstanceId(id: string): boolean {
   return parseInstanceId(id) !== null;
 }
 
-/** Whether `id` has the generated shape but a non-self-routing suffix — today's legacy `<kind>-YYYY-MM-DD-<hex>` ids. */
+/**
+ * Whether `id` is a legacy generated id — the `<kind>-YYYY-MM-DD-<8-hex>` form, real calendar
+ * date included. A malformed or overflowing self-routing suffix is neither self-routing nor
+ * legacy: it is just a broken id.
+ */
 export function isLegacyInstanceId(id: string): boolean {
-  return INSTANCE_ID_SHAPE_PATTERN.test(id) && !isSelfRoutingInstanceId(id);
+  const match = LEGACY_INSTANCE_ID_PATTERN.exec(id);
+  return match !== null && isValidInstanceIdDate(match[2]!);
 }
 
 /**

@@ -9,6 +9,8 @@ import { scopeOf, type Scope } from "../src/scope.js";
 
 const SCOPE: Scope = scopeOf(scopeOf(1).serverId, [{ kind: "project", id: "penguin" }]);
 const CTX: ScopeLifecycleContext = { reason: "user_delete" };
+/** The owner's no-op removal: every test that does not care what the owner did. */
+const NO_DELETE = () => {};
 
 function lifecycleWith(...participants: ScopeLifecycleParticipant[]): DefaultScopeLifecycle {
   return new DefaultScopeLifecycle(
@@ -31,7 +33,7 @@ const recorder = () => {
 };
 
 describe("the happy cascade", () => {
-  it("runs deleting in contribution order, then deleted in reverse", async () => {
+  it("runs deleting in contribution order, the owner's removal, then deleted in reverse", async () => {
     const rec = recorder();
     const outcome = await lifecycleWith(
       {
@@ -49,14 +51,21 @@ describe("the happy cascade", () => {
           rec.note("c.deleted")();
         },
       },
-    ).deleteScope(SCOPE, CTX);
+    ).deleteScope(SCOPE, CTX, rec.note("owner.remove"));
     rec.note("end")();
-    expect(rec.calls).toEqual(["a.deleting", "b.deleting", "c.deleted", "a.deleted", "end"]);
+    expect(rec.calls).toEqual([
+      "a.deleting",
+      "b.deleting",
+      "owner.remove",
+      "c.deleted",
+      "a.deleted",
+      "end",
+    ]);
     expect(outcome).toEqual({ deleted: true, cleanupErrors: [] });
   });
 
-  it("runs with no participants at all", async () => {
-    const outcome = await lifecycleWith().deleteScope(SCOPE, CTX);
+  it("runs with no participants at all, owner removal included", async () => {
+    const outcome = await lifecycleWith().deleteScope(SCOPE, CTX, NO_DELETE);
     expect(outcome).toEqual({ deleted: true, cleanupErrors: [] });
   });
 
@@ -65,6 +74,7 @@ describe("the happy cascade", () => {
     const outcome = await lifecycleWith({ onScopeDeleted: rec.note("only.deleted") }).deleteScope(
       SCOPE,
       CTX,
+      NO_DELETE,
     );
     expect(outcome.deleted).toBe(true);
     expect(rec.calls).toEqual(["only.deleted"]);
@@ -78,9 +88,74 @@ describe("the happy cascade", () => {
       { id: "p2", label: "p2" },
     ]);
   });
+
+  it("hands the owner's removal the scope and runs it exactly once", async () => {
+    let ran = 0;
+    const outcome = await lifecycleWith().deleteScope(SCOPE, CTX, () => {
+      ran += 1;
+    });
+    expect(outcome.deleted).toBe(true);
+    expect(ran).toBe(1);
+  });
 });
 
-describe("error handling", () => {
+describe("the owner-supplied removal (MAJOR-2)", () => {
+  it("runs performDelete between the two hook phases, after every deleting hook", async () => {
+    const rec = recorder();
+    await lifecycleWith(
+      { onScopeDeleting: rec.note("pre") },
+      { onScopeDeleted: rec.note("post") },
+    ).deleteScope(SCOPE, CTX, rec.note("remove"));
+    expect(rec.calls).toEqual(["pre", "remove", "post"]);
+  });
+
+  it("skips the deleted phase entirely when performDelete throws — no cleanup over unremoved data", async () => {
+    const rec = recorder();
+    const outcome = await lifecycleWith(
+      { onScopeDeleted: rec.note("a.deleted") },
+      { onScopeDeleted: rec.note("b.deleted") },
+    ).deleteScope(SCOPE, CTX, () => {
+      throw new Error("drop table failed");
+    });
+    expect(rec.calls).toEqual([]); // neither deleted hook ran
+    expect(outcome.deleted).toBe(false);
+    expect(outcome.phase).toBe("removing");
+    expect(outcome.failed).toBe("owner");
+    expect(outcome.error).toBe("drop table failed");
+    expect(outcome.cleanupErrors).toEqual([]);
+  });
+
+  it("never runs performDelete when a deleting hook aborts first", async () => {
+    const rec = recorder();
+    const outcome = await lifecycleWith({
+      onScopeDeleting: () => {
+        throw new Error("agent purge failed");
+      },
+    }).deleteScope(SCOPE, CTX, rec.note("owner.remove"));
+    expect(rec.calls).toEqual([]); // the owner never touched anything
+    expect(outcome.deleted).toBe(false);
+    expect(outcome.phase).toBe("deleting");
+    expect(outcome.failed).toBe("p0");
+    expect(outcome.error).toBe("agent purge failed");
+  });
+
+  it("reports a non-Error owner throw as text, still without running cleanup", async () => {
+    const outcome = await lifecycleWith().deleteScope(SCOPE, CTX, () => {
+      throw "just a string";
+    });
+    expect(outcome.deleted).toBe(false);
+    expect(outcome.phase).toBe("removing");
+    expect(outcome.failed).toBe("owner");
+    expect(outcome.error).toBe("just a string");
+  });
+
+  it("accepts a synchronous owner removal and still answers deleted", async () => {
+    const outcome = await lifecycleWith().deleteScope(SCOPE, CTX, () => {});
+    expect(outcome).toEqual({ deleted: true, cleanupErrors: [] });
+  });
+});
+
+describe("error handling around the hooks", () => {
   it("aborts the cascade when a deleting hook throws, and never reaches the deleted phase", async () => {
     const rec = recorder();
     const outcome = await lifecycleWith(
@@ -92,8 +167,8 @@ describe("error handling", () => {
         onScopeDeleted: rec.note("b.deleted"),
       },
       { onScopeDeleting: rec.note("c.deleting"), onScopeDeleted: rec.note("c.deleted") },
-    ).deleteScope(SCOPE, CTX);
-    expect(rec.calls).toEqual(["a.deleting"]); // c.deleting and every deleted hook stayed off
+    ).deleteScope(SCOPE, CTX, NO_DELETE);
+    expect(rec.calls).toEqual(["a.deleting"]); // c.deleting, the owner and every deleted hook stayed off
     expect(outcome.deleted).toBe(false);
     expect(outcome.phase).toBe("deleting");
     expect(outcome.failed).toBe("p1");
@@ -115,7 +190,7 @@ describe("error handling", () => {
           throw new Error("index drop failed");
         },
       },
-    ).deleteScope(SCOPE, CTX);
+    ).deleteScope(SCOPE, CTX, NO_DELETE);
     expect(outcome.deleted).toBe(true);
     expect(outcome.phase).toBeUndefined();
     expect(outcome.cleanupErrors).toEqual(["p2: index drop failed", "p0: cache sweep failed"]);
@@ -127,12 +202,12 @@ describe("error handling", () => {
       onScopeDeleting: () => {
         throw "just a string";
       },
-    }).deleteScope(SCOPE, CTX);
+    }).deleteScope(SCOPE, CTX, NO_DELETE);
     expect(outcome.deleted).toBe(false);
     expect(outcome.error).toBe("just a string");
   });
 
-  it("never throws, whatever the participants do", async () => {
+  it("never throws, whatever the participants and the owner do", async () => {
     const lifecycle = lifecycleWith({
       onScopeDeleting: () => {
         throw new Error("x");
@@ -141,6 +216,10 @@ describe("error handling", () => {
         throw new Error("y");
       },
     });
-    await expect(lifecycle.deleteScope(SCOPE, CTX)).resolves.toBeDefined();
+    await expect(
+      lifecycle.deleteScope(SCOPE, CTX, () => {
+        throw new Error("z");
+      }),
+    ).resolves.toBeDefined();
   });
 });

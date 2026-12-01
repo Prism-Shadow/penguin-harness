@@ -44,6 +44,10 @@
       "types": "./dist/qid.d.ts",
       "import": "./dist/qid.js"
     },
+    "./resource-ref": {
+      "types": "./dist/resource-ref.d.ts",
+      "import": "./dist/resource-ref.js"
+    },
     "./provider": {
       "types": "./dist/provider.d.ts",
       "import": "./dist/provider.js"

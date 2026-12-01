@@ -47,7 +47,7 @@ export function decodeServerId(text: string): number {
       `a serverId encodes as exactly ${SERVER_ID_CHARS} Base58 characters, got ${text.length}`,
     );
   }
-  const bytes = decodeFixedBase58(text, SERVER_ID_BYTES);
+  const bytes = decodeFixedBase58(text, SERVER_ID_BYTES, SERVER_ID_CHARS);
   let value = 0n;
   for (const byte of bytes) value = (value << 8n) | BigInt(byte);
   return Number(value);

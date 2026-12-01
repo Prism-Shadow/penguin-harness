@@ -75,27 +75,36 @@ describe("fixed-width encode/decode", () => {
       const bytes = bytesOf(i, 255 - i, i ^ 0x5a, 0, 42, 7);
       const text = encodeFixedBase58(bytes, 9);
       expect(text.length).toBe(9);
-      expect([...decodeFixedBase58(text, 6)]).toEqual([...bytes]);
+      expect([...decodeFixedBase58(text, 6, 9)]).toEqual([...bytes]);
     }
   });
 
   it("zero-fills the high bytes when the value is small", () => {
-    expect([...decodeFixedBase58("111111111", 6)]).toEqual([0, 0, 0, 0, 0, 0]);
-    expect([...decodeFixedBase58("111111112", 6)]).toEqual([0, 0, 0, 0, 0, 1]);
+    expect([...decodeFixedBase58("111111111", 6, 9)]).toEqual([0, 0, 0, 0, 0, 0]);
+    expect([...decodeFixedBase58("111111112", 6, 9)]).toEqual([0, 0, 0, 0, 0, 1]);
   });
 
   it("refuses a value wider than the byte length", () => {
     // 58^2 - 1 = 3363 fits in two bytes; 3364 would need three
     const wide = base58Encode(bytesOf(0x0d, 0x24)).padStart(2, "1");
-    expect(() => decodeFixedBase58(wide, 1)).toThrow(RangeError);
+    expect(() => decodeFixedBase58(wide, 1, wide.length)).toThrow(RangeError);
     expect(() => encodeFixedBase58(bytesOf(255, 255, 255, 255, 255, 255, 255), 9)).toThrow(
       RangeError,
     );
   });
 
+  it("refuses a text whose length is not the exact character width", () => {
+    // an unpadded value: 3396 needs "1Un"-shaped text, but a 6-byte field is always 9 characters
+    expect(() => decodeFixedBase58("2", 6, 9)).toThrow(RangeError);
+    expect(() => decodeFixedBase58("", 6, 9)).toThrow(RangeError);
+    expect(() => decodeFixedBase58("1111111111", 6, 9)).toThrow(RangeError); // 10 chars, one too many
+    expect([...decodeFixedBase58("111111111", 6, 9)]).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
   it("rejects non-alphabet characters and non-positive widths", () => {
-    expect(() => decodeFixedBase58("012345678", 6)).toThrow(Base58DecodeError);
-    expect(() => decodeFixedBase58("111111111", 0)).toThrow(RangeError);
+    expect(() => decodeFixedBase58("012345678", 6, 9)).toThrow(Base58DecodeError);
+    expect(() => decodeFixedBase58("111111111", 0, 9)).toThrow(RangeError);
+    expect(() => decodeFixedBase58("111111111", 6, 0)).toThrow(RangeError);
     expect(() => encodeFixedBase58(bytesOf(1), 0)).toThrow(RangeError);
   });
 });

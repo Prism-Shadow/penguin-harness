@@ -8,6 +8,7 @@ export * from "./base58.js";
 export * from "./server-id.js";
 export * from "./instance-id.js";
 export * from "./scope.js";
+export * from "./resource-ref.js";
 export * from "./qid.js";
 export * from "./provider.js";
 export * from "./registry.js";

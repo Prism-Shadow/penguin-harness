@@ -7,7 +7,9 @@
  * Authorization composes the per-dimension grants as an intersection, outermost container
  * first (PRFC-0030's effective view is the intersection of its layers); a scope with no
  * containers is the bare server root, where no dimension provider has a say, so the answer
- * is granted. Layout resolution asks the innermost provider that keeps a layout.
+ * is granted. Membership composes the same way over the providers that declare it. Layout
+ * resolution resolves the whole chain first, then asks the innermost provider that keeps a
+ * layout — with the parent chain in hand, so a nested dimension can answer for itself.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { Slot } from "@prismshadow/penguin-core/kernel";
@@ -17,6 +19,8 @@ import type {
   ResolvedContainer,
   ScopeAuthorizeRequest,
   ScopeDimensionAuthorizeRequest,
+  ScopeMembershipRequest,
+  ScopeParentPrefix,
   ScopeProvider,
   ScopeResolutionContext,
 } from "./provider.js";
@@ -64,7 +68,7 @@ export interface ResolvedScope {
   containers: ResolvedContainer[];
 }
 
-/** The scope registry: parse, validate, resolve, authorize and lay out scopes across the registered dimensions. */
+/** The scope registry: parse, validate, resolve, authorize, check membership and lay out scopes across the registered dimensions. */
 @Interface()
 export abstract class ScopeRegistry {
   /** Every registered dimension, in contribution order. */
@@ -77,6 +81,13 @@ export abstract class ScopeRegistry {
   abstract validate(scope: Scope): void;
   /** Resolves every container through its provider; throws on an unknown dimension or a container nothing answers for. */
   abstract resolve(scope: Scope, ctx: ScopeResolutionContext): Promise<ResolvedScope>;
+  /**
+   * Whether the actor belongs inside the scope at all: the intersection of the dimensions
+   * that declare `hasMembership` (the ones without it take no part), and the bare server
+   * root is inside for everyone. This is the coarse question — capability grants are
+   * `authorize`'s, and membership never answers those for them.
+   */
+  abstract membership(req: ScopeMembershipRequest): Promise<boolean>;
   /** The intersection of the dimensions' grants, outermost first; a bare server-root scope is granted. */
   abstract authorize(req: ScopeAuthorizeRequest): Promise<boolean>;
   /** The scope's disk layout, from the innermost provider that keeps one; null when no dimension does. */
@@ -99,7 +110,10 @@ export class DefaultScopeRegistry implements ScopeRegistry {
   }
 
   providers(): RegisteredScopeProvider[] {
-    return [...this.entries];
+    // frozen copies: a caller trimming or retitling an entry must not reach the registry's own state
+    return Object.freeze(
+      this.entries.map((entry) => Object.freeze({ ...entry }) as RegisteredScopeProvider),
+    ) as RegisteredScopeProvider[];
   }
 
   providerOf(kind: string): ScopeProvider | undefined {
@@ -129,26 +143,60 @@ export class DefaultScopeRegistry implements ScopeRegistry {
     }
   }
 
-  async resolve(scope: Scope, ctx: ScopeResolutionContext): Promise<ResolvedScope> {
+  /** Resolves the whole chain, outermost first; each provider sees its exclusive parent prefix. */
+  private async resolveContainers(
+    scope: Scope,
+    ctx: ScopeResolutionContext,
+  ): Promise<ResolvedContainer[]> {
     this.validate(scope);
     const containers: ResolvedContainer[] = [];
     for (const container of scope.containers) {
       const provider = this.providerOf(container.kind)!;
-      const resolved = await provider.resolve(container, ctx);
+      const parentPrefix: ScopeParentPrefix = [...containers];
+      const resolved = await provider.resolve(container, parentPrefix, ctx);
       if (resolved === null) {
         throw new UnresolvedScopeError(container);
       }
       containers.push(resolved);
     }
+    return containers;
+  }
+
+  async resolve(scope: Scope, ctx: ScopeResolutionContext): Promise<ResolvedScope> {
+    const containers = await this.resolveContainers(scope, ctx);
     return { scope, containers };
   }
 
-  async authorize(req: ScopeAuthorizeRequest): Promise<boolean> {
+  async membership(req: ScopeMembershipRequest): Promise<boolean> {
+    this.validate(req.scope);
+    if (req.actorId !== undefined && (typeof req.actorId !== "string" || req.actorId === "")) {
+      throw new TypeError(
+        `an actorId is a non-empty string or undefined, got ${typeof req.actorId}`,
+      );
+    }
     for (const container of req.scope.containers) {
-      const provider = this.providerOf(container.kind);
-      if (provider === undefined) {
-        throw new UnknownScopeDimensionError(container.kind);
-      }
+      const provider = this.providerOf(container.kind)!;
+      if (provider.hasMembership === undefined) continue;
+      if (!(await provider.hasMembership(container, { actorId: req.actorId }))) return false;
+    }
+    return true;
+  }
+
+  async authorize(req: ScopeAuthorizeRequest): Promise<boolean> {
+    // every input is validated before any provider runs: a provider never sees a malformed question
+    this.validate(req.scope);
+    if (typeof req.capability !== "string" || req.capability === "") {
+      throw new TypeError(
+        `a capability is a non-empty string, got ${JSON.stringify(req.capability)}`,
+      );
+    }
+    if (req.actorId !== undefined && (typeof req.actorId !== "string" || req.actorId === "")) {
+      throw new TypeError(
+        `an actorId is a non-empty string or undefined, got ${typeof req.actorId}`,
+      );
+    }
+    for (const container of req.scope.containers) {
+      const provider = this.providerOf(container.kind)!;
       const question: ScopeDimensionAuthorizeRequest = { ...req, container };
       if (!(await provider.authorize(question))) return false;
     }
@@ -156,11 +204,13 @@ export class DefaultScopeRegistry implements ScopeRegistry {
   }
 
   async layout(scope: Scope, ctx: ScopeResolutionContext): Promise<ScopeLayout | null> {
-    this.validate(scope);
-    for (const container of [...scope.containers].reverse()) {
+    const containers = await this.resolveContainers(scope, ctx);
+    for (let i = containers.length - 1; i >= 0; i--) {
+      const container = containers[i]!;
       const provider = this.providerOf(container.kind);
       if (provider?.resolveLayout === undefined) continue;
-      const layout = await provider.resolveLayout(scope, ctx);
+      const parentPrefix: ScopeParentPrefix = containers.slice(0, i);
+      const layout = await provider.resolveLayout(container, parentPrefix, ctx);
       if (layout !== null) return layout;
     }
     return null;
