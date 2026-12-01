@@ -58,13 +58,37 @@
 | **SSE 事件流** | 缓存只追加前缀 `[0..lastSeq]` | 基于 `Last-Event-ID: <epoch>-<seq>` 三档续传（环形缓冲 -> 落盘 Trace -> `resync_required`） |
 | **双向交互 WS** | 不缓存按键/指令（可保留屏显回看） | 冻结画面，重连后全量重绘当前屏/帧，绝不重放离线按键 |
 
+### 协议、序列化与校验（`ifaces.json`）及开放兼容
+
+路由按两档编解码模式声明，既保证 Penguin 自有 API 严格受契约约束，又兼容外部生态：
+
+- **强契约模式（`codec: "typed"`，所有 Penguin 自有 API 默认采用）**：
+  - 每个端点显式声明协议类型（`rpc`、`sse`、`ws`、`blob`）、序列化方式（HTTP 默认 `application/json`，控制面通道可协商 JSON/二进制帧），并将入参、出参与事件结构投影进 `ifaces.json`。
+  - 一份契约同时承担三项职责：插件热加载/升级前的静态兼容性校验、HTTP 管道内的统一运行时入参校验，以及前端/CLI/Tool 强类型契约生成。
+- **开放逃生舱（`codec: "raw"`）**：
+  - 第三方 Webhook（原始签名请求体）、外部协议适配层（OpenAI/Anthropic 代理、MCP HTTP、OAuth HTML 回调）、原始二进制流与自定义子协议 WS 可显式声明 `codec: "raw"`，绕过统一 JSON 编解码与入参 schema 校验，但仍受规范 Scope 路由与路由级权限治理。
+
+### 插件作用域与按用户 / 组织动态投影（PRFC-0004 + PRFC-0026）
+
+在多用户、多项目、多组织部署中，同一个规范路径与同一个已加载 UI 模块对不同调用方呈现的内容并不相同。有效可见能力由三层交集决定：
+
+```text
+EffectiveCapabilities(Scope, Actor) =
+    ProcessLoadedPlugins(serverId)           // 进程级物理加载并集（PRFC-0004）
+  ∩ ScopeEnabledPlugins(Scope)               // 机器 / 项目 / 组织作用域开关（PRFC-0004）
+  ∩ ActorGrantedCapabilities(Actor, Scope)   // 用户 / 组织角色路由授权（PRFC-0026）
+```
+
+- **服务端强门控**：即使某插件因其他项目需求已加载进进程，只要目标 `Scope` 未启用该插件，对应路由一律返回 `404`（宛如未安装）；已授权的列表与 `@self` 路由按 `(Scope, Actor)` 过滤返回数据。
+- **UI 模块动态投影**：服务端按 `(Scope, Actor)` 下发轻量 UI 能力清单；已加载的前端模块依据该清单过滤各 Slot 的可见性，使同一份 UI 模块在不同用户、项目与组织间实时呈现不同界面而无需重新加载代码。前端过滤仅属交互投影，安全边界始终由服务端保证。
+
 ### 权限联动缓存与侧信道配置策略
 
 权限校验直接联动路由级授权模型（显式 `routeId`、声明式 `ROLE_TREE`、`@self` / `@withAsk` Refiner 及角色绑定会话——对应授权规范 PRFC-0026）：
 
-- **先鉴权、后读缓存**：仅允许缓存 `*.read` 路由；每条缓存携带 `cacheAuthTag`（`routeId`、目标 Scope `Qid`、所需 Refiner、`aclEpoch`）。所有写操作与 `@withAsk` 路由一律绕过缓存直达属主节点。
+- **先鉴权、后读缓存与 `varyBy` 分区**：仅允许缓存 `*.read` 路由；每条缓存携带 `cacheAuthTag`（`routeId`、目标 Scope `Qid`、所需 Refiner、`aclEpoch` 与 `varyBy: "scope" | "role" | "actor"`）。凡响应内容随调用方或组织变化的接口（如 UI 能力清单、按权限过滤的列表、`@self` 路由），声明 `varyBy: "actor"` 或 `"role"` 以防缓存串视图。所有写操作与 `@withAsk` 路由一律绕过缓存直达属主节点。
 - **侧信道策略——默认不考虑侧信道，需要时可配置**：
-  - 默认模式（`cacheIsolation: "auth-checked"`）：每次命中缓存前严格执行权限校验，杜绝直接越权数据泄露；但允许同权调用方共享缓存本体与并发请求合并（Singleflight），**默认不防御跨用户的时间与存在性侧信道**。
+  - 默认模式（`cacheIsolation: "auth-checked"`）：每次命中缓存前严格执行权限校验，杜绝直接越权数据泄露；但在 `varyBy: "scope"` / `"role"` 路由上允许同权调用方共享缓存本体与并发请求合并（Singleflight），**默认不防御跨用户的时间与存在性侧信道**。
   - 严格隔离模式（`cacheIsolation: "per-actor"`，可选配置）：面向多租户或高敏感部署，开启后将 `actorId` 纳入缓存键、`dcache` 键与 Singleflight 键（并将无权路径统一归一为 `404`）。
 
 ## Reference-level explanation

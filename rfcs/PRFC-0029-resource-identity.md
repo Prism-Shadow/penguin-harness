@@ -32,16 +32,21 @@ Encoding nested scopes into opaque hashes (such as `scp_7k9m2x4p1q8r`) degrades 
 ### Two node identities: `machineId` vs `serverId`
 
 - **`machineId`** identifies the physical or virtual operating-system host (hardware, local GPU, OS sandbox capabilities). Multiple server roots on the same host share a `machineId`.
-- **`serverId`** identifies a single Penguin server data root (unifying the existing server own-id and install-id). `serverId` is the routing and ownership anchor in the server mesh.
-- Each known `serverId` may carry a human-readable ASCII **server alias** (such as `@local` or `@gpu01`) mapped locally to its immutable `serverId`. Renaming an alias never alters the underlying `serverId`.
+- **`serverId`** identifies a single Penguin server data root (unifying the existing server own-id and install-id). `serverId` is a **48-bit (6-byte)** identifier encoded in fixed-width **9-character Base58** (for example `4k9Tz2mPq` — URL-safe, free of `-`/`_`/ambiguous glyphs, and double-click selectable). `serverId` is the routing and ownership anchor in the server mesh.
+- Each known `serverId` may optionally carry a human-readable ASCII **server alias** (such as `@local` or `@gpu01`) mapped locally to its immutable `serverId`. Renaming an alias never alters the underlying `serverId`.
 
 ### Dual identity: Readable address (`Ref`) and immutable handle (`Qid`)
 
 Every resource has two aligned representations:
 
 - **Readable Reference (`Ref`)**: composed of a **Scope** and a **Resource**, intended for URLs, CLI arguments, logs, and user-facing links.
-  - A **Scope** contains **at least a `serverId`** (written via its `@alias` or canonical `serverId`, with `@local` omittable when unambiguous) and zero or more container segments (for example project or organization slugs).
-  - A **Resource** identifier is **format-agnostic**: it may be an ASCII slug (`agent/coder`, `page/roadmap`), a sequential number (`tkt/42`), a readable hybrid slug (`ses/42-fix-auth`), or a legacy identifier (`session-2026-12-01-deadbeef`). The owning server is solely responsible for guaranteeing uniqueness of the resource identifier within its scope.
+  - A **Scope** contains **at least a `serverId`** (written via its 9-char Base58 `serverId` or local `@alias`, with `@local` omittable when unambiguous) and zero or more container segments (for example project or organization slugs).
+  - A **Resource** identifier is **format-agnostic**: it may be a user-chosen ASCII slug (`agent/coder`, `page/roadmap`), a self-routing generated instance ID (`session-2026-12-01-4k9Tz2mPq7xW8n`), or a legacy local identifier (`session-2026-12-01-deadbeef`). The owning server is solely responsible for guaranteeing uniqueness of the resource identifier within its scope.
+- **Self-routing 80-bit generated IDs (`<kind>-YYYY-MM-DD-<14-char Base58>`)**:
+  - For machine-generated instance resources (`session`, `ticket`, `page`), the recommended canonical format preserves the familiar `<kind>-YYYY-MM-DD-` prefix followed by a **14-character fixed-width Base58** suffix losslessly encoding **80 bits (10 bytes)**:
+    - **High 48 bits (bytes 0–5)**: the owning server's `serverId`.
+    - **Low 32 bits (bytes 6–9)**: per-server per-day random bits checked for uniqueness against the owner's local store.
+  - Because $58^{14} > 2^{80}$, all 80 bits round-trip losslessly in 14 Base58 characters (only 6 characters longer than the legacy 8-hex suffix). Decoding the 14-character suffix recovers the 48-bit owning `serverId` in $O(1)$ without any central lookup table, making even bare instance IDs self-routing and globally collision-free across peers.
 - **Immutable Handle (`Qid`)**: the tuple `(serverId, scopeUid, kind, resourceUid)` (with an optional monotonic `vers`), used internally by caches, subscriptions, and cross-node routing. Even if two servers independently create identical legacy resource strings, their `Qid`s never collide because `serverId` is mandatory.
 
 ### Single-writer ownership

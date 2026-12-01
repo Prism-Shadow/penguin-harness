@@ -58,13 +58,37 @@ Domain plugins mount their handlers under `res/<kind>` without hard-coding wheth
 | **SSE Event Streams** | Cache append-only prefix `[0..lastSeq]` | 3-tier recovery via `Last-Event-ID: <epoch>-<seq>` (ring buffer -> persisted trace -> `resync_required`) |
 | **Interactive WS** | No input/command replay cache (optional screen scrollback snapshot) | Freeze UI + full screen/frame redraw on reconnect; never replay offline keystrokes |
 
+### Protocol, serialization, and validation (`ifaces.json`) with open compatibility
+
+Every route declares its codec tier so Penguin's own APIs stay strictly typed while external protocols remain first-class:
+
+- **Typed contract APIs (`codec: "typed"`, default for all native Penguin APIs)**:
+  - Each route declares its protocol class (`rpc`, `sse`, `ws`, `blob`), serialization (`application/json` over HTTP, negotiable JSON/binary frames over control sockets), and structural input/output/event schemas projected into `ifaces.json`.
+  - One contract serves three roles: static HMR/plugin compatibility verification before activation, centralized runtime parameter/body validation in the HTTP pipeline, and automated client/CLI/tool schema derivation.
+- **Open raw escape hatch (`codec: "raw"`)**:
+  - Third-party webhooks (signature-verified raw bodies), external protocol adapters (OpenAI/Anthropic proxies, MCP HTTP, OAuth HTML callbacks), static/large binary streams, and custom WebSocket subprotocols MAY declare `codec: "raw"` to bypass unified JSON serialization and body schema validation while remaining governed by canonical Scope routing and route-level authorization.
+
+### Plugin scope and per-actor / per-org projection (PRFC-0004 + PRFC-0026)
+
+In a multi-user, multi-project, and multi-organization deployment, the same canonical path and the same loaded UI module can produce different views for different callers. Effective visibility is the intersection of three layers:
+
+```text
+EffectiveCapabilities(Scope, Actor) =
+    ProcessLoadedPlugins(serverId)           // process-wide loaded union (PRFC-0004)
+  ∩ ScopeEnabledPlugins(Scope)               // machine / project / org activation (PRFC-0004)
+  ∩ ActorGrantedCapabilities(Actor, Scope)   // user / org-role route grants (PRFC-0026)
+```
+
+- **Server enforcement**: if a plugin is loaded in the process for another project but disabled for the addressed `Scope`, routes belonging to that plugin answer `404` as if uninstalled. Authorized list and `@self` routes filter data according to `(Scope, Actor)`.
+- **UI module projection**: the server exposes a scoped UI capability manifest for `(Scope, Actor)`. Loaded frontend modules evaluate their slot visibility predicates against this manifest so the same UI module adapts dynamically per user, project, and organization without reloading bundles. Frontend filtering is strictly a UX projection; backend enforcement remains authoritative.
+
 ### Authorization-coupled caching and side-channel posture
 
 Authorization follows route-level grants (named `routeId`, declarative role tree, context refiners such as `@self` and `@withAsk`, and role-bound sessions — coordinated with the authorization specification PRFC-0026):
 
-- **Auth before cache hit**: only `*.read` routes may be cached. Every cached entry carries a `cacheAuthTag` (`routeId`, target scope `Qid`, required refiners, `aclEpoch`). Mutations and `@withAsk` routes always bypass cache directly to the owning server.
+- **Auth before cache hit & `varyBy` partitioning**: only `*.read` routes may be cached. Every cached entry carries a `cacheAuthTag` (`routeId`, target scope `Qid`, required refiners, `aclEpoch`, and `varyBy: "scope" | "role" | "actor"`). Routes whose response content varies by caller or organization (such as scoped UI manifests, filtered lists, or `@self` routes) declare `varyBy: "actor"` or `"role"` so distinct views never collide in cache. Mutations and `@withAsk` routes always bypass cache directly to the owning server.
 - **Default posture — side-channel defense off by default, opt-in when needed**:
-  - Default (`cacheIsolation: "auth-checked"`): strictly prevents direct cross-user data leaks by evaluating authorization before returning any cached response, while allowing authorized peers with equivalent grants to share cached bodies and in-flight request coalescing. Cross-user timing and existence side channels are **not** defended by default.
+  - Default (`cacheIsolation: "auth-checked"`): strictly prevents direct cross-user data leaks by evaluating authorization before returning any cached response, while allowing authorized peers with equivalent grants (on `varyBy: "scope"` / `"role"` routes) to share cached bodies and in-flight request coalescing. Cross-user timing and existence side channels are **not** defended by default.
   - Opt-in (`cacheIsolation: "per-actor"`): for multi-tenant or high-sensitivity deployments, operators may enable per-actor isolation so cache keys, `dcache` entries, and request coalescing keys include `actorId` (and unauthorized paths normalize to `404`).
 
 ## Reference-level explanation

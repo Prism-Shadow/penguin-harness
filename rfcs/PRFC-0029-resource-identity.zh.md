@@ -32,16 +32,21 @@
 ### 区分两类节点标识：`machineId` 与 `serverId`
 
 - **`machineId`**：标识物理或虚拟操作系统宿主机（硬件、GPU、OS 沙箱能力）；同宿主机上的多个数据根共享同一 `machineId`。
-- **`serverId`**：标识单个 Penguin 服务器数据根（统一现有 server own-id 与 install-id），作为多机网格中的路由与属主锚点。
-- 每个已知 `serverId` 可配置人类可读的 ASCII **服务器别名**（如 `@local`、`@gpu01`），在本地映射到不可变 `serverId`。修改别名不影响底层 `serverId`。
+- **`serverId`**：标识单个 Penguin 服务器数据根（统一现有 server own-id 与 install-id），采用 **48 bit（6 字节）定长 9 位 Base58** 编码（如 `4k9Tz2mPq`——URL 安全、无 `-`/`_` 与易混字符、支持双击全选），作为多机网格中的路由与属主锚点。
+- 每个已知 `serverId` 可选配置人类可读的 ASCII **服务器别名**（如 `@local`、`@gpu01`），在本地映射到不可变 `serverId`。修改别名不影响底层 `serverId`。
 
 ### 双轨标识：可读地址（`Ref`）与不可变句柄（`Qid`）
 
 每个资源同时具备两层一致表示：
 
 - **可读引用（`Ref`）**：由 **Scope** 与 **Resource** 组成，用于 URL、CLI 参数、日志与用户可见链接。
-  - **Scope** **至少包含一个 `serverId`**（书写时可使用 `@alias` 或原始 `serverId`，本机 `@local` 在无歧义时可省略），其后可按需挂载零个或多个容器段（如 project、org）。
-  - **Resource** **格式开放随意**：可以是 ASCII 名称（`agent/coder`、`page/roadmap`）、序号（`tkt/42`）、可读锚点混合 slug（`ses/42-fix-auth`）或历史格式（`session-2026-12-01-deadbeef`）。属主服务器全权负责保证该 Resource 在其 Scope 内的唯一性。
+  - **Scope** **至少包含一个 `serverId`**（书写时可使用 9 位 Base58 `serverId` 或本地 `@alias`，本机 `@local` 在无歧义时可省略），其后可按需挂载零个或多个容器段（如 project、org）。
+  - **Resource** **格式开放随意**：可以是用户编写的 ASCII 名称（`agent/coder`、`page/roadmap`）、自带路由能力的 80-bit 生成式实例 ID（`session-2026-12-01-4k9Tz2mPq7xW8n`），或历史本地格式（`session-2026-12-01-deadbeef`）。属主服务器全权负责保证该 Resource 在其 Scope 内的唯一性。
+- **自带路由的 80-bit 生成式实例 ID（`<kind>-YYYY-MM-DD-<14位 Base58>`）**：
+  - 对机器生成的实例类资源（`session`、`ticket`、`page`），推荐保留既有 `<kind>-YYYY-MM-DD-` 前缀，后缀采用 **14 位定长 Base58** 无损编码 **80 bit（10 字节）**：
+    - **高 48 bit（字节 0–5）**：属主服务器的 `serverId`。
+    - **低 32 bit（字节 6–9）**：单节点单日随机位，由属主服务器在创建时查重保证本地绝对唯一。
+  - 因为 $58^{14} > 2^{80}$，14 位 Base58 可 1:1 无损承载完整 80 bit（仅比历史 8 位 hex 后缀多 6 字符）。任意节点将 14 位后缀解码回 10 字节即可 $O(1)$ 提取高 48 bit 属主 `serverId`，即使面对裸实例 ID 也能直接跨机路由且全球零碰撞。
 - **不可变句柄（`Qid`）**：`(serverId, scopeUid, kind, resourceUid)`（可附单调递增 `vers`），用于内部缓存键、流订阅与跨机路由。即便两台服务器独立生成了相同的历史本地 ID，只要带 `serverId` 锚点，其 `Qid` 绝不碰撞。
 
 ### 单写属主模型
