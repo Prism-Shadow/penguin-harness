@@ -10,7 +10,9 @@ const PROJECT: Scope = scopeOf(SERVER, [{ kind: "project", id: "penguin" }]);
 describe("formatQid", () => {
   it("appends one /<kind>/<id> pair to the scope's canonical text", () => {
     expect(formatQid(qidOf(ROOT, "agent", "coder"))).toBe(`@${SERVER}/agent/coder`);
-    expect(formatQid(qidOf(PROJECT, "agent", "coder"))).toBe(`@${SERVER}/project/penguin/agent/coder`);
+    expect(formatQid(qidOf(PROJECT, "agent", "coder"))).toBe(
+      `@${SERVER}/project/penguin/agent/coder`,
+    );
   });
 
   it("appends @<vers> when the version is set or asked for", () => {

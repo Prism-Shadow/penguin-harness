@@ -7,11 +7,14 @@
  * the way the server's tree composes them.
  */
 import { describe, expect, it } from "vitest";
-import { ProjectScopeProvider } from "@prismshadow/penguin-library-project/scope-provider";
-import { DefaultScopeRegistry, type RegisteredScopeProvider } from "../src/registry.js";
-import { scopeOf, type Scope } from "../src/scope.js";
-import { DefaultScopeLifecycle } from "../src/lifecycle.js";
-import type { ScopeProvider } from "../src/provider.js";
+import { ProjectScopeProvider } from "../src/scope-provider.js";
+import {
+  DefaultScopeRegistry,
+  type RegisteredScopeProvider,
+} from "@prismshadow/penguin-library-scope/registry";
+import { scopeOf, type Scope } from "@prismshadow/penguin-library-scope/scope";
+import { DefaultScopeLifecycle } from "@prismshadow/penguin-library-scope/lifecycle";
+import type { ScopeProvider } from "@prismshadow/penguin-library-scope/provider";
 
 const SERVER = scopeOf(0xc0ffee).serverId;
 const NO_CTX = {};
@@ -23,7 +26,7 @@ interface Row {
 }
 
 /** An in-memory Projects, answering findById only — all the provider reads. */
-function fakeProjects(rows: Row[]): Pick<import("@prismshadow/penguin-library-project").Projects, "findById"> {
+function fakeProjects(rows: Row[]): Pick<import("../src/index.js").Projects, "findById"> {
   return {
     findById: (projectId: string) => rows.find((row) => row.projectId === projectId) ?? null,
   };
@@ -74,7 +77,10 @@ describe("ProjectScopeProvider.parse", () => {
   it("accepts project ids: lowercase words joined by the username hyphen", () => {
     const parsed = provider();
     expect(parsed.parse("penguin")).toEqual({ kind: "project", id: "penguin" });
-    expect(parsed.parse("user-default_project")).toEqual({ kind: "project", id: "user-default_project" });
+    expect(parsed.parse("user-default_project")).toEqual({
+      kind: "project",
+      id: "user-default_project",
+    });
     expect(parsed.parse("a1_b2")).toEqual({ kind: "project", id: "a1_b2" });
   });
 
@@ -143,9 +149,9 @@ describe("through the registry and the lifecycle, as the tree composes them", ()
     expect(scope).toEqual(scopeOf(SERVER, [{ kind: "project", id: "penguin" }]));
     const resolved = await registry.resolve(scope, { actorId: "owner" });
     expect(resolved.containers).toEqual([{ kind: "project", id: "penguin" }]);
-    expect(
-      await registry.authorize({ scope, capability: "session.read", actorId: "owner" }),
-    ).toBe(true);
+    expect(await registry.authorize({ scope, capability: "session.read", actorId: "owner" })).toBe(
+      true,
+    );
     expect(
       await registry.authorize({ scope, capability: "session.read", actorId: "stranger" }),
     ).toBe(false);

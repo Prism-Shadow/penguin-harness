@@ -20,8 +20,8 @@ describe("instance payload (80-bit packing)", () => {
     const edges: [number | bigint, number | bigint][] = [
       [0, 0],
       [0n, 0xffffffffn],
-      [SERVER_ID_MAX - 1n, 0],
-      [SERVER_ID_MAX - 1n, 0xffffffffn],
+      [BigInt(SERVER_ID_MAX) - 1n, 0],
+      [BigInt(SERVER_ID_MAX) - 1n, 0xffffffffn],
       [123456789, 987654321],
     ];
     for (const [serverId, random] of edges) {
@@ -65,7 +65,10 @@ describe("instance payload (80-bit packing)", () => {
 
 describe("generateInstanceId", () => {
   it("writes the kind, the UTC date and a 14-char suffix", () => {
-    const id = generateInstanceId(123456789, "session", { date: new Date("2026-12-01T03:04:05Z"), random: RANDOM_4B });
+    const id = generateInstanceId(123456789, "session", {
+      date: new Date("2026-12-01T03:04:05Z"),
+      random: RANDOM_4B,
+    });
     const parts = id.split("-");
     expect(parts[0]).toBe("session");
     expect(parts.slice(1, 4).join("-")).toBe("2026-12-01");
@@ -75,12 +78,17 @@ describe("generateInstanceId", () => {
 
   it("formats dates in UTC, not the local zone", () => {
     // 2026-01-01T00:30Z is 2025-12-31 in zones behind UTC
-    const id = generateInstanceId(1, "ticket", { date: new Date("2026-01-01T00:30:00Z"), random: RANDOM_4B });
+    const id = generateInstanceId(1, "ticket", {
+      date: new Date("2026-01-01T00:30:00Z"),
+      random: RANDOM_4B,
+    });
     expect(id).toContain("2026-01-01-");
   });
 
   it("keeps the whole payload in the suffix", () => {
-    const id = generateInstanceId(SERVER_ID_MAX - 1, "page", { random: new Uint8Array([255, 255, 255, 255]) });
+    const id = generateInstanceId(SERVER_ID_MAX - 1, "page", {
+      random: new Uint8Array([255, 255, 255, 255]),
+    });
     const payload = decodeInstancePayload(id.split("-").pop()!);
     expect(payload.serverId).toBe(SERVER_ID_MAX - 1);
     expect(payload.random).toBe(0xffffffff);
@@ -90,7 +98,9 @@ describe("generateInstanceId", () => {
     expect(() => generateInstanceId(1, "Session", { random: RANDOM_4B })).toThrow(TypeError);
     expect(() => generateInstanceId(1, "1st", { random: RANDOM_4B })).toThrow(TypeError);
     expect(() => generateInstanceId(1, "sess-", { random: RANDOM_4B })).toThrow(TypeError);
-    expect(() => generateInstanceId(1, "session", { random: new Uint8Array(3) })).toThrow(TypeError);
+    expect(() => generateInstanceId(1, "session", { random: new Uint8Array(3) })).toThrow(
+      TypeError,
+    );
   });
 });
 
@@ -108,7 +118,10 @@ describe("formatInstanceId", () => {
 
 describe("parseInstanceId / isSelfRoutingInstanceId / isLegacyInstanceId", () => {
   it("parses its own output back, owner included", () => {
-    const id = generateInstanceId(424242, "session", { date: new Date("2026-12-01T00:00:00Z"), random: RANDOM_4B });
+    const id = generateInstanceId(424242, "session", {
+      date: new Date("2026-12-01T00:00:00Z"),
+      random: RANDOM_4B,
+    });
     const parsed = parseInstanceId(id);
     expect(parsed).not.toBeNull();
     expect(parsed!.kind).toBe("session");
@@ -121,7 +134,14 @@ describe("parseInstanceId / isSelfRoutingInstanceId / isLegacyInstanceId", () =>
   });
 
   it("answers null for anything that is not the self-routing shape", () => {
-    for (const text of ["", "session", "session-2026-12-01", "session-2026-12-01-", "DEADBEEF", "@srv/session/x"]) {
+    for (const text of [
+      "",
+      "session",
+      "session-2026-12-01",
+      "session-2026-12-01-",
+      "DEADBEEF",
+      "@srv/session/x",
+    ]) {
       expect(parseInstanceId(text)).toBeNull();
     }
   });
@@ -129,7 +149,10 @@ describe("parseInstanceId / isSelfRoutingInstanceId / isLegacyInstanceId", () =>
 
 describe("extractServerId", () => {
   it("recovers the owner from a full id and from a bare suffix", () => {
-    const id = generateInstanceId(0xabcdef, "ticket", { date: new Date("2026-12-01T00:00:00Z"), random: RANDOM_4B });
+    const id = generateInstanceId(0xabcdef, "ticket", {
+      date: new Date("2026-12-01T00:00:00Z"),
+      random: RANDOM_4B,
+    });
     expect(extractServerId(id)).toBe(0xabcdef);
     expect(extractServerId(id.split("-").pop()!)).toBe(0xabcdef);
     expect(extractServerId("11111111111111")).toBe(0);
@@ -143,7 +166,14 @@ describe("extractServerId", () => {
   });
 
   it("answers null for slugs and garbage without throwing", () => {
-    for (const text of ["", "coder", "agent/coder", "session-2026-13-99-deadbeef", "zzzzzzzzzzzzzz", "session-2026-12-01-01111111111111"]) {
+    for (const text of [
+      "",
+      "coder",
+      "agent/coder",
+      "session-2026-13-99-deadbeef",
+      "zzzzzzzzzzzzzz",
+      "session-2026-12-01-01111111111111",
+    ]) {
       expect(extractServerId(text)).toBeNull();
     }
     expect(extractServerId(undefined as unknown as string)).toBeNull();

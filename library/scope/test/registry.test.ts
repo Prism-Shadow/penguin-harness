@@ -7,7 +7,11 @@ import type {
   ScopeResolutionContext,
 } from "../src/provider.js";
 import type { ScopeLayout } from "../src/layout.js";
-import { UnknownScopeDimensionError, UnresolvedScopeError, ScopeParseError } from "../src/errors.js";
+import {
+  UnknownScopeDimensionError,
+  UnresolvedScopeError,
+  ScopeParseError,
+} from "../src/errors.js";
 
 const SERVER = encodeServerIdOf(0xa11ce);
 const NO_CTX: ScopeResolutionContext = {};
@@ -20,7 +24,8 @@ function encodeServerIdOf(value: number): string {
 /** A provider double recording what it was asked. */
 function fakeProvider(overrides: Partial<ScopeProvider> & { kind: string }): ScopeProvider {
   return {
-    parse: (segment: string) => (/^[a-z]+$/.test(segment) ? { kind: overrides.kind, id: segment } : null),
+    parse: (segment: string) =>
+      /^[a-z]+$/.test(segment) ? { kind: overrides.kind, id: segment } : null,
     resolve: async (container: ScopeContainer) => ({ kind: container.kind, id: container.id }),
     authorize: async () => true,
     ...overrides,
@@ -49,8 +54,8 @@ describe("provider lookup", () => {
   });
 
   it("refuses two providers owning one kind", () => {
-    expect(
-      () => registryWith(fakeProvider({ kind: "project" }), fakeProvider({ kind: "project" })),
+    expect(() =>
+      registryWith(fakeProvider({ kind: "project" }), fakeProvider({ kind: "project" })),
     ).toThrow(/both own the kind 'project'/);
   });
 });
@@ -70,9 +75,9 @@ describe("parse / validate", () => {
   it("rejects an unregistered dimension", () => {
     const registry = registryWith(fakeProvider({ kind: "project" }));
     expect(() => registry.parse(`@${SERVER}/org/acme`)).toThrow(UnknownScopeDimensionError);
-    expect(() =>
-      registry.validate(scopeOf(SERVER, [{ kind: "machine", id: "m1" }])),
-    ).toThrow(UnknownScopeDimensionError);
+    expect(() => registry.validate(scopeOf(SERVER, [{ kind: "machine", id: "m1" }]))).toThrow(
+      UnknownScopeDimensionError,
+    );
   });
 
   it("rejects an id the dimension's provider cannot parse", () => {
@@ -82,7 +87,9 @@ describe("parse / validate", () => {
 
   it("rejects a structurally invalid scope", () => {
     const registry = registryWith(fakeProvider({ kind: "project" }));
-    expect(() => registry.validate({ serverId: "deadbeef", containers: [] })).toThrow(ScopeParseError);
+    expect(() => registry.validate({ serverId: "deadbeef", containers: [] })).toThrow(
+      ScopeParseError,
+    );
   });
 });
 
@@ -132,10 +139,11 @@ describe("resolve", () => {
 describe("authorize", () => {
   it("delegates per container and grants only when every dimension grants", async () => {
     const grants: Record<string, boolean> = { project: true, org: true };
-    const questionOf = (provider: { kind: string }) => async (req: ScopeDimensionAuthorizeRequest) => {
-      expect(req.container.kind).toBe(provider.kind);
-      return grants[provider.kind]!;
-    };
+    const questionOf =
+      (provider: { kind: string }) => async (req: ScopeDimensionAuthorizeRequest) => {
+        expect(req.container.kind).toBe(provider.kind);
+        return grants[provider.kind]!;
+      };
     const registry = registryWith(
       fakeProvider({ kind: "project", authorize: questionOf({ kind: "project" }) }),
       fakeProvider({ kind: "org", authorize: questionOf({ kind: "org" }) }),
@@ -177,7 +185,11 @@ describe("authorize", () => {
   it("grants the bare server root, where no dimension has a say", async () => {
     const registry = registryWith(fakeProvider({ kind: "project" }));
     expect(
-      await registry.authorize({ scope: scopeOf(SERVER), capability: "server.read", actorId: "u1" }),
+      await registry.authorize({
+        scope: scopeOf(SERVER),
+        capability: "server.read",
+        actorId: "u1",
+      }),
     ).toBe(true);
   });
 

@@ -53,7 +53,10 @@ export interface ScopeProvider {
    */
   parse(segment: string): ScopeContainer | null;
   /** The container as a live entity, or null when nothing answers to it. */
-  resolve(container: ScopeContainer, ctx: ScopeResolutionContext): Promise<ResolvedContainer | null>;
+  resolve(
+    container: ScopeContainer,
+    ctx: ScopeResolutionContext,
+  ): Promise<ResolvedContainer | null>;
   /**
    * Whether the actor holds the capability on a scope descending through `container`
    * (PRFC-0026's route-level grant, narrowed to one dimension). False denies.

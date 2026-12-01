@@ -15,13 +15,12 @@
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type {
   ResolvedContainer,
-  ScopeContainer,
   ScopeDimensionAuthorizeRequest,
   ScopeProvider,
   ScopeResolutionContext,
 } from "@prismshadow/penguin-library-scope/provider";
 import type { ScopeLayout } from "@prismshadow/penguin-library-scope/layout";
-import type { Scope } from "@prismshadow/penguin-library-scope/scope";
+import type { Scope, ScopeContainer } from "@prismshadow/penguin-library-scope/scope";
 import type { Access, Projects } from "./project.js";
 import type { ProjectLayoutPort } from "./ports.js";
 

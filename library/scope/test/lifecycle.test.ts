@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { DefaultScopeLifecycle, type RegisteredLifecycleParticipant } from "../src/lifecycle.js";
-import { scopeOf, type Scope } from "../src/scope.js";
-import type {
-  ScopeLifecycleContext,
-  ScopeLifecycleParticipant,
+import {
+  DefaultScopeLifecycle,
+  type RegisteredLifecycleParticipant,
+  type ScopeLifecycleContext,
+  type ScopeLifecycleParticipant,
 } from "../src/lifecycle.js";
+import { scopeOf, type Scope } from "../src/scope.js";
 
 const SCOPE: Scope = scopeOf(scopeOf(1).serverId, [{ kind: "project", id: "penguin" }]);
 const CTX: ScopeLifecycleContext = { reason: "user_delete" };
@@ -50,7 +51,7 @@ describe("the happy cascade", () => {
       },
     ).deleteScope(SCOPE, CTX);
     rec.note("end")();
-    expect(rec.calls).toEqual(["a.deleting", "b.deleting", "end", "c.deleted", "a.deleted"]);
+    expect(rec.calls).toEqual(["a.deleting", "b.deleting", "c.deleted", "a.deleted", "end"]);
     expect(outcome).toEqual({ deleted: true, cleanupErrors: [] });
   });
 

@@ -64,7 +64,12 @@ export function tryDecodeServerId(text: string): number | null {
 
 /** Whether `text` is a well-formed encoded serverId (9 Base58 characters carrying a 48-bit value). */
 export function isValidServerIdText(text: string): boolean {
-  return typeof text === "string" && text.length === SERVER_ID_CHARS && isBase58Text(text) && tryDecodeServerId(text) !== null;
+  return (
+    typeof text === "string" &&
+    text.length === SERVER_ID_CHARS &&
+    isBase58Text(text) &&
+    tryDecodeServerId(text) !== null
+  );
 }
 
 /** Mints a random 48-bit `serverId`. A new data root takes one of these; uniqueness across a mesh comes from the 48 bits' width. */

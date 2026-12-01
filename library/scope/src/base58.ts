@@ -8,7 +8,9 @@
  */
 export const BASE58_ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
-const DIGIT_OF = new Map<string, bigint>([...BASE58_ALPHABET].map((ch, digit) => [ch, BigInt(digit)]));
+const DIGIT_OF = new Map<string, bigint>(
+  [...BASE58_ALPHABET].map((ch, digit) => [ch, BigInt(digit)]),
+);
 
 /** One character of the input is not in the Base58 alphabet. */
 export class Base58DecodeError extends Error {

@@ -88,17 +88,20 @@ export class DefaultScopeLifecycle implements ScopeLifecycle {
     return this.entries.map(({ id, label }) => ({ id, label }));
   }
 
-  async deleteScope(
-    scope: Scope,
-    ctx: ScopeLifecycleContext,
-  ): Promise<ScopeDeletionOutcome> {
+  async deleteScope(scope: Scope, ctx: ScopeLifecycleContext): Promise<ScopeDeletionOutcome> {
     const cleanupErrors: string[] = [];
     for (const { id, participant } of this.entries) {
       if (participant.onScopeDeleting === undefined) continue;
       try {
         await participant.onScopeDeleting(scope, ctx);
       } catch (err) {
-        return { deleted: false, phase: "deleting", failed: id, error: messageOf(err), cleanupErrors };
+        return {
+          deleted: false,
+          phase: "deleting",
+          failed: id,
+          error: messageOf(err),
+          cleanupErrors,
+        };
       }
     }
     for (const { id, participant } of [...this.entries].reverse()) {

@@ -13,7 +13,7 @@ import { BASE58_ALPHABET } from "../src/base58.js";
 
 describe("encodeServerId", () => {
   it("always answers exactly 9 characters", () => {
-    const edges = [0n, 1n, 2n ** 47n, SERVER_ID_MAX - 1n];
+    const edges = [0n, 1n, 2n ** 47n, BigInt(SERVER_ID_MAX) - 1n];
     for (let i = 0; i < 200; i++) edges.push(BigInt(generateServerId()));
     for (const value of edges) {
       const text = encodeServerId(value);

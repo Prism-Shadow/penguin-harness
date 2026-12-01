@@ -109,5 +109,10 @@ export function tryParseQid(text: string): Qid | null {
 
 /** Whether two Qids name the same resource at the same version. */
 export function qidsEqual(a: Qid, b: Qid): boolean {
-  return a.kind === b.kind && a.id === b.id && a.vers === b.vers && formatScope(a.scope) === formatScope(b.scope);
+  return (
+    a.kind === b.kind &&
+    a.id === b.id &&
+    a.vers === b.vers &&
+    formatScope(a.scope) === formatScope(b.scope)
+  );
 }

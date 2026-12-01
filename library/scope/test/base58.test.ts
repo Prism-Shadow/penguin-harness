@@ -18,11 +18,11 @@ describe("base58Encode", () => {
     expect(base58Encode(bytesOf(1))).toBe("2");
     // 255 = 4*58 + 23; alphabet[4] = '5', alphabet[23] = 'Q'
     expect(base58Encode(bytesOf(255))).toBe("5Q");
-    expect(base58Encode(bytesOf(58))).toBe("12");
+    expect(base58Encode(bytesOf(58))).toBe("21");
   });
 
   it("turns every leading zero byte into one leading '1'", () => {
-    expect(base58Encode(bytesOf(0, 0, 7))).toBe("112");
+    expect(base58Encode(bytesOf(0, 0, 7))).toBe("118");
     expect(base58Encode(bytesOf(0, 0, 0, 0, 0, 1))).toBe("111112");
   });
 });
@@ -33,7 +33,7 @@ describe("base58Decode", () => {
     expect([...base58Decode("11")]).toEqual([0, 0]);
     expect([...base58Decode("2")]).toEqual([1]);
     expect([...base58Decode("5Q")]).toEqual([255]);
-    expect([...base58Decode("112")]).toEqual([0, 0, 7]);
+    expect([...base58Decode("118")]).toEqual([0, 0, 7]);
   });
 
   it("rejects the excluded glyphs and any non-alphabet character", () => {
@@ -58,7 +58,7 @@ describe("isBase58Text", () => {
     expect(isBase58Text("")).toBe(true);
     expect(isBase58Text("4k9Tz2mPq")).toBe(true);
     expect(isBase58Text("0")).toBe(false);
-    expect(isBase58Text("deadbeef")).toBe(false);
+    expect(isBase58Text("deadb0ef")).toBe(false);
     expect(isBase58Text("4k9Tz2mP-")).toBe(false);
   });
 });

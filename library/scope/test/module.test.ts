@@ -5,7 +5,7 @@ import type { ScopeProvider } from "../src/provider.js";
 import type { ScopeLifecycleParticipant } from "../src/lifecycle.js";
 
 const ctxOf = (slots: Record<string, Contributed[]>): ClassCtx =>
-  ({ contributions: slots } as unknown as ClassCtx);
+  ({ contributions: slots }) as unknown as ClassCtx;
 
 const providerDouble = (kind: string): ScopeProvider => ({
   kind,
@@ -22,11 +22,26 @@ describe("ScopeModule.setup", () => {
     module.setup(
       ctxOf({
         providers: [
-          { id: "project.scope-provider", from: "ProjectsModule", data: { kind: "project" }, code: providerDouble("project") },
-          { id: "org.scope-provider", from: "CompanyModule", data: { kind: "org" }, code: providerDouble("org") },
+          {
+            id: "project.scope-provider",
+            from: "ProjectsModule",
+            data: { kind: "project" },
+            code: providerDouble("project"),
+          },
+          {
+            id: "org.scope-provider",
+            from: "CompanyModule",
+            data: { kind: "org" },
+            code: providerDouble("org"),
+          },
         ],
         lifecycle: [
-          { id: "project.sessions", from: "SessionModule", data: { label: "sessions" }, code: participantDouble() },
+          {
+            id: "project.sessions",
+            from: "SessionModule",
+            data: { label: "sessions" },
+            code: participantDouble(),
+          },
         ],
       }),
     );
@@ -35,7 +50,9 @@ describe("ScopeModule.setup", () => {
       "org.scope-provider",
     ]);
     expect(module.registry.providerOf("org")?.kind).toBe("org");
-    expect(module.lifecycle.participants()).toEqual([{ id: "project.sessions", label: "sessions" }]);
+    expect(module.lifecycle.participants()).toEqual([
+      { id: "project.sessions", label: "sessions" },
+    ]);
   });
 
   it("boots with empty contributions", () => {
@@ -51,7 +68,12 @@ describe("ScopeModule.setup", () => {
       module.setup(
         ctxOf({
           providers: [
-            { id: "project.scope-provider", from: "m", data: { kind: "project" }, code: providerDouble("org") },
+            {
+              id: "project.scope-provider",
+              from: "m",
+              data: { kind: "project" },
+              code: providerDouble("org"),
+            },
           ],
         }),
       ),

@@ -29,7 +29,7 @@ export const INSTANCE_ID_CHARS = 14;
 /** What a generated instance may be named: lowercase letters and digits, hyphens between words, no leading digit or trailing hyphen. */
 export const INSTANCE_KIND_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*$/;
 
-const KIND_SOURCE = INSTANCE_KIND_PATTERN.source;
+const KIND_SOURCE = INSTANCE_KIND_PATTERN.source.replace(/^\^|\$/g, "");
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 const INSTANCE_ID_PATTERN = new RegExp(
   `^(${KIND_SOURCE})-(\\d{4}-\\d{2}-\\d{2})-([${ALPHABET}]{${INSTANCE_ID_CHARS}})$`,

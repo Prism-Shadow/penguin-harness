@@ -9,14 +9,17 @@
  * contribution's `kind`); a mismatch is a boot error, not a silent half-registration.
  */
 import { Module, Provide, type ClassCtx } from "@prismshadow/penguin-core/kernel";
-import { DefaultScopeRegistry, type RegisteredScopeProvider } from "./registry.js";
-import type { ScopeRegistry } from "./registry.js";
+import {
+  DefaultScopeRegistry,
+  type RegisteredScopeProvider,
+  type ScopeRegistry,
+} from "./registry.js";
 import {
   DefaultScopeLifecycle,
   type RegisteredLifecycleParticipant,
   type ScopeLifecycle,
+  type ScopeLifecycleParticipant,
 } from "./lifecycle.js";
-import type { ScopeLifecycleParticipant } from "./lifecycle.js";
 import type { ScopeProvider } from "./provider.js";
 
 @Module({})
@@ -42,21 +45,21 @@ export class ScopeModule {
         return { id: contribution.id, from: contribution.from, kind, provider };
       },
     );
-    const participants: RegisteredLifecycleParticipant[] = (
-      contributions.lifecycle ?? []
-    ).map((contribution) => {
-      const label = contribution.data.label;
-      if (typeof label !== "string") {
-        throw new Error(
-          `ScopeModule: contribution '${contribution.id}' to ScopeModule.lifecycle from ${contribution.from} must carry a string 'label'`,
-        );
-      }
-      return {
-        id: contribution.id,
-        label,
-        participant: contribution.code as ScopeLifecycleParticipant,
-      };
-    });
+    const participants: RegisteredLifecycleParticipant[] = (contributions.lifecycle ?? []).map(
+      (contribution) => {
+        const label = contribution.data.label;
+        if (typeof label !== "string") {
+          throw new Error(
+            `ScopeModule: contribution '${contribution.id}' to ScopeModule.lifecycle from ${contribution.from} must carry a string 'label'`,
+          );
+        }
+        return {
+          id: contribution.id,
+          label,
+          participant: contribution.code as ScopeLifecycleParticipant,
+        };
+      },
+    );
     this.registry = new DefaultScopeRegistry(providers);
     this.lifecycle = new DefaultScopeLifecycle(participants);
   }

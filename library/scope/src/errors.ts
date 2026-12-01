@@ -23,7 +23,10 @@ export class ScopeParseError extends ScopeError {
 /** A scope names a container dimension no registered ScopeProvider owns. */
 export class UnknownScopeDimensionError extends ScopeError {
   constructor(readonly dimension: string) {
-    super("scope_dimension_unknown", `no ScopeProvider is registered for the dimension '${dimension}'`);
+    super(
+      "scope_dimension_unknown",
+      `no ScopeProvider is registered for the dimension '${dimension}'`,
+    );
   }
 }
 

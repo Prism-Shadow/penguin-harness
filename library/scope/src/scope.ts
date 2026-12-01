@@ -125,9 +125,11 @@ export function parseScope(text: string): Scope {
   }
   const containers: ScopeContainer[] = [];
   for (let i = 0; i < rest.length; i += 2) {
-    const container = { kind: rest[i]!, id: rest[i + 1]! };
+    const kind = rest[i]!;
+    const id = rest[i + 1]!;
+    const container = { kind, id };
     if (!isValidScopeContainer(container)) {
-      throw new ScopeParseError(`'/${container.kind}/${container.id}' is not a /<kind>/<id> pair`);
+      throw new ScopeParseError(`'/${kind}/${id}' is not a /<kind>/<id> pair`);
     }
     containers.push(container);
   }
