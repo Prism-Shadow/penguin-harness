@@ -351,9 +351,7 @@ function clientTypeForWrite(
   stored?: string,
   entry?: { provider: string; modelId: string },
 ): string | undefined {
-  const model = { client_type: canonicalClientType(clientType?.trim()) };
-  migrateLegacyClientTypes({ models: [model] });
-  const value = model.client_type;
+  const value = canonicalClientType(clientType?.trim());
   if (!value || routedClientType("", value) !== null) return value || undefined;
   // A whole-table save can echo an unsupported value at the same key. Keep its stored spelling.
   if (stored?.trim() === value) return stored;
@@ -1899,7 +1897,9 @@ export class ProjectConfigService implements ProjectConfigStore {
     // Separately, Penguin Go's fixed-protocol check also honors its same-group rename source.
     const models = req.models.map((entry, i) => {
       const stored = prevModels.find((m) => entryMatches(m, entry.provider, entry.modelId));
-      const clientType = canonicalClientType(entry.clientType?.trim());
+      const model = { client_type: canonicalClientType(entry.clientType?.trim()) };
+      migrateLegacyClientTypes({ models: [model] });
+      const clientType = model.client_type;
       const from = entry.renamedFrom;
       const prev =
         from === undefined

@@ -2413,6 +2413,50 @@ describe("group connections ([providers.<id>])", () => {
     }
   });
 
+  it("normalizes a grandfathered Penguin Go row alias while preserving its group's stored protocol", async () => {
+    const model = { provider: "penguin-go", modelId: "deepseek-flash" };
+    const baseUrl = "https://proxy.example/v1";
+    await t.deps.projectConfigService.writeRaw(projectId, {
+      providers: { "penguin-go": { base_url: baseUrl, client_type: "deepseek-v4" } },
+      models: [
+        { provider: model.provider, model_id: model.modelId, client_type: "deepseek-official" },
+      ],
+    });
+
+    const saved = await api.put(url(), {
+      models: [{ ...model, clientType: "deepseek-v4" }],
+      providers: { "penguin-go": { clientType: "deepseek-v4" } },
+    });
+    expect(saved.status, await saved.clone().text()).toBe(200);
+    const body = (await saved.json()) as ModelsResponse;
+    expect(pick(body, model.provider, model.modelId).clientType).toBe("deepseek-official");
+    expect(body.providers[model.provider]?.clientType).toBe("deepseek-v4");
+    const raw = await t.deps.projectConfigService.readRaw(projectId);
+    expect(raw.models).toMatchObject([
+      { provider: model.provider, model_id: model.modelId, client_type: "deepseek-official" },
+    ]);
+    expect(raw.providers).toMatchObject({
+      "penguin-go": { base_url: baseUrl, client_type: "deepseek-v4" },
+    });
+  });
+
+  it("rejects row-only legacy aliases in group writes on both save routes", async () => {
+    const models = [{ provider: "my-lab", modelId: "lab-chat" }];
+    expect((await api.put(url(), { models })).status).toBe(200);
+    const before = await readFile(cfgFile(), "utf8");
+    const alias = { clientType: "deepseek-v4" };
+    const changes = [
+      [groupUrl("my-lab"), alias],
+      [url(), { models, providers: { "my-lab": alias } }],
+    ] as const;
+    for (const [endpoint, body] of changes) {
+      const response = await api.put(endpoint, body);
+      expect(response.status, await response.clone().text()).toBe(400);
+      expect(((await response.json()) as ErrorBody).error.code).toBe("bad_request");
+      expect(await readFile(cfgFile(), "utf8")).toBe(before);
+    }
+  });
+
   it("keeps Penguin Go's fixed protocol error ahead of unsupported protocol validation", async () => {
     const model = { provider: "penguin-go", modelId: "deepseek-flash" };
     const models = [model];

@@ -187,7 +187,7 @@ describe("steer route", () => {
     expect(manager.returnedSteeringOf(sid)).toEqual([]);
   });
 
-  it.each(["queueIfBusy", "steerIfBusy"] as const)(
+  it.each(["interrupt", "queueIfBusy", "steerIfBusy"] as const)(
     "starts a %s follow-up when its prompt hook finishes after the stopped turn is idle",
     async (flag) => {
       const sid = uniqueSessionId();
@@ -255,6 +255,59 @@ describe("steer route", () => {
       expect(await response.json()).toMatchObject({ queued: false });
       await waitFor(() => replies.length === 1 && manager.statusOf(sid) === "idle");
       expect(runs).toEqual([["text:first"], ["text:follow-up", "text:hook context"]]);
+    },
+  );
+
+  it.each(["interrupt", "queueIfBusy"] as const)(
+    "rejects a %s follow-up when its Session is deleted while its prompt hook awaits",
+    async (flag) => {
+      const sid = uniqueSessionId();
+      const base = `/api/sessions/${sid}`;
+      const running = gate();
+      const hookStarted = gate();
+      const finishHook = gate();
+      const runs: string[][] = [];
+      const manager = t.deps.manager;
+      onTestFinished(() => {
+        finishHook.resolve();
+        manager.abortTask(sid);
+      });
+      adoptSession(
+        t.deps,
+        fakeSession(sid, {
+          runUserPromptHook: async () => {
+            hookStarted.resolve();
+            await finishHook.promise;
+            return { context: "hook context" };
+          },
+          async *run(input, { signal }) {
+            runs.push(shape(input));
+            running.resolve();
+            if (!signal.aborted) {
+              await new Promise<void>((resolve) => {
+                signal.addEventListener("abort", () => resolve(), { once: true });
+              });
+            }
+            yield abortEvent();
+          },
+        }),
+        { projectId: PROJECT },
+      );
+      await manager.startTask(sid, [userText("first")]);
+      await running.promise;
+      const followUp = api.post(`${base}/tasks`, {
+        input: [{ type: "text", text: "follow-up" }],
+        [flag]: true,
+        promptHooks: ["plan"],
+      });
+      await hookStarted.promise;
+      expect((await api.delete(base)).status).toBe(204);
+      finishHook.resolve();
+      const response = await followUp;
+      expect(response.status).toBe(404);
+      expect(await response.json()).toMatchObject({ error: { code: "session_not_found" } });
+      expect(runs).toEqual([["text:first"]]);
+      expect(t.deps.sessionsRepo.findById(sid)).toBeNull();
     },
   );
 

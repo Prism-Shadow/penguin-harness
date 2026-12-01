@@ -1625,26 +1625,24 @@ export class SessionManager {
       // without a switch nothing is awaited, so a plain Task starts exactly as it always did.
       const hooks = opts?.promptHooks ?? [];
       const hostedRunning = this.isHostedChildRunning(entry.sessionId);
+      const interrupt =
+        opts?.interrupt && (entry.status !== "idle" || hostedRunning || entry.followUps.length > 0);
       if (
-        opts?.interrupt &&
-        (entry.status !== "idle" || hostedRunning || entry.followUps.length > 0)
-      ) {
-        this.assertQueueRoom(entry);
-        this.enqueueInterrupt(entry, {
-          id: randomUUID(),
-          input: hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
-          recall: opts.recall ?? recallStoreOf(input),
-          ...(opts.driver !== undefined ? { driver: opts.driver } : {}),
-        });
-        return { sessionId: entry.sessionId, queued: true };
-      }
-      if (
-        (entry.status !== "idle" || hostedRunning || entry.queuedModel) &&
-        (opts?.queueIfBusy || opts?.steerIfBusy)
+        interrupt ||
+        ((entry.status !== "idle" || hostedRunning || entry.queuedModel) &&
+          (opts?.queueIfBusy || opts?.steerIfBusy))
       ) {
         this.assertQueueRoom(entry);
         const taskInput =
           hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
+        this.assertCanAcceptTask(entry.sessionId, opts);
+        if (this.entries.get(entry.sessionId) !== entry) {
+          throw new HttpError(
+            404,
+            "session_not_found",
+            "Session does not exist or you do not have access.",
+          );
+        }
         // The turn can finish and drain its queue while prompt hooks are awaiting.
         if (
           entry.status === "idle" &&
@@ -1655,16 +1653,21 @@ export class SessionManager {
           this.launchTask(entry, taskInput, opts?.driver ?? null);
           return { sessionId: entry.sessionId, queued: false };
         }
-        entry.followUps.push({
+        const followUp: QueuedFollowUp = {
           id: randomUUID(),
           input: taskInput,
           // The original content rides the queue so a recall can hand it back, and so the
           // queued line shows what is waiting (see recallFollowUp). Callers that know more
           // than the input carries pass their own; the rest get it read off the input.
-          recall: opts.recall ?? recallStoreOf(input),
+          recall: opts?.recall ?? recallStoreOf(input),
           // Who queued it drives the run it becomes, not the run in progress now.
-          ...(opts.driver !== undefined ? { driver: opts.driver } : {}),
-        });
+          ...(opts?.driver !== undefined ? { driver: opts.driver } : {}),
+        };
+        if (interrupt) {
+          this.enqueueInterrupt(entry, followUp);
+          return { sessionId: entry.sessionId, queued: true };
+        }
+        entry.followUps.push(followUp);
         entry.lastActivityMs = Date.now();
         // Re-publish the current state so subscribers pick up the new queued count (the
         // input itself is published when the follow-up actually starts).

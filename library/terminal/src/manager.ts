@@ -310,8 +310,9 @@ export class TerminalManager {
   /** A deleted conversation has no dock to return to; dispose its shells for every owner. */
   disposeBySession(sessionId: string): void {
     const owner = this.resources.claim<TerminalManager>("terminal.manager") ?? this;
-    for (const [id, session] of owner.sessions) {
-      if (session.info().sessionId === sessionId) owner.reap(id);
+    if (owner !== this) owner.disposeBySession(sessionId);
+    for (const [id, session] of this.sessions) {
+      if (session.info().sessionId === sessionId) this.reap(id);
     }
   }
 
