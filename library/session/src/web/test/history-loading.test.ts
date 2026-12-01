@@ -43,8 +43,8 @@ import { button, click, mount, run, unmountAll } from "@prismshadow/penguin-web/
 
 /** The live machines account the rows read, as the test sets it. */
 const machines = vi.hoisted(() => ({ account: null as MachinesAccount | null }));
-vi.mock("@prismshadow/penguin-web/internal", async (importActual) => {
-  const actual = await importActual<typeof import("@prismshadow/penguin-web/internal")>();
+vi.mock("@prismshadow/penguin-web/test/machines", async (importActual) => {
+  const actual = await importActual<typeof import("@prismshadow/penguin-web/test/machines")>();
   return { ...actual, useMachines: () => machines.account! };
 });
 

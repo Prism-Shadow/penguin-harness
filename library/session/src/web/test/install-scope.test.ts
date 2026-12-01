@@ -133,6 +133,8 @@ const UNCLASSIFIED_ON_PURPOSE: Record<string, string> = {
     "sessionStorage: scoped to one tab's history, so it cannot outlive a data root",
   "penguin.safeMode":
     "sessionStorage: scoped to one tab's safe mode, so it cannot outlive a data root",
+  "penguin.somethingAddedLater":
+    "this file's own fixture: the sweep test below plants it to prove an unclassified key is left alone — the scan reads it here because the test moved into the scanned tree",
 };
 
 /**

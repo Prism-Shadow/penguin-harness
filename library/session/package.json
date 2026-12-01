@@ -233,6 +233,7 @@
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
     "hono": "4.13.13",
     "smol-toml": "^1.9.1"

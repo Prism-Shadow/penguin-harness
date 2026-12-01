@@ -60,8 +60,8 @@ interface Read {
 
 const streams = vi.hoisted(() => ({ history: [] as Read[], live: 0 }));
 const account = vi.hoisted(() => ({ machines: [] as MachineInfo[] }));
-vi.mock("@prismshadow/penguin-web/internal", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/internal")>();
+vi.mock("@prismshadow/penguin-web/test/sse", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/sse")>();
   return {
     ...actual,
     openHistoryStream: (
@@ -77,6 +77,12 @@ vi.mock("@prismshadow/penguin-web/internal", async (importOriginal) => {
       return { close: () => undefined };
     },
     openTraceBodyStream: () => ({ close: () => undefined }),
+  };
+});
+vi.mock("@prismshadow/penguin-web/test/machines", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/machines")>();
+  return {
+    ...actual,
     useMachines: () => ({
       state: {
         machines: account.machines,

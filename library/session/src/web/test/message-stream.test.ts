@@ -67,8 +67,8 @@ import { stubLocalStorage } from "@prismshadow/penguin-web/test-helpers/storage"
 /** The behaviour each rendered link received, by the href it was sorted from. */
 const rendered = vi.hoisted(() => new Map<string | undefined, LinkBehavior>());
 
-vi.mock("@prismshadow/penguin-web/internal", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/internal")>();
+vi.mock("@prismshadow/penguin-web/test/reply-link", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/reply-link")>();
   return {
     ...actual,
     replyLinkBehavior: (...args: Parameters<typeof actual.replyLinkBehavior>) => {

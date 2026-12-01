@@ -10,11 +10,14 @@ const { open, machineList } = vi.hoisted(() => ({
   open: vi.fn(() => ({ close: vi.fn() })),
   machineList: { machines: [] as MachineInfo[] },
 }));
-vi.mock("@prismshadow/penguin-web/internal", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/internal")>();
+vi.mock("@prismshadow/penguin-web/test/sse", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/sse")>();
+  return { ...actual, openHistoryStream: open };
+});
+vi.mock("@prismshadow/penguin-web/test/machines", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@prismshadow/penguin-web/test/machines")>();
   return {
     ...actual,
-    openHistoryStream: open,
     useMachines: () => ({ state: machineList as MachinesResponse, settled: true }),
   };
 });
