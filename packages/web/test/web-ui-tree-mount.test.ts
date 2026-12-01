@@ -344,7 +344,10 @@ describe("a slice opens when its scope or its factory appears after the componen
       supplied.ensureScope("late");
     });
     expect(container.querySelector<HTMLElement>("#slice")!.dataset.count).toBe("7");
-    unregister();
+    // The factory's cleanup strips the slice; the probe hears it inside the act:
+    await run(() => {
+      unregister();
+    });
   });
 });
 
