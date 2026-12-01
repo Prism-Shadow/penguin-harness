@@ -94,16 +94,46 @@ function mirrorNavigation(store: WebUiStateTreeStore, source: NavigationSource):
  * sees it and no state update runs during a render; the fields the source's parse decides
  * replace the options' — an explicit null clears — the way `setNavigation` merges them.
  */
+function stripUndefined<T extends Record<string, unknown>>(obj: T | undefined): Partial<T> {
+  if (obj === undefined) return {};
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out as Partial<T>;
+}
+
 function withNavigationSnapshot<O extends CreateWebUiStateTreeOptions>(
   options: O,
   source: NavigationSource | undefined,
 ): O {
   if (source === undefined) return options;
   const pathname = source.read();
+  const parsed = stripUndefined(source.parse?.(pathname) as Record<string, unknown> | undefined);
   return {
     ...options,
-    initialNavigation: { ...options.initialNavigation, pathname, ...source.parse?.(pathname) },
+    initialNavigation: { ...options.initialNavigation, pathname, ...parsed },
   };
+}
+
+/**
+ * First-sibling layout-effect bridge for navigationSource: React runs sibling layout effects in
+ * tree order, so this commits before any descendant child's layout effect can open scopes or
+ * trigger LRU eviction (even when the caller supplied an external store).
+ */
+function NavigationSourceBridge({
+  store,
+  source,
+}: {
+  store: WebUiStateTreeStore;
+  source: NavigationSource;
+}): null {
+  useLayoutEffect(() => {
+    const unsubscribe = source.subscribe(() => mirrorNavigation(store, source));
+    mirrorNavigation(store, source);
+    return unsubscribe;
+  }, [store, source]);
+  return null;
 }
 
 export function WebUiStateTreeProvider(props: WebUiStateTreeProviderProps) {
@@ -128,22 +158,20 @@ export function WebUiStateTreeProvider(props: WebUiStateTreeProviderProps) {
       const owned = lazy.current;
       disposeTimer.current = setTimeout(() => {
         disposeTimer.current = null;
+        if (lazy.current === owned) lazy.current = null;
         owned?.dispose();
       }, 0);
     };
   }, [existing]);
 
-  // Every move the source reports is mirrored from a layout effect — a commit-phase write,
-  // before the browser paints, never a state update during a render. Subscribed before the
-  // first read: a move between the two is caught by the read, not missed until the next one.
-  useLayoutEffect(() => {
-    if (navigationSource === undefined) return;
-    const unsubscribe = navigationSource.subscribe(() => mirrorNavigation(store, navigationSource));
-    mirrorNavigation(store, navigationSource);
-    return unsubscribe;
-  }, [store, navigationSource]);
-
-  return <StateTreeContext.Provider value={store}>{children}</StateTreeContext.Provider>;
+  return (
+    <StateTreeContext.Provider value={store}>
+      {navigationSource === undefined ? null : (
+        <NavigationSourceBridge store={store} source={navigationSource} />
+      )}
+      {children}
+    </StateTreeContext.Provider>
+  );
 }
 
 /** The store itself — its reads are the hooks below; this is the handle for its writes. */

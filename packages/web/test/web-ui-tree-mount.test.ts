@@ -33,7 +33,15 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Fragment, createElement as h, StrictMode, useLayoutEffect } from "react";
-import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  Route,
+  RouterProvider,
+  Routes,
+  useNavigate,
+  useParams,
+} from "react-router";
 import {
   createWebUiStateTree,
   shallowEqual,
@@ -48,7 +56,11 @@ import {
   type WebUiStateTreeStore,
 } from "@prismshadow/penguin-web-plugin/state-tree";
 import { click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
-import { navigationFromPathname, WebUiNavigationMirror } from "../src/state/web-ui-tree";
+import {
+  navigationFromPathname,
+  WebUiNavigationMirror,
+  WebUiRouterNavigationBridge,
+} from "../src/state/web-ui-tree";
 import { App } from "../src/app";
 import { ProjectProvider, useProject } from "../src/state/project";
 import { MachinesProvider, useMachines } from "../src/state/machines";
@@ -553,13 +565,167 @@ describe("the production root and the router bridge", () => {
       await waitFor(() => (document.getElementById("probe")?.dataset.scope ?? null) === "");
       expect(store().getState().global.navigation.pathname).toBe("/settings");
       expect(store().getState().global.navigation.activeScopeKey).toBe(null);
+      await unmountAll();
     } finally {
       spy.mockRestore();
-      await unmountAll();
     }
-    // Not one render-phase update warning across the whole mount, navigation and unmount:
-    const reported = errors.map((args) => args.map(String).join(" ")).join("\n");
-    expect(reported).not.toContain("Cannot update a component");
-    expect(reported).not.toContain("while rendering a different component");
+    // Zero console.error calls across mount, navigation, and unmount:
+    expect(errors).toEqual([]);
+  });
+});
+
+describe("R3 navigation ordering, store ownership & error-boundary sync", () => {
+  it("MAJOR-1: caller-supplied store syncs navigationSource before descendant layout effects open scopes", async () => {
+    const external = createWebUiStateTree({ maxScopes: 1 });
+    const source = {
+      read: () => "/chat/abc",
+      subscribe: () => () => {},
+      parse: navigationFromPathname,
+    };
+    function ChildOpener() {
+      const st = useStateTree();
+      useLayoutEffect(() => {
+        st.ensureScope("chat/abc");
+        st.ensureScope("other/1");
+      }, [st]);
+      return h("div", null, "ok");
+    }
+    await mount(
+      h(WebUiStateTreeProvider, { store: external, navigationSource: source }, h(ChildOpener)),
+    );
+    // Because NavigationSourceBridge runs its layout effect before ChildOpener, chat/abc was
+    // already active when other/1 opened — so chat/abc is protected from LRU eviction.
+    expect(external.getState().global.navigation.activeScopeKey).toBe("chat/abc");
+    expect(external.getState().scopes["chat/abc"]).toBeDefined();
+    external.dispose();
+  });
+
+  it("MAJOR-2 & MINOR-3: WebUiRouterNavigationBridge updates useActiveScope before route render/layout effects and across errorElement", async () => {
+    const store = createWebUiStateTree();
+    const observedInEffect: Array<{ param: string; hookScope: string | null }> = [];
+    function ChatPage() {
+      const { id = "" } = useParams();
+      const hookScope = useActiveScope();
+      useLayoutEffect(() => {
+        observedInEffect.push({ param: id, hookScope });
+      }, [id, hookScope]);
+      return h("div", { id: "chat-id", "data-scope": hookScope ?? "" }, id);
+    }
+    function BoomPage(): never {
+      throw new Error("boom");
+    }
+    function CrashFallback() {
+      const scope = useActiveScope();
+      return h("div", { id: "crash-fallback", "data-scope": scope ?? "" }, "crashed");
+    }
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/",
+          errorElement: h(CrashFallback),
+          children: [
+            { path: "chat/:id", element: h(ChatPage) },
+            { path: "crash/:id", element: h(BoomPage) },
+          ],
+        },
+      ],
+      { initialEntries: ["/chat/A"] },
+    );
+
+    await mount(
+      h(
+        WebUiStateTreeProvider,
+        { store },
+        h(
+          WebUiRouterNavigationBridge,
+          { router },
+          h(RouterProvider, { router, useTransitions: false }),
+        ),
+      ),
+    );
+    expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
+
+    // Transition A -> B: router.subscribe updates the store BEFORE ChatPage renders for B,
+    // so ChatPage's render and layout effect NEVER observe param="B" paired with hookScope="chat/A"!
+    observedInEffect.length = 0;
+    await run(async () => {
+      await router.navigate("/chat/B");
+    });
+    expect(observedInEffect).toEqual([{ param: "B", hookScope: "chat/B" }]);
+    expect(document.getElementById("chat-id")?.dataset.scope).toBe("chat/B");
+
+    // Transition B -> /crash/C (handled by errorElement): navigation still updates to /crash/C!
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await run(async () => {
+        await router.navigate("/crash/C");
+      });
+    } finally {
+      errSpy.mockRestore();
+    }
+    expect(store.getState().global.navigation.pathname).toBe("/crash/C");
+    expect(store.getState().global.navigation.activeScopeKey).toBe("crash/C");
+    expect(document.getElementById("crash-fallback")?.dataset.scope).toBe("crash/C");
+    store.dispose();
+  });
+
+  it("MINOR-1: undefined fields returned by navigationSource.parse preserve initialNavigation values", async () => {
+    let capturedStore: ReturnType<typeof createWebUiStateTree> | null = null;
+    const source = {
+      read: () => "/custom",
+      subscribe: () => () => {},
+      parse: () => ({ activeScopeKey: undefined, activeView: "custom" }),
+    };
+    function Grab() {
+      capturedStore = useStateTree();
+      return null;
+    }
+    await mount(
+      h(
+        WebUiStateTreeProvider,
+        {
+          initialNavigation: { activeScopeKey: "preserved/1" },
+          navigationSource: source,
+        },
+        h(Grab),
+      ),
+    );
+    expect(capturedStore!.getState().global.navigation.pathname).toBe("/custom");
+    expect(capturedStore!.getState().global.navigation.activeView).toBe("custom");
+    expect(capturedStore!.getState().global.navigation.activeScopeKey).toBe("preserved/1");
+  });
+
+  it("MINOR-2: switching owned -> supplied -> owned creates a fresh store instead of reusing a disposed one", async () => {
+    const external = createWebUiStateTree();
+    const seenStores: Array<ReturnType<typeof createWebUiStateTree>> = [];
+    function Grab() {
+      seenStores.push(useStateTree());
+      return null;
+    }
+    const { rerender } = await mount(h(WebUiStateTreeProvider, null, h(Grab)));
+    const firstOwned = seenStores.at(-1)!;
+
+    // Switch to supplied store and let the deferred disposal timer fire:
+    await rerender(h(WebUiStateTreeProvider, { store: external }, h(Grab)));
+    expect(seenStores.at(-1)).toBe(external);
+    await new Promise((r) => setTimeout(r, 20));
+
+    // Remove supplied store prop -> must allocate a fresh store, NOT the disposed firstOwned!
+    await rerender(h(WebUiStateTreeProvider, null, h(Grab)));
+    const secondOwned = seenStores.at(-1)!;
+    expect(secondOwned).not.toBe(firstOwned);
+    expect(secondOwned).not.toBe(external);
+    secondOwned.ensureScope("chat/fresh");
+    const token = secondOwned.beginScopeResourceWrite("chat/fresh", "q1");
+    expect(token).not.toBeNull();
+    expect(
+      secondOwned.setScopeResource(
+        "chat/fresh",
+        "q1",
+        { status: "ready", data: { ok: true } },
+        { token: token! },
+      ),
+    ).toBe(true);
+    external.dispose();
   });
 });

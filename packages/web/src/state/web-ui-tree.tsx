@@ -127,3 +127,55 @@ export function WebUiNavigationMirror(): null {
   }, [store, navigation]);
   return null;
 }
+
+/** Minimal contract of a React Router data router (`createBrowserRouter` / `createMemoryRouter`). */
+export interface NavigationRouter {
+  readonly state: { readonly location: { readonly pathname: string } };
+  subscribe(
+    listener: (state: { readonly location: { readonly pathname: string } }) => void,
+  ): () => void;
+}
+
+/**
+ * Mirrors a React Router data router into `global.navigation` via `router.subscribe`:
+ * - On initial mount (mounted as first sibling ahead of `<RouterProvider>`), its layout effect
+ *   subscribes and syncs the initial pathname before route layout effects run.
+ * - On every subsequent navigation (including transitions into `errorElement` / `RouteCrash`),
+ *   `router.subscribe` runs synchronously BEFORE React renders the next route, so `useActiveScope()`
+ *   and other navigation hooks already reflect the new route during render and layout effects.
+ */
+function RouterInitialSync({ router }: { router: NavigationRouter }): null {
+  const store = useStateTree();
+  useLayoutEffect(() => {
+    store.setNavigation(navigationFromPathname(router.state.location.pathname));
+  }, [store, router]);
+  return null;
+}
+
+function RouterTransitionSub({ router }: { router: NavigationRouter }): null {
+  const store = useStateTree();
+  useLayoutEffect(() => {
+    const unsubscribe = router.subscribe((state) => {
+      store.setNavigation(navigationFromPathname(state.location.pathname));
+    });
+    store.setNavigation(navigationFromPathname(router.state.location.pathname));
+    return unsubscribe;
+  }, [store, router]);
+  return null;
+}
+
+export function WebUiRouterNavigationBridge({
+  router,
+  children,
+}: {
+  router: NavigationRouter;
+  children?: React.ReactNode;
+}) {
+  return (
+    <>
+      <RouterInitialSync router={router} />
+      {children}
+      <RouterTransitionSub router={router} />
+    </>
+  );
+}
