@@ -43,6 +43,9 @@ const OS_SENSITIVE_PATHS = new Set([
   "library/plugin/src/npm-requirement.ts",
   "library/machine/src/ssh-passwords.ts",
   "library/machine/src/transport/login.ts",
+  "library/machine/src/checkout-image.ts",
+  "library/machine/src/commands.ts",
+  "library/cli/src/console-input.ts",
 ]);
 /**
  * Packages whose own sources carry OS-specific behavior (process spawning, the terminal's ptys,
@@ -71,7 +74,7 @@ const WEB_SIDE = new Set([`${prefix}web`, `${prefix}ui-gallery`]);
  * sources (the manifest and icons of every plugin, declared or not).
  */
 const PLUGIN_METADATA =
-  /^(?:package\.json|README(?:\.zh)?\.md|icon\.[a-z]+|skills\/|workbenches?\/|THIRD-PARTY-NOTICES\.md)/;
+  /^(?:package\.json|README(?:\.zh)?\.md|icon\.[a-z]+|skills\/|workbench(?:es)?\/|THIRD-PARTY-NOTICES\.md)/;
 /** A plugin's build configuration: it changes what the server's suites load from the plugin. */
 const PLUGIN_BUILD_CONFIG = /^(?:tsup\.config\.|vitest\.config\.|tsconfig)/;
 /** Import specifiers of a module's text: static, type-only, dynamic, side-effect, and require. */
@@ -439,7 +442,12 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
           runtimeForPackedChecks = true;
         }
       } else if (rest.startsWith("src/") || PLUGIN_BUILD_CONFIG.test(rest)) {
-        if (pluginWebClosure(owner).has(rest)) {
+        if (PLUGIN_BUILD_CONFIG.test(rest)) {
+          // Build configs (tsconfig*.json, tsup.config.*, vitest.config.*) can reshape any half
+          // the plugin ships — including ./cli ifaces and ./web bundles.
+          if (pluginHasWebHalf(owner)) add(`${prefix}web`);
+          if (pluginHasCliHalf(owner)) addDirect(`${prefix}cli`);
+        } else if (pluginWebClosure(owner).has(rest)) {
           // The plugin's two halves both reach this file: run the web half beside the
           // server app edge (the server loads plugins at runtime without naming them in package.json).
           add(owner.name);
@@ -813,10 +821,11 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const event = process.env.CI_EVENT || "push";
   const plan = planCI({
     base: process.env.CI_BASE,
     full: process.env.CI_FULL === "true",
-    event: process.env.CI_EVENT || "push",
+    event,
   });
   console.log(JSON.stringify(plan, null, 2));
   if (process.env.GITHUB_OUTPUT) {

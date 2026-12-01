@@ -12,7 +12,7 @@ CI 的规划器把对插件与 library 包的一揽子假设换成每个被改�
 - library 包按半切分：改一个包的 web 半只跑 web 一侧（Web App 套件与其消费方），改 server 半只跑 server 一侧（不拉 web 套件与浏览器冒烟），根 barrel、manifest 或两侧共读的模块检查两侧。server 半同样抵达每个非 web 子路径 export——后端包会 re-export 的那些。library 套件在独立的 Linux 分片里运行，选中的包超过四个时拆成两半。
 - 安装器作业只在 CLI 直接改动与 CLI 重锁、lockfile、打包所用的打包脚本、下载页的来源规则、安装脚本时运行——不再为整个 npm 打包路径运行，也不再为只是传递依赖到 CLI 的包运行。
 - live provider e2e（真调模型 API）在独立作业里运行，只在说到 provider 的 core 源码变化时跑；打包变化两者都不跑。
-- pull request 只在操作系统敏感输入变化时保留 macOS 与 Windows：OS 耦合包自己的源码（core、cli、desktop、hmr、terminal 与 sandbox 库、sandbox 插件、agent-state-git）、OS 命名或 OS 分支的文件、lockfile 变化、安装器／运行时路径。`ci:full` 标签强制全量；push 到 main、release 与夜间运行保留完整的跨平台套件，作业摘要写明本次跑的方向。
+- pull request 只在操作系统敏感输入变化时保留 macOS 与 Windows：OS 耦合包自己的源码（core、cli、desktop、hmr、terminal 与 sandbox 库、sandbox 插件、agent-state-git）、OS 命名或 OS 分支的文件、lockfile 变化、安装器／运行时路径。`ci:full` 标签强制全量；push 到 main 对受影响包运行跨平台检查，release 与夜间运行保留完整的跨平台套件，作业摘要写明本次跑的方向。
 
 ## 夜间
 

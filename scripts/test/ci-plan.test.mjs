@@ -88,6 +88,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { lockfileImporters } from "../ci-lockfile.mjs";
 import { planCI } from "../ci-plan.mjs";
@@ -313,6 +314,16 @@ describe("affected CI", { concurrency: false }, () => {
       addPackage("terminal", ["core"], "library"),
       addPackage("workspace", [], "library"),
       addPackage("workbench", [], "library"),
+      addPackage("machine", [], "library"),
+      (() => {
+        const pkgName = "@prismshadow/penguin-library-cli";
+        write(
+          "library/cli/package.json",
+          JSON.stringify({ name: pkgName, scripts: { test: "echo ok" } }),
+        );
+        write("library/cli/src/index.js", "export const libCli = true;\n");
+        return pkgName;
+      })(),
       addPackage("web-plugin"),
       addPackage("sandbox-example", ["core"], "plugins"),
       addPackage("catalog-only", [], "plugins", false),
@@ -331,8 +342,14 @@ describe("affected CI", { concurrency: false }, () => {
     // each half reaches — one beside the other.
     write(
       "library/session/src/index.js",
-      'export { shared } from "./shared.js";\nexport { manager } from "./manager.js";\n',
+      'export { shared } from "./shared.js";\nexport { manager } from "./manager.js";\nexport { tsServer } from "./ts-server.js";\n',
     );
+    write("library/session/src/ts-server.ts", "export const tsServer = true;\n");
+    write(
+      "library/session/src/web/App.js",
+      'import { shared } from "../shared.js";\nimport { dirHelper } from "../web-dir";\nexport const App = shared && dirHelper;\n',
+    );
+    write("library/session/src/web-dir/index.ts", "export const dirHelper = true;\n");
     write(
       "library/session/src/manager.js",
       'import { shared } from "./shared.js";\nexport const manager = shared;\n',
@@ -341,10 +358,7 @@ describe("affected CI", { concurrency: false }, () => {
     write("library/session/src/catalog/index.ts", 'export { data } from "./data.js";\n');
     write("library/session/src/catalog/data.ts", "export const data = true;\n");
     write("library/session/src/web/index.js", 'export { App } from "./App.js";\n');
-    write(
-      "library/session/src/web/App.js",
-      'import { shared } from "../shared.js";\nexport const App = shared;\n',
-    );
+
     write(
       "library/session/src/web/Catalog.js",
       'import { data } from "../catalog/index.js";\nexport const Catalog = data;\n',
@@ -730,6 +744,70 @@ describe("affected CI", { concurrency: false }, () => {
     const plan = planCI({ cwd, base });
     assert.equal(plan.full, false);
     assert.ok(plan.packages.includes(name("cli")), "removing ./cli checks the CLI");
+  });
+
+  it("a plugin's CLI build config selects the CLI suite", () => {
+    const plan = changed("plugins/panel/tsconfig.cli.json");
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes(name("cli")), "plugin CLI build config checks the CLI");
+    assert.ok(plan.packages.includes(name("server")));
+  });
+
+  it("TS .js-to-.ts substitution and bare directory index lookup resolve without fallback", () => {
+    const serverOnly = changed("library/session/src/ts-server.ts", { event: "pull_request" });
+    assert.equal(serverOnly.full, false);
+    assert.ok(serverOnly.packages.includes(name("server")));
+    assert.ok(
+      !serverOnly.packages.includes(name("web")),
+      "ts-server.ts must resolve as server-only, not fallback both",
+    );
+    git("reset", "--hard", "--quiet", base);
+    const webDir = changed("library/session/src/web-dir/index.ts", { event: "pull_request" });
+    assert.equal(webDir.full, false);
+    assert.ok(webDir.packages.includes(name("web")));
+    assert.ok(
+      !webDir.packages.includes(name("server")),
+      "web-dir/index.ts must resolve via bare dir import as web-only",
+    );
+  });
+
+  it("the CLI entry point writes GITHUB_OUTPUT and GITHUB_STEP_SUMMARY cleanly for push and PR events", () => {
+    write("library/workspace/src/workspace-files-service.ts", "export const x = 1;\n");
+    commit();
+    const scriptPath = join(dirname(fileURLToPath(import.meta.url)), "..", "ci-plan.mjs");
+    for (const ev of ["push", "pull_request"]) {
+      const out = join(tmpdir(), `penguin-ci-out-${process.pid}-${ev}.txt`);
+      const sum = join(tmpdir(), `penguin-ci-sum-${process.pid}-${ev}.md`);
+      execFileSync(process.execPath, [scriptPath], {
+        cwd,
+        env: {
+          ...process.env,
+          CI_BASE: base,
+          CI_FULL: "false",
+          CI_EVENT: ev,
+          GITHUB_OUTPUT: out,
+          GITHUB_STEP_SUMMARY: sum,
+        },
+        encoding: "utf8",
+      });
+      const summary = readFileSync(sum, "utf8");
+      assert.ok(summary.includes("Cross-OS tests"), `summary written for ${ev}`);
+      rmSync(out, { force: true });
+      rmSync(sum, { force: true });
+    }
+  });
+
+  it("a plugin's singular workbench/ and plural workbenches/ catalog metadata both route to catalog readers", () => {
+    for (const rel of [
+      "plugins/catalog-only/workbench/support/package.json",
+      "plugins/catalog-only/workbenches/support/package.json",
+    ]) {
+      git("reset", "--hard", "--quiet", base);
+      const plan = changed(rel);
+      assert.equal(plan.full, false);
+      assert.ok(plan.packages.includes(name("landing")), rel);
+      assert.ok(plan.packages.includes(name("server")), rel);
+    }
   });
 
   it("a plugin's workbenches/ catalog metadata routes to catalog readers without full CI", () => {
@@ -1179,6 +1257,15 @@ describe("affected CI", { concurrency: false }, () => {
       });
       assert.equal(migrate.macos_tests, true);
       assert.equal(migrate.windows_tests, true);
+      for (const rel of [
+        "library/machine/src/checkout-image.ts",
+        "library/cli/src/console-input.ts",
+      ]) {
+        git("reset", "--hard", "--quiet", base);
+        const plan = changed(rel, { event: "pull_request" });
+        assert.equal(plan.macos_tests, true, rel);
+        assert.equal(plan.windows_tests, true, rel);
+      }
     });
 
     it("a lockfile change keeps macOS and Windows on a pull request", () => {

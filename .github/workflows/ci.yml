@@ -32,7 +32,7 @@ on:
         required: false
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ github.event_name == 'workflow_call' && github.run_id || inputs.ref || github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name }}-${{ inputs.ref != '' && github.run_id || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -78,16 +78,31 @@ jobs:
         with:
           workflow-id: ci.yml
           error-on-no-successful-workflow: true
+      # When called from Nightly against an older inputs.ref, check out this workflow
+      # revision's planner scripts separately so older commits are planned with the current
+      # workflow contract (e.g., live_provider) and pass the current ci-gate.mjs cleanly.
+      - uses: actions/checkout@v5
+        if: ${{ inputs.ref != '' }}
+        with:
+          path: .ci-workflow-scripts
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: false
       - name: Select affected packages and jobs
         id: plan
         env:
           CI_BASE: ${{ steps.base.outcome == 'success' && steps.base.outputs.base || '' }}
           # The ci:full label forces a full run the way the dispatch input does.
           CI_FULL: ${{ inputs.full || contains(github.event.pull_request.labels.*.name, 'ci:full') }}
-          # Pull requests keep macOS and Windows for OS-sensitive input alone; pushes, releases
-          # and the nightly run keep the complete cross-OS suite.
+          # Pull requests keep macOS and Windows for OS-sensitive input alone; pushes run affected
+          # cross-OS checks, while releases and the nightly workflow run full cross-OS coverage.
           CI_EVENT: ${{ github.event_name }}
-        run: node scripts/ci-plan.mjs
+        run: |
+          if [ -n "${{ inputs.ref }}" ]; then
+            mv .ci-workflow-scripts "$RUNNER_TEMP/ci-workflow-scripts"
+            node "$RUNNER_TEMP/ci-workflow-scripts/scripts/ci-plan.mjs"
+          else
+            node scripts/ci-plan.mjs
+          fi
 
   # Prettier reads sources, so this needs no build at all — the cheapest job in the run.
   style:
