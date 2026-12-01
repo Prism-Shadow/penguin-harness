@@ -14,21 +14,31 @@ import type { ButtonProps } from "../components/actions/button/button";
 import { GlyphIcon } from "../components/icons/glyph-icon/glyph-icon";
 import { ICONS } from "../components/icons/icons";
 import { ICON_SIZE } from "../icon-scale";
-import { Dialog, DialogBody, DialogContent, useOptionalDialogContext } from "./dialog";
+import { cn } from "./cn";
+import { Dialog, DialogBody, DialogContent, useDialogContext } from "./dialog";
 
 export type AlertDialogTone = "danger" | "primary";
 
 interface AlertDialogContentContextValue {
   tone: AlertDialogTone;
-  glyph?: string;
+  glyph?: string | ReactNode;
 }
+
+const AlertDialogRootContext = createContext<boolean>(false);
 
 const AlertDialogContentContext = createContext<AlertDialogContentContextValue>({
   tone: "danger",
 });
 
-function ToneMark({ tone, glyph: own }: { tone: AlertDialogTone; glyph?: string }) {
-  const glyph = own ?? (tone === "danger" ? ICONS.triangleAlert : ICONS.penLine);
+function useAlertDialogRoot(): void {
+  useDialogContext();
+  if (!useContext(AlertDialogRootContext)) {
+    throw new Error("AlertDialog actions must be rendered inside <AlertDialog>.");
+  }
+}
+
+function ToneMark({ tone, glyph: own }: { tone: AlertDialogTone; glyph?: string | ReactNode }) {
+  const fallback = tone === "danger" ? ICONS.triangleAlert : ICONS.penLine;
   return (
     <span
       aria-hidden
@@ -36,23 +46,37 @@ function ToneMark({ tone, glyph: own }: { tone: AlertDialogTone; glyph?: string 
         tone === "danger" ? "text-tone-danger-fg" : "text-tone-neutral-fg"
       }`}
     >
-      <GlyphIcon d={glyph} size={ICON_SIZE.sectionMark} />
+      {typeof own === "string" || own === undefined ? (
+        <GlyphIcon d={own ?? fallback} size={ICON_SIZE.sectionMark} />
+      ) : (
+        own
+      )}
     </span>
   );
 }
 
 export interface AlertDialogProps {
   open: boolean;
+  /**
+   * Called when Escape or the scrim requests dismissal. When provided, `onClose` owns the
+   * close decision and `onOpenChange(false)` is NOT called alongside it.
+   */
   onClose?: () => void;
+  /**
+   * Standard controlled open-state callback; `onOpenChange(false)` is invoked on dismissal
+   * only when `onClose` is not provided.
+   */
   onOpenChange?: (open: boolean) => void;
   children?: ReactNode;
 }
 
 export function AlertDialog({ open, onClose, onOpenChange, children }: AlertDialogProps) {
   return (
-    <Dialog open={open} onClose={onClose} onOpenChange={onOpenChange}>
-      {children}
-    </Dialog>
+    <AlertDialogRootContext.Provider value={true}>
+      <Dialog open={open} onClose={onClose} onOpenChange={onOpenChange}>
+        {children}
+      </Dialog>
+    </AlertDialogRootContext.Provider>
   );
 }
 
@@ -61,8 +85,8 @@ export interface AlertDialogContentProps {
   title: string;
   /** Leading mark and default action tone: `"danger"` for deletions, `"primary"` for overwrites. */
   tone?: AlertDialogTone;
-  /** Optional `ICONS` path overriding the default warning triangle or pen-line mark. */
-  glyph?: string;
+  /** Optional `ICONS` path or rendered icon node overriding the default warning or pen-line mark. */
+  glyph?: string | ReactNode;
   /** Panel width class from `sm:` upward (defaults to `sm:max-w-sm`). */
   widthClass?: string;
   className?: string;
@@ -88,8 +112,9 @@ export function AlertDialogContent({
 
 export function AlertDialogBody({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   const { tone, glyph } = useContext(AlertDialogContentContext);
+  const baseClass = "flex items-start gap-3";
   return (
-    <div className={`flex items-start gap-3${className ? ` ${className}` : ""}`} {...rest}>
+    <div className={className ? cn(baseClass, className) : baseClass} {...rest}>
       <ToneMark tone={tone} {...(glyph !== undefined ? { glyph } : {})} />
       <div className="min-w-0 flex-1 pt-1.5">{children}</div>
     </div>
@@ -113,8 +138,9 @@ export function AlertDialogTitle({
   className,
   ...rest
 }: HTMLAttributes<HTMLParagraphElement>) {
+  const baseClass = "text-sm font-medium text-fg";
   return (
-    <p className={`text-sm font-medium text-fg${className ? ` ${className}` : ""}`} {...rest}>
+    <p className={className ? cn(baseClass, className) : baseClass} {...rest}>
       {children}
     </p>
   );
@@ -125,8 +151,9 @@ export function AlertDialogDescription({
   className,
   ...rest
 }: HTMLAttributes<HTMLDivElement>) {
+  const baseClass = "text-sm text-fg";
   return (
-    <div className={`text-sm text-fg${className ? ` ${className}` : ""}`} {...rest}>
+    <div className={className ? cn(baseClass, className) : baseClass} {...rest}>
       {children}
     </div>
   );
@@ -137,11 +164,9 @@ export function AlertDialogFooter({
   className,
   ...rest
 }: HTMLAttributes<HTMLDivElement>) {
+  const baseClass = "mt-4 flex flex-wrap justify-end gap-2";
   return (
-    <div
-      className={`mt-4 flex flex-wrap justify-end gap-2${className ? ` ${className}` : ""}`}
-      {...rest}
-    >
+    <div className={className ? cn(baseClass, className) : baseClass} {...rest}>
       {children}
     </div>
   );
@@ -150,14 +175,15 @@ export function AlertDialogFooter({
 export type AlertDialogCancelProps = Omit<ButtonProps, "size">;
 
 export function AlertDialogCancel({ onClick, ...rest }: AlertDialogCancelProps) {
-  const ctx = useOptionalDialogContext();
+  useAlertDialogRoot();
+  const ctx = useDialogContext();
   return (
     <Button
       size="sm"
       onClick={
         onClick ??
         (() => {
-          ctx?.close();
+          ctx.close();
         })
       }
       {...rest}
@@ -168,6 +194,7 @@ export function AlertDialogCancel({ onClick, ...rest }: AlertDialogCancelProps) 
 export type AlertDialogActionProps = Omit<ButtonProps, "size">;
 
 export function AlertDialogAction({ variant, ...rest }: AlertDialogActionProps) {
+  useAlertDialogRoot();
   const { tone } = useContext(AlertDialogContentContext);
   return <Button size="sm" variant={variant ?? tone} {...rest} />;
 }

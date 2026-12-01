@@ -5,7 +5,7 @@
  * `.ui-notice` selector, `[data-slot="lead|icon|title|body|actions"]` anatomy, dismiss cross,
  * retry button and affirmative action render identically to `Notice`.
  */
-import { Children, Fragment, isValidElement } from "react";
+import { Fragment, isValidElement } from "react";
 import type { ReactElement, ReactNode } from "react";
 import { Notice } from "../components/feedback/notice/notice";
 import type {
@@ -15,11 +15,17 @@ import type {
 } from "../components/feedback/notice/notice";
 import { NoticeStrip } from "../components/feedback/notice/notice-strip";
 import type { NoticeStripTone } from "../components/feedback/notice/notice-strip";
+import { flattenChildren } from "./children";
 
 export { NoticeStrip as AlertStrip };
-export type { NoticeStripTone as AlertStripTone };
+export type {
+  NoticeStripTone as AlertStripTone,
+  NoticeAction as AlertAction,
+  NoticeDismiss as AlertDismiss,
+};
 
 export type AlertTone = NoticeStripTone | "destructive";
+export type AlertVariant = NoticeVariant | "default" | "destructive";
 
 export interface AlertTitleProps {
   children?: ReactNode;
@@ -40,7 +46,7 @@ export function AlertDescription({ children }: AlertDescriptionProps) {
 export interface AlertProps {
   tone?: AlertTone;
   /** Box shape (`"inline"` default, `"callout"`, `"strip"`, `"banner"`), plus `"destructive"` shorthand. */
-  variant?: NoticeVariant | "default" | "destructive";
+  variant?: AlertVariant;
   /** Optional heading prop (may also be supplied as `<AlertTitle>`). */
   title?: ReactNode;
   /** Leading 24x24 `ICONS` path or rendered node. */
@@ -78,10 +84,10 @@ export function Alert({
 
   let slotTitle: ReactNode = titleProp;
   const bodyParts: { key: string; node: ReactNode }[] = [];
-  const items = Children.toArray(children);
+  const items = flattenChildren(children);
   for (let i = 0; i < items.length; i++) {
     const child = items[i]!;
-    const key = isValidElement(child) && child.key !== null ? String(child.key) : `.${i}`;
+    const key = isValidElement(child) && child.key !== null ? `${i}:${String(child.key)}` : `.${i}`;
     if (isValidElement(child) && child.type === AlertTitle && slotTitle === undefined) {
       slotTitle = (child as ReactElement<AlertTitleProps>).props.children;
     } else if (isValidElement(child) && child.type === AlertDescription) {

@@ -43,6 +43,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuList,
   DropdownMenuTrigger,
   ICON_GAP,
   ICON_SIZE,
@@ -468,61 +469,63 @@ export function ChannelHeader({
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent
+              bare
               portal={{ direction: "down", align: "right" }}
               menuClass="w-44"
-              density="sm"
             >
-              {!detail.archived && (
-                <>
-                  <DropdownMenuItem
-                    glyph={ICONS.pencil}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      setRenameOpen(true);
-                    }}
-                  >
-                    {S.company.channels.rename}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem
-                    glyph={ICONS.textLines}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      setPurposeOpen(true);
-                    }}
-                  >
-                    {S.company.channels.editPurpose}
-                  </DropdownMenuItem>
-                </>
-              )}
-              {/* Archiving is a people-only action, and the Web App's caller is always a
-                  person — an employee reaches channels through the CLI. */}
-              {!allHands &&
-                (detail.archived ? (
-                  <DropdownMenuItem
-                    glyph={ICONS.archiveRestore}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      void setArchived(false);
-                    }}
-                  >
-                    {S.company.channels.unarchive}
-                  </DropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem
-                    glyph={ICONS.archive}
-                    onSelect={() => {
-                      setMenuOpen(false);
-                      setArchiveOpen(true);
-                    }}
-                  >
-                    {S.company.channels.archive}
-                  </DropdownMenuItem>
-                ))}
+              <DropdownMenuList density="sm">
+                {!detail.archived && (
+                  <>
+                    <DropdownMenuItem
+                      glyph={ICONS.pencil}
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        setRenameOpen(true);
+                      }}
+                    >
+                      {S.company.channels.rename}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      glyph={ICONS.textLines}
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        setPurposeOpen(true);
+                      }}
+                    >
+                      {S.company.channels.editPurpose}
+                    </DropdownMenuItem>
+                  </>
+                )}
+                {/* Archiving is a people-only action, and the Web App's caller is always a
+                    person — an employee reaches channels through the CLI. */}
+                {!allHands &&
+                  (detail.archived ? (
+                    <DropdownMenuItem
+                      glyph={ICONS.archiveRestore}
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        void setArchived(false);
+                      }}
+                    >
+                      {S.company.channels.unarchive}
+                    </DropdownMenuItem>
+                  ) : (
+                    <DropdownMenuItem
+                      glyph={ICONS.archive}
+                      onSelect={() => {
+                        setMenuOpen(false);
+                        setArchiveOpen(true);
+                      }}
+                    >
+                      {S.company.channels.archive}
+                    </DropdownMenuItem>
+                  ))}
+              </DropdownMenuList>
               {/* The all-hands channel simply has no archive row; one short line says why it is
                   missing. What that channel IS belongs to the header's "?", and repeating the
                   whole paragraph here made a menu out of an explanation. */}
               {allHands && detail.archived === false && (
-                <p role="presentation" className="px-2.5 py-1.5 text-xs text-fg-subtle">
+                <p className="px-2.5 py-1.5 text-xs text-fg-subtle">
                   {S.company.channels.allHandsNoArchive}
                 </p>
               )}

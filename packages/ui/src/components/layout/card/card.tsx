@@ -14,9 +14,11 @@
  * the padding, not across the frame, and is no slot. One painted card per region: an item inside a grouped card uses `framed={false}`; a table inside one is a bare `Table` (`framed={false}`). Its panel surface takes
  * the shell's wallpaper tint automatically; a card inside a dialog keeps its normal fill.
  */
-import { Children, createContext, isValidElement, useContext } from "react";
+import { createContext, isValidElement, useContext } from "react";
 import type { HTMLAttributes, ReactNode } from "react";
 import { ICON_GAP } from "../../../icon-scale";
+import { flattenChildren } from "../../../primitives/children";
+import { cn } from "../../../primitives/cn";
 import { InfoPopover } from "../../overlays/info-popover/info-popover";
 
 export type CardPadding = "none" | "sm" | "md";
@@ -85,10 +87,9 @@ export function CardTitle({
 }: CardTitleProps) {
   const Title = level === 2 ? "h2" : level === 4 ? "h4" : "h3";
   const label = infoLabel ?? (typeof children === "string" ? children : undefined);
+  const baseClass = `flex min-w-0 items-center ${ICON_GAP.row} text-xs font-medium text-fg-muted`;
   return (
-    <Title
-      className={`flex min-w-0 items-center ${ICON_GAP.row} text-xs font-medium text-fg-muted${className ? ` ${className}` : ""}`}
-    >
+    <Title className={className ? cn(baseClass, className) : baseClass}>
       {children}
       {info !== undefined && <InfoPopover label={label}>{info}</InfoPopover>}
     </Title>
@@ -100,19 +101,18 @@ export function CardDescription({
   className = "",
   ...rest
 }: HTMLAttributes<HTMLParagraphElement>) {
+  const baseClass = "mt-0.5 text-xs text-fg-subtle";
   return (
-    <p className={`mt-0.5 text-xs text-fg-subtle${className ? ` ${className}` : ""}`} {...rest}>
+    <p className={className ? cn(baseClass, className) : baseClass} {...rest}>
       {children}
     </p>
   );
 }
 
 export function CardAction({ children, className = "", ...rest }: HTMLAttributes<HTMLDivElement>) {
+  const baseClass = "flex shrink-0 flex-wrap items-center gap-2";
   return (
-    <div
-      className={`flex shrink-0 flex-wrap items-center gap-2${className ? ` ${className}` : ""}`}
-      {...rest}
-    >
+    <div className={className ? cn(baseClass, className) : baseClass} {...rest}>
       {children}
     </div>
   );
@@ -120,8 +120,9 @@ export function CardAction({ children, className = "", ...rest }: HTMLAttributes
 
 export function CardContent({ children, className = "", ...rest }: HTMLAttributes<HTMLDivElement>) {
   const flush = useContext(CardPaddingContext) === "none";
+  const baseClass = flush ? "p-3" : "";
   return (
-    <div className={`${flush ? "p-3" : ""}${className ? ` ${className}` : ""}`.trim()} {...rest}>
+    <div className={className ? cn(baseClass, className) : baseClass} {...rest}>
       {children}
     </div>
   );
@@ -129,13 +130,11 @@ export function CardContent({ children, className = "", ...rest }: HTMLAttribute
 
 export function CardFooter({ children, className = "", ...rest }: HTMLAttributes<HTMLDivElement>) {
   const flush = useContext(CardPaddingContext) === "none";
+  const baseClass = `flex flex-wrap items-center justify-end gap-2 ${
+    flush ? "border-t border-line-muted px-3 py-2" : "mt-3 border-t border-line-muted pt-2"
+  }`;
   return (
-    <div
-      className={`flex flex-wrap items-center justify-end gap-2 ${
-        flush ? "border-t border-line-muted px-3 py-2" : "mt-3 border-t border-line-muted pt-2"
-      }${className ? ` ${className}` : ""}`}
-      {...rest}
-    >
+    <div className={className ? cn(baseClass, className) : baseClass} {...rest}>
       {children}
     </div>
   );
@@ -171,10 +170,15 @@ export function CardHeader({
   children,
 }: CardHeaderProps) {
   const flush = useContext(CardPaddingContext) === "none";
+  const baseClass = `flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${
+    flush ? "border-b border-line-muted px-3 py-2" : "mb-2"
+  }`;
+  const headerClass = className ? cn(baseClass, className) : `${baseClass} `;
+
   if (title === undefined && children !== undefined) {
     const titleStack: ReactNode[] = [];
     const actionNodes: ReactNode[] = [];
-    for (const child of Children.toArray(children)) {
+    for (const child of flattenChildren(children)) {
       if (isValidElement(child) && child.type === CardAction) {
         actionNodes.push(child);
       } else {
@@ -182,12 +186,7 @@ export function CardHeader({
       }
     }
     return (
-      <div
-        data-slot={flush ? "head" : undefined}
-        className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${
-          flush ? "border-b border-line-muted px-3 py-2" : "mb-2"
-        } ${className}`}
-      >
+      <div data-slot={flush ? "head" : undefined} className={headerClass}>
         <div className="min-w-0">{titleStack}</div>
         {actions !== undefined ? (
           <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
@@ -201,12 +200,7 @@ export function CardHeader({
   }
   const Title = level === 2 ? "h2" : level === 4 ? "h4" : "h3";
   return (
-    <div
-      data-slot={flush ? "head" : undefined}
-      className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 ${
-        flush ? "border-b border-line-muted px-3 py-2" : "mb-2"
-      } ${className}`}
-    >
+    <div data-slot={flush ? "head" : undefined} className={headerClass}>
       <div className="min-w-0">
         <Title
           className={`flex min-w-0 items-center ${ICON_GAP.row} text-xs font-medium text-fg-muted`}

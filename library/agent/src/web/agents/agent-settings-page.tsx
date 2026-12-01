@@ -62,7 +62,7 @@ import {
   TableBody,
   TableCell,
   TableHead,
-  TableHeaderCell,
+  TableHeader,
   TableRow,
   Tabs,
   TabsList,
@@ -1258,23 +1258,25 @@ function ToolsTab({ data, onSave }: FormTabProps) {
   return (
     <div className="space-y-4">
       <Table tableClassName="min-w-[640px]">
-        <TableHead>
-          <TableHeaderCell>{S.common.name}</TableHeaderCell>
-          <TableHeaderCell>{S.agent.toolPermission}</TableHeaderCell>
-          <TableHeaderCell>{S.agent.toolTimeout}</TableHeaderCell>
-          <TableHeaderCell>{S.agent.toolMaxOutput}</TableHeaderCell>
-          <TableHeaderCell>
-            <span className="flex items-center gap-1.5">
-              {S.agent.toolCallDescription}
-              <InfoPopover label={S.agent.toolCallDescription}>
-                {S.agent.callDescriptionHint}
-              </InfoPopover>
-            </span>
-          </TableHeaderCell>
-          <TableHeaderCell>
-            <span className="sr-only">{S.common.actions}</span>
-          </TableHeaderCell>
-        </TableHead>
+        <TableHeader>
+          <TableRow>
+            <TableHead>{S.common.name}</TableHead>
+            <TableHead>{S.agent.toolPermission}</TableHead>
+            <TableHead>{S.agent.toolTimeout}</TableHead>
+            <TableHead>{S.agent.toolMaxOutput}</TableHead>
+            <TableHead>
+              <span className="flex items-center gap-1.5">
+                {S.agent.toolCallDescription}
+                <InfoPopover label={S.agent.toolCallDescription}>
+                  {S.agent.callDescriptionHint}
+                </InfoPopover>
+              </span>
+            </TableHead>
+            <TableHead>
+              <span className="sr-only">{S.common.actions}</span>
+            </TableHead>
+          </TableRow>
+        </TableHeader>
         <TableBody>
           {form.draft.map((row) => {
             const tool = stored.find((t) => t.name === row.name);

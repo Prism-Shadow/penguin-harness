@@ -1,8 +1,8 @@
 # `@prismshadow/penguin-ui` 新增组合式基础组件与具名图标导出，全仓前端调用方完成无视觉变更的 API 迁移
 
 - **Date:** 2026-12-01
-- **Type:** refactor
-- **Scope:** `ui`, `web`, `desktop`, `server`, `library`
+- **Type:** feature
+- **Scope:** `ui`, `web`, `library`, `plugins`, `docs`
 - **PR:** [#2015](https://github.com/Prism-Shadow/penguin-harness/pull/2015)
 
 [English](2026-12-01-standardize-ui-primitives-api.md)

@@ -39,7 +39,7 @@ import {
   TableBody,
   TableCell,
   TableHead,
-  TableHeaderCell,
+  TableHeader,
   TableRow,
   Waiting,
   toastSuccess,
@@ -215,15 +215,17 @@ export function SchedulesTab({
         </div>
       ) : (
         <Table tableClassName="min-w-[720px]">
-          <TableHead>
-            <TableHeaderCell>{S.common.name}</TableHeaderCell>
-            <TableHeaderCell>{S.schedule.colStatus}</TableHeaderCell>
-            <TableHeaderCell>{S.schedule.colPeriod}</TableHeaderCell>
-            <TableHeaderCell>{S.schedule.colTarget}</TableHeaderCell>
-            <TableHeaderCell>{S.schedule.colFireTimes}</TableHeaderCell>
-            <TableHeaderCell>{S.schedule.colQueued}</TableHeaderCell>
-            {isOwner && <TableHeaderCell />}
-          </TableHead>
+          <TableHeader>
+            <TableRow>
+              <TableHead>{S.common.name}</TableHead>
+              <TableHead>{S.schedule.colStatus}</TableHead>
+              <TableHead>{S.schedule.colPeriod}</TableHead>
+              <TableHead>{S.schedule.colTarget}</TableHead>
+              <TableHead>{S.schedule.colFireTimes}</TableHead>
+              <TableHead>{S.schedule.colQueued}</TableHead>
+              {isOwner && <TableHead />}
+            </TableRow>
+          </TableHeader>
           <TableBody>
             {schedules.map((item) => (
               <TableRow key={item.name}>

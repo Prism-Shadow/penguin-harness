@@ -532,7 +532,7 @@ function App() {
 createRoot(document.getElementById("root")!).render(<App />);
 ```
 
-The components follow the user's theme, accent, font and light or dark mode by themselves. Style the page's own elements with the precompiled layout and semantic token utilities (`flex`, `grid`, `gap-*`, `p-*`, `bg-surface`, `text-fg-muted`, `border-line`) or with a stylesheet of your own that reads the `--ui-*` variables.
+The components follow the user's theme, accent, font and light or dark mode by themselves. Style the page's own elements with the precompiled layout, responsive (`sm:*`, `md:*`, `lg:*`, spacing steps up to `16`) and semantic token utilities (`flex`, `grid`, `gap-*`, `p-*`, `bg-surface`, `bg-card`, `text-fg-muted`, `text-muted-foreground`, `border-line`, `border-border`) or with a stylesheet of your own that reads the `--ui-*` variables.
 
 Pages written in plain HTML and JavaScript keep working and take the app's look through `/workbench-ui.css`: its `--wb-*` variables and `wb-*` classes follow the user's theme, accent, font and light or dark mode, and `wb-badge` with a `data-tone` attribute colours a status. The `--wb-*` names are only ever added to; to restyle a page, redeclare them on `:root`. Once a workbench has a TSX page, all of its pages get the components' stylesheet instead, so convert its pages together.
 

@@ -7,20 +7,11 @@
  * card, so a theme redraws both boxes alike. A table inside a card is bare (`framed={false}`): the
  * card is the box, and the header keeps its rung and its rule without a strip.
  *
- *   <Table>
- *     <TableHead>
- *       <TableHeaderCell>Name</TableHeaderCell>
- *       <TableHeaderCell align="right">Cost</TableHeaderCell>
- *     </TableHead>
- *     <TableBody>
- *       <TableRow>
- *         <TableCell>alpha</TableCell>
- *         <TableCell numeric>$0.12</TableCell>
- *       </TableRow>
- *     </TableBody>
- *   </Table>
+ * Supports both compound `shadcn/ui` composition (`<TableHeader><TableRow><TableHead>`) on
+ * `@prismshadow/penguin-ui/primitives` and the compact `<TableHeader><TableHeaderCell>` / legacy
+ * `<TableHead><TableHeaderCell>` shorthand, producing identical `<thead><tr><th>` markup.
  */
-import { createContext, useContext } from "react";
+import { createContext, isValidElement, useContext } from "react";
 import type {
   HTMLAttributes,
   ReactNode,
@@ -28,6 +19,8 @@ import type {
   TdHTMLAttributes,
   ThHTMLAttributes,
 } from "react";
+import { flattenChildren } from "../../../primitives/children";
+import { cn } from "../../../primitives/cn";
 
 export type TableSize = "sm" | "md";
 
@@ -37,6 +30,7 @@ interface TableContextValue {
 }
 
 const TableContext = createContext<TableContextValue>({ size: "md", framed: true });
+const TableSectionContext = createContext<"head" | "body">("body");
 
 /** A cell's padding per density; the header and the body share it, so columns line up. */
 const CELL: Record<TableSize, string> = {
@@ -89,19 +83,40 @@ export function Table({
   );
 }
 
-/** The header: one row of `TableHeaderCell`s. */
-export function TableHead({ children }: { children?: ReactNode }) {
+export interface TableHeaderProps extends HTMLAttributes<HTMLTableSectionElement> {
+  children?: ReactNode;
+}
+
+/**
+ * The `<thead>` section: accepts either explicit `<TableRow>` / `<tr>` children (shadcn/ui form)
+ * or direct `<TableHeaderCell>` / `<TableHead>` cells, emitting a single `<thead><tr>...</tr></thead>`
+ * in both forms.
+ */
+export function TableHeader({ children, className, ...rest }: TableHeaderProps) {
   const { framed } = useContext(TableContext);
+  const items = flattenChildren(children);
+  const hasExplicitRow = items.some(
+    (child) => isValidElement(child) && (child.type === TableRow || child.type === "tr"),
+  );
   return (
-    <thead>
-      <tr
-        className={`border-b border-line text-xs text-fg-muted ${framed ? "bg-surface-muted" : ""}`}
-      >
-        {children}
-      </tr>
-    </thead>
+    <TableSectionContext.Provider value="head">
+      <thead className={className} {...rest}>
+        {hasExplicitRow ? (
+          children
+        ) : (
+          <tr
+            className={`border-b border-line text-xs text-fg-muted ${framed ? "bg-surface-muted" : ""}`}
+          >
+            {children}
+          </tr>
+        )}
+      </thead>
+    </TableSectionContext.Provider>
   );
 }
+
+/** Legacy root `@prismshadow/penguin-ui` header wrapper (`<thead><tr>...</tr></thead>`). */
+export const TableHead = TableHeader;
 
 export type TableAlign = "left" | "center" | "right";
 
@@ -116,7 +131,7 @@ export interface TableHeaderCellProps extends ThHTMLAttributes<HTMLTableCellElem
   children?: ReactNode;
 }
 
-/** A column's name. Headers never wrap; an empty one heads an actions column. */
+/** A column's name (`<th scope="col">`). Headers never wrap; an empty one heads an actions column. */
 export function TableHeaderCell({
   align = "left",
   className = "",
@@ -135,16 +150,33 @@ export function TableHeaderCell({
   );
 }
 
-export function TableBody({ children }: { children?: ReactNode }) {
-  return <tbody>{children}</tbody>;
+export function TableBody({
+  children,
+  ...rest
+}: HTMLAttributes<HTMLTableSectionElement> & { children?: ReactNode }) {
+  return (
+    <TableSectionContext.Provider value="body">
+      <tbody {...rest}>{children}</tbody>
+    </TableSectionContext.Provider>
+  );
 }
 
-/** A body row: ruled off from the next, lighter under the pointer. */
+/** A table row: renders the ruled header strip inside `<TableHeader>` and hoverable body rows inside `<TableBody>`. */
 export function TableRow({
   className = "",
   children,
   ...rest
 }: HTMLAttributes<HTMLTableRowElement> & { children?: ReactNode }) {
+  const section = useContext(TableSectionContext);
+  const { framed } = useContext(TableContext);
+  if (section === "head") {
+    const baseHeadRow = `border-b border-line text-xs text-fg-muted ${framed ? "bg-surface-muted" : ""}`;
+    return (
+      <tr {...rest} className={className ? cn(baseHeadRow, className) : baseHeadRow}>
+        {children}
+      </tr>
+    );
+  }
   return (
     <tr
       {...rest}

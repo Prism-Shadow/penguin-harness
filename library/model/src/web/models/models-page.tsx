@@ -59,6 +59,7 @@ import {
   Fragment,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -3218,6 +3219,7 @@ function ModelDialog({
     fastMode: showFastMode,
   });
 
+  const modelIdInputId = useId();
   const set = (patch: Partial<RowState>) => draft.patch(patch);
 
   /**
@@ -3708,9 +3710,9 @@ function ModelDialog({
    * submitted together as renamedFrom). */
   const identityFields = (
     <>
-      <label className="block">
+      <div className="block">
         <span className="mb-1 flex items-baseline justify-between gap-2">
-          <Label required block={false}>
+          <Label htmlFor={modelIdInputId} required block={false}>
             {S.models.modelId}
           </Label>
           <span className="flex shrink-0 items-baseline gap-2">
@@ -3728,6 +3730,7 @@ function ModelDialog({
           </span>
         </span>
         <Input
+          id={modelIdInputId}
           size="sm"
           required
           value={form.modelId}
@@ -3739,7 +3742,7 @@ function ModelDialog({
           placeholder={S.models.modelIdHint}
         />
         {shownErrors.modelId && <FieldError>{shownErrors.modelId}</FieldError>}
-      </label>
+      </div>
       {routingFix !== null && (
         <AlertStrip
           tone="attention"

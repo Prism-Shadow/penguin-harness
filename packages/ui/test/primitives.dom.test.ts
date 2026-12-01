@@ -1,21 +1,47 @@
 // @vitest-environment jsdom
 /**
- * Parity and interaction tests for `@prismshadow/penguin-ui/primitives` and `/icons`.
+ * Parity, accessibility, and interaction scenarios for `@prismshadow/penguin-ui/primitives` and
+ * `/icons`.
  *
- * Every compound primitive (`Dialog*`, `AlertDialog*`, `DropdownMenu*`, `Alert*`, `Card*`,
- * `Tabs*`, `Button` aliases, `cn()`, and named icons) must produce DOM, classes, ARIA attributes
- * and dismissal behavior equivalent to the legacy prop-based components.
+ * Scenarios:
+ * - Given conflicting Tailwind utilities (`p-*`/`px-*`, `!important`, `text-*` size/align/wrap/
+ *   overflow/color, `bg-*` position/size/repeat/clip/color, `rounded-*` sides/corners), `cn()`
+ *   merges only colliding properties within the same variant and priority bucket.
+ * - Given named icons and `Button` / `buttonClass` variant aliases, rendered SVG and button classes
+ *   match `GlyphIcon` + `ICONS` and canonical `Button` variants byte-for-byte.
+ * - Given compound `Alert*`, `Card*`, `Tabs*`, `Table*`, `Dialog*`, `AlertDialog*`, and
+ *   `DropdownMenu*` (including `React.Fragment`-wrapped slots and slot `className` overrides),
+ *   rendered DOM and normalized ARIA ID cross-links match the legacy components.
+ * - Given `Dialog` with `useGuardedClose` (`locked` or `dirty`) alongside `onOpenChange`, Escape,
+ *   close cross, and scrim clicks invoke `onClose` only and never bypass the guard via
+ *   `onOpenChange(false)`.
+ * - Given an uncontrolled `DropdownMenu` (default closed or `defaultOpen`), clicking the trigger
+ *   toggles the menu, Escape closes it, and controlled callers with an existing trigger `onClick`
+ *   do not double-toggle.
+ * - Given `ReportDialog` with unsized `<Button>` actions, buttons render at the `md` default rung
+ *   while direct `DialogFooter` children still default to `sm`.
+ * - Given `ChecklistRow` with an `Object.prototype` key (`"constructor"`), it falls back to the
+ *   `unknown` mark instead of crashing.
+ * - Given compound `Tabs` with active and inactive `TabsContent`, triggers and tabpanels cross-link
+ *   `id`, `aria-controls`, and `aria-labelledby`, manage roving `tabIndex` and arrow/Home/End keys,
+ *   extract readable badge text from nested elements, and honor `e.preventDefault()` in `onClick`.
+ * - Given standalone `Label` wrapping an `<input>` or using `htmlFor`, it always renders `<label>`,
+ *   and standalone `AlertDialogAction` outside `<AlertDialogContent>` throws.
  */
-import { createElement as h } from "react";
+import { Fragment, createElement as h, createRef, useState } from "react";
 import { jsxDEV } from "react/jsx-dev-runtime";
+import { renderToStaticMarkup as renderStatic } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Checklist, ChecklistRow } from "../src/components/data/checklist/checklist";
+import { TableHead as LegacyTableHead } from "../src/components/data/table/table";
+import { Notice } from "../src/components/feedback/notice/notice";
+import { GlyphIcon } from "../src/components/icons/glyph-icon/glyph-icon";
+import { ICONS } from "../src/components/icons/icons";
 import { ConfirmModal } from "../src/components/overlays/confirm-modal/confirm-modal";
 import { Dropdown } from "../src/components/overlays/dropdown/dropdown";
 import { Menu, MenuItem, MenuSeparator } from "../src/components/overlays/menu/menu";
 import { Modal } from "../src/components/overlays/modal/modal";
-import { Notice } from "../src/components/feedback/notice/notice";
-import { GlyphIcon } from "../src/components/icons/glyph-icon/glyph-icon";
-import { ICONS } from "../src/components/icons/icons";
+import { ReportDialog } from "../src/components/overlays/report-dialog/report-dialog";
 import {
   Alert,
   AlertDescription,
@@ -29,6 +55,7 @@ import {
   Button,
   Card,
   CardAction,
+  CardContent,
   CardHeader,
   CardTitle,
   Dialog,
@@ -45,20 +72,62 @@ import {
   DropdownMenuTrigger,
   Label,
   Separator,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableHeaderCell,
+  TableRow,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
+  answerDiscard,
+  buttonClass,
   cn,
+  registerUnsavedHost,
+  unsavedStore,
+  useGuardedClose,
+  useUnsavedChanges,
 } from "../src/primitives";
-import { BotIcon, PlusIcon, SearchIcon, Trash2Icon } from "../src/primitives/lucide-icons";
-import { renderToStaticMarkup as renderStatic } from "react-dom/server";
-import { fire, mount, unmountAll } from "./helpers/dom";
+import {
+  BotIcon,
+  DownloadIcon,
+  PlusIcon,
+  SearchIcon,
+  Trash2Icon,
+} from "../src/primitives/lucide-icons";
+import { fire, mount, pressEscape, unmountAll } from "./helpers/dom";
 
-afterEach(unmountAll);
+const pressKey = (target: EventTarget, key: string) =>
+  fire(target, new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
 
-const normalizeIds = (html: string) =>
-  html.replace(/\b(?:id|aria-labelledby|aria-controls)="[^"]+"/g, 'id="__id__"');
+afterEach(async () => {
+  answerDiscard(false);
+  unsavedStore.setState({ entries: [], asking: false });
+  await unmountAll();
+});
+
+/**
+ * Normalizes generated React IDs per render while preserving attribute names and cross-references:
+ * `id=":r1:"` and `aria-labelledby=":r1:"` both become `="__id_1__"`, whereas a mismatched
+ * reference becomes `="__id_2__"` and fails parity assertions.
+ */
+function normalizeIds(html: string): string {
+  const seen = new Map<string, string>();
+  return html.replace(
+    /\b(id|for|aria-labelledby|aria-describedby|aria-controls)="([^"]+)"/g,
+    (_full, attr: string, rawId: string) => {
+      let token = seen.get(rawId);
+      if (token === undefined) {
+        token = `__id_${seen.size + 1}__`;
+        seen.set(rawId, token);
+      }
+      return `${attr}="${token}"`;
+    },
+  );
+}
 
 describe("cn()", () => {
   it("merges classes and resolves conflicting single-property Tailwind utilities", () => {
@@ -70,6 +139,46 @@ describe("cn()", () => {
     expect(cn("bg-surface hover:bg-surface", "bg-card hover:bg-control-hover")).toBe(
       "bg-card hover:bg-control-hover",
     );
+  });
+
+  it("preserves !important utilities against non-important overrides while merging important peers", () => {
+    expect(cn("!p-4", "p-2")).toBe("!p-4 p-2");
+    expect(cn("p-4!", "p-2")).toBe("p-4! p-2");
+    expect(cn("!p-4", "!p-2")).toBe("!p-2");
+    expect(cn("p-4", "!p-2")).toBe("!p-2");
+  });
+
+  it("separates text-size, text-align, text-overflow, text-wrap, and text-color groups", () => {
+    expect(
+      cn(
+        "text-sm text-left text-ellipsis text-nowrap text-fg-muted",
+        "text-xs text-right text-clip text-balance text-fg",
+      ),
+    ).toBe("text-xs text-right text-clip text-balance text-fg");
+    expect(cn("text-xs text-fg", "text-center")).toBe("text-xs text-fg text-center");
+    expect(cn("text-sm text-fg", "text-[length:var(--custom)]")).toBe(
+      "text-fg text-[length:var(--custom)]",
+    );
+  });
+
+  it("separates bg-attachment, bg-clip, bg-origin, bg-position, bg-repeat, bg-size, and bg-color", () => {
+    expect(
+      cn(
+        "bg-surface bg-fixed bg-clip-border bg-origin-border bg-center bg-no-repeat bg-cover",
+        "bg-card bg-scroll bg-clip-padding bg-origin-padding bg-top bg-repeat-x bg-contain",
+      ),
+    ).toBe("bg-card bg-scroll bg-clip-padding bg-origin-padding bg-top bg-repeat-x bg-contain");
+    expect(cn("bg-card", "bg-no-repeat bg-center bg-cover")).toBe(
+      "bg-card bg-no-repeat bg-center bg-cover",
+    );
+  });
+
+  it("distinguishes rounded side and corner utilities while allowing all-corner rounded-* to clear them", () => {
+    expect(cn("rounded-t-lg", "rounded-b-sm")).toBe("rounded-t-lg rounded-b-sm");
+    expect(cn("rounded-tl-lg rounded-tr-lg", "rounded-t-sm")).toBe("rounded-t-sm");
+    expect(cn("rounded-lg", "rounded-none")).toBe("rounded-none");
+    expect(cn("rounded-t-lg rounded-b-sm", "rounded-md")).toBe("rounded-md");
+    expect(cn("rounded-lg", "rounded-t-none")).toBe("rounded-lg rounded-t-none");
   });
 });
 
@@ -90,8 +199,8 @@ describe("named icons (@prismshadow/penguin-ui/icons)", () => {
   });
 });
 
-describe("Button variant aliases", () => {
-  it("maps default -> primary, outline -> secondary, destructive -> danger with canonical data-variant", () => {
+describe("Button and buttonClass variant aliases", () => {
+  it("maps default -> primary, outline -> secondary, destructive -> danger on both Button and buttonClass", () => {
     expect(renderStatic(h(Button, { variant: "default" }, "Save"))).toBe(
       renderStatic(h(Button, { variant: "primary" }, "Save")),
     );
@@ -101,11 +210,14 @@ describe("Button variant aliases", () => {
     expect(renderStatic(h(Button, { variant: "destructive" }, "Delete"))).toBe(
       renderStatic(h(Button, { variant: "danger" }, "Delete")),
     );
+    expect(buttonClass("default", "sm")).toBe(buttonClass("primary", "sm"));
+    expect(buttonClass("outline", "sm")).toBe(buttonClass("secondary", "sm"));
+    expect(buttonClass("destructive", "md")).toBe(buttonClass("danger", "md"));
   });
 });
 
-describe("Alert / Card / Tabs / Label / Separator static parity", () => {
-  it("renders Alert with identical DOM to Notice", () => {
+describe("Alert / Card / Tabs / Table / Label / Separator / Checklist static parity", () => {
+  it("renders Alert (including Fragment-wrapped slots) with identical DOM to Notice", () => {
     const noop = () => {};
     const noticeHtml = renderStatic(
       h(Notice, {
@@ -126,14 +238,18 @@ describe("Alert / Card / Tabs / Label / Separator static parity", () => {
           glyph: ICONS.alertCircle,
           retry: { label: "Retry", onClick: noop },
         },
-        h(AlertTitle, null, "Connection lost"),
-        h(AlertDescription, null, "Check network settings."),
+        h(
+          Fragment,
+          null,
+          h(AlertTitle, null, "Connection lost"),
+          h(AlertDescription, null, "Check network settings."),
+        ),
       ),
     );
     expect(alertHtml).toBe(noticeHtml);
   });
 
-  it("renders compound CardHeader with identical DOM to prop-based CardHeader", () => {
+  it("renders compound CardHeader (including Fragment-wrapped CardAction) with identical DOM to prop-based CardHeader and merges slot classNames", () => {
     const legacy = renderStatic(
       h(
         Card,
@@ -152,15 +268,25 @@ describe("Alert / Card / Tabs / Label / Separator static parity", () => {
         h(
           CardHeader,
           null,
-          h(CardTitle, { info: "Monthly total." }, "Spend"),
-          h(CardAction, null, h(Button, { size: "sm" }, "Export")),
+          h(
+            Fragment,
+            null,
+            h(CardTitle, { info: "Monthly total." }, "Spend"),
+            h(CardAction, null, h(Button, { size: "sm" }, "Export")),
+          ),
         ),
       ),
     );
     expect(normalizeIds(compound)).toBe(normalizeIds(legacy));
+
+    const flushOverride = renderStatic(
+      h(Card, { padding: "none" }, h(CardContent, { className: "p-0" }, "Flush")),
+    );
+    expect(flushOverride).toContain('class="p-0"');
+    expect(flushOverride).not.toContain("p-3");
   });
 
-  it("renders compound TabsList + TabsTrigger with identical DOM to prop-based Tabs", () => {
+  it("renders compound TabsList + TabsTrigger with identical normalized DOM to prop-based Tabs, and wires active/inactive TabsContent ARIA IDs", () => {
     const noop = () => {};
     const legacy = renderStatic(
       h(Tabs, {
@@ -172,7 +298,7 @@ describe("Alert / Card / Tabs / Label / Separator static parity", () => {
         onChange: noop,
       }),
     );
-    const compound = renderStatic(
+    const compoundBarOnly = renderStatic(
       h(
         Tabs,
         { value: "a", onValueChange: noop },
@@ -182,23 +308,157 @@ describe("Alert / Card / Tabs / Label / Separator static parity", () => {
           h(TabsTrigger, { value: "a", badge: "1 update" }, "Overview"),
           h(TabsTrigger, { value: "b" }, "Logs"),
         ),
-        h(TabsContent, { value: "b" }, "Hidden panel"),
       ),
     );
-    expect(compound).toBe(legacy);
+    expect(normalizeIds(compoundBarOnly)).toBe(normalizeIds(legacy));
+
+    const withPanels = normalizeIds(
+      renderStatic(
+        h(
+          Tabs,
+          { value: "a", onValueChange: noop },
+          h(
+            TabsList,
+            null,
+            h(TabsTrigger, { value: "a", badge: "1 update" }, h("span", null, "Overview")),
+            h(TabsTrigger, { value: "b" }, "Logs"),
+          ),
+          h(TabsContent, { value: "a" }, "Active panel"),
+          h(TabsContent, { value: "b" }, "Hidden panel"),
+        ),
+      ),
+    );
+    expect(withPanels).toContain('aria-label="Overview · 1 update"');
+    expect(withPanels).toContain(
+      'id="__id_1__" aria-selected="true" aria-controls="__id_2__" tabindex="0"',
+    );
+    expect(withPanels).toContain(
+      'id="__id_3__" aria-selected="false" aria-controls="__id_4__" tabindex="-1"',
+    );
+    expect(withPanels).toContain(
+      '<div role="tabpanel" id="__id_2__" aria-labelledby="__id_1__" tabindex="0">Active panel</div>',
+    );
+    expect(withPanels).not.toContain("Hidden panel");
   });
 
-  it("renders Label and Separator with accessible semantics", () => {
-    expect(renderStatic(h(Label, { htmlFor: "name", required: true, children: "Name" }))).toContain(
-      '<label for="name"',
+  it("navigates compound Tabs via ArrowRight/ArrowLeft/Home/End and honors e.preventDefault() in TabsTrigger onClick", async () => {
+    const onValueChange = vi.fn();
+    function ControlledTabs() {
+      const [val, setVal] = useState("a");
+      return h(
+        Tabs,
+        {
+          value: val,
+          onValueChange: (next) => {
+            setVal(next);
+            onValueChange(next);
+          },
+        },
+        h(
+          TabsList,
+          null,
+          h(TabsTrigger, { value: "a" }, "One"),
+          h(TabsTrigger, { value: "disabled", disabled: true }, "Disabled"),
+          h(TabsTrigger, { value: "b" }, "Two"),
+          h(
+            TabsTrigger,
+            {
+              value: "blocked",
+              onClick: (e) => {
+                e.preventDefault();
+              },
+            },
+            "Blocked",
+          ),
+        ),
+        h(TabsContent, { value: "a" }, "Panel A"),
+        h(TabsContent, { value: "b" }, "Panel B"),
+      );
+    }
+
+    await mount(h(ControlledTabs));
+    const tabs = () => [...document.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    tabs()[0]!.focus();
+
+    await pressKey(tabs()[0]!, "ArrowRight");
+    expect(onValueChange).toHaveBeenLastCalledWith("b");
+    expect(document.querySelector('[role="tabpanel"]')?.textContent).toBe("Panel B");
+
+    await pressKey(tabs()[2]!, "Home");
+    expect(onValueChange).toHaveBeenLastCalledWith("a");
+
+    await fire(tabs()[3]!, new MouseEvent("click", { bubbles: true, cancelable: true }));
+    expect(onValueChange).not.toHaveBeenCalledWith("blocked");
+    expect(document.querySelector('[role="tabpanel"]')?.textContent).toBe("Panel A");
+  });
+
+  it("renders valid single <thead><tr><th> markup for both shadcn TableHeader+TableRow+TableHead and legacy TableHead+TableHeaderCell", () => {
+    const legacyHtml = renderStatic(
+      h(
+        Table,
+        null,
+        h(
+          LegacyTableHead,
+          null,
+          h(TableHeaderCell, null, "Name"),
+          h(TableHeaderCell, { align: "right" }, "Cost"),
+        ),
+        h(
+          TableBody,
+          null,
+          h(TableRow, null, h(TableCell, null, "alpha"), h(TableCell, { numeric: true }, "$1")),
+        ),
+      ),
     );
+    const shadcnHtml = renderStatic(
+      h(
+        Table,
+        null,
+        h(
+          TableHeader,
+          null,
+          h(TableRow, null, h(TableHead, null, "Name"), h(TableHead, { align: "right" }, "Cost")),
+        ),
+        h(
+          TableBody,
+          null,
+          h(TableRow, null, h(TableCell, null, "alpha"), h(TableCell, { numeric: true }, "$1")),
+        ),
+      ),
+    );
+    expect(shadcnHtml).toBe(legacyHtml);
+    expect(shadcnHtml.match(/<thead\b/g)).toHaveLength(1);
+    expect(shadcnHtml.match(/<tr\b/g)).toHaveLength(2);
+  });
+
+  it("renders standalone Label as a native <label> in both htmlFor and wrapped-input forms, and Separator with accessible role", () => {
+    expect(renderStatic(h(Label, { htmlFor: "name", required: true, children: "Name" }))).toContain(
+      '<label for="name" class="text-xs font-semibold text-fg-muted mb-1 block"',
+    );
+    const wrapped = renderStatic(h(Label, null, "Enable ", h("input", { type: "checkbox" })));
+    expect(wrapped).toMatch(/^<label\b[^>]*>Enable <input type="checkbox"\/><\/label>$/);
     expect(renderStatic(h(Separator, { decorative: false, orientation: "vertical" }))).toContain(
       'role="separator"',
     );
   });
+
+  it("guards ChecklistRow against Object.prototype keys like constructor", () => {
+    const html = renderStatic(
+      h(
+        Checklist,
+        null,
+        h(ChecklistRow, {
+          label: "Sandbox",
+          state: "constructor" as never,
+          stateLabel: "Unknown",
+        }),
+      ),
+    );
+    expect(html).toContain('aria-label="Unknown"');
+  });
 });
 
-describe("Dialog, AlertDialog, and DropdownMenu DOM parity", () => {
+describe("Dialog, AlertDialog, ReportDialog, and DropdownMenu DOM parity & guards", () => {
   it("renders Dialog with identical portal DOM to Modal and closes on scrim mousedown", async () => {
     const onClose = vi.fn();
     await mount(
@@ -228,13 +488,114 @@ describe("Dialog, AlertDialog, and DropdownMenu DOM parity", () => {
     );
     const dialogMarkup = normalizeIds(document.body.innerHTML);
     expect(dialogMarkup).toBe(modalMarkup);
+    expect(dialogMarkup).toContain('aria-labelledby="__id_1__"');
+    expect(dialogMarkup).toContain('<h2 id="__id_1__"');
 
     const scrim = document.querySelector(".ui-scrim")!;
     await fire(scrim, new MouseEvent("mousedown", { bubbles: true }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it("renders AlertDialog with identical portal DOM to ConfirmModal", async () => {
+  it("never calls onOpenChange(false) when guarded onClose holds dismissal (locked or dirty)", async () => {
+    const setOpen = vi.fn();
+    function GuardedDialog({ locked, dirty }: { locked: boolean; dirty: boolean }) {
+      useUnsavedChanges(dirty, { scope: "edit-test" });
+      const guardedClose = useGuardedClose(() => setOpen(false), "edit-test", { locked });
+      return h(
+        Dialog,
+        { open: true, onClose: guardedClose, onOpenChange: setOpen },
+        h(
+          DialogContent,
+          null,
+          h(DialogHeader, null, h(DialogTitle, null, "Guarded")),
+          h(DialogBody, null, "Draft"),
+        ),
+      );
+    }
+
+    // Locked save in flight: close button, Escape, and scrim all do nothing.
+    await mount(h(GuardedDialog, { locked: true, dirty: false }));
+    const closeBtn = document.querySelector<HTMLButtonElement>('[data-slot="head"] button')!;
+    await fire(closeBtn, new MouseEvent("click", { bubbles: true }));
+    await pressKey(document.querySelector('[role="dialog"]')!, "Escape");
+    await fire(
+      document.querySelector(".ui-scrim")!,
+      new MouseEvent("mousedown", { bubbles: true }),
+    );
+    expect(setOpen).not.toHaveBeenCalled();
+    await unmountAll();
+
+    // Dirty draft with registered UnsavedChangesHost: asks first via unsavedStore and never invokes setOpen(false).
+    const unregisterHost = registerUnsavedHost();
+    try {
+      await mount(h(GuardedDialog, { locked: false, dirty: true }));
+      await fire(
+        document.querySelector<HTMLButtonElement>('[data-slot="head"] button')!,
+        new MouseEvent("click", { bubbles: true }),
+      );
+      expect(unsavedStore.getState().asking).toBe(true);
+      expect(setOpen).not.toHaveBeenCalled();
+      answerDiscard(false);
+
+      await pressEscape();
+      expect(unsavedStore.getState().asking).toBe(true);
+      expect(setOpen).not.toHaveBeenCalled();
+      answerDiscard(false);
+
+      await fire(
+        document.querySelector(".ui-scrim")!,
+        new MouseEvent("mousedown", { bubbles: true }),
+      );
+      expect(unsavedStore.getState().asking).toBe(true);
+      expect(setOpen).not.toHaveBeenCalled();
+    } finally {
+      unregisterHost();
+    }
+  });
+
+  it("wires DialogDescription to aria-describedby, omits dangling aria-labelledby when headerless, forwards ref/style/data-*, and merges DialogBody className", async () => {
+    const panelRef = createRef<HTMLDivElement>();
+    await mount(
+      h(
+        Dialog,
+        { open: true, onOpenChange: () => {} },
+        h(
+          DialogContent,
+          { ref: panelRef, style: { maxWidth: 420 }, "data-testid": "custom-dlg" },
+          h(
+            DialogHeader,
+            null,
+            h(DialogTitle, null, "Title"),
+            h(DialogDescription, null, "Helpful subtitle"),
+          ),
+          h(DialogBody, { className: "p-0" }, "Body"),
+        ),
+      ),
+    );
+    const panel = document.querySelector<HTMLDivElement>('[role="dialog"]')!;
+    expect(panelRef.current).toBe(panel);
+    expect(panel.getAttribute("data-testid")).toBe("custom-dlg");
+    expect(panel.style.maxWidth).toBe("420px");
+    expect(panel.getAttribute("aria-labelledby")).toBe(document.querySelector("h2")!.id);
+    expect(panel.getAttribute("aria-describedby")).toBe(document.querySelector("p")!.id);
+    const body = document.querySelector<HTMLDivElement>('[data-slot="body"]')!;
+    expect(body.className).toContain("p-0");
+    expect(body.className).not.toContain("px-4");
+    await unmountAll();
+
+    await mount(
+      h(
+        Dialog,
+        { open: true, onOpenChange: () => {} },
+        h(DialogContent, null, h(DialogBody, null, "Headerless without ariaLabel")),
+      ),
+    );
+    const barePanel = document.querySelector<HTMLDivElement>('[role="dialog"]')!;
+    expect(barePanel.hasAttribute("aria-labelledby")).toBe(false);
+    expect(barePanel.hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it("renders AlertDialog with identical portal DOM to ConfirmModal, supports JSX glyph nodes, and rejects standalone AlertDialogAction", async () => {
     const onClose = vi.fn();
     const onConfirm = vi.fn();
     await mount(
@@ -269,18 +630,55 @@ describe("Dialog, AlertDialog, and DropdownMenu DOM parity", () => {
         ),
       ),
     );
-    const alertDialogMarkup = normalizeIds(document.body.innerHTML);
-    expect(alertDialogMarkup).toBe(confirmMarkup);
+    expect(normalizeIds(document.body.innerHTML)).toBe(confirmMarkup);
+    await unmountAll();
+
+    await mount(
+      h(
+        AlertDialog,
+        { open: true, onClose },
+        h(
+          AlertDialogContent,
+          { title: "Install update", tone: "primary", glyph: h(DownloadIcon, { size: 18 }) },
+          h(AlertDialogBody, null, "Ready to install."),
+          h(AlertDialogFooter, null, h(AlertDialogAction, { onClick: onConfirm }, "Install")),
+        ),
+      ),
+    );
+    expect(document.body.querySelector("svg")).not.toBeNull();
+
+    expect(() => renderStatic(h(AlertDialogAction, null, "Orphan"))).toThrow(
+      /Dialog subcomponents must be rendered inside <Dialog>/,
+    );
   });
 
-  it("renders DropdownMenu with identical DOM to Dropdown + Menu", async () => {
+  it("preserves md default Button sizing inside ReportDialog actions while keeping sm default in direct DialogFooter", async () => {
+    await mount(
+      h(ReportDialog, {
+        open: true,
+        onClose: () => {},
+        title: "Failure details",
+        report: "stack trace",
+        reportLabel: "Report",
+        actions: h(Button, null, "Copy"),
+      }),
+    );
+    const copyBtn = [...document.querySelectorAll("button")].find((b) => b.textContent === "Copy")!;
+    expect(copyBtn.className).toContain("px-3 py-1.5 text-sm");
+  });
+
+  it("renders DropdownMenu with identical DOM to Dropdown + Menu and supports Fragment-wrapped slots", async () => {
     const setOpen = vi.fn();
     const onSelect = vi.fn();
     await mount(
       h(Dropdown, {
         open: true,
         setOpen,
-        button: h(Button, { size: "sm" }, "Actions"),
+        button: h(
+          Button,
+          { size: "sm", "aria-haspopup": "menu", "aria-expanded": true, onClick: () => {} },
+          "Actions",
+        ),
         children: h(Menu, {
           label: "Row actions",
           density: "sm",
@@ -305,18 +703,82 @@ describe("Dialog, AlertDialog, and DropdownMenu DOM parity", () => {
       h(
         DropdownMenu,
         { open: true, onOpenChange: setOpen },
-        h(DropdownMenuTrigger, null, h(Button, { size: "sm" }, "Actions")),
         h(
-          DropdownMenuContent,
-          { label: "Row actions", density: "sm" },
-          h(DropdownMenuItem, { glyph: ICONS.copy, onSelect }, "Duplicate"),
-          h(DropdownMenuSeparator),
-          h(DropdownMenuItem, { glyph: ICONS.trash, variant: "destructive", onSelect }, "Delete"),
+          Fragment,
+          null,
+          h(DropdownMenuTrigger, null, h(Button, { size: "sm" }, "Actions")),
+          h(
+            DropdownMenuContent,
+            { label: "Row actions", density: "sm" },
+            h(DropdownMenuItem, { glyph: ICONS.copy, onSelect }, "Duplicate"),
+            h(DropdownMenuSeparator),
+            h(DropdownMenuItem, { glyph: ICONS.trash, variant: "destructive", onSelect }, "Delete"),
+          ),
         ),
       ),
     );
     const compoundMarkup = normalizeIds(document.body.innerHTML);
     expect(compoundMarkup).toBe(legacyMarkup);
+  });
+
+  it("toggles uncontrolled DropdownMenu on trigger click, closes on Escape, supports defaultOpen, and avoids double-toggling controlled triggers", async () => {
+    await mount(
+      h(
+        DropdownMenu,
+        null,
+        h(DropdownMenuTrigger, null, h(Button, { size: "sm" }, "Actions")),
+        h(
+          DropdownMenuContent,
+          { label: "Menu" },
+          h(DropdownMenuItem, { onSelect: () => {} }, "Rename"),
+        ),
+      ),
+    );
+    const trigger = () =>
+      document.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+
+    await fire(trigger(), new MouseEvent("click", { bubbles: true }));
+    expect(trigger().getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+
+    await pressEscape();
+    expect(trigger().getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+
+    await fire(trigger(), new MouseEvent("click", { bubbles: true }));
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    await unmountAll();
+
+    await mount(
+      h(
+        DropdownMenu,
+        { defaultOpen: true },
+        h(DropdownMenuTrigger, null, h(Button, { size: "sm" }, "Open initially")),
+        h(DropdownMenuContent, { label: "Initial" }, h(DropdownMenuItem, null, "Row")),
+      ),
+    );
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    await unmountAll();
+
+    // Controlled caller with its own trigger onClick must toggle once, not twice.
+    function ControlledMenu() {
+      const [open, setOpen] = useState(false);
+      return h(
+        DropdownMenu,
+        { open, onOpenChange: setOpen },
+        h(
+          DropdownMenuTrigger,
+          null,
+          h(Button, { size: "sm", onClick: () => setOpen((v) => !v) }, "Controlled"),
+        ),
+        h(DropdownMenuContent, { label: "Controlled" }, h(DropdownMenuItem, null, "Item")),
+      );
+    }
+    await mount(h(ControlledMenu));
+    await fire(trigger(), new MouseEvent("click", { bubbles: true }));
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
   });
 
   it("preserves CardAction attributes and emits zero jsxDEV key warnings on multi-child CardAction and Alert", () => {
@@ -403,6 +865,23 @@ describe("Dialog, AlertDialog, and DropdownMenu DOM parity", () => {
             h(DialogTitle, null, "Settings"),
             subtitle && h(DialogDescription, null, subtitle),
           ),
+          h(DialogBody, null, "Body"),
+          h(DialogFooter, null, h(Button, { size: "sm" }, "Save")),
+        ),
+      ),
+    );
+    expect(normalizeIds(document.body.innerHTML)).toBe(modalHtml);
+    await unmountAll();
+
+    // Unsized <Button> inside direct DialogFooter inherits size="sm" via ButtonSizeContext.
+    await mount(
+      h(
+        Dialog,
+        { open: true, onClose: () => {} },
+        h(
+          DialogContent,
+          null,
+          h(DialogHeader, null, h(DialogTitle, null, "Settings")),
           h(DialogBody, null, "Body"),
           h(DialogFooter, null, h(Button, null, "Save")),
         ),

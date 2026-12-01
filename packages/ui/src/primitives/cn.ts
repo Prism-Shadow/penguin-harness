@@ -76,12 +76,39 @@ const TEXT_ALIGN_UTILITIES = new Set([
   "text-start",
   "text-end",
 ]);
-const TEXT_SIZE_RE = /^text-(?:xs|sm|base|lg|xl|[2-9]xl)$/;
+const TEXT_OVERFLOW_UTILITIES = new Set(["text-ellipsis", "text-clip"]);
+const TEXT_WRAP_UTILITIES = new Set(["text-wrap", "text-nowrap", "text-balance", "text-pretty"]);
+const TEXT_SIZE_RE =
+  /^text-(?:xs|sm|base|lg|xl|[2-9]xl|\[(?:length:|size:)[^\]]+\]|\[\d+(?:\.\d+)?(?:px|rem|em|%|vh|vw|dvh|svh|lvh|ch|ex)\])$/;
+
+const BG_ATTACHMENT_UTILITIES = new Set(["bg-fixed", "bg-local", "bg-scroll"]);
+const BG_CLIP_RE = /^bg-clip-(?:border|padding|content|text)$/;
+const BG_ORIGIN_RE = /^bg-origin-(?:border|padding|content)$/;
+const BG_POSITION_RE =
+  /^bg-(?:bottom|center|left|left-bottom|left-top|right|right-bottom|right-top|top|\[position:)/;
+const BG_REPEAT_RE = /^bg-(?:no-repeat|repeat|repeat-x|repeat-y|repeat-round|repeat-space)$/;
+const BG_SIZE_RE = /^bg-(?:auto|cover|contain|\[(?:length:|size:))/;
+const BG_IMAGE_RE =
+  /^bg-(?:none|gradient-to-(?:t|tr|r|br|b|bl|l|tl)|linear-|radial-|conic-|\[(?:url|linear-gradient|radial-gradient|conic-gradient)\()/;
+
+const ROUNDED_CORNERS = ["tl", "tr", "br", "bl", "ss", "se", "ee", "es"] as const;
+const ROUNDED_SIDES: Readonly<Record<string, readonly string[]>> = {
+  t: ["tl", "tr"],
+  r: ["tr", "br"],
+  b: ["br", "bl"],
+  l: ["tl", "bl"],
+  s: ["ss", "es"],
+  e: ["se", "ee"],
+};
+const ROUNDED_ALL_SUBKEYS = [...Object.keys(ROUNDED_SIDES), ...ROUNDED_CORNERS];
+const ROUNDED_DIR_RE = /^rounded-(tl|tr|br|bl|ss|se|ee|es|t|r|b|l|s|e)(?=-|$)/;
 
 /**
- * Splits a Tailwind token into its variant prefix (`sm:hover:`, outside brackets) and core
- * utility (`px-4`), returning a conflict-group key when later tokens in the same group should
- * replace earlier ones. Shorthand groups also list the narrower sub-groups they supersede.
+ * Splits a Tailwind token into its variant/important prefix (`sm:hover:!`) and core utility
+ * (`px-4`), returning a conflict-group key when later tokens in the same group should replace
+ * earlier ones. Important utilities (`!p-4` or `p-4!`) sit in their own priority namespace so a
+ * non-important utility never clobbers an important one, while an important utility also clears
+ * eclipsed non-important utilities in the same group.
  */
 function conflictGroup(token: string): { key: string; clears?: readonly string[] } | null {
   let depth = 0;
@@ -94,86 +121,95 @@ function conflictGroup(token: string): { key: string; clears?: readonly string[]
   }
   const variant = lastColon >= 0 ? token.slice(0, lastColon + 1) : "";
   const raw = lastColon >= 0 ? token.slice(lastColon + 1) : token;
-  const core = raw.startsWith("!") ? raw.slice(1) : raw;
+  const isImportant = raw.startsWith("!") || raw.endsWith("!");
+  const core = raw.replace(/^!|!$/g, "");
+  const prefix = `${variant}${isImportant ? "!" : ""}`;
 
-  if (DISPLAY_UTILITIES.has(core)) return { key: `${variant}display` };
-  if (POSITION_UTILITIES.has(core)) return { key: `${variant}position` };
-  if (FONT_WEIGHT_UTILITIES.has(core)) return { key: `${variant}font-weight` };
-  if (FONT_FAMILY_UTILITIES.has(core)) return { key: `${variant}font-family` };
-  if (TEXT_ALIGN_UTILITIES.has(core)) return { key: `${variant}text-align` };
-  if (TEXT_SIZE_RE.test(core)) return { key: `${variant}text-size` };
-  if (core.startsWith("text-")) return { key: `${variant}text-color` };
-  if (core.startsWith("bg-")) return { key: `${variant}bg-color` };
-  if (core === "rounded" || core.startsWith("rounded-")) return { key: `${variant}rounded` };
-  if (core.startsWith("w-")) return { key: `${variant}w` };
-  if (core.startsWith("h-")) return { key: `${variant}h` };
-  if (core.startsWith("min-w-")) return { key: `${variant}min-w` };
-  if (core.startsWith("max-w-")) return { key: `${variant}max-w` };
-  if (core.startsWith("min-h-")) return { key: `${variant}min-h` };
-  if (core.startsWith("max-h-")) return { key: `${variant}max-h` };
-  if (core.startsWith("size-")) {
-    return { key: `${variant}size`, clears: [`${variant}w`, `${variant}h`] };
+  const withImportantClears = (baseGroup: string, subGroups: readonly string[] = []) => {
+    const ownClears = subGroups.map((g) => `${prefix}${g}`);
+    if (!isImportant) {
+      return ownClears.length > 0
+        ? { key: `${prefix}${baseGroup}`, clears: ownClears }
+        : { key: `${prefix}${baseGroup}` };
+    }
+    const nonImpClears = [baseGroup, ...subGroups].map((g) => `${variant}${g}`);
+    return { key: `${prefix}${baseGroup}`, clears: [...ownClears, ...nonImpClears] };
+  };
+
+  if (DISPLAY_UTILITIES.has(core)) return withImportantClears("display");
+  if (POSITION_UTILITIES.has(core)) return withImportantClears("position");
+  if (FONT_WEIGHT_UTILITIES.has(core)) return withImportantClears("font-weight");
+  if (FONT_FAMILY_UTILITIES.has(core)) return withImportantClears("font-family");
+  if (TEXT_ALIGN_UTILITIES.has(core)) return withImportantClears("text-align");
+  if (TEXT_OVERFLOW_UTILITIES.has(core)) return withImportantClears("text-overflow");
+  if (TEXT_WRAP_UTILITIES.has(core)) return withImportantClears("text-wrap");
+  if (TEXT_SIZE_RE.test(core)) return withImportantClears("text-size");
+  if (core.startsWith("text-")) return withImportantClears("text-color");
+
+  if (BG_ATTACHMENT_UTILITIES.has(core)) return withImportantClears("bg-attachment");
+  if (BG_CLIP_RE.test(core)) return withImportantClears("bg-clip");
+  if (BG_ORIGIN_RE.test(core)) return withImportantClears("bg-origin");
+  if (BG_POSITION_RE.test(core)) return withImportantClears("bg-position");
+  if (BG_REPEAT_RE.test(core)) return withImportantClears("bg-repeat");
+  if (BG_SIZE_RE.test(core)) return withImportantClears("bg-size");
+  if (BG_IMAGE_RE.test(core)) return withImportantClears("bg-image");
+  if (core.startsWith("bg-")) return withImportantClears("bg-color");
+
+  if (core === "rounded" || core.startsWith("rounded-")) {
+    const dirMatch = ROUNDED_DIR_RE.exec(core);
+    if (dirMatch !== null) {
+      const dir = dirMatch[1]!;
+      const corners = ROUNDED_SIDES[dir];
+      return withImportantClears(
+        `rounded-${dir}`,
+        corners ? corners.map((c) => `rounded-${c}`) : [],
+      );
+    }
+    return withImportantClears(
+      "rounded",
+      ROUNDED_ALL_SUBKEYS.map((k) => `rounded-${k}`),
+    );
   }
-  if (/^gap-x-/.test(core)) return { key: `${variant}gap-x` };
-  if (/^gap-y-/.test(core)) return { key: `${variant}gap-y` };
-  if (/^gap-/.test(core)) {
-    return { key: `${variant}gap`, clears: [`${variant}gap-x`, `${variant}gap-y`] };
-  }
+
+  if (core.startsWith("w-")) return withImportantClears("w");
+  if (core.startsWith("h-")) return withImportantClears("h");
+  if (core.startsWith("min-w-")) return withImportantClears("min-w");
+  if (core.startsWith("max-w-")) return withImportantClears("max-w");
+  if (core.startsWith("min-h-")) return withImportantClears("min-h");
+  if (core.startsWith("max-h-")) return withImportantClears("max-h");
+  if (core.startsWith("size-")) return withImportantClears("size", ["w", "h"]);
+  if (/^gap-x-/.test(core)) return withImportantClears("gap_x");
+  if (/^gap-y-/.test(core)) return withImportantClears("gap_y");
+  if (/^gap-/.test(core)) return withImportantClears("gap", ["gap_x", "gap_y"]);
+
   if (/^-?p-/.test(core)) {
-    return {
-      key: `${variant}p`,
-      clears: [
-        `${variant}px`,
-        `${variant}py`,
-        `${variant}pt`,
-        `${variant}pr`,
-        `${variant}pb`,
-        `${variant}pl`,
-      ],
-    };
+    return withImportantClears("p", ["px", "py", "pt", "pr", "pb", "pl"]);
   }
-  if (/^-?px-/.test(core)) {
-    return { key: `${variant}px`, clears: [`${variant}pr`, `${variant}pl`] };
-  }
-  if (/^-?py-/.test(core)) {
-    return { key: `${variant}py`, clears: [`${variant}pt`, `${variant}pb`] };
-  }
+  if (/^-?px-/.test(core)) return withImportantClears("px", ["pr", "pl"]);
+  if (/^-?py-/.test(core)) return withImportantClears("py", ["pt", "pb"]);
   for (const side of ["pt", "pr", "pb", "pl", "mt", "mr", "mb", "ml"] as const) {
-    if (new RegExp(`^-?${side}-`).test(core)) return { key: `${variant}${side}` };
+    if (new RegExp(`^-?${side}-`).test(core)) return withImportantClears(side);
   }
   if (/^-?m-/.test(core)) {
-    return {
-      key: `${variant}m`,
-      clears: [
-        `${variant}mx`,
-        `${variant}my`,
-        `${variant}mt`,
-        `${variant}mr`,
-        `${variant}mb`,
-        `${variant}ml`,
-      ],
-    };
+    return withImportantClears("m", ["mx", "my", "mt", "mr", "mb", "ml"]);
   }
-  if (/^-?mx-/.test(core)) {
-    return { key: `${variant}mx`, clears: [`${variant}mr`, `${variant}ml`] };
-  }
-  if (/^-?my-/.test(core)) {
-    return { key: `${variant}my`, clears: [`${variant}mt`, `${variant}mb`] };
-  }
+  if (/^-?mx-/.test(core)) return withImportantClears("mx", ["mr", "ml"]);
+  if (/^-?my-/.test(core)) return withImportantClears("my", ["mt", "mb"]);
+
   if (/^justify-(?:start|end|center|between|around|evenly|stretch)$/.test(core)) {
-    return { key: `${variant}justify` };
+    return withImportantClears("justify");
   }
   if (/^items-(?:start|end|center|baseline|stretch)$/.test(core)) {
-    return { key: `${variant}items` };
+    return withImportantClears("items");
   }
   if (/^flex-(?:row|row-reverse|col|col-reverse)$/.test(core)) {
-    return { key: `${variant}flex-dir` };
+    return withImportantClears("flex-dir");
   }
   if (core === "border" || /^border-(?:0|2|4|8)$/.test(core)) {
-    return { key: `${variant}border-w` };
+    return withImportantClears("border-w");
   }
   if (/^border-(?:line|border|input|accent|tone-|transparent|current|fg|switch-)/.test(core)) {
-    return { key: `${variant}border-color` };
+    return withImportantClears("border-color");
   }
   return null;
 }

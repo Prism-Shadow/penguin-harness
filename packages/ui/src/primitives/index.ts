@@ -47,7 +47,8 @@ export * from "../components/navigation/tabs/tabs";
 
 // Forms & Labels
 export * from "../components/forms/field/field";
-export { FieldLabel as Label } from "../components/forms/field/field";
+export { Label } from "./label";
+export type { LabelProps } from "./label";
 export * from "../components/forms/input/input";
 export * from "../components/forms/password-input/password-input";
 export * from "../components/forms/search-input/search-input";
@@ -87,9 +88,23 @@ export * from "../components/feedback/empty-state/empty-state";
 export * from "../components/feedback/load-failed/load-failed";
 export * from "../components/feedback/progress-bar/progress-bar";
 export * from "../components/overlays/toaster/toaster";
-export * from "../components/data/table/table";
 export {
-  TableHead as TableHeader,
+  Table,
+  TableHeader,
+  TableBody,
+  TableRow,
+  TableCell,
+  TableHeaderCell,
+  TableHeaderCell as TableHead,
   TableHeaderCell as TableHeadCell,
+} from "../components/data/table/table";
+export type {
+  TableProps,
+  TableHeaderProps,
+  TableSize,
+  TableAlign,
+  TableHeaderCellProps,
+  TableHeaderCellProps as TableHeadProps,
+  TableCellProps,
 } from "../components/data/table/table";
 export * from "../components/data/key-value/key-value";

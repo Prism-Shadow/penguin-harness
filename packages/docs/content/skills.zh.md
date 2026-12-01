@@ -532,7 +532,7 @@ function App() {
 createRoot(document.getElementById("root")!).render(<App />);
 ```
 
-组件会自动跟随用户的主题、强调色、字体与明暗模式。页面上你自己写的元素，可使用预编译的布局与语义令牌工具类（`flex`、`grid`、`gap-*`、`p-*`、`bg-surface`、`text-fg-muted`、`border-line`），或用自己的样式表读取 `--ui-*` 变量。
+组件会自动跟随用户的主题、强调色、字体与明暗模式。页面上你自己写的元素，可使用预编译的布局、响应式（`sm:*`、`md:*`、`lg:*`，间距阶梯最高至 `16`）与语义令牌工具类（`flex`、`grid`、`gap-*`、`p-*`、`bg-surface`、`bg-card`、`text-fg-muted`、`text-muted-foreground`、`border-line`、`border-border`），或用自己的样式表读取 `--ui-*` 变量。
 
 用纯 HTML 和 JavaScript 写的页面照常可用，通过 `/workbench-ui.css` 获得与应用一致的外观：其中的 `--wb-*` 变量和 `wb-*` 类跟随用户的主题、强调色、字体与明暗模式，`wb-badge` 加上 `data-tone` 属性即可按状态着色。`--wb-*` 只会新增、不会改名；要调整页面样式，在 `:root` 上重新声明它们即可。一个工作台只要有了 TSX 页面，它的所有页面都会改用组件的样式表，所以要把这些页面一起改写。
 

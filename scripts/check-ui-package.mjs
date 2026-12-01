@@ -45,7 +45,7 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { dirname, join, posix, relative } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const root = join(import.meta.dirname, "..");
@@ -406,13 +406,189 @@ try {
   const servable = runtimeFiles.filter(
     (file) => file !== "manifest.json" && !file.startsWith(`${runtime.types}/`),
   );
+  const servableSet = new Set(servable);
+  const requiredSpecifiers = [
+    "@prismshadow/penguin-ui",
+    "@prismshadow/penguin-ui/primitives",
+    "@prismshadow/penguin-ui/icons",
+    "react",
+    "react/jsx-runtime",
+    "react-dom",
+    "react-dom/client",
+  ];
   const specifiers = new Set(Object.keys(runtime.imports ?? {}));
+
+  // Recursively walk relative ESM imports starting from every manifest JS entry and servable JS file.
+  const visitedRuntimeJs = new Set();
+  const chunkProblems = [];
+  const walkRuntimeJs = (relFile) => {
+    if (visitedRuntimeJs.has(relFile)) return;
+    visitedRuntimeJs.add(relFile);
+    if (!servableSet.has(relFile)) {
+      chunkProblems.push(`runtime module ${relFile} does not exist on disk`);
+      return;
+    }
+    const code = readFileSync(join(runtimeDir, relFile), "utf8");
+    for (const spec of importsOf(code)) {
+      if (spec.startsWith("./") || spec.startsWith("../")) {
+        const target = posix.normalize(posix.join(posix.dirname(relFile), spec));
+        if (target.startsWith("../") || !servableSet.has(target)) {
+          chunkProblems.push(
+            `${relFile} imports relative chunk ${spec} (${target}), which is missing`,
+          );
+        } else {
+          walkRuntimeJs(target);
+        }
+      } else if (!specifiers.has(spec)) {
+        chunkProblems.push(`${relFile} imports ${spec}, which the import map does not resolve`);
+      }
+    }
+  };
+  for (const target of Object.values(runtime.imports ?? {})) {
+    if (typeof target === "string" && target.endsWith(".js")) walkRuntimeJs(target);
+  }
+  for (const file of servable.filter((f) => f.endsWith(".js"))) walkRuntimeJs(file);
+
+  // Execute the Workbench bundles against `project/node_modules` (React) and verify export sets match dist/*.js.
+  const wbExecDir = join(project, "wb-runtime");
+  mkdirSync(wbExecDir, { recursive: true });
+  for (const file of servable.filter((f) => f.endsWith(".js"))) {
+    mkdirSync(dirname(join(wbExecDir, file)), { recursive: true });
+    cpSync(join(runtimeDir, file), join(wbExecDir, file));
+  }
+  const exportSetDiff = (label, actualMod, expectedMod) => {
+    const actual = Object.keys(actualMod)
+      .filter((k) => k !== "default")
+      .sort();
+    const expected = Object.keys(expectedMod)
+      .filter((k) => k !== "default")
+      .sort();
+    if (actual.join(",") === expected.join(",")) return [];
+    const missing = expected.filter((k) => !actual.includes(k));
+    const extra = actual.filter((k) => !expected.includes(k));
+    return [
+      `${label} export mismatch (missing: [${missing.slice(0, 8).join(", ")}], extra: [${extra.slice(0, 8).join(", ")}])`,
+    ];
+  };
+  const wbMainFile = runtime.imports?.["@prismshadow/penguin-ui"];
+  const wbPrimFile = runtime.imports?.["@prismshadow/penguin-ui/primitives"];
+  const wbIconsFile = runtime.imports?.["@prismshadow/penguin-ui/icons"];
+  const wbExportProblems = [];
+  if (
+    typeof wbMainFile === "string" &&
+    typeof wbPrimFile === "string" &&
+    typeof wbIconsFile === "string" &&
+    servableSet.has(wbMainFile) &&
+    servableSet.has(wbPrimFile) &&
+    servableSet.has(wbIconsFile)
+  ) {
+    const { JSDOM } = fromUi("jsdom");
+    const dom = new JSDOM("<!doctype html><html><body></body></html>", {
+      url: "http://localhost/",
+    });
+    const savedGlobals = new Map();
+    for (const key of [
+      "window",
+      "self",
+      "document",
+      "DOMParser",
+      "XMLSerializer",
+      "navigator",
+      "SVGElement",
+      "HTMLElement",
+      "Element",
+      "Node",
+    ]) {
+      savedGlobals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+      Object.defineProperty(globalThis, key, {
+        value: dom.window[key],
+        configurable: true,
+        writable: true,
+      });
+    }
+    try {
+      const wbMain = await import(pathToFileURL(join(wbExecDir, wbMainFile)).href);
+      const wbPrim = await import(pathToFileURL(join(wbExecDir, wbPrimFile)).href);
+      const wbIcons = await import(pathToFileURL(join(wbExecDir, wbIconsFile)).href);
+      wbExportProblems.push(
+        ...exportSetDiff(wbMainFile, wbMain, mainUi),
+        ...exportSetDiff(wbPrimFile, wbPrim, primitivesUi),
+        ...exportSetDiff(wbIconsFile, wbIcons, iconsUi),
+        ...(wbPrim.Button === wbMain.Button && wbPrim.Dialog === wbMain.Dialog
+          ? []
+          : ["workbench primitives and root entry do not share component identity"]),
+        ...(wbIcons.ICON_SIZE === wbMain.ICON_SIZE
+          ? []
+          : ["workbench icons and root entry do not share ICON_SIZE"]),
+      );
+    } finally {
+      for (const [key, desc] of savedGlobals) {
+        if (desc === undefined) delete globalThis[key];
+        else Object.defineProperty(globalThis, key, desc);
+      }
+      dom.window.close();
+    }
+  }
+
+  // Validate Workbench CSS is non-empty, covers all rendered primitive classes, and carries workbench layout utilities.
+  const wbCssPath =
+    typeof runtime.stylesheet === "string" ? join(runtimeDir, runtime.stylesheet) : "";
+  const wbCss = wbCssPath && existsSync(wbCssPath) ? readFileSync(wbCssPath, "utf8") : "";
+  const wbRuled = new Set(
+    [...wbCss.matchAll(/\.((?:\\[0-9a-fA-F]{1,6}\s?|\\.|[\w-])+)/g)].map((m) =>
+      m[1].replace(/\\([0-9a-fA-F]{1,6})\s?|\\(.)/g, (_, hex, ch) =>
+        hex ? String.fromCodePoint(parseInt(hex, 16)) : ch,
+      ),
+    ),
+  );
+  const wbCssProblems = [
+    ...(wbCss.trim().length > 0 ? [] : ["workbench stylesheet is empty"]),
+    ...[
+      "grid-cols-12",
+      "lg:p-6",
+      "gap-3.5",
+      "p-16",
+      "bg-card",
+      "text-muted-foreground",
+      "border-border",
+    ]
+      .filter((cls) => !wbRuled.has(cls))
+      .map((cls) => `workbench stylesheet is missing utility .${cls}`),
+  ];
+  for (const [name, element] of Object.entries(samples)) {
+    const html = renderToStaticMarkup(h("div", null, element));
+    const classes = [...html.matchAll(/\bclass="([^"]*)"/g)].flatMap((m) =>
+      m[1]
+        .replace(/&amp;/g, "&")
+        .replace(/&gt;/g, ">")
+        .replace(/&lt;/g, "<")
+        .replace(/&#x27;/g, "'")
+        .replace(/&quot;/g, '"')
+        .split(/\s+/)
+        .filter(Boolean),
+    );
+    for (const cls of new Set(classes)) {
+      if (
+        /^(?:group|peer)(?:\/[\w-]+)?$/.test(cls) ||
+        MARKERS.has(cls) ||
+        hooks.has(cls) ||
+        wbRuled.has(cls)
+      ) {
+        continue;
+      }
+      wbCssProblems.push(`workbench CSS ${name}: .${cls} has no rule in ${runtime.stylesheet}`);
+    }
+  }
+
   const runtimeProblems = [
     ...(runtime.version === manifest.version
       ? []
       : [`manifest version ${runtime.version} is not the package's ${manifest.version}`]),
+    ...requiredSpecifiers
+      .filter((spec) => !specifiers.has(spec))
+      .map((spec) => `manifest.json imports is missing required specifier "${spec}"`),
     ...[...Object.values(runtime.imports ?? {}), runtime.stylesheet]
-      .filter((file) => typeof file !== "string" || !servable.includes(file))
+      .filter((file) => typeof file !== "string" || !servableSet.has(file))
       .map((file) => `the manifest names ${file}, which is not a servable file`),
     ...[
       "@prismshadow/penguin-ui/package.json",
@@ -425,15 +601,9 @@ try {
     ]
       .filter((file) => !existsSync(join(runtimeTypes, file)))
       .map((file) => `types/node_modules/${file} is missing`),
-    ...servable
-      .filter((file) => file.endsWith(".js"))
-      .flatMap((file) =>
-        importsOf(readFileSync(join(runtimeDir, file), "utf8"))
-          .filter(
-            (spec) => !spec.startsWith("./") && !spec.startsWith("../") && !specifiers.has(spec),
-          )
-          .map((spec) => `${file} imports ${spec}, which the import map does not resolve`),
-      ),
+    ...chunkProblems,
+    ...wbExportProblems,
+    ...wbCssProblems,
   ];
   // A copy, as the server's `.harness/ui/` is: through a link, TypeScript would resolve from the
   // tree's real path and climb into this checkout's node_modules for whatever the tree lacks.

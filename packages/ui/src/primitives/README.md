@@ -26,6 +26,9 @@ import {
   AlertDialogTitle,
   AlertStrip,
   AlertTitle,
+  type AlertAction,
+  type AlertDismiss,
+  type AlertVariant,
   Badge,
   Button,
   Card,
@@ -112,7 +115,7 @@ import {
 | `<FieldLabel>` | `<Label>` | Retire `FieldLabel` |
 | `<GlyphIcon d={ICONS.foo} />` | `<FooIcon />` (`@prismshadow/penguin-ui/icons`) or `<IconGlyph d={dynamicPath} />` | Retire `GlyphIcon` |
 
-After retiring the 13 redundant legacy wrappers above and returning domain-coupled views (`machines/*`, `models/*`, `files/*`, `chat/*`, `shell/*`, `report/*`, `showcase/*`) to their owning packages or dedicated subpaths (`/charts`, `/markdown`, `/a2ui`, `/site`), the core primitive catalog stabilizes at **34 component families (119 exported JSX primitives & sub-slots)** in `@prismshadow/penguin-ui/primitives` plus **157 unique glyphs (343 named icon exports)** in `@prismshadow/penguin-ui/icons`. All call-site migrations are enforced by `node scripts/verify-ui-migration.mjs`.
+After retiring the 13 redundant legacy wrappers above and returning domain-coupled views (`machines/*`, `models/*`, `files/*`, `chat/*`, `shell/*`, `report/*`, `showcase/*`) to their owning packages or dedicated subpaths (`/charts`, `/markdown`, `/a2ui`, `/site`), the core primitive catalog stabilizes at **34 component families** in `@prismshadow/penguin-ui/primitives` plus **156 unique glyphs (209 named `*Icon` components)** in `@prismshadow/penguin-ui/icons`. All call-site migrations are enforced by `node scripts/verify-ui-migration.mjs`.
 
 ## Semantic Token Aliases (`theme.css`)
 

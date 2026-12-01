@@ -17,6 +17,7 @@
  * Props only: the words, the report and what each press does are the caller's.
  */
 import type { ReactNode } from "react";
+import { ButtonSizeContext } from "../../actions/button/button";
 import {
   Dialog,
   DialogBody,
@@ -73,7 +74,11 @@ export function ReportDialog({
             </pre>
           </div>
         </DialogBody>
-        {actions && <DialogFooter>{actions}</DialogFooter>}
+        {actions && (
+          <DialogFooter>
+            <ButtonSizeContext.Provider value={undefined}>{actions}</ButtonSizeContext.Provider>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

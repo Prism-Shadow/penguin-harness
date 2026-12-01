@@ -1,8 +1,8 @@
 # `@prismshadow/penguin-ui` exposes compound primitives and named icons, and the web call sites move onto them without changing rendered output
 
 - **Date:** 2026-12-01
-- **Type:** refactor
-- **Scope:** `ui`, `web`, `desktop`, `server`, `library`
+- **Type:** feature
+- **Scope:** `ui`, `web`, `library`, `plugins`, `docs`
 - **PR:** [#2015](https://github.com/Prism-Shadow/penguin-harness/pull/2015)
 
 [中文版](2026-12-01-standardize-ui-primitives-api.zh.md)

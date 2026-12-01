@@ -21,7 +21,8 @@
  */
 import { useId } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { FieldError, FieldHint, FieldLabel as Label } from "../field/field";
+import { Label } from "../../../primitives/label";
+import { FieldError, FieldHint } from "../field/field";
 import { decimalsOf } from "../number-input/number-step";
 
 export interface SliderProps {

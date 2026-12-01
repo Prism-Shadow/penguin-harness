@@ -174,8 +174,8 @@ export function IconButton({ label, size = "md", title, ...rest }: IconButtonPro
  * never takes focus. The shared theme gives labels and buttons the same cursor.
  */
 export function buttonClass(
-  variant: ButtonVariant,
+  variant: ButtonVariantInput,
   size: Exclude<ButtonSize, "icon" | "icon-sm">,
 ): string {
-  return `${BASE} has-[:focus-visible]:[outline:var(--ui-focus-ring)] has-[:focus-visible]:[outline-offset:var(--ui-focus-ring-offset)] ${look(variant, size)}`;
+  return `${BASE} has-[:focus-visible]:[outline:var(--ui-focus-ring)] has-[:focus-visible]:[outline-offset:var(--ui-focus-ring-offset)] ${look(resolveButtonVariant(variant), size)}`;
 }

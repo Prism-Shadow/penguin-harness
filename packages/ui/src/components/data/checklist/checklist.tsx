@@ -82,7 +82,9 @@ export function ChecklistRow({
 }: ChecklistRowProps) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const { Icon: MarkIcon, ink } = MARK[state as ChecklistState] ?? MARK.unknown;
+  const { Icon: MarkIcon, ink } = Object.hasOwn(MARK, state)
+    ? MARK[state as ChecklistState]
+    : MARK.unknown;
   const hasDetails = details !== undefined && details !== null && details !== "";
   return (
     <li data-check={id} data-state={state} className="py-2.5 first:pt-0 last:pb-0">

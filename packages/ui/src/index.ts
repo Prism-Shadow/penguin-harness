@@ -410,8 +410,6 @@ export * from "./primitives/dropdown-menu";
 export * from "./primitives/alert";
 export { Separator } from "./primitives/separator";
 export type { SeparatorProps } from "./primitives/separator";
-export { FieldLabel as Label } from "./components/forms/field/field";
-export {
-  TableHead as TableHeader,
-  TableHeaderCell as TableHeadCell,
-} from "./components/data/table/table";
+export { Label } from "./primitives/label";
+export type { LabelProps } from "./primitives/label";
+export { TableHeaderCell as TableHeadCell } from "./components/data/table/table";

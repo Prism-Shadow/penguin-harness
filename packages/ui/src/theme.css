@@ -273,7 +273,15 @@
        writes `bg-accent` / `text-accent-fg`. Delete once no source reads them. */
     --accent-bg: var(--ui-accent);
     --accent-fg: var(--ui-accent-fg);
-    /* Standard semantic custom-property aliases over the `--ui-*` token contract. */
+  }
+  :root,
+  [data-theme],
+  [data-theme-base],
+  [data-accent],
+  .dark,
+  .light {
+    /* Standard semantic custom-property aliases over the `--ui-*` token contract, bound on every
+       theme, accent and mode scope so subtree overrides re-resolve against their local `--ui-*`. */
     --background: var(--ui-canvas);
     --foreground: var(--ui-fg);
     --card: var(--ui-surface);

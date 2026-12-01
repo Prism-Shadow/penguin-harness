@@ -42,6 +42,15 @@ const GUARDED: ReadonlyArray<readonly [string, string]> = [
   ["library/setting/src/web/archived-sessions-section.tsx", "deletePending"],
 ];
 
+const hasEnclosingAlertDialog = (node: ts.Node): boolean => {
+  for (let anc = node.parent; anc !== undefined; anc = anc.parent) {
+    if (ts.isJsxElement(anc) && anc.openingElement.tagName.getText() === "AlertDialog") {
+      return true;
+    }
+  }
+  return false;
+};
+
 const isOnConfirm = (node: ts.Node): node is ts.JsxAttribute => {
   if (!ts.isJsxAttribute(node)) return false;
   const name = node.name.getText();
@@ -51,7 +60,8 @@ const isOnConfirm = (node: ts.Node): node is ts.JsxAttribute => {
   return (
     owner !== undefined &&
     (ts.isJsxOpeningElement(owner) || ts.isJsxSelfClosingElement(owner)) &&
-    owner.tagName.getText() === "AlertDialogAction"
+    owner.tagName.getText() === "AlertDialogAction" &&
+    hasEnclosingAlertDialog(owner)
   );
 };
 
@@ -59,11 +69,14 @@ const isOnConfirm = (node: ts.Node): node is ts.JsxAttribute => {
  * The references to `action`: those outside a confirmation as "module:line", and how many sit
  * inside one — none at all means the entry names a function that was renamed or removed.
  */
-function references(file: string, action: string): { unguarded: string[]; confirmed: number } {
-  const src = sourceFile(SCAN, appIdOf(file));
+function referencesInText(
+  file: string,
+  text: string,
+  action: string,
+): { unguarded: string[]; confirmed: number } {
   const sf = ts.createSourceFile(
-    src.path,
-    src.text,
+    file,
+    text,
     ts.ScriptTarget.Latest,
     /* setParentNodes */ true,
     ts.ScriptKind.TSX,
@@ -112,14 +125,37 @@ function references(file: string, action: string): { unguarded: string[]; confir
   return { unguarded, confirmed: inside };
 }
 
+function references(file: string, action: string): { unguarded: string[]; confirmed: number } {
+  const src = sourceFile(SCAN, appIdOf(file));
+  return referencesInText(file, src.text, action);
+}
+
 describe("consequential actions confirm first", () => {
   it("scans every source root", () => {
     expectEveryRootScanned(SCAN);
   });
 
-  it.each(GUARDED)("%s calls %s only from a ConfirmModal's onConfirm", (file, action) => {
+  it.each(GUARDED)("%s calls %s only from an AlertDialog confirmation", (file, action) => {
     const { unguarded, confirmed } = references(file, action);
     expect(confirmed, `${file} no longer confirms ${action}`).toBeGreaterThan(0);
     expect(unguarded).toEqual([]);
+  });
+
+  it("rejects a standalone AlertDialogAction that is not enclosed in an AlertDialog", () => {
+    const standalone = referencesInText(
+      "fake.tsx",
+      `const x = <AlertDialogAction onClick={deleteMachine}>Delete</AlertDialogAction>;`,
+      "deleteMachine",
+    );
+    expect(standalone.confirmed).toBe(0);
+    expect(standalone.unguarded).toEqual(["fake.tsx:1"]);
+
+    const enclosed = referencesInText(
+      "fake.tsx",
+      `const x = <AlertDialog open={open}><AlertDialogContent title="Confirm"><AlertDialogAction onClick={deleteMachine}>Delete</AlertDialogAction></AlertDialogContent></AlertDialog>;`,
+      "deleteMachine",
+    );
+    expect(enclosed.confirmed).toBe(1);
+    expect(enclosed.unguarded).toEqual([]);
   });
 });

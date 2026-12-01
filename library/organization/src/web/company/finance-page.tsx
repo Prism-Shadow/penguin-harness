@@ -50,7 +50,7 @@ import {
   TableBody,
   TableCell,
   TableHead,
-  TableHeaderCell,
+  TableHeader,
   TableRow,
   guardLeave,
   noAutofill,
@@ -551,18 +551,20 @@ export function FinancePage() {
         <div className="mt-4 grid grid-cols-1 gap-4 2xl:grid-cols-2">
           <FinanceCard title={S.company.finance.spendTree} info={S.company.finance.spendTreeInfo}>
             <Table size="sm" framed={false} tableClassName="min-w-[20rem]">
-              <TableHead>
-                <TableHeaderCell>{S.company.overview.employees}</TableHeaderCell>
-                <TableHeaderCell>{S.company.status}</TableHeaderCell>
-                <TableHeaderCell align="right">
-                  <span className={`inline-flex items-center ${ICON_GAP.tight}`}>
-                    {S.company.finance.cumulativeBudget}
-                    <InfoPopover label={S.company.finance.cumulativeBudget}>
-                      {S.company.finance.cumulativeInfo}
-                    </InfoPopover>
-                  </span>
-                </TableHeaderCell>
-              </TableHead>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{S.company.overview.employees}</TableHead>
+                  <TableHead>{S.company.status}</TableHead>
+                  <TableHead align="right">
+                    <span className={`inline-flex items-center ${ICON_GAP.tight}`}>
+                      {S.company.finance.cumulativeBudget}
+                      <InfoPopover label={S.company.finance.cumulativeBudget}>
+                        {S.company.finance.cumulativeInfo}
+                      </InfoPopover>
+                    </span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
               <TableBody>
                 {rows.map(({ employee, depth }) => {
                   const editing = editingId === employee.agentId;
@@ -694,18 +696,20 @@ export function FinancePage() {
               </p>
             ) : (
               <Table size="sm" framed={false} tableClassName="min-w-[17rem]">
-                <TableHead>
-                  <TableHeaderCell>{S.nav.org.tickets}</TableHeaderCell>
-                  <TableHeaderCell>{S.company.status}</TableHeaderCell>
-                  <TableHeaderCell align="right">
-                    <span className={`inline-flex items-center ${ICON_GAP.tight}`}>
-                      {S.company.finance.rolledUp}
-                      <InfoPopover label={S.company.finance.rolledUp}>
-                        {S.company.finance.rolledUpInfo}
-                      </InfoPopover>
-                    </span>
-                  </TableHeaderCell>
-                </TableHead>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{S.nav.org.tickets}</TableHead>
+                    <TableHead>{S.company.status}</TableHead>
+                    <TableHead align="right">
+                      <span className={`inline-flex items-center ${ICON_GAP.tight}`}>
+                        {S.company.finance.rolledUp}
+                        <InfoPopover label={S.company.finance.rolledUp}>
+                          {S.company.finance.rolledUpInfo}
+                        </InfoPopover>
+                      </span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
                 <TableBody>
                   {ticketRows.map(({ ticket, depth, children }) => {
                     const owner = owners.get(ticket.ticketId);

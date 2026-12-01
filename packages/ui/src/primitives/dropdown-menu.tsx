@@ -7,8 +7,15 @@
  * `MenuLabel`, preserving the Esc-layer stack, viewport clamping and auto-flip, pointer context
  * menu anchoring (`anchorRect` + `anchorOwner`), and keyboard arrow navigation.
  */
-import { Children, isValidElement, useCallback, useState } from "react";
-import type { CSSProperties, ReactElement, ReactNode, RefObject } from "react";
+import { cloneElement, isValidElement, useCallback, useState } from "react";
+import type {
+  AriaAttributes,
+  CSSProperties,
+  MouseEvent as ReactMouseEvent,
+  ReactElement,
+  ReactNode,
+  RefObject,
+} from "react";
 import { Dropdown } from "../components/overlays/dropdown/dropdown";
 import type { DropdownPortal } from "../components/overlays/dropdown/dropdown";
 import {
@@ -24,6 +31,7 @@ import type {
   MenuRadioItemProps,
 } from "../components/overlays/menu/menu";
 import type { AnchorRect } from "../components/overlays/portal-panel/context-menu";
+import { flattenChildren } from "./children";
 
 export interface DropdownMenuTriggerProps {
   children?: ReactNode;
@@ -92,6 +100,14 @@ function resolvePortal(
   };
 }
 
+interface TriggerChildProps {
+  onClick?: (e: ReactMouseEvent<HTMLElement>) => void;
+  expanded?: boolean;
+  ariaHaspopup?: string;
+  "aria-haspopup"?: AriaAttributes["aria-haspopup"];
+  "aria-expanded"?: AriaAttributes["aria-expanded"];
+}
+
 export function DropdownMenu({
   open: controlledOpen,
   defaultOpen = false,
@@ -117,17 +133,54 @@ export function DropdownMenu({
     [controlledOpen, onOpenChange, setOpenProp],
   );
 
-  let triggerNode: ReactNode = null;
+  let rawTriggerChildren: ReactNode = null;
+  let hasTrigger = false;
   let contentProps: DropdownMenuContentProps | null = null;
   const fallbackChildren: ReactNode[] = [];
 
-  for (const child of Children.toArray(children)) {
+  for (const child of flattenChildren(children)) {
     if (isValidElement(child) && child.type === DropdownMenuTrigger) {
-      triggerNode = (child as ReactElement<DropdownMenuTriggerProps>).props.children;
+      hasTrigger = true;
+      rawTriggerChildren = (child as ReactElement<DropdownMenuTriggerProps>).props.children;
     } else if (isValidElement(child) && child.type === DropdownMenuContent) {
       contentProps = (child as ReactElement<DropdownMenuContentProps>).props;
     } else {
       fallbackChildren.push(child);
+    }
+  }
+
+  let triggerNode: ReactNode = rawTriggerChildren;
+  if (hasTrigger) {
+    const triggerItems = flattenChildren(rawTriggerChildren);
+    if (triggerItems.length === 1 && isValidElement(triggerItems[0])) {
+      const triggerEl = triggerItems[0] as ReactElement<TriggerChildProps>;
+      const childProps = triggerEl.props;
+      const shouldWireToggle = controlledOpen === undefined || childProps.onClick === undefined;
+      const isMenuSurface = contentProps === null || !contentProps.bare;
+      const injected: Partial<TriggerChildProps> = {};
+
+      if (shouldWireToggle) {
+        injected.onClick = (e: ReactMouseEvent<HTMLElement>) => {
+          childProps.onClick?.(e);
+          if (!e.defaultPrevented) {
+            setOpen(!open);
+          }
+        };
+      }
+      if (
+        isMenuSurface &&
+        childProps["aria-haspopup"] === undefined &&
+        childProps.ariaHaspopup === undefined
+      ) {
+        injected["aria-haspopup"] = "menu";
+      }
+      if (childProps["aria-expanded"] === undefined && childProps.expanded === undefined) {
+        injected["aria-expanded"] = open;
+      }
+
+      if (Object.keys(injected).length > 0) {
+        triggerNode = cloneElement(triggerEl, injected);
+      }
     }
   }
 

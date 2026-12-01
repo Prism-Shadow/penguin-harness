@@ -35,13 +35,8 @@ import { ChoiceGroup } from "../../forms/choice-group/choice-group";
 import { DateField } from "../../forms/date-time/date-field";
 import { DateTimeField } from "../../forms/date-time/date-time-field";
 import { TimeField } from "../../forms/date-time/time-field";
-import {
-  FieldError,
-  FieldHint,
-  FieldLabel as Label,
-  FieldLegend,
-  RequiredMark,
-} from "../../forms/field/field";
+import { Label } from "../../../primitives/label";
+import { FieldError, FieldHint, FieldLegend, RequiredMark } from "../../forms/field/field";
 import { Input, Textarea } from "../../forms/input/input";
 import { NumberInput } from "../../forms/number-input/number-input";
 import { RadioGroup } from "../../forms/radio/radio";

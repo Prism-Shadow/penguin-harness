@@ -55,8 +55,18 @@ import { PlusIcon, SearchIcon, SettingsIcon } from "@prismshadow/penguin-ui/icon
 
 Every primitive delegates to the same `--ui-*` token classes, theme hooks (`ui-frame`, `ui-glass`,
 `ui-scrim`, `ui-edge`), Esc-layer stack and portal positioning as the root `@prismshadow/penguin-ui`
-entry, which remains available for domain widgets and existing callers. See
-`src/primitives/README.md` for the full entry-point list and semantic CSS variable aliases.
+entry, which remains available for domain widgets and existing callers:
+
+- `@prismshadow/penguin-ui/primitives`: compound `Dialog*`, `AlertDialog*`, `DropdownMenu*`,
+  `Card*`, `Alert*` / `AlertStrip`, `Tabs*`, `Table*` (`Table`, `TableHeader`, `TableRow`,
+  `TableHead`, `TableBody`, `TableCell`), `Button`, `IconButton`, `Badge`, `Pill`, `Label`,
+  `Separator`, `Field`, `Input`, `Textarea`, `PasswordInput`, `SearchInput`, `Select`,
+  `OptionMenu`, `Checkbox`, `RadioGroup`, `Switch`, `Segmented`, `Slider`, `DateField`,
+  `TimeField`, `DateTimeField`, `DateRangeField`, `Fold`, `HelpFold`, `InfoPopover`, `Tooltip`,
+  `Drawer`, `Sheet`, `EmptyState`, `Skeleton`, `Spinner`, `Waiting`, `ProgressBar`, `KeyValue`,
+  and `cn()`.
+- `@prismshadow/penguin-ui/icons`: 156 unique glyphs exposed as typed `*Icon` components
+  (`PlusIcon`, `SearchIcon`, `Trash2Icon`, …) plus `IconGlyph` and `ICON_SIZE` / `ICON_GAP`.
 
 ## Chat Markdown
 
