@@ -656,12 +656,11 @@ export class ApiSocket {
         console.warn(`[api-socket] the handshake did not open: ${this.#lastClose} — ${url}`);
       }
       // A revoked session needs the same probe: the next handshake uses the current cookie.
-      if ((!opened && !onPurpose) || event?.code === 1008) this.#identity = null;
+      const revoked = event?.code === 1008 && generation === this.#generation;
+      if ((!opened && !onPurpose) || revoked) this.#identity = null;
       this.#settleReady(false);
       // Calls queued after an identity change do not belong to this closing socket.
-      this.#dropped(
-        event?.code === 1008 && generation === this.#generation ? "session_revoked" : undefined,
-      );
+      this.#dropped(revoked ? "session_revoked" : undefined);
     };
     ws.onerror = () => {
       // onclose follows; nothing to do here that it will not do.

@@ -48,7 +48,7 @@ import type { MachineChannel } from "./transport/index.js";
  */
 /**
  * Selects the active build's store entries rather than obsolete versions and `*.tmp` files.
- * Declared platform, CLI and web paths must resolve to files; assets and blobs are best effort.
+ * Declared platform, CLI and web paths must resolve to files, assets to a directory. Blobs are best effort.
  * If no entries are selected, the caller packs `store/`.
  */
 function referencedStoreEntries(
@@ -70,8 +70,10 @@ function referencedStoreEntries(
   if (manifest === null) return null;
 
   const entries = new Set<string>();
-  const addArtifact = (field: string, rel: unknown) => {
-    if (typeof rel !== "string") return;
+  const addArtifact = (field: string, rel: unknown, directory = false): string => {
+    if (typeof rel !== "string") {
+      throw new Error(`harness.json ${field} must be a store path string`);
+    }
     const pointer = JSON.stringify(rel);
     if (!rel.startsWith("store/") || rel.includes("\\") || rel.split("/").includes("..")) {
       throw new Error(`harness.json ${field} points outside the store: ${pointer}`);
@@ -80,13 +82,14 @@ function referencedStoreEntries(
     const missing = `harness.json ${field} is missing from the store: ${pointer}`;
     let resolved: string | undefined;
     try {
-      if (fs.statSync(file).isFile()) resolved = fs.realpathSync.native(file);
+      const stat = fs.statSync(file);
+      if (directory ? stat.isDirectory() : stat.isFile()) resolved = fs.realpathSync.native(file);
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       const message =
         code === "ENOENT" || code === "ENOTDIR"
           ? missing
-          : `harness.json ${field} cannot resolve the store file: ${pointer}`;
+          : `harness.json ${field} cannot resolve the store entry: ${pointer}`;
       throw new Error(message, { cause: err });
     }
     if (resolved === undefined) throw new Error(missing);
@@ -99,25 +102,20 @@ function referencedStoreEntries(
       );
     }
     entries.add(rel);
+    return rel;
   };
-  addArtifact("platform.bundle", manifest.platform?.bundle);
-  addArtifact("cli.bundle", manifest.cli?.bundle);
-  addArtifact("web.manifest", manifest.web?.manifest);
-
-  const addIfPresent = (rel: unknown) => {
-    if (typeof rel !== "string" || !rel.startsWith("store/") || rel.includes("..")) return;
-    if (fs.existsSync(path.join(hmrDir, ...rel.split("/")))) entries.add(rel);
-  };
+  if (manifest.platform !== undefined) addArtifact("platform.bundle", manifest.platform?.bundle);
+  if (manifest.cli !== undefined) addArtifact("cli.bundle", manifest.cli?.bundle);
+  if (manifest.web !== undefined) addArtifact("web.manifest", manifest.web?.manifest);
   const assetsDir =
-    typeof manifest.assets?.dir === "string" &&
-    manifest.assets.dir.startsWith("store/") &&
-    !manifest.assets.dir.includes("..")
-      ? manifest.assets.dir
-      : undefined;
-  addIfPresent(assetsDir);
+    manifest.assets === undefined
+      ? undefined
+      : addArtifact("assets.dir", manifest.assets?.dir, true);
+
   const addBlob = (sha: unknown) => {
     if (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha)) return;
-    addIfPresent(`store/blobs/${sha.slice(0, 2)}/${sha}`);
+    const rel = `store/blobs/${sha.slice(0, 2)}/${sha}`;
+    if (fs.existsSync(path.join(hmrDir, rel))) entries.add(rel);
   };
   if (Array.isArray(manifest.blobs)) {
     for (const sha of manifest.blobs) addBlob(sha);

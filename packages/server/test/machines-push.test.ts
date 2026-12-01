@@ -368,33 +368,44 @@ describe("installOnRemote", () => {
     expect(channel.calls.some((c) => c.command.includes("tar -xzf -"))).toBe(false);
   });
 
-  it("fails replication before sending the tar when the declared .webz is missing", async () => {
-    const hmrDir = plan().hmrDir!;
-    const cli = { bundle: "store/cli/beef0123456789ab.mjs" };
-    const web = { manifest: "store/web/face0123456789ab.webz" };
-    fs.mkdirSync(path.join(hmrDir, "store", "cli"));
-    fs.writeFileSync(path.join(hmrDir, cli.bundle), "//\n");
-    const harness = JSON.stringify({ platform: PLATFORM, cli, web });
-    fs.writeFileSync(path.join(hmrDir, "harness.json"), harness);
-    const channel = scripted({
-      probe: 'Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n',
-      afterInstall: `Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n${harness}`,
-    });
-    const outcome = await installOnRemote({
-      target,
-      plan: planOver("0.2.4", hmrDir),
-      channel,
-      layout: RELEASE,
-    });
+  it.each([
+    [{ web: { manifest: "store/web/face0123456789ab.webz" } }, /web\.manifest.*missing/],
+    [{ web: { manifest: 42 } }, /web\.manifest.*must be a store path string/],
+    [{ web: {} }, /web\.manifest.*must be a store path string/],
+    [{ web: null }, /web\.manifest.*must be a store path string/],
+    [{ platform: { bundle: false } }, /platform\.bundle.*must be a store path string/],
+    [{ cli: { bundle: [] } }, /cli\.bundle.*must be a store path string/],
+    [{ assets: { dir: null } }, /assets\.dir.*must be a store path string/],
+    [{ assets: { dir: "store/assets/missing" } }, /assets\.dir.*missing/],
+    [{ assets: { dir: PLATFORM.bundle } }, /assets\.dir.*missing/],
+  ] as const)(
+    "fails replication before sending the tar for invalid declared artifacts (%j)",
+    async (declared, error) => {
+      const hmrDir = plan().hmrDir!;
+      const cli = { bundle: "store/cli/beef0123456789ab.mjs" };
+      fs.mkdirSync(path.join(hmrDir, "store", "cli"));
+      fs.writeFileSync(path.join(hmrDir, cli.bundle), "//\n");
+      const harness = JSON.stringify({ platform: PLATFORM, cli, ...declared });
+      fs.writeFileSync(path.join(hmrDir, "harness.json"), harness);
+      const channel = scripted({
+        probe: 'Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n',
+        afterInstall: `Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n${harness}`,
+      });
+      const outcome = await installOnRemote({
+        target,
+        plan: planOver("0.2.4", hmrDir),
+        channel,
+        layout: RELEASE,
+      });
 
-    expect(outcome).toMatchObject({
-      kind: "failed",
-      step: "replicate the pushed version",
-      detail: expect.stringContaining(web.manifest),
-    });
-    expect(outcome).toHaveProperty("detail", expect.stringMatching(/web\.manifest.*missing/));
-    expect(channel.calls.some((c) => c.input !== undefined)).toBe(false);
-  });
+      expect(outcome).toMatchObject({
+        kind: "failed",
+        step: "replicate the pushed version",
+        detail: expect.stringMatching(error),
+      });
+      expect(channel.calls.some((c) => c.input !== undefined)).toBe(false);
+    },
+  );
 
   it.each(["store/../outside/cli.mjs", "store/linked/cli.mjs"])(
     "refuses a CLI bundle outside the store (%s), even when the file exists",

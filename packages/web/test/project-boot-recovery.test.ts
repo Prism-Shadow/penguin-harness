@@ -94,25 +94,132 @@ describe("ProjectProvider boot recovery", () => {
     expect(view().agents).toHaveLength(1);
   });
 
-  it("does not retry a read refused with identity_changed", async () => {
+  it.each([1, 2])("stops when project read %i is refused with identity_changed", async (read) => {
     let projectCalls = 0;
     stubFetch(({ path }) => {
+      if (path === "/api/me") return json({ user: { userId: DEFAULT_PROJECT.ownerUserId } });
       if (path !== "/api/projects") return json({ agents: [DEFAULT_AGENT] });
-      if (++projectCalls === 1) throw new Error("identity_changed");
-      return json({ projects: [DEFAULT_PROJECT] });
+      if (++projectCalls === read) throw new Error("identity_changed");
+      throw new TypeError("Failed to fetch");
     });
 
-    const { view } = await mountProject();
-    await flush(1_000);
-    expect(projectCalls).toBe(1);
+    const { view } = await mountProject({ expectedUserId: DEFAULT_PROJECT.ownerUserId });
+    await flush(10_000);
+    expect(projectCalls).toBe(read);
     expect(view().projects).toEqual([]);
   });
 
   it.each([
-    { session: "renewed for the same user", userId: DEFAULT_PROJECT.ownerUserId },
-    { session: "switched to a different user", userId: "other-account" },
-    { session: "unauthorized", userId: null },
-  ])("checks identity after a 1008 close when the session is $session", async ({ userId }) => {
+    { session: "renewed for the same user", userId: DEFAULT_PROJECT.ownerUserId, proxy401: false },
+    { session: "switched to a different user", userId: "other-account", proxy401: false },
+    { session: "unauthorized", userId: null, proxy401: false },
+    {
+      session: "renewed after a proxy HTML 401",
+      userId: DEFAULT_PROJECT.ownerUserId,
+      proxy401: true,
+    },
+  ])(
+    "checks identity after a 1008 close when the session is $session",
+    async ({ userId, proxy401 }) => {
+      FakeSocket.instances = [];
+      vi.stubGlobal("WebSocket", FakeSocket);
+      vi.resetModules();
+      const project = await import("../src/state/project");
+      const { getMe } = await import("../src/api/endpoints");
+      const { apiSocket } = await import("./socket-stand-in");
+
+      let cookieUserId: string | null = DEFAULT_PROJECT.ownerUserId;
+      let proxyUnavailable = false;
+      const http = stubFetch(({ path }) => {
+        if (path !== "/api/me") throw new Error(`Unexpected HTTP request: ${path}`);
+        if (proxyUnavailable) {
+          return new Response("<html>Unauthorized</html>", {
+            status: 401,
+            headers: { "Content-Type": "text/html" },
+          });
+        }
+        return cookieUserId === null
+          ? apiError(401, "unauthorized")
+          : json({ user: { userId: cookieUserId } });
+      });
+      const { user } = await getMe();
+      const { view } = await mountProject(
+        { initialProjectId: DEFAULT_PROJECT.projectId, expectedUserId: user.userId },
+        project,
+      );
+      await flush();
+      const first = FakeSocket.instances[0]!;
+      first.open();
+      const paths = ["/api/projects", `/api/projects/${DEFAULT_PROJECT.projectId}/agents`];
+      expect(first.frames().map((frame) => frame.call)).toEqual(
+        paths.map((path) => ({ method: "GET", path })),
+      );
+
+      cookieUserId = userId;
+      first.drop({ code: 1008, reason: "login expired or revoked", wasClean: true });
+      await flush();
+      if (userId !== null && userId !== user.userId) {
+        // A background reconnect may already have authenticated the socket as the new user.
+        const beforeReconnect = http.requests.length;
+        const ready = apiSocket.ready();
+        await flush();
+        FakeSocket.instances[1]!.open();
+        expect(await ready).toBe(true);
+        expect(http.requests.slice(beforeReconnect).map((req) => req.path)).toEqual(["/api/me"]);
+      }
+      const beforeRetry = http.requests.length;
+      proxyUnavailable = proxy401;
+      await flush(1_000);
+      expect(http.requests.slice(beforeRetry).map((req) => req.path)).toContain("/api/me");
+      if (proxy401) {
+        expect(FakeSocket.instances).toHaveLength(1);
+        expect(view().projects).toEqual([]);
+        expect(view().agents).toEqual([]);
+        proxyUnavailable = false;
+        await flush(2_000);
+        expect(http.requests.slice(beforeRetry).map((req) => req.path)).toEqual([
+          "/api/me",
+          "/api/me",
+          "/api/me",
+          "/api/me",
+        ]);
+      }
+
+      if (userId === user.userId) {
+        expect(FakeSocket.instances).toHaveLength(2);
+        const reconnected = FakeSocket.instances[1]!;
+        reconnected.open();
+        const frames = reconnected.frames();
+        expect(frames.map((frame) => frame.call)).toEqual(
+          paths.map((path) => ({ method: "GET", path })),
+        );
+        reconnected.receive({
+          id: frames[0]!.id,
+          status: 200,
+          headers: {},
+          body: { projects: [DEFAULT_PROJECT] },
+        });
+        reconnected.receive({
+          id: frames[1]!.id,
+          status: 200,
+          headers: {},
+          body: { agents: [DEFAULT_AGENT] },
+        });
+        await flush();
+        expect(view().projects).toEqual([DEFAULT_PROJECT]);
+        expect(view().agents).toEqual([DEFAULT_AGENT]);
+      } else {
+        await flush(10_000);
+        expect(FakeSocket.instances).toHaveLength(userId === null ? 1 : 2);
+        expect(FakeSocket.instances.slice(1).flatMap((ws) => ws.frames())).toEqual([]);
+        expect(view().projects).toEqual([]);
+        expect(view().agents).toEqual([]);
+      }
+      expect(http.requests.every((req) => req.path === "/api/me")).toBe(true);
+    },
+  );
+
+  it("stops retries when the account switches during backoff before any session_revoked rejection", async () => {
     FakeSocket.instances = [];
     vi.stubGlobal("WebSocket", FakeSocket);
     vi.resetModules();
@@ -120,12 +227,10 @@ describe("ProjectProvider boot recovery", () => {
     const { getMe } = await import("../src/api/endpoints");
     const { apiSocket } = await import("./socket-stand-in");
 
-    let cookieUserId: string | null = DEFAULT_PROJECT.ownerUserId;
+    let cookieUserId = DEFAULT_PROJECT.ownerUserId;
     const http = stubFetch(({ path }) => {
       if (path !== "/api/me") throw new Error(`Unexpected HTTP request: ${path}`);
-      return cookieUserId === null
-        ? apiError(401, "unauthorized")
-        : json({ user: { userId: cookieUserId } });
+      return json({ user: { userId: cookieUserId } });
     });
     const { user } = await getMe();
     const { view } = await mountProject(
@@ -135,58 +240,34 @@ describe("ProjectProvider boot recovery", () => {
     await flush();
     const first = FakeSocket.instances[0]!;
     first.open();
-    const paths = ["/api/projects", `/api/projects/${DEFAULT_PROJECT.projectId}/agents`];
-    expect(first.frames().map((frame) => frame.call)).toEqual(
-      paths.map((path) => ({ method: "GET", path })),
-    );
-
-    cookieUserId = userId;
-    first.drop({ code: 1008, reason: "login expired or revoked", wasClean: true });
-    await flush();
-    if (userId !== null && userId !== user.userId) {
-      // A background reconnect may already have authenticated the socket as the new user.
-      const beforeReconnect = http.requests.length;
-      const ready = apiSocket.ready();
-      await flush();
-      FakeSocket.instances[1]!.open();
-      expect(await ready).toBe(true);
-      expect(http.requests.slice(beforeReconnect).map((req) => req.path)).toEqual(["/api/me"]);
+    expect(first.frames()).toHaveLength(2);
+    for (const frame of first.frames()) {
+      first.receive({
+        id: frame.id,
+        status: 503,
+        headers: {},
+        body: { error: { code: "unavailable", message: "Try again" } },
+      });
     }
+    await flush();
+
+    // Both boot reads are already backing off when revocation and a background reconnect land.
+    cookieUserId = "other-account";
+    first.drop({ code: 1008, reason: "login expired or revoked", wasClean: true });
+    const ready = apiSocket.ready();
+    await flush();
+    const reconnected = FakeSocket.instances[1]!;
+    reconnected.open();
+    expect(await ready).toBe(true);
+
     const beforeRetry = http.requests.length;
     await flush(1_000);
-    expect(http.requests.slice(beforeRetry).map((req) => req.path)).toContain("/api/me");
-
-    if (userId === user.userId) {
-      expect(FakeSocket.instances).toHaveLength(2);
-      const reconnected = FakeSocket.instances[1]!;
-      reconnected.open();
-      const frames = reconnected.frames();
-      expect(frames.map((frame) => frame.call)).toEqual(
-        paths.map((path) => ({ method: "GET", path })),
-      );
-      reconnected.receive({
-        id: frames[0]!.id,
-        status: 200,
-        headers: {},
-        body: { projects: [DEFAULT_PROJECT] },
-      });
-      reconnected.receive({
-        id: frames[1]!.id,
-        status: 200,
-        headers: {},
-        body: { agents: [DEFAULT_AGENT] },
-      });
-      await flush();
-      expect(view().projects).toEqual([DEFAULT_PROJECT]);
-      expect(view().agents).toEqual([DEFAULT_AGENT]);
-    } else {
-      await flush(10_000);
-      expect(FakeSocket.instances).toHaveLength(userId === null ? 1 : 2);
-      expect(FakeSocket.instances.slice(1).flatMap((ws) => ws.frames())).toEqual([]);
-      expect(view().projects).toEqual([]);
-      expect(view().agents).toEqual([]);
-    }
-    expect(http.requests.every((req) => req.path === "/api/me")).toBe(true);
+    expect(http.requests.slice(beforeRetry).map((req) => req.path)).toEqual(["/api/me", "/api/me"]);
+    await flush(10_000);
+    expect(http.requests).toHaveLength(beforeRetry + 2);
+    expect(reconnected.frames()).toEqual([]);
+    expect(view().projects).toEqual([]);
+    expect(view().agents).toEqual([]);
   });
 
   it("retries boot after a transient proxy HTML 401", async () => {

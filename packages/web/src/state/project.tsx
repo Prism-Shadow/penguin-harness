@@ -241,25 +241,23 @@ function retryBootRead(
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let attempt = 0;
-  let sessionRevoked = false;
   const load = async (initial = false) => {
     if (cancelled || !needsList()) return;
     // A superseded read can resolve without applying. Keep checking for the list, but let the
     // newer refresh finish before sending a retry that would itself supersede that refresh.
     if (initial || !isLoading()) {
       try {
-        if (sessionRevoked) {
+        if (!initial && expectedUserId !== undefined) {
           // The next connection uses the current cookie, which may no longer be the shell's.
-          if (expectedUserId === undefined || (await api.getMe())?.user?.userId !== expectedUserId)
-            return;
+          if ((await api.getMe())?.user?.userId !== expectedUserId) return;
         }
-        if (!sessionRevoked || (!cancelled && needsList() && !isLoading())) await reload();
+        if (!cancelled && needsList() && (initial || !isLoading())) await reload();
       } catch (err) {
-        if (err instanceof ApiError) {
-          if (err.code === "identity_changed") return;
-          if (sessionRevoked && (err.status === 401 || err.code === "unauthorized")) return;
-          if (err.code === "session_revoked") sessionRevoked = true;
-        }
+        if (
+          err instanceof ApiError &&
+          (err.code === "identity_changed" || (err.status === 401 && err.code !== "not_the_server"))
+        )
+          return;
       }
     }
     if (cancelled || !needsList()) return;
