@@ -9,6 +9,8 @@
  * machine, not the far side.
  *
  * The archive keeps the manifest that selected its files when a push replaces it mid-pack.
+ * If the manifest names a missing web artifact, replication fails before sending the archive.
+ * A declared bundle outside the store is rejected even if the file exists.
  * An asset manifest supplies the blob references when the harness omits them. Packing a
  * store tree omits HMR temp files but keeps asset files ending in .tmp.
  */
@@ -115,14 +117,16 @@ function scripted(script: Script): MachineChannel & { calls: Call[] } {
 
 describe("installOnRemote", () => {
   let work: string;
-  const HARNESS = '{"platform":{"bundle":"store/platform/cafe0123456789ab.mjs"}}';
+  const PLATFORM = { bundle: "store/platform/cafe0123456789ab.mjs" };
+  const HARNESS = JSON.stringify({ platform: PLATFORM });
 
   /** A plan the way resolvePushPlan builds one, with a real hmr dir to pack. */
   const plan = (over: Partial<PushPlan> = {}): PushPlan => {
     const hmrDir = path.join(work, "hmr");
-    fs.mkdirSync(path.join(hmrDir, "store"), { recursive: true });
+    const bundle = path.join(hmrDir, PLATFORM.bundle);
+    fs.mkdirSync(path.dirname(bundle), { recursive: true });
+    fs.writeFileSync(bundle, "//\n");
     fs.writeFileSync(path.join(hmrDir, "harness.json"), HARNESS);
-    fs.writeFileSync(path.join(hmrDir, "store", "x.mjs"), "//\n");
     return {
       baseVersion: "0.2.4",
       harness: HARNESS,
@@ -364,6 +368,50 @@ describe("installOnRemote", () => {
     expect(channel.calls.some((c) => c.command.includes("tar -xzf -"))).toBe(false);
   });
 
+  it("fails replication before sending the tar when the declared .webz is missing", async () => {
+    const hmrDir = plan().hmrDir!;
+    const cli = { bundle: "store/cli/beef0123456789ab.mjs" };
+    const web = { manifest: "store/web/face0123456789ab.webz" };
+    fs.mkdirSync(path.join(hmrDir, "store", "cli"));
+    fs.writeFileSync(path.join(hmrDir, cli.bundle), "//\n");
+    const harness = JSON.stringify({ platform: PLATFORM, cli, web });
+    fs.writeFileSync(path.join(hmrDir, "harness.json"), harness);
+    const channel = scripted({
+      probe: 'Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n',
+      afterInstall: `Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n${harness}`,
+    });
+    const outcome = await installOnRemote({
+      target,
+      plan: planOver("0.2.4", hmrDir),
+      channel,
+      layout: RELEASE,
+    });
+
+    expect(outcome).toMatchObject({
+      kind: "failed",
+      step: "replicate the pushed version",
+      detail: expect.stringContaining(web.manifest),
+    });
+    expect(outcome).toHaveProperty("detail", expect.stringMatching(/web\.manifest.*missing/));
+    expect(channel.calls.some((c) => c.input !== undefined)).toBe(false);
+  });
+
+  it.each(["store/../outside/cli.mjs", "store/linked/cli.mjs"])(
+    "refuses a CLI bundle outside the store (%s), even when the file exists",
+    async (bundle) => {
+      const hmrDir = plan().hmrDir!;
+      const outside = path.join(hmrDir, "outside");
+      fs.mkdirSync(outside);
+      fs.writeFileSync(path.join(outside, "cli.mjs"), "//\n");
+      if (bundle.startsWith("store/linked/")) {
+        fs.symlinkSync(outside, path.join(hmrDir, "store", "linked"), "junction");
+      }
+      fs.writeFileSync(path.join(hmrDir, "harness.json"), JSON.stringify({ cli: { bundle } }));
+
+      await expect(packHmrState(hmrDir)).rejects.toThrow(/cli\.bundle.*outside the store/);
+    },
+  );
+
   it("does nothing when the remote already matches base AND pushed state", async () => {
     const channel = scripted({
       probe: `Linux x86_64\\n---penguin---\\n{"version":"0.2.4"}\\n---penguin---\\n${HARNESS}\\n`,
@@ -380,13 +428,19 @@ describe("installOnRemote", () => {
   });
 
   it("packs the replicated state in this process: the state's own files, the helper still executable", async () => {
-    const p = plan();
-    const helper = path.join(p.hmrDir!, "store", "assets", "a1", "spawn-helper");
+    const hmrDir = plan().hmrDir!;
+    const assetsDir = "store/assets/a1";
+    const helperPath = `${assetsDir}/spawn-helper`;
+    const helper = path.join(hmrDir, helperPath);
     fs.mkdirSync(path.dirname(helper), { recursive: true });
     fs.writeFileSync(helper, "#!");
     fs.chmodSync(helper, 0o755);
+    fs.writeFileSync(
+      path.join(hmrDir, "harness.json"),
+      JSON.stringify({ platform: PLATFORM, assets: { dir: assetsDir } }),
+    );
     const file = path.join(work, "state.tgz");
-    fs.writeFileSync(file, await packHmrState(p.hmrDir!));
+    fs.writeFileSync(file, await packHmrState(hmrDir));
     const files = new Map<string, number>();
     await tar.t({
       file,
@@ -394,13 +448,9 @@ describe("installOnRemote", () => {
         if (entry.type === "File") files.set(entry.path, entry.mode ?? 0);
       },
     });
-    expect([...files.keys()].sort()).toEqual([
-      "harness.json",
-      "store/assets/a1/spawn-helper",
-      "store/x.mjs",
-    ]);
+    expect([...files.keys()].sort()).toEqual(["harness.json", helperPath, PLATFORM.bundle]);
     if (process.platform !== "win32") {
-      expect(files.get("store/assets/a1/spawn-helper")! & 0o111).not.toBe(0);
+      expect(files.get(helperPath)! & 0o111).not.toBe(0);
     }
   });
 

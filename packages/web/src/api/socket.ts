@@ -654,8 +654,9 @@ export class ApiSocket {
         // without a socket. The attempt itself is retried on the backoff like any other drop:
         // nothing counts these up, and nothing ends them.
         console.warn(`[api-socket] the handshake did not open: ${this.#lastClose} — ${url}`);
-        this.#identity = null;
       }
+      // A revoked session needs the same probe: the next handshake uses the current cookie.
+      if ((!opened && !onPurpose) || event?.code === 1008) this.#identity = null;
       this.#settleReady(false);
       // Calls queued after an identity change do not belong to this closing socket.
       this.#dropped(

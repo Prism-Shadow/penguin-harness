@@ -47,66 +47,97 @@ import type { MachineChannel } from "./transport/index.js";
  * piece of metadata the store needs (hmr/pushed-build.ts).
  */
 /**
- * Collects the store paths referenced by `harness.json` that exist under `hmrDir`,
- * so replication sends only the active build rather than obsolete versions and `*.tmp`
- * leftovers. If there are no matching entries (e.g. a minimal synthetic fixture),
- * the caller falls back to packing `store/`.
+ * Selects the active build's store entries rather than obsolete versions and `*.tmp` files.
+ * Declared platform, CLI and web paths must resolve to files; assets and blobs are best effort.
+ * If no entries are selected, the caller packs `store/`.
  */
 function referencedStoreEntries(
   hmrDir: string,
   harnessText: string,
 ): { entries: string[]; assetsDir: string | undefined } | null {
+  let manifest: {
+    platform?: { bundle?: unknown };
+    cli?: { bundle?: unknown };
+    web?: { manifest?: unknown };
+    assets?: { dir?: unknown };
+    blobs?: unknown;
+  } | null;
   try {
-    const manifest = JSON.parse(harnessText) as {
-      platform?: { bundle?: unknown };
-      cli?: { bundle?: unknown };
-      web?: { manifest?: unknown };
-      assets?: { dir?: unknown };
-      blobs?: unknown;
-    };
-    const entries = new Set<string>();
-    const addIfPresent = (rel: unknown) => {
-      if (typeof rel !== "string" || !rel.startsWith("store/") || rel.includes("..")) return;
-      if (!fs.existsSync(path.join(hmrDir, ...rel.split("/")))) return;
-      entries.add(rel);
-      return rel;
-    };
-    addIfPresent(manifest.platform?.bundle);
-    addIfPresent(manifest.cli?.bundle);
-    addIfPresent(manifest.web?.manifest);
-    const assetsDir =
-      typeof manifest.assets?.dir === "string" &&
-      manifest.assets.dir.startsWith("store/") &&
-      !manifest.assets.dir.includes("..")
-        ? manifest.assets.dir
-        : undefined;
-    addIfPresent(assetsDir);
-    const addBlob = (sha: unknown) => {
-      if (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha)) return;
-      addIfPresent(`store/blobs/${sha.slice(0, 2)}/${sha}`);
-    };
-    if (Array.isArray(manifest.blobs)) {
-      for (const sha of manifest.blobs) addBlob(sha);
-    }
-    if (assetsDir !== undefined) {
-      const assetsManifest = path.join(hmrDir, assetsDir, ".manifest.json");
-      if (fs.existsSync(assetsManifest)) {
-        try {
-          const rec = JSON.parse(fs.readFileSync(assetsManifest, "utf8")) as {
-            files?: Record<string, unknown>;
-          };
-          if (rec.files && typeof rec.files === "object") {
-            for (const sha of Object.values(rec.files)) addBlob(sha);
-          }
-        } catch {
-          /* ignore unreadable .manifest.json */
-        }
-      }
-    }
-    return { entries: [...entries].sort(), assetsDir };
+    manifest = JSON.parse(harnessText) as typeof manifest;
   } catch {
     return null;
   }
+  if (manifest === null) return null;
+
+  const entries = new Set<string>();
+  const addArtifact = (field: string, rel: unknown) => {
+    if (typeof rel !== "string") return;
+    const pointer = JSON.stringify(rel);
+    if (!rel.startsWith("store/") || rel.includes("\\") || rel.split("/").includes("..")) {
+      throw new Error(`harness.json ${field} points outside the store: ${pointer}`);
+    }
+    const file = path.join(hmrDir, rel);
+    const missing = `harness.json ${field} is missing from the store: ${pointer}`;
+    let resolved: string | undefined;
+    try {
+      if (fs.statSync(file).isFile()) resolved = fs.realpathSync.native(file);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      const message =
+        code === "ENOENT" || code === "ENOTDIR"
+          ? missing
+          : `harness.json ${field} cannot resolve the store file: ${pointer}`;
+      throw new Error(message, { cause: err });
+    }
+    if (resolved === undefined) throw new Error(missing);
+
+    // The archive needs the file itself, not a link that may not resolve on the receiver.
+    const expected = path.join(fs.realpathSync.native(hmrDir), rel);
+    if (path.relative(expected, resolved) !== "") {
+      throw new Error(
+        `harness.json ${field} points outside the store or through a link: ${pointer}`,
+      );
+    }
+    entries.add(rel);
+  };
+  addArtifact("platform.bundle", manifest.platform?.bundle);
+  addArtifact("cli.bundle", manifest.cli?.bundle);
+  addArtifact("web.manifest", manifest.web?.manifest);
+
+  const addIfPresent = (rel: unknown) => {
+    if (typeof rel !== "string" || !rel.startsWith("store/") || rel.includes("..")) return;
+    if (fs.existsSync(path.join(hmrDir, ...rel.split("/")))) entries.add(rel);
+  };
+  const assetsDir =
+    typeof manifest.assets?.dir === "string" &&
+    manifest.assets.dir.startsWith("store/") &&
+    !manifest.assets.dir.includes("..")
+      ? manifest.assets.dir
+      : undefined;
+  addIfPresent(assetsDir);
+  const addBlob = (sha: unknown) => {
+    if (typeof sha !== "string" || !/^[0-9a-f]{64}$/.test(sha)) return;
+    addIfPresent(`store/blobs/${sha.slice(0, 2)}/${sha}`);
+  };
+  if (Array.isArray(manifest.blobs)) {
+    for (const sha of manifest.blobs) addBlob(sha);
+  }
+  if (assetsDir !== undefined) {
+    const assetsManifest = path.join(hmrDir, assetsDir, ".manifest.json");
+    if (fs.existsSync(assetsManifest)) {
+      try {
+        const rec = JSON.parse(fs.readFileSync(assetsManifest, "utf8")) as {
+          files?: Record<string, unknown>;
+        };
+        if (rec.files && typeof rec.files === "object") {
+          for (const sha of Object.values(rec.files)) addBlob(sha);
+        }
+      } catch {
+        /* ignore unreadable .manifest.json */
+      }
+    }
+  }
+  return { entries: [...entries].sort(), assetsDir };
 }
 
 /** Archive-backed assets regenerate their unpacked tree on the receiving machine. */

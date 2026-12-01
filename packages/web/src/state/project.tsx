@@ -236,19 +236,30 @@ function retryBootRead(
   reload: () => Promise<void>,
   needsList: () => boolean,
   isLoading: () => boolean,
+  expectedUserId: string | undefined,
 ): () => void {
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let attempt = 0;
+  let sessionRevoked = false;
   const load = async (initial = false) => {
     if (cancelled || !needsList()) return;
     // A superseded read can resolve without applying. Keep checking for the list, but let the
     // newer refresh finish before sending a retry that would itself supersede that refresh.
     if (initial || !isLoading()) {
       try {
-        await reload();
+        if (sessionRevoked) {
+          // The next connection uses the current cookie, which may no longer be the shell's.
+          if (expectedUserId === undefined || (await api.getMe())?.user?.userId !== expectedUserId)
+            return;
+        }
+        if (!sessionRevoked || (!cancelled && needsList() && !isLoading())) await reload();
       } catch (err) {
-        if (err instanceof ApiError && err.code === "identity_changed") return;
+        if (err instanceof ApiError) {
+          if (err.code === "identity_changed") return;
+          if (sessionRevoked && (err.status === 401 || err.code === "unauthorized")) return;
+          if (err.code === "session_revoked") sessionRevoked = true;
+        }
       }
     }
     if (cancelled || !needsList()) return;
@@ -264,9 +275,11 @@ function retryBootRead(
 
 export function ProjectProvider({
   initialProjectId,
+  expectedUserId,
   children,
 }: {
   initialProjectId?: string;
+  expectedUserId?: string;
   children: ReactNode;
 }) {
   const [store] = useState(() => createProjectStore(initialProjectId));
@@ -278,8 +291,9 @@ export function ProjectProvider({
         store.getState().reloadProjects,
         () => store.getState().projects === null,
         () => store.getState().projectsLoading,
+        expectedUserId,
       ),
-    [store],
+    [store, expectedUserId],
   );
 
   const { currentProjectId } = state;
@@ -292,8 +306,9 @@ export function ProjectProvider({
         return current === currentProjectId && scopedValue(agents, currentProjectId) === null;
       },
       () => store.getState().agentsLoading,
+      expectedUserId,
     );
-  }, [store, currentProjectId]);
+  }, [store, currentProjectId, expectedUserId]);
 
   useEffect(() => {
     const changed = (event: Event) => {
