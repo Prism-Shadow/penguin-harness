@@ -4,13 +4,11 @@
 
 - Feature Name: `rsi-api`
 - Start Date: 2026-11-27
-- PRFC PR: none yet (native to this repository)
-- Implementation PR: — (protocol showcase page in `feat/rsi-api-landing`; runtime implementation staged across M1–M3)
 
 ## Summary
 [summary]: #summary
 
-RSI API (Recursive Self-Improvement API, `/api/rsi/v1`) defines a cross-harness protocol that connects external coding agents (Codex CLI, Claude Code, OpenCode, and custom HTTP adapters) to PenguinHarness's self-improvement platform. Instead of letting an agent mutate its own Skills blindly, the protocol enforces a four-stage, six-step closed loop: capture real interactions into an isolated `rsi_*` store via dual-path `SessionSnapshot` ingestion (`traces.pull` + `traces.push`) built on AMSP records ([PRFC-0018](./PRFC-0018-amsp.md#amsp)); freeze and pin snapshots into a reproducible Benchmark; iterate candidate Skill bundle `v1` against baseline `v0` in an isolated environment; and allow atomic directory writeback (`skills.push`, plus `skills.rollback`) only when a cryptographic `VerificationProof` clears an eight-step deterministic gate. Across heterogeneous harnesses, the protocol treats incomplete visibility as a first-class contract via five-domain four-state visibility, explicit `gaps`, separate `SyncState` and `DeliveryStatus`, and three-tier `SkillEvidence`.
+RSI API (Recursive Self-Improvement API, standalone HTTP protocol under `/v1`) defines a cross-harness self-improvement protocol that connects coding agents (Codex CLI, Claude Code, OpenCode, PenguinHarness, and custom HTTP adapters) to a standalone RSI platform process. The RSI platform runs independently from Penguin's server process and main database, and PenguinHarness itself connects symmetrically as an external L2 adapter. Instead of letting an agent mutate its own Skills blindly, the protocol enforces a four-stage, six-step closed loop: capture real interactions into a dedicated `rsi_*` store via dual-path `SessionSnapshot` ingestion (`traces.pull` + `traces.push`) built on AMSP records ([PRFC-0018](./PRFC-0018-amsp.md#amsp)); freeze and pin snapshots into a reproducible Benchmark; iterate candidate Skill bundle `v1` against baseline `v0` in an isolated environment; and allow atomic directory writeback (`skills.push`, plus `skills.rollback`) only when a cryptographic `VerificationProof` clears an eight-step deterministic gate. Across heterogeneous harnesses, the protocol treats incomplete visibility as a first-class contract via five-domain four-state visibility, explicit `gaps`, separate `SyncState` and `DeliveryStatus`, and three-tier `SkillEvidence`.
 
 ## Motivation
 [motivation]: #motivation
@@ -33,9 +31,9 @@ PenguinHarness already defines AMSP ([PRFC-0018](./PRFC-0018-amsp.md#amsp)) as i
 
 The system separates responsibilities across three layers:
 
-1. **L1 External Harness** — runs normally (Codex CLI, Claude Code, OpenCode, Penguin native, or custom agents). Optional observation hooks emit empty `stdout` and exit `0` so they never block turns or alter agent behavior.
-2. **L2 Thin Adapter** — runs on the source machine alongside the harness. It exposes `/api/rsi/v1` (except `traces.push`, which the RSI receiver exposes), normalizes native logs/RPC streams into `SessionSnapshot` payloads, maintains a persistent local queue, assigns monotonic `revision` numbers per `(source_id, session_id)`, and runs deterministic validation before writing Skills.
-3. **L3 RSI Platform** — receives snapshots into physically isolated `rsi_*` tables (`rsi_sources`, `rsi_sessions`, `rsi_revisions`), pins snapshots referenced by Benchmarks, iterates `v1` offline against `v0`, issues `VerificationProof`, and surfaces evidence and recovery actions in the workbench.
+1. **L1 Coding Harness** — runs normally (Codex CLI, Claude Code, OpenCode, PenguinHarness, or custom agents). Optional observation hooks emit empty `stdout` and exit `0` so they never block turns or alter agent behavior.
+2. **L2 Thin Adapter (standalone source process)** — runs on the source machine alongside the harness (default loopback bind `127.0.0.1:7374` when bidirectional). It exposes the 10 adapter methods under `/v1/*`, normalizes native logs or RPC streams into `SessionSnapshot` payloads, maintains a persistent local queue, assigns monotonic `revision` numbers per `(source_id, session_id)`, owns host-side Skill writeback state (`skill_epochs`, `skill_push_receipts`, `skill_backups`), and runs deterministic validation before writing Skills. PenguinHarness connects through a symmetric L2 adapter rather than embedding RSI routes inside its main server.
+3. **L3 RSI Platform (standalone platform process)** — runs as an independent process decoupled from Penguin's main server and `web.db` (default loopback bind `127.0.0.1:7373`). It exposes `POST /v1/traces/push` and standalone platform admin endpoints under `/admin/v1/*`, owns its dedicated SQLite database (`rsi.db`, holding `rsi_sources`, `rsi_tokens`, `rsi_sessions`, `rsi_revisions`, and `rsi_revision_pins`) plus a content-addressed blob store, pins snapshots referenced by Benchmarks, iterates `v1` offline against `v0`, issues `VerificationProof`, and exposes data to the workbench over localhost HTTP.
 
 Four lifecycle stages execute clockwise across steps 1 through 6:
 
@@ -99,30 +97,30 @@ All `RsiError` responses converge via `code`, `phase`, `retryable`, and redacted
 
 ### Standard methods, routes, and auth conventions
 
-Protocol `v1` defines 11 `<domain>.<action>` methods (9 core + 2 optional extensions) under `/api/rsi/v1` using `snake_case` JSON payloads and UTC ISO 8601 timestamps. Ten methods are served by the **Adapter**; `traces.push` is served by the **RSI receiver**.
+Protocol `v1` defines 11 `<domain>.<action>` methods (9 core + 2 optional extensions) under the standalone `/v1` prefix using `snake_case` JSON payloads and UTC ISO 8601 timestamps. L2 and L3 run as separate processes with distinct base URLs: ten methods are served on the **L2 Adapter endpoint** (`<adapter_base_url>/v1/...`), while `traces.push` is served on the **L3 RSI Receiver endpoint** (`<rsi_server_base_url>/v1/traces/push`). Standalone L3 platform management (source registration, token issuance/rotation, stored-session queries, in-process `sessions/import`, and Benchmark revision pins) lives under `<rsi_server_base_url>/admin/v1/...`, separate from Penguin's HTTP API.
 
-| Category | Method | Provider | HTTP route (`/api/rsi/v1`) | Idempotency | Required credential | Responsibility |
+| Category | Method | Provider (host) | HTTP route (`/v1`) | Idempotency | Required credential | Responsibility |
 |---|---|---|---|---|---|---|
-| Discovery | `harness.info` | Adapter | `GET /info` | Idempotent | `control:read` | Return `source_id`, `harness_type`, modes, `access_level`, `capabilities`, `default_visibility` |
-| Hooks | `hooks.install` | Adapter | `POST /hooks` | By `hook_id` | `control` + `hooks:manage` | Back up host config and install non-blocking observation hook |
-| Hooks | `hooks.status` | Adapter | `GET /hooks/status` | Idempotent | `control` + `hooks:read` | Return four-state `status`, native `trust_status`, `DeliveryStatus`, `action_required` |
-| Hooks | `hooks.uninstall` | Adapter | `DELETE /hooks/:hook_id` | Idempotent | `control` + `hooks:manage` | Remove `hook_id` and restore config; keep buffer unless `purge_buffer: true` |
-| Traces | `traces.list` | Adapter | `POST /traces/list` | Idempotent | `control:read` | Page-based discovery ordered by `(source_updated_at DESC, source_id ASC, session_id ASC)` |
-| Traces | `traces.pull` | Adapter | `POST /traces/pull` | Idempotent | `control:read` | Pure read returning full `SessionSnapshot` by `{session_id}` |
-| Traces | `traces.push` | **RSI receiver** | `POST /traces/push` | `revision` + dual hashes | `ingest` token (`source_id` bound) | Ingest `delta` or `snapshot`, committing DB transaction before ack |
-| Skills | `skills.pull` | Adapter | `POST /skills/pull` | Idempotent | `control:read` | Pull complete `SkillBundle[]` directories to pin baseline `v0` |
-| Skills | `skills.push` | Adapter | `POST /skills/push` | By `request_id` | `control` + `skills:write` | Verify `VerificationProof` + `base_hashes`, back up, and atomically replace |
-| Extension | `skills.rollback` | Adapter | `POST /skills/rollback` | By `backup_id` | `control` + `skills:write` | Check `expected_current_hashes` and atomically restore backup |
-| Extension | `eval.run` | Adapter | `POST /eval/run` | Non-idempotent | `control` + `eval:run` | Run one isolated case on target harness; return `session_id` for `traces.pull` |
+| Discovery | `harness.info` | L2 Adapter | `GET /v1/info` | Idempotent | `control:read` | Return `source_id`, `harness_type`, modes, `access_level`, `capabilities`, `default_visibility` |
+| Hooks | `hooks.install` | L2 Adapter | `POST /v1/hooks` | By `hook_id` | `control` + `hooks:manage` | Back up host config and install non-blocking observation hook |
+| Hooks | `hooks.status` | L2 Adapter | `GET /v1/hooks/status` | Idempotent | `control` + `hooks:read` | Return four-state `status`, native `trust_status`, `DeliveryStatus`, `action_required` |
+| Hooks | `hooks.uninstall` | L2 Adapter | `DELETE /v1/hooks/:hook_id` | Idempotent | `control` + `hooks:manage` | Remove `hook_id` and restore config; keep buffer unless `purge_buffer: true` |
+| Traces | `traces.list` | L2 Adapter | `POST /v1/traces/list` | Idempotent | `control:read` | Page-based discovery ordered by `(source_updated_at DESC, source_id ASC, session_id ASC)` |
+| Traces | `traces.pull` | L2 Adapter | `POST /v1/traces/pull` | Idempotent | `control:read` | Pure read returning full `SessionSnapshot` by `{session_id}` |
+| Traces | `traces.push` | **L3 RSI receiver** | `POST /v1/traces/push` | `revision` + dual hashes | `ingest` token (`source_id` bound) | Ingest `delta` or `snapshot`, committing DB transaction before ack |
+| Skills | `skills.pull` | L2 Adapter | `POST /v1/skills/pull` | Idempotent | `control:read` | Pull complete `SkillBundle[]` directories to pin baseline `v0` |
+| Skills | `skills.push` | L2 Adapter | `POST /v1/skills/push` | By `request_id` | `control` + `skills:write` | Verify `VerificationProof` + `base_hashes`, back up, and atomically replace |
+| Extension | `skills.rollback` | L2 Adapter | `POST /v1/skills/rollback` | By `backup_id` | `control` + `skills:write` | Check `expected_current_hashes` and atomically restore backup |
+| Extension | `eval.run` | L2 Adapter | `POST /v1/eval/run` | Non-idempotent | `control` + `eval:run` | Run one isolated case on target harness; return `session_id` for `traces.pull` |
 
-**Authentication and guards.** Server-to-server calls accept `Bearer` tokens and JSON only (no cookies, no wildcard CORS). Missing scopes return `403 permission_denied`; disabled capabilities return `501 unsupported_capability` before any write; `protocol_version !== "v1"` returns `400 protocol_version_unsupported`. Listing already-ingested sessions in the workbench queries the RSI store directly rather than `traces.list`. The target security model splits connection-scoped `ingest` tokens from `control` tokens (`v1-draft`); current runtime infrastructure uses admin token plus per-Agent API keys until M1 implements scoped token issuance and rotation.
+**Authentication and guards.** All protocol and L3 admin calls accept `Bearer` tokens and JSON only (no cookies, no wildcard CORS). Protocol credentials separate connection-scoped `ingest` tokens (bound to `source_id`, `traces:push` only) from `control` tokens (`control:read`, `hooks:*`, `skills:write`, `eval:run`), while L3 `/admin/v1/*` uses a dedicated local admin Bearer token stored with owner-only permissions. Missing scopes return `403 permission_denied`; disabled capabilities return `501 unsupported_capability` before any write; `protocol_version !== "v1"` returns `400 protocol_version_unsupported`. Listing already-ingested sessions in the workbench queries L3's `/admin/v1` store directly rather than calling an adapter's `traces.list`.
 
 ### Capability discovery and hook lifecycle (`HarnessInfo` and `HookStatus`)
 
 `HarnessInfo` is the single source of truth for connection capabilities:
 
 - Required fields: `protocol_version: "v1"`, `source_id` (restart-stable host + harness home + profile ID, never `cwd`), `harness_type` (`"codex" | "claude_code" | "opencode" | "penguin" | "custom"`), `connection_modes` (`Array<"push" | "pull">`), `access_level` (`"white_box" | "gray_box" | "black_box"`), `capabilities` (`traces.{list,pull,push,source_replay}`, `skills.{pull,push,rollback,needs_manual_approval,scopes,writable}`, `hooks.{install,events}`, `eval.run`), and `default_visibility`. Optional: `harness_version`.
-- Connections bind to a Project (and optional Workspace/Agent) on the platform; the protocol omits per-request `supported_scopes`. Outbound-only (`["push"]`) adapters attach a `connection` summary on initial `traces.push`.
+- Connections carry opaque `project_id` (and optional `agent_id`) labels on L3 rather than database foreign keys into Penguin's `web.db`; the protocol omits per-request `supported_scopes`. Outbound-only (`["push"]`) adapters attach a `connection` summary on initial `traces.push`.
 - If `traces.source_replay === false`, `hooks.install` rejects `delivery.mode: "native_log"` with `400 invalid_request` and requires `"local_buffer"`.
 
 `HookStatus` strictly separates RSI protocol runtime state from native host trust:
@@ -290,10 +288,10 @@ All error responses use `{error: {code, message, phase, retryable, repair_hint, 
 | **Codex CLI** (`0.172.0`) | Command (`hooks.json`) | App Server JSON-RPC (`thread/read`, `thread/turns/list` with `itemsView: "full"`, `sortDirection: "asc"`, `sourceKinds`); transcript fallback | Maps 19 `ThreadItem` variants to AMSP records or `omitted_items` diagnostics; new/modified hooks enter `pending_trust` until `/hooks` approval; `Stop` is turn-level while `SessionEnd` is main-thread only |
 | **Claude Code** | Command (`settings.json`) | Native transcript / session store | Never exit `2` (blocks host execution); return `403 hook_write_denied` under `allowManagedHooksOnly` |
 | **OpenCode** | In-process JS/TS plugin | Plugin event stream to local buffer | Zero subprocess overhead; empty `stdout`, no behavior modification |
-| **Generic HTTP** | Optional per `capabilities` | `/api/rsi/v1` endpoints | Must uphold stable `source_id`, five-domain visibility, and idempotency |
-| **Penguin (native)** | Native AMSP | Direct AMSP records | `normalization: "native"`, `harness_type: "penguin"`; never fabricates `pending_trust` |
+| **Generic HTTP** | Optional per `capabilities` | `/v1` adapter endpoints | Must uphold stable `source_id`, five-domain visibility, and idempotency |
+| **Penguin (standalone adapter)** | None (`hooks.install: false`) | Read-only session index and direct AMSP trace shards | Runs as a standalone L2 adapter over Penguin's data directory without modifying Penguin's server process; `normalization: "native"`, `harness_type: "penguin"`, `eval.run: false`; never fabricates `pending_trust` |
 
-**Deployment topologies:** RSI runs locally or in Docker (default compose binds `127.0.0.1:7364`, never exposed directly to the public internet; cross-host links require TLS reverse proxy or SSH tunnel). **Bidirectional (`push` + `pull`)** uses `traces.push` for live increments and inbound `traces.pull`, `skills.*`, and `eval.run`. **Outbound-only (`["push"]`, collection-only)** traverses NAT using `traces.push` with `connection` metadata; platform-initiated pull/push actions stay disabled in the workbench.
+**Deployment topologies:** The L3 RSI server and L2 adapters run as separate standalone processes (locally or in containers), completely decoupled from Penguin's main server (`127.0.0.1:7364`). By default, the L3 RSI server binds `127.0.0.1:7373` (owning `~/.penguin/rsi-server/rsi.db` and `blobs/`), and bidirectional L2 adapters bind their own loopback port (default `127.0.0.1:7374`, owning local adapter state and host-side Skill ledgers). Neither process may be exposed directly to the public internet; cross-host links require a TLS reverse proxy or SSH tunnel. Workbenches (`@penguinharness/rsi-workbench`) call the standalone L3 `/admin/v1/*` API over localhost HTTP from their Node-side host handler rather than routing through Penguin's main API. **Bidirectional (`push` + `pull`)** uses `traces.push` for live increments and inbound `traces.pull`, `skills.*`, and `eval.run`. **Outbound-only (`["push"]`, collection-only)** traverses NAT using `traces.push` with `connection` metadata; platform-initiated pull/push actions stay disabled in the workbench.
 
 **First-round Codex CLI 0.172.0 verification contract:** Execute an isolated TypeScript test-fix task on synthetic Skill `review-helper` across 6–8 Benchmark cases (`3 dev + 3 held-out + 2 negative`, symmetric `runs_per_case >= 2`, frozen held-out set and threshold), verifying six end-to-end scenarios: (1) ID discovery & pure `traces.pull`; (2) live incremental push via App Server notifications (B1) and command hook + `/hooks` trust (B2); (3) idempotency, `409 revision_conflict`, `stale_ignored`, `409 revision_gap`, and pinned revision reads; (4) `partial`/`unknown` gaps without `0` coercion, unreadable `ChildRef`, and parent/child token deduplication; (5) `skills.pull`, proof/conflict checks on `skills.push`, `skills.rollback`, and `trust_state`; (6) `v0`/`v1` scoreboard, coverage, and `VerificationProof` consistency.
 
@@ -341,6 +339,7 @@ Structured error envelopes expose actionable phase, error code, and sanitized di
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
+- **Standalone L3 RSI process + symmetric L2 adapters vs. embedding `/api/rsi/v1` inside Penguin's server:** Hosting RSI inside Penguin's HTTP server mixes unrelated auth models (cookies vs. Bearer tokens), forces special-case body limits and error envelopes into Penguin's global HTTP guards, shares `web.db` write locks with interactive chat traffic, conflates L3 platform tables with L2 Skill writeback ledgers, and treats Penguin as a special case rather than a symmetric harness. Running L3 (`127.0.0.1:7373`, `rsi.db`) and L2 adapters (`127.0.0.1:7374`, local `state.db`) as independent processes gives every piece of state a single owner and keeps Penguin's core server completely decoupled.
 - **Versioned `SessionSnapshot` vs. raw record stream:** Individual `AmspRecord` entries carry `{timestamp, type, payload, origin?}` without durable per-record primary keys, making per-line deduplication brittle across reconnects and compactions. Snapshots plus monotonic `revision` and dual digests make merge arbitration deterministic.
 - **Asymmetric dual paths (`pull` + `push`) vs. push-only or pull-only:** Backfilling pre-existing sessions requires platform-initiated `traces.pull`, while real-time updates without polling require `traces.push`. Sharing one reader and internal receiver import path avoids duplicate storage engines while letting NAT-bound setups degrade gracefully to push-only.
 - **Deterministic adapter proof check vs. re-running evals on the adapter:** Re-running Benchmarks on the adapter before `skills.push` would duplicate expensive LLM runs and require embedding the platform's evaluator. Checking canonical JCS digests, benchmark status, symmetry, and baseline hashes keeps the adapter thin and stateless with respect to scoring.
@@ -356,11 +355,10 @@ Structured error envelopes expose actionable phase, error code, and sanitized di
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-- **AMCP mapping (M0 blocker):** Canonical mapping samples from external AMCP payloads to `AmspRecord` remain pending and may adjust field-level normalization rules.
-- **Standard conformance test vectors:** Full fixture sets for `benchmark_content_sha256`, `SessionSnapshot` dual digests, and `SkillBundle` hashes need to be checked into conformance tests during M1.
-- **Retention and governance details:** Configurable TTL defaults (`30 days`) for unpinned historical revisions, explicit purge workflows, and cross-project governance policies require owner assignment before production rollout.
-- **Connection-scoped token migration:** Transitioning from current admin token + per-Agent API keys to separate `ingest` and `control` tokens (`v1-draft`) is scheduled for M1.
-- **Workbench package alignment:** Exact export paths and UI integration details for `@penguinharness/rsi-workbench` must be verified against the workbench package before M3 integration.
+- **AMCP mapping:** Canonical mapping samples from external AMCP payloads to `AmspRecord` remain pending and may adjust field-level normalization rules.
+- **Standard conformance test vectors:** Complete fixture sets covering `SessionSnapshot` dual digests and `SkillBundle` hashes beyond the core `VerificationProof` vector remain to be frozen in a shared conformance suite.
+- **Retention and governance details:** Default TTL policies (`30 days`) for unpinned historical revisions, explicit purge workflows, and cross-project retention governance need final ownership.
+- **Cross-process host Skill write coordination:** When a standalone L2 adapter writes a host Skill directory concurrently with manual UI edits by the host harness, optimistic `base_hashes` checks catch conflicting states before swap; whether to standardize an advisory lockfile protocol across harnesses remains open.
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities

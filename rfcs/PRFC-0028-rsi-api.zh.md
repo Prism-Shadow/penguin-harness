@@ -4,13 +4,11 @@
 
 - Feature Name: `rsi-api`
 - Start Date: 2026-11-27
-- PRFC PR: none yet (native to this repository)
-- Implementation PR: —（协议展示页承载于 `feat/rsi-api-landing`；运行时实现按 M1–M3 分阶段落地）
 
 ## Summary
 [summary]: #summary
 
-RSI API（Recursive Self-Improvement API，路由前缀 `/api/rsi/v1`）定义了一套跨 Harness 的统一自进化协议，用于连接外部编码 Agent（Codex CLI、Claude Code、OpenCode 及自定义 HTTP Adapter）与 PenguinHarness 内部自进化平台。协议不让 Agent 直接盲改自身 Skill，而是固化「四阶段、六步闭环」：通过基于 AMSP 记录（[PRFC-0018](./PRFC-0018-amsp.zh.md#amsp)）的双路径版本化 `SessionSnapshot` 采集（`traces.pull` + `traces.push`）将真实交互沉淀至物理隔离的 `rsi_*` 存储；将快照冻结并 pin 为可复现 Benchmark；在隔离环境中基于基线 `v0` 离线迭代候选 Skill 包 `v1`；仅当密码学签名的 `VerificationProof` 通过 8 步确定性校验闸门后，才允许通过 `skills.push` 备份并原子写回（异常时由 `skills.rollback` 原子恢复）。面对不同外部系统的信息边界，协议通过五域四态可见性、显式 `gaps`、拆分 `SyncState` 与 `DeliveryStatus`，以及三层 `SkillEvidence` 把「看到了什么、缺了什么」作为一等公民纳入契约。
+RSI API（Recursive Self-Improvement API，独立进程 HTTP 协议，路由前缀 `/v1`）定义了一套跨 Harness 的统一自进化协议，用于连接编码 Agent（Codex CLI、Claude Code、OpenCode、PenguinHarness 及自定义 HTTP Adapter）与独立的 RSI 平台进程。RSI 平台与 Penguin 主服务端及主数据库完全解耦运行，Penguin 自身也作为对等的外部 L2 Adapter 接入。协议不让 Agent 直接盲改自身 Skill，而是固化「四阶段、六步闭环」：通过基于 AMSP 记录（[PRFC-0018](./PRFC-0018-amsp.zh.md#amsp)）的双路径版本化 `SessionSnapshot` 采集（`traces.pull` + `traces.push`）将真实交互沉淀至独立 `rsi_*` 存储；将快照冻结并 pin 为可复现 Benchmark；在隔离环境中基于基线 `v0` 离线迭代候选 Skill 包 `v1`；仅当密码学签名的 `VerificationProof` 通过 8 步确定性校验闸门后，才允许通过 `skills.push` 备份并原子写回（异常时由 `skills.rollback` 原子恢复）。面对不同外部系统的信息边界，协议通过五域四态可见性、显式 `gaps`、拆分 `SyncState` 与 `DeliveryStatus`，以及三层 `SkillEvidence` 把「看到了什么、缺了什么」作为一等公民纳入契约。
 
 ## Motivation
 [motivation]: #motivation
@@ -33,9 +31,9 @@ PenguinHarness 已经通过 AMSP（[PRFC-0018](./PRFC-0018-amsp.zh.md#amsp)）�
 
 系统按职责划分为三层：
 
-1. **L1 外部 Harness** — 照常运行（Codex CLI、Claude Code、OpenCode、Penguin 原生或自定义 Agent）。可选的观察型 Hook 必须保持空 `stdout` 并返回 `exit 0`，绝不阻塞主流程或干预 Agent 行为。
-2. **L2 薄 Adapter 边界** — 运行在外部 Harness 所在的来源机器上。除 `traces.push` 由 RSI 接收端暴露外，Adapter 提供其余 `/api/rsi/v1` 接口，负责将原生日志或 RPC 流归一化为 `SessionSnapshot`、维护本地持久队列、为每个 `(source_id, session_id)` 单调分配 `revision`，并在写回前执行确定性校验。
-3. **L3 RSI 内部平台** — 包括 RSI 接收端、物理隔离的 `rsi_*` 表空间（`rsi_sources`、`rsi_sessions`、`rsi_revisions`）、Benchmark 冻结与 pin 管理、离线优化器、`VerificationProof` 闸门以及工作台。
+1. **L1 编码 Harness** — 照常运行（Codex CLI、Claude Code、OpenCode、PenguinHarness 或自定义 Agent）。可选的观察型 Hook 必须保持空 `stdout` 并返回 `exit 0`，绝不阻塞主流程或干预 Agent 行为。
+2. **L2 薄 Adapter（独立来源机进程）** — 运行在 Harness 所在的来源机器上（双向部署默认本地绑定 `127.0.0.1:7374`）。它提供 `/v1/*` 下的 10 个 Adapter 方法，负责将原生日志或 RPC 流归一化为 `SessionSnapshot`、维护本地持久队列、为每个 `(source_id, session_id)` 单调分配 `revision`、独占宿主机侧的 Skill 写回账本（`skill_epochs`、`skill_push_receipts`、`skill_backups`），并在写回前执行确定性校验。PenguinHarness 通过对等的独立 L2 Adapter 接入，不把 RSI 路由做进 Penguin 主服务端。
+3. **L3 RSI 平台（独立平台进程）** — 作为与 Penguin 主服务端及 `web.db` 完全解耦的独立进程运行（默认本地绑定 `127.0.0.1:7373`）。它暴露接收端 `POST /v1/traces/push` 与独立管理接口 `/admin/v1/*`，独占独立 SQLite 数据库（`rsi.db`，含 `rsi_sources`、`rsi_tokens`、`rsi_sessions`、`rsi_revisions`、`rsi_revision_pins` 五张平台表）及内容寻址 blob 存储，负责 Benchmark 冻结与 pin 管理、离线优化器、`VerificationProof` 签发，并通过本机 HTTP 为工作台提供数据。
 
 全流程围绕四个阶段顺时针串联 1 至 6 步闭环：
 
@@ -99,30 +97,30 @@ PenguinHarness 已经通过 AMSP（[PRFC-0018](./PRFC-0018-amsp.zh.md#amsp)）�
 
 ### 标准方法、HTTP 路由与鉴权约定
 
-协议 `v1` 定义 11 个 `<domain>.<action>` 标准方法（9 个核心 + 2 个可选扩展），路由统一挂在 `/api/rsi/v1` 下，字段与错误码采用 `snake_case`，时间采用 UTC ISO 8601。除 `traces.push` 由 **RSI 接收端**暴露外，其余 10 个方法均由 **Adapter** 提供：
+协议 `v1` 在独立前缀 `/v1` 下定义 11 个 `<domain>.<action>` 标准方法（9 个核心 + 2 个可选扩展），字段与错误码采用 `snake_case`，时间采用 UTC ISO 8601。L2 与 L3 作为不同进程监听各自地址：其中 10 个方法由 **L2 Adapter** 暴露（`<adapter_base_url>/v1/...`），`traces.push` 由 **L3 RSI 接收端**暴露（`<rsi_server_base_url>/v1/traces/push`）。L3 平台管理接口（来源注册、令牌签发与轮换、已入库会话查询、内部 `sessions/import` 导入与 Benchmark pin 管理）独立挂在 `<rsi_server_base_url>/admin/v1/...`，不混入 Penguin 主服务的 HTTP API。
 
-| 类别 | 标准方法 | 提供方 | HTTP 路由（`/api/rsi/v1`） | 幂等性 | 凭据要求 | 核心职责 |
+| 类别 | 标准方法 | 提供方（进程） | HTTP 路由（`/v1`） | 幂等性 | 凭据要求 | 核心职责 |
 |---|---|---|---|---|---|---|
-| 能力发现 | `harness.info` | Adapter | `GET /info` | 幂等 | `control:read` | 返回 `source_id`、`harness_type`、方向、`access_level`、能力位与默认可见性 |
-| Hook 管理 | `hooks.install` | Adapter | `POST /hooks` | 按 `hook_id` | `control` + `hooks:manage` | 备份原配置后增量安装非阻塞观察型 Hook |
-| Hook 管理 | `hooks.status` | Adapter | `GET /hooks/status` | 幂等 | `control` + `hooks:read` | 返回四态 `status`、原生 `trust_status`、`DeliveryStatus` 与 `action_required` |
-| Hook 管理 | `hooks.uninstall` | Adapter | `DELETE /hooks/:hook_id` | 幂等 | `control` + `hooks:manage` | 按 `hook_id` 摘除并恢复配置；默认保留本地缓冲，显式 `purge_buffer: true` 才清空 |
-| 轨迹发现 | `traces.list` | Adapter | `POST /traces/list` | 幂等 | `control:read` | 按 `(source_updated_at DESC, source_id ASC, session_id ASC)` 页码分页（无公开 cursor） |
-| 轨迹读取 | `traces.pull` | Adapter | `POST /traces/pull` | 幂等 | `control:read` | 按 `{session_id}` 纯读返回完整 `SessionSnapshot` |
-| 轨迹写入 | `traces.push` | **RSI 接收端** | `POST /traces/push` | `revision` + 双摘要 | `ingest` token（绑定 `source_id`） | 接收 `delta` 或 `snapshot`，事务提交后返回 ack |
-| Skill 拉取 | `skills.pull` | Adapter | `POST /skills/pull` | 幂等 | `control:read` | 拉取完整目录包 `SkillBundle[]` 锁定基线 `v0` |
-| Skill 推送 | `skills.push` | Adapter | `POST /skills/push` | 按 `request_id` | `control` + `skills:write` | 校验 `VerificationProof` 与 `base_hashes` 后备份并原子替换目录 |
-| 可选扩展 | `skills.rollback` | Adapter | `POST /skills/rollback` | 按 `backup_id` | `control` + `skills:write` | 校验 `expected_current_hashes` 后按备份原子恢复 |
-| 可选扩展 | `eval.run` | Adapter | `POST /eval/run` | 非幂等 | `control` + `eval:run` | 在隔离真机环境运行单个用例并返回 `session_id` 供 `traces.pull` 读取 |
+| 能力发现 | `harness.info` | L2 Adapter | `GET /v1/info` | 幂等 | `control:read` | 返回 `source_id`、`harness_type`、方向、`access_level`、能力位与默认可见性 |
+| Hook 管理 | `hooks.install` | L2 Adapter | `POST /v1/hooks` | 按 `hook_id` | `control` + `hooks:manage` | 备份原配置后增量安装非阻塞观察型 Hook |
+| Hook 管理 | `hooks.status` | L2 Adapter | `GET /v1/hooks/status` | 幂等 | `control` + `hooks:read` | 返回四态 `status`、原生 `trust_status`、`DeliveryStatus` 与 `action_required` |
+| Hook 管理 | `hooks.uninstall` | L2 Adapter | `DELETE /v1/hooks/:hook_id` | 幂等 | `control` + `hooks:manage` | 按 `hook_id` 摘除并恢复配置；默认保留本地缓冲，显式 `purge_buffer: true` 才清空 |
+| 轨迹发现 | `traces.list` | L2 Adapter | `POST /v1/traces/list` | 幂等 | `control:read` | 按 `(source_updated_at DESC, source_id ASC, session_id ASC)` 页码分页（无公开 cursor） |
+| 轨迹读取 | `traces.pull` | L2 Adapter | `POST /v1/traces/pull` | 幂等 | `control:read` | 按 `{session_id}` 纯读返回完整 `SessionSnapshot` |
+| 轨迹写入 | `traces.push` | **L3 RSI 接收端** | `POST /v1/traces/push` | `revision` + 双摘要 | `ingest` token（绑定 `source_id`） | 接收 `delta` 或 `snapshot`，事务提交后返回 ack |
+| Skill 拉取 | `skills.pull` | L2 Adapter | `POST /v1/skills/pull` | 幂等 | `control:read` | 拉取完整目录包 `SkillBundle[]` 锁定基线 `v0` |
+| Skill 推送 | `skills.push` | L2 Adapter | `POST /v1/skills/push` | 按 `request_id` | `control` + `skills:write` | 校验 `VerificationProof` 与 `base_hashes` 后备份并原子替换目录 |
+| 可选扩展 | `skills.rollback` | L2 Adapter | `POST /v1/skills/rollback` | 按 `backup_id` | `control` + `skills:write` | 校验 `expected_current_hashes` 后按备份原子恢复 |
+| 可选扩展 | `eval.run` | L2 Adapter | `POST /v1/eval/run` | 非幂等 | `control` + `eval:run` | 在隔离真机环境运行单个用例并返回 `session_id` 供 `traces.pull` 读取 |
 
-**鉴权与拦截规则。** 服务端通信仅使用 `Bearer` Token + JSON（不接受 Cookie，不开通配 CORS）。缺少 scope 返回 `403 permission_denied`，调用未声明能力返回 `501 unsupported_capability`，`protocol_version` 非 `"v1"` 返回 `400 protocol_version_unsupported`。工作台列出「已入库会话」直接查询 RSI 内部存储，不走 Adapter 的 `traces.list`。目标态安全模型按连接级 `ingest` token 与 `control` token 分权隔离（标 `v1-draft`）；当前代码实现为管理员 token + 每 Agent API key，细粒度签发与轮换在 M1 落地。
+**鉴权与拦截规则。** 所有协议接口与 L3 管理接口仅接受 `Bearer` Token + JSON（不接受 Cookie，不开通配 CORS）。协议凭据按连接级 `ingest` token（绑定 `source_id`，仅限 `traces:push`）与 `control` token（`control:read`、`hooks:*`、`skills:write`、`eval:run`）分权隔离；L3 的 `/admin/v1/*` 使用独立持久化本地管理员 Bearer Token（仅当前用户可读权限）。缺少 scope 返回 `403 permission_denied`，调用未声明能力返回 `501 unsupported_capability`，`protocol_version` 非 `"v1"` 返回 `400 protocol_version_unsupported`。工作台列出「已入库会话」直接查询 L3 的 `/admin/v1` 存储，不走 Adapter 的 `traces.list`。
 
 ### 能力发现与 Hook 生命周期（`HarnessInfo` 与 `HookStatus`）
 
 `HarnessInfo` 是连接能力的唯一事实来源：
 
 - 必填字段：`protocol_version: "v1"`、`source_id`（机器 + Harness home + profile 的稳定标识，跨重启不变，严禁使用 `cwd`）、`harness_type`（`"codex" | "claude_code" | "opencode" | "penguin" | "custom"`）、`connection_modes`（`Array<"push" | "pull">`）、`access_level`（`"white_box" | "gray_box" | "black_box"`）、`capabilities`（含 `traces.{list,pull,push,source_replay}`、`skills.{pull,push,rollback,needs_manual_approval,scopes,writable}`、`hooks.{install,events}`、`eval.run`）以及 `default_visibility`。可选：`harness_version`。
-- 连接在平台侧直接绑定 Project（及可选 Workspace/Agent），协议不设 `supported_scopes`；仅出站（`["push"]`）模式首次推送须在 `traces.push` 中携带 `connection` 能力摘要。
+- 连接在 L3 侧以不透明的 `project_id`（及可选 `agent_id`）字符串标签归属，不对 Penguin 的 `web.db` 建外键耦合；协议不设 `supported_scopes`；仅出站（`["push"]`）模式首次推送须在 `traces.push` 中携带 `connection` 能力摘要。
 - 当 `traces.source_replay === false` 时，`hooks.install` 传 `delivery.mode: "native_log"` 返回 `400 invalid_request`，强制使用 `"local_buffer"`。
 
 `HookStatus` 严格区分协议态与原生信任态：
@@ -290,10 +288,10 @@ Proof 完整性摘要:  hex(SHA-256("rsi-proof-v1\0" || JCS(proof_without_proof_
 | **Codex CLI**（`0.172.0`） | Command（`hooks.json`） | 优先 App Server JSON-RPC（`thread/read`、`thread/turns/list` 设 `itemsView: "full"` 与 `sortDirection: "asc"`、`sourceKinds`）；transcript 回退 | 19 种 `ThreadItem` 逐项映射 AMSP 或记入 `omitted_items` 诊断日志；新改 Hook 进 `pending_trust` 须 `/hooks` 放行；`Stop` 为 turn 级而 `SessionEnd` 仅主线程 |
 | **Claude Code** | Command（`settings.json`） | 原生 transcript / 会话存储 | 严禁返回 `exit 2`（阻断执行）；企业 `allowManagedHooksOnly` 返回 `403 hook_write_denied` |
 | **OpenCode** | 进程内 JS/TS 插件 | 插件事件流写入本地缓冲 | 无子进程开销；保持空 `stdout` 且不改变 Agent 行为 |
-| **通用 HTTP Adapter** | 按 `capabilities` 可选 | 实现 `/api/rsi/v1` | 必须保证稳定 `source_id`、五域可见性与幂等语义 |
-| **Penguin（原生）** | 原生 AMSP | 直读原生 AMSP 记录 | `normalization: "native"`、`harness_type: "penguin"`，不伪造 `pending_trust` |
+| **通用 HTTP Adapter** | 按 `capabilities` 可选 | 实现 `/v1` Adapter 接口 | 必须保证稳定 `source_id`、五域可见性与幂等语义 |
+| **Penguin（独立 Adapter）** | 无（`hooks.install: false`） | 只读会话索引 + 直读原生 AMSP 分片 | 作为独立 L2 Adapter 读取 Penguin 数据目录并原子更新 Skill，不侵入 Penguin 主服务端；`normalization: "native"`、`harness_type: "penguin"`、`eval.run: false`，不伪造 `pending_trust` |
 
-**部署拓扑：** RSI 默认运行在本机或容器内（Compose 仅监听 `127.0.0.1:7364`，严禁裸露公网；跨机通信须走 TLS 反代或 SSH 隧道）。**双向可达（`push` + `pull`）**日常增量走 `traces.push`，补拉历史、拉写 Skill 与 `eval.run` 走平台入站调用；**仅出站（`["push"]`，collection-only）**穿透 NAT 持续推送并在首次 push 携带 `connection` 摘要，平台主动拉取与自动写回按钮在工作台保持隐藏。
+**部署拓扑：** L3 RSI 服务端与 L2 Adapter 均作为独立进程运行（本机或容器内），与 Penguin 主服务端（`127.0.0.1:7364`）彻底解耦。默认情况下，L3 RSI 服务端监听 `127.0.0.1:7373`（独占 `~/.penguin/rsi-server/rsi.db` 与 `blobs/`），双向部署的 L2 Adapter 监听独立回环端口（默认 `127.0.0.1:7374`，独占本地队列与宿主机 Skill 账本），均严禁裸露公网；跨机通信须走 TLS 反代或 SSH 隧道。工作台（`@penguinharness/rsi-workbench`）通过其宿主机 Node 侧处理函数直连本机 L3 的 `/admin/v1/*`，不在 Penguin 主服务内混挂 RSI API。**双向可达（`push` + `pull`）**日常增量走 `traces.push`，补拉历史、拉写 Skill 与 `eval.run` 走平台入站调用；**仅出站（`["push"]`，collection-only）**穿透 NAT 持续推送并在首次 push 携带 `connection` 摘要，平台主动拉取与自动写回按钮在工作台保持隐藏。
 
 **首轮 Codex CLI 0.172.0 验证契约：** 在隔离工作区完成预置失败 TypeScript 测试修复任务，以合成 `review-helper` Skill 为目标，在 `6–8` 个 Benchmark 用例（`3 dev + 3 held-out + 2 negative`，对称 `runs_per_case >= 2`，启动优化前冻结盲测集与阈值）上完成六大验证场景：（1）按 ID 发现与纯读 `traces.pull`；（2）App Server 通知流（B1）与 command Hook + `/hooks` 信任流转（B2）；（3）幂等重发、`409 revision_conflict`、`stale_ignored`、`409 revision_gap` 与已 pin 版本读取；（4）`partial`/`unknown` 缺口不补 `0`、不可读 `ChildRef` 与父子 token 去重；（5）`skills.pull`、`skills.push` 凭证与基线冲突校验、`skills.rollback` 与 `trust_state`；（6）同一 Benchmark 下 `v0`/`v1` 计分板、覆盖度与 `VerificationProof` 三者一致。
 
@@ -341,6 +339,7 @@ Proof 完整性摘要:  hex(SHA-256("rsi-proof-v1\0" || JCS(proof_without_proof_
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
+- **独立 L3 进程 + 对等 L2 Adapter 替代内嵌到 Penguin 服务端**：把 `/api/rsi/v1` 塞进 Penguin 主服务端会混用两套鉴权体系（Cookie 与 Bearer Token）、迫使 Penguin 全局 HTTP 守卫编写体长与错误信封特判、与交互式聊天争抢 `web.db` 写锁、把 L3 平台表与 L2 写回账本混在同一库内，并让 Penguin 成为特例。将 L3（`127.0.0.1:7373`，独立 `rsi.db`）与 L2 Adapter（`127.0.0.1:7374`，本地 `state.db`）拆为独立进程，可让每份状态有唯一所有者，同时保持 Penguin 主服务端零侵入。
 - **版本化 `SessionSnapshot` 替代裸记录流**：单条 `AmspRecord` 仅含 `{timestamp, type, payload, origin?}` 且无全局持久主键，跨重连与压缩场景下逐条去重极不可靠；快照加单调 `revision` 与双摘要使合并仲裁具备确定性。
 - **非对称双路径（`pull` + `push`）替代纯推或纯拉**：补齐既有历史只能靠平台按 ID 拉取，运行中无轮询同步只能靠来源侧推送；共用读取器与内部导入路径既避免双份历史，也让仅出站部署自然降级。
 - **Adapter 确定性校验替代写前重跑评测**：在 `skills.push` 时让 Adapter 重跑 Benchmark 会重复消耗高昂的模型评测开销并迫使 Adapter 耦合评分器；仅校验 JCS 摘要、发布状态、对称性与基线哈希可保持 Adapter 轻量与无状态。
@@ -356,11 +355,10 @@ Proof 完整性摘要:  hex(SHA-256("rsi-proof-v1\0" || JCS(proof_without_proof_
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
 
-- **AMCP 映射（M0 阻塞输入）**：外部 AMCP 样例到 `AmspRecord` 的字段映射尚未最终确认，确认后可能影响核心记录归一化细节。
-- **标准一致性测试向量**：`benchmark_content_sha256`、`SessionSnapshot` 双摘要与 `SkillBundle` 的完整 fixture 向量需在 M1 补齐至一致性测试套件。
-- **保留期与数据治理细则**：非 pin 历史 `revision` 的可配置 TTL（默认 30 天）、显式 purge 流程及跨 Project 治理策略尚待在生产上线前指派责任人并定稿。
-- **连接级 Token Scope 平滑迁移**：从现有管理员 token + 每 Agent API key 向细粒度 `ingest` / `control` 分权模型（`v1-draft`）迁移的签发与轮换在 M1 落地。
-- **工作台包导出对齐**：`@penguinharness/rsi-workbench` 的精确导出路径与界面细节需在 M3 联调前对照工作台包核实。
+- **AMCP 映射**：外部 AMCP 样例到 `AmspRecord` 的字段映射尚未最终确认，确认后可能影响核心记录归一化细节。
+- **标准一致性测试向量**：除核心 `VerificationProof` 向量外，`SessionSnapshot` 双摘要与 `SkillBundle` 摘要的完整一致性 fixture 套件仍待固化。
+- **保留期与数据治理细则**：非 pin 历史 `revision` 的可配置 TTL（默认 30 天）、显式 purge 流程及跨 Project 治理策略尚待最终指派责任人。
+- **跨进程宿主机 Skill 写入协调**：独立 L2 Adapter 写入宿主机 Skill 目录时，若宿主 UI 同时发起手动修改，`base_hashes` 乐观锁会在替换前拦截冲突；是否在跨 Harness 间约定统一文件锁协议仍待定稿。
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
