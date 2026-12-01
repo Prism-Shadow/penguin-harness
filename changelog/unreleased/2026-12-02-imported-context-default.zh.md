@@ -3,6 +3,7 @@
 - **Date:** 2026-12-02
 - **Type:** fix
 - **Scope:** `web`, `library/model`
+- **PR:** [#2020](https://github.com/Prism-Shadow/penguin-harness/pull/2020)
 - **Issue:** [#2019](https://github.com/Prism-Shadow/penguin-harness/issues/2019)
 
 [English](2026-12-02-imported-context-default.md)
