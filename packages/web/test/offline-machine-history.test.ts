@@ -31,7 +31,10 @@ import type {
   MachinesResponse,
 } from "@prismshadow/penguin-server/api";
 import type { HistoryStreamHandlers, HistoryStreamQuery } from "../src/api/sse";
-import { useMachineHold, useOfflineSessionHistory } from "@prismshadow/penguin-library-machine/web/offline-history";
+import {
+  useMachineHold,
+  useOfflineSessionHistory,
+} from "@prismshadow/penguin-library-machine/web/offline-history";
 import type { ChatOfflineRead } from "@prismshadow/penguin-web-plugin";
 import {
   OfflineHistoryNote,

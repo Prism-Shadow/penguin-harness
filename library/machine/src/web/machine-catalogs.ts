@@ -26,7 +26,11 @@ import {
   useReads,
   useServers,
 } from "@prismshadow/penguin-web/internal";
-import type { AgentMachineInfo, MachineCatalog, ReadStore } from "@prismshadow/penguin-web/internal";
+import type {
+  AgentMachineInfo,
+  MachineCatalog,
+  ReadStore,
+} from "@prismshadow/penguin-web/internal";
 
 export type { MachineCatalog };
 

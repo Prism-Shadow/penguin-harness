@@ -19,12 +19,7 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { ICONS, LoadFailed, exceptionReport, isReportable } from "@prismshadow/penguin-ui";
-import {
-  S,
-  machineForSession,
-  machineLink,
-  useServers,
-} from "@prismshadow/penguin-web/internal";
+import { S, machineForSession, machineLink, useServers } from "@prismshadow/penguin-web/internal";
 import { conversationViews } from "./conversation-views";
 
 export function HistoryLoadFailed({

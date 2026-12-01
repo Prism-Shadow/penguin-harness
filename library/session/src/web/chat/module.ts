@@ -31,11 +31,7 @@ import { chatDrafts } from "./chat-drafts";
 import type { Chat, ChatDrafts } from "./iface";
 import { setLinkActions } from "./link-actions";
 import { setSessionHandovers } from "./session-handover";
-import {
-  setComposerNotices,
-  setConversationViews,
-  setSessionCovers,
-} from "./conversation-views";
+import { setComposerNotices, setConversationViews, setSessionCovers } from "./conversation-views";
 
 /** A slot's contributions by `order`. */
 const byOrder = (list: readonly Contributed[] | undefined): Contributed[] =>
@@ -106,8 +102,7 @@ export class ChatModule {
       })),
     );
     setConversationViews(
-      (byOrder(contributions.offlineHistory)[0]?.code as ChatConversationViews | undefined) ??
-        null,
+      (byOrder(contributions.offlineHistory)[0]?.code as ChatConversationViews | undefined) ?? null,
     );
     this.page = ChatPage;
     this.chat = {};

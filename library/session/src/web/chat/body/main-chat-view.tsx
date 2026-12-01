@@ -210,11 +210,7 @@ export function createMainChatView(
       // The conversation's machine out of reach: the box says where it stands, over what is
       // typed in it, which stays as it was until the machine is back. The cover itself is the
       // contributed view's (ChatModule.offlineHistory).
-      cover={
-        offlineHistory
-          ? (drafted: boolean) => offlineHistory.cover(drafted)
-          : null
-      }
+      cover={offlineHistory ? (drafted: boolean) => offlineHistory.cover(drafted) : null}
     />
   );
 

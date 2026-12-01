@@ -21,7 +21,12 @@ vi.mock("../src/api/sse", async (original) => ({
 const setMachines = (list: MachineInfo[]) => {
   machines.list = list;
   publishServersAccount({
-    state: { machines: list, imageVersion: null, job: null, jobs: [] } as unknown as MachinesResponse,
+    state: {
+      machines: list,
+      imageVersion: null,
+      job: null,
+      jobs: [],
+    } as unknown as MachinesResponse,
     settled: true,
     error: null,
     refresh: async () => {},
