@@ -3,7 +3,7 @@
 - **Date:** 2026-11-29
 - **Type:** feature
 - **Scope:** `landing`, `ui`, `docs`, `ui-gallery`
-- **PR:** [#1979](https://github.com/Prism-Shadow/penguin-harness/pull/1979)
+- **PR:** [#1985](https://github.com/Prism-Shadow/penguin-harness/pull/1985)
 
 [中文版](2026-11-29-rsi-api-landing-page.zh.md)
 
