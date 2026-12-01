@@ -352,9 +352,11 @@ function hostOf(address: string): string {
   }
 }
 
+/** Archive installs still in flight across Apps that share a plugin prefix. */
+const pendingArchiveInstalls = new Set<string>();
+
 export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
-  const pendingArchiveInstalls = new Set<string>();
 
   const scope = (c: {
     req: { param(n: string): string | undefined };

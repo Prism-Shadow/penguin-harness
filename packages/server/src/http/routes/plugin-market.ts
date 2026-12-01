@@ -48,13 +48,19 @@ function pictureResponse(picture: MarketPicture, fallback: boolean): Response {
     headers: {
       "Content-Type": ICON_CONTENT_TYPES[picture.format],
       ...PICTURE_HEADERS,
-      "Cache-Control": fallback ? "public, max-age=60" : "private, max-age=86400",
+      "Cache-Control": fallback ? "private, max-age=60" : "private, max-age=86400",
     },
   });
 }
 
+/** Reuse each immutable market document's thumbnail map across asset requests. */
+const thumbnailSourcesByDocument = new WeakMap<MarketDocument, Map<string, string>>();
+
 /** Only paths used exclusively as thumbnails of one source can fall back to that source. */
 function thumbnailSources(document: MarketDocument): Map<string, string> {
+  const cached = thumbnailSourcesByDocument.get(document);
+  if (cached !== undefined) return cached;
+
   const sources = new Map<string, string>();
   const excluded = new Set<string>();
   for (const plugin of Object.values(document.plugins)) {
@@ -70,6 +76,7 @@ function thumbnailSources(document: MarketDocument): Map<string, string> {
     }
   }
   for (const path of excluded) sources.delete(path);
+  thumbnailSourcesByDocument.set(document, sources);
   return sources;
 }
 
