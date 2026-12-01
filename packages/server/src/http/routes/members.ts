@@ -6,7 +6,7 @@
  */
 import { Hono } from "hono";
 import type { MemberAddResponse, MembersResponse } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { rejectInDesktopMode } from "./desktop.js";
 import type { DesktopService } from "@prismshadow/penguin-library-setting/desktop-service";
 import { pathParam, readJson, requireString, requireValidId } from "../validate.js";

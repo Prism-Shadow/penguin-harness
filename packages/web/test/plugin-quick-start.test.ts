@@ -5,7 +5,10 @@
  * the draft cache has to carry goal mode for a demo that is a goal.
  */
 import { describe, expect, it } from "vitest";
-import { libraryQuickStart, onboardingWorkbench } from "../src/features/plugins/plugin-card";
+import {
+  libraryQuickStart,
+  onboardingWorkbench,
+} from "@prismshadow/penguin-library-plugin/web/plugin-card";
 import { draftFromUnknown } from "@prismshadow/penguin-library-session/web/chat/draft-cache";
 
 const skill = (name: string) => ({ name, description: "", version: "2026.08.01.1" });

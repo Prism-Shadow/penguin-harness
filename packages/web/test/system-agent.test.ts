@@ -29,7 +29,7 @@ import { en } from "../src/lib/strings-en";
 import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
 import { AGENTS_GROUP_BY_KEY } from "@prismshadow/penguin-library-agent/web/agents/agent-groups";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
-import { PluginsPage } from "../src/features/plugins/plugins-page";
+import { PluginsPage } from "@prismshadow/penguin-library-plugin/web/plugins-page";
 import {
   AGENT_ID,
   PROJECT_ID,

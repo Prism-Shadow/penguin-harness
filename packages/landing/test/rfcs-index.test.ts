@@ -456,6 +456,7 @@ describe("buildRfcIndex", () => {
       "meta",
       "modules-and-plugins",
       "PRFC-0001-module",
+      "PRFC-0003-plugin",
       "harness",
       "agent",
       "PRFC-0014-workflow",

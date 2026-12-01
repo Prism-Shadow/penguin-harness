@@ -9,7 +9,7 @@
  * routes, called with its admin's session, the way machines/service.ts projectApis builds one.
  */
 import type { Hono } from "hono";
-import type { AppEnv } from "../../src/auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
 import type { ProxyTarget } from "@prismshadow/penguin-library-machine/proxy";
 import type { MachinesService } from "../../src/machines/service.js";

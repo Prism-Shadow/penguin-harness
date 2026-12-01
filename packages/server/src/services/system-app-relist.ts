@@ -19,7 +19,7 @@
  */
 import type { PluginModuleRequests } from "@prismshadow/penguin-library-setting";
 import { listProjectIds, type PluginBase } from "../plugin/loader.js";
-import { systemAppModules } from "../plugin/system-app-modules.js";
+import { systemAppModules } from "@prismshadow/penguin-library-plugin/system-app-modules";
 import { listInOwnTable } from "./own-table-listing.js";
 
 export interface SystemAppRelistDeps {

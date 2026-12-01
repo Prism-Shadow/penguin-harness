@@ -43,7 +43,7 @@ import type { ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
 import type { SandboxProviderSource, SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
 import type { Sandbox, SandboxSlots } from "@prismshadow/penguin-library-sandbox/service";
-import { pluginHostFrom, pluginPackageOf } from "../plugin/host.js";
+import { pluginHostFrom, pluginPackageOf } from "@prismshadow/penguin-library-plugin/host";
 
 export { SandboxService } from "@prismshadow/penguin-library-sandbox/service";
 // Sandbox stays a VALUE re-export: the class carries the interface table's decorations, and a

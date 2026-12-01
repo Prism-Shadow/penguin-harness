@@ -121,7 +121,7 @@ import {
   type UiBuild,
 } from "@prismshadow/penguin-library-workbench/compile-ui";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
-import { checkIfaces, ifaceQuestions } from "../plugin/iface-check.js";
+import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-plugin/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "../plugin/typescript.js";
 import {
   openUiRuntime,
@@ -131,6 +131,7 @@ import {
 } from "@prismshadow/penguin-library-workbench/ui-runtime";
 import { AgentStateRepo, agentStateRepoDir } from "@prismshadow/penguin-library-workbench/repo";
 import type { AgentStateEngines } from "./engines.js";
+import { WorkbenchNotFound } from "./errors.js";
 import type { VersionAuthor } from "@prismshadow/penguin-library-workbench/git-identity";
 import {
   HIDDEN_FROM_SIDEBAR,
@@ -1661,7 +1662,7 @@ export class WorkbenchService implements Workbenches {
   }
 }
 
-export class WorkbenchNotFound extends Error {}
+export { WorkbenchNotFound };
 
 /** A load's hints: the ones about what it serves, then the App Center declaration's. */
 function hintsOf(l: Loaded): string[] {
