@@ -111,11 +111,14 @@
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
-    "hono": "^4.13.11",
-    "@prismshadow/penguin-ui": "workspace:*",
-    "react": "^19.1.0"
+    "hono": "^4.13.11"
   },
   "devDependencies": {
+    "@prismshadow/penguin-ui": "workspace:*",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
     "vitest": "^4.1.12"

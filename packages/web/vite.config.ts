@@ -106,6 +106,7 @@ function katexWoff2Only(): Plugin {
  * keep the two in step.
  */
 const LIBRARY_WEB_DOMAINS = [
+  "auth",
   "agent",
   "machine",
   "messaging",
