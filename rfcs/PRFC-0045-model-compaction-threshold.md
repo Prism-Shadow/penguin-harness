@@ -11,19 +11,19 @@
 
 This RFC derives a Session's compaction threshold from the model that serves it, instead of from one fixed number on the Agent.
 
-By default, a Session compacts once its last request comes within the compaction reserve of the model's context window.
+By default, a Session compacts at an ordinary turn checkpoint once its last reported request total comes within the compaction reserve of the model's context window.
 
-When the model's pricing declares [context-length rate tiers](./PRFC-0041-tiered-cache-pricing.md#guide-level-explanation) and the first boundary comes before the window, the Session compacts within the reserve of that boundary instead.
+When the model's pricing declares [context-length rate tiers](./PRFC-0041-tiered-cache-pricing.md#guide-level-explanation) and the first usable surcharge boundary comes before the window, the Session compacts within the reserve of that boundary instead.
 
-The Agent's `compaction.max_context_length` becomes optional, and new Agents are no longer seeded with `256000`.
+The Agent's `compaction.max_context_length` stays optional, and new Agents are no longer seeded with `256000`.
 
-A positive value keeps its current meaning: a manual threshold, capped by the window as today.
+A positive integer keeps its current meaning: a manual threshold, capped by the window as today.
 
-`-1` still turns context-size compaction off.
+`-1` (or any non-positive value on disk) still turns context-size compaction off.
 
-Agents and model entries already on disk keep today's threshold until their owner runs Update kernel, clears the field, or restores the model defaults.
+Seeded Agents (`256000` or `128000`) and three-bucket model entries already on disk keep today's threshold until their owner runs Update kernel, clears the field, or updates the model entry's pricing; Agents that already omitted `max_context_length` adopt the automatic rule on four-bucket and uncosted rows immediately.
 
-Under this rule, Gemini 3.1 Pro compacts at 175,000 tokens, below its 200K surcharge, while a 1M-window model without tiers compacts at 967,232 tokens instead of 256,000.
+Under this rule, Gemini 3.1 Pro compacts at 175,000 tokens, below its >200K surcharge, while a 1M-window model without tiers compacts at 967,232 tokens instead of 256,000.
 
 ## Motivation
 [motivation]: #motivation
@@ -34,11 +34,11 @@ A Session compacts once its last request reaches the Agent's `compaction.max_con
 
 New Agents are seeded with `256000` in their `system_config.yaml`, and an Agent without the key falls back to the same number.
 
-The model's context window only caps that number at the window minus the compaction reserve, which is one eighth of the window, at least 8,192 and at most 32,768 tokens.
+The model's context window only caps that number at the window minus the compaction reserve: one eighth of the window, clamped between 8,192 and 32,768 tokens and capped at half the window.
 
 The cap only takes effect below 288,768 tokens, which is 256,000 plus the largest reserve.
 
-In the built-in model catalog, 214 of the 251 rows with a context window are at or above that size, and 200 of them hold 1,000,000 tokens or more.
+Across the built-in model catalog, the vast majority of rows with a context window sit at or above that size, most at 1,000,000 tokens or more.
 
 For those rows the threshold is `256000`, whichever model runs.
 
@@ -46,15 +46,15 @@ For those rows the threshold is `256000`, whichever model runs.
 
 The value `256000` was chosen against three vendors' long-context boundaries: 272K for OpenAI, 200K for Gemini 3.1 Pro, and 512K for MiniMax M3.
 
-One number cannot sit below every model's boundary, and today `256000` sits above at least two:
+One number cannot sit below every model's surcharge without stranding flat-priced 1M models at a tiny fraction of their window, and today `256000` sits above at least two:
 
 - **Gemini 3.1 Pro** has a 1,048,576-token window and raises its rates above 200K prompt tokens.
 
-  A default Agent bills every request between 200,000 and 256,000 prompt tokens at the higher rate.
+  A default Agent bills every request whose prompt sits above 200,000 up to 256,000 tokens at the higher rate.
 
 - **Claude Haiku 5.5** has a 1,000,000-token window and charges 5x above 100K prompt tokens.
 
-  A default Agent pays that surcharge on every request between 100,000 and 256,000 prompt tokens.
+  A default Agent pays that surcharge on every request whose prompt sits above 100,000 up to 256,000 tokens.
 
 Below the OpenAI boundary the margin is thin.
 
@@ -83,23 +83,21 @@ PenguinHarness can, once [PRFC-0041](./PRFC-0041-tiered-cache-pricing.md#referen
 
 ### Named concepts
 
-- **Compaction threshold**: the size of the last request, in tokens, at which a Session compacts its context before sending the next one.
+- **Compaction threshold**: the reported token total (`token_usage.request.total`, prompt plus output) of the last completed main-session ordinary request at or above which (`>=`) a Session triggers context compaction at its turn checkpoint.
 
-  The size is the request's total, prompt plus output, as today.
+- **Compaction reserve**: the room a compaction keeps below a limit.
 
-- **Compaction reserve**: the room a compaction needs below a limit.
+  It is `floor(limit / 8)`, clamped to `[8,192, 32,768]` and then capped at `floor(limit / 2)` (so usable limits from 4,096 to 16,383 reserve half the limit).
 
-  It is one eighth of the limit, at least 8,192 and at most 32,768 tokens, and never more than half the limit.
+- **Compaction ceiling**: the smaller of the model's context window and the first usable surcharge boundary (`above_prompt_tokens >= 4,096` where at least one bucket rate exceeds the base rate) of its [context-length rate tiers](./PRFC-0041-tiered-cache-pricing.md#guide-level-explanation).
 
-- **Compaction ceiling**: the smaller of the model's context window and the first boundary of its [context-length rate tiers](./PRFC-0041-tiered-cache-pricing.md#guide-level-explanation).
+  A four-bucket flat-priced or uncosted model has its window as its ceiling.
 
-  A model without tiers has its window as its ceiling.
-
-- **Automatic compaction threshold**: the ceiling minus the reserve computed for the ceiling.
+- **Automatic compaction threshold**: the ceiling minus the reserve computed for the ceiling (or `min(256,000, W - reserve(W))` on pre-PRFC-0041 three-bucket rows).
 
   It applies whenever the Agent sets no `max_context_length`.
 
-- **Manual compaction threshold**: a positive `compaction.max_context_length` on the Agent.
+- **Manual compaction threshold**: a positive integer `compaction.max_context_length` on the Agent.
 
   It replaces the automatic threshold and stays capped at the window minus the window's reserve.
 
@@ -167,130 +165,122 @@ Its confirmation dialog gains a way back to the automatic threshold, which remov
 
 ### Threshold derivation
 
-Take a model entry with context window `W`.
+Take a resolved model entry with integer usable context window `W = floor(context_window)` (falling back to `128,000` when `context_window` is absent or below `4,096`, matching today's usable-window rule across core, server reports, and Web gauges).
 
-When its pricing declares tiers, let `T` be the first boundary, the `above_prompt_tokens` of its first tier:
+Classify the raw stored `pricing` table before read-time `input <- cache_write` normalization:
+
+- **Legacy three-bucket entry**: `pricing` is present, omits `input`, and declares no `tiers`.
+
+- **Current or uncosted entry**: `pricing` includes explicit `input` (with or without `tiers`), or `pricing` is absent (or output-only). When `tiers` are present, let `T` be the smallest `above_prompt_tokens >= 4,096` whose tier raises at least one bucket rate above base rates (absent when no tier qualifies).
+
+With `max_context_length` resolved from the Agent's `system_config.yaml`:
 
 ```text
-reserve(n) = min(32768, max(8192, floor(n / 8)), floor(n / 2))
-ceiling    = min(W, T), or W when the entry has no tiers
-automatic  = ceiling - reserve(ceiling)
+reserve(n) = min(floor(n / 2), min(32768, max(8192, floor(n / 8))))
+disabled   = max_context_length !== undefined && max_context_length <= 0
 manual     = min(max_context_length, W - reserve(W)), when max_context_length > 0
+legacyAuto = min(256000, W - reserve(W)), on a legacy three-bucket entry
+ceiling    = min(W, T), or W when T is absent
+automatic  = legacyAuto on a legacy three-bucket entry, else ceiling - reserve(ceiling)
 ```
 
-The reserve is the one compaction keeps today, and the ceiling is the only new term.
+The reserve is the one compaction keeps today, and per-request `max_tokens` clamping continues to use `W` independently of `T`.
 
-`n - reserve(n)` grows with `n`, so the automatic threshold is the smaller of the window's threshold and the boundary's threshold.
+Because `n - reserve(n)` is non-decreasing in integer `n >= 4,096`, `ceiling - reserve(ceiling)` equals `min(W - reserve(W), T - reserve(T))` and never exceeds today's window cap.
 
-It is therefore never above today's window cap.
+Boundaries below `4,096` tokens are ignored (matching `MIN_USABLE_CONTEXT_WINDOW`), and non-surcharge tiers (equal or discounted rates across all buckets) do not lower `ceiling`.
 
-A boundary below 4,096 tokens is ignored, the same guard an implausible window gets, and an entry without a usable window assumes 128,000 as today.
-
-No fixed default threshold remains: an absent `max_context_length` means automatic rather than 256,000.
+No fixed global fallback remains for current entries: an absent `max_context_length` means automatic rather than `256,000`.
 
 ### Where the threshold is read
 
-Every reader of the threshold applies the same rule to the same inputs:
+Every reader of the threshold applies the same rule to the active `(provider, model_id)` entry's `context_window` and raw `pricing` shape (and caches must include pricing/tier identity alongside `context_window`, not `context_window` alone):
 
-- **The Agent's compaction check** reads the running model's `[[models]]` entry at every checkpoint, so a rotation to another model moves the threshold with it.
+- **The Agent's compaction check** evaluates `lastRequestTotal >= threshold` (using the main Session's last completed ordinary request `token_usage.request.total` when reported `> 0`, keeping `compaction_begin.reason = "context"`) against the running context's `(provider, model_id)` entry at each ordinary turn checkpoint, so switching or rotating to another model moves the threshold with it once the switch commits.
 
-- **The Session's context report** gives the threshold for the Session's model.
+- **The Session's context report and composer gauge** expose both the threshold mode (`automatic`, `manual`, or `disabled`) and the resolved integer token threshold for the Session's active model using the same `4,096` usable-window floor, never substituting a stale local value when disabled or unavailable.
 
-- **The composer's context panel** draws that threshold, so it agrees with the server.
-
-The window and the boundary reach the Agent through the Project config that the server seeds from the catalog, so the Agent itself still reads no model IDs or vendor names.
+The window and the boundary reach the Agent through the Project config that the server seeds from the catalog, so core threshold arithmetic reads no hardcoded model IDs or vendor names; editing thresholds or prices alone mutates no model-visible prompt or tool schemas and preserves upstream prompt caches until compaction runs.
 
 The composer's window notice only fires for a manual value, because an automatic threshold always fits the window.
 
 ### Agent config
 
-`compaction.max_context_length` stays an optional integer in `system_config.yaml`, positive or `-1`.
+`compaction.max_context_length` stays an optional integer in `system_config.yaml`: a positive integer sets a manual token threshold, `-1` disables context-size compaction (legacy `<= 0` values on disk also read as disabled), and fractional or non-integer inputs are rejected on write.
 
-Clearing it through the Agent config API, or leaving the "Context token threshold" field empty on the Runtime tab, removes the key and returns the Agent to the automatic threshold.
+Sending `config.compaction.maxContextLength: null` to `PUT /api/projects/:projectId/agents/:agentId/config` (or leaving the "Context token threshold" field empty on the Runtime tab) deletes `max_context_length` from `system_config.yaml` and returns that Agent to automatic across its Sessions, whereas omitting `maxContextLength` in a partial update leaves the stored YAML key unchanged.
 
 ### Existing Agents and Projects
 
 New Agents are seeded without `max_context_length`.
 
-The seeded runtime tab changes, so the kernel advances, and Update kernel rewrites a runtime tab that still equals a recorded default, which removes the key.
+The seeded runtime tab changes, so `kernel_version` advances, and **Update kernel** rewrites an unedited runtime tab that still matches a recorded default seed, removing `max_context_length`.
 
-A runtime tab the owner edited is kept whole, and its stored `256000` or `128000` stays a manual threshold.
+A runtime tab the owner edited is kept whole, and its stored `256000` or `128000` stays a manual threshold until the owner clears the field or selects Automatic in the context panel's dialog; an existing Agent config that already omitted `max_context_length` uses the automatic rule right away.
 
-Nothing tells a seeded value from one the owner chose, so no reader guesses: the owner returns such an Agent to automatic by clearing the field or by choosing the automatic threshold in the context panel's dialog.
-
-A model entry whose pricing still has the three-bucket shape from before [PRFC-0041](./PRFC-0041-tiered-cache-pricing.md#reference-level-explanation), with no `input` rate, carries no tier information.
-
-Its automatic threshold stays at today's `min(256000, W - reserve(W))` until Restore defaults or an edit gives the entry the current pricing shape, the same step that brings its prices up to date under PRFC-0041.
-
-The rule stays for as long as PRFC-0041 reads three-bucket entries.
+A model entry whose raw stored pricing still has the pre-[PRFC-0041](./PRFC-0041-tiered-cache-pricing.md#reference-level-explanation) three-bucket shape (no `input` key and no `tiers`) carries no tier information, so its automatic threshold stays at `min(256000, W - reserve(W))` until editing that row's pricing or running Restore defaults upgrades it to the four-bucket shape (preserving raw shape across unrelated model saves so `input` is not materialized accidentally on legacy rows).
 
 ### Dependency on the PRFC-0041 tiers
 
 The ceiling reads the tiers that [PRFC-0041](./PRFC-0041-tiered-cache-pricing.md#reference-level-explanation) adds to model entries.
 
-An entry in the current pricing shape without tiers has its window as its ceiling, because its pricing declares it flat.
+An entry in the current four-bucket pricing shape without tiers has its window as its ceiling, because its pricing declares it flat.
 
-Entries priced before PRFC-0041 keep today's threshold, so whichever of the two designs an installation adopts first, no tiered model moves deeper into its surcharge.
+Three-bucket entries priced before PRFC-0041 keep today's `min(256000, W - reserve(W))` threshold, so whichever of the two designs an installation adopts first, no tiered preset moves deeper into its surcharge.
 
 ### Corner cases
 
 - **Boundary above the window**: the window is the ceiling, as with no tiers.
 
-- **Prompt versus total**: tiers compare prompt tokens, while the trigger compares the last request's total including output.
+- **Prompt versus total**: tiers compare prompt tokens, while the trigger compares the last completed ordinary request's total including output (`>=`).
 
-  The total is never smaller, so the check errs toward compacting early.
+  Because total is at least prompt tokens on that request, the comparison tends to trigger before prompt tokens alone reach the boundary.
 
-- **Large tool results**: the reserve is headroom, not a guarantee.
+- **Large tool results and compaction modes**: the reserve is headroom, not a hard pre-request cap.
 
-  A turn whose new input exceeds the reserve can push one request past the boundary.
+  A turn whose new input exceeds the reserve can push a request's prompt past `T` (paying the tier rate on that request, and on any `summarize` request whose prompt also exceeds `T`), while `discard` mode defers rotation until active tool rounds finish and makes no summarization request; the next context resets history to the summary or empty state (sitting below `T` unless static prompt plus carry-over itself exceeds `T`).
 
-  That request and the compaction request after it are billed at the tier rate, and the next context starts below the boundary.
+- **Unknown window**: an entry with no usable `context_window` (`< 4,096` or unset) derives from the assumed `128,000` as today, and a usable surcharge boundary below `128,000` still lowers the ceiling.
 
-- **Unknown window**: an entry with no usable `context_window` derives from the assumed 128,000 as today, and a boundary below 128,000 still lowers the ceiling.
-
-- **Uncosted entries**: an entry without pricing declares no tiers, so its window is its ceiling.
+- **Entries without configured pricing**: an entry that omits `pricing` declares no tiers, so its window is its ceiling (distinct from a `$0` free model whose explicit `pricing` table likewise declares flat `$0` rates unless tiered).
 
 - **Turn-count compaction**: `max_session_turns` is unaffected.
 
-- **Same model through different providers**: tiers belong to a catalog row, so a provider row that bills flat rates has its window as the ceiling.
+- **Same model through different providers**: tiers belong to each `(provider, model_id)` entry, so a provider row that bills flat rates has its window as the ceiling.
 
 ## Invariants
 [invariants]: #invariants
 
 ### Compaction keeps its reserve below the window
 
-> However the threshold is chosen, automatically or by hand, a [compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) still leaves the [compaction reserve](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) free below the model's context window.
+> However an enabled threshold is chosen, automatically or by hand, a [compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) never exceeds the resolved context window minus its [compaction reserve](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation).
 
-A threshold closer to the window than the reserve lets a request overflow before compaction fires, or leaves the compaction request no room for its summary.
+A threshold closer to the window than the reserve lets requests overflow before compaction fires, or leaves summarization cramped against the window.
 
-The manual path keeps today's cap, and the automatic path never exceeds it.
+The manual path keeps today's `W - reserve(W)` cap, and the automatic path never exceeds it.
 
-### The default stays below the first rate tier
+### The default stays below the first surcharge tier
 
-> However a model's pricing is declared, an [automatic compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) still sits a [compaction reserve](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) below the first boundary of the [context-length rate tiers](./PRFC-0041-tiered-cache-pricing.md#guide-level-explanation) that the model's pricing declares.
+> Whenever a model's pricing declares a usable surcharge boundary in its [context-length rate tiers](./PRFC-0041-tiered-cache-pricing.md#guide-level-explanation), the [automatic compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) sits at least a [compaction reserve](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) below that first boundary.
 
-Placing the trigger above that mark would let routine multi-turn growth drift into the surcharged tier and keep paying the higher rate, whereas a single-turn spike past the reserve compacts right after that turn, as noted under [Reference-level explanation](./PRFC-0045-model-compaction-threshold.md#reference-level-explanation).
+Placing the trigger above `T - reserve(T)` would let routine multi-turn growth drift past `T` and keep paying the higher rate on subsequent turns, whereas a single-turn spike past the reserve makes the Session eligible to compact at that turn's checkpoint, as noted under [Reference-level explanation](./PRFC-0045-model-compaction-threshold.md#reference-level-explanation).
 
-Only a [manual compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) may place the trigger above the reserve below the first boundary, because only the owner can decide that keeping a larger context across turns is worth the rate.
+Only a [manual compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) (or disabling context-size compaction) may place the trigger above `T - reserve(T)`, because only the owner can decide that keeping a larger context across turns is worth the rate.
 
 ### The threshold follows the running model
 
-> However an Agent moves between models, a Session without a [manual compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) still takes its [automatic compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) from the model that serves its running context.
+> However an Agent moves between models, a Session with context-size compaction enabled and no [manual compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) takes its [automatic compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation) from the model entry serving its running context.
 
-A threshold fixed on the Agent cannot fit both a 100K surcharge and a flat 1M window.
+A threshold fixed on the Agent cannot fit both a >100K surcharge and a flat 1M window.
 
-The Agent's config says whether the threshold is automatic, and the model's window and tiers say where it sits.
+The Agent's config says whether context-size compaction is automatic, manual, or disabled, and the active model entry's window and pricing shape say where the automatic threshold sits.
 
 ## Drawbacks
 [drawbacks]: #drawbacks
 
-- Flat-priced 1M models carry nearly four times as much context per request before compacting.
+- Flat-priced 1M models carry nearly four times as much context before compacting, while models with a 100K surcharge compact earlier (around 87,500 tokens, running summarization and starting a fresh cache prefix more often).
 
-  Cache reads keep most of it cheap, but a request after a cache expiry or a model switch pays the full input rate for all of it.
-
-  Some models also answer worse deep into a long context.
-
-  Owners who prefer the old trade-off set `max_context_length: 256000`.
+  On flat 1M models, cache reads keep steady turns cheap, whereas a request after cache expiry pays the full input rate on the larger prefix, and some models answer worse deep into a long context; owners who prefer `256000` can set `max_context_length: 256000`.
 
 - The threshold now depends on pricing data, so a missing or wrong tier in a model row moves compaction as well as cost.
 
