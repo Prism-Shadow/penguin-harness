@@ -27,6 +27,7 @@
  *   ship (a screenshot) is fetched and kept as before, and with the document off it is 404.
  * - Given a path the document names, the picture is fetched from beside the published document and
  *   served typed by its bytes, with nosniff, same-origin CORP and a day's private cache.
+ * - Given a missing thumbnail, only its declared source can stand in, regardless of extension.
  * - Given a path the document does not name, it is 404 and nothing is fetched.
  * - Given bytes that are not a WebP, PNG or JPEG picture of 2 MB or less, they are refused (404)
  *   and nothing is kept.
@@ -413,17 +414,24 @@ describe("the plugin market", () => {
       expect(remote.calls.map((c) => c.url)).toEqual([DOC_URL, COVER, THUMB]);
     });
 
-    it("falls back from a missing named thumbnail to its named original image", async () => {
-      const remote = fakeFetch(site(DOC, { [COVER]: () => picture(WEBP) }));
+    it("falls back to the declared source, not another plugin's asset matching the thumbnail name", async () => {
+      const src = "alpha/cover.png";
+      const original = new URL(src, DOC_URL).href;
+      const document = {
+        ...DOC,
+        plugins: {
+          "@example/alpha": { cover: { src, thumb: "alpha/cover-640.webp" } },
+          "@example/beta": { cover: { src: "alpha/cover.webp" } },
+        },
+      };
+      const remote = fakeFetch(
+        site(document, { [original]: () => picture(PNG), [COVER]: () => picture(WEBP) }),
+      );
       const res = await asset(market(remote), "alpha/cover-640.webp");
       expect(res.status).toBe(200);
-      expect(new Uint8Array(await res.arrayBuffer())).toEqual(WEBP);
-      expect(res.headers.get("content-type")).toBe("image/webp");
-      expect(remote.calls.map((call) => call.url)).toEqual([
-        DOC_URL,
-        THUMB,
-        COVER,
-      ]);
+      expect(new Uint8Array(await res.arrayBuffer())).toEqual(PNG);
+      expect(res.headers.get("content-type")).toBe("image/png");
+      expect(remote.calls.map((call) => call.url)).toEqual([DOC_URL, THUMB, original]);
     });
 
     it("returns 404 when both a named thumbnail and its original image are unavailable", async () => {

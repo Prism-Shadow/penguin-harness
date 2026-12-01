@@ -999,25 +999,11 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
           `${archive.name} ships with this server: a package under its name would replace it for every Project.`,
         );
       }
-      if (!archive.library && !archive.modules) {
-        throw new HttpError(
-          400,
-          "not_a_plugin",
-          `${archive.name} is not a valid PenguinHarness plugin: it contributes no library content or server modules.`,
-        );
-      }
       const current = await readInstalledVersion(prefix, archive.name);
       const occupiedOnDisk = await fs.lstat(installedPackageDir(prefix, archive.name)).then(
         () => true,
         () => false,
       );
-      if (pendingCount > 0 && body.overwrite !== true) {
-        throw new HttpError(
-          409,
-          "plugin_exists",
-          `Plugin ${archive.name} is installed at ${current ?? "unknown"}; the zip holds ${archive.version}.`,
-        );
-      }
       if (current === archive.version) {
         return c.json(
           await answer(
@@ -1026,6 +1012,13 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
             { name: archive.name, version: current },
             { unchanged: true },
           ),
+        );
+      }
+      if (pendingCount > 0 && body.overwrite !== true) {
+        throw new HttpError(
+          409,
+          "plugin_exists",
+          `Plugin ${archive.name} is installed at ${current ?? "unknown"}; the zip holds ${archive.version}.`,
         );
       }
       // Another copy is on this server (even if its version is unreadable): replacing it is the

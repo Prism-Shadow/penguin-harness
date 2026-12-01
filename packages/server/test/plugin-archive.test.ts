@@ -17,13 +17,13 @@
  *   vault keys they reference and whether they need a sign-in.
  * - A member is refused every install path; the local API token an Agent's `penguin plugin
  *   install` carries installs as the admin.
+ * - A native backing package from a zip installs without joining the library or a Project's list.
  * - A zip holding another version of an installed package asks before replacing it; the same
- *   version is left as it is.
+ *   version is left as it is, even with concurrent uploads.
  * - A malicious or malformed zip is refused before anything is installed: a path leaving the
  *   package, node_modules, a .npmrc (npm would read it while packing), no package.json at the
- *   top, a name that is not a package name, a package never built (no ifaces.json), one whose
- *   table declares nothing a plugin carries, one the library would not read, and an archive past
- *   the caps, read before it inflates.
+ *   top, a name that is not a package name, a package declaring runtime modules without a valid
+ *   build, one the library would not read, and an archive past the caps, read before it inflates.
  * - Nothing replaces a module the build ships: a zip under its name is refused before it
  *   installs, a link that turns out to be one is taken back; so is a link to a package that is no
  *   plugin, and both refusals say its install scripts have already run.
@@ -322,29 +322,55 @@ describe("plugin import and export", () => {
     });
   });
 
-  it("serializes concurrent uploads of the same archive", async () => {
+  it("installs only once for eight concurrent first-time uploads of the same archive", async () => {
     const admin = await boot();
-    const results = await Promise.all([
-      importZip(admin, notesPackage()),
-      importZip(admin, notesPackage()),
-      importZip(admin, notesPackage()),
-    ]);
-    expect(results.map((result) => result.status).sort()).toEqual([201, 409, 409]);
-    for (const result of results.filter((item) => item.status === 409)) {
+    const files = notesPackage();
+    const results = await Promise.all(Array.from({ length: 8 }, () => importZip(admin, files)));
+    expect(results.filter((result) => result.status === 201)).toHaveLength(1);
+    const conflicts = results.filter((result) => result.status === 409);
+    expect(conflicts).toHaveLength(7);
+    for (const result of conflicts) {
       expect(await result.json()).toMatchObject({ error: { code: "plugin_exists" } });
     }
-    expect(npm.calls).toHaveLength(1);
+    expect(npm.calls).toEqual(["<zip>"]);
   });
 
-  it("rejects a valid npm package zip with no plugin contributions", async () => {
+  it("leaves an installed version unchanged for both concurrent uploads of that version", async () => {
+    const admin = await boot();
+    const files = notesPackage();
+    expect((await importZip(admin, files)).status).toBe(201);
+
+    const results = await Promise.all([importZip(admin, files), importZip(admin, files)]);
+    for (const result of results) {
+      expect(result.status).toBe(200);
+      expect(await result.json()).toMatchObject({ installed: { unchanged: true } });
+    }
+    expect(npm.calls).toEqual(["<zip>"]);
+  });
+
+  it("accepts a valid native package zip with no plugin contributions", async () => {
     const admin = await boot();
     const result = await importZip(admin, {
-      "package.json": JSON.stringify({ name: "native-bin-zip", version: "1.0.0", main: "index.cjs" }),
+      "package.json": JSON.stringify({
+        name: "native-bin-zip",
+        version: "1.0.0",
+        main: "index.cjs",
+      }),
       "index.cjs": "module.exports = { ok: true };\n",
     });
-    expect(result.status).toBe(400);
-    expect(await result.json()).toMatchObject({ error: { code: "not_a_plugin" } });
-    expect(npm.calls).toEqual([]);
+    expect(result.status).toBe(201);
+    const body = (await result.json()) as InstalledPluginsResponse;
+    expect(body.installed).toMatchObject({
+      name: "native-bin-zip",
+      version: "1.0.0",
+      library: false,
+      modules: false,
+    });
+    expect(body.plugins).toEqual([]);
+    expect((await library(admin)).some((plugin) => plugin.package === "native-bin-zip")).toBe(
+      false,
+    );
+    expect(npm.calls).toEqual(["<zip>"]);
   });
 
   it("asks before replacing another installed version, and leaves the same version as it is", async () => {

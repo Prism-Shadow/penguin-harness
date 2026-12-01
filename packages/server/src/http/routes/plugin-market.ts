@@ -29,7 +29,7 @@ import {
   parseMarketDocument,
   resolvePluginMarketUrl,
 } from "../../plugin/market.js";
-import type { MarketSnapshot, MarketSource } from "../../plugin/market.js";
+import type { MarketDocument, MarketSnapshot, MarketSource } from "../../plugin/market.js";
 import { marketPictureDir, marketPictures } from "../../plugin/market-pictures.js";
 import type { MarketPicture, MarketPictures } from "../../plugin/market-pictures.js";
 import { bundledCoversDir, readBundledPicture } from "../../plugin/market-covers.js";
@@ -48,6 +48,16 @@ function pictureResponse(picture: MarketPicture): Response {
     status: 200,
     headers: { "Content-Type": ICON_CONTENT_TYPES[picture.format], ...PICTURE_HEADERS },
   });
+}
+
+function pairedSource(document: MarketDocument, thumb: string): string | null {
+  for (const plugin of Object.values(document.plugins)) {
+    const images = [plugin.cover, ...(plugin.screenshots ?? [])];
+    for (const image of images) {
+      if (image?.thumb === thumb) return image.src;
+    }
+  }
+  return null;
 }
 
 /**
@@ -77,9 +87,8 @@ export function pluginMarketRoutes({
     if (!paths.has(path)) {
       return c.json(errorBody("not_found", "The plugin market names no such picture."), 404);
     }
-    const candidates = [path];
-    const original = path.replace(/-640(?=\.[^.]+$)/, "");
-    if (original !== path && paths.has(original)) candidates.push(original);
+    const original = pairedSource(document, path);
+    const candidates = original === null || original === path ? [path] : [path, original];
     // A path the embedded document names may be a cover this build ships: served as shipped,
     // with no fetch, which is what holds offline and with the published document off.
     for (const candidate of candidates) {
