@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-01
 - **Type:** refactor
-- **Scope:** `ui`, `web`, `desktop`, `server`, `docs`, `library`, `plugins/agent-development`, `plugins/software-development`
+- **Scope:** `ui`, `web`, `desktop`, `server`, `library`
 
 [中文版](2026-12-01-standardize-ui-primitives-api.zh.md)
 
