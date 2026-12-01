@@ -159,12 +159,22 @@ export function machinesRoutes(deps: MachinesRouteDeps): Hono<AppEnv> {
    * the offending field when the entry would not survive as one line each; 409 when the
    * alias is already declared — ssh would take the earlier block and ignore this one.
    */
-  /** Read a host entry from the JSON request body. */
+  /** Read a host entry from the JSON request body, including decimal-string form ports. */
   const hostBody = (body: Record<string, unknown>) => {
     const str = (key: string) =>
       typeof body[key] === "string" ? (body[key] as string) : undefined;
-    const port = body.port;
-    if (port !== undefined && (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535)) {
+    let port = body.port;
+    if (typeof port === "string") {
+      const trimmed = port.trim();
+      if (trimmed !== "" && !/^\d+$/.test(trimmed)) {
+        throw invalid({ field: "port", why: "invalid" });
+      }
+      port = trimmed === "" ? undefined : Number(trimmed);
+    }
+    if (
+      port !== undefined &&
+      (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535)
+    ) {
       throw invalid({ field: "port", why: "invalid" });
     }
     return {

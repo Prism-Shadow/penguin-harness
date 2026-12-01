@@ -3510,49 +3510,122 @@ describe("machines API", () => {
     const HOSTS = "/api/projects/default_project/machines/ssh-hosts";
     const post = (body: Record<string, unknown>) => admin.post(HOSTS, body);
 
-    it("appends the block, and the list names the new host at once", async () => {
-      const written: string[] = [];
-      const aliases = ["build-box", "nas"];
-      await boot({
-        listAliases: () => aliases,
-        appendHost: (block) => {
-          written.push(block);
-          aliases.push("orchid-2");
-        },
-      });
-      const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", user: "k", port: 2222 });
-      expect(res.status).toBe(201);
-      expect(written).toEqual([
-        [
-          "# Added by PenguinHarness on 2026-08-24T12:00:00.000Z",
-          "Host orchid-2",
-          "  HostName 10.0.0.9",
-          "  User k",
-          "  Port 2222",
-          "  StrictHostKeyChecking accept-new",
-          "",
-        ].join("\n"),
-      ]);
-      const body = (await res.json()) as MachinesResponse;
-      expect(body.machines.some((m) => m.id === "ssh:orchid-2")).toBe(true);
-    });
-
-    it.each([0, -1, 99999, false, "22", {}, null])(
-      "rejects invalid SSH port %j with a range message and writes nothing",
+    it.each([2222, "2222", " 2222 "])(
+      "appends a block with SSH port %j and lists the new host at once",
       async (port) => {
         const written: string[] = [];
-        await boot({ appendHost: (block) => void written.push(block) });
-        const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", port });
-        expect(res.status).toBe(400);
-        expect(await res.json()).toMatchObject({
-          error: {
-            code: "ssh_host_invalid",
-            message: "port: must be an integer between 1 and 65535",
+        const aliases = ["build-box", "nas"];
+        await boot({
+          listAliases: () => aliases,
+          appendHost: (block) => {
+            written.push(block);
+            aliases.push("orchid-2");
           },
         });
-        expect(written).toEqual([]);
+        const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", user: "k", port });
+        expect(res.status).toBe(201);
+        expect(written).toEqual([
+          [
+            "# Added by PenguinHarness on 2026-08-24T12:00:00.000Z",
+            "Host orchid-2",
+            "  HostName 10.0.0.9",
+            "  User k",
+            "  Port 2222",
+            "  StrictHostKeyChecking accept-new",
+            "",
+          ].join("\n"),
+        ]);
+        const body = (await res.json()) as MachinesResponse;
+        expect(body.machines.some((m) => m.id === "ssh:orchid-2")).toBe(true);
       },
     );
+
+    it.each([undefined, "", "   "])("treats SSH port %j as omitted", async (port) => {
+      const written: string[] = [];
+      await boot({ appendHost: (block) => void written.push(block) });
+      const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", port });
+      expect(res.status).toBe(201);
+      expect(written).toHaveLength(1);
+      expect(written[0]).not.toContain("  Port ");
+    });
+
+    it.each([
+      0,
+      -1,
+      65536,
+      99999,
+      22.5,
+      false,
+      "22abc",
+      "22.5",
+      "0",
+      "65536",
+      "0x16",
+      "2e2",
+      "+22",
+      {},
+      null,
+    ])("rejects invalid SSH port %j with a range message and writes nothing", async (port) => {
+      const written: string[] = [];
+      await boot({ appendHost: (block) => void written.push(block) });
+      const res = await post({ alias: "orchid-2", hostName: "10.0.0.9", port });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: {
+          code: "ssh_host_invalid",
+          message: "port: must be an integer between 1 and 65535",
+        },
+      });
+      expect(written).toEqual([]);
+    });
+
+    it("creates and edits a build+lab alias", async () => {
+      let config = "";
+      await boot({
+        listAliases: () => (config === "" ? [] : ["build+lab"]),
+        readConfig: () => config,
+        appendHost: (block) => {
+          config += block;
+        },
+        writeConfig: (text) => {
+          config = text;
+        },
+      });
+      const created = await post({ alias: "build+lab", hostName: "10.0.0.9" });
+      expect(created.status).toBe(201);
+      expect(config).toContain("Host build+lab\n");
+      const updated = await admin.put(`${HOSTS}/build+lab`, {
+        hostName: "10.0.0.10",
+        port: "2222",
+      });
+      expect(updated.status).toBe(200);
+      const host = await admin.get(`${HOSTS}/build+lab`);
+      expect(await host.json()).toMatchObject({
+        alias: "build+lab",
+        hostName: "10.0.0.10",
+        port: 2222,
+        editable: true,
+      });
+      expect(config).toContain("Host build+lab\n  HostName 10.0.0.10\n  Port 2222\n");
+    });
+
+    it("rejects an overflowing raw JSON port on POST", async () => {
+      const written: string[] = [];
+      await boot({ appendHost: (block) => void written.push(block) });
+      const res = await t.app.request(HOSTS, {
+        method: "POST",
+        headers: { cookie: adminCookie, "content-type": "application/json" },
+        body: '{"alias":"orchid-2","hostName":"10.0.0.9","port":1e400}',
+      });
+      expect(res.status).toBe(400);
+      expect(await res.json()).toMatchObject({
+        error: {
+          code: "ssh_host_invalid",
+          message: "port: must be an integer between 1 and 65535",
+        },
+      });
+      expect(written).toEqual([]);
+    });
 
     it("refuses an alias the config already declares, writing nothing", async () => {
       const written: string[] = [];

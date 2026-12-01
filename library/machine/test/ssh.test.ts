@@ -23,10 +23,20 @@ describe("SSH host validation", () => {
     expect(validateHostEntry({ ...host, user: value })).toEqual({ field: "user", why: "invalid" });
   });
 
-  it("accepts safe aliases, host names, and usernames", () => {
+  it("accepts safe aliases and usernames", () => {
+    expect(validateHostEntry({ ...host, alias: "build+lab" })).toBeNull();
     expect(validateHostEntry({ ...host, user: "team@build-box" })).toBeNull();
-    expect(validateHostEntry({ ...host, hostName: "fe80::1%eth0" })).toBeNull();
   });
+
+  it.each(["fe80::1%eth0", "host%h", "host%%"])(
+    "rejects percent tokens in host name %j",
+    (hostName) => {
+      expect(validateHostEntry({ ...host, hostName })).toEqual({
+        field: "hostName",
+        why: "invalid",
+      });
+    },
+  );
 
   it.each(["alias", "hostName", "user"] as const)("rejects a leading dash in %s", (field) => {
     expect(validateHostEntry({ ...host, [field]: "-dash" })).toEqual({ field, why: "invalid" });
@@ -37,6 +47,7 @@ describe("SSH host validation", () => {
       field: "alias",
       why: "invalid",
     });
+    expect(validateHostEntry({ ...host, hostName: "::1" })).toBeNull();
     expect(validateHostEntry({ ...host, hostName: "2001:db8::1" })).toBeNull();
   });
 
