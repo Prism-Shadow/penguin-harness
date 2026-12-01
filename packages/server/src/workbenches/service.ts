@@ -118,6 +118,7 @@ import {
 import {
   compileWorkbenchUi,
   hasTsxPages,
+  migrateWorkbenchUi,
   type UiBuild,
 } from "@prismshadow/penguin-library-workbench/compile-ui";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
@@ -1264,16 +1265,47 @@ export class WorkbenchService implements Workbenches {
         [HOST_IFACE, MAIN_IFACE],
         this.clock.now(),
       );
-      const entry = compileWorkbench(
+      let entry = compileWorkbench(
         ts,
         folder.dir,
         folder.revision,
         nodeTypesRoot(this.hmr.assetsDir()),
       );
       // Pages in TSX are the same load's second program, checked against the runtime this
-      // server serves them with; a folder of plain pages never touches the runtime.
+      // server serves them with; a folder of plain pages never touches the runtime. Legacy
+      // `@prismshadow/penguin-ui` pages upgrade automatically onto `/primitives` and `/icons`
+      // once the runtime carries them, recording the pre-migration source in `agent_state.git/`
+      // first and leaving the files untouched if pre-flight `tsc` refuses the rewrite.
       if (hasTsxPages(folder.files)) {
-        pages = compileWorkbenchUi(ts, folder, requireUiRuntime(this.webFiles()));
+        const runtime = requireUiRuntime(this.webFiles());
+        const migrated = await migrateWorkbenchUi(ts, folder, runtime, {
+          beforeWrite: async (originalFiles) => {
+            try {
+              await this.repo(projectId, agentId).commitPath(
+                repoPath(folder.id),
+                originalFiles,
+                `workbench ${folder.id} @${folder.revision}`,
+                { by },
+              );
+            } catch (err) {
+              this.log.line(
+                `[workbenches] ${k}@${folder.revision}: pre-migration version not recorded: ${messageOf(err)}`,
+              );
+            }
+          },
+          log: (line) => this.log.line(`[workbenches] ${k}: ${line}`),
+        });
+        if (migrated !== null) {
+          folder = migrated.folder;
+          if (this.loading.has(k)) this.loadingRevision.set(k, folder.revision);
+          entry = compileWorkbench(
+            ts,
+            folder.dir,
+            folder.revision,
+            nodeTypesRoot(this.hmr.assetsDir()),
+          );
+        }
+        pages = compileWorkbenchUi(ts, folder, runtime);
       }
       const written = readHarnessTable(folder.dir);
       if (typeof written === "string") throw new Error(written);
