@@ -38,15 +38,15 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import { MachinesService } from "../src/machines/service.js";
 import type { MachinesEffects } from "../src/machines/service.js";
-import { remoteLayoutFor } from "../src/machines/layout.js";
+import { remoteLayoutFor } from "@prismshadow/penguin-library-machine/layout";
 import {
   INSTALL_NEEDS_MB,
   MIN_GLIBC,
   RELEASE_SOURCES,
   diagnoseCommand,
   parseDiagnosis,
-} from "../src/machines/diagnose.js";
-import type { ExecResult } from "../src/machines/transport/index.js";
+} from "@prismshadow/penguin-library-machine/diagnose";
+import type { ExecResult } from "@prismshadow/penguin-library-machine/transport";
 import { makeTempRoot, waitFor } from "./helpers.js";
 
 const DEV = remoteLayoutFor("dev");

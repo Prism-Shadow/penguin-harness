@@ -16,8 +16,8 @@ import type {
   RsiTokenRole,
   RsiTokenRow,
 } from "@prismshadow/penguin-library-rsi";
-import type { AppEnv } from "../auth/middleware.js";
-import { bearerToken } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { bearerToken } from "@prismshadow/penguin-library-auth/middleware";
 import { hashRsiToken } from "./keys.js";
 
 /** What the gate resolved a request to: the token it presented and the source that token is bound to. */

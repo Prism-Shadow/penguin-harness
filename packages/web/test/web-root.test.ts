@@ -1,11 +1,15 @@
 import { mainPanelDefinition as mainAgents } from "@prismshadow/penguin-library-session/web/chat/main-agents-panel";
 import { mainPanelDefinition as mainMemory } from "@prismshadow/penguin-library-session/web/chat/main-memory-panel";
-import { mainPanelDefinition as mainWorkspace } from "../src/features/workspace/main-dock-panel";
+import { mainPanelDefinition as mainWorkspace } from "@prismshadow/penguin-library-workspace/web/main-dock-panel";
 import { mainPanelDefinition as mainTrace } from "@prismshadow/penguin-library-trace/web/traces/main-dock-panel";
-import { mainPanelDefinition as mainMessaging } from "../src/features/messaging/main-dock-panel";
+import { mainPanelDefinition as mainMessaging } from "@prismshadow/penguin-library-messaging/web/main-dock-panel";
 import { mainPanelDefinition as mainSchedules } from "../src/features/schedules/main-dock-panel";
 import { mainPanelDefinition as mainBrowser } from "../../../plugins/browser-automation/src/web/main-dock-panel";
-import { TerminalModule } from "../src/features/terminal/module";
+import {
+  TerminalModule,
+  TerminalPage,
+  TerminalDockRuntime,
+} from "@prismshadow/penguin-library-terminal/web";
 import {
   dockPanelDefinition,
   type DockPanelDefinition,
@@ -80,7 +84,6 @@ import { en } from "../src/lib/strings-en";
 import { glyphOf } from "../src/lib/nav-icons";
 import { systemAppsOf } from "../src/lib/system-apps";
 import { AgentsPage } from "@prismshadow/penguin-library-agent/web/agents/agents-page";
-import { TerminalPage, TerminalDockRuntime } from "../src/features/terminal";
 import { OrgRoutes } from "@prismshadow/penguin-library-organization/web/company/org-routes";
 import { HomeRedirect } from "@prismshadow/penguin-library-organization/web/company/home-redirect";
 import { ChatPage } from "@prismshadow/penguin-library-session/web/chat/chat-page";
@@ -88,11 +91,11 @@ import {
   CompanyProvider,
   companyUserEvents,
 } from "@prismshadow/penguin-library-organization/web/company/company-state";
-import { ShortcutRuntime } from "../src/features/settings/shortcut-runtime";
+import { ShortcutRuntime } from "@prismshadow/penguin-library-setting/web/shortcut-runtime";
 import { BuiltinBrowserLayer } from "../../../plugins/browser-automation/src/web/browser-layer";
 import { builtinBrowserUserEvents } from "../../../plugins/browser-automation/src/web/browser-events";
 import { scheduleUserEvents } from "../src/features/schedules/schedule-store";
-import { SettingsLayer } from "../src/features/settings/settings-layer";
+import { SettingsLayer } from "@prismshadow/penguin-library-setting/web/settings-layer";
 import { DockScope } from "@prismshadow/penguin-library-session/web/dock/dock-scope";
 import { AppCenterWindows } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-windows";
 import { PinnedBalanceBadge } from "@prismshadow/penguin-library-model/web/models/group-balance";
@@ -105,7 +108,7 @@ import {
   companyMode,
   companySwitcher,
 } from "@prismshadow/penguin-library-organization/web/company/sidebar-mode";
-import { messagingRowAction } from "../src/features/messaging/session-row-action";
+import { messagingRowAction } from "@prismshadow/penguin-library-messaging/web/session-row-action";
 import { scheduledRowMark } from "../src/features/schedules/session-row-mark";
 import { browseFilesAction } from "@prismshadow/penguin-library-session/web/dock/browse-files";
 import type { UserEventHandler } from "../src/state/user-events";
@@ -236,6 +239,8 @@ describe("the booted page table", () => {
         icon: "server",
       },
       { key: "usage", title: en.nav.usage, titleZh: zh.nav.usage, icon: "barChart" },
+      // The Task Manager plugin's page: a system app of the system Agent, after the others.
+      { key: "tasks", title: "Task Manager", titleZh: "任务管理器", icon: "pulse" },
     ]);
     for (const app of apps) expect(glyphOf(app.icon)).not.toBe("");
     for (const app of apps) expect(navPagesOf(pages).some((p) => p.key === app.key)).toBe(false);

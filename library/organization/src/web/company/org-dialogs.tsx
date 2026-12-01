@@ -93,7 +93,7 @@ import {
   sameModelRef,
 } from "@prismshadow/penguin-web/internal";
 
-import { WorkspaceSelect } from "@prismshadow/penguin-web/features/workspace";
+import { WorkspaceSelect } from "@prismshadow/penguin-library-workspace/web";
 import { SemanticIdField } from "@prismshadow/penguin-web/features/semantic-id";
 
 import { useCompany } from "./company-state";

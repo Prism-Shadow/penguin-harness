@@ -64,7 +64,7 @@ const POLICY: DeslopPolicy = {
  * it also takes rule 24's middle-dot separators, which were counted when the rule arrived.
  */
 const ALLOWLIST: DeslopAllowlist = {
-  "features/terminal/terminal-appearance.ts": { 9: [1, "W10"] },
+  "library/terminal/src/web/terminal-appearance.ts": { 9: [1, "W10"] },
   "components/account/app-info-dialog.tsx": { 24: [1, "W10"] },
   "library/agent/src/web/agents/agent-settings-page.tsx": { 24: [3, "W10"] },
   "plugins/browser-automation/src/web/strings.ts": { 24: [6, "W10"] },
@@ -74,10 +74,10 @@ const ALLOWLIST: DeslopAllowlist = {
   "library/organization/src/web/company/finance-page.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/overview-page.tsx": { 24: [1, "W10"] },
   "library/organization/src/web/company/ticket-dialog.tsx": { 24: [3, "W10"] },
-  "features/machines/machine-detail-dialog.tsx": { 24: [1, "W10"] },
+  "library/machine/src/web/machine-detail-dialog.tsx": { 24: [1, "W10"] },
   "library/model/src/web/models/group-balance.tsx": { 24: [2, "W10"] },
   "library/model/src/web/models/preset-sync.tsx": { 24: [1, "W10"] },
-  "features/settings/proxy-section.tsx": { 24: [1, "W10"] },
+  "library/setting/src/web/proxy-section.tsx": { 24: [1, "W10"] },
   "library/trace/src/web/traces/trace-panel.tsx": { 24: [2, "W10"] },
   "lib/strings-en.ts": { 24: [25, "W10"] },
   "lib/strings.ts": { 24: [25, "W10"] },
@@ -117,13 +117,13 @@ const TOKENS_ONLY: readonly string[] = [
   "library/session/src/web/chat/task-stats-line.tsx",
   "library/organization/src/web/company/handbook-page.tsx",
   "library/model/src/web/model-picker/model-picker-modal.tsx",
-  "features/settings/shortcut-recorder.tsx",
-  "features/settings/shortcuts-section.tsx",
-  "features/settings/trace-import-row.tsx",
-  "features/terminal/terminal-keybar.tsx",
-  "features/workspace/workspace-finder.tsx",
-  "features/workspace/workspace-finder-model.ts",
-  "features/workspace/workspace-select.tsx",
+  "library/setting/src/web/shortcut-recorder.tsx",
+  "library/setting/src/web/shortcuts-section.tsx",
+  "library/setting/src/web/trace-import-row.tsx",
+  "library/terminal/src/web/terminal-keybar.tsx",
+  "library/workspace/src/web/workspace-finder.tsx",
+  "library/workspace/src/web/workspace-finder-model.ts",
+  "library/workspace/src/web/workspace-select.tsx",
 ];
 
 const WAVES = /^W(?:1a?|1b|10|[2-9])(?:\+W(?:1a?|1b|10|[2-9]))*$/;

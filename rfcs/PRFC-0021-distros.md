@@ -4,8 +4,6 @@
 
 - Feature Name: `distro-channels`
 - Start Date: 2026-10-23
-- PRFC PR: none yet (native to this repository)
-- Implementation PR: — (this RFC fixes a vocabulary; the per-channel work it feeds — harness meta provisioning and CLI resolution — is carried by its own RFCs)
 
 ## Summary
 [summary]: #summary

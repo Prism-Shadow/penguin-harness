@@ -2,14 +2,8 @@
 
 [English](PRFC-0020-agent-workbench.md)
 
-> **来源**：设计仓 [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) 的 `rfcs/PRFC-0020-agent-workbench.md`——落地于默认分支 `main`（提交 [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac)）。
-> **修订**：v1.3.0（应用中心改为个人排列的桌面，取自设计 PR [#425](https://github.com/Prism-Shadow/penguin-harness-design/pull/425)）；本面的约定见 [README.zh.md](README.zh.md)，逐版本改动记在文末 `## Changes`。
-
 - Feature Name: `agent_workbench`
 - Start Date: 2026-10-14
-- PRFC PR: [Prism-Shadow/penguin-harness-design#331](https://github.com/Prism-Shadow/penguin-harness-design/pull/331)
-- Implementation PR: [Prism-Shadow/penguin-harness#1133](https://github.com/Prism-Shadow/penguin-harness/pull/1133)
-- Status: 实现 PR #1133 已于 2026-10-14 合并到 main。
 - Status 补记（2026-11-03）：应用目录移入 Agent State（`agent_state/workbenches/<id>/`），版本改为 Agent State 的 git 仓库中的提交，设置页可导入与导出 zip（[#1442](https://github.com/Prism-Shadow/penguin-harness/pull/1442)–[#1445](https://github.com/Prism-Shadow/penguin-harness/pull/1445)）。下文涉及这些部分的正文保留成文时的形状，完整正文见设计仓的副本。
 - Status 补记（2026-11-04）：应用可在清单中声明 `penguin.appCenter`，在 Project 的应用中心显示快捷入口，设置页的开关改写其中的 `show`；见下文「应用中心」。「名称与边界」表新增「应用中心」行，路由表新增 `PATCH /:id/app-center`，其余正文保留成文时的形状。
 - Status 补记（2026-11-09）：应用中心改为手机桌面式的个人排列——快捷入口带构建状态（`build`），加载开始时推送 `workbench_building`；图标改由 `GET /:id/app-center/icon` 以图片提供，格式按文件头识别；查看者的顺序与分组存于其账号（`ui_prefs.appCenterLayouts`，经 `PUT /api/projects/:projectId/app-center/layout` 写入）；见下文「应用中心」。路由表新增图标路由。

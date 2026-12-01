@@ -32,8 +32,8 @@ import type {
   MachinesResponse,
   SshHostResponse,
 } from "@prismshadow/penguin-server/api";
-import { AddMachineDialog } from "../src/features/machines/add-machine-dialog";
-import { SshHostDialog } from "../src/features/machines/ssh-host-dialog";
+import { AddMachineDialog } from "@prismshadow/penguin-library-machine/web/add-machine-dialog";
+import { SshHostDialog } from "@prismshadow/penguin-library-machine/web/ssh-host-dialog";
 import { SavedPrompts } from "@prismshadow/penguin-library-session/web/chat/saved-prompts";
 import { HomepageDialog } from "../../../plugins/browser-automation/src/web/homepage-dialog";
 import { apiError, json, stubFetch } from "./helpers/fetch";

@@ -2,13 +2,8 @@
 
 [English](PRFC-0014-workflow.md)
 
-> **来源**：设计仓 [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) 的 `rfcs/PRFC-0014-workflow.md`——设计 PR [#421](https://github.com/Prism-Shadow/penguin-harness-design/pull/421)（插件库的内容改为模块贡献）的修订，它先于本镜像落地于默认分支 `main`；上一版取自落地提交 [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac)。
-> **修订**：v1.1.0；本面的约定见 [README.zh.md](README.zh.md)，逐版本改动记在文末 `## Changes`。
-
 - Feature Name: `workflow`
 - Start Date: 2026-09-18
-- PRFC PR: [Prism-Shadow/penguin-harness-design#194](https://github.com/Prism-Shadow/penguin-harness-design/pull/194)
-- Implementation PR: [Prism-Shadow/penguin-harness#718](https://github.com/Prism-Shadow/penguin-harness/pull/718)
 
 2026-10-14：本提案的 Workflow 已在实现 [#1133](https://github.com/Prism-Shadow/penguin-harness/pull/1133) 中更名为 Workbench，目录、接口与路由同步更名。下文保留最初决策的 Workflow 命名；现行名称以 specs 为准。
 

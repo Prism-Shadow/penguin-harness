@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { DEFAULT_SERVER_PORT, resolveRoot } from "@prismshadow/penguin-core";
 import { PENGUIN_GO_BASE_URL } from "./model-catalog/catalog.js";
 import { offeredCli, type CliLaunch } from "./services/cli-shim.js";
-import { resolvePluginMarketUrl } from "./plugin/market.js";
+import { resolvePluginMarketUrl } from "@prismshadow/penguin-library-plugin/market";
 
 export interface ServerConfig {
   /** Local data root directory (shared with the SDK/CLI). */

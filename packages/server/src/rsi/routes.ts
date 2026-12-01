@@ -34,7 +34,7 @@ import { pullNativeSkills, pushNativeSkills, rollbackNativeSkills } from "./nati
 import type { NativeSkillsDeps } from "./native-skills.js";
 import { listNativeTraces, pullNativeTrace } from "./native-traces.js";
 import type { NativeTracesDeps } from "./native-traces.js";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 
 export interface RsiPublicDeps extends NativeTracesDeps, NativeSkillsDeps {
   store: Pick<RsiStore, "findTokenByHash" | "getSource" | "touchToken"> &

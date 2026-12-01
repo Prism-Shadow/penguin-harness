@@ -3229,7 +3229,7 @@ export const en: Strings = {
     },
   },
 
-  /** Plugin library page (features/plugins/plugins-page.tsx): one card per library plugin, installed on agents as a whole. */
+  /** Plugin library page (library/plugin/src/web/plugins-page.tsx): one card per library plugin, installed on agents as a whole. */
   plugins: {
     builtin: "built in",
     builtinHint:
@@ -3330,7 +3330,88 @@ export const en: Strings = {
       doneService: "It is installed on this server, and this project can use it now.",
       failedTitle: (name: string) => `${name} could not be installed`,
       failedHelp:
-        "Try again. If it keeps failing, switch to another plugin source or import it from a file.",
+        "Try configuring plugin download sources or mirrors (such as npmmirror or gh-proxy.com) manually, ask an Agent to help configure it, or import from a file.",
+      configureWithAi: "Configure with AI",
+      configureWithAiNoAgent:
+        "No agent is available in this project to help configure downloads. Open Plugin sources to configure it manually.",
+      configureWithAiPrompt: (failed: ReadonlyArray<{ specifier: string; error: string }>) =>
+        [
+          "The following plugin download(s) failed. Please help diagnose connectivity and configure appropriate plugin download sources / mirrors (for example setting npm registry to npmmirror, or enabling gh-proxy.com / npm-registry / github-raw in Plugin mirrors), then let me know when to retry:",
+          ...failed.map((f) => `- ${f.specifier}: ${f.error}`),
+        ].join("\n"),
+      batch: {
+        headerReview: (count: number) => `Download ${count} ${count === 1 ? "plugin" : "plugins"}`,
+        headerRunning: (current: number, total: number) =>
+          `Downloading ${current}/${total} ${total === 1 ? "plugin" : "plugins"}…`,
+        headerDone: (done: number, total: number) =>
+          `${done}/${total} ${total === 1 ? "plugin" : "plugins"} installed`,
+        headerQueued: (queued: number, total: number) =>
+          `${queued}/${total} ${total === 1 ? "plugin" : "plugins"} queued`,
+        headerCompleted: (installed: number, queued: number, loading: number, total: number) => {
+          if (queued === 0 && loading === 0) {
+            return `${installed}/${total} ${total === 1 ? "plugin" : "plugins"} installed`;
+          }
+          if (installed === 0 && loading === 0) {
+            return `${queued}/${total} ${total === 1 ? "plugin" : "plugins"} queued`;
+          }
+          const parts: string[] = [];
+          if (installed > 0) parts.push(`${installed} installed`);
+          if (queued > 0) parts.push(`${queued} queued`);
+          if (loading > 0) parts.push(`${loading} loading`);
+          return parts.join(", ");
+        },
+        headerFailed: (failed: number) =>
+          `${failed} ${failed === 1 ? "plugin" : "plugins"} download failed`,
+        startDownload: (count: number) => `Download (${count})`,
+        progressLabel: (count: number) =>
+          `Unified install progress for ${count} ${count === 1 ? "plugin" : "plugins"}`,
+        statusPending: "Pending",
+        statusDone: "Done",
+        statusQueued: "Queued on target",
+        statusLoading: "Loading",
+        statusFailed: "Failed",
+        failedRecommendTitle: "Download failed. Configure plugin sources.",
+        fold: "Fold download dock",
+        expand: "Expand download dock",
+        foldedReview: (count: number) =>
+          `${count} ${count === 1 ? "plugin" : "plugins"} to download`,
+        foldedRunning: (current: number, total: number) =>
+          `Downloading ${current}/${total} ${total === 1 ? "plugin" : "plugins"}…`,
+        foldedDone: (done: number, total: number) =>
+          `${done}/${total} ${total === 1 ? "plugin" : "plugins"} installed`,
+        foldedCompleted: (installed: number, queued: number, loading: number, total: number) => {
+          if (queued === 0 && loading === 0) {
+            return `${installed}/${total} ${total === 1 ? "plugin" : "plugins"} installed`;
+          }
+          if (installed === 0 && loading === 0) {
+            return `${queued}/${total} ${total === 1 ? "plugin" : "plugins"} queued`;
+          }
+          const parts: string[] = [];
+          if (installed > 0) parts.push(`${installed} installed`);
+          if (queued > 0) parts.push(`${queued} queued`);
+          if (loading > 0) parts.push(`${loading} loading`);
+          return parts.join(", ");
+        },
+        foldedFailed: (failed: number) => `${failed} ${failed === 1 ? "plugin" : "plugins"} failed`,
+        retryFailed: (count: number) => `Retry failed (${count})`,
+        machinesCount: (count: number) => `${count} machines`,
+        machineCountBadge: (count: number) => `${count}`,
+        machineFailedBadge: (failed: number) => `${failed} failed`,
+        reasonManual: "Selected manually",
+        reasonForPrefix: "For ",
+        reasonRequestedByPrefix: "Requested by ",
+        reasonRequestedBySuffix: "",
+        reasonRequiredByPrefix: "Required by ",
+        reasonRequiredBySuffix: "",
+        reasonListSep: ", ",
+        reasonUpdate: (from: string, to: string) => `Update ${from} → ${to}`,
+        selectMode: "Batch download",
+        exitSelectMode: "Done selecting",
+        selectedCount: (count: number) => `${count} selected`,
+        selectAllDownloadable: (count: number) => `Select all downloadable (${count})`,
+        clearSelection: "Clear",
+        downloadSelected: (count: number) => `Download selected (${count})`,
+      },
       uninstallTitle: (name: string) => `Uninstall ${name} from the server`,
       uninstallBody: (name: string, agents: number) =>
         agents === 0

@@ -12,7 +12,7 @@
 import { Hono } from "hono";
 import { agentDir, isValidId } from "@prismshadow/penguin-core";
 import type { AgentArchiveImportResponse, AgentArchiveQuery } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { formatLocalDate } from "../../internal/dates.js";
 import type { AgentConfig, AgentLifecycle, Snapshots } from "../../mechanisms/agents.js";
 import type { Access } from "@prismshadow/penguin-library-project";
@@ -26,8 +26,8 @@ import {
   zipTopDirectory,
 } from "@prismshadow/penguin-library-agent/agent-zip";
 import { refuseSystemAgentChange } from "../../services/system-agent.js";
-import { migrateWorkbenches } from "../../workbenches/migrate.js";
-import { ensureWorkbenchLinkTarget } from "../../workbenches/migrate-state.js";
+import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
+import { ensureWorkbenchLinkTarget } from "@prismshadow/penguin-library-workbench/migrate-state";
 import { HttpError } from "../errors.js";
 import { badRequest, requireValidId } from "../validate.js";
 

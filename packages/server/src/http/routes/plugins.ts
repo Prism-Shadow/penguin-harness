@@ -44,6 +44,7 @@
  * plugin/registry.ts for the three rules.
  */
 import { Hono } from "hono";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import {
   agentDir,
@@ -59,6 +60,7 @@ import {
   listInstalledSkills,
   libraryParts,
   readPackageJson,
+  ICON_CONTENT_TYPES,
   uninstallMcpServer,
 } from "@prismshadow/penguin-core";
 import type { IconImage, NpmPackage } from "@prismshadow/penguin-core";
@@ -72,17 +74,20 @@ import type {
   PluginLibraryResponse,
   PluginReadmeResponse,
 } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ServerConfig } from "../../config.js";
 import type { Config, Hmr } from "../../hmr/capabilities.js";
 import type { AgentConfig } from "../../mechanisms/agents.js";
-import type { ModuleActor, PluginModules } from "../../mechanisms/plugins.js";
+import type { ModuleActor, PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
+import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
+import type { PluginUninstallWorkbenches } from "@prismshadow/penguin-library-plugin/ports";
 import type { Sessions as ManagerIface } from "../../runtime/session-manager.js";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx, Json } from "@prismshadow/penguin-core/kernel";
 import { agentHooksRoutes } from "./hooks.js";
+import { filterMarketEntries } from "@prismshadow/penguin-library-plugin/feature-resolve";
 import {
   BUILTIN_REGISTRY_SOURCE,
   builtinPluginRegistry,
@@ -90,29 +95,34 @@ import {
   httpPluginRegistry,
   pluginProxyMirrors,
   localPluginDisplay,
-  mergeIndexes,
-  withoutIcon,
-} from "../../plugin/registry.js";
-import { indexMirrorRules } from "../../plugin/mirror-settings.js";
+  mergeIndexesWithOwners,
+  readConfinedReadme,
+  sanitizeRemoteEntryIcon,
+} from "@prismshadow/penguin-library-plugin/registry";
+import { indexMirrorRules } from "@prismshadow/penguin-library-plugin/mirror-settings";
 import { offlineArchives, type OfflineArchive } from "../../plugin/offline-archives.js";
 import type {
   CachedRegistry,
   IndexDocumentEntry,
   IndexSnapshot,
   PluginRegistry,
-} from "../../plugin/registry.js";
-import { IndexSources } from "../../plugin/index-config.js";
+} from "@prismshadow/penguin-library-plugin/registry";
+import { IndexSources } from "@prismshadow/penguin-library-plugin/index-config";
 import { PACKAGE_NAME, pluginBases, resolvePluginPackage } from "../../plugin/loader.js";
 import type { PluginBase } from "../../plugin/loader.js";
-import { installedPackageDir, pluginsPrefix, prefixDependencies } from "../../plugin/install.js";
+import {
+  installedPackageDir,
+  pluginsPrefix,
+  prefixDependencies,
+} from "@prismshadow/penguin-library-plugin/install";
 import {
   pluginArchiveResponse,
   unscopedName,
   zipPluginPackage,
-} from "../../services/plugin-archive.js";
-import { migrateWorkbenches } from "../../workbenches/migrate.js";
-import type { PluginLibrary } from "../../plugin/library-module.js";
-import { uninstallAgentPlugin } from "../../services/plugin-uninstall.js";
+} from "@prismshadow/penguin-library-plugin/plugin-archive";
+import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
+import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
+import { uninstallAgentPlugin } from "@prismshadow/penguin-library-plugin/plugin-uninstall";
 import { refuseSystemAgentInstall } from "../../services/system-agent.js";
 
 /** What these route groups reach — bound by their component below. */
@@ -123,12 +133,17 @@ export interface PluginsRouteDeps {
   manager: ManagerIface;
   library: PluginLibrary;
   /** An uninstall removes the plugin's workbenches the way a single removal does. */
-  workbenches: Pick<Workbenches, "remove">;
+  workbenches: PluginUninstallWorkbenches;
   /** A plugin's server modules, brought along by an install (PRFC-0031); absent in tests that build these routes alone. */
   modules?: PluginModules;
 }
 import { errorBody, HttpError } from "../errors.js";
-import { iconRef, iconResponse } from "../icon-response.js";
+import {
+  ICON_HEADERS,
+  iconRef,
+  iconResponse,
+  iconRev,
+} from "@prismshadow/penguin-library-http/icon-response";
 import { badRequest, optionalStringArray, readJson, requireValidId } from "../validate.js";
 import {
   agentHookIconRoute,
@@ -139,7 +154,7 @@ import {
   toHookItem,
   toPluginItem,
   toSkillItem,
-} from "../../services/plugin-library.js";
+} from "@prismshadow/penguin-library-plugin/plugin-library";
 
 /** A server name another owner holds, as the answer: what it is and who has it; nothing was written. */
 async function refusingTakenNames<T>(install: () => Promise<T>): Promise<T> {
@@ -414,7 +429,7 @@ export class PluginRoutes {
       agentConfigService: this.agentConfig,
       manager: this.manager,
       library: this.library,
-      workbenches: this.workbenches,
+      workbenches: pluginUninstallWorkbenches(this.workbenches),
       modules: this.pluginModules,
     };
     this.libraryRoutes = pluginLibraryRoutes(this.library);
@@ -488,17 +503,35 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
   // The sources are read per listing, from the plugin-index settings group; the registries
   // for the list as last read are kept until the list changes, so the caches (and the park)
   // outlive a listing that changes nothing and a save rebuilds them without a restart.
-  let current: { urls: string; registries: readonly PluginRegistry[] } | null = null;
+  let current: { key: string; registries: readonly PluginRegistry[] } | null = null;
+  let initialSeedAvailable = true;
   const registries = (): readonly PluginRegistry[] => {
     if (options.registries !== undefined) return options.registries;
-    const urls = (options.indexUrl?.() ?? []).join(" ");
-    if (current === null || current.urls !== urls) {
-      current = { urls, registries: resolveRegistries(options) };
+    const mirrors = indexMirrorRules();
+    const key = JSON.stringify({ urls: options.indexUrl?.() ?? [], mirrors });
+    if (current === null || current.key !== key) {
+      const useSeed = initialSeedAvailable;
+      initialSeedAvailable = false;
+      current = {
+        key,
+        registries: resolveRegistries(useSeed ? options : { ...options, seed: null }, mirrors),
+      };
     }
     return current.registries;
   };
   const bases = options.bases ?? (() => []);
   const prefix = options.prefix ?? (() => null);
+
+  /** Local reader for prefix-only entries (ZIP uploads and `penguin plugin link` packages). */
+  const localPrefixOwner: PluginRegistry = {
+    source: BUILTIN_REGISTRY_SOURCE,
+    index: async () => [],
+    readme: async (name: string) => {
+      const prefixDir = prefix();
+      if (prefixDir === null) return null;
+      return readConfinedReadme(installedPackageDir(prefixDir, name));
+    },
+  };
 
   /**
    * Every entry this deployment lists: the indexes' and the prefix's own server modules. A
@@ -507,19 +540,22 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
    * own join on a later read, once the cache has them.
    */
   const listing = async () => {
-    const { entries, failures, pending } = await mergeIndexes(registries(), {
+    const { entries, failures, pending, owners } = await mergeIndexesWithOwners(registries(), {
       waitForNetwork: false,
     });
     const own = await prefixEntries(prefix(), new Set(entries.map((e) => e.name)));
-    return { entries: [...entries, ...own], failures, pending };
+    for (const entry of own) {
+      if (!owners.has(entry.name)) owners.set(entry.name, localPrefixOwner);
+    }
+    return { entries: [...entries, ...own], failures, pending, owners };
   };
 
   /**
    * One listed entry as the page reads it. A package on this machine describes itself: its own
    * card and icon win over what an index row says, so an installed package's card shows its icon
    * and both languages even where its index row carries neither. The icon is named by the route
-   * below; an index row's own (raw SVG, kept only from the embedded index) is read the way a
-   * package's icon file is, so one that will not do is not named at all.
+   * below; an index row's own (raw SVG from the embedded index, or a remote URL pinned by
+   * `iconIntegrity` and verified on demand by `/icon`) is never exposed as a raw third-party URL.
    */
   const described = async (
     entry: IndexDocumentEntry,
@@ -527,47 +563,107 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
   ): Promise<{ entry: PluginIndexEntry; icon?: IconImage }> => {
     const { icon: rowIcon, ...row } = entry;
     const { icon: ownIcon, ...display } = await localPluginDisplay(entry.name, here, entry);
-    const icon = ownIcon ?? (rowIcon !== undefined ? indexRowIcon(rowIcon) : undefined);
+    const hasPinnedRemoteIcon = rowIcon !== undefined && entry.iconIntegrity !== undefined;
+    const icon =
+      ownIcon ??
+      (!hasPinnedRemoteIcon && rowIcon !== undefined ? indexRowIcon(rowIcon) : undefined);
     const route = `/api/plugins/registry/icon?name=${encodeURIComponent(entry.name)}`;
+    const iconLink =
+      icon !== undefined
+        ? iconRef(route, icon)
+        : hasPinnedRemoteIcon
+          ? {
+              url: `${route}&rev=${createHash("sha256").update(entry.iconIntegrity!).digest("hex").slice(0, 12)}`,
+              tint: false,
+            }
+          : undefined;
     return {
-      entry: { ...row, ...display, ...(icon !== undefined ? { icon: iconRef(route, icon) } : {}) },
+      entry: { ...row, ...display, ...(iconLink !== undefined ? { icon: iconLink } : {}) },
       ...(icon !== undefined ? { icon } : {}),
     };
   };
 
   app.get("/", async (c) => {
     const { entries, failures, pending } = await listing();
+    // Default `GET /` stays unfiltered so direct `?plugin=` detail views and installed-package
+    // update checks never lose hidden `internal` / non-host-target rows. Callers performing
+    // marketplace browsing opt into display filtering via `?browse=1` (or explicit
+    // `?showInternal=0` / `?showAllTargets=0`).
+    const browse = c.req.query("browse") === "1" || c.req.query("browse") === "true";
+    const showInternalParam = c.req.query("showInternal");
+    const showAllTargetsParam = c.req.query("showAllTargets");
+    const applyFilter =
+      browse ||
+      showInternalParam === "0" ||
+      showInternalParam === "false" ||
+      showAllTargetsParam === "0" ||
+      showAllTargetsParam === "false";
+    const visibleEntries = applyFilter
+      ? filterMarketEntries(entries, {
+          showInternal: showInternalParam === "1" || showInternalParam === "true",
+          showAllTargets: showAllTargetsParam === "1" || showAllTargetsParam === "true",
+        })
+      : entries;
     const here = bases();
     // An entry the build carries an offline archive of installs without a registry, and says
     // what it carries before it is on this server (05 「安装从不卡住」).
     const archives = options.offline?.() ?? [];
-    const plugins = (await Promise.all(entries.map((entry) => described(entry, here)))).map((d) => {
-      const archive = archives.find((a) => a.name === d.entry.name);
-      return archive === undefined
-        ? d.entry
-        : {
-            ...d.entry,
-            offline: {
-              version: archive.version,
-              library: archive.library,
-              modules: archive.modules,
-            },
-          };
-    });
+    const plugins = (await Promise.all(visibleEntries.map((entry) => described(entry, here)))).map(
+      (d) => {
+        const archive = archives.find((a) => a.name === d.entry.name);
+        return archive === undefined
+          ? d.entry
+          : {
+              ...d.entry,
+              offline: {
+                version: archive.version,
+                library: archive.library,
+                modules: archive.modules,
+              },
+            };
+      },
+    );
     const body: PluginIndexResponse = { plugins, failures, pending };
     return c.json(body);
   });
   // A listed entry's icon, by the listing's rule: only entries this deployment lists, by a
-  // package name, as for the readme below.
+  // package name, served from local files, embedded SVG, or the winning registry's verified pin.
   app.get("/icon", async (c) => {
     const name = c.req.query("name");
     if (name === undefined || name === "") {
       return c.json(errorBody("bad_request", "name is required"), 400);
     }
-    const { entries } = await listing();
+    const requestedRev = c.req.query("rev");
+    const { entries, owners } = await listing();
     const entry = PACKAGE_NAME.test(name) ? entries.find((e) => e.name === name) : undefined;
-    const icon = entry === undefined ? undefined : (await described(entry, bases())).icon;
+    let icon = entry === undefined ? undefined : (await described(entry, bases())).icon;
+    let expectedRev = icon !== undefined ? iconRev(icon) : undefined;
+    if (icon === undefined && entry !== undefined) {
+      const owner = owners.get(name);
+      const verified =
+        owner?.icon !== undefined ? await owner.icon(name, [entry]).catch(() => null) : null;
+      if (verified !== null) {
+        icon = verified;
+        expectedRev =
+          entry.iconIntegrity !== undefined
+            ? createHash("sha256").update(entry.iconIntegrity).digest("hex").slice(0, 12)
+            : iconRev(verified);
+      }
+    }
     if (icon === undefined) return c.json(errorBody("not_found", "no such plugin icon"), 404);
+    const revMatches =
+      requestedRev !== undefined &&
+      (requestedRev === expectedRev || requestedRev === iconRev(icon));
+    if (!revMatches) {
+      return new Response(new Uint8Array(icon.bytes), {
+        status: 200,
+        headers: {
+          ...ICON_HEADERS,
+          "Content-Type": ICON_CONTENT_TYPES[icon.format],
+          "Cache-Control": "private, no-cache",
+        },
+      });
+    }
     return iconResponse(icon);
   });
   app.get("/readme", async (c) => {
@@ -578,20 +674,20 @@ export function pluginRegistryRoutes(options: PluginRoutesOptions = {}): Hono<Ap
     // Only entries this deployment actually lists, by a package name (an index row's name is
     // not trusted to be one): answering for anything else would make the endpoint a probe of
     // what exists, or of what a path above a prefix holds.
-    const { entries } = await listing();
-    if (!PACKAGE_NAME.test(name) || !entries.some((e) => e.name === name)) {
+    const { entries, owners } = await listing();
+    const entry = PACKAGE_NAME.test(name) ? entries.find((e) => e.name === name) : undefined;
+    if (entry === undefined) {
       return c.json({ error: { code: "not_found", message: "no such plugin" } }, 404);
     }
-    // First source that has one. Only the builtin registry carries readmes today: the shared
-    // index format has no readme location, so a remote source has none to offer.
-    for (const registry of registries()) {
-      const readme = await registry.readme(name).catch(() => null);
-      if (readme !== null) {
-        const body: PluginReadmeResponse = { name, readme };
-        return c.json(body);
-      }
-    }
-    const body: PluginReadmeResponse = { name, readme: null };
+    // Prefer a locally installed copy's confined README.md when present (matching card/icon
+    // precedence), otherwise ask only the winning source for this exact listed entry.
+    const localFound = resolvePluginPackage(name, bases());
+    const localReadme = localFound !== null ? await readConfinedReadme(localFound.dir) : null;
+    const owner = owners.get(name);
+    const readme =
+      localReadme ??
+      (owner !== undefined ? await owner.readme(name, [entry]).catch(() => null) : null);
+    const body: PluginReadmeResponse = { name, readme };
     return c.json(body);
   });
   // A listed package on this server as a zip, for another server to import: the same listing
@@ -632,7 +728,10 @@ function indexRowIcon(svg: string): IconImage | undefined {
   return "icon" in checked ? checked.icon : undefined;
 }
 
-function resolveRegistries(options: PluginRoutesOptions): PluginRegistry[] {
+function resolveRegistries(
+  options: PluginRoutesOptions,
+  mirrors = indexMirrorRules(),
+): PluginRegistry[] {
   const builtin = builtinPluginRegistry(options.bases);
   // The sources are read per listing, from the plugin-index settings group: a save changes
   // the list without a restart. Empty = builtin entries only (the switch off); a single URL
@@ -649,19 +748,36 @@ function resolveRegistries(options: PluginRoutesOptions): PluginRegistry[] {
   // hand the old source's entries to the new one. A further source starts its own cache
   // cold and answers its first fetch like any first page load.
   const seed = options.seed ?? null;
+  const mirrorsKey = JSON.stringify(mirrors);
+  const seedMatches = (url: string): boolean =>
+    seed !== null && seed.url === url && (seed.mirrorsKey ?? "[]") === mirrorsKey;
   const fetchImpl = options.fetchImpl ?? fetch;
-  const mirrors = indexMirrorRules();
-  const remote = urls.map((url, i) =>
-    cachedRegistry(httpPluginRegistry([url, ...pluginProxyMirrors(url, mirrors)], { fetchImpl }), {
-      // Only a snapshot the same URL fetched seeds this registry: a parked document without
-      // its URL (a v1 park, before snapshots named their source) seeds nothing, since which
-      // source it came from is unknown.
-      seed:
-        i === 0 && seed !== null && seed.url === url
-          ? { at: seed.at, entries: seed.entries.map(withoutIcon) }
+  const remote = urls.map((url, i) => {
+    const useSeed = i === 0 && seedMatches(url);
+    return cachedRegistry(
+      httpPluginRegistry([url, ...pluginProxyMirrors(url, mirrors)], {
+        fetchImpl,
+        mirrors,
+        ...(useSeed && seed?.effectiveBase !== undefined
+          ? { initialEffectiveBase: seed.effectiveBase }
+          : {}),
+      }),
+      {
+        mirrorsKey,
+        // Only a snapshot the same URL and mirror policy fetched seeds this registry: a parked
+        // document without its URL (v1 park) or from a changed mirror policy seeds nothing.
+        seed: useSeed
+          ? {
+              at: seed!.at,
+              url: seed!.url,
+              mirrorsKey,
+              ...(seed!.effectiveBase !== undefined ? { effectiveBase: seed!.effectiveBase } : {}),
+              entries: seed!.entries.map(sanitizeRemoteEntryIcon),
+            }
           : null,
-    }),
-  );
+      },
+    );
+  });
   if (remote.length > 0) options.onCache?.(remote[0]!, urls[0]!);
   return [builtin, ...remote];
 }
@@ -685,7 +801,15 @@ function resolveRegistries(options: PluginRoutesOptions): PluginRegistry[] {
   },
   context: {
     version: 2,
-    schema: { "index?": { at: "number", entries: "unknown[]", "url?": "string" } },
+    schema: {
+      "index?": {
+        at: "number",
+        entries: "unknown[]",
+        "url?": "string",
+        "mirrorsKey?": "string",
+        "effectiveBase?": "string",
+      },
+    },
   },
 })
 export class PluginRegistryRoutes {
@@ -717,9 +841,7 @@ export class PluginRegistryRoutes {
   park(): Json {
     const index = this.cache?.snapshot() ?? null;
     if (index === null) return null;
-    // The snapshot names the source it was fetched from (cachedRegistry stamps it), so a
-    // successor seeds only the same URL's registry — a saved change of the sources starts
-    // the new one cold.
+    // The snapshot carries the source URL, fetch-time mirror policy, and authorized redirect base.
     return { index } as unknown as Json;
   }
 }

@@ -11,8 +11,8 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
-import { MachineSocket } from "../src/machines/machine-sockets.js";
-import type { Sink } from "../src/machines/machine-sockets.js";
+import { MachineSocket } from "@prismshadow/penguin-library-machine/machine-sockets";
+import type { Sink } from "@prismshadow/penguin-library-machine/machine-sockets";
 
 let machine: WebSocketServer;
 let peer: Promise<WebSocket>;

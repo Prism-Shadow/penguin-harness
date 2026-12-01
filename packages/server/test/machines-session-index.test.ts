@@ -21,8 +21,8 @@
  * - Given more Sessions than it holds, the least recently used one is forgotten first.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SessionMachineIndex } from "../src/machines/session-index.js";
-import type { MachineCandidate } from "../src/machines/session-index.js";
+import { SessionMachineIndex } from "@prismshadow/penguin-library-machine/session-index";
+import type { MachineCandidate } from "@prismshadow/penguin-library-machine/session-index";
 
 const ID = "session-2026-10-22-09-00-00-a1b2c3d4";
 const PROJECT = "default_project";

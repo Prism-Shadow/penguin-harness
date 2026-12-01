@@ -26,6 +26,9 @@
  *   does not put its runtime module into a table restricted to the configured roots.
  * - Given CLI contributions from its own package and the server, invoking generation
  *   from either package or repository root emits the same imports and command order.
+ * - Given a host interface whose signatures name a template literal type, the build passes: the
+ *   pattern projects as `string`, and a union holding it keeps its literal members and widens
+ *   only the pattern.
  */
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import fs from "node:fs";
@@ -423,6 +426,245 @@ export default { modules: [DemoPlugin] } satisfies Plugin;
       const run = generate();
       expect(run.status).toBe(0);
       expect(table().plugin).toEqual({ modules: ["DemoPlugin"], replaces: [] });
+    },
+    SPAWN_BUDGET,
+  );
+});
+
+describe("a signature over a template literal type", () => {
+  // A `@Use`d host interface whose member takes a pattern type: `page-${string}` admits a
+  // range of strings, and a definition is data — so it projects as `string` rather than
+  // stopping the build. `SessionSource` is where the platform meets this today.
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gen-ifaces-")));
+  dirs.push(root);
+  const files: Record<string, string> = {
+    "host/package.json": JSON.stringify({ name: "@example/host", version: "1.0.0" }),
+    "host/src/face.ts": `${HEADER}import { Interface } from "@prismshadow/penguin-core/plugin";
+@Component({})
+export class HostService {}
+
+export type PageSource = \`page-\${string}\`;
+export type Source = "user" | "workbench" | PageSource;
+
+@Interface()
+export abstract class HostIndex {
+  abstract pageOf(sessionId: string): PageSource;
+  abstract sourceOf(sessionId: string): Source;
+}
+
+export default { modules: [HostService] } satisfies Plugin;
+`,
+    "demo/package.json": JSON.stringify({ name: "@example/demo", version: "1.0.0" }),
+    "demo/tsconfig.json": JSON.stringify({
+      compilerOptions: { target: "es2022", module: "nodenext", noLib: true, types: [] },
+      include: ["src"],
+    }),
+    "demo/src/index.ts": `${HEADER}import { Use } from "@prismshadow/penguin-core/plugin";
+import { HostService, type HostIndex } from "../../host/src/face.js";
+
+@Component({})
+export class DemoPlugin {
+  host = HostService;
+  @Use() index!: HostIndex;
+}
+
+export default { modules: [DemoPlugin] } satisfies Plugin;
+`,
+  };
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), text);
+  }
+
+  it(
+    "projects the pattern as `string`, and the union it sits in likewise",
+    () => {
+      const run = spawnSync(
+        process.execPath,
+        [BIN, "--project", "tsconfig.json", "--sources", "src", "--out", "ifaces.json"],
+        { cwd: path.join(root, "demo"), encoding: "utf8" },
+      );
+      expect(run.stderr).not.toMatch(/error/);
+      expect(run.status).toBe(0);
+      const table = JSON.parse(fs.readFileSync(path.join(root, "demo", "ifaces.json"), "utf8"));
+      const iface = table.ifaces["@example/host#HostIndex"];
+      // The pattern admits a range of strings, so the type it names is `string` — and being a
+      // primitive it is written where it is used rather than emitted into `types` under a name.
+      expect(iface.methods.pageOf.returns).toEqual({ data: "string" });
+      expect(table.types).not.toHaveProperty(["@example/host#PageSource"]);
+      // A union holding it keeps its literal members and widens only that one.
+      const source = table.types["@example/host#Source"];
+      expect(iface.methods.sourceOf.returns).toEqual({
+        data: { $ref: "@example/host#Source" },
+      });
+      expect(source.split("|").sort()).toEqual(["'user'", "'workbench'", "string"]);
+    },
+    SPAWN_BUDGET,
+  );
+});
+
+describe("a plugin with both main and browser entries in one tsconfig", () => {
+  it("keeps one ifaces.json with both modules and separates browser metadata from plugin", () => {
+    const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gen-ifaces-web-")));
+    try {
+      const coreDist = path.resolve(import.meta.dirname, "..");
+      fs.writeFileSync(
+        path.join(dir, "package.json"),
+        JSON.stringify({
+          name: "@test/dual-entry",
+          version: "0.0.1",
+          type: "module",
+          main: "./dist/index.js",
+          browser: "./src/web/index.ts",
+          exports: {
+            ".": { import: "./dist/index.js" },
+          },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(dir, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: {
+            target: "ES2022",
+            module: "NodeNext",
+            moduleResolution: "NodeNext",
+            strict: true,
+            noEmit: true,
+            skipLibCheck: true,
+            paths: {
+              "@prismshadow/penguin-core/kernel": [
+                path.join(coreDist, "dist", "kernel", "index.d.ts"),
+              ],
+            },
+          },
+          include: ["src"],
+        }),
+      );
+      fs.mkdirSync(path.join(dir, "src", "web"), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, "src", "index.ts"),
+        `import { Module } from "@prismshadow/penguin-core/kernel";
+@Module()
+export class DualServerModule {}
+export default { modules: [DualServerModule] };
+`,
+      );
+      fs.writeFileSync(
+        path.join(dir, "src", "web", "index.ts"),
+        `import { Module } from "@prismshadow/penguin-core/kernel";
+@Module()
+export class DualWebModule {}
+export default { modules: [DualWebModule] };
+`,
+      );
+      const res = spawnSync(
+        process.execPath,
+        [BIN, "--project", "tsconfig.json", "--out", "ifaces.json"],
+        {
+          cwd: dir,
+          encoding: "utf8",
+        },
+      );
+      expect(res.status, res.stderr).toBe(0);
+      const table = JSON.parse(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8")) as {
+        modules: Record<string, unknown>;
+        plugin: { modules: string[]; replaces: string[] };
+        browser: { entry: string; modules: string[]; replaces: string[] };
+      };
+      expect(Object.keys(table.modules).sort()).toEqual(["DualServerModule", "DualWebModule"]);
+      expect(table.plugin).toEqual({ modules: ["DualServerModule"], replaces: [] });
+      expect(table.browser).toEqual({
+        entry: "./src/web/index.ts",
+        modules: ["DualWebModule"],
+        replaces: [],
+      });
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("projection parity and CLI argument checks", () => {
+  it(
+    "inlines primitive boolean alias without colliding with same-named interface and preserves opaque fallback identity",
+    () => {
+      const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "gen-ifaces-parity-")));
+      dirs.push(dir);
+      fs.writeFileSync(
+        path.join(dir, "package.json"),
+        JSON.stringify({ name: "@example/parity", version: "1.0.0" }),
+      );
+      fs.writeFileSync(
+        path.join(dir, "tsconfig.json"),
+        JSON.stringify({
+          compilerOptions: { target: "es2022", module: "nodenext", noLib: true, types: [] },
+          include: ["src"],
+        }),
+      );
+      fs.mkdirSync(path.join(dir, "src"), { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, "src/index.ts"),
+        `${HEADER}import { Interface } from "@prismshadow/penguin-core/plugin";
+
+type Flag = true | false;
+namespace DTO {
+  export interface Flag {
+    value: string;
+  }
+}
+
+function unbox<T>(x: { [K in keyof T]: { value: T[K] } }): T {
+  throw x;
+}
+
+@Interface()
+export abstract class ParityIface {
+  abstract use(bit: Flag, row: DTO.Flag): void;
+}
+
+@Component({})
+export class ParityComp {
+  api = unbox({ run: { value: (): number => 1 } });
+}
+
+export default { modules: [ParityComp] } satisfies Plugin;
+`,
+      );
+      const run = spawnSync(
+        process.execPath,
+        [BIN, "--project", "tsconfig.json", "--out", "ifaces.json"],
+        { cwd: dir, encoding: "utf8" },
+      );
+      expect(run.status, run.stderr).toBe(0);
+      const out = JSON.parse(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8"));
+      expect(out.ifaces["@example/parity#ParityIface"].methods.use.params).toEqual([
+        { data: "boolean" },
+        { data: { $ref: "@example/parity#Flag" } },
+      ]);
+      expect(out.types["@example/parity#Flag"]).toEqual({ value: "string" });
+      expect(out.ifaces["@example/parity#ParityComp"].fields.api).toEqual({
+        opaque: "@example/parity#undefined",
+      });
+
+      const badFlag = spawnSync(
+        process.execPath,
+        [BIN, "--project", "tsconfig.json", "--out", "ifaces.json", "--check", "--components-out"],
+        { cwd: dir, encoding: "utf8" },
+      );
+      expect(badFlag.status).toBe(2);
+      expect(badFlag.stderr).toContain("missing value for --components-out");
+
+      // Missing operand before --check must NOT swallow --check as a file path or overwrite stale output
+      fs.writeFileSync(path.join(dir, "ifaces.json"), "stale\n");
+      const swallowedCheck = spawnSync(
+        process.execPath,
+        [BIN, "--project", "tsconfig.json", "--out", "ifaces.json", "--components-out", "--check"],
+        { cwd: dir, encoding: "utf8" },
+      );
+      expect(swallowedCheck.status).toBe(2);
+      expect(swallowedCheck.stderr).toContain("missing value for --components-out");
+      expect(fs.readFileSync(path.join(dir, "ifaces.json"), "utf8")).toBe("stale\n");
+      expect(fs.existsSync(path.join(dir, "--check"))).toBe(false);
     },
     SPAWN_BUDGET,
   );

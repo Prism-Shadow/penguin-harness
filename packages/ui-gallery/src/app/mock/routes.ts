@@ -155,10 +155,10 @@ import type {
 import { isThemeId } from "@prismshadow/penguin-ui";
 // The catalog decides which groups publish a balance, as it does on the server.
 import { catalogEntryFor, providerInfo } from "../../../../server/dist/model-catalog.js";
-import { agentPluginGroups } from "../../../../web/src/features/plugins/agent-plugin-groups";
+import { agentPluginGroups } from "@prismshadow/penguin-library-plugin/web/agent-plugin-groups";
 import { declaredServerModules } from "../../../../web/src/lib/module-gate";
 import { benchmarkWorkbenchRoutes } from "./benchmark-workbench";
-import { MESSAGING_CHANNELS } from "../../../../web/src/features/messaging/channels/channel-ids";
+import { MESSAGING_CHANNELS } from "@prismshadow/penguin-library-messaging/web/channels/channel-ids";
 import { READ_ONLY } from "./errors";
 import { amspTryStream, dayKey, effectiveOf } from "./fixtures";
 // The AMSP wire types, by path: the gallery reads them as types only and takes no dependency.
@@ -186,6 +186,8 @@ import type {
   VoicePolishUpdate,
 } from "../../../../web/src/api/tool-types";
 import { payloadOf } from "./types";
+import { taskTree } from "./tasks-demo";
+import type { TaskTreeResponse } from "@penguinharness/task-manager/types";
 import type {
   StorageCleanupResult,
   StorageCleanupReview,
@@ -1503,6 +1505,16 @@ router
   .post("/api/me/storage/reveal", () =>
     fail(404, "not_desktop", "Only the desktop shell can show a folder."),
   );
+
+// ---------------------------------------------------------------------------------------------
+// Task Manager (a plugin's page, `GET /api/me/tasks`): the tree of what runs right now, as the
+// demo's demonstration of it (tasks-demo.ts) — the demo store records no page sources
+// ---------------------------------------------------------------------------------------------
+
+router
+  .get("/api/me/tasks", ({ store }): TaskTreeResponse => taskTree(store))
+  .post("/api/me/tasks/sessions/:sessionId/kill", () => empty())
+  .post("/api/me/tasks/sessions/:sessionId/processes/:processId/signal", () => empty());
 
 // ---------------------------------------------------------------------------------------------
 // Messaging bindings: nothing bound in the demo; every write needs a platform behind it

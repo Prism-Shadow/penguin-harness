@@ -21,7 +21,7 @@ import type {
   ModelOAuthStartResponse,
   ModelOAuthStatusResponse,
 } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { ServerConfig } from "../../config.js";
 import type { SessionManager } from "../../runtime/session-manager.js";
 

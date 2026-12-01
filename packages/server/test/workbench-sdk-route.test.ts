@@ -308,7 +308,7 @@ describe("the page SDK in a bundled server", () => {
       ...options,
       stdin: {
         contents: [
-          `import { pageSdkFile } from ${JSON.stringify(path.join(SERVER, "src", "workbenches", "page-sdk.ts"))};`,
+          `import { pageSdkFile } from ${JSON.stringify(path.join(SERVER, "..", "..", "library", "workbench", "src", "page-sdk.ts"))};`,
           'import { createHash } from "node:crypto";',
           'const { body } = await pageSdkFile("amsp.js");',
           'console.log(createHash("sha256").update(body).digest("hex"));',

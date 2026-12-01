@@ -263,7 +263,7 @@ Options of `agent create`:
 | `--name <name>` / `--description <text>` | Display name and description. | — |
 | `--author <author>` | Who is creating the agent: `user`, `agent` or `company`. | `agent` inside a conversation, otherwise `user` |
 | `--plugins <names>` | Comma-separated library plugin names to preinstall, each with its Skills and hook package. Unknown names are rejected before anything is created. | — |
-| `--no-default-plugins` | Leave out the plugins every new agent gets. | — |
+| `--default-plugins` | Also install the library's default-install plugins. Omitting it (or passing the deprecated `--no-default-plugins` alias) leaves defaults out. | `false` |
 | `--project-id <id>` / `--json` / `--server <url>` | See [Global conventions](#global-conventions). | — |
 
 ```bash

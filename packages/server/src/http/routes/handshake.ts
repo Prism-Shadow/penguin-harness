@@ -12,10 +12,10 @@
 import type { Resources } from "@prismshadow/penguin-core/kernel";
 import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { Hmr, Paths } from "../../hmr/capabilities.js";
 import { versionReport } from "../../version-report.js";
-import type { HandshakeAnswer } from "../../machines/handshake.js";
+import type { HandshakeAnswer } from "@prismshadow/penguin-library-machine/handshake";
 
 /** The registry slot this process's boot identity lives in (see bootIdentity). */
 const BOOT_IDENTITY = "handshake:boot-identity";

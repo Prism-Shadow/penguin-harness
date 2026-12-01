@@ -25,7 +25,7 @@ const ALLOWED_DIR = "lib/shortcuts";
  * would rebind. A new entry here needs a reason of the same kind.
  */
 const EXCUSED_FILES = new Set([
-  "features/workspace/workspace-finder-model.ts",
+  "library/workspace/src/web/workspace-finder-model.ts",
   "library/model/src/web/model-picker/model-picker-logic.ts",
   "library/model/src/web/model-picker/model-picker-modal.tsx",
   "lib/workbench-theme.ts",
@@ -76,7 +76,7 @@ function modifierReads(): { allowed: string[]; elsewhere: string[] } {
       code.split("\n").forEach((line, i) => {
         if (!/\.(ctrlKey|metaKey)\b/.test(line)) return;
         // The app's shortcut library is the one place a read belongs; nothing else is.
-        const inShortcuts = base === "" && rel.startsWith(ALLOWED_DIR);
+        const inShortcuts = rel.startsWith(ALLOWED_DIR);
         (inShortcuts ? allowed : elsewhere).push(`${key}:${i + 1}`);
       });
     }

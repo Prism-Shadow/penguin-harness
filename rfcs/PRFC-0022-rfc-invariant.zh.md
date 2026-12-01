@@ -4,8 +4,6 @@
 
 - Feature Name: `rfc-invariants`
 - Start Date: 2026-10-23
-- PRFC PR: none yet (native to this repository)
-- Implementation PR: —（本 RFC 落地后由它自己的实现 PR 承载）
 
 ## Summary
 [summary]: #summary

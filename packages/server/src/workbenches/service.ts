@@ -50,6 +50,7 @@ import type {
 } from "@prismshadow/penguin-core/kernel";
 import {
   agentDir,
+  formatPageId,
   installedPlugin,
   listInstalledWorkbenches,
   PLUGIN_NAME_PATTERN,
@@ -59,14 +60,14 @@ import {
   workbenchDataDir,
   workbenchStateDir,
 } from "@prismshadow/penguin-core";
-import type { IconImage } from "@prismshadow/penguin-core";
+import type { IconImage, PageSource } from "@prismshadow/penguin-core";
 import table from "../ifaces.json" with { type: "json" };
 import { HttpError } from "../http/errors.js";
 import type { Channels, Clock, Config, Hmr, Log, Paths } from "../hmr/capabilities.js";
 import { userChannelKey } from "../http/routes/events.js";
 import type { AgentConfig } from "../mechanisms/agents.js";
 import type { Traces } from "@prismshadow/penguin-library-trace";
-import { workbenchResult } from "./result.js";
+import { workbenchResult } from "@prismshadow/penguin-library-workbench/result";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type {
   WorkbenchApprovalMode,
@@ -97,15 +98,15 @@ import {
   readAppCenterManifest,
   writeAppCenterShow,
   type AppCenterManifest,
-} from "./app-center.js";
+} from "@prismshadow/penguin-library-workbench/app-center";
 import {
   ensureDir,
   levelFolders,
   removeBelow,
   socketPathIn,
   type WorkbenchPlace,
-} from "./data-dirs.js";
-import { migrateWorkbenches } from "./migrate.js";
+} from "@prismshadow/penguin-library-workbench/data-dirs";
+import { migrateWorkbenches } from "@prismshadow/penguin-library-workbench/migrate";
 import { WorkbenchSubscriptions } from "./subscribe.js";
 import {
   BUILD_DIR,
@@ -113,15 +114,25 @@ import {
   pruneBuilds,
   readLoadStatus,
   writeLoadStatus,
-} from "./compile.js";
-import { compileWorkbenchUi, hasTsxPages, type UiBuild } from "./compile-ui.js";
+} from "@prismshadow/penguin-library-workbench/compile";
+import {
+  compileWorkbenchUi,
+  hasTsxPages,
+  type UiBuild,
+} from "@prismshadow/penguin-library-workbench/compile-ui";
 import { installHarnessTypes, readHarnessTable } from "./harness-types.js";
-import { checkIfaces, ifaceQuestions } from "../plugin/iface-check.js";
+import { checkIfaces, ifaceQuestions } from "@prismshadow/penguin-library-plugin/iface-check";
 import { loadTypeScript, nodeTypesRoot } from "../plugin/typescript.js";
-import { openUiRuntime, requireUiRuntime, type UiRuntime, type WebFiles } from "./ui-runtime.js";
-import { AgentStateRepo, agentStateRepoDir } from "./repo.js";
+import {
+  openUiRuntime,
+  requireUiRuntime,
+  type UiRuntime,
+  type WebFiles,
+} from "@prismshadow/penguin-library-workbench/ui-runtime";
+import { AgentStateRepo, agentStateRepoDir } from "@prismshadow/penguin-library-workbench/repo";
 import type { AgentStateEngines } from "./engines.js";
-import type { VersionAuthor } from "./git-identity.js";
+import { WorkbenchNotFound } from "./errors.js";
+import type { VersionAuthor } from "@prismshadow/penguin-library-workbench/git-identity";
 import {
   HIDDEN_FROM_SIDEBAR,
   isSafeRelPath,
@@ -139,7 +150,7 @@ import {
   writeState,
   writeSwitch,
   type WorkbenchFolder,
-} from "./store.js";
+} from "@prismshadow/penguin-library-workbench/store";
 
 const PKG = "@prismshadow/penguin-server";
 export const HOST_MODULE = "Host";
@@ -307,7 +318,11 @@ export function contributedAppIcon(tabs: readonly WorkbenchTab[]): WorkbenchTabI
 }
 
 /** Pairs the manifests with the emitted default export, by name. */
-async function loadDefs(manifests: readonly Manifest[], entry: string): Promise<ModuleDef> {
+async function loadDefs(
+  manifests: readonly Manifest[],
+  entry: string,
+  pageId: PageSource,
+): Promise<ModuleDef> {
   const mod = (await import(pathToFileURL(entry).href)) as {
     default?: { modules?: Record<string, ModuleDef["create"] | { create: ModuleDef["create"] }> };
   };
@@ -318,13 +333,17 @@ async function loadDefs(manifests: readonly Manifest[], entry: string): Promise<
   const defs = new Map<string, ModuleDef>();
   for (const manifest of manifests) {
     const found = code[manifest.name];
-    const create = typeof found === "function" ? found : found?.create;
-    if (typeof create !== "function") {
+    const rawCreate = typeof found === "function" ? found : found?.create;
+    if (typeof rawCreate !== "function") {
       throw new Error(
         `package.json names module '${manifest.name}' but the default export has no create() for it`,
       );
     }
-    defs.set(manifest.name, { manifest, create });
+    const bound = typeof found === "function" ? rawCreate : rawCreate.bind(found);
+    defs.set(manifest.name, {
+      manifest,
+      create: (ctx, context) => bound(Object.assign(ctx, { pageId }), context),
+    });
   }
   for (const def of defs.values()) {
     def.children = def.manifest.children.map((ref) => {
@@ -365,6 +384,8 @@ export class WorkbenchService implements Workbenches {
   @Use() private readonly engines!: AgentStateEngines;
 
   private readonly loaded = new Map<string, Loaded>();
+  /** The in-memory page id of each workbench (`projectId/agentId/workbenchId` → `PageSource`). */
+  private readonly pageIds = new Map<string, PageSource>();
   private readonly watchers = new Map<string, { close(): void }>();
   private readonly pending = new Map<string, NodeJS.Timeout>();
   /** The load in flight per workbench: a load takes a compiler run, so two can overlap. */
@@ -425,6 +446,7 @@ export class WorkbenchService implements Workbenches {
       for (const w of this.watchers.values()) w.close();
       for (const l of this.loaded.values()) l.tree?.dispose();
       this.loaded.clear();
+      this.pageIds.clear();
     });
   }
 
@@ -500,10 +522,12 @@ export class WorkbenchService implements Workbenches {
       // the same 404 the session-gated routes answer for an unknown id.
       throw new WorkbenchNotFound("no such workbench");
     }
+    const pageId = this.pageIds.get(key(projectId, agentId, folder.id));
     return {
       id: folder.id,
       name: folder.pkg.name,
       version: folder.pkg.version,
+      ...(pageId !== undefined ? { pageId } : {}),
       revision: folder.revision,
       uiRev: folder.uiRev,
       tabs,
@@ -907,6 +931,9 @@ export class WorkbenchService implements Workbenches {
       l.tree?.dispose();
       this.loaded.delete(k);
     }
+    for (const k of this.pageIds.keys()) {
+      if (k.startsWith(prefix)) this.pageIds.delete(k);
+    }
   }
 
   async whileReleased<T>(projectId: string, agentId: string, work: () => Promise<T>): Promise<T> {
@@ -1012,6 +1039,7 @@ export class WorkbenchService implements Workbenches {
       id,
       name: l.folder.pkg.name,
       version: l.folder.pkg.version,
+      pageId: this.pageIdOf(projectId, agentId, id),
       revision: l.folder.revision,
       uiRev: l.folder.uiRev,
       tabs: l.tabs,
@@ -1038,6 +1066,7 @@ export class WorkbenchService implements Workbenches {
       id: folder.id,
       name: folder.pkg.name,
       version: folder.pkg.version,
+      pageId: this.pageIdOf(projectId, agentId, folder.id),
       revision: folder.revision,
       uiRev: folder.uiRev,
       tabs: [],
@@ -1051,6 +1080,22 @@ export class WorkbenchService implements Workbenches {
         ? { icon: appCenterIconRef(projectId, agentId, folder.id, icon) }
         : {}),
     };
+  }
+
+  /**
+   * The workbench's page id in this server process, minted the first time the workbench is
+   * seen and kept across reloads until it is removed or its Agent is released: the id
+   * `ctx.pageId` and `host.pageId` read, and the `source` (`PageSource`) every Session
+   * `host.createSession` opens records.
+   */
+  private pageIdOf(projectId: string, agentId: string, workbenchId: string): PageSource {
+    const k = key(projectId, agentId, workbenchId);
+    let existing = this.pageIds.get(k);
+    if (existing === undefined) {
+      existing = formatPageId(this.clock.now());
+      this.pageIds.set(k, existing);
+    }
+    return existing;
   }
 
   /** Whether the workbench runs: neither its own off-marker nor the Agent's is there. */
@@ -1247,7 +1292,8 @@ export class WorkbenchService implements Workbenches {
         ...fit.problems,
       ];
       if (misfits.length > 0) throw new Error(misfits.join("\n"));
-      const root = await loadDefs(manifests, entry);
+      const pageId = this.pageIdOf(projectId, agentId, folder.id);
+      const root = await loadDefs(manifests, entry, pageId);
       const own = new WorkbenchSubscriptions({
         channels: this.channels,
         statusOf: (sessionId) => this.runner.statusOf(sessionId),
@@ -1255,7 +1301,7 @@ export class WorkbenchService implements Workbenches {
         log: (line) => this.log.line(`[workbench ${folder.id}] ${line}`),
       });
       subscriptions = own;
-      const host = await this.host(projectId, agentId, folder, own);
+      const host = await this.host(projectId, agentId, folder, own, pageId);
       const modules = await bootModules(root, {
         ifaces: table as unknown as IfaceTable,
         resources: this.resources!,
@@ -1369,6 +1415,7 @@ export class WorkbenchService implements Workbenches {
     agentId: string,
     folder: WorkbenchFolder,
     subscriptions: WorkbenchSubscriptions,
+    pageId: PageSource,
   ) {
     const service = this;
     let state: unknown = await readState(folder.dir);
@@ -1390,6 +1437,7 @@ export class WorkbenchService implements Workbenches {
       (await service.agentConfig.exists(projectId, SYSTEM_AGENT_ID)) &&
       !(await service.agentConfig.isSystemAgent(projectId, SYSTEM_AGENT_ID));
     return {
+      pageId,
       listAgents: () =>
         service.agents
           .list(projectId)
@@ -1426,7 +1474,9 @@ export class WorkbenchService implements Workbenches {
           agentId: target,
           ...(model ? { provider: model.provider, modelId: model.modelId } : {}),
           approvalMode,
-          source: "workbench",
+          // The page's id, so the Sessions one page opened are told apart from another page's
+          // (`PageSource`).
+          source: pageId,
           client: "workbench",
         });
       },
@@ -1497,7 +1547,9 @@ export class WorkbenchService implements Workbenches {
 
   /** Drops a workbench's instance and tells the Project's users it is gone. */
   private forget(projectId: string, agentId: string, workbenchId: string): void {
-    this.unload(key(projectId, agentId, workbenchId));
+    const k = key(projectId, agentId, workbenchId);
+    this.unload(k);
+    this.pageIds.delete(k);
     this.publish(projectId, { type: "workbench_removed", projectId, agentId, workbenchId });
   }
 
@@ -1610,7 +1662,7 @@ export class WorkbenchService implements Workbenches {
   }
 }
 
-export class WorkbenchNotFound extends Error {}
+export { WorkbenchNotFound };
 
 /** A load's hints: the ones about what it serves, then the App Center declaration's. */
 function hintsOf(l: Loaded): string[] {

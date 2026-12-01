@@ -58,13 +58,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocketServer } from "ws";
 import type { WebSocket } from "ws";
 import type { HistoryLinesWindow, HistoryProgress, TraceEventsResponse } from "../src/api/types.js";
-import { machineHistory } from "../src/machines/history-routes.js";
-import { MachineSockets, OWN_SILENCE_MAX_PERIODS } from "../src/machines/machine-sockets.js";
-import type { MachineSocket } from "../src/machines/machine-sockets.js";
-import { LinkActivity } from "../src/machines/link-activity.js";
-import { machinesProxy } from "../src/machines/proxy.js";
-import type { ProxyTarget } from "../src/machines/proxy.js";
-import { TraceCache, dirNameOf } from "../src/machines/trace-cache.js";
+import { machineHistory } from "@prismshadow/penguin-library-machine/history-routes";
+import {
+  MachineSockets,
+  OWN_SILENCE_MAX_PERIODS,
+} from "@prismshadow/penguin-library-machine/machine-sockets";
+import type { MachineSocket } from "@prismshadow/penguin-library-machine/machine-sockets";
+import { LinkActivity } from "@prismshadow/penguin-library-machine/link-activity";
+import { machinesProxy } from "@prismshadow/penguin-library-machine/proxy";
+import type { ProxyTarget } from "@prismshadow/penguin-library-machine/proxy";
+import { TraceCache, dirNameOf } from "@prismshadow/penguin-library-machine/trace-cache";
 import { decodeHistoryHave } from "../src/services/history-wire.js";
 import {
   CACHE_SWEEP_MS,
@@ -72,7 +75,7 @@ import {
   MACHINE_STREAM_STALL_MS,
   MACHINE_STREAM_WATCHDOG_MS,
   SESSION_CONFIRM_TTL_MS,
-} from "../src/machines/history-sync.js";
+} from "@prismshadow/penguin-library-machine/history-sync";
 import { eventReader, manualClock, traceLine, windowRecords } from "./fixtures/history-stream.js";
 import { makeTempRoot, removeTempRoot, waitFor } from "./helpers.js";
 

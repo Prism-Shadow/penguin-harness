@@ -13,9 +13,9 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
-import { machineApi } from "../src/machines/machine-api.js";
-import { waitingOutStarting } from "../src/machines/starting-wait.js";
-import { answeredWhenAsked } from "../src/machines/answer-reason.js";
+import { machineApi } from "@prismshadow/penguin-library-machine/machine-api";
+import { waitingOutStarting } from "@prismshadow/penguin-library-machine/starting-wait";
+import { answeredWhenAsked } from "@prismshadow/penguin-library-machine/answer-reason";
 import { noPlatformResponse, startingResponse } from "../src/hmr/starting.js";
 
 /** A machine's server whose process answers `entry` to the first `times` requests, then its App. */

@@ -45,8 +45,8 @@ import type {
   RsiTokenRow,
 } from "@prismshadow/penguin-library-rsi";
 import type { Access } from "@prismshadow/penguin-library-project";
-import type { AppEnv } from "../auth/middleware.js";
-import { requireHuman } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
 import type { Paths } from "../hmr/capabilities.js";
 import { HttpError, badRequest } from "../http/errors.js";
 import {

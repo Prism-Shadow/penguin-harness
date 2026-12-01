@@ -33,8 +33,8 @@ import type {
   ServerSettingsResponse,
 } from "../../api/types.js";
 import { HttpError } from "../errors.js";
-import { requireHuman } from "../../auth/middleware.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { optionalBoolean, readJson } from "../validate.js";
 import type { ProxyControl } from "../../hmr/capabilities.js";
 

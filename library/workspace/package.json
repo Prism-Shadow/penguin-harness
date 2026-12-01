@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-workspace",
   "version": "0.2.20",
-  "description": "The workspace domain: the WorkspaceFiles mechanism and its service (the Files panel's list / read / write / create / move / delete / search over a Workspace's directory) and the API vocabulary they speak. One package, no server dependencies \u2014 the server imports these; nothing here imports the server.",
+  "description": "The workspace domain: the WorkspaceFiles mechanism and its service (the Files panel's list / read / write / create / move / delete / search over a Workspace's directory) and the API vocabulary they speak. One package, no server dependencies — the server imports these; nothing here imports the server.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -63,7 +63,10 @@
     "./directory-skills": {
       "types": "./dist/directory-skills.d.ts",
       "import": "./dist/directory-skills.js"
-    }
+    },
+    "./web": "./src/web/index.ts",
+    "./web/page-workspace": "./src/web/page-workspace/index.ts",
+    "./web/*": "./src/web/*"
   },
   "scripts": {
     "build": "tsup"
@@ -74,7 +77,14 @@
   },
   "devDependencies": {
     "@types/node": "^24",
-    "tsup": "^8"
+    "tsup": "^8",
+    "@prismshadow/penguin-ui": "workspace:*",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-markdown": "^10.1.0",
+    "react-router": "^8.3.0"
   },
   "private": true
 }

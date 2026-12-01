@@ -29,17 +29,17 @@ const GUARDED: ReadonlyArray<readonly [string, string]> = [
     "library/project/src/web/projects/project-dialogs/security-policy-section.tsx",
     "restoreDefaults",
   ],
-  ["features/machines/machines-page.tsx", "deleteMachine"],
-  ["features/machines/machines-page.tsx", "stopServer"],
-  ["features/machines/machines-page.tsx", "uninstall"],
-  ["features/machines/machines-page.tsx", "reinstall"],
+  ["library/machine/src/web/machines-page.tsx", "deleteMachine"],
+  ["library/machine/src/web/machines-page.tsx", "stopServer"],
+  ["library/machine/src/web/machines-page.tsx", "uninstall"],
+  ["library/machine/src/web/machines-page.tsx", "reinstall"],
   ["library/session/src/web/chat/session/main-chat-dialogs.tsx", "onKillProcess"],
   ["library/organization/src/web/company/org-dialogs.tsx", "dropDraft"],
   ["library/organization/src/web/company/org-dialogs.tsx", "doDelete"],
   ["library/model/src/web/models/preset-sync.tsx", "runPresetSync"],
   ["plugins/browser-automation/src/web/browser-section.tsx", "revokeChrome"],
   ["library/session/src/web/chat/archived-session-stub.tsx", "remove"],
-  ["features/settings/archived-sessions-section.tsx", "deletePending"],
+  ["library/setting/src/web/archived-sessions-section.tsx", "deletePending"],
 ];
 
 const isOnConfirm = (node: ts.Node): node is ts.JsxAttribute =>
