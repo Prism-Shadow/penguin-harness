@@ -1,0 +1,106 @@
+# Nightly validation of the default branch: the complete cross-platform CI pass, plus the full
+# mock-LLM browser e2e suite in four shards. Pushes to main run the affected-only plan; this run
+# is the floor that keeps every OS job and every e2e spec honest.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 19 * * *"
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Commit or tag to validate (defaults to the latest commit)"
+        type: string
+        default: ""
+      run_full_e2e:
+        description: "Run the full mock-LLM browser e2e suite"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ inputs.ref || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # The complete CI pass at the ref: every package, every OS, the release gates.
+  full-ci:
+    uses: ./.github/workflows/ci.yml
+    with:
+      ref: ${{ inputs.ref || github.sha }}
+      full: true
+    secrets: inherit
+
+  # The whole mock-LLM browser suite (packages/web/e2e), split in four shards. The server and Web
+  # App build while the browsers download, as browser-smoke does; SKIP_BUILD=1 makes the e2e
+  # script use those builds. The shards share nothing, so a flaky one can be retried alone.
+  e2e-full:
+    if: ${{ github.event_name == 'schedule' || inputs.run_full_e2e }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+          - { id: "1of4", arg: "1/4" }
+          - { id: "2of4", arg: "2/4" }
+          - { id: "3of4", arg: "3/4" }
+          - { id: "4of4", arg: "4/4" }
+    env:
+      PENGUIN_BUILD_JS_ONLY: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: ./.github/actions/setup
+      - name: Build, with browsers installing alongside
+        run: |
+          pnpm --filter @prismshadow/penguin-web exec playwright install --with-deps chromium webkit >"$RUNNER_TEMP/browsers.log" 2>&1 &
+          browsers=$!
+          pnpm --config.verify-deps-before-run=false --filter '@prismshadow/penguin-server...' --filter '@prismshadow/penguin-web...' --if-present build
+          wait "$browsers" || { cat "$RUNNER_TEMP/browsers.log"; exit 1; }
+      - name: Browser e2e (mock LLM), shard ${{ matrix.shard.arg }}
+        env:
+          SKIP_BUILD: "1"
+        run: pnpm --filter @prismshadow/penguin-web test:e2e -- --shard=${{ matrix.shard.arg }}
+      - name: Browser failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-full-${{ matrix.shard.id }}-diagnostics
+          path: |
+            packages/web/test-results/
+            packages/web/e2e-logs/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # One line per job in the run summary; a failed full-ci or e2e shard fails the run. The e2e
+  # suite is legitimately absent when the dispatch asked for the CI pass alone.
+  summary:
+    if: always()
+    needs: [full-ci, e2e-full]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summarize, and fail when a selected job failed
+        env:
+          FULL_CI: ${{ needs.full-ci.result }}
+          E2E: ${{ needs.e2e-full.result }}
+        run: |
+          {
+            echo "## Nightly validation"
+            echo ""
+            echo "| Job | Result |"
+            echo "| --- | --- |"
+            echo "| full-ci (every package, every OS, the release gates) | \`$FULL_CI\` |"
+            echo "| e2e-full (mock-LLM browser suite, 4 shards) | \`$E2E\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$FULL_CI" in
+            success) ;;
+            *) echo "full-ci: $FULL_CI"; exit 1 ;;
+          esac
+          case "$E2E" in
+            success | skipped) ;;
+            *) echo "e2e-full: $E2E"; exit 1 ;;
+          esac

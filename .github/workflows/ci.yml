@@ -1,5 +1,7 @@
 # CI selects changed packages and their dependents with pnpm.
-# Release calls the same workflow with full=true at the exact release ref.
+# Release calls the same workflow with full=true at the exact release ref, and the nightly
+# workflow calls it the same way against the latest default branch: together with the push runs
+# on main they are the cross-OS floor that pull requests refine (see the plan's summary).
 name: CI
 
 on:
@@ -76,7 +78,11 @@ jobs:
         id: plan
         env:
           CI_BASE: ${{ steps.base.outcome == 'success' && steps.base.outputs.base || '' }}
-          CI_FULL: ${{ inputs.full || false }}
+          # The ci:full label forces a full run the way the dispatch input does.
+          CI_FULL: ${{ inputs.full || contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          # Pull requests keep macOS and Windows for OS-sensitive input alone; pushes, releases
+          # and the nightly run keep the complete cross-OS suite.
+          CI_EVENT: ${{ github.event_name }}
         run: node scripts/ci-plan.mjs
 
   # Prettier reads sources, so this needs no build at all — the cheapest job in the run.

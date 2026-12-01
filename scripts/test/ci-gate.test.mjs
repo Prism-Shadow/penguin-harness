@@ -47,6 +47,18 @@ it("passes successful selected work and only the skips authorized by the plan", 
   assert.doesNotThrow(() => checkCIGate(run(false)));
 });
 
+it("passes a plan that runs the Linux suite while macOS and Windows are skipped", () => {
+  // The pull-request layering: OS-sensitive input alone opens the cross-OS jobs.
+  const needs = run(false);
+  needs.plan.outputs.tests = "true";
+  needs.plan.outputs.typecheck = "true";
+  needs.plan.outputs.e2e = "true";
+  needs.test.result = "success";
+  needs.typecheck.result = "success";
+  needs["browser-smoke"].result = "success";
+  assert.doesNotThrow(() => checkCIGate(needs));
+});
+
 it("fails when planning failed, was cancelled/skipped, or is absent", () => {
   for (const result of ["failure", "cancelled", "skipped", undefined]) {
     const needs = run(false);
