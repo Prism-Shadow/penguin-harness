@@ -21,15 +21,39 @@ permissions:
   contents: read
 
 concurrency:
-  group: nightly-${{ inputs.ref || github.ref }}
+  # event_name in the group: a scheduled run and a dispatch run against the same ref are
+  # distinct runs and must not cancel one another.
+  group: nightly-${{ github.event_name }}-${{ inputs.ref || github.ref }}
   cancel-in-progress: false
 
 jobs:
-  # The complete CI pass at the ref: every package, every OS, the release gates.
+  # Pin the commit both jobs validate: `inputs.ref || github.sha` resolved once, so a push
+  # landing between the jobs' starts cannot split the run across two commits.
+  resolve:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      ref_sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: Resolve the commit under test
+        id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # The complete CI pass at the ref: every package, every OS, the release gates. The
+  # permissions are what the CI plan needs (nx-set-shas reads workflow run history), and the
+  # calling job grants the called workflow its ceiling.
   full-ci:
+    needs: resolve
     uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      actions: read
     with:
-      ref: ${{ inputs.ref || github.sha }}
+      ref: ${{ needs.resolve.outputs.ref_sha }}
       full: true
     secrets: inherit
 
@@ -37,6 +61,7 @@ jobs:
   # App build while the browsers download, as browser-smoke does; SKIP_BUILD=1 makes the e2e
   # script use those builds. The shards share nothing, so a flaky one can be retried alone.
   e2e-full:
+    needs: resolve
     if: ${{ github.event_name == 'schedule' || inputs.run_full_e2e }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -53,7 +78,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.ref || github.sha }}
+          ref: ${{ needs.resolve.outputs.ref_sha }}
       - uses: ./.github/actions/setup
       - name: Build, with browsers installing alongside
         run: |
@@ -61,10 +86,12 @@ jobs:
           browsers=$!
           pnpm --config.verify-deps-before-run=false --filter '@prismshadow/penguin-server...' --filter '@prismshadow/penguin-web...' --if-present build
           wait "$browsers" || { cat "$RUNNER_TEMP/browsers.log"; exit 1; }
+      # xvfb-run: headless X still needs a display server for the pointer-lock API, which
+      # app-center.spec.mjs exercises; without one that spec fails, not skips.
       - name: Browser e2e (mock LLM), shard ${{ matrix.shard.arg }}
         env:
           SKIP_BUILD: "1"
-        run: pnpm --filter @prismshadow/penguin-web test:e2e -- --shard=${{ matrix.shard.arg }}
+        run: xvfb-run --auto-servernum pnpm --filter @prismshadow/penguin-web test:e2e --shard=${{ matrix.shard.arg }}
       - name: Browser failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v4

@@ -19,6 +19,7 @@ function run(selected = true) {
     "installer",
     "runtime",
     "e2e",
+    "live_provider",
   ];
   const jobs = [
     "plugin-versions",
@@ -28,6 +29,7 @@ function run(selected = true) {
     "test-macos",
     "test-windows",
     "installer-e2e",
+    "live-provider-e2e",
     "installer-windows",
     "runtime",
     "browser-smoke",

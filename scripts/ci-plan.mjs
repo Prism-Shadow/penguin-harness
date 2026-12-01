@@ -26,6 +26,11 @@ const isCatalogReadme = (file) => /^(?:plugins\/)?README(?:\.zh)?\.md$/.test(fil
  */
 const OS_SENSITIVE_FILE = /(?:win32|darwin|macos|pty|spawn|process-lock|install\.(?:sh|ps1)$)/i;
 /**
+ * Files whose content branches on the OS without saying so in their name: measured the same way
+ * as the OS-named ones.
+ */
+const OS_SENSITIVE_PATHS = new Set(["library/workspace/src/workspace-files-service.ts"]);
+/**
  * Packages whose own sources carry OS-specific behavior (process spawning, the terminal's ptys,
  * the sandbox plugins, the packed app): a pull request changing one keeps macOS and Windows
  * coverage. Pushes, releases and the nightly run always keep it — they are the cross-OS floor
@@ -38,8 +43,8 @@ const OS_COUPLED_PACKAGES = new Set([
   `${prefix}hmr`,
 ]);
 const isOsCoupledDir = (dir) =>
-  /^library\/(?:terminal|sandbox)\//.test(dir) ||
-  /^plugins\/(?:sandbox-|agent-state-git)/.test(dir);
+  /^library\/(?:terminal|sandbox)(?:\/|$)/.test(dir) ||
+  /^plugins\/(?:sandbox-[a-z]+|agent-state-git)(?:\/|$)/.test(dir);
 /**
  * Packages that read a library package's web half alone: a library change on the server side
  * skips them, and a change on the web side skips the server, which imports only the root barrel.
@@ -193,55 +198,85 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     );
   };
   const closureCache = new Map();
+  /** Files reachable from `entryFiles` through relative imports that stay inside `ownerPath`. */
+  const closureFrom = (ownerPath, entryFiles) => {
+    const seen = new Set();
+    const queue = [...entryFiles];
+    while (queue.length) {
+      const file = queue.pop();
+      if (seen.has(file)) continue;
+      seen.add(file);
+      let text;
+      try {
+        text = readFileSync(join(ownerPath, file), "utf8");
+      } catch {
+        continue;
+      }
+      for (const pattern of IMPORT_SPECS) {
+        for (const match of text.matchAll(pattern)) {
+          const spec = match[1];
+          if (!spec || !spec.startsWith(".")) continue;
+          const base = relative(ownerPath, resolve(ownerPath, dirname(file), spec)).replaceAll(
+            "\\",
+            "/",
+          );
+          if (base.startsWith("..")) continue;
+          const candidates = [
+            base,
+            ...MODULE_EXTENSIONS.map((e) => `${base}.${e}`),
+            ...MODULE_EXTENSIONS.map((e) => `${base}/index.${e}`),
+          ];
+          const target = candidates.find((c) => existsSync(join(ownerPath, c)));
+          if (target && !seen.has(target)) queue.push(target);
+        }
+      }
+    }
+    return seen;
+  };
+  /** A manifest `exports` entry resolved to the source file it ships, when one exists. */
+  const exportSource = (ownerPath, target) => {
+    if (typeof target !== "string") {
+      target = target?.default ?? target?.import ?? target?.types;
+    }
+    if (typeof target !== "string") return null;
+    const stripped = target.replace(/^\.\//, "").replace(/^dist\//, "src/");
+    const candidates = [
+      stripped,
+      ...MODULE_EXTENSIONS.filter((e) => e !== "css" && e !== "scss" && e !== "json").map((e) =>
+        stripped.replace(/\.js$/, `.${e}`),
+      ),
+      ...["ts", "tsx", "js"].map((e) => `${stripped.replace(/\.js$/, "")}/index.${e}`),
+    ];
+    return candidates.find((c) => existsSync(join(ownerPath, c))) ?? null;
+  };
   /**
    * The library package's two halves, as the sets of files each reaches from its entry: the web
-   * half from everything under src/web, the server half from the root barrel src/index. Relative
-   * imports are followed within the package; package-name imports reach across it and are the
-   * dependents' concern.
+   * half from everything under src/web, the server half from the root barrel and every non-web
+   * subpath export — backend packages re-export those subpaths (the server's model-catalog
+   * re-exports library/model's, for one), so a file a web half imports can be server-side too,
+   * and the fail-safe answer for a file no entry reaches is both sides.
    */
   const libraryClosures = (owner) => {
     if (!closureCache.has(owner.name)) {
-      const closureFrom = (entryFiles) => {
-        const seen = new Set();
-        const queue = [...entryFiles];
-        while (queue.length) {
-          const file = queue.pop();
-          if (seen.has(file)) continue;
-          seen.add(file);
-          let text;
-          try {
-            text = readFileSync(join(owner.path, file), "utf8");
-          } catch {
-            continue;
-          }
-          for (const pattern of IMPORT_SPECS) {
-            for (const match of text.matchAll(pattern)) {
-              const spec = match[1];
-              if (!spec || !spec.startsWith(".")) continue;
-              const base = relative(
-                owner.path,
-                resolve(owner.path, dirname(file), spec),
-              ).replaceAll("\\", "/");
-              if (base.startsWith("..")) continue;
-              const candidates = [
-                base,
-                ...MODULE_EXTENSIONS.map((e) => `${base}.${e}`),
-                ...MODULE_EXTENSIONS.map((e) => `${base}/index.${e}`),
-              ];
-              const target = candidates.find((c) => existsSync(join(owner.path, c)));
-              if (target && !seen.has(target)) queue.push(target);
-            }
-          }
-        }
-        return seen;
-      };
       const webEntries = filesUnder(join(owner.path, "src/web"), "src/web");
       const barrel = MODULE_EXTENSIONS.map((e) => `src/index.${e}`).find((f) =>
         existsSync(join(owner.path, f)),
       );
+      let manifest;
+      try {
+        manifest = JSON.parse(readFileSync(join(owner.path, "package.json"), "utf8"));
+      } catch {
+        manifest = {};
+      }
+      const serverSeeds = [];
+      for (const [key, target] of Object.entries(manifest.exports ?? {})) {
+        if (key === "./package.json" || key === "./web" || key.startsWith("./web/")) continue;
+        const source = exportSource(owner.path, target);
+        if (source) serverSeeds.push(source);
+      }
       closureCache.set(owner.name, {
-        web: closureFrom(webEntries),
-        server: barrel ? closureFrom([barrel]) : new Set(),
+        web: closureFrom(owner.path, webEntries),
+        server: closureFrom(owner.path, [...(barrel ? [barrel] : []), ...serverSeeds]),
       });
     }
     return closureCache.get(owner.name);
@@ -264,19 +299,6 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     if (/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(rest)) return "server";
     return "both";
   };
-  const pluginWebHalfCache = new Map();
-  /** Whether the plugin ships a web half the Web App imports (the `./web` export). */
-  const pluginHasWebHalf = (owner) => {
-    if (!pluginWebHalfCache.has(owner.name)) {
-      try {
-        const manifest = JSON.parse(readFileSync(join(owner.path, "package.json"), "utf8"));
-        pluginWebHalfCache.set(owner.name, Boolean(manifest.exports?.["./web"]));
-      } catch {
-        pluginWebHalfCache.set(owner.name, false);
-      }
-    }
-    return pluginWebHalfCache.get(owner.name);
-  };
   /** The file's text at a revision, or null where it does not exist. */
   const show = (rev, file) => {
     try {
@@ -284,6 +306,52 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     } catch {
       return null;
     }
+  };
+  const manifestExports = (text) => {
+    try {
+      return JSON.parse(text).exports ?? {};
+    } catch {
+      return {};
+    }
+  };
+  const pluginWebHalfCache = new Map();
+  /**
+   * Whether the plugin ships a web half the Web App imports (the `./web` export), as the base or
+   * the current tree says: a change that removes the export and its sources still selects the
+   * web side, whose generated table reads both.
+   */
+  const pluginHasWebHalf = (owner) => {
+    if (!pluginWebHalfCache.has(owner.name)) {
+      let atHead;
+      try {
+        atHead = readFileSync(join(owner.path, "package.json"), "utf8");
+      } catch {
+        atHead = null;
+      }
+      pluginWebHalfCache.set(
+        owner.name,
+        Boolean(
+          manifestExports(show(base, `${owner.dir}/package.json`) ?? "")["./web"] ??
+          manifestExports(atHead ?? "")["./web"],
+        ),
+      );
+    }
+    return pluginWebHalfCache.get(owner.name);
+  };
+  const pluginClosureCache = new Map();
+  /**
+   * The plugin files its web half reaches through relative imports: the server half owns the
+   * rest of src/, so a change to one of these files is read by both halves and runs both sides
+   * (storage's src/types.ts, which its web half imports beside the backend, for one).
+   */
+  const pluginWebClosure = (owner) => {
+    if (!pluginClosureCache.has(owner.name)) {
+      pluginClosureCache.set(
+        owner.name,
+        closureFrom(owner.path, filesUnder(join(owner.path, "src/web"), "src/web")),
+      );
+    }
+    return pluginClosureCache.get(owner.name);
   };
   /**
    * The precise readers of a plugin or library file, in place of the blanket "everything reads
@@ -304,21 +372,53 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
    * Returns true when the file's readers are fully described here.
    */
   const applyPreciseEdge = (owner, file) => {
+    if (owner.dir === "packages/web-plugin") {
+      // The plugin SDK is browser-only: no server-side package reads it, and its web consumers
+      // (the Web App, the gallery, the libraries' web halves) run from the web side's selection.
+      // Expanding the package's dependents would cascade into the server through the libraries
+      // that resolve it.
+      addDirect(owner.name);
+      add(`${prefix}web`);
+      return true;
+    }
     if (owner.dir.startsWith("plugins/")) {
       const rest = file.slice(owner.dir.length + 1);
       addDirect(owner.name);
       if (PLUGIN_METADATA.test(rest)) {
         addDirect(`${prefix}landing`);
         addServerReader();
-        // The web table is generated from the manifests' exports, so the Web App rebuilds too.
-        if (rest === "package.json" && pluginHasWebHalf(owner)) addDirect(`${prefix}web`);
+        // The web table is generated from the manifests' exports, so the Web App rebuilds —
+        // with its dependents, when the change removes the export a web half shipped through.
+        if (rest === "package.json" && pluginHasWebHalf(owner)) add(`${prefix}web`);
       } else if (rest.startsWith("src/web/")) {
         // The plugin's web half: only the Web App imports it.
         if (pluginHasWebHalf(owner)) add(`${prefix}web`);
-      } else if (rest.startsWith("src/") || PLUGIN_BUILD_CONFIG.test(rest)) {
+      } else if (rest.startsWith("src/cli/")) {
+        // The `./cli` inputs the CLI's command graph generates its ifaces from.
+        addDirect(`${prefix}cli`);
+      } else if (rest.startsWith("test/server/")) {
+        // The server's suites import the plugin's server-side test helpers directly.
         addServerAppEdge();
-        // The desktop's suite imports the agent-state-git module the packed app carries.
-        if (owner.dir === "plugins/agent-state-git") addDirect(`${prefix}desktop`);
+      } else if (rest.startsWith("src/server/")) {
+        addServerAppEdge();
+        // The desktop's suite imports the agent-state-git module the packed app carries, and
+        // the runtime job's bundled-CLI check exercises the plugin the app packs.
+        if (owner.dir === "plugins/agent-state-git") {
+          addDirect(`${prefix}desktop`);
+          runtimeForPackedChecks = true;
+        }
+      } else if (rest.startsWith("src/") || PLUGIN_BUILD_CONFIG.test(rest)) {
+        if (pluginWebClosure(owner).has(rest)) {
+          // The plugin's two halves both reach this file: run both sides through the plain
+          // graph rather than guessing one.
+          add(owner.name);
+        } else {
+          addServerAppEdge();
+          if (owner.dir === "plugins/agent-state-git") {
+            addDirect(`${prefix}desktop`);
+            runtimeForPackedChecks = true;
+          }
+        }
       } else if (rest.startsWith("hooks/")) {
         // Hooks are loaded at runtime; core's suite executes the goal hooks' scripts.
         if (owner.dir === "plugins/goal") addDirect(`${prefix}core`);
@@ -610,12 +710,16 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         ),
     );
   // The installer exercises the CLI the app ships: it runs for direct CLI changes and CLI
-  // relocks, the install scripts, and the packaging path that stages what it bundles — not for
-  // packages that merely resolve the CLI transitively.
+  // relocks, the install scripts, the packaging scripts that stage what it bundles, and the
+  // inputs of the download page it is served from — not for packages that merely resolve the
+  // CLI transitively.
   const installer =
     full ||
-    packaging ||
     relocked.has(`${prefix}cli`) ||
+    files.includes("pnpm-lock.yaml") ||
+    files.some((file) => CI_ONLY.get(file) === "packaging") ||
+    files.includes("packages/landing/src/lib/download-source.ts") ||
+    files.includes("packages/core/src/index.ts") ||
     files.some((file) => file.startsWith("packages/cli/")) ||
     files.some((file) => /(^|\/)install\.(sh|ps1)$/.test(file));
   // The app electron-builder packs is the desktop with the dependencies it resolves.
@@ -625,14 +729,13 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     relocked.has(`${prefix}desktop`) ||
     runtimeForPackedChecks;
   // A pull request keeps macOS and Windows for OS-sensitive input alone: OS-coupled packages'
-  // own sources, OS-named files, lockfile re-resolution, and the packaging, installer and
-  // runtime paths. Pushes, releases and full runs keep the complete cross-OS suite.
+  // own sources, OS-named files, lockfile re-resolution, and the installer and runtime paths.
+  // Pushes, releases and full runs keep the complete cross-OS suite.
   const osSensitive =
     event !== "pull_request" ||
     full ||
     relocked.size > 0 ||
-    files.some((file) => OS_SENSITIVE_FILE.test(file)) ||
-    packaging ||
+    files.some((file) => OS_SENSITIVE_FILE.test(file) || OS_SENSITIVE_PATHS.has(file)) ||
     installer ||
     runtime ||
     [...changedOwners].some((name) => {
@@ -665,6 +768,10 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       ],
     },
     e2e: full || has("web") || serverForApp || graphAffected.has(`${prefix}server`),
+    // The live provider tests call the model APIs: they run when the core sources that speak
+    // to the providers changed (or everything did). They cost API credits and a secret, so
+    // they never ride along with a package that merely resolves core.
+    live_provider: full || files.some((file) => file.startsWith("packages/core/src/llm/")),
   };
 }
 
@@ -687,7 +794,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const crossOS = plan.full
       ? "Cross-OS tests (macOS, Windows) run in full."
       : plan.macos_tests || plan.windows_tests
-        ? "Cross-OS tests (macOS, Windows) run: OS-sensitive input changed (an OS-coupled package's own sources, an OS-named file, the lockfile, or the packaging, installer or runtime paths)."
+        ? "Cross-OS tests (macOS, Windows) run: OS-sensitive input changed (an OS-coupled package's own sources, an OS-named or OS-branched file, the lockfile, or the installer or runtime paths)."
         : "Cross-OS tests (macOS, Windows) are skipped: no OS-sensitive input changed. Pushes to main and the nightly workflow keep the complete cross-OS suite; the ci:full label forces it on a pull request.";
     appendFileSync(
       process.env.GITHUB_STEP_SUMMARY,

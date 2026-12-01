@@ -16,6 +16,7 @@ export function checkCIGate(needs) {
     "test-macos": "macos_tests",
     "test-windows": "windows_tests",
     "installer-e2e": "installer",
+    "live-provider-e2e": "live_provider",
     "installer-windows": "installer",
     runtime: "runtime",
     "browser-smoke": "e2e",
