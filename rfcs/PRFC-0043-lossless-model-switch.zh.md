@@ -4,14 +4,12 @@
 
 - Feature Name: `lossless-model-switch`
 - Start Date: 2026-11-30
-- PRFC PR: none yet (native to this repository)
-- Design Issue: [Prism-Shadow/penguin-harness#1962](https://github.com/Prism-Shadow/penguin-harness/issues/1962)
-- Implementation PR: —（本 RFC 落地后由独立实现 PR 承载）
+- 相关：[PRFC-0045](./PRFC-0045-model-compaction-threshold.zh.md)「按模型自动推导的压缩阈值」（[Prism-Shadow/penguin-harness#2001](https://github.com/Prism-Shadow/penguin-harness/pull/2001)）
 
 ## Summary
 [summary]: #summary
 
-本 RFC 将 [`packages/core/src/session.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/session.ts) 中的会话内模型切换与强制上下文压缩解耦。
+本 RFC 将 `packages/core/src/session.ts` 中的会话内模型切换与强制上下文压缩解耦。
 
 它新增显式的 `mode` 选项，支持 `"auto"`、`"preserve"` 与 `"compact"`，缺省为 `"auto"`。
 
@@ -28,7 +26,7 @@ Session 保留已提交的 [AMSP](./PRFC-0018-amsp.zh.md#reference-level-explana
 
 ### 强制压缩在任务中途抹掉精确代码上下文
 
-目前只要 `sessionTurns > 0`，[`packages/core/src/session.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/session.ts#L1057-L1119) 中的 `Session.switchModel` 总会先压缩整段对话。
+目前只要 `sessionTurns > 0`，`packages/core/src/session.ts` 中的 `Session.switchModel` 总会先压缩整段对话。
 
 开发者常先用快模型读源码并跑测试。
 
@@ -75,7 +73,7 @@ Session 保留已提交的 [AMSP](./PRFC-0018-amsp.zh.md#reference-level-explana
 
 ### 三种模式的行为
 
-- **`"auto"`**：缺省模式。只要估算的上下文 Token 低于目标模型的有效压缩阈值，就自动选用 `"preserve"`。
+- **`"auto"`**：缺省模式。只要估算的上下文 Token 低于目标模型的[压缩阈值](./PRFC-0045-model-compaction-threshold.zh.md#guide-level-explanation)，就自动选用 `"preserve"`。
 
   当估算的上下文 Token 达到或超过该阈值时，`"auto"` 自动回退为 `"compact"`。
 
@@ -117,7 +115,7 @@ Session 保留已提交的 [AMSP](./PRFC-0018-amsp.zh.md#reference-level-explana
 
 假设当前会话累积了 90K Token，用户切往本地 32K 模型。
 
-该目标模型的有效压缩阈值为 24,576 Token。
+该目标模型的自动压缩阈值为 24,576 Token。
 
 在 `"auto"` 下，Web App 发现 90K 超出 24,576。它先弹出确认框，确认后跑 `"compact"`。
 
@@ -125,7 +123,7 @@ Session 保留已提交的 [AMSP](./PRFC-0018-amsp.zh.md#reference-level-explana
 
 ### Web App 与 CLI 交互体验
 
-在 [`packages/web/src/features/chat/`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/web/src/features/chat) 中，零轮次或命中 `"preserve"` 时点击目标模型会直接切换，不弹确认框。
+在 `library/session/src/web/chat/` 中，零轮次或命中 `"preserve"` 时点击目标模型会直接切换，不弹确认框。
 
 当 `sessionTurns > 0` 且满足 `"preserve"` 时，选择器同时提供显式的「压缩并切换」次要操作。
 
@@ -138,7 +136,7 @@ Session 保留已提交的 [AMSP](./PRFC-0018-amsp.zh.md#reference-level-explana
 
 ### SDK 接口与上下文预算判定
 
-[`packages/core/src/session.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/session.ts#L260-L266) 中的 `ModelSwitchOptions` 新增可选字段 `mode`：
+`packages/core/src/session.ts` 中的 `ModelSwitchOptions` 新增可选字段 `mode`：
 
 ```ts
 export type ModelSwitchMode = "auto" | "preserve" | "compact";
@@ -154,11 +152,11 @@ export interface ModelSwitchOptions {
 
 `ModelSwitchRefusal` 新增 `"context_exceeds_target"`，当 `"preserve"` 超出目标预算时在发出事件前由 `ModelSwitchRefusedError` 抛出。
 
-预算计算直接复用 [`packages/core/src/llm/context-limits.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/context-limits.ts#L229-L233) 中的 `effectiveMaxContextLength`：
+目标预算就是 [PRFC-0045](./PRFC-0045-model-compaction-threshold.zh.md#reference-level-explanation) 为目标模型的 `[[models]]` 条目推导出的压缩阈值，也就是切换完成后 Agent 的压缩检查读取的那个数：
 
-- 当 `configuredMaxContextLength > 0` 时，预算为 `min(configuredMaxContextLength, window - compactionReserve(window))`，未配窗口时回退至 `DEFAULT_CONTEXT_WINDOW`。
+- 压缩开启时，预算为目标模型的自动阈值；Agent 设了手动阈值时取手动阈值，上限为目标窗口减去该窗口的预留量。
 
-- 当 `configuredMaxContextLength <= 0` 且 `resolveContextWindow(targetContextWindow)` 有定义时，上限取 `targetContextWindow - OUTPUT_SAFETY_MARGIN - MIN_OUTPUT_TOKENS`。
+- 压缩关闭（`max_context_length` 为 `-1`）且 `resolveContextWindow(targetContextWindow)` 有定义时，上限取 `targetContextWindow - OUTPUT_SAFETY_MARGIN - MIN_OUTPUT_TOKENS`。
 
   达到或超出该上限时，`"preserve"` 以 `context_exceeds_target` 拒绝，而 `"auto"` 回退至 `handOverContext` 执行 `"compact"`。
 
@@ -172,7 +170,7 @@ export interface ModelSwitchOptions {
 
 刚完成压缩、`fromCompaction` 为真且 `this.sessionTurns === 0` 时，`"auto"` 与 `"preserve"` 直接替换目标上下文，不重复压缩。
 
-在 [`packages/server/src/runtime/session-manager.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/runtime/session-manager.ts#L2022-L2088) 带 `{ switchTo }` 的 `ensureEntry` 中，哪怕 `entry.stranded` 为真，`SessionLoader.load` 也已通过 `resumeTrace` 载入完整 `history`。
+在 `packages/server/src/runtime/session-manager.ts` 带 `{ switchTo }` 的 `ensureEntry` 中，哪怕 `entry.stranded` 为真，`SessionLoader.load` 也已通过 `resumeTrace` 载入完整 `history`。
 
 当 `sessionTurns > 0` 时，`Session.switchModel` 在触碰旧模型前先完成 `"auto"` 或 `"preserve"` 判定：
 
@@ -186,9 +184,9 @@ export interface ModelSwitchOptions {
 
    若此时 `from` 不可达，`switchModel` 在不调用 `from` 的前提下写入 `[model_switch_from]` 移交提示。
 
-4. 走 `"preserve"` 时，[`packages/core/src/engine/context-engine.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/engine/context-engine.ts) 在内存中保留已提交的 `CompleteModelMessage[]`，仅在压缩时清空。
+4. 走 `"preserve"` 时，`packages/core/src/engine/context-engine.ts` 在内存中保留已提交的 `CompleteModelMessage[]`，仅在压缩时清空。
 
-5. [`packages/core/src/agent.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/agent.ts) 的 `assembleContext` 直接固定开启分片的 `current.systemPrompt`。它不再从磁盘重读 `AGENTS.md`、Memory、Skills 或日期。
+5. `packages/core/src/agent.ts` 的 `assembleContext` 直接固定开启分片的 `current.systemPrompt`。它不再从磁盘重读 `AGENTS.md`、Memory、Skills 或日期。
 
    这既与开启分片上的 `resumeSession` 一致，也能在切回模型 A 时保住缓存前缀命中。
 
@@ -196,7 +194,7 @@ export interface ModelSwitchOptions {
 
    开启器同时更新 `Environment` 的 `toolConfig`、`vault` 与 `visionDescriber`，复用 `ToolCallIdAllocator`，并在工具集变化时发出 `tool_list_ready`。
 
-6. `ContextEngine` 生成净化后的 `CompleteModelMessage[]` 投影，传入 [`packages/core/src/llm/generative-model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/generative-model.ts#L1183-L1201) 的 `GenerativeModel.setHistory`。
+6. `ContextEngine` 生成净化后的 `CompleteModelMessage[]` 投影，传入 `packages/core/src/llm/generative-model.ts` 的 `GenerativeModel.setHistory`。
 
 7. `ContextEngine` 替换 `this.llm`，保留 `sessionTurns` 与 `pendingCarryOver`，并保持 `pendingTraceRotation` 为 `false`。
 
@@ -204,13 +202,13 @@ export interface ModelSwitchOptions {
 
 ### 零新增 AMSP 记录类型与 Trace 恢复重放
 
-按 [PRFC-0018](./PRFC-0018-amsp.zh.md#reference-level-explanation) 与 [`packages/amsp/src/records/types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/types.ts)，本设计不加新记录类型或 `model_msg` 字段。
+按 [PRFC-0018](./PRFC-0018-amsp.zh.md#reference-level-explanation) 与 `packages/amsp/src/records/types.ts`，本设计不加新记录类型或 `model_msg` 字段。
 
 自 [`#1653`](https://github.com/Prism-Shadow/penguin-harness/pull/1653) 起，`Session.switchModel` 已直接把 `session_update` 写进当前分片，不再提前新建空分片文件。
 
-在 [`packages/core/src/trace/resume.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/trace/resume.ts#L450-L546) 的逐轮重放循环中，`session_update` 属于 `event_msg`，本就不会清空 `history` 或 `sessionTurns`。
+在 `packages/core/src/trace/resume.ts` 的逐轮重放循环中，`session_update` 属于 `event_msg`，本就不会清空 `history` 或 `sessionTurns`。
 
-一旦 `session_update` 之后出现新的 `request_begin`，[`packages/amsp/src/records/context-state.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/context-state.ts#L62-L72) 中的 `pendingModel` 也已返回 `undefined`。
+一旦 `session_update` 之后出现新的 `request_begin`，`packages/amsp/src/records/context-state.ts` 中的 `pendingModel` 也已返回 `undefined`。
 
 只需三处细微对齐，就能让无损切换刚结束、尚未发出下一轮请求的分片同样保持开启：
 
@@ -220,25 +218,25 @@ export interface ModelSwitchOptions {
 
    因 `from` 凭据缺失或失效而无法调用时，则在 `compaction_end` 上标记 `error_code: "auth"`。
 
-2. **末尾未伴随压缩的 `session_update` 保持 `history` 开启。** 在 [`packages/core/src/trace/resume.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/trace/resume.ts#L581-L605) 中，末尾不含 `closingCompaction` 的 `session_update` 不再丢弃 `history` 改发 `[model_switch_from]`。
+2. **末尾未伴随压缩的 `session_update` 保持 `history` 开启。** 在 `packages/core/src/trace/resume.ts` 中，末尾不含 `closingCompaction` 的 `session_update` 不再丢弃 `history` 改发 `[model_switch_from]`。
 
    `resumeTrace` 直接按每条 `session_update` 更新当前生效的 `provider` 与 `model_id`，同时完整保留 `history` 与 `sessionTurns`。
 
-3. **上下文统计、计费分析与会话分叉同步对齐。** [`library/trace/src/context-breakdown.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/trace/src/context-breakdown.ts) 与 [`packages/server/src/services/context-breakdown.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/services/context-breakdown.ts) 仅在存在 `closingCompaction` 时将分片标为已关闭。
+3. **上下文统计、计费分析与会话分叉同步对齐。** `library/trace/src/context-breakdown.ts` 与 `packages/server/src/services/context-breakdown.ts` 仅在存在 `closingCompaction` 时将分片标为已关闭。
 
-   [`library/trace/src/trace-service.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/trace/src/trace-service.ts) 的 `readPage`、`analyzeRecords` 与 `forkSessionTrace` 跟踪分片内的 `session_update`。它们据此更新展示模型、单价与分叉模型。
+   `library/trace/src/trace-service.ts` 的 `readPage`、`analyzeRecords` 与 `forkSessionTrace` 跟踪分片内的 `session_update`。它们据此更新展示模型、单价与分叉模型。
 
 ### 内存态来源模型映射与跨供应商思维块净化
 
-在 [`packages/amsp/src/records/types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/types.ts#L205-L280) 中，`ThinkingPayload` 含可读文本 `thinking: string` 与存放加密签名的可选 `fidelity?: Fidelity`。
+在 `packages/amsp/src/records/types.ts` 中，`ThinkingPayload` 含可读文本 `thinking: string` 与存放加密签名的可选 `fidelity?: Fidelity`。
 
 `InlineThinkingPayload` 含 base64 编码的 `data: string`、`mime_type: string` 与可选 `fidelity?: Fidelity`，承载二进制或脱敏推理状态。
 
 `TextPayload`、`InlineDataPayload` 与 `ToolCallPayload` 同样带有可选 `fidelity?: Fidelity`，用于保存阶段标记与思维签名。
 
-[`packages/core/src/llm/generative-model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/generative-model.ts#L170-L185) 的 `GenerativeModel.setHistory` 只接收 `CompleteModelMessage[]` 类型的 `model_msg` 记录，`session_meta` 与 `session_update` 不会进入该数组。
+`packages/core/src/llm/generative-model.ts` 的 `GenerativeModel.setHistory` 只接收 `CompleteModelMessage[]` 类型的 `model_msg` 记录，`session_meta` 与 `session_update` 不会进入该数组。
 
-同时 [`packages/core/src`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core/src) 遵守零供应商特判规则，绝不硬编码模型或厂商名称。
+同时 `packages/core/src` 遵守零供应商特判规则，绝不硬编码模型或厂商名称。
 
 因此 `resumeTrace` 与 `ContextEngine` 在每轮提交时维护纯内存态的 `WeakMap<AmspRecord, ModelRef>`，记录每轮的来源模型。
 
@@ -264,7 +262,7 @@ export interface ModelSwitchOptions {
 
 磁盘上的 Trace 分片原样保留所有 `image_url`、`inline_data` 与 `tool_call_output.images`，供日后切回视觉模型时使用。
 
-调用 `llm.setHistory` 前，`ContextEngine` 复用 [`packages/core/src/engine/rejected-images.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/engine/rejected-images.ts) 的非原地替换模式在内存中折叠历史图片。
+调用 `llm.setHistory` 前，`ContextEngine` 复用 `packages/core/src/engine/rejected-images.ts` 的非原地替换模式在内存中折叠历史图片。
 
 历史 `image_url` 与图片 `inline_data` 映射为纯文本说明，`tool_call_output` 剥离 `images` 并保留 `tool_call_id`。
 
@@ -272,23 +270,23 @@ export interface ModelSwitchOptions {
 
 ### 服务端 HTTP 接口、`SessionManager`、Web App 与 CLI
 
-- **HTTP 路由**：[`packages/server/src/http/routes/sessions.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/http/routes/sessions.ts#L1632-L1664) 的 `POST /api/sessions/:sessionId/switch-model` 接收可选 `mode?: "auto" | "preserve" | "compact"`，缺省为 `"auto"`。
+- **HTTP 路由**：`packages/server/src/http/routes/sessions.ts` 的 `POST /api/sessions/:sessionId/switch-model` 接收可选 `mode?: "auto" | "preserve" | "compact"`，缺省为 `"auto"`。
 
-- **拒绝状态码**：带 `"context_exceeds_target"` 的 `ModelSwitchRefusedError` 映射为 HTTP `409`，并在 [`packages/server/src/cli/session-runtime.messages.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/cli/session-runtime.messages.ts) 中提供 CLI 拒绝提示。
+- **拒绝状态码**：带 `"context_exceeds_target"` 的 `ModelSwitchRefusedError` 映射为 HTTP `409`，并在 `packages/server/src/cli/session-runtime.messages.ts` 中提供 CLI 拒绝提示。
 
-- **`SessionManager.startSwitch`**：在 [`packages/server/src/runtime/session-manager.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/runtime/session-manager.ts#L2031-L2154) 中，`"preserve"` 广播 `session_update`、更新数据库行并清除 `entry.stranded`，不再发出虚假的 `"compacting"` 状态。
+- **`SessionManager.startSwitch`**：在 `packages/server/src/runtime/session-manager.ts` 中，`"preserve"` 广播 `session_update`、更新数据库行并清除 `entry.stranded`，不再发出虚假的 `"compacting"` 状态。
 
   当 `whenIdle: true` 排队到 `RuntimeEntry.queuedModel` 时，它会保存 `mode` 并先通过 `validateSwitchTarget` 校验目标。
 
   待当前运行结束后，它再检查上下文预算。
 
-- **Web App**：[`packages/web/src/features/chat/model-switch.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/chat/model-switch.ts) 的 `SwitchContextShape` 检查 `trailingCompaction`，并对比当前活跃 Token 与目标模型的 `effectiveMaxContextLength`。
+- **Web App**：`library/session/src/web/chat/model-switch.ts` 的 `SwitchContextShape` 检查 `trailingCompaction`，并对比当前活跃 Token 与目标模型的压缩阈值。
 
   `"empty"`、`"compacted"` 与 `"preserve"` 直接以 `mode: "auto"` 发起请求，不弹确认框，同时保留「压缩并切换」入口。
 
   `"compact"` 与 `"handover"` 仅在确实需要压缩或移交时打开确认对话框。
 
-- **CLI**：[`packages/cli/src/switch-model-command.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/cli/src/switch-model-command.ts) 解析 `--preserve` 与 `--compact`，并更新 [`packages/server/src/cli/commands/chat.messages.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/cli/commands/chat.messages.ts) 和 [`packages/server/src/cli/commands/run.messages.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/cli/commands/run.messages.ts) 的帮助文案。
+- **CLI**：`packages/cli/src/switch-model-command.ts` 解析 `--preserve` 与 `--compact`，并更新 `packages/server/src/cli/commands/chat.messages.ts` 和 `packages/server/src/cli/commands/run.messages.ts` 的帮助文案。
 
 ## Invariants
 [invariants]: #invariants
@@ -355,7 +353,7 @@ export interface ModelSwitchOptions {
 
 把已提交轮次复制进新分片会让 JSONL 记录翻倍，还会污染搜索并破坏消息唯一性。
 
-跨分片拼接重放则会打破 [`packages/core/src/trace/resume.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/trace/resume.ts) 与 [`library/trace/src/context-breakdown.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/trace/src/context-breakdown.ts) 中单个开启分片即完整活跃上下文的前提。
+跨分片拼接重放则会打破 `packages/core/src/trace/resume.ts` 与 `library/trace/src/context-breakdown.ts` 中单个开启分片即完整活跃上下文的前提。
 
 让 `"preserve"` 留在当前分片内，以零重复记录保住了这一单分片结构。
 
@@ -378,7 +376,7 @@ export interface ModelSwitchOptions {
 
 [Codex CLI](https://github.com/openai/codex) 与 [OpenCode](https://github.com/sst/opencode) 同样原地切模型，仅在逼近窗口时压缩。
 
-[MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) 将通用 `UniMessage` 与私有 `fidelity` 隔离，为 [`packages/core/src/llm/generative-model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/generative-model.ts) 提供了清晰边界。
+[MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) 将通用 `UniMessage` 与私有 `fidelity` 隔离，为 `packages/core/src/llm/generative-model.ts` 提供了清晰边界。
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
@@ -389,7 +387,7 @@ export interface ModelSwitchOptions {
 
   实现评审阶段将确认对磁盘上这类存量分片直接走无损重放是否符合预期。
 
-- **同供应商同系列模型的签名兼容**：为保证 [`packages/core/src`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core/src) 不含供应商规则，核心层按 `provider` 与 `model_id` 精确相等判定。
+- **同供应商同系列模型的签名兼容**：为保证 `packages/core/src` 不含供应商规则，核心层按 `provider` 与 `model_id` 精确相等判定。
 
   后续是否由 [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) 提供同系列兼容判断，可独立演进且不改 Trace 格式。
 

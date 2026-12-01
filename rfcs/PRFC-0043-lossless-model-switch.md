@@ -4,14 +4,12 @@
 
 - Feature Name: `lossless-model-switch`
 - Start Date: 2026-11-30
-- PRFC PR: none yet (native to this repository)
-- Design Issue: [Prism-Shadow/penguin-harness#1962](https://github.com/Prism-Shadow/penguin-harness/issues/1962)
-- Implementation PR: — (carried by its own implementation pull request once this RFC lands)
+- Related: [PRFC-0045](./PRFC-0045-model-compaction-threshold.md) "Per-Model Automatic Compaction Threshold" ([Prism-Shadow/penguin-harness#2001](https://github.com/Prism-Shadow/penguin-harness/pull/2001))
 
 ## Summary
 [summary]: #summary
 
-This RFC decouples in-session model switching in [`packages/core/src/session.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/session.ts) from mandatory context compaction.
+This RFC decouples in-session model switching in `packages/core/src/session.ts` from mandatory context compaction.
 
 It adds an explicit `mode` option accepting `"auto"`, `"preserve"`, or `"compact"`, with `"auto"` as the default.
 
@@ -28,7 +26,7 @@ Current model switching causes three issues in active sessions.
 
 ### Mandatory compaction erases exact code context mid-task
 
-Today, `Session.switchModel` in [`packages/core/src/session.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/session.ts#L1057-L1119) always compacts the conversation whenever `sessionTurns > 0`.
+Today, `Session.switchModel` in `packages/core/src/session.ts` always compacts the conversation whenever `sessionTurns > 0`.
 
 Developers often read files and run tests on a fast model first.
 
@@ -75,7 +73,7 @@ The target model starts blind unless it reads raw JSONL files, even when prior t
 
 ### How the three modes behave
 
-- **`"auto"`**: The default mode. It picks `"preserve"` whenever estimated context tokens fit below the target model's effective compaction threshold.
+- **`"auto"`**: The default mode. It picks `"preserve"` whenever estimated context tokens fit below the target model's [compaction threshold](./PRFC-0045-model-compaction-threshold.md#guide-level-explanation).
 
   When estimated context tokens meet or exceed that threshold, `"auto"` falls back to `"compact"`.
 
@@ -117,7 +115,7 @@ Because the turns fit, `"preserve"` swaps straight to Provider Y and sends zero 
 
 Suppose a Session holds 90K tokens and the user picks a local 32K model.
 
-That target's effective compaction threshold is 24,576 tokens.
+That target's automatic compaction threshold is 24,576 tokens.
 
 Under `"auto"`, the Web App sees 90K exceeds 24,576 and opens the compaction confirmation dialog before running `"compact"`.
 
@@ -125,7 +123,7 @@ If an API caller explicitly sends `mode: "preserve"`, the server refuses with `4
 
 ### Web App and CLI experience
 
-In [`packages/web/src/features/chat/`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/web/src/features/chat), picking a target model switches immediately with no modal on zero-turn or `"preserve"` switches.
+In `library/session/src/web/chat/`, picking a target model switches immediately with no modal on zero-turn or `"preserve"` switches.
 
 When `sessionTurns > 0` and `"preserve"` applies, the picker also offers an explicit `"Compact & switch"` secondary action.
 
@@ -138,7 +136,7 @@ In `penguin chat`, `/switch-model <provider> <model_id>` defaults to `"auto"` an
 
 ### SDK surface and budget check
 
-`ModelSwitchOptions` in [`packages/core/src/session.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/session.ts#L260-L266) gains an optional `mode`:
+`ModelSwitchOptions` in `packages/core/src/session.ts` gains an optional `mode`:
 
 ```ts
 export type ModelSwitchMode = "auto" | "preserve" | "compact";
@@ -154,11 +152,11 @@ export interface ModelSwitchOptions {
 
 `ModelSwitchRefusal` gains `"context_exceeds_target"`, thrown via `ModelSwitchRefusedError` before emitting any event when `"preserve"` exceeds the target budget.
 
-Budget calculation reuses `effectiveMaxContextLength` in [`packages/core/src/llm/context-limits.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/context-limits.ts#L229-L233):
+The target budget is the compaction threshold [PRFC-0045](./PRFC-0045-model-compaction-threshold.md#reference-level-explanation) derives for the target model's `[[models]]` entry, the number the Agent's compaction check reads once the switch completes:
 
-- When `configuredMaxContextLength > 0`, the budget is `min(configuredMaxContextLength, window - compactionReserve(window))`, defaulting unconfigured windows to `DEFAULT_CONTEXT_WINDOW`.
+- When compaction is on, the budget is the target's automatic threshold, or the Agent's manual threshold capped at the target's window minus that window's reserve.
 
-- When `configuredMaxContextLength <= 0` and `resolveContextWindow(targetContextWindow)` is defined, the ceiling is `targetContextWindow - OUTPUT_SAFETY_MARGIN - MIN_OUTPUT_TOKENS`.
+- When compaction is off (`max_context_length` is `-1`) and `resolveContextWindow(targetContextWindow)` is defined, the ceiling is `targetContextWindow - OUTPUT_SAFETY_MARGIN - MIN_OUTPUT_TOKENS`.
 
   `"preserve"` refuses with `context_exceeds_target` at or above that ceiling, whereas `"auto"` falls back to `"compact"` via `handOverContext`.
 
@@ -172,7 +170,7 @@ A Session that has never run reassembles its initial context on the target and w
 
 When `this.sessionTurns === 0` with `fromCompaction` set after a prior compaction, `"auto"` and `"preserve"` swap the target context without compacting again.
 
-During `ensureEntry` with `{ switchTo }` in [`packages/server/src/runtime/session-manager.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/runtime/session-manager.ts#L2022-L2088), `SessionLoader.load` already runs `resumeTrace` and loads full committed `history` from disk even when `entry.stranded` is set.
+During `ensureEntry` with `{ switchTo }` in `packages/server/src/runtime/session-manager.ts`, `SessionLoader.load` already runs `resumeTrace` and loads full committed `history` from disk even when `entry.stranded` is set.
 
 When `sessionTurns > 0`, `Session.switchModel` resolves `"auto"` or `"preserve"` before checking the outgoing model:
 
@@ -186,9 +184,9 @@ When `sessionTurns > 0`, `Session.switchModel` resolves `"auto"` or `"preserve"`
 
    If `from` is unreachable on that `"compact"` path, `switchModel` writes the `[model_switch_from]` hand-off note without calling `from`.
 
-4. On `"preserve"`, [`packages/core/src/engine/context-engine.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/engine/context-engine.ts) retains committed `CompleteModelMessage[]` turns in memory and clears them only on compaction.
+4. On `"preserve"`, `packages/core/src/engine/context-engine.ts` retains committed `CompleteModelMessage[]` turns in memory and clears them only on compaction.
 
-5. In [`packages/core/src/agent.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/agent.ts), `assembleContext` pins the open shard's `current.systemPrompt` instead of re-reading `AGENTS.md`, Memory, Skills, or date from disk.
+5. In `packages/core/src/agent.ts`, `assembleContext` pins the open shard's `current.systemPrompt` instead of re-reading `AGENTS.md`, Memory, Skills, or date from disk.
 
    Pinning `current.systemPrompt` matches `resumeSession` on an open shard and keeps round-trip prompt-cache prefixes valid when returning to Model A.
 
@@ -196,7 +194,7 @@ When `sessionTurns > 0`, `Session.switchModel` resolves `"auto"` or `"preserve"`
 
    The opener updates `Environment` `toolConfig`, `vault`, and `visionDescriber`, shares `ToolCallIdAllocator`, and emits `tool_list_ready` if tools changed.
 
-6. `ContextEngine` projects sanitized `CompleteModelMessage[]` records and passes them to `GenerativeModel.setHistory` in [`packages/core/src/llm/generative-model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/generative-model.ts#L1183-L1201).
+6. `ContextEngine` projects sanitized `CompleteModelMessage[]` records and passes them to `GenerativeModel.setHistory` in `packages/core/src/llm/generative-model.ts`.
 
 7. `ContextEngine` swaps `this.llm`, keeps `sessionTurns` and `pendingCarryOver` intact, and leaves `pendingTraceRotation` set to `false`.
 
@@ -204,13 +202,13 @@ When `sessionTurns > 0`, `Session.switchModel` resolves `"auto"` or `"preserve"`
 
 ### Zero new AMSP record types and Trace replay
 
-Per [PRFC-0018](./PRFC-0018-amsp.md#reference-level-explanation) and [`packages/amsp/src/records/types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/types.ts), this RFC adds zero new AMSP record types or `model_msg` fields.
+Per [PRFC-0018](./PRFC-0018-amsp.md#reference-level-explanation) and `packages/amsp/src/records/types.ts`, this RFC adds zero new AMSP record types or `model_msg` fields.
 
 Since [`#1653`](https://github.com/Prism-Shadow/penguin-harness/pull/1653), `Session.switchModel` already writes `session_update` to the current Trace shard without opening a new shard file eagerly.
 
-During turn-by-turn replay in [`packages/core/src/trace/resume.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/trace/resume.ts#L450-L546), `session_update` is an `event_msg` that never resets accumulated `history` or `sessionTurns`.
+During turn-by-turn replay in `packages/core/src/trace/resume.ts`, `session_update` is an `event_msg` that never resets accumulated `history` or `sessionTurns`.
 
-Once a later `request_begin` lands after `session_update`, `pendingModel` in [`packages/amsp/src/records/context-state.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/context-state.ts#L62-L72) already returns `undefined`.
+Once a later `request_begin` lands after `session_update`, `pendingModel` in `packages/amsp/src/records/context-state.ts` already returns `undefined`.
 
 Only three small alignments are needed so a shard stays open right after a lossless switch as well:
 
@@ -220,25 +218,25 @@ Only three small alignments are needed so a shard stays open right after a lossl
 
    When `handOverContext` runs because credentials on `from` are missing or invalid, it stamps `error_code: "auth"` on `compaction_end`.
 
-2. **Trailing uncompacted `session_update` records keep `history` open.** In [`packages/core/src/trace/resume.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/trace/resume.ts#L581-L605), a trailing `session_update` without `closingCompaction` no longer discards `history` for `[model_switch_from]`.
+2. **Trailing uncompacted `session_update` records keep `history` open.** In `packages/core/src/trace/resume.ts`, a trailing `session_update` without `closingCompaction` no longer discards `history` for `[model_switch_from]`.
 
    Instead, `resumeTrace` updates the active `provider` and `model_id` from each `session_update` while keeping committed `history` and `sessionTurns`.
 
-3. **Trace breakdown, pricing, and fork readers follow suit.** Context breakdown in [`library/trace/src/context-breakdown.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/trace/src/context-breakdown.ts) and [`packages/server/src/services/context-breakdown.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/services/context-breakdown.ts) treats only `closingCompaction` as closing the shard.
+3. **Trace breakdown, pricing, and fork readers follow suit.** Context breakdown in `library/trace/src/context-breakdown.ts` and `packages/server/src/services/context-breakdown.ts` treats only `closingCompaction` as closing the shard.
 
-   In [`library/trace/src/trace-service.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/trace/src/trace-service.ts), `readPage`, `analyzeRecords`, and `forkSessionTrace` track `session_update` mid-shard for display, pricing, and fork target models.
+   In `library/trace/src/trace-service.ts`, `readPage`, `analyzeRecords`, and `forkSessionTrace` track `session_update` mid-shard for display, pricing, and fork target models.
 
 ### In-memory origin model map and cross-provider thinking hygiene
 
-In [`packages/amsp/src/records/types.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/amsp/src/records/types.ts#L205-L280), `ThinkingPayload` carries readable `thinking: string` and optional `fidelity?: Fidelity` for cryptographic signatures or encrypted reasoning metadata.
+In `packages/amsp/src/records/types.ts`, `ThinkingPayload` carries readable `thinking: string` and optional `fidelity?: Fidelity` for cryptographic signatures or encrypted reasoning metadata.
 
 `InlineThinkingPayload` carries base64 `data: string`, `mime_type: string`, and optional `fidelity?: Fidelity` for binary or redacted reasoning state.
 
 `TextPayload`, `InlineDataPayload`, and `ToolCallPayload` likewise carry optional `fidelity?: Fidelity` for phase labels and thought signatures.
 
-`GenerativeModel.setHistory` in [`packages/core/src/llm/generative-model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/generative-model.ts#L170-L185) accepts only `CompleteModelMessage[]` `model_msg` records; `session_meta` and `session_update` never enter `CompleteModelMessage[]`.
+`GenerativeModel.setHistory` in `packages/core/src/llm/generative-model.ts` accepts only `CompleteModelMessage[]` `model_msg` records; `session_meta` and `session_update` never enter `CompleteModelMessage[]`.
 
-Core also never hardcodes model or vendor names under [`packages/core/src`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core/src).
+Core also never hardcodes model or vendor names under `packages/core/src`.
 
 `resumeTrace` and `ContextEngine` therefore maintain an in-memory-only `WeakMap<AmspRecord, ModelRef>` recording each turn's origin model as turns commit.
 
@@ -264,7 +262,7 @@ When switching losslessly from a vision model to a target with `modelHasVision =
 
 On disk, the Trace shard keeps every `image_url`, `inline_data`, and `tool_call_output.images` payload untouched for later vision switches.
 
-Before `llm.setHistory`, `ContextEngine` folds historical images in memory using the non-mutating pattern in [`packages/core/src/engine/rejected-images.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/engine/rejected-images.ts).
+Before `llm.setHistory`, `ContextEngine` folds historical images in memory using the non-mutating pattern in `packages/core/src/engine/rejected-images.ts`.
 
 Historical `image_url` and image `inline_data` records map to text notes, and `tool_call_output` strips `images` while keeping `tool_call_id`.
 
@@ -272,23 +270,23 @@ New inputs after the switch use the Session's updated `foldImages` and `Environm
 
 ### Server HTTP API, `SessionManager`, Web App, and CLI
 
-- **HTTP route**: `POST /api/sessions/:sessionId/switch-model` in [`packages/server/src/http/routes/sessions.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/http/routes/sessions.ts#L1632-L1664) accepts optional `mode?: "auto" | "preserve" | "compact"`, defaulting to `"auto"`.
+- **HTTP route**: `POST /api/sessions/:sessionId/switch-model` in `packages/server/src/http/routes/sessions.ts` accepts optional `mode?: "auto" | "preserve" | "compact"`, defaulting to `"auto"`.
 
-- **Refusal status**: `ModelSwitchRefusedError` with `"context_exceeds_target"` maps to HTTP `409` with error code `"context_exceeds_target"` and CLI refusal copy in [`packages/server/src/cli/session-runtime.messages.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/cli/session-runtime.messages.ts).
+- **Refusal status**: `ModelSwitchRefusedError` with `"context_exceeds_target"` maps to HTTP `409` with error code `"context_exceeds_target"` and CLI refusal copy in `packages/server/src/cli/session-runtime.messages.ts`.
 
-- **`SessionManager.startSwitch`**: In [`packages/server/src/runtime/session-manager.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/runtime/session-manager.ts#L2031-L2154), `"preserve"` broadcasts `session_update`, updates the DB row, clears `entry.stranded`, and avoids publishing `"compacting"` status.
+- **`SessionManager.startSwitch`**: In `packages/server/src/runtime/session-manager.ts`, `"preserve"` broadcasts `session_update`, updates the DB row, clears `entry.stranded`, and avoids publishing `"compacting"` status.
 
   When `whenIdle: true` queues a switch on `RuntimeEntry.queuedModel`, it stores `mode` and validates the target upfront via `validateSwitchTarget`.
 
   It then evaluates the context budget once the active run finishes.
 
-- **Web App**: `SwitchContextShape` in [`packages/web/src/features/chat/model-switch.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/web/src/features/chat/model-switch.ts) checks `trailingCompaction` and compares active tokens against the target's `effectiveMaxContextLength`.
+- **Web App**: `SwitchContextShape` in `library/session/src/web/chat/model-switch.ts` checks `trailingCompaction` and compares active tokens against the target model's compaction threshold.
 
   `"empty"`, `"compacted"`, and `"preserve"` post `mode: "auto"` at once with no confirmation dialog, while keeping `"Compact & switch"` available.
 
   `"compact"` and `"handover"` open the confirmation dialog only when compaction or hand-off will actually run.
 
-- **CLI**: [`packages/cli/src/switch-model-command.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/cli/src/switch-model-command.ts) parses `--preserve` and `--compact`, and [`packages/server/src/cli/commands/chat.messages.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/cli/commands/chat.messages.ts) plus [`packages/server/src/cli/commands/run.messages.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/server/src/cli/commands/run.messages.ts) update help text.
+- **CLI**: `packages/cli/src/switch-model-command.ts` parses `--preserve` and `--compact`, and `packages/server/src/cli/commands/chat.messages.ts` plus `packages/server/src/cli/commands/run.messages.ts` update help text.
 
 ## Invariants
 [invariants]: #invariants
@@ -355,7 +353,7 @@ Exposing `"preserve"` gives SDK and API callers a strict fail-fast error via `40
 
 Copying turns into a new shard duplicates JSONL lines on disk, pollutes search, and breaks message identity.
 
-Multi-shard replay breaks the rule in [`packages/core/src/trace/resume.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/trace/resume.ts) and [`library/trace/src/context-breakdown.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/library/trace/src/context-breakdown.ts) that one open shard holds the active context.
+Multi-shard replay breaks the rule in `packages/core/src/trace/resume.ts` and `library/trace/src/context-breakdown.ts` that one open shard holds the active context.
 
 Keeping `"preserve"` in the current shard preserves that one-shard rule with zero duplicated records.
 
@@ -378,7 +376,7 @@ It replays thinking signatures verbatim to the same model, converts foreign thin
 
 [Codex CLI](https://github.com/openai/codex) and [OpenCode](https://github.com/sst/opencode) likewise switch models in place over live history and compact only near window limits.
 
-[MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) separates portable `UniMessage` items from opaque `fidelity` maps, providing a clean projection boundary for [`packages/core/src/llm/generative-model.ts`](https://github.com/Prism-Shadow/penguin-harness/blob/main/packages/core/src/llm/generative-model.ts).
+[MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) separates portable `UniMessage` items from opaque `fidelity` maps, providing a clean projection boundary for `packages/core/src/llm/generative-model.ts`.
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
@@ -389,7 +387,7 @@ It replays thinking signatures verbatim to the same model, converts foreign thin
 
   Implementation review will confirm whether direct replay is preferred for those existing shards on disk.
 
-- **Same-provider family signatures**: Core checks exact `provider` and `model_id` equality to keep [`packages/core/src`](https://github.com/Prism-Shadow/penguin-harness/tree/main/packages/core/src) free of vendor rules.
+- **Same-provider family signatures**: Core checks exact `provider` and `model_id` equality to keep `packages/core/src` free of vendor rules.
 
   Whether [MMSP](https://github.com/Prism-Shadow/model-message-stream-protocol) later exposes family-level compatibility can evolve independently without changing Trace files.
 
