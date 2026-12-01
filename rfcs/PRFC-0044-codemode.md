@@ -4,7 +4,7 @@
 
 - Feature Name: `codemode-sandbox`
 - Start Date: 2026-11-29
-- PRFC PR: [#1987](https://github.com/Prism-Shadow/penguin-harness/pull/1987) (draft, v1.0.0)
+- PRFC PR: [#1987](https://github.com/Prism-Shadow/penguin-harness/pull/1987) (draft, v1.0.1)
 - Implementation PR: pending, separate from this RFC
 - Related: [PRFC-0001 Module](./PRFC-0001-module.md), [PRFC-0002 HMR](./PRFC-0002-hmr.md), [PRFC-0003 Plugin](./PRFC-0003-plugin.md), [PRFC-0009 Agent Sandbox](./PRFC-0009-sandbox.md), [PRFC-0015 Agent State](./PRFC-0015-agent-state.md), [PRFC-0018 AMSP and Agent API](./PRFC-0018-amsp.md), [PRFC-0019 RSI Toolkits](./PRFC-0019-rsi-toolkits.md), [PRFC-0020 Agent Workbench](./PRFC-0020-agent-workbench.md), [PRFC-0021 Distro Channels](./PRFC-0021-distros.md), [PRFC-0022 RFC Invariant](./PRFC-0022-rfc-invariant.md), [PRFC-0024 CLI Modules](./PRFC-0024-cli-modules.md)
 
@@ -71,7 +71,7 @@ return results.map((result, i) => {
 });
 ```
 
-Scripts support top-level `await` and `return`. On completion, `output` carries a bounded JSON value and defaults to `null` when the script omits a return value. Only the findings for the three packages reach the model in this example. The current Session supplies the available tools and their return types. When a step needs model interpretation or a user choice, return the relevant evidence. If a chosen action triggers tool approval, the Session can suspend that call and continue after the answer.
+Scripts support top-level `await` and `return`. On completion, `output` carries a bounded JSON value and defaults to `null` when the script omits a return value. If the script fails after some calls have completed, the result also lists those completed calls; a call left unawaited at normal completion is reported as a `detached_promises` warning and cancelled. Only the findings for the three packages reach the model in this example. The current Session supplies the available tools and their return types. When a step needs model interpretation or a user choice, return the relevant evidence. If a chosen action triggers tool approval, the Session can suspend that call and continue after the answer.
 
 ### What belongs in `input`
 
@@ -115,16 +115,27 @@ interface CodemodeRequest {
   input?: { [key: string]: JsonValue };
 }
 
+interface CodemodeCallSummary {
+  tool_call_id: string;
+  tool: string;
+  status: "ok" | "error" | "denied" | "cancelled";
+  duration_ms: number;
+}
+
 interface CodemodeResult {
   execution_id: string;
   status: "completed" | "aborted" | "fatal";
   output: JsonValue;
   output_truncated: boolean;
+  completed_calls?: CodemodeCallSummary[];
+  warnings?: { code: string; message: string }[];
   error?: { code: string; message: string };
 }
 ```
 
-`output` carries the returned JSON value. An absent top-level return maps to `null`. Any other value that cannot be represented losslessly as JSON finishes with `invalid_result`. Above the context budget, the host returns a valid JSON preview with `output_truncated: true`. Exceeding the hard limit finishes with `fatal` and `result_too_large`. Cancellation or refusal of the outer call yields `aborted`. An uncaught script error yields `fatal`. Both failure statuses carry `output: null` and an `error` with a stable code and a displayable message. Independent submissions get distinct execution IDs.
+`output` carries the returned JSON value. An absent top-level return maps to `null`. Any other value that cannot be represented losslessly as JSON finishes with `invalid_result`. Above the context budget, the host returns a valid JSON preview with `output_truncated: true`. Exceeding the hard limit finishes with `fatal` and `result_too_large`. Cancellation or refusal of the outer call yields `aborted`. An uncaught script error yields `fatal`. Both failure statuses carry `output: null` and an `error` with a stable code and a displayable message. A failed execution also carries a bounded `completed_calls` summary of the calls that finished before the failure. The summary tells the model which calls already completed so it can avoid repeating them; because it carries no arguments or raw intermediate payloads, it cannot replace re-reading their results. Independent submissions get distinct execution IDs.
+
+`detached_promises` is not a failure. A script that returns while an unawaited call is in flight finishes with `status: "completed"`, its normal `output`, and a `warnings` entry with code `detached_promises`. The host cancels the outstanding calls, records them as `cancelled`, and the sidecar preserves that fact; these cancelled calls do not appear in `completed_calls`. Stable error codes used by the outer result and nested rejections include `invalid_result`, `result_too_large`, `stalled_promise`, `approval_denied`, `approval_unavailable`, `sandbox_fault` and `worker_exited`; `detached_promises` is the corresponding warning code.
 
 Given the package manifests in the example, either entry point should produce the following result. `cm_example` stands for the ID allocated to this execution.
 
@@ -147,21 +158,25 @@ Each execution gets a fresh QuickJS-NG WASM instance in `node:worker_threads`. T
 
 The script body runs inside a strict async function. Error locations map back to the submitted body. On a `tools` call the worker checks argument bytes before posting a message and returns `deferred.handle` from `vm.newPromise()` to the script. When the host replies, the worker settles that Promise and advances the script with `vm.executePendingJobs()`. Concurrent requests may finish out of order, and an individual approval may remain pending. [quickjs-wasi async API](https://github.com/vercel-labs/quickjs-wasi#promises-and-async-host-functions)
 
+The host delivers cancellation into the VM, not only to the worker thread. A shared interrupt flag is polled by the QuickJS interrupt handler; if the worker does not exit within 100 ms, the host terminates it and releases the slot only after exit. A worker that exits before the script settles converges to `worker_exited` instead of leaving the execution pending. Reusing a worker starts a fresh VM and prelude: no pending Promise, sandbox state snapshot, tool closure or script state survives between executions. After the script starts and after each host reply (that is, after every VM drain), if the script still waits on a Promise while no tool call is pending and the VM has no timers or I/O, the execution fails with `stalled_promise` instead of waiting for the 300-second deadline.
+
+The prelude (the bootstrap script inside the VM) freezes its built-ins (tools, console and discovery helpers) and exposes tools through a null-prototype object. The host validates every cross-thread message shape, runs the VM with a bounded heap and stack so out-of-memory and deep recursion surface as catchable script errors, and discards engine diagnostics written to inherited file descriptors instead of mixing them into host output. Model-visible stacks are normalized to `Name: message` frames with sandbox-internal frames removed and host paths redacted.
+
 | Budget | Proposed default | Enforcement |
 | --- | --- | --- |
 | Instance memory and active JS time | 256 MiB and 30 seconds | The host watches active execution slices. If the worker survives an interrupt for 100 ms, terminate it. Release its slot only after exit |
 | Script execution time | 300 seconds | Tool I/O, runnable JS and queuing count. Pause only when all remaining work is waiting solely for human approval. Count overlapping waits once by elapsed time |
 | Active and parked workers | 4 and 32 per process, respectively | Waiting releases the active quota. Parking and reacquisition are bounded, with a capacity error on exhaustion. Deployments can lower limits to fit available memory |
 | Tool bridge | 200 calls per execution, at most 8 in flight | Limit arguments to 512 KiB and a single tool result to 2 MiB. Queued work, approvals and dispatch honor Session cancellation |
-| Source and output | 256 KiB of source, 16 MiB hard result limit, 10,000 estimated tokens of context | Check source before preprocessing and serialized payloads before crossing threads. Debug output has a separate 256 KiB limit and goes only to execution diagnostics |
+| Source and output | 256 KiB of source, 16 MiB hard result limit, 10,000 estimated tokens of context | Check source before preprocessing and serialized payloads before crossing threads. Debug output has a separate 256 KiB character and 100,000-item limit and goes only to execution diagnostics |
 
-Ordinary Environment tools default to 120 seconds and 16,000 characters. The shared executor owns the outer CodeMode clock and output budget. Both entry points must override those wrapper defaults. Nested tools retain their own timeouts and permissions. If the script ends with an unawaited tool Promise still in flight, the host cancels outstanding calls and returns `detached_promises`. Effects that have already occurred remain in place. The host does not replay the script.
+Ordinary Environment tools default to 120 seconds and 16,000 characters. The shared executor owns the outer CodeMode clock and output budget. Both entry points must override those wrapper defaults. Nested tools retain their own timeouts and permissions. If the script ends with an unawaited tool Promise still in flight, the host cancels outstanding calls and returns a `detached_promises` warning on the completed result. Effects that have already occurred remain in place. The host does not replay the script.
 
-The worker entry and WASM are offline assets of the executing host. The host bundled with the CLI, Server, Desktop (currently `asar: false`), HMR updates and remote-machine packages all need to resolve them. Acceptance runs a real read from a Windows archive, a POSIX archive and a packaged desktop build. Compatible HMR hands live Sessions and pending approvals over to the new module tree. Disposal of the owning Environment, an incompatible update or host shutdown cancels calls and releases workers. [Agent State](./PRFC-0015-agent-state.md#guide-level-explanation) · [Distro Channels](./PRFC-0021-distros.md#guide-level-explanation)
+The worker entry and WASM are offline assets of the executing host. The host bundled with the CLI, Server, Desktop (currently `asar: false`), HMR updates and remote-machine packages all need to resolve them. Load them on the first execution, not at host startup. A bundled or self-updating host keeps an in-memory copy so replacing the install directory cannot break a running Session. Acceptance runs a real read from a Windows archive, a POSIX archive and a packaged desktop build. Compatible HMR hands live Sessions and pending approvals over to the new module tree. Disposal of the owning Environment, an incompatible update or host shutdown cancels calls and releases workers. [Agent State](./PRFC-0015-agent-state.md#guide-level-explanation) · [Distro Channels](./PRFC-0021-distros.md#guide-level-explanation)
 
 ### 3. Tool catalog and structured results
 
-Registration, direct calls and scripted calls use the Session's resolved tool definitions. `tools` is keyed by the actual tool ID. Names containing hyphens or other special characters use `tools["…"]`. `searchTools(query)` searches the current orchestration catalog and returns names and summaries. `describeTool(name)` returns the parameter and result declarations in `.d.ts` form on demand. Discovery and invocation use the same names. Disabled tools, direct-only tools and `codemode` itself are excluded. At the subagent depth limit, `run_subagent` and `input_subagent` are removed just as they are for direct calls.
+Registration, direct calls and scripted calls use the Session's resolved tool definitions. `tools` is keyed by the actual tool ID. Names containing hyphens or other special characters use `tools["…"]`. `ALL_TOOLS` lists every script-visible tool as `{ name, description }`. `searchTools(query)` ranks the same catalog and returns names and summaries. `describeTool(name)` returns the parameter and result declarations in `.d.ts` form on demand. Discovery and invocation use the same names. Disabled tools, direct-only tools and `codemode` itself are excluded. At the subagent depth limit, `run_subagent` and `input_subagent` are removed just as they are for direct calls.
 
 Each built-in executes its operation once. A direct call keeps its existing streaming text. The structured path projects data from the same operation into JS. The common `read_file` fields are shown below. `file_path` is the existing parameter. Generated declarations include `prompt` only when the Session supports it.
 
@@ -182,11 +197,24 @@ interface SessionTools {
 | `run_subagent`, `input_subagent` | An ongoing call returns `running: true` and the `subagent_id` for `input_subagent`. Completion returns a terminal status and summary. Child Session permissions, origin and usage retain their usual attribution |
 | MCP tools | `isError` rejects that Promise. On success prefer `structuredContent`, concatenate text-only blocks, and preserve mixed blocks. Remote `outputSchema` is a hint. An oversized structured result reports an error to preserve its JSON shape |
 
-Keep the existing fields of the AMSP wire `ToolDefinition`. Code-facing `outputSchema` and visibility metadata stay in local `ToolDefinitionConfig`. Generate declarations with stable sorting and whitespace, guard local `$ref` recursion and depth, escape external descriptions and use `unknown` for unrepresentable types. Allow up to 3,000 estimated tokens for stable declarations of commonly used tools. Full types can be queried at runtime. First-release `on` retains direct tools, so their visible schemas must be counted when estimating prompt cost. Reconnecting MCP and searching tools must not rewrite static definitions already sent in the conversation.
+Keep the existing fields of the AMSP wire `ToolDefinition`. Code-facing `outputSchema` and visibility metadata stay in local `ToolDefinitionConfig`.
+
+Generate declarations with stable sorting and whitespace, escape external descriptions, and guard local `$ref` resolution. The compiler uses one fixed mapping: `const` renders as a literal and `enum` as a union of literals; `anyOf` and `oneOf` become `|`, and an `unknown` branch makes the whole union `unknown`; `allOf` becomes `&`, dropping `unknown` branches; a single `items` schema becomes `Array<T>` and `prefixItems` becomes a tuple; `integer` renders as `number`; object properties sort by name; `additionalProperties` becomes an index signature; tool and global descriptions become escaped JSDoc, while property descriptions become `//` comments. Unrepresentable types render as `unknown`.
+
+- **Per-declaration budget.** An inlined input declaration is capped at 16,000 characters and renders as `unknown` beyond that. `describeTool` uses a separate, larger cap and marks a truncated result.
+- **`$ref` budget.** A declaration expands at most 32 local `$ref`s; a cycle or an exhausted budget renders as `unknown`.
+- **Inline selection.** Allow up to 3,000 estimated tokens for stable declarations of commonly used tools. Fill the budget by namespace in round-robin order, cheapest declaration first in each round. When a group's next declaration does not fit, drop that group and keep filling the remaining groups; mark a partially listed namespace `(some tools not listed)` and a fully omitted one `(tools not listed)`.
+- **Guidelines.** Each declaration carries its tool's prompt guidelines. `describeTool` returns both declaration and guidelines for tools omitted from the inline budget.
+- **Discovery and errors.** An unknown `tools.<name>` access fails with the closest matches and a hint to use `ALL_TOOLS`, `searchTools` or `describeTool`; it never falls through to a later "not a function" error.
+- **Exposure, not activity.** Inline declarations are selected by exposure, not by the active tool set, so a model-side tool search that loads a tool does not rewrite the codemode description.
+
+Full types can be queried at runtime. First-release `on` retains direct tools, so their visible schemas must be counted when estimating prompt cost. Reconnecting MCP and searching tools must not rewrite static definitions already sent in the conversation.
 
 ### 4. Approval and cancellation of nested calls
 
 Both entry points submit the outer `codemode` call to the current run's approval path. Every `tools` invocation enters the same Session path with the real tool name, arguments and a distinct call ID before reaching the Environment. The shared entry sits before the Session's approval decision. `Environment.executeTool` executes approved operations. Both entry points thus reuse the authority wired to `[command_policy]` and `pre_tool_use`. `ApprovalContext` carries optional metadata such as a reason. Missing decision authority denies execution. A hook's `allow` cannot override a Project command policy `ask` or `deny`. Refusal reasons follow the existing redaction rules.
+
+Execution-time hooks and approvals are fail-closed. A post-execution hook that replaces the visible content must also supply the structured projection; otherwise the structured result is discarded. If the hook itself fails, the nested call is denied rather than returning the unmodified result. Approval binds the final validated argument snapshot: the call ID, approval card, sidecar and Trace all record that snapshot, not the arguments the script supplied before validation. When the catalog marks a tool sequential, the bridge serializes it against other nested calls from the same execution, and releases its queue slot before awaiting an unrelated call so a script cannot deadlock itself. Nested tool usage is charged once to the outer `codemode` execution.
 
 The table gives defaults when hooks return no decision. The outer orchestration is classed as read-only. Nested calls use the Session's `toolPermission`, including administrator overrides for MCP servers.
 
@@ -210,7 +238,7 @@ Each submission gets an `execution_id` and an `entrypoint` of `tool` or `cli`. N
 | Built-in tool | The actual model `codemode` call and its paired, compact result | Link to that outer `codemode` call |
 | Agent invoking the CLI from a shell | The actual model `exec_command` call and its output | Link to the shell call. The CLI emits only the final result and bounded diagnostics to its caller |
 
-The main Trace records lightweight `codemode_begin`, `codemode_end` and approval decisions for model replay, status and decision history. The actual nested tool names, redacted arguments, timings and bounded output previews go to `<agentDir>/traces/<yyyy-mm-dd>/<sessionId>.codemode/<execution_id>.jsonl`. AMSP streaming uses the existing raw `event_msg` envelope. Full export, cleanup and fork must handle sidecars and their sensitive data. A single-file main JSONL import can only display the summaries and decisions it contains. Subagent usage is counted once in the owning Session. [AMSP and Agent API](./PRFC-0018-amsp.md#amsp) · [RSI Toolkits](./PRFC-0019-rsi-toolkits.md#guide-level-explanation)
+The main Trace records lightweight `codemode_begin`, `codemode_end` and approval decisions for model replay, status and decision history. The actual nested tool names, redacted arguments, timings and bounded output previews go to `<agentDir>/traces/<yyyy-mm-dd>/<sessionId>.codemode/<execution_id>.jsonl`. AMSP streaming uses the existing raw `event_msg` envelope. Full export, cleanup and fork must handle sidecars and their sensitive data. A single-file main JSONL import can only display the summaries and decisions it contains. A failed execution's paired result also carries the bounded `completed_calls` summary; it is redacted and capped like the sidecar previews, but a single-file import cannot reconstruct the sidecar from it. The summary is payload-free and remains an outer-orchestration record, so it does not relax Context isolation. Subagent usage is counted once in the owning Session. [AMSP and Agent API](./PRFC-0018-amsp.md#amsp) · [RSI Toolkits](./PRFC-0019-rsi-toolkits.md#guide-level-explanation)
 
 A process interruption can leave a begin record without an end. Recovery shows an interrupted execution. Files already written and completed MCP actions retain their effects. Local variables expire with the invocation. Later turns use a returned `case_id`, `session_id` or path to read the relevant evidence through authorized tools. An `execution_id` identifies an execution record and cannot retrieve a live JS object.
 
@@ -305,6 +333,7 @@ Byte-deterministic serialization and immutable static tool surfaces are prerequi
 - Penguin browser automation combines a command, file or standard-input script submission, and an Agent Skill. CodeMode adopts its CLI conventions. Browser scripts operate on a page and CodeMode scripts orchestrate the current Session's tools. [CLI Modules](./PRFC-0024-cli-modules.md#guide-level-explanation)
 - Cloudflare and Anthropic demonstrate models writing code to call tools, handling data in the execution environment and returning only the needed results. The Penguin-specific design work concerns Session identity, approval and Trace attribution. [Cloudflare Code Mode](https://blog.cloudflare.com/code-mode/) · [Anthropic on code execution with MCP](https://www.anthropic.com/engineering/code-execution-with-mcp)
 - `quickjs-wasi` provides a host Promise bridge. Penguin must supply Session authorization, cancellation and resource accounting. External evaluation results and their scope appear in Motivation. [quickjs-wasi](https://github.com/vercel-labs/quickjs-wasi)
+- pi CodeMode (`@earendil-works/pi-codemode` v1.0.4) runs model-written JavaScript in a QuickJS-WASM worker with only an explicitly injected tool surface (`tools`, `ALL_TOOLS`, output and discovery helpers, `store`/`load`, and configured globals) and no implicit host access (filesystem, network, timers or module loader). This revision borrows its interrupt delivery through a shared flag and VM interrupt handler, immediate failure of a Promise that can never settle, frozen prelude built-ins with host-side message validation, bounded declaration compilation with a per-tool cap, `$ref` budget and namespace round-robin selection, and lazy loading of the worker and WASM with an in-memory copy for self-updating installs. It records the storage shape for branch-scoped `store`/`load`, committed only on success, as future work. It also records what not to copy: script-controlled timeouts or output budgets, a fail-open hook path, base64 image injection, and tool-name rewriting that lets a declaration identifier diverge from the audited tool ID. [pi CodeMode](https://github.com/earendil-works/pi/tree/main/packages/codemode)
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
@@ -312,16 +341,25 @@ Byte-deterministic serialization and immutable static tool surfaces are prerequi
 1. Which Harbor workloads consistently reduce tool-output bytes reaching the model at equal correctness? Real Traces should establish the boundary between a single read and a batch workflow.
 2. How should active worker count, parking limits and output budgets vary on desktops and in memory-constrained containers? Measure the defaults in actual distribution artifacts.
 3. Which short-lived credential or trusted channel between the Agent subprocess and Session host fits local and remote deployments? Implementation must check its binding against the upstream authorization proposal and verify cross-Session refusal, expiration when the run ends and inheritance of call ancestry. [Authorization proposal #1875](https://github.com/Prism-Shadow/penguin-harness/pull/1875)
+4. Should `completed_calls` remain the only failure-side recovery channel, or should a future `text()` API also preserve a bounded `partial_output`? Each option needs an AMSP pairing and sidecar redaction rule.
+5. Which Penguin providers support grammar-constrained tool input for raw JavaScript, and what is the fallback contract when a provider does not?
+6. Should branch-scoped `store`/`load` ship in v1.1? Stored values need approval, export and fork rules before they become a contract.
 
 ## Future possibilities
 [future-possibilities]: #future-possibilities
 
-- **Tool exposure.** Evaluate `only`, deferred MCP exposure and `auto_enable_mcp_threshold`. Adopting `only` requires keeping the direct file handoff available to compaction. Count only inlined declarations and schemas still directly exposed when estimating the prompt budget.
-- **Cross-invocation result references.** The first release reads again by returned identifier. If a real workload produces expensive intermediate data that cannot be retrieved selectively, evaluate references with an explicit scope, quota and lifetime. Branch-scoped `store()` and `load()` would additionally need a write-permission contract, an atomic commit with the successful terminal state and restoration at the fork point.
-- **Script syntax and output.** Consider erasable TypeScript or `image(ref)` if needed. An image reference must come from an approved read within this execution. Path inputs, if supported, must pass the same read approval.
+- **Tool exposure.** Evaluate `only`, deferred MCP exposure and `auto_enable_mcp_threshold`. Adopting `only` requires keeping the direct file handoff available to compaction. Count only inlined declarations and schemas still directly exposed when estimating the prompt budget. pi separates the active tool set from the exposure mode, lists only non-direct tools in `on`, and keeps deferred MCP connections in a separate bounded `mcp_servers` prompt section; adopting `only` should reuse that separation and the exposure-based listing rule in [§3](#3-tool-catalog-and-structured-results).
+- **Cross-invocation result references.** The first release reads again by returned identifier. If a real workload produces expensive intermediate data that cannot be retrieved selectively, evaluate references with an explicit scope, quota and lifetime. Branch-scoped `store()` and `load()` would additionally need a write-permission contract, an atomic commit with the successful terminal state and restoration at the fork point. pi demonstrates the storage shape: a successful script appends `codemode-store` custom entries, and each branch replays only its own writes. Penguin still needs the approval, export and fork rules above.
+- **Script syntax and output.** Consider erasable TypeScript or `image(ref)` if needed. An image reference must come from an approved read within this execution. Path inputs, if supported, must pass the same read approval. Grammar-constrained raw JavaScript input is a provider capability, not a contract; keep the JSON string path as the fallback.
 - **Long-running work and independent terminals.** Evaluate `exec`/`wait` and VM snapshots when a workload needs cross-turn waits or restart recovery. Submission from an independent terminal using `--session <id>` is a separate future decision that needs explicit concurrent-write, cancellation and caller-identity semantics.
 
 ## Changes
+
+### v1.0.1
+
+- Added: failure-side `completed_calls`, `detached_promises` as a completion warning, a stable error-code list, VM-level interrupt delivery, stalled-Promise detection, prelude hardening, lazy worker/WASM loading, declaration compilation rules, fail-closed post-execution hooks, final-argument approval snapshots, sequential nested-call ordering, and nested usage attribution.
+- Added: Prior art notes from pi CodeMode v1.0.4, including the patterns deliberately not adopted.
+- Updated: failure results keep `output: null` but expose a bounded completed-call summary; a reused worker must start from a fresh VM and prelude.
 
 ### v1.0.0
 
