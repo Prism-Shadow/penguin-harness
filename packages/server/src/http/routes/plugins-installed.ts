@@ -99,7 +99,6 @@ import {
   linkedPackages,
   PluginInstallError,
   pluginsPrefix,
-  prefixDependencies,
   readInstalledVersion,
   type InstalledPackage,
 } from "../../plugin/install.js";
@@ -393,11 +392,6 @@ export function installedPluginRoutes(deps: InstalledPluginsDeps): Hono<AppEnv> 
     // uploaded zip's install, not a link; a dangling link stays in the table so its row
     // reports its fault).
     const links = await linkedPackages(pluginsPrefix(deps.root));
-    for (const [name, spec] of Object.entries(await prefixDependencies(pluginsPrefix(deps.root)))) {
-      if (spec.startsWith("file:archives/")) {
-        if (!names.includes(name)) names.push(name);
-      }
-    }
     for (const [name] of links) {
       if (!names.includes(name)) names.push(name);
     }

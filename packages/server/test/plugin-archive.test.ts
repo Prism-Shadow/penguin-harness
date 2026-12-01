@@ -157,6 +157,8 @@ describe("plugin import and export", () => {
 
   it("installs a plugin of Skills from an admin's zip into the library, listed in no Project", async () => {
     const admin = await boot();
+    expect((await library(admin)).some((p) => p.package === "@acme/notes")).toBe(false);
+
     const res = await importZip(admin, notesPackage());
     expect(res.status).toBe(201);
     const body = (await res.json()) as InstalledPluginsResponse;
@@ -166,29 +168,18 @@ describe("plugin import and export", () => {
       library: true,
       modules: false,
     });
-    expect(body.plugins).toContainEqual(
-      expect.objectContaining({ specifier: "@acme/notes", here: false }),
-    );
+    expect((await library(admin)).filter((p) => p.package === "@acme/notes")).toMatchObject([
+      { name: "notes", source: "installed", version: "1.0.0", skills: [{ name: "notes" }] },
+    ]);
+    expect(body.plugins).toEqual([]);
     expect(await projectConfig()).not.toContain("@acme/notes");
 
     const listed = await admin.get("/api/projects/default_project/plugins/installed");
-    expect(((await listed.json()) as InstalledPluginsResponse).plugins).toContainEqual(
-      expect.objectContaining({ specifier: "@acme/notes", here: false }),
-    );
+    expect(listed.status).toBe(200);
+    expect(((await listed.json()) as InstalledPluginsResponse).plugins).toEqual([]);
     const unchanged = await importZip(admin, notesPackage());
     expect(unchanged.status).toBe(200);
-    expect(((await unchanged.json()) as InstalledPluginsResponse).plugins).toContainEqual(
-      expect.objectContaining({ specifier: "@acme/notes", here: false }),
-    );
-    expect((await library(admin)).find((p) => p.name === "notes")).toMatchObject({
-      package: "@acme/notes",
-      source: "installed",
-      version: "1.0.0",
-    });
-
-    const notes = (await library(admin)).find((p) => p.name === "notes");
-    expect(notes).toMatchObject({ package: "@acme/notes", source: "installed", version: "1.0.0" });
-    expect(notes?.skills.map((s) => s.name)).toEqual(["notes"]);
+    expect(((await unchanged.json()) as InstalledPluginsResponse).plugins).toEqual([]);
   });
 
   it("never inflates a directory entry: 256 MB of zeros in one cost no memory, and the package installs", async () => {
