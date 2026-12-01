@@ -41,6 +41,11 @@ export const SHARED_RUNTIME_ENTRIES: readonly SharedRuntimeEntry[] = [
     chunkKey: "shared-penguin-web-plugin",
     cjs: false,
   },
+  {
+    specifier: "@prismshadow/penguin-web-plugin/state-tree",
+    chunkKey: "shared-penguin-web-plugin-state-tree",
+    cjs: false,
+  },
 ];
 
 export const HOST_TYPES_DIR = "types";
@@ -257,6 +262,9 @@ export function buildHostTypeAssets(): { fileName: string; source: string | Uint
         exports: {
           ".": {
             types: "./dist/index.d.ts",
+          },
+          "./state-tree": {
+            types: "./dist/state-tree/index.d.ts",
           },
         },
       },

@@ -4,11 +4,13 @@
  *
  * - The provider mounts and its hooks read the tree; the router-side mirror writes the URL
  *   into `global.navigation` — on the first address and again when the router navigates —
- *   and nothing else does (a resource write is not a navigation).
+ *   and nothing else does (a resource write is not a navigation). The write is a commit-phase
+ *   one, from a layout effect: no React render-phase update warning ever reaches the console.
  * - A write outside the regions a probe reads does not re-render it; a write of a value it
  *   does read does.
- * - A selector that rebuilds its value every call (an `Object.keys` array) neither loops nor
- *   re-renders on an unrelated write; its reference stands while the tree stands still.
+ * - A selector that rebuilds its value every call (an `Object.keys` array, under
+ *   `shallowEqual`) neither loops nor re-renders on an unrelated write; its reference stands
+ *   while the tree stands still.
  * - A hook whose key changed (a different scope's slot) hears the next store event: a slot
  *   deleted after the switch updates the UI to absent.
  * - A plugin slice opens when its scope or its factory appears after the component mounted.
@@ -17,20 +19,24 @@
  * - The provider's own store is disposed when the provider unmounts for good (a StrictMode
  *   replay keeps it), and a caller-supplied store is left alone.
  * - The provider's own `navigationSource` (for hosts without a router mirror) mirrors the
- *   same way: once on mount, again on every move the source reports. Fields the source's
- *   parse decides are replaced — including cleared, with an explicit null; without a parse,
- *   only the pathname is mirrored.
+ *   same way: the store is born with the source's address, and every move the source reports
+ *   is mirrored again from the layout effect. Fields the source's parse decides are replaced
+ *   — including cleared, with an explicit null; without a parse, only the pathname is mirrored.
+ * - The production root (`App`) mounts the tree through the router bridge the way the app's
+ *   router does — the URL mirror as the first sibling ahead of the route's children, inside
+ *   the legacy auth, Project and Machines contexts — and the legacy contexts keep working.
  *
  * Built with `createElement` rather than JSX: this package's vitest include takes the test
  * directory's `*.test.ts` files, so a suite here stays a `.ts` file.
  *
  * The store-level invariants behind this are the web-plugin package's state-tree suite.
  */
-import { afterEach, describe, expect, it } from "vitest";
-import { createElement as h, StrictMode, useLayoutEffect } from "react";
-import { MemoryRouter, useNavigate } from "react-router";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Fragment, createElement as h, StrictMode, useLayoutEffect } from "react";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router";
 import {
   createWebUiStateTree,
+  shallowEqual,
   useActiveScope,
   useScopeResource,
   useScopeSlice,
@@ -41,8 +47,14 @@ import {
   type NavigationSource,
   type WebUiStateTreeStore,
 } from "@prismshadow/penguin-web-plugin/state-tree";
-import { click, mount, run, settle, unmountAll, type Mounted } from "./helpers/dom";
+import { click, mount, run, settle, unmountAll, waitFor } from "./helpers/dom";
 import { navigationFromPathname, WebUiNavigationMirror } from "../src/state/web-ui-tree";
+import { App } from "../src/app";
+import { ProjectProvider, useProject } from "../src/state/project";
+import { MachinesProvider, useMachines } from "../src/state/machines";
+import { ADMIN_ME } from "./helpers/admin-settings";
+import { json, stubFetch } from "./helpers/fetch";
+import { SignedIn } from "./helpers/signed-in";
 
 /** The store the provider built, as a test reaches it through the tree's own hook. */
 let captured: WebUiStateTreeStore | null = null;
@@ -218,5 +230,333 @@ describe("the provider's own navigationSource", () => {
     // The fields the source does not decide keep what they had:
     expect(store().getState().global.navigation.activeScopeKey).toBe("chat/abc");
     expect(store().getState().global.navigation.activeView).toBe("chat");
+  });
+});
+
+describe("a selector that rebuilds its value every call stands still while the tree does", () => {
+  it("an Object.keys selector neither loops nor re-renders on an unrelated write", async () => {
+    let renders = 0;
+    function KeysProbe() {
+      renders += 1;
+      captured = useStateTree();
+      const keys = useStateTreeSelector((state) => Object.keys(state.view.drafts), shallowEqual);
+      return h("span", { id: "keys", "data-keys": keys.join(",") });
+    }
+    const { container } = await mount(h(WebUiStateTreeProvider, null, h(KeysProbe)));
+    expect(container.querySelector("#keys")!.dataset.keys).toBe("");
+    const before = renders;
+    // Writes the selector does not read: its value is equal across the new snapshot, so the
+    // reference it handed out stands and the probe does not re-render.
+    await run(() => {
+      store().setPane("main", { activeTabId: "t1" });
+      store().setHostCapabilities({ desktopMode: true });
+    });
+    expect(renders).toBe(before);
+    // A write of what it reads: exactly one re-render, and no loop after it settles.
+    await run(() => {
+      store().setDraft("q1", { text: "hi" });
+    });
+    expect(renders).toBe(before + 1);
+    expect(container.querySelector("#keys")!.dataset.keys).toBe("q1");
+    await settle();
+    expect(renders).toBe(before + 1);
+  });
+});
+
+describe("a hook whose key changed hears the next store event", () => {
+  it("a slot deleted after the switch updates the UI to absent", async () => {
+    function SlotProbe({ scopeKey, qid }: { scopeKey: string; qid: string | null }) {
+      captured = useStateTree();
+      const entry = useScopeResource(scopeKey, qid);
+      return h("span", { id: "slot", "data-data": entry === undefined ? "" : String(entry.data) });
+    }
+    const { container, rerender } = await mount(
+      h(WebUiStateTreeProvider, null, h(SlotProbe, { scopeKey: "scopeA", qid: "q1" })),
+    );
+    await run(() => {
+      store().ensureScope("scopeA");
+      store().setScopeResource("scopeA", "q1", { status: "ready", data: "a" });
+    });
+    expect(container.querySelector("#slot")!.dataset.data).toBe("a");
+
+    // The hook's key moves to another slot; the slot it moved to is filled, then deleted:
+    await rerender(
+      h(WebUiStateTreeProvider, null, h(SlotProbe, { scopeKey: "scopeA", qid: "q2" })),
+    );
+    expect(container.querySelector("#slot")!.dataset.data).toBe("");
+    await run(() => {
+      store().setScopeResource("scopeA", "q2", { status: "ready", data: "b" });
+    });
+    expect(container.querySelector("#slot")!.dataset.data).toBe("b");
+    await run(() => {
+      store().removeScopeResource("scopeA", "q2");
+    });
+    expect(container.querySelector("#slot")!.dataset.data).toBe("");
+  });
+});
+
+describe("a slice opens when its scope or its factory appears after the component mounted", () => {
+  function SliceProbe({ scopeKey }: { scopeKey: string | null }) {
+    captured = useStateTree();
+    const slice = useScopeSlice<{ count: number }>("probe", scopeKey);
+    return h("span", {
+      id: "slice",
+      "data-count": slice === undefined ? "" : String(slice.count),
+    });
+  }
+
+  it("opens on the registry move that brings the missing factory", async () => {
+    let built = 0;
+    const { container } = await mount(
+      h(WebUiStateTreeProvider, null, h(SliceProbe, { scopeKey: "late" })),
+    );
+    // Neither the scope nor the factory exists: nothing to open.
+    expect(container.querySelector("#slice")!.dataset.count).toBe("");
+    // The scope arrives first: with no factory there is still no slice.
+    await run(() => {
+      store().ensureScope("late");
+    });
+    expect(container.querySelector("#slice")!.dataset.count).toBe("");
+    // The factory arrives: the registry moves, the slice opens, and its updates land.
+    await run(() => {
+      store().registerScopeSlice("probe", () => {
+        built += 1;
+        return { state: { count: built } };
+      });
+    });
+    expect(container.querySelector("#slice")!.dataset.count).toBe("1");
+    await run(() => {
+      store().setScopeSliceState<{ count: number }>("late", "probe", (previous) => ({
+        count: previous.count + 1,
+      }));
+    });
+    expect(container.querySelector("#slice")!.dataset.count).toBe("2");
+  });
+
+  it("opens when the scope appears after the factory", async () => {
+    const supplied = createWebUiStateTree();
+    const unregister = supplied.registerScopeSlice("probe", () => ({ state: { count: 7 } }));
+    const { container } = await mount(
+      h(WebUiStateTreeProvider, { store: supplied }, h(SliceProbe, { scopeKey: "late" })),
+    );
+    expect(container.querySelector("#slice")!.dataset.count).toBe("");
+    await run(() => {
+      supplied.ensureScope("late");
+    });
+    expect(container.querySelector("#slice")!.dataset.count).toBe("7");
+    unregister();
+  });
+});
+
+describe("the router's address is in the tree before any route's layout effect runs", () => {
+  it("a route that opens scopes the moment it mounts never evicts the scope the URL points at", async () => {
+    const atEffect: string[] = [];
+    function MountingRoute() {
+      const routeStore = useStateTree();
+      captured = routeStore;
+      useLayoutEffect(() => {
+        // The moment the route mounts it opens scopes — past the store's bound of one. The
+        // mirror (the first sibling ahead of this route) has already run its layout effect,
+        // so the URL's scope is the active one and the bound evicts this route's second.
+        atEffect.push(routeStore.getState().global.navigation.pathname);
+        routeStore.ensureScope("chat/abc");
+        routeStore.ensureScope("other");
+      }, [routeStore]);
+      return null;
+    }
+    await mount(
+      h(
+        MemoryRouter,
+        { initialEntries: ["/chat/abc"] },
+        h(
+          WebUiStateTreeProvider,
+          { maxScopes: 1 },
+          h(Fragment, null, h(WebUiNavigationMirror), h(MountingRoute)),
+        ),
+      ),
+    );
+    expect(atEffect).toEqual(["/chat/abc"]);
+    expect(Object.keys(store().getState().scopes)).toEqual(["chat/abc"]);
+    expect(store().getState().global.navigation.activeScopeKey).toBe("chat/abc");
+  });
+});
+
+describe("the provider's own store's lifetime", () => {
+  it("a StrictMode replay keeps the store; an unmount for good disposes it", async () => {
+    await mount(h(StrictMode, null, h(WebUiStateTreeProvider, null, h(Tree))));
+    const live = store();
+    let fired = 0;
+    const unsubscribe = live.subscribe(() => {
+      fired += 1;
+    });
+    // The replay (mount → cleanup → mount) keeps the instance: it still fires.
+    await settle();
+    await run(() => {
+      live.setActor({ authenticated: true });
+    });
+    expect(fired).toBe(1);
+    unsubscribe();
+    // An unmount that stays unmounted disposes: the store fires no more.
+    await unmountAll();
+    await settle();
+    live.setActor({ authenticated: false });
+    expect(fired).toBe(1);
+  });
+
+  it("a caller-supplied store is left alone", async () => {
+    const supplied = createWebUiStateTree();
+    let fired = 0;
+    supplied.subscribe(() => {
+      fired += 1;
+    });
+    await mount(h(WebUiStateTreeProvider, { store: supplied }, h(Tree)));
+    expect(store()).toBe(supplied);
+    await unmountAll();
+    await settle();
+    supplied.setActor({ authenticated: true });
+    expect(fired).toBe(1);
+  });
+});
+
+describe("the production root and the router bridge", () => {
+  /** A machine of the Project, as the machines list answers it. */
+  const LOCAL_MACHINE = {
+    id: "local",
+    alias: "this-box",
+    installed: { version: "0.2.16", at: "2026-10-01T00:00:00Z" },
+    machineId: "local-machine",
+    local: true,
+    connection: null,
+    socket: null,
+    api: null,
+    status: null,
+    root: "/data",
+  };
+
+  /**
+   * The page the route renders: a probe that reads the tree's hooks beside the legacy Project
+   * and Machines contexts, and a button that navigates.
+   */
+  function LegacyProbe() {
+    captured = useStateTree();
+    const scope = useActiveScope();
+    const project = useProject();
+    const machines = useMachines();
+    const navigate = useNavigate();
+    return h(
+      "span",
+      {
+        id: "probe",
+        "data-scope": scope ?? "",
+        "data-project": project.currentProject?.name ?? "",
+        "data-machines": String(machines.state?.machines.length ?? -1),
+      },
+      h("button", { id: "goto-settings", onClick: () => navigate("/settings") }, "Settings"),
+    );
+  }
+
+  /** The router bridge the app's router mounts: the URL mirror as the first sibling. */
+  function ProductionRoot() {
+    return h(
+      MemoryRouter,
+      { initialEntries: ["/chat/abc"] },
+      h(
+        Routes,
+        null,
+        h(Route, {
+          path: "*",
+          element: h(
+            Fragment,
+            null,
+            h(WebUiNavigationMirror),
+            h(SignedIn, null, h(ProjectProvider, null, h(MachinesProvider, null, h(LegacyProbe)))),
+          ),
+        }),
+      ),
+    );
+  }
+
+  it("mounts the mirrors through the legacy contexts with zero render-phase update warnings", async () => {
+    const errors: unknown[][] = [];
+    const spy = vi.spyOn(console, "error");
+    spy.mockImplementation((...args: unknown[]) => {
+      errors.push(args);
+    });
+    vi.stubGlobal("matchMedia", (media: string) => ({
+      matches: false,
+      media,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    }));
+    stubFetch(({ path }) =>
+      path === "/api/me"
+        ? json(ADMIN_ME)
+        : path === "/api/version"
+          ? json({
+              version: "0.2.18",
+              describe: "v0.2.18",
+              channel: "release",
+              buildDate: "2026-10-30",
+              commit: null,
+              branch: null,
+              dirty: null,
+              runtime: { node: "24.20.0", platform: "darwin", arch: "arm64" },
+              harness: null,
+            })
+          : path === "/api/projects"
+            ? json({
+                projects: [
+                  {
+                    projectId: "proj",
+                    name: "Project",
+                    role: "owner",
+                    ownerUserId: "admin",
+                    createdAt: "2026-01-01T00:00:00Z",
+                  },
+                ],
+              })
+            : path === "/api/projects/proj/agents"
+              ? json({ agents: [] })
+              : path === "/api/projects/proj/machines"
+                ? json({
+                    machines: [LOCAL_MACHINE],
+                    imageVersion: "0.2.16",
+                    job: null,
+                    jobs: [],
+                  })
+                : json({}),
+    );
+    try {
+      await mount(h(App, { Root: ProductionRoot }));
+      // The legacy contexts keep working under the tree, and the identity bridge carried the
+      // auth context into it:
+      await waitFor(() => (document.getElementById("probe")?.dataset.project ?? "") === "Project");
+      await waitFor(() => (document.getElementById("probe")?.dataset.machines ?? "") === "1");
+      const probe = document.getElementById("probe");
+      if (probe === null) throw new Error("the probe marker is not on the page");
+      expect(probe.dataset.scope).toBe("chat/abc");
+      expect(store().getState().global.actor.authenticated).toBe(true);
+      expect(store().getState().global.navigation.pathname).toBe("/chat/abc");
+      expect(store().getState().global.navigation.activeScopeKey).toBe("chat/abc");
+
+      // A navigation: the mirror moves the tree's navigation, and the probe hears it.
+      const button = document.getElementById("goto-settings");
+      if (button === null) throw new Error("the navigate button is not on the page");
+      await click(button);
+      await waitFor(() => (document.getElementById("probe")?.dataset.scope ?? null) === "");
+      expect(store().getState().global.navigation.pathname).toBe("/settings");
+      expect(store().getState().global.navigation.activeScopeKey).toBe(null);
+    } finally {
+      spy.mockRestore();
+      await unmountAll();
+    }
+    // Not one render-phase update warning across the whole mount, navigation and unmount:
+    const reported = errors.map((args) => args.map(String).join(" ")).join("\n");
+    expect(reported).not.toContain("Cannot update a component");
+    expect(reported).not.toContain("while rendering a different component");
   });
 });

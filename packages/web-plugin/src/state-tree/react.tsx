@@ -11,9 +11,10 @@
  * with no stale baseline left behind.
  *
  * The navigation is mirrored in from the URL and never the other way: the provider mirrors
- * what a `navigationSource` reports — while rendering, so every child's effects find it in
- * place — and the host app may instead mount its own mirror from its router (packages/web
- * does — see its `state/web-ui-tree.tsx`). No hook here navigates.
+ * what a `navigationSource` reports — the store is created with the URL as its first
+ * navigation snapshot, and every move is mirrored from a layout effect, so every child's
+ * effects find it in place — and the host app may instead mount its own mirror from its router
+ * (packages/web does — see its `state/web-ui-tree.tsx`). No hook here navigates.
  */
 import {
   createContext,
@@ -71,10 +72,11 @@ export interface WebUiStateTreeProviderProps {
   initialHost?: Partial<HostCapabilitiesState>;
   initialTransport?: Partial<TransportState>;
   /**
-   * The URL the navigation mirrors, when the host does not mount its own mirror. Mirrored
-   * while the provider renders — before any child renders, and so before any child's effects —
-   * and again on every move the source's subscription reports. One direction, URL into the
-   * tree, never a navigation back out.
+   * The URL the navigation mirrors, when the host does not mount its own mirror. The store is
+   * created with the URL as its first navigation snapshot — so the first render of every child
+   * already sees the address — and every move the source's subscription reports is mirrored
+   * from a layout effect, a commit-phase write before the browser paints. One direction, URL
+   * into the tree, never a navigation back out.
    */
   navigationSource?: NavigationSource;
 }
@@ -86,19 +88,31 @@ function mirrorNavigation(store: WebUiStateTreeStore, source: NavigationSource):
   store.setNavigation({ pathname, ...parsed });
 }
 
+/**
+ * The store options with the URL the source reports as the tree's first navigation snapshot.
+ * The provider's store is born with the address, so the first render of every child already
+ * sees it and no state update runs during a render; the fields the source's parse decides
+ * replace the options' — an explicit null clears — the way `setNavigation` merges them.
+ */
+function withNavigationSnapshot<O extends CreateWebUiStateTreeOptions>(
+  options: O,
+  source: NavigationSource | undefined,
+): O {
+  if (source === undefined) return options;
+  const pathname = source.read();
+  return {
+    ...options,
+    initialNavigation: { ...options.initialNavigation, pathname, ...source.parse?.(pathname) },
+  };
+}
+
 export function WebUiStateTreeProvider(props: WebUiStateTreeProviderProps) {
   const { store: existing, navigationSource, children, ...options } = props;
   const lazy = useRef<WebUiStateTreeStore | null>(null);
   if (existing === undefined && lazy.current === null) {
-    lazy.current = createWebUiStateTree(options as CreateWebUiStateTreeOptions);
+    lazy.current = createWebUiStateTree(withNavigationSnapshot(options, navigationSource));
   }
   const store = existing ?? lazy.current!;
-
-  // The URL is mirrored while this renders, before any child renders: a route's first effects
-  // (the layout effects that open slices — and so can evict) must find the navigation already
-  // in place, on the first mount as on every move. A write that would change nothing is a
-  // no-op in the store, so a replayed render writes nothing.
-  if (navigationSource !== undefined) mirrorNavigation(store, navigationSource);
 
   // The provider-owned store is disposed when the provider goes away for good. StrictMode
   // replays mount → cleanup → mount on one instance: the replayed mount cancels the disposal
@@ -119,10 +133,11 @@ export function WebUiStateTreeProvider(props: WebUiStateTreeProviderProps) {
     };
   }, [existing]);
 
-  useEffect(() => {
+  // Every move the source reports is mirrored from a layout effect — a commit-phase write,
+  // before the browser paints, never a state update during a render. Subscribed before the
+  // first read: a move between the two is caught by the read, not missed until the next one.
+  useLayoutEffect(() => {
     if (navigationSource === undefined) return;
-    // Subscribed before the first read: a move between the two is caught by the read, not
-    // missed until the next one.
     const unsubscribe = navigationSource.subscribe(() => mirrorNavigation(store, navigationSource));
     mirrorNavigation(store, navigationSource);
     return unsubscribe;

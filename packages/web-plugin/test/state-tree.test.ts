@@ -558,6 +558,65 @@ describe("write tokens keep a slow answer from clobbering fresh data", () => {
     expect(tree.getState().scopes["victim"]?.resources.get("q1")?.data).toBe("fresher");
   });
 
+  it("two slots' first requests never mint the same token", () => {
+    const { tree } = treeWithClock();
+    tree.ensureScope("scopeA");
+    tree.ensureScope("scopeB");
+    const aQ1 = tree.beginScopeResourceWrite("scopeA", "q1");
+    const aQ2 = tree.beginScopeResourceWrite("scopeA", "q2");
+    const bQ1 = tree.beginScopeResourceWrite("scopeB", "q1");
+    expect(aQ1).not.toBeNull();
+    expect(aQ2).not.toBeNull();
+    expect(bQ1).not.toBeNull();
+    // The ids are the store's own monotonic counters: no two mints are equal, so no token of
+    // one slot can ever be the token of another — the equal-counter collision two first
+    // requests would mint under a per-slot counter is impossible.
+    expect(aQ1).not.toEqual(aQ2);
+    expect(aQ1).not.toEqual(bQ1);
+    expect(aQ2).not.toEqual(bQ1);
+
+    // scopeA/q1's first-request token on scopeA/q2 — the slot whose first request minted the
+    // same-shaped counter under a per-slot scheme — is rejected, and the slot's own lands:
+    expect(tree.setScopeResource("scopeA", "q2", { data: "cross" }, { token: aQ1! })).toBe(false);
+    expect(tree.getState().scopes["scopeA"]?.resources.has("q2")).toBe(false);
+    expect(tree.setScopeResource("scopeA", "q2", { data: "own" }, { token: aQ2! })).toBe(true);
+    expect(tree.getState().scopes["scopeA"]?.resources.get("q2")?.data).toBe("own");
+    // And the same across scopes:
+    expect(tree.setScopeResource("scopeB", "q1", { data: "cross" }, { token: aQ1! })).toBe(false);
+    expect(tree.getState().scopes["scopeB"]?.resources.has("q1")).toBe(false);
+  });
+
+  it("eviction drops a scope's token metadata; the reopened one mints what nothing minted before", () => {
+    const tree = createWebUiStateTree({ maxScopes: 2 });
+    tree.setNavigation({ activeScopeKey: "active" });
+    tree.ensureScope("victim");
+    const stale = tree.beginScopeResourceWrite("victim", "q1");
+    tree.ensureScope("filler");
+    tree.ensureScope("third"); // 3 > 2: evicts "victim"
+    expect(tree.getState().scopes["victim"]).toBeUndefined();
+    // With the metadata gone, a vanished scope mints nothing:
+    expect(tree.beginScopeResourceWrite("victim", "q1")).toBeNull();
+    tree.ensureScope("victim"); // reopened — a new instance, ids the store never handed out
+    const fresh = tree.beginScopeResourceWrite("victim", "q1");
+    expect(fresh).not.toBeNull();
+    // Monotonic across the eviction and the reopen: the fresh token's ids are strictly the
+    // store's next ones, never the stale token's, so no delete can make them collide.
+    expect(fresh).not.toEqual(stale);
+    expect(fresh!.scopeEpoch).toBeGreaterThan(stale!.scopeEpoch);
+    expect(fresh!.requestEpoch).toBeGreaterThan(stale!.requestEpoch);
+    expect(tree.setScopeResource("victim", "q1", { data: "stale" }, { token: stale! })).toBe(false);
+    expect(tree.setScopeResource("victim", "q1", { data: "fresh" }, { token: fresh! })).toBe(true);
+    expect(tree.getState().scopes["victim"]?.resources.get("q1")?.data).toBe("fresh");
+  });
+
+  it("dispose clears the token metadata: a dead store mints no token", () => {
+    const { tree } = treeWithClock();
+    tree.ensureScope("scopeA");
+    tree.dispose();
+    // The scope is still in the tree, but the store's bookkeeping is gone — nothing mints:
+    expect(tree.beginScopeResourceWrite("scopeA", "q1")).toBeNull();
+  });
+
   it("a vanished scope mints no token, and a stale token never creates one", () => {
     const tree = createWebUiStateTree({ maxScopes: 2 });
     tree.setNavigation({ activeScopeKey: "elsewhere" });

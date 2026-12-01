@@ -25,7 +25,8 @@
  * at an evicted scope is dropped (it reports `false`) unless the caller asked for the slot to
  * be created — the store never resurrects a cache the eviction just threw away — and a write
  * carrying a `beginScopeResourceWrite` token lands only while its scope instance still exists
- * and no newer request took the slot.
+ * and no newer request took the slot. The token's ids are the store's own monotonic counters:
+ * no two minted tokens are equal, on one slot's two requests or on two different slots.
  */
 import type {
   ActorState,
@@ -290,10 +291,22 @@ export function createWebUiStateTree(
    * The instances are the store's own wrappers, never the factory's returned object.
    */
   const sliceInstances = new Map<string, Map<string, LiveSliceInstance>>();
-  /** Each scope key's current generation: +1 every time an instance of it is created. */
+  /** Each scope key's current generation: the store's next generation id at its creation. */
   const scopeEpochs = new Map<string, number>();
   /** Each slot's newest request, per scope: `beginScopeResourceWrite` mints against it. */
   const requestEpochs = new Map<string, Map<string, number>>();
+  /**
+   * The store's next scope generation id. Monotonic across the store's whole life — creations,
+   * evictions and reopens — never reset or reused, so no two scope instances ever share one and
+   * a token minted on an earlier instance can never match a later one.
+   */
+  let nextScopeGen = 0;
+  /**
+   * The store's next request id. Monotonic across every slot of every scope — two slots' first
+   * requests never mint the same token, and nothing an eviction or a reopen resets can repeat
+   * one.
+   */
+  let nextRequestGen = 0;
   /** Moves when the set of scopes or slice factories changes; `subscribe` hears every move. */
   let registryEpoch = 0;
   /** The scopes' LRU order, least recently used first. Not part of the tree. */
@@ -347,6 +360,11 @@ export function createWebUiStateTree(
           for (const instance of instances.values()) dropped.push(instance);
           sliceInstances.delete(key);
         }
+        // The write-token metadata goes with the scope: the ids are the store's own monotonic
+        // counter, so the deleted entries can never collide with the key's next instance —
+        // and the store holds no token bookkeeping for scopes it no longer keeps.
+        scopeEpochs.delete(key);
+        requestEpochs.delete(key);
         scopes = withoutKey(scopes, key);
         registryEpoch += 1;
       }
@@ -390,8 +408,10 @@ export function createWebUiStateTree(
     };
     touch(scopeKey);
     // A new scope instance is a generation the store has never handed out before, so a write
-    // token minted on an earlier instance of the same key can never land on this one.
-    scopeEpochs.set(scopeKey, (scopeEpochs.get(scopeKey) ?? 0) + 1);
+    // token minted on an earlier instance of the same key can never land on this one. The
+    // id is the store's own monotonic counter, not a per-key counter a delete could reset.
+    nextScopeGen += 1;
+    scopeEpochs.set(scopeKey, nextScopeGen);
     registryEpoch += 1;
     commitWithEviction(
       withScope(scopeKey, { descriptor: full, resources: new Map(), slices: keyed() }),
@@ -466,14 +486,16 @@ export function createWebUiStateTree(
   ): ScopeResourceWriteToken | null => {
     const scopeEpoch = scopeEpochs.get(scopeKey);
     if (scopeEpoch === undefined || tree.scopes[scopeKey] === undefined) return null;
+    // The request id is the store's own monotonic counter: two slots' first requests — even on
+    // the same scope, even after an eviction and a reopen — never mint the same token.
+    nextRequestGen += 1;
     let perScope = requestEpochs.get(scopeKey);
     if (perScope === undefined) {
       perScope = new Map();
       requestEpochs.set(scopeKey, perScope);
     }
-    const requestEpoch = (perScope.get(qid) ?? 0) + 1;
-    perScope.set(qid, requestEpoch);
-    return { scopeEpoch, requestEpoch };
+    perScope.set(qid, nextRequestGen);
+    return { scopeEpoch, requestEpoch: nextRequestGen };
   };
 
   const removeScopeResource = (scopeKey: string, qid: string): void => {
@@ -749,6 +771,13 @@ export function createWebUiStateTree(
       selectorSubs.clear();
       transportListeners.clear();
       for (const pluginId of [...sliceFactoryTokens.keys()]) unregisterScopeSlice(pluginId);
+      // The bookkeeping maps go too: a disposed store mints no write tokens and holds no
+      // metadata for anything.
+      sliceFactories.clear();
+      sliceFactoryTokens.clear();
+      sliceInstances.clear();
+      scopeEpochs.clear();
+      requestEpochs.clear();
       lru = [];
     },
   };

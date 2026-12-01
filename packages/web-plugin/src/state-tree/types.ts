@@ -149,7 +149,9 @@ export interface ResourcePatch {
  * The ticket a resource request carries from `beginScopeResourceWrite` to its answer's
  * `setScopeResource` write. The write lands only while the ticket is still the newest one for
  * its slot and its scope instance still exists — a slow answer from a scope the user left, one
- * that was evicted and reopened, or one a newer request superseded, is rejected.
+ * that was evicted and reopened, or one a newer request superseded, is rejected. The ids are
+ * the store's own monotonic counters: no two minted tickets are equal, on one slot's two
+ * requests or on two different slots.
  */
 export interface ScopeResourceWriteToken {
   /** Which generation of the scope instance the request was minted on. */

@@ -13,7 +13,7 @@
  * provisional on purpose: it names the page family and the instance the URL opened, and PR-W2
  * owns the real scope grammar once the tree carries the Project and Machines state.
  */
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo } from "react";
 import { useLocation } from "react-router";
 import {
   useStateTree,
@@ -112,15 +112,18 @@ export function WebUiIdentityBridge(): null {
 /**
  * Mirrors the router's URL into the tree's navigation — the one writer of that node, mounted
  * inside the router so every route's address (a memory router's included) lands in the tree.
- * The committed URL lands while this renders, before any route component renders — and so
- * before any route's effects, the layout effects that open slices and can evict included — on
- * the first mount as on every navigation. A write that would change nothing is a no-op in the
- * store, so a replayed render writes nothing. Renders nothing.
+ * The write runs in the commit phase, from a layout effect: React state is never updated during
+ * a render, and — the mirror being the first sibling ahead of the route children — its layout
+ * effect runs before any route's, the layout effects that open slices and can evict included,
+ * on the first mount as on every navigation. A write that would change nothing is a no-op in
+ * the store, so a replayed render writes nothing. Renders nothing.
  */
 export function WebUiNavigationMirror(): null {
   const store = useStateTree();
   const location = useLocation();
   const navigation = useMemo(() => navigationFromPathname(location.pathname), [location.pathname]);
-  store.setNavigation(navigation);
+  useLayoutEffect(() => {
+    store.setNavigation(navigation);
+  }, [store, navigation]);
   return null;
 }
