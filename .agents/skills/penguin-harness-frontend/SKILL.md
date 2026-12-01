@@ -111,8 +111,9 @@ interactive cards and table rows use their shared UI component's cursor behavior
 
 Three maps, by the shape of the thing being coloured: `toneInk` (a glyph or a line of status text),
 `toneSurface` (a tinted pill with its own text — badges), `toneDot` (the 6px state dots). A
-notice that owns a row is the shared UI package's `NoticeStrip`, which takes the package's tone
-names (`busy` → `success`, `link` → `info`, `muted` → `neutral`); toasts render through it.
+notice that owns a row is `AlertStrip` from `@prismshadow/penguin-ui/primitives` (`NoticeStrip`
+underneath), which takes the package's tone names (`busy` → `success`, `link` → `info`,
+`muted` → `neutral`); toasts render through it.
 
 Rules:
 
@@ -234,12 +235,12 @@ Two forms, and **a title decides between them, not taste**:
 > **The circled "?" may only appear beside a title, or right of the total it breaks down. It
 > must never stand alone on its own line. Where it would stand alone, use the fold.**
 
-- **A title is present** → `InfoPopover` (`@prismshadow/penguin-ui`). A circled "?"
+- **A title is present** → `InfoPopover` (`@prismshadow/penguin-ui/primitives`). A circled "?"
   immediately after the section heading, the table column header, or the field label — the last of
   those via `Field`/`Input`/`Textarea`/`PasswordInput`/`Select`'s `info` prop. The "?" is an
   *anchored* mark: it reads as help only because it modifies the title it sits against, and it
   borrows that title's meaning instead of restating it.
-- **No title on the surface** → `HelpFold` (`@prismshadow/penguin-ui`). A compact row that
+- **No title on the surface** → `HelpFold` (`@prismshadow/penguin-ui/primitives`). A compact row that
   names itself and expands its explanation inline underneath. This is the Agent settings tabs:
   their name lives in the tab bar and the panel does not repeat it, so a "?" at the top of the
   panel would be a mark modifying nothing. A neighbouring `<Button>` does not rescue it — a
@@ -280,15 +281,16 @@ which is why the control needs an id. The UI package's `test/field.test.ts` guar
 
 ## Icons
 
-One renderer underneath: `GlyphIcon` from `@prismshadow/penguin-ui`, exposed at call sites as named
-icon components from `@prismshadow/penguin-ui/icons` (`PlusIcon`, `SearchIcon`, `Trash2Icon`,
-`SettingsIcon`, etc.). Each renders a 24×24 path stroked at the theme's `--ui-icon-stroke` (1.7 in
-Primer), `stroke="currentColor"`, `fill="none"` (or `filled` for an "on" state); pass
-`decor="nav|group|menu|empty"` only where a label beside it already says what it says. Do not
-hand-write an `<svg>` or a `const *_ICON = "M…"` for a line icon — the paths live in one registry,
-`ICONS` (`packages/ui/src/components/icons/icons.ts`), keyed by the drawing (`robot`, `alarmClock`).
-Use `@prismshadow/penguin-ui/icons` for JSX marks, and `ICONS.<key>` where a manifest or slot prop
-takes a path string (`lib/nav-icons.ts`, `lib/stat-icons.ts`, `GROUP_MODE_ICONS`, `MenuItem`'s
+One renderer underneath: `IconGlyph` (`GlyphIcon`) from `@prismshadow/penguin-ui/icons`, exposed at
+call sites as named icon components from `@prismshadow/penguin-ui/icons` (`PlusIcon`, `SearchIcon`,
+`Trash2Icon`, `SettingsIcon`, etc., and `IconGlyph` for dynamic path strings). Each renders a 24×24
+path stroked at the theme's `--ui-icon-stroke` (1.7 in Primer), `stroke="currentColor"`,
+`fill="none"` (or `filled` for an "on" state); pass `decor="nav|group|menu|empty"` only where a
+label beside it already says what it says. Do not hand-write an `<svg>` or a `const *_ICON = "M…"`
+for a line icon — the paths live in one registry, `ICONS`
+(`packages/ui/src/components/icons/icons.ts`), keyed by the drawing (`robot`, `alarmClock`). Use
+`@prismshadow/penguin-ui/icons` for JSX marks, and `ICONS.<key>` where a manifest or slot prop takes
+a path string (`lib/nav-icons.ts`, `lib/stat-icons.ts`, `GROUP_MODE_ICONS`, `DropdownMenuItem`'s
 `glyph`). A new glyph is an `ICONS` registry entry plus its named wrapper in
 `packages/ui/src/primitives/lucide-icons.tsx`; `test/icon-registry.test.ts` holds every feature file
 to the registry, and its `ALLOWLIST` is empty and stays empty.
@@ -401,7 +403,7 @@ mode, machines, workflows:
   written to the browser's cache through `writeCached` and applies at once, and its server write
   is batched and retried in the background — a failed write is neither rolled back nor toasted.
   A consequential switch asks first through
-  `ConfirmModal` and shows the stored state until confirmed — and joins
+  `AlertDialog` and shows the stored state until confirmed — and joins
   `test/consequential-confirms.test.ts`. A switch that acts on a typed value acts on the *saved*
   value: while that value has unsaved edits (or is missing, where the switch means nothing
   without it), disable it with a hint that says what to save (`S.settings.saveProxyAddressFirst`,
@@ -409,13 +411,13 @@ mode, machines, workflows:
 - **Typed controls commit on Save.** `Input`, `Textarea`, `PasswordInput`, numbers, URLs,
   key-value and lines editors, `TagInput`, table/list editors, prompt editors. Never on blur, never
   debounced, and never on Enter in a form of more than one field — Enter may submit a form whose
-  only field it is (an API key's name, a rename), and that is still the Save. Build the form on `useFormDraft(loaded, { scope })` from `@prismshadow/penguin-ui`:
+  only field it is (an API key's name, a rename), and that is still the Save. Build the form on `useFormDraft(loaded, { scope })` from `@prismshadow/penguin-ui/primitives`:
   bind `draft`/`patch`, compute inline `errors` from the draft, and render
   `<Button size="sm" variant="primary" disabled={!dirty || errors !== null || busy}>{S.common.save}</Button>`
   plus Cancel (a dialog) or Reset (`S.common.reset` on a page; `disabled={!dirty}`, no confirm).
   After a successful save call `adopt(response)`; after a failed one do nothing — the draft stays
   dirty and the error sits under its field. Save writes at once: no "save changes?" confirm before
-  an ordinary Save; a `ConfirmModal` precedes a save only when it overwrites or destroys something
+  an ordinary Save; an `AlertDialog` precedes a save only when it overwrites or destroys something
   else (a file on disk, an imported snapshot, restoring defaults, a delete, a price change that
   clears a promotion). A select, segmented control or radio inside such a form is a field of the
   form. A create-or-edit dialog of one record (an MCP server, a key, a schedule, a model, a
@@ -479,7 +481,7 @@ label carries `whitespace-nowrap` itself.
 Nowrap moves the pressure to the row: a button that cannot shrink pushes against its neighbours.
 The layout around it makes the room, chosen per site:
 
-- **the row wraps** — `flex-wrap` with a gap: the `Modal` foot, `ConfirmModal`, `CreateButtons`
+- **the row wraps** — `flex-wrap` with a gap: `DialogFooter`, `AlertDialogFooter`, `CreateButtons`
   and `SettingsSection`'s action row do, and so does a settings row's control group that can run out
   of room at phone width (a wrapped line keeps `justify-end`);
 - **the text beside it shrinks** — `min-w-0` + `truncate` on a name or a status sentence, or prose

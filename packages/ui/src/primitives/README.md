@@ -20,7 +20,11 @@ import {
   AlertDialogBody,
   AlertDialogCancel,
   AlertDialogContent,
+  AlertDialogDescription,
   AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertStrip,
   AlertTitle,
   Badge,
   Button,
@@ -40,9 +44,11 @@ import {
   DialogHeader,
   DialogTitle,
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuList,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
@@ -55,6 +61,8 @@ import {
   IconButton,
   InfoPopover,
   Input,
+  KeyValue,
+  KeyValueRow,
   Label,
   PasswordInput,
   Pill,
@@ -69,6 +77,8 @@ import {
   TableBody,
   TableCell,
   TableHead,
+  TableHeadCell,
+  TableHeader,
   TableHeaderCell,
   TableRow,
   Tabs,
@@ -80,8 +90,29 @@ import {
   cn,
 } from "@prismshadow/penguin-ui/primitives";
 
-import { PlusIcon, SearchIcon, SettingsIcon, Trash2Icon } from "@prismshadow/penguin-ui/icons";
+import {
+  IconGlyph,
+  PlusIcon,
+  SearchIcon,
+  SettingsIcon,
+  Trash2Icon,
+} from "@prismshadow/penguin-ui/icons";
 ```
+
+## Legacy-to-Standard Mapping & Post-Deletion Target Surface
+
+| Legacy API (`@prismshadow/penguin-ui`) | Standardized API (`/primitives` & `/icons`) | Post-Cleanup Status |
+| --- | --- | --- |
+| `<Modal title=... footer=...>` | `<Dialog>` + `<DialogContent>` + `<DialogHeader>` + `<DialogTitle>` + `<DialogBody>` + `<DialogFooter>` | Retire `Modal` |
+| `<ConfirmModal confirmLabel=... onConfirm=...>` | `<AlertDialog>` + `<AlertDialogContent>` + `<AlertDialogBody>` + `<AlertDialogFooter>` + `<AlertDialogCancel>` + `<AlertDialogAction>` | Retire `ConfirmModal` |
+| `<Dropdown button=...>` + `<Menu>` + `<MenuItem label=...>` | `<DropdownMenu>` + `<DropdownMenuTrigger>` + `<DropdownMenuContent>` + `<DropdownMenuItem>` / `<DropdownMenuList>` | Retire `Dropdown` / `Menu*` |
+| `<Notice>` / `<NoticeStrip>` | `<Alert>` + `<AlertTitle>` + `<AlertDescription>` / `<AlertStrip>` | Retire `Notice` / `NoticeStrip` |
+| `<CardHeader title=... actions=...>` | `<CardHeader>` + `<CardTitle>` + `<CardDescription>` + `<CardAction>` | Retire prop overload |
+| `<Tabs items=[...] active=...>` | `<Tabs value=... onValueChange=...>` + `<TabsList>` + `<TabsTrigger>` + `<TabsContent>` | Retire `items` overload |
+| `<FieldLabel>` | `<Label>` | Retire `FieldLabel` |
+| `<GlyphIcon d={ICONS.foo} />` | `<FooIcon />` (`@prismshadow/penguin-ui/icons`) or `<IconGlyph d={dynamicPath} />` | Retire `GlyphIcon` |
+
+After retiring the 13 redundant legacy wrappers above and returning domain-coupled views (`machines/*`, `models/*`, `files/*`, `chat/*`, `shell/*`, `report/*`, `showcase/*`) to their owning packages or dedicated subpaths (`/charts`, `/markdown`, `/a2ui`, `/site`), the core primitive catalog stabilizes at **34 component families (119 exported JSX primitives & sub-slots)** in `@prismshadow/penguin-ui/primitives` plus **157 unique glyphs (343 named icon exports)** in `@prismshadow/penguin-ui/icons`. All call-site migrations are enforced by `node scripts/verify-ui-migration.mjs`.
 
 ## Semantic Token Aliases (`theme.css`)
 
