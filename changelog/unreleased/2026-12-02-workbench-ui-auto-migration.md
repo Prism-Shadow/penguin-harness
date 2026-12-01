@@ -3,6 +3,7 @@
 - **Date:** 2026-12-02
 - **Type:** feature
 - **Scope:** `server`, `workbench`
+- **PR:** [#2016](https://github.com/Prism-Shadow/penguin-harness/pull/2016)
 
 [中文版](2026-12-02-workbench-ui-auto-migration.zh.md)
 
