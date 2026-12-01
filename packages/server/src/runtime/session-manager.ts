@@ -1643,9 +1643,21 @@ export class SessionManager {
         (opts?.queueIfBusy || opts?.steerIfBusy)
       ) {
         this.assertQueueRoom(entry);
+        const taskInput =
+          hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input;
+        // The turn can finish and drain its queue while prompt hooks are awaiting.
+        if (
+          entry.status === "idle" &&
+          !this.isHostedChildRunning(entry.sessionId) &&
+          !entry.queuedModel &&
+          entry.followUps.length === 0
+        ) {
+          this.launchTask(entry, taskInput, opts?.driver ?? null);
+          return { sessionId: entry.sessionId, queued: false };
+        }
         entry.followUps.push({
           id: randomUUID(),
-          input: hooks.length > 0 ? await withPromptHooks(entry.session, input, hooks) : input,
+          input: taskInput,
           // The original content rides the queue so a recall can hand it back, and so the
           // queued line shows what is waiting (see recallFollowUp). Callers that know more
           // than the input carries pass their own; the rest get it read off the input.

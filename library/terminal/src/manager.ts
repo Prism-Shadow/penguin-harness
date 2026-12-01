@@ -92,7 +92,10 @@ export class TerminalManager {
        */
       inheritDataRoot?: () => boolean;
     } = {},
-  ) {}
+  ) {
+    // Session deletion may resume in an old App after this owner adopts its shells.
+    resources.register("terminal.manager", this);
+  }
 
   private get graceMs(): number {
     return this.opts.graceMs ?? EXITED_SESSION_GRACE_MS;
@@ -306,8 +309,9 @@ export class TerminalManager {
 
   /** A deleted conversation has no dock to return to; dispose its shells for every owner. */
   disposeBySession(sessionId: string): void {
-    for (const [id, session] of this.sessions) {
-      if (session.info().sessionId === sessionId) this.reap(id);
+    const owner = this.resources.claim<TerminalManager>("terminal.manager") ?? this;
+    for (const [id, session] of owner.sessions) {
+      if (session.info().sessionId === sessionId) owner.reap(id);
     }
   }
 

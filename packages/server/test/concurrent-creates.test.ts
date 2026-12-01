@@ -97,6 +97,11 @@ describe("concurrent creates and deletes", () => {
     expect(agents.filter((agent) => agent.agentId === agentId)).toMatchObject([winner]);
     const { config } = await getJson<AgentConfigResponse>(`${AGENTS}/${agentId}/config`);
     expect(config).toMatchObject({ name: winner.name, description: winner.description });
+    const duplicate = await admin.post(AGENTS, { agentId, name: "Duplicate" });
+    expect(duplicate.status).toBe(409);
+    expect(await duplicate.json()).toMatchObject({
+      error: { code: "agent_exists", details: { agentId } },
+    });
   });
 
   it("imports an Agent once and rejects four duplicate imports with agent_exists", async () => {

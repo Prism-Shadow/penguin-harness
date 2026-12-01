@@ -811,7 +811,13 @@ export class AgentService implements AgentLifecycle {
         () => false,
       ));
     if (taken) {
-      throw new HttpError(409, "agent_exists", `Agent id is already taken: ${agentId}.`);
+      throw new HttpError(
+        409,
+        "agent_exists",
+        `Agent id is already taken: ${agentId}.`,
+        undefined,
+        { agentId },
+      );
     }
     refuseReservedAgentId(agentId);
     const displayName = name ?? agentId;

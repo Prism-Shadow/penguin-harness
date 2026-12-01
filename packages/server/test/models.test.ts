@@ -2393,6 +2393,45 @@ describe("group connections ([providers.<id>])", () => {
     }
   });
 
+  it("normalizes legacy client types before validating a stale model save", async () => {
+    const model = { provider: "deepseek", modelId: "deepseek-flash" };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const saved = await api.put(url(), {
+        models: [{ ...model, clientType: "deepseek-v4" }],
+        defaultModel: model,
+      });
+      expect(saved.status).toBe(200);
+      expect(
+        pick((await saved.json()) as ModelsResponse, model.provider, model.modelId),
+      ).toMatchObject({
+        clientType: "deepseek-official",
+      });
+      const raw = await t.deps.projectConfigService.readRaw(projectId);
+      expect(raw.models).toMatchObject([
+        { provider: model.provider, model_id: model.modelId, client_type: "deepseek-official" },
+      ]);
+    }
+  });
+
+  it("keeps Penguin Go's fixed protocol error ahead of unsupported protocol validation", async () => {
+    const model = { provider: "penguin-go", modelId: "deepseek-flash" };
+    const models = [model];
+    expect((await api.put(url(), { models })).status).toBe(200);
+    const before = await readFile(cfgFile(), "utf8");
+    const unsupported = { clientType: "unknown-protocol" };
+    const changes = [
+      [groupUrl(model.provider), unsupported],
+      [url(), { models, providers: { [model.provider]: unsupported } }],
+      [url(), { models: [{ ...model, ...unsupported }] }],
+    ] as const;
+    for (const [endpoint, body] of changes) {
+      const response = await api.put(endpoint, body);
+      expect(response.status).toBe(400);
+      expect(((await response.json()) as ErrorBody).error.code).toBe("penguin_go_protocol_fixed");
+      expect(await readFile(cfgFile(), "utf8")).toBe(before);
+    }
+  });
+
   it("rejects unsupported row and group client types on both save routes without changing the models", async () => {
     const model = { provider: "my-lab", modelId: "lab-chat" };
     const models = [model];
@@ -2416,6 +2455,7 @@ describe("group connections ([providers.<id>])", () => {
       expect(error.code).toBe("bad_request");
       expect(error.message).toContain(field);
       expect(error.message).toContain(unsupported.clientType);
+      if (field === "models[0].clientType") expect(error.details).toEqual(model);
       expect(await (await api.get(url())).json()).toEqual(before);
     }
 

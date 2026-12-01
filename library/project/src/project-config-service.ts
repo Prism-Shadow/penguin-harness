@@ -88,6 +88,7 @@ import {
   imageUrlMessage,
   listProjectDirs,
   metaMaxTokens,
+  migrateLegacyClientTypes,
   migrateProjectConfigTable,
   parseProjectConfigToml,
   parseProviderTable,
@@ -348,12 +349,21 @@ function clientTypeForWrite(
   clientType: string | null | undefined,
   label: string,
   stored?: string,
+  entry?: { provider: string; modelId: string },
 ): string | undefined {
-  const value = canonicalClientType(clientType?.trim());
+  const model = { client_type: canonicalClientType(clientType?.trim()) };
+  migrateLegacyClientTypes({ models: [model] });
+  const value = model.client_type;
   if (!value || routedClientType("", value) !== null) return value || undefined;
   // A whole-table save can echo an unsupported value at the same key. Keep its stored spelling.
   if (stored?.trim() === value) return stored;
-  throw badRequest(`${label} is not a supported client type: ${JSON.stringify(value)}.`);
+  throw new HttpError(
+    400,
+    "bad_request",
+    `${label} is not a supported client type: ${JSON.stringify(value)}.`,
+    undefined,
+    entry,
+  );
 }
 
 /** Refuse a change the group's fixed protocol does not allow. */
@@ -519,12 +529,12 @@ function patchProviderTable(
   if (patch.clientType !== undefined) {
     const stored = optStr(member.client_type);
     const wholeTable = scope === "whole-table";
+    checkGroupProtocol(provider, canonicalClientType(patch.clientType?.trim()), stored);
     const clientType = clientTypeForWrite(
       patch.clientType,
       wholeTable ? `providers.${provider}.clientType` : "body.clientType",
       wholeTable ? stored : undefined,
     );
-    checkGroupProtocol(provider, clientType, stored);
     if (clientType !== undefined) member.client_type = clientType;
     else delete member.client_type;
   }
@@ -1889,11 +1899,7 @@ export class ProjectConfigService implements ProjectConfigStore {
     // Separately, Penguin Go's fixed-protocol check also honors its same-group rename source.
     const models = req.models.map((entry, i) => {
       const stored = prevModels.find((m) => entryMatches(m, entry.provider, entry.modelId));
-      const clientType = clientTypeForWrite(
-        entry.clientType,
-        `models[${i}].clientType`,
-        optStr(stored?.client_type),
-      );
+      const clientType = canonicalClientType(entry.clientType?.trim());
       const from = entry.renamedFrom;
       const prev =
         from === undefined
@@ -1908,7 +1914,15 @@ export class ProjectConfigService implements ProjectConfigStore {
           { provider: entry.provider, modelId: entry.modelId },
         );
       }
-      return { ...entry, clientType };
+      return {
+        ...entry,
+        clientType: clientTypeForWrite(
+          clientType,
+          `models[${i}].clientType`,
+          optStr(stored?.client_type),
+          { provider: entry.provider, modelId: entry.modelId },
+        ),
+      };
     });
 
     // The groups' connections first: the routability rule below judges a new row on the

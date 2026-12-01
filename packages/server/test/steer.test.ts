@@ -16,7 +16,7 @@
  *   never delivered is handed back to the composer when it ends, once; steering it did deliver
  *   is not; a recall after delivery is a 409 not_pending.
  */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, onTestFinished } from "vitest";
 import { readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -186,6 +186,77 @@ describe("steer route", () => {
     expect(replies).toEqual(["Drafting…", "Reply to keep it short"]);
     expect(manager.returnedSteeringOf(sid)).toEqual([]);
   });
+
+  it.each(["queueIfBusy", "steerIfBusy"] as const)(
+    "starts a %s follow-up when its prompt hook finishes after the stopped turn is idle",
+    async (flag) => {
+      const sid = uniqueSessionId();
+      const base = `/api/sessions/${sid}`;
+      const running = gate();
+      const stopped = gate();
+      const settle = gate();
+      const hookStarted = gate();
+      const finishHook = gate();
+      const replies: string[] = [];
+      const runs: string[][] = [];
+      const manager = t.deps.manager;
+      onTestFinished(() => {
+        settle.resolve();
+        finishHook.resolve();
+        manager.abortTask(sid);
+      });
+      adoptSession(
+        t.deps,
+        fakeSession(sid, {
+          runUserPromptHook: async () => {
+            hookStarted.resolve();
+            await finishHook.promise;
+            return { context: "hook context" };
+          },
+          async *run(input, { signal }) {
+            runs.push(shape(input));
+            if (runs.length === 1) {
+              running.resolve();
+              if (!signal.aborted) {
+                await new Promise<void>((resolve) => {
+                  signal.addEventListener("abort", () => resolve(), { once: true });
+                });
+              }
+              yield abortEvent();
+              stopped.resolve();
+              await settle.promise;
+            } else {
+              replies.push("follow-up completed");
+              yield assistantText("follow-up completed");
+            }
+          },
+        }),
+        { projectId: PROJECT },
+      );
+      expect(
+        (await api.post(`${base}/tasks`, { input: [{ type: "text", text: "first" }] })).status,
+      ).toBe(202);
+      await running.promise;
+      expect((await api.post(`${base}/abort`, {})).status).toBe(202);
+      await stopped.promise;
+      expect(manager.statusOf(sid)).toBe("running");
+
+      const followUp = api.post(`${base}/tasks`, {
+        input: [{ type: "text", text: "follow-up" }],
+        [flag]: true,
+        promptHooks: ["plan"],
+      });
+      await hookStarted.promise;
+      settle.resolve();
+      await waitFor(() => manager.statusOf(sid) === "idle");
+      finishHook.resolve();
+      const response = await followUp;
+      expect(response.status).toBe(202);
+      expect(await response.json()).toMatchObject({ queued: false });
+      await waitFor(() => replies.length === 1 && manager.statusOf(sid) === "idle");
+      expect(runs).toEqual([["text:first"], ["text:follow-up", "text:hook context"]]);
+    },
+  );
 
   it("running → 202, the trimmed text reaches the core session; a message with nothing in it → 400", async () => {
     await t.deps.manager.startTask(SID, [userText("go")]);
