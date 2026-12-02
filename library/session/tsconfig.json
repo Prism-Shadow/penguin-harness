@@ -13,6 +13,11 @@
       "@prismshadow/penguin-library-db/migrations": ["../db/src/migrations/index.ts"],
       "@prismshadow/penguin-library-db/migrations/runner": ["../db/src/migrations/runner.ts"],
       "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
+      "@prismshadow/penguin-library-scope/lifecycle": ["../scope/src/lifecycle.ts"],
+      "@prismshadow/penguin-library-scope/scope": ["../scope/src/scope.ts"],
+      "@prismshadow/penguin-library-scope/server-identity": ["../scope/src/server-identity.ts"],
+
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
       "@prismshadow/penguin-library-http/validate": ["../http/src/validate.ts"],
       "@prismshadow/penguin-library-trace": ["../trace/src/trace.ts"],

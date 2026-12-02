@@ -84,6 +84,10 @@
       "types": "./dist/schedules-status.d.ts",
       "import": "./dist/schedules-status.js"
     },
+    "./scope-participant": {
+      "types": "./dist/scope-participant.d.ts",
+      "import": "./dist/scope-participant.js"
+    },
     "./mtime-gate": {
       "types": "./dist/mtime-gate.d.ts",
       "import": "./dist/mtime-gate.js"
@@ -220,6 +224,7 @@
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
     "hono": "4.13.13",
     "smol-toml": "^1.9.1"

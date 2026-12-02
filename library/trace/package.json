@@ -35,6 +35,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./scope-participant": {
+      "types": "./dist/scope-participant.d.ts",
+      "import": "./dist/scope-participant.js"
+    },
     "./trace": {
       "types": "./dist/trace.d.ts",
       "import": "./dist/trace.js"
@@ -139,6 +143,7 @@
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",

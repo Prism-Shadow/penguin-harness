@@ -4,6 +4,10 @@
     "jsx": "react-jsx",
     "paths": {
       "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
+      "@prismshadow/penguin-library-scope/lifecycle": ["../scope/src/lifecycle.ts"],
+      "@prismshadow/penguin-library-scope/scope": ["../scope/src/scope.ts"],
+      "@prismshadow/penguin-library-scope/server-identity": ["../scope/src/server-identity.ts"],
       "@prismshadow/penguin-library-agent-api/agent-api-repo": [
         "../agent-api/src/agent-api-repo.ts"
       ],

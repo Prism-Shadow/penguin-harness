@@ -24,6 +24,10 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
+    "./scope-participant": {
+      "types": "./dist/scope-participant.d.ts",
+      "import": "./dist/scope-participant.js"
+    },
     "./organization": {
       "types": "./dist/organization.d.ts",
       "import": "./dist/organization.js"
@@ -177,6 +181,7 @@
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-agent": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",

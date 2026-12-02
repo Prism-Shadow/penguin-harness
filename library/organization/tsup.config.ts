@@ -4,6 +4,7 @@ export default defineConfig({
   entry: [
     "src/index.ts",
     "src/organization.ts",
+    "src/scope-participant.ts",
     "src/organizations.ts",
     "src/avatars.ts",
     "src/files.ts",

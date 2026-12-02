@@ -15,6 +15,7 @@ export default defineConfig({
     "src/require-human.ts",
     "src/reset-admin-password.ts",
     "src/runtime-state.ts",
+    "src/scope-participant.ts",
     "src/service.ts",
     "src/repos/auth-sessions.ts",
     "src/repos/background-images.ts",

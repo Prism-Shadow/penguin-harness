@@ -28,6 +28,10 @@
       "types": "./dist/account-data.d.ts",
       "import": "./dist/account-data.js"
     },
+    "./scope-participant": {
+      "types": "./dist/scope-participant.d.ts",
+      "import": "./dist/scope-participant.js"
+    },
     "./auth": {
       "types": "./dist/auth.d.ts",
       "import": "./dist/auth.js"
@@ -108,6 +112,7 @@
     "@prismshadow/penguin-library-cli": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*",
     "hono": "^4.13.11"
   },
