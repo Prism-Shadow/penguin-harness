@@ -53,7 +53,8 @@
  */
 import { formatLocalDate } from "../internal/dates.js";
 import { isHttpError } from "../http/errors.js";
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
+import type { HttpErrorSink } from "../http/app.js";
+import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Clock } from "../hmr/capabilities.js";
 import {
   ErrorLog,
@@ -81,13 +82,27 @@ function messageOf(err: unknown): string {
   return raw.length > MESSAGE_MAX ? raw.slice(0, MESSAGE_MAX) : raw;
 }
 
-@Component()
+@Component({
+  contributes: {
+    // The HTTP core's onError hands a failed request here (HttpModule.errorSink,
+    // http/app.ts), recorded through the same dedup and store as every other source.
+    "HttpModule.errorSink": [{ id: "ErrorRecorder.httpErrorSink" }],
+  },
+})
 export class ErrorRecorder implements Errors {
   /** Dedup table: `source \0 code \0 projectId` → timestamp of the last **persist** (see file header). */
   private readonly lastSeen = new Map<string, number>();
 
   @Use() private readonly errors!: ErrorLog;
   @Use() private readonly clock!: Clock;
+  /** The HTTP core's error sink, bound by id. */
+  @Bind("ErrorRecorder.httpErrorSink") httpErrorSink!: HttpErrorSink;
+
+  setup(): void {
+    this.httpErrorSink = {
+      record: (args) => this.record(args),
+    };
+  }
 
   /** Record an error (synchronous, fails silently; same-window duplicates are dropped outright, see file header). */
   record(args: ErrorRecordArgs): void {

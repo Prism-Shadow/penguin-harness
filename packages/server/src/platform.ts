@@ -1,4 +1,4 @@
-import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
+import { Component, Module, moduleDefOf, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
 import type { HmrCapabilities, ReassemblyChange } from "./hmr/capabilities.js";
@@ -72,10 +72,12 @@ import {
   GlobalFetch,
   UpdateCheckService,
   VersionRoutes,
+  VersionUpdateRoutes,
   UpdateCheck,
 } from "./services/update-check-service.js";
-import { UpdateJobService } from "./services/update-job.js";
+import { UpdateJobService, UpdateJob } from "./services/update-job.js";
 import { HarnessHistoryServiceProvider } from "./services/harness-history.js";
+import { HarnessHistoryIface } from "@prismshadow/penguin-library-trace/harness-history";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { AuthSessionsRepo } from "@prismshadow/penguin-library-auth/repos/auth-sessions";
 import { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
@@ -111,8 +113,12 @@ import { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/wo
 import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "./services/project-access.js";
 import { ProjectNotifierProvider } from "./services/project-events.js";
-import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
-import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";
+import {
+  ProjectRuns,
+  ProjectServiceProvider,
+  InitialProjectHooks,
+} from "./services/project-service.js";
+import { AuthServiceProvider } from "./auth/service.js";
 import { AdminService } from "./services/admin-service.js";
 import { Scheduler, ScheduleSessionCreator, ScheduleTaskRunner } from "./runtime/scheduler.js";
 import { AgentConfigServiceProvider } from "./services/agent-config-service.js";
@@ -225,6 +231,8 @@ import {
   Admin,
   Auth,
   AuthSessions,
+  AuthVerifier,
+  UserFinder,
   Users,
   BackgroundImageStore,
   UserDraftsStore,
@@ -233,6 +241,7 @@ import { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import { OrgCache } from "@prismshadow/penguin-library-organization";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule } from "./http/app.js";
+import { HealthRoutes } from "./http/routes/health.js";
 import { WebModule, WebShell } from "./http/routes/contributions.js";
 import { AgentApiModule } from "./amsp/module.js";
 
@@ -347,6 +356,12 @@ export class Startup {
 })
 export class RuntimeModule {}
 
+/**
+ * Identity: who a request is. The users and sessions repos, the auth service and its
+ * routes. Nothing here reaches into the Project domain — the initial Project's provisioning
+ * arrives as a `AuthService.firstAdminHooks` contribution (services/project-service.ts) — so
+ * the identity group depends on no other group.
+ */
 @Module({
   children: [
     UsersRepo,
@@ -354,13 +369,10 @@ export class RuntimeModule {}
     ScryptHasher,
     LiveStreamRegistry,
     AuthServiceProvider,
-    AdminService,
-    AdminRoutes,
-    MeRoutes,
     AuthRoutes,
     RemoteRoutes,
   ],
-  exports: [Users, AuthSessions, Auth, Admin, PasswordHasher, LiveStreams],
+  exports: [Users, AuthSessions, Auth, AuthVerifier, UserFinder, PasswordHasher, LiveStreams],
 })
 export class IdentityModule {}
 
@@ -383,6 +395,9 @@ export class IdentityModule {}
     ModelScopeAuthProvider,
     ProjectsRoutes,
     ProjectAdminRoutes,
+    AdminService,
+    AdminRoutes,
+    InitialProjectHooks,
   ],
   exports: [
     Projects,
@@ -395,10 +410,10 @@ export class IdentityModule {}
     ModelOAuth,
     PlatformAuth,
     ModelScopeAuth,
-    InitialProjectProvisioner,
     ProjectEvents,
     AppData,
     AppSeeds,
+    Admin,
   ],
 })
 export class ProjectsModule {}
@@ -441,6 +456,11 @@ export class ProjectsModule {}
 })
 export class SessionRuntimeModule {}
 
+/**
+ * Server-side settings: the store and the settings schema over it. The per-user UI
+ * preferences live in the web shell group (they are the web app's, not the server's),
+ * so only `Settings` leaves this group.
+ */
 @Module({
   children: [ServerSettingsRepo, UiPrefsRepo],
   exports: [Settings, UiPrefsStore],
@@ -563,25 +583,84 @@ export class MessagingHubModule {}
 })
 export class CompanyModule {}
 
+/**
+ * The HTTP core: the assembled request surface, and the platform routes that live closest
+ * to it — the hot-update push, the public health answer, the boot-identity handshake, the
+ * version report. It requires nothing of the business groups: the auth it gates with is the
+ * narrow AuthVerifier face, the users lookup the narrow UserFinder face, and its error
+ * handling's sink and access probe arrive as contributions (HttpModule.errorSink,
+ * HttpModule.accessProbe).
+ */
+@Module({
+  children: [HttpModule, HmrRoutes, HealthRoutes, HandshakeRoutes, VersionRoutes],
+  exports: [Http],
+})
+export class HttpCoreModule {}
+
+/**
+ * The old `ApiModule` name, kept as an export alias for installed runtimes (server restack:
+ * ApiModule split into thin domain modules). Defined alongside HttpCoreModule to avoid a
+ * circular ESM dependency on `HttpCoreModule`.
+ */
+@Module({ name: "ApiModule" })
+export class ApiModuleCompat {
+  @Use(HttpCoreModule) private readonly surface!: Http;
+  @Provide() Http!: Http;
+  setup(): void {
+    this.Http = this.surface;
+  }
+}
+
+@Module({ children: [ApiModuleCompat] })
+export class ApiModuleAliasModule {}
+
+/**
+ * The web shell: the pages and their contributions, the installs and host commands, the
+ * per-user preferences and account data, the languages, and the signed-in person's own
+ * routes. The business groups' routes stand beside it, not inside it.
+ */
+@Module({
+  children: [
+    WebModule,
+    StartPageModule,
+    InstallRoutes,
+    AccountDataModule,
+    LanguagesModule,
+    LanguageRoutes,
+    CommandRoutes,
+    MeRoutes,
+  ],
+  exports: [WebShell, UserDraftsStore, BackgroundImageStore],
+})
+export class WebShellModule {}
+
+/**
+ * The desktop bridge: the host's update plumbing and the routes the desktop shell speaks —
+ * its tray, window, privacy settings and update surfaces. Nothing else mounts these.
+ */
 @Module({
   children: [
     GlobalFetch,
     UpdateCheckService,
     UpdateJobService,
-    HarnessHistoryServiceProvider,
-    HttpModule,
-    StartPageModule,
-    WebModule,
-    InstallRoutes,
-    HandshakeRoutes,
-    VersionRoutes,
-    HmrRoutes,
+    VersionUpdateRoutes,
     DesktopRoutes,
-    CommandRoutes,
     DesktopUpdateRoutes,
     DesktopTrayRoutes,
     DesktopPrivacySettingsRoutes,
     DesktopWindowRoutes,
+  ],
+  exports: [UpdateCheck, UpdateJob],
+})
+export class DesktopBridgeModule {}
+
+/**
+ * The plugin market: the marketplace, registry and installed-plugin routes, the CLI's plugin
+ * commands, the system-app modules and the harness history they read. Sits above the
+ * Projects, Agents and Workbenches groups it reads.
+ */
+@Module({
+  children: [
     PluginRoutes,
     PluginRegistryRoutes,
     NpmPluginPackages,
@@ -589,14 +668,11 @@ export class CompanyModule {}
     AdminPluginRoutes,
     PluginCliCommandsProvider,
     PluginMarketRoutes,
-    SemanticIdModule,
-    SuggestIdRoutes,
-    LanguagesModule,
-    LanguageRoutes,
+    HarnessHistoryServiceProvider,
   ],
-  exports: [Http, WebShell, UpdateCheck],
+  exports: [HarnessHistoryIface],
 })
-export class ApiModule {}
+export class PluginMarketModule {}
 
 /**
  * Workbenches, and the Agent State history behind their versions: `AgentStateHistoryModule`
@@ -653,7 +729,6 @@ export class PluginModulesModule {}
   children: [
     RuntimeModule,
     SettingsModule,
-    AccountDataModule,
     PluginConfigModule,
     PluginSourceSettingsModule,
     PluginIndexModule,
@@ -666,7 +741,13 @@ export class PluginModulesModule {}
     WorkspaceModule,
     MessagingHubModule,
     CompanyModule,
-    ApiModule,
+    HttpCoreModule,
+    ApiModuleAliasModule,
+    WebShellModule,
+    DesktopBridgeModule,
+    PluginMarketModule,
+    SemanticIdModule,
+    SuggestIdRoutes,
     PluginLibraryModule,
     PluginModulesModule,
     SandboxModule,

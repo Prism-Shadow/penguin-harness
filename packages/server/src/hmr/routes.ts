@@ -15,7 +15,7 @@ import { Hono } from "hono";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import { authMiddleware } from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
-import type { Auth } from "@prismshadow/penguin-library-auth";
+import type { AuthVerifier } from "@prismshadow/penguin-library-auth";
 import { HttpError } from "../http/errors.js";
 import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 import { Channels, Config, Hmr, HmrControl } from "./capabilities.js";
@@ -30,8 +30,8 @@ const LOOPBACK_HOSTS = new Set(["127.0.0.1", "::1", "localhost"]);
 
 export interface HmrRouteDeps {
   control: HmrControlApi;
-  /** The platform's auth, applied here after the network gate rather than by the group's `auth: "user"`, so a plaintext public bind is refused before any credential is looked at. */
-  auth: Auth;
+  /** The platform's auth, applied here after the network gate rather than by the group's `auth: "user"`, so a plaintext public bind is refused before any credential is looked at. The narrow verification face (library/auth). */
+  auth: AuthVerifier;
   config: Pick<ServerConfig, "host" | "trustProxy">;
   channels: Pick<ChannelHub, "broadcast">;
   /** Where a push's slip is registered for the generation it boots (push-plugins.ts). */
@@ -126,7 +126,7 @@ export function hmrRoutes(deps: HmrRouteDeps): Hono<AppEnv> {
 })
 export class HmrRoutes {
   @Use() private readonly control!: HmrControl;
-  @Use() private readonly auth!: Auth;
+  @Use() private readonly auth!: AuthVerifier;
   @Use() private readonly config!: Config;
   @Use() private readonly channels!: Channels;
   @Use() private readonly hmr!: Hmr;

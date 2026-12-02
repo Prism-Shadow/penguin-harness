@@ -248,7 +248,10 @@ export class ProjectService implements ProjectLifecycle {
    * CLI); other users get `<username>-default_project` created, with display name
    * defaulting to the username.
    */
-  async provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void> {
+  async provisionInitialProject(
+    user: UserRow,
+    isAdmin: boolean,
+  ): Promise<void | (() => void | Promise<void>)> {
     if (!isAdmin) {
       await this.createProject(user, `${user.userId}-${DEFAULT_PROJECT_ID}`, user.userId);
       return;
@@ -266,18 +269,50 @@ export class ProjectService implements ProjectLifecycle {
     // models at all; a default_project already configured via the CLI is left
     // as-is).
     const seeded = await this.projectConfig.ensurePresetModels(projectId);
-    this.projects.insert({
-      projectId,
-      ownerUserId: user.userId,
-      createdAt: new Date().toISOString(),
-    });
-    // Presets written just now bring their promotions, once the row they reference exists; a
-    // Project that kept its own models keeps its own pricing.
-    if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
-    // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
-    // the system apps' seeds of the built-in packages its table lists, where their names are free.
-    await this.pluginModules.preinstall(projectId);
-    await this.appSeeds.seedProject(projectId);
+    // The seed's re-run (an earlier attempt failed after this row landed, and the auth
+    // service re-runs its hooks on the next start) finds the row in place and goes on —
+    // every step below is idempotent, this insert is the one that would throw.
+    let inserted = false;
+    if (this.projects.findById(projectId) === null) {
+      this.projects.insert({
+        projectId,
+        ownerUserId: user.userId,
+        createdAt: new Date().toISOString(),
+      });
+      inserted = true;
+    }
+    try {
+      // Presets written just now bring their promotions, once the row they reference exists; a
+      // Project that kept its own models keeps its own pricing.
+      if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
+      // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then
+      // gets the system apps' seeds of the built-in packages its table lists, where their names
+      // are free.
+      await this.pluginModules.preinstall(projectId);
+      await this.appSeeds.seedProject(projectId);
+    } catch (err) {
+      this.projects.delete(projectId);
+      if (!adopted) {
+        await fs
+          .rm(projectDir(this.root, projectId), { recursive: true, force: true })
+          .catch(() => {});
+      }
+      throw err;
+    }
+    // What undoes this step when a LATER first-admin step fails (the auth service unwinds
+    // the completed steps newest-first before it removes the seeded user): the row goes (so
+    // the user delete cannot hit the owner FK), and if this attempt created the directory
+    // fresh, removing it lets the retry re-seed both preset models and their promotions.
+    return inserted
+      ? async () => {
+          this.projects.delete(projectId);
+          if (!adopted) {
+            await fs
+              .rm(projectDir(this.root, projectId), { recursive: true, force: true })
+              .catch(() => {});
+          }
+        }
+      : undefined;
   }
 
   /**

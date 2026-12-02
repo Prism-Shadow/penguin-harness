@@ -26,9 +26,8 @@ import { jsonValidators } from "@prismshadow/penguin-library-http/json-validator
 import { bodyLimitBytes } from "@prismshadow/penguin-library-setting/attachment-limits";
 import { isAgentImport, MAX_PACKAGE_BYTES } from "@prismshadow/penguin-library-agent/agent-zip";
 import { declined } from "../hmr/hono-seam.js";
-import type { Auth, Users } from "@prismshadow/penguin-library-auth";
-import type { Access } from "@prismshadow/penguin-library-project";
-import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { AuthVerifier, UserFinder } from "@prismshadow/penguin-library-auth";
+import type { ProjectAccessProbe } from "@prismshadow/penguin-library-http/attribution";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 
 /**
@@ -70,6 +69,16 @@ export abstract class Http {
 
 export type { UpgradeCaller, WebSocketUpgrade } from "./upgrade-endpoints.js";
 
+/**
+ * The one question the HTTP core's error handling asks of the error store — where a failed
+ * request goes. The structural port {@link ErrorRecorder} satisfies (runtime/error-recorder.ts);
+ * a contribution to `HttpModule.errorSink` binds it, so the HTTP core does not require the
+ * observability group to record an error.
+ */
+export interface HttpErrorSink {
+  record(args: { source: "http"; err: unknown; ctx?: { projectId?: string } }): void;
+}
+
 export interface HttpSlots {
   /**
    * A route group. `auth: "user"` accepts a cookie or the local API token; `"token"` accepts
@@ -97,24 +106,44 @@ export interface HttpSlots {
     { prefix: string; auth: "none" | "user" },
     Opaque<"WebSocketUpgrade", WebSocketUpgrade>
   >;
+  /**
+   * Where a failed request goes. The first contribution wins; with none, a failed request is
+   * answered but not recorded.
+   */
+  errorSink: Slot<{}, Opaque<"HttpErrorSink", HttpErrorSink>>;
+  /**
+   * The Project-access question error attribution asks (library/http/attribution.ts). With
+   * none, a failed request is recorded unattributed.
+   */
+  accessProbe: Slot<{}, Opaque<"ProjectAccessProbe", ProjectAccessProbe>>;
 }
 
 /**
  * The platform's whole HTTP surface, assembled from `HttpModule.routes` contributions: every
  * module that serves requests contributes its groups here as data (prefix, auth, order)
  * and binds the Hono app by id. Adding an endpoint is adding a line to a manifest.
+ *
+ * What it gates with is the narrow {@link AuthVerifier} face, and what its error handling
+ * asks for — the sink a failed request is recorded to, and the Project-access probe that
+ * attributes it — arrive as contributions (`HttpModule.errorSink`, `HttpModule.accessProbe`),
+ * not as requirements: the HTTP core needs none of the business groups.
  */
 @Module()
 export class HttpModule {
   @Use() private readonly config!: Config;
   @Use() private readonly log!: Log;
-  @Use() private readonly auth!: Auth;
-  @Use() private readonly errors!: Errors;
+  @Use() private readonly auth!: AuthVerifier;
   @Use() private readonly settings!: Settings;
-  @Use() private readonly access!: Access;
-  @Use() private readonly users!: Users;
+  @Use() private readonly userFinder!: UserFinder;
   @Provide() http!: Http;
+  /** Where a failed request goes (the first errorSink contribution), undefined when none. */
+  private errorSink: HttpErrorSink | undefined;
+  /** The access probe error attribution asks, undefined when none. */
+  private accessProbe: ProjectAccessProbe | undefined;
   setup({ contributions }: ClassCtx) {
+    this.errorSink = (contributions.errorSink ?? []).at(0)?.code as HttpErrorSink | undefined;
+    this.accessProbe = (contributions.accessProbe ?? []).at(0)?.code as
+      ProjectAccessProbe | undefined;
     const routes = [...(contributions.routes ?? [])]
       .map((c) => ({
         id: c.id,
@@ -146,7 +175,7 @@ export class HttpModule {
       let app = asUser.get(userId);
       if (app === undefined) {
         app = this.assemble(routes, async (c, next) => {
-          const user = this.users.findById(userId);
+          const user = this.userFinder.findById(userId);
           if (user === null) throw new HttpError(401, "unauthorized", "Unknown user.");
           c.set("user", user);
           // The handshake does not say how the cookie behind it was minted, so the most
@@ -184,16 +213,25 @@ export class HttpModule {
     }[],
     gate: MiddlewareHandler<AppEnv>,
   ): Hono<AppEnv> {
-    const errors = this.errors;
-    const access = this.access;
+    const sink = this.errorSink;
+    const probe = this.accessProbe;
     const app = new Hono<AppEnv>();
     app.onError((err, c) => {
-      const projectId = attributedProjectId(c, { access });
-      errors.record({
-        source: "http",
-        err,
-        ...(projectId !== undefined ? { ctx: { projectId } } : {}),
-      });
+      if (sink !== undefined) {
+        // A broken sink or probe must not take over the response: the caller is owed the
+        // error the handler threw, recorded or not.
+        try {
+          const projectId =
+            probe !== undefined ? attributedProjectId(c, { access: probe }) : undefined;
+          sink.record({
+            source: "http",
+            err,
+            ...(projectId !== undefined ? { ctx: { projectId } } : {}),
+          });
+        } catch {
+          // The failure is the sink's own; the response below stands.
+        }
+      }
       return handleError(err, c);
     });
     app.notFound(() => declined());
@@ -218,6 +256,9 @@ export class HttpModule {
     app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
     let capped: { size: number; mw: MiddlewareHandler } | null = null;
     app.use("/api/*", (c, next) => {
+      // The liveness probe carries no body and must answer even while the settings store is
+      // broken — deriving the cap reads it, so the probe skips the cap entirely.
+      if (c.req.method === "GET" && c.req.path === "/api/health") return next();
       // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
       const size = isAgentImport(c.req.method, c.req.path)
         ? MAX_PACKAGE_BYTES

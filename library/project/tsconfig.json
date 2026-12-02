@@ -57,6 +57,7 @@
         "../model/src/repos/model-provider-auth-tokens.ts"
       ],
       "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
+      "@prismshadow/penguin-library-http/attribution": ["../http/src/attribution.ts"],
       "@prismshadow/penguin-library-messaging/mask": ["../messaging/src/mask.ts"],
       "@prismshadow/penguin-library-agent/workbench-dirs": ["../agent/src/workbench-dirs.ts"],
       "@prismshadow/penguin-library-observability": ["../observability/src/index.ts"],
