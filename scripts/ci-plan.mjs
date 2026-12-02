@@ -1145,10 +1145,12 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     // they never ride along with a package that merely resolves core.
     live_provider:
       full ||
+      relocked.has(`${prefix}core`) ||
       files.some(
         (file) =>
           file.startsWith("packages/core/src/llm/") ||
-          file === "packages/core/test/llm.e2e.test.ts",
+          file === "packages/core/test/llm.e2e.test.ts" ||
+          file === "packages/core/package.json",
       ),
   };
 }

@@ -42,7 +42,7 @@ jobs:
       - name: Resolve and validate the commit under test
         id: sha
         run: |
-          for required in scripts/ci-plan.mjs scripts/check-ui-package.mjs scripts/check-plugin-versions.mjs; do
+          for required in scripts/ci-plan.mjs scripts/check-ui-package.mjs scripts/check-plugin-versions.mjs scripts/check-external-plugins.mjs scripts/pack-own-plugins.mjs scripts/pack-carried-store.mjs; do
             if [ ! -f "$required" ]; then
               echo "::error::Ref ${{ inputs.ref || github.sha }} lacks $required and is older than the supported Nightly CI range." >&2
               exit 1

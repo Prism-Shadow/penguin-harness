@@ -9,9 +9,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
-    # labeled/unlabeled: adding or removing the ci:full label changes the plan, so the
-    # workflow must run again for the label to take effect.
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    # Adding the ci:full label is handled by ci-full-label.yml so unrelated PR labels never
+    # cancel or restart an active CI run.
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
     inputs:
       full:

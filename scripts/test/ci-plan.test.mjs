@@ -1300,6 +1300,28 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(plan.installer, false, "the installer tests nothing about the providers");
   });
 
+  it("a packages/core dependency relock runs the live provider check while unrelated relocks do not", () => {
+    git("reset", "--hard", "--quiet", base);
+    const corePkg = JSON.parse(readFileSync(join(cwd, "packages/core/package.json"), "utf8"));
+    corePkg.dependencies = { ...(corePkg.dependencies ?? {}), openai: "^4.0.0" };
+    write("packages/core/package.json", JSON.stringify(corePkg));
+    commit();
+    const corePlan = planCI({ cwd, base, event: "pull_request" });
+    assert.equal(corePlan.live_provider, true, "core manifest/dep change must run live_provider");
+
+    git("reset", "--hard", "--quiet", base);
+    write("pnpm-lock.yaml", LOCKFILE.replaceAll("1.0.0", "1.0.1"));
+    commit();
+    const coreLockPlan = planCI({ cwd, base, event: "pull_request" });
+    assert.equal(coreLockPlan.live_provider, true, "core lockfile relock must run live_provider");
+
+    git("reset", "--hard", "--quiet", base);
+    write("pnpm-lock.yaml", LOCKFILE.replaceAll("0.25.0", "0.25.1"));
+    commit();
+    const unrelatedPlan = planCI({ cwd, base, event: "pull_request" });
+    assert.equal(unrelatedPlan.live_provider, false, "unrelated relock must not run live_provider");
+  });
+
   it("a packaging input alone skips the installer jobs and the cross-OS floor", () => {
     const manifest = JSON.parse(readFileSync(join(cwd, "library/session/package.json"), "utf8"));
     write("library/session/package.json", JSON.stringify({ ...manifest, version: "1.0.1" }));
