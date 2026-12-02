@@ -36,35 +36,54 @@ try {
     path.join(gitdir, "config"),
     "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = true\n",
   );
+
   const repo = await engine.open(gitdir);
   try {
-    const who = {
-      name: "Smoke",
-      email: "smoke@example.com",
-      when: { seconds: 1700000000, offset: 0 },
-    };
-    const c1 = await repo.commit({
+    const who = { name: "Smoke", email: "smoke@example.com" };
+    const when = { seconds: 1700000000, offset: 0 };
+    const commitOid = await repo.commit({
+      ref: "refs/heads/main",
+      parent: null,
       prefix: "workbenches/demo",
       change: {
         kind: "replace",
         files: [
-          { rel: "package.json", body: new TextEncoder().encode('{"name":"demo"}\n') },
-          { rel: "index.ts", body: new TextEncoder().encode("export default 1;\n") },
+          {
+            rel: "package.json",
+            source: { kind: "bytes", body: new TextEncoder().encode('{"name":"demo"}\n') },
+          },
+          {
+            rel: "index.ts",
+            source: { kind: "bytes", body: new TextEncoder().encode("export default 1;\n") },
+          },
         ],
       },
       message: "smoke commit",
       author: who,
       committer: who,
+      when,
     });
-    assert.ok(c1.commit && /^[0-9a-f]{40}$/.test(c1.commit), `invalid commit oid: ${c1.commit}`);
+    assert.ok(
+      typeof commitOid === "string" && /^[0-9a-f]{40}$/.test(commitOid),
+      `invalid commit oid: ${String(commitOid)}`,
+    );
 
-    const history = await repo.walkHistory({ prefix: "workbenches/demo" });
+    const head = await repo.resolveHead();
+    assert.equal(head.ref, "refs/heads/main");
+    assert.equal(head.commit, commitOid);
+
+    const history = await repo.walkHistory({
+      fromCommit: commitOid,
+      prefix: "workbenches/demo",
+      limit: 10,
+      maxWalk: 100,
+    });
     assert.equal(history.length, 1);
-    assert.equal(history[0].commit, c1.commit);
+    assert.equal(history[0].commit, commitOid);
 
     const outDir = path.join(tmp, "out");
     await fs.mkdir(outDir, { recursive: true });
-    await repo.extractTree(c1.commit, "workbenches/demo", outDir);
+    await repo.extractTree({ commitOid, prefix: "workbenches/demo", destDir: outDir });
     assert.equal(await fs.readFile(path.join(outDir, "index.ts"), "utf8"), "export default 1;\n");
   } finally {
     await repo.close();
