@@ -15,7 +15,7 @@
  * scope address decides the folder, with no port back into the server's data layout.
  */
 import { isValidId } from "@prismshadow/penguin-core/plugin";
-import { projectDir } from "@prismshadow/penguin-core";
+import { projectDir, projectRunDir } from "@prismshadow/penguin-core";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type {
   ResolvedContainer,
@@ -63,7 +63,10 @@ export class ProjectScopeProvider implements ScopeProvider {
     _parentPrefix: ScopeParentPrefix,
   ): Promise<ScopeLayout | null> {
     if (container.kind !== PROJECT_SCOPE_KIND) return null;
-    return { dir: projectDir(this.deps.root, container.id) };
+    return {
+      dir: projectDir(this.deps.root, container.id),
+      runDir: projectRunDir(this.deps.root, container.id),
+    };
   }
 }
 

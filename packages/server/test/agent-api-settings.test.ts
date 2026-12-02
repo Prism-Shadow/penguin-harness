@@ -291,9 +291,11 @@ describe("Agent API settings", () => {
     expect((await admin.delete("/api/admin/users/api_doomed")).status).toBe(204);
     expect(
       t.deps.db
-        .prepare("SELECT COUNT(*) AS n FROM agent_api_keys WHERE project_id = ?")
-        .get("api_doomed-default_project"),
-    ).toEqual({ n: 0 });
+        .prepare("SELECT COUNT(*) AS n FROM scope_agent_api_keys WHERE created_by = 'api_doomed'")
+        .get(),
+    ).toEqual({
+      n: 0,
+    });
   });
 
   it("the API tab tells an owner who is no admin that the admin has the API off", async () => {

@@ -123,4 +123,5 @@ export abstract class AgentApi {
   abstract deleteByAgent(projectId: string, agentId: string): void;
   /** Drops every settings row and key of the Project (the Project was deleted). */
   abstract deleteByProject(projectId: string): void;
+  abstract deleteByScopeIds(scopeIds: readonly number[]): void;
 }

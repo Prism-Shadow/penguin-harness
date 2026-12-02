@@ -19,6 +19,7 @@
  *     cleanup is best-effort, one participant's broken sweep must not hide the others' work.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
+import type { ScopeLayout } from "./layout.js";
 import type { Scope } from "./scope.js";
 
 /** Why a scope is going away. */
@@ -34,6 +35,12 @@ export type ScopeDeletionMode = "soft" | "purge";
 export interface ScopeLifecycleContext {
   reason: ScopeDeletionReason;
   mode?: ScopeDeletionMode;
+  /** Immutable VFS inode id of the scope being deleted (when mounted in scope_inodes). */
+  scopeId?: number;
+  /** Immutable inode ids of the scope and all live descendants being torn down. */
+  subtreeIds?: readonly number[];
+  /** Resolved filesystem layout for this scope (dir and optional runDir). */
+  layout?: ScopeLayout | null;
   /** Progress lines, when the caller wants them. */
   log?(line: string): void;
 }

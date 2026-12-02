@@ -394,4 +394,30 @@ CREATE TABLE IF NOT EXISTS scope_dentries (     -- VFS dentry mount edges: mutab
   PRIMARY KEY (parent_id, kind, slug)
 ) WITHOUT ROWID, STRICT;
 CREATE INDEX IF NOT EXISTS idx_scope_dentries_target ON scope_dentries(target_id);
+CREATE TABLE IF NOT EXISTS scope_agent_api (    -- Scope-native Agent API settings keyed by INTEGER scope_id (legacy agent_api kept until 0.3.0)
+  scope_id            INTEGER NOT NULL REFERENCES scope_inodes(id),
+  agent_id            TEXT NOT NULL,
+  enabled             INTEGER NOT NULL DEFAULT 0,
+  open                INTEGER NOT NULL DEFAULT 0,
+  approval_mode       TEXT NOT NULL DEFAULT 'allow-all',
+  provider            TEXT,
+  model_id            TEXT,
+  thinking_level      TEXT,
+  workspace           TEXT,
+  max_concurrent_runs INTEGER NOT NULL DEFAULT 4,
+  updated_at          TEXT NOT NULL,
+  PRIMARY KEY (scope_id, agent_id)
+) WITHOUT ROWID, STRICT;
+CREATE TABLE IF NOT EXISTS scope_agent_api_keys ( -- Scope-native Agent API keys keyed by INTEGER scope_id (legacy agent_api_keys kept until 0.3.0)
+  key_id       TEXT PRIMARY KEY,
+  scope_id     INTEGER NOT NULL REFERENCES scope_inodes(id),
+  agent_id     TEXT NOT NULL,
+  token_hash   TEXT NOT NULL UNIQUE,
+  prefix       TEXT NOT NULL,
+  name         TEXT NOT NULL,
+  created_by   TEXT NOT NULL,
+  created_at   TEXT NOT NULL,
+  last_used_at TEXT
+) WITHOUT ROWID, STRICT;
+CREATE INDEX IF NOT EXISTS idx_scope_agent_api_keys_scope_agent ON scope_agent_api_keys(scope_id, agent_id);
 `;

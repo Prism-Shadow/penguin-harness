@@ -6,6 +6,10 @@ export const scopeVfs: Migration = {
   // untouched, so predecessor builds survive a rollback safely.
   swapSafe: true,
   up(db) {
+    const alreadyExisted =
+      db
+        .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'scope_inodes'")
+        .get() !== undefined;
     db.exec(`
       CREATE TABLE IF NOT EXISTS scope_inodes (
         id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -25,6 +29,11 @@ export const scopeVfs: Migration = {
       ) WITHOUT ROWID, STRICT;
       CREATE INDEX IF NOT EXISTS idx_scope_dentries_target ON scope_dentries(target_id);
     `);
+    if (alreadyExisted) return;
+    const projects = db
+      .prepare("SELECT project_id, created_at FROM projects ORDER BY created_at ASC")
+      .all() as Array<{ project_id: string; created_at: string }>;
+    if (projects.length === 0) return;
     const now = new Date().toISOString();
     db.prepare(
       "INSERT OR IGNORE INTO scope_inodes (uid, kind, nlink, created_at) VALUES ('root', 'root', 1, ?)",
@@ -32,9 +41,6 @@ export const scopeVfs: Migration = {
     const rootRow = db.prepare("SELECT id FROM scope_inodes WHERE uid = 'root'").get() as
       { id: number } | undefined;
     if (rootRow !== undefined) {
-      const projects = db
-        .prepare("SELECT project_id, created_at FROM projects ORDER BY created_at ASC")
-        .all() as Array<{ project_id: string; created_at: string }>;
       const insInode = db.prepare(
         "INSERT OR IGNORE INTO scope_inodes (uid, kind, nlink, created_at) VALUES (?, 'project', 1, ?)",
       );

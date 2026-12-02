@@ -165,10 +165,10 @@ describe("a Project's deletion runs the scope cascade", () => {
 
       const serverId = readStoredServerId(t.root);
       expect(seen).toEqual([
-        {
+        expect.objectContaining({
           scope: { serverId, containers: [{ kind: "project", id: PROJECT }] },
-          ctx: { reason: "user_delete", mode: "purge" },
-        },
+          ctx: expect.objectContaining({ reason: "user_delete", mode: "purge" }),
+        }),
       ]);
       // The recorder replaced the participant, so its rows survive while other participants purge.
       expect(countRows(t, "usage_records")).toBe(1);
@@ -221,9 +221,14 @@ describe("a Project's deletion runs the scope cascade", () => {
       expect(t.deps.sessionsRepo.listByProject(PROJECT)).toHaveLength(1);
       expect(countRows(t, "trace_sessions")).toBe(1);
       expect(t.deps.orgCacheRepo.deskSessions(PROJECT, "org-1")).toHaveLength(1);
+      // Soft-delete immediately revokes live Agent API key lookup while retaining the row in scope_agent_api_keys.
       expect(
         t.deps.tree.api<AgentApi>("AgentApiModule", "AgentApi").listKeys(PROJECT, AGENT),
-      ).toHaveLength(1);
+      ).toEqual([]);
+      expect(
+        (t.deps.db.prepare("SELECT COUNT(*) AS n FROM scope_agent_api_keys").get() as { n: number })
+          .n,
+      ).toBe(1);
       expect(existsSync(projectDir(t.root, PROJECT))).toBe(true);
     } finally {
       await t.cleanup();
@@ -249,6 +254,10 @@ describe("a Project's deletion runs the scope cascade", () => {
       expect(
         t.deps.tree.api<AgentApi>("AgentApiModule", "AgentApi").listKeys(PROJECT, AGENT),
       ).toEqual([]);
+      expect(
+        (t.deps.db.prepare("SELECT COUNT(*) AS n FROM scope_agent_api_keys").get() as { n: number })
+          .n,
+      ).toBe(0);
       const drafts = Object.keys(
         ((await (await owner.get("/api/me/drafts")).json()) as { drafts: object }).drafts,
       );

@@ -24,6 +24,7 @@ import fs from "node:fs/promises";
 import {
   DEFAULT_PROJECT_ID,
   projectDir,
+  projectRunDir,
   projectsDir,
   RESERVED_PROJECT_IDS,
 } from "@prismshadow/penguin-core";
@@ -338,8 +339,20 @@ export class ProjectService implements ProjectLifecycle {
       this.scopeRegistry === undefined
         ? null
         : await this.scopeRegistry.layout(scope).catch(() => null);
-    const outcome = await this.scopeLifecycle.deleteScope(scope, { reason, mode }, () =>
-      this.removeProjectData(projectId, layout?.dir, mode),
+    const liveInode = this.scopeNodes?.walk([{ kind: PROJECT_SCOPE_KIND, id: projectId }]) ?? null;
+    const scopeId = liveInode?.id;
+    const subtreeIds =
+      liveInode !== null && this.scopeNodes !== undefined
+        ? this.scopeNodes.subtreeIds(liveInode.id)
+        : undefined;
+    const fallbackLayout = layout ?? {
+      dir: projectDir(this.root, projectId),
+      runDir: projectRunDir(this.root, projectId),
+    };
+    const outcome = await this.scopeLifecycle.deleteScope(
+      scope,
+      { reason, mode, scopeId, subtreeIds, layout: fallbackLayout },
+      () => this.removeProjectData(projectId, fallbackLayout.dir, mode),
     );
     if (!outcome.deleted) {
       throw new HttpError(
