@@ -7,6 +7,9 @@
       "@prismshadow/penguin-library-agent-api/agent-api": [
         "../../library/agent-api/src/agent-api.ts"
       ],
+      "@prismshadow/penguin-library-agent-api/scope-participant": [
+        "../../library/agent-api/src/scope-participant.ts"
+      ],
       "@prismshadow/penguin-library-agent-api/agent-api-repo": [
         "../../library/agent-api/src/agent-api-repo.ts"
       ],
@@ -64,6 +67,9 @@
       "@prismshadow/penguin-library-agent/workbench-dirs": [
         "../../library/agent/src/workbench-dirs.ts"
       ],
+      "@prismshadow/penguin-library-agent/scope-participant": [
+        "../../library/agent/src/scope-participant.ts"
+      ],
       "@prismshadow/penguin-library-auth": ["../../library/auth/src/index.ts"],
       "@prismshadow/penguin-library-auth/account-data": ["../../library/auth/src/account-data.ts"],
       "@prismshadow/penguin-library-auth/api-token": ["../../library/auth/src/api-token.ts"],
@@ -75,6 +81,9 @@
       ],
       "@prismshadow/penguin-library-auth/live-streams": ["../../library/auth/src/live-streams.ts"],
       "@prismshadow/penguin-library-auth/middleware": ["../../library/auth/src/middleware.ts"],
+      "@prismshadow/penguin-library-auth/scope-participant": [
+        "../../library/auth/src/scope-participant.ts"
+      ],
       "@prismshadow/penguin-library-auth/password": ["../../library/auth/src/password.ts"],
       "@prismshadow/penguin-library-auth/repos": ["../../library/auth/src/repos/index.ts"],
       "@prismshadow/penguin-library-auth/repos/auth-sessions": [
@@ -461,6 +470,11 @@
       "@prismshadow/penguin-library-observability/observability": [
         "../../library/observability/src/observability.ts"
       ],
+      "@prismshadow/penguin-library-observability/scope-participant": [
+        "../../library/observability/src/scope-participant.ts"
+      ],
+        "../../library/observability/src/observability.ts"
+      ],
       "@prismshadow/penguin-library-observability/repos": [
         "../../library/observability/src/repos/index.ts"
       ],
@@ -488,6 +502,9 @@
       ],
       "@prismshadow/penguin-library-organization/organization": [
         "../../library/organization/src/organization.ts"
+      ],
+      "@prismshadow/penguin-library-organization/scope-participant": [
+        "../../library/organization/src/scope-participant.ts"
       ],
       "@prismshadow/penguin-library-organization/organization-deletion": [
         "../../library/organization/src/organization-deletion.ts"
@@ -765,6 +782,9 @@
         "../../library/session/src/schedules-status.ts"
       ],
       "@prismshadow/penguin-library-session/session": ["../../library/session/src/session.ts"],
+      "@prismshadow/penguin-library-session/scope-participant": [
+        "../../library/session/src/scope-participant.ts"
+      ],
       "@prismshadow/penguin-library-session/session-title": [
         "../../library/session/src/session-title.ts"
       ],
@@ -888,6 +908,9 @@
       "@prismshadow/penguin-library-trace/session-id": ["../../library/trace/src/session-id.ts"],
       "@prismshadow/penguin-library-trace/titles": ["../../library/trace/src/titles.ts"],
       "@prismshadow/penguin-library-trace/trace": ["../../library/trace/src/trace.ts"],
+      "@prismshadow/penguin-library-trace/scope-participant": [
+        "../../library/trace/src/scope-participant.ts"
+      ],
       "@prismshadow/penguin-library-trace/trace-head": ["../../library/trace/src/trace-head.ts"],
       "@prismshadow/penguin-library-trace/trace-images": [
         "../../library/trace/src/trace-images.ts"

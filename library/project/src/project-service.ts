@@ -20,19 +20,17 @@ import type {
   Projects,
   MemberInfo,
 } from "./project.js";
-import type { Users, UserDraftsStore } from "@prismshadow/penguin-library-auth";
+import type { Users } from "@prismshadow/penguin-library-auth";
 import fs from "node:fs/promises";
 import {
   DEFAULT_PROJECT_ID,
   projectDir,
-  projectRunDir,
   projectsDir,
   RESERVED_PROJECT_IDS,
 } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { ProjectRow } from "./repos/projects.js";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
-import { removeBelow } from "@prismshadow/penguin-library-agent/workbench-dirs";
 import {
   isNewSemanticId,
   NEW_ID_RULE,
@@ -42,16 +40,19 @@ import {
 } from "@prismshadow/penguin-library-agent/ids";
 import { Component, Use, Interface } from "@prismshadow/penguin-core/kernel";
 import type {
+  ScopeDeletionReason,
+  ScopeLifecycle,
+  ScopeRegistry,
+} from "@prismshadow/penguin-library-scope/lifecycle";
+import { PROJECT_SCOPE_KIND } from "./scope-provider.js";
+import type { Scope } from "@prismshadow/penguin-library-scope/scope";
+import type {
   ProjectPaths,
   ProjectPreinstall,
   ProjectAppSeeds,
   ProjectDataMigrationLedger,
 } from "./ports.js";
-import type { Schedules, SessionIndex, ProjectSummary } from "@prismshadow/penguin-library-session";
-import type { ErrorLog, UsageStore } from "@prismshadow/penguin-library-observability";
-import type { TraceIndex } from "@prismshadow/penguin-library-trace";
-import type { OrgCache } from "@prismshadow/penguin-library-organization";
-import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { ProjectSummary } from "@prismshadow/penguin-library-session";
 
 /** Fallback timeout for waiting on runs to settle before deleting a Project. */
 const ABORT_SETTLE_TIMEOUT_MS = 5000;
@@ -76,21 +77,16 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
   @Use() private readonly agents!: AgentIndex;
-  @Use() private readonly sessions!: SessionIndex;
-  @Use() private readonly usage!: UsageStore;
-  @Use() private readonly errors!: ErrorLog;
-  @Use() private readonly schedules!: Schedules;
-  /** Company-mode caches: a destroyed Project takes its organization projections with it. */
-  @Use() private readonly orgCache!: OrgCache;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   /** What destroying a Project needs of the session runtime — declared at the consumer. */
   @Use() private readonly manager!: ProjectRuns;
-  /** Trace-index cleanup on Project destruction (rows describe files removed with the Project dir). */
-  @Use() private readonly traceIndex!: TraceIndex;
-  /** The Project's Agents' API settings and keys (web.db): a destroyed Project exposes nothing. */
-  @Use() private readonly agentApi!: AgentApi;
-  /** Users' unsent drafts of the Project and of its Sessions: nowhere left to send them. */
-  @Use() private readonly drafts!: UserDraftsStore;
+  /**
+   * The scope domain's services, as the cascade driver and the root-scope answerer
+   * (PRFC-0029): optional, so a tree built without the ScopeModule falls back to the
+   * owner's own removal.
+   */
+  @Use() private readonly scopeLifecycle?: ScopeLifecycle;
+  @Use() private readonly scopeRegistry?: ScopeRegistry;
   /** The one-time migrations of a Project's files: a Project created here has nothing to migrate. */
   @Use() private readonly dataMigrations!: ProjectDataMigrationLedger;
   /** The preinstalled built-in modules a new Project lists (PRFC-0030). */
@@ -323,7 +319,7 @@ export class ProjectService implements ProjectLifecycle {
         "This is the account's last Project; deleting it would leave no Project available. Create a new Project first.",
       );
     }
-    await this.destroyProject(projectId);
+    await this.destroyProject(projectId, "user_delete");
   }
 
   /**
@@ -332,8 +328,18 @@ export class ProjectService implements ProjectLifecycle {
    * Abort follow-up (writing the abort event to Trace, etc.) happens
    * asynchronously: waits for runs to settle (capped at 5s) before deleting the
    * directory, to avoid the Trace writer recreating the directory after deletion.
+   *
+   * The removal runs as the unified cascade (PRFC-0029's ScopeLifecycle): this domain is
+   * the project scope's single-writer owner — the owner-supplied step removes the scope's
+   * own data (the Projects row, its Agents' index rows and the folder) — and every other
+   * domain that held data inside the scope tears its own down in the participants' phases.
+   * The owner still drains active runs first: aborting a run is the owner's settling of
+   * the scope, not a participant's cleanup. A cascade that was aborted in the deleting
+   * phase, or whose removal failed, reports the failure — the scope's fate is the caller's
+   * to surface, not cleanup's to guess. Where the scope services are absent (a tree built
+   * without them), the removal falls back to the owner's own step alone.
    */
-  async destroyProject(projectId: string): Promise<void> {
+  async destroyProject(projectId: string, reason: ScopeDeletionReason = "cascade"): Promise<void> {
     const runnings = this.manager.abortProject(projectId);
     if (runnings.length > 0) {
       await Promise.race([
@@ -341,23 +347,39 @@ export class ProjectService implements ProjectLifecycle {
         new Promise<void>((resolve) => setTimeout(resolve, ABORT_SETTLE_TIMEOUT_MS).unref?.()),
       ]);
     }
-    this.projects.delete(projectId); // project_members, machine_project and model_promotions cascade-deleted
+    const scope = this.projectScope(projectId);
+    if (this.scopeLifecycle === undefined || scope === null) {
+      await this.removeProjectData(projectId);
+      return;
+    }
+    const outcome = await this.scopeLifecycle.deleteScope(scope, { reason }, () =>
+      this.removeProjectData(projectId),
+    );
+    if (!outcome.deleted) {
+      throw new HttpError(
+        500,
+        outcome.phase === "removing" ? "project_delete_failed" : "project_delete_aborted",
+        outcome.error ?? `the ${outcome.failed} step of the cascade did not complete`,
+      );
+    }
+  }
+
+  /** The project scope this service owns, addressed through the server's own identity. */
+  private projectScope(projectId: string): Scope | null {
+    const root = this.scopeRegistry?.rootScope() ?? null;
+    if (root === null) return null;
+    return { serverId: root.serverId, containers: [{ kind: PROJECT_SCOPE_KIND, id: projectId }] };
+  }
+
+  /**
+   * The owner's own removal: the Projects row (project_members, machine_project and
+   * model_promotions cascade-deleted in the database), the Project's Agents' index rows,
+   * and the folder. Everything else inside the scope belongs to the participants.
+   */
+  private async removeProjectData(projectId: string): Promise<void> {
+    this.projects.delete(projectId);
     this.agents.deleteByProject(projectId);
-    // Reads the Session index to find the Sessions' drafts, so before its rows go.
-    this.drafts.deleteByProject(projectId);
-    this.sessions.deleteByProject(projectId);
-    this.usage.deleteByProject(projectId);
-    this.errors.deleteByProject(projectId);
-    this.schedules.deleteByProject(projectId);
-    // Before the owner's user row can go (deleteUser destroys their Projects first): a key
-    // names its creator.
-    this.agentApi.deleteByProject(projectId);
-    this.orgCache.deleteProject(projectId);
-    this.traceIndex.removeProject(projectId);
     await fs.rm(projectDir(this.root, projectId), { recursive: true, force: true });
-    // Its workbenches' runtime files (sockets, locks) sit apart, at a short path (core's runDir).
-    // A link where a level belongs is left alone rather than followed; the deletion stands.
-    await removeBelow(this.root, projectRunDir(this.root, projectId)).catch(() => undefined);
   }
 
   // —— Member authorization ——

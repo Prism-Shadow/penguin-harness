@@ -198,6 +198,12 @@ import {
 } from "@prismshadow/penguin-library-project";
 import { ProjectScopeProviderBinding } from "@prismshadow/penguin-library-project/scope-provider";
 import { ScopeModule } from "@prismshadow/penguin-library-scope";
+import { DraftsScopeParticipant } from "@prismshadow/penguin-library-auth/scope-participant";
+import { SessionsScopeParticipant } from "@prismshadow/penguin-library-session/scope-participant";
+import { ObservabilityScopeParticipant } from "@prismshadow/penguin-library-observability/scope-participant";
+import { TraceIndexScopeParticipant } from "@prismshadow/penguin-library-trace/scope-participant";
+import { AgentRunDirsScopeParticipant } from "@prismshadow/penguin-library-agent/scope-participant";
+import { OrgCacheScopeParticipant } from "@prismshadow/penguin-library-organization/scope-participant";
 import type { ServerDataRoot, ServerIdentity } from "@prismshadow/penguin-library-scope/server-identity";
 import { ServerDataRootProvider, ServerIdentityProvider } from "./services/server-identity.js";
 import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
@@ -427,6 +433,7 @@ export class ProjectsModule {}
     SchedulerRoutes,
     EventsRoutes,
     HostAgentTasksProvider,
+    SessionsScopeParticipant,
   ],
   exports: [
     SessionIndex,
@@ -462,7 +469,7 @@ export class SettingsModule {}
  * for the settings store does not have to stand in for these too.
  */
 @Module({
-  children: [UserDraftsRepo, BackgroundImagesRepo],
+  children: [UserDraftsRepo, BackgroundImagesRepo, DraftsScopeParticipant],
   exports: [UserDraftsStore, BackgroundImageStore],
 })
 export class AccountDataModule {}
@@ -512,13 +519,25 @@ export class PluginIndexModule {}
 export class SandboxSettingsModule {}
 
 @Module({
-  children: [ErrorsRepo, ErrorRecorder, UsageRepo, UsageRecorder, UsageServiceProvider],
+  children: [
+    ErrorsRepo,
+    ErrorRecorder,
+    UsageRepo,
+    UsageRecorder,
+    UsageServiceProvider,
+    ObservabilityScopeParticipant,
+  ],
   exports: [ErrorLog, Errors, UsageStore, UsageRecording, UsageQueries],
 })
 export class ObservabilityModule {}
 
 @Module({
-  children: [TraceIndexRepo, TraceIndexServiceProvider, TraceServiceProvider],
+  children: [
+    TraceIndexRepo,
+    TraceIndexServiceProvider,
+    TraceServiceProvider,
+    TraceIndexScopeParticipant,
+  ],
   exports: [TraceIndexStore, TraceIndex, Traces],
 })
 export class TracesModule {}
@@ -531,6 +550,7 @@ export class TracesModule {}
     DeletingFoldersService,
     MemoryServiceProvider,
     InstalledAgentSkillsProvider,
+    AgentRunDirsScopeParticipant,
     AgentRoutes,
   ],
   exports: [AgentConfig, Snapshots, AgentLifecycle, Memory, DeletingFolders, AgentSkills],
@@ -567,7 +587,7 @@ export class MessagingHubModule {}
  * Project deletion reach for leave the group, as OrgCache.
  */
 @Module({
-  children: [OrgCacheRepo, OrganizationModule, OrgRoutes],
+  children: [OrgCacheRepo, OrganizationModule, OrgRoutes, OrgCacheScopeParticipant],
   exports: [OrgCache, OrgService, OrgScheduler],
 })
 export class CompanyModule {}

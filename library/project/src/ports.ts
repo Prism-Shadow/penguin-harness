@@ -55,14 +55,3 @@ export abstract class ProjectChannels {
   /** The user's open user-channel stream, or undefined when none is open. */
   abstract peekUser(userId: string): ProjectChannel | undefined;
 }
-
-/**
- * Where a Project's own folder sits on the data root — the piece of the scope-based layout
- * (PRFC-0029) a ScopeProvider's `resolveLayout` answers with. The server's `DataLayout`
- * satisfies this structurally; the contract lives here because the provider that needs it
- * is this package's, and this package never imports the server.
- */
-@Interface()
-export abstract class ProjectLayoutPort {
-  abstract projectDir(projectId: string): string;
-}
