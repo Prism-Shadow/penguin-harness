@@ -1047,3 +1047,68 @@ describe("R5 fixes (initializer-free for-var no-clobber & constructor/accessor f
     }
   });
 });
+
+describe("R7 fixes (assignment aliases & standalone initializer-free var shadow)", () => {
+  it("flags resources aliases assigned after an initializer-free declaration (R7 MAJOR-1)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "boundary-assign-"));
+    try {
+      const file = join(dir, "plugins", "demo", "src", "index.ts");
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(
+        file,
+        [
+          "export class DemoModule {",
+          "  setup(ctx: any) {",
+          "    let res: any;",
+          "    res = ctx.resources;",
+          "    res.claim('assigned');",
+          "    let claimFn: any;",
+          "    ({ claim: claimFn } = res);",
+          "    claimFn('destructured-assign');",
+          "  }",
+          "}",
+        ].join("\n"),
+      );
+      const violations = scanFile(file, "plugins/demo", dir);
+      const claims = violations.filter((v) => v.rule === "no-direct-resources-claim");
+      assert.equal(
+        claims.length,
+        2,
+        "both assigned res.claim and destructured-assigned claimFn must be flagged",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("shadows outer tracked var when a nested function has standalone var res; (R7 MINOR-1)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "boundary-standalone-var-"));
+    try {
+      const file = join(dir, "plugins", "demo", "src", "index.ts");
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(
+        file,
+        [
+          "export class DemoModule {",
+          "  setup(ctx: any) {",
+          "    var res = ctx.resources;",
+          "    function helper() {",
+          "      var res;",
+          "      res = { claim() {} };",
+          "      res.claim();",
+          "    }",
+          "    void helper;",
+          "    res.claim('outer');",
+          "  }",
+          "}",
+        ].join("\n"),
+      );
+      const violations = scanFile(file, "plugins/demo", dir);
+      const claims = violations.filter((v) => v.rule === "no-direct-resources-claim");
+      assert.equal(claims.length, 1);
+      assert.equal(claims[0].line, 10);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

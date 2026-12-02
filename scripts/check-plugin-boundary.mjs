@@ -552,9 +552,55 @@ function resourcesClaimCallsOf(setup) {
     if (pushed && node !== setup && isFunctionBoundary(node)) {
       for (const p of node.parameters) declarePattern(p.name, BINDING.OPAQUE);
     }
-    if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
+    const assignName = (text, kind) => {
+      for (let i = scopes.length - 1; i >= 0; i -= 1) {
+        if (scopes[i].map.has(text)) {
+          scopes[i].map.set(text, kind);
+          return;
+        }
+      }
+      declare(text, kind, true);
+    };
+    const assignTarget = (lhs, kind) => {
+      if (ts.isIdentifier(lhs)) {
+        assignName(lhs.text, kind);
+      } else if (ts.isObjectLiteralExpression(lhs)) {
+        for (const prop of lhs.properties) {
+          if (ts.isShorthandPropertyAssignment(prop)) {
+            const propName = prop.name.text;
+            const next =
+              kind === BINDING.CONTEXT && propName === "resources"
+                ? BINDING.RESOURCES
+                : kind === BINDING.RESOURCES && propName === "claim"
+                  ? BINDING.CLAIM
+                  : BINDING.OPAQUE;
+            assignName(prop.name.text, next);
+          } else if (ts.isPropertyAssignment(prop)) {
+            const propName =
+              ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null;
+            const next =
+              kind === BINDING.CONTEXT && propName === "resources"
+                ? BINDING.RESOURCES
+                : kind === BINDING.RESOURCES && propName === "claim"
+                  ? BINDING.CLAIM
+                  : BINDING.OPAQUE;
+            assignTarget(prop.initializer, next);
+          }
+        }
+      }
+    };
+    if (ts.isVariableDeclaration(node)) {
       const hoisted = node.parent !== undefined && isVarDeclarationList(node.parent);
-      declarePattern(node.name, bindingKindOfExpression(node.initializer, lookup), hoisted);
+      if (node.initializer !== undefined) {
+        declarePattern(node.name, bindingKindOfExpression(node.initializer, lookup), hoisted);
+      } else {
+        // Standalone initializer-free `var res;` / `let res;` introduces a local shadow when
+        // absent in the target scope without clobbering an existing same-function `var`.
+        declarePattern(node.name, BINDING.OPAQUE, hoisted, hoisted);
+      }
+    }
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      assignTarget(node.left, bindingKindOfExpression(node.right, lookup));
     }
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
