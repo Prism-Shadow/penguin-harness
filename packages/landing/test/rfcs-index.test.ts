@@ -453,22 +453,19 @@ describe("buildRfcIndex", () => {
   });
 
   it("places PRFC-0027 under Modules & Plugins -> PRFC-0003 and rejects uncategorized RFCs in strict mode", () => {
-    const entries = buildRfcIndex(
-      { "PRFC-0003-plugin.md": landedPlugin },
-      [
-        record({
-          number: 1957,
-          status: "open",
-          rfcs: [
-            {
-              id: "PRFC-0027-plugin-features",
-              number: "PRFC-0027",
-              title: "PRFC-0027 Plugin Features",
-            },
-          ],
-        }),
-      ],
-    );
+    const entries = buildRfcIndex({ "PRFC-0003-plugin.md": landedPlugin }, [
+      record({
+        number: 1957,
+        status: "open",
+        rfcs: [
+          {
+            id: "PRFC-0027-plugin-features",
+            number: "PRFC-0027",
+            title: "PRFC-0027 Plugin Features",
+          },
+        ],
+      }),
+    ]);
     expect(findUncategorizedRfcs(entries)).toEqual([]);
     const tree = buildRfcTree(entries, { disallowUncategorized: true });
     const modulesGroup = tree.find((n) => n.key === "modules-and-plugins");
@@ -479,7 +476,12 @@ describe("buildRfcIndex", () => {
       buildRfcTree(
         [
           ...entries,
-          { id: "PRFC-0099-orphan", number: "PRFC-0099", title: "PRFC-0099 Orphan", status: "open" },
+          {
+            id: "PRFC-0099-orphan",
+            number: "PRFC-0099",
+            title: "PRFC-0099 Orphan",
+            status: "open",
+          },
         ],
         { disallowUncategorized: true },
       ),
