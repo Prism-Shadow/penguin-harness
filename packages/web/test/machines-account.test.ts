@@ -151,10 +151,10 @@ async function mountAccount() {
 }
 
 /**
- * The account with a fleet reader mounted BESIDE the provider, ahead of it — the shape a page
- * sits in (the provider is a session provider, not the pages' ancestor). A Project switch
- * renders the reader before the provider has re-read anything: what it shows then is what the
- * raw store hands out under the new Project.
+ * The account with a fleet reader mounted BESIDE the provider, like a page in the app's tree (the
+ * reader reads the domain store, not a context, so it needs no ancestor). A Project switch
+ * renders the reader while the provider has not re-read anything yet: what it shows then is what
+ * the raw store hands out under the new Project.
  */
 async function mountAccountWithFleetReader() {
   vi.resetModules();
@@ -189,8 +189,7 @@ async function mountAccountWithFleetReader() {
       h(
         project.ProjectProvider,
         null,
-        h(FleetReader),
-        h(machines.MachinesProvider, null, h(Probe)),
+        h(machines.MachinesProvider, null, h(FleetReader), h(Probe)),
       ),
     ),
   );
