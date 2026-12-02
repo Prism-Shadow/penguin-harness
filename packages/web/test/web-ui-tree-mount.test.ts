@@ -839,9 +839,9 @@ describe("R4 deferred view-transition sync & same-store handoff", () => {
         finished,
         ready: resolved,
         updateCallbackDone: resolved,
-        skipTransition: () => {
-          resolveFinished();
-        },
+        // Leave finished unresolved until the test settles B so we can test the window where C has
+        // been requested via router.subscribe BEFORE C's native startViewTransition callback starts.
+        skipTransition: () => {},
         types: new Set<string>(),
       } as unknown as ViewTransition;
     }) as Document["startViewTransition"];
@@ -870,28 +870,51 @@ describe("R4 deferred view-transition sync & same-store handoff", () => {
         ),
       );
       try {
-        // Queue VT B, then interrupt with VT C before B's callback runs.
+        // Queue VT B, then interrupt with VT C while B's native transition has not finished yet.
         await run(async () => {
           await router.navigate("/chat/B", { viewTransition: true });
         });
         await run(async () => {
           await router.navigate("/chat/C", { viewTransition: true });
         });
-        expect(callbacks.length).toBe(2);
-        // Stale callback B must NOT advance store to C (nor overwrite with B once superseded by C).
+        // C has been requested in router.subscribe, but C's native VT has NOT registered yet.
+        expect(callbacks.length).toBe(1);
+        // Invoking stale callback B in this window must change NEITHER the DOM NOR the store.
         await run(() => {
           void callbacks[0]!();
         });
         expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
+        expect(document.getElementById("vt-overlap")?.dataset.param).toBe("A");
 
-        // Now unmount the bridge before callback C fires (simulating a locale remount over the
-        // surviving store): invoking stale callback C after unmount must NOT write to store.
+        // Now finish B so React Router starts C's native VT, and verify C commits cleanly.
+        await run(async () => {
+          finishResolvers[0]!();
+          await Promise.resolve();
+        });
+        expect(callbacks.length).toBe(2);
+        let cDone: Promise<void> | void = undefined;
+        await run(() => {
+          cDone = callbacks[1]!();
+        });
+        await cDone;
+        expect(store.getState().global.navigation.activeScopeKey).toBe("chat/C");
+        expect(document.getElementById("vt-overlap")?.dataset.param).toBe("C");
+
+        // Queue VT D, then unmount before D's callback fires: stale callback D must NOT write to store.
+        await run(async () => {
+          finishResolvers[1]!();
+          await Promise.resolve();
+        });
+        await run(async () => {
+          await router.navigate("/chat/D", { viewTransition: true });
+        });
+        expect(callbacks.length).toBe(3);
         await mounted.unmount();
         unmounted = true;
         await run(() => {
-          void callbacks[1]!();
+          void callbacks[2]!();
         });
-        expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
+        expect(store.getState().global.navigation.activeScopeKey).toBe("chat/C");
       } finally {
         if (!unmounted) await mounted.unmount();
         for (const r of finishResolvers) r();
@@ -1151,6 +1174,195 @@ describe("R4 deferred view-transition sync & same-store handoff", () => {
       expect(secondOwned.beginScopeResourceWrite("chat/new", "q1")).not.toBeNull();
     } finally {
       external.dispose();
+    }
+  });
+
+  it("R7 MAJOR-1 & MAJOR-2: re-entrant subscriber navigation invalidates stale VT commit, and swapping store preserves an in-flight VT", async () => {
+    const store1 = createWebUiStateTree();
+    const store2 = createWebUiStateTree();
+    const callbacks: Array<() => Promise<void> | void> = [];
+    const finishResolvers: Array<() => void> = [];
+    const origVt = document.startViewTransition;
+    document.startViewTransition = ((
+      cb?: ViewTransitionUpdateCallback | StartViewTransitionOptions,
+    ) => {
+      const fn = typeof cb === "function" ? cb : cb?.update;
+      if (fn) callbacks.push(fn);
+      let resolveFinished!: () => void;
+      const finished = new Promise<void>((r) => {
+        resolveFinished = r;
+      });
+      finishResolvers.push(resolveFinished);
+      const resolved = Promise.resolve();
+      return {
+        finished,
+        ready: resolved,
+        updateCallbackDone: resolved,
+        skipTransition: () => {
+          resolveFinished();
+        },
+        types: new Set<string>(),
+      } as unknown as ViewTransition;
+    }) as Document["startViewTransition"];
+
+    function SimpleChat() {
+      const { id } = useParams();
+      const scope = useActiveScope();
+      return h("div", { id: "vt-r7", "data-param": id, "data-scope": scope });
+    }
+
+    try {
+      window.history.replaceState(null, "", "/chat/A");
+      const router = createBrowserRouter([{ path: "/chat/:id", element: h(SimpleChat) }], {
+        window,
+      });
+      const mounted = await mount(
+        h(
+          WebUiStateTreeProvider,
+          { store: store1 },
+          h(
+            WebUiRouterNavigationBridge,
+            { router },
+            h(RouterProvider, { router, useTransitions: false }),
+          ),
+        ),
+      );
+      try {
+        // R7 MAJOR-2: queue VT B, swap supplied store from store1 -> store2 before B's callback runs.
+        await run(async () => {
+          await router.navigate("/chat/B", { viewTransition: true });
+        });
+        expect(callbacks.length).toBe(1);
+        await mounted.rerender(
+          h(
+            WebUiStateTreeProvider,
+            { store: store2 },
+            h(
+              WebUiRouterNavigationBridge,
+              { router },
+              h(RouterProvider, { router, useTransitions: false }),
+            ),
+          ),
+        );
+        let bDone: Promise<void> | void = undefined;
+        await run(() => {
+          bDone = callbacks[0]!();
+        });
+        await bDone;
+        expect(store2.getState().global.navigation.activeScopeKey).toBe("chat/B");
+        expect(document.getElementById("vt-r7")?.dataset.param).toBe("B");
+
+        // R7 MAJOR-1: a store subscriber reacting to VT C by navigating synchronously to non-VT D
+        // must prevent stale VT C from calling updateFn() and rendering C over D.
+        await run(async () => {
+          finishResolvers[0]!();
+          await Promise.resolve();
+        });
+        let redirected = false;
+        const unsub = store2.subscribe(() => {
+          if (!redirected && store2.getState().global.navigation.activeScopeKey === "chat/C") {
+            redirected = true;
+            void router.navigate("/chat/D");
+          }
+        });
+        try {
+          await run(async () => {
+            await router.navigate("/chat/C", { viewTransition: true });
+          });
+          expect(callbacks.length).toBe(2);
+          await run(() => {
+            void callbacks[1]!();
+          });
+          expect(redirected).toBe(true);
+          expect(store2.getState().global.navigation.activeScopeKey).toBe("chat/D");
+          expect(document.getElementById("vt-r7")?.dataset.param).toBe("D");
+        } finally {
+          unsub();
+        }
+      } finally {
+        await mounted.unmount();
+        for (const r of finishResolvers) r();
+        router.dispose();
+      }
+    } finally {
+      document.startViewTransition = origVt;
+      window.history.replaceState(null, "", "/");
+      store1.dispose();
+      store2.dispose();
+    }
+  });
+
+  it("R7 MAJOR-3: a pre-registered throwing subscriber on a supplied store does not break initial mount or cleanup", async () => {
+    const store = createWebUiStateTree();
+    const origQueueMicrotask = globalThis.queueMicrotask;
+    const reported: unknown[] = [];
+    globalThis.queueMicrotask = (fn: VoidFunction) => {
+      origQueueMicrotask(() => {
+        try {
+          fn();
+        } catch (err) {
+          reported.push(err);
+        }
+      });
+    };
+    const unsub = store.subscribe(() => {
+      throw new Error("pre-registered-boom");
+    });
+    function SimpleChat() {
+      const { id } = useParams();
+      return h("div", { id: "vt-pre-err", "data-param": id });
+    }
+    try {
+      const router = createMemoryRouter([{ path: "/chat/:id", element: h(SimpleChat) }], {
+        initialEntries: ["/chat/A"],
+      });
+      const mounted = await mount(
+        h(
+          WebUiStateTreeProvider,
+          { store },
+          h(
+            WebUiRouterNavigationBridge,
+            { router },
+            h(RouterProvider, { router, useTransitions: false }),
+          ),
+        ),
+      );
+      try {
+        await new Promise((r) => setTimeout(r, 0));
+        expect(document.getElementById("vt-pre-err")?.dataset.param).toBe("A");
+        expect(reported.length).toBeGreaterThanOrEqual(1);
+      } finally {
+        await mounted.unmount();
+        router.dispose();
+      }
+    } finally {
+      unsub();
+      globalThis.queueMicrotask = origQueueMicrotask;
+      store.dispose();
+    }
+  });
+
+  it("R7 MINOR-1: owned A -> supplied B -> supplied A before timer fires cancels A's disposal", async () => {
+    const seen: Array<ReturnType<typeof createWebUiStateTree>> = [];
+    const suppliedB = createWebUiStateTree();
+    function Grab() {
+      seen.push(useStateTree());
+      return null;
+    }
+    try {
+      const { rerender } = await mount(h(WebUiStateTreeProvider, null, h(Grab)));
+      const ownedA = seen.at(-1)!;
+      ownedA.ensureScope("chat/keep-a");
+
+      await rerender(h(WebUiStateTreeProvider, { store: suppliedB }, h(Grab)));
+      await rerender(h(WebUiStateTreeProvider, { store: ownedA }, h(Grab)));
+      await new Promise((r) => setTimeout(r, 20));
+
+      // ownedA must NOT have been disposed by the pending timer from the switch to suppliedB.
+      expect(ownedA.beginScopeResourceWrite("chat/keep-a", "q1")).not.toBeNull();
+      ownedA.dispose();
+    } finally {
+      suppliedB.dispose();
     }
   });
 });

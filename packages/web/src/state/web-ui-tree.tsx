@@ -159,12 +159,19 @@ export interface NavigationRouter {
  *   `router.subscribe` runs synchronously BEFORE React renders the next route, so `useActiveScope()`
  *   and other navigation hooks already reflect the new route during render and layout effects.
  */
-function RouterInitialSync({ router }: { router: NavigationRouter }): null {
-  const store = useStateTree();
-  useLayoutEffect(() => {
-    store.setNavigation(navigationFromPathname(router.state.location.pathname));
-  }, [store, router]);
-  return null;
+/**
+ * Report subscriber exceptions asynchronously so a throwing store listener neither aborts
+ * React Router's subscriber fan-out, rejects native ViewTransition.finished, nor breaks mount
+ * cleanup registration.
+ */
+function syncStoreSafely(store: ReturnType<typeof useStateTree>, pathname: string): void {
+  try {
+    store.setNavigation(navigationFromPathname(pathname));
+  } catch (err) {
+    queueMicrotask(() => {
+      throw err;
+    });
+  }
 }
 
 type StartViewTransitionHook = (
@@ -270,7 +277,16 @@ function injectBridgedRouter(
   });
 }
 
-function RouterTransitionSub({
+/**
+ * Mounted as the FIRST sibling ahead of `<RouterProvider>` so:
+ * 1. Its layout effect syncs the initial pathname before route children layout effects run.
+ * 2. Its `router.subscribe` listener registers BEFORE `<RouterProvider>`'s listener, so both
+ *    non-VT navigations and synchronous `flushSync: true` view transitions record their token
+ *    before React Router renders or invokes `startViewTransition`.
+ * 3. Transition lifetime is keyed strictly on `router`, not `store`, so swapping the supplied
+ *    store while a view transition is in flight never drops a valid pending route commit.
+ */
+function RouterBridgeEffect({
   router,
   vtHookRef,
 }: {
@@ -278,29 +294,22 @@ function RouterTransitionSub({
   vtHookRef: MutableRefObject<StartViewTransitionHook | null>;
 }): null {
   const store = useStateTree();
+  const storeRef = useRef(store);
+  useLayoutEffect(() => {
+    storeRef.current = store;
+    syncStoreSafely(store, router.state.location.pathname);
+  }, [store, router]);
+
   useLayoutEffect(() => {
     let disposed = false;
     let pendingVtPathname: string | null = null;
     let pendingVtToken = 0;
     let activeVtToken = 0;
 
-    // Report subscriber exceptions asynchronously so a throwing store listener neither aborts
-    // React Router's subscriber fan-out nor rejects native ViewTransition.finished.
-    const syncStoreSafely = (pathname: string): void => {
-      try {
-        store.setNavigation(navigationFromPathname(pathname));
-      } catch (err) {
-        queueMicrotask(() => {
-          throw err;
-        });
-      }
-    };
-
     vtHookRef.current = (boundStartVt, cbOrOpts) => {
       // Snapshot the pathname and sequence token issued by router.subscribe for THIS router view
-      // transition. If a later navigation or unmount superseded it before this callback runs,
-      // skip both the store write and React Router's stale state update so an older route can
-      // never commit over a newer navigation.
+      // transition. If a later navigation, re-entrant subscriber navigation, or unmount supersedes
+      // it before updateFn runs, skip both the store write and React Router's stale state update.
       const capturedPathname = pendingVtPathname;
       const capturedToken = pendingVtToken;
       pendingVtPathname = null;
@@ -310,7 +319,12 @@ function RouterTransitionSub({
           if (disposed || capturedPathname === null || capturedToken !== activeVtToken) {
             return;
           }
-          syncStoreSafely(capturedPathname);
+          syncStoreSafely(storeRef.current, capturedPathname);
+          // Re-check after notifying store listeners: a subscriber may have triggered a synchronous
+          // navigation that invalidated this transition before updateFn runs.
+          if (disposed || capturedToken !== activeVtToken) {
+            return;
+          }
           return updateFn();
         };
       if (typeof cbOrOpts === "function") {
@@ -323,7 +337,7 @@ function RouterTransitionSub({
         });
       }
       if (!disposed && capturedPathname !== null && capturedToken === activeVtToken) {
-        syncStoreSafely(capturedPathname);
+        syncStoreSafely(storeRef.current, capturedPathname);
       }
       return boundStartVt(cbOrOpts);
     };
@@ -334,8 +348,6 @@ function RouterTransitionSub({
         router.window?.document != null &&
         typeof router.window.document.startViewTransition === "function";
       if (hasRouterVt) {
-        // React Router defers applying the new route until startViewTransition's callback runs;
-        // invalidate any earlier in-flight VT immediately and hold this pathname until its callback.
         activeVtToken += 1;
         pendingVtToken = activeVtToken;
         pendingVtPathname = state.location.pathname;
@@ -343,9 +355,8 @@ function RouterTransitionSub({
       }
       pendingVtPathname = null;
       activeVtToken += 1;
-      syncStoreSafely(state.location.pathname);
+      syncStoreSafely(storeRef.current, state.location.pathname);
     });
-    store.setNavigation(navigationFromPathname(router.state.location.pathname));
     return () => {
       disposed = true;
       activeVtToken += 1;
@@ -353,7 +364,7 @@ function RouterTransitionSub({
       vtHookRef.current = null;
       unsubscribe();
     };
-  }, [store, router, vtHookRef]);
+  }, [router, vtHookRef]);
   return null;
 }
 
@@ -372,9 +383,8 @@ export function WebUiRouterNavigationBridge({
   );
   return (
     <>
-      <RouterInitialSync router={router} />
+      <RouterBridgeEffect router={router} vtHookRef={vtHookRef} />
       {bridgedChildren}
-      <RouterTransitionSub router={router} vtHookRef={vtHookRef} />
     </>
   );
 }

@@ -157,13 +157,13 @@ export function WebUiStateTreeProvider(props: WebUiStateTreeProviderProps) {
   } | null>(null);
   useEffect(() => {
     if (existing !== undefined) {
-      // If the caller handed our previously owned store back as the supplied prop, cancel any
-      // pending disposal for it and relinquish ownership without disposing it.
+      // Cancel any pending disposal targeting the actively supplied store, even if lazy.current was
+      // already cleared by an intermediate switch (owned A -> supplied B -> supplied A).
+      if (pendingDisposal.current?.store === existing) {
+        clearTimeout(pendingDisposal.current.timer);
+        pendingDisposal.current = null;
+      }
       if (existing === lazy.current) {
-        if (pendingDisposal.current?.store === existing) {
-          clearTimeout(pendingDisposal.current.timer);
-          pendingDisposal.current = null;
-        }
         lazy.current = null;
       }
       return;
