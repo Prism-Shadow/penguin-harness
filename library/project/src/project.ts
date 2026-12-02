@@ -397,7 +397,10 @@ export abstract class ProjectLifecycle {
   /** Every id `createProject` refuses as taken, as names only: the rows and the data root's entries. */
   abstract takenProjectIds(): Promise<string[]>;
   /** Provisions the initial Project; returns what undoes the row it created, for the first-admin seed's rollback (FirstAdminCreatedHook). */
-  abstract provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void | (() => void)>;
+  abstract provisionInitialProject(
+    user: UserRow,
+    isAdmin: boolean,
+  ): Promise<void | (() => void | Promise<void>)>;
   abstract renameProject(userId: string, projectId: string, name: string): Promise<ProjectSummary>;
   abstract deleteProject(userId: string, projectId: string): Promise<void>;
   abstract destroyProject(projectId: string): Promise<void>;

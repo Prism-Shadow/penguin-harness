@@ -248,7 +248,10 @@ export class ProjectService implements ProjectLifecycle {
    * CLI); other users get `<username>-default_project` created, with display name
    * defaulting to the username.
    */
-  async provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void | (() => void)> {
+  async provisionInitialProject(
+    user: UserRow,
+    isAdmin: boolean,
+  ): Promise<void | (() => void | Promise<void>)> {
     if (!isAdmin) {
       await this.createProject(user, `${user.userId}-${DEFAULT_PROJECT_ID}`, user.userId);
       return;
@@ -288,21 +291,26 @@ export class ProjectService implements ProjectLifecycle {
       await this.pluginModules.preinstall(projectId);
       await this.appSeeds.seedProject(projectId);
     } catch (err) {
-      // The row references the seeded user (owner_user_id), and the seed's rollback removes
-      // that row when a first-admin step fails: an orphaned Project row here would turn the
-      // user delete into a foreign-key error that masks this failure and leaves the seed
-      // half-done for good. The row goes; the directory stays — an adopted one is the CLI's,
-      // and a created one is re-adopted by the next start.
       this.projects.delete(projectId);
+      if (!adopted) {
+        await fs
+          .rm(projectDir(this.root, projectId), { recursive: true, force: true })
+          .catch(() => {});
+      }
       throw err;
     }
     // What undoes this step when a LATER first-admin step fails (the auth service unwinds
-    // the completed steps newest-first before it removes the seeded user): the row goes, so
-    // the user delete cannot die on the owner foreign key. The directory stays — an adopted
-    // one is the CLI's, and a created one is re-adopted by the next start.
+    // the completed steps newest-first before it removes the seeded user): the row goes (so
+    // the user delete cannot hit the owner FK), and if this attempt created the directory
+    // fresh, removing it lets the retry re-seed both preset models and their promotions.
     return inserted
-      ? () => {
+      ? async () => {
           this.projects.delete(projectId);
+          if (!adopted) {
+            await fs
+              .rm(projectDir(this.root, projectId), { recursive: true, force: true })
+              .catch(() => {});
+          }
         }
       : undefined;
   }

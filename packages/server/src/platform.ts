@@ -462,8 +462,8 @@ export class SessionRuntimeModule {}
  * so only `Settings` leaves this group.
  */
 @Module({
-  children: [ServerSettingsRepo],
-  exports: [Settings],
+  children: [ServerSettingsRepo, UiPrefsRepo],
+  exports: [Settings, UiPrefsStore],
 })
 export class SettingsModule {}
 
@@ -624,14 +624,13 @@ export class ApiModuleAliasModule {}
     WebModule,
     StartPageModule,
     InstallRoutes,
-    UiPrefsRepo,
     AccountDataModule,
     LanguagesModule,
     LanguageRoutes,
     CommandRoutes,
     MeRoutes,
   ],
-  exports: [WebShell, UiPrefsStore, UserDraftsStore, BackgroundImageStore],
+  exports: [WebShell, UserDraftsStore, BackgroundImageStore],
 })
 export class WebShellModule {}
 

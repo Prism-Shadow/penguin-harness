@@ -419,19 +419,27 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   // installed runtime reads this generation through the platform's ApiModule alias the
   // same way. The whole two-step resolves inside the fallback `try`, so a tree mid-swap
   // keeps the last surface resolved, as every other node here does.
-  const http = current(() => {
+  let lastHttp: Partial<Pick<Http, "ownOrigin">> = {};
+  const resolveHttp = (): Partial<Pick<Http, "ownOrigin">> => {
     try {
       return boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("HttpCoreModule", "Http");
     } catch {
-      try {
-        return boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http");
-      } catch {
-        // Neither name on this generation (a tree mid-dispose): no surface to ask until the
-        // swap settles — the runtime's own legacy path rule answers meanwhile.
-        return {};
-      }
+      return boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http");
     }
-  });
+  };
+  try {
+    lastHttp = resolveHttp();
+  } catch {
+    // Pre-boot or stub with neither name: legacyOwnOrigin answers until a surface resolves.
+  }
+  const http = (): Partial<Pick<Http, "ownOrigin">> => {
+    try {
+      lastHttp = resolveHttp();
+    } catch {
+      // Mid-swap: retain the last resolved surface instead of discarding its policy.
+    }
+    return lastHttp;
+  };
   const ownOrigin = (path: string): boolean => {
     const surface = http();
     return typeof surface.ownOrigin === "function"
