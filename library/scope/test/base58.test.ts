@@ -35,7 +35,7 @@ describe("decodeFixedBase58", () => {
 
   it("refuses a value wider than the byte length", () => {
     // 58^2 - 1 = 3363 fits in two bytes; 3364 would need three
-    const wide = encodeFixedBase58(bytesOf(0x0d, 0x24), 2);
+    const wide = encodeFixedBase58(bytesOf(0x0d, 0x23), 2);
     expect(() => decodeFixedBase58(wide, 1, wide.length)).toThrow(RangeError);
   });
 

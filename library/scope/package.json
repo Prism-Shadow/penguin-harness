@@ -76,7 +76,7 @@
   },
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
-    "@scure/base": "^1.9.0"
+    "@scure/base": "^2.4.0"
   },
   "devDependencies": {
     "tsup": "^8.3.0",

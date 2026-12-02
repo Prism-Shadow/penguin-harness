@@ -133,6 +133,9 @@ export function formatInstanceId(kind: string, date: Date, suffix: string): stri
       `an instance kind must match ${INSTANCE_KIND_PATTERN.source}, got '${kind}'`,
     );
   }
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) {
+    throw new TypeError("an instance id's date must be a valid UTC Date");
+  }
   const dateText = date.toISOString().slice(0, 10);
   if (!isValidInstanceIdDate(dateText)) {
     throw new TypeError(
