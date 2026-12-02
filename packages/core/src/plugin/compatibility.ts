@@ -2,27 +2,9 @@
  * Host compatibility ranges (`package.json#penguin.compatible` and `index.json#compatible`),
  * evaluated via the standard `semver` library (`includePrerelease: true`).
  *
- * Pure display/catalog filter metadata: declares which Penguin versions a plugin is compatible
- * with, e.g.:
- *   ```json
- *   "penguin": {
- *     "compatible": {
- *       "penguin": ">v0.2.20,<v0.2.21"
- *     }
- *   }
- *   ```
- *   or:
- *   ```json
- *   "penguin": {
- *     "compatible": {
- *       "penguin": [">v0.2.20,<v0.2.21", ">=v0.2.22-rc.1,<v0.2.24"]
- *     }
- *   }
- *   ```
- *
- * Array items are OR'd; within each string, standard npm `semver` range syntax is supported
- * (with `,` accepted as comparator conjunction alongside whitespace). Only affects catalog
- * filtering; never blocks force-installation.
+ * Pure catalog display filter metadata (e.g. `{ penguin: [">v0.2.20,<v0.2.21", ">=v0.2.22-rc.1,<v0.2.24"] }`):
+ * array entries are OR'd; within each string, standard npm `semver` range syntax is supported with
+ * `,` accepted as comparator conjunction alongside whitespace. Never blocks force-installation.
  */
 import semver from "semver";
 
@@ -34,10 +16,6 @@ export interface PenguinCompatibility {
 
 const RANGE_OPTIONS = { includePrerelease: true } as const;
 
-/**
- * Normalizes comma-separated comparators (e.g. `">v0.2.20,<v0.2.21"`) into standard space-separated
- * `semver` syntax while rejecting empty segments (e.g. `">v0.2.20,"`). Returns null if invalid.
- */
 function toSemverRange(raw: string): string | null {
   const trimmed = raw.trim();
   if (trimmed === "") return null;
@@ -53,101 +31,88 @@ export function isValidCompatibilityRange(range: string): boolean {
 }
 
 /**
- * Normalizes a raw range list (`string | string[]`), e.g. `package.json#penguin.compatible.penguin`.
- * Valid entries are trimmed and returned in `ranges`; invalid strings are collected in `invalid`;
- * a non-string / non-array value sets `typeError: true`.
+ * Parses a raw `compatible` object (`{ penguin?: string | string[] }`) into a normalized
+ * {@link PenguinCompatibility} block. Returns both lenient `warnings` (for `package.json` readers)
+ * and the first strict `fault` phrase (for `index.json` validation).
  */
-export function parsePenguinCompatibilityRanges(raw: unknown): {
-  ranges: string[];
-  invalid: string[];
-  typeError: boolean;
+export function parsePenguinCompatibility(raw: unknown): {
+  compatible?: PenguinCompatibility;
+  warnings: string[];
+  fault: string | null;
 } {
-  if (raw === undefined || raw === null) {
-    return { ranges: [], invalid: [], typeError: false };
+  if (raw === undefined) {
+    return { warnings: [], fault: null };
   }
-  let items: unknown[];
-  if (typeof raw === "string") {
-    if (raw.trim() === "") return { ranges: [], invalid: [], typeError: false };
-    items = [raw];
-  } else if (Array.isArray(raw)) {
-    items = raw;
-  } else {
-    return { ranges: [], invalid: [], typeError: true };
+  if (raw === null) {
+    return { warnings: [], fault: `"compatible" is not an object` };
+  }
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    return {
+      warnings: ["penguin.compatible must be an object; ignored"],
+      fault: `"compatible" is not an object`,
+    };
+  }
+  const rawPenguin = (raw as Record<string, unknown>).penguin;
+  if (rawPenguin === undefined) {
+    return { warnings: [], fault: null };
+  }
+  if (rawPenguin === null) {
+    return {
+      warnings: [],
+      fault: `"compatible.penguin" must be a version range string or a list of version range strings`,
+    };
+  }
+
+  const items =
+    typeof rawPenguin === "string"
+      ? [rawPenguin]
+      : Array.isArray(rawPenguin) && rawPenguin.every((v) => typeof v === "string")
+        ? rawPenguin
+        : null;
+  if (items === null) {
+    return {
+      warnings: ["penguin.compatible.penguin must be a version range string or list of strings; ignored"],
+      fault: `"compatible.penguin" must be a version range string or a list of version range strings`,
+    };
   }
 
   const ranges: string[] = [];
   const invalid: string[] = [];
-  for (const item of items) {
-    if (typeof item !== "string") {
-      return { ranges: [], invalid: [], typeError: true };
-    }
+  let fault: string | null = null;
+  for (const [index, item] of items.entries()) {
     const trimmed = item.trim();
     if (isValidCompatibilityRange(trimmed)) {
       ranges.push(trimmed);
     } else {
       invalid.push(item);
+      fault ??= `compatible.penguin[${index}] (${JSON.stringify(item)}) is not a valid version range`;
     }
   }
-  return { ranges, invalid, typeError: false };
+
+  const warnings =
+    invalid.length > 0
+      ? [
+          `penguin.compatible.penguin has invalid range(s) (${invalid.map((s) => JSON.stringify(s)).join(", ")}); ignored`,
+        ]
+      : [];
+  return {
+    ...(ranges.length > 0 ? { compatible: { penguin: ranges } } : {}),
+    warnings,
+    fault,
+  };
 }
 
 /**
- * Parses a raw `compatible` object (`{ penguin?: string | string[] }`) into a normalized
- * {@link PenguinCompatibility} block, collecting any warnings for lenient manifest readers.
- */
-export function parsePenguinCompatibility(raw: unknown): {
-  compatible?: PenguinCompatibility;
-  warnings: string[];
-} {
-  if (raw === undefined || raw === null) {
-    return { warnings: [] };
-  }
-  if (typeof raw !== "object" || Array.isArray(raw)) {
-    return { warnings: ["penguin.compatible must be an object; ignored"] };
-  }
-  const rec = raw as Record<string, unknown>;
-  const warnings: string[] = [];
-  const parsed = parsePenguinCompatibilityRanges(rec.penguin);
-  if (parsed.typeError) {
-    warnings.push(
-      "penguin.compatible.penguin must be a version range string or list of strings; ignored",
-    );
-    return { warnings };
-  }
-  if (parsed.invalid.length > 0) {
-    warnings.push(
-      `penguin.compatible.penguin has invalid range(s) (${parsed.invalid.map((s) => JSON.stringify(s)).join(", ")}); ignored`,
-    );
-  }
-  if (parsed.ranges.length > 0) {
-    return { compatible: { penguin: parsed.ranges }, warnings };
-  }
-  return { warnings };
-}
-
-function rangesOf(
-  compatible: PenguinCompatibility | readonly string[] | string | undefined,
-): readonly string[] {
-  if (compatible === undefined) return [];
-  if (typeof compatible === "string") return [compatible];
-  if (Array.isArray(compatible)) return compatible;
-  return (compatible as PenguinCompatibility).penguin ?? [];
-}
-
-/**
- * Whether `penguinVersion` satisfies at least one range in `compatible.penguin` (or a direct
- * range string/list).
- *
- * Returns `true` when `compatible` / `compatible.penguin` is omitted or empty, or when
- * `penguinVersion` is not a valid SemVer 2.0.0 string.
+ * Whether `penguinVersion` satisfies at least one range in `compatible.penguin`.
+ * Returns `true` when `compatible.penguin` is omitted/empty, or `penguinVersion` is not parseable
+ * by `semver.valid()`.
  */
 export function isCompatibleWithPenguin(
-  compatible: PenguinCompatibility | readonly string[] | string | undefined,
+  compatible: PenguinCompatibility | undefined,
   penguinVersion: string | undefined,
 ): boolean {
-  const list = rangesOf(compatible);
-  if (list.length === 0) return true;
-  if (penguinVersion === undefined) return true;
+  const list = compatible?.penguin;
+  if (!list || list.length === 0 || penguinVersion === undefined) return true;
   const host = semver.valid(penguinVersion.trim());
   if (host === null) return true;
 
@@ -156,20 +121,13 @@ export function isCompatibleWithPenguin(
     const expr = toSemverRange(range);
     if (expr === null) continue;
     anyValid = true;
-    if (semver.satisfies(host, expr, RANGE_OPTIONS)) {
-      return true;
-    }
+    if (semver.satisfies(host, expr, RANGE_OPTIONS)) return true;
   }
   return !anyValid;
 }
 
 /** Human-readable display of declared `compatible.penguin` ranges, or null when unrestricted. */
-export function formatCompatibility(
-  compatible: PenguinCompatibility | readonly string[] | string | undefined,
-): string | null {
-  const list = rangesOf(compatible)
-    .map((s) => s.trim())
-    .filter((s) => s !== "");
-  if (list.length === 0) return null;
-  return list.join(" || ");
+export function formatCompatibility(compatible: PenguinCompatibility | undefined): string | null {
+  const list = (compatible?.penguin ?? []).map((s) => s.trim()).filter(Boolean);
+  return list.length > 0 ? list.join(" || ") : null;
 }

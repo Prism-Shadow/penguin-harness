@@ -3596,7 +3596,7 @@ export const en: Strings = {
       name: "Name",
       popular: "Popular",
     },
-    /** Display-only compatibility filter (`package.json#penguin.compatibleWith`). */
+    /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`). */
     compatibleOnly: "Compatible only",
     compatibleOnlyCount: (n: number) => `Compatible only (${n} hidden)`,
     allVersions: "All versions",

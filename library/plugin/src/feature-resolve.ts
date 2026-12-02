@@ -48,9 +48,9 @@ export interface FilterMarketEntriesOptions {
   showInternal?: boolean;
   /** Include entries whose `target:*` keywords do not match this host (default: false). */
   showAllTargets?: boolean;
-  /** Include entries whose `compatibleWith` ranges do not match `penguinVersion` (default: false). */
+  /** Include entries whose `compatible.penguin` ranges do not match `penguinVersion` (default: false). */
   showIncompatible?: boolean;
-  /** Host Penguin version to check against `compatibleWith`; omitted skips compatibility filtering. */
+  /** Host Penguin version to check against `compatible.penguin`; omitted skips compatibility filtering. */
   penguinVersion?: string;
   /** Override host platform detection (for testing / cross-platform planning). */
   hostEnv?: HostEnvironment;
@@ -58,7 +58,7 @@ export interface FilterMarketEntriesOptions {
 
 /**
  * Filters index entries for market catalog display according to flat atomic `keywords`
- * (`"internal"` and `"target:<triple-or-alias>"`) and `compatibleWith` host version ranges.
+ * (`"internal"` and `"target:<triple-or-alias>"`) and `compatible.penguin` host version ranges.
  * Display-only: never blocks installation.
  */
 export function filterMarketEntries(

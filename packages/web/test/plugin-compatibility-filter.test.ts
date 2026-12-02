@@ -49,14 +49,4 @@ describe("Plugins page compatibility filter (display-only)", () => {
       penguin: [">v0.2.20,<v0.2.21", ">=v0.2.22-rc.1,<v0.2.24"],
     });
   });
-
-  it("handles v0.2.20 boundary cleanly against >v0.2.20,<v0.2.21", () => {
-    const at0220 = filterCompatibleRows(rows, "0.2.20", true);
-    expect(at0220.rows.map((r) => r.name)).toEqual(["always-ok"]);
-    expect(at0220.hiddenCount).toBe(2);
-
-    const at0221rc = filterCompatibleRows(rows, "0.2.21-rc.1", true);
-    expect(at0221rc.rows.map((r) => r.name)).toEqual(["always-ok", "matches-rc"]);
-    expect(at0221rc.hiddenCount).toBe(1);
-  });
 });

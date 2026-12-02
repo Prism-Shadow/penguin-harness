@@ -6,14 +6,13 @@
  * index by the same rules: a row the App would refuse never reaches the site's catalog.
  */
 
-import { isValidCompatibilityRange, type PenguinCompatibility } from "./compatibility.js";
+import { parsePenguinCompatibility, type PenguinCompatibility } from "./compatibility.js";
 
 export {
   formatCompatibility,
   isCompatibleWithPenguin,
   isValidCompatibilityRange,
   parsePenguinCompatibility,
-  parsePenguinCompatibilityRanges,
   type PenguinCompatibility,
 } from "./compatibility.js";
 
@@ -120,26 +119,8 @@ function entryFault(value: unknown): string | null {
     if (e[key] !== undefined && !isStringArray(e[key])) return `"${key}" is not a list of strings`;
   }
   if (e.compatible !== undefined) {
-    if (typeof e.compatible !== "object" || e.compatible === null || Array.isArray(e.compatible)) {
-      return `"compatible" is not an object`;
-    }
-    const compatObj = e.compatible as Record<string, unknown>;
-    if (compatObj.penguin !== undefined) {
-      const rawCompat =
-        typeof compatObj.penguin === "string"
-          ? [compatObj.penguin]
-          : isStringArray(compatObj.penguin)
-            ? compatObj.penguin
-            : null;
-      if (rawCompat === null) {
-        return `"compatible.penguin" must be a version range string or a list of version range strings`;
-      }
-      for (const [ci, clause] of rawCompat.entries()) {
-        if (!isValidCompatibilityRange(clause)) {
-          return `compatible.penguin[${ci}] (${JSON.stringify(clause)}) is not a valid version range`;
-        }
-      }
-    }
+    const compatFault = parsePenguinCompatibility(e.compatible).fault;
+    if (compatFault !== null) return compatFault;
   }
   if (e.updatedAt !== undefined && typeof e.updatedAt !== "number") {
     return `"updatedAt" is not a number`;
@@ -185,21 +166,12 @@ function asIndexEntry(value: object): IndexDocumentEntry {
     const { localInstall: _localOnly, ...entry } = out;
     out = entry;
   }
-  if (
-    typeof out.compatible === "object" &&
-    out.compatible !== null &&
-    !Array.isArray(out.compatible)
-  ) {
-    const compatObj = out.compatible as Record<string, unknown>;
-    if (typeof compatObj.penguin === "string") {
-      out = { ...out, compatible: { ...compatObj, penguin: [compatObj.penguin.trim()] } };
-    } else if (Array.isArray(compatObj.penguin)) {
+  if (out.compatible !== undefined) {
+    const parsed = parsePenguinCompatibility(out.compatible);
+    if (parsed.compatible !== undefined) {
       out = {
         ...out,
-        compatible: {
-          ...compatObj,
-          penguin: (compatObj.penguin as string[]).map((s) => s.trim()),
-        },
+        compatible: { ...(out.compatible as Record<string, unknown>), ...parsed.compatible },
       };
     }
   }

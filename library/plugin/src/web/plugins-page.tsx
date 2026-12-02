@@ -383,7 +383,7 @@ export function PluginsPage() {
   const [groupBy, setGroupBy] = useState<PluginGroupBy>(() => initialPluginsGroupBy());
   const [layout, chooseLayout] = useShowcaseLayout("penguin.pluginsLayout");
   const [sort, setSort] = useState<PluginSort>(() => initialPluginsSort());
-  /** Display-only compatibility filter (`package.json#penguin.compatibleWith`); turning it off allows force-installing incompatible plugins. */
+  /** Display-only compatibility filter (`package.json#penguin.compatible.penguin`); turning it off allows force-installing incompatible plugins. */
   const [compatibleOnly, setCompatibleOnly] = useState(true);
 
   const chooseGroupBy = (by: PluginGroupBy) => {
@@ -2012,7 +2012,7 @@ export function PluginsListControls({
   onSort: (sort: PluginSort) => void;
   /** Whether incompatible plugins are hidden by the compatibility filter. */
   compatibleOnly?: boolean;
-  /** Number of plugins excluded by `compatibleWith` (0 when none). */
+  /** Number of plugins excluded by `compatible.penguin` (0 when none). */
   hiddenIncompatible?: number;
   onToggleCompatibleOnly?: () => void;
   locale: "zh" | "en";

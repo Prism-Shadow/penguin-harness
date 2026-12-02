@@ -223,7 +223,6 @@ export {
   isCompatibleWithPenguin,
   isValidCompatibilityRange,
   parsePenguinCompatibility,
-  parsePenguinCompatibilityRanges,
 } from "./plugin/compatibility.js";
 export type { PenguinCompatibility } from "./plugin/compatibility.js";
 

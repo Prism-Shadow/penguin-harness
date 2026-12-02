@@ -1100,7 +1100,7 @@ describe("vetPluginDirectory", () => {
       }).map((e) => e.name),
     ).toContain("@prismshadow/penguin-plugin-agent-state-gix");
 
-    // Installing the incompatible plugin is never blocked by compatibleWith
+    // Installing the incompatible plugin is never blocked by compatible.penguin
     const plan = await resolvePluginInstallPlan({
       specifier: "@prismshadow/penguin-plugin-agent-state-gix",
       entries: withCompat,
