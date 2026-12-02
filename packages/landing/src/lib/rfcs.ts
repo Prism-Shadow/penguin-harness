@@ -5,6 +5,7 @@
  */
 import { prs as rawPrRecords } from "virtual:penguin-rfc-prs";
 import {
+  buildRfcDiffSources as artspecBuildRfcDiffSources,
   buildRfcIndex as artspecBuildRfcIndex,
   buildRfcSearchRecords as artspecBuildRfcSearchRecords,
   buildRfcTreeFromSpec,
@@ -38,10 +39,12 @@ import {
   type RfcCatalogTreeNode as RfcTreeNode,
   type RfcChangeRelease,
   type RfcChangesSection,
+  type RfcDiffSource,
   type RfcDocument,
   type RfcEditionPr,
   type RfcEntry,
   type RfcHeaderField,
+  type RfcHistoryMap,
   type RfcMeta,
   type RfcPagerItem,
   type RfcPrDocRef,
@@ -74,10 +77,12 @@ export type {
   ParsedDocument,
   RfcChangeRelease,
   RfcChangesSection,
+  RfcDiffSource,
   RfcDocument,
   RfcEditionPr,
   RfcEntry,
   RfcHeaderField,
+  RfcHistoryMap,
   RfcMeta,
   RfcPagerItem,
   RfcPrDocRef,
@@ -226,4 +231,42 @@ export function buildRfcSearchRecords(
   indexPage: { title: string; body: string },
 ): RfcSearchRecord[] {
   return artspecBuildRfcSearchRecords(rfcEntries, locale, indexPage, { slugifyHeading });
+}
+
+let cachedRfcHistory: RfcHistoryMap | null = null;
+let pendingRfcHistory: Promise<RfcHistoryMap> | null = null;
+
+/** Lazily load git SemVer snapshots from `virtual:penguin-rfc-history` (code-split chunk). */
+export function loadRfcHistory(): Promise<RfcHistoryMap> {
+  if (cachedRfcHistory) return Promise.resolve(cachedRfcHistory);
+  if (!pendingRfcHistory) {
+    pendingRfcHistory = import("virtual:penguin-rfc-history")
+      .then((mod) => {
+        cachedRfcHistory = (mod.history as RfcHistoryMap | undefined) ?? {};
+        return cachedRfcHistory;
+      })
+      .catch(() => {
+        cachedRfcHistory = {};
+        return cachedRfcHistory;
+      });
+  }
+  return pendingRfcHistory;
+}
+
+/** Build diff sources (active open/draft PRs + SemVer git snapshots) for a landed RFC entry. */
+export function rfcEntryDiffSources(
+  entry: RfcEntry,
+  historyMap: RfcHistoryMap | null,
+  records: readonly RfcPrRecord[] = rfcPrRecords,
+): RfcDiffSource[] {
+  const hist = historyMap?.[entry.id];
+  return artspecBuildRfcDiffSources({
+    id: entry.id,
+    number: entry.number,
+    currentEnRaw: entry.en?.raw,
+    currentZhRaw: entry.zh?.raw,
+    enSnapshots: hist?.en,
+    zhSnapshots: hist?.zh,
+    prRecords: records,
+  });
 }
