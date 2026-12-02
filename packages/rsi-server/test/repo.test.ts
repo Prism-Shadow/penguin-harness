@@ -8,6 +8,8 @@ import { RsiRevisionNotMonotonicError } from "../src/store/types.js";
 import type { UpdateSourceConnectionInput } from "../src/store/types.js";
 import { NOW, recordsOf, sealedHeader, source } from "./helpers.js";
 
+const sqlite = process.getBuiltinModule("node:sqlite") as typeof import("node:sqlite");
+
 const stacks: Array<{ close: () => Promise<void> }> = [];
 
 async function openRepo(file?: string) {
@@ -49,7 +51,7 @@ function commit(
 }
 
 describe("schema", () => {
-  it("creates only the five L3 tables and enables the connection pragmas", async () => {
+  it("creates the L3 tables with audit log, enables pragmas, and upgrades legacy 5-table DBs cleanly", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "rsi-db-"));
     const dbPath = path.join(dir, "rsi.db");
     const db = openRsiDatabase(dbPath);
@@ -69,6 +71,9 @@ describe("schema", () => {
           "rsi_sessions",
           "rsi_revisions",
           "rsi_revision_pins",
+          "rsi_audit_log",
+          "rsi_experiments",
+          "rsi_experiment_runs",
         ]),
       );
       expect(db.prepare("PRAGMA foreign_keys").get()).toMatchObject({ foreign_keys: 1 });
@@ -80,10 +85,100 @@ describe("schema", () => {
     const again = openRsiDatabase(dbPath);
     try {
       expect(again.prepare("SELECT COUNT(*) AS n FROM schema_migrations").get()).toMatchObject({
-        n: 1,
+        n: 3,
       });
     } finally {
       again.close();
+    }
+
+    // Legacy 5-table database upgrade path (2026-11-30 -> 2026-12-02)
+    const legacyPath = path.join(dir, "legacy.db");
+    const legacy = new sqlite.DatabaseSync(legacyPath);
+    try {
+      legacy.exec(`
+        CREATE TABLE schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL);
+        CREATE TABLE rsi_sources (
+          source_id TEXT PRIMARY KEY, project_id TEXT NOT NULL, agent_id TEXT,
+          harness_type TEXT NOT NULL, harness_version TEXT, access_level TEXT NOT NULL,
+          connection_modes_json TEXT NOT NULL, capabilities_json TEXT NOT NULL,
+          default_visibility_json TEXT NOT NULL, endpoint_url TEXT,
+          created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE rsi_tokens (
+          token_id TEXT PRIMARY KEY,
+          source_id TEXT NOT NULL REFERENCES rsi_sources(source_id) ON DELETE CASCADE,
+          project_id TEXT NOT NULL, role TEXT NOT NULL, scopes_json TEXT NOT NULL,
+          token_hash TEXT NOT NULL UNIQUE, prefix TEXT NOT NULL, name TEXT NOT NULL,
+          created_by TEXT NOT NULL, created_at TEXT NOT NULL,
+          expires_at TEXT, revoked_at TEXT, last_used_at TEXT
+        );
+        CREATE TABLE rsi_sessions (
+          source_id TEXT NOT NULL REFERENCES rsi_sources(source_id) ON DELETE CASCADE,
+          session_id TEXT NOT NULL, project_id TEXT NOT NULL, harness_type TEXT NOT NULL,
+          harness_version TEXT, normalization TEXT, workspace TEXT,
+          parent_session_id TEXT, forked_from_id TEXT, child_sessions_json TEXT,
+          started_at TEXT NOT NULL, started_at_source TEXT NOT NULL, ended_at TEXT,
+          status TEXT NOT NULL, stored_revision INTEGER NOT NULL, sync_state TEXT NOT NULL,
+          content_sha256 TEXT NOT NULL, metadata_sha256 TEXT NOT NULL,
+          visibility_json TEXT NOT NULL, gaps_json TEXT, active_skills_json TEXT,
+          skill_evidence_json TEXT, integrity_json TEXT, raw_path TEXT,
+          record_count INTEGER NOT NULL DEFAULT 0, updated_at TEXT NOT NULL,
+          PRIMARY KEY (source_id, session_id)
+        );
+        CREATE TABLE rsi_revisions (
+          source_id TEXT NOT NULL, session_id TEXT NOT NULL, revision INTEGER NOT NULL,
+          content_sha256 TEXT NOT NULL, metadata_sha256 TEXT NOT NULL,
+          header_json TEXT NOT NULL, blob_sha256 TEXT NOT NULL,
+          record_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL,
+          PRIMARY KEY (source_id, session_id, revision)
+        );
+        CREATE TABLE rsi_revision_pins (
+          pin_id TEXT PRIMARY KEY, source_id TEXT NOT NULL, session_id TEXT NOT NULL,
+          revision INTEGER NOT NULL, content_sha256 TEXT NOT NULL,
+          benchmark_id TEXT NOT NULL, created_at TEXT NOT NULL
+        );
+        INSERT INTO schema_migrations (name, applied_at) VALUES ('2026-11-30-rsi-l3-tables', '2026-11-30T00:00:00.000Z');
+        INSERT INTO rsi_sources VALUES (
+          'src-old', 'p1', NULL, 'codex', NULL, 'gray_box', '["push"]', '{}', '{}',
+          NULL, '2026-11-30T00:00:00.000Z', '2026-11-30T00:00:00.000Z'
+        );
+        INSERT INTO rsi_tokens VALUES (
+          'tok-old', 'src-old', 'p1', 'ingest', '["traces:push"]', 'hash-old',
+          'rsi_ing_old', 'old', 'admin', '2026-11-30T00:00:00.000Z', NULL, NULL, NULL
+        );
+      `);
+    } finally {
+      legacy.close();
+    }
+
+    const upgraded = openRsiDatabase(legacyPath);
+    try {
+      const repo = new RsiRepo(upgraded);
+      expect(repo.getSource("src-old")?.controlTokenEnc).toBeNull();
+      expect(repo.findTokenByHash("hash-old")).toMatchObject({
+        tokenId: "tok-old",
+        sourceId: "src-old",
+        agentId: null,
+      });
+      repo.insertToken({
+        tokenId: "tok-con",
+        sourceId: null,
+        projectId: "p1",
+        agentId: "agent-a",
+        role: "console",
+        scopes: ["experiment:read"],
+        tokenHash: "hash-con",
+        prefix: "rsi_con_1234",
+        name: "console",
+        createdBy: "admin",
+        createdAt: NOW.toISOString(),
+        expiresAt: null,
+        revokedAt: null,
+        lastUsedAt: null,
+      });
+      expect(repo.listConsoleTokens("p1").map((t) => t.tokenId)).toEqual(["tok-con"]);
+    } finally {
+      upgraded.close();
       await rm(dir, { recursive: true, force: true });
     }
   });
@@ -315,10 +410,40 @@ describe("pins and purge", () => {
     expect(repo.deleteSource("missing")).toEqual({ ok: true, unreferencedBlobs: [] });
   });
 
-  it("deleteByProject drops that project's rows and leaves the other project", async () => {
+  it("deleteByProject drops that project's rows including console tokens and leaves the other project", async () => {
     const { repo } = await openRepo();
     repo.upsertSource(source("src1", "p1"));
     repo.upsertSource(source("src2", "p2"));
+    repo.insertToken({
+      tokenId: "con-p1",
+      sourceId: null,
+      projectId: "p1",
+      role: "console",
+      scopes: ["experiment:read"],
+      tokenHash: "hash-con-p1",
+      prefix: "rsi_con_p1",
+      name: "p1",
+      createdBy: "admin",
+      createdAt: NOW.toISOString(),
+      expiresAt: null,
+      revokedAt: null,
+      lastUsedAt: null,
+    });
+    repo.insertToken({
+      tokenId: "con-p2",
+      sourceId: null,
+      projectId: "p2",
+      role: "console",
+      scopes: ["experiment:read"],
+      tokenHash: "hash-con-p2",
+      prefix: "rsi_con_p2",
+      name: "p2",
+      createdBy: "admin",
+      createdAt: NOW.toISOString(),
+      expiresAt: null,
+      revokedAt: null,
+      lastUsedAt: null,
+    });
     commit(repo, 1);
     repo.commitRevision({
       projectId: "p2",
@@ -329,6 +454,42 @@ describe("pins and purge", () => {
     const blobs = repo.deleteByProject("p1");
     expect(blobs).toHaveLength(1);
     expect(repo.listSources("p1")).toEqual([]);
+    expect(repo.listConsoleTokens("p1")).toEqual([]);
+    expect(repo.listConsoleTokens("p2").map((t) => t.tokenId)).toEqual(["con-p2"]);
     expect(repo.getSession("src2", "s2")?.projectId).toBe("p2");
+  });
+
+  it("records and filters audit log entries newest first", async () => {
+    const { repo } = await openRepo();
+    repo.insertAuditLog({
+      auditId: "a1",
+      projectId: "p1",
+      sourceId: "src1",
+      actor: "admin",
+      tokenId: null,
+      action: "source.upsert",
+      proofSha256: null,
+      backupId: null,
+      result: "created",
+      details: { foo: "bar" },
+      createdAt: "2026-12-01T00:00:00.000Z",
+    });
+    repo.insertAuditLog({
+      auditId: "a2",
+      projectId: "p1",
+      sourceId: "src2",
+      actor: "token:t1",
+      tokenId: "t1",
+      action: "source.delete",
+      proofSha256: null,
+      backupId: null,
+      result: "deleted",
+      details: null,
+      createdAt: "2026-12-02T00:00:00.000Z",
+    });
+    const page = repo.listAuditLogs({ projectId: "p1" });
+    expect(page.total).toBe(2);
+    expect(page.items.map((a) => a.auditId)).toEqual(["a2", "a1"]);
+    expect(repo.listAuditLogs({ sourceId: "src1" }).items.map((a) => a.auditId)).toEqual(["a1"]);
   });
 });

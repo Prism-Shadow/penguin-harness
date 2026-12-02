@@ -40,6 +40,7 @@ export function requireRsiAuth(deps: RsiGateDeps, opts: RsiAuthOptions): Middlew
     const now = deps.now();
     if (
       token === null ||
+      token.sourceId === null ||
       token.revokedAt !== null ||
       (token.expiresAt !== null && !(Date.parse(token.expiresAt) > now.getTime()))
     ) {

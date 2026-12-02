@@ -1,0 +1,688 @@
+/**
+ * Four-stage experiment orchestration, SSE streaming, ETag caching, writeback/rollback gates, and
+ * push-only proof-bundle export:
+ * - Given an imported official Benchmark and bidirectional Source, POST /stages/auto/run returns
+ *   202 + run_id, streams SSE events through run.completed, locks split (409 on subsequent PATCH),
+ *   and serves lightweight overview with ETag / 304 without embedding full AMSP records.
+ * - Given an approved round, POST /deploy validates candidate_hash, calls L2 /v1/skills/push with
+ *   an Ed25519-signed VerificationProof verified using GET /admin/v1/proof-keys, records audit log,
+ *   and POST /sources/:id/skills/rollback restores via L2 and audits.
+ * - Given regressions on holdout evaluation, deploy with skills:deploy_approved is refused (422)
+ *   until a token with skills:override supplies an override reason.
+ * - Given a push-only Source, deploy returns 409 push_only_source and POST /proof-bundle exports a
+ *   signed SkillBundle + VerificationProof package.
+ * - Given another Project's or another Agent's console token, reading experiment overview, SSE, or
+ *   triggering deploy is denied (404 / 403).
+ */
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import {
+  computeSkillBundleSha256,
+  verifyVerificationProof,
+  type SkillBundle,
+  type VerificationProof,
+} from "@prismshadow/rsi-protocol";
+import { afterEach, describe, expect, it } from "vitest";
+import { ProofKeyStore } from "../src/proof/key-store.js";
+import { admin, NOW, openStack, recordsOf, snapshotPush } from "./helpers.js";
+
+function bearer(token: string, json = false): Record<string, string> {
+  return {
+    authorization: `Bearer ${token}`,
+    ...(json ? { "content-type": "application/json" } : {}),
+  };
+}
+
+function makeSkillBundle(name: string, body: string): SkillBundle {
+  const md = `---\nname: ${name}\ndescription: test\n---\n\n${body}\n`;
+  return {
+    name,
+    kind: "skill",
+    content_sha256: computeSkillBundleSha256([
+      { rel_path: "SKILL.md", bytes: Buffer.from(md, "utf8") },
+    ]),
+    files: [{ rel_path: "SKILL.md", encoding: "utf8", content: md }],
+  };
+}
+
+async function readSse(
+  res: Response,
+): Promise<Array<{ id: string; event: string; data: Record<string, unknown> }>> {
+  const text = await res.text();
+  const events: Array<{ id: string; event: string; data: Record<string, unknown> }> = [];
+  for (const block of text.split("\n\n")) {
+    const trimmed = block.trim();
+    if (trimmed === "") continue;
+    let id = "";
+    let event = "";
+    let data = "{}";
+    for (const line of trimmed.split("\n")) {
+      if (line.startsWith("id:")) id = line.slice(3).trim();
+      else if (line.startsWith("event:")) event = line.slice(6).trim();
+      else if (line.startsWith("data:")) data = line.slice(5).trim();
+    }
+    events.push({ id, event, data: JSON.parse(data) as Record<string, unknown> });
+  }
+  return events;
+}
+
+describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => {
+  const stacks: Array<{ close: () => Promise<void> }> = [];
+
+  afterEach(async () => {
+    while (stacks.length > 0) await stacks.pop()!.close();
+  });
+
+  it("runs full 4-stage auto loop via SSE, enforces ETag/split lock, verifies L2 push & rollback end-to-end, and isolates tenants", async () => {
+    const proofKeys = ProofKeyStore.createEphemeral(() => NOW);
+    const trustedPublicKeys = proofKeys.publicKeyMap();
+    const baseBundle = makeSkillBundle("review-helper", "baseline skill");
+    const pushedRecords: Array<{ verification: VerificationProof; request_id: string }> = [];
+    const rolledBackIds: string[] = [];
+
+    // Mock L2 adapter enforcing Ed25519 signature verification using L3's public keys.
+    const l2Server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        if (req.headers.authorization !== "Bearer l2-secret") {
+          res.writeHead(401, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify({
+              error: {
+                code: "unauthorized",
+                message: "bad token",
+                phase: "discovery",
+                retryable: false,
+                repair_hint: "token",
+              },
+            }),
+          );
+          return;
+        }
+        const raw = Buffer.concat(chunks).toString("utf8");
+        const body = raw === "" ? {} : (JSON.parse(raw) as Record<string, unknown>);
+        if (req.url === "/v1/skills/pull") {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ pulled_at: NOW.toISOString(), skills: [baseBundle] }));
+          return;
+        }
+        if (req.url === "/v1/skills/push") {
+          const skills = body.skills as SkillBundle[];
+          const verification = body.verification as VerificationProof;
+          const verdict = verifyVerificationProof(verification, {
+            target: { agent_id: "agent-1", source_id: "src-bi", harness_type: "penguin" },
+            skills: [{ name: skills[0]!.name, bundle_sha256: skills[0]!.content_sha256 }],
+            base_hashes: body.base_hashes as Record<string, string>,
+            trusted_keys: trustedPublicKeys,
+            require_signature: true,
+          });
+          if (!verdict.ok) {
+            res.writeHead(422, { "content-type": "application/json" });
+            res.end(
+              JSON.stringify({
+                error: {
+                  code: "verification_gate_failed",
+                  message: verdict.reason,
+                  phase: "push",
+                  retryable: false,
+                  repair_hint: "proof",
+                },
+              }),
+            );
+            return;
+          }
+          pushedRecords.push({
+            verification,
+            request_id: String(body.request_id),
+          });
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify({
+              backup_id: "bak_e2e_1",
+              applied: [skills[0]!.name],
+              skipped: [],
+              conflicts: [],
+              diffs: [],
+              bundle_hashes: { [skills[0]!.name]: skills[0]!.content_sha256 },
+              trust_state: "active",
+            }),
+          );
+          return;
+        }
+        if (req.url === "/v1/skills/rollback") {
+          rolledBackIds.push(String(body.backup_id));
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify({
+              restored: ["review-helper"],
+              removed: [],
+              current_hashes: { "review-helper": baseBundle.content_sha256 },
+              trust_state: "active",
+            }),
+          );
+          return;
+        }
+        res.writeHead(404);
+        res.end();
+      });
+    });
+    await new Promise<void>((resolve) => l2Server.listen(0, "127.0.0.1", resolve));
+    const l2Port = (l2Server.address() as AddressInfo).port;
+
+    try {
+      const stack = await openStack(() => NOW, { proofKeys });
+      stacks.push(stack);
+
+      // Register source src-bi in p1 / agent-1, plus a push-only source src-push in p1 / agent-1.
+      expect(
+        (
+          await admin(stack.app, "/admin/v1/sources", {
+            method: "POST",
+            body: JSON.stringify({
+              source_id: "src-bi",
+              project_id: "p1",
+              agent_id: "agent-1",
+              harness_type: "penguin",
+              access_level: "white_box",
+              connection_modes: ["push", "pull"],
+              endpoint_url: `http://127.0.0.1:${l2Port}`,
+              control_token: "l2-secret",
+            }),
+          })
+        ).status,
+      ).toBe(201);
+
+      // Import a real session (must NOT appear inside experiment overview response).
+      await admin(stack.app, "/admin/v1/sessions/import", {
+        method: "POST",
+        body: JSON.stringify(
+          snapshotPush(recordsOf("secret-amsp-transcript-marker"), {
+            source_id: "src-bi",
+            session_id: "sess-1",
+          }),
+        ),
+      });
+
+      const con1Res = await admin(stack.app, "/admin/v1/console-tokens", {
+        method: "POST",
+        body: JSON.stringify({ project_id: "p1", agent_id: "agent-1", name: "con-1" }),
+      });
+      const con1 = ((await con1Res.json()) as { secret: string }).secret;
+
+      const conOtherProjRes = await admin(stack.app, "/admin/v1/console-tokens", {
+        method: "POST",
+        body: JSON.stringify({ project_id: "p2", name: "con-p2" }),
+      });
+      const conOtherProj = ((await conOtherProjRes.json()) as { secret: string }).secret;
+
+      const conOtherAgentRes = await admin(stack.app, "/admin/v1/console-tokens", {
+        method: "POST",
+        body: JSON.stringify({ project_id: "p1", agent_id: "agent-2", name: "con-a2" }),
+      });
+      const conOtherAgent = ((await conOtherAgentRes.json()) as { secret: string }).secret;
+
+      // Import official 2-case benchmark.
+      const importRes = await stack.app.request("/console/v1/benchmarks/import", {
+        method: "POST",
+        headers: bearer(con1, true),
+        body: JSON.stringify({
+          format: "official",
+          benchmark_id: "bench-e2e",
+          files: [
+            {
+              rel_path: "benchmark_config.toml",
+              content: 'id = "bench-e2e"\ntitle = "E2E Bench"\nstatus = "published"\nruns = 2\n',
+            },
+            { rel_path: "CASE-001-a/statement/README.md", content: "Task A\n" },
+            { rel_path: "CASE-001-a/rubric/README.md", content: "100 pts: A\n" },
+            { rel_path: "CASE-002-b/statement/README.md", content: "Task B\n" },
+            { rel_path: "CASE-002-b/rubric/README.md", content: "100 pts: B\n" },
+          ],
+        }),
+      });
+      expect(importRes.status).toBe(201);
+
+      const caseRes = await stack.app.request("/console/v1/benchmarks/bench-e2e/cases/CASE-001-a", {
+        headers: bearer(con1),
+      });
+      expect(caseRes.status).toBe(200);
+      expect(await caseRes.json()).toMatchObject({
+        benchmark_id: "bench-e2e",
+        case: { case_id: "CASE-001-a", statement: "Task A\n" },
+      });
+
+      // Create experiment and trigger auto 4-stage run (202 Accepted).
+      const expRes = await stack.app.request("/console/v1/experiments", {
+        method: "POST",
+        headers: bearer(con1, true),
+        body: JSON.stringify({
+          source_id: "src-bi",
+          benchmark_id: "bench-e2e",
+          skill_name: "review-helper",
+          runs_per_case: 2,
+        }),
+      });
+      expect(expRes.status).toBe(201);
+      const expId = ((await expRes.json()) as { experiment: { exp_id: string } }).experiment.exp_id;
+
+      const runRes = await stack.app.request(
+        `/console/v1/experiments/${expId}/rounds/1/stages/auto/run`,
+        { method: "POST", headers: bearer(con1) },
+      );
+      expect(runRes.status).toBe(202);
+      const { run_id: runId } = (await runRes.json()) as { run_id: string; status: string };
+
+      // Subscribe to SSE stream until run.completed finishes.
+      const sseRes = await stack.app.request(`/console/v1/runs/${runId}/events`, {
+        headers: bearer(con1),
+      });
+      expect(sseRes.status).toBe(200);
+      expect(sseRes.headers.get("content-type")).toContain("text/event-stream");
+      const sseEvents = await readSse(sseRes);
+      const names = sseEvents.map((e) => e.event);
+      expect(names).toContain("run.started");
+      expect(names).toContain("proof.issued");
+      expect(names.at(-1)).toBe("run.completed");
+
+      // Lightweight overview supports ETag + 304 and excludes full AMSP records.
+      const ovRes = await stack.app.request(`/console/v1/experiments/${expId}`, {
+        headers: bearer(con1),
+      });
+      expect(ovRes.status).toBe(200);
+      const etag = ovRes.headers.get("etag")!;
+      expect(etag).toBeTruthy();
+      const ovText = await ovRes.text();
+      expect(ovText).not.toContain("secret-amsp-transcript-marker");
+      const ovJson = JSON.parse(ovText) as {
+        experiment: {
+          split_locked: boolean;
+          rounds: Array<{ candidate_hash: string; gate_status: string; proof_sha256: string }>;
+        };
+      };
+      expect(ovJson.experiment.split_locked).toBe(true);
+      expect(ovJson.experiment.rounds[0]?.gate_status).toBe("approved");
+      const candidateHash = ovJson.experiment.rounds[0]!.candidate_hash;
+
+      const notMod = await stack.app.request(`/console/v1/experiments/${expId}`, {
+        headers: { ...bearer(con1), "if-none-match": etag },
+      });
+      expect(notMod.status).toBe(304);
+
+      // Split is locked once Stage 1 has run.
+      const lockedSplit = await stack.app.request(`/console/v1/experiments/${expId}/split`, {
+        method: "PATCH",
+        headers: bearer(con1, true),
+        body: JSON.stringify({ diagnostic: ["CASE-002-b"], holdout: ["CASE-001-a"] }),
+      });
+      expect(lockedSplit.status).toBe(409);
+
+      // Multi-tenant isolation checks on experiment & SSE routes.
+      expect(
+        (
+          await stack.app.request(`/console/v1/experiments/${expId}`, {
+            headers: bearer(conOtherProj),
+          })
+        ).status,
+      ).toBe(404);
+      expect(
+        (
+          await stack.app.request(`/console/v1/experiments/${expId}`, {
+            headers: bearer(conOtherAgent),
+          })
+        ).status,
+      ).toBe(403);
+      expect(
+        (
+          await stack.app.request(`/console/v1/runs/${runId}/events`, {
+            headers: bearer(conOtherAgent),
+          })
+        ).status,
+      ).toBe(403);
+
+      // Mismatched candidate_hash refuses deploy; matching hash verifies on L2 and audits.
+      const badDeploy = await stack.app.request(
+        `/console/v1/experiments/${expId}/rounds/1/deploy`,
+        {
+          method: "POST",
+          headers: bearer(con1, true),
+          body: JSON.stringify({ candidate_hash: "0".repeat(64) }),
+        },
+      );
+      expect(badDeploy.status).toBe(409);
+
+      const deployRes = await stack.app.request(
+        `/console/v1/experiments/${expId}/rounds/1/deploy`,
+        {
+          method: "POST",
+          headers: bearer(con1, true),
+          body: JSON.stringify({ candidate_hash: candidateHash, rollout_stage: "canary" }),
+        },
+      );
+      expect(deployRes.status).toBe(200);
+      expect(await deployRes.json()).toMatchObject({
+        gate_decision: "approved",
+        push: { backup_id: "bak_e2e_1", applied: ["review-helper"] },
+      });
+      expect(pushedRecords).toHaveLength(1);
+      expect(pushedRecords[0]?.verification.signature?.alg).toBe("ed25519");
+
+      // Rollback proxies through L2 and records audit log.
+      const rbRes = await stack.app.request("/console/v1/sources/src-bi/skills/rollback", {
+        method: "POST",
+        headers: bearer(con1, true),
+        body: JSON.stringify({
+          backup_id: "bak_e2e_1",
+          expected_current_hashes: { "review-helper": candidateHash },
+        }),
+      });
+      expect(rbRes.status).toBe(200);
+      expect(rolledBackIds).toEqual(["bak_e2e_1"]);
+
+      const auditRes = await admin(stack.app, "/admin/v1/audit-logs?project_id=p1");
+      const actions = (
+        (await auditRes.json()) as { audit_logs: Array<{ action: string }> }
+      ).audit_logs.map((a) => a.action);
+      expect(actions).toContain("experiment.deploy");
+      expect(actions).toContain("skill.rollback");
+    } finally {
+      await new Promise<void>((resolve, reject) =>
+        l2Server.close((err) => (err ? reject(err) : resolve())),
+      );
+    }
+  });
+
+  it("blocks unapproved regression deploys unless override scope is held, and exports proof-bundle on push-only sources", async () => {
+    const stack = await openStack(() => NOW, {
+      experimentDrivers: {
+        // Inject a holdout regression on CASE-002-b so automatic gate rejects.
+        async evaluateSide({ round, splitName, side, cases }) {
+          const runs = cases.map((c) => {
+            const score =
+              splitName === "holdout" && side === "candidate" && c.case_id === "CASE-002-b"
+                ? 40
+                : side === "baseline"
+                  ? 60
+                  : 90;
+            return {
+              case_id: c.case_id,
+              score,
+              cost: 0.01,
+              duration_ms: 500,
+              runs: [
+                { score, cost: 0.01, duration_ms: 500, session_id: `s-${splitName}-${side}-1` },
+                { score, cost: 0.01, duration_ms: 500, session_id: `s-${splitName}-${side}-2` },
+              ],
+            };
+          });
+          const avg = runs.reduce((a, b) => a + b.score, 0) / runs.length;
+          return {
+            agent_state_version: `r${round}-${side}`,
+            case_scores: runs,
+            metrics: {
+              score: avg,
+              cost_usd: 0.02,
+              duration_ms: 500,
+              tokens: { input: 100, output: 40 },
+            },
+            data_coverage: {
+              sessions: cases.length,
+              excluded_sessions: 0,
+              domains: {
+                messages: { available: cases.length, partial: 0, unavailable: 0, unknown: 0 },
+                tool_calls: { available: cases.length, partial: 0, unavailable: 0, unknown: 0 },
+                skill_usage: { available: cases.length, partial: 0, unavailable: 0, unknown: 0 },
+                subagents: { available: cases.length, partial: 0, unavailable: 0, unknown: 0 },
+                raw_log: { available: cases.length, partial: 0, unavailable: 0, unknown: 0 },
+              },
+            },
+          };
+        },
+      },
+    });
+    stacks.push(stack);
+
+    await admin(stack.app, "/admin/v1/sources", {
+      method: "POST",
+      body: JSON.stringify({
+        source_id: "src-push-only",
+        project_id: "p1",
+        harness_type: "codex",
+        access_level: "gray_box",
+        connection_modes: ["push"],
+      }),
+    });
+    await admin(stack.app, "/admin/v1/sources", {
+      method: "POST",
+      body: JSON.stringify({
+        source_id: "src-reg",
+        project_id: "p1",
+        harness_type: "codex",
+        access_level: "white_box",
+        connection_modes: ["push", "pull"],
+        endpoint_url: "https://example.invalid",
+      }),
+    });
+
+    const conRes = await admin(stack.app, "/admin/v1/console-tokens", {
+      method: "POST",
+      body: JSON.stringify({ project_id: "p1", name: "default-wb" }),
+    });
+    const con = ((await conRes.json()) as { secret: string }).secret;
+
+    const conOverrideRes = await admin(stack.app, "/admin/v1/console-tokens", {
+      method: "POST",
+      body: JSON.stringify({
+        project_id: "p1",
+        name: "override-admin",
+        scopes: ["experiment:read", "experiment:run", "skills:deploy_approved", "skills:override"],
+      }),
+    });
+    const conOverride = ((await conOverrideRes.json()) as { secret: string }).secret;
+
+    await stack.app.request("/console/v1/benchmarks/import", {
+      method: "POST",
+      headers: bearer(con, true),
+      body: JSON.stringify({
+        format: "official",
+        benchmark_id: "bench-reg",
+        files: [
+          {
+            rel_path: "benchmark_config.toml",
+            content: 'id = "bench-reg"\ntitle = "Reg Bench"\nstatus = "published"\nruns = 2\n',
+          },
+          { rel_path: "CASE-001-a/statement/README.md", content: "A\n" },
+          { rel_path: "CASE-002-b/statement/README.md", content: "B\n" },
+        ],
+      }),
+    });
+
+    // Ensure CASE-002-b lands in holdout split.
+    const expRegRes = await stack.app.request("/console/v1/experiments", {
+      method: "POST",
+      headers: bearer(con, true),
+      body: JSON.stringify({
+        source_id: "src-reg",
+        benchmark_id: "bench-reg",
+        skill_name: "helper",
+      }),
+    });
+    const expRegId = ((await expRegRes.json()) as { experiment: { exp_id: string } }).experiment
+      .exp_id;
+
+    const runRegRes = await stack.app.request(
+      `/console/v1/experiments/${expRegId}/rounds/1/stages/auto/run`,
+      { method: "POST", headers: bearer(con) },
+    );
+    const { run_id: runRegId } = (await runRegRes.json()) as { run_id: string };
+    const sseReg = await readSse(
+      await stack.app.request(`/console/v1/runs/${runRegId}/events`, { headers: bearer(con) }),
+    );
+    expect(sseReg.at(-1)?.event).toBe("run.completed");
+
+    const ovReg = (await (
+      await stack.app.request(`/console/v1/experiments/${expRegId}`, { headers: bearer(con) })
+    ).json()) as {
+      experiment: {
+        rounds: Array<{ candidate_hash: string; gate_status: string; proof_sha256: string | null }>;
+      };
+    };
+    expect(ovReg.experiment.rounds[0]?.gate_status).toBe(
+      "gate_rejected" in ovReg.experiment.rounds[0]! ? "gate_rejected" : "rejected",
+    );
+    expect(ovReg.experiment.rounds[0]?.proof_sha256).toBeNull();
+    const candHash = ovReg.experiment.rounds[0]!.candidate_hash;
+
+    // Default workbench token without approved proof or skills:override gets 422 / 403.
+    const blockedDeploy = await stack.app.request(
+      `/console/v1/experiments/${expRegId}/rounds/1/deploy`,
+      {
+        method: "POST",
+        headers: bearer(con, true),
+        body: JSON.stringify({ candidate_hash: candHash }),
+      },
+    );
+    expect(blockedDeploy.status).toBe(422);
+
+    const deniedOverride = await stack.app.request(
+      `/console/v1/experiments/${expRegId}/rounds/1/deploy`,
+      {
+        method: "POST",
+        headers: bearer(con, true),
+        body: JSON.stringify({
+          candidate_hash: candHash,
+          override: { reason: "force", acknowledged_regressions: ["CASE-002-b"] },
+        }),
+      },
+    );
+    expect(deniedOverride.status).toBe(403);
+
+    // Override scope passes the gate check cleanly (reaches L2 client at example.invalid, not 403/422).
+    const allowedOverride = await stack.app.request(
+      `/console/v1/experiments/${expRegId}/rounds/1/deploy`,
+      {
+        method: "POST",
+        headers: bearer(conOverride, true),
+        body: JSON.stringify({
+          candidate_hash: candHash,
+          override: { reason: "Accepted regression", acknowledged_regressions: ["CASE-002-b"] },
+        }),
+      },
+    );
+    expect(allowedOverride.status).not.toBe(403);
+    expect(allowedOverride.status).not.toBe(422);
+
+    // Now test push-only source: use default clean non-regressing stack.
+    const stackPush = await openStack(() => NOW);
+    stacks.push(stackPush);
+    await admin(stackPush.app, "/admin/v1/sources", {
+      method: "POST",
+      body: JSON.stringify({
+        source_id: "src-push-only",
+        project_id: "p1",
+        harness_type: "codex",
+        access_level: "gray_box",
+        connection_modes: ["push"],
+      }),
+    });
+    const conPush = (
+      (await (
+        await admin(stackPush.app, "/admin/v1/console-tokens", {
+          method: "POST",
+          body: JSON.stringify({ project_id: "p1", name: "push-wb" }),
+        })
+      ).json()) as { secret: string }
+    ).secret;
+
+    await stackPush.app.request("/console/v1/benchmarks/import", {
+      method: "POST",
+      headers: bearer(conPush, true),
+      body: JSON.stringify({
+        format: "official",
+        benchmark_id: "bench-push",
+        files: [
+          {
+            rel_path: "benchmark_config.toml",
+            content: 'id = "bench-push"\ntitle = "Push Bench"\nstatus = "published"\nruns = 2\n',
+          },
+          { rel_path: "CASE-001-a/statement/README.md", content: "A\n" },
+          { rel_path: "CASE-002-b/statement/README.md", content: "B\n" },
+        ],
+      }),
+    });
+    const expPushId = (
+      (await (
+        await stackPush.app.request("/console/v1/experiments", {
+          method: "POST",
+          headers: bearer(conPush, true),
+          body: JSON.stringify({
+            source_id: "src-push-only",
+            benchmark_id: "bench-push",
+            skill_name: "helper",
+            eval_environment: "platform_mirror",
+          }),
+        })
+      ).json()) as { experiment: { exp_id: string } }
+    ).experiment.exp_id;
+
+    const runPush = (
+      (await (
+        await stackPush.app.request(
+          `/console/v1/experiments/${expPushId}/rounds/1/stages/auto/run`,
+          { method: "POST", headers: bearer(conPush) },
+        )
+      ).json()) as { run_id: string }
+    ).run_id;
+    const ssePush = await readSse(
+      await stackPush.app.request(`/console/v1/runs/${runPush}/events`, {
+        headers: bearer(conPush),
+      }),
+    );
+    expect(ssePush.at(-1)?.event).toBe("run.completed");
+
+    const ovPush = (await (
+      await stackPush.app.request(`/console/v1/experiments/${expPushId}`, {
+        headers: bearer(conPush),
+      })
+    ).json()) as { experiment: { rounds: Array<{ candidate_hash: string }> } };
+
+    // Online deploy is refused with 409 push_only_source; /proof-bundle exports the signed package.
+    const deployPushRes = await stackPush.app.request(
+      `/console/v1/experiments/${expPushId}/rounds/1/deploy`,
+      {
+        method: "POST",
+        headers: bearer(conPush, true),
+        body: JSON.stringify({ candidate_hash: ovPush.experiment.rounds[0]!.candidate_hash }),
+      },
+    );
+    expect(deployPushRes.status).toBe(409);
+
+    const bundleRes = await stackPush.app.request(
+      `/console/v1/experiments/${expPushId}/rounds/1/proof-bundle`,
+      { method: "POST", headers: bearer(conPush) },
+    );
+    expect(bundleRes.status).toBe(200);
+    const bundleJson = (await bundleRes.json()) as {
+      skill_bundle: SkillBundle;
+      base_hashes: Record<string, string>;
+      verification_proof: VerificationProof;
+      proof_public_key: { key_id: string; public_key: string };
+    };
+    expect(
+      verifyVerificationProof(bundleJson.verification_proof, {
+        target: { agent_id: "default_agent", source_id: "src-push-only", harness_type: "codex" },
+        skills: [
+          {
+            name: bundleJson.skill_bundle.name,
+            bundle_sha256: bundleJson.skill_bundle.content_sha256,
+          },
+        ],
+        base_hashes: bundleJson.base_hashes,
+        trusted_keys: {
+          [bundleJson.proof_public_key.key_id]: bundleJson.proof_public_key.public_key,
+        },
+        require_signature: true,
+      }),
+    ).toEqual({ ok: true });
+  });
+});

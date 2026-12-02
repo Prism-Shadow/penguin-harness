@@ -1,9 +1,14 @@
 import { serve } from "@hono/node-server";
+import fs, { mkdirSync } from "node:fs";
 import path from "node:path";
-import { mkdirSync } from "node:fs";
 import type { Hono } from "hono";
+import { BenchmarkStore } from "./benchmarks/store.js";
+import { AdapterClient } from "./client/adapter-client.js";
+import type { SsrfPolicy } from "./client/ssrf.js";
 import { resolveConfig, type RsiServerOptions } from "./config.js";
 import { openRsiDatabase, type SqliteDatabase } from "./db.js";
+import { ExperimentEngine, type ExperimentDrivers } from "./experiments/engine.js";
+import { RunEventBus } from "./experiments/events.js";
 import { createRsiApp } from "./http/app.js";
 import {
   acquireServerLock,
@@ -11,12 +16,16 @@ import {
   releaseServerLock,
   updateServerLock,
 } from "./lock.js";
+import { ProofKeyStore } from "./proof/key-store.js";
+import { loadOrCreateMasterKey } from "./service/crypto.js";
+import { startRevisionGc, type GcRunResult, type RevisionGcHandle } from "./service/gc.js";
 import { RsiIngestService } from "./service/ingest.js";
 import { RsiBlobStore } from "./store/blob-store.js";
 import { RsiRepo } from "./store/repo.js";
 
 export interface StartRsiServerOptions extends RsiServerOptions {
   now?: () => Date;
+  experimentDrivers?: Partial<ExperimentDrivers>;
 }
 
 export interface RunningRsiServer {
@@ -26,6 +35,7 @@ export interface RunningRsiServer {
   adminToken: string;
   dataDir: string;
   app: Hono;
+  runGcNow: () => Promise<GcRunResult>;
   close: () => Promise<void>;
 }
 
@@ -62,17 +72,64 @@ export async function startRsiServer(opts: StartRsiServerOptions = {}): Promise<
   acquireServerLock(config.dataDir, { host: config.host, port: config.port });
   let db: SqliteDatabase | undefined;
   let http: ListeningServer | undefined;
+  let gc: RevisionGcHandle | undefined;
+  let eventBus: RunEventBus | undefined;
+  let experiments: ExperimentEngine | undefined;
   try {
     db = openRsiDatabase(path.join(config.dataDir, "rsi.db"));
     const adminToken = loadOrCreateAdminToken(config.dataDir, config.adminToken);
+    const masterKey = loadOrCreateMasterKey(config.dataDir, config.masterKey);
+    const caCert =
+      config.adapterCaCertPath !== undefined
+        ? fs.readFileSync(config.adapterCaCertPath)
+        : undefined;
+    const ssrfPolicy: SsrfPolicy = {
+      requireHttpsForRemote: config.requireHttpsForRemote,
+      allowLoopback: config.allowLoopbackAdapter,
+      allowedCidrs: config.allowedAdapterCidrs,
+      allowedHosts: config.allowedAdapterHosts,
+    };
     const now = opts.now ?? (() => new Date());
+    const adapterClient = new AdapterClient({ masterKey, ssrfPolicy, caCert });
+    const proofKeys = ProofKeyStore.loadOrCreate(config.dataDir, now);
+    const benchmarks = new BenchmarkStore(config.dataDir);
+    eventBus = new RunEventBus();
     const repo = new RsiRepo(db);
+    experiments = new ExperimentEngine({
+      repo,
+      benchmarks,
+      proofKeys,
+      adapterClient,
+      eventBus,
+      now,
+      drivers: opts.experimentDrivers,
+    });
     const ingest = new RsiIngestService({
       repo,
       blobs: new RsiBlobStore(config.dataDir),
       now,
     });
-    const app = createRsiApp({ repo, ingest, adminToken, now });
+    const app = createRsiApp({
+      repo,
+      ingest,
+      adminToken,
+      dataDir: config.dataDir,
+      masterKey,
+      ssrfPolicy,
+      adapterClient,
+      proofKeys,
+      benchmarks,
+      eventBus,
+      experiments,
+      now,
+    });
+    gc = startRevisionGc({
+      repo,
+      ingest,
+      now,
+      ttlDays: config.gcTtlDays,
+      intervalMs: config.gcIntervalMs,
+    });
     http = serve({ fetch: app.fetch, hostname: config.host, port: config.port }) as ListeningServer;
     await listen(http);
     const bound = http.address();
@@ -84,9 +141,15 @@ export async function startRsiServer(opts: StartRsiServerOptions = {}): Promise<
     let closed = false;
     const database = db;
     const server = http;
+    const gcHandle = gc;
+    const bus = eventBus;
+    const expEngine = experiments;
     const close = async () => {
       if (closed) return;
       closed = true;
+      gcHandle.stop();
+      bus.closeAll();
+      await expEngine.flushActiveRuns();
       server.closeAllConnections?.();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
@@ -105,9 +168,12 @@ export async function startRsiServer(opts: StartRsiServerOptions = {}): Promise<
       adminToken,
       dataDir: config.dataDir,
       app,
+      runGcNow: () => gcHandle.runOnce(),
       close,
     };
   } catch (err) {
+    gc?.stop();
+    eventBus?.closeAll();
     if (http !== undefined) {
       http.closeAllConnections?.();
       http.close();

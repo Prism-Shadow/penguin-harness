@@ -11,8 +11,13 @@ import {
   type VisibilityMap,
 } from "@prismshadow/rsi-protocol";
 import type { Hono } from "hono";
+import type { AdapterClient } from "../src/client/adapter-client.js";
+import type { SsrfPolicy } from "../src/client/ssrf.js";
 import { openRsiDatabase } from "../src/db.js";
+import type { ExperimentDrivers } from "../src/experiments/engine.js";
+import { RunEventBus } from "../src/experiments/events.js";
 import { createRsiApp } from "../src/http/app.js";
+import type { ProofKeyStore } from "../src/proof/key-store.js";
 import { RsiIngestService } from "../src/service/ingest.js";
 import { DEFAULT_CAPABILITIES } from "../src/service/validate.js";
 import { RsiBlobStore } from "../src/store/blob-store.js";
@@ -134,21 +139,41 @@ export function deltaPush(
   };
 }
 
-export async function openStack(now: () => Date = () => NOW) {
+export async function openStack(
+  now: () => Date = () => NOW,
+  extra: {
+    masterKey?: Buffer;
+    ssrfPolicy?: SsrfPolicy;
+    adapterClient?: AdapterClient;
+    proofKeys?: ProofKeyStore;
+    experimentDrivers?: Partial<ExperimentDrivers>;
+  } = {},
+) {
   const dir = await mkdtemp(path.join(tmpdir(), "rsi-server-"));
   const db = openRsiDatabase(":memory:");
   const repo = new RsiRepo(db);
   const blobs = new RsiBlobStore(dir);
   const ingest = new RsiIngestService({ repo, blobs, now });
-  const app = createRsiApp({ repo, ingest, adminToken: ADMIN, now });
+  const eventBus = new RunEventBus();
+  const app = createRsiApp({
+    repo,
+    ingest,
+    adminToken: ADMIN,
+    dataDir: dir,
+    eventBus,
+    now,
+    ...extra,
+  });
   return {
     dir,
     db,
     repo,
     blobs,
     ingest,
+    eventBus,
     app,
     close: async () => {
+      eventBus.closeAll();
       db.close();
       await rm(dir, { recursive: true, force: true });
     },

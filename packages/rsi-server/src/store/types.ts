@@ -2,9 +2,12 @@ import type {
   AccessLevel,
   ChildRef,
   ConnectionMode,
+  EvalEnvironment,
+  GatePolicy,
   HarnessCapabilities,
   HarnessType,
   NormalizationKind,
+  ProofRuntime,
   SessionIntegrity,
   SessionStatus,
   SkillEvidenceEntry,
@@ -25,16 +28,18 @@ export interface RsiSourceRow {
   capabilities: HarnessCapabilities;
   defaultVisibility: VisibilityMap;
   endpointUrl: string | null;
+  controlTokenEnc?: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export type RsiTokenRole = "ingest" | "control";
+export type RsiTokenRole = "ingest" | "control" | "console";
 
 export interface RsiTokenRow {
   tokenId: string;
-  sourceId: string;
+  sourceId: string | null;
   projectId: string;
+  agentId?: string | null;
   role: RsiTokenRole;
   scopes: string[];
   prefix: string;
@@ -145,9 +150,77 @@ export interface RsiRevisionPinRow {
   createdAt: string;
 }
 
+export interface ListSourcesOptions {
+  projectId?: string;
+  agentId?: string;
+}
+
 export interface ListSessionsOptions {
+  projectId?: string;
+  sourceId?: string;
+  agentId?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface RsiAuditLogRow {
+  auditId: string;
+  projectId: string;
+  sourceId: string | null;
+  actor: string;
+  tokenId: string | null;
+  action: string;
+  proofSha256: string | null;
+  backupId: string | null;
+  result: string;
+  details: Record<string, unknown> | null;
+  createdAt: string;
+}
+
+export interface ListAuditLogsOptions {
   projectId?: string;
   sourceId?: string;
   limit?: number;
   offset?: number;
+}
+
+export interface RsiExperimentRow {
+  expId: string;
+  projectId: string;
+  sourceId: string;
+  agentId: string | null;
+  benchmarkId: string;
+  benchmarkContentSha256: string;
+  skillName: string;
+  evalEnvironment: EvalEnvironment;
+  runsPerCase: number;
+  runtime: ProofRuntime;
+  gatePolicy: GatePolicy;
+  splitLocked: boolean;
+  currentRound: number;
+  status: string;
+  state: Record<string, unknown>;
+  etag: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ListExperimentsOptions {
+  projectId?: string;
+  sourceId?: string;
+  agentId?: string;
+}
+
+export interface RsiExperimentRunRow {
+  runId: string;
+  expId: string;
+  projectId: string;
+  round: number;
+  stage: string;
+  status: string;
+  events: unknown[];
+  result: Record<string, unknown> | null;
+  error: Record<string, unknown> | null;
+  createdAt: string;
+  updatedAt: string;
 }

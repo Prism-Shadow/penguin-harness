@@ -1,5 +1,6 @@
 import os from "node:os";
 import path from "node:path";
+import { parseCidrList } from "./client/ssrf.js";
 
 export interface RsiServerConfig {
   host: string;
@@ -7,6 +8,15 @@ export interface RsiServerConfig {
   dataDir: string;
   /** Set when `RSI_ADMIN_TOKEN` or `opts.adminToken` supplies the token. Absent means load or create the file. */
   adminToken?: string;
+  /** Set when `RSI_MASTER_KEY` or `opts.masterKey` supplies the 32-byte key. Absent means load or create `master.key`. */
+  masterKey?: string;
+  requireHttpsForRemote: boolean;
+  allowLoopbackAdapter: boolean;
+  allowedAdapterCidrs: readonly string[];
+  allowedAdapterHosts: readonly string[];
+  adapterCaCertPath?: string;
+  gcTtlDays: number;
+  gcIntervalMs: number;
 }
 
 export interface RsiServerOptions {
@@ -14,10 +24,20 @@ export interface RsiServerOptions {
   port?: number;
   dataDir?: string;
   adminToken?: string;
+  masterKey?: string;
+  requireHttpsForRemote?: boolean;
+  allowLoopbackAdapter?: boolean;
+  allowedAdapterCidrs?: readonly string[];
+  allowedAdapterHosts?: readonly string[];
+  adapterCaCertPath?: string;
+  gcTtlDays?: number;
+  gcIntervalMs?: number;
 }
 
 const DEFAULT_HOST = "127.0.0.1";
 const DEFAULT_PORT = 7373;
+const DEFAULT_GC_TTL_DAYS = 30;
+const DEFAULT_GC_INTERVAL_MS = 3_600_000;
 
 function envString(name: string): string | undefined {
   const value = process.env[name];
@@ -30,6 +50,36 @@ function parsePort(raw: string | number, label: string): number {
     throw new Error(`${label} must be an integer from 0 to 65535.`);
   }
   return port;
+}
+
+function parseBoolean(raw: string | undefined, label: string, fallback: boolean): boolean {
+  if (raw === undefined) return fallback;
+  const norm = raw.trim().toLowerCase();
+  if (norm === "true" || norm === "1") return true;
+  if (norm === "false" || norm === "0") return false;
+  throw new Error(`${label} must be true, false, 1, or 0.`);
+}
+
+function parseIntMin(
+  raw: string | number | undefined,
+  label: string,
+  min: number,
+  fallback: number,
+): number {
+  if (raw === undefined) return fallback;
+  const num = typeof raw === "number" ? raw : Number(raw);
+  if (!Number.isInteger(num) || num < min) {
+    throw new Error(`${label} must be an integer >= ${min}.`);
+  }
+  return num;
+}
+
+function parseCommaList(raw: string | undefined): string[] {
+  if (raw === undefined) return [];
+  return raw
+    .split(",")
+    .map((item) => item.trim())
+    .filter((item) => item !== "");
 }
 
 /** Options win over the environment, and the environment wins over the defaults. */
@@ -45,5 +95,44 @@ export function resolveConfig(opts: RsiServerOptions = {}): RsiServerConfig {
       path.join(os.homedir(), ".penguin", "rsi-server"),
   );
   const adminToken = opts.adminToken ?? envString("RSI_ADMIN_TOKEN");
-  return { host, port, dataDir, ...(adminToken !== undefined ? { adminToken } : {}) };
+  const masterKey = opts.masterKey ?? envString("RSI_MASTER_KEY");
+  const requireHttpsForRemote =
+    opts.requireHttpsForRemote ??
+    parseBoolean(envString("RSI_REQUIRE_HTTPS_ADAPTER"), "RSI_REQUIRE_HTTPS_ADAPTER", true);
+  const allowLoopbackAdapter =
+    opts.allowLoopbackAdapter ??
+    parseBoolean(envString("RSI_ALLOW_LOOPBACK_ADAPTER"), "RSI_ALLOW_LOOPBACK_ADAPTER", true);
+  const allowedAdapterCidrs =
+    opts.allowedAdapterCidrs ?? parseCommaList(envString("RSI_ALLOWED_ADAPTER_CIDRS"));
+  if (allowedAdapterCidrs.length > 0) parseCidrList(allowedAdapterCidrs);
+  const allowedAdapterHosts =
+    opts.allowedAdapterHosts ?? parseCommaList(envString("RSI_ALLOWED_ADAPTER_HOSTS"));
+  const rawCaPath = opts.adapterCaCertPath ?? envString("RSI_ADAPTER_CA_CERT");
+  const adapterCaCertPath = rawCaPath === undefined ? undefined : path.resolve(rawCaPath);
+  const gcTtlDays = parseIntMin(
+    opts.gcTtlDays ?? envString("RSI_GC_TTL_DAYS"),
+    opts.gcTtlDays !== undefined ? "gcTtlDays" : "RSI_GC_TTL_DAYS",
+    1,
+    DEFAULT_GC_TTL_DAYS,
+  );
+  const gcIntervalMs = parseIntMin(
+    opts.gcIntervalMs ?? envString("RSI_GC_INTERVAL_MS"),
+    opts.gcIntervalMs !== undefined ? "gcIntervalMs" : "RSI_GC_INTERVAL_MS",
+    0,
+    DEFAULT_GC_INTERVAL_MS,
+  );
+  return {
+    host,
+    port,
+    dataDir,
+    ...(adminToken !== undefined ? { adminToken } : {}),
+    ...(masterKey !== undefined ? { masterKey } : {}),
+    requireHttpsForRemote,
+    allowLoopbackAdapter,
+    allowedAdapterCidrs,
+    allowedAdapterHosts,
+    ...(adapterCaCertPath !== undefined ? { adapterCaCertPath } : {}),
+    gcTtlDays,
+    gcIntervalMs,
+  };
 }
