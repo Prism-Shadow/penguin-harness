@@ -349,8 +349,12 @@ export class ProjectService implements ProjectLifecycle {
       await this.removeProjectData(projectId);
       return;
     }
+    // The folder the owner removes is the scope's own layout answer (PRFC-0029): the
+    // registry resolves it through the registered provider, and where no dimension keeps
+    // a layout the core helper stays the fallback.
+    const layout = this.scopeRegistry === undefined ? null : await this.scopeRegistry.layout(scope);
     const outcome = await this.scopeLifecycle.deleteScope(scope, { reason }, () =>
-      this.removeProjectData(projectId),
+      this.removeProjectData(projectId, layout?.dir),
     );
     if (!outcome.deleted) {
       throw new HttpError(
@@ -371,12 +375,13 @@ export class ProjectService implements ProjectLifecycle {
   /**
    * The owner's own removal: the Projects row (project_members, machine_project and
    * model_promotions cascade-deleted in the database), the Project's Agents' index rows,
-   * and the folder. Everything else inside the scope belongs to the participants.
+   * and the folder — addressed by the scope's resolved layout when the caller resolved it,
+   * the core helper otherwise. Everything else inside the scope belongs to the participants.
    */
-  private async removeProjectData(projectId: string): Promise<void> {
+  private async removeProjectData(projectId: string, dir?: string): Promise<void> {
     this.projects.delete(projectId);
     this.agents.deleteByProject(projectId);
-    await fs.rm(projectDir(this.root, projectId), { recursive: true, force: true });
+    await fs.rm(dir ?? projectDir(this.root, projectId), { recursive: true, force: true });
   }
 
   // —— Member authorization ——
