@@ -146,7 +146,8 @@ export class AgentScopeParticipant {
           });
         });
       },
-      onScopeDeleting: (scope) => {
+      onScopeDeleting: (scope, ctx) => {
+        if (ctx.mode !== "purge") return;
         const projectId = scopeContainerOf(scope, "project")?.id;
         if (projectId === undefined) return;
         this.agents.deleteByProject(projectId);

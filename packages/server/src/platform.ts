@@ -201,7 +201,8 @@ import {
   Projects,
 } from "@prismshadow/penguin-library-project";
 import { ProjectScopeProviderBinding } from "@prismshadow/penguin-library-project/scope-provider";
-import { ScopeModule } from "@prismshadow/penguin-library-scope";
+import { ScopeModule, ScopeNodes } from "@prismshadow/penguin-library-scope";
+import { ScopeNodesRepo } from "./services/scope-nodes.js";
 import { AgentRunDirsScopeParticipant } from "@prismshadow/penguin-library-agent";
 import { ServerDataRoot, ServerIdentity } from "@prismshadow/penguin-library-scope/server-identity";
 import { ServerDataRootProvider, ServerIdentityProvider } from "./services/server-identity.js";
@@ -467,6 +468,12 @@ export class SessionStoreModule {}
 export class SessionRuntimeModule {}
 
 @Module({
+  children: [ScopeNodesRepo],
+  exports: [ScopeNodes],
+})
+export class ScopeStoreModule {}
+
+@Module({
   children: [ServerSettingsRepo, UiPrefsRepo],
   exports: [Settings, UiPrefsStore],
 })
@@ -711,6 +718,7 @@ export class PluginModulesModule {}
 @Module({
   children: [
     RuntimeModule,
+    ScopeStoreModule,
     ScopeModule,
     SettingsModule,
     AccountDataModule,

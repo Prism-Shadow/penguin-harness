@@ -16,7 +16,8 @@ export class TraceIndexScopeParticipant {
 
   setup() {
     this.participant = {
-      onScopeDeleting: (scope) => {
+      onScopeDeleting: (scope, ctx) => {
+        if (ctx.mode !== "purge") return;
         const projectId = scopeContainerOf(scope, "project")?.id;
         if (projectId !== undefined) this.traceIndex.removeProject(projectId);
       },

@@ -161,27 +161,24 @@ describe("a Project's deletion runs the scope cascade", () => {
       await seedAll(t, owner, user.userId);
       expect(countRows(t, "usage_records")).toBe(1);
 
-      expect((await owner.delete(`/api/projects/${PROJECT}`)).status).toBe(204);
+      expect((await owner.delete(`/api/projects/${PROJECT}?purge=true`)).status).toBe(204);
 
       const serverId = readStoredServerId(t.root);
       expect(seen).toEqual([
         {
           scope: { serverId, containers: [{ kind: "project", id: PROJECT }] },
-          ctx: { reason: "user_delete" },
+          ctx: { reason: "user_delete", mode: "purge" },
         },
       ]);
-      // The recorder replaced the participant, so its rows are the lifecycle's to clear —
-      // and the owner, which names no holder, left them standing.
+      // The recorder replaced the participant, so its rows survive while other participants purge.
       expect(countRows(t, "usage_records")).toBe(1);
       expect(countRows(t, "error_records")).toBe(1);
-      // The participants that ran cleared their own domains.
       expect(t.deps.sessionsRepo.listByProject(PROJECT)).toEqual([]);
       expect(countRows(t, "trace_sessions")).toBe(0);
       expect(t.deps.orgCacheRepo.deskSessions(PROJECT, "org-1")).toEqual([]);
       expect(
         t.deps.tree.api<AgentApi>("AgentApiModule", "AgentApi").listKeys(PROJECT, AGENT),
       ).toEqual([]);
-      // The owner removed its own data through the registry's layout answer.
       expect(t.deps.projectService.accessibleProjectIds(user.userId)).not.toContain(PROJECT);
       expect(existsSync(projectDir(t.root, PROJECT))).toBe(false);
     } finally {
@@ -189,7 +186,7 @@ describe("a Project's deletion runs the scope cascade", () => {
     }
   });
 
-  it("clears every participant's rows, the owner's own data and the run dirs", async () => {
+  it("soft-deletes by default: tombstones scope_nodes, hides project, clears drafts, and retains durable data & folder", async () => {
     const t = await createTestApp();
     try {
       const { cookie, user } = await provisionUser(t.app, "ann");
@@ -198,6 +195,50 @@ describe("a Project's deletion runs the scope cascade", () => {
       await seedAll(t, owner, user.userId);
 
       expect((await owner.delete(`/api/projects/${PROJECT}`)).status).toBe(204);
+
+      // Hidden from access and API (404), ephemeral drafts cleared, tombstone recorded in scope_nodes.
+      expect(t.deps.projectService.accessibleProjectIds(user.userId)).not.toContain(PROJECT);
+      expect((await owner.get(`/api/projects/${PROJECT}/models`)).status).toBe(404);
+      const drafts = Object.keys(
+        ((await (await owner.get("/api/me/drafts")).json()) as { drafts: object }).drafts,
+      );
+      expect(drafts).not.toContain(`chat:${PROJECT}`);
+      const dentry = t.deps.db
+        .prepare("SELECT target_id FROM scope_dentries WHERE kind = 'project' AND slug = ?")
+        .get(PROJECT);
+      expect(dentry).toBeUndefined();
+      const tombstone = t.deps.db
+        .prepare(
+          "SELECT nlink, deleted_at FROM scope_inodes WHERE kind = 'project' AND deleted_at IS NOT NULL",
+        )
+        .get() as { nlink: number; deleted_at: string | null } | undefined;
+      expect(tombstone?.nlink).toBe(0);
+      expect(tombstone?.deleted_at).toBeTruthy();
+
+      // Durable domain records and on-disk folder stay intact (never destroyed by soft-delete).
+      expect(countRows(t, "usage_records")).toBe(1);
+      expect(countRows(t, "error_records")).toBe(1);
+      expect(t.deps.sessionsRepo.listByProject(PROJECT)).toHaveLength(1);
+      expect(countRows(t, "trace_sessions")).toBe(1);
+      expect(t.deps.orgCacheRepo.deskSessions(PROJECT, "org-1")).toHaveLength(1);
+      expect(
+        t.deps.tree.api<AgentApi>("AgentApiModule", "AgentApi").listKeys(PROJECT, AGENT),
+      ).toHaveLength(1);
+      expect(existsSync(projectDir(t.root, PROJECT))).toBe(true);
+    } finally {
+      await t.cleanup();
+    }
+  });
+
+  it("clears every participant's rows, the owner's own data and the run dirs on ?purge=true", async () => {
+    const t = await createTestApp();
+    try {
+      const { cookie, user } = await provisionUser(t.app, "ann");
+      const owner = apiClient(t.app, cookie);
+      await createProject(owner);
+      await seedAll(t, owner, user.userId);
+
+      expect((await owner.delete(`/api/projects/${PROJECT}?purge=true`)).status).toBe(204);
 
       expect(t.deps.sessionsRepo.listByProject(PROJECT)).toEqual([]);
       expect(countRows(t, "schedule_state")).toBe(0);
@@ -214,7 +255,6 @@ describe("a Project's deletion runs the scope cascade", () => {
       expect(drafts).not.toContain(`chat:${PROJECT}`);
       expect(t.deps.projectService.accessibleProjectIds(user.userId)).not.toContain(PROJECT);
       expect(existsSync(projectDir(t.root, PROJECT))).toBe(false);
-      // The deleted phase: the workbench run dirs the removal left behind.
       expect(existsSync(projectRunDir(t.root, PROJECT))).toBe(false);
     } finally {
       await t.cleanup();

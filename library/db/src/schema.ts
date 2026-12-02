@@ -377,4 +377,21 @@ CREATE TABLE IF NOT EXISTS org_desk_notices (   -- DERIVED CACHE (company mode):
   at         TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_org_desk_notices_agent ON org_desk_notices(project_id, org_id, agent_id);
+CREATE TABLE IF NOT EXISTS scope_inodes (       -- VFS inode / 9P Qid identity & lifecycle: immutable (id, uid), nlink refcount, deleted_at tombstone retained for billing/audit
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  uid        TEXT NOT NULL UNIQUE,
+  kind       TEXT NOT NULL,
+  vers       INTEGER NOT NULL DEFAULT 0,
+  nlink      INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  deleted_at TEXT
+) STRICT;
+CREATE TABLE IF NOT EXISTS scope_dentries (     -- VFS dentry mount edges: mutable (parent_id, kind, slug) -> target_id; unlink removes edge without destroying inode
+  parent_id  INTEGER NOT NULL REFERENCES scope_inodes(id),
+  kind       TEXT NOT NULL,
+  slug       TEXT NOT NULL,
+  target_id  INTEGER NOT NULL REFERENCES scope_inodes(id),
+  PRIMARY KEY (parent_id, kind, slug)
+) WITHOUT ROWID, STRICT;
+CREATE INDEX IF NOT EXISTS idx_scope_dentries_target ON scope_dentries(target_id);
 `;

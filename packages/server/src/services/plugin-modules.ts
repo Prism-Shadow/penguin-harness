@@ -77,6 +77,7 @@ export class PluginModulesServiceProvider {
 })
 export class PluginModulesScopeParticipant {
   @Use() private readonly pluginModules!: PluginModules;
+  @Use() private readonly db!: Db;
   @Bind("plugin.preinstall") participant!: ScopeLifecycleParticipant;
 
   setup() {
@@ -84,6 +85,14 @@ export class PluginModulesScopeParticipant {
       onScopeCreated: async (scope) => {
         const projectId = scopeContainerOf(scope, "project")?.id;
         if (projectId !== undefined) await this.pluginModules.preinstall(projectId);
+      },
+      onScopeDeleting: (scope) => {
+        const projectId = scopeContainerOf(scope, "project")?.id;
+        if (projectId !== undefined) {
+          this.db
+            .prepare("UPDATE plugin_module_requests SET project_id = NULL WHERE project_id = ?")
+            .run(projectId);
+        }
       },
     };
   }

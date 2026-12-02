@@ -212,8 +212,12 @@ export abstract class ProjectLifecycle {
   abstract takenProjectIds(): Promise<string[]>;
   abstract provisionInitialProject(user: UserRow, isAdmin: boolean): Promise<void>;
   abstract renameProject(userId: string, projectId: string, name: string): Promise<ProjectSummary>;
-  abstract deleteProject(userId: string, projectId: string): Promise<void>;
-  abstract destroyProject(projectId: string): Promise<void>;
+  abstract deleteProject(userId: string, projectId: string, mode?: "soft" | "purge"): Promise<void>;
+  abstract destroyProject(
+    projectId: string,
+    reason?: string,
+    mode?: "soft" | "purge",
+  ): Promise<void>;
   abstract listMembers(userId: string, projectId: string): MemberInfo[];
   abstract addMember(userId: string, projectId: string, targetUserId: string): MemberInfo;
   abstract removeMember(userId: string, projectId: string, targetUserId: string): void;

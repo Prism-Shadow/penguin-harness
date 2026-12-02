@@ -1614,7 +1614,7 @@ describe("HTTP onError persistence (integration)", () => {
     expect(errorRows().filter((r) => r.project_id === null)).toHaveLength(0);
   });
 
-  it("deleting a Project deletes its error records and nobody else's", async () => {
+  it("soft-deleting a Project retains its error records, while ?purge=true deletes only that Project's rows", async () => {
     await api.get(`/api/projects/${projectId}/agents/agent-nope/sessions`);
     expect(errorRows().filter((r) => r.project_id === projectId)).toHaveLength(1);
     // An unattributed row (a failed login) belongs to no Project and must outlive this one.
@@ -1624,8 +1624,11 @@ describe("HTTP onError persistence (integration)", () => {
       body: JSON.stringify({ userId: "err_user", password: "wrong-password" }),
     });
 
-    const del = await api.delete(`/api/projects/${projectId}`);
-    expect(del.status).toBe(204);
+    const soft = await api.delete(`/api/projects/${projectId}`);
+    expect(soft.status).toBe(204);
+    expect(errorRows().filter((r) => r.project_id === projectId)).toHaveLength(1);
+
+    await t.deps.projectService.destroyProject(projectId, "user_delete", "purge");
     expect(errorRows().map((r) => r.project_id)).toEqual([null]);
   });
 });

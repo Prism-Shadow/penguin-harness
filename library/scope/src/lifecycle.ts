@@ -24,9 +24,16 @@ import type { Scope } from "./scope.js";
 /** Why a scope is going away. */
 export type ScopeDeletionReason = "user_delete" | "admin_destroy" | "cascade" | "purge";
 
+/**
+ * "soft" (default): stop active runs, clear ephemeral UI state, and tombstone the scope while
+ * retaining durable domain data and disk files. "purge": irreversibly wipe domain rows and files.
+ */
+export type ScopeDeletionMode = "soft" | "purge";
+
 /** What a cascade hands its participants. */
 export interface ScopeLifecycleContext {
   reason: ScopeDeletionReason;
+  mode?: ScopeDeletionMode;
   /** Progress lines, when the caller wants them. */
   log?(line: string): void;
 }

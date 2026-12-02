@@ -39,9 +39,11 @@ import {
 } from "@prismshadow/penguin-library-agent/ids";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type {
+  ScopeDeletionMode,
   ScopeDeletionReason,
   ScopeLifecycle,
 } from "@prismshadow/penguin-library-scope/lifecycle";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { ScopeRegistry } from "@prismshadow/penguin-library-scope/registry";
 import { PROJECT_SCOPE_KIND } from "./scope-provider.js";
 import type { Scope } from "@prismshadow/penguin-library-scope/scope";
@@ -77,6 +79,7 @@ export class ProjectService implements ProjectLifecycle {
    */
   @Use() private readonly scopeLifecycle?: ScopeLifecycle;
   @Use() private readonly scopeRegistry?: ScopeRegistry;
+  @Use() private readonly scopeNodes?: ScopeNodes;
   /** The one-time migrations of a Project's files: a Project created here has nothing to migrate. */
   @Use() private readonly dataMigrations!: ProjectDataMigrationLedger;
   /** The seeds built-in plugins ship for their system apps' data, written once at creation. */
@@ -185,6 +188,7 @@ export class ProjectService implements ProjectLifecycle {
     }
     // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration
     // never acts on it, so a removal of the workbench stands.
+    this.scopeNodes?.ensure([{ kind: PROJECT_SCOPE_KIND, id: projectId }]);
     this.dataMigrations.recordMigrated(projectId, createdAt);
     await this.notifyProjectCreated(projectId);
     // Last, with the Project in place and its preinstalled modules listed: never a reason to roll
@@ -246,6 +250,7 @@ export class ProjectService implements ProjectLifecycle {
     // Presets written just now bring their promotions, once the row they reference exists; a
     // Project that kept its own models keeps its own pricing.
     if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
+    this.scopeNodes?.ensure([{ kind: PROJECT_SCOPE_KIND, id: projectId }]);
     // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
     // the system apps' seeds of the built-in packages its table lists, where their names are free.
     await this.notifyProjectCreated(projectId);
@@ -279,7 +284,11 @@ export class ProjectService implements ProjectLifecycle {
    * Project provisioned at signup); active runs are drained first, then the DB and
    * directory are cleared.
    */
-  async deleteProject(userId: string, projectId: string): Promise<void> {
+  async deleteProject(
+    userId: string,
+    projectId: string,
+    mode: ScopeDeletionMode = "soft",
+  ): Promise<void> {
     this.requireProjectOwner(userId, projectId);
     if (projectId === DEFAULT_PROJECT_ID) {
       throw new HttpError(
@@ -295,7 +304,7 @@ export class ProjectService implements ProjectLifecycle {
         "This is the account's last Project; deleting it would leave no Project available. Create a new Project first.",
       );
     }
-    await this.destroyProject(projectId, "user_delete");
+    await this.destroyProject(projectId, "user_delete", mode);
   }
 
   /**
@@ -315,18 +324,22 @@ export class ProjectService implements ProjectLifecycle {
    * to surface, not cleanup's to guess. Where the scope services are absent (a tree built
    * without them), the removal falls back to the owner's own step alone.
    */
-  async destroyProject(projectId: string, reason: ScopeDeletionReason = "cascade"): Promise<void> {
+  async destroyProject(
+    projectId: string,
+    reason: ScopeDeletionReason = "cascade",
+    mode: ScopeDeletionMode = "soft",
+  ): Promise<void> {
     const scope = this.projectScope(projectId);
     if (this.scopeLifecycle === undefined || scope === null) {
-      await this.removeProjectData(projectId);
+      await this.removeProjectData(projectId, undefined, mode);
       return;
     }
-    // The folder the owner removes is the scope's own layout answer (PRFC-0029): the
-    // registry resolves it through the registered provider, and where no dimension keeps
-    // a layout the core helper stays the fallback.
-    const layout = this.scopeRegistry === undefined ? null : await this.scopeRegistry.layout(scope);
-    const outcome = await this.scopeLifecycle.deleteScope(scope, { reason }, () =>
-      this.removeProjectData(projectId, layout?.dir),
+    const layout =
+      this.scopeRegistry === undefined
+        ? null
+        : await this.scopeRegistry.layout(scope).catch(() => null);
+    const outcome = await this.scopeLifecycle.deleteScope(scope, { reason, mode }, () =>
+      this.removeProjectData(projectId, layout?.dir, mode),
     );
     if (!outcome.deleted) {
       throw new HttpError(
@@ -358,9 +371,22 @@ export class ProjectService implements ProjectLifecycle {
    * and the folder — addressed by the scope's resolved layout when the caller resolved it,
    * the core helper otherwise. Everything else inside the scope belongs to the participants.
    */
-  private async removeProjectData(projectId: string, dir?: string): Promise<void> {
-    this.projects.delete(projectId);
-    await fs.rm(dir ?? projectDir(this.root, projectId), { recursive: true, force: true });
+  private async removeProjectData(
+    projectId: string,
+    dir?: string,
+    mode: ScopeDeletionMode = "soft",
+  ): Promise<void> {
+    if (this.scopeNodes !== undefined) {
+      this.scopeNodes.ensure([{ kind: PROJECT_SCOPE_KIND, id: projectId }]);
+      this.scopeNodes.unlink(this.scopeNodes.root().id, PROJECT_SCOPE_KIND, projectId);
+    }
+    if (mode === "purge") {
+      this.projects.delete(projectId);
+      await fs.rm(dir ?? projectDir(this.root, projectId), { recursive: true, force: true });
+    } else if (this.scopeNodes === undefined) {
+      // Fallback when ScopeNodes is not mounted in a minimal test tree.
+      this.projects.delete(projectId);
+    }
   }
 
   // —— Member authorization ——

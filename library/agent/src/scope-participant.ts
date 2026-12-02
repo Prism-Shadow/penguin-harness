@@ -20,7 +20,8 @@ export class AgentRunDirsScopeParticipant {
 
   setup() {
     this.participant = {
-      onScopeDeleted: async (scope) => {
+      onScopeDeleted: async (scope, ctx) => {
+        if (ctx.mode !== "purge") return;
         const projectId = scopeContainerOf(scope, "project")?.id;
         if (projectId === undefined) return;
         await removeBelow(this.paths.root, projectRunDir(this.dataRoot.root, projectId)).catch(

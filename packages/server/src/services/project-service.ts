@@ -17,6 +17,7 @@ import type {
   Projects,
 } from "@prismshadow/penguin-library-project";
 import type { ScopeLifecycle } from "@prismshadow/penguin-library-scope/lifecycle";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { ScopeRegistry } from "@prismshadow/penguin-library-scope/registry";
 import type { Users } from "@prismshadow/penguin-library-auth";
 import type { ProjectDataMigrations } from "@prismshadow/penguin-library-setting";
@@ -36,6 +37,7 @@ export class ProjectServiceProvider {
   /** The scope domain: the cascade driver and the root-scope answerer (PRFC-0029). */
   @Use() private readonly scopeLifecycle!: ScopeLifecycle;
   @Use() private readonly scopeRegistry!: ScopeRegistry;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   /** The one-time migrations of a Project's files: a Project created here has nothing to migrate. */
   @Use() private readonly dataMigrations!: ProjectDataMigrations;
   /** The seeds built-in plugins ship for their system apps' data, written once at creation. */
@@ -53,6 +55,7 @@ export class ProjectServiceProvider {
       projectConfig: this.projectConfig,
       scopeLifecycle: this.scopeLifecycle,
       scopeRegistry: this.scopeRegistry,
+      scopeNodes: this.scopeNodes,
       dataMigrations: {
         recordMigrated: (projectId: string, at: string): void =>
           recordMigrated(this.dataMigrations, projectId, at),
