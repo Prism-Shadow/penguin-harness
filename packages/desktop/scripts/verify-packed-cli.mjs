@@ -268,16 +268,14 @@ for (const app of dirs) {
     ? path.join(app, "plugins/node_modules", ...backingPkg.split("/"))
     : null;
   if (!backingDir || !fs.existsSync(path.join(backingDir, "index.node"))) {
-    const requireFeatured =
-      process.env.PENGUIN_REQUIRE_FEATURED_PLUGINS === "1" ||
-      process.env.PENGUIN_REQUIRE_FEATURED_PLUGINS === "true";
-    if (requireFeatured && !(process.platform === "darwin" && path.basename(dir).includes("mac"))) {
-      problems.push(
-        `${app}: required featured plugin backing package ${backingPkg ?? hostTriple} is missing.`,
-      );
+    if (
+      process.env.PENGUIN_PLUGIN_TARBALLS &&
+      !(process.platform === "darwin" && path.basename(dir).includes("mac"))
+    ) {
+      problems.push(`${app}: plugin target dep ${backingPkg ?? hostTriple} is missing.`);
     } else {
       console.log(
-        `[verify-packed-cli] ${app}: @penguinharness/agent-state-gix facade present (backing ${backingPkg ?? "n/a"} not staged for this runner).`,
+        `[verify-packed-cli] ${app}: @penguinharness/agent-state-gix present (target dep ${backingPkg ?? "n/a"} not staged for this runner).`,
       );
     }
     continue;

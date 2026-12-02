@@ -1,7 +1,8 @@
 /**
- * Conditional PRFC-0027 featured-plugin packaging for desktop builds:
- * each platform/architecture bundle receives ONLY its own matching target backing package(s),
- * prunes other targets, and fails closed when `require: true` and a target package is missing.
+ * Conditional PRFC-0027 `ifaces.json#deps` sync for desktop builds:
+ * each platform/architecture bundle receives only its own matching target dep(s) from
+ * `PENGUIN_PLUGIN_TARBALLS`, prunes other targets, and fails closed when a tarball dir is
+ * provided but a matching target dep is missing.
  */
 import fs from "node:fs";
 import fsp from "node:fs/promises";
@@ -13,15 +14,14 @@ import * as core from "@prismshadow/penguin-core";
 
 const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const repoRoot = path.resolve(pkgDir, "..", "..");
-const { desktopTargetEnv, stageFeaturedPluginsForTarget } = (await import(
-  pathToFileURL(path.join(repoRoot, "scripts", "lib", "featured-plugins.mjs")).href
+const { desktopTargetEnv, syncTargetPluginDeps } = (await import(
+  pathToFileURL(path.join(repoRoot, "scripts", "lib", "plugin-deps.mjs")).href
 )) as {
   desktopTargetEnv: (platform: string, arch: number | string) => core.HostEnvironment;
-  stageFeaturedPluginsForTarget: (opts: {
+  syncTargetPluginDeps: (opts: {
     prefixDir: string;
     targetEnv: core.HostEnvironment;
-    sourcesDir?: string | null;
-    require?: boolean;
+    tarballsDir?: string | null;
     core?: typeof core;
     log?: (line: string) => void;
   }) => Promise<{ matched: string[]; staged: string[]; pruned: string[]; missing: string[] }>;
@@ -64,7 +64,7 @@ const FACADE_IFACES = {
 };
 
 async function makeFixture() {
-  const root = await fsp.mkdtemp(path.join(os.tmpdir(), "desktop-featured-plugins-"));
+  const root = await fsp.mkdtemp(path.join(os.tmpdir(), "desktop-plugin-deps-"));
   tempDirs.push(root);
   const prefixDir = path.join(root, "plugins");
   const facadeDir = path.join(prefixDir, "node_modules", "@penguinharness", "agent-state-gix");
@@ -84,9 +84,9 @@ async function makeFixture() {
   );
   await fsp.writeFile(path.join(facadeDir, "ifaces.json"), JSON.stringify(FACADE_IFACES));
 
-  const sourcesDir = path.join(root, "sources");
+  const tarballsDir = path.join(root, "tarballs");
   for (const dep of FACADE_IFACES.deps) {
-    const dir = path.join(sourcesDir, ...dep.package.split("/"));
+    const dir = path.join(tarballsDir, ...dep.package.split("/"));
     await fsp.mkdir(dir, { recursive: true });
     await fsp.writeFile(
       path.join(dir, "package.json"),
@@ -94,13 +94,12 @@ async function makeFixture() {
     );
     await fsp.writeFile(path.join(dir, "index.node"), `binary:${dep.package}`);
   }
-  return { root, prefixDir, sourcesDir };
+  return { root, prefixDir, tarballsDir };
 }
 
-describe("desktop conditional featured-plugin packaging", () => {
-  it("stages only the matching arch/platform backing package and prunes others", async () => {
-    const { prefixDir, sourcesDir } = await makeFixture();
-    // Pre-populate a stale wrong-arch backing package to verify pruning.
+describe("desktop conditional plugin target deps", () => {
+  it("stages only the matching arch/platform target dep and prunes others", async () => {
+    const { prefixDir, tarballsDir } = await makeFixture();
     const stale = path.join(
       prefixDir,
       "node_modules",
@@ -113,11 +112,10 @@ describe("desktop conditional featured-plugin packaging", () => {
       JSON.stringify({ name: "@penguinharness/agent-state-gix-darwin-x64", version: "0.1.0" }),
     );
 
-    const res = await stageFeaturedPluginsForTarget({
+    const res = await syncTargetPluginDeps({
       prefixDir,
       targetEnv: desktopTargetEnv("darwin", 3), // Arch.arm64
-      sourcesDir,
-      require: true,
+      tarballsDir,
       core,
     });
     expect(res.staged).toEqual(["@penguinharness/agent-state-gix-darwin-arm64"]);
@@ -144,50 +142,49 @@ describe("desktop conditional featured-plugin packaging", () => {
 
   it("selects win32-x64-msvc and linux-x64-gnu for their respective desktop bundles", async () => {
     const win = await makeFixture();
-    const winRes = await stageFeaturedPluginsForTarget({
+    const winRes = await syncTargetPluginDeps({
       prefixDir: win.prefixDir,
-      targetEnv: desktopTargetEnv("win32", 1), // Arch.x64
-      sourcesDir: win.sourcesDir,
-      require: true,
+      targetEnv: desktopTargetEnv("win32", 1),
+      tarballsDir: win.tarballsDir,
       core,
     });
     expect(winRes.staged).toEqual(["@penguinharness/agent-state-gix-win32-x64-msvc"]);
 
     const lin = await makeFixture();
-    const linRes = await stageFeaturedPluginsForTarget({
+    const linRes = await syncTargetPluginDeps({
       prefixDir: lin.prefixDir,
-      targetEnv: desktopTargetEnv("linux", 1), // Arch.x64
-      sourcesDir: lin.sourcesDir,
-      require: true,
+      targetEnv: desktopTargetEnv("linux", 1),
+      tarballsDir: lin.tarballsDir,
       core,
     });
     expect(linRes.staged).toEqual(["@penguinharness/agent-state-gix-linux-x64-gnu"]);
   });
 
-  it("fails closed when require is true and the target backing package is absent, but succeeds otherwise", async () => {
-    const { prefixDir } = await makeFixture();
+  it("fails closed when tarballsDir is provided without the target dep, and skips when unset", async () => {
+    const { root, prefixDir } = await makeFixture();
+    const emptyTarballs = path.join(root, "empty-tarballs");
+    await fsp.mkdir(emptyTarballs, { recursive: true });
+
     await expect(
-      stageFeaturedPluginsForTarget({
+      syncTargetPluginDeps({
         prefixDir,
-        targetEnv: desktopTargetEnv("darwin", 1), // Arch.x64
-        sourcesDir: null,
-        require: true,
+        targetEnv: desktopTargetEnv("darwin", 1),
+        tarballsDir: emptyTarballs,
         core,
       }),
     ).rejects.toThrow(/agent-state-gix-darwin-x64/);
 
-    const soft = await stageFeaturedPluginsForTarget({
+    const soft = await syncTargetPluginDeps({
       prefixDir,
       targetEnv: desktopTargetEnv("darwin", 1),
-      sourcesDir: null,
-      require: false,
+      tarballsDir: null,
       core,
     });
     expect(soft.missing).toEqual(["@penguinharness/agent-state-gix-darwin-x64"]);
   });
 
-  it("after-pack.cjs hooks featured-plugins.cjs", async () => {
+  it("after-pack.cjs hooks plugin-deps.cjs", async () => {
     const src = await fsp.readFile(path.join(pkgDir, "build", "after-pack.cjs"), "utf8");
-    expect(src).toContain('require("./featured-plugins.cjs")');
+    expect(src).toContain('require("./plugin-deps.cjs")');
   });
 });

@@ -199,7 +199,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: agent-state-gix-desktop
-          path: featured-plugins
+          path: plugin-tarballs
 
       - run: pnpm -r build
 
@@ -366,8 +366,7 @@ jobs:
         env:
           EVSIGN_REQUIRE: ${{ runner.os == 'Windows' && env.REQUIRE_WINDOWS_SIGNING == 'true' && 'true' || 'false' }}
           EVSIGN_KEY: ${{ runner.os == 'Windows' && env.REQUIRE_WINDOWS_SIGNING == 'true' && secrets.EVSIGN_KEY || '' }}
-          PENGUIN_FEATURED_PLUGINS_DIR: ${{ github.workspace }}/featured-plugins
-          PENGUIN_REQUIRE_FEATURED_PLUGINS: "1"
+          PENGUIN_PLUGIN_TARBALLS: ${{ github.workspace }}/plugin-tarballs
         run: pnpm --dir packages/desktop exec electron-builder ${{ matrix.args }} --publish never ${{ runner.os == 'macOS' && env.REQUIRE_MACOS_SIGNING == 'true' && '-c.mac.forceCodeSigning=true' || '' }}
 
       # Runs on every Windows build. A dry run's artifacts are expected unsigned and pass as

@@ -1,13 +1,14 @@
 /**
- * Conditional staging & pruning of PRFC-0027 featured plugin backing packages for a specific
- * target desktop/CLI bundle.
+ * Conditional staging & pruning of PRFC-0027 `ifaces.json#deps` inside a built-in plugin prefix
+ * (`<prefixDir>/node_modules/`) for a specific target `(platform, arch)`.
  *
- * Reads every builtin plugin's `ifaces.json` (`byFeature` + `deps`) inside `<prefixDir>/node_modules/`
- * and evaluates each `dep.when` statically via `@prismshadow/penguin-core`'s PRFC-0027 feature
- * evaluator against the target's `HostEnvironment`:
- *   - Matching backing packages are staged from `sourcesDir` into `<prefixDir>/node_modules/`.
- *   - Non-matching backing packages (e.g. another arch/OS) are pruned so each desktop installer
- *     carries only its own platform's native backing packages.
+ * All plugins share the same prefix layout and the same `PENGUIN_PLUGIN_TARBALLS` tarball source:
+ *   - Every plugin in `<prefixDir>/node_modules/` that declares conditional `ifaces.json#deps`
+ *     is evaluated against the bundle's `HostEnvironment`.
+ *   - Non-matching target deps are pruned so each desktop installer ships only its own target.
+ *   - Matching target deps are unpacked from `tarballsDir` (`PENGUIN_PLUGIN_TARBALLS`) into
+ *     `<prefixDir>/node_modules/`; when `tarballsDir` is provided, a missing target tarball fails
+ *     the pack.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -20,8 +21,6 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 
 /** Maps electron-builder's `(platform, arch)` to a PRFC-0027 `HostEnvironment`. */
 export function desktopTargetEnv(platform, arch) {
-  // electron-builder passes numeric Arch enum values (ia32=0, x64=1, armv7l=2, arm64=3)
-  // or string names depending on caller.
   const archName =
     arch === 1 || arch === "x64"
       ? "x64"
@@ -74,14 +73,11 @@ function listPrefixPackages(prefixDir) {
   return out;
 }
 
-/**
- * Indexes available prebuilt backing packages under `sourcesDir` (either unpacked `<dir>/<name>/`
- * directories or `.tgz` tarballs at any depth under `sourcesDir`).
- */
-async function indexSources(sourcesDir) {
+/** Indexes `.tgz` tarballs (and unpacked package dirs) inside `tarballsDir`. */
+async function indexTarballs(tarballsDir) {
   const dirs = new Map();
   const tarballs = new Map();
-  if (!sourcesDir || !fs.existsSync(sourcesDir)) return { dirs, tarballs };
+  if (!tarballsDir || !fs.existsSync(tarballsDir)) return { dirs, tarballs };
 
   const scan = async (dir) => {
     const entries = await fsp.readdir(dir, { withFileTypes: true });
@@ -117,12 +113,12 @@ async function indexSources(sourcesDir) {
       }
     }
   };
-  await scan(sourcesDir);
+  await scan(tarballsDir);
   return { dirs, tarballs };
 }
 
 async function unpackTarballTo(tarball, destDir) {
-  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-featured-unpack-"));
+  const tmp = await fsp.mkdtemp(path.join(os.tmpdir(), "penguin-plugin-dep-"));
   try {
     execFileSync("tar", ["-xzf", tarball, "-C", tmp], { stdio: ["ignore", "pipe", "pipe"] });
     const unpacked = path.join(tmp, "package");
@@ -144,14 +140,14 @@ async function loadCore(coreOverride) {
 }
 
 /**
- * Evaluates every builtin plugin's PRFC-0027 conditional `deps` in `prefixDir` for `targetEnv`:
- * stages matching backing packages from `sourcesDir` (when available) and prunes non-matching ones.
+ * Evaluates every plugin's PRFC-0027 conditional `deps` in `prefixDir` for `targetEnv`:
+ * prunes non-matching deps, and stages matching deps from `tarballsDir` (if provided).
+ * When `tarballsDir` is provided and a matching dep is absent, throws so release builds fail closed.
  */
-export async function stageFeaturedPluginsForTarget({
+export async function syncTargetPluginDeps({
   prefixDir,
   targetEnv,
-  sourcesDir = null,
-  require = false,
+  tarballsDir = null,
   core: coreOverride,
   log = () => {},
 }) {
@@ -198,7 +194,7 @@ export async function stageFeaturedPluginsForTarget({
     }
   }
 
-  const sources = await indexSources(sourcesDir);
+  const sources = await indexTarballs(tarballsDir);
   const staged = [];
   const missing = [];
 
@@ -226,10 +222,9 @@ export async function stageFeaturedPluginsForTarget({
   }
 
   if (fs.existsSync(manifestPath) && (staged.length > 0 || pruned.length > 0)) {
-    const sortedDeps = Object.fromEntries(
+    manifest.dependencies = Object.fromEntries(
       Object.entries(manifest.dependencies).sort(([a], [b]) => a.localeCompare(b)),
     );
-    manifest.dependencies = sortedDeps;
     await fsp.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
   }
 
@@ -237,9 +232,9 @@ export async function stageFeaturedPluginsForTarget({
     core.currentHostTargetTriple(targetEnv) ?? `${targetEnv.platform}-${targetEnv.arch}`;
   if (missing.length > 0) {
     const msg =
-      `featured plugin backing package(s) missing for ${triple}: ${missing.join(", ")}` +
-      (sourcesDir ? ` (searched ${sourcesDir})` : " (PENGUIN_FEATURED_PLUGINS_DIR not set)");
-    if (require) {
+      `plugin target dep(s) missing for ${triple}: ${missing.join(", ")}` +
+      (tarballsDir ? ` (searched ${tarballsDir})` : " (PENGUIN_PLUGIN_TARBALLS not set)");
+    if (tarballsDir) {
       throw new Error(msg);
     }
     log(msg);

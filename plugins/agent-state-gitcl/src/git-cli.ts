@@ -25,7 +25,7 @@ import type {
   GitRepo,
   GitTreeEntry,
   GitWalkHistoryOptions,
-} from "./git.js";
+} from "@prismshadow/penguin-core/plugin";
 
 export interface CliGitProgram {
   program: string;

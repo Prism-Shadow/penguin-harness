@@ -163,9 +163,9 @@ win:
     - from: build/minigit
       to: git
 
-# One hook, two steps: conditionally stage (and prune) each platform/arch's PRFC-0027 featured
-# plugin backing packages before signing (build/featured-plugins.cjs); on Windows write the
-# uninstaller's list of program files (build/windows-program-inventory.cjs).
+# One hook, two steps: sync each platform/arch's PRFC-0027 conditional plugin deps in plugins/
+# before signing (build/plugin-deps.cjs); on Windows write the uninstaller's list of program
+# files (build/windows-program-inventory.cjs).
 afterPack: build/after-pack.cjs
 
 nsis:

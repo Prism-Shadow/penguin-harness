@@ -1,5 +1,5 @@
 import type { GitEngine, GitEngineHost } from "@prismshadow/penguin-core/plugin";
-import { createCliGitEngine } from "@prismshadow/penguin-core/git-cli";
+import { createCliGitEngine } from "./git-cli.js";
 import { probeGit, type GitProgram } from "./binary.js";
 
 export function gitclGitEngine(git: GitProgram, version: string): GitEngine {
