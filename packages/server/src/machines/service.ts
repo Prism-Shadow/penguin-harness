@@ -39,10 +39,28 @@ import { shippedImage } from "@prismshadow/penguin-library-machine/install-serve
 import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
 import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
 import type { StartupHooks } from "../runtime/startup-hooks.js";
+import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { streamRevocation } from "../http/sse.js";
 import { userChannelKey } from "../http/routes/events.js";
+
+/**
+ * Acyclic leaf module exposing this server's persisted machine identity (`PluginMachineId`)
+ * backed solely by `Db` (`MachinesRepo`), so `PluginModulesService` can read `ownId()` without
+ * depending on `MachinesModule` (which depends on `Auth`, forming a boot cycle through
+ * `AuthService -> ProjectService -> PluginModulesService -> MachinesModule -> AuthService`).
+ */
+@Module({ name: "MachineIdentityModule" })
+export class MachineIdentityModule {
+  @Use() private readonly db!: Db;
+  @Provide() machineId!: PluginMachineId;
+
+  setup() {
+    const repo = new MachinesRepo(this.db as unknown as DatabaseSync);
+    this.machineId = { ownId: () => repo.ownId() };
+  }
+}
 
 @Module({
   contributes: {

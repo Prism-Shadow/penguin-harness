@@ -8,7 +8,7 @@
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Channels, Clock, Config, Hmr, Log, Reassembly } from "../hmr/capabilities.js";
-import type { Machines } from "@prismshadow/penguin-library-machine/service";
+import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
 import { userChannelKey } from "../http/user-channel.js";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import { PluginModulesService } from "@prismshadow/penguin-library-plugin/plugin-modules";
@@ -29,7 +29,7 @@ export class PluginModulesServiceProvider {
   @Use() private readonly hmr!: Hmr;
   @Use() private readonly reassembly!: Reassembly;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly machines!: Machines;
+  @Use() private readonly machineId!: PluginMachineId;
   @Use() private readonly library!: PluginLibrary;
   @Use() private readonly ledger!: PluginModuleRequests;
   @Use() private readonly preinstalls!: PluginModulePreinstalls;
@@ -43,7 +43,7 @@ export class PluginModulesServiceProvider {
 
   setup() {
     const channels = this.channels;
-    const machines = this.machines;
+    const machineId = this.machineId;
     const pluginModules: PluginModulesService = new PluginModulesService();
     Object.assign(pluginModules, {
       config: this.config,
@@ -54,7 +54,7 @@ export class PluginModulesServiceProvider {
       // mint-on-first-boot): the plugin service reads it through the port, it never
       // touches the database itself.
       machineIdSource: {
-        ownId: () => machines.ownId(),
+        ownId: () => machineId.ownId(),
       },
       library: this.library,
       ledger: this.ledger,

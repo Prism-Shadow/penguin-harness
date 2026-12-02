@@ -131,7 +131,7 @@ import { SandboxModule } from "./sandbox/service.js";
 import { SandboxSettings } from "./sandbox/settings-store.js";
 import { SandboxSettingsStatus } from "./sandbox/settings-status.js";
 import { SchedulerRoutes } from "./http/routes/schedules.js";
-import { MachinesModule } from "./machines/service.js";
+import { MachineIdentityModule, MachinesModule } from "./machines/service.js";
 import { OrganizationModule, OrgScheduler, OrgService } from "./runtime/organization/service.js";
 import { OrgRoutes } from "./http/routes/organizations.js";
 import { OrgRuns, OrgSessions } from "@prismshadow/penguin-library-organization/runtime/deps";
@@ -626,6 +626,7 @@ export class PluginModulesModule {}
     CompanyModule,
     ApiModule,
     PluginLibraryModule,
+    MachineIdentityModule,
     MachinesModule,
     PluginModulesModule,
     SandboxModule,
