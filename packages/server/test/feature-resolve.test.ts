@@ -1228,8 +1228,8 @@ describe("vetPluginDirectory", () => {
         fetchImpl: opFetch,
       });
       expect(symPlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
-        "@acme/sym-a@1.0.0",
-        "@acme/sym-b@2.0.0",
+        "@acme/sym-a@2.0.0",
+        "@acme/sym-b@1.0.0",
         "@acme/sym-root@1.0.0",
       ]);
     }
@@ -1264,6 +1264,85 @@ describe("vetPluginDirectory", () => {
       "@acme/dc-root@1.0.0",
       "@acme/dc-s@1.0.0",
     ]);
+
+    // Diamond backtracking with doomed provisional A@2 -> B=1, S -> A=1, A@1 -> C=1, B@2 -> C=2,
+    // C@1 -> B=1 (both with single-version S and multi-version S, across sibling orders) must
+    // converge to A@1 + B@1 + C@1 + S without getting stranded on a false C conflict.
+    for (const order of [
+      [
+        { package: "@acme/db-a", version: ">=1.0.0" },
+        { package: "@acme/db-b", version: ">=1.0.0" },
+        { package: "@acme/db-s", version: ">=1.0.0" },
+      ],
+      [
+        { package: "@acme/db-b", version: ">=1.0.0" },
+        { package: "@acme/db-s", version: ">=1.0.0" },
+        { package: "@acme/db-a", version: ">=1.0.0" },
+      ],
+    ]) {
+      const diamondEntries: IndexDocumentEntry[] = [
+        add("@acme/db-root", "1.0.0", { deps: order }),
+        add("@acme/db-s", "2.0.0", { deps: [{ package: "@acme/db-a", version: "=1.0.0" }] }),
+        add("@acme/db-s", "1.0.0", { deps: [{ package: "@acme/db-a", version: "=1.0.0" }] }),
+        add("@acme/db-a", "2.0.0", { deps: [{ package: "@acme/db-b", version: "=1.0.0" }] }),
+        add("@acme/db-a", "1.0.0", { deps: [{ package: "@acme/db-c", version: "=1.0.0" }] }),
+        add("@acme/db-b", "2.0.0", { deps: [{ package: "@acme/db-c", version: "=2.0.0" }] }),
+        add("@acme/db-b", "1.0.0", {}),
+        add("@acme/db-c", "2.0.0", {}),
+        add("@acme/db-c", "1.0.0", { deps: [{ package: "@acme/db-b", version: "=1.0.0" }] }),
+      ];
+      const diamondPlan = await resolvePluginInstallPlan({
+        specifier: "@acme/db-root@1.0.0",
+        entries: diamondEntries,
+        indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
+        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
+        fetchImpl: opFetch,
+      });
+      expect(diamondPlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
+        "@acme/db-a@1.0.0",
+        "@acme/db-b@1.0.0",
+        "@acme/db-c@1.0.0",
+        "@acme/db-root@1.0.0",
+        "@acme/db-s@2.0.0",
+      ]);
+    }
+
+    // Conflict-directed backjumping skips unrelated multi-version siblings instead of hitting
+    // exponential chronological backtracking when an independent branch has an unsatisfiable conflict.
+    const cbjDeps: Array<{ package: string; version: string }> = [];
+    const cbjEntries: IndexDocumentEntry[] = [];
+    for (let i = 0; i < 14; i++) {
+      const pkg = `@acme/cbj-a${String(i).padStart(2, "0")}`;
+      cbjDeps.push({ package: pkg, version: ">=1.0.0" });
+      cbjEntries.push(add(pkg, "2.0.0", {}), add(pkg, "1.0.0", {}));
+    }
+    cbjDeps.push({ package: "@acme/cbj-z", version: ">=1.0.0" });
+    cbjEntries.push(
+      add("@acme/cbj-root", "1.0.0", { deps: cbjDeps }),
+      add("@acme/cbj-z", "2.0.0", {
+        deps: [
+          { package: "@acme/cbj-leaf", version: "=1.0.0" },
+          { package: "@acme/cbj-leaf", version: "=2.0.0" },
+        ],
+      }),
+      add("@acme/cbj-z", "1.0.0", {
+        deps: [
+          { package: "@acme/cbj-leaf", version: "=1.0.0" },
+          { package: "@acme/cbj-leaf", version: "=2.0.0" },
+        ],
+      }),
+      add("@acme/cbj-leaf", "1.0.0", {}),
+      add("@acme/cbj-leaf", "2.0.0", {}),
+    );
+    await expect(
+      resolvePluginInstallPlan({
+        specifier: "@acme/cbj-root@1.0.0",
+        entries: cbjEntries,
+        indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
+        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
+        fetchImpl: opFetch,
+      }),
+    ).rejects.toThrow(/conflicting versions for @acme\/cbj-leaf/);
 
     // ZIP with `.npmignore` re-including a default-ignored `*.orig` file must pass without
     // double-packing rejection.

@@ -113,7 +113,13 @@ const NOTICES_FILE = "THIRD-PARTY-NOTICES.md";
 const NOT_SHIPPED = new Set(["node_modules/.package-lock.json"]);
 
 function satisfiesDepConstraint(candidateVersion, constraint, semverOps) {
-  if (typeof candidateVersion !== "string" || !semverOps.isSemver(candidateVersion)) return false;
+  if (
+    typeof candidateVersion !== "string" ||
+    !semverOps.isCanonicalSemver(candidateVersion) ||
+    !semverOps.isSemver(candidateVersion)
+  ) {
+    return false;
+  }
   if (constraint.op === "=") return candidateVersion === constraint.version;
   const cmp = semverOps.compareSemver(candidateVersion, constraint.version);
   return constraint.op === ">=" ? cmp >= 0 : cmp > 0;
@@ -135,12 +141,12 @@ function areConstraintsCompatible(constraints, semverOps) {
   return true;
 }
 
-function findDepTarball(tarballsDir, name, constraints, semverOps) {
-  if (!tarballsDir || !fs.existsSync(tarballsDir)) return null;
+function findDepTarballs(tarballsDir, name, constraints, semverOps) {
+  if (!tarballsDir || !fs.existsSync(tarballsDir)) return { exact: false, files: [] };
   const exactPin = constraints.find((c) => c.op === "=");
   if (exactPin) {
     const exact = path.resolve(tarballsDir, tarballName({ name, version: exactPin.version }));
-    return fs.existsSync(exact) ? exact : null;
+    return { exact: true, files: fs.existsSync(exact) ? [exact] : [] };
   }
   const prefix = `${name.replace(/^@/, "").replace(/\//g, "-")}-`;
   const candidates = [];
@@ -152,7 +158,18 @@ function findDepTarball(tarballsDir, name, constraints, semverOps) {
     }
   }
   candidates.sort((a, b) => semverOps.compareSemver(b.version, a.version));
-  return candidates[0]?.file ?? null;
+  return { exact: false, files: candidates.map((c) => c.file) };
+}
+
+function isUnrelatedPackageCollision(manifest, expectedName, tgzPath) {
+  return (
+    manifest !== null &&
+    typeof manifest === "object" &&
+    typeof manifest.name === "string" &&
+    typeof manifest.version === "string" &&
+    manifest.name !== expectedName &&
+    tarballName({ name: manifest.name, version: manifest.version }) === path.basename(tgzPath)
+  );
 }
 
 /** Files under `dir`, as sorted relative posix paths (symlinks — `.bin` shims — excluded). */
@@ -310,10 +327,14 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
     h.update(`external ${name}@${version} ${integrity}\0`);
   }
   // PRFC-0027 backing tarballs staged from PENGUIN_PLUGIN_TARBALLS invalidate the cache when updated.
+  // External pins in `externals` are already hashed above via pnpm-lock.yaml's locked integrity,
+  // so skip their tarball filenames here (otherwise rebuilding from cache without
+  // PENGUIN_PLUGIN_TARBALLS set would miss the cache).
   const pluginTarballsDir = env.PENGUIN_PLUGIN_TARBALLS || "";
   if (pluginTarballsDir && fs.existsSync(pluginTarballsDir)) {
+    const externalTarballNames = new Set(externals.map((e) => tarballName(e)));
     for (const file of (await fsp.readdir(pluginTarballsDir))
-      .filter((f) => f.endsWith(".tgz"))
+      .filter((f) => f.endsWith(".tgz") && !externalTarballNames.has(f))
       .sort()) {
       const full = path.join(pluginTarballsDir, file);
       if (fs.statSync(full).isFile()) {
@@ -480,10 +501,15 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         const core = await import(
           pathToFileURL(path.join(ROOT, "packages", "core", "dist", "index.js")).href
         );
-        const semverOps = await import(
+        const indexDoc = await import(
           pathToFileURL(path.join(ROOT, "packages", "core", "dist", "plugin", "index-document.js"))
             .href
         );
+        const semverOps = {
+          isCanonicalSemver: (v) => core.isValidDepVersionConstraint(`=${v}`),
+          isSemver: indexDoc.isSemver,
+          compareSemver: indexDoc.compareSemver,
+        };
         const byDep = new Map();
         for (const pkgName of Object.keys(dependencies).sort()) {
           const pkgDir = path.join(out, "node_modules", ...pkgName.split("/"));
@@ -515,27 +541,47 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
               `conflicting version constraints for ${depPkg}: ${constraints.map((c) => `${c.op}${c.version}`).join(" vs ")}`,
             );
           }
-          const tgz = findDepTarball(pluginTarballsDir, depPkg, constraints, semverOps);
-          if (!tgz) continue;
+          const { exact, files } = findDepTarballs(
+            pluginTarballsDir,
+            depPkg,
+            constraints,
+            semverOps,
+          );
           const dest = path.join(out, "node_modules", ...depPkg.split("/"));
-          await fsp.rm(dest, { recursive: true, force: true });
-          const manifest = await unpackPackage(tgz, dest);
-          if (
-            manifest.name !== depPkg ||
-            !constraints.every((c) => satisfiesDepConstraint(manifest.version, c, semverOps))
-          ) {
-            await fsp.rm(dest, { recursive: true, force: true });
-            throw new Error(
-              `Expected ${depPkg} (${constraints.map((c) => `${c.op}${c.version}`).join(", ")}), ${path.basename(tgz)} contains ${manifest.name}@${manifest.version}`,
-            );
+          for (const tgz of files) {
+            await fsp.mkdir(path.dirname(dest), { recursive: true });
+            const tmpDest = await fsp.mkdtemp(path.join(path.dirname(dest), ".dep-stage-"));
+            try {
+              const manifest = await unpackPackage(tgz, tmpDest);
+              if (!exact && isUnrelatedPackageCollision(manifest, depPkg, tgz)) {
+                await fsp.rm(tmpDest, { recursive: true, force: true });
+                continue;
+              }
+              if (
+                manifest.name !== depPkg ||
+                !constraints.every((c) => satisfiesDepConstraint(manifest.version, c, semverOps))
+              ) {
+                throw new Error(
+                  `Expected ${depPkg} (${constraints.map((c) => `${c.op}${c.version}`).join(", ")}), ${path.basename(tgz)} contains ${manifest.name}@${manifest.version}`,
+                );
+              }
+              if (
+                manifest.main === "./index.node" &&
+                !fs.existsSync(path.join(tmpDest, "index.node"))
+              ) {
+                throw new Error(
+                  `${path.basename(tgz)} declares main "./index.node" without index.node`,
+                );
+              }
+              await fsp.rm(dest, { recursive: true, force: true });
+              await fsp.rename(tmpDest, dest);
+              stagedBacking.push(`${depPkg}@${manifest.version}`);
+              break;
+            } catch (err) {
+              await fsp.rm(tmpDest, { recursive: true, force: true });
+              throw err;
+            }
           }
-          if (manifest.main === "./index.node" && !fs.existsSync(path.join(dest, "index.node"))) {
-            await fsp.rm(dest, { recursive: true, force: true });
-            throw new Error(
-              `${path.basename(tgz)} declares main "./index.node" without index.node`,
-            );
-          }
-          stagedBacking.push(`${depPkg}@${manifest.version}`);
         }
         if (stagedBacking.length > 0) {
           log(
