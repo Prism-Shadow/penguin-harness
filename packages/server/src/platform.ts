@@ -204,7 +204,10 @@ import { ObservabilityScopeParticipant } from "@prismshadow/penguin-library-obse
 import { TraceIndexScopeParticipant } from "@prismshadow/penguin-library-trace/scope-participant";
 import { AgentRunDirsScopeParticipant } from "@prismshadow/penguin-library-agent/scope-participant";
 import { OrgCacheScopeParticipant } from "@prismshadow/penguin-library-organization/scope-participant";
-import type { ServerDataRoot, ServerIdentity } from "@prismshadow/penguin-library-scope/server-identity";
+import {
+  ServerDataRoot,
+  ServerIdentity,
+} from "@prismshadow/penguin-library-scope/server-identity";
 import { ServerDataRootProvider, ServerIdentityProvider } from "./services/server-identity.js";
 import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
 import {
