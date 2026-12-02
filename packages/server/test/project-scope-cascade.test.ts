@@ -266,10 +266,18 @@ describe("the participants keep their independence from the owning domain", () =
     });
     expect(participants.length).toBeGreaterThanOrEqual(7);
     for (const file of participants) {
-      const source = readFileSync(file, "utf8");
-      expect(source, `${file} imports library/project`).not.toMatch(
-        /penguin-library-project|library\/project/,
+      // Strip comments first: a participant may *say* it keeps no import of the owning
+      // domain; what must hold is what it imports.
+      const code = readFileSync(file, "utf8")
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/^\s*\/\/.*$/gm, "");
+      const specifiers = [...code.matchAll(/(?:\bfrom\s*|\bimport\s*)["']([^"']+)["']/g)].map(
+        (m) => m[1]!,
       );
+      const offender = specifiers.find(
+        (spec) => spec.includes("penguin-library-project") || spec.includes("library/project"),
+      );
+      expect(offender, `${file} imports library/project`).toBeUndefined();
     }
   });
 });
