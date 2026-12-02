@@ -4,7 +4,8 @@
  * A machine's Agents are that machine's own (lib/agent-location.ts): each machine contributes its
  * own list, kept apart from this server's and from every other machine's, even where ids repeat.
  * The machines are the Project's installed ones, read from the one live account of the machines
- * (state/machines.tsx), so a list follows a machine the moment the Machines page sees it change.
+ * (the app's servers seam, state/servers.tsx), so a list follows a machine the moment the
+ * Machines page sees it change.
  *
  * Every machine's list lives in ONE read store (lib/read-store.ts, `agentLists`), keyed by the
  * Project and the machine, and remembered across reloads (lib/machine-cache.ts): every reader of
@@ -14,18 +15,34 @@
  * that failed to answer, contributes what it was last seen holding, marked as not live and with
  * the reason in the words the composer uses: a list that silently dropped a machine's Agents
  * would read as Agents lost rather than as a machine out of reach.
+ *
+ * The machines themselves come from the domain's own account (`useMachines`,
+ * machines-account.tsx): this module is the reading the app registers as its fleet (module.ts's
+ * setup), so its functions are what the seam's `useServer*` wrappers answer with.
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { AgentSummary, MachinesResponse } from "@prismshadow/penguin-server/api";
-import * as api from "../api/endpoints";
-import { cachedMachineAgents, rememberMachineAgents } from "./machine-cache";
-import { isSystemAgent } from "./builtin-agents";
-import { machineLink, remoteAgentsEmpty } from "./machine-link";
+import {
+  api,
+  cachedMachineAgents,
+  createReadStore,
+  isSystemAgent,
+  readKey,
+  rememberMachineAgents,
+  remoteAgentsEmpty,
+  useProject,
+  useRead,
+  useReads,
+} from "@prismshadow/penguin-web/internal";
+import type {
+  AgentMachineInfo,
+  ReadState,
+  ReadStorage,
+  ReadStore,
+} from "@prismshadow/penguin-web/internal";
+import { machineLink } from "./machine-link";
 import type { MachineLink } from "./machine-link";
-import { createReadStore, readKey, useRead, useReads } from "./read-store";
-import type { ReadState, ReadStorage, ReadStore } from "./read-store";
-import { useMachines } from "../state/machines";
-import { useProject } from "../state/project";
+import { useMachines } from "./machines-account";
 
 /** The Project and machine each list key is about, as {@link agentListKey} made it. */
 const keyOwners = new Map<string, { projectId: string; machineId: string }>();
@@ -96,22 +113,11 @@ export function subscribeMachineAgentsChanged(listener: (machineId: string) => v
   };
 }
 
-/** A machine whose Agents a page lists. */
-export interface AgentMachineInfo {
-  /** The machine's own id: what its proxy and every remembered list are keyed by. */
-  machineId: string;
-  /** Its ssh alias — the SSH address the page writes after an Agent's name. */
-  label: string;
-  /** Whether it can be asked anything right now, and if not, why. */
-  link: MachineLink;
-  /** The port its server listens on over there, when the last probe saw it running. */
-  port: number | null;
-}
-
 /**
  * The Project's installed machines that have an id, this server left out, in name order (the
  * Machines page's order). A machine with nothing installed, or none minted yet, has no Agents
- * to list.
+ * to list. The membership and link derivation lives here, in the machines domain; the servers
+ * seam publishes each machine's facts already resolved (`fleetMachines`).
  */
 export function agentMachines(
   state: MachinesResponse | null,
@@ -391,6 +397,17 @@ export async function readMachineAgents(
  */
 export function machineAgentsOutOfReach(projectId: string, machineId: string): void {
   agentLists.invalidate(agentListKey(projectId, machineId));
+}
+
+/**
+ * What the machine was last seen holding, as a page would list it — its own system Agent left
+ * out (a list the Machines page and the composer would show). The fleet's `cachedAgents`.
+ */
+export function cachedListedMachineAgents(
+  projectId: string,
+  machineId: string,
+): readonly AgentSummary[] {
+  return shownMachineAgents(cachedMachineAgents(projectId, machineId));
 }
 
 /**

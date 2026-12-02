@@ -45,7 +45,7 @@ import { ProjectProvider, useProject } from "../src/state/project";
 import { SessionsProvider, createSessionsStore, useSessions } from "../src/state/sessions";
 import { createCompanyStore } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { useMemoryListing } from "@prismshadow/penguin-library-session/web/chat/use-memory-listing";
-import { useMachineAgents } from "../src/lib/machine-agent-lists";
+import { useServerAgents } from "../src/state/servers";
 import { AgentSettingsPage } from "@prismshadow/penguin-library-agent/web/agents/agent-settings-page";
 import { UsagePage } from "@prismshadow/penguin-library-observability/web/usage/usage-page";
 import { ADMIN_ME } from "./helpers/admin-settings";
@@ -472,7 +472,7 @@ describe("pages over a Project switch", () => {
     function MachineAgentsProbe() {
       const { currentProject, setCurrentProjectId } = useProject();
       const projectId = currentProject?.projectId ?? null;
-      const { lists } = useMachineAgents(projectId);
+      const { lists } = useServerAgents(projectId);
       seen.push({
         projectId,
         agentIds: lists.flatMap((list) => list.agents.map((agent) => agent.agentId)),

@@ -1,28 +1,22 @@
 /**
  * The transcript's place when a conversation's history could not be read.
  *
- * For a conversation on a machine the server cannot reach right now, the history lives on that
- * machine, so the failure is the machine's state and is said as such: the machine by its alias
- * and where its link stands; while the server brings it back or has stopped trying, the Machines
- * page's own retry row (the attempt and the countdown to it with Retry now and Stop retrying, or
- * where it stopped with Retry, the last failure after its sentence); and in every state one press
- * to the Machines page, where everything else that can be done about the machine lives. The history
- * loads again on its own once the machine is connected. The transport's error — the machine's
- * internal id, a SOCKS port — is kept one fold away for whoever has to diagnose it, never the
- * headline.
- *
- * Anything else is the read's own failure: what failed, the error in words under it, and a Retry.
+ * The read's own failure is the headline: what failed, the error in words under it, and a Retry.
+ * When a contributor knows better — for a conversation on a machine the server cannot reach right
+ * now, the machine's state rather than the transport's error — its contributed standing
+ * (ChatModule.offlineHistory) says so instead: its sentence is the headline, its own hint the
+ * sentence under it, its own recovery press beside it, and its retry row (the attempt and the
+ * countdown to it, or where it stopped with Retry) in the notice's body. The read's error is
+ * never lost: it waits in the fold the standing names. The history loads again on its own once
+ * the standing's subject is back — the link the seam resolves says when.
  *
  * Both are the UI package's one "could not load" notice (`LoadFailed`), so the two states, which
  * replace each other in the same place, read as one surface.
  */
 import { useEffect, useRef } from "react";
-import { useNavigate } from "react-router";
 import { ICONS, LoadFailed, exceptionReport, isReportable } from "@prismshadow/penguin-ui";
-import { HistoryMachineRetry } from "./history-machine-retry";
-import { S, machineForSession, machineLink, useMachines } from "@prismshadow/penguin-web/internal";
-
-import { machineAway } from "./machine-away";
+import { S, machineForSession, useServerLink } from "@prismshadow/penguin-web/internal";
+import { conversationViews } from "./conversation-views";
 
 export function HistoryLoadFailed({
   projectId,
@@ -40,13 +34,14 @@ export function HistoryLoadFailed({
   /** Reads the history again. */
   onRetry: () => void;
 }) {
-  const machines = useMachines();
-  const navigate = useNavigate();
   const machineId = machineForSession(sessionId);
-  const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
-  const away = machineId === null ? null : machineAway(machines.state, machines.settled, machineId);
+  const link = useServerLink(machineId);
+  // The contributor's half of the notice — its sentence, its hint, its recovery press and its
+  // retry row — is the contributed standing's (ChatModule.offlineHistory); null while nothing
+  // is known to be wrong with the subject, in which case the read's own failure is the notice.
+  const standing = conversationViews().useStanding(projectId, machineId);
 
-  // Back from being away: read the history again, once per return. A failure while the machine
+  // Back from being away: read the history again, once per return. A failure while the subject
   // still reads as connected waits for a Retry — nothing about it is known to have changed.
   const wasAway = useRef(false);
   useEffect(() => {
@@ -60,7 +55,7 @@ export function HistoryLoadFailed({
     onRetry();
   }, [link, onRetry]);
 
-  if (away === null) {
+  if (standing === null) {
     return (
       <LoadFailed
         title={S.chat.historyLoadFailed}
@@ -79,12 +74,12 @@ export function HistoryLoadFailed({
   return (
     <LoadFailed
       glyph={ICONS.server}
-      title={away.headline}
-      description={S.chat.machineAway.hint}
-      action={{ label: S.chat.machineAway.openMachines, onClick: () => navigate("/machines") }}
-      details={{ title: S.chat.machineAway.details, text: error }}
+      title={standing.headline}
+      description={standing.hint ?? error}
+      action={standing.action ?? { label: S.common.retry, onClick: onRetry }}
+      details={{ title: standing.details ?? S.chat.historyLoadFailed, text: error }}
     >
-      {away.retry !== null && <HistoryMachineRetry projectId={projectId} away={away} />}
+      {standing.retry}
     </LoadFailed>
   );
 }

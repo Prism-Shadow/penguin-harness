@@ -1,6 +1,7 @@
 import { Activity, type ReactNode } from "react";
 import { WallpaperSurface, Button, EmptyState, Skeleton } from "@prismshadow/penguin-ui";
 import { S } from "@prismshadow/penguin-web/internal";
+import type { ChatItem } from "@prismshadow/penguin-web/internal";
 import { MessageStream } from "../message-stream";
 import { ChatDropRegion } from "../drop-zone";
 import { ConversationOutline } from "../conversation-outline";
@@ -16,7 +17,7 @@ import {
 import { HistoryLoadFailed } from "../history-load-failed";
 import { HistoryLoading } from "../history-loading";
 import { RequestFailureDialog } from "../request-failure-dialog";
-import { MachineRestartNotice } from "../machine-restart-notice";
+import { composerNotices } from "../conversation-views";
 import {
   ChatDockArea,
   DockPanel,
@@ -186,7 +187,7 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                             --activity-head-reserve. */}
                         <div className="relative min-h-0 flex-1 max-sm:[--activity-head-reserve:62px]">
                           {showCopy && copy.length === 0 ? (
-                            <OfflineHistoryNote copy={{ items: copy }} />
+                            <OfflineHistoryNote copy={copy} />
                           ) : emptyChat ? (
                             <div className="flex h-full items-center justify-center px-4">
                               <p className="text-lg font-medium text-gray-400 dark:text-gray-500">
@@ -204,7 +205,9 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                               }
                             >
                               <MessageStream
-                                items={showCopy ? copy : allItems}
+                                // The view's copy is the model's own items, mutable under the
+                                // readonly face the slot hands across modules.
+                                items={showCopy ? (copy as ChatItem[]) : allItems}
                                 // The copy's own count, apart from every live version.
                                 version={showCopy ? -1 - copy.length : stream.version}
                                 ctx={offline !== null ? OFFLINE_CONTEXT : ctx}
@@ -277,10 +280,19 @@ export function renderMainChatBody(scope: MainChatView, toolbar: ReactNode) {
                                 regular stop (one abort ends the whole goal loop). */}
                               {/* A conversation on a machine whose server needs a restart: its live
                                 updates stay away until then, and this says so instead of the
-                                stream retrying in silence. */}
-                              {!draft && pageMachineId !== null && (
-                                <MachineRestartNotice machineId={pageMachineId} />
-                              )}
+                                stream retrying in silence. The notices a module contributed to
+                                stand here (ChatModule.composerNotices), each deciding for itself
+                                whether its subject is in play — a conversation on this server
+                                hands `machineId: null` down, and a notice with nothing to say
+                                about that renders nothing. */}
+                              {!draft &&
+                                composerNotices().map(({ id, Notice }) => (
+                                  <Notice
+                                    key={id}
+                                    machineId={pageMachineId}
+                                    projectId={projectId}
+                                  />
+                                ))}
                               {stream.goal && <GoalStatusBanner goal={stream.goal} />}
                               {input}
                             </div>

@@ -42,7 +42,6 @@ import { NavigationGuard } from "../lib/unsaved/navigation-guard";
 import { useAuth } from "../state/auth";
 import { useRuntimeLanguages } from "../lib/use-runtime-languages";
 import { ProjectProvider } from "../state/project";
-import { MachinesProvider } from "../state/machines";
 import { SessionsProvider } from "../state/sessions";
 import { setActiveNavigator, withPageTransitions } from "./page-transitions";
 import { AppLayout } from "./app-layout";
@@ -68,9 +67,10 @@ function RequireAuth() {
     <ProjectProvider
       {...(typeof draftProject === "string" ? { initialProjectId: draftProject } : {})}
     >
-      <MachinesProvider>
-        <SessionsProvider userEvents={userEvents}>{layout}</SessionsProvider>
-      </MachinesProvider>
+      {/* The machines account mounts as a contributed session provider (the machines module's),
+      inside the session list it may read; the surfaces that read it see it through the servers
+      seam's store, not through a context (state/servers.tsx). */}
+      <SessionsProvider userEvents={userEvents}>{layout}</SessionsProvider>
     </ProjectProvider>
   );
 }

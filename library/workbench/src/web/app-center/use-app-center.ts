@@ -13,7 +13,7 @@
  * in a toast and the list is read back, so the grid returns to what is stored.
  *
  * For an administrator the Project's machines list their apps too: each machine's own App Center
- * read through this server's proxy (lib/machine-catalogs.ts), its tiles added after this server's
+ * read through this server's proxy (the machines module's machine-catalogs.ts), its tiles added after this server's
  * as it answers, labelled with the machine and keyed `<machineId>:<agentId>/<workbenchId>`. A
  * machine out of reach keeps the tiles it last answered (kept for the tab, without their icons),
  * shown but not opened; a workbench's news from a machine reads that machine again. The
@@ -31,8 +31,8 @@ import {
   SYSTEM_AGENT_ID,
   createCatalogStore,
   createReadStore,
-  useMachineCatalogs,
-  useMachines,
+  useServerCatalogs,
+  useServers,
   toastApiError,
   workbenchAppPath,
   WORKBENCH_BUILDING_EVENT,
@@ -140,12 +140,12 @@ export function useAppCenter(
 
   // The restore dialog reads hidden apps afresh. Its results never enter the tile cache.
   const [hiddenApps] = useState(() => (hidden ? createReadStore<AppCenterShortcut[]>() : null));
-  const remotes = useMachineCatalogs(
+  const remotes = useServerCatalogs(
     hiddenApps ?? remoteApps,
     projectId,
     hidden ? loadRemoteHidden : loadRemoteApps,
   );
-  const { state: machineList, settled: machinesSettled } = useMachines();
+  const { listRead: machinesListed } = useServers();
   const catalogs = useRef(remotes);
   catalogs.current = remotes;
   useEffect(() => {
@@ -246,7 +246,11 @@ export function useAppCenter(
         return true;
       return appAwaited(
         key,
-        machinesSettled && machineList !== null
+        // The machines' list itself was read (listRead): it is the authoritative inventory, and
+        // a machine it no longer names has really gone. Merely settled is not that — a fleet
+        // read that failed settles too, and pruning against a list the server could not read
+        // would drop a machine's saved apps for good.
+        machinesListed
           ? remotes.map((r) => ({ machineId: r.machine.machineId, answered: r.live }))
           : null,
       );

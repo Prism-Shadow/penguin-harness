@@ -6,7 +6,7 @@
  * A contribution's data half is written out in the manifest literal and checked at boot; its code
  * half is the contributor's `@Bind("<id>")` field.
  */
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 
 /** The data half of every slot whose contributions only need a place: ascending `order`. */
 export interface Ordered {
@@ -171,6 +171,120 @@ export interface LinkRow {
 export interface LinkAction {
   row(href: string): LinkRow | null;
   subscribe(listener: () => void): () => void;
+}
+
+/**
+ * `ChatModule.composerNotices`, data half: a notice a contributor stands above a conversation's
+ * composer whenever its subject is in play (a machine's server needing a restart, say). The
+ * notice hides itself when there is nothing to say, so the app renders every contribution as it
+ * stands.
+ */
+export interface ComposerNoticeProps {
+  /** The machine the conversation on screen runs on; null while it is on this server. */
+  machineId: string | null;
+  /** The Project the conversation belongs to. */
+  projectId: string | null;
+}
+
+/** `ChatModule.composerNotices`, code half: the notice itself. */
+export type ChatComposerNotice = ComponentType<ComposerNoticeProps>;
+
+/**
+ * `ChatModule.sessionCovers`, code half: the cover a contributor lays over a conversation's
+ * composer while its subject keeps the conversation from being written in (the machine out of
+ * reach, say) — read for the conversation on screen; null when it has no cover for it. The
+ * returned node stands over what is typed in the box, which stays as it was until the subject
+ * clears; `drafted` says something is typed or staged under it. Covers read for the
+ * conversation's own surfaces take this same shape.
+ */
+export type ChatComposerCover = (
+  projectId: string | null,
+  machineId: string | null,
+) => ((drafted: boolean) => ReactNode) | null;
+
+/**
+ * What a conversation's own history read reports, as a contributor needs it to judge the
+ * conversation's machine: the read is `loading` or `failed` (with its `failureCause` and the
+ * reason the server is `waitingReason`), `held` while the conversation's machine is known to be
+ * down, and `retry`/`reconnect` read it again. `sessionId` is the read's own conversation — a
+ * consumer asks for another conversation's view and compares.
+ */
+export interface ChatOfflineRead {
+  sessionId: string | null;
+  /** The machine the read's history comes over from, as far as the read knows it. */
+  machineId: string | null;
+  held: boolean;
+  loading: boolean;
+  failed: boolean;
+  failureCause: unknown;
+  waitingReason: string | null;
+  retry: () => void;
+  reconnect: () => void;
+}
+
+/**
+ * A conversation's offline view, as a contributor builds it for a consumer to render: the
+ * machine by its alias, whether it is connected again, the copy of the conversation the hub
+ * holds (`copy` is its items, `"miss"` when the hub has none, `"failed"` when its read failed,
+ * null when the live transcript is showing), and the cover for the composer.
+ */
+export interface ChatOfflineView<Item> {
+  alias: string;
+  connected: boolean;
+  copy: readonly Item[] | "miss" | "failed" | null;
+  cover(drafted: boolean): ReactNode;
+}
+
+/**
+ * A machine's standing while a conversation's history read stands still: the one sentence for
+ * it (`headline`), and its own retry row (`retry`), null when nothing is known to be wrong
+ * with the machine — a conversation whose history merely loads slowly says so for itself.
+ *
+ * The rest is the contributor's own wording for the notice the page stands the standing in:
+ * `hint`, the sentence under the headline (the read's own error stands there when left out);
+ * `action`, the one recovery press beside it (a Retry of the read when left out); `details`,
+ * the title of the fold the read's error goes behind (plain "details" when left out).
+ */
+export interface ChatServerStanding {
+  headline: string;
+  retry: ReactNode;
+  /** The sentence under the headline; the read's own error stands there when left out. */
+  hint?: string;
+  /** The recovery press offered beside it; a Retry of the read when left out. */
+  action?: { label: string; onClick: () => void };
+  /** The title of the fold the read's own error goes behind; plain "details" when left out. */
+  details?: string;
+}
+
+/**
+ * `ChatModule.offlineHistory`, code half: the hooks a conversation view calls to let a
+ * contributor hold, cover and stand in for a conversation whose subject is out of reach. All
+ * are plain hooks a consumer calls unconditionally in render order; the app's own is to show
+ * the conversation for itself, and a consumer that gets `null` does exactly that.
+ *
+ * `Item` is the transcript item the consumer holds and the contributor's offline copy carries
+ * — opaque to this contract, which never reads one: the consumer renders the copy it handed
+ * over, or its own. Unknown unless both ends name it.
+ */
+export interface ChatConversationViews<Item = unknown> {
+  /** Whether the conversation's reads wait for its machine (`held` in {@link ChatOfflineRead}). */
+  useHold(
+    projectId: string | null,
+    userId: string | null,
+    sessionId: string | null,
+    ownerMachineId: string | null,
+  ): boolean;
+  /** The conversation's offline view; null while its live transcript is the one to show. */
+  useOfflineView(
+    projectId: string | null,
+    userId: string | null,
+    sessionId: string | null,
+    read: ChatOfflineRead,
+    items: readonly Item[],
+    owner: { machineId: string; alias: string } | null,
+  ): ChatOfflineView<Item> | null;
+  /** The machine's standing while the history read stands still; null when nothing is wrong. */
+  useStanding(projectId: string | null, machineId: string | null): ChatServerStanding | null;
 }
 
 // ------------------------------------------------------------------ SessionsModule

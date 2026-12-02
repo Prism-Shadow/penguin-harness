@@ -18,6 +18,7 @@ const fixture = vi.hoisted(() => ({
 }));
 vi.mock("../src/state/auth", () => ({
   useAuth: () => ({ user: { userId: "u", isAdmin: false }, sessionVia: null }),
+  useAuthIfAny: () => ({ user: { userId: "u", isAdmin: false }, sessionVia: null }),
 }));
 vi.mock("../src/state/locale", () => ({ useLocale: () => ({ locale: "en" }) }));
 vi.mock("../src/state/project", () => {

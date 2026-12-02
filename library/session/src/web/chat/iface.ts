@@ -6,12 +6,24 @@
  * imports the chat page's draft files.
  *
  * `Chat` carries the page's slots: `sessionHandovers`, what another module keeps under a
- * conversation's id and moves when the conversation takes a new one (session-handover.ts); and
- * `linkActions`, rows another module adds to the stream's menu for a web link (link-actions.ts).
- * Both take the plugin face's types.
+ * conversation's id and moves when the conversation takes a new one (session-handover.ts);
+ * `linkActions`, rows another module adds to the stream's menu for a web link (link-actions.ts);
+ * `composerNotices`, notices another module stands above the composer while its subject is in
+ * play (conversation-views.ts); `sessionCovers`, the cover another module lays over a
+ * conversation's composer while its subject keeps it from being written in (conversation-views.ts);
+ * and `offlineHistory`, the hooks another module answers when a conversation's history read
+ * stands still for its subject (conversation-views.ts). All take the plugin face's types.
  */
 import { Interface, type Slot } from "@prismshadow/penguin-core/kernel";
-import type { LinkAction, Ordered, SessionHandover } from "@prismshadow/penguin-web-plugin";
+import type { ChatItem } from "@prismshadow/penguin-web/internal";
+import type {
+  ChatComposerCover,
+  ChatComposerNotice,
+  ChatConversationViews,
+  LinkAction,
+  Ordered,
+  SessionHandover,
+} from "@prismshadow/penguin-web-plugin";
 
 /** One parked draft as a list shows it: unsent new-chat text set aside for later. */
 export interface ParkedDraft {
@@ -46,4 +58,10 @@ export interface ChatSlots {
   sessionHandovers: Slot<Ordered, SessionHandover>;
   /** A row of the stream's menu for a web link, before the app's own rows, in `order`. */
   linkActions: Slot<Ordered, LinkAction>;
+  /** A notice above the composer while the contributor's subject is in play, in `order`. */
+  composerNotices: Slot<Ordered, ChatComposerNotice>;
+  /** A cover for the composer while the contributor's subject keeps it from being written in. */
+  sessionCovers: Slot<Ordered, ChatComposerCover>;
+  /** The hooks a conversation view calls when its history read stands still, first in `order`. */
+  offlineHistory: Slot<Ordered, ChatConversationViews<ChatItem>>;
 }

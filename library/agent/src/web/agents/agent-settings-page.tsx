@@ -81,14 +81,14 @@ import {
   type Scoped,
   useLeaveOnProjectSwitch,
   useProject,
-  useMachines,
+  useServers,
   AgentLocationContext,
   machineInSearch,
   useAgentLocation,
-  machineLink,
+  useServerLink,
   remoteAgentsEmpty,
-  publishMachineAgentsChanged,
-  readMachineAgents,
+  publishServerAgentsChanged,
+  readServerAgents,
   useAgentAvatarSrc,
   toastApiError,
   failureNode,
@@ -198,15 +198,14 @@ export function AgentSettingsPage() {
   const system = data?.config.system === true;
   const tabs = system ? TABS.filter((t) => t.key === "overview" || t.key === "plugins") : TABS;
   const tab: TabKey = resolveTabKey(searchParams.get("tab"), tabs, "overview", SUBPAGE_TABS);
-  const machines = useMachines();
+  const machines = useServers();
   /** Whether that machine can be asked right now; null for this server, which always can. */
-  const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
+  const link = useServerLink(machineId);
   /** The machine's ssh alias, for the header; its id until the list has named it. */
   const machineLabel =
     machineId === null
       ? null
-      : (machines.state?.machines.find((m) => !m.local && m.machineId === machineId)?.alias ??
-        machineId);
+      : (machines.machines.find((m) => !m.local && m.machineId === machineId)?.label ?? machineId);
   /** The page can read the Agent: on this server, or on a connected machine. */
   const reachable = link === null || link === "connected";
   /** This server's Agent list moves with a write here; a machine's is read when its page is next shown. */
@@ -221,7 +220,7 @@ export function AgentSettingsPage() {
   // once the machine can be asked (it is answered from the store when it answered moments ago).
   useEffect(() => {
     if (projectId === null || machineId === null || !reachable) return;
-    readMachineAgents(projectId, machineId).catch(() => undefined);
+    readServerAgents(projectId, machineId).catch(() => undefined);
   }, [projectId, machineId, reachable]);
   /** After the picture changed: the list it is looked up in is read again, here or on the machine. */
   const avatarChanged = useCallback(async () => {
@@ -230,8 +229,8 @@ export function AgentSettingsPage() {
       await reloadHere();
       return;
     }
-    publishMachineAgentsChanged(machineId);
-    await readMachineAgents(projectId, machineId).catch(() => undefined);
+    publishServerAgentsChanged(machineId);
+    await readServerAgents(projectId, machineId).catch(() => undefined);
   }, [projectId, machineId, reloadHere]);
   /**
    * Writes the tab, or the Plugins tab's sub-page, into `?tab=` (replacing the history entry,

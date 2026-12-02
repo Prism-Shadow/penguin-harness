@@ -6,7 +6,7 @@ import {
   machineForSession,
   sessionAppPair,
   useDocumentTitle,
-  useMachineModels,
+  useServerModels,
   usePageWorkspace,
   usePaneFocus,
 } from "@prismshadow/penguin-web/internal";
@@ -234,7 +234,7 @@ export function useMainChatRouting(scope: ReturnType<typeof useMainChatInputs>) 
    * workspace is on a machine creates its Session over there, and a conversation on a machine
    * runs there — either way the machine's own models are the ones it can take.
    */
-  const machineModels = useMachineModels(projectId, pageMachineId);
+  const machineModels = useServerModels(projectId, pageMachineId);
   const models = pageMachineId === null ? scope.models : machineModels;
   // The docks' terminals belong to this conversation: they are created under its Session id,
   // start in its Workspace — its files are what a terminal opened here is for — on the machine

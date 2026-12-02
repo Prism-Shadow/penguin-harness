@@ -66,7 +66,7 @@ import {
 import { useChildSessions, useChildTranscript } from "./use-child-sessions";
 import { AgentTopologyView } from "./agent-topology-view";
 import { MessageStream, type StreamRenderContext } from "./message-stream";
-import { useListedAwayCover } from "./machine-cover";
+import { useSessionCover } from "./conversation-views";
 import { useAgentSkills } from "./use-agent-skills";
 
 interface Selection {
@@ -496,7 +496,7 @@ function SubagentComposer({
   const { skills } = useAgentSkills(projectId, meta?.agentId ?? null, machineForSession(sessionId));
   // The child runs on its parent's machine: while that machine is out of reach, the box says so
   // over what is typed, as the conversation's own box does.
-  const cover = useListedAwayCover(projectId, machineForSession(sessionId));
+  const cover = useSessionCover(projectId, machineForSession(sessionId));
 
   // The level pinned on the child Session from this panel ("" = untouched, the child runs at
   // its own level): mirrors the main composer's per-session pick, scoped to this child —

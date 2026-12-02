@@ -7,7 +7,7 @@ import {
   nameOnMachine,
   systemAppKey,
   useLocale,
-  useMachines,
+  useServers,
   usePageAgent,
   useProject,
   useRunningAppRecords,
@@ -42,7 +42,7 @@ export function useSidebarApps(pages: readonly OpenPage[] | undefined) {
       : currentAgent && projectId
         ? { projectId, agentId: currentAgent.agentId, machineId: null }
         : null;
-  const machines = useMachines().state;
+  const machines = useServers().machines;
   const systems = useSystemApps();
   const running = useRunningAppRecords();
   const { locale } = useLocale();
@@ -50,7 +50,7 @@ export function useSidebarApps(pages: readonly OpenPage[] | undefined) {
   const agentMachine = agent?.machineId;
   const rows = useMemo(() => {
     if (!projectId || !pages) return [];
-    const labels = new Map(machines?.machines.map((item) => [item.machineId, item.alias]));
+    const labels = new Map(machines.map((item) => [item.machineId, item.label]));
     const installedSystems = new Map(
       systemShortcutsOf(systems, projectId).map((shortcut) => [
         systemAppKey(shortcut.workbenchId),

@@ -115,10 +115,16 @@ async function fresh() {
   const strings = await import("../src/lib/strings");
   const { en } = await import("../src/lib/strings-en");
   strings.setActiveStrings(en);
+  // The machines module, and its conversation views held as the chat page holds them once the
+  // app boots — the machine's half of the notice (its sentence and its retry row) is the
+  // contributed standing's.
+  const machines = await import("@prismshadow/penguin-library-machine/web");
+  const views = await import("@prismshadow/penguin-library-session/web/chat/conversation-views");
+  views.setConversationViews(machines.machineConversationViews);
   return {
     en,
     failed: await import("@prismshadow/penguin-library-session/web/chat/history-load-failed"),
-    machines: await import("../src/state/machines"),
+    machines,
     auth: await import("../src/state/auth"),
     project: await import("../src/state/project"),
     sessionMachines: await import("../src/lib/session-machines"),
@@ -146,6 +152,11 @@ async function open(modules: Modules, onRetry: () => void, cause?: unknown) {
     ],
     { initialEntries: ["/chat"] },
   );
+  // The contributed standing's "Go to Machines" presses the face's navigate (bridge.ts), which
+  // the host hands to this router — the same handing-over the app does (plugin-host.ts). The
+  // host is provided inside this test's fresh module graph, the one the views were imported in.
+  const host = await import("@prismshadow/penguin-web-plugin/testing");
+  host.provideTestHost({ navigate: (to) => void router.navigate(to) });
   await mount(
     h(
       modules.auth.AuthProvider,

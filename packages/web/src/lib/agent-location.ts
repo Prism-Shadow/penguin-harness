@@ -12,7 +12,7 @@
  * beside the `?tab=` it already carries, and the page hands the machine to everything under it
  * through {@link AgentLocationContext}, so a tab reads it rather than having it threaded through.
  *
- * Each machine's whole Agent list, for the pages that list Agents, is lib/machine-agent-lists.ts.
+ * Each machine's whole Agent list, for the pages that list Agents, is the servers seam (state/servers.tsx) with the machines module's machine-agents.ts.
  */
 import { createContext, useContext } from "react";
 

@@ -1,13 +1,15 @@
 /**
  * What a conversation on a machine says while that machine is out of reach: its history lives
  * there, so a failed read is the machine's state, not the conversation's. Read from the one live
- * machines account (state/machines.tsx) through `machineLink`, the same reading the composer and
+ * machines account (the app's servers seam, state/servers.tsx) through `machineLink`, the
+ * same reading the composer and
  * the Agent settings page take, so the chat never disagrees with the Machines page.
  */
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
-import { ApiError, MachineLink, S, machineLink } from "@prismshadow/penguin-web/internal";
+import { ApiError, S } from "@prismshadow/penguin-web/internal";
 import { readMachine, retryReading } from "@prismshadow/penguin-web/internal-hub";
 import type { RetryReading } from "@prismshadow/penguin-web/internal-hub";
+import { machineLink, type MachineLink } from "./machine-link";
 
 export interface MachineAway {
   link: Exclude<MachineLink, "connected" | "unknown">;

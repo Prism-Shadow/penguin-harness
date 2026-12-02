@@ -2,40 +2,47 @@
 import { createElement } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
-import { useOfflineSessionHistory } from "@prismshadow/penguin-library-session/web/chat/offline-session-history";
+import { useOfflineSessionHistory } from "@prismshadow/penguin-library-machine/web/offline-history";
+import type { ChatOfflineRead } from "@prismshadow/penguin-web-plugin";
 import { forgetSessionMachines, rememberSessionMachine } from "../src/lib/session-machines";
+import { clearFleet, publishFleet } from "./helpers/machines";
 import { mount, unmountAll } from "./helpers/dom";
 
-const { open, machineList } = vi.hoisted(() => ({
+const { open, machines } = vi.hoisted(() => ({
   open: vi.fn(() => ({ close: vi.fn() })),
-  machineList: { machines: [] as MachineInfo[] },
+  machines: { list: [] as MachineInfo[] },
 }));
 vi.mock("../src/api/sse", async (original) => ({
   ...(await original<typeof import("../src/api/sse")>()),
   openHistoryStream: open,
 }));
-vi.mock("../src/state/machines", () => ({
-  useMachines: () => ({ state: machineList as MachinesResponse, settled: true }),
-}));
 
-type Stream = Parameters<typeof useOfflineSessionHistory>[3];
+/** Publishes the machines list as the module publishes it: raw store and servers seam alike. */
+const setMachines = (list: MachineInfo[]) => {
+  machines.list = list;
+  publishFleet(
+    { machines: list, imageVersion: null, job: null, jobs: [] } as unknown as MachinesResponse,
+    true,
+  );
+};
+
+type Read = ChatOfflineRead;
 const reconnect = vi.fn();
-const transfer: Stream["transfer"] = { window: null, older: null, fill: null };
 const empty: never[] = [];
-function Display({ session, stream }: { session: string; stream: Stream }) {
-  const reading = useOfflineSessionHistory("p", "u", session, stream, empty);
+function Display({ session, read }: { session: string; read: Read }) {
+  const reading = useOfflineSessionHistory("p", "u", session, read, empty);
   return createElement("div", {}, reading?.alias ?? "live");
 }
-const streamFor = (sessionId: string): Stream => ({
+const readFor = (sessionId: string): Read => ({
   sessionId,
-  historyMachineId: null,
-  loading: true,
-  error: null,
-  errorCause: null,
-  reconnect,
-  retry: () => {},
+  machineId: null,
   held: false,
-  transfer,
+  loading: true,
+  failed: false,
+  failureCause: null,
+  waitingReason: null,
+  retry: () => {},
+  reconnect,
 });
 
 beforeEach(() => {
@@ -46,30 +53,21 @@ beforeEach(() => {
 afterEach(async () => {
   await unmountAll();
   forgetSessionMachines();
-  machineList.machines = [];
+  clearFleet();
 });
 
 it("believes a session's confirmed disconnect even while the machine list still shows a connection", async () => {
-  machineList.machines = [
+  setMachines([
     { machineId: "box", alias: "studio", connection: { pid: 1 }, local: false },
-  ] as MachineInfo[];
+  ] as MachineInfo[]);
   forgetSessionMachines();
-  const stream = { ...streamFor("remote"), historyMachineId: "box" };
-  const ui = await mount(createElement(Display, { session: "remote", stream }));
+  const read = { ...readFor("remote"), machineId: "box" };
+  const ui = await mount(createElement(Display, { session: "remote", read }));
   expect(ui.container.textContent).toBe("live");
-  const waiting: Stream["transfer"]["window"] = {
-    phase: "window",
-    machineId: "box",
-    doneBytes: 0,
-    totalBytes: 0,
-    doneLines: 0,
-    totalLines: 0,
-    waiting: { reason: "not_connected", attempt: 1, maxAttempts: 5, nextAt: 0 },
-  };
   await ui.rerender(
     createElement(Display, {
       session: "remote",
-      stream: { ...stream, transfer: { ...transfer, window: waiting } },
+      read: { ...read, waitingReason: "not_connected" },
     }),
   );
   expect(ui.container.textContent).toBe("studio");
@@ -77,10 +75,10 @@ it("believes a session's confirmed disconnect even while the machine list still 
 });
 
 it("keeps a local conversation live when the machine list contains an uninstalled entry", async () => {
-  machineList.machines = [
+  setMachines([
     { machineId: null, alias: "unused", connection: null, local: false },
-  ] as MachineInfo[];
-  const ui = await mount(createElement(Display, { session: "here", stream: streamFor("here") }));
+  ] as MachineInfo[]);
+  const ui = await mount(createElement(Display, { session: "here", read: readFor("here") }));
   expect(ui.container.textContent).toBe("live");
   expect(open).not.toHaveBeenCalled();
 });
@@ -92,13 +90,13 @@ it("keeps the open transcript on disconnect and starts fresh subscriptions once 
     connection: null,
     local: false,
   } as MachineInfo;
-  machineList.machines = [machine];
-  const stream = { ...streamFor("remote"), loading: false };
-  const ui = await mount(createElement(Display, { session: "remote", stream }));
+  setMachines([machine]);
+  const read = { ...readFor("remote"), loading: false };
+  const ui = await mount(createElement(Display, { session: "remote", read }));
   expect(ui.container.textContent).toBe("studio");
   expect(open).not.toHaveBeenCalled();
-  machineList.machines = [{ ...machine, connection: { pid: 1 } } as MachineInfo];
-  await ui.rerender(createElement(Display, { session: "remote", stream }));
-  await ui.rerender(createElement(Display, { session: "remote", stream }));
+  setMachines([{ ...machine, connection: { pid: 1 } } as MachineInfo]);
+  await ui.rerender(createElement(Display, { session: "remote", read }));
+  await ui.rerender(createElement(Display, { session: "remote", read }));
   expect(reconnect).toHaveBeenCalledTimes(1);
 });

@@ -84,10 +84,10 @@ import {
   S,
   apiErrorText,
   formatDateTime,
-  machineLink,
   toneInk,
   type Tone,
-  useMachines,
+  useServers,
+  useServerLink,
   useProject,
   toastApiError,
   toastFailure,
@@ -301,15 +301,14 @@ export function useMessagingBinding(
 ): MessagingBindingEditorState {
   const { poll, onChanged, onLoadFailed } = opts;
   const projectId = useProject().currentProject?.projectId ?? null;
-  const machines = useMachines();
+  const machines = useServers();
   const { machineId } = bindingLocation(sessionId);
-  const link = machineId === null ? null : machineLink(machines.state, machines.settled, machineId);
+  const link = useServerLink(machineId);
   /** The machine's ssh alias, its id until the list has named it. */
   const alias =
     machineId === null
       ? null
-      : (machines.state?.machines.find((m) => !m.local && m.machineId === machineId)?.alias ??
-        machineId);
+      : (machines.machines.find((m) => !m.local && m.machineId === machineId)?.label ?? machineId);
   /** When the state on screen was last read from the machine, tagged with its Session. */
   const [readAt, setReadAt] = useState<{ sessionId: string; at: string } | null>(null);
   const asOf = readAt?.sessionId === sessionId ? readAt.at : null;

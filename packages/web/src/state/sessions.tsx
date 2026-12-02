@@ -77,8 +77,7 @@ import { createStore } from "zustand/vanilla";
 import * as api from "../api/endpoints";
 import { ApiError } from "../api/client";
 import { probeSession } from "../api/session-probe";
-import { openMachineEvents, openUserEvents } from "../api/sse";
-import { publishMachinesChanged, useMachines } from "./machines";
+import { openUserEvents } from "../api/sse";
 import type { UserEventHandler } from "./user-events";
 import { WORKBENCH_BUILDING_EVENT, WORKBENCH_UPDATED_EVENT } from "../lib/workbench-tabs";
 import { publishUserEvent } from "../lib/amsp/user-events";
@@ -94,13 +93,14 @@ import {
   rememberMachineSessions,
 } from "../lib/machine-cache";
 import {
-  machineAgentsOutOfReach,
-  readMachineAgents,
-  subscribeMachineAgentsChanged,
-} from "../lib/machine-agent-lists";
+  readServerAgents,
+  serverAgentsOutOfReach,
+  subscribeServerAgentsChanged,
+  useServers,
+} from "./servers";
+import { setSessionEventRouter } from "./session-events";
 import { setTerminalMachines } from "../lib/terminal-machines";
 import { noteLocalShown, useLocalShown } from "../lib/local-first";
-import { machineIdOf } from "../lib/workspace-machines";
 import {
   SIDEBAR_PAGE_SIZE,
   activityKeyOf,
@@ -1656,15 +1656,8 @@ export function applyUserEvent(
   /** The machine the event came from; null for this server. */
   source: string | null = null,
 ): void {
-  // The machines list changed — a job moved, a connection came or went: every surface reading
-  // the machines reads them again (state/machines.tsx).
-  if (ev.type === "machines_changed") {
-    if (source === null) publishMachinesChanged();
-    return;
-  }
-  // The served web assets were hot-swapped (dev watch-push / platform upgrade): reload so this
-  // window runs the new code. Only this server's word counts: a machine's web being pushed is
-  // that machine's affair, and this window is not running it.
+  // `machines_changed` is the machines account's own event now (the machines module's share of
+  // the stream answers it); the web_updated check below is this server's word only, as before.
   if (ev.type === "web_updated") {
     if (source === null) onWebUpdated();
     return;
@@ -1868,7 +1861,8 @@ export function SessionsProvider({
    * The Project's machines, whose Sessions belong in this list too — the ones this server
    * holds a connection to, and the ones it does not, which contribute their cached rows and
    * mark the list as incomplete. Read from the one live account of the machines
-   * (state/machines.tsx), which the server keeps current: a machine that comes back is listed
+   * (the servers seam, state/servers.tsx), which the server keeps current: a machine that comes
+   * back is listed
    * the moment the server says so. A machine being brought back (`reconnect`) is asked nothing
    * until it is: its connection may be up while its server is not. Nothing here connects.
    *
@@ -1876,26 +1870,27 @@ export function SessionsProvider({
    * the old behaviour: this server's Sessions, listed. That is the right failure — a partial
    * list beats none.
    */
-  const machines = useMachines();
+  const machines = useServers();
   const machineFacts = useMemo(() => {
-    const installed = (machines.state?.machines ?? []).filter(
-      (machine) => !machine.local && machine.installed !== null && machine.machineId !== null,
+    // The fleet as the machines feature resolves it: every installed machine with an id, its
+    // link already judged — held is exactly its "connected" (its connection up, nothing being
+    // brought back), offline the rest of them.
+    const listed = machines.machines.filter(
+      (machine) => !machine.local && machine.installed && machine.machineId !== null,
     );
-    const isHeld = (machine: (typeof installed)[number]) =>
-      machine.connection !== null && machine.reconnect === undefined;
-    const ids = (list: typeof installed) =>
-      list.map(machineIdOf).filter((id): id is string => id !== null);
+    const ids = (list: typeof listed) =>
+      list.map((machine) => machine.machineId).filter((id): id is string => id !== null);
     return {
-      held: ids(installed.filter(isHeld)),
-      offline: ids(installed.filter((machine) => !isHeld(machine))),
+      held: ids(listed.filter((machine) => machine.link === "connected")),
+      offline: ids(listed.filter((machine) => machine.link !== "connected")),
       /**
        * machineId → its ssh alias. What the list is FOR: a Workspace group from another machine
        * is named with the alias that reaches it, and an alias is the only part of a machine a
        * person recognises.
        */
-      labels: installed.map((machine) => [machine.machineId, machine.alias] as const),
+      labels: listed.map((machine) => [machine.machineId, machine.label] as const),
     };
-  }, [machines.state]);
+  }, [machines.machines]);
   // Strings, so an unchanged answer keeps its identity and effects keyed on them stay put.
   const machineIdsKey = machineFacts.held.join(",");
   const offlineMachineIdsKey = machineFacts.offline.join(",");
@@ -1919,7 +1914,7 @@ export function SessionsProvider({
   const [machineAgents, setMachineAgents] = useState<Scoped<string> | null>(null);
   /** Bumped when a page changed a machine's Agents (created, deleted one): its list is read again. */
   const [machineAgentsTick, setMachineAgentsTick] = useState(0);
-  useEffect(() => subscribeMachineAgentsChanged(() => setMachineAgentsTick((n) => n + 1)), []);
+  useEffect(() => subscribeServerAgentsChanged(() => setMachineAgentsTick((n) => n + 1)), []);
   useEffect(() => {
     if (projectId === null) {
       setMachineAgents(null);
@@ -1931,9 +1926,9 @@ export function SessionsProvider({
     const remembered = (machineId: string) =>
       cachedMachineAgents(projectId, machineId).map((agent) => agent.agentId);
     // A machine out of reach is asked again once it is back; one that stayed held and answered
-    // in this page load is not asked again (lib/machine-agent-lists.ts `readMachineAgents`), and
+    // in this page load is not asked again (the seam's `readServerAgents`), and
     // a list a page is reading at the same moment is one request between them.
-    for (const machineId of offline) machineAgentsOutOfReach(projectId, machineId);
+    for (const machineId of offline) serverAgentsOutOfReach(projectId, machineId);
     void (async () => {
       const answers = await Promise.all([
         ...offline.map(async (machineId) => [machineId, remembered(machineId)] as const),
@@ -1942,7 +1937,7 @@ export function SessionsProvider({
           // was last seen running stands in, as for one out of reach.
           if (!shown) return [machineId, remembered(machineId)] as const;
           try {
-            const listed = await readMachineAgents(projectId, machineId);
+            const listed = await readServerAgents(projectId, machineId);
             return [machineId, listed.map((agent) => agent.agentId)] as const;
           } catch {
             return [machineId, remembered(machineId)] as const;
@@ -2049,27 +2044,17 @@ export function SessionsProvider({
     return () => conn.close();
   }, [store, userEvents]);
 
-  // The machines aggregate (GET /api/projects/:projectId/machines/events): one stream for every
-  // connected machine, each event routed as that machine's word — the routing the retired HTTP
-  // relay once fed into this server's own stream — and re-published wrapped, so every subscriber
-  // of this channel (the archive page) keeps seeing the shape it always did. The hub's own
-  // events (resync_required after a replay the buffer could not honour) are this server's: the
-  // list facts missed are this list's. Reconnects on Project switches; the stream is per Project.
-  // Opened once this window's own content is on screen: it is what sets the hub dialling the
-  // machines.
+  // The routing other streams hand their server events to (state/session-events.ts): the
+  // machines aggregate's words, chiefly, routed as the machine's — the same dispatch the local
+  // entry-server stream's events go through above. Registered first, so a stream a contributed
+  // provider opens once this window's content is shown routes from its first event; cleared on
+  // unmount, so a late event routes nowhere rather than into a torn-down store.
   useEffect(() => {
-    if (projectId === null || !shown) return;
-    const conn = openMachineEvents(projectId, {
-      onMachineEvent: (machineId, event) => {
-        applyUserEvent(store, userEvents, event, () => window.location.reload(), machineId);
-        publishUserEvent({ type: "machine_event", machineId, event });
-      },
-      onHubEvent: (ev) => {
-        applyUserEvent(store, userEvents, ev, () => window.location.reload());
-      },
-    });
-    return () => conn.close();
-  }, [store, projectId, shown, userEvents]);
+    setSessionEventRouter((ev, source) =>
+      applyUserEvent(store, userEvents, ev, () => window.location.reload(), source),
+    );
+    return () => setSessionEventRouter(null);
+  }, [store, userEvents]);
 
   // The store is told about a Project switch in the effect above, one commit after useProject()
   // reports it — and in that commit every descendant's effects run before this Provider's. So

@@ -11,7 +11,7 @@ import type {
   PluginIndexEntry,
 } from "@prismshadow/penguin-server/api";
 import * as api from "@prismshadow/penguin-web/internal";
-import { createCatalogStore, useMachineCatalogs } from "@prismshadow/penguin-web/internal";
+import { createCatalogStore, useServerCatalogs } from "@prismshadow/penguin-web/internal";
 import type { MachineMarketData } from "./market-rows";
 
 const libraries = createCatalogStore<PluginGroupItem[]>(
@@ -141,12 +141,12 @@ export interface MachineMarket extends MachineMarketData {
 
 /**
  * Every machine's library, registry index and running modules, each read on that machine
- * through this server's proxy (lib/machine-catalogs.ts), in the machines list's order.
+ * through this server's proxy (the machines module's machine-catalogs.ts), in the machines list's order.
  */
 export function useMachineMarkets(projectId: string | null): MachineMarket[] {
-  const libs = useMachineCatalogs(libraries, projectId, loadLibrary);
-  const registry = useMachineCatalogs(indexes, projectId, loadIndex);
-  const installed = useMachineCatalogs(deployments, projectId, api.getInstalledPlugins);
+  const libs = useServerCatalogs(libraries, projectId, loadLibrary);
+  const registry = useServerCatalogs(indexes, projectId, loadIndex);
+  const installed = useServerCatalogs(deployments, projectId, api.getInstalledPlugins);
   return libs.map((library, i) => {
     const index = registry[i]!;
     const running = installed[i]!;

@@ -35,7 +35,7 @@ import { rememberMachineSessions } from "../src/lib/machine-cache";
 import { forgetSessionMachines, machineForSession } from "../src/lib/session-machines";
 import { setActiveStrings, zh } from "../src/lib/strings";
 import { en } from "../src/lib/strings-en";
-import { publishMachinesChanged } from "../src/state/machines";
+import { publishMachinesChanged } from "@prismshadow/penguin-library-machine/web";
 import { AGENT_ID, PROJECT_ID, agentConfig, agentServer, mountAgentApp } from "./helpers/agent-app";
 import type { AgentServer } from "./helpers/agent-app";
 import { button, click, run, unmountAll, waitFor } from "./helpers/dom";

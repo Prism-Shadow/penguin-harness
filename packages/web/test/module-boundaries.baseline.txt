@@ -13,3 +13,10 @@ internal-hub.ts -> features/schedules/index.ts
 internal-hub.ts -> features/semantic-id/index.ts
 internal-hub.ts -> features/skills/index.ts
 internal-hub.ts -> features/todos/index.ts
+#
+# Edges the alias table carries (`@prismshadow/penguin-library-*/web/…`), which the scan now
+# resolves across the roots it compiles in. Each is a library module's inner file reached from
+# `src/` without its index — the same shape the lines above name, left as they were.
+internal-hub.ts -> library/model/src/web/models/connection.ts
+internal-hub.ts -> library/session/src/web/chat/history-loading.tsx
+lib/strings.ts -> library/model/src/web/models/model-sort.ts

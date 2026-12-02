@@ -20,7 +20,7 @@ import {
   parseSessionWorkbenchPage,
   sessionWorkbenchEntries,
   sessionWorkbenchPage,
-  useMachineAgents,
+  useServerAgents,
   usePageWorkspace,
   useProject,
 } from "@prismshadow/penguin-web/internal";
@@ -135,7 +135,7 @@ function SessionPicker({
   project: string;
 }) {
   const { agents } = useProject();
-  const { lists } = useMachineAgents(project);
+  const { lists } = useServerAgents(project);
   const workspace = usePageWorkspace();
   const sources = useMemo(() => mixAgents(agents, lists, { liveOnly: true }), [agents, lists]);
   const [query, setQuery] = useState("");

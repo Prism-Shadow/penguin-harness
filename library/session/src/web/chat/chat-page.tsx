@@ -3,6 +3,7 @@ import { AppWindow, Skeleton, WallpaperSurface, WindowStack } from "@prismshadow
 import { publishPageAgent, usePaneFocus } from "@prismshadow/penguin-web/internal";
 
 import { useChatController } from "./session/use-chat-controller";
+import { useSessionCover } from "./conversation-views";
 import { createMainChatView } from "./body/main-chat-view";
 import { renderMainChatToolbar } from "./toolbar/main-chat-toolbar";
 import { VoiceScope } from "./voice/voice-scope";
@@ -14,6 +15,16 @@ export function ChatPage() {
   const focused = usePaneFocus();
   const controller = useChatController();
   const { projectId, pageAgentId, pageMachineId } = controller;
+  // The conversation's machine out of reach: the contributed covers (ChatModule.sessionCovers)
+  // read for it — every one of them, so a cover that stops applying between renders takes no
+  // later cover's hooks with it (conversation-views.ts). The controller has already resolved
+  // the machine (the routed host, or the Session's owner) — the same one the composer's notices
+  // read for — so the page does not re-look it up in the sessions' owner map, which a hosted
+  // conversation may not be in yet. A draft has no conversation: no cover applies to it.
+  // The offline view's own cover, when there is one, goes first in the composer
+  // (main-chat-view.ts).
+  const coverMachineId = controller.draft ? null : pageMachineId;
+  const sessionCover = useSessionCover(projectId, coverMachineId);
   // The sidebar's app list follows the Agent this page renders under, on the server it lives on:
   // a conversation on a machine runs that machine's copy (lib/page-agent.ts).
   useEffect(
@@ -34,6 +45,7 @@ export function ChatPage() {
     ...controller,
     projectId,
     pageAgentId,
+    sessionCover,
   });
   return (
     // bg-canvas: the chat column is the page, so it takes the theme's page colour — white and

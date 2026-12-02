@@ -4,7 +4,8 @@
  * Most of those surfaces know an Agent by its id alone — a session row, a subagent chip, a
  * topology node, a picker row — so the picture is found here, in the Agent lists the page
  * already holds: this server's (state/project.tsx), and each machine's as last read there
- * (lib/machine-agent-lists.ts), since the same id on a machine is another Agent. A list's
+ * (the machines module's machine-agents.ts), since the same id on a machine is another
+ * Agent. A list's
  * `avatarRev` names the picture; the URL is built here and nowhere else, and an Agent without
  * one gets no URL, so `AgentAvatar` draws its default.
  *
@@ -15,7 +16,7 @@ import { useCallback } from "react";
 import type { AgentSummary } from "@prismshadow/penguin-server/api";
 import * as api from "../api/endpoints";
 import { useProjectIfAny } from "../state/project";
-import { useHeldMachineAgents } from "./machine-agent-lists";
+import { useHeldServerAgents } from "../state/servers";
 
 const NO_AGENTS: readonly AgentSummary[] = [];
 
@@ -38,7 +39,7 @@ export function useAgentAvatarSrc(): AgentAvatarSrc {
   const project = useProjectIfAny();
   const projectId = project?.currentProject?.projectId ?? null;
   const agents = project?.agents ?? NO_AGENTS;
-  const machines = useHeldMachineAgents(projectId);
+  const machines = useHeldServerAgents(projectId);
   return useCallback(
     (agentId, machineId = null) => {
       if (projectId === null) return undefined;

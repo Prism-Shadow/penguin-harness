@@ -30,7 +30,10 @@
 import { describe, expect, it } from "vitest";
 import type { ServerEvent, SessionInfo, SessionStatus } from "@prismshadow/penguin-server/api";
 import { applyUserEvent, createSessionsStore } from "../src/state/sessions";
-import { subscribeMachinesChanged } from "../src/state/machines";
+import {
+  machinesUserEvents,
+  subscribeMachinesChanged,
+} from "@prismshadow/penguin-library-machine/web";
 import { isSessionUnread, markSessionSeen, type SessionSeenState } from "../src/lib/session-seen";
 
 import { sessionBackgroundTasks, sessionRowActivity } from "../src/lib/session-activity";
@@ -540,9 +543,15 @@ describe("a machine's events, delivered on the aggregate", () => {
     const stop = subscribeMachinesChanged(() => {
       told += 1;
     });
-    applyUserEvent(store, [], { type: "machines_changed" }, neverReload);
+    applyUserEvent(store, [machinesUserEvents], { type: "machines_changed" }, neverReload);
     // Only this server speaks for the machines list: a machine's word about its own is not it.
-    applyUserEvent(store, [], { type: "machines_changed" }, neverReload, "gpu-box");
+    applyUserEvent(
+      store,
+      [machinesUserEvents],
+      { type: "machines_changed" },
+      neverReload,
+      "gpu-box",
+    );
     stop();
     expect(told).toBe(1);
     expect(store.getState().sessions).toBe(before);

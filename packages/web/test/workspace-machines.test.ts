@@ -5,12 +5,14 @@
  */
 import { describe, expect, it } from "vitest";
 import type { MachineInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
+import { fleetMachines } from "@prismshadow/penguin-library-machine/web";
 import {
   isElsewhere,
   machineLabel,
   recordedMachineId,
   workspaceMachines,
 } from "../src/lib/workspace-machines";
+import type { FleetMachine } from "../src/state/servers";
 
 const machine = (over: Partial<MachineInfo> & { alias: string }): MachineInfo => ({
   id: `ssh:${over.alias}`,
@@ -25,12 +27,9 @@ const machine = (over: Partial<MachineInfo> & { alias: string }): MachineInfo =>
   ...over,
 });
 
-const state = (machines: MachineInfo[]): MachinesResponse => ({
-  machines,
-  imageVersion: "9.9.9",
-  job: null,
-  jobs: [],
-});
+/** The fleet the machines domain derives from the raw list (settled: the list has answered). */
+const fleet = (machines: MachineInfo[]): readonly FleetMachine[] =>
+  fleetMachines({ machines, imageVersion: "9.9.9", job: null, jobs: [] } as MachinesResponse, true);
 
 const INSTALL = { version: "9.9.9", at: "2026-08-24T12:00:00.000Z" };
 const here = machine({
@@ -59,18 +58,18 @@ describe("workspaceMachines", () => {
   });
   const neverInstalled = machine({ alias: "just-an-ssh-host" });
 
-  it("is empty before the list has loaded", () => {
-    expect(workspaceMachines(null)).toEqual([]);
+  it("is empty for an empty fleet — a settled answer with no machines offers nothing", () => {
+    expect(workspaceMachines(fleet([]))).toEqual([]);
   });
 
   it("always offers this machine, as the null id the registry stores for it", () => {
-    expect(workspaceMachines(state([here]))).toEqual([
+    expect(workspaceMachines(fleet([here]))).toEqual([
       { id: null, label: "workstation", local: true, selectable: true },
     ]);
   });
 
   it("offers a connected machine by its own id, labelled by its alias", () => {
-    expect(workspaceMachines(state([here, connected]))[1]).toEqual({
+    expect(workspaceMachines(fleet([here, connected]))[1]).toEqual({
       id: "noeSE0FFHhNXl2J5",
       label: "far-box",
       local: false,
@@ -79,31 +78,31 @@ describe("workspaceMachines", () => {
   });
 
   it("offers an installed machine even with no tunnel — browsing goes over ssh", () => {
-    const [, cold] = workspaceMachines(state([here, installedNotConnected]));
+    const [, cold] = workspaceMachines(fleet([here, installedNotConnected]));
     expect(cold).toMatchObject({ label: "cold", selectable: true });
     expect(cold?.reason).toBeUndefined();
   });
 
   it("lists a connected machine that has no identity yet, with its own reason", () => {
-    const [, ghost] = workspaceMachines(state([here, connectedNameless]));
+    const [, ghost] = workspaceMachines(fleet([here, connectedNameless]));
     expect(ghost).toMatchObject({ label: "ghost", selectable: false, reason: "no-identity" });
   });
 
   it("gives a usable machine no reason at all, so a reason always means a problem", () => {
-    for (const entry of workspaceMachines(state([here, connected]))) {
+    for (const entry of workspaceMachines(fleet([here, connected]))) {
       expect(entry.selectable).toBe(true);
       expect(entry.reason).toBeUndefined();
     }
   });
 
   it("still leaves out plain ssh hosts — 45 config entries are not 45 failures", () => {
-    const listed = workspaceMachines(state([here, neverInstalled, machine({ alias: "another" })]));
+    const listed = workspaceMachines(fleet([here, neverInstalled, machine({ alias: "another" })]));
     expect(listed.map((m) => m.label)).toEqual(["workstation"]);
   });
 });
 
 describe("machineLabel", () => {
-  const machines = workspaceMachines(state([here, connected]));
+  const machines = workspaceMachines(fleet([here, connected]));
 
   it("names this machine and a connected one", () => {
     expect(machineLabel(machines, null)).toBe("workstation");

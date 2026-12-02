@@ -53,8 +53,40 @@ import { MessagingModule } from "@prismshadow/penguin-library-messaging/web";
 import { WorkspaceModule } from "@prismshadow/penguin-library-workspace/web";
 import { TracesWebModule } from "@prismshadow/penguin-library-trace/web";
 
+/**
+ * The root's children, in their mount order, as a value: what a composition that boots a subset
+ * of the app takes (a test booting it without one feature, say). The decorator below spells the
+ * same list out in full — the generator reads the decorator's argument off the source and never
+ * runs the package, so it cannot follow a reference. Change both together.
+ */
+export const WebRootChildren: readonly ModuleClass[] = [
+  WebAppModule,
+  SidebarModule,
+  MainSidebarBadgesModule,
+  SessionsModule,
+  ChatModule,
+  AgentsWebModule,
+  AppCenterModule,
+  ModelsModule,
+  PluginsModule,
+  MachinesModule,
+  UsageModule,
+  TerminalModule,
+  WorkbenchesModule,
+  CompanyModule,
+  SettingsModule,
+  SchedulesModule,
+  SessionListModule,
+  ProjectsWebModule,
+  MessagingModule,
+  DockModule,
+  WorkspaceModule,
+  TracesWebModule,
+];
+
 @Module({
   children: [
+    // The same list as WebRootChildren above — spelled out for the generator (see its comment).
     WebAppModule,
     SidebarModule,
     MainSidebarBadgesModule,

@@ -39,15 +39,13 @@ import {
   useCountdown,
   useElapsedPast,
 } from "@prismshadow/penguin-ui";
-import { HistoryMachineRetry } from "./history-machine-retry";
 import {
   S,
   machineForSession,
   transferAmount,
-  useMachines,
+  useServers,
 } from "@prismshadow/penguin-web/internal";
-
-import { machineAway } from "./machine-away";
+import { conversationViews } from "./conversation-views";
 
 /** How long a read may take before its progress replaces the skeleton. */
 const SKELETON_MS = 1_000;
@@ -57,12 +55,11 @@ const SKELETON_MS = 1_000;
  * row that names the machine waits for it, so its words do not change when the name arrives.
  */
 function useMachineAlias(machineId: string | null): { alias: string | null; known: boolean } {
-  const machines = useMachines();
+  const machines = useServers();
   const alias =
     machineId === null
       ? null
-      : (machines.state?.machines.find((m) => !m.local && m.machineId === machineId)?.alias ??
-        null);
+      : (machines.machines.find((m) => !m.local && m.machineId === machineId)?.label ?? null);
   return { alias, known: machineId === null || alias !== null || machines.settled };
 }
 
@@ -166,9 +163,11 @@ export function HistoryLoading({
 }) {
   const [since] = useState(() => Date.now());
   const past = useElapsedPast(since, SKELETON_MS);
-  const machines = useMachines();
   const machineId = progress?.machineId ?? machineForSession(sessionId);
   const { alias, known } = useMachineAlias(machineId);
+  // The machine's own retry row while it reads as away — the contributed standing's
+  // (ChatModule.offlineHistory); null while nothing is known to be wrong with the machine.
+  const standing = conversationViews().useStanding(projectId, machineId);
   if (!past || machineId === null || !known) {
     return (
       <div className="space-y-3 p-6">
@@ -178,8 +177,6 @@ export function HistoryLoading({
       </div>
     );
   }
-
-  const away = machineAway(machines.state, machines.settled, machineId);
 
   const total = progress?.totalBytes ?? 0;
   return (
@@ -193,8 +190,8 @@ export function HistoryLoading({
           className="justify-center text-left"
         />
         <div className="min-h-5 text-sm">
-          {away !== null && away.retry !== null ? (
-            <HistoryMachineRetry projectId={projectId} away={away} />
+          {standing?.retry != null ? (
+            <>{standing.retry}</>
           ) : progress !== null && progress.waiting !== null ? (
             <LinkRetry
               waiting={progress.waiting}

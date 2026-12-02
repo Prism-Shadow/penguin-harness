@@ -12,7 +12,7 @@ import { createElement as h } from "react";
 import type { MachinesResponse } from "@prismshadow/penguin-server/api";
 import { AuthProvider } from "../src/state/auth";
 import { ProjectProvider } from "../src/state/project";
-import { MachinesProvider } from "../src/state/machines";
+import { MachinesProvider } from "@prismshadow/penguin-library-machine/web";
 import { SessionsProvider, useSessions } from "../src/state/sessions";
 import { ADMIN_ME } from "./helpers/admin-settings";
 import { mount, settle, unmountAll, waitFor } from "./helpers/dom";

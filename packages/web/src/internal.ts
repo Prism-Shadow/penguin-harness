@@ -27,7 +27,8 @@ export * from "./api/client";
 export * from "./api/endpoints";
 export * from "./api/tool-types";
 export * from "./api/sse";
-export { useMachines } from "./state/machines";
+export * from "./state/servers";
+export * from "./state/session-events";
 export * from "./components/ui/avatar-picker";
 export * from "./components/ui/stat-hint";
 export * from "./lib/agent-avatar";
@@ -50,7 +51,6 @@ export * from "./lib/format";
 export * from "./lib/history/history-read";
 export * from "./lib/instant-setting";
 export * from "./lib/local-first";
-export * from "./lib/machine-agent-lists";
 export * from "./lib/machine-link";
 export * from "./lib/model-grouping";
 export * from "./lib/model-group-order";
@@ -83,7 +83,6 @@ export * from "./lib/workbench-shortcut";
 export * from "./lib/workbench-tabs";
 export * from "./state/auth";
 export * from "./state/locale";
-export * from "./state/machines";
 export * from "./state/project";
 export * from "./state/theme";
 export * from "./state/use-tool-bindings";
@@ -199,7 +198,6 @@ export { elidedArgumentsPreview, elidedPreview } from "./lib/history/elided-prev
 export { transferAmount } from "./lib/history/transfer-amount";
 export { isLongPaste, longPasteFileName } from "./lib/long-paste";
 export * from "./lib/machine-cache";
-export { useMachineModels } from "./lib/machine-models";
 export type {
   MainSidebarProps,
   SidebarBindingReader,
@@ -324,7 +322,6 @@ export * from "./lib/frame-context";
 export * from "./lib/frame-location";
 export * from "./lib/frame-messages";
 export * from "./lib/host-history";
-export * from "./lib/machine-catalogs";
 export * from "./lib/page-frame";
 export * from "./lib/page-workspace";
 export * from "./lib/palette-actions";

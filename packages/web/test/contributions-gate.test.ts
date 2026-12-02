@@ -24,7 +24,10 @@ import { mount, settle, unmountAll, waitFor } from "./helpers/dom";
 import { json, stubFetch } from "./helpers/fetch";
 
 const viewer = vi.hoisted(() => ({ userId: "bob" }));
-vi.mock("../src/state/auth", () => ({ useAuth: () => ({ user: { userId: viewer.userId } }) }));
+vi.mock("../src/state/auth", () => ({
+  useAuth: () => ({ user: { userId: viewer.userId } }),
+  useAuthIfAny: () => ({ user: { userId: viewer.userId } }),
+}));
 
 const BoardPart = gatedComponent("BoardWebModule", () => createElement("p", null, "board part"));
 

@@ -32,7 +32,7 @@ import { createElement as h } from "react";
 import type { DirEntryInfo, MachinesResponse } from "@prismshadow/penguin-server/api";
 import { AuthProvider } from "../src/state/auth";
 import { ProjectProvider } from "../src/state/project";
-import { MachinesProvider } from "../src/state/machines";
+import { MachinesProvider } from "@prismshadow/penguin-library-machine/web";
 import { SessionsProvider } from "../src/state/sessions";
 import { WorkspaceFinder } from "@prismshadow/penguin-library-workspace/web/workspace-finder";
 import { S } from "../src/lib/strings";

@@ -2,7 +2,8 @@
 /**
  * A machine's Agents on the Agents page (the agents feature's agents-page.tsx): that machine's own,
  * never folded into this server's (lib/agent-location.ts), and listed beside them in one list
- * (lib/machine-agent-lists.ts), the way the sidebar mixes machine Workspaces with local ones.
+ * (the machines domain's machine-agents.ts), the way the sidebar mixes machine Workspaces with
+ * local ones.
  *
  * - Given this server's `helper` and a connected machine that has a `default_agent` and a
  *   `helper` of its own, the page lists all three in one list, by creation, no section for the

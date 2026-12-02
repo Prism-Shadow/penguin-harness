@@ -108,7 +108,13 @@ function RunningList() {
 
 async function open(
   workbenches: WorkbenchInfo[],
-  options: { layout?: AppCenterLayout; building?: string[]; otherProject?: boolean } = {},
+  options: {
+    layout?: AppCenterLayout;
+    building?: string[];
+    otherProject?: boolean;
+    /** Runs against the fake server once it exists, before the page mounts (a read to refuse). */
+    beforeMount?: (server: ReturnType<typeof agentServer>) => void;
+  } = {},
 ) {
   setActiveStrings(en);
   const server = agentServer(undefined, {
@@ -116,6 +122,7 @@ async function open(
     ...(options.layout !== undefined ? { appCenterLayout: options.layout } : {}),
     ...(options.otherProject === true ? { otherProject: true } : {}),
   });
+  options.beforeMount?.(server);
   for (const id of options.building ?? []) server.setBuilding(id, true);
   const router = await mountAgentApp(h(ThemeProvider, null, h(AppCenterPage)), {
     route: "/apps",
@@ -425,6 +432,27 @@ it("says how many apps of a folder are running, on the folder's tile", async () 
   );
 });
 
+it("keeps a folder's machine app while the machines list itself cannot be read", async () => {
+  // A stored arrangement holding a machine's app (gpu1's copy of `board`): its tile can only be
+  // drawn once the fleet's list names gpu1 and gpu1 answers the catalog read.
+  const layout: AppCenterLayout = {
+    v: 1,
+    items: [{ type: "folder", id: "ftools", name: "Tools", apps: [key("board"), "gpu1:a1/board"] }],
+  };
+  const { server } = await open([workbench("board")], {
+    layout,
+    // The fleet's read fails before any answer: the account settles, but the machines it could
+    // not read are no inventory — the stored app of a machine it says nothing about is kept.
+    beforeMount: (server) => server.failNext(null, /\/machines$/),
+  });
+  await until(() => folderButton("Tools") !== undefined);
+  await settle();
+  await settle();
+  // Nothing pruned the folder: the arrangement on the server is exactly the stored one, with
+  // the machine app still a member (its read failed, nothing confirmed it gone).
+  expect(server.appCenterLayout()).toEqual(layout);
+  expect(server.writes(`/api/projects/${PROJECT_ID}/app-center/layout`)).toEqual([]);
+});
 it("ends the apps of a Project when the viewer switches to another", async () => {
   await open([workbench("board")], { otherProject: true });
   await click(tileButton(key("board")));

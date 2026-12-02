@@ -56,7 +56,7 @@ import {
   toneInk,
   useProject,
   useAgentLocation,
-  useMachineInfo,
+  useServerInfo,
   toastApiError,
   failureNode,
 } from "@prismshadow/penguin-web/internal";
@@ -550,7 +550,7 @@ export function ApiTab({
    * server, on the port it listens on over there.
    */
   const machineId = useAgentLocation();
-  const machine = useMachineInfo(machineId);
+  const machine = useServerInfo(machineId);
   const reloadAgents = useCallback(
     () => (machineId === null ? reloadHere() : Promise.resolve()),
     [machineId, reloadHere],

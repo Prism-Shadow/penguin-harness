@@ -5,7 +5,7 @@ import {
   sameMemoryChanges,
   sessionKnownHere,
 } from "@prismshadow/penguin-web/internal";
-import type { StreamModel } from "@prismshadow/penguin-web/internal";
+import type { ChatItem, StreamModel } from "@prismshadow/penguin-web/internal";
 
 import { useOutlineRailFit } from "../conversation-outline";
 import { buildInputHistory } from "../input-history";
@@ -14,7 +14,8 @@ import { useMemoryListing } from "../use-memory-listing";
 import { deletedChangeKeys } from "../memory-nav";
 import { isPanelOpen, panelDock } from "../../dock";
 import { useSessionDraft } from "../use-session-draft";
-import { useMachineHold, useOfflineSessionHistory } from "../offline-session-history";
+import { conversationViews } from "../conversation-views";
+import type { ChatOfflineRead } from "@prismshadow/penguin-web-plugin";
 import { useSessionStream } from "../use-session-stream";
 import type { useMainChatRouting } from "./main-chat-routing";
 
@@ -46,8 +47,10 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
 
   // A conversation whose machine the machines account reads as away opens nothing until it is
   // back: the offline view shows the hub's cached copy meanwhile, and no read retries against a
-  // machine known to be down.
-  const hold = useMachineHold(
+  // machine known to be down. The judgement is a contributed one (ChatModule.offlineHistory) —
+  // with none, nothing holds.
+  const conversation = conversationViews();
+  const hold = conversation.useHold(
     projectId,
     scope.user?.userId ?? null,
     sessionId,
@@ -91,13 +94,27 @@ export function useMainChatTranscript(scope: ReturnType<typeof useMainChatRoutin
   );
 
   const offlineId = selected?.sessionId ?? routeSessionId;
-  const offlineHistory = useOfflineSessionHistory(
+  // What the conversation's own history read reports, as the contributed views judge it by
+  // (ChatOfflineRead): the read's own conversation (a view asked for another's compares), the
+  // machine its history comes over from, and how the read stands.
+  const read: ChatOfflineRead = {
+    sessionId: stream.sessionId,
+    machineId: stream.historyMachineId,
+    held: stream.held,
+    loading: stream.loading,
+    failed: stream.error != null,
+    failureCause: stream.errorCause,
+    waitingReason: stream.transfer.window?.waiting?.reason ?? null,
+    retry: stream.retry,
+    reconnect: stream.reconnect,
+  };
+  const offlineHistory = conversation.useOfflineView(
     projectId,
     scope.user?.userId ?? null,
     !scope.draft && !scope.archivedRow && offlineId && !scope.isSessionDeleted(offlineId)
       ? offlineId
       : null,
-    stream,
+    read,
     allItems,
     scope.offlineOwner,
   );

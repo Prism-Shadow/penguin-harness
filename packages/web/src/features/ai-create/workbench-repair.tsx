@@ -26,7 +26,7 @@ import { useAiBridge, type AiChatRequest } from "./ai-bridge";
 import { apiErrorText } from "../../lib/api-error";
 import { pickDefaultAgent } from "../../lib/default-agent";
 import { failureOf, toldFailure } from "../../lib/failure";
-import { readMachineAgents, useMachineInfo } from "../../lib/machine-agent-lists";
+import { readServerAgents, useServerInfo } from "../../state/servers";
 import { S } from "../../lib/strings";
 import { toastFailure } from "../../lib/toast-api-error";
 import { useProject } from "../../state/project";
@@ -81,7 +81,7 @@ export function useWorkbenchRepair(): {
   const [busy, setBusy] = useState(false);
   /** A repair on this server whose Project list was just read: picked on the render that has it. */
   const [readHere, setReadHere] = useState<FailedWorkbench | null>(null);
-  const machine = useMachineInfo(pending?.machineId ?? null);
+  const machine = useServerInfo(pending?.machineId ?? null);
 
   const settle = () => {
     setBusy(false);
@@ -128,7 +128,7 @@ export function useWorkbenchRepair(): {
       return;
     }
     const label = machine?.label ?? null;
-    readMachineAgents(projectId, target.machineId).then(
+    readServerAgents(projectId, target.machineId).then(
       (agents) => open(target, agents, label),
       (err: unknown) => {
         settle();

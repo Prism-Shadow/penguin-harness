@@ -21,7 +21,8 @@
  * machine added there has a card at once — enabling, it shows its progress; added only, its
  * dialog offers Enable — and keeps it, a failed first install included, until it is deleted.
  *
- * The list is the one live account of the machines (state/machines.tsx): the server says when
+ * The list is the one live account of the machines (the servers seam, state/servers.tsx): the
+ * server says when
  * it changed and the page reads it again, so a job's steps advance as they happen. While a job is
  * on its way the page also reads it every few seconds, in case a word from the server was lost.
  * The servers are re-probed on a widening schedule (probe-schedule.ts) so a machine that went
@@ -54,13 +55,13 @@ import {
   api,
   useProject,
   useLocale,
-  useMachines,
   S,
   useDocumentTitle,
   toastApiError,
   failureNode,
   toldNode,
 } from "@prismshadow/penguin-web/internal";
+import { useMachines } from "./machines-account";
 import {
   anyJobPending,
   imageNotice,
