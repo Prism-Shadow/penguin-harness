@@ -113,6 +113,15 @@ export function scopeOf(
 }
 
 /**
+ * The scope's one container of `kind`, or null when the scope does not descend through it.
+ * The helper every lifecycle participant reads the project id it is cascading for from —
+ * the addressing half of "which scope is this", kept beside the model it reads.
+ */
+export function scopeContainerOf(scope: Scope, kind: string): ScopeContainer | null {
+  return scope.containers.find((container) => container.kind === kind) ?? null;
+}
+
+/**
  * The scope's canonical text: `@<serverId9>` followed by `/<kind>/<id>` per container. Throws
  * on a scope that is not well-formed — a canonical form for a malformed scope would be a lie.
  */

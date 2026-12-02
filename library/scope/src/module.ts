@@ -7,8 +7,14 @@
  *
  * A contribution's data and its bound code must agree (the provider's `kind` against the
  * contribution's `kind`); a mismatch is a boot error, not a silent half-registration.
+ *
+ * The server's identity reaches the registry as optional inputs: a ServerIdentity answers
+ * the root scope (`{ serverId }`), a ServerDataRoot answers its layout (the data root
+ * itself). Either may be absent — a tree that provides neither gets a registry that
+ * answers no root scope and no bare layout, and every consumer treats that as "change
+ * nothing".
  */
-import { Module, Provide, type ClassCtx } from "@prismshadow/penguin-core/kernel";
+import { Module, Provide, Use, type ClassCtx } from "@prismshadow/penguin-core/kernel";
 import {
   DefaultScopeRegistry,
   type RegisteredScopeProvider,
@@ -21,9 +27,13 @@ import {
   type ScopeLifecycleParticipant,
 } from "./lifecycle.js";
 import type { ScopeProvider } from "./provider.js";
+import type { ServerDataRoot, ServerIdentity } from "./server-identity.js";
+import { isValidServerIdText } from "./server-id.js";
 
 @Module({})
 export class ScopeModule {
+  @Use() private readonly identity?: ServerIdentity;
+  @Use() private readonly dataRoot?: ServerDataRoot;
   @Provide() registry!: ScopeRegistry;
   @Provide() lifecycle!: ScopeLifecycle;
 
@@ -60,7 +70,17 @@ export class ScopeModule {
         };
       },
     );
-    this.registry = new DefaultScopeRegistry(providers);
+    // The server's own bare scope: `{ serverId }` alone, when the identity answered with a
+    // usable id. A blank or malformed id answers no root scope — the consumer's "change
+    // nothing" — rather than an address nothing can key on.
+    const serverId = this.identity?.serverId ?? "";
+    const rootScope =
+      serverId !== "" && isValidServerIdText(serverId)
+        ? { serverId, containers: [] }
+        : null;
+    const rootLayout =
+      rootScope !== null && this.dataRoot !== undefined ? { dir: this.dataRoot.root } : null;
+    this.registry = new DefaultScopeRegistry(providers, { rootScope, rootLayout });
     this.lifecycle = new DefaultScopeLifecycle(participants);
   }
 }

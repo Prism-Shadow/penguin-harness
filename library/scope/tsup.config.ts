@@ -5,6 +5,7 @@ export default defineConfig({
     "src/index.ts",
     "src/base58.ts",
     "src/server-id.ts",
+    "src/server-identity.ts",
     "src/instance-id.ts",
     "src/scope.ts",
     "src/qid.ts",

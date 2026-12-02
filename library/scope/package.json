@@ -32,6 +32,10 @@
       "types": "./dist/server-id.d.ts",
       "import": "./dist/server-id.js"
     },
+    "./server-identity": {
+      "types": "./dist/server-identity.d.ts",
+      "import": "./dist/server-identity.js"
+    },
     "./instance-id": {
       "types": "./dist/instance-id.d.ts",
       "import": "./dist/instance-id.js"
