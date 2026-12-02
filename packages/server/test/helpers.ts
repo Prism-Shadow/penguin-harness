@@ -256,7 +256,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     shellFrames: boot.shellFrames,
     tree,
     sessionsRepo: api("SessionRuntimeModule", "SessionIndex"),
-    prefsRepo: api("WebShellModule", "UiPrefsStore"),
+    prefsRepo: api("SettingsModule", "UiPrefsStore"),
     serverSettingsRepo: api("SettingsModule", "Settings"),
     authService: api("IdentityModule", "Auth"),
     adminService: api("ProjectsModule", "Admin"),
