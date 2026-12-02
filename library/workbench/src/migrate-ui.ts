@@ -135,11 +135,11 @@ const LEGACY_SYNTHETIC_TYPES: Readonly<Record<string, { reactTypes: string[]; bo
   },
   MenuItemProps: {
     reactTypes: ["ReactNode"],
-    body: '{ label: ReactNode; onSelect?: () => void; glyph?: string | ReactNode; description?: ReactNode; trailing?: ReactNode; danger?: boolean; checked?: boolean; disabled?: boolean; href?: string; download?: string; density?: "sm" | "md"; role?: "menuitem" | "menuitemcheckbox" | "menuitemradio" | "option"; className?: string; tabIndex?: number }',
+    body: '{ label: ReactNode; onSelect?: () => void; glyph?: string | ReactNode; description?: ReactNode; trailing?: ReactNode; danger?: boolean; checked?: boolean; disabled?: boolean; href?: string; download?: string; density?: "sm" | "md"; role?: "menuitem" | "menuitemcheckbox" | "menuitemradio" | "option"; className?: string; tabIndex?: number; [attr: `aria-${string}`]: string | number | boolean | undefined; [attr: `data-${string}`]: string | number | boolean | undefined }',
   },
   MenuRadioItemProps: {
     reactTypes: ["ReactNode"],
-    body: '{ label: ReactNode; checked: boolean; onSelect: () => void; glyph?: string | ReactNode; description?: ReactNode; trailing?: ReactNode; disabled?: boolean; density?: "sm" | "md"; className?: string; tabIndex?: number }',
+    body: '{ label: ReactNode; checked: boolean; onSelect?: () => void; glyph?: string | ReactNode; description?: ReactNode; trailing?: ReactNode; danger?: boolean; href?: string; download?: string; disabled?: boolean; density?: "sm" | "md"; role?: "menuitem" | "menuitemcheckbox" | "menuitemradio" | "option"; className?: string; tabIndex?: number; [attr: `aria-${string}`]: string | number | boolean | undefined; [attr: `data-${string}`]: string | number | boolean | undefined }',
   },
   GlyphIconProps: {
     reactTypes: [],
@@ -329,8 +329,12 @@ function collectAllFileIdentifiers(ts: TypeScript, sf: TsSourceFile): Set<string
   return ids;
 }
 
-/** Collects non-import, non-member-name identifier references across a parsed file's statements. */
-function collectBodyIdentifiers(ts: TypeScript, sf: TsSourceFile): Set<string> {
+/** Collects unshadowed top-level non-import identifier references across a parsed file's statements. */
+function collectTopLevelBodyIdentifiers(
+  ts: TypeScript,
+  sf: TsSourceFile,
+  topLevelNonUiDeclared: ReadonlySet<string>,
+): Set<string> {
   const refs = new Set<string>();
   const walk = (node: TsNode) => {
     if (ts.isImportDeclaration(node)) return;
@@ -340,11 +344,13 @@ function collectBodyIdentifiers(ts: TypeScript, sf: TsSourceFile): Set<string> {
     if (ts.isIdentifier(node)) {
       const parent = node.parent;
       if (parent && ts.isPropertyAccessExpression(parent) && parent.name === node) return;
+      if (parent && ts.isQualifiedName(parent) && parent.right === node) return;
       if (parent && ts.isPropertyAssignment(parent) && parent.name === node) return;
       if (parent && ts.isPropertySignature(parent) && parent.name === node) return;
       if (parent && ts.isMethodDeclaration(parent) && parent.name === node) return;
       if (parent && ts.isMethodSignature(parent) && parent.name === node) return;
       if (parent && ts.isJsxAttribute(parent) && parent.name === node) return;
+      if (isShadowedAt(ts, node, node.text, sf, topLevelNonUiDeclared)) return;
       refs.add(node.text);
       return;
     }
@@ -352,6 +358,18 @@ function collectBodyIdentifiers(ts: TypeScript, sf: TsSourceFile): Set<string> {
   };
   for (const stmt of sf.statements) walk(stmt);
   return refs;
+}
+
+/** Collects hoisted `var` bindings inside `scopeRoot` without crossing into inner `FunctionLike` boundaries. */
+function collectHoistedVarsInScope(ts: TypeScript, scopeRoot: TsNode, out: Set<string>): void {
+  const visit = (child: TsNode) => {
+    if (child !== scopeRoot && ts.isFunctionLike(child)) return;
+    if (ts.isVariableDeclarationList(child) && (child.flags & ts.NodeFlags.BlockScoped) === 0) {
+      for (const decl of child.declarations) collectBindingNames(ts, decl.name, out);
+    }
+    ts.forEachChild(child, visit);
+  };
+  ts.forEachChild(scopeRoot, visit);
 }
 
 function collectBindingNames(
@@ -416,6 +434,7 @@ function collectNestedDeclaredNames(ts: TypeScript, sf: TsSourceFile): Set<strin
   const visit = (node: TsNode) => {
     if (ts.isFunctionLike(node)) {
       for (const p of node.parameters) collectBindingNames(ts, p.name, out);
+      collectHoistedVarsInScope(ts, node, out);
       if (node.typeParameters) {
         for (const tp of node.typeParameters) out.add(tp.name.text);
       }
@@ -466,11 +485,16 @@ function isShadowedAt(
   topLevelNonUiDeclared: ReadonlySet<string>,
 ): boolean {
   if (topLevelNonUiDeclared.has(identName)) return true;
+  const topHoisted = new Set<string>();
+  collectHoistedVarsInScope(ts, sf, topHoisted);
+  if (topHoisted.has(identName)) return true;
+
   let cur: TsNode | undefined = node.parent;
   while (cur && cur !== sf) {
     const scopeSet = new Set<string>();
     if (ts.isFunctionLike(cur)) {
       for (const p of cur.parameters) collectBindingNames(ts, p.name, scopeSet);
+      collectHoistedVarsInScope(ts, cur, scopeSet);
       if (cur.typeParameters) {
         for (const tp of cur.typeParameters) scopeSet.add(tp.name.text);
       }
@@ -497,6 +521,43 @@ function isShadowedAt(
   return false;
 }
 
+const NAMED_HTML_ENTITIES: Readonly<Record<string, string>> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: "\u00a0",
+  copy: "\u00a9",
+  reg: "\u00ae",
+  mdash: "\u2014",
+  ndash: "\u2013",
+  hellip: "\u2026",
+  middot: "\u00b7",
+};
+
+/** Decodes HTML character references inside a JSX `StringLiteral` attribute (`title="Fish &amp; Chips"`). */
+function decodeJsxAttributeEntities(rawText: string): string {
+  if (!rawText.includes("&")) return rawText;
+  return rawText.replace(
+    /&(?:#(\d+)|#x([0-9a-fA-F]+)|([a-zA-Z][a-zA-Z0-9]*));/g,
+    (full, dec, hex, named) => {
+      if (dec !== undefined) {
+        const cp = Number.parseInt(dec, 10);
+        return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : full;
+      }
+      if (hex !== undefined) {
+        const cp = Number.parseInt(hex, 16);
+        return Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : full;
+      }
+      if (named !== undefined && Object.hasOwn(NAMED_HTML_ENTITIES, named)) {
+        return NAMED_HTML_ENTITIES[named]!;
+      }
+      return full;
+    },
+  );
+}
+
 /** Safely formats a decoded JS string value for emission as JSX child content. */
 function stringToJsxChild(str: string): string {
   if (
@@ -518,8 +579,8 @@ function stringToJsxAttrRhs(str: string): string {
   return `={${JSON.stringify(str)}}`;
 }
 
-/** True when `node` is side-effect-free and calls zero hooks, so evaluating it >1 time or skipping it is safe. */
-function isPureRepeatableExpr(ts: TypeScript, node: TsNode | undefined): boolean {
+/** True only for true compile-time constants / function literals that cannot change if children mutate a variable. */
+function isPureConstantExpr(ts: TypeScript, node: TsNode | undefined): boolean {
   if (!node) return true;
   if (
     ts.isStringLiteralLike(node) ||
@@ -528,8 +589,7 @@ function isPureRepeatableExpr(ts: TypeScript, node: TsNode | undefined): boolean
     node.kind === ts.SyntaxKind.FalseKeyword ||
     node.kind === ts.SyntaxKind.NullKeyword ||
     ts.isArrowFunction(node) ||
-    ts.isFunctionExpression(node) ||
-    ts.isIdentifier(node)
+    ts.isFunctionExpression(node)
   ) {
     return true;
   }
@@ -595,6 +655,10 @@ export function transformWorkbenchUiSource(
   const existingPrimLocalByImported = new Map<string, string>();
   const existingIconLocalByImported = new Map<string, string>();
   let rootNamespaceLocal: string | null = null;
+  let rootTypeNamespaceLocal: string | null = null;
+  const addedTypePrimitives = new Map<string, string>(); // imported -> local
+  const addedTypeIcons = new Map<string, string>(); // imported -> local
+  const inlineSyntheticTypes = new Map<string, { reactTypes: string[]; body: string }>(); // local -> def
   const barrelImportedLocals = new Map<
     string,
     {
@@ -613,6 +677,7 @@ export function transformWorkbenchUiSource(
 
     if (mod === ROOT_SPEC && clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) {
       if (!clause.isTypeOnly) rootNamespaceLocal = clause.namedBindings.name.text;
+      rootTypeNamespaceLocal = clause.namedBindings.name.text;
       rootImportLocalsAll.set(clause.namedBindings.name.text, {
         imported: "*",
         typeOnly: clause.isTypeOnly,
@@ -821,14 +886,87 @@ export function transformWorkbenchUiSource(
     return null;
   }
 
-  /** Rewrites standalone expressions (such as `UI.Button`, `ICONS.trash`, `UI.ICONS["trash"]`). */
+  /** Rewrites standalone expressions and qualified type names (`UI.Button`, `UI.ModalProps`, `ICONS.trash`). */
   function transformNonJsxNode(node: TsNode): string | null {
+    // Rewrite `UI.<Type>` qualified type names (`import * as UI` or `import type * as UI`)
+    if (
+      rootTypeNamespaceLocal !== null &&
+      ts.isQualifiedName(node) &&
+      ts.isIdentifier(node.left) &&
+      node.left.text === rootTypeNamespaceLocal &&
+      !isShadowedAt(ts, node, rootTypeNamespaceLocal, sf, topLevelNonUiDeclared)
+    ) {
+      const member = node.right.text;
+      if (PROTECTED_ROOT_EXPORTS.has(member)) return null;
+      const renamed = IMPORT_RENAMES[member];
+      if (renamed) {
+        const destSet = renamed.target === "primitives" ? surface.primitives : surface.icons;
+        if (destSet.has(renamed.name)) {
+          const destMap = renamed.target === "primitives" ? addedTypePrimitives : addedTypeIcons;
+          let local = destMap.get(renamed.name);
+          if (!local) {
+            local = freshTempVar(`__UiType_${renamed.name}_`);
+            destMap.set(renamed.name, local);
+          }
+          touchedJsx = true;
+          return local;
+        }
+      }
+      if (Object.hasOwn(LEGACY_SYNTHETIC_TYPES, member)) {
+        let existingAlias: string | undefined;
+        for (const [k, v] of inlineSyntheticTypes) {
+          if (v === LEGACY_SYNTHETIC_TYPES[member]) existingAlias = k;
+        }
+        if (!existingAlias) {
+          existingAlias = freshTempVar(`__UiType_${member}_`);
+          inlineSyntheticTypes.set(existingAlias, LEGACY_SYNTHETIC_TYPES[member]!);
+        }
+        touchedJsx = true;
+        return existingAlias;
+      }
+      if (surface.primitives.has(member)) {
+        let local = addedTypePrimitives.get(member);
+        if (!local) {
+          local = freshTempVar(`__UiType_${member}_`);
+          addedTypePrimitives.set(member, local);
+        }
+        touchedJsx = true;
+        return local;
+      }
+      if (surface.icons.has(member)) {
+        let local = addedTypeIcons.get(member);
+        if (!local) {
+          local = freshTempVar(`__UiType_${member}_`);
+          addedTypeIcons.set(member, local);
+        }
+        touchedJsx = true;
+        return local;
+      }
+      return null;
+    }
+
     // Replace standalone `ICONS.<key>` or `ICONS["<key>"]` value lookups with the SVG path literal
     // so `ICONS` never stays imported from `@prismshadow/penguin-ui` after root retirement.
     const iconKey = resolveStaticIconKey(node);
     if (iconKey !== null && Object.hasOwn(ICON_KEY_TO_PATH, iconKey)) {
       touchedJsx = true;
       return JSON.stringify(ICON_KEY_TO_PATH[iconKey]!);
+    }
+    // Rewrite dynamic `UI.ICONS[expr]` into an inline lookup so `UI.ICONS` does not stay on retired root.
+    if (
+      rootNamespaceLocal !== null &&
+      ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === rootNamespaceLocal &&
+      node.name.text === "ICONS" &&
+      node.parent &&
+      ts.isElementAccessExpression(node.parent) &&
+      node.parent.expression === node &&
+      !ts.isStringLiteralLike(node.parent.argumentExpression) &&
+      !isShadowedAt(ts, node, rootNamespaceLocal, sf, topLevelNonUiDeclared)
+    ) {
+      touchedJsx = true;
+      return `(${JSON.stringify(ICON_KEY_TO_PATH)} as const)`;
     }
     // Rewrite `UI.<Export>` property accesses for namespace imports (`import * as UI from "@prismshadow/penguin-ui"`).
     if (
@@ -943,7 +1081,7 @@ export function transformWorkbenchUiSource(
         continue;
       }
       if (ts.isStringLiteral(prop.initializer)) {
-        const strVal = prop.initializer.text;
+        const strVal = decodeJsxAttributeEntities(prop.initializer.text);
         const safeRhs = stringToJsxAttrRhs(strVal);
         const info: AttrInfo = {
           name,
@@ -1018,7 +1156,7 @@ export function transformWorkbenchUiSource(
             isJsxExpr || (isLitString && exprNode.text.length > 0) || staticBoolean === true,
           isStaticDefined,
           staticBoolean,
-          isPureRepeatable: isPureRepeatableExpr(ts, exprNode),
+          isPureRepeatable: isPureConstantExpr(ts, exprNode),
           rawInitializerNode: exprNode,
         };
         map.set(name, info);
@@ -1142,7 +1280,17 @@ export function transformWorkbenchUiSource(
       ? `<${contentTag} ${contentAttrs.join(" ")}>`
       : `<${contentTag}>`;
     touchedJsx = true;
-    return `<${dialogTag} ${dialogAttrs}>${contentOpen}${headerJsx}${bodyJsx}${footerJsx}</${contentTag}></${dialogTag}>`;
+    const dialogJsx = `<${dialogTag} ${dialogAttrs}>${contentOpen}${headerJsx}${bodyJsx}${footerJsx}</${contentTag}></${dialogTag}>`;
+    const unusedHeaderlessInfo = isHeaderless ? map.get("titleInfo") : undefined;
+    if (unusedHeaderlessInfo && !unusedHeaderlessInfo.isPureRepeatable) {
+      const expr = `(() => { void (${unusedHeaderlessInfo.exprText}); return (${dialogJsx}); })()`;
+      return ts.isJsxElement(node.parent) ||
+        ts.isJsxFragment(node.parent) ||
+        ts.isJsxAttribute(node.parent)
+        ? `{${expr}}`
+        : expr;
+    }
+    return dialogJsx;
   }
 
   function transformConfirmModal(node: TsJsxElement | TsJsxSelfClosingElement): string | null {
@@ -1327,7 +1475,11 @@ export function transformWorkbenchUiSource(
       `</${contentTag}>` +
       `</${rootTag}>` +
       `); })()`;
-    return ts.isJsxElement(node.parent) || ts.isJsxFragment(node.parent) ? `{${jsxExpr}}` : jsxExpr;
+    return ts.isJsxElement(node.parent) ||
+      ts.isJsxFragment(node.parent) ||
+      ts.isJsxAttribute(node.parent)
+      ? `{${jsxExpr}}`
+      : jsxExpr;
   }
 
   function transformDropdown(node: TsJsxElement | TsJsxSelfClosingElement): string | null {
@@ -1583,6 +1735,7 @@ export function transformWorkbenchUiSource(
       if (!ts.isObjectLiteralExpression(el)) return null;
       let keyAttr: string | null = null;
       let reactKeyAttr: string | null = null;
+      let computedKeyExpr: string | null = null;
       let labelChild: string | null = null;
       const extra: string[] = [];
       for (const p of el.properties) {
@@ -1597,8 +1750,14 @@ export function transformWorkbenchUiSource(
           } else {
             allKeysLiteral = false;
             const valText = rewriteSlice(p.initializer);
-            reactKeyAttr = `key={${valText}}`;
-            keyAttr = `value={${valText}}`;
+            if (isPureConstantExpr(ts, p.initializer) || ts.isIdentifier(p.initializer)) {
+              reactKeyAttr = `key={${valText}}`;
+              keyAttr = `value={${valText}}`;
+            } else {
+              computedKeyExpr = valText;
+              reactKeyAttr = "";
+              keyAttr = "";
+            }
           }
         } else if (propName === "label") {
           if (ts.isStringLiteralLike(p.initializer)) {
@@ -1617,9 +1776,17 @@ export function transformWorkbenchUiSource(
         }
       }
       if (keyAttr === null || reactKeyAttr === null || labelChild === null) return null;
-      triggers.push(
-        `<${triggerTag} ${[reactKeyAttr, keyAttr, ...extra].join(" ")}>${labelChild}</${triggerTag}>`,
-      );
+      if (computedKeyExpr !== null) {
+        const kv = freshTempVar("__ui_tabk");
+        const attrPart = [`key={${kv}}`, `value={${kv}}`, ...extra].join(" ");
+        triggers.push(
+          `{(() => { const ${kv} = ${computedKeyExpr}; return <${triggerTag} ${attrPart}>${labelChild}</${triggerTag}>; })()}`,
+        );
+      } else {
+        triggers.push(
+          `<${triggerTag} ${[reactKeyAttr, keyAttr, ...extra].join(" ")}>${labelChild}</${triggerTag}>`,
+        );
+      }
     }
 
     const tabsTag = usePrim("Tabs");
@@ -1627,34 +1794,35 @@ export function transformWorkbenchUiSource(
     const outerKey = map.get("key");
     const className = map.get("className");
 
-    let typeArgSuffix = "";
-    if (
-      opening.typeArguments &&
-      opening.typeArguments.length > 0 &&
-      surface.tabsGeneric !== false
-    ) {
-      const rawArgs = opening.typeArguments.map((t) => rewriteSlice(t)).join(", ");
-      typeArgSuffix = `<${rawArgs}>`;
-    } else if (
-      surface.tabsGeneric &&
-      allKeysLiteral &&
-      literalKeys.length > 0 &&
-      (active.isStringLiteral ||
-        (active.rawInitializerNode !== undefined &&
-          ts.isStringLiteralLike(active.rawInitializerNode)))
-    ) {
-      typeArgSuffix = `<${[...new Set(literalKeys)].join(" | ")}>`;
+    let unionType: string | null = null;
+    if (opening.typeArguments && opening.typeArguments.length > 0) {
+      unionType = opening.typeArguments[0] ? rewriteSlice(opening.typeArguments[0]) : null;
+    } else if (allKeysLiteral && literalKeys.length > 0) {
+      unionType = [...new Set(literalKeys)].join(" | ");
+    }
+
+    // Contextually narrow `onValueChange`'s argument to `unionType` when `onChange` is an inline
+    // callback (e.g. `(k) => { if (k === "b") ... }`) so `active="a"` or `const active = "a" as const`
+    // keeps the full item-key union without needing `<Tabs<K>>` type arguments on compound `Tabs`!
+    const isInlineOnChange =
+      onChange.rawInitializerNode !== undefined &&
+      (ts.isArrowFunction(onChange.rawInitializerNode) ||
+        ts.isFunctionExpression(onChange.rawInitializerNode));
+    let onValueChangeAttr = `onValueChange${onChange.attrRhs}`;
+    if (unionType !== null && isInlineOnChange) {
+      const nv = freshTempVar("__ui_tabv");
+      onValueChangeAttr = `onValueChange={(${nv}: string) => (${onChange.exprText})(${nv} as ${unionType})}`;
     }
 
     const rootAttrs = [
       ...(outerKey ? [outerKey.rawAttr] : []),
       `value${active.attrRhs}`,
-      `onValueChange${onChange.attrRhs}`,
+      onValueChangeAttr,
     ].join(" ");
 
     touchedJsx = true;
     return (
-      `<${tabsTag}${typeArgSuffix} ${rootAttrs}>` +
+      `<${tabsTag} ${rootAttrs}>` +
       `<${listTag}${className ? ` ${className.rawAttr}` : ""}>${triggers.join("")}</${listTag}>` +
       `</${tabsTag}>`
     );
@@ -1708,16 +1876,25 @@ export function transformWorkbenchUiSource(
           .filter((a) => a.name !== "className" && a.name !== "required" && a.name !== "children")
           .map((a) => a.rawAttr);
         const body = resolveElementBody(node, parsed.map) ?? "";
+        const reqAttr = parsed.map.get("required");
         const reqSuffix =
-          parsed.map.get("required")?.staticBoolean === true
+          reqAttr?.staticBoolean === true
             ? '<span aria-hidden className="ml-0.5 text-tone-danger-fg">*</span>'
-            : "";
+            : reqAttr && reqAttr.staticBoolean === null
+              ? `{(${reqAttr.exprText}) ? <span aria-hidden className="ml-0.5 text-tone-danger-fg">*</span> : null}`
+              : "";
         touchedJsx = true;
         return `<span ${[mergedCls, ...otherAttrs].join(" ")}>${body}${reqSuffix}</span>`;
       }
     }
 
-    const targetTag = usePrim(importedTarget);
+    return renameSimpleTagTo(node, usePrim(importedTarget));
+  }
+
+  function renameSimpleTagTo(
+    node: TsJsxElement | TsJsxSelfClosingElement,
+    targetTag: string,
+  ): string {
     touchedJsx = true;
     if (ts.isJsxSelfClosingElement(node)) {
       const openName = node.tagName;
@@ -1804,6 +1981,16 @@ export function transformWorkbenchUiSource(
       case "TableHead":
         return surface.primitives.has("TableHeader") ? renameSimpleTag(node, "TableHeader") : null;
       default:
+        // Rewrite `<UI.Card>`, `<UI.Button>`, `<UI.PlusGlyphIcon>`, etc. for namespace imports
+        if (
+          ts.isPropertyAccessExpression(opening.tagName) &&
+          !PROTECTED_ROOT_EXPORTS.has(importedTag)
+        ) {
+          if (surface.primitives.has(importedTag)) return renameSimpleTag(node, importedTag);
+          if (surface.icons.has(importedTag)) {
+            return renameSimpleTagTo(node, useIcon(importedTag));
+          }
+        }
         return null;
     }
   }
@@ -1831,7 +2018,9 @@ export function transformWorkbenchUiSource(
     true,
     isTsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
   );
-  const referencedInBody = collectBodyIdentifiers(ts, previewSf);
+  const previewTopDeclared = new Set<string>();
+  collectStatementsDeclaredNames(ts, previewSf.statements, previewTopDeclared, true);
+  const referencedInBody = collectTopLevelBodyIdentifiers(ts, previewSf, previewTopDeclared);
   const isReferencedInBody = (ident: string): boolean => referencedInBody.has(ident);
 
   interface SpecEntry {
@@ -1910,8 +2099,13 @@ export function transformWorkbenchUiSource(
       return;
     }
     if (imported === "ICONS") {
-      if (isReferencedInBody(local)) putSpec(rootSpecs, { imported, local, typeOnly });
-      else movedImport = true;
+      movedImport = true;
+      if (isReferencedInBody(local)) {
+        // Dynamic indexing `ICONS[name]`: synthesize a self-contained `const` table so `ICONS` is retired cleanly.
+        syntheticTypeLines.push(
+          `const ${local}: Readonly<Record<string, string>> = ${JSON.stringify(ICON_KEY_TO_PATH)};`,
+        );
+      }
       return;
     }
     if (surface.primitives.has(imported)) {
@@ -2064,10 +2258,19 @@ export function transformWorkbenchUiSource(
         }
         if (changedThisBarrelImport) {
           if (keptBarrelElements.length === 0 && !clause.name) {
-            let end = stmt.getEnd();
-            if (sourceText[end] === "\r") end++;
-            if (sourceText[end] === "\n") end++;
-            extraImportPatches.push({ start: stmt.getStart(sf), end, text: "" });
+            if (clauseTypeOnly) {
+              let end = stmt.getEnd();
+              if (sourceText[end] === "\r") end++;
+              if (sourceText[end] === "\n") end++;
+              extraImportPatches.push({ start: stmt.getStart(sf), end, text: "" });
+            } else {
+              // Preserve side-effect evaluation of the local barrel module in ESM!
+              extraImportPatches.push({
+                start: stmt.getStart(sf),
+                end: stmt.getEnd(),
+                text: `import ${stmt.moduleSpecifier.getText(sf)};`,
+              });
+            }
           } else {
             const defaultPart = clause.name
               ? `${clause.name.text}${keptBarrelElements.length ? ", " : ""}`
@@ -2095,6 +2298,18 @@ export function transformWorkbenchUiSource(
   }
   for (const [imported, local] of addedIcons) {
     putSpec(iconSpecs, { imported, local, typeOnly: false });
+  }
+  for (const [imported, local] of addedTypePrimitives) {
+    putSpec(primSpecs, { imported, local, typeOnly: true });
+  }
+  for (const [imported, local] of addedTypeIcons) {
+    putSpec(iconSpecs, { imported, local, typeOnly: true });
+  }
+  for (const [alias, def] of inlineSyntheticTypes) {
+    for (const rt of def.reactTypes) {
+      if (!existingReactLocals.has(rt) && !topLevelNonUiDeclared.has(rt)) neededReactTypes.add(rt);
+    }
+    syntheticTypeLines.push(`type ${alias} = ${def.body};`);
   }
 
   const formatImportLine = (mod: string, map: Map<string, SpecEntry>): string | null => {
@@ -2199,17 +2414,72 @@ function buildLocalBarrelMap(
 
 export interface MigrateWorkbenchUiOptions {
   /**
-   * Invoked with the full original source tree once pre-flight compilation has passed, immediately
-   * before publishing the migrated `ui/*` files. If `beforeWrite` rejects, publication aborts and
-   * on-disk files remain untouched.
+   * Required history recorder invoked with the full original source tree once pre-flight
+   * compilation has passed, immediately before publishing the migrated `ui/*` files. If
+   * `beforeWrite` rejects, publication aborts and on-disk files remain untouched.
    */
-  beforeWrite?: (originalFiles: RepoSourceFile[]) => Promise<void>;
+  beforeWrite: (originalFiles: RepoSourceFile[]) => Promise<void>;
   log?: (line: string) => void;
 }
 
 export interface MigratedWorkbenchUi {
   folder: WorkbenchFolder;
   changedFiles: string[];
+}
+
+const JOURNAL_DIR = ".migrate-ui-journal";
+
+interface PublishJournalEntry {
+  index: number;
+  rel: string;
+  mode: number;
+  origIno: number;
+  origMtimeMs: number;
+  origSize: number;
+  incomingIno: number;
+}
+
+interface PublishJournal {
+  expectedPostRevision: string;
+  entries: PublishJournalEntry[];
+}
+
+/**
+ * Recovers an interrupted multi-file migration if a previous process crashed (`SIGKILL`) mid-batch:
+ * if `.migrate-ui-journal/journal.json` is present and the folder does not match `expectedPostRevision`,
+ * restores any entry whose live inode is either missing or matches `incomingIno` (never clobbering
+ * an inode written later by a user or external tool).
+ */
+async function recoverInterruptedUiMigration(dir: string, id: string): Promise<void> {
+  const journalDir = path.join(dir, JOURNAL_DIR);
+  const manifestPath = path.join(journalDir, "journal.json");
+  let raw: string;
+  try {
+    raw = await fs.readFile(manifestPath, "utf8");
+  } catch {
+    await fs.rm(journalDir, { recursive: true, force: true }).catch(() => {});
+    return;
+  }
+  try {
+    const journal = JSON.parse(raw) as PublishJournal;
+    const cur = await readFolder(dir, id);
+    if (cur === null || cur.revision !== journal.expectedPostRevision) {
+      for (const entry of journal.entries) {
+        const target = path.join(dir, entry.rel);
+        const origCopy = path.join(journalDir, "originals", String(entry.index));
+        const st = await fs.lstat(target).catch(() => null);
+        if (st === null || st.ino === entry.incomingIno) {
+          const restoreTmp = path.join(journalDir, `recover-${entry.index}${TMP_SUFFIX}`);
+          await fs.copyFile(origCopy, restoreTmp);
+          await fs.chmod(restoreTmp, entry.mode & 0o7777);
+          await fs.mkdir(path.dirname(target), { recursive: true });
+          await fs.rename(restoreTmp, target);
+        }
+      }
+    }
+  } finally {
+    await fs.rm(journalDir, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 async function computeFolderUiUpdates(
@@ -2250,6 +2520,7 @@ export async function compilePinnedWorkbenchUi(
   folder: WorkbenchFolder,
   runtime: UiRuntime,
 ): Promise<UiBuild> {
+  await recoverInterruptedUiMigration(folder.dir, folder.id);
   try {
     return compileWorkbenchUi(ts, folder, runtime);
   } catch (directErr) {
@@ -2321,7 +2592,7 @@ export async function migrateWorkbenchUi(
   ts: TypeScript,
   folder: WorkbenchFolder,
   runtime: UiRuntime,
-  opts: MigrateWorkbenchUiOptions = {},
+  opts: MigrateWorkbenchUiOptions,
 ): Promise<MigratedWorkbenchUi | null> {
   return withWorkbenchDirLock(folder.dir, () =>
     migrateWorkbenchUiLocked(ts, folder, runtime, opts),
@@ -2334,12 +2605,17 @@ async function migrateWorkbenchUiLocked(
   runtime: UiRuntime,
   opts: MigrateWorkbenchUiOptions,
 ): Promise<MigratedWorkbenchUi | null> {
+  // Re-enumerate the whole folder inside the lock so any archive/edit that landed before us wins.
+  const preRecovery = await readFolder(folder.dir, folder.id);
+  if (preRecovery === null || preRecovery.revision !== folder.revision) return null;
+
+  await recoverInterruptedUiMigration(folder.dir, folder.id);
   const surface = runtimeSurface(ts, runtime);
   if (surface === null) return null;
 
-  // Re-enumerate the whole folder inside the lock so any archive/edit that landed before us wins.
   const initialCheck = await readFolder(folder.dir, folder.id);
-  if (initialCheck === null || initialCheck.revision !== folder.revision) return null;
+  if (initialCheck === null) return null;
+  const baselineRevision = initialCheck.revision;
 
   const updates = await computeFolderUiUpdates(ts, initialCheck, surface);
   if (updates === null) return null;
@@ -2379,7 +2655,7 @@ async function migrateWorkbenchUiLocked(
 
   // Re-enumerate the entire folder before recording history to catch newly created or modified files.
   const beforeCommitFolder = await readFolder(folder.dir, folder.id);
-  if (beforeCommitFolder === null || beforeCommitFolder.revision !== folder.revision) return null;
+  if (beforeCommitFolder === null || beforeCommitFolder.revision !== baselineRevision) return null;
   const originalFiles = await readLoadedSource(beforeCommitFolder);
   if (originalFiles === null) return null;
   const expectedOriginalBytes = new Map<string, Buffer>(
@@ -2387,39 +2663,51 @@ async function migrateWorkbenchUiLocked(
   );
 
   // Recording the pre-migration snapshot is mandatory: if `beforeWrite` fails, never overwrite disk.
-  if (opts.beforeWrite) {
-    try {
-      await opts.beforeWrite(originalFiles);
-    } catch (err) {
-      opts.log?.(
-        `UI auto-migration aborted: pre-migration version could not be recorded (${err instanceof Error ? err.message : String(err)})`,
-      );
-      return null;
-    }
+  try {
+    await opts.beforeWrite(originalFiles);
+  } catch (err) {
+    opts.log?.(
+      `UI auto-migration aborted: pre-migration version could not be recorded (${err instanceof Error ? err.message : String(err)})`,
+    );
+    return null;
   }
 
   // Re-enumerate the entire folder AGAIN after `beforeWrite` in case an external process modified
   // or added a file (`ui/a.js`, `package.json`, etc.) while git I/O was in flight.
   const beforePublishFolder = await readFolder(folder.dir, folder.id);
-  if (beforePublishFolder === null || beforePublishFolder.revision !== folder.revision) {
+  if (beforePublishFolder === null || beforePublishFolder.revision !== baselineRevision) {
     opts.log?.("UI auto-migration aborted: workbench files changed while recording history");
     return null;
   }
 
-  // Transactional batch publication with displaced-byte verification, mode preservation, and undo log.
+  // Crash-recoverable, zero-missing-file-window batch publication:
+  // 1. Copy originals + write & explicit-`chmod` incoming files inside `.migrate-ui-journal/`
+  //    (recording original + incoming inodes in `journal.json` before touching any live path).
+  // 2. Replace each live path via synchronous `lstatSync` + `renameSync` (zero `await` window,
+  //    zero missing-file window).
+  // 3. Re-walk `readFolder`: if `nextFolder.revision !== expectedPostRevision` or any step threw,
+  //    restore only inodes matching our `incomingIno` so concurrent external saves are never lost!
   const changedFiles = [...updates.keys()].sort();
-  await removeLeftovers(folder.dir, PUBLISH_STAGING_PREFIX).catch(() => {});
-  const publishStaging = await fs.mkdtemp(path.join(folder.dir, PUBLISH_STAGING_PREFIX));
-  const incoming = path.join(publishStaging, "new");
-  const aside = path.join(publishStaging, "old");
-  await fs.mkdir(incoming);
-  await fs.mkdir(aside);
+  const journalDir = path.join(folder.dir, JOURNAL_DIR);
+  await fs.rm(journalDir, { recursive: true, force: true }).catch(() => {});
+  const incomingDir = path.join(journalDir, "incoming");
+  const originalsDir = path.join(journalDir, "originals");
+  await fs.mkdir(incomingDir, { recursive: true });
+  await fs.mkdir(originalsDir, { recursive: true });
 
-  const moved: Array<{ from: string; to: string }> = [];
-  const move = async (from: string, to: string) => {
-    await fs.mkdir(path.dirname(to), { recursive: true });
-    await fs.rename(from, to);
-    moved.push({ from, to });
+  const entries: PublishJournalEntry[] = [];
+  const rollbackPublished = async () => {
+    for (const entry of [...entries].reverse()) {
+      const target = path.join(folder.dir, entry.rel);
+      const origCopy = path.join(originalsDir, String(entry.index));
+      const st = await fs.lstat(target).catch(() => null);
+      if (st !== null && st.ino === entry.incomingIno) {
+        const restoreTmp = path.join(journalDir, `undo-${entry.index}${TMP_SUFFIX}`);
+        await fs.copyFile(origCopy, restoreTmp);
+        await fs.chmod(restoreTmp, entry.mode & 0o7777);
+        await fs.rename(restoreTmp, target);
+      }
+    }
   };
 
   try {
@@ -2427,52 +2715,82 @@ async function migrateWorkbenchUiLocked(
       const current = path.join(folder.dir, rel);
       const st = await fs.lstat(current);
       if (!st.isFile()) throw new Error(`Expected regular file at ${rel}`);
-      await fs.writeFile(path.join(incoming, String(i)), updates.get(rel)!, {
-        encoding: "utf8",
-        mode: st.mode,
-      });
-    }
-    for (const [i, rel] of changedFiles.entries()) {
-      const current = path.join(folder.dir, rel);
-      const asidePath = path.join(aside, String(i));
-      await move(current, asidePath);
-      const displaced = await fs.readFile(asidePath);
+      const origCopy = path.join(originalsDir, String(i));
+      await fs.copyFile(current, origCopy);
+      const copiedBytes = await fs.readFile(origCopy);
       const expected = expectedOriginalBytes.get(rel);
-      if (!expected || Buffer.compare(displaced, expected) !== 0) {
+      if (!expected || Buffer.compare(copiedBytes, expected) !== 0) {
         throw new Error(`Concurrent modification detected in ${rel}`);
       }
+      const incPath = path.join(incomingDir, String(i));
+      await fs.writeFile(incPath, updates.get(rel)!, "utf8");
+      await fs.chmod(incPath, st.mode & 0o7777);
+      const incStat = await fs.lstat(incPath);
+      entries.push({
+        index: i,
+        rel,
+        mode: st.mode & 0o7777,
+        origIno: st.ino,
+        origMtimeMs: st.mtimeMs,
+        origSize: st.size,
+        incomingIno: incStat.ino,
+      });
     }
-    for (const [i, rel] of changedFiles.entries()) {
-      await move(path.join(incoming, String(i)), path.join(folder.dir, rel));
+
+    const journalTmp = path.join(journalDir, `journal.json${TMP_SUFFIX}`);
+    await fs.writeFile(
+      journalTmp,
+      JSON.stringify({ expectedPostRevision, entries } satisfies PublishJournal),
+      "utf8",
+    );
+    await fs.rename(journalTmp, path.join(journalDir, "journal.json"));
+
+    // Synchronous stat-verify + atomic `renameSync` loop: zero `await` boundary between verifying
+    // the live file's inode/mtime/size and replacing it, and zero instant where any file is absent!
+    for (const entry of entries) {
+      const current = path.join(folder.dir, entry.rel);
+      const incPath = path.join(incomingDir, String(entry.index));
+      const nowSt = fsSync.lstatSync(current);
+      if (
+        !nowSt.isFile() ||
+        nowSt.ino !== entry.origIno ||
+        nowSt.mtimeMs !== entry.origMtimeMs ||
+        nowSt.size !== entry.origSize
+      ) {
+        throw new Error(`Concurrent modification detected in ${entry.rel}`);
+      }
+      fsSync.renameSync(incPath, current);
     }
   } catch (err) {
     try {
-      for (const { from, to } of moved.reverse()) {
-        await fs.mkdir(path.dirname(from), { recursive: true });
-        await fs.rename(to, from);
-      }
+      await rollbackPublished();
     } catch (undoErr) {
       opts.log?.(
-        `UI auto-migration rollback incomplete; originals kept in ${aside}: ${undoErr instanceof Error ? undoErr.message : String(undoErr)}`,
+        `UI auto-migration rollback incomplete; originals kept in ${originalsDir}: ${undoErr instanceof Error ? undoErr.message : String(undoErr)}`,
       );
       throw new AggregateError(
         [err, undoErr],
-        `UI auto-migration failed and could not roll back (${aside})`,
+        `UI auto-migration failed and could not roll back (${originalsDir})`,
       );
     }
-    await fs.rm(publishStaging, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(journalDir, { recursive: true, force: true }).catch(() => {});
     opts.log?.(
       `UI auto-migration aborted during publish (${err instanceof Error ? err.message : String(err)})`,
     );
     return null;
   }
-  await fs.rm(publishStaging, { recursive: true, force: true }).catch(() => {});
 
   const nextFolder = await readFolder(folder.dir, folder.id);
   if (nextFolder === null || nextFolder.revision !== expectedPostRevision) {
-    opts.log?.("UI auto-migration observed concurrent tree change right after publish");
-    if (nextFolder === null) return null;
+    opts.log?.(
+      "UI auto-migration rolled back: concurrent tree change detected at post-publish check",
+    );
+    await rollbackPublished().catch(() => {});
+    await fs.rm(journalDir, { recursive: true, force: true }).catch(() => {});
+    return null;
   }
+
+  await fs.rm(journalDir, { recursive: true, force: true }).catch(() => {});
   opts.log?.(
     `migrated ${changedFiles.length} legacy UI file(s) (${changedFiles.join(", ")}) -> @${nextFolder.revision}`,
   );

@@ -18,6 +18,7 @@
  * without a package.json is not a workbench.
  */
 import { randomBytes } from "node:crypto";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { removeLeftovers } from "./leftovers.js";
@@ -319,13 +320,24 @@ export async function writePinnedUiRevision(dir: string, revision: string | null
 
 const dirLocks = new Map<string, Promise<unknown>>();
 
+function canonicalWorkbenchLockKey(dir: string): string {
+  const resolved = path.resolve(dir);
+  let parent = path.dirname(resolved);
+  try {
+    parent = fsSync.realpathSync.native(parent);
+  } catch {
+    // Parent directory may not exist yet before `mkdir`.
+  }
+  return path.join(parent, path.basename(resolved).normalize("NFC").toLowerCase());
+}
+
 /**
  * Serializes source-replacing writers (`writeWorkbenchSource`, `restoreSource`, `migrateWorkbenchUi`)
  * targeting the same workbench folder path so archive uploads, rollbacks, and on-load UI migrations
  * never interleave file moves on one folder.
  */
 export function withWorkbenchDirLock<T>(dir: string, run: () => Promise<T>): Promise<T> {
-  const k = path.resolve(dir);
+  const k = canonicalWorkbenchLockKey(dir);
   const next = (dirLocks.get(k) ?? Promise.resolve()).catch(() => undefined).then(run);
   dirLocks.set(k, next);
   void next
@@ -352,12 +364,25 @@ export async function restoreSource(
   return withWorkbenchDirLock(folder.dir, () => restoreSourceUnlocked(folder, files));
 }
 
+/** Restores `files` and atomically records `revision` as the pinned rollback target under one folder lock. */
+export async function restoreAndPinSource(
+  folder: WorkbenchFolder,
+  files: readonly SourceFile[],
+  revision: string,
+): Promise<void> {
+  return withWorkbenchDirLock(folder.dir, async () => {
+    await restoreSourceUnlocked(folder, files);
+    await writePinnedUiRevision(folder.dir, revision);
+  });
+}
+
 async function restoreSourceUnlocked(
   folder: WorkbenchFolder,
   files: readonly SourceFile[],
 ): Promise<void> {
   const foreign = files.find((f) => !isSourcePath(f.rel));
   if (foreign) throw new Error(`that version holds ${foreign.rel}, which is not workbench source`);
+  const latest = (await readFolder(folder.dir, folder.id)) ?? folder;
   await removeLeftovers(folder.dir, RESTORE_STAGING);
   const staging = await fs.mkdtemp(path.join(folder.dir, RESTORE_STAGING));
   const incoming = path.join(staging, "new");
@@ -375,7 +400,7 @@ async function restoreSourceUnlocked(
       await fs.writeFile(path.join(incoming, String(i)), file.body);
     }
     let set = 0;
-    for (const rel of folder.files) {
+    for (const rel of latest.files) {
       const current = path.join(folder.dir, rel);
       if (await fs.lstat(current).catch(() => null))
         await move(current, path.join(aside, String(set++)));

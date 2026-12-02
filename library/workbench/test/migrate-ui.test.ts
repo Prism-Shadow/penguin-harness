@@ -1,3 +1,4 @@
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -26,6 +27,7 @@ const SURFACE: RuntimeSurface = {
     "AlertTitle",
     "Badge",
     "Button",
+    "ButtonProps",
     "Card",
     "CardAction",
     "CardDescription",
@@ -126,6 +128,13 @@ export function Outer({ FieldLabel, ICONS }: { FieldLabel: (p: { children: strin
   return <FieldLabel>{ICONS.trash}</FieldLabel>;
 }
 
+export function HoistedVarShadow() {
+  if (true) {
+    var FieldLabel = ({ children }: { children: string }) => <span data-local>{children}</span>;
+  }
+  return <FieldLabel>Hoisted local</FieldLabel>;
+}
+
 export function InnerCapture({ Label: CustomLabel }: { Label: (p: { children: string }) => null }) {
   return (
     <div>
@@ -142,8 +151,10 @@ export function InnerCapture({ Label: CustomLabel }: { Label: (p: { children: st
 `;
     const out = transformWorkbenchUiSource(ts, input, "ui/scope.tsx", SURFACE)!;
     expect(out).not.toBeNull();
-    // Shadowed parameter `FieldLabel` and `ICONS` inside `Outer` must NOT be rewritten!
+    // Shadowed parameter `FieldLabel` and `ICONS` inside `Outer`, and hoisted `var FieldLabel` inside `HoistedVarShadow`, must NOT be rewritten AND must NOT keep dead root imports!
     expect(out).toContain("return <FieldLabel>{ICONS.trash}</FieldLabel>;");
+    expect(out).toContain("return <FieldLabel>Hoisted local</FieldLabel>;");
+    expect(out).not.toContain('from "@prismshadow/penguin-ui"');
     // Unshadowed `FieldLabel` inside `InnerCapture` must NOT emit `<Label>` because `Label` is both a type alias and an inner parameter!
     expect(out).toContain("Label as __Ui_Label");
     expect(out).toContain('<__Ui_Label htmlFor="x">Real primitive label</__Ui_Label>');
@@ -164,6 +175,8 @@ export function Escaping({ count }: { count: number }) {
   return (
     <div>
       <CardHeader title="Example {count} <tag>" />
+      <CardHeader title="Fish &amp; Chips" />
+      <label><FieldLabel required={count > 0}>Nested</FieldLabel><input /></label>
       <FieldLabel htmlFor="s"><b>Server</b> status</FieldLabel>
       <Modal open={true} onClose={() => {}} title="Save" footer=<button>Save</button>>
         <Notice tone="info" title="Heading" children="Explicit body" />
@@ -186,6 +199,10 @@ export function Escaping({ count }: { count: number }) {
     expect(out).not.toBeNull();
     // `{count}` in string literal must stay a string literal, NEVER executable JSX!
     expect(out).toContain('<CardTitle>{"Example {count} <tag>"}</CardTitle>');
+    // HTML entities in JSX StringLiteral attributes decode once instead of double-escaping!
+    expect(out).toContain('<CardTitle>{"Fish & Chips"}</CardTitle>');
+    // Dynamic `required={count > 0}` inside `<label>` preserves dynamic required indicator!
+    expect(out).toContain("{(count > 0) ? <span aria-hidden");
     // Leading space in ` status` after `</b>` is preserved!
     expect(out).toContain('<Label htmlFor="s"><b>Server</b> status</Label>');
     // Direct JSX initializer `footer=<button>Save</button>` is preserved!
@@ -194,8 +211,9 @@ export function Escaping({ count }: { count: number }) {
     expect(out).toContain(
       '<Alert tone="info"><AlertTitle>Heading</AlertTitle><AlertDescription>Explicit body</AlertDescription></Alert>',
     );
-    // JS string `"a&copy;"` is wrapped in `={"a&copy;"}` so JSX does not entity-decode `&copy;`, and `<Tabs<"a&copy;" | "b">>` preserves union inference!
-    expect(out).toContain('<Tabs<"a&copy;" | "b"> value={"a&copy;"}');
+    // JS string `"a&copy;"` is wrapped in `={"a&copy;"}` so JSX does not entity-decode `&copy;`, and `onValueChange` narrows to `"a&copy;" | "b"`!
+    expect(out).toContain('value={"a&copy;"}');
+    expect(out).toContain('as "a&copy;" | "b"');
     expect(out).toContain('value={"a&copy;"} badge={"x&amp;y"}>{"First {count}"}</TabsTrigger>');
   });
 
@@ -290,46 +308,51 @@ export function Metrics({ rows }: { rows: React.ReactNode }) {
     expect(out).toContain("type NoticeVariant =");
   });
 
-  it("supports namespace imports (import * as UI) and multi-file local barrel re-exports", () => {
-    const kitSource = `export { Button, Modal } from "@prismshadow/penguin-ui";\n`;
+  it("supports namespace imports (import * as UI), UI.ModalProps types, dynamic ICONS[name], and local barrel side-effect preservation", () => {
+    const kitSource = `globalThis.__kitInit = true;\nexport { Modal } from "@prismshadow/penguin-ui";\n`;
     const appSource = `import * as UI from "@prismshadow/penguin-ui";
-import { Button, Modal } from "./kit.js";
+import { ICONS } from "@prismshadow/penguin-ui";
+import { Modal } from "./kit.js";
 
-export function Page() {
+export type Borrowed = UI.ModalProps["title"];
+
+export function Page({ iconKey }: { iconKey: string }) {
   return (
-    <UI.Card>
-      <Button>From kit</Button>
-      <Modal open={true} onClose={() => {}} title="From kit">Hi</Modal>
+    <UI.Card padding="none">
+      <Modal open={true} onClose={() => {}} title="From kit">{ICONS[iconKey]}</Modal>
       <UI.NoticeStrip tone="info">{UI.ICONS.trash}</UI.NoticeStrip>
       <UI.Prose text="kept on root namespace" />
     </UI.Card>
   );
 }
 `;
-    const localBarrelExports = new Map([
-      ["ui/kit:Button", "Button"],
-      ["ui/kit:Modal", "Modal"],
-    ]);
+    const localBarrelExports = new Map([["ui/kit:Modal", "Modal"]]);
     const kitOut = transformWorkbenchUiSource(ts, kitSource, "ui/kit.ts", SURFACE, {
       localBarrelExports,
     });
     const appOut = transformWorkbenchUiSource(ts, appSource, "ui/app.tsx", SURFACE, {
       localBarrelExports,
     });
-    expect(kitOut).toBe('export { Button } from "@prismshadow/penguin-ui/primitives";\n');
+    expect(kitOut).toBe("globalThis.__kitInit = true;\n");
     expect(appOut).not.toBeNull();
-    expect(appOut).toContain('import * as UI from "@prismshadow/penguin-ui";');
-    expect(appOut).toContain('import { Button } from "./kit.js";');
-    expect(appOut).not.toContain("Modal");
+    // Side-effect import `import "./kit.js";` is preserved when all named specifiers migrate away!
+    expect(appOut).toContain('import "./kit.js";');
+    // `<UI.Card>` rewrites to `<Card>` from `/primitives`, while `<UI.Prose>` stays on `UI`!
+    expect(appOut).not.toContain("<UI.Card");
+    expect(appOut).toContain('<Card padding="none">');
     expect(appOut).toContain("<UI.Prose");
+    // `UI.ModalProps` is synthesized without leaving a broken root namespace member!
+    expect(appOut).not.toContain("UI.ModalProps");
+    // Dynamic `ICONS[iconKey]` synthesizes a local `const ICONS` map instead of importing retired `ICONS`!
+    expect(appOut).toContain("const ICONS: Readonly<Record<string, string>> =");
     expect(appOut).toContain('<AlertStrip tone="info">');
   });
 });
 
 describe("migrateWorkbenchUi staging, atomicity, concurrency, and permissions", () => {
-  function mockRuntime(): UiRuntime {
+  function mockRuntime(onTypesRequested?: () => void): UiRuntime {
     const primDts = `
-      export declare function AlertStrip(props: { tone: string; children?: unknown }): any;
+      export declare function AlertStrip(props: { tone: "info" | "warning" | "danger" | "success"; children?: unknown }): any;
       export declare function Label(props: { htmlFor?: string; children?: unknown }): any;
     `;
     const iconDts = `export declare function Trash2Icon(props: { size?: number }): any;\n`;
@@ -389,12 +412,15 @@ describe("migrateWorkbenchUi staging, atomicity, concurrency, and permissions", 
         stylesheet: "ui.css",
         types: "types",
       },
-      types: () => types,
+      types: () => {
+        onTypesRequested?.();
+        return types;
+      },
       file: async () => null,
     };
   }
 
-  it("hides pre-flight staging from listFolders, aborts on concurrent edit or newly added file during beforeWrite, and preserves file modes", async () => {
+  it("hides active pre-flight staging from listFolders, aborts on concurrent edit or newly added file during beforeWrite, and preserves 0o664 modes", async () => {
     const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), "wb-mig-unit-"));
     try {
       const wbDir = path.join(tmpRoot, "demo");
@@ -405,26 +431,41 @@ describe("migrateWorkbenchUi staging, atomicity, concurrency, and permissions", 
       );
       const aPath = path.join(wbDir, "ui", "a.tsx");
       const origA = `import { NoticeStrip } from "@prismshadow/penguin-ui";\nexport const A = () => <NoticeStrip tone="info">A</NoticeStrip>;\n`;
-      await fs.writeFile(aPath, origA, { mode: 0o640 });
-      await fs.chmod(aPath, 0o640);
+      await fs.writeFile(aPath, origA);
+      await fs.chmod(aPath, 0o664);
 
       const folder1 = (await readFolder(wbDir, "demo"))!;
+      let sawActiveStagingDir = false;
+      const runtimeWithActiveStagingCheck = mockRuntime(() => {
+        // Pre-flight `compileWorkbenchUi` calls `runtime.types()` WHILE `.migrate-ui.penguin-tmp-*` is live on disk!
+        const rawEntries = fsSync.readdirSync(tmpRoot);
+        if (rawEntries.some((n) => n.startsWith(".migrate-ui.penguin-tmp"))) {
+          sawActiveStagingDir = true;
+        }
+      });
+
       // 1. Concurrent edit during `beforeWrite` must NOT be clobbered!
       const editedA = `// concurrent user edit\n${origA}`;
-      const abortedOnEdit = await migrateWorkbenchUi(ts, folder1, mockRuntime(), {
+      const abortedOnEdit = await migrateWorkbenchUi(ts, folder1, runtimeWithActiveStagingCheck, {
         beforeWrite: async () => {
-          // Also verify no staging folder is visible to `listFolders(tmpRoot)`!
-          const listed = await listFolders(tmpRoot);
-          expect(listed.map((f) => f.id)).toEqual(["demo"]);
           await fs.writeFile(aPath, editedA, "utf8");
         },
       });
+      expect(sawActiveStagingDir).toBe(true);
       expect(abortedOnEdit).toBeNull();
       expect(await fs.readFile(aPath, "utf8")).toBe(editedA);
 
+      // Verify `listFolders` explicitly ignores `.migrate-ui.penguin-tmp-*` directories on disk!
+      const fakeStage = path.join(tmpRoot, ".migrate-ui.penguin-tmp-check");
+      await fs.mkdir(path.join(fakeStage, "ui"), { recursive: true });
+      await fs.writeFile(path.join(fakeStage, "package.json"), '{"name":"hidden"}');
+      const listedWhileStaged = await listFolders(tmpRoot);
+      expect(listedWhileStaged.map((f) => f.id)).toEqual(["demo"]);
+      await fs.rm(fakeStage, { recursive: true, force: true });
+
       // 2. Newly added `ui/a.js` twin during `beforeWrite` must abort BEFORE mutating `ui/a.tsx`!
-      await fs.writeFile(aPath, origA, { mode: 0o640 });
-      await fs.chmod(aPath, 0o640);
+      await fs.writeFile(aPath, origA);
+      await fs.chmod(aPath, 0o664);
       const folder2 = (await readFolder(wbDir, "demo"))!;
       const abortedOnAddedTwin = await migrateWorkbenchUi(ts, folder2, mockRuntime(), {
         beforeWrite: async () => {
@@ -435,20 +476,22 @@ describe("migrateWorkbenchUi staging, atomicity, concurrency, and permissions", 
       expect(await fs.readFile(aPath, "utf8")).toBe(origA);
       await fs.rm(path.join(wbDir, "ui", "a.js"));
 
-      // 3. Clean run preserves file mode `0o640`!
+      // 3. Clean run preserves group-writable file mode `0o664` despite default process umask!
       const folder3 = (await readFolder(wbDir, "demo"))!;
-      const ok = await migrateWorkbenchUi(ts, folder3, mockRuntime());
+      const ok = await migrateWorkbenchUi(ts, folder3, mockRuntime(), {
+        beforeWrite: async () => {},
+      });
       expect(ok).not.toBeNull();
-      expect((await fs.stat(aPath)).mode & 0o777).toBe(0o640);
+      expect((await fs.stat(aPath)).mode & 0o777).toBe(0o664);
       expect(await fs.readFile(aPath, "utf8")).toContain("AlertStrip");
     } finally {
       await fs.rm(tmpRoot, { recursive: true, force: true });
     }
   });
 
-  it("rolls back the entire batch and leaves zero .penguin-tmp leftovers if rename fails on the second file", async () => {
+  it("rolls back the entire batch on synchronous rename failure, recovers from interrupted .migrate-ui-journal, and rejects post-publish revision drift", async () => {
     const tmpRoot = await fs.mkdtemp(path.join(os.tmpdir(), "wb-mig-undo-"));
-    const origRename = fs.rename;
+    const origRenameSync = fsSync.renameSync;
     try {
       const wbDir = path.join(tmpRoot, "two-files");
       await fs.mkdir(path.join(wbDir, "ui"), { recursive: true });
@@ -465,9 +508,9 @@ describe("migrateWorkbenchUi staging, atomicity, concurrency, and permissions", 
 
       const folder = (await readFolder(wbDir, "two-files"))!;
       let destRenames = 0;
-      fs.rename = (async (
-        oldP: Parameters<typeof origRename>[0],
-        newP: Parameters<typeof origRename>[1],
+      fsSync.renameSync = ((
+        oldP: Parameters<typeof origRenameSync>[0],
+        newP: Parameters<typeof origRenameSync>[1],
       ) => {
         if (String(newP) === bPath) {
           destRenames++;
@@ -477,20 +520,79 @@ describe("migrateWorkbenchUi staging, atomicity, concurrency, and permissions", 
             throw err;
           }
         }
-        return origRename(oldP, newP);
-      }) as typeof fs.rename;
+        return origRenameSync(oldP, newP);
+      }) as typeof fsSync.renameSync;
 
-      const failed = await migrateWorkbenchUi(ts, folder, mockRuntime());
-      fs.rename = origRename;
+      const failed = await migrateWorkbenchUi(ts, folder, mockRuntime(), {
+        beforeWrite: async () => {},
+      });
+      fsSync.renameSync = origRenameSync;
 
       expect(failed).toBeNull();
-      // Both `ui/a.tsx` and `ui/b.tsx` were rolled back to their exact legacy bytes, with zero `.penguin-tmp` files left!
       expect(await fs.readFile(aPath, "utf8")).toBe(srcA);
       expect(await fs.readFile(bPath, "utf8")).toBe(srcB);
-      const rootEntries = await fs.readdir(wbDir);
-      expect(rootEntries.some((n) => n.includes(".penguin-tmp"))).toBe(false);
+      expect((await fs.readdir(wbDir)).some((n) => n.includes(".migrate-ui"))).toBe(false);
+
+      // 2. Post-publish revision mismatch (an extra file slipped into `ui/` during final rename) rolls back cleanly!
+      const folderDrift = (await readFolder(wbDir, "two-files"))!;
+      let injectedExtra = false;
+      fsSync.renameSync = ((
+        oldP: Parameters<typeof origRenameSync>[0],
+        newP: Parameters<typeof origRenameSync>[1],
+      ) => {
+        const res = origRenameSync(oldP, newP);
+        if (!injectedExtra && String(newP) === bPath) {
+          injectedExtra = true;
+          fsSync.writeFileSync(path.join(wbDir, "ui", "extra.js"), "export const x = 1;\n");
+        }
+        return res;
+      }) as typeof fsSync.renameSync;
+
+      const drifted = await migrateWorkbenchUi(ts, folderDrift, mockRuntime(), {
+        beforeWrite: async () => {},
+      });
+      fsSync.renameSync = origRenameSync;
+      expect(drifted).toBeNull();
+      expect(await fs.readFile(aPath, "utf8")).toBe(srcA);
+      expect(await fs.readFile(bPath, "utf8")).toBe(srcB);
+      await fs.rm(path.join(wbDir, "ui", "extra.js"));
+
+      // 3. Crash-recovery journal restores half-migrated batch on next load before re-migrating!
+      await fs.writeFile(aPath, srcA);
+      await fs.writeFile(bPath, srcB);
+      const journalDir = path.join(wbDir, ".migrate-ui-journal");
+      await fs.mkdir(path.join(journalDir, "originals"), { recursive: true });
+      await fs.writeFile(path.join(journalDir, "originals", "0"), srcA);
+      await fs.writeFile(aPath, "// half-crashed migrated a.tsx\n");
+      const crashedAStat = await fs.lstat(aPath);
+      await fs.writeFile(
+        path.join(journalDir, "journal.json"),
+        JSON.stringify({
+          expectedPostRevision: "interrupted-revision",
+          entries: [
+            {
+              index: 0,
+              rel: "ui/a.tsx",
+              incomingIno: Number(crashedAStat.ino),
+              mode: 0o644,
+            },
+          ],
+        }),
+      );
+      const crashedFolder = (await readFolder(wbDir, "two-files"))!;
+      let sawRestoredBeforeWrite = false;
+      const recovered = await migrateWorkbenchUi(ts, crashedFolder, mockRuntime(), {
+        beforeWrite: async () => {
+          sawRestoredBeforeWrite = (await fs.readFile(aPath, "utf8")) === srcA;
+        },
+      });
+      expect(sawRestoredBeforeWrite).toBe(true);
+      expect(recovered).not.toBeNull();
+      expect(await fs.readFile(aPath, "utf8")).toContain("AlertStrip");
+      expect(await fs.readFile(bPath, "utf8")).toContain("Label");
+      expect((await fs.readdir(wbDir)).includes(".migrate-ui-journal")).toBe(false);
     } finally {
-      fs.rename = origRename;
+      fsSync.renameSync = origRenameSync;
       await fs.rm(tmpRoot, { recursive: true, force: true });
     }
   });

@@ -146,7 +146,7 @@ import {
   readLoadedSource,
   readPinnedUiRevision,
   readState,
-  restoreSource,
+  restoreAndPinSource,
   STATE_FILE,
   UI_DIR,
   workbenchesDir,
@@ -747,9 +747,7 @@ export class WorkbenchService implements Workbenches {
       if (t) clearTimeout(t);
       this.pending.delete(k);
       await this.loading.get(k)?.catch(() => undefined);
-      const current = (await readFolder(folder.dir, folder.id)) ?? folder;
-      await restoreSource(current, files);
-      await writePinnedUiRevision(current.dir, revision);
+      await restoreAndPinSource(folder, files, revision);
     } finally {
       this.removing.delete(k);
     }

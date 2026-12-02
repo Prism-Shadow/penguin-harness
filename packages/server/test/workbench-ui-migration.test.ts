@@ -560,12 +560,13 @@ describe("Automatic migration of legacy user Workbench TSX pages", { timeout: 45
     expect(await fs.readFile(path.join(dir, "ui", "app.tsx"), "utf8")).toBe(LEGACY_APP_TSX);
   });
 
-  it("genuinely enters pre-flight staging on a multi-file batch and leaves ALL files byte-for-byte untouched on failure", async () => {
+  it("rejects both AST-bailed spreads AND staged pre-flight TypeScript failures on multi-file batches without touching any file on disk", async () => {
     const validFileSource = `import { NoticeStrip } from "@prismshadow/penguin-ui";
 export function Banner() {
   return <NoticeStrip tone="info">Valid rewritable file</NoticeStrip>;
 }
 `;
+    // Case A: AST bailout (`<Modal {...bag}>`) rejects before staging
     const dynamicSpreadSource = `import { createRoot } from "react-dom/client";
 import { Modal } from "@prismshadow/penguin-ui";
 import { Banner } from "./valid.js";
@@ -573,17 +574,46 @@ import { Banner } from "./valid.js";
 const bag: Record<string, unknown> = { open: true, title: "Opaque" };
 createRoot(document.getElementById("root")!).render(<div><Banner /><Modal {...bag}>Body</Modal></div>);
 `;
-    const dir = await writeWorkbench(t.root, "spread-board", {
+    const spreadDir = await writeWorkbench(t.root, "spread-board", {
       "ui/index.html": HTML,
       "ui/valid.tsx": validFileSource,
       "ui/app.tsx": dynamicSpreadSource,
     });
 
-    const failed = await reload("spread-board");
-    expect(failed.error).toContain("TS2305");
-    // Both the valid file (which transformed in memory) and the failing file remain untouched!
-    expect(await fs.readFile(path.join(dir, "ui", "valid.tsx"), "utf8")).toBe(validFileSource);
-    expect(await fs.readFile(path.join(dir, "ui", "app.tsx"), "utf8")).toBe(dynamicSpreadSource);
+    const failedSpread = await reload("spread-board");
+    expect(failedSpread.error).toContain("TS2305");
+    expect(await fs.readFile(path.join(spreadDir, "ui", "valid.tsx"), "utf8")).toBe(
+      validFileSource,
+    );
+    expect(await fs.readFile(path.join(spreadDir, "ui", "app.tsx"), "utf8")).toBe(
+      dynamicSpreadSource,
+    );
+
+    // Case B: AST transformation succeeds for BOTH files, genuinely writes `.migrate-ui.penguin-tmp-*` staging,
+    // and fails TypeScript pre-flight compilation on `<AlertStrip tone="bogus-tone">` (`TS2322`), leaving disk untouched!
+    const stagedTypeErrorSource = `import { createRoot } from "react-dom/client";
+import { NoticeStrip } from "@prismshadow/penguin-ui";
+import { Banner } from "./valid.js";
+
+const badTone = "bogus-tone" as const;
+createRoot(document.getElementById("root")!).render(<div><Banner /><NoticeStrip tone={badTone}>Bad</NoticeStrip></div>);
+`;
+    const stagedDir = await writeWorkbench(t.root, "staged-type-fail", {
+      "ui/index.html": HTML,
+      "ui/valid.tsx": validFileSource,
+      "ui/app.tsx": stagedTypeErrorSource,
+    });
+
+    const failedStaged = await reload("staged-type-fail");
+    expect(failedStaged.error).toContain("TS2305");
+    expect(await fs.readFile(path.join(stagedDir, "ui", "valid.tsx"), "utf8")).toBe(
+      validFileSource,
+    );
+    expect(await fs.readFile(path.join(stagedDir, "ui", "app.tsx"), "utf8")).toBe(
+      stagedTypeErrorSource,
+    );
+    const parentEntries = await fs.readdir(path.dirname(stagedDir));
+    expect(parentEntries.some((n) => n.startsWith(".migrate-ui.penguin-tmp"))).toBe(false);
   });
 
   it("aborts migration without overwriting user source when agent_state.git cannot record the pre-migration backup", async () => {
