@@ -11,11 +11,7 @@
  *   another one stands must not pull the other's reading down).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  bootModules,
-  type IfaceTable,
-  type Resources,
-} from "@prismshadow/penguin-core/kernel";
+import { bootModules, type IfaceTable, type Resources } from "@prismshadow/penguin-core/kernel";
 
 import table from "../src/ifaces.json";
 import { pluginWebModules, webRootDef } from "../src/web-root";

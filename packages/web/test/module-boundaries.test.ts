@@ -576,7 +576,10 @@ describe("alias resolution over native paths", () => {
     const resolved = resolveAlias(
       "@prismshadow/penguin-library-machine/web/x",
       [
-        { find: /^@prismshadow\/penguin-library-machine\/web\/(.*)$/, replacement: "C:\\repo\\packages\\web-plugin\\src\\$1" },
+        {
+          find: /^@prismshadow\/penguin-library-machine\/web\/(.*)$/,
+          replacement: "C:\\repo\\packages\\web-plugin\\src\\$1",
+        },
       ],
       [appRoot, pluginRoot],
       (dir, rel) => dir === pluginRoot.dir && rel === "x.ts",
@@ -587,7 +590,12 @@ describe("alias resolution over native paths", () => {
   it("answers null for an alias naming a file outside every root", () => {
     const resolved = resolveAlias(
       "@prismshadow/penguin-server/model-catalog",
-      [{ find: /^@prismshadow\/penguin-server\/model-catalog$/, replacement: "C:\\elsewhere\\catalog.ts" }],
+      [
+        {
+          find: /^@prismshadow\/penguin-server\/model-catalog$/,
+          replacement: "C:\\elsewhere\\catalog.ts",
+        },
+      ],
       windowsRoots,
       () => true,
     );
