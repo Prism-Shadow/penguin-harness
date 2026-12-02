@@ -1234,6 +1234,37 @@ describe("vetPluginDirectory", () => {
       ]);
     }
 
+    // Stable sibling pins A=1 while doomed provisional A@2 pins B=1 (where B@1 <-> C@1 is cyclic):
+    // A's provisional pin on B must be dropped so the plan converges cleanly to A@1 + B@2.
+    const doomedCycleEntries: IndexDocumentEntry[] = [
+      add("@acme/dc-root", "1.0.0", {
+        deps: [
+          { package: "@acme/dc-a", version: ">=1.0.0" },
+          { package: "@acme/dc-b", version: ">=1.0.0" },
+          { package: "@acme/dc-s", version: "=1.0.0" },
+        ],
+      }),
+      add("@acme/dc-s", "1.0.0", { deps: [{ package: "@acme/dc-a", version: "=1.0.0" }] }),
+      add("@acme/dc-a", "2.0.0", { deps: [{ package: "@acme/dc-b", version: "=1.0.0" }] }),
+      add("@acme/dc-a", "1.0.0", {}),
+      add("@acme/dc-b", "2.0.0", {}),
+      add("@acme/dc-b", "1.0.0", { deps: [{ package: "@acme/dc-c", version: "=1.0.0" }] }),
+      add("@acme/dc-c", "1.0.0", { deps: [{ package: "@acme/dc-b", version: "=1.0.0" }] }),
+    ];
+    const doomedCyclePlan = await resolvePluginInstallPlan({
+      specifier: "@acme/dc-root@1.0.0",
+      entries: doomedCycleEntries,
+      indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
+      hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
+      fetchImpl: opFetch,
+    });
+    expect(doomedCyclePlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
+      "@acme/dc-a@1.0.0",
+      "@acme/dc-b@2.0.0",
+      "@acme/dc-root@1.0.0",
+      "@acme/dc-s@1.0.0",
+    ]);
+
     // ZIP with `.npmignore` re-including a default-ignored `*.orig` file must pass without
     // double-packing rejection.
     const npmignoreZip = zipSync({

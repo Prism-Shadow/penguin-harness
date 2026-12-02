@@ -48,7 +48,6 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
-import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -70,7 +69,6 @@ import { readVendoredPackages, thirdPartyNotices } from "./lib/third-party-notic
 import { offlineCandidates, stageOfflineArchives } from "./lib/offline-archives.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const semver = createRequire(path.join(ROOT, "packages", "core", "package.json"))("semver");
 const COMPLETE = ".complete";
 /** Folded into the cache key: bump when what this script WRITES changes, not only what it reads. */
 const PACK_FORMAT = 17;
@@ -114,14 +112,14 @@ const NOTICES_FILE = "THIRD-PARTY-NOTICES.md";
 /** What npm leaves in the prefix that is not a package: its hidden lockfile. Never shipped. */
 const NOT_SHIPPED = new Set(["node_modules/.package-lock.json"]);
 
-function satisfiesDepConstraint(candidateVersion, constraint, compareSemver) {
-  if (typeof candidateVersion !== "string" || !semver.valid(candidateVersion)) return false;
+function satisfiesDepConstraint(candidateVersion, constraint, semverOps) {
+  if (typeof candidateVersion !== "string" || !semverOps.isSemver(candidateVersion)) return false;
   if (constraint.op === "=") return candidateVersion === constraint.version;
-  const cmp = compareSemver(candidateVersion, constraint.version);
+  const cmp = semverOps.compareSemver(candidateVersion, constraint.version);
   return constraint.op === ">=" ? cmp >= 0 : cmp > 0;
 }
 
-function areConstraintsCompatible(constraints, compareSemver) {
+function areConstraintsCompatible(constraints, semverOps) {
   let exact = null;
   for (const c of constraints) {
     if (c.op === "=") {
@@ -131,13 +129,13 @@ function areConstraintsCompatible(constraints, compareSemver) {
   }
   if (exact !== null) {
     for (const c of constraints) {
-      if (!satisfiesDepConstraint(exact, c, compareSemver)) return false;
+      if (!satisfiesDepConstraint(exact, c, semverOps)) return false;
     }
   }
   return true;
 }
 
-function findDepTarball(tarballsDir, name, constraints, compareSemver) {
+function findDepTarball(tarballsDir, name, constraints, semverOps) {
   if (!tarballsDir || !fs.existsSync(tarballsDir)) return null;
   const exactPin = constraints.find((c) => c.op === "=");
   if (exactPin) {
@@ -149,11 +147,11 @@ function findDepTarball(tarballsDir, name, constraints, compareSemver) {
   for (const file of fs.readdirSync(tarballsDir)) {
     if (!file.startsWith(prefix) || !file.endsWith(".tgz")) continue;
     const version = file.slice(prefix.length, -".tgz".length);
-    if (constraints.every((c) => satisfiesDepConstraint(version, c, compareSemver))) {
+    if (constraints.every((c) => satisfiesDepConstraint(version, c, semverOps))) {
       candidates.push({ version, file: path.resolve(tarballsDir, file) });
     }
   }
-  candidates.sort((a, b) => compareSemver(b.version, a.version));
+  candidates.sort((a, b) => semverOps.compareSemver(b.version, a.version));
   return candidates[0]?.file ?? null;
 }
 
@@ -482,7 +480,7 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         const core = await import(
           pathToFileURL(path.join(ROOT, "packages", "core", "dist", "index.js")).href
         );
-        const { compareSemver } = await import(
+        const semverOps = await import(
           pathToFileURL(path.join(ROOT, "packages", "core", "dist", "plugin", "index-document.js"))
             .href
         );
@@ -512,19 +510,19 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         for (const [depPkg, constraints] of [...byDep.entries()].sort(([a], [b]) =>
           a.localeCompare(b),
         )) {
-          if (!areConstraintsCompatible(constraints, compareSemver)) {
+          if (!areConstraintsCompatible(constraints, semverOps)) {
             throw new Error(
               `conflicting version constraints for ${depPkg}: ${constraints.map((c) => `${c.op}${c.version}`).join(" vs ")}`,
             );
           }
-          const tgz = findDepTarball(pluginTarballsDir, depPkg, constraints, compareSemver);
+          const tgz = findDepTarball(pluginTarballsDir, depPkg, constraints, semverOps);
           if (!tgz) continue;
           const dest = path.join(out, "node_modules", ...depPkg.split("/"));
           await fsp.rm(dest, { recursive: true, force: true });
           const manifest = await unpackPackage(tgz, dest);
           if (
             manifest.name !== depPkg ||
-            !constraints.every((c) => satisfiesDepConstraint(manifest.version, c, compareSemver))
+            !constraints.every((c) => satisfiesDepConstraint(manifest.version, c, semverOps))
           ) {
             await fsp.rm(dest, { recursive: true, force: true });
             throw new Error(

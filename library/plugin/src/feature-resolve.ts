@@ -810,15 +810,36 @@ export async function resolvePluginInstallPlan(
       }
     }
 
-    // Drop provisional constraints emitted exclusively by nodes in `changingNodes` when they
-    // would empty another package's candidate pool (preventing empty-pool oscillation).
+    // Partition `changingNodes` into nodes that are *definitively* changing because of stable
+    // constraints from outside `changingNodes` (e.g. a stable sibling pinning A=1 while doomed
+    // A@2 provisionally pins B=1 into a cycle) vs mutually coupled changes.
     if (changingNodes.size > 0) {
+      const definitiveChanging = new Set<string>();
+      for (const pkg of changingNodes) {
+        const currentNode = pass.nodes.get(pkg);
+        const constraintMap = pass.discoveredConstraints.get(pkg);
+        if (currentNode === undefined || constraintMap === undefined) continue;
+        const stableOnly = [...constraintMap.entries()]
+          .filter(([, reqs]) => [...reqs].some((r) => r === "root" || !changingNodes.has(r)))
+          .map(([raw]) => parseDepVersionConstraint(raw)!);
+        if (
+          stableOnly.length > 0 &&
+          areConstraintsCompatible(stableOnly) &&
+          !stableOnly.every((c) => satisfiesDepConstraint(currentNode.version, c))
+        ) {
+          definitiveChanging.add(pkg);
+        }
+      }
+      const dropSenders = definitiveChanging.size > 0 ? definitiveChanging : changingNodes;
       for (const [pkg, constraintMap] of pass.discoveredConstraints) {
         if (pkg === rootName) continue;
         const currentChosen = nextConstraints.get(pkg);
-        if (currentChosen === undefined || hasInstallableCandidate(pkg, currentChosen)) continue;
+        if (currentChosen === undefined) continue;
+        // Always drop provisional constraints emitted exclusively by definitively-changing nodes;
+        // for mutually coupled changes, drop only when they empty another package's candidate pool.
+        if (definitiveChanging.size === 0 && hasInstallableCandidate(pkg, currentChosen)) continue;
         const stableOnly = [...constraintMap.entries()]
-          .filter(([, reqs]) => [...reqs].some((r) => r === "root" || !changingNodes.has(r)))
+          .filter(([, reqs]) => [...reqs].some((r) => r === "root" || !dropSenders.has(r)))
           .map(([raw]) => parseDepVersionConstraint(raw)!);
         if (
           stableOnly.length > 0 &&
@@ -828,10 +849,10 @@ export async function resolvePluginInstallPlan(
           nextConstraints.set(pkg, normalizeConstraints(stableOnly));
         }
       }
-      // If multiple nodes are narrowing simultaneously (e.g. symmetric mutual downgrades), record
-      // deterministic single-node narrowing fallbacks in sorted package-name order in case the
-      // simultaneous step oscillates back to a seen state.
-      if (changingNodes.size > 1) {
+      // If multiple mutually coupled nodes are narrowing without a definitive outside pin
+      // (e.g. symmetric mutual downgrades), record deterministic single-node narrowing fallbacks
+      // in sorted package-name order in case the simultaneous step oscillates back to a seen state.
+      if (definitiveChanging.size === 0 && changingNodes.size > 1) {
         for (const targetPkg of [...changingNodes].sort()) {
           const branch = new Map<string, ParsedDepVersionConstraint[]>();
           for (const [pkg, list] of nextConstraints) {
