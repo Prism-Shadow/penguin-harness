@@ -1,5 +1,5 @@
 /**
- * Deterministic Codex CLI `0.172.0` -> AMSP normalizer (`docs/rsi/rsi-api-m2-proposal.md` §4).
+ * Deterministic Codex CLI `0.172.0` -> AMSP normalizer.
  * Converts all 19 ThreadItem types, native `response_item` rollout entries, `token_count`
  * events, and unknown future types using `@prismshadow/amsp/records` builders stamped strictly
  * with deterministic source timestamps. Produces content-free `omittedItems`, deduplicates

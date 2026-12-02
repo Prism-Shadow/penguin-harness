@@ -1,0 +1,56 @@
+# RSI API v1 实现范围与验证记录（M1 + M2）
+
+> 状态（2026-12-03）：PR [#1985](https://github.com/Prism-Shadow/penguin-harness/pull/1985) 在独立进程架构上交付 PRFC-0028 的 M1 运行时与 M2 的 Codex / Hook / Eval 生命周期。M3 的企业工作台 UI、自动 Benchmark 冻结前端与多 Harness 适配仍不在本 PR 范围。
+>
+> 架构、进程边界与存储设计见 [rsi-api-standalone-design.md](rsi-api-standalone-design.md)。
+
+## 1. 交付范围
+
+### 1.1 `@prismshadow/rsi-protocol`（`packages/rsi-protocol`）
+
+- PRFC-0028 `snake_case` wire 类型、零依赖 RFC 8785 JCS 与 6 个域分离 SHA-256。
+- 8 步确定性 `VerificationProof` 校验器：版本与结构、整块摘要与 Ed25519 签名、Benchmark 锁定、门禁与 `delta.score` 一致性、覆盖度与对称性、目标匹配、资产对齐、`evaluation_id` 重算。
+- 五域四态可见性过滤器（`available` 域不残留旧 gap）、`SkillBundle` 格式与路径校验（NFC、大小写碰撞、Windows 设备名、14 MB / 200 文件上限）、`traces.push` 三分支 revision 仲裁、`RsiError` 信封。
+- Hook 与 eval 的请求校验：单数 `event` + `local_buffer`；workspace 路径拒绝 `skills` 路径段、Windows 设备名与越界编码，候选 Skill 走真实 bundle 校验。
+
+### 1.2 `@prismshadow/rsi-server`（L3，`packages/rsi-server`）
+
+- 独立进程（默认 `127.0.0.1:7373`）、单实例锁、持久化 admin token、自有 `rsi.db` 与内容寻址 `blobs/`。
+- `POST /v1/traces/push` 的 Bearer ingest 鉴权、revision 仲裁与 blob 先行落盘；`/admin/v1/*` 的 source/token/session/revision/pin/audit 管理。
+- `/console/v1/*`：Benchmark 导入（16 MiB 上限）、四阶段实验编排与 SSE、ETag 预览、Ed25519 `VerificationProof` 签发与门禁、Skill 部署/回滚、push-only 的 proof-bundle 导出。
+- 生产路径不内置假实验驱动：未注入 `experimentDrivers` 时在创建 run 之前返回 `501 unsupported_capability`，不会生成评测或签发证明。
+- 同一实验的 stage run 与 next round 串行化（冲突返回 `409 experiment_run_in_progress`）；启动时把遗留 `queued`/`running` run 标记为 `server_restarted` 失败；`runs_per_case` 限制为 2..50；`RunEventBus` 只保留最近 256 个已终结 run。
+- 平台指纹与实验表：`rsi_sources`、`rsi_tokens`、`rsi_sessions`、`rsi_revisions`、`rsi_revision_pins`、`rsi_audit_log`、`rsi_experiments`、`rsi_experiment_runs`。
+
+### 1.3 `@prismshadow/rsi-adapter`（L2，`packages/rsi-adapter`）
+
+- 独立进程（默认 `127.0.0.1:7374`）、单实例锁、`state.db` 中的 Skill 账本、离线队列、Hook ledger 与 eval jobs；`penguin` 与 `codex` 两个驱动。
+- Skill 写回：staging + 备份 + 原子 rename；push 与 rollback 都先写持久化 intent，启动或下一次操作前对账；push 在 rename 前落 intent，崩溃后同 `request_id` 重试返回原 `backup_id` 的幂等响应。
+- Codex 生命周期：`hooks.json` 备份安装/精确卸载、信任态与 hash 比对、hook shim + spool、19 类 `ThreadItem` 归一化。
+- `eval.run`：同步执行或 `async` 持久 job；异步任务上限 2 个并发 + 32 个排队，超限返回 `503 source_unavailable`；重启把未完成 job 标记失败。
+- HTTP 资源边界：请求体默认 2 MiB、`skills.push` 20 MiB、`eval.run` 32 MiB；一次性 CLI 写命令与 `serve` 共用 state 目录锁。
+
+### 1.4 `/rsi-api` 展示页
+
+- `packages/landing` 的契约浏览器与 `@prismshadow/rsi-protocol` 对齐：`HookInstallRequest/Response`、`HookStatus[]`、带可选 Ed25519 `signature` 的 `VerificationProof`、`EvalRunResult`（artifacts / candidate_hashes / 异步 202）。
+- `test/rsi-api-demo.test.ts` 直接用 `validateHookInstallRequest` 与真实 8 步 `verifyVerificationProof` 校验示例，防止后续再次漂移。
+
+## 2. 验证
+
+| 检查 | 结果 |
+| --- | --- |
+| `pnpm --filter @prismshadow/rsi-protocol test` | 8 文件，316 测试通过 |
+| `pnpm --filter @prismshadow/rsi-server test` | 12 文件，64 测试通过 |
+| `pnpm --filter @prismshadow/rsi-adapter test` | 17 文件通过 + 1 个真机用例跳过；145 通过 + 1 跳过 |
+| `pnpm --filter @prismshadow/penguin-landing test` | 24 文件，257 测试通过 |
+| `pnpm --filter @prismshadow/penguin-ui test` | 213 文件，1832 测试通过 |
+| `pnpm typecheck` | 全工作区 `tsc --noEmit` 通过 |
+| `pnpm format:check` | Prettier 全仓通过 |
+| `git diff upstream/main...HEAD -- packages/server library/ packages/core packages/web packages/cli` | 空 |
+
+## 3. 已知边界
+
+- 两次 push rename 之间崩溃时，磁盘既非旧版本也非新版本；对账会保留 staging/backup 字节并报告 `conflict`，需要人工确认后才能继续写该 Skill。
+- `RunEventBus` 的历史保留在内存中并按已终结 run 计数；活跃 run 的事件不淘汰，进程重启后由数据库中的 run events 重放。
+- 一次性 CLI 写命令在 `serve` 持有 state 目录锁时会拒绝执行（`already running`），这是有意的跨进程协调。
+- 展示页仍保留少量未在本轮审查清单内的示例漂移（例如 `hooks.uninstall` 响应字段），后续可继续用同一一致性测试收敛。

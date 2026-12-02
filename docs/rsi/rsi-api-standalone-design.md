@@ -98,7 +98,7 @@ PRAGMA foreign_keys = ON;
 | `skill_epochs` | `PRIMARY KEY (source_id, agent_id)` | 记录回滚代次，每次成功 `skills.rollback` 递增 `epoch` |
 | `skill_push_receipts` | `PRIMARY KEY (source_id, agent_id, request_id, epoch)` | 记录 `skills.push` 幂等回执与 `payload_sha256`，跨重启可重放 |
 | `skill_backups` | `PRIMARY KEY (backup_id)` | 记录备份目录路径、manifest、前后摘要与 `restored_at`，支持崩溃后启动对账 |
-| 离线推送队列与游标表 | 沿用 `docs/rsi/rsi-api-m2-proposal.md` §3 设计 | `sessions`、`records`、`revisions`、`spool`、`hooks`（M1 Penguin 驱动只需启用 Skill 账本与会话修订记录，M2 Codex 驱动复用同一套库结构补全队列与 Hook） |
+| 离线推送队列与游标表 | `PRIMARY KEY (source_id, session_id[, ...])` | `sessions`、`records`、`revisions`、`spool`、`hooks`（M1 Penguin 驱动只需启用 Skill 账本与会话修订记录，M2 Codex 驱动复用同一套库结构补全队列与 Hook） |
 
 ## 4. `packages/rsi-server`（L3 独立服务端）详细设计
 
@@ -172,7 +172,7 @@ packages/rsi-server/
 
 ### 5.1 为什么用多驱动 Adapter 包统一 M1 与 M2
 
-`docs/rsi/rsi-api-m2-proposal.md` 已经规划了独立来源机守护进程，内置 HTTP 路由、Bearer 鉴权、`skill_epochs` / `skill_push_receipts` / `skill_backups` 持久化与五步写回保护链。本次直接建立 `packages/rsi-adapter`（`@prismshadow/rsi-adapter`），把协议外壳与驱动接口拆干净。
+独立来源机守护进程内置 HTTP 路由、Bearer 鉴权、`skill_epochs` / `skill_push_receipts` / `skill_backups` 持久化与五步写回保护链。本次直接建立 `packages/rsi-adapter`（`@prismshadow/rsi-adapter`），把协议外壳与驱动接口拆干净。
 
 - 公共外壳负责 `/v1/*` Hono 路由、`control` Bearer 鉴权、`RsiErrorEnvelope` 错误边界、五步 Skill 原子写回与回滚事务引擎、本地 `state.db` 与出站 `traces.push` 客户端。
 - 驱动接口 `HarnessDriver` 只实现各 Harness 独有的差异点（枚举会话、读取并归一化为 `AmspRecord[]`、解析 Skill 根目录、可选 Hook 与 `eval.run`）。
