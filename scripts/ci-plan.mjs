@@ -263,7 +263,12 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       return false;
     }
   };
-  const resolveModuleFile = (rootPath, relBase, ownerDir = null) => {
+  /**
+   * Resolves a relative module specifier independently against BOTH HEAD on disk and the
+   * comparison base tree, returning the union of matches so a HEAD match (e.g. a directory
+   * `foo/index.ts`) never hides a deleted base target (`foo.ts`).
+   */
+  const resolveModuleFiles = (rootPath, relBase, ownerDir = null) => {
     const tsMapped = relBase.endsWith(".js")
       ? ["ts", "tsx", "mts", "cts"].map((e) => `${relBase.slice(0, -2)}${e}`)
       : relBase.endsWith(".jsx")
@@ -279,13 +284,15 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       ...MODULE_EXTENSIONS.map((e) => `${relBase}.${e}`),
       ...MODULE_EXTENSIONS.map((e) => `${relBase}/index.${e}`),
     ];
+    const found = new Set();
     const onDisk = candidates.find((c) => isFile(join(rootPath, c)));
-    if (onDisk) return onDisk;
+    if (onDisk) found.add(onDisk);
     if (ownerDir) {
       const atBase = baseTreeFiles(ownerDir);
-      return candidates.find((c) => atBase.has(`${ownerDir}/${c}`)) ?? null;
+      const fromBase = candidates.find((c) => atBase.has(`${ownerDir}/${c}`));
+      if (fromBase) found.add(fromBase);
     }
-    return null;
+    return [...found];
   };
   const closureCache = new Map();
   /** Files reachable from `entryFiles` through relative imports that stay inside `ownerPath`. */
@@ -318,8 +325,9 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
               "/",
             );
             if (relBase.startsWith("..")) continue;
-            const target = resolveModuleFile(ownerPath, relBase, ownerDir);
-            if (target && !seen.has(target)) queue.push(target);
+            for (const target of resolveModuleFiles(ownerPath, relBase, ownerDir)) {
+              if (!seen.has(target)) queue.push(target);
+            }
           }
         }
       }
@@ -336,26 +344,64 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
   const ensureFrontendLibraryScan = () => {
     if (frontendDirectSeedsByImporter !== null) return;
     frontendDirectSeedsByImporter = new Map();
-    const recordRelativeImports = (pkgName, fileDirAbs, text) => {
-      if (!text || !text.includes("library/")) return;
+    const addDirectSeed = (libDir, pkgName, target) => {
+      if (!frontendDirectSeedsByImporter.has(libDir)) {
+        frontendDirectSeedsByImporter.set(libDir, new Map());
+      }
+      const byImporter = frontendDirectSeedsByImporter.get(libDir);
+      if (!byImporter.has(pkgName)) byImporter.set(pkgName, new Set());
+      byImporter.get(pkgName).add(target);
+    };
+    const recordImports = (pkgName, fileDirAbs, text) => {
+      if (!text) return;
+      const mayHaveRelative = text.includes("library/");
+      const mayHaveSubpath = text.includes(prefix);
+      if (!mayHaveRelative && !mayHaveSubpath) return;
       for (const pattern of IMPORT_SPECS) {
         for (const match of text.matchAll(pattern)) {
           const spec = match[1];
-          if (!spec || !spec.startsWith(".")) continue;
-          const resolved = relative(cwd, resolve(fileDirAbs, spec)).replaceAll("\\", "/");
-          if (!resolved.startsWith("library/")) continue;
-          const parts = resolved.split("/");
-          if (parts.length < 3) continue;
-          const libDir = `${parts[0]}/${parts[1]}`;
-          const relInside = parts.slice(2).join("/");
-          const target = resolveModuleFile(join(cwd, libDir), relInside, libDir);
-          if (!target) continue;
-          if (!frontendDirectSeedsByImporter.has(libDir)) {
-            frontendDirectSeedsByImporter.set(libDir, new Map());
+          if (!spec) continue;
+          if (spec.startsWith(".")) {
+            if (!mayHaveRelative) continue;
+            const resolved = relative(cwd, resolve(fileDirAbs, spec)).replaceAll("\\", "/");
+            if (!resolved.startsWith("library/")) continue;
+            const parts = resolved.split("/");
+            if (parts.length < 3) continue;
+            const libDir = `${parts[0]}/${parts[1]}`;
+            const relInside = parts.slice(2).join("/");
+            for (const target of resolveModuleFiles(join(cwd, libDir), relInside, libDir)) {
+              addDirectSeed(libDir, pkgName, target);
+            }
+          } else if (mayHaveSubpath && spec.startsWith(prefix)) {
+            // Cross-library or frontend subpath import into a library package (for example
+            // library/sandbox/src/web importing @prismshadow/penguin-library-setting/resource-limits).
+            const slash = spec.indexOf("/", prefix.length);
+            const targetPkgName = slash >= 0 ? spec.slice(0, slash) : spec;
+            const targetPkg = byName.get(targetPkgName);
+            if (!targetPkg || !targetPkg.dir.startsWith("library/")) continue;
+            const subpath = slash >= 0 ? `./${spec.slice(slash + 1)}` : ".";
+            if (
+              subpath === "./web" ||
+              subpath.startsWith("./web/") ||
+              subpath === "./package.json"
+            ) {
+              continue;
+            }
+            let headManifest = {};
+            try {
+              headManifest = JSON.parse(readFileSync(join(targetPkg.path, "package.json"), "utf8"));
+            } catch {}
+            for (const exportsMap of [
+              headManifest.exports ?? {},
+              manifestExports(show(base, `${targetPkg.dir}/package.json`) ?? ""),
+            ]) {
+              const exp = exportsMap[subpath];
+              if (!exp) continue;
+              for (const src of exportSources(targetPkg.path, exp, targetPkg.dir)) {
+                addDirectSeed(targetPkg.dir, pkgName, src);
+              }
+            }
           }
-          const byImporter = frontendDirectSeedsByImporter.get(libDir);
-          if (!byImporter.has(pkgName)) byImporter.set(pkgName, new Set());
-          byImporter.get(pkgName).add(target);
         }
       }
     };
@@ -375,7 +421,23 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         if (!changedFile.startsWith(`${pkg.dir}/`)) continue;
         const atBase = show(base, changedFile);
         if (atBase !== null) {
-          recordRelativeImports(pkgName, dirname(join(cwd, changedFile)), atBase);
+          recordImports(pkgName, dirname(join(cwd, changedFile)), atBase);
+        }
+      }
+    }
+    // Also scan every library's src/web/ half so cross-library web imports (e.g.
+    // library/sandbox/src/web -> @prismshadow/penguin-library-setting/resource-limits) keep Web
+    // and browser-smoke coverage on the target library file.
+    for (const libPkg of projects) {
+      if (!libPkg.dir.startsWith("library/")) continue;
+      for (const f of filesUnder(join(libPkg.path, "src/web"), "src/web")) {
+        scanEntries.push([`${prefix}web`, join(libPkg.path, f)]);
+      }
+      for (const changedFile of files) {
+        if (!changedFile.startsWith(`${libPkg.dir}/src/web/`)) continue;
+        const atBase = show(base, changedFile);
+        if (atBase !== null) {
+          recordImports(`${prefix}web`, dirname(join(cwd, changedFile)), atBase);
         }
       }
     }
@@ -386,7 +448,7 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       } catch {
         continue;
       }
-      recordRelativeImports(pkgName, dirname(full), text);
+      recordImports(pkgName, dirname(full), text);
     }
   };
   const directWebSeedsByImporter = (ownerDir) => {
@@ -394,11 +456,11 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     return frontendDirectSeedsByImporter.get(ownerDir) ?? new Map();
   };
   /** A manifest `exports` entry resolved to the source file it ships, when one exists. */
-  const exportSource = (ownerPath, target, ownerDir = null) => {
+  const exportSources = (ownerPath, target, ownerDir = null) => {
     if (typeof target !== "string") {
       target = target?.default ?? target?.import ?? target?.types;
     }
-    if (typeof target !== "string") return null;
+    if (typeof target !== "string") return [];
     const stripped = target.replace(/^\.\//, "").replace(/^dist\//, "src/");
     const candidates = [
       stripped,
@@ -407,13 +469,15 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       ),
       ...["ts", "tsx", "js"].map((e) => `${stripped.replace(/\.js$/, "")}/index.${e}`),
     ];
+    const found = new Set();
     const onDisk = candidates.find((c) => isFile(join(ownerPath, c)));
-    if (onDisk) return onDisk;
+    if (onDisk) found.add(onDisk);
     if (ownerDir) {
       const atBase = baseTreeFiles(ownerDir);
-      return candidates.find((c) => atBase.has(`${ownerDir}/${c}`)) ?? null;
+      const fromBase = candidates.find((c) => atBase.has(`${ownerDir}/${c}`));
+      if (fromBase) found.add(fromBase);
     }
-    return null;
+    return [...found];
   };
   /**
    * The library package's two halves, as the sets of files each reaches from its entry: the web
@@ -456,8 +520,9 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       ]) {
         for (const [key, target] of Object.entries(exportsMap)) {
           if (key === "./package.json" || key === "./web" || key.startsWith("./web/")) continue;
-          const source = exportSource(owner.path, target, owner.dir);
-          if (source) serverSeeds.push(source);
+          for (const source of exportSources(owner.path, target, owner.dir)) {
+            serverSeeds.push(source);
+          }
         }
       }
       closureCache.set(owner.name, {
@@ -559,6 +624,7 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       if (PLUGIN_METADATA.test(rest)) {
         addDirect(`${prefix}landing`);
         addServerReader();
+        if (/^workbench(?:es)?\//.test(rest)) addDirect(`${prefix}ui-gallery`);
         // The web table is generated from the manifests' exports, so the Web App rebuilds —
         // with its dependents, when the change removes the export a web half shipped through.
         if (rest === "package.json" && pluginHasWebHalf(owner)) add(`${prefix}web`);

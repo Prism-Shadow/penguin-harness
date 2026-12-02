@@ -829,6 +829,47 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(galleryOnlyPlan.packages.includes(name("ui-gallery")));
     assert.ok(!galleryOnlyPlan.packages.includes(name("web")));
 
+    // R6 MAJOR-1: even if a directory index exists in HEAD, deleting the base file target keeps its importer.
+    git("reset", "--hard", "--quiet", base);
+    write("library/workbench/src/page-sdk/index.ts", "export const fallback = 1;\n");
+    commit();
+    const withBoth = git("rev-parse", "HEAD");
+    rmSync(join(cwd, "library/workbench/src/page-sdk.ts"));
+    commit();
+    const shadowedDelete = planCI({ cwd, base: withBoth, event: "pull_request" });
+    assert.equal(shadowedDelete.full, false);
+    assert.ok(
+      shadowedDelete.packages.includes(name("ui-gallery")),
+      "HEAD directory match must not hide deleted base file target",
+    );
+
+    // R6 MAJOR-2: cross-library subpath import from another library's src/web keeps Web + E2E coverage.
+    git("reset", "--hard", "--quiet", base);
+    write("library/session/src/limits.ts", "export const LIMIT = 1;\n");
+    const sessPkg = JSON.parse(readFileSync(join(cwd, "library/session/package.json"), "utf8"));
+    sessPkg.exports = { ...(sessPkg.exports ?? {}), "./limits": "./dist/limits.js" };
+    write("library/session/package.json", JSON.stringify(sessPkg));
+    write(
+      "library/http/src/web/limits-view.tsx",
+      `export { LIMIT } from "${name("session")}/limits";\n`,
+    );
+    commit();
+    const crossBase = git("rev-parse", "HEAD");
+    write("library/session/src/limits.ts", "export const LIMIT = 2;\n");
+    commit();
+    const crossPlan = planCI({ cwd, base: crossBase, event: "pull_request" });
+    assert.equal(crossPlan.full, false);
+    assert.ok(crossPlan.packages.includes(name("web")), "cross-library web import must select Web");
+    assert.equal(crossPlan.e2e, true, "cross-library web import must keep browser-smoke");
+
+    // R6 MAJOR-3: plugin workbench UI files compiled by ui-gallery must select ui-gallery.
+    git("reset", "--hard", "--quiet", base);
+    const wbUi = changed("plugins/catalog-only/workbenches/slides/ui/model-control.tsx", {
+      event: "pull_request",
+    });
+    assert.equal(wbUi.full, false);
+    assert.ok(wbUi.packages.includes(name("ui-gallery")), "workbench UI must select ui-gallery");
+
     // Deleting a directly imported target preserves the base-tree edge to its importer.
     git("reset", "--hard", "--quiet", base);
     rmSync(join(cwd, "library/workbench/src/page-sdk.ts"));
