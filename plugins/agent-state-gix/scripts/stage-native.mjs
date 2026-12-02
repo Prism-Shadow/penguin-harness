@@ -22,11 +22,13 @@ for (let i = 0; i < rawArgs.length; i += 1) {
   }
 }
 
+const lockPath = path.join(root, "native", "Cargo.lock");
 // Run Cargo with JSON artifact reporting so we ALWAYS stage the exact `cdylib` built by this
 // invocation regardless of `CARGO_TARGET_DIR`, `--target`, or platform naming.
 const cargoArgs = [
   cargoCmd,
   "--release",
+  ...(fs.existsSync(lockPath) ? ["--locked"] : []),
   "--manifest-path",
   manifestPath,
   "--message-format=json-render-diagnostics",

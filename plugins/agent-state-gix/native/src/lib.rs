@@ -40,11 +40,48 @@ fn is_valid_rel_path(rel: &str, for_local_fs: bool) -> bool {
         protect_hfs: for_local_fs && cfg!(target_os = "macos"),
         protect_ntfs: for_local_fs && cfg!(windows),
     };
-    rel.split('/')
+    if !rel
+        .split('/')
         .all(|seg| gix::validate::path::component(seg.as_bytes().as_bstr(), None, opts).is_ok())
-        && Path::new(rel)
+    {
+        return false;
+    }
+    if for_local_fs
+        && !Path::new(rel)
             .components()
             .all(|c| matches!(c, Component::Normal(_)))
+    {
+        return false;
+    }
+    true
+}
+
+/// Exact-length reader that fails *inside* `Read::read` if the source file shrinks before
+/// `remaining` bytes are read, preventing `gix_odb::loose::write_stream` from finalizing a
+/// truncated loose object on early EOF while keeping real I/O errors distinct from `SOURCE_CHANGED`.
+struct ExactRead<'a, R> {
+    inner: &'a mut R,
+    remaining: u64,
+    shrank: bool,
+}
+
+impl<R: Read> Read for ExactRead<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        if self.remaining == 0 {
+            return Ok(0);
+        }
+        let cap = (buf.len() as u64).min(self.remaining) as usize;
+        let n = self.inner.read(&mut buf[..cap])?;
+        if n == 0 {
+            self.shrank = true;
+            return Err(io::Error::new(
+                io::ErrorKind::UnexpectedEof,
+                "source file shrank during read",
+            ));
+        }
+        self.remaining -= n as u64;
+        Ok(n)
+    }
 }
 
 fn write_blob_from_file(repo: &gix::Repository, path: &str) -> Result<gix::hash::ObjectId> {
@@ -64,19 +101,23 @@ fn write_blob_from_file(repo: &gix::Repository, path: &str) -> Result<gix::hash:
     let expected = meta_before.len();
     let mtime_before = meta_before.modified().ok();
 
-    let mut limited = (&mut file).take(expected);
+    let mut reader = ExactRead {
+        inner: &mut file,
+        remaining: expected,
+        shrank: false,
+    };
     let oid = repo
         .objects
-        .write_stream(gix::objs::Kind::Blob, expected, &mut limited)
+        .write_stream(gix::objs::Kind::Blob, expected, &mut reader)
         .map_err(|e| {
             let msg = e.to_string();
-            if limited.limit() > 0 {
+            if reader.shrank {
                 git_err("SOURCE_CHANGED", format!("{path} shrank during read: {msg}"))
             } else {
                 git_err("IO_ERROR", format!("cannot write blob from {path}: {msg}"))
             }
         })?;
-    if limited.limit() != 0 {
+    if reader.remaining != 0 {
         return Err(git_err("SOURCE_CHANGED", format!("{path} shrank during read")));
     }
     let mut extra = [0u8; 1];
@@ -155,33 +196,61 @@ fn read_commit_meta(
     }))
 }
 
+enum TreeLookup {
+    Tree(gix::hash::ObjectId),
+    NonTree { segment: String, at_terminal: bool },
+    Missing,
+}
+
+/// Fallible `/`-segment tree lookup that decodes every traversed tree object so corrupt
+/// intermediate or target trees surface as `REPO_CORRUPT` instead of silent `None`, and logical
+/// Git paths never pass through host `std::path::Path::components()`.
+fn lookup_tree_segments(
+    repo: &gix::Repository,
+    root_tree_id: gix::hash::ObjectId,
+    prefix: &str,
+) -> Result<TreeLookup> {
+    let mut cur_id = root_tree_id;
+    let mut tree = repo
+        .find_tree(cur_id)
+        .map_err(|e| git_err("REPO_CORRUPT", format!("tree {cur_id} missing or invalid: {e}")))?;
+    let mut decoded = tree
+        .decode()
+        .map_err(|e| git_err("REPO_CORRUPT", format!("tree {cur_id} malformed: {e}")))?;
+    if prefix.is_empty() {
+        return Ok(TreeLookup::Tree(cur_id));
+    }
+    let segs: Vec<&str> = prefix.split('/').collect();
+    for (idx, seg) in segs.iter().enumerate() {
+        let Some(entry) = decoded.entries.iter().find(|e| e.filename == seg.as_bytes()) else {
+            return Ok(TreeLookup::Missing);
+        };
+        if !entry.mode.is_tree() {
+            return Ok(TreeLookup::NonTree {
+                segment: (*seg).to_string(),
+                at_terminal: idx + 1 == segs.len(),
+            });
+        }
+        cur_id = entry.oid.into();
+        tree = repo
+            .find_tree(cur_id)
+            .map_err(|e| git_err("REPO_CORRUPT", format!("tree {cur_id} missing or invalid: {e}")))?;
+        decoded = tree
+            .decode()
+            .map_err(|e| git_err("REPO_CORRUPT", format!("tree {cur_id} malformed: {e}")))?;
+    }
+    Ok(TreeLookup::Tree(cur_id))
+}
+
 fn subtree_oid_from_tree(
     repo: &gix::Repository,
     root_tree_id: gix::hash::ObjectId,
     prefix: &str,
 ) -> Result<Option<gix::hash::ObjectId>> {
-    let root_tree = repo
-        .find_tree(root_tree_id)
-        .map_err(|e| git_err("REPO_CORRUPT", format!("tree {root_tree_id} missing: {e}")))?;
-    let tree_id = if prefix.is_empty() {
-        root_tree_id
-    } else {
-        let Some(entry) = root_tree
-            .lookup_entry_by_path(prefix)
-            .map_err(|e| git_err("REPO_CORRUPT", format!("cannot lookup {prefix}: {e}")))?
-        else {
-            return Ok(None);
-        };
-        if !entry.mode().is_tree() {
-            return Ok(None);
-        }
-        entry.id().detach()
-    };
-    repo.find_tree(tree_id)
-        .map_err(|e| git_err("REPO_CORRUPT", format!("tree {tree_id} missing or invalid: {e}")))?
-        .decode()
-        .map_err(|e| git_err("REPO_CORRUPT", format!("tree {tree_id} malformed: {e}")))?;
-    Ok(Some(tree_id))
+    match lookup_tree_segments(repo, root_tree_id, prefix)? {
+        TreeLookup::Tree(id) => Ok(Some(id)),
+        TreeLookup::NonTree { .. } | TreeLookup::Missing => Ok(None),
+    }
 }
 
 fn subtree_oid(
@@ -730,36 +799,22 @@ fn check_prefix_ancestors(
     if prefix.is_empty() {
         return Ok(true);
     }
-    let root_tree = repo
-        .find_tree(root_tree_id)
-        .map_err(|e| git_err("REPO_CORRUPT", format!("tree {root_tree_id} missing: {e}")))?;
-    let mut cur = String::new();
-    let segs: Vec<&str> = prefix.split('/').collect();
-    for (idx, seg) in segs.iter().enumerate() {
-        if !cur.is_empty() {
-            cur.push('/');
-        }
-        cur.push_str(seg);
-        let Some(entry) = root_tree
-            .lookup_entry_by_path(&cur)
-            .map_err(|e| git_err("REPO_CORRUPT", format!("cannot lookup {cur}: {e}")))?
-        else {
-            return Ok(false);
-        };
-        if !entry.mode().is_tree() {
-            if idx + 1 == segs.len() && allow_replace_terminal_file {
-                return Ok(true);
+    match lookup_tree_segments(repo, root_tree_id, prefix)? {
+        TreeLookup::Tree(_) => Ok(true),
+        TreeLookup::Missing => Ok(false),
+        TreeLookup::NonTree { segment, at_terminal } => {
+            if at_terminal && allow_replace_terminal_file {
+                Ok(true)
+            } else if removing_only {
+                Ok(false)
+            } else {
+                Err(git_err(
+                    "INVALID_PATH",
+                    format!("prefix {prefix} conflicts with existing file {segment}"),
+                ))
             }
-            if removing_only {
-                return Ok(false);
-            }
-            return Err(git_err(
-                "INVALID_PATH",
-                format!("prefix {prefix} conflicts with existing file {seg}"),
-            ));
         }
     }
-    Ok(true)
 }
 
 fn validate_files(files: &[OwnedRepoCommitFile]) -> Result<()> {
@@ -960,19 +1015,16 @@ fn cas_ref_sync(
             };
             git_err(code, format!("ref update refused for {ref_name}: {e}"))
         })?;
-    if is_create
-        && repo
-            .try_find_reference(&full_name)
-            .map_err(|e| git_err("IO_ERROR", format!("cannot check {ref_name}: {e}")))?
-            .is_some()
-    {
-        drop(prepared);
-        return Err(git_err("CAS_CONFLICT", format!("ref {ref_name} already exists")));
-    }
     let mut time_buf = gix::date::parse::TimeBuf::default();
-    prepared
+    let committed = prepared
         .commit(Some(meta.committer.to_ref(&mut time_buf)))
         .map_err(|e| git_err("IO_ERROR", format!("ref commit failed for {ref_name}: {e}")))?;
+    // `gix-ref` treats `MustNotExist` when the locked ref already equals `new_id` as a no-op and
+    // rewrites `expected` to `MustExistAndMatch(actual)` while holding the lock. Inspecting the
+    // committed edit avoids any racy post-lock re-read and preserves strict create CAS semantics.
+    if is_create && committed.first().and_then(|e| e.change.previous_value()).is_some() {
+        return Err(git_err("CAS_CONFLICT", format!("ref {ref_name} already exists")));
+    }
     Ok(())
 }
 

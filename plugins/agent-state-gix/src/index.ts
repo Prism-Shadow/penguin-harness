@@ -32,7 +32,6 @@ export { hostTargetTriple, loadNative, TARGET_PACKAGES, tryLoadNative } from "./
         shortDescriptionZh: "以 gitoxide 进程内记录 Workbench 版本。",
         icon: "icon.svg",
         preinstall: true,
-        preinstallExistingProjects: false,
       },
     ],
     // PRFC-0027 conditional native backing packages, resolved statically per host target.
@@ -43,34 +42,42 @@ export { hostTargetTriple, loadNative, TARGET_PACKAGES, tryLoadNative } from "./
         deps: [
           {
             package: "@penguinharness/agent-state-gix-linux-x64-gnu",
+            version: "=0.1.0",
             when: "target:x86_64-unknown-linux-gnu",
           },
           {
             package: "@penguinharness/agent-state-gix-linux-arm64-gnu",
+            version: "=0.1.0",
             when: "target:aarch64-unknown-linux-gnu",
           },
           {
             package: "@penguinharness/agent-state-gix-linux-x64-musl",
+            version: "=0.1.0",
             when: "target:x86_64-unknown-linux-musl",
           },
           {
             package: "@penguinharness/agent-state-gix-linux-arm64-musl",
+            version: "=0.1.0",
             when: "target:aarch64-unknown-linux-musl",
           },
           {
             package: "@penguinharness/agent-state-gix-darwin-arm64",
+            version: "=0.1.0",
             when: "target:aarch64-apple-darwin",
           },
           {
             package: "@penguinharness/agent-state-gix-darwin-x64",
+            version: "=0.1.0",
             when: "target:x86_64-apple-darwin",
           },
           {
             package: "@penguinharness/agent-state-gix-win32-x64-msvc",
+            version: "=0.1.0",
             when: "target:x86_64-pc-windows-msvc",
           },
           {
             package: "@penguinharness/agent-state-gix-win32-arm64-msvc",
+            version: "=0.1.0",
             when: "target:aarch64-pc-windows-msvc",
           },
         ],

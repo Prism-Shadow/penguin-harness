@@ -317,7 +317,16 @@ async function removeEmptyRestoreLeftovers(dir: string, skipName: string): Promi
     const entry = path.join(dir, name);
     const stat = await fs.lstat(entry).catch(() => null);
     if (stat === null || now - stat.mtimeMs <= RESTORE_STALE_MS) continue;
-    const retained = await fs.readdir(path.join(entry, "old")).catch(() => [] as string[]);
+    let retained: string[];
+    try {
+      retained = await fs.readdir(path.join(entry, "old"));
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") {
+        retained = [];
+      } else {
+        continue;
+      }
+    }
     if (retained.length > 0) continue;
     await fs.rm(entry, { recursive: true, force: true }).catch(() => undefined);
   }

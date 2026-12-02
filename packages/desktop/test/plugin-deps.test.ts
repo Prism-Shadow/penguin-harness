@@ -56,15 +56,22 @@ const FACADE_IFACES = {
   deps: [
     {
       package: "@penguinharness/agent-state-gix-linux-x64-gnu",
+      version: "=0.1.0",
       when: "target:x86_64-unknown-linux-gnu",
     },
     {
       package: "@penguinharness/agent-state-gix-darwin-arm64",
+      version: "=0.1.0",
       when: "target:aarch64-apple-darwin",
     },
-    { package: "@penguinharness/agent-state-gix-darwin-x64", when: "target:x86_64-apple-darwin" },
+    {
+      package: "@penguinharness/agent-state-gix-darwin-x64",
+      version: "=0.1.0",
+      when: "target:x86_64-apple-darwin",
+    },
     {
       package: "@penguinharness/agent-state-gix-win32-x64-msvc",
+      version: "=0.1.0",
       when: "target:x86_64-pc-windows-msvc",
     },
   ],
@@ -202,5 +209,43 @@ describe("desktop conditional plugin target deps", () => {
   it("after-pack.cjs hooks plugin-deps.cjs", async () => {
     const src = await fsp.readFile(path.join(pkgDir, "build", "after-pack.cjs"), "utf8");
     expect(src).toContain('require("./plugin-deps.cjs")');
+  });
+
+  it("rejects tarballs whose unpacked package.json version or index.node is invalid", async () => {
+    const { root, prefixDir } = await makeFixture();
+    const badTarballs = path.join(root, "bad-tarballs");
+    await fsp.mkdir(badTarballs, { recursive: true });
+    const stage = await fsp.mkdtemp(path.join(root, "bad-stage-"));
+    const pkgRoot = path.join(stage, "package");
+    await fsp.mkdir(pkgRoot, { recursive: true });
+    await fsp.writeFile(
+      path.join(pkgRoot, "package.json"),
+      JSON.stringify({
+        name: "@penguinharness/agent-state-gix-darwin-x64",
+        version: "0.2.0",
+        main: "./index.node",
+      }),
+    );
+    await fsp.writeFile(path.join(pkgRoot, "index.node"), "wrong-version");
+    await tar.c(
+      {
+        gzip: true,
+        file: path.join(
+          badTarballs,
+          tarballName({ name: "@penguinharness/agent-state-gix-darwin-x64", version: "0.1.0" }),
+        ),
+        cwd: stage,
+      },
+      ["package"],
+    );
+
+    await expect(
+      syncTargetPluginDeps({
+        prefixDir,
+        targetEnv: desktopTargetEnv("darwin", 1),
+        tarballsDir: badTarballs,
+        core,
+      }),
+    ).rejects.toThrow(/does not satisfy =0\.1\.0/);
   });
 });

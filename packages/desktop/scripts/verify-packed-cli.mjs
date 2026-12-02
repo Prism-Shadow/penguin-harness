@@ -268,10 +268,10 @@ for (const app of dirs) {
     ? path.join(app, "plugins/node_modules", ...backingPkg.split("/"))
     : null;
   if (!backingDir || !fs.existsSync(path.join(backingDir, "index.node"))) {
-    if (
-      process.env.PENGUIN_PLUGIN_TARBALLS &&
-      !(process.platform === "darwin" && path.basename(dir).includes("mac"))
-    ) {
+    const isCrossArchMac =
+      process.platform === "darwin" &&
+      (process.arch === "arm64" ? !app.includes("mac-arm64") : app.includes("mac-arm64"));
+    if (process.env.PENGUIN_PLUGIN_TARBALLS && !isCrossArchMac) {
       problems.push(`${app}: plugin target dep ${backingPkg ?? hostTriple} is missing.`);
     } else {
       console.log(

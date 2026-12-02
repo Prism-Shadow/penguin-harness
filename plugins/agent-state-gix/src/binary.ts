@@ -111,7 +111,9 @@ function isLinuxMusl(): boolean {
   if (process.platform !== "linux") return false;
   const report = process.report?.getReport?.() as
     { header?: { glibcVersionRuntime?: string } } | undefined;
-  return !report?.header?.glibcVersionRuntime;
+  // When process.report is unavailable, do not falsely assume musl.
+  if (!report?.header) return false;
+  return !report.header.glibcVersionRuntime;
 }
 
 /** Canonical PRFC-0027 target triple for the running Node host. */
@@ -133,8 +135,11 @@ function resolveNativePath(): { resolved: string | null; backingPkg: string | un
   if (backingPkg !== undefined) {
     try {
       return { resolved: require.resolve(backingPkg), backingPkg };
-    } catch {
-      // Fall back to local source-build addon.
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException | null)?.code !== "MODULE_NOT_FOUND") {
+        throw err;
+      }
+      // Backing package is not installed; fall back to local source-build addon if present.
     }
   }
   return { resolved: fs.existsSync(localAddonPath) ? localAddonPath : null, backingPkg };

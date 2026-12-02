@@ -39,32 +39,66 @@ jobs:
             target: x86_64-unknown-linux-gnu
             cargo_cmd: zigbuild
             cargo_target: x86_64-unknown-linux-gnu.2.28
+            rustflags: ""
+            check_glibc: true
             lint_rust: true
             run_suite: true
           - os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             cargo_cmd: zigbuild
             cargo_target: aarch64-unknown-linux-gnu.2.28
+            rustflags: ""
+            check_glibc: true
+            lint_rust: false
+            run_suite: false
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-musl
+            cargo_cmd: zigbuild
+            cargo_target: x86_64-unknown-linux-musl
+            rustflags: "-C target-feature=-crt-static"
+            check_glibc: true
+            lint_rust: false
+            run_suite: false
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-musl
+            cargo_cmd: zigbuild
+            cargo_target: aarch64-unknown-linux-musl
+            rustflags: "-C target-feature=-crt-static"
+            check_glibc: true
             lint_rust: false
             run_suite: false
           - os: macos-15
             target: aarch64-apple-darwin
             cargo_cmd: build
             cargo_target: aarch64-apple-darwin
+            rustflags: ""
+            check_glibc: false
             lint_rust: false
             run_suite: true
           - os: macos-15
             target: x86_64-apple-darwin
             cargo_cmd: build
             cargo_target: x86_64-apple-darwin
+            rustflags: ""
+            check_glibc: false
             lint_rust: false
             run_suite: false
           - os: windows-latest
             target: x86_64-pc-windows-msvc
             cargo_cmd: build
             cargo_target: x86_64-pc-windows-msvc
+            rustflags: ""
+            check_glibc: false
             lint_rust: false
             run_suite: true
+          - os: windows-latest
+            target: aarch64-pc-windows-msvc
+            cargo_cmd: build
+            cargo_target: aarch64-pc-windows-msvc
+            rustflags: ""
+            check_glibc: false
+            lint_rust: false
+            run_suite: false
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -99,6 +133,8 @@ jobs:
 
       - name: Build native addon (${{ matrix.target }})
         shell: bash
+        env:
+          RUSTFLAGS: ${{ matrix.rustflags }}
         run: |
           node plugins/agent-state-gix/scripts/stage-native.mjs --cargo "${{ matrix.cargo_cmd }}" --target "${{ matrix.cargo_target }}" --out "plugins/agent-state-gix/native/index.node"
 
@@ -109,7 +145,7 @@ jobs:
           node plugins/agent-state-gix/scripts/pack-target.mjs --target "${{ matrix.target }}" --binary "plugins/agent-state-gix/native/index.node" --out "${{ runner.temp }}/gix-target" --pack
 
       - name: Verify Linux native addon loads on glibc 2.28
-        if: matrix.cargo_cmd == 'zigbuild'
+        if: matrix.check_glibc
         shell: bash
         run: |
           node scripts/check-native-glibc.mjs --expect 'index.node' "${{ runner.temp }}/gix-target"/*.tgz
@@ -147,8 +183,15 @@ jobs:
           pattern: gix-target-*
           path: gix-targets
           merge-multiple: true
-      - name: List collected backing packages
-        run: ls -la gix-targets
+      - name: List and verify all 8 collected backing packages
+        shell: bash
+        run: |
+          ls -la gix-targets
+          count=$(ls -1 gix-targets/*.tgz | wc -l)
+          if [ "$count" -ne 8 ]; then
+            echo "::error title=Missing gix targets::Expected 8 target backing tarballs, found $count."
+            exit 1
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.artifact || 'agent-state-gix-targets' }}

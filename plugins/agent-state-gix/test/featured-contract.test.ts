@@ -42,14 +42,21 @@ afterAll(async () => {
 });
 
 describe("agent-state-gix PRFC-0027 featured plugin contract", () => {
-  it("projects byFeature: ['target'] and all target backing packages into ifaces.json", () => {
+  it("projects byFeature: ['target'] and all target backing packages into ifaces.json", async () => {
+    const pkg = JSON.parse(await fs.readFile(path.join(pluginRoot, "package.json"), "utf8")) as {
+      version: string;
+    };
     const table = readPluginTable(pluginRoot);
     expect(table).not.toBeNull();
     expect(table!.byFeature).toEqual(["target"]);
     const deps = table!.deps ?? [];
     expect(deps.length).toBe(Object.keys(TARGET_PACKAGES).length);
     for (const [triple, pkgName] of Object.entries(TARGET_PACKAGES)) {
-      expect(deps).toContainEqual({ package: pkgName, when: `target:${triple}` });
+      expect(deps).toContainEqual({
+        package: pkgName,
+        version: `=${pkg.version}`,
+        when: `target:${triple}`,
+      });
     }
   });
 

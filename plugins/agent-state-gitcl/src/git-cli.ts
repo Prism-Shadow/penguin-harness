@@ -67,9 +67,11 @@ function isolatedEnv(git: CliGitProgram, extraEnv?: NodeJS.ProcessEnv): NodeJS.P
   for (const [k, v] of Object.entries(process.env)) {
     if (v !== undefined && !k.startsWith("GIT_")) env[k] = v;
   }
+  env.LC_ALL = "C";
   env.GIT_CONFIG_NOSYSTEM = "1";
   env.GIT_CONFIG_GLOBAL = NULL_CONFIG;
   env.GIT_TERMINAL_PROMPT = "0";
+  env.GIT_LITERAL_PATHSPECS = "1";
   if (git.execPath) env.GIT_EXEC_PATH = git.execPath;
   if (extraEnv) {
     for (const [k, v] of Object.entries(extraEnv)) {
@@ -210,18 +212,33 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
       const ref = sym.stdout.toString("utf8").trim();
       await assertValidRefName(ref);
 
-      const tip = await inBare(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
+      const tip = await inBare(["rev-parse", "--verify", "--quiet", ref], {
         allowNonZero: true,
       });
       if (tip.status === 0) {
         const oid = tip.stdout.toString("utf8").trim();
-        if (HEX_OID.test(oid)) return { ref, commit: oid };
-        throw gitError("INVALID_REF", `corrupt ref ${ref}`);
+        if (!HEX_OID.test(oid)) throw gitError("INVALID_REF", `corrupt ref ${ref}`);
+        const objType = await inBare(["cat-file", "-t", oid], { allowNonZero: true });
+        if (objType.status !== 0 || objType.stdout.toString("utf8").trim() !== "commit") {
+          throw gitError("INVALID_REF", `ref ${ref} does not point to a commit`);
+        }
+        return { ref, commit: oid };
       }
-      // Distinguish unborn branch from an existing corrupt/empty loose ref file.
+      // Distinguish an unborn branch from an existing corrupt/empty loose or packed ref.
       const looseRef = path.join(gitdir, ...ref.split("/"));
       const stat = await fs.lstat(looseRef).catch(() => null);
       if (stat !== null) throw gitError("INVALID_REF", `corrupt ref ${ref}`);
+      const packed = await fs.readFile(path.join(gitdir, "packed-refs"), "utf8").catch(() => null);
+      if (
+        packed !== null &&
+        packed
+          .split(/\r?\n/)
+          .some(
+            (line) => !line.startsWith("#") && !line.startsWith("^") && line.endsWith(` ${ref}`),
+          )
+      ) {
+        throw gitError("INVALID_REF", `corrupt packed ref ${ref}`);
+      }
       return { ref, commit: null };
     },
 
@@ -250,7 +267,10 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         if (type !== "blob" || !oid || (mode !== "100644" && mode !== "100755")) continue;
         const rel = rec.slice(tab + 1);
         const entry: GitTreeEntry = { rel, oid, mode };
-        if (withSize && rawSize !== undefined && rawSize !== "-") entry.size = Number(rawSize);
+        if (withSize && rawSize !== undefined && rawSize !== "-") {
+          const size = Number(rawSize);
+          if (Number.isFinite(size)) entry.size = size;
+        }
         entries.push(entry);
       }
       return entries;
@@ -271,7 +291,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           "--first-parent",
           "-n",
           String(opts.maxWalk),
-          "--format=%H%x00%ct",
+          "--format=%H%x00%ct%x00%P",
           opts.fromCommit,
         ],
         { allowNonZero: true },
@@ -283,27 +303,41 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         .split(/\r?\n/)
         .filter(Boolean)
         .map((line) => {
-          const [commit, ct] = line.split("\0");
-          return { commit: commit!, committerTime: Number(ct) };
+          const [commit, ct, parents] = line.split("\0");
+          return {
+            commit: commit!,
+            committerTime: Number(ct),
+            hasParent: (parents ?? "").trim().length > 0,
+          };
         });
       if (commits.length === 0) return [];
 
       const out: GitHistoryEntry[] = [];
-      let prev: { commit: string; tree: string; committerTime: number } | null = null;
+      let prev: { commit: string; tree: string; committerTime: number; hasParent: boolean } | null =
+        null;
       for (const cur of commits) {
         const tree = await resolveSubtreeOid(cur.commit, opts.prefix);
         if (tree === null) {
           // Deletion boundary: record the last commit that still had the prefix and stop.
-          if (prev !== null) out.push(prev);
+          if (prev !== null) {
+            out.push({ commit: prev.commit, tree: prev.tree, committerTime: prev.committerTime });
+          }
           return out.slice(0, opts.limit);
         }
         if (prev !== null && prev.tree !== tree) {
-          out.push(prev);
+          out.push({ commit: prev.commit, tree: prev.tree, committerTime: prev.committerTime });
           if (out.length >= opts.limit) return out;
         }
-        prev = { commit: cur.commit, tree, committerTime: cur.committerTime };
+        prev = {
+          commit: cur.commit,
+          tree,
+          committerTime: cur.committerTime,
+          hasParent: cur.hasParent,
+        };
       }
-      if (prev !== null && out.length < opts.limit) out.push(prev);
+      if (prev !== null && out.length < opts.limit && (!prev.hasParent || out.length === 0)) {
+        out.push({ commit: prev.commit, tree: prev.tree, committerTime: prev.committerTime });
+      }
       return out;
     },
 
@@ -367,20 +401,26 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
     },
 
     async commit(input: GitCommitInput): Promise<string> {
-      await assertValidRefName(input.ref);
-      if (input.prefix !== "" && !isSafeRelPath(input.prefix)) {
-        throw gitError("INVALID_PATH", `unsafe prefix: ${input.prefix}`);
+      // Snapshot CAS-critical fields before any async work or `beforeMoveRef` hook runs.
+      const ref = input.ref;
+      const parent = input.parent;
+      const prefix = input.prefix;
+      const beforeMoveRef = input.beforeMoveRef;
+
+      await assertValidRefName(ref);
+      if (prefix !== "" && !isSafeRelPath(prefix)) {
+        throw gitError("INVALID_PATH", `unsafe prefix: ${prefix}`);
       }
-      if (input.parent !== null) {
-        if (!HEX_OID.test(input.parent)) {
-          throw gitError("INVALID_OID", `invalid parent oid: ${input.parent}`);
+      if (parent !== null) {
+        if (!HEX_OID.test(parent)) {
+          throw gitError("INVALID_OID", `invalid parent oid: ${parent}`);
         }
-        const checkParent = await inBare(["cat-file", "-t", input.parent], { allowNonZero: true });
+        const checkParent = await inBare(["cat-file", "-t", parent], { allowNonZero: true });
         if (checkParent.status !== 0) {
-          throw gitError("PARENT_NOT_FOUND", `parent ${input.parent} is not in repository`);
+          throw gitError("PARENT_NOT_FOUND", `parent ${parent} is not in repository`);
         }
         if (checkParent.stdout.toString("utf8").trim() !== "commit") {
-          throw gitError("INVALID_OID", `parent ${input.parent} is not a commit`);
+          throw gitError("INVALID_OID", `parent ${parent} is not a commit`);
         }
       }
 
@@ -393,6 +433,32 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         }
       }
 
+      // Reject file/directory conflicts along `prefix` ancestors in the parent tree instead of
+      // deleting files outside `prefix` (matching gitoxide's `check_prefix_ancestors`).
+      if (parent !== null && prefix !== "" && filesToWrite.length > 0) {
+        const allowReplaceTerminal = input.change.kind === "replace";
+        const segs = prefix.split("/");
+        for (let i = 1; i <= segs.length; i++) {
+          const cand = segs.slice(0, i).join("/");
+          const ls = await inBare(["ls-tree", "-d", "-z", parent, "--", cand], {
+            allowNonZero: true,
+          });
+          if (ls.status !== 0) continue;
+          const rec = ls.stdout.toString("utf8").split("\0").find(Boolean);
+          if (!rec) break;
+          const tab = rec.indexOf("\t");
+          if (tab === -1 || rec.slice(tab + 1) !== cand) break;
+          const [, type] = rec.slice(0, tab).trim().split(/\s+/);
+          if (type !== "tree") {
+            if (i === segs.length && allowReplaceTerminal) break;
+            throw gitError(
+              "INVALID_PATH",
+              `prefix ${prefix} conflicts with existing file ${segs[i - 1]}`,
+            );
+          }
+        }
+      }
+
       const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-gitcl-"));
       try {
         const indexPath = path.join(tmpDir, "index");
@@ -402,21 +468,19 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         const inStage = (args: string[]) =>
           inBare(["-c", "core.bare=false", "--work-tree", stageDir, ...args], { extraEnv: idxEnv });
 
-        if (input.parent !== null) {
-          await inBare(["-c", "core.protectNTFS=false", "read-tree", input.parent], {
+        if (parent !== null) {
+          await inBare(["-c", "core.protectNTFS=false", "read-tree", parent], {
             extraEnv: idxEnv,
           });
         } else if (filesToWrite.length === 0) {
           await inBare(["read-tree", "--empty"], { extraEnv: idxEnv });
         }
 
-        const toFullRel = (rel: string) => (input.prefix ? `${input.prefix}/${rel}` : rel);
-        const targetRoot = input.prefix
-          ? path.join(stageDir, ...input.prefix.split("/"))
-          : stageDir;
+        const toFullRel = (rel: string) => (prefix ? `${prefix}/${rel}` : rel);
+        const targetRoot = prefix ? path.join(stageDir, ...prefix.split("/")) : stageDir;
         const fullRels = filesToWrite.map((f) => toFullRel(f.rel));
 
-        if (input.parent !== null) {
+        if (parent !== null) {
           if (input.change.kind === "replace") {
             await inStage([
               "rm",
@@ -426,7 +490,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
               "-q",
               "--ignore-unmatch",
               "--",
-              input.prefix || ".",
+              prefix || ".",
             ]);
           } else {
             const toRemove = [...input.change.remove.map(toFullRel), ...fullRels];
@@ -443,10 +507,13 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
               ]);
             }
           }
+          // Clear file/directory conflicts strictly inside `prefix`, never above `prefix`.
           const ancestorFiles = new Set<string>();
-          for (const full of fullRels) {
-            const segs = full.split("/");
-            for (let i = 1; i < segs.length; i++) ancestorFiles.add(segs.slice(0, i).join("/"));
+          for (const f of filesToWrite) {
+            const segs = f.rel.split("/");
+            for (let i = 1; i < segs.length; i++) {
+              ancestorFiles.add(toFullRel(segs.slice(0, i).join("/")));
+            }
           }
           if (ancestorFiles.size > 0) {
             await inStage(["update-index", "--force-remove", "--", ...ancestorFiles]);
@@ -468,11 +535,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           .toString("utf8")
           .trim();
         const whenStr = `@${Math.trunc(input.when.seconds)} ${zoneOf(input.when.offset)}`;
-        const commitArgs = [
-          "commit-tree",
-          treeOid,
-          ...(input.parent !== null ? ["-p", input.parent] : []),
-        ];
+        const commitArgs = ["commit-tree", treeOid, ...(parent !== null ? ["-p", parent] : [])];
         const commitOid = (
           await inBare(commitArgs, {
             input: Buffer.from(input.message, "utf8"),
@@ -489,21 +552,20 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           .toString("utf8")
           .trim();
 
-        if (input.beforeMoveRef !== undefined) {
-          await input.beforeMoveRef.call(input, { commit: commitOid, tree: treeOid });
+        if (beforeMoveRef !== undefined) {
+          await beforeMoveRef.call(input, { commit: commitOid, tree: treeOid });
         }
 
-        const upd = await inBare(
-          ["update-ref", "--no-deref", input.ref, commitOid, input.parent ?? ZERO_OID],
-          { allowNonZero: true },
-        );
+        const upd = await inBare(["update-ref", "--no-deref", ref, commitOid, parent ?? ZERO_OID], {
+          allowNonZero: true,
+        });
         if (upd.status !== 0) {
           if (
-            /cannot lock ref|is at .* but expected|already exists|reference already exists/i.test(
+            /is at .* but expected|reference already exists|unable to resolve reference|File exists/i.test(
               upd.stderr,
             )
           ) {
-            throw gitError("CAS_CONFLICT", `ref ${input.ref} moved concurrently: ${upd.stderr}`);
+            throw gitError("CAS_CONFLICT", `ref ${ref} moved concurrently: ${upd.stderr}`);
           }
           throw gitError("IO_ERROR", `update-ref failed: ${upd.stderr}`);
         }

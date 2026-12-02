@@ -259,9 +259,17 @@ export {
   TARGET_TRIPLE_PATTERN,
   TargetFeature,
 } from "./plugin/features.js";
-export type { PluginTableDep, PluginTableFeature } from "./plugin/table.js";
+export type {
+  DepVersionOp,
+  ParsedDepVersionConstraint,
+  PluginTableDep,
+  PluginTableFeature,
+} from "./plugin/table.js";
 export {
+  isValidDepPackageName,
   isValidDepPackageSpecifier,
+  isValidDepVersionConstraint,
   isValidFeatureIdent,
+  parseDepVersionConstraint,
   parsePluginTable as parsePluginIfaceTable,
 } from "./plugin/table.js";

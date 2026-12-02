@@ -10,6 +10,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -101,32 +102,45 @@ export function stageTargetPackage({ target, binaryPath, outDir, pack = false, v
 
   let tarball = null;
   if (pack) {
-    const res = spawnSync("npm", ["pack", "--pack-destination", outDir], {
+    const res = spawnSync("npm", ["pack", "--json", "--pack-destination", outDir], {
       cwd: pkgDir,
       encoding: "utf8",
       shell: process.platform === "win32",
     });
+    if (res.error) {
+      throw new Error(`failed to execute npm pack for ${spec.name}: ${res.error.message}`);
+    }
     if (res.status !== 0) {
       throw new Error(`npm pack failed for ${spec.name}: ${res.stderr || res.stdout}`);
     }
-    const filename = (res.stdout ?? "").trim().split(/\r?\n/).pop();
+    let filename;
+    try {
+      const parsed = JSON.parse(res.stdout ?? "[]");
+      filename = Array.isArray(parsed) ? parsed[0]?.filename : undefined;
+    } catch {
+      filename = (res.stdout ?? "").trim().split(/\r?\n/).pop();
+    }
     if (!filename) throw new Error(`npm pack returned no tarball name for ${spec.name}`);
     tarball = path.join(outDir, filename);
   }
   return { name: spec.name, version: pkgVersion, dir: pkgDir, tarball };
 }
 
-function argOf(flag) {
-  const idx = process.argv.indexOf(flag);
-  return idx === -1 ? null : (process.argv[idx + 1] ?? null);
-}
-
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const target = argOf("--target");
-  const out = argOf("--out");
-  const binary = argOf("--binary") ?? path.join(root, "native", "index.node");
-  const version = argOf("--version") ?? undefined;
-  const pack = process.argv.includes("--pack");
+  const { values } = parseArgs({
+    options: {
+      target: { type: "string" },
+      out: { type: "string" },
+      binary: { type: "string" },
+      version: { type: "string" },
+      pack: { type: "boolean", default: false },
+    },
+  });
+  const target = values.target;
+  const out = values.out;
+  const binary = values.binary ?? path.join(root, "native", "index.node");
+  const version = values.version;
+  const pack = values.pack;
   if (!target || !out) {
     console.error(
       "Usage: node scripts/pack-target.mjs --target <triple> [--binary <path>] --out <dir> [--pack]",

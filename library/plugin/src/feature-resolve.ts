@@ -15,13 +15,16 @@ import {
   createBuiltinPartitionEvaluator,
   currentHostTargetTriple,
   evaluateFeatureExpr,
+  isValidDepPackageName,
   isValidDepPackageSpecifier,
   isValidFeatureIdent,
   normalizeTargetValue,
+  parseDepVersionConstraint,
   parseFeatureExpr,
   parsePluginIfaceTable,
   type FeatureExpr,
   type HostEnvironment,
+  type ParsedDepVersionConstraint,
   type PluginTable,
 } from "@prismshadow/penguin-core";
 import {
@@ -190,24 +193,75 @@ function assertNoNegatedAdditive(
   walk(expr, false);
 }
 
+function formatDepConstraint(constraint: ParsedDepVersionConstraint): string {
+  return `${constraint.op}${constraint.version}`;
+}
+
+function satisfiesDepConstraint(
+  candidateVersion: string,
+  constraint: ParsedDepVersionConstraint,
+): boolean {
+  if (constraint.op === "=") return candidateVersion === constraint.version;
+  const cmp = compareSemver(candidateVersion, constraint.version);
+  return constraint.op === ">=" ? cmp >= 0 : cmp > 0;
+}
+
+/**
+ * Checks whether a set of `=v` / `>=v` / `>v` constraints has a non-empty mathematical
+ * intersection:
+ * - Multiple distinct `=v` pins conflict.
+ * - An exact `=v` pin that fails any `>=w` or `>w` lower bound conflicts.
+ * - Pure `>=` / `>` lower bounds are always mutually compatible.
+ */
+function areConstraintsCompatible(constraints: readonly ParsedDepVersionConstraint[]): boolean {
+  let exact: string | null = null;
+  for (const c of constraints) {
+    if (c.op === "=") {
+      if (exact !== null && exact !== c.version) return false;
+      exact = c.version;
+    }
+  }
+  if (exact !== null) {
+    for (const c of constraints) {
+      if (!satisfiesDepConstraint(exact, c)) return false;
+    }
+  }
+  return true;
+}
+
+function normalizeConstraints(
+  constraints: readonly ParsedDepVersionConstraint[],
+): ParsedDepVersionConstraint[] {
+  const byKey = new Map<string, ParsedDepVersionConstraint>();
+  for (const c of constraints) byKey.set(formatDepConstraint(c), c);
+  return [...byKey.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, c]) => c);
+}
+
+function serializeConstraintList(constraints: readonly ParsedDepVersionConstraint[]): string {
+  return normalizeConstraints(constraints).map(formatDepConstraint).join("&");
+}
+
 /** Picks the matching index entry and release channel together in one step. */
 function pickEntryAndChannel(
   entries: readonly IndexDocumentEntry[],
   name: string,
-  version: string | undefined,
+  constraints: readonly ParsedDepVersionConstraint[],
   mirrors: readonly PluginProxyRule[] | undefined,
 ): { entry: IndexDocumentEntry; channel: IndexChannel } {
   const byName = entries.filter((e) => e.name === name);
-  const pool =
-    version !== undefined
-      ? byName.filter((e) => e.version === version)
-      : byName
-          .filter((e) => isValidDepPackageSpecifier(`${e.name}@${e.version}`))
-          .sort((a, b) => compareSemver(b.version, a.version));
+  const pool = byName
+    .filter(
+      (e) =>
+        isValidDepPackageSpecifier(`${e.name}@${e.version}`) &&
+        constraints.every((c) => satisfiesDepConstraint(e.version, c)),
+    )
+    .sort((a, b) => compareSemver(b.version, a.version));
+  const label =
+    constraints.length > 0
+      ? `${name} (${normalizeConstraints(constraints).map(formatDepConstraint).join(", ")})`
+      : name;
   if (pool.length === 0) {
-    throw new FeatureResolveError(
-      `plugin ${name}${version !== undefined ? `@${version}` : ""} was not found in the plugin index`,
-    );
+    throw new FeatureResolveError(`plugin ${label} was not found in the plugin index`);
   }
   const rewrite =
     mirrors !== undefined && mirrors.length > 0
@@ -234,15 +288,16 @@ function pickEntryAndChannel(
     return { entry, channel };
   }
   throw new FeatureResolveError(
-    lastFault ??
-      `plugin ${name}${version !== undefined ? `@${version}` : ""} has no installable release channel in the plugin index`,
+    lastFault ?? `plugin ${label} has no installable release channel in the plugin index`,
   );
 }
 
-function serializePins(pins: ReadonlyMap<string, string>): string {
-  return [...pins.entries()]
+function serializeConstraintMap(
+  constraints: ReadonlyMap<string, readonly ParsedDepVersionConstraint[]>,
+): string {
+  return [...constraints.entries()]
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-    .map(([k, v]) => `${k}@${v}`)
+    .map(([k, list]) => `${k}[${serializeConstraintList(list)}]`)
     .join(",");
 }
 
@@ -277,7 +332,6 @@ export async function resolvePluginInstallPlan(
   interface ResolvedNode {
     name: string;
     version: string;
-    pinnedVersion: string | undefined;
     entry: IndexDocumentEntry;
     channel: IndexChannel;
     ifacesIntegrity?: string;
@@ -333,26 +387,26 @@ export async function resolvePluginInstallPlan(
   };
 
   const runPass = async (
-    selectedVersions: ReadonlyMap<string, string>,
+    selectedConstraints: ReadonlyMap<string, readonly ParsedDepVersionConstraint[]>,
   ): Promise<{
     rootNode: ResolvedNode | null;
     nodes: Map<string, ResolvedNode>;
-    attemptedSelections: Map<string, string | undefined>;
-    discoveredPins: Map<string, Map<string, Set<string>>>;
+    attemptedSelections: Map<string, string>;
+    discoveredConstraints: Map<string, Map<string, Set<string>>>;
     cycleNodes: Set<string>;
     consistentAdj: Map<string, Set<string>>;
     deferredErrors: Error[];
   }> => {
     const nodes = new Map<string, ResolvedNode>();
-    const attemptedSelections = new Map<string, string | undefined>();
-    const rootDirectPins = new Map<string, string>();
+    const attemptedSelections = new Map<string, string>();
+    const rootDirectConstraints = new Map<string, ParsedDepVersionConstraint[]>();
     let rootExpanded = false;
     const resolvedEdges: Array<{
       from: string;
       to: string;
-      requestedVersion: string | undefined;
+      constraint: ParsedDepVersionConstraint;
     }> = [];
-    const discoveredPins = new Map<string, Map<string, Set<string>>>();
+    const discoveredConstraints = new Map<string, Map<string, Set<string>>>();
     const deferredErrors: Error[] = [];
     const worklist: string[] = [];
     const queued = new Set<string>();
@@ -363,49 +417,62 @@ export async function resolvePluginInstallPlan(
       }
     };
 
-    const recordPin = (pkg: string, version: string, requester: string) => {
-      let byVersion = discoveredPins.get(pkg);
-      if (byVersion === undefined) {
-        byVersion = new Map();
-        discoveredPins.set(pkg, byVersion);
+    const recordConstraint = (
+      pkg: string,
+      constraint: ParsedDepVersionConstraint,
+      requester: string,
+    ) => {
+      const raw = formatDepConstraint(constraint);
+      let byConstraint = discoveredConstraints.get(pkg);
+      if (byConstraint === undefined) {
+        byConstraint = new Map();
+        discoveredConstraints.set(pkg, byConstraint);
       }
-      let requesters = byVersion.get(version);
+      let requesters = byConstraint.get(raw);
       if (requesters === undefined) {
         requesters = new Set();
-        byVersion.set(version, requesters);
+        byConstraint.set(raw, requesters);
       }
       requesters.add(requester);
     };
 
     const ensureNode = async (
       name: string,
-      requestedVersion: string | undefined,
+      requestedConstraint: ParsedDepVersionConstraint | undefined,
       requestedFeatures: readonly string[],
       parent: string | null,
     ): Promise<ResolvedNode | null> => {
       if (Date.now() > deadline) {
         throw new FeatureResolveError("plugin install plan resolution exceeded its time budget");
       }
-      // Record non-root pins symmetrically; never let a transitive edge downgrade root.
-      if (requestedVersion !== undefined && !(name === rootName && parent !== null)) {
-        recordPin(name, requestedVersion, parent ?? "root");
+      // Record non-root constraints symmetrically; never let a transitive edge downgrade root.
+      if (requestedConstraint !== undefined && !(name === rootName && parent !== null)) {
+        recordConstraint(name, requestedConstraint, parent ?? "root");
       }
 
-      // Version choice depends strictly on `selectedVersions` plus root's unambiguous direct
-      // pins (never encounter-order transitive pins), so expansion is invariant under sibling order.
-      const effectiveVersion = selectedVersions.get(name) ?? rootDirectPins.get(name);
-      if (!attemptedSelections.has(name)) attemptedSelections.set(name, effectiveVersion);
+      // Version choice depends strictly on `selectedConstraints` plus root's unambiguous direct
+      // constraints (never encounter-order transitive constraints), so expansion is sibling-order
+      // invariant.
+      const effectiveConstraints =
+        selectedConstraints.get(name) ?? rootDirectConstraints.get(name) ?? [];
+      const selectionKey = serializeConstraintList(effectiveConstraints);
+      if (!attemptedSelections.has(name)) attemptedSelections.set(name, selectionKey);
 
       let node = nodes.get(name);
       if (node === undefined) {
         let picked: { entry: IndexDocumentEntry; channel: IndexChannel };
         let table: PluginTable | null;
         try {
-          picked = pickEntryAndChannel(options.entries, name, effectiveVersion, options.mirrors);
+          picked = pickEntryAndChannel(
+            options.entries,
+            name,
+            effectiveConstraints,
+            options.mirrors,
+          );
           table = await loadTable(picked.entry);
         } catch (err) {
-          // Candidate-scoped selection/fetch/parse errors are deferred until pins settle so a
-          // sibling branch pinning a valid version supersedes a broken provisional candidate.
+          // Candidate-scoped selection/fetch/parse errors are deferred until constraints settle so
+          // a sibling branch pinning a valid version supersedes a broken provisional candidate.
           if (err instanceof FeatureResolveError || err instanceof AssetIntegrityError) {
             if (parent === null) throw err;
             deferredErrors.push(err);
@@ -437,7 +504,6 @@ export async function resolvePluginInstallPlan(
         node = {
           name: entry.name,
           version: entry.version,
-          pinnedVersion: effectiveVersion,
           entry,
           channel,
           ...(entry.ifacesIntegrity !== undefined
@@ -476,7 +542,9 @@ export async function resolvePluginInstallPlan(
       return node;
     };
 
-    const rootNode = await ensureNode(rootName, rootVersion, requestedRootFeatures, null);
+    const rootConstraint: ParsedDepVersionConstraint | undefined =
+      rootVersion !== undefined ? { op: "=", version: rootVersion } : undefined;
+    const rootNode = await ensureNode(rootName, rootConstraint, requestedRootFeatures, null);
     while (worklist.length > 0) {
       const currentName = worklist.shift()!;
       queued.delete(currentName);
@@ -492,7 +560,7 @@ export async function resolvePluginInstallPlan(
       const deps = node.table?.deps ?? [];
       const matchedDeps: Array<{
         name: string;
-        version: string | undefined;
+        constraint: ParsedDepVersionConstraint;
         features: readonly string[];
       }> = [];
       for (const dep of deps) {
@@ -518,44 +586,58 @@ export async function resolvePluginInstallPlan(
           }
         }
         if (!matched) continue;
-        const { name: childName, version: childVersion } = splitSpecifier(dep.package);
+        if (!isValidDepPackageName(dep.package)) {
+          deferredErrors.push(
+            new FeatureResolveError(
+              `${node.name}@${node.version}: invalid dep package name ${JSON.stringify(dep.package)}`,
+            ),
+          );
+          continue;
+        }
+        const parsedConstraint = parseDepVersionConstraint(dep.version);
+        if (parsedConstraint === null) {
+          deferredErrors.push(
+            new FeatureResolveError(
+              `${node.name}@${node.version}: dep ${dep.package} has invalid version constraint ${JSON.stringify(dep.version)}`,
+            ),
+          );
+          continue;
+        }
         matchedDeps.push({
-          name: childName,
-          version: childVersion,
+          name: dep.package,
+          constraint: parsedConstraint,
           features: dep.features ?? [],
         });
       }
       if (node.name === rootName && !rootExpanded) {
         rootExpanded = true;
-        const directByPkg = new Map<string, Set<string>>();
+        const directByPkg = new Map<string, ParsedDepVersionConstraint[]>();
         for (const dep of matchedDeps) {
-          if (dep.version === undefined) continue;
-          let set = directByPkg.get(dep.name);
-          if (set === undefined) {
-            set = new Set();
-            directByPkg.set(dep.name, set);
+          let list = directByPkg.get(dep.name);
+          if (list === undefined) {
+            list = [];
+            directByPkg.set(dep.name, list);
           }
-          set.add(dep.version);
+          list.push(dep.constraint);
         }
-        for (const [pkg, versions] of directByPkg) {
-          if (versions.size === 1) {
-            const [only] = versions;
-            if (only !== undefined) rootDirectPins.set(pkg, only);
+        for (const [pkg, list] of directByPkg) {
+          if (areConstraintsCompatible(list)) {
+            rootDirectConstraints.set(pkg, normalizeConstraints(list));
           }
         }
       }
-      // Expand explicitly pinned dependencies before unpinned ones so direct exact pins
-      // guide downstream resolution before provisional latest releases are fetched.
-      for (const wantPinned of [true, false]) {
+      // Expand exact `=v` pins before lower-bound (`>=v`/`>v`) edges so direct exact pins
+      // guide downstream resolution before provisional highest releases are fetched.
+      for (const wantExact of [true, false]) {
         for (const dep of matchedDeps) {
-          if ((dep.version !== undefined) !== wantPinned) continue;
-          const child = await ensureNode(dep.name, dep.version, dep.features, node.name);
+          if ((dep.constraint.op === "=") !== wantExact) continue;
+          const child = await ensureNode(dep.name, dep.constraint, dep.features, node.name);
           if (child !== null) {
             node.dependencies.add(child.name);
             resolvedEdges.push({
               from: node.name,
               to: child.name,
-              requestedVersion: dep.version,
+              constraint: dep.constraint,
             });
           }
         }
@@ -568,7 +650,7 @@ export async function resolvePluginInstallPlan(
     for (const edge of resolvedEdges) {
       const target = nodes.get(edge.to);
       if (target === undefined) continue;
-      if (edge.requestedVersion !== undefined && edge.requestedVersion !== target.version) continue;
+      if (!satisfiesDepConstraint(target.version, edge.constraint)) continue;
       let next = consistentAdj.get(edge.from);
       if (next === undefined) {
         next = new Set();
@@ -596,7 +678,7 @@ export async function resolvePluginInstallPlan(
       rootNode,
       nodes,
       attemptedSelections,
-      discoveredPins,
+      discoveredConstraints,
       cycleNodes,
       consistentAdj,
       deferredErrors,
@@ -624,96 +706,124 @@ export async function resolvePluginInstallPlan(
     return reached;
   };
 
-  let selectedVersions = new Map<string, string>();
-  if (rootVersion !== undefined) selectedVersions.set(rootName, rootVersion);
-  const seenStates = new Set<string>([serializePins(selectedVersions)]);
+  let selectedConstraints = new Map<string, ParsedDepVersionConstraint[]>();
+  if (rootVersion !== undefined) {
+    selectedConstraints.set(rootName, [{ op: "=", version: rootVersion }]);
+  }
+  const seenStates = new Set<string>([serializeConstraintMap(selectedConstraints)]);
 
-  let pass = await runPass(selectedVersions);
+  let pass = await runPass(selectedConstraints);
   let restarts = 0;
   for (;;) {
-    const nextPins = new Map<string, string>();
-    if (rootVersion !== undefined) nextPins.set(rootName, rootVersion);
-    const conflicts: Array<{ pkg: string; versions: Map<string, Set<string>> }> = [];
+    const nextConstraints = new Map<string, ParsedDepVersionConstraint[]>();
+    if (rootVersion !== undefined) {
+      nextConstraints.set(rootName, [{ op: "=", version: rootVersion }]);
+    }
+    const conflicts: Array<{ pkg: string; constraints: Map<string, Set<string>> }> = [];
     let versionChanging = false;
 
-    for (const [pkg, versionMap] of pass.discoveredPins) {
+    for (const [pkg, constraintMap] of pass.discoveredConstraints) {
+      const entries = [...constraintMap.entries()].map(([raw, reqs]) => ({
+        raw,
+        parsed: parseDepVersionConstraint(raw)!,
+        reqs,
+      }));
       if (pkg === rootName && rootVersion !== undefined) {
-        const others = [...versionMap.keys()].filter((v) => v !== rootVersion);
-        if (others.length > 0) {
-          conflicts.push({ pkg, versions: versionMap });
+        const incompatible = entries.filter((e) => !satisfiesDepConstraint(rootVersion, e.parsed));
+        if (incompatible.length > 0) {
+          conflicts.push({ pkg, constraints: constraintMap });
           continue;
         }
       }
-      let onlyVersion: string | undefined;
-      if (versionMap.size > 1) {
-        // When a package has competing pins, prefer a unique version demanded by requesters
-        // that are both outside provisional cycles and reachable from root independently of
-        // `pkg` (so provisional `pkg@latest` subgraphs cannot block narrowing to a valid pin).
+
+      let chosen: ParsedDepVersionConstraint[] | undefined;
+      if (areConstraintsCompatible(entries.map((e) => e.parsed))) {
+        chosen = normalizeConstraints(entries.map((e) => e.parsed));
+      } else {
+        // When a package has competing constraints, prefer a compatible constraint set demanded
+        // by requesters outside provisional cycles and reachable from root independently of `pkg`
+        // (so provisional `pkg@latest` subgraphs cannot block narrowing to a valid constraint).
         const independent =
           pass.rootNode !== null
             ? reachableWithout(pass.consistentAdj, pass.rootNode.name, pkg)
             : new Set<string>();
-        const indepVersions = [...versionMap.entries()]
-          .filter(([, reqs]) => [...reqs].some((r) => r === "root" || independent.has(r)))
-          .map(([v]) => v);
-        const strongVersions =
-          indepVersions.length === 1
-            ? indepVersions
-            : [...versionMap.entries()]
-                .filter(([, reqs]) =>
-                  [...reqs].some(
-                    (r) => r === "root" || (!pass.cycleNodes.has(r) && independent.has(r)),
-                  ),
-                )
-                .map(([v]) => v);
-        if (strongVersions.length === 1) {
-          onlyVersion = strongVersions[0];
+        const indep = entries.filter((e) =>
+          [...e.reqs].some((r) => r === "root" || independent.has(r)),
+        );
+        const nonCycleIndep = entries.filter((e) =>
+          [...e.reqs].some((r) => r === "root" || (!pass.cycleNodes.has(r) && independent.has(r))),
+        );
+        if (indep.length > 0 && areConstraintsCompatible(indep.map((e) => e.parsed))) {
+          chosen = normalizeConstraints(indep.map((e) => e.parsed));
+        } else if (
+          nonCycleIndep.length > 0 &&
+          areConstraintsCompatible(nonCycleIndep.map((e) => e.parsed))
+        ) {
+          chosen = normalizeConstraints(nonCycleIndep.map((e) => e.parsed));
         } else {
-          conflicts.push({ pkg, versions: versionMap });
-          const retained = selectedVersions.get(pkg) ?? pass.nodes.get(pkg)?.version;
-          if (retained !== undefined && versionMap.has(retained)) {
-            nextPins.set(pkg, retained);
+          conflicts.push({ pkg, constraints: constraintMap });
+          const retained = selectedConstraints.get(pkg);
+          if (retained !== undefined) {
+            const stillPresent = retained.filter((c) => constraintMap.has(formatDepConstraint(c)));
+            if (stillPresent.length > 0 && areConstraintsCompatible(stillPresent)) {
+              nextConstraints.set(pkg, normalizeConstraints(stillPresent));
+            }
+          } else {
+            const curVer = pass.nodes.get(pkg)?.version;
+            if (curVer !== undefined && constraintMap.has(`=${curVer}`)) {
+              nextConstraints.set(pkg, [{ op: "=", version: curVer }]);
+            }
           }
           continue;
         }
-      } else {
-        [onlyVersion] = versionMap.keys();
       }
-      if (onlyVersion !== undefined) {
-        nextPins.set(pkg, onlyVersion);
+
+      if (chosen !== undefined) {
+        nextConstraints.set(pkg, chosen);
         const currentNode = pass.nodes.get(pkg);
-        const versionDiffers =
-          (currentNode !== undefined && currentNode.version !== onlyVersion) ||
-          (pass.attemptedSelections.has(pkg) && pass.attemptedSelections.get(pkg) !== onlyVersion);
-        if (versionDiffers) {
+        const chosenKey = serializeConstraintList(chosen);
+        const attemptedKey = pass.attemptedSelections.get(pkg);
+        const unsatisfied =
+          currentNode !== undefined &&
+          !chosen.every((c) => satisfiesDepConstraint(currentNode.version, c));
+        const selectionChanged =
+          attemptedKey !== undefined &&
+          attemptedKey !== chosenKey &&
+          (currentNode === undefined || unsatisfied);
+        if (unsatisfied || selectionChanged) {
           versionChanging = true;
         }
       }
     }
 
-    // Distinguish withdrawn pins (no longer requested by ANY active edge) from contested pins
-    // (still present in `pass.discoveredPins` with >1 conflicting version).
-    const pinRemoved = [...selectedVersions.keys()].some(
-      (k) => k !== rootName && !pass.discoveredPins.has(k),
-    );
+    // Detect withdrawn constraints (previously selected for `pkg` but no longer requested by ANY
+    // active edge in this pass) so retracted provisional constraints cannot keep a lower pin or
+    // spurious conflict alive.
+    let constraintRemoved = false;
+    for (const [pkg, prevList] of selectedConstraints) {
+      if (pkg === rootName) continue;
+      const active = pass.discoveredConstraints.get(pkg);
+      if (active === undefined || prevList.some((c) => !active.has(formatDepConstraint(c)))) {
+        constraintRemoved = true;
+        break;
+      }
+    }
 
-    // Recompute selections whenever any unambiguous pin changes a node's version OR a stale pin
-    // disappeared (so retracted provisional constraints cannot keep a spurious conflict alive).
-    if (versionChanging || pinRemoved) {
+    if (versionChanging || constraintRemoved) {
       restarts += 1;
-      const key = serializePins(nextPins);
+      const key = serializeConstraintMap(nextConstraints);
       if (restarts > Math.max(256, pass.nodes.size * 4) || seenStates.has(key)) {
         throw new FeatureResolveError("plugin version narrowing did not converge");
       }
       seenStates.add(key);
-      selectedVersions = nextPins;
-      pass = await runPass(selectedVersions);
+      selectedConstraints = nextConstraints;
+      pass = await runPass(selectedConstraints);
       continue;
     }
 
     if (conflicts.length > 0) {
       const first = conflicts[0]!;
-      const detail = [...first.versions.entries()]
+      const detail = [...first.constraints.entries()]
         .map(([v, reqs]) => `${v} (required by ${[...reqs].sort().join(", ")})`)
         .join(" vs ");
       throw new FeatureResolveError(`conflicting versions for ${first.pkg}: ${detail}`);

@@ -101,10 +101,12 @@ function level<T extends { rel: string }>(
 }
 
 /** git's id of the tree holding these files (full hex); names git reserves are left out. */
-function hashTree(files: ReadonlyArray<{ rel: string; oid: string }>): string {
+function hashTree(
+  files: ReadonlyArray<{ rel: string; oid: string; mode?: "100644" | "100755" }>,
+): string {
   const { here, dirs } = level(files.filter((f) => !hasGitName(f.rel)));
   const entries = [
-    ...here.map((f) => ({ name: f.rel, mode: "100644", oid: f.oid, key: f.rel })),
+    ...here.map((f) => ({ name: f.rel, mode: f.mode ?? "100644", oid: f.oid, key: f.rel })),
     ...[...dirs].map(([name, inner]) => ({
       name,
       mode: "40000",
@@ -197,16 +199,8 @@ export class AgentStateRepo {
           const head = await repo.resolveHead();
           if (head.commit !== null) {
             const listed = await repo.listTree(head.commit, rel);
-            if (listed !== null) {
-              const [latest] = await repo.walkHistory({
-                fromCommit: head.commit,
-                prefix: rel,
-                limit: 1,
-                maxWalk: this.walk,
-              });
-              if (latest?.tree === wantTree) {
-                return { commit: head.commit.slice(0, SHORT), changed: false };
-              }
+            if (listed !== null && hashTree(listed) === wantTree) {
+              return { commit: head.commit.slice(0, SHORT), changed: false };
             }
           }
           try {

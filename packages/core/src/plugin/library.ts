@@ -156,8 +156,14 @@ export interface PluginFeatureContribution {
 
 /** One conditional or unconditional package dependency inside `PluginLibraryModule.deps` (PRFC-0027). */
 export interface PluginDepItem {
-  /** Target package specifier (`name@version` for lockstep subpackages, or bare `name`). */
+  /** Pure npm package name (no `@version` suffix). */
   package: string;
+  /**
+   * Required version constraint: strictly `=v`, `>=v`, or `>v` where `v` is an exact canonical
+   * SemVer (`major.minor.patch[-pre][+build]`). Missing or invalid constraints are rejected at
+   * `gen-ifaces` time.
+   */
+  version: string;
   /** Optional `FeatureExpr` string or array shorthand (implicit `&&`); omitted = unconditional. */
   when?: string | string[];
   /** Optional upstream additive features requested from `package`. */

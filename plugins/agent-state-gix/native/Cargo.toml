@@ -15,4 +15,3 @@ gix = "0.91"
 [profile.release]
 lto = true
 strip = "symbols"
-

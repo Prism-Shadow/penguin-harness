@@ -48,10 +48,16 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import fsp from "node:fs/promises";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { externalPins, lockedTarball, unpackPackage } from "./lib/external-plugins.mjs";
+import {
+  externalPins,
+  lockedTarball,
+  tarballName,
+  unpackPackage,
+} from "./lib/external-plugins.mjs";
 import {
   integrityMismatches,
   lockCacheInput,
@@ -64,9 +70,10 @@ import { readVendoredPackages, thirdPartyNotices } from "./lib/third-party-notic
 import { offlineCandidates, stageOfflineArchives } from "./lib/offline-archives.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const semver = createRequire(path.join(ROOT, "packages", "core", "package.json"))("semver");
 const COMPLETE = ".complete";
 /** Folded into the cache key: bump when what this script WRITES changes, not only what it reads. */
-const PACK_FORMAT = 16;
+const PACK_FORMAT = 17;
 /** The prefix's own manifest: npm needs one above `node_modules`, and it is ours, never a package's. */
 const PREFIX_MANIFEST = { name: "penguin-builtin-plugins", private: true, version: "0.0.0" };
 /**
@@ -106,6 +113,52 @@ const NOTICES_FILE = "THIRD-PARTY-NOTICES.md";
 
 /** What npm leaves in the prefix that is not a package: its hidden lockfile. Never shipped. */
 const NOT_SHIPPED = new Set(["node_modules/.package-lock.json"]);
+
+/** Parses a PRFC-0027 dep version constraint (`=v`, `>=v`, `>v`). */
+function parseDepConstraint(raw) {
+  if (typeof raw !== "string") return null;
+  let op;
+  let version;
+  if (raw.startsWith(">=")) {
+    op = ">=";
+    version = raw.slice(2);
+  } else if (raw.startsWith(">")) {
+    op = ">";
+    version = raw.slice(1);
+  } else if (raw.startsWith("=")) {
+    op = "=";
+    version = raw.slice(1);
+  } else {
+    return null;
+  }
+  return semver.valid(version) ? { op, version } : null;
+}
+
+function satisfiesDepConstraint(candidateVersion, constraint) {
+  if (typeof candidateVersion !== "string" || !semver.valid(candidateVersion)) return false;
+  if (constraint.op === "=") return candidateVersion === constraint.version;
+  const cmp = semver.compare(candidateVersion, constraint.version);
+  return constraint.op === ">=" ? cmp >= 0 : cmp > 0;
+}
+
+function findDepTarball(tarballsDir, name, constraint) {
+  if (!tarballsDir || !fs.existsSync(tarballsDir)) return null;
+  if (constraint.op === "=") {
+    const exact = path.resolve(tarballsDir, tarballName({ name, version: constraint.version }));
+    return fs.existsSync(exact) ? exact : null;
+  }
+  const prefix = `${name.replace(/^@/, "").replace(/\//g, "-")}-`;
+  const candidates = [];
+  for (const file of fs.readdirSync(tarballsDir)) {
+    if (!file.startsWith(prefix) || !file.endsWith(".tgz")) continue;
+    const version = file.slice(prefix.length, -".tgz".length);
+    if (satisfiesDepConstraint(version, constraint)) {
+      candidates.push({ version, file: path.resolve(tarballsDir, file) });
+    }
+  }
+  candidates.sort((a, b) => semver.compare(b.version, a.version));
+  return candidates[0]?.file ?? null;
+}
 
 /** Files under `dir`, as sorted relative posix paths (symlinks — `.bin` shims — excluded). */
 async function walk(dir, prefix = "") {
@@ -261,6 +314,20 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
   for (const { name, version, integrity } of externals) {
     h.update(`external ${name}@${version} ${integrity}\0`);
   }
+  // PRFC-0027 backing tarballs staged from PENGUIN_PLUGIN_TARBALLS invalidate the cache when updated.
+  const pluginTarballsDir = env.PENGUIN_PLUGIN_TARBALLS || "";
+  if (pluginTarballsDir && fs.existsSync(pluginTarballsDir)) {
+    for (const file of (await fsp.readdir(pluginTarballsDir))
+      .filter((f) => f.endsWith(".tgz"))
+      .sort()) {
+      const full = path.join(pluginTarballsDir, file);
+      if (fs.statSync(full).isFile()) {
+        h.update(`tarball:${file}\0`)
+          .update(await fsp.readFile(full))
+          .update("\0");
+      }
+    }
+  }
   const hash = h.digest("hex").slice(0, 16);
   const out = path.join(root, "node_modules", ".cache", "penguin-plugins", hash);
   if (fs.existsSync(path.join(out, COMPLETE))) {
@@ -410,6 +477,48 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         dependencies[pin.name] = pin.version;
       }
       if (staged.length > 0) await writeManifest();
+      // Stage every available PRFC-0027 target backing package from PENGUIN_PLUGIN_TARBALLS into
+      // `node_modules/` (without adding internal backing packages to `package.json#dependencies`),
+      // so shared prefixes (`install-image.gz` for Machines and pre-afterPack desktop trees) carry
+      // all built targets while desktop `afterPack` prunes down to each bundle's single target.
+      if (pluginTarballsDir && fs.existsSync(pluginTarballsDir)) {
+        const stagedBacking = [];
+        for (const pkgName of Object.keys(dependencies).sort()) {
+          const ifacesFile = path.join(out, "node_modules", ...pkgName.split("/"), "ifaces.json");
+          if (!fs.existsSync(ifacesFile)) continue;
+          const table = JSON.parse(await fsp.readFile(ifacesFile, "utf8"));
+          for (const dep of table.deps ?? []) {
+            const constraint = parseDepConstraint(dep.version);
+            if (!constraint) continue;
+            const tgz = findDepTarball(pluginTarballsDir, dep.package, constraint);
+            if (!tgz) continue;
+            const dest = path.join(out, "node_modules", ...dep.package.split("/"));
+            await fsp.rm(dest, { recursive: true, force: true });
+            const manifest = await unpackPackage(tgz, dest);
+            if (
+              manifest.name !== dep.package ||
+              !satisfiesDepConstraint(manifest.version, constraint)
+            ) {
+              await fsp.rm(dest, { recursive: true, force: true });
+              throw new Error(
+                `Expected ${dep.package} (${dep.version}), ${path.basename(tgz)} contains ${manifest.name}@${manifest.version}`,
+              );
+            }
+            if (manifest.main === "./index.node" && !fs.existsSync(path.join(dest, "index.node"))) {
+              await fsp.rm(dest, { recursive: true, force: true });
+              throw new Error(
+                `${path.basename(tgz)} declares main "./index.node" without index.node`,
+              );
+            }
+            stagedBacking.push(`${dep.package}@${manifest.version}`);
+          }
+        }
+        if (stagedBacking.length > 0) {
+          log(
+            `${stagedBacking.length} target backing package(s): staged (${stagedBacking.join(", ")})`,
+          );
+        }
+      }
       await stageOfflineArchives({
         out,
         candidates: offline,

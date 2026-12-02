@@ -204,8 +204,10 @@ export async function migrateWorkbenchesIntoState(
         hasHistory = await exists(copies);
       } catch (err) {
         log(
-          `[workbenches] ${copies} could not be checked; leaving legacy history untouched: ${messageOf(err)}`,
+          `[workbenches] ${copies} could not be checked; keeping ${folder.id} pending to preserve legacy history: ${messageOf(err)}`,
         );
+        pending.push(folder.id);
+        continue;
       }
       if (hasHistory) {
         if (opts.engine === undefined) {

@@ -1,32 +1,25 @@
 # Git CLI for Agent State
 
-Records an Agent's workbench versions with the Git command line the host already has, instead of
-the harness's built-in pure-JavaScript engine. The versions, the repository and the history the
-Web App shows are the same either way: both engines write the same commits, so the plugin can be
-installed or removed at any time.
+Private workspace-internal engine plugin that records an Agent's workbench versions using the
+host's `git` command line via pure plumbing commands. Its commits are byte-identical to
+`@penguinharness/agent-state-gix`, so it serves as the reference oracle in repository tests and
+as an optional local development engine.
 
-## What it changes
+## What it does
 
-The plugin contributes one engine to the server's `AgentStateHistoryModule.engines` slot: of the
-engines a harness has, the harness's own side prefers this one. It runs the `git` on the
-host's `PATH` — probed once, and the answer remembered for the process — the standard git
-commands a script uses, one process each, for the two steps that grow with a workbench: writing
-a commit, and reading a version's files back. Nothing is downloaded and nothing is kept; the
-host's Git finds its own exec path, and the plugin sets no `GIT_EXEC_PATH` for it. Where there
-is no `git` on the `PATH`, or it does not run,
-this engine says so and the harness falls back: to the agent-state-gix plugin's engine when
-that plugin is installed (it fetches a build of its own), else to the built-in engine.
+The plugin contributes an engine to `AgentStateHistoryModule.engines` that probes `git` on
+`PATH` once per process and uses standard plumbing commands (`read-tree`, `write-tree`,
+`commit-tree`, `update-ref`, `ls-tree`, `checkout-index`, `log`) with an isolated temporary
+index file. Nothing is downloaded and `GIT_EXEC_PATH` is left untouched.
 
-## Install
+## Build and test
 
-An administrator installs it on the Plugins page, like any server plugin. Building and testing
-inside this repository:
+This package is marked `private: true` and is not published to npm or bundled into release
+artifacts. Build and test inside this repository:
 
 ```sh
 pnpm --filter @penguinharness/agent-state-gitcl build
 pnpm --filter @penguinharness/agent-state-gitcl test
 ```
 
-The live suites (a workbench recorded and read back through the host's `git`, and the objects
-each step writes checked against the built-in engine's) run where a `git` exists and are skipped
-elsewhere, the same gate the other plugins' suites use (`PENGUIN_MUST_RUN`).
+The live suites run where `git` is installed on `PATH` and are gated by `PENGUIN_MUST_RUN`.

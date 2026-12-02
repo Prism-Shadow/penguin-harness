@@ -796,7 +796,6 @@ export class WorkbenchService implements Workbenches {
       .catch(() => undefined)
       .then(async () => {
         if (this.removing.has(k)) throw new WorkbenchNotFound("no such workbench");
-        let found = true;
         await restoreSourceFromDir(folder, async (incoming) => {
           const extracted = await this.fromRepo(k, () =>
             this.repo(projectId, agentId).extractAt(repoPath(folder.id), revision, incoming, {
@@ -807,12 +806,10 @@ export class WorkbenchService implements Workbenches {
             }),
           );
           if (extracted === null) {
-            found = false;
             throw new WorkbenchNotFound("no such version");
           }
           return extracted;
         });
-        if (!found) throw new WorkbenchNotFound("no such version");
       });
     this.queue.set(k, swap);
     try {
