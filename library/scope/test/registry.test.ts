@@ -264,3 +264,50 @@ describe("layout", () => {
     ).rejects.toBeInstanceOf(UnknownScopeDimensionError);
   });
 });
+
+describe("the bare server root", () => {
+  it("answers the registered root scope and the data root's layout for the bare scope", async () => {
+    const registry = new DefaultScopeRegistry([], {
+      rootScope: scopeOf(SERVER),
+      rootLayout: { dir: "/data" },
+    });
+    expect(registry.rootScope()).toEqual(scopeOf(SERVER));
+    expect(await registry.layout(scopeOf(SERVER))).toEqual({ dir: "/data" });
+  });
+
+  it("answers no root scope and no bare layout when the server assembly answered neither", async () => {
+    const registry = new DefaultScopeRegistry([], {});
+    expect(registry.rootScope()).toBeNull();
+    expect(await registry.layout(scopeOf(SERVER))).toBeNull();
+  });
+
+  it("still resolves a container scope through its provider beside a bare answer", async () => {
+    const registry = new DefaultScopeRegistry(
+      [
+        {
+          id: "project.provider",
+          from: "projects",
+          kind: "project",
+          provider: fakeProvider({
+            kind: "project",
+            resolveLayout: async () => ({ dir: "/data/projects/penguin" }),
+          }),
+        },
+      ],
+      { rootScope: scopeOf(SERVER), rootLayout: { dir: "/data" } },
+    );
+    expect(
+      await registry.layout(scopeOf(SERVER, [{ kind: "project", id: "penguin" }])),
+    ).toEqual({ dir: "/data/projects/penguin" });
+  });
+
+  it("validates an unregistered dimension on a bare-rooted chain the same as any scope", async () => {
+    const registry = new DefaultScopeRegistry([], {
+      rootScope: scopeOf(SERVER),
+      rootLayout: { dir: "/data" },
+    });
+    await expect(
+      registry.layout(scopeOf(SERVER, [{ kind: "ghost", id: "x" }]) as Scope),
+    ).rejects.toBeInstanceOf(UnknownScopeDimensionError);
+  });
+});
