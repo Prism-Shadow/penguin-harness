@@ -2,6 +2,7 @@
 
 - Feature Name: `kebab-case-identifier`
 - Start Date: YYYY-MM-DD
+- Category: <Taxonomy Group or Parent RFC>
 
 <!--
 Header holds only immutable facts. Do not add RFC PR, Implementation PR, or Rev lines:

@@ -67,12 +67,42 @@ When `languages` includes more than one locale (e.g. `["en", "zh"]`):
 
 Read the templates in `references/template.en.md` (and `references/template.zh.md` for Chinese pairs) before drafting a new RFC.
 
+## Title Style Guide
+
+Name an RFC after the **durable concept or mechanism** it establishes — short noun phrase (typically 2–5 words), never a PR commit message or a stack of marketing qualifiers.
+
+- **Good (core concept):** `Tool Approval Policy`, `Session Checkpoints`, `Background Task Queue`
+- **Good (scoped mechanism — `<Mechanism> for <Concept>`):** `Workspace Grants for Tool Approval`, `Branching Replay for Session Checkpoints`
+- **Bad (stacked qualifiers / implementation adjectives):** `Optional Configurable Per-Session Safe Tool Approval Workflow`, `Zero-Overhead Automatic In-Memory Session Checkpointing System`
+- **Bad (PR/task phrasing or filler words):** `Add Persistent Background Task Execution Support for Agents`
+
+Rules of thumb:
+- Drop leading verbs (`Add`, `Support`, `Implement`, `Enable`) and trailing filler (`Specification`, `System`, `Support`, `Workflow`, `Mechanism`).
+- Avoid adjective piles (`Optional`, `Automatic`, `Configurable`, `Unified`, `Zero-Overhead`); if a qualifier is truly the core design axis, promote it into `<Mechanism> for <Concept>`.
+- Keep the filename slug tightly aligned with the title (e.g. `PRFC-NNNN-tool-approval-policy.md`).
+
+## Section Writing Guide
+
+Keep sections focused, scannable, and anchored in durable design rather than implementation snapshots:
+
+| Section (EN / ZH) | What to write | What to avoid |
+| --- | --- | --- |
+| `## Summary` / `## 摘要` | One short paragraph (2–4 sentences) stating the concept/contract defined and the outcome established. | PR history, storytelling, or bulleted task lists. |
+| `## Motivation` / `## 动机` | The durable architectural tension: what is ambiguous or broken in the harness today and why it matters. | One-off bug reports, schedules, or "we want to ship X next sprint". |
+| `## Specification` / `## 规范` *(or domain subsections)* | Vocabulary, boundaries, responsibilities, lifecycle semantics, and failure contracts that survive rewrites. | Full `interface`/schema dumps, file paths, code permalinks, or rollout phases. |
+| `## Invariants` / `## 不变量` *(optional)* | Permanent properties (`### <Name>` + `> ...`) that hold across rewrites, plus what breaks if violated. | Restating normal feature behavior; omit the section when none apply. |
+| `## Drawbacks & Alternatives` / `## 权衡与备选方案` | Key costs/limits and 1–3 rejected alternatives with why they were ruled out. | Hand-waving trade-offs or writing "None". |
+| `## Changes` / `## 变更记录` *(mandatory)* | SemVer `### vX.Y.Z` headings starting at `### v1.0.0`, 1–3 concise spec-change bullets per version. | Commit-by-commit logs or multiple new SemVer entries in one PR. |
+
+Never add planning sections such as `## Implementation Plan`, `## Rollout`, `## Milestones`, or `## Task Checklist`.
+
 ## Verification & Pre-Merge Checklist
 
 Before opening or updating a PR, run:
 
 ```sh
-npx artspec check-rfcs --base origin/main
+pnpm --filter @prismshadow/penguin-landing exec artspec allocate-rfc
+pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main --check-open-prs
 ```
 
-Fix every reported error before requesting review, ensure the PR description contains the checked `artspec-rfcs` box, and before merging ask: **is this RFC truly ready to stabilize, or should implementation validate it while the RFC remains open?**
+If a number collision is reported against an earlier open PR, run `pnpm --filter @prismshadow/penguin-landing exec artspec allocate-rfc --fix` to renumber automatically. Fix every reported error before requesting review, ensure the PR description contains the checked `artspec-rfcs` box, and before merging ask: **is this RFC truly ready to stabilize, or should implementation validate it while the RFC remains open?**

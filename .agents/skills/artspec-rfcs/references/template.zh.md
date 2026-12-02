@@ -4,6 +4,7 @@
 
 - Feature Name: `kebab-case-identifier`
 - Start Date: YYYY-MM-DD
+- Category: <Taxonomy Group or Parent RFC>
 
 <!--
 文档头仅保留不变的静态事实，禁止手写 RFC PR、Implementation PR 或 Rev 行。
