@@ -65,7 +65,10 @@ export function compactionDegraded(
 export function compactionSummaryAsked(
   item: Pick<CompactionItem, "errorCode" | "errorMessage">,
 ): boolean {
-  return item.errorCode !== undefined || item.errorMessage !== undefined;
+  return (
+    (item.errorCode !== undefined && item.errorCode !== "unavailable") ||
+    item.errorMessage !== undefined
+  );
 }
 
 /**

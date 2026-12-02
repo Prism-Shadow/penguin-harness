@@ -307,7 +307,11 @@ describe("agent.resumeSession", () => {
         await session.generateTitle({ material: { userText: "q1", assistantText: "a1" } }),
       ).toMatchObject({ title: null });
       const streamed: AmspRecord[] = [];
-      const switching = session.switchModel({ provider: MODEL.provider, modelId: MODEL.model_id });
+      const switching = session.switchModel({
+        provider: MODEL.provider,
+        modelId: MODEL.model_id,
+        mode: "compact",
+      });
       let status: string | undefined;
       for (;;) {
         const res = await switching.next();
@@ -321,12 +325,11 @@ describe("agent.resumeSession", () => {
       expect(status).toBe("completed");
       expect(session.sessionId).toBe(SID);
       expect(session.modelId).toBe(MODEL.model_id);
-      // No compaction pair: nothing was asked of the vanished model. The stream ends with the
-      // record naming the target, then the handoff naming the file the history is in.
+      // Closing hand-off writes an unavailable compaction pair, then session_update + [model_switch_from].
       const kinds = streamed.map((m) =>
         m.type === "session_meta" ? "session_meta" : (m.payload as { type?: string }).type,
       );
-      expect(kinds).not.toContain("compaction_begin");
+      expect(kinds).toContain("compaction_begin");
       expect(kinds.slice(-2)).toEqual(["session_update", "text"]);
       expect(streamed.at(-2)!.payload).toMatchObject({
         provider: MODEL.provider,
@@ -820,10 +823,9 @@ describe("agent.resumeSession after an in-session model switch", () => {
       })) {
         streamed.push(msg);
       }
-      // The engine is built first, so the bootstrap of the context being left streams. That
-      // context holds the summary and no completed turn: nothing to summarize and no pair —
-      // the target's own records and the record follow.
-      expect(streamed.map(kind)).toEqual(["tool_list_ready", "tool_list_ready", "session_update"]);
+      // Lossless switch in place on the open zero-turn shard: keeps the shard open on ORIGINAL
+      // with its opening summary in carry-over.
+      expect(streamed.map(kind)).toEqual(["tool_list_ready", "session_update"]);
       expect(session.provider).toBe(ORIGINAL.provider);
       expect(session.modelId).toBe(ORIGINAL.model_id);
 
@@ -837,19 +839,23 @@ describe("agent.resumeSession after an in-session model switch", () => {
         "session_meta",
         "tool_list_ready",
         "text",
+        "tool_list_ready",
         "session_update",
       ]);
     } finally {
       session.dispose();
     }
 
-    // A restart lands on the target, the summary that context opened with pending.
+    // A restart lands on the target with the shard still open and the opening summary in carry-over.
     const again = await agent.resumeSession({ sessionId: SID });
     try {
       expect(again.modelId).toBe(ORIGINAL.model_id);
       const state = engineStateOf(again);
-      expect(state?.pendingTraceRotation).toBe(true);
-      expect((state?.pendingSummary?.payload as { text: string }).text).toBe(SUMMARY);
+      expect(state?.pendingTraceRotation).toBe(false);
+      expect((state?.openingSummary?.payload as { text: string }).text).toBe(SUMMARY);
+      expect((state?.carryOver ?? []).map((m) => (m.payload as { text: string }).text)).toEqual([
+        SUMMARY,
+      ]);
     } finally {
       again.dispose();
     }

@@ -54,3 +54,25 @@ export {
   effectiveMaxOutputTokens,
   effectiveMaxContextLength,
 } from "./context-limits.js";
+export {
+  OMITTED_REASONING_PLACEHOLDER,
+  OMITTED_TOOL_IMAGE_NOTE,
+  buildConnectionKey,
+  isNativeTurnOrigin,
+  projectWireMessages,
+} from "./wire-projection.js";
+export type {
+  TurnOriginIdentity,
+  WireProjectionInput,
+  WireProjectionResult,
+  WireTargetCapabilities,
+} from "./wire-projection.js";
+export {
+  MODEL_SWITCH_MODES,
+  computeTargetSwitchBudget,
+  estimateTargetSwitchTokens,
+  isModelSwitchMode,
+  resolveSwitchModeDecision,
+  usableTargetContextCeiling,
+} from "./switch-budget.js";
+export type { ModelSwitchMode, SwitchModeDecision } from "./switch-budget.js";

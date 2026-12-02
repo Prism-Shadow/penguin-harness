@@ -48,17 +48,20 @@ import {
 import { hasInputImages, replaceInputImages } from "./rejected-images.js";
 import { buildCompactionHandoff } from "./compaction-carry.js";
 import {
+  attachSyntheticTurnMeta,
+  getSyntheticTurnMeta,
+  renderSyntheticTurnRecord,
+  stripUncommittedThinkingFromRecord,
+  type SyntheticTurnAttempt,
+  type TurnOriginIdentity,
+} from "../llm/wire-projection.js";
+import {
   buildContextSummaryText,
   buildTurnAbortedBlock,
-  buildTurnRetriedBlock,
   extractSummary,
   stripRequestErrorLines,
   summaryInTags,
   transcribeRequestError,
-  transcribeText,
-  transcribeThinking,
-  transcribeToolCall,
-  transcribeToolCallOutput,
   transcribeUserInput,
   unwrapSyntheticBlock,
   userSteeringText,
@@ -72,10 +75,8 @@ import type {
   StopReason,
   TextPayload,
   TextSender,
-  ThinkingPayload,
   TokenCounts,
   TokenUsagePayload,
-  ToolCallOutputPayload,
   ToolCallPayload,
 } from "@prismshadow/amsp/records";
 import type {
@@ -145,6 +146,8 @@ export interface OpenedContext {
   maxTurns?: number;
   /** Compaction settings of this context (thresholds, mode, Prompt). */
   compaction?: CompactionSettings;
+  /** Origin identity of this context's model and connection, for per-turn origin tracking. */
+  origin?: TurnOriginIdentity;
 }
 
 /** What {@link ContextEngineDeps.openNextContext} is called with. */
@@ -207,6 +210,16 @@ export interface RunOptions {
 export interface EngineInitialState {
   /** Pending input (carry-over): resent alongside new input on the first `run` after resumption (synthetic placeholders exist only in memory, never written to Trace). */
   carryOver?: AmspRecord[];
+  /** Canonical unprojected carry-over (before target-specific wire projection), retained for subsequent lossless switches. */
+  canonicalCarryOver?: AmspRecord[];
+  /** Index-aligned origin model identity for `canonicalCarryOver` (or `carryOver`). */
+  canonicalCarryOverOrigins?: (TurnOriginIdentity | undefined)[];
+  /** Canonical committed history records retained across lossless switches in this open shard. */
+  canonicalHistory?: AmspRecord[];
+  /** Index-aligned origin model identity for `canonicalHistory`. */
+  canonicalHistoryOrigins?: (TurnOriginIdentity | undefined)[];
+  /** Origin identity of the active model context at construction / resumption. */
+  initialOrigin?: TurnOriginIdentity;
   /** Summary recovered from a completed summarize compaction: used as the prefix of the next `run` input (merged with the user Prompt). */
   pendingSummary?: AmspRecord;
   /** The summary (or a model switch's handoff) the resumed context opened with, when it is already on the context's own file and no turn has completed since (see ResumeResult.openingSummary). */
@@ -329,6 +342,8 @@ export interface ContextEngineDeps {
    * `bootstrapRecords`, so the one message isn't carried twice.
    */
   toolList?: AmspRecord;
+  /** Invoked synchronously whenever a `request_end("completed")` commits an LLM request in this context. */
+  onRequestCommitted?: (origin: TurnOriginIdentity | undefined) => void;
   /**
    * The first run's mcp_connect begin/end pair (empty without MCP), written once right
    * AFTER that run's input messages — followed by `toolList` — so the connect phase lands
@@ -417,6 +432,8 @@ interface TurnResult {
   toolCalls: AmspRecord<ToolCallPayload>[];
   /** Complete thinking/text segments produced by the model this turn (including partial segments finalized on interruption), for carry-over flattening. */
   assistantSegments: AmspRecord[];
+  /** All complete assistant `model_msg` records produced by this turn (`thinking`, `inline_thinking`, `text`, `inline_data`, `tool_call`), in stream order, for canonical committed history tracking. */
+  committedOutputs: AmspRecord[];
   /**
    * Whether this attempt received anything at all from the LLM stream. It is what the
    * reconnect loop resets its ladder on: one message is proof the connection was established
@@ -480,6 +497,14 @@ export class ContextEngine {
   private readonly compactionMaxReconnects: number;
   /** Interruption cleanup: content to resend generated when the previous run was aborted, held on the engine across runs. */
   private pendingCarryOver: AmspRecord[] = [];
+  /** Canonical unprojected carry-over and its origins, preserved across lossless switches. */
+  private canonicalCarryOver: AmspRecord[] = [];
+  private canonicalCarryOverOrigins: (TurnOriginIdentity | undefined)[] = [];
+  /** Canonical committed history and per-record origin identity for this open shard (cleared on compaction). */
+  private canonicalHistory: AmspRecord[] = [];
+  private canonicalHistoryOrigins: (TurnOriginIdentity | undefined)[] = [];
+  /** Origin identity of the currently active model context. */
+  private currentOrigin: TurnOriginIdentity | undefined;
   /** Current LLM object; swapped for the one `openNextContext` returns after a successful compaction (a fresh model context). */
   private llm: LLMInterface;
   /**
@@ -594,10 +619,32 @@ export class ContextEngine {
     this.llm = deps.llm;
     this.contextMeta = deps.sessionMeta;
     this.contextRecords = deps.toolList ? [deps.toolList] : [];
+    const metaPayload = deps.sessionMeta?.payload as
+      { provider?: string; model_id?: string; system_prompt?: string } | undefined;
+    this.currentOrigin =
+      deps.initialState?.initialOrigin ??
+      (metaPayload &&
+      typeof metaPayload.provider === "string" &&
+      typeof metaPayload.model_id === "string"
+        ? {
+            provider: metaPayload.provider,
+            modelId: metaPayload.model_id,
+            ...(typeof metaPayload.system_prompt === "string"
+              ? { systemPrompt: metaPayload.system_prompt }
+              : {}),
+          }
+        : undefined);
     // Session resumption: apply the initial state derived from replay.
     const init = deps.initialState;
     if (init) {
       this.pendingCarryOver = init.carryOver ?? [];
+      this.canonicalCarryOver = init.canonicalCarryOver ?? [...this.pendingCarryOver];
+      this.canonicalCarryOverOrigins =
+        init.canonicalCarryOverOrigins ?? this.canonicalCarryOver.map(() => this.currentOrigin);
+      this.canonicalHistory = init.canonicalHistory ? [...init.canonicalHistory] : [];
+      this.canonicalHistoryOrigins = init.canonicalHistoryOrigins
+        ? [...init.canonicalHistoryOrigins]
+        : this.canonicalHistory.map(() => this.currentOrigin);
       this.pendingSummary = init.pendingSummary ?? null;
       // A resumed context that has not completed a turn still opens with its summary: the one
       // already on its own file, or the one a closed file left pending.
@@ -607,6 +654,89 @@ export class ContextEngine {
       this.lastSessionTokens = init.sessionTokens ?? emptyTokenCounts();
       this.lastRequestTotal = init.lastRequestTotal ?? 0;
       this.pendingTraceRotation = init.pendingTraceRotation ?? false;
+    }
+  }
+
+  /** Sets both wire `pendingCarryOver` and canonical unprojected carry-over together. */
+  private setCarryOver(
+    records: AmspRecord[],
+    canonical?: { records: AmspRecord[]; origins: (TurnOriginIdentity | undefined)[] },
+  ): void {
+    this.pendingCarryOver = records;
+    this.canonicalCarryOver = canonical ? [...canonical.records] : [...records];
+    this.canonicalCarryOverOrigins = canonical
+      ? [...canonical.origins]
+      : records.map(() => this.currentOrigin);
+  }
+
+  /** Updates the active model context's origin identity (e.g. once connection capabilities resolve). */
+  setCurrentOrigin(origin: TurnOriginIdentity): void {
+    this.currentOrigin = origin;
+  }
+
+  /** Read-only snapshot of active context state used to stage and budget-check a model switch. */
+  snapshotForSwitch(extraPendingInput: readonly AmspRecord[] = []): {
+    history: readonly AmspRecord[];
+    historyOrigins: readonly (TurnOriginIdentity | undefined)[];
+    carryOver: AmspRecord[];
+    carryOverOrigins: (TurnOriginIdentity | undefined)[];
+    pendingSummary: AmspRecord | null;
+    lastRequestTotal: number;
+    sessionTurns: number;
+    fromCompaction: boolean;
+    pendingTraceRotation: boolean;
+  } {
+    const extraOrigins = extraPendingInput.map(() => this.currentOrigin);
+    return {
+      history: this.canonicalHistory,
+      historyOrigins: this.canonicalHistoryOrigins,
+      carryOver: [...this.canonicalCarryOver, ...extraPendingInput],
+      carryOverOrigins: [...this.canonicalCarryOverOrigins, ...extraOrigins],
+      pendingSummary: this.pendingSummary,
+      lastRequestTotal: this.lastRequestTotal,
+      sessionTurns: this.sessionTurns,
+      fromCompaction: this.fromCompaction,
+      pendingTraceRotation: this.pendingTraceRotation,
+    };
+  }
+
+  /**
+   * Swaps the active LLM and context settings in place for a lossless `"preserve"` switch without
+   * rotating Trace shards, resetting `sessionTurns`, or discarding canonical committed history.
+   */
+  adoptPreservedContext(
+    opened: OpenedContext,
+    projectedCarryOver: AmspRecord[],
+    extraPendingInput: readonly AmspRecord[] = [],
+  ): void {
+    this.llm = opened.llm;
+    if (opened.sessionMeta) this.contextMeta = opened.sessionMeta;
+    if (opened.maxTurns !== undefined) this.maxTurns = opened.maxTurns;
+    if (opened.compaction) this.compaction = opened.compaction;
+    if (extraPendingInput.length > 0) {
+      this.canonicalCarryOver = [...this.canonicalCarryOver, ...extraPendingInput];
+      this.canonicalCarryOverOrigins = [
+        ...this.canonicalCarryOverOrigins,
+        ...extraPendingInput.map(() => this.currentOrigin),
+      ];
+    }
+    this.pendingCarryOver = projectedCarryOver;
+    this.pendingBootstrapRecords = null;
+    if (opened.origin) {
+      this.currentOrigin = opened.origin;
+    } else if (opened.sessionMeta) {
+      const p = opened.sessionMeta.payload as {
+        provider?: string;
+        model_id?: string;
+        system_prompt?: string;
+      };
+      if (typeof p.provider === "string" && typeof p.model_id === "string") {
+        this.currentOrigin = {
+          provider: p.provider,
+          modelId: p.model_id,
+          ...(typeof p.system_prompt === "string" ? { systemPrompt: p.system_prompt } : {}),
+        };
+      }
     }
   }
 
@@ -763,9 +893,26 @@ export class ContextEngine {
     const summary = this.pendingSummary;
     this.pendingSummary = null;
     const carryOver = this.pendingCarryOver;
+    const canonicalCarry = this.canonicalCarryOver.length > 0 ? this.canonicalCarryOver : carryOver;
+    const canonicalCarryOrigins =
+      this.canonicalCarryOverOrigins.length === canonicalCarry.length
+        ? this.canonicalCarryOverOrigins
+        : canonicalCarry.map(() => this.currentOrigin);
     this.pendingCarryOver = [];
+    this.canonicalCarryOver = [];
+    this.canonicalCarryOverOrigins = [];
     const prefix = summary ? [summary, ...carryOver] : carryOver;
     let input = prefix.length ? [...prefix, ...newMessages] : newMessages;
+    let canonicalFirstInput: AmspRecord[] = [
+      ...(summary ? [summary] : []),
+      ...canonicalCarry,
+      ...newMessages,
+    ];
+    let canonicalFirstOrigins: (TurnOriginIdentity | undefined)[] = [
+      ...(summary ? [this.currentOrigin] : []),
+      ...canonicalCarryOrigins,
+      ...newMessages.map(() => this.currentOrigin),
+    ];
     // A run with no Prompt of its own (a host's Retry of a failed or interrupted run) sends what
     // is held. With nothing held either — no summary, no carry-over, no background notice to
     // ride the first request — there is no request to make: end here, before anything is
@@ -805,7 +952,14 @@ export class ContextEngine {
         await this.write(record);
         if (isModelMessage(record)) contexts.push(record);
       }
-      if (contexts.length > 0) input = [...input, ...contexts];
+      if (contexts.length > 0) {
+        input = [...input, ...contexts];
+        canonicalFirstInput = [...canonicalFirstInput, ...contexts];
+        canonicalFirstOrigins = [
+          ...canonicalFirstOrigins,
+          ...contexts.map(() => this.currentOrigin),
+        ];
+      }
     }
     if (this.pendingBootstrapRecords) {
       // First run only: the connect pair, then the toolset record, follow the input into
@@ -821,7 +975,7 @@ export class ContextEngine {
       // — not flattened, so replay matches in-process behavior and
       // multimodal input isn't lost. The message is already written to Trace, so it won't be
       // rewritten on the next send.
-      this.pendingCarryOver = input;
+      this.setCarryOver(input, { records: canonicalFirstInput, origins: canonicalFirstOrigins });
       yield* this.emitAbort("user_abort");
       return { kind: "abort", errorCode: "user_abort" };
     }
@@ -834,7 +988,16 @@ export class ContextEngine {
     // taken by the host as their own task input) ride the first request, behind the Prompt.
     let nextInput: AmspRecord[] = input;
     const startNotices = yield* this.deliverBackgroundNotices();
-    if (startNotices.length > 0) nextInput = [...nextInput, ...startNotices];
+    if (startNotices.length > 0) {
+      nextInput = [...nextInput, ...startNotices];
+      canonicalFirstInput = [...canonicalFirstInput, ...startNotices];
+      canonicalFirstOrigins = [
+        ...canonicalFirstOrigins,
+        ...startNotices.map(() => this.currentOrigin),
+      ];
+    }
+    let canonicalNextInput: AmspRecord[] = canonicalFirstInput;
+    let canonicalNextOrigins: (TurnOriginIdentity | undefined)[] = canonicalFirstOrigins;
 
     for (;;) {
       // max_turns guard: end the Task with an abort coded max_turns once exceeded. A
@@ -848,7 +1011,10 @@ export class ContextEngine {
         // tool_call has already been committed by MMSP, so discarding its paired output and
         // sending a fresh message would be rejected by the provider as an unanswered tool_use
         // (400, see issue #33).
-        this.pendingCarryOver = nextInput;
+        this.setCarryOver(nextInput, {
+          records: canonicalNextInput,
+          origins: canonicalNextOrigins,
+        });
         const errorMessage = `reached max turns (${this.maxTurns})`;
         yield* this.emitAbort("max_turns", errorMessage);
         return { kind: "max_turns", errorCode: "max_turns", errorMessage };
@@ -869,6 +1035,8 @@ export class ContextEngine {
       // history by GenerativeModel before it returns `retryable`, so it holds the same way.)
       const failedTurns: TurnResult[] = [];
       let attemptInput = nextInput;
+      let canonicalAttemptInput = canonicalNextInput;
+      let canonicalAttemptOrigins = canonicalNextOrigins;
       // Two counters, because the ladder and the ceiling answer different questions:
       // `attempts` is every attempt this turn has made, `consecutive` only the tail that
       // received nothing. Both live and die with the turn.
@@ -904,10 +1072,30 @@ export class ContextEngine {
         });
         attempts += 1;
 
-        // User interruption (the LLM stream was aborted, outcome=aborted, or `signal` fired
-        // during tool execution): stop and hand control back to the user.
+        // Completed LLM request: MMSP and Trace (`request_end("completed")`) have already
+        // committed this attempt's input + assistant outputs. Commit them to canonical history
+        // immediately — BEFORE checking whether `signal` fired during concurrent tool execution!
+        if (turn.outcome.status === "completed") {
+          this.canonicalHistory.push(...canonicalAttemptInput, ...turn.committedOutputs);
+          this.canonicalHistoryOrigins.push(
+            ...canonicalAttemptOrigins,
+            ...turn.committedOutputs.map(() => this.currentOrigin),
+          );
+          this.deps.onRequestCommitted?.(this.currentOrigin);
+          if (signal?.aborted) {
+            this.setCarryOver(this.buildCarryOver(attemptInput, turn));
+            yield* this.emitAbort("user_abort");
+            return { kind: "abort", errorCode: "user_abort" };
+          }
+          break;
+        }
+
+        // User interruption while the LLM stream itself was still open (`outcome !== "completed"`).
         if (signal?.aborted || turn.outcome.status === "aborted") {
-          this.pendingCarryOver = this.buildCarryOver(attemptInput, turn);
+          this.setCarryOver(
+            this.buildCarryOver(attemptInput, turn),
+            this.buildCanonicalCarryOver(canonicalAttemptInput, canonicalAttemptOrigins, turn),
+          );
           yield* this.emitAbort("user_abort");
           return { kind: "abort", errorCode: "user_abort" };
         }
@@ -918,7 +1106,10 @@ export class ContextEngine {
         // request_end (status `fatal`, `error_message`, no `retry_in_ms`) is the terminal
         // record frontends and observability read.
         if (turn.outcome.status === "fatal") {
-          this.pendingCarryOver = this.buildCarryOver(attemptInput, turn);
+          this.setCarryOver(
+            this.buildCarryOver(attemptInput, turn),
+            this.buildCanonicalCarryOver(canonicalAttemptInput, canonicalAttemptOrigins, turn),
+          );
           return {
             kind: "llm_failure",
             ...(turn.outcome.errorCode !== undefined ? { errorCode: turn.outcome.errorCode } : {}),
@@ -927,8 +1118,6 @@ export class ContextEngine {
               : {}),
           };
         }
-        // Completed normally.
-        if (turn.outcome.status === "completed") break;
 
         // The provider refused the request as sent on a context it accepted requests on: what
         // grew since — the history or this input — is refused, and would be on every later
@@ -939,12 +1128,19 @@ export class ContextEngine {
         if (turn.handOff) {
           const handed = yield* this.handOffContext(turn.outcome);
           if ("errorMessage" in handed) {
-            this.pendingCarryOver = this.buildCarryOver(attemptInput, turn);
+            this.setCarryOver(
+              this.buildCarryOver(attemptInput, turn),
+              this.buildCanonicalCarryOver(canonicalAttemptInput, canonicalAttemptOrigins, turn),
+            );
             return { kind: "compaction_failure", errorMessage: handed.errorMessage };
           }
           handoffs += 1;
           nextInput = [handed.opening, ...nextInput.filter(isTextMessage)];
+          canonicalNextInput = [handed.opening, ...canonicalNextInput.filter(isTextMessage)];
+          canonicalNextOrigins = canonicalNextInput.map(() => this.currentOrigin);
           attemptInput = nextInput;
+          canonicalAttemptInput = canonicalNextInput;
+          canonicalAttemptOrigins = canonicalNextOrigins;
           failedTurns.length = 0;
           consecutive = 0;
           continue;
@@ -969,10 +1165,19 @@ export class ContextEngine {
           hasInputImages(nextInput)
         ) {
           nextInput = replaceInputImages(nextInput);
+          canonicalNextInput = replaceInputImages(canonicalNextInput);
           failedTurns.push(turn);
-          attemptInput = this.withRetriedTurns(nextInput, failedTurns);
+          const retried = this.buildRetriedBlockRecord(failedTurns);
+          attemptInput = retried ? [...nextInput, retried] : nextInput;
+          canonicalAttemptInput = retried ? [...canonicalNextInput, retried] : canonicalNextInput;
+          canonicalAttemptOrigins = retried
+            ? [...canonicalNextOrigins, this.currentOrigin]
+            : canonicalNextOrigins;
           if (attempts >= this.maxTurnAttempts) {
-            this.pendingCarryOver = attemptInput;
+            this.setCarryOver(attemptInput, {
+              records: canonicalAttemptInput,
+              origins: canonicalAttemptOrigins,
+            });
             return {
               kind: "llm_failure",
               errorCode: "image_rejected",
@@ -984,35 +1189,20 @@ export class ContextEngine {
           continue;
         }
 
-        // `retryable` remains: reconnect automatically within the same run. The class is
-        // deliberately wide — the LLM interface sends every unclassifiable error here,
-        // because its fatal detector is an allowlist and a gateway phrasing a transient
-        // fault its own way (`Upstream HTTP/2 stream failed (upstream_http2_stream_error)`)
-        // must keep its retries; the concrete failure rides on errorMessage. A response cut off
-        // at its output cap (`output_truncated`, never committed) takes the same path.
-        //
-        // When retries are exhausted or the backoff is interrupted, the retry input is held
-        // as-is as carry-over (the original input is already written to Trace, so it isn't
-        // rewritten). The frontend surfaces the retry process and count via
-        // request_end(retryable) followed by the next request_begin.
+        // `retryable` remains: reconnect automatically within the same run.
         failedTurns.push(turn);
-        attemptInput = this.withRetriedTurns(nextInput, failedTurns);
-        // Received content resets the ladder. An attempt the stream sent anything to had a
-        // working connection and a model writing into it, so its drop is a fresh transport
-        // fault — not the n-th piece of evidence that this endpoint is unreachable. A socket
-        // that dies twice in one turn shouldn't add up to a reason to stop while
-        // `[turn_retried]` carries the accumulated output into every retry and the turn keeps
-        // inching forward. What bounds this is the ceiling below, not the ladder: an endpoint
-        // that streams a few tokens and drops, every single time, would otherwise be retried
-        // forever. A response cut off at its output cap is no exception: it received content
-        // like any other, and the same ceiling bounds how often it is asked again.
+        const retried = this.buildRetriedBlockRecord(failedTurns);
+        attemptInput = retried ? [...nextInput, retried] : nextInput;
+        canonicalAttemptInput = retried ? [...canonicalNextInput, retried] : canonicalNextInput;
+        canonicalAttemptOrigins = retried
+          ? [...canonicalNextOrigins, this.currentOrigin]
+          : canonicalNextOrigins;
         if (turn.receivedContent) consecutive = 0;
-        // Exhausted: give up without an abort event — abort marks a user interruption or the
-        // turn cap, and the last failure's request_end (status `retryable` with no
-        // `retry_in_ms`, since no retry is planned) is the terminal record frontends and
-        // observability read; `attempt` and `error_message` ride on it.
         if (consecutive >= this.maxReconnects || attempts >= this.maxTurnAttempts) {
-          this.pendingCarryOver = attemptInput;
+          this.setCarryOver(attemptInput, {
+            records: canonicalAttemptInput,
+            origins: canonicalAttemptOrigins,
+          });
           return {
             kind: "llm_failure",
             ...(turn.outcome.errorCode !== undefined ? { errorCode: turn.outcome.errorCode } : {}),
@@ -1023,7 +1213,10 @@ export class ContextEngine {
         }
         consecutive += 1;
         if (!(await this.backoff(consecutive, signal))) {
-          this.pendingCarryOver = attemptInput;
+          this.setCarryOver(attemptInput, {
+            records: canonicalAttemptInput,
+            origins: canonicalAttemptOrigins,
+          });
           yield* this.emitAbort("backoff_interrupted");
           return { kind: "abort", errorCode: "backoff_interrupted" };
         }
@@ -1065,7 +1258,7 @@ export class ContextEngine {
               // Task boundary: the opening is merged with the next user Prompt as the new
               // context's first input.
               this.pendingSummary = result.opening;
-              this.pendingCarryOver = result.residual;
+              this.setCarryOver(result.residual);
               return null;
             }
             // Mid-Task: the opening itself becomes the new LLM object's first input (this
@@ -1079,13 +1272,15 @@ export class ContextEngine {
               ...(yield* this.deliverSteering()),
             ];
             nextInput = [result.opening, ...result.residual, ...injected];
+            canonicalNextInput = [...nextInput];
+            canonicalNextOrigins = nextInput.map(() => this.currentOrigin);
             continue;
           }
           // Aborted, or no next context could be opened: the original context and Trace index
           // stay, and the next trigger compacts again. What the kept context is still owed is
           // held as carry-over (see CompactionResult); mid-Task the run ends, and the next run
           // resends it merged with the user's message, exactly like any interrupted turn.
-          this.pendingCarryOver = result.pending;
+          this.setCarryOver(result.pending);
           if (midTask) {
             // Only the user interruption is an abort; a failed compaction's terminal
             // record is the compaction_end (status + error_message) already written.
@@ -1125,8 +1320,18 @@ export class ContextEngine {
       // committed response) rides the very next request, ahead of the turn outputs so
       // tool_results stay contiguous and first.
       const stashed = this.pendingCarryOver;
+      const stashedCanonical = this.canonicalCarryOver;
+      const stashedCanonicalOrigins = this.canonicalCarryOverOrigins;
       this.pendingCarryOver = [];
+      this.canonicalCarryOver = [];
+      this.canonicalCarryOverOrigins = [];
       nextInput = [...stashed, ...turn.toolOutputs, ...injected];
+      canonicalNextInput = [...stashedCanonical, ...turn.toolOutputs, ...injected];
+      canonicalNextOrigins = [
+        ...stashedCanonicalOrigins,
+        ...turn.toolOutputs.map(() => this.currentOrigin),
+        ...injected.map(() => this.currentOrigin),
+      ];
       if (nextInput.length === 0) return null;
     }
   }
@@ -1201,16 +1406,23 @@ export class ContextEngine {
     if ((opts?.mode ?? this.compaction.mode) === "discard") {
       const status = yield* this.discardContext("manual");
       if (status === "completed") {
-        this.pendingCarryOver = this.pendingCarryOver.filter(
-          (m) => (m.payload as { type?: string }).type !== "tool_call_output",
+        this.setCarryOver(
+          this.pendingCarryOver.filter(
+            (m) => (m.payload as { type?: string }).type !== "tool_call_output",
+          ),
         );
       }
       return status;
     }
     // Completed: the opening is pending, the text a hand-off did not absorb behind it.
-    // Otherwise the context keeps what it is still owed (PR #87 review; see CompactionResult).
+    // Otherwise the context keeps what it is still owed (PR #87 review; see CompactionResult),
+    // including canonical unprojected media if compaction was aborted/failed before rotating.
     const folded = this.pendingCarryOver;
+    const savedCanonicalCarry = [...this.canonicalCarryOver];
+    const savedCanonicalCarryOrigins = [...this.canonicalCarryOverOrigins];
     this.pendingCarryOver = [];
+    this.canonicalCarryOver = [];
+    this.canonicalCarryOverOrigins = [];
     const result = yield* this.summarizeContext(
       "manual",
       folded,
@@ -1220,8 +1432,14 @@ export class ContextEngine {
     );
     if (result.status === "completed") {
       this.pendingSummary = result.opening;
-      this.pendingCarryOver = result.residual;
-    } else this.pendingCarryOver = result.pending;
+      this.setCarryOver(result.residual);
+    } else {
+      this.setCarryOver(result.pending);
+      if (result.pending.length === folded.length && savedCanonicalCarry.length === folded.length) {
+        this.canonicalCarryOver = savedCanonicalCarry;
+        this.canonicalCarryOverOrigins = savedCanonicalCarryOrigins;
+      }
+    }
     return result.status;
   }
 
@@ -1241,7 +1459,7 @@ export class ContextEngine {
    *   event pair. Its pending text rides on in memory. Nothing is written until the next
    *   context is open, so an opener that throws leaves the Trace as it was.
    * - With no compaction configured there is no summary to ask for: given a `handoff`, the
-   *   context is handed over with it.
+   *   context is handed over with a closing `unavailable` compaction pair.
    *
    * The next context's Trace file opens with its first message, like any rotation's: the
    * Session records the switch itself (a `session_update`), and asks `opensWith` whether the
@@ -1251,40 +1469,113 @@ export class ContextEngine {
     signal?: AbortSignal,
     handoff?: AmspRecord,
     approve?: ApproveFn,
+    opts?: {
+      autoFallback?: boolean;
+      carryOverride?: AmspRecord[];
+      canonicalCarryOverride?: {
+        records: AmspRecord[];
+        origins: (TurnOriginIdentity | undefined)[];
+      };
+    },
   ): AsyncGenerator<AmspRecord, StopReason> {
-    if (this.sessionTurns === 0) return yield* this.replaceContext(this.switchCarry());
-    if (!this.compaction) return handoff ? yield* this.handOverContext(handoff) : "fatal";
+    if (this.sessionTurns === 0) {
+      return yield* this.replaceContext(
+        opts?.carryOverride ?? this.switchCarry(),
+        undefined,
+        opts?.canonicalCarryOverride,
+      );
+    }
+    if (!this.compaction) {
+      return handoff
+        ? yield* this.handOverContext(handoff, {
+            errorCode: "unavailable",
+            errorMessage: "Context summarization is not configured.",
+          })
+        : "fatal";
+    }
+    if (
+      opts?.autoFallback &&
+      this.compaction.maxContextLength <= 0 &&
+      this.compaction.mode === "discard"
+    ) {
+      return handoff
+        ? yield* this.handOverContext(handoff, {
+            errorCode: "unavailable",
+            errorMessage: "Context summarization is disabled (compaction mode is discard).",
+          })
+        : "fatal";
+    }
     const status = yield* this.compact({ signal, mode: "summarize", approve, handoff });
     return status ?? "fatal";
   }
 
   /**
-   * A model switch's rotation for a model that cannot be asked for a summary: nothing is sent and
-   * no compaction pair is written. A context with completed turns is replaced by one that opens
-   * with `handoff` in the summary's place; one with none is replaced as `switchContext` does.
+   * A closing model switch's rotation when the outgoing model cannot summarize (absent from
+   * local config/credentials, or summarization unconfigured): nothing is sent to the outgoing
+   * model. When completed turns exist, writes a closing `summarize` compaction pair stamped
+   * with `error` (`"unavailable"` by default) before rotating so replay distinguishes a closing
+   * hand-off from a lossless `"preserve"` switch.
    */
-  async *handOverContext(handoff: AmspRecord): AsyncGenerator<AmspRecord, StopReason> {
-    const opening = this.sessionTurns > 0 ? handoff : undefined;
-    return yield* this.replaceContext(this.switchCarry(), opening);
+  async *handOverContext(
+    handoff: AmspRecord,
+    error: { errorCode: ErrorCode; errorMessage?: string } = { errorCode: "unavailable" },
+  ): AsyncGenerator<AmspRecord, StopReason> {
+    if (this.sessionTurns === 0) return yield* this.replaceContext(this.switchCarry());
+    const savedCarry = this.pendingCarryOver;
+    const savedCanonical = this.canonicalCarryOver;
+    const savedOrigins = this.canonicalCarryOverOrigins;
+    const text = this.switchCarry();
+    this.pendingCarryOver = [];
+    this.canonicalCarryOver = [];
+    this.canonicalCarryOverOrigins = [];
+    yield* this.emitCompactionBegin("manual", "summarize");
+    const rotated = yield* this.rotate(
+      { reason: "manual", mode: "summarize", error },
+      () => handoff,
+    );
+    if (rotated.status === "fatal") {
+      this.setCarryOver(savedCarry, { records: savedCanonical, origins: savedOrigins });
+      return "fatal";
+    }
+    this.pendingSummary = handoff;
+    this.setCarryOver(text);
+    return "completed";
   }
 
-  /** A switch carries text alone: tool outputs and images stay with the context left behind. */
+  /** A closing switch carries text alone with uncommitted partial thinking stripped: tool outputs and images stay with the context left behind. */
   private switchCarry(): AmspRecord[] {
-    return this.pendingCarryOver.filter(isTextMessage);
+    return this.pendingCarryOver
+      .filter(isTextMessage)
+      .map(stripUncommittedThinkingFromRecord)
+      .filter((m) => (m.payload as TextPayload).text !== "");
   }
 
   /**
-   * Replaces the running context; the next opens with `text` pending, after `handoff` if given:
-   * written and sent where a summary would be. Without one, the next context keeps the opening
-   * the replaced one had. An opener that throws propagates with nothing written and the context
-   * unchanged.
+   * Replaces an empty/just-compacted running context; the next opens with `text` pending, after
+   * `handoff` if given. Without one, the next context keeps the opening the replaced one had.
+   * An opener that throws propagates with nothing written and the context unchanged.
    */
   private async *replaceContext(
     text: AmspRecord[],
     handoff?: AmspRecord,
+    canonicalCarryOverride?: {
+      records: AmspRecord[];
+      origins: (TurnOriginIdentity | undefined)[];
+    },
   ): AsyncGenerator<AmspRecord, StopReason> {
     yield* this.rotate(null, handoff && (() => handoff));
-    this.pendingCarryOver = handoff ? [handoff, ...text] : text;
+    const wireCarry = handoff ? [handoff, ...text] : text;
+    const canonical = canonicalCarryOverride
+      ? {
+          records: handoff
+            ? [handoff, ...canonicalCarryOverride.records]
+            : canonicalCarryOverride.records,
+          origins: handoff
+            ? [this.currentOrigin, ...canonicalCarryOverride.origins]
+            : canonicalCarryOverride.origins,
+        }
+      : undefined;
+    this.setCarryOver(wireCarry, canonical);
     return "completed";
   }
 
@@ -1391,6 +1682,8 @@ export class ContextEngine {
     // This turn's complete thinking/text segments produced by the model (including partial
     // segments finalized on interruption), for carry-over flatten.
     const assistantSegments: AmspRecord[] = [];
+    // Complete assistant model_msg items produced by this turn (for canonical committed history).
+    const committedOutputs: AmspRecord[] = [];
     // This turn's LLM terminal state: taken from streamGenerate's generator return value.
     let outcome: LLMOutcome = { status: "completed" };
     let turnHandOff = false;
@@ -1494,12 +1787,15 @@ export class ContextEngine {
           if (!span || usage || streamsInSpan(msg, partials)) queue.push(msg);
           await this.write(msg);
           // Collect complete thinking/text segments (including partial segments finalized on
-          // interruption), for carry-over flatten.
-          if (
-            isCompleteModelMessage(msg) &&
-            (msg.payload.type === "thinking" || msg.payload.type === "text")
-          ) {
-            assistantSegments.push(msg);
+          // interruption), for carry-over flatten, and all complete assistant items for
+          // canonical committed history.
+          if (isCompleteModelMessage(msg)) {
+            if ((msg.payload as { role?: string }).role === "assistant") {
+              committedOutputs.push(msg);
+            }
+            if (msg.payload.type === "thinking" || msg.payload.type === "text") {
+              assistantSegments.push(msg);
+            }
           }
           // Approve as soon as each complete tool_call finishes streaming. A tool call the LLM
           // closed early — its request was interrupted, failed or cut off before the call's
@@ -1566,6 +1862,7 @@ export class ContextEngine {
       toolOutputs: orderedOutputs,
       toolCalls,
       assistantSegments,
+      committedOutputs,
       receivedContent,
       outcome,
       handOff: turnHandOff,
@@ -1881,6 +2178,15 @@ export class ContextEngine {
         break;
       }
       if (r.status === "completed") {
+        // MMSP and Trace (`request_end("completed")`) committed this compaction round's input
+        // and outputs: record them in canonical history too so an aborted multi-round compaction
+        // never leaves an unanswered `tool_call_output` without its `tool_call` on a later switch.
+        this.canonicalHistory.push(...input, ...turn.committedOutputs);
+        this.canonicalHistoryOrigins.push(
+          ...input.map(() => this.currentOrigin),
+          ...turn.committedOutputs.map(() => this.currentOrigin),
+        );
+        this.deps.onRequestCommitted?.(this.currentOrigin);
         const text = turn.assistantSegments
           .filter(isTextMessage)
           .map((m) => (m.payload as TextPayload).text)
@@ -1966,11 +2272,20 @@ export class ContextEngine {
     if (rotated.status === "fatal") {
       return { status: "fatal", pending, errorMessage: rotated.errorMessage };
     }
-    // A hand-off absorbed nothing: the text input the compaction held rides on behind the note.
+    // A hand-off absorbed nothing: the text input the compaction held rides on behind the note
+    // (with uncommitted partial thinking stripped when crossing models via `handoff`).
+    const residualText = folded.filter(isTextMessage);
     return {
       status: "completed",
       opening: rotated.opening!,
-      residual: summary !== null ? [] : folded.filter(isTextMessage),
+      residual:
+        summary !== null
+          ? []
+          : handoff !== undefined
+            ? residualText
+                .map(stripUncommittedThinkingFromRecord)
+                .filter((m) => (m.payload as TextPayload).text !== "")
+            : residualText,
     };
   }
 
@@ -2139,6 +2454,26 @@ export class ContextEngine {
     if (opened.compaction) this.compaction = opened.compaction;
     this.sessionTurns = 0;
     this.lastRequestTotal = 0;
+    this.canonicalHistory = [];
+    this.canonicalHistoryOrigins = [];
+    this.canonicalCarryOver = [];
+    this.canonicalCarryOverOrigins = [];
+    if (opened.origin) {
+      this.currentOrigin = opened.origin;
+    } else if (opened.sessionMeta) {
+      const p = opened.sessionMeta.payload as {
+        provider?: string;
+        model_id?: string;
+        system_prompt?: string;
+      };
+      if (typeof p.provider === "string" && typeof p.model_id === "string") {
+        this.currentOrigin = {
+          provider: p.provider,
+          modelId: p.model_id,
+          ...(typeof p.system_prompt === "string" ? { systemPrompt: p.system_prompt } : {}),
+        };
+      }
+    }
     // First-run records no run has written yet describe the context this one replaces: they
     // are dropped with it rather than written into this context's file.
     this.pendingBootstrapRecords = null;
@@ -2253,57 +2588,99 @@ export class ContextEngine {
       (m) => (m.payload as { type?: string }).type === "tool_call_output",
     );
     const textInputs = attemptInput.filter((m) => (m.payload as { type?: string }).type === "text");
-    const flattened = userText(this.buildTurnAbortedText(textInputs, turn));
-    // flatten is sent to the model only and not written to Trace (synthetic carry-over isn't
-    // persisted): resumption replay resends the discarded turn's **original input** as-is
-    // (best-effort), with no dependency on this synthetic message.
+    const flattened = this.buildTurnAbortedRecord(textInputs, turn);
     return [...structured, flattened];
   }
 
-  /** Transcribes the interrupted turn's input, model thinking/text, tool calls/results and (after a failure) the error into a single `[turn_aborted]` plain-text block. */
-  private buildTurnAbortedText(textInputs: AmspRecord[], turn: TurnResult): string {
-    const lines: string[] = [];
+  /**
+   * Preserves unprojected canonical `tool_call_output` records and their original turn origins
+   * when an attempt fails or aborts on a switched model, while recording per-attempt origin
+   * metadata on the flattened `[turn_aborted]` message.
+   */
+  private buildCanonicalCarryOver(
+    canonicalInput: AmspRecord[],
+    canonicalOrigins: (TurnOriginIdentity | undefined)[],
+    turn: TurnResult,
+  ): { records: AmspRecord[]; origins: (TurnOriginIdentity | undefined)[] } {
+    const structured: AmspRecord[] = [];
+    const structuredOrigins: (TurnOriginIdentity | undefined)[] = [];
+    const textInputs: AmspRecord[] = [];
+    for (let i = 0; i < canonicalInput.length; i++) {
+      const m = canonicalInput[i]!;
+      const t = (m.payload as { type?: string }).type;
+      if (t === "tool_call_output") {
+        structured.push(m);
+        structuredOrigins.push(canonicalOrigins[i]);
+      } else if (t === "text") {
+        textInputs.push(m);
+      }
+    }
+    const flattened = this.buildTurnAbortedRecord(textInputs, turn);
+    return {
+      records: [...structured, flattened],
+      origins: [...structuredOrigins, this.currentOrigin],
+    };
+  }
+
+  /** Builds a `[turn_aborted]` user message tagged with structured attempt origins for lossless projection. */
+  private buildTurnAbortedRecord(textInputs: AmspRecord[], turn: TurnResult): AmspRecord {
+    const prefixLines: string[] = [];
+    const attempts: SyntheticTurnAttempt[] = [];
     for (const m of textInputs) {
+      const structured = getSyntheticTurnMeta(m);
+      if (structured) {
+        prefixLines.push(...structured.prefixLines);
+        attempts.push(...structured.attempts);
+        continue;
+      }
       const t = (m.payload as TextPayload).text;
-      // If this text is itself already a synthetic block — a previous run's `[turn_aborted]`,
-      // or this turn's reconnect-appended `[turn_retried]` — extract its inner lines and merge
-      // them in directly, avoiding layered nesting / unbounded growth (keeping a single-level
-      // structure). Its request_error line describes an older failure: dropped, so the block
-      // carries this turn's outcome alone.
       const inner = unwrapSyntheticBlock(t);
       if (inner !== null) {
         const kept = stripRequestErrorLines(inner);
-        if (kept) lines.push(kept);
+        if (kept) prefixLines.push(kept);
       } else {
-        lines.push(transcribeUserInput(t));
+        prefixLines.push(transcribeUserInput(t));
       }
     }
-    lines.push(...transcribeTurnLines(turn.assistantSegments, turn.toolCalls, turn.toolOutputs));
-    const error = requestErrorLine(turn.outcome);
-    if (error !== null) lines.push(error);
-    return buildTurnAbortedBlock(lines);
+    attempts.push({
+      origin: this.currentOrigin,
+      assistantSegments: turn.assistantSegments,
+      toolCalls: turn.toolCalls,
+      toolOutputs: turn.toolOutputs,
+    });
+    const errorLine = requestErrorLine(turn.outcome);
+    const meta = {
+      kind: "turn_aborted" as const,
+      prefixLines,
+      attempts,
+      errorLine,
+    };
+    const rendered = renderSyntheticTurnRecord(meta) ?? buildTurnAbortedBlock([]);
+    return attachSyntheticTurnMeta(userText(rendered), meta);
   }
 
   /**
-   * Assembles the reconnect retry input: the original input is kept as-is (structure and
-   * multimodal content preserved), with a `[turn_retried]` text appended at the end carrying
-   * each failed attempt's thinking/text and tool calls/results produced so far, closed by one
-   * `[request_error]` line with the latest failure's code and text — rebuilt from scratch on
-   * every attempt, so a turn retried five times still carries one such line, not five. The
-   * model reads why the request failed before it carries on, instead of being handed the same
-   * input again with no word of what happened. The synthetic message is sent to the model only
-   * and not written to Trace (same rule as flatten carry-over).
-   * Docs: /docs/agent-loop § "Automatic reconnect".
+   * Builds the `[turn_retried]` record appended to reconnect retry attempts, tagged with
+   * structured attempt origins so foreign switches can strip uncommitted partial reasoning.
    */
-  private withRetriedTurns(input: AmspRecord[], failedTurns: TurnResult[]): AmspRecord[] {
-    const lines = failedTurns.flatMap((t) =>
-      transcribeTurnLines(t.assistantSegments, t.toolCalls, t.toolOutputs),
-    );
+  private buildRetriedBlockRecord(failedTurns: TurnResult[]): AmspRecord | null {
+    const attempts: SyntheticTurnAttempt[] = failedTurns.map((t) => ({
+      origin: this.currentOrigin,
+      assistantSegments: t.assistantSegments,
+      toolCalls: t.toolCalls,
+      toolOutputs: t.toolOutputs,
+    }));
     const last = failedTurns.at(-1);
-    const error = last ? requestErrorLine(last.outcome) : null;
-    if (error !== null) lines.push(error);
-    if (lines.length === 0) return input;
-    return [...input, userText(buildTurnRetriedBlock(lines))];
+    const errorLine = last ? requestErrorLine(last.outcome) : null;
+    const meta = {
+      kind: "turn_retried" as const,
+      prefixLines: [],
+      attempts,
+      errorLine,
+    };
+    const rendered = renderSyntheticTurnRecord(meta);
+    if (rendered === null) return null;
+    return attachSyntheticTurnMeta(userText(rendered), meta);
   }
 
   /**
@@ -2452,32 +2829,4 @@ function requestErrorLine(outcome: LLMOutcome): string | null {
   if (outcome.status !== "fatal" && outcome.status !== "retryable") return null;
   if (outcome.errorCode === undefined && outcome.errorMessage === undefined) return null;
   return transcribeRequestError(outcome.errorCode, outcome.errorMessage);
-}
-
-/** Transcribes the model's produced thinking/text and tool calls/results into tagged lines (shared by `[turn_aborted]`/`[turn_retried]`). */
-function transcribeTurnLines(
-  assistantSegments: AmspRecord[],
-  toolCalls: AmspRecord<ToolCallPayload>[],
-  toolOutputs: AmspRecord[],
-): string[] {
-  const lines: string[] = [];
-  // The model's produced thinking/text (including partial segments finalized on interruption),
-  // written in production order.
-  for (const seg of assistantSegments) {
-    const p = seg.payload as { type?: string };
-    if (p.type === "thinking") {
-      lines.push(transcribeThinking((seg.payload as ThinkingPayload).thinking));
-    } else if (p.type === "text") {
-      lines.push(transcribeText((seg.payload as TextPayload).text));
-    }
-  }
-  for (const tc of toolCalls) {
-    const p = tc.payload;
-    lines.push(transcribeToolCall(p.name, p.tool_call_id, p.arguments));
-  }
-  for (const out of toolOutputs) {
-    const p = out.payload as ToolCallOutputPayload;
-    lines.push(transcribeToolCallOutput(p.tool_call_id, p.status ?? "completed", p.output));
-  }
-  return lines;
 }

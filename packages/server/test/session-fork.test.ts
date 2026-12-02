@@ -382,6 +382,38 @@ describe("session fork", () => {
     );
   });
 
+  it("forking a reply written AFTER a mid-shard lossless session_update attributes the forked Session to the updated model", async () => {
+    await seedSource();
+    const file = path.join(
+      tracesDir(t.root, projectId, "default_agent"),
+      "2026-08-14",
+      `${SID}_001.jsonl`,
+    );
+    const extraRecords = [
+      at(
+        "2026-08-14T11:00:00.000Z",
+        sessionUpdate({ provider: "custom", model_id: "fork-model-b" }),
+      ),
+      at("2026-08-14T11:01:00.000Z", userText("question on B")),
+      at("2026-08-14T11:01:01.000Z", requestBegin()),
+      at("2026-08-14T11:01:02.000Z", assistantText("answer on B")),
+      at("2026-08-14T11:01:03.000Z", requestEnd("completed")),
+    ];
+    await fs.appendFile(file, extraRecords.map((r) => JSON.stringify(r)).join("\n") + "\n", "utf8");
+    const history = (await (
+      await api.get(`/api/sessions/${SID}/messages`)
+    ).json()) as MessagesResponse;
+    const selected = history.messages.find(
+      (message) => (message.payload as { text?: string }).text === "answer on B",
+    );
+    const response = await api.post(`/api/sessions/${SID}/fork`, {
+      position: selected!.tracePosition,
+    });
+    expect(response.status).toBe(201);
+    const { session } = (await response.json()) as SessionForkResponse;
+    expect(session).toMatchObject({ provider: "custom", modelId: "fork-model-b" });
+  });
+
   it("shares one persistent number sequence across different reply positions", async () => {
     await seedSource();
 

@@ -24,6 +24,7 @@ import {
   sessionUpdate,
   taskBegin,
   taskEnd,
+  toolListReady,
   userText,
 } from "@prismshadow/amsp/records";
 import {
@@ -59,6 +60,7 @@ import type {
   LLMInterface,
   ThinkingLevelName,
   ToolCallListing,
+  ToolDefinition,
   ToolDetachResult,
   ToolPermission,
 } from "./interfaces/index.js";
@@ -79,6 +81,15 @@ import type {
   RunOptions,
   TraceSink,
 } from "./engine/context-engine.js";
+import {
+  computeTargetSwitchBudget,
+  estimateTargetSwitchTokens,
+  isModelSwitchMode,
+  resolveSwitchModeDecision,
+} from "./llm/switch-budget.js";
+import type { ModelSwitchMode } from "./llm/switch-budget.js";
+import { projectWireMessages } from "./llm/wire-projection.js";
+import type { TurnOriginIdentity, WireTargetCapabilities } from "./llm/wire-projection.js";
 
 /**
  * A context as the composition layer opens it for a Session: the engine's
@@ -119,7 +130,13 @@ export interface SessionConfig {
    * visible events instead. An aborted attempt is cancelled via `cancelBootstrap` — the
    * next run calls this again and reconnects from scratch.
    */
-  bootstrap: (opts: OpenContextOptions) => Promise<{ llm: LLMInterface }>;
+  bootstrap: (opts: OpenContextOptions) => Promise<{
+    llm: LLMInterface;
+    origin?: TurnOriginIdentity;
+    carryOverOverride?: AmspRecord[];
+  }>;
+  /** Called whenever a request commits (`request_end("completed")`) so the composition layer can record verified origin metadata. */
+  onRequestCommitted?: (origin: TurnOriginIdentity | undefined) => void;
   /** Cancels an in-flight bootstrap on user abort (the composition layer wires Environment.cancelMcpConnect). */
   cancelBootstrap?: () => void;
   environment: EnvironmentInterface;
@@ -211,6 +228,10 @@ export type ModelSwitchRefusal =
   | "model_not_configured"
   /** The target is configured but its client cannot be constructed (a missing credential foremost), or this Session cannot switch at all (no switch support, or no opener for a next context). */
   | "model_unavailable"
+  /** Explicit `mode: "preserve"` was requested, and the active context meets or exceeds the target model's switch budget. */
+  | "context_exceeds_target"
+  /** Explicit `mode: "preserve"` was requested, and the target LLM implementation does not support lossless history seeding. */
+  | "unsupported_preserve"
   /**
    * No longer produced: a Session without compaction hands its history over by Trace path
    * instead of refusing. Kept so SDK callers that branch on it still compile; remove it at the
@@ -234,6 +255,20 @@ export class ModelSwitchRefusedError extends Error {
   }
 }
 
+/** Staged target context prepared for an in-place lossless `"preserve"` switch before commit. */
+export interface StagedPreservedContext {
+  opened: SessionOpenedContext;
+  tools: ToolDefinition[];
+  /** Non-tool opener records (such as an MCP connect pair) emitted while preparing the target. */
+  connectRecords?: AmspRecord[];
+  /** Target model's configured `context_window` (for budget calculation when compaction is disabled). */
+  contextWindow?: unknown;
+  /** Commits composition-layer state (e.g. active `current` context pointer) once projection & seeding succeed. */
+  commit: () => void;
+  /** Restores previous Environment / composition state when budget check or history seeding aborts/falls back. */
+  rollback: () => void;
+}
+
 /**
  * What the composition layer provides for {@link Session.switchModel}: the Session owns the
  * policy, the Agent owns the Project config, the credentials and the assembly.
@@ -244,8 +279,8 @@ export interface ModelSwitchSupport {
    * Project config as it is on disk and constructs its client, so a pair that is not
    * configured, or has no credential, is refused here (a {@link ModelSwitchRefusedError})
    * exactly where Session creation would have failed. The Session asks the same of the model
-   * it is on: a refusal there means that model is sent nothing, and the switch hands the
-   * history over by Trace path.
+   * it is on when compacting: a refusal there means that model is sent nothing, and the switch
+   * hands the history over by Trace path.
    */
   validate(ref: ModelRef): Promise<void>;
   /**
@@ -254,13 +289,32 @@ export interface ModelSwitchSupport {
    * what comes back is what a rotation's opener returns minus the LLM, which the first run's
    * bootstrap builds as usual.
    */
-  reassembleInitialContext(ref: ModelRef): Promise<Omit<SessionOpenedContext, "llm">>;
+  reassembleInitialContext(ref: ModelRef): Promise<
+    Omit<SessionOpenedContext, "llm"> & {
+      llm?: LLMInterface;
+      contextWindow?: unknown;
+      tools?: ToolDefinition[];
+      commit?: () => void;
+      rollback?: () => void;
+    }
+  >;
+  /**
+   * Stages a target context for an in-place `"preserve"` switch inside the open Trace shard,
+   * preserving the shard's frozen system-prompt snapshot (updating only `# Environment`
+   * Provider and Model ID) without mutating active Session state until `commit()` is called.
+   */
+  openPreservedContext?(opts: {
+    modelRef: ModelRef;
+    frozenSystemPrompt: string;
+  }): Promise<StagedPreservedContext>;
 }
 
-/** `Session.switchModel` options: the target's paired reference, and the abort signal for the compaction request. */
+/** `Session.switchModel` options: the target's paired reference, switch mode, and abort/approval hooks. */
 export interface ModelSwitchOptions {
   provider: string;
   modelId: string;
+  /** Context switch policy: `"auto"` (default), `"preserve"` (lossless or 409 refusal), or `"compact"` (summarize/hand-off and rotate). */
+  mode?: ModelSwitchMode;
   signal?: AbortSignal;
   /** Approves the compaction's tool-round calls (see `compactionApprove`); absent denies them all. */
   approve?: ApproveFn;
@@ -393,6 +447,10 @@ export class Session {
   private readonly trace?: TraceSink;
   /** session_meta of the context that is running: the first context's at construction, re-stamped by each context `openNextContext` opens (see `metaMessage`); `provider` / `modelId` read from it. */
   private meta: SessionMetaMessage;
+  /** Frozen base system-prompt snapshot of the currently open Trace shard (preserved across lossless `"preserve"` switches; refreshed when a new shard opens). */
+  private frozenShardPrompt: string;
+  /** Serialized tool definitions last emitted as `tool_list_ready` on this shard, so lossless switches emit `tool_list_ready` only when tool schemas change. */
+  private lastToolSchemasJson: string | undefined;
   private readonly createBareLLM?: () => LLMInterface;
   /** The Session's thinking level — buffered here until the engine exists, engine state afterwards (see the `thinkingLevel` accessors). */
   private level?: ThinkingLevelName;
@@ -450,6 +508,7 @@ export class Session {
     this.environment = config.environment;
     this.trace = config.trace;
     this.meta = sessionMeta(config.meta);
+    this.frozenShardPrompt = config.meta.system_prompt;
     this.metaWritten = config.metaAlreadyWritten ?? false;
     if (config.resumedHistory) this.resumedHistory = config.resumedHistory;
     if (config.createBareLLM) this.createBareLLM = config.createBareLLM;
@@ -474,11 +533,23 @@ export class Session {
       ...(config.openNextContext
         ? {
             openNextContext: async (opts: OpenContextOptions): Promise<OpenedContext> => {
+              let latestToolsJson: string | undefined;
+              const emit = (msg: AmspRecord): void => {
+                const p = msg.payload as { type?: string; tools?: unknown };
+                if (p.type === "tool_list_ready" && Array.isArray(p.tools)) {
+                  latestToolsJson = JSON.stringify(p.tools);
+                }
+                opts.emit(msg);
+              };
               const { hooks, modelHasVision, ...opened } = await config.openNextContext!({
                 ...opts,
+                emit,
                 ...(this.switchTarget ? { modelRef: this.switchTarget } : {}),
               });
-              this.adoptContext(opened.sessionMeta, modelHasVision, hooks);
+              this.adoptContext(opened.sessionMeta, modelHasVision, hooks, {
+                resetFrozenPrompt: true,
+              });
+              if (latestToolsJson !== undefined) this.lastToolSchemasJson = latestToolsJson;
               return opened;
             },
           }
@@ -487,6 +558,7 @@ export class Session {
       ...(config.readCompaction ? { readCompaction: config.readCompaction } : {}),
       ...(config.compactionToolGate ? { compactionToolGate: config.compactionToolGate } : {}),
       buildHandoff: (template) => this.compactionHandoff(template),
+      ...(config.onRequestCommitted ? { onRequestCommitted: config.onRequestCommitted } : {}),
       ...(config.initialEngineState ? { initialState: config.initialEngineState } : {}),
       // The engine assembles one input of its own — a steering message with images — and folds
       // it through the same converter `runTask` uses, failures included: a scratchpad that
@@ -902,12 +974,16 @@ export class Session {
       records.push(res.value);
       yield res.value;
     }
-    const { llm } = await work;
+    const { llm, origin, carryOverOverride } = await work;
     // The opener's toolset record rides as the engine's `toolList` (first-run write +
     // rotation rewrite); the connect pair — everything else — as bootstrapRecords.
     const toolsMsg = records.findLast(
       (m) => (m.payload as { type?: string }).type === "tool_list_ready",
     );
+    if (toolsMsg) {
+      const p = toolsMsg.payload as { tools?: unknown };
+      if (Array.isArray(p.tools)) this.lastToolSchemasJson = JSON.stringify(p.tools);
+    }
     const connectRecords = records.filter((m) => m !== toolsMsg);
     // One-shot skip list: inputs carried from an aborted bootstrap were already written
     // to the Trace by the abort path — the engine re-delivers them (model context) but
@@ -932,12 +1008,21 @@ export class Session {
         : baseTrace;
     this.engine = new ContextEngine({
       ...this.engineDeps,
+      ...(carryOverOverride !== undefined
+        ? {
+            initialState: {
+              ...this.engineDeps.initialState,
+              carryOver: carryOverOverride,
+            },
+          }
+        : {}),
       ...(trace !== undefined ? { trace } : {}),
       llm,
       sessionMeta: this.meta,
       ...(toolsMsg !== undefined ? { toolList: toolsMsg } : {}),
       bootstrapRecords: connectRecords,
     });
+    if (origin) this.engine.setCurrentOrigin(origin);
     // A level assigned before the first run was buffered on the Session: hand it to the
     // engine now that it exists, ahead of the first turn request.
     if (this.level !== undefined) this.engine.setThinkingLevel(this.level);
@@ -1003,8 +1088,14 @@ export class Session {
     meta: AmspRecord | undefined,
     modelHasVision: boolean | undefined,
     hooks: SessionHooks | undefined,
+    opts?: { resetFrozenPrompt?: boolean },
   ): void {
-    if (meta) this.meta = meta as SessionMetaMessage;
+    if (meta) {
+      this.meta = meta as SessionMetaMessage;
+      if (opts?.resetFrozenPrompt) {
+        this.frozenShardPrompt = this.meta.payload.system_prompt;
+      }
+    }
     if (modelHasVision !== undefined) this.modelHasVision = modelHasVision;
     if (hooks) this.adoptHooks(hooks);
   }
@@ -1021,43 +1112,29 @@ export class Session {
   }
 
   /**
-   * Switches the model this Session runs on, in place: the running context is closed on the
-   * model it ran on, and the next one opens on the target. A context with completed turns is
-   * closed by a compaction — always **summarize**, whatever the Agent's `compaction.mode`
-   * says, because the summary is what the new model continues from. That compaction is an
-   * ordinary `manual` one: an ordinary request on the old model, extending the prefix the
-   * provider has cached. A completed switch is recorded by a `session_update` naming the
-   * target, written through the Session's own sink to the end of the file being left — what a
-   * resume reads the model from — and yielded as the switch's last record (the handoff follows
-   * it when that is what the next context opens with). The next context's file opens lazily,
-   * with its first message, like any rotation's: its `session_meta` is written and streamed
-   * then. Only callable at a Task boundary, like `compact()`. Not the `/model` handoff, which
-   * opens a NEW Session.
+   * Switches the model this Session runs on, in place (PRFC-0043):
    *
-   * When the summary cannot be had — the model the Session is on can no longer be reached
-   * (no longer configured, or its client cannot be built: it is then sent nothing), or the
-   * compaction gets no summary — the switch hands the history over by Trace path instead: the
-   * next context opens on the target with the `/model` block naming this Session (see
-   * `switchHandoff`) where the summary would be.
-   *
-   * Before any event: the model the Session is already on is a no-op, and a target that
-   * cannot be switched to is refused with a {@link ModelSwitchRefusedError} naming why
-   * (anything else thrown is a failure). A Session that never ran has no context to close:
-   * its first context is re-assembled on the target, silently, and the first run opens it.
-   * One resumed after a restart builds its engine first, as `compact()` does. How the context
-   * is then closed and the next one opened is `ContextEngine.switchContext` (with a summary) or
-   * `handOverContext` (without); on which model, the opener is told here.
-   *
-   * Returns the terminal status: `completed` — the Session is on the target, and children
-   * spawned from here inherit it; `aborted` — the switch was stopped, and the Session stays on
-   * the model it was on; `fatal` — the target's context could not be opened after the
-   * compaction (its `compaction_end` says why), and the Session stays on the model it was on.
-   * Only `completed` writes the `session_update`; a Session that never ran writes none either:
-   * it has no file, and its first run's `session_meta` records the model.
+   * - `"auto"` (default): selects `"preserve"` whenever lossless history seeding is available and
+   *   estimated target context tokens fit below the target model's switch budget; falls back to
+   *   `"compact"` otherwise.
+   * - `"preserve"`: swaps the active LLM and Environment inside the open Trace shard without
+   *   calling the outgoing model or rotating shards, refusing upfront with
+   *   `ModelSwitchRefusedError("context_exceeds_target" | "unsupported_preserve")` before any
+   *   event or mutation if lossless switching cannot satisfy the target budget.
+   * - `"compact"`: summarizes on the outgoing model (or writes a closing `unavailable` compaction
+   *   pair + `[model_switch_from]` hand-off when the outgoing model is unreachable or compaction
+   *   is unconfigured) and arms deferred Trace rotation for the next turn.
    */
   async *switchModel(opts: ModelSwitchOptions): AsyncGenerator<AmspRecord, StopReason> {
+    if (opts.mode !== undefined && !isModelSwitchMode(opts.mode)) {
+      throw new Error(
+        `Invalid model switch mode "${String(opts.mode)}": expected "auto", "preserve", or "compact".`,
+      );
+    }
+    const mode: ModelSwitchMode = opts.mode ?? "auto";
     const target: ModelRef = { provider: opts.provider, model_id: opts.modelId };
     const from: ModelRef = { provider: this.provider, model_id: this.modelId };
+    const targetLabel = `${target.provider}/${target.model_id}`;
     if (sameModelRef(target, from)) return "completed";
     const unavailable = (): ModelSwitchRefusedError =>
       new ModelSwitchRefusedError(
@@ -1066,24 +1143,386 @@ export class Session {
       );
     if (!this.modelSwitch) throw unavailable();
     await this.modelSwitch.validate(target);
+
     if (!this.engine && !this.metaWritten) {
-      // Never ran: no context to close and nothing recorded — the first context is simply
-      // assembled again, on the target, and the first run writes that context's meta.
-      const { hooks, modelHasVision, ...first } =
-        await this.modelSwitch.reassembleInitialContext(target);
-      this.adoptContext(first.sessionMeta, modelHasVision, hooks);
+      // Never wrote a Trace file: re-assemble initial context on the target (subject to target
+      // budget check and carry-over projection) and write nothing to disk.
+      const reassembled = await this.modelSwitch.reassembleInitialContext(target);
+      const { hooks, modelHasVision, contextWindow, tools, commit, rollback, ...first } =
+        reassembled;
+      if (mode !== "compact") {
+        const prompt =
+          (first.sessionMeta?.payload as SessionMetaPayload | undefined)?.system_prompt ?? "";
+        const wireCaps = first.llm?.probeWireCapabilities
+          ? await first.llm.probeWireCapabilities()
+          : { supportsInlineData: false, supportsImages: true, toolCallIdMode: "id" as const };
+        const targetVision = (modelHasVision ?? true) && wireCaps.supportsImages;
+        const projectedCarry =
+          this.carryOverInput.length > 0
+            ? projectWireMessages({
+                history: [],
+                carryOver: this.carryOverInput,
+                target: {
+                  provider: target.provider,
+                  modelId: target.model_id,
+                  ...(wireCaps.connectionKey !== undefined
+                    ? { connectionKey: wireCaps.connectionKey }
+                    : {}),
+                  systemPrompt: prompt,
+                  ...(tools !== undefined ? { toolsJson: JSON.stringify(tools) } : {}),
+                  modelHasVision: targetVision,
+                  supportsInlineData: wireCaps.supportsInlineData,
+                  toolCallIdMode: wireCaps.toolCallIdMode,
+                },
+              }).carryOver
+            : [];
+        const budget = computeTargetSwitchBudget({
+          maxContextLength:
+            first.compaction?.maxContextLength ?? this.engineDeps.compaction?.maxContextLength,
+          contextWindow,
+        });
+        const estimatedTokens = estimateTargetSwitchTokens({
+          systemPrompt: prompt,
+          tools,
+          projectedHistory: [],
+          projectedCarryOver: projectedCarry,
+        });
+        const decision = resolveSwitchModeDecision({
+          mode,
+          estimatedTokens,
+          budget,
+          supportsHistorySeeding: true,
+          hasCommittedTurns: false,
+          targetLabel,
+        });
+        if (decision.action === "refuse") {
+          rollback?.();
+          throw new ModelSwitchRefusedError(decision.reason, decision.message);
+        }
+        if (decision.action === "compact") {
+          this.carryOverInput = this.carryOverInput.filter(
+            (m) => (m.payload as { type?: string }).type === "text",
+          );
+        } else if (this.carryOverInput.length > 0) {
+          this.carryOverInput = projectedCarry;
+        }
+      } else if (this.carryOverInput.length > 0) {
+        this.carryOverInput = this.carryOverInput.filter(
+          (m) => (m.payload as { type?: string }).type === "text",
+        );
+      }
+      commit?.();
+      this.adoptContext(first.sessionMeta, modelHasVision, hooks, { resetFrozenPrompt: true });
       if (first.compaction) this.engineDeps.compaction = first.compaction;
       if (first.maxTurns !== undefined) this.engineDeps.maxTurns = first.maxTurns;
       return "completed";
     }
-    // A context to close needs a next one to open.
+
+    // Snapshot active context state (either from the live engine or from resume's initialState
+    // before the engine has bootstrapped, so synchronous refusals throw before any yield).
+    const snapshot = this.snapshotForSwitch();
+
+    // Right after a completed compaction when zero turns have run and rotation is still armed:
+    // `"auto"` and `"preserve"` swap the pending rotated context without compacting again, keeping
+    // `pendingTraceRotation` and `pendingSummary` armed while projecting carry-over (including
+    // pending images on vision-capable targets).
+    if (
+      mode !== "compact" &&
+      snapshot.fromCompaction &&
+      snapshot.sessionTurns === 0 &&
+      snapshot.pendingTraceRotation
+    ) {
+      let projectedPostCompactionCarry: AmspRecord[] | undefined;
+      if (this.modelSwitch.openPreservedContext) {
+        const staged = await this.modelSwitch.openPreservedContext({
+          modelRef: target,
+          frozenSystemPrompt: this.frozenShardPrompt,
+        });
+        try {
+          const targetLlm = staged.opened.llm;
+          const wireCaps = targetLlm.probeWireCapabilities
+            ? await targetLlm.probeWireCapabilities()
+            : { supportsInlineData: false, supportsImages: true, toolCallIdMode: "id" as const };
+          const prompt =
+            (staged.opened.sessionMeta?.payload as SessionMetaPayload | undefined)?.system_prompt ??
+            "";
+          const targetVision =
+            (staged.opened.modelHasVision ?? this.modelHasVision) && wireCaps.supportsImages;
+          const projected = projectWireMessages({
+            history: [],
+            carryOver: snapshot.carryOver,
+            carryOverOrigins: snapshot.carryOverOrigins,
+            target: {
+              provider: target.provider,
+              modelId: target.model_id,
+              ...(wireCaps.connectionKey !== undefined
+                ? { connectionKey: wireCaps.connectionKey }
+                : {}),
+              systemPrompt: prompt,
+              toolsJson: JSON.stringify(staged.tools),
+              modelHasVision: targetVision,
+              supportsInlineData: wireCaps.supportsInlineData,
+              toolCallIdMode: wireCaps.toolCallIdMode,
+            },
+          });
+          const budget = computeTargetSwitchBudget({
+            maxContextLength:
+              staged.opened.compaction?.maxContextLength ??
+              this.engineDeps.compaction?.maxContextLength,
+            contextWindow: staged.contextWindow,
+          });
+          const estimatedTokens = estimateTargetSwitchTokens({
+            systemPrompt: prompt,
+            tools: staged.tools,
+            projectedHistory: [],
+            projectedCarryOver: [
+              ...(snapshot.pendingSummary ? [snapshot.pendingSummary] : []),
+              ...projected.carryOver,
+            ],
+          });
+          if (budget !== undefined && estimatedTokens >= budget) {
+            if (mode === "preserve") {
+              throw new ModelSwitchRefusedError(
+                "context_exceeds_target",
+                `Current context (~${estimatedTokens} tokens) meets or exceeds ${targetLabel}'s target budget (${budget} tokens); switch with mode "compact" instead.`,
+              );
+            }
+            projectedPostCompactionCarry = undefined; // fall back to text-only carry
+          } else {
+            projectedPostCompactionCarry = projected.carryOver;
+          }
+        } finally {
+          staged.rollback();
+        }
+      }
+      if (!this.engineDeps.openNextContext) throw unavailable();
+      if (!(yield* this.ensureEngine(opts.signal))) return "aborted";
+      this.switchTarget = target;
+      try {
+        const status = yield* this.engine!.switchContext(
+          opts.signal,
+          undefined,
+          this.compactionApprove(opts.approve),
+          projectedPostCompactionCarry !== undefined
+            ? {
+                carryOverride: projectedPostCompactionCarry,
+                canonicalCarryOverride: {
+                  records: [...snapshot.carryOver],
+                  origins: [...snapshot.carryOverOrigins],
+                },
+              }
+            : undefined,
+        );
+        if (status === "completed") {
+          this.carryOverInput = [];
+          this.carryOverPersisted = [];
+          yield* this.sessionRecord(
+            sessionUpdate({ provider: target.provider, model_id: target.model_id }),
+          );
+        }
+        return status;
+      } finally {
+        this.switchTarget = undefined;
+      }
+    }
+
+    // Stage and evaluate `"preserve"` when requested or under `"auto"` (before touching the
+    // outgoing model, so stranded sessions recover losslessly when within target budget, and SDK
+    // Sessions without `openNextContext` can still switch losslessly).
+    if (mode === "preserve" || mode === "auto") {
+      if (!this.modelSwitch.openPreservedContext) {
+        if (mode === "preserve") {
+          throw new ModelSwitchRefusedError(
+            "unsupported_preserve",
+            `Model ${targetLabel} does not support lossless history seeding in this Session; switch with mode "compact" instead.`,
+          );
+        }
+      } else {
+        const staged = await this.modelSwitch.openPreservedContext({
+          modelRef: target,
+          frozenSystemPrompt: this.frozenShardPrompt,
+        });
+        let committed = false;
+        try {
+          const targetLlm = staged.opened.llm;
+          const wireCaps = targetLlm.probeWireCapabilities
+            ? await targetLlm.probeWireCapabilities()
+            : { supportsInlineData: false, supportsImages: true, toolCallIdMode: "id" as const };
+          const targetSystemPrompt =
+            (staged.opened.sessionMeta?.payload as SessionMetaPayload | undefined)?.system_prompt ??
+            this.meta.payload.system_prompt;
+          const nextToolsJson = JSON.stringify(staged.tools);
+          const targetVision =
+            (staged.opened.modelHasVision ?? this.modelHasVision) && wireCaps.supportsImages;
+          const wireTarget: WireTargetCapabilities = {
+            provider: target.provider,
+            modelId: target.model_id,
+            ...(wireCaps.connectionKey !== undefined
+              ? { connectionKey: wireCaps.connectionKey }
+              : {}),
+            systemPrompt: targetSystemPrompt,
+            toolsJson: nextToolsJson,
+            modelHasVision: targetVision,
+            supportsInlineData: wireCaps.supportsInlineData,
+            toolCallIdMode: wireCaps.toolCallIdMode,
+          };
+          const projected = projectWireMessages({
+            history: snapshot.history,
+            historyOrigins: snapshot.historyOrigins,
+            carryOver: snapshot.carryOver,
+            carryOverOrigins: snapshot.carryOverOrigins,
+            target: wireTarget,
+          });
+          const budget = computeTargetSwitchBudget({
+            maxContextLength:
+              staged.opened.compaction?.maxContextLength ??
+              this.engineDeps.compaction?.maxContextLength,
+            contextWindow: staged.contextWindow,
+          });
+          const estimatedTokens = estimateTargetSwitchTokens({
+            lastRequestTotal: snapshot.lastRequestTotal,
+            systemPrompt: targetSystemPrompt,
+            tools: staged.tools,
+            projectedHistory: projected.history,
+            projectedCarryOver: [
+              ...(snapshot.pendingSummary ? [snapshot.pendingSummary] : []),
+              ...projected.carryOver,
+            ],
+          });
+          const hasCommittedTurns = snapshot.history.length > 0 || snapshot.carryOver.length > 0;
+          let supportsHistorySeeding = typeof targetLlm.setHistory === "function";
+          let decision = resolveSwitchModeDecision({
+            mode,
+            estimatedTokens,
+            budget,
+            supportsHistorySeeding,
+            hasCommittedTurns,
+            targetLabel,
+          });
+          if (
+            decision.action === "preserve" &&
+            supportsHistorySeeding &&
+            targetLlm.validateProjectedContext
+          ) {
+            supportsHistorySeeding = await targetLlm.validateProjectedContext(
+              projected.history,
+              projected.carryOver,
+            );
+            decision = resolveSwitchModeDecision({
+              mode,
+              estimatedTokens,
+              budget,
+              supportsHistorySeeding,
+              hasCommittedTurns,
+              targetLabel,
+            });
+          }
+          if (decision.action === "refuse") {
+            throw new ModelSwitchRefusedError(decision.reason, decision.message);
+          }
+          if (decision.action === "preserve") {
+            if (opts.signal?.aborted) return "aborted";
+            // 1. Seed target client in memory BEFORE mutating live Session or writing Trace.
+            targetLlm.setHistory?.(projected.history, projected.usedToolCallIds);
+
+            const targetOrigin: TurnOriginIdentity = {
+              provider: target.provider,
+              modelId: target.model_id,
+              ...(wireCaps.connectionKey !== undefined
+                ? { connectionKey: wireCaps.connectionKey }
+                : {}),
+              systemPrompt: targetSystemPrompt,
+              toolsJson: nextToolsJson,
+            };
+            const openedWithOrigin: SessionOpenedContext = {
+              ...staged.opened,
+              origin: targetOrigin,
+            };
+
+            const toolsChanged = nextToolsJson !== this.lastToolSchemasJson;
+            const toolsMsg = toolsChanged ? toolListReady(staged.tools) : undefined;
+            const updateMsg = sessionUpdate({
+              provider: target.provider,
+              model_id: target.model_id,
+            });
+
+            // 2. Durable Trace commit point in stream order (`meta`, `connectRecords`,
+            // `tool_list_ready`, `session_update`) BEFORE swapping live Session state or yielding
+            // any record: a Trace write failure throws before `staged.commit()` and before live
+            // Session state moves, so in-memory state never diverges from the on-disk Trace.
+            const toYield: AmspRecord[] = [];
+            if (!this.engine && !this.metaWritten) {
+              if (this.trace) await this.trace.write(this.meta);
+              this.metaWritten = true;
+              toYield.push(this.meta);
+            }
+            for (const rec of staged.connectRecords ?? []) {
+              if (this.trace) await this.trace.write(rec);
+              toYield.push(rec);
+            }
+            if (toolsMsg) {
+              if (this.trace) await this.trace.write(toolsMsg);
+              toYield.push(toolsMsg);
+            }
+            if (this.trace) {
+              await this.trace.write(updateMsg);
+            }
+            toYield.push(updateMsg);
+
+            // 3. Atomic live-state commit now that Trace durability succeeded.
+            if (!this.engine) {
+              this.buildEngineDirectly(openedWithOrigin.llm, toolsMsg);
+            }
+            if (toolsMsg) {
+              this.lastToolSchemasJson = nextToolsJson;
+            }
+            staged.commit();
+            committed = true;
+
+            const effectiveMeta =
+              openedWithOrigin.sessionMeta ??
+              sessionMeta({
+                ...this.meta.payload,
+                provider: target.provider,
+                model_id: target.model_id,
+                system_prompt: targetSystemPrompt,
+              });
+            this.adoptContext(
+              effectiveMeta,
+              openedWithOrigin.modelHasVision,
+              openedWithOrigin.hooks,
+              { resetFrozenPrompt: false },
+            );
+            this.engine!.adoptPreservedContext(
+              { ...openedWithOrigin, sessionMeta: effectiveMeta },
+              projected.carryOver,
+              this.carryOverInput,
+            );
+            this.carryOverInput = [];
+            this.carryOverPersisted = [];
+
+            for (const rec of toYield) {
+              yield rec;
+            }
+            return "completed";
+          }
+        } finally {
+          if (!committed) staged.rollback();
+        }
+      }
+    }
+
     if (!this.engineDeps.openNextContext) throw unavailable();
-    // The model the Session is on, asked the target's question: one that is no longer
-    // configured, or whose client cannot be built, is sent nothing.
+
+    // Compacting switch (`mode: "compact"`, or `"auto"` fell back to `"compact"`).
+    let unreachableReason: string | undefined;
     const reachable = await this.modelSwitch.validate(from).then(
       () => true,
       (err: unknown) => {
-        if (err instanceof ModelSwitchRefusedError) return false;
+        if (err instanceof ModelSwitchRefusedError) {
+          unreachableReason = err.message;
+          return false;
+        }
         throw err;
       },
     );
@@ -1092,14 +1531,19 @@ export class Session {
     if (!(yield* this.ensureEngine(opts.signal))) return "aborted";
     this.switchTarget = target;
     try {
-      // Summary first, the handoff as the compaction's last rung; an unreachable model, at once.
+      // Summary first, the handoff as the compaction's last rung; an unreachable model writes a
+      // closing `unavailable` compaction pair and hands over without calling the outgoing model.
       const status = reachable
         ? yield* this.engine!.switchContext(
             opts.signal,
             handoff,
             this.compactionApprove(opts.approve),
+            { autoFallback: mode === "auto" },
           )
-        : yield* this.engine!.handOverContext(handoff);
+        : yield* this.engine!.handOverContext(handoff, {
+            errorCode: "unavailable",
+            ...(unreachableReason !== undefined ? { errorMessage: unreachableReason } : {}),
+          });
       if (status === "completed") {
         // Input an aborted bootstrap left with the Session rides on like the engine's pending
         // input: its text alone, in memory (the original stays where the abort wrote it).
@@ -1117,6 +1561,59 @@ export class Session {
     } finally {
       this.switchTarget = undefined;
     }
+  }
+
+  private snapshotForSwitch(): ReturnType<ContextEngine["snapshotForSwitch"]> {
+    if (this.engine) return this.engine.snapshotForSwitch(this.carryOverInput);
+    const init = this.engineDeps.initialState;
+    const initOrigin: TurnOriginIdentity | undefined = init?.initialOrigin ?? {
+      provider: this.provider,
+      modelId: this.modelId,
+      systemPrompt: this.meta.payload.system_prompt,
+    };
+    const baseCarry = init?.canonicalCarryOver ?? init?.carryOver ?? [];
+    const baseCarryOrigins = init?.canonicalCarryOverOrigins ?? baseCarry.map(() => initOrigin);
+    const history = init?.canonicalHistory ?? [];
+    const historyOrigins = init?.canonicalHistoryOrigins ?? history.map(() => initOrigin);
+    return {
+      history,
+      historyOrigins,
+      carryOver: [...baseCarry, ...this.carryOverInput],
+      carryOverOrigins: [...baseCarryOrigins, ...this.carryOverInput.map(() => initOrigin)],
+      pendingSummary: init?.pendingSummary ?? null,
+      lastRequestTotal: init?.lastRequestTotal ?? 0,
+      sessionTurns: init?.sessionTurns ?? 0,
+      fromCompaction: init?.fromCompaction ?? false,
+      pendingTraceRotation: init?.pendingTraceRotation ?? false,
+    };
+  }
+
+  private buildEngineDirectly(llm: LLMInterface, toolsMsg: AmspRecord | undefined): void {
+    const persisted = [...this.carryOverPersisted];
+    const baseTrace = this.engineDeps.trace;
+    const trace: TraceSink | undefined =
+      baseTrace && persisted.length > 0
+        ? {
+            write: async (msg) => {
+              const at = persisted.indexOf(JSON.stringify(msg));
+              if (at >= 0) {
+                persisted.splice(at, 1);
+                return;
+              }
+              await baseTrace.write(msg);
+            },
+            ...(baseTrace.rotate ? { rotate: () => baseTrace.rotate!() } : {}),
+            ...(baseTrace.currentPath ? { currentPath: () => baseTrace.currentPath!() } : {}),
+          }
+        : baseTrace;
+    this.engine = new ContextEngine({
+      ...this.engineDeps,
+      ...(trace !== undefined ? { trace } : {}),
+      llm,
+      sessionMeta: this.meta,
+      ...(toolsMsg !== undefined ? { toolList: toolsMsg } : {}),
+    });
+    if (this.level !== undefined) this.engine.setThinkingLevel(this.level);
   }
 
   /**

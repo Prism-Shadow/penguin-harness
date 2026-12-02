@@ -178,6 +178,21 @@ export function isInterruptedToolCall(record: AmspRecord): boolean {
 }
 
 /**
+ * Wire capabilities probed from an {@link LLMInterface} implementation without hardcoding vendor
+ * or model names in the core engine.
+ */
+export interface LLMWireCapabilities {
+  /** Resolved protocol connection identity (`clientType` + `baseUrl`), when known. */
+  readonly connectionKey?: string;
+  /** Whether the client can serialize `inline_data` records in history. */
+  readonly supportsInlineData: boolean;
+  /** Whether the client accepts image inputs (`image_url` and `tool_call_output.images`). */
+  readonly supportsImages: boolean;
+  /** How the client pairs `tool_call` and `tool_call_output` on the wire (`"id"` vs `"name"`). */
+  readonly toolCallIdMode: "id" | "name";
+}
+
+/**
  * A stateful LLM object attached to a Session.
  * `streamGenerate` yields streaming `partial_*` messages as an async generator, and appends the
  * corresponding complete `model_msg` once each item ends — an item still streaming when the
@@ -191,6 +206,26 @@ export function isInterruptedToolCall(record: AmspRecord): boolean {
  */
 export interface LLMInterface {
   streamGenerate(parameters: GenerativeModelParameters): AsyncGenerator<AmspRecord, LLMOutcome>;
+  /**
+   * Seeds stateful client history (used by Session resumption and lossless `"preserve"` model
+   * switches). Custom SDK implementations that omit `setHistory` refuse `"preserve"` switches
+   * with `unsupported_preserve` and fall back to `"compact"` under `"auto"`.
+   */
+  setHistory?(history: AmspRecord[], extraUsedToolCallIds?: readonly string[]): void;
+  /**
+   * Validates in memory (zero network I/O, zero state mutation) that the underlying protocol
+   * serializer accepts `history` + `carryOver` (catching e.g. malformed foreign JSON tool
+   * arguments before a `"preserve"` switch commits). Returns `false` when serialization fails.
+   */
+  validateProjectedContext?(
+    history: readonly AmspRecord[],
+    carryOver?: readonly AmspRecord[],
+  ): Promise<boolean> | boolean;
+  /**
+   * Probes the underlying protocol adapter's wire capabilities in memory with zero network I/O.
+   * Implementations that omit this default to `{ supportsInlineData: false, supportsImages: true, toolCallIdMode: "id" }`.
+   */
+  probeWireCapabilities?(): Promise<LLMWireCapabilities> | LLMWireCapabilities;
   /**
    * The level this object sends when a request names none (its construction default). The
    * engine reads it to resolve each request's effective level once — pin, else this — and

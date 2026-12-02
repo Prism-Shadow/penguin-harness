@@ -841,7 +841,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         } finally {
           renderer.endCompact(Date.now() - startedAt);
         }
-        if (streamed) resumable = true;
+        if (streamed || switched?.hasTrace) resumable = true;
         const now = switched ?? (await getSessionInfo(client, previous.sessionId));
         session = now;
         // Rebuilt under a new id: the chat follows that Session from here.
@@ -853,6 +853,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
               formatModelLabel(now.provider, now.modelId),
             )}\n`,
           );
+        } else if (!streamed) {
+          out.write(`${t.switchModelSame(formatModelLabel(now.provider, now.modelId))}\n`);
         }
       };
 

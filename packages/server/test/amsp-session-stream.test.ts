@@ -276,6 +276,7 @@ describe("AMSP on the wire", () => {
     const switched = await admin.post(`/api/sessions/${sessionId}/switch-model`, {
       provider: "custom",
       modelId: "claude-switch-target",
+      mode: "compact",
     });
     expect(switched.status).toBeLessThan(300);
     const update = await live.until(isRecord("session_update"));

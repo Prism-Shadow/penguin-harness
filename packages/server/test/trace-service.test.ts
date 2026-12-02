@@ -1573,4 +1573,49 @@ describe("trace-service", () => {
       [false, "are you there?"],
     ]);
   });
+
+  it("prices mid-shard requests across lossless session_update switches against the model active at each span", async () => {
+    const MODEL_ALPHA = { provider: "anthropic", model_id: "claude-alpha" };
+    const MODEL_BETA = { provider: "openai", model_id: "gpt-beta" };
+    const lookup: PricingLookup = async (_projectId, provider, modelId) => {
+      if (provider === MODEL_ALPHA.provider && modelId === MODEL_ALPHA.model_id) {
+        const rates = { cacheRead: 1, cacheWrite: 10, output: 20 };
+        return { peak: rates, offPeak: rates };
+      }
+      if (provider === MODEL_BETA.provider && modelId === MODEL_BETA.model_id) {
+        const rates = { cacheRead: 2, cacheWrite: 4, output: 8 };
+        return { peak: rates, offPeak: rates };
+      }
+      return undefined;
+    };
+    const priced = makeTraceHarness(root, { lookupPricing: lookup });
+    try {
+      const turnUsage = buckets(1_000, 1_000, 1_000);
+      await writeTraceFile(root, P, A, "2026-07-08", S, 14, [
+        sessionMeta(metaPayload(MODEL_ALPHA)),
+        ...priceTurn("2026-07-08T10:00:00.000Z", turnUsage),
+        at("2026-07-08T10:00:05.000Z", sessionUpdate(MODEL_BETA)),
+        ...priceTurn("2026-07-08T10:00:10.000Z", turnUsage),
+      ]);
+      const analyzed = await priced.service.analyze(P, A, S, 14);
+      const alphaCost = (1_000 * 1 + 1_000 * 10 + 1_000 * 20) / 1e6;
+      const betaCost = (1_000 * 2 + 1_000 * 4 + 1_000 * 8) / 1e6;
+      expect(analyzed.tasks.map((t) => t.cost)).toEqual([alphaCost, betaCost]);
+      expect(analyzed.cost).toBeCloseTo(alphaCost + betaCost, 12);
+
+      // Unpriced request span followed by a trailing switch to a priced model with zero requests
+      // keeps shard cost undefined rather than reporting $0.
+      const MODEL_UNPRICED = { provider: "custom", model_id: "unpriced-v1" };
+      await writeTraceFile(root, P, A, "2026-07-08", S, 15, [
+        sessionMeta(metaPayload(MODEL_UNPRICED)),
+        ...priceTurn("2026-07-08T10:01:00.000Z", turnUsage),
+        at("2026-07-08T10:01:05.000Z", sessionUpdate(MODEL_BETA)),
+      ]);
+      const unpricedAnalyzed = await priced.service.analyze(P, A, S, 15);
+      expect(unpricedAnalyzed.tasks.map((t) => t.cost)).toEqual([undefined]);
+      expect(unpricedAnalyzed.cost).toBeUndefined();
+    } finally {
+      priced.close();
+    }
+  });
 });

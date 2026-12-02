@@ -68,6 +68,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  abortEvent,
   createAgent,
   findLatestTraceFile,
   getModel,
@@ -229,12 +230,12 @@ function switchRefusal(err: unknown, ref: ModelRefDto): HttpError {
 }
 
 /** Finish the accepted switch's stream and retain its outcome before the driver announces idle. */
-async function* resumeSwitch(
-  head: AmspRecord,
+async function* resumeSwitchWithPrefix(
+  prefix: readonly AmspRecord[],
   rest: AsyncGenerator<AmspRecord, StopReason>,
   failed: () => void,
 ): AsyncGenerator<AmspRecord> {
-  yield head;
+  for (const m of prefix) yield m;
   try {
     if ((yield* rest) === "fatal") failed();
   } catch (error) {
@@ -711,7 +712,7 @@ export class SessionManager {
   /** Ephemeral feedback dies with the Session's event channel, including for a stranded runtime. */
   private readonly modelSwitchFailures = new WeakMap<
     ReturnType<ChannelHub["get"]>,
-    ModelRefDto & { id: string }
+    ModelRefDto & { id: string; code?: string }
   >();
   /** Each Project's model config as last seen (see noticeModelConfigEdit). */
   private readonly modelConfigSeen = new Map<string, { table: unknown; models: string }>();
@@ -832,7 +833,7 @@ export class SessionManager {
     return entry?.queuedModel?.target ?? entry?.switchingModel;
   }
 
-  modelSwitchFailure(sessionId: string): (ModelRefDto & { id: string }) | undefined {
+  modelSwitchFailure(sessionId: string): (ModelRefDto & { id: string; code?: string }) | undefined {
     const channel = this.deps.channels.peek(sessionId);
     return channel && this.modelSwitchFailures.get(channel);
   }
@@ -842,11 +843,12 @@ export class SessionManager {
     if (channel) this.modelSwitchFailures.delete(channel);
   }
 
-  private recordModelSwitchFailure(entry: RuntimeEntry, target: ModelRefDto): void {
+  private recordModelSwitchFailure(entry: RuntimeEntry, target: ModelRefDto, code?: string): void {
     if (entry.queuedModel) return; // A newer accepted choice already superseded this switch.
     this.modelSwitchFailures.set(this.deps.channels.get(entry.sessionId), {
       ...target,
       id: randomUUID(),
+      ...(code !== undefined ? { code } : {}),
     });
   }
 
@@ -1952,10 +1954,12 @@ export class SessionManager {
         if (waiting && !first?.interrupt && (!first || !waiting.after.has(first.id))) {
           delete entry.queuedModel;
           try {
-            const result = await this.switchUnderLock(entry, waiting.target);
+            const result = await this.switchUnderLock(entry, waiting.target, waiting.mode);
             if (!result.switched) return; // The handoff will resume this same drain.
           } catch (err) {
-            this.recordModelSwitchFailure(entry, waiting.target);
+            const refusalCode =
+              err instanceof HttpError && err.status === 409 ? err.code : undefined;
+            this.recordModelSwitchFailure(entry, waiting.target, refusalCode);
             this.deps.errors?.record({
               source: "session",
               code: "session_switch_failed",
@@ -2051,7 +2055,8 @@ export class SessionManager {
     sessionId: string,
     ref: ModelRefDto,
     whenIdle = false,
-  ): Promise<{ sessionId: string; switched: boolean }> {
+    mode?: "auto" | "preserve" | "compact",
+  ): Promise<{ sessionId: string; switched: boolean; queued?: boolean }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
       this.assertAgentNotDeleting(sessionId);
@@ -2077,6 +2082,7 @@ export class SessionManager {
           }
           active.queuedModel = {
             target: ref,
+            ...(mode !== undefined ? { mode } : {}),
             after: active.queuedModel?.after ?? new Set(active.followUps.map((item) => item.id)),
           };
         }
@@ -2086,43 +2092,24 @@ export class SessionManager {
         if (active.status === "idle" && active.queuedModel) {
           void this.state.current?.startQueuedFollowUp(sessionId);
         }
-        return { sessionId, switched: !this.pendingModel(sessionId) };
+        const pending = Boolean(this.pendingModel(sessionId));
+        return { sessionId, switched: !pending, ...(pending ? { queued: true } : {}) };
       }
-      const held = active ?? this.deps.sessions.findById(sessionId);
-      if (held && matchesModel(held, ref)) {
-        if (whenIdle) {
-          this.clearModelSwitchFailure(sessionId);
-          return { sessionId, switched: true };
-        }
-        throw new HttpError(
-          409,
-          "same_model",
-          `This Session already runs on ${ref.provider} / ${ref.modelId}.`,
-        );
+      if (active && !active.stranded && matchesModel(active, ref)) {
+        this.clearModelSwitchFailure(sessionId);
+        return { sessionId, switched: true };
       }
       const entry = await this.ensureEntry(sessionId, { switchTo: ref });
       this.assertIdle(entry);
-      return this.switchUnderLock(entry, ref);
+      return this.switchUnderLock(entry, ref, mode);
     });
   }
 
   private async switchUnderLock(
     entry: RuntimeEntry,
     ref: ModelRefDto,
-  ): Promise<{ sessionId: string; switched: boolean }> {
-    const from = { provider: entry.provider, modelId: entry.modelId };
-    if (from.provider === ref.provider && from.modelId === ref.modelId) {
-      // The load rebuilt a Session that left no Trace on the target: switched already.
-      this.clearModelSwitchFailure(entry.sessionId);
-      return { sessionId: entry.sessionId, switched: true };
-    }
-    if (!entry.session.switchModel) {
-      throw new HttpError(
-        409,
-        "model_unavailable",
-        "Switching the model is not available for this Session.",
-      );
-    }
+    mode?: "auto" | "preserve" | "compact",
+  ): Promise<{ sessionId: string; switched: boolean; queued?: boolean }> {
     // A runtime loaded for this switch alone that the switch did not move is dropped once
     // nothing holds it: the next access loads it the ordinary way.
     const dropUnmoved = (): void => {
@@ -2130,45 +2117,151 @@ export class SessionManager {
       if (entry.status !== "idle" || entry.running !== null || entry.followUps.length > 0) return;
       this.entries.delete(entry.sessionId);
     };
+    const from = { provider: entry.provider, modelId: entry.modelId };
+    if (from.provider === ref.provider && from.modelId === ref.modelId) {
+      if (entry.stranded) {
+        try {
+          await entry.session.validateSwitchTarget?.(ref);
+        } catch (err) {
+          dropUnmoved();
+          throw switchRefusal(err, ref);
+        }
+        dropUnmoved();
+        assertNotStranded(entry);
+      }
+      // The load reconciled a cold Session whose Trace already recorded `ref` (or rebuilt a
+      // never-run Session on `ref`): switched already.
+      this.clearModelSwitchFailure(entry.sessionId);
+      dropUnmoved();
+      return { sessionId: entry.sessionId, switched: true };
+    }
+    if (!entry.session.switchModel) {
+      dropUnmoved();
+      throw new HttpError(
+        409,
+        "model_unavailable",
+        "Switching the model is not available for this Session.",
+      );
+    }
     const ac = new AbortController();
     const gen = entry.session.switchModel({
       ...ref,
+      ...(mode !== undefined ? { mode } : {}),
       approve: this.entryApprove(entry),
       signal: ac.signal,
     });
-    const head = gen.next();
     const settled = (): void => {
       delete entry.switchingModel;
       entry.abort = null;
       entry.running = null;
     };
-    // One promise for the whole switch — the pull, then the drive behind it — so whoever
-    // waits for this entry's run to end waits for both.
+
+    const pullInitial = async (): Promise<
+      | { kind: "inline"; records: AmspRecord[]; stopReason: string }
+      | { kind: "stream"; prefix: AmspRecord[]; failed?: boolean }
+    > => {
+      const buffered: AmspRecord[] = [];
+      for (;;) {
+        const step = await gen.next();
+        if (step.done) {
+          const stopReason = step.value ?? "completed";
+          if (mode !== "preserve" && stopReason !== "completed") {
+            return {
+              kind: "stream",
+              prefix:
+                stopReason === "aborted" &&
+                !buffered.some((m) => (m.payload as { type?: string }).type === "abort")
+                  ? [...buffered, abortEvent("user_abort")]
+                  : buffered,
+              failed: stopReason === "fatal",
+            };
+          }
+          return { kind: "inline", records: buffered, stopReason };
+        }
+        buffered.push(step.value);
+        const type = (step.value.payload as { type?: string }).type;
+        if (type === "compaction_begin" || (mode !== "preserve" && type === "abort")) {
+          return { kind: "stream", prefix: buffered };
+        }
+      }
+    };
+
+    const initialPromise = pullInitial();
+    // One promise for the whole switch — the pull, then the drive behind it when compacting —
+    // so whoever waits for this entry's run to end waits for both.
     entry.abort = ac;
     entry.switchingModel = ref;
-    entry.running = head.then((first) => {
+    entry.running = initialPromise.then((initial) => {
       this.clearModelSwitchFailure(entry.sessionId);
-      if (first.done) return settled();
+      if (initial.kind === "inline") return settled();
       entry.status = "compacting";
       this.publishState(entry, "compacting");
-      const stream = resumeSwitch(first.value, gen, () => {
+      if (initial.failed && !ac.signal.aborted && !matchesModel(entry, ref)) {
+        this.recordModelSwitchFailure(entry, ref);
+      }
+      const stream = resumeSwitchWithPrefix(initial.prefix, gen, () => {
         if (!ac.signal.aborted && !matchesModel(entry, ref)) {
           this.recordModelSwitchFailure(entry, ref);
         }
       });
       return this.drive(entry, stream).then(dropUnmoved);
     }, settled);
-    let first: IteratorResult<AmspRecord, StopReason>;
+
+    let initial: Awaited<ReturnType<typeof pullInitial>>;
     try {
-      first = await head;
+      initial = await initialPromise;
     } catch (err) {
       settled();
       dropUnmoved();
       throw switchRefusal(err, ref);
     }
     entry.lastActivityMs = Date.now();
-    if (!first.done) return { sessionId: entry.sessionId, switched: false };
+    if (initial.kind === "stream") {
+      return { sessionId: entry.sessionId, switched: false };
+    }
+
+    // Generator finished before opening a compaction stream: if it did not complete (e.g.
+    // cancelled via `POST /abort` while staging target context), keep the active model and
+    // never report 200 `{ session }`.
+    settled();
+    if (initial.stopReason !== "completed") {
+      if (!ac.signal.aborted && !matchesModel(entry, ref)) {
+        this.recordModelSwitchFailure(entry, ref);
+      }
+      if (initial.stopReason === "aborted") {
+        this.deps.channels.get(entry.sessionId).publish(abortEvent("user_abort"));
+      }
+      this.publishState(entry, "idle");
+      dropUnmoved();
+      throw new HttpError(409, "switch_aborted", "The model switch was stopped before completion.");
+    }
+    if (initial.records.length > 0) {
+      const ctx: UsageContext = {
+        projectId: entry.projectId,
+        agentId: entry.agentId,
+        sessionId: entry.sessionId,
+        provider: entry.provider,
+        modelId: entry.modelId,
+      };
+      this.touchRow(ctx, (repo, at) => repo.markDriven(ctx.sessionId, at));
+      const openPending = entry.session.contextOpenPending?.() === true;
+      for (const msg of initial.records) {
+        if (!msg.origin || msg.origin.length === 0) {
+          if (updatedModel(msg) !== undefined) this.syncEntryModel(entry);
+          const bt = (msg.payload as { type?: string }).type;
+          if (
+            openPending &&
+            (bt === "mcp_connect_begin" || bt === "mcp_connect_end" || bt === "tool_list_ready")
+          ) {
+            entry.pendingBootstrap.push(msg);
+          }
+        }
+        this.deps.channels.get(entry.sessionId).publish(msg);
+      }
+      this.touchRow(ctx, (repo, at) => repo.touchLastActive(ctx.sessionId, at));
+    }
     this.syncEntryModel(entry);
+    dropUnmoved();
     return { sessionId: entry.sessionId, switched: true };
   }
 
@@ -3041,9 +3134,13 @@ export class SessionManager {
     // crashed between the Trace write and the row update resumes (from the Trace) on the new
     // model, and the row is brought back in step here.
     this.syncEntryModel(entry);
-    // Loaded for the switch alone and not on the target by now: stranded until it moves off.
-    const onTarget = entry.provider === switchTo?.provider && entry.modelId === switchTo?.modelId;
-    if (refusal && !onTarget) {
+    // Loaded for the switch alone and not freshly rebuilt on a distinct target: stranded until it moves off.
+    const rebuiltOnTarget =
+      (session as { resumedHistory?: unknown }).resumedHistory === undefined &&
+      !matchesModel(entry, row) &&
+      entry.provider === switchTo?.provider &&
+      entry.modelId === switchTo?.modelId;
+    if (refusal && !rebuiltOnTarget) {
       entry.stranded = { status: refusal.status, code: refusal.code, message: refusal.message };
     }
     if (currentId !== sessionId) this.entries.delete(sessionId);
@@ -3472,6 +3569,7 @@ export class SessionManager {
     // mirror, and the live subagent children, so subscribers can render all three hints
     // without a dedicated event type.
     const subagents = this.subagentsOf(entry.sessionId);
+    const modelSwitchFailure = this.modelSwitchFailure(entry.sessionId);
     const meta = entry.session.metaMessage;
     this.publishEvent(entry, {
       type: "task_state",
@@ -3488,6 +3586,7 @@ export class SessionManager {
         ? { pendingFollowUps: entry.followUps.map(followUpInfo) }
         : {}),
       ...(subagents.length > 0 ? { subagents } : {}),
+      ...(modelSwitchFailure ? { modelSwitchFailure } : {}),
     });
     this.syncHostedChildrenState(entry);
     // The same flip again, this time on the user channel and carrying the Session id: a tab
@@ -3997,7 +4096,8 @@ export abstract class Sessions {
     sessionId: string,
     ref: ModelRefDto,
     whenIdle?: boolean,
-  ): Promise<{ sessionId: string; switched: boolean }>;
+    mode?: "auto" | "preserve" | "compact",
+  ): Promise<{ sessionId: string; switched: boolean; queued?: boolean }>;
   /**
    * Subscribes to a Session's model moving: an in-session switch completing, or a row brought
    * back in step with its Trace when the Session loads. The listener runs once the entry and

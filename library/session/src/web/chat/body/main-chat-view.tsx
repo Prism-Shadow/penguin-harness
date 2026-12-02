@@ -70,6 +70,8 @@ export function createMainChatView(
     onCompact,
     onPickTurnThinkingLevel,
     onPickSessionModel,
+    onCompactPickSessionModel,
+    compactSwitchLabelForModel,
     modelPricing,
     setFailureShown,
     offlineHistory,
@@ -158,6 +160,8 @@ export function createMainChatView(
       {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
       onSwitchModel={onSwitchModel}
       onPickSessionModel={onPickSessionModel}
+      onCompactPickSessionModel={onCompactPickSessionModel}
+      compactSwitchLabelForModel={compactSwitchLabelForModel}
       // Display value: the level pinned on this Session, else the Agent config's level
       // (auto-follow while unpinned; the send path uses the raw pin — see onSend).
       turnThinkingLevel={sessionThinkingLevel(turnThinkingLevel, agentThinkingLevel)}

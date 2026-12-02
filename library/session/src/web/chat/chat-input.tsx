@@ -613,6 +613,8 @@ export function ChatInput({
   onChangeModel,
   onSwitchModel,
   onPickSessionModel,
+  onCompactPickSessionModel,
+  compactSwitchLabelForModel,
   defaultModel,
   thinkingLevel,
   onChangeThinkingLevel,
@@ -772,6 +774,10 @@ export function ChatInput({
    * a compaction is under way. Not passed to the subagent composer, whose badge stays display-only.
    */
   onPickSessionModel?: (ref: ModelRefDto) => void;
+  /** Optional secondary "Compact and switch" action in the session toolbar's model picker. */
+  onCompactPickSessionModel?: (ref: ModelRefDto) => void;
+  /** Per-row label predicate for `onCompactPickSessionModel` (returns null when inapplicable). */
+  compactSwitchLabelForModel?: (ref: ModelRefDto) => string | null;
   /** Project default model (marked "default" on the selector's candidate item). */
   defaultModel?: ModelRefDto;
   /**
@@ -2882,6 +2888,13 @@ export function ChatInput({
                 value={modelRef}
                 {...(defaultModel !== undefined ? { defaultModel } : {})}
                 onChange={onPickSessionModel}
+                {...(onCompactPickSessionModel && compactSwitchLabelForModel
+                  ? {
+                      onSecondaryPick: onCompactPickSessionModel,
+                      secondaryPickLabel: (m) =>
+                        compactSwitchLabelForModel({ provider: m.provider, modelId: m.modelId }),
+                    }
+                  : {})}
                 disabled={busy || sessionModelPickerDisabled(status)}
               />
             ) : (

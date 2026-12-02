@@ -1219,11 +1219,20 @@ export class TraceService implements Traces {
 
     const firstMeta = shards.flat().find(isSessionMeta);
     if (!firstMeta) throw invalid("The source Trace has no session metadata.");
-    // The fork's model is the target shard's: one shard is one model context, and a model
-    // switch's next context opens a new shard headed by its own session_meta (the cut stops
-    // at the switch's session_update, above).
+    // The fork's active model at `cutOrdinal` is the model in force from `session_meta` or the
+    // most recent preceding `session_update` inside `targetShard` (PRFC-0043).
     const targetMeta = targetShard.find(isSessionMeta) ?? firstMeta;
-    const model = { provider: targetMeta.payload.provider, modelId: targetMeta.payload.model_id };
+    let switchedBeforeCut: { provider: string; model_id: string } | undefined;
+    for (let i = cutOrdinal - 1; i >= 0; i--) {
+      const m = updatedModel(targetShard[i]!);
+      if (m !== undefined) {
+        switchedBeforeCut = m;
+        break;
+      }
+    }
+    const model = switchedBeforeCut
+      ? { provider: switchedBeforeCut.provider, modelId: switchedBeforeCut.model_id }
+      : { provider: targetMeta.payload.provider, modelId: targetMeta.payload.model_id };
 
     const created = new Date();
     const createdAt = created.toISOString();
@@ -1408,28 +1417,6 @@ export class TraceService implements Traces {
     return image;
   }
 
-  /**
-   * The price table the analysis costs a file's Requests against: the Project's current rates
-   * for the model named by the file's own `session_meta` head, in both tiers. Null when there
-   * is no lookup, when the model has no pricing, and for a head that names no provider — such
-   * a Trace is legacy data (core refuses to resume it), and the id alone can exist under
-   * several providers at different prices, so nothing is priced rather than a first match.
-   */
-  private async filePricing(
-    projectId: string,
-    meta: AmspRecord | undefined,
-  ): Promise<{ provider: string; modelId: string; rates: TieredRates } | null> {
-    if (meta === undefined) return null;
-    const { provider, model_id: modelId } = meta.payload as {
-      provider?: unknown;
-      model_id?: unknown;
-    };
-    if (typeof provider !== "string" || provider === "") return null;
-    if (typeof modelId !== "string" || modelId === "") return null;
-    const rates = await this.lookupPricing(projectId, provider, modelId);
-    return rates === undefined ? null : { provider, modelId, rates };
-  }
-
   /** Performance analysis: derived from a single Trace file. */
   async analyze(
     projectId: string,
@@ -1448,11 +1435,49 @@ export class TraceService implements Traces {
     projectId: string,
     messages: readonly AmspRecord[],
   ): Promise<TraceAnalysisResponse> {
-    // The file's head: the main session's first `session_meta`.
+    // The file's head: the main session's first `session_meta`, plus any mid-shard lossless
+    // `session_update` model transitions (PRFC-0043).
     const meta = messages.find(
       (m) => isSessionMeta(m) && (m.origin === undefined || m.origin.length === 0),
     );
-    const pricing = await this.filePricing(projectId, meta);
+    const pricingByModel = new Map<
+      string,
+      { provider: string; modelId: string; rates: TieredRates } | null
+    >();
+    const modelKey = (provider: string, modelId: string): string => `${provider}\0${modelId}`;
+    const ensureModelPricing = async (provider: string, modelId: string): Promise<void> => {
+      const key = modelKey(provider, modelId);
+      if (pricingByModel.has(key)) return;
+      const rates = await this.lookupPricing(projectId, provider, modelId);
+      pricingByModel.set(key, rates === undefined ? null : { provider, modelId, rates });
+    };
+    let initialActiveModel: { provider: string; modelId: string } | null = null;
+    if (meta !== undefined) {
+      const { provider, model_id: modelId } = meta.payload as {
+        provider?: unknown;
+        model_id?: unknown;
+      };
+      if (
+        typeof provider === "string" &&
+        provider !== "" &&
+        typeof modelId === "string" &&
+        modelId !== ""
+      ) {
+        initialActiveModel = { provider, modelId };
+        await ensureModelPricing(provider, modelId);
+      }
+    }
+    for (const m of messages) {
+      const u = updatedModel(m);
+      if (u !== undefined) {
+        await ensureModelPricing(u.provider, u.model_id);
+      }
+    }
+    let activeModel = initialActiveModel;
+    const currentPricing = () =>
+      activeModel === null
+        ? null
+        : (pricingByModel.get(modelKey(activeModel.provider, activeModel.modelId)) ?? null);
     const headWindow = (meta?.payload as { model_context_window?: unknown } | undefined)
       ?.model_context_window;
     const modelContextWindow =
@@ -1528,7 +1553,7 @@ export class TraceService implements Traces {
           tokens: { cacheRead: 0, cacheWrite: 0, output: 0 },
           // A priced file states a cost for every turn, a turn with no Request included: the
           // card then reads $0 rather than "no price", which is what an absent field means.
-          ...(pricing !== null ? { cost: 0 } : {}),
+          ...(currentPricing() !== null ? { cost: 0 } : {}),
           llmMs: 0,
           toolMs: 0,
         };
@@ -1821,6 +1846,13 @@ export class TraceService implements Traces {
             compactionActive = false;
             compactionMode = null;
           }
+        } else if (p.type === "session_update") {
+          if (!hasOrigin) {
+            const u = updatedModel(msg);
+            if (u !== undefined) {
+              activeModel = { provider: u.provider, modelId: u.model_id };
+            }
+          }
         } else if (p.type === "token_usage") {
           const request = p.request as
             | { total?: number; cache_read?: number; cache_write?: number; output?: number }
@@ -1843,10 +1875,12 @@ export class TraceService implements Traces {
             t.tokens.cacheRead += request?.cache_read ?? 0;
             t.tokens.cacheWrite += request?.cache_write ?? 0;
             t.tokens.output += request?.output ?? 0;
+            const pricing = activeModel
+              ? (pricingByModel.get(modelKey(activeModel.provider, activeModel.modelId)) ?? null)
+              : null;
             if (pricing !== null) {
-              // Priced per Request, at the tier this Request's own timestamp fell in — the
-              // rule the cost center applies to the usage row this same event produced, so
-              // the two figures for one request are the same figure.
+              // Priced per Request against the model active at that Request's span, at the tier
+              // this Request's own timestamp fell in.
               const counts = {
                 cacheRead: request?.cache_read ?? 0,
                 cacheWrite: request?.cache_write ?? 0,
@@ -2038,7 +2072,9 @@ export class TraceService implements Traces {
     // follows above, so a reader adding up the turn cards lands on the totals.
     const apiMs = tasks.reduce((sum, t) => sum + t.llmMs, 0);
     const toolMs = tasks.reduce((sum, t) => sum + t.toolMs, 0);
-    const cost = pricing !== null ? tasks.reduce((sum, t) => sum + (t.cost ?? 0), 0) : undefined;
+    const hasPricedSpan =
+      tasks.length > 0 ? tasks.some((t) => t.cost !== undefined) : currentPricing() !== null;
+    const cost = hasPricedSpan ? tasks.reduce((sum, t) => sum + (t.cost ?? 0), 0) : undefined;
     return {
       elapsedMs,
       apiMs,

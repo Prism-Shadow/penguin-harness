@@ -229,6 +229,7 @@ POST …/sessions/:sessionId/approvals/:toolCallId   {"decision": "allow" | "den
 | `image_rejected` | 带图片的请求被供应商拒绝（`rejected`）；引擎不看报文，一律视为图片被拒。图片换成一句固定说明后立即重试，供应商的报错原文由重试输入的 `[request_error]` 行携带（`retryable`，`retry_in_ms: 0`） |
 | `unsupported` | 请求要求了模型做不到的事 |
 | `invalid_input` | 输入无法组装成请求 |
+| `unavailable` | 本地模型配置或凭据缺失，或摘要已关闭，未发出压缩请求 |
 | `connect_failed` | 某个 MCP Server 连接失败 |
 | `mcp_needs_setup`、`mcp_sign_in_required` | 没有连接某个 MCP Server：其条目引用了 Agent 的 Vault 中没有的键，或该 Server 需要 OAuth 登录 |
 

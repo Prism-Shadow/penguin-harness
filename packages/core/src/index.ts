@@ -147,6 +147,7 @@ export type {
   SessionConfig,
   SessionOpenContextOptions,
   SessionOpenedContext,
+  StagedPreservedContext,
 } from "./session.js";
 export type { AgentAssembly, ModelRequestContext, PromptSection } from "./agent.js";
 // Session-title generation lives in internal/ (an assembly detail of Session.generateTitle);

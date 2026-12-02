@@ -1133,6 +1133,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const returnedSteering = deps.manager.returnedSteeringOf(row.sessionId);
     const pendingFollowUps = deps.manager.pendingFollowUpsOf(row.sessionId);
     const subagents = deps.manager.subagentsOf(row.sessionId);
+    const modelSwitchFailure = deps.manager.modelSwitchFailure(row.sessionId);
     const initialEvents: ServerEvent[] = [
       {
         type: "task_state",
@@ -1147,6 +1148,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         ...(returnedSteering.length > 0 ? { returnedSteering } : {}),
         ...(pendingFollowUps.length > 0 ? { pendingFollowUps } : {}),
         ...(subagents.length > 0 ? { subagents } : {}),
+        ...(modelSwitchFailure ? { modelSwitchFailure } : {}),
       },
       ...deps.manager.pendingApprovals(row.sessionId).map((p) => ({
         type: "approval_request" as const,
@@ -1627,8 +1629,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   // In-session model switch (see SessionSwitchModelRequest): the complete (provider, modelId)
   // pair, nothing inferred — one half alone is a 400 like everywhere else a model is named.
-  // 202 when the switch streams as a compaction; 200 with the fresh DTO when a Session that
-  // never ran switched inside the call (the manager tells the two apart).
+  // 202 when the switch streams as a compaction; 200 with the fresh DTO when a Session switched
+  // inside the call (lossless `"preserve"`, same-model no-op, or a Session that never ran).
   app.post("/:sessionId/switch-model", async (c) => {
     const row = resolveSession(c);
     const body = await readJson(c);
@@ -1636,10 +1638,29 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       provider: requireString(body, "provider", { minLen: 1 }),
       modelId: requireString(body, "modelId", { minLen: 1 }),
     };
+    const rawMode = (body as { mode?: unknown }).mode;
+    if (
+      rawMode !== undefined &&
+      rawMode !== "auto" &&
+      rawMode !== "preserve" &&
+      rawMode !== "compact"
+    ) {
+      throw new HttpError(
+        400,
+        "bad_request",
+        'Invalid field "mode": expected "auto", "preserve", or "compact".',
+      );
+    }
     const whenIdle = optionalBoolean(body, "whenIdle");
-    const outcome = await deps.manager.startSwitch(row.sessionId, ref, whenIdle);
+    const outcome = await deps.manager.startSwitch(row.sessionId, ref, whenIdle, rawMode);
     if (!outcome.switched) {
-      return c.json({ sessionId: outcome.sessionId } satisfies TaskCreateResponse, 202);
+      return c.json(
+        {
+          sessionId: outcome.sessionId,
+          ...(outcome.queued ? { queued: true } : {}),
+        } satisfies TaskCreateResponse,
+        202,
+      );
     }
     // Re-read after the switch: the manager moved the row to the new pair inside the call. A
     // row gone meanwhile (deleted during the request) is a 404, not the pre-switch row — that

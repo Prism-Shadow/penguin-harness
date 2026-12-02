@@ -330,6 +330,8 @@ describe("POST /switch-model", () => {
       { provider: 1, modelId: "m-beta" },
       { provider: "", modelId: "m-beta" },
       { ...B, whenIdle: "yes" },
+      { ...B, mode: "bogus" },
+      { ...B, mode: 42 },
     ]) {
       const res = await api.post(url, body);
       expect(res.status).toBe(400);
@@ -338,13 +340,103 @@ describe("POST /switch-model", () => {
     expect(row().modelId).toBe(A.modelId);
   });
 
-  it("409 same_model: the target is the model the Session already runs on", async () => {
+  it("200 no-op: switching to the model the Session already runs on succeeds cleanly without calling core", async () => {
     const fake = switchFake(A, { kind: "inline" });
     adopt(fake);
     const res = await api.post(url, A);
-    expect(res.status).toBe(409);
-    expect(await errorCode(res)).toBe("same_model");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ session: { sessionId: SID, ...A } });
     expect(fake.signals).toHaveLength(0); // core was never asked
+  });
+
+  it.each(["context_exceeds_target", "unsupported_preserve"] as const)(
+    "409 %s: synchronous preserve refusal leaves the Session row untouched",
+    async (reason) => {
+      adopt(
+        switchFake(A, {
+          kind: "throw",
+          error: new ModelSwitchRefusedError(reason, `refused with ${reason}`),
+        }),
+      );
+      const res = await api.post(url, { ...B, mode: "preserve" });
+      expect(res.status).toBe(409);
+      expect(await errorCode(res)).toBe(reason);
+      expect(t.deps.manager.statusOf(SID)).toBe("idle");
+      expect(row()).toMatchObject(A);
+    },
+  );
+
+  it("200 preserve: commits session_update inline, updates the row, and never enters compacting", async () => {
+    const fake = switchFake(A, { kind: "inline" });
+    fake.switchModel = async function* (opts) {
+      fake.provider = opts.provider;
+      fake.modelId = opts.modelId;
+      yield sessionUpdate({ provider: opts.provider, model_id: opts.modelId });
+      return "completed";
+    };
+    adopt(fake);
+    const feed = listen();
+    const res = await api.post(url, { ...B, mode: "preserve" });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ session: { sessionId: SID, ...B } });
+    expect(feed.states()).not.toContain("compacting");
+    expect(feed.kinds()).toEqual(["session_update"]);
+    expect(row()).toMatchObject(B);
+  });
+
+  it("whenIdle + mode preserve: deferred context_exceeds_target aborts without compacting, emits modelSwitchFailure on task_state, and keeps the active model", async () => {
+    const gate = gatePromise();
+    const fake = switchFake(A, {
+      kind: "throw",
+      error: new ModelSwitchRefusedError(
+        "context_exceeds_target",
+        "Current context exceeds target budget",
+      ),
+    });
+    let receivedMode: string | undefined;
+    const origSwitch = fake.switchModel!;
+    fake.switchModel = async function* (opts) {
+      receivedMode = opts.mode;
+      return yield* origSwitch.call(fake, opts);
+    };
+    fake.run = async function* () {
+      await gate.promise;
+      yield assistantText("active run reply");
+    };
+    adopt(fake);
+
+    const sseFailures: Array<unknown> = [];
+    const unsub = t.deps.channels.get(SID).subscribe((evt) => {
+      if (evt.event !== "server_event") return;
+      const parsed = JSON.parse(evt.data) as {
+        type?: string;
+        modelSwitchFailure?: unknown;
+      };
+      if (parsed.type === "task_state" && parsed.modelSwitchFailure !== undefined) {
+        sseFailures.push(parsed.modelSwitchFailure);
+      }
+    });
+
+    try {
+      await submit("active task");
+      const queued = await api.post(url, { ...B, whenIdle: true, mode: "preserve" });
+      expect(queued.status).toBe(202);
+      expect(await queued.json()).toMatchObject({ sessionId: SID, queued: true });
+      gate.resolve();
+      await expect.poll(async () => (await getInfo()).modelSwitchFailure).toBeDefined();
+
+      expect(receivedMode).toBe("preserve");
+      expect(row()).toMatchObject(A);
+      const failure = (await getInfo()).modelSwitchFailure;
+      expect(failure).toEqual({
+        ...B,
+        id: expect.any(String),
+        code: "context_exceeds_target",
+      });
+      expect(sseFailures).toContainEqual(failure);
+    } finally {
+      unsub();
+    }
   });
 
   it("409 model_not_configured: core finds no such entry in the Project config on disk", async () => {
@@ -1012,21 +1104,41 @@ describe("POST /switch-model", () => {
     /** Removes A from the Project config. */
     const removeA = (): Promise<void> => configure(false);
 
-    it("a model removed from the config is sent nothing: 202, the record naming B then the handoff naming A's Trace file, and the row on B", async () => {
+    it("a model removed from the config recovers losslessly under default mode (200) without compacting", async () => {
+      await traceOnA();
+      index();
+      await removeA();
+      const feed = listen();
+
+      const res = await api.post(url, B);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ session: { sessionId: SID, ...B } });
+      expect(feed.states()).not.toContain("compacting");
+      expect(feed.kinds()).toContain("session_update");
+      expect(row()).toMatchObject(B);
+      expect(usageModels()).toEqual([]);
+    });
+
+    it("a model removed from the config hands over by Trace path under explicit mode compact (202)", async () => {
       const file = await traceOnA();
       index();
       await removeA();
       const feed = listen();
 
-      expect((await api.post(url, B)).status).toBe(202);
+      expect((await api.post(url, { ...B, mode: "compact" })).status).toBe(202);
       await waitFor(() => feed.states().includes("idle"));
 
-      expect(feed.kinds()).not.toContain("compaction_begin");
+      expect(feed.kinds()).toContain("compaction_begin");
       expect(feed.kinds().slice(-2)).toEqual(["session_update", "text"]);
       const handoff = parseModelSwitchMessage(
         (feed.messages.at(-1)!.payload as { text: string }).text,
       );
-      expect(handoff).toEqual({ sessionId: SID, tracePath: file, workspace: t.root, ...prev(A) });
+      expect(handoff).toEqual({
+        sessionId: SID,
+        tracePath: file,
+        workspace: t.root,
+        ...prev(A),
+      });
       expect(row()).toMatchObject(B);
       expect(usageModels()).toEqual([]);
     });
@@ -1039,6 +1151,11 @@ describe("POST /switch-model", () => {
       const refused = await api.post(url, UNKNOWN);
       expect(refused.status).toBe(409);
       expect(await errorCode(refused)).toBe("model_not_configured");
+      // Same-model switch to the removed model A itself must ALSO refuse with 409 and never cache
+      // the unmoved stand-in entry.
+      const sameRemoved = await api.post(url, A);
+      expect(sameRemoved.status).toBe(409);
+      expect(await errorCode(sameRemoved)).toBe("model_not_configured");
       const task = await api.post(`/api/sessions/${SID}/tasks`, {
         input: [{ type: "text", text: "still on A?" }],
       });

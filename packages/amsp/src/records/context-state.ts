@@ -1,20 +1,17 @@
 /**
- * Whether a Trace file's context is closed, read back out of its records — the file-level rule
- * every reader that resumes, measures or windows a Session applies (the architecture spec's
- * replay rule 1).
+ * Whether a Trace file's context is closed, and which model its `session_update` timeline leaves
+ * in force — the file-level rules every reader that resumes, measures or windows a Session
+ * applies.
  *
- * A file's context is closed in two ways, which can hold at once:
- *   - **by a compaction**: its last `compaction_end` is `completed` and no `request_begin`
- *     follows it (`closingCompaction`);
- *   - **by a pending switch**: its last `session_update` that names a model has no
- *     `request_begin` after it (`pendingModel`) — the switch completed and the next file was
- *     never opened.
- *
- * "No `request_begin` after it" is the test for both because, once a context is closed, the
- * first record the engine writes for the next one opens the next file. What stays behind in the
- * old file can only be records the Session writes itself — Task records, a stop hook's `hook`
- * record, `session_update`, and the input, connect pair and `abort` of a first run stopped
- * during its MCP connect — and none of them is a `request_begin`.
+ * - **Context closure (`closingCompaction`)**: a file's context is closed when its last
+ *   `compaction_end` is `completed` and no `request_begin` follows it. Closing model switches
+ *   write a completed `compaction_end` before `session_update`; lossless `"preserve"` switches
+ *   append `session_update` without a closing compaction pair, keeping the shard open.
+ * - **Trailing unstarted switch (`pendingModel`)**: the last `session_update` naming a model
+ *   when no `request_begin` follows it (used after a closing compaction, before a post-switch
+ *   request, and for pre-PRFC-0043 trailing switch compatibility).
+ * - **Latest active switch (`latestUpdatedModel`)**: the last `session_update` naming a model
+ *   anywhere in the shard, whether or not later requests ran on it.
  *
  * Only the main Session's records count (a Trace holds no other; a stream relays its children's
  * with an `origin`). Browser-safe: the Web App reads the same records off the same envelopes.
@@ -56,8 +53,8 @@ export function updatedModel(msg: AmspRecord): { provider: string; model_id: str
 }
 
 /**
- * The model a completed switch left for the next context: the last `session_update` that names
- * one, when no `request_begin` follows it; undefined otherwise.
+ * The model a trailing `session_update` names when no `request_begin` follows it; undefined
+ * otherwise.
  */
 export function pendingModel(
   messages: readonly AmspRecord[],
@@ -66,6 +63,20 @@ export function pendingModel(
     const msg = messages[i]!;
     if (eventType(msg) === "request_begin") return undefined;
     const model = updatedModel(msg);
+    if (model !== undefined) return model;
+  }
+  return undefined;
+}
+
+/**
+ * The latest model any main-Session `session_update` in `messages` names, whether or not later
+ * requests ran on it; undefined when the shard holds no model-naming `session_update`.
+ */
+export function latestUpdatedModel(
+  messages: readonly AmspRecord[],
+): { provider: string; model_id: string } | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const model = updatedModel(messages[i]!);
     if (model !== undefined) return model;
   }
   return undefined;

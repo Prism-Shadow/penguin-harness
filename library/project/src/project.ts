@@ -204,6 +204,11 @@ export type ServerEvent =
        * text. Refreshed on every child run start/settle.
        */
       subagents?: SubagentRuntimeInfo[];
+      /**
+       * Latest unaccepted or failed model switch on this Session (absent = none), including
+       * deferred `whenIdle` `"preserve"` refusals (`code: "context_exceeds_target"`).
+       */
+      modelSwitchFailure?: ModelRefDto & { id: string; code?: string };
     }
   /** The Session lifecycle events — declared with the session domain, which owns them (see SessionServiceEvent). */
   | SessionCreatedEvent

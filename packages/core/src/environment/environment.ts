@@ -192,6 +192,8 @@ export class Environment implements EnvironmentInterface {
   private mcp!: McpToolProvider | null;
   /** Long-running command session registry: constructed within this Environment and shared between exec_command / input_command. */
   private readonly commandSessions: CommandSessionManager;
+  /** Snapshot of the currently active vault map for staged reconfiguration rollback. */
+  private currentVault: Record<string, string>;
   /** Background subagent session registry: constructed within this Environment and shared between run_subagent / input_subagent. */
   private readonly subagentSessions: SubagentSessionManager;
   /** The injected child-agent runner (null for embedders without one): the host resume fallback needs it outside any tool call. */
@@ -227,6 +229,7 @@ export class Environment implements EnvironmentInterface {
         ? { scratchpadDir: config.sessionScratchpadDir }
         : {}),
     });
+    this.currentVault = { ...(config.vault ?? {}) };
     this.sessionScratchpadDir = config.sessionScratchpadDir ?? null;
     this.confineSpawn = config.confineSpawn;
     this.subagentSessions = new SubagentSessionManager();
@@ -344,19 +347,64 @@ export class Environment implements EnvironmentInterface {
     vault: Record<string, string>;
     visionDescriber?: VisionDescriberService | null;
   }): void {
+    this.stageReconfigure(config).commit();
+  }
+
+  /**
+   * Stages an Environment reconfiguration without closing outgoing MCP server connections until
+   * `commit()` runs; `rollback()` closes any newly opened MCP connections and restores the
+   * previous MCP connections, toolset, visionDescriber, and vault intact.
+   */
+  stageReconfigure(config: {
+    toolConfig: ToolConfig;
+    vault: Record<string, string>;
+    visionDescriber?: VisionDescriberService | null;
+  }): { commit: () => void; rollback: () => void } {
+    const prevMcp = this.mcp;
+    const prevToolConfig = this.toolConfig;
+    const hadVisionDescriber = Object.hasOwn(this.services, "visionDescriber");
+    const prevVisionDescriber = this.services.visionDescriber;
+    const prevVault = { ...this.currentVault };
+
     const servers = config.toolConfig.mcpServers;
-    if (this.mcp && servers.length > 0) {
-      this.mcp.reconfigure(servers, config.vault);
+    let mcpStage: { commit: () => void; rollback: () => void } | null = null;
+    let createdMcp: McpToolProvider | null = null;
+    if (prevMcp && servers.length > 0) {
+      mcpStage = prevMcp.stageReconfigure(servers, config.vault);
     } else {
-      this.mcp?.closeQuietly();
-      this.mcp = this.newMcpProvider(servers, config.vault);
+      createdMcp = this.newMcpProvider(servers, config.vault);
+      this.mcp = createdMcp;
     }
     if (config.visionDescriber !== undefined) {
       if (config.visionDescriber === null) delete this.services.visionDescriber;
       else this.services.visionDescriber = config.visionDescriber;
     }
     this.equip(config.toolConfig);
+    this.currentVault = { ...config.vault };
     this.commandSessions.setVault(config.vault);
+
+    return {
+      commit: () => {
+        if (mcpStage) mcpStage.commit();
+        else if (prevMcp && prevMcp !== createdMcp) prevMcp.closeQuietly();
+      },
+      rollback: () => {
+        if (mcpStage) {
+          mcpStage.rollback();
+        } else {
+          createdMcp?.closeQuietly();
+          this.mcp = prevMcp;
+        }
+        if (hadVisionDescriber) {
+          this.services.visionDescriber = prevVisionDescriber!;
+        } else {
+          delete this.services.visionDescriber;
+        }
+        this.equip(prevToolConfig);
+        this.currentVault = prevVault;
+        this.commandSessions.setVault(prevVault);
+      },
+    };
   }
 
   /** Configured MCP servers the next listTools() will contact — those without a live connection (never connected, failed, or changed by `reconfigure`); empty once every configured server is connected. Concrete-class surface for the composition layer's connect events. */

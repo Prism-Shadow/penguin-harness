@@ -41,10 +41,29 @@ describe("parseSwitchModelCommand", () => {
     });
   });
 
-  it("anything but exactly two tokens is a usage error (a model id never contains whitespace)", () => {
+  it("anything but <provider> <model_id> (plus at most one mode flag) is a usage error", () => {
     expect(parseSwitchModelCommand("/switch-model deepseek-v4-pro")).toEqual({ ok: false });
     expect(parseSwitchModelCommand("/switch-model openrouter claude opus 5")).toEqual({
       ok: false,
+    });
+    expect(parseSwitchModelCommand("/switch-model --preserve")).toEqual({ ok: false });
+    expect(parseSwitchModelCommand("/switch-model --compact")).toEqual({ ok: false });
+    expect(parseSwitchModelCommand("/switch-model --preserve --compact openai gpt-5.4")).toEqual({
+      ok: false,
+    });
+    expect(parseSwitchModelCommand("/switch-model --unknown openai gpt-5.4")).toEqual({
+      ok: false,
+    });
+  });
+
+  it("accepts --preserve or --compact in any token position and maps to mode", () => {
+    expect(parseSwitchModelCommand("/switch-model --preserve openai gpt-5.4")).toEqual({
+      ok: true,
+      target: { provider: "openai", modelId: "gpt-5.4", mode: "preserve" },
+    });
+    expect(parseSwitchModelCommand("/switch-model openai gpt-5.4 --compact")).toEqual({
+      ok: true,
+      target: { provider: "openai", modelId: "gpt-5.4", mode: "compact" },
     });
   });
 });
@@ -94,6 +113,27 @@ describe("switchModelRefusal (409 codes -> one localized line)", () => {
     const line = refuse("model_unavailable", "OPENROUTER_API_KEY is not set");
     expect(line).toBe(t.switchModelUnavailable(label, "OPENROUTER_API_KEY is not set"));
     expect(line).toContain("OPENROUTER_API_KEY is not set");
+  });
+
+  it("context_exceeds_target and unsupported_preserve localize in both EN and ZH", () => {
+    for (const lang of ["en", "zh"] as const) {
+      const m = getMessages(lang);
+      const exceeds = switchModelRefusal(
+        { code: "context_exceeds_target", detail: "150k > 24k" },
+        target,
+        "default_project",
+        m,
+      );
+      const unsupported = switchModelRefusal(
+        { code: "unsupported_preserve", detail: "stateless adapter" },
+        target,
+        "default_project",
+        m,
+      );
+      expect(exceeds).toBe(m.switchModelContextExceedsTarget(label, "150k > 24k"));
+      expect(unsupported).toBe(m.switchModelUnsupportedPreserve(label, "stateless adapter"));
+      expect(exceeds).not.toBe(unsupported);
+    }
   });
 
   it("an unknown code is left to the caller", () => {

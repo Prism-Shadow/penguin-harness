@@ -223,7 +223,7 @@ partial_text(start) → partial_text(delta) → … → partial_text(stop) → t
 
 Session 在每个 Task 两侧各写一条：一次 Prompt 的执行，加上随后 stop 钩子留下的 `hook` 记录。stop 钩子以 `continue` 续出的 Task（例如 goal 的一轮）各成一对。手动压缩与模型切换不是 Task，不写这对记录。载荷只有类型：Task 如何结束，由这对记录之间的记录读出（`abort`、终局的 `request_end` 或 `compaction_end`）；由谁发起，由输入本身读出。抛出异常的 Task 不写 `task_end`，因此未闭合的 `task_begin` 表示该 Task 没有走到终点。这对记录在 Trace 中的位置见 [Trace 设计](/sessions-and-traces#trace-设计)。
 
-`session_update` 记录 Session 级运行设置的一次变更，载荷只列出变更后的取值，字段沿用该设置在别处的名字。目前只有一项设置，即模型：`provider` 与 `model_id` 同 `session_meta` 中的这对字段，指 Session **下一个**上下文所用的模型。会话内切换模型完成时，Session 经自己的 Trace 出口写下它，与写 Task 记录相同，从不触发开档：它写在被离开的上下文的文件末尾，有压缩时位于 `compaction_end` 之后，并在写入时推入输出流，恰好一次。在其后出现 `request_begin` 之前，该文件的上下文视为已关闭，下一个上下文开在它所记的模型上；多条时取最后一条。它不是消息，不开启 Task，也不参与 Task 用时的计算。它之所以是明示例外，是因为从切换完成到下一个文件的 `session_meta` 之间，没有别的记录记下目标模型。此前写下的 Trace 不带这条记录，读端由前后两条 `session_meta` 推导切换。
+`session_update` 记录 Session 级运行设置的一次变更，载荷只列出变更后的取值，字段沿用该设置在别处的名字。目前只有一项设置，即模型：`provider` 与 `model_id` 同 `session_meta` 中的这对字段，指 Session 从这一刻起所用的模型（以及轮转后下一个上下文开启时所用的模型）。会话内切换模型完成时，Session 经自己的 Trace 出口写下它，与写 Task 记录相同，从不触发开档：原地无损切换在当前打开的分片内推进生效模型而不关闭上下文；压缩切换则写在关闭该分片的完成 `compaction_end` 之后，并在写入时推入输出流，恰好一次。连续多条时取最后一条。它不是消息，不开启 Task，也不参与 Task 用时的计算。此前写下的 Trace 不带这条记录，读端由前后两条 `session_meta` 推导切换。
 
 凡是报告失败的 payload 都带同一对错误字段：`error_code` 是稳定、机器可读的原因码，渲染层据此做本地化；`error_message` 是失败的原始文本，原样展示。完整定义如下：
 
@@ -246,6 +246,7 @@ type ErrorCode =
   | "image_rejected"          // a rejected request whose input held images, retried with them replaced
   | "unsupported"             // a deterministic client-side rejection (fast mode without a fast tier)
   | "invalid_input"           // the input failed to assemble into a request
+  | "unavailable"             // local model/credential config absent or summarization off on hand-off
   // MCP connect failures (per-server results of mcp_connect_end)
   | "connect_failed"          // the server could not connect or list its tools
   | "mcp_needs_setup"         // not contacted: the vault lacks a key the entry references

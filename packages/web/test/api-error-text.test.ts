@@ -59,6 +59,8 @@ describe("apiErrorText", () => {
       "same_model",
       "model_not_configured",
       "model_unavailable",
+      "context_exceeds_target",
+      "unsupported_preserve",
       "compaction_not_configured",
       "task_in_progress",
       "compacting",

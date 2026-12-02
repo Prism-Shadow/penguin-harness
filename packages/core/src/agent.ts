@@ -15,6 +15,7 @@
  * `state` is the load-time snapshot, used for identity and initialization; no Session runs on
  * it.
  */
+import { mkdirSync, writeFileSync } from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -37,6 +38,7 @@ import {
   loadAgentVault,
   loadProjectConfig,
   listInstalledHooks,
+  agentDir,
   projectDir,
   resolveSessionMemory,
   providerConnectionShape,
@@ -49,6 +51,7 @@ import {
   sessionScratchpadDir,
   systemConfigPath,
   tracesDir,
+  updateSystemPromptModelIdentity,
   type AgentState,
   type CompactionConfig,
   type InstalledHook,
@@ -61,7 +64,10 @@ import {
   DEFAULT_MAX_CONTEXT_LENGTH,
   GenerativeModel,
   ToolCallIdAllocator,
+  buildConnectionKey,
   effectiveMaxContextLength,
+  projectWireMessages,
+  type TurnOriginIdentity,
 } from "./llm/index.js";
 import { unreachableModel } from "./llm/unreachable-model.js";
 import { Environment } from "./environment/index.js";
@@ -82,6 +88,7 @@ import type {
   SessionConfig,
   SessionOpenContextOptions,
   SessionOpenedContext,
+  StagedPreservedContext,
 } from "./session.js";
 import {
   createTempWorkspace,
@@ -342,7 +349,11 @@ interface SessionRuntime {
    * stays instant and the records stream on the run. The same opening procedure as
    * `openNextContext`: only what is being opened differs.
    */
-  bootstrap: (opts: OpenContextOptions) => Promise<{ llm: GenerativeModel }>;
+  bootstrap: (opts: OpenContextOptions) => Promise<{
+    llm: GenerativeModel;
+    origin: TurnOriginIdentity;
+    carryOverOverride?: AmspRecord[];
+  }>;
   /**
    * Opens the context that follows a completed compaction (see ContextEngineDeps.openNextContext):
    * the whole configuration assembled anew from the Agent State, the Environment re-equipped
@@ -358,6 +369,7 @@ interface SessionRuntime {
   modelSwitch: ModelSwitchSupport;
 
   createBareLLM: () => GenerativeModel;
+  recordCommittedRequest: (shardFile: string, origin: TurnOriginIdentity | undefined) => void;
   /** The child-session runner the run_subagent tool uses; sessionHooks' subagent spawner shares it. */
   subagentRunner: SubagentRunner;
 }
@@ -817,9 +829,12 @@ export class Agent {
     // object's load-time snapshot — a long-lived Agent, a self-spawned subagent's for
     // instance, would otherwise start Sessions on stale configuration).
     const context = await this.assembleContext(spec, modelEntry);
-    const rt = this.buildRuntime(spec, context);
+    let trace!: Writer;
+    const rt = this.buildRuntime(spec, context, {
+      getShardFile: () => path.basename(trace.currentPath()),
+    });
 
-    const trace = new Writer({
+    trace = new Writer({
       tracesDir: tracesDir(this.state.root, this.state.projectId, this.state.agentId),
       sessionId,
     });
@@ -880,9 +895,50 @@ export class Agent {
       () => undefined,
       sessionScratchpadDir(this.state.root, this.state.projectId, this.state.agentId, sessionId),
     )();
-    const resumed = resumeTrace(await readTraceTolerant(located.path), {
+    const rawRecords = await readTraceTolerant(located.path);
+    const peekMeta = rawRecords.find(isSessionMeta)?.payload as SessionMetaPayload | undefined;
+    const peekLatestUpdate = (() => {
+      for (let i = rawRecords.length - 1; i >= 0; i--) {
+        const m = rawRecords[i]!;
+        if (m.type === "event_msg" && (m.origin?.length ?? 0) === 0) {
+          const p = m.payload as { type?: string; provider?: unknown; model_id?: unknown };
+          if (
+            p.type === "session_update" &&
+            typeof p.provider === "string" &&
+            p.provider !== "" &&
+            typeof p.model_id === "string" &&
+            p.model_id !== ""
+          ) {
+            return { provider: p.provider, model_id: p.model_id };
+          }
+        }
+      }
+      return undefined;
+    })();
+    const peekRef: ModelRef | undefined =
+      peekLatestUpdate ??
+      (peekMeta && typeof peekMeta.provider === "string" && typeof peekMeta.model_id === "string"
+        ? { provider: peekMeta.provider, model_id: peekMeta.model_id }
+        : undefined);
+    const peekConfigured = peekRef ? getModel(this.projectConfig, peekRef) : undefined;
+
+    const originsPath = path.join(
+      agentDir(this.state.root, this.state.projectId, this.state.agentId),
+      ".session-origins",
+      `${sessionId}.json`,
+    );
+    const savedLedger = await readShardOriginLedger(originsPath, path.basename(located.path));
+
+    const resumed = resumeTrace(rawRecords, {
       tracePath: located.path,
       ...(handoffNote !== undefined ? { handoffNote } : {}),
+      ...(peekConfigured?.context_window !== undefined
+        ? { targetContextWindow: peekConfigured.context_window }
+        : {}),
+      ...(peekConfigured !== undefined
+        ? { targetModelHasVision: peekConfigured.vision !== false }
+        : {}),
+      ...(savedLedger !== null ? { knownModernShard: true } : {}),
     });
     if (!resumed.meta) {
       throw new Error(`Trace is missing session_meta and cannot be resumed: ${located.path}`);
@@ -911,15 +967,11 @@ export class Agent {
       );
     }
 
-    // The Model carries over from the Trace (the latest file's paired reference, or the target
-    // of a completed switch whose session_update is still pending there — the next context
-    // opens on it) and must still be present in the Project config, with a client that can be
-    // built — unless the caller resumes only to switch away from it (see
-    // ResumeSessionOptions.allowUnreachableModel).
-    const ref: ModelRef = resumed.pendingModel ?? {
-      provider: meta.provider,
-      model_id: meta.model_id,
-    };
+    // The active model follows the shard's `session_meta` advanced by every `session_update`
+    // record (both before and after post-switch requests), and must still be present in the
+    // Project config unless resuming only to switch away (`allowUnreachableModel`).
+    const metaRef: ModelRef = { provider: meta.provider, model_id: meta.model_id };
+    const ref: ModelRef = resumed.activeModel ?? resumed.pendingModel ?? metaRef;
     const configured = getModel(this.projectConfig, ref);
     let unreachable: string | undefined;
     try {
@@ -935,21 +987,15 @@ export class Agent {
       if (!opts.allowUnreachableModel) throw err;
       unreachable = err instanceof Error ? err.message : String(err);
     }
-    // An unconfigured model's context is assembled on what its own Trace recorded of it (a
-    // pending switch's target has no record of its window).
+    // An unconfigured model's context is assembled on what its own Trace recorded of it (only
+    // when the shard has not switched away from the `session_meta` model).
     const modelEntry: ModelEntry = configured ?? {
       ...ref,
-      ...(typeof meta.model_context_window === "number" && resumed.pendingModel === undefined
+      ...(typeof meta.model_context_window === "number" && sameModelRef(ref, metaRef)
         ? { context_window: meta.model_context_window }
         : {}),
     };
 
-    // No level at resume: the host re-applies its stored value (Session.thinkingLevel) when it holds one,
-    // and contexts opened without a pin read the Agent config's chain (the same chain
-    // createSession uses). The source carries over from the original session_meta (a
-    // resumed subagent / scheduled / CLI Session stays what it was); the on-disk value is
-    // untrusted and is narrowed (a Trace from before the source was required reads as
-    // `user`, the retired `benchmark` as `cli`, junk as `user`).
     const spec: SessionSpec = {
       sessionId,
       workspaceDir,
@@ -959,50 +1005,160 @@ export class Agent {
       subagentDepth: 0,
       source: normalizeSessionSource(meta.source),
     };
-    // The context follows the Trace. A closed context (a completed compaction, or a switch
-    // whose session_update is pending) is opened here for the first time — nothing was produced under any configuration yet — so it is
-    // assembled from the current Agent State exactly as the compaction would have opened it,
-    // and the rotation deferred to the first write records its meta at the new file's head.
-    // An open context keeps the system prompt its file recorded — the history replayed into
-    // it was produced under that request prefix — while its tools, Environment, vault and
-    // run parameters can only come from the current Agent State: the Trace records no
-    // executable configuration (tool definitions travel with every Request and are not part
-    // of the history). The thinking level is a per-request parameter, not part of the
-    // recorded prefix: it resolves from the pin and the config like on any other open.
+
+    const frozenBasePrompt = relocatedSystemPrompt(this.state.root, meta.system_prompt);
+    const activeOpenPrompt = updateSystemPromptModelIdentity(frozenBasePrompt, {
+      provider: ref.provider,
+      modelId: ref.model_id,
+    });
     const context = await this.assembleContext(
       spec,
       modelEntry,
-      resumed.contextClosed
-        ? {}
-        : { systemPrompt: relocatedSystemPrompt(this.state.root, meta.system_prompt) },
+      resumed.contextClosed ? {} : { systemPrompt: activeOpenPrompt },
     );
-    const rt = this.buildRuntime(spec, context, { validateClient: unreachable === undefined });
+    const priorCommittedRequests = resumed.contextClosed
+      ? 0
+      : rawRecords.filter(
+          (m) =>
+            m.type === "event_msg" &&
+            (m.origin?.length ?? 0) === 0 &&
+            (m.payload as { type?: string; status?: string }).type === "request_end" &&
+            (m.payload as { status?: string }).status === "completed",
+        ).length;
+    let trace!: Writer;
+    const rt = this.buildRuntime(spec, context, {
+      validateClient: unreachable === undefined,
+      getShardFile: () => path.basename(trace.currentPath()),
+      ...(savedLedger && !resumed.contextClosed
+        ? { initialLedger: savedLedger }
+        : priorCommittedRequests > 0
+          ? {
+              initialLedger: {
+                shardFile: path.basename(located.path),
+                requests: Array.from({ length: priorCommittedRequests }, () => ({
+                  provider: "",
+                  modelId: "",
+                  connectionKey: "",
+                })),
+              },
+            }
+          : {}),
+    });
 
-    // History is injected once into the freshly built context object as part of the lazy
-    // bootstrap (setHistory is only used on resume); Session cumulative Token counts carry
-    // over the same way. The wrap keeps the descriptive error: bad tool arguments in the
-    // history (e.g. truncated JSON written by a third-party OpenAI-compatible endpoint)
-    // throw a raw SyntaxError during conversion, and the message must indicate Trace
-    // history corruption rather than a regular runtime error. With the bootstrap being
-    // lazy, that corruption now surfaces on the first run instead of at resume time —
-    // the price of a resume that no longer blocks on MCP connects.
-    const bootstrap: typeof rt.bootstrap = async (opts) => {
-      const r = await rt.bootstrap(opts);
-      if (resumed.history.length > 0) {
-        try {
-          r.llm.setHistory(resumed.history);
-        } catch (err) {
-          const detail = err instanceof Error ? err.message : String(err);
-          throw new Error(
-            `Resume failed: the Trace history could not be injected (records may be corrupted, e.g. invalid tool-argument JSON): ${detail}`,
-          );
+    // Resolve each replayed committed request's origin strictly from the recorded shard-origin
+    // ledger (`requests[requestIndex]`) so a post-run `base_url` / `client_type` edit, multiple
+    // switches before a deferred rotation, or an unverified shard never treats foreign or
+    // invalidated opaque reasoning as native.
+    const resolveOrigin = (
+      orig: TurnOriginIdentity | undefined,
+    ): TurnOriginIdentity | undefined => {
+      if (!orig) return undefined;
+      const recorded =
+        savedLedger && orig.requestIndex !== undefined
+          ? savedLedger.requests[orig.requestIndex]
+          : undefined;
+      const verifiedConnectionKey =
+        recorded && recorded.provider === orig.provider && recorded.modelId === orig.modelId
+          ? recorded.connectionKey
+          : undefined;
+      const verifiedToolsJson =
+        orig.toolsJson ??
+        (recorded && recorded.provider === orig.provider && recorded.modelId === orig.modelId
+          ? recorded.toolsJson
+          : undefined);
+      return {
+        provider: orig.provider,
+        modelId: orig.modelId,
+        ...(verifiedConnectionKey !== undefined ? { connectionKey: verifiedConnectionKey } : {}),
+        ...(verifiedToolsJson !== undefined ? { toolsJson: verifiedToolsJson } : {}),
+        ...(orig.spanIndex !== undefined ? { spanIndex: orig.spanIndex } : {}),
+        ...(orig.requestIndex !== undefined ? { requestIndex: orig.requestIndex } : {}),
+        systemPrompt: updateSystemPromptModelIdentity(frozenBasePrompt, {
+          provider: orig.provider,
+          modelId: orig.modelId,
+        }),
+      };
+    };
+    const enrichedHistoryOrigins = resumed.historyOrigins?.map(resolveOrigin);
+    const enrichedCarryOrigins = resumed.carryOverOrigins?.map(resolveOrigin);
+    const activeCred = configured
+      ? entryCredential(configured, this.projectConfig, spec.credentialOverride)
+      : undefined;
+    const initialOrigin: TurnOriginIdentity = {
+      provider: ref.provider,
+      modelId: ref.model_id,
+      ...(activeCred
+        ? {
+            connectionKey: buildConnectionKey({
+              clientType: activeCred.clientType,
+              baseUrl: activeCred.baseUrl,
+            }),
+          }
+        : {}),
+      systemPrompt: context.systemPrompt,
+    };
+
+    let projectedCarryOver: AmspRecord[] = resumed.carryOver;
+    if (unreachable === undefined && !resumed.contextClosed && resumed.carryOver.length > 0) {
+      const wireCaps = await rt.createBareLLM().probeWireCapabilities();
+      projectedCarryOver = projectWireMessages({
+        history: resumed.history,
+        historyOrigins: enrichedHistoryOrigins,
+        carryOver: resumed.carryOver,
+        carryOverOrigins: enrichedCarryOrigins,
+        target: {
+          provider: ref.provider,
+          modelId: ref.model_id,
+          ...(wireCaps.connectionKey !== undefined
+            ? { connectionKey: wireCaps.connectionKey }
+            : {}),
+          systemPrompt: context.systemPrompt,
+          modelHasVision: modelEntry.vision !== false && wireCaps.supportsImages,
+          supportsInlineData: wireCaps.supportsInlineData,
+          toolCallIdMode: wireCaps.toolCallIdMode,
+        },
+      }).carryOver;
+    }
+
+    const bootstrap: typeof rt.bootstrap = async (bOpts) => {
+      const r = await rt.bootstrap(bOpts);
+      if (!resumed.contextClosed && (resumed.history.length > 0 || resumed.carryOver.length > 0)) {
+        const wireCaps = await r.llm.probeWireCapabilities();
+        const projected = projectWireMessages({
+          history: resumed.history,
+          historyOrigins: enrichedHistoryOrigins,
+          carryOver: resumed.carryOver,
+          carryOverOrigins: enrichedCarryOrigins,
+          target: {
+            provider: ref.provider,
+            modelId: ref.model_id,
+            ...(wireCaps.connectionKey !== undefined
+              ? { connectionKey: wireCaps.connectionKey }
+              : {}),
+            systemPrompt: context.systemPrompt,
+            ...(r.origin.toolsJson !== undefined ? { toolsJson: r.origin.toolsJson } : {}),
+            modelHasVision: modelEntry.vision !== false && wireCaps.supportsImages,
+            supportsInlineData: wireCaps.supportsInlineData,
+            toolCallIdMode: wireCaps.toolCallIdMode,
+          },
+        });
+        if (projected.history.length > 0 || projected.usedToolCallIds.length > 0) {
+          try {
+            r.llm.setHistory(projected.history, projected.usedToolCallIds);
+          } catch (err) {
+            const detail = err instanceof Error ? err.message : String(err);
+            throw new Error(
+              `Resume failed: the Trace history could not be injected (records may be corrupted, e.g. invalid tool-argument JSON): ${detail}`,
+            );
+          }
         }
+        return { ...r, carryOverOverride: projected.carryOver };
       }
       return r;
     };
 
     // Continue writing to the original Trace file (the Trace only records real messages; synthesized paired placeholders are re-emitted in memory alongside carry-over).
-    const trace = new Writer({
+    trace = new Writer({
       tracesDir: dir,
       sessionId,
       dateDir: located.dateDir,
@@ -1047,20 +1203,18 @@ export class Agent {
       // session_meta is already in the original Trace file, so it isn't rewritten; on the first write after a compaction-triggered rotation, the file is split first.
       metaAlreadyWritten: true,
       initialEngineState: {
-        carryOver: resumed.carryOver,
+        carryOver: projectedCarryOver,
+        canonicalCarryOver: resumed.carryOver,
+        ...(enrichedCarryOrigins ? { canonicalCarryOverOrigins: enrichedCarryOrigins } : {}),
+        canonicalHistory: resumed.history,
+        ...(enrichedHistoryOrigins ? { canonicalHistoryOrigins: enrichedHistoryOrigins } : {}),
+        initialOrigin,
         ...(resumed.pendingSummary ? { pendingSummary: resumed.pendingSummary } : {}),
         ...(resumed.openingSummary ? { openingSummary: resumed.openingSummary } : {}),
         sessionTurns: resumed.sessionTurns,
         sessionTokens: resumed.sessionTokens,
         lastRequestTotal: resumed.lastRequestTotal,
         pendingTraceRotation: resumed.contextClosed,
-        // A closed context is one a completed compaction (or switch) opened: the same fact drives
-        // the deferred Trace rotation above and the "just compacted" compaction reason, but they
-        // are separate meanings and stay separate fields. A file past the first was opened by
-        // a compaction too, so one with no completed turn yet — a file an older harness opened
-        // eagerly for a switch, or any new context the process died in before its first
-        // answer — is just as freshly compacted (read structurally, from the index, never from
-        // its records).
         fromCompaction: resumed.contextClosed || (located.index > 1 && resumed.sessionTurns === 0),
       },
       resumedHistory: resumed.renderMessages,
@@ -1136,6 +1290,8 @@ export class Agent {
       cancelBootstrap: () => rt.environment.cancelMcpConnect(),
       environment: rt.environment,
       trace,
+      onRequestCommitted: (origin) =>
+        rt.recordCommittedRequest(path.basename(trace.currentPath()), origin),
       openNextContext: rt.openNextContext,
       // The first context's hooks; each context `openNextContext` opens brings its own.
       hooks: this.sessionHooks(rt.subagentRunner, context.hookPackages, spec),
@@ -1175,9 +1331,50 @@ export class Agent {
   private buildRuntime(
     spec: SessionSpec,
     initial: AssembledContext,
-    opts: { validateClient?: boolean } = {},
+    opts: {
+      validateClient?: boolean;
+      getShardFile?: () => string;
+      initialLedger?: ShardOriginLedger;
+    } = {},
   ): SessionRuntime {
     const { sessionId, workspaceDir, subagentDepth } = spec;
+    let activeLedger: ShardOriginLedger = opts.initialLedger
+      ? { shardFile: opts.initialLedger.shardFile, requests: [...opts.initialLedger.requests] }
+      : { shardFile: "", requests: [] };
+    const originsFilePath = path.join(
+      agentDir(this.state.root, this.state.projectId, this.state.agentId),
+      ".session-origins",
+      `${sessionId}.json`,
+    );
+    const markModernShard = (shardFile: string): void => {
+      if (!shardFile) return;
+      if (activeLedger.shardFile !== shardFile) {
+        activeLedger = { shardFile, requests: [] };
+      }
+      writeShardOriginLedgerSync(originsFilePath, {
+        shardFile: activeLedger.shardFile,
+        requests: [...activeLedger.requests],
+      });
+    };
+    const recordCommittedRequest = (
+      shardFile: string,
+      origin: TurnOriginIdentity | undefined,
+    ): void => {
+      if (!shardFile) return;
+      if (activeLedger.shardFile !== shardFile) {
+        activeLedger = { shardFile, requests: [] };
+      }
+      activeLedger.requests.push({
+        provider: origin?.provider ?? current.modelEntry.provider,
+        modelId: origin?.modelId ?? current.modelEntry.model_id,
+        connectionKey: origin?.connectionKey ?? "",
+        ...(origin?.toolsJson !== undefined ? { toolsJson: origin.toolsJson } : {}),
+      });
+      writeShardOriginLedgerSync(originsFilePath, {
+        shardFile: activeLedger.shardFile,
+        requests: [...activeLedger.requests],
+      });
+    };
     // The context the Session is running: the initial one, then whatever `openNextContext` last
     // opened (or a never-run Session's model switch re-assembled, see `modelSwitch` below). Its
     // model entry is the model the Session is on.
@@ -1573,7 +1770,7 @@ export class Agent {
     const openAssembled = async (
       context: AssembledContext,
       emit: OpenContextOptions["emit"],
-    ): Promise<{ llm: GenerativeModel }> => {
+    ): Promise<{ llm: GenerativeModel; origin: TurnOriginIdentity }> => {
       const pending = environment.pendingMcpServerNames();
       if (pending.length > 0) emit(mcpConnectBegin(pending));
       const tools = await environment.listTools();
@@ -1581,12 +1778,36 @@ export class Agent {
         emit(mcpConnectEnd(mcpConnectOutcome(environment.mcpConnectResults())));
       }
       emit(toolListReady(tools));
-      return { llm: buildLLM(context, tools) };
+      const llm = buildLLM(context, tools);
+      const wireCaps = await llm.probeWireCapabilities();
+      const cred = credentialsFor(context.modelEntry);
+      const connectionKey =
+        wireCaps.connectionKey ??
+        buildConnectionKey({
+          clientType: cred.clientType,
+          baseUrl: cred.baseUrl,
+        });
+      const toolsJson = JSON.stringify(tools);
+      return {
+        llm,
+        origin: {
+          provider: context.modelEntry.provider,
+          modelId: context.modelEntry.model_id,
+          connectionKey,
+          systemPrompt: context.systemPrompt,
+          toolsJson,
+        },
+      };
     };
 
     // The first context's opener (see SessionRuntime.bootstrap).
-    const bootstrap = async (opts: OpenContextOptions): Promise<{ llm: GenerativeModel }> =>
-      openAssembled(current, opts.emit);
+    const bootstrap = async (
+      bOpts: OpenContextOptions,
+    ): Promise<{ llm: GenerativeModel; origin: TurnOriginIdentity }> => {
+      const opened = await openAssembled(current, bOpts.emit);
+      if (opts.getShardFile) markModernShard(opts.getShardFile());
+      return opened;
+    };
 
     // Equips the Environment for a context: its toolset (selected for its model's type), its
     // vault, and the vision answer read_file needs.
@@ -1596,15 +1817,34 @@ export class Agent {
         vault: context.vault,
         visionDescriber: visionDescriberFor(context.modelEntry) ?? null,
       });
+    const stageEquip = (context: AssembledContext): { commit: () => void; rollback: () => void } =>
+      environment.stageReconfigure({
+        toolConfig: context.toolConfig,
+        vault: context.vault,
+        visionDescriber: visionDescriberFor(context.modelEntry) ?? null,
+      });
     // What an assembled context tells the Session and its engine beyond its LLM (see
     // SessionOpenedContext): its meta and engine settings, its vision answer, and the hooks
     // it runs with.
+    const originForContext = (context: AssembledContext): TurnOriginIdentity => {
+      const cred = credentialsFor(context.modelEntry);
+      return {
+        provider: context.modelEntry.provider,
+        modelId: context.modelEntry.model_id,
+        connectionKey: buildConnectionKey({
+          clientType: cred.clientType,
+          baseUrl: cred.baseUrl,
+        }),
+        systemPrompt: context.systemPrompt,
+      };
+    };
     const contextFacts = (context: AssembledContext): Omit<SessionOpenedContext, "llm"> => ({
       sessionMeta: sessionMeta(context.meta),
       maxTurns: context.maxTurns ?? -1,
       compaction: context.compaction,
       modelHasVision: context.modelEntry.vision !== false,
       hooks: this.sessionHooks(subagentRunner, context.hookPackages, spec),
+      origin: originForContext(context),
     });
     // A switch target's entry once the switch is under way (the opener, or the never-run
     // re-assembly): validated a moment ago, so one that is gone by now is a failure, not the
@@ -1645,14 +1885,15 @@ export class Agent {
       }
       equip(next);
       let llm: GenerativeModel;
+      let openedOrigin: TurnOriginIdentity;
       try {
-        ({ llm } = await openAssembled(next, emit));
+        ({ llm, origin: openedOrigin } = await openAssembled(next, emit));
       } catch (err) {
         equip(current);
         throw err;
       }
       current = next;
-      return { llm, ...contextFacts(next) };
+      return { llm, ...contextFacts(next), origin: openedOrigin };
     };
 
     // Bare LLM for one-off out-of-band requests (meta requests like generateTitle): the
@@ -1706,10 +1947,92 @@ export class Agent {
         }
       },
       reassembleInitialContext: async (ref) => {
-        const next = await this.assembleContext(spec, await switchTargetEntry(ref));
-        equip(next);
-        current = next;
-        return contextFacts(next);
+        const entry = await switchTargetEntry(ref);
+        const next = await this.assembleContext(spec, entry);
+        const envStage = stageEquip(next);
+        let tools: ToolDefinition[];
+        let llm: GenerativeModel;
+        try {
+          tools = await environment.listTools();
+          llm = buildLLM(next, tools);
+        } catch (err) {
+          envStage.rollback();
+          throw err;
+        }
+        return {
+          ...contextFacts(next),
+          llm,
+          tools,
+          contextWindow: entry.context_window,
+          commit: () => {
+            envStage.commit();
+            current = next;
+          },
+          rollback: () => {
+            envStage.rollback();
+          },
+        };
+      },
+      openPreservedContext: async ({
+        modelRef,
+        frozenSystemPrompt,
+      }): Promise<StagedPreservedContext> => {
+        const entry = await switchTargetEntry(modelRef);
+        const nextPrompt = updateSystemPromptModelIdentity(frozenSystemPrompt, {
+          provider: entry.provider,
+          modelId: entry.model_id,
+        });
+        const next = await this.assembleContext(spec, entry, { systemPrompt: nextPrompt });
+        const envStage = stageEquip(next);
+        const connectRecords: AmspRecord[] = [];
+        let tools: ToolDefinition[];
+        let llm: GenerativeModel;
+        let resolvedConnectionKey: string;
+        try {
+          const pending = environment.pendingMcpServerNames();
+          if (pending.length > 0) connectRecords.push(mcpConnectBegin(pending));
+          tools = await environment.listTools();
+          if (pending.length > 0) {
+            connectRecords.push(mcpConnectEnd(mcpConnectOutcome(environment.mcpConnectResults())));
+          }
+          llm = buildLLM(next, tools);
+          const wireCaps = await llm.probeWireCapabilities();
+          const cred = credentialsFor(entry);
+          resolvedConnectionKey =
+            wireCaps.connectionKey ??
+            buildConnectionKey({
+              clientType: cred.clientType,
+              baseUrl: cred.baseUrl,
+            });
+        } catch (err) {
+          envStage.rollback();
+          throw err;
+        }
+        const toolsJson = JSON.stringify(tools);
+        return {
+          opened: {
+            llm,
+            ...contextFacts(next),
+            origin: {
+              provider: entry.provider,
+              modelId: entry.model_id,
+              connectionKey: resolvedConnectionKey,
+              systemPrompt: nextPrompt,
+              toolsJson,
+            },
+          },
+          tools,
+          ...(connectRecords.length > 0 ? { connectRecords } : {}),
+          ...(entry.context_window !== undefined ? { contextWindow: entry.context_window } : {}),
+          commit: () => {
+            envStage.commit();
+            current = next;
+            if (opts.getShardFile) markModernShard(opts.getShardFile());
+          },
+          rollback: () => {
+            envStage.rollback();
+          },
+        };
       },
     };
 
@@ -1722,6 +2045,7 @@ export class Agent {
       modelSwitch,
 
       createBareLLM,
+      recordCommittedRequest,
       subagentRunner,
     };
   }
@@ -1836,4 +2160,39 @@ function runDetached(handle: SubagentHandle, messages: AmspRecord[], approve?: A
       handle.dispose();
     }
   })();
+}
+
+interface ShardRequestOriginEntry {
+  provider: string;
+  modelId: string;
+  connectionKey: string;
+  toolsJson?: string;
+}
+
+interface ShardOriginLedger {
+  shardFile: string;
+  requests: ShardRequestOriginEntry[];
+}
+
+async function readShardOriginLedger(
+  filePath: string,
+  expectedShardFile: string,
+): Promise<ShardOriginLedger | null> {
+  try {
+    const raw = await fs.readFile(filePath, "utf8");
+    const parsed = JSON.parse(raw) as Partial<ShardOriginLedger>;
+    if (parsed.shardFile !== expectedShardFile || !Array.isArray(parsed.requests)) return null;
+    return { shardFile: parsed.shardFile, requests: parsed.requests };
+  } catch {
+    return null;
+  }
+}
+
+function writeShardOriginLedgerSync(filePath: string, ledger: ShardOriginLedger): void {
+  try {
+    mkdirSync(path.dirname(filePath), { recursive: true });
+    writeFileSync(filePath, JSON.stringify(ledger), "utf8");
+  } catch {
+    // Best-effort sidecar: if unwritten, resume falls back to stripping unverified opaque blocks.
+  }
 }

@@ -611,7 +611,8 @@ describe("in-session model switch", () => {
     ]);
     expect(await h.files()).toEqual([`${SESSION_ID}_001.jsonl`]);
     const resumed = resumeTrace(left);
-    expect(resumed.contextClosed).toBe(true);
+    expect(resumed.contextClosed).toBe(false);
+    expect(resumed.activeModel).toEqual(MODEL_B);
     expect(resumed.pendingModel).toEqual(MODEL_B);
     expect(resumed.carryOver.map(textOf)).toEqual(["task one"]);
 
@@ -673,10 +674,11 @@ describe("in-session model switch", () => {
     expect(await readTrace(openPath)).toEqual([...before, all.at(-1)]);
     expect(h.trace.currentPath()).toBe(openPath);
     const resumed = resumeTrace(await readTrace(openPath));
-    expect(resumed.contextClosed).toBe(true);
+    expect(resumed.contextClosed).toBe(false);
+    expect(resumed.activeModel).toEqual(MODEL_B);
     expect(resumed.pendingModel).toEqual(MODEL_B);
-    expect(textOf(resumed.pendingSummary!)).toBe(SUMMARY_TEXT);
-    expect(resumed.carryOver.map(textOf)).toEqual(["task two"]);
+    expect(textOf(resumed.openingSummary!)).toBe(SUMMARY_TEXT);
+    expect(resumed.carryOver.map(textOf)).toEqual([SUMMARY_TEXT, "task two"]);
 
     await collect(h.session.run([userText("task three")], { approve: allowAll }));
     // In-process the aborted input is carried as-is (it never reached a request), the summary
@@ -830,9 +832,11 @@ describe("in-session model switch", () => {
     const left = await readTrace(bPath);
     expectFileEndsWithUpdateOn(left, MODEL_C);
     const resumed = resumeTrace(left);
+    expect(resumed.contextClosed).toBe(false);
+    expect(resumed.activeModel).toEqual(MODEL_C);
     expect(resumed.pendingModel).toEqual(MODEL_C);
-    expect(textOf(resumed.pendingSummary!)).toBe(SUMMARY_TEXT);
-    expect(resumed.carryOver.map(textOf)).toEqual(["task two"]);
+    expect(textOf(resumed.openingSummary!)).toBe(SUMMARY_TEXT);
+    expect(resumed.carryOver.map(textOf)).toEqual([SUMMARY_TEXT, "task two"]);
 
     await collect(h.session.run([userText("task three")], { approve: allowAll }));
     const opened = await readTrace(h.trace.currentPath());
@@ -937,8 +941,11 @@ describe("in-session model switch", () => {
     const left = await readTrace(midPath);
     expectFileEndsWithUpdateOn(left, MODEL_B);
     const resumed = resumeTrace(left);
+    expect(resumed.contextClosed).toBe(false);
+    expect(resumed.activeModel).toEqual(MODEL_B);
     expect(resumed.pendingModel).toEqual(MODEL_B);
-    expect(textOf(resumed.pendingSummary!)).toBe(SUMMARY_TEXT);
+    expect(textOf(resumed.openingSummary!)).toBe(SUMMARY_TEXT);
+    expect(resumed.carryOver.map(textOf)).toEqual([SUMMARY_TEXT]);
 
     await collect(h.session.run([userText("task two")], { approve: allowAll }));
     const opened = await readTrace(h.trace.currentPath());
@@ -1194,14 +1201,31 @@ describe("in-session model switch", () => {
 
     expect(result).toBe("completed");
     expect(llmA.calls).toHaveLength(1);
-    expect(compactionEvents(all)).toEqual([]);
-    expect(payloadTypes(all)).toEqual(["tool_list_ready", "session_update", "text"]);
+    expect(compactionEvents(all)).toEqual([
+      { type: "compaction_begin", reason: "manual", mode: "summarize", context: 50, turns: 1 },
+      {
+        type: "compaction_end",
+        reason: "manual",
+        mode: "summarize",
+        status: "completed",
+        error_code: "unavailable",
+        error_message: "model-a has no key",
+      },
+    ]);
+    expect(payloadTypes(all)).toEqual([
+      "compaction_begin",
+      "compaction_end",
+      "tool_list_ready",
+      "session_update",
+      "text",
+    ]);
     expectHandoff(textOf(all.at(-1)!), oldPath, MODEL_A);
-    // The left file gains the record alone.
-    expect(await readTrace(oldPath)).toEqual([...oldFile, all.at(-2)]);
+    // The left file gains the closing unavailable compaction pair, then session_update.
+    expect(await readTrace(oldPath)).toEqual([...oldFile, all[0], all[1], all.at(-2)]);
     expect(h.session.modelId).toBe(MODEL_B.model_id);
-    // A restart before B's first message regenerates the same handoff from A's file.
+    // A restart before B's first message reconstructs the exact `[model_switch_from]` handoff.
     const resumed = resumeTrace(await readTrace(oldPath), { tracePath: oldPath });
+    expect(resumed.contextClosed).toBe(true);
     expect(resumed.pendingModel).toEqual(MODEL_B);
     expect(textOf(resumed.pendingSummary!)).toBe(textOf(all.at(-1)!));
 
@@ -1849,7 +1873,17 @@ describe("in-session model switch", () => {
 
     expect(result).toBe("completed");
     expect(llmA.calls).toHaveLength(1);
-    expect(compactionEvents(all)).toEqual([]);
+    expect(compactionEvents(all)).toEqual([
+      { type: "compaction_begin", reason: "manual", mode: "summarize", context: 50, turns: 1 },
+      {
+        type: "compaction_end",
+        reason: "manual",
+        mode: "summarize",
+        status: "completed",
+        error_code: "unavailable",
+        error_message: "Context summarization is not configured.",
+      },
+    ]);
     expectHandoff(textOf(all.at(-1)!), oldPath, MODEL_A);
     expect(h.session.modelId).toBe(MODEL_B.model_id);
   });

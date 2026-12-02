@@ -254,6 +254,7 @@ export type RunOpts = {
 export interface SwitchModelOpts extends RunOpts {
   provider: string;
   modelId: string;
+  mode?: "auto" | "preserve" | "compact";
 }
 
 /**
@@ -345,7 +346,7 @@ export interface SessionInfo {
   /** Last confirmed target while it waits for, or is carrying out, a model handoff. */
   pendingModel?: ModelRefDto;
   /** Single-Session GET: the latest accepted switch that later failed, while its live channel exists. */
-  modelSwitchFailure?: ModelRefDto & { id: string };
+  modelSwitchFailure?: ModelRefDto & { id: string; code?: string };
   /** Upstream model_id of the session's current model (the request id sent to MMSP). */
   modelId: string;
   workspace: string;
@@ -662,7 +663,11 @@ export interface RuntimeEntry {
   /** Credential reloads may replace a runtime whose tools are still running. */
   retired?: Map<RuntimeSession, Promise<void> | null>;
   /** A confirmed choice waiting behind the inputs already queued when it was made. */
-  queuedModel?: { target: { provider: string; modelId: string }; after: Set<string> };
+  queuedModel?: {
+    target: { provider: string; modelId: string };
+    mode?: "auto" | "preserve" | "compact";
+    after: Set<string>;
+  };
   /** The target of the handoff already in progress. */
   switchingModel?: { provider: string; modelId: string };
   /**

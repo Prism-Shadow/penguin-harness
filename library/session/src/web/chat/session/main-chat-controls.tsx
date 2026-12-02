@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
 import { S, api, onPluginConfigSaved, toastApiError } from "@prismshadow/penguin-web/internal";
@@ -13,7 +13,14 @@ import {
 } from "@prismshadow/penguin-web/internal-hub";
 import type { StagedThinkingSwitch } from "@prismshadow/penguin-web/internal-hub";
 
-import { sessionModelPickerDisabled, sessionRowStale, switchContextShape } from "../model-switch";
+import {
+  canCompactSwitchToTarget,
+  decideSessionModelPick,
+  preserveSwitchRefusalReason,
+  sessionModelPickerDisabled,
+  sessionRowStale,
+  type SwitchContextShape,
+} from "../model-switch";
 
 import type { useMainChatComposer } from "./main-chat-composer";
 
@@ -32,6 +39,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     stream,
     turnThinkingLevel,
     agentThinkingLevel,
+    compactionLimit,
     syncHealedSessionId,
     applySessionRow,
     applyTurnThinkingLevel,
@@ -40,6 +48,13 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
   // The Sandbox card was saved: the open Session's view (switch, presets) is read again, so the
   // permission menu shows what the card now says.
   const selectedId = selected?.sessionId;
+  const selectedIdRef = useRef(selectedId);
+  selectedIdRef.current = selectedId;
+  useEffect(() => {
+    setModelSwitchAsk((cur) =>
+      cur !== null && cur.sessionId !== undefined && cur.sessionId !== selectedId ? null : cur,
+    );
+  }, [selectedId, setModelSwitchAsk]);
   useEffect(() => {
     if (selectedId === undefined) return;
     return onPluginConfigSaved("sandbox", () => {
@@ -160,54 +175,165 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     [models],
   );
 
-  // Session toolbar model picker: switches THIS conversation's model (the `/model` handoff opens
-  // a new conversation instead). Re-picking the current model does nothing, and neither does a
-  // pick that raced a Task starting (the picker is disabled then, and the server would refuse
-  // it anyway); any other pick asks first, worded for what the switch will do: compact the
-  // context on the current model before moving on, or — right after a compaction or a switch,
-  // when there is nothing to compact — continue on the picked model from what is already held.
-  const onPickSessionModel = useCallback(
-    (ref: ModelRefDto) => {
-      if (!selected || sameModelRef(ref, selected)) return;
-      if (sessionModelPickerDisabled(stream.taskState)) return;
-      // Read at pick time: the model's items mutate in place. The live tail decides, behind
-      // whatever window was backfilled above it.
-      const shape = switchContextShape(
-        [...stream.prefixItems, ...stream.model.items],
-        selected,
-        models,
-      );
-      setModelSwitchAsk({ to: ref, shape });
+  const runPreserveSwitch = useCallback(
+    async (to: ModelRefDto, fallbackShape: SwitchContextShape) => {
+      if (!selected || modelSwitchPosting) return;
+      const targetSessionId = selected.sessionId;
+      const originModelId = selected.modelId;
+      setModelSwitchPosting(true);
+      const toLabel = modelDisplay(to);
+      try {
+        const res = await api.switchSessionModel(targetSessionId, {
+          provider: to.provider,
+          modelId: to.modelId,
+          mode: "preserve",
+        });
+        if ("session" in res) {
+          applySessionRow(res.session);
+          toastSuccess(S.chat.modelSwitchInSessionApplied(toLabel));
+          await syncHealedSessionId(targetSessionId, res.session.sessionId);
+          return;
+        }
+        toastInfo(S.chat.modelSwitchInSessionSwitching(toLabel));
+      } catch (e) {
+        const refusal = preserveSwitchRefusalReason(e);
+        if (refusal !== null) {
+          if (selectedIdRef.current === targetSessionId) {
+            setModelSwitchAsk({
+              sessionId: targetSessionId,
+              to,
+              shape: fallbackShape,
+              reason: refusal,
+            });
+          }
+          return;
+        }
+        toastApiError(e, { modelId: originModelId });
+      } finally {
+        setModelSwitchPosting(false);
+      }
     },
-    [selected, stream.taskState, stream.prefixItems, stream.model, models],
+    [
+      selected,
+      modelSwitchPosting,
+      modelDisplay,
+      applySessionRow,
+      syncHealedSessionId,
+      setModelSwitchAsk,
+      setModelSwitchPosting,
+    ],
   );
 
-  // The dialog's confirm. 202 = the switch is streaming: the compaction row (or, right after a
-  // compaction, the model-change marker alone) carries it from here, and the effect below moves
-  // the Session row once the new context's session_meta names the new model. 200 = the Session
-  // never ran and switched inside the request: the row comes back with the response — under a
-  // new id when the server had to rebuild a Session that left no Trace, which the page follows.
-  // A refusal (409 busy / same model / not configured / unavailable / compaction not configured)
-  // is a toast.
+  // Session toolbar model picker: zero-turn, freshly compacted, and under-threshold picks send
+  // `mode: "preserve"` immediately without a confirmation dialog; over-threshold picks (or
+  // secondary "Compact and switch") stage behind the confirmation dialog for `mode: "compact"`.
+  const onPickSessionModel = useCallback(
+    (ref: ModelRefDto) => {
+      if (!selected || sameModelRef(ref, selected) || modelSwitchPosting) return;
+      if (sessionModelPickerDisabled(stream.taskState)) return;
+      const decision = decideSessionModelPick({
+        items: [...stream.prefixItems, ...stream.model.items],
+        current: selected,
+        target: ref,
+        models,
+        contextNow: stream.model.stats.contextNow,
+        contextStale: stream.model.stats.contextStale,
+        compactionLimit,
+      });
+      if (decision.action === "preserve") {
+        void runPreserveSwitch(decision.to, decision.fallbackShape);
+      } else {
+        setModelSwitchAsk({ ...decision.ask, sessionId: selected.sessionId });
+      }
+    },
+    [
+      selected,
+      modelSwitchPosting,
+      stream.taskState,
+      stream.prefixItems,
+      stream.model,
+      models,
+      compactionLimit,
+      runPreserveSwitch,
+      setModelSwitchAsk,
+    ],
+  );
+
+  const onCompactPickSessionModel = useCallback(
+    (ref: ModelRefDto) => {
+      if (!selected || sameModelRef(ref, selected) || modelSwitchPosting) return;
+      if (sessionModelPickerDisabled(stream.taskState)) return;
+      const decision = decideSessionModelPick({
+        items: [...stream.prefixItems, ...stream.model.items],
+        current: selected,
+        target: ref,
+        models,
+        contextNow: stream.model.stats.contextNow,
+        contextStale: stream.model.stats.contextStale,
+        compactionLimit,
+        explicitCompact: true,
+      });
+      if (decision.action === "confirm") {
+        setModelSwitchAsk({ ...decision.ask, sessionId: selected.sessionId });
+      }
+    },
+    [
+      selected,
+      modelSwitchPosting,
+      stream.taskState,
+      stream.prefixItems,
+      stream.model,
+      models,
+      compactionLimit,
+      setModelSwitchAsk,
+    ],
+  );
+
+  const compactSwitchLabelForModel = useCallback(
+    (target: ModelRefDto): string | null => {
+      if (!selected) return null;
+      return canCompactSwitchToTarget({
+        items: [...stream.prefixItems, ...stream.model.items],
+        current: selected,
+        target,
+        models,
+        contextNow: stream.model.stats.contextNow,
+        contextStale: stream.model.stats.contextStale,
+        compactionLimit,
+      })
+        ? S.chat.modelSwitchInSessionConfirm
+        : null;
+    },
+    [selected, stream.prefixItems, stream.model, models, compactionLimit],
+  );
+
   const confirmModelSwitch = useCallback(async () => {
     const ask = modelSwitchAsk;
     if (!selected || ask === null || modelSwitchPosting) return;
+    if (ask.sessionId !== undefined && ask.sessionId !== selected.sessionId) {
+      setModelSwitchAsk(null);
+      return;
+    }
+    const targetSessionId = selected.sessionId;
+    const originModelId = selected.modelId;
     setModelSwitchPosting(true);
     const from = modelDisplay({ provider: selected.provider, modelId: selected.modelId });
     const to = modelDisplay(ask.to);
+    const mode = "compact" as const;
     try {
-      const res = await api.switchSessionModel(selected.sessionId, {
+      const res = await api.switchSessionModel(targetSessionId, {
         provider: ask.to.provider,
         modelId: ask.to.modelId,
+        mode,
       });
       if ("session" in res) {
         applySessionRow(res.session);
         toastSuccess(S.chat.modelSwitchInSessionApplied(to));
-        await syncHealedSessionId(selected.sessionId, res.session.sessionId);
+        await syncHealedSessionId(targetSessionId, res.session.sessionId);
         return;
       }
-      // Only a switch that compacts may say so; one that continues from a held summary runs
-      // no compaction and must not promise one.
+      // Only a switch that compacts may say so; one that continues from a held summary or hands
+      // over by Trace runs no summarization and must not promise one.
       toastInfo(
         ask.shape === "compact"
           ? S.chat.modelSwitchInSessionStarted(from, to)
@@ -216,7 +342,7 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     } catch (e) {
       // The codes that take a model name are about the model the Session is on (its loader's
       // missing credential); a refusal of the target names it in its own message.
-      toastApiError(e, { modelId: selected.modelId });
+      toastApiError(e, { modelId: originModelId });
     } finally {
       setModelSwitchPosting(false);
       setModelSwitchAsk(null);
@@ -228,6 +354,8 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     modelDisplay,
     applySessionRow,
     syncHealedSessionId,
+    setModelSwitchAsk,
+    setModelSwitchPosting,
   ]);
 
   // The Session row (model badge, context window, window notice, header price) follows the
@@ -253,6 +381,8 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     compactThenThinkingSwitch,
     modelDisplay,
     onPickSessionModel,
+    onCompactPickSessionModel,
+    compactSwitchLabelForModel,
     confirmModelSwitch,
   };
 }

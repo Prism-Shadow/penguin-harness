@@ -229,6 +229,7 @@ Inside the stream, a failure is a record's `error_code` and `error_message`: on 
 | `image_rejected` | The provider refused (`rejected`) a request whose input holds images; the engine takes any such refusal as the images' and reads nothing out of the wording. The images are replaced with a fixed note and the request retried at once, the provider's error quoted in the retry's `[request_error]` line (`retryable` with `retry_in_ms: 0`) |
 | `unsupported` | The request asked for something the model cannot do |
 | `invalid_input` | The input could not be assembled into a request |
+| `unavailable` | Local model configuration or credentials were absent, or summarization was disabled, so no compaction request was sent |
 | `connect_failed` | An MCP server failed to connect |
 | `mcp_needs_setup`, `mcp_sign_in_required` | An MCP server was not contacted: its entry references a key the agent's vault lacks, or the server needs an OAuth sign-in |
 

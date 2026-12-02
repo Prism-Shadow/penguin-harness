@@ -328,4 +328,43 @@ describe("ModelPickerModal: no-key overlay", () => {
     await mount(h(RouterProvider, { router }));
     expect(document.querySelector('[data-testid="model-picker-no-key-overlay"]')).toBeNull();
   });
+
+  it("renders secondary Compact and switch action on candidate rows when provided and omits it on the active model", async () => {
+    const picked: string[] = [];
+    const compacted: string[] = [];
+    const active: ModelInfo = {
+      ...(configured("anthropic", "claude-sonnet-4-6", "Claude Sonnet 4.6") as ModelInfo),
+      contextWindow: 200_000,
+    };
+    const candidate: ModelInfo = {
+      ...(configured("anthropic", "claude-opus-4-8", "Claude Opus 4.8") as ModelInfo),
+      contextWindow: 200_000,
+    };
+    const router = createMemoryRouter(
+      [
+        {
+          path: "/chat",
+          element: h(ModelPickerModal, {
+            open: true,
+            onClose: () => {},
+            title: S.chat.chooseModel,
+            models: [active, candidate],
+            value: { provider: active.provider, modelId: active.modelId },
+            onPick: (m) => picked.push(m.modelId),
+            onSecondaryPick: (m) => compacted.push(m.modelId),
+            secondaryPickLabel: S.chat.modelSwitchInSessionConfirm,
+          }),
+        },
+      ],
+      { initialEntries: ["/chat"] },
+    );
+    await mount(h(RouterProvider, { router }));
+    const secondaryButtons = Array.from(document.querySelectorAll("button")).filter(
+      (b) => b.textContent?.trim() === S.chat.modelSwitchInSessionConfirm,
+    );
+    expect(secondaryButtons).toHaveLength(1);
+    await click(secondaryButtons[0]!);
+    expect(compacted).toEqual([candidate.modelId]);
+    expect(picked).toEqual([]);
+  });
 });

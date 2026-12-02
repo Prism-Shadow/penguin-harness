@@ -22,7 +22,10 @@
  */
 import {
   DEFAULT_MAX_CONTEXT_LENGTH,
+  MIN_OUTPUT_TOKENS,
+  OUTPUT_SAFETY_MARGIN,
   effectiveMaxContextLength,
+  resolveContextWindow as resolveCoreContextWindow,
 } from "@prismshadow/penguin-core/context-limits";
 
 /** Default upper bound when a model has no configured context window. */
@@ -66,6 +69,28 @@ export function contextFillBasis(
   if (compactionLimit === undefined) return windowTokens;
   const threshold = effectiveMaxContextLength(compactionLimit, windowTokens);
   return threshold > 0 ? threshold : windowTokens;
+}
+
+/**
+ * Target model budget for a lossless in-session switch: the smaller of the Agent's configured
+ * compaction threshold (when positive, defaulting to `DEFAULT_MAX_CONTEXT_LENGTH` while unset)
+ * and `targetWindow - compactionReserve(targetWindow)`. When compaction is disabled (`<= 0`),
+ * the usable window ceiling `targetWindow - compactionReserve(targetWindow)` still guards the
+ * switch against overflowing the target window.
+ */
+export function targetSwitchThreshold(
+  compactionLimit: number | undefined,
+  contextWindow: number | string | undefined | null,
+): number {
+  const configured = configuredCompactionLimit(compactionLimit);
+  if (configured > 0) {
+    return effectiveMaxContextLength(configured, resolveContextWindow(contextWindow));
+  }
+  const numeric = typeof contextWindow === "string" ? Number(contextWindow) : contextWindow;
+  const declared = resolveCoreContextWindow(numeric);
+  return declared !== undefined
+    ? Math.max(1, declared - OUTPUT_SAFETY_MARGIN - MIN_OUTPUT_TOKENS)
+    : Number.POSITIVE_INFINITY;
 }
 
 /**

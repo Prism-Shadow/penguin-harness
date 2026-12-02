@@ -4121,6 +4121,8 @@ export const en: Strings = {
     modelSwitchInSessionDirectConfirm: "Switch",
     modelSwitchInSessionBody: (from: string, to: string): string =>
       `The context is compacted on the current model "${from}" first, and this conversation then continues on "${to}". If the compaction fails, "${to}" gets this conversation's Trace file path instead.`,
+    modelSwitchInSessionExceedsBody: (from: string, to: string): string =>
+      `This conversation's context exceeds "${to}"'s usable window or compaction threshold. Compact it on "${from}" first and continue on "${to}"? If the compaction fails, "${to}" gets this conversation's Trace file path instead.`,
     modelSwitchInSessionHandoverBody: (from: string, to: string): string =>
       `"${from}" is unavailable right now, so nothing is summarized: "${to}" gets this conversation's Trace file path and reads the earlier history from it when it needs to.`,
     modelSwitchInSessionDirectBody: (to: string): string =>
@@ -4566,7 +4568,9 @@ Example: Optimize the current app's interface so complete beginners with no tech
                               ? "the provider returned an error"
                               : kind === "denied"
                                 ? "the provider will not serve this account or model (balance, permission, or no such model)"
-                                : null,
+                                : kind === "unavailable"
+                                  ? "local model configuration or credentials unavailable"
+                                  : null,
       unknownCause: "cause unknown",
       retryNow: "Retry now",
       stop: "Stop retrying",
@@ -6737,6 +6741,10 @@ Example: Optimize the current app's interface so complete beginners with no tech
       model_not_configured: "That model is not in this Project's model configuration.",
       model_unavailable:
         "That model cannot be used yet (it may have no API key) — configure it on the Models page first.",
+      context_exceeds_target:
+        "This conversation's context exceeds the target model's window or compaction threshold — compact the context before switching.",
+      unsupported_preserve:
+        "That model connection cannot adopt the existing context losslessly — compact the context to switch.",
       nothing_to_compact:
         "There is nothing to compact in the current context yet (no completed conversation turn).",
       already_compacted:

@@ -51,6 +51,7 @@ import {
   addTokenCounts,
   assistantText,
   emptyTokenCounts,
+  inlineThinking,
   partialText,
   partialThinking,
   partialToolCall,
@@ -71,6 +72,7 @@ import type {
   GenerativeModelParameters,
   LLMInterface,
   LLMOutcome,
+  LLMWireCapabilities,
   ThinkingLevelName,
   ToolDefinition,
 } from "../interfaces/index.js";
@@ -80,6 +82,7 @@ import { attributionHeaders } from "./app-attribution.js";
 import { newAutoLLMClient } from "./model-client.js";
 import type { AutoLLMClientOptions } from "./model-client.js";
 import { ToolCallIdAllocator, stripToolCallIdSuffix } from "./tool-call-ids.js";
+import { buildConnectionKey } from "./wire-projection.js";
 import {
   approximateMessagesTokens,
   approximateTokens,
@@ -328,8 +331,12 @@ export class EventTranslator {
         case "tool_call.done":
           yield* this.complete(item);
           break;
-        // Other items (inline data, inline thinking, embeddings) are not model streaming
-        // output here.
+        case "inline_thinking.done": {
+          yield* this.closeOpen(false);
+          const b64 = Buffer.isBuffer(item.data) ? item.data.toString("base64") : String(item.data);
+          yield inlineThinking(b64, item.mime_type, item.fidelity);
+          break;
+        }
         default:
           break;
       }
@@ -739,6 +746,8 @@ export class GenerativeModel implements LLMInterface {
   private lastRequestTotal: number;
   /** Last hard-clamped cap already warned about on stderr (dedupe: retries reuse the same estimate and would repeat the identical line). */
   private lastWarnedCap: number | undefined;
+  /** Cached wire capabilities probed once in memory from the underlying MMSP client. */
+  private cachedWireCapabilities: Promise<LLMWireCapabilities> | undefined;
 
   constructor(config: GenerativeModelConfig) {
     // Omit apiKey / baseUrl when undefined, letting MMSP read them from environment
@@ -1180,9 +1189,18 @@ export class GenerativeModel implements LLMInterface {
    * is maintained by MMSP itself.
    * Docs: /docs/sessions-and-traces § "Session recovery".
    */
-  setHistory(history: AmspRecord[]): void {
-    if (history.length === 0) return;
-    // Resume seeding: register tool_call_ids already used in history into the uniqueness registry. A
+  setHistory(history: AmspRecord[], extraUsedToolCallIds?: readonly string[]): void {
+    if (extraUsedToolCallIds) {
+      for (const id of extraUsedToolCallIds) {
+        if (id) this.toolCallIds.markUsed(id);
+      }
+    }
+    if (history.length === 0) {
+      this.lastRequestTotal = this.baseInputTokens;
+      this.client.clearHistory();
+      return;
+    }
+    // Resume / switch seeding: register tool_call_ids already used in history into the uniqueness registry. A
     // name-as-id provider (e.g. Gemini) only gets a new suffix when it calls the same tool again after
     // resume, so it won't collide with the history tool cards the frontend already rendered.
     for (const msg of history) {
@@ -1198,6 +1216,40 @@ export class GenerativeModel implements LLMInterface {
     // real total.
     this.lastRequestTotal = this.baseInputTokens + approximateMessagesTokens(history);
     this.client.setHistory(groupHistoryToUniMessages(history));
+  }
+
+  /**
+   * Validates in memory (without mutating `_history` or issuing any network `fetch` for remote
+   * `image_url` references) that the routed MMSP client can serialize `history` + `carryOver`
+   * onto its wire format.
+   */
+  async validateProjectedContext(
+    history: readonly AmspRecord[],
+    carryOver: readonly AmspRecord[] = [],
+  ): Promise<boolean> {
+    const combined = [...history, ...carryOver];
+    if (combined.length === 0) return true;
+    try {
+      const offlineRecords = combined.map(replaceExternalImageUrlsForValidation);
+      const uniMessages = groupHistoryToUniMessages(offlineRecords);
+      if (uniMessages.length === 0) return true;
+      await this.client.transformUniMessageToModelInput(uniMessages);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Probes the routed MMSP client's wire capabilities in memory using synthetic fixtures (zero
+   * network I/O, zero hardcoded model/vendor names). Cached per instance.
+   */
+  probeWireCapabilities(): Promise<LLMWireCapabilities> {
+    this.cachedWireCapabilities ??= probeClientWireCapabilities(
+      this.client,
+      resolvedClientConnectionKey(this.client, this.clientOptions),
+    );
+    return this.cachedWireCapabilities;
   }
 
   /**
@@ -1290,4 +1342,160 @@ export function buildUniConfig(config: GenerativeModelConfig): UniConfig {
   // answer with a summarized thinking stream (Claude) instead of the raw one.
   uniConfig.thinking_summary = true;
   return uniConfig;
+}
+
+/** 1x1 transparent PNG data URL used to probe in-memory image serialization support without network I/O. */
+const ONE_PIXEL_PNG_DATA_URL =
+  "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+
+/**
+ * Replaces remote non-`data:` image URLs with an embedded 1x1 PNG data URL in a shallow copy so
+ * `validateProjectedContext` never triggers network `fetch` inside MMSP serializers.
+ */
+function replaceExternalImageUrlsForValidation(msg: AmspRecord): AmspRecord {
+  const p = msg.payload as { type?: string; image_url?: string; images?: string[] };
+  if (
+    p.type === "image_url" &&
+    typeof p.image_url === "string" &&
+    !p.image_url.startsWith("data:")
+  ) {
+    return {
+      ...msg,
+      payload: {
+        ...(msg.payload as unknown as Record<string, unknown>),
+        image_url: ONE_PIXEL_PNG_DATA_URL,
+      } as AmspRecord["payload"],
+    };
+  }
+  if (
+    p.type === "tool_call_output" &&
+    Array.isArray(p.images) &&
+    p.images.some((u) => !u.startsWith("data:"))
+  ) {
+    return {
+      ...msg,
+      payload: {
+        ...(msg.payload as unknown as Record<string, unknown>),
+        images: p.images.map((u) => (u.startsWith("data:") ? u : ONE_PIXEL_PNG_DATA_URL)),
+      } as AmspRecord["payload"],
+    };
+  }
+  return msg;
+}
+
+/**
+ * Extracts the resolved adapter identity and endpoint URL from a constructed `AutoLLMClient`
+ * (including endpoints resolved by MMSP from environment variables when `baseUrl` was omitted).
+ */
+function resolvedClientConnectionKey(
+  client: AutoLLMClient,
+  fallback: { clientType?: string | null | undefined; baseUrl?: string | null | undefined },
+): string {
+  const outer = client as unknown as {
+    _client?: {
+      constructor?: { name?: string };
+      _baseUrl?: string;
+      baseUrl?: string;
+      baseURL?: string;
+      _client?: {
+        baseURL?: string;
+        baseUrl?: string;
+        apiClient?: { customBaseUrl?: string };
+      };
+    };
+  };
+  const inner = outer._client;
+  const adapterName =
+    inner?.constructor?.name && inner.constructor.name !== "Object"
+      ? inner.constructor.name
+      : fallback.clientType;
+  const resolvedBaseUrl =
+    inner?._client?.baseURL ??
+    inner?._client?.baseUrl ??
+    inner?._client?.apiClient?.customBaseUrl ??
+    inner?.baseURL ??
+    inner?.baseUrl ??
+    inner?._baseUrl ??
+    fallback.baseUrl;
+  return buildConnectionKey({ clientType: adapterName, baseUrl: resolvedBaseUrl });
+}
+
+async function probeClientWireCapabilities(
+  client: AutoLLMClient,
+  connectionKey: string,
+): Promise<LLMWireCapabilities> {
+  let supportsInlineData = false;
+  try {
+    await client.transformUniMessageToModelInput([
+      {
+        role: "assistant",
+        content_items: [
+          {
+            type: "inline_data.done",
+            data: Buffer.from("AA==", "base64"),
+            mime_type: "image/png",
+          },
+        ],
+      },
+    ]);
+    supportsInlineData = true;
+  } catch {
+    supportsInlineData = false;
+  }
+
+  let supportsImages = true;
+  try {
+    await client.transformUniMessageToModelInput([
+      {
+        role: "user",
+        content_items: [{ type: "image_url.done", image_url: ONE_PIXEL_PNG_DATA_URL }],
+      },
+    ]);
+    supportsImages = true;
+  } catch {
+    supportsImages = false;
+  }
+
+  let toolCallIdMode: "id" | "name" = "id";
+  try {
+    const out = await client.transformUniMessageToModelInput([
+      {
+        role: "assistant",
+        content_items: [
+          {
+            type: "tool_call.done",
+            name: "probe_fn",
+            arguments: "{}",
+            tool_call_id: "call_probe_1",
+          },
+          {
+            type: "tool_call.done",
+            name: "probe_fn",
+            arguments: "{}",
+            tool_call_id: "call_probe_2",
+          },
+        ],
+      },
+      {
+        role: "user",
+        content_items: [
+          { type: "tool_result.done", text: "ok", tool_call_id: "call_probe_1" },
+          { type: "tool_result.done", text: "ok", tool_call_id: "call_probe_2" },
+        ],
+      },
+    ]);
+    const serialized = JSON.stringify(out);
+    if (!serialized.includes("call_probe_1") || !serialized.includes("call_probe_2")) {
+      toolCallIdMode = "name";
+    }
+  } catch {
+    toolCallIdMode = "id";
+  }
+
+  return {
+    connectionKey,
+    supportsInlineData,
+    supportsImages,
+    toolCallIdMode,
+  };
 }

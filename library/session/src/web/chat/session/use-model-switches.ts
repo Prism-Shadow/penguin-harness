@@ -20,9 +20,12 @@ import {
 import type { StagedThinkingSwitch } from "@prismshadow/penguin-web/internal-hub";
 
 import {
+  canCompactSwitchToTarget,
+  decideSessionModelPick,
+  preserveSwitchRefusalReason,
   sessionModelPickerDisabled,
   sessionRowStale,
-  switchContextShape,
+  type ModelSwitchAsk,
   type SwitchContextShape,
 } from "../model-switch";
 
@@ -34,6 +37,7 @@ export function useModelSwitches({
   models,
   turnThinkingLevel,
   agentThinkingLevel,
+  compactionLimit,
   thinkingSwitch,
   setThinkingSwitch,
   modelSwitchAsk,
@@ -47,6 +51,7 @@ export function useModelSwitches({
   models: ModelsResponse | null;
   turnThinkingLevel: string;
   agentThinkingLevel: string;
+  compactionLimit?: number;
   thinkingSwitch: StagedThinkingSwitch | null;
   setThinkingSwitch: (
     next:
@@ -54,8 +59,8 @@ export function useModelSwitches({
       | null
       | ((cur: StagedThinkingSwitch | null) => StagedThinkingSwitch | null),
   ) => void;
-  modelSwitchAsk: { to: ModelRefDto; shape: SwitchContextShape } | null;
-  setModelSwitchAsk: (next: { to: ModelRefDto; shape: SwitchContextShape } | null) => void;
+  modelSwitchAsk: ModelSwitchAsk | null;
+  setModelSwitchAsk: (next: ModelSwitchAsk | null) => void;
   syncHealedSessionId: (currentId: string, respondedId: string) => Promise<void>;
   applySessionRow: (session: SessionInfo) => void;
   applyTurnThinkingLevel: (level: string) => void;
@@ -173,45 +178,137 @@ export function useModelSwitches({
     [models],
   );
 
-  // Session toolbar model picker: switches THIS conversation's model (the `/model` handoff opens
-  // a new conversation instead). Re-picking the current model does nothing, and neither does a
-  // pick that raced a Task starting (the picker is disabled then, and the server would refuse
-  // it anyway); any other pick asks first, worded for what the switch will do: compact the
-  // context on the current model before moving on, or — right after a compaction or a switch,
-  // when there is nothing to compact — continue on the picked model from what is already held.
-  const onPickSessionModel = useCallback(
-    (ref: ModelRefDto) => {
-      if (!selected || sameModelRef(ref, selected)) return;
-      if (sessionModelPickerDisabled(stream.taskState)) return;
-      // Read at pick time: the model's items mutate in place. The live tail decides, behind
-      // whatever window was backfilled above it.
-      const shape = switchContextShape(
-        [...stream.prefixItems, ...stream.model.items],
-        selected,
-        models,
-      );
-      setModelSwitchAsk({ to: ref, shape });
+  const runPreserveSwitch = useCallback(
+    async (to: ModelRefDto, fallbackShape: SwitchContextShape) => {
+      if (!selected || modelSwitchPosting) return;
+      setModelSwitchPosting(true);
+      const toLabel = modelDisplay(to);
+      try {
+        const res = await api.switchSessionModel(selected.sessionId, {
+          provider: to.provider,
+          modelId: to.modelId,
+          mode: "preserve",
+        });
+        if ("session" in res) {
+          applySessionRow(res.session);
+          toastSuccess(S.chat.modelSwitchInSessionApplied(toLabel));
+          await syncHealedSessionId(selected.sessionId, res.session.sessionId);
+          return;
+        }
+        toastInfo(S.chat.modelSwitchInSessionSwitching(toLabel));
+      } catch (e) {
+        const refusal = preserveSwitchRefusalReason(e);
+        if (refusal !== null) {
+          setModelSwitchAsk({ to, shape: fallbackShape, reason: refusal });
+          return;
+        }
+        toastApiError(e, { modelId: selected.modelId });
+      } finally {
+        setModelSwitchPosting(false);
+      }
     },
-    [selected, stream.taskState, stream.prefixItems, stream.model, models],
+    [
+      selected,
+      modelSwitchPosting,
+      modelDisplay,
+      applySessionRow,
+      syncHealedSessionId,
+      setModelSwitchAsk,
+    ],
   );
 
-  // The dialog's confirm. 202 = the switch is streaming: the compaction row (or, right after a
-  // compaction, the model-change marker alone) carries it from here, and the effect below moves
-  // the Session row once the new context's session_meta names the new model. 200 = the Session
-  // never ran and switched inside the request: the row comes back with the response — under a
-  // new id when the server had to rebuild a Session that left no Trace, which the page follows.
-  // A refusal (409 busy / same model / not configured / unavailable / compaction not configured)
-  // is a toast.
+  const onPickSessionModel = useCallback(
+    (ref: ModelRefDto) => {
+      if (!selected || sameModelRef(ref, selected) || modelSwitchPosting) return;
+      if (sessionModelPickerDisabled(stream.taskState)) return;
+      const decision = decideSessionModelPick({
+        items: [...stream.prefixItems, ...stream.model.items],
+        current: selected,
+        target: ref,
+        models,
+        contextNow: stream.model.stats.contextNow,
+        contextStale: stream.model.stats.contextStale,
+        compactionLimit,
+      });
+      if (decision.action === "preserve") {
+        void runPreserveSwitch(decision.to, decision.fallbackShape);
+      } else {
+        setModelSwitchAsk(decision.ask);
+      }
+    },
+    [
+      selected,
+      modelSwitchPosting,
+      stream.taskState,
+      stream.prefixItems,
+      stream.model,
+      models,
+      compactionLimit,
+      runPreserveSwitch,
+      setModelSwitchAsk,
+    ],
+  );
+
+  const onCompactPickSessionModel = useCallback(
+    (ref: ModelRefDto) => {
+      if (!selected || sameModelRef(ref, selected) || modelSwitchPosting) return;
+      if (sessionModelPickerDisabled(stream.taskState)) return;
+      const decision = decideSessionModelPick({
+        items: [...stream.prefixItems, ...stream.model.items],
+        current: selected,
+        target: ref,
+        models,
+        contextNow: stream.model.stats.contextNow,
+        contextStale: stream.model.stats.contextStale,
+        compactionLimit,
+        explicitCompact: true,
+      });
+      if (decision.action === "confirm") {
+        setModelSwitchAsk(decision.ask);
+      }
+    },
+    [
+      selected,
+      modelSwitchPosting,
+      stream.taskState,
+      stream.prefixItems,
+      stream.model,
+      models,
+      compactionLimit,
+      setModelSwitchAsk,
+    ],
+  );
+
+  const compactSwitchLabelForModel = useCallback(
+    (target: ModelRefDto): string | null => {
+      if (!selected) return null;
+      return canCompactSwitchToTarget({
+        items: [...stream.prefixItems, ...stream.model.items],
+        current: selected,
+        target,
+        models,
+        contextNow: stream.model.stats.contextNow,
+        contextStale: stream.model.stats.contextStale,
+        compactionLimit,
+      })
+        ? S.chat.modelSwitchInSessionConfirm
+        : null;
+    },
+    [selected, stream.prefixItems, stream.model, models, compactionLimit],
+  );
+
   const confirmModelSwitch = useCallback(async () => {
     const ask = modelSwitchAsk;
     if (!selected || ask === null || modelSwitchPosting) return;
     setModelSwitchPosting(true);
     const from = modelDisplay({ provider: selected.provider, modelId: selected.modelId });
     const to = modelDisplay(ask.to);
+    const mode = ask.shape === "empty" || ask.shape === "compacted" ? "preserve" : "compact";
     try {
       const res = await api.switchSessionModel(selected.sessionId, {
         provider: ask.to.provider,
         modelId: ask.to.modelId,
+        mode,
       });
       if ("session" in res) {
         applySessionRow(res.session);
@@ -219,16 +316,12 @@ export function useModelSwitches({
         await syncHealedSessionId(selected.sessionId, res.session.sessionId);
         return;
       }
-      // Only a switch that compacts may say so; one that continues from a held summary runs
-      // no compaction and must not promise one.
       toastInfo(
         ask.shape === "compact"
           ? S.chat.modelSwitchInSessionStarted(from, to)
           : S.chat.modelSwitchInSessionSwitching(to),
       );
     } catch (e) {
-      // The codes that take a model name are about the model the Session is on (its loader's
-      // missing credential); a refusal of the target names it in its own message.
       toastApiError(e, { modelId: selected.modelId });
     } finally {
       setModelSwitchPosting(false);
@@ -241,6 +334,7 @@ export function useModelSwitches({
     modelDisplay,
     applySessionRow,
     syncHealedSessionId,
+    setModelSwitchAsk,
   ]);
 
   // The Session row (model badge, context window, window notice, header price) follows the
@@ -264,6 +358,8 @@ export function useModelSwitches({
     compactThenThinkingSwitch,
     modelDisplay,
     onPickSessionModel,
+    onCompactPickSessionModel,
+    compactSwitchLabelForModel,
     modelSwitchPosting,
     confirmModelSwitch,
   };

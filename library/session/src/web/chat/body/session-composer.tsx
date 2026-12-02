@@ -52,6 +52,8 @@ export interface SessionComposerSession {
   onCompact: ChatInputProps["onCompact"];
   onSwitchModel: ChatInputProps["onSwitchModel"];
   onPickSessionModel: ChatInputProps["onPickSessionModel"];
+  onCompactPickSessionModel?: ChatInputProps["onCompactPickSessionModel"];
+  compactSwitchLabelForModel?: ChatInputProps["compactSwitchLabelForModel"];
   onPickTurnThinkingLevel: ChatInputProps["onChangeTurnThinkingLevel"];
   onChangeCompactionLimit: ChatInputProps["onChangeCompactionLimit"];
   onChangePermission: ChatInputProps["onChangePermission"];
@@ -92,6 +94,8 @@ export function SessionComposer({
     onCompact,
     onSwitchModel,
     onPickSessionModel,
+    onCompactPickSessionModel,
+    compactSwitchLabelForModel,
     onPickTurnThinkingLevel,
     onChangeCompactionLimit,
     onChangePermission,
@@ -131,6 +135,8 @@ export function SessionComposer({
       {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
       onSwitchModel={onSwitchModel}
       onPickSessionModel={onPickSessionModel}
+      {...(onCompactPickSessionModel !== undefined ? { onCompactPickSessionModel } : {})}
+      {...(compactSwitchLabelForModel !== undefined ? { compactSwitchLabelForModel } : {})}
       // Display value: the level pinned on this Session, else the Agent config's level
       // (auto-follow while unpinned; the send path uses the raw pin — see onSend).
       turnThinkingLevel={sessionThinkingLevel(turnThinkingLevel, agentThinkingLevel)}

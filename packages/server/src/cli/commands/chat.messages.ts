@@ -105,7 +105,7 @@ export const chatEn: ChatText = {
   chat: {
     desc: "Open the interactive REPL",
     resume:
-      "Resume an existing Session (defaults to the agent's most recent one); workspace and model follow the original Session (/switch-model changes the model inside the chat, compacting first)",
+      "Resume an existing Session (defaults to the agent's most recent one); workspace and model follow the original Session (/switch-model changes the model inside the chat)",
     verbose:
       "Show full tool output (by default long tool outputs are collapsed to their first and last lines; /verbose toggles it mid-chat)",
   },
@@ -113,7 +113,7 @@ export const chatEn: ChatText = {
   chatThinkingConfigured: () => "agent default",
 
   chatHints: () =>
-    "Type a message to start a conversation; end a line with \\; typing while a task runs steers the agent; /goal runs a goal to completion; /compact to compact the context; /clear to start a fresh session; /thinking changes the thinking level; /switch-model <provider> <model_id> switches the model (compacting the context first); /verbose toggles full tool output; /exit to quit; and Ctrl-C interrupts the current conversation.",
+    "Type a message to start a conversation; end a line with \\; typing while a task runs steers the agent; /goal runs a goal to completion; /compact to compact the context; /clear to start a fresh session; /thinking changes the thinking level; /switch-model <provider> <model_id> [--preserve|--compact] switches the model; /verbose toggles full tool output; /exit to quit; and Ctrl-C interrupts the current conversation.",
 
   steerPrompt: () => "> Steer ",
   confirmExit: () => "Exit penguin? [y/N] ",
@@ -151,10 +151,10 @@ export const chatEn: ChatText = {
     `[thinking] the new conversation will be pinned to ${level} (the Agent config is unchanged)`,
 
   switchModelCurrent: (model) =>
-    `[model switch] current model: ${model} — switch with /switch-model <provider> <model_id> (the context is compacted on the current model first)`,
+    `[model switch] current model: ${model} — switch with /switch-model <provider> <model_id> [--preserve | --compact] (preserves history when within the target budget, or compacts automatically otherwise)`,
 
   switchModelUsage: () =>
-    "Usage: /switch-model <provider> <model_id>  (e.g. /switch-model deepseek deepseek-v4-pro; penguin config model list shows the configured models)",
+    "Usage: /switch-model <provider> <model_id> [--preserve | --compact]  (e.g. /switch-model deepseek deepseek-v4-pro; penguin config model list shows the configured models)",
 
   switchModelDone: (previous, next) => `[model switch] model: ${previous} → ${next}`,
 
@@ -167,7 +167,7 @@ export const chatEn: ChatText = {
     "[verbose] off — long tool output from here on is collapsed (/verbose to toggle)",
 
   resumeNoOverride: () =>
-    "--resume does not accept --workspace, --model-id or --provider: the resumed Session keeps its own. To change its model, run /switch-model <provider> <model_id> inside the chat (it compacts the context first).",
+    "--resume does not accept --workspace, --model-id or --provider: the resumed Session keeps its own. To change its model, run /switch-model <provider> <model_id> inside the chat.",
 
   resumeNoSession: () => "No session to resume: this agent has no recorded sessions yet.",
 
@@ -188,14 +188,14 @@ export const chatZh: ChatText = {
   chat: {
     desc: "打开交互式 REPL",
     resume:
-      "恢复既有 Session 继续对话（缺省恢复当前 Agent 最近一次）；Workspace 与模型沿用原 Session（会话内可用 /switch-model 切换模型，会先压缩上下文）",
+      "恢复既有 Session 继续对话（缺省恢复当前 Agent 最近一次）；Workspace 与模型沿用原 Session（会话内可用 /switch-model 切换模型）",
     verbose: "显示完整工具输出（缺省折叠过长的工具输出、只保留首尾数行；/verbose 可随时切换）",
   },
 
   chatThinkingConfigured: () => "Agent 配置值",
 
   chatHints: () =>
-    "输入消息发起对话；行尾 \\ 续行；运行中输入可插话引导；/goal 以目标模式运行至完成；/compact 压缩上下文；/clear 开启全新会话；/thinking 调整思考等级；/switch-model <provider> <model_id> 切换模型（先压缩上下文）；/verbose 切换完整工具输出；/exit 退出；Ctrl-C 中断对话。",
+    "输入消息发起对话；行尾 \\ 续行；运行中输入可插话引导；/goal 以目标模式运行至完成；/compact 压缩上下文；/clear 开启全新会话；/thinking 调整思考等级；/switch-model <provider> <model_id> [--preserve|--compact] 切换模型；/verbose 切换完整工具输出；/exit 退出；Ctrl-C 中断对话。",
 
   steerPrompt: () => "> 插话 ",
   confirmExit: () => "确认退出 penguin？[y/N] ",
@@ -230,10 +230,10 @@ export const chatZh: ChatText = {
   thinkingHeld: (level) => `[思考] 新对话的等级将钉为 ${level}（不改动 Agent 配置）`,
 
   switchModelCurrent: (model) =>
-    `[切换模型] 当前模型：${model}——用 /switch-model <provider> <model_id> 切换（会先用当前模型压缩上下文）`,
+    `[切换模型] 当前模型：${model}——用 /switch-model <provider> <model_id> [--preserve | --compact] 切换（在目标预算内保留完整上下文，超出时自动压缩）`,
 
   switchModelUsage: () =>
-    "用法：/switch-model <provider> <model_id>（例如 /switch-model deepseek deepseek-v4-pro；penguin config model list 列出已配置的模型）",
+    "用法：/switch-model <provider> <model_id> [--preserve | --compact]（例如 /switch-model deepseek deepseek-v4-pro；penguin config model list 列出已配置的模型）",
 
   switchModelDone: (previous, next) => `[切换模型] 模型：${previous} → ${next}`,
 
@@ -245,7 +245,7 @@ export const chatZh: ChatText = {
   verboseOff: () => "[详细输出] 已关闭——后续过长的工具输出将折叠（/verbose 切换）",
 
   resumeNoOverride: () =>
-    "--resume 不接受 --workspace、--model-id 与 --provider：均沿用原 Session。如需换模型，请在会话内使用 /switch-model <provider> <model_id>（会先压缩上下文）。",
+    "--resume 不接受 --workspace、--model-id 与 --provider：均沿用原 Session。如需换模型，请在会话内使用 /switch-model <provider> <model_id>。",
 
   resumeNoSession: () => "没有可恢复的 Session：当前 Agent 还没有任何会话记录。",
 

@@ -15,7 +15,7 @@ import { S } from "@prismshadow/penguin-web/internal";
 import { thinkingLevelLabel } from "@prismshadow/penguin-web/internal-hub";
 import type { StagedThinkingSwitch } from "@prismshadow/penguin-web/internal-hub";
 
-import type { SwitchContextShape } from "../model-switch";
+import type { ModelSwitchAsk } from "../model-switch";
 
 /** What the dialogs read off the conversation's controller. */
 export interface SessionDialogsSession {
@@ -32,7 +32,7 @@ export interface SessionDialogsSession {
   setThinkingSwitch: (next: StagedThinkingSwitch | null) => void;
   compactThenThinkingSwitch: () => void;
   applyTurnThinkingLevel: (level: string) => void;
-  modelSwitchAsk: { to: ModelRefDto; shape: SwitchContextShape } | null;
+  modelSwitchAsk: ModelSwitchAsk | null;
   setModelSwitchAsk: (next: null) => void;
   modelSwitchPosting: boolean;
   confirmModelSwitch: () => Promise<void>;
@@ -170,10 +170,22 @@ export function SessionDialogs({ session }: { session: SessionDialogsSession }) 
               ? S.chat.modelSwitchInSessionDirectBody(modelDisplay(modelSwitchAsk.to))
               : modelSwitchAsk.shape === "compacted"
                 ? S.chat.modelSwitchInSessionCompactedBody(modelDisplay(modelSwitchAsk.to))
-                : S.chat.modelSwitchInSessionBody(
-                    modelDisplay({ provider: selected.provider, modelId: selected.modelId }),
-                    modelDisplay(modelSwitchAsk.to),
-                  )}
+                : modelSwitchAsk.shape === "handover"
+                  ? S.chat.modelSwitchInSessionHandoverBody(
+                      modelDisplay({ provider: selected.provider, modelId: selected.modelId }),
+                      modelDisplay(modelSwitchAsk.to),
+                    )
+                  : modelSwitchAsk.reason === "exceeds_target" ||
+                      modelSwitchAsk.reason === "context_exceeds_target" ||
+                      modelSwitchAsk.reason === "unsupported_preserve"
+                    ? S.chat.modelSwitchInSessionExceedsBody(
+                        modelDisplay({ provider: selected.provider, modelId: selected.modelId }),
+                        modelDisplay(modelSwitchAsk.to),
+                      )
+                    : S.chat.modelSwitchInSessionBody(
+                        modelDisplay({ provider: selected.provider, modelId: selected.modelId }),
+                        modelDisplay(modelSwitchAsk.to),
+                      )}
         </p>
         {stream.taskState !== "idle" && (
           <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">

@@ -28,7 +28,6 @@ import {
   approximateTokens,
   closingCompaction,
   effectiveMaxContextLength,
-  pendingModel,
 } from "@prismshadow/penguin-core";
 import type {
   AmspRecord,
@@ -131,14 +130,12 @@ function isInside(rel: string): boolean {
 }
 
 /**
- * True when this shard's context is closed — the same test Trace replay uses (spec replay rule
- * 1): its last `compaction_end` is `completed`, or its last model-naming `session_update` is
- * still pending, with no `request_begin` after it. The next context's first message opens the
- * next shard; what the Session writes itself (Task records, a stop hook's record, the
- * `session_update`) never opens a file, so it lands here, behind the closing point.
+ * True when this shard's context is closed — only a completed closing compaction span closes a
+ * shard (`closingCompaction`); uncompacted `session_update` records advance the active model in
+ * place inside the open shard (PRFC-0043).
  */
 function contextIsClosed(messages: AmspRecord[]): boolean {
-  return closingCompaction(messages) !== undefined || pendingModel(messages) !== undefined;
+  return closingCompaction(messages) !== undefined;
 }
 
 /** Composition of the context held by one Trace shard's messages (in write order). */

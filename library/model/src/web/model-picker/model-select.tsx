@@ -38,6 +38,8 @@ export function ModelCatalogSelect({
   value,
   defaultModel,
   onChange,
+  onSecondaryPick,
+  secondaryPickLabel,
   disabled,
   variant = "pill",
   emptyLabel,
@@ -52,6 +54,9 @@ export function ModelCatalogSelect({
   value: ModelRefDto | null;
   defaultModel?: ModelRefDto;
   onChange: (ref: ModelRefDto) => void;
+  /** Optional secondary row action (e.g., "Compact and switch" for deliberate compaction). */
+  onSecondaryPick?: (ref: ModelRefDto) => void;
+  secondaryPickLabel?: string | ((m: ModelInfo) => string | null);
   disabled: boolean;
   /** Trigger style: the composer's toolbar pill (default), or a dialog form control. */
   variant?: "pill" | "form";
@@ -112,6 +117,15 @@ export function ModelCatalogSelect({
         value={value}
         {...(defaultModel !== undefined ? { defaultModel } : {})}
         {...(onOpenModels !== undefined ? { onOpenModels } : {})}
+        {...(onSecondaryPick && secondaryPickLabel !== undefined
+          ? {
+              onSecondaryPick: (m: ModelInfo) => {
+                onSecondaryPick({ provider: m.provider, modelId: m.modelId });
+                setOpen(false);
+              },
+              secondaryPickLabel,
+            }
+          : {})}
         onPick={(m) => {
           onChange({ provider: m.provider, modelId: m.modelId });
           setOpen(false);

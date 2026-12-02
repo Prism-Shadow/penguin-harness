@@ -1674,7 +1674,7 @@ export interface SessionInfo {
   /** Last confirmed target while it waits for, or is carrying out, a model handoff. */
   pendingModel?: ModelRefDto;
   /** Single-Session GET: the latest accepted switch that later failed, while its live channel exists. */
-  modelSwitchFailure?: ModelRefDto & { id: string };
+  modelSwitchFailure?: ModelRefDto & { id: string; code?: string };
   /** Upstream model_id of the session's current model (the request id sent to MMSP). */
   modelId: string;
   workspace: string;
@@ -2162,11 +2162,15 @@ export interface GoalResponse {
  *   the target: a Session whose own model can no longer be reached is loaded for the switch
  *   anyway, and hands its history over.
  */
+export type ModelSwitchModeDto = "auto" | "preserve" | "compact";
+
 export interface SessionSwitchModelRequest {
   /** Provider group of the target model. */
   provider: string;
   /** Upstream model_id of the target model. */
   modelId: string;
+  /** Switch mode: `"auto"` (default), `"preserve"` (lossless or 409), or `"compact"`. */
+  mode?: ModelSwitchModeDto;
   /** Wait for an idle boundary if busy. A later confirmed pick replaces the waiting target. */
   whenIdle?: boolean;
 }

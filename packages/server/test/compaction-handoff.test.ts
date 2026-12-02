@@ -402,9 +402,12 @@ describe("a compaction's outcome on the whole app", { timeout: 30_000 }, () => {
   /** The Project's errors panel: each row's source, code, kind and how many records it stands for. */
   const errorRows = () =>
     t.deps.errorsRepo.recent(projectId).map((r) => [r.source, r.code, r.kind, r.count]);
-  /** Asks for a switch to the target; it streams (202), and the Session is idle once it ends. */
+  /** Asks for a compacting switch to the target; it streams (202), and the Session is idle once it ends. */
   async function switchToTarget(sessionId: string): Promise<void> {
-    const res = await api.post(`/api/sessions/${sessionId}/switch-model`, TARGET);
+    const res = await api.post(`/api/sessions/${sessionId}/switch-model`, {
+      ...TARGET,
+      mode: "compact",
+    });
     expect(res.status, await res.text()).toBe(202);
     await idle(sessionId);
   }
@@ -537,6 +540,7 @@ describe("a compaction's outcome on the whole app", { timeout: 30_000 }, () => {
     const switched = await api.post(`/api/sessions/${sessionId}/switch-model`, {
       provider: "custom",
       modelId: TARGET_MODEL_ID,
+      mode: "compact",
     });
     expect(switched.status).toBe(202);
     await idle(sessionId);
@@ -674,11 +678,15 @@ describe("a compaction's outcome on the whole app", { timeout: 30_000 }, () => {
         await switchToTarget(sessionId);
 
         expect(mock.requests.map((r) => r.model)).toEqual([MOCK_MODEL_ID]);
-        expect(feed().map(kindOf)).not.toContain("compaction_begin");
+        expect(feed().map(kindOf)).toContain("compaction_begin");
+        expect(lastCompactionEnd(feed())).toMatchObject({
+          status: "completed",
+          error_code: "unavailable",
+        });
         expect(feed().map(kindOf).slice(-2)).toEqual(["session_update", "text"]);
         let files = await traceFiles(sessionId);
         expect(files).toHaveLength(1);
-        expect(files[0]!.records.slice(0, -1)).toEqual(left!.records);
+        expect(files[0]!.records.slice(0, -3)).toEqual(left!.records);
         expect(files[0]!.records.at(-1)!.payload).toMatchObject({
           type: "session_update",
           model_id: TARGET.modelId,
@@ -714,7 +722,12 @@ describe("a compaction's outcome on the whole app", { timeout: 30_000 }, () => {
       });
       const feed = listen(sessionId);
 
-      await switchToTarget(sessionId);
+      const switchedAfterCompact = await api.post(
+        `/api/sessions/${sessionId}/switch-model`,
+        TARGET,
+      );
+      expect(switchedAfterCompact.status).toBe(200);
+      await idle(sessionId);
 
       // The refused compaction request is the last one the model being left was sent.
       expect(mock.requests.map((r) => r.model)).toEqual([MOCK_MODEL_ID, MOCK_MODEL_ID]);
@@ -750,7 +763,10 @@ describe("a compaction's outcome on the whole app", { timeout: 30_000 }, () => {
       await runTask(sessionId, "plan the release");
       const feed = listen(sessionId);
 
-      const first = await api.post(`/api/sessions/${sessionId}/switch-model`, TARGET);
+      const first = await api.post(`/api/sessions/${sessionId}/switch-model`, {
+        ...TARGET,
+        mode: "compact",
+      });
       expect(first.status).toBe(202);
       await waitFor(
         () => mock.requests.length === 2 && t.deps.manager.statusOf(sessionId) === "compacting",

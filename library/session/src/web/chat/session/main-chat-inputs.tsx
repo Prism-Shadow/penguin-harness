@@ -18,7 +18,7 @@ import type {
 } from "@prismshadow/penguin-server/api";
 
 import { createCostStatHold } from "../header-stats";
-import type { SwitchContextShape } from "../model-switch";
+import type { ModelSwitchAsk } from "../model-switch";
 
 /** Exact consecutive main ChatPage statements 0..25; called once, in original order. */
 export function useMainChatInputs() {
@@ -91,10 +91,7 @@ export function useMainChatInputs() {
   // dialog). `shape` is what the switch will do to the context — compact it first, switch an
   // empty conversation at once, or continue from a summary already held — so the dialog and
   // the toast promise only that. See onPickSessionModel / confirmModelSwitch.
-  const [modelSwitchAsk, setModelSwitchAsk] = useState<{
-    to: ModelRefDto;
-    shape: SwitchContextShape;
-  } | null>(null);
+  const [modelSwitchAsk, setModelSwitchAsk] = useState<ModelSwitchAsk | null>(null);
   // The dialog stays open (its buttons busy) until the switch request answers, so a double
   // click cannot post the switch twice.
   const [modelSwitchPosting, setModelSwitchPosting] = useState(false);

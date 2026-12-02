@@ -17,10 +17,11 @@
 import { DEFAULT_PROJECT_ID } from "@prismshadow/penguin-core";
 import type { Messages } from "@prismshadow/penguin-server/cli";
 
-/** A model reference as the server API spells it. */
+/** A model reference and optional switch mode as the server API spells them. */
 export interface ModelTarget {
   provider: string;
   modelId: string;
+  mode?: "auto" | "preserve" | "compact";
 }
 
 export type SwitchModelCommandResult =
@@ -32,8 +33,30 @@ export function parseSwitchModelCommand(line: string): SwitchModelCommandResult 
   const rest = line.trim().slice("/switch-model".length).trim();
   if (rest === "") return { ok: true, target: null };
   const tokens = rest.split(/\s+/);
-  if (tokens.length !== 2) return { ok: false };
-  return { ok: true, target: { provider: tokens[0]!, modelId: tokens[1]! } };
+  const positional: string[] = [];
+  let mode: "preserve" | "compact" | undefined;
+  for (const tok of tokens) {
+    if (tok === "--preserve") {
+      if (mode !== undefined) return { ok: false };
+      mode = "preserve";
+    } else if (tok === "--compact") {
+      if (mode !== undefined) return { ok: false };
+      mode = "compact";
+    } else if (tok.startsWith("--")) {
+      return { ok: false };
+    } else {
+      positional.push(tok);
+    }
+  }
+  if (positional.length !== 2) return { ok: false };
+  return {
+    ok: true,
+    target: {
+      provider: positional[0]!,
+      modelId: positional[1]!,
+      ...(mode !== undefined ? { mode } : {}),
+    },
+  };
 }
 
 /** How the REPL names a model in its lines: the upstream id, then its provider group. */
@@ -69,6 +92,10 @@ export function switchModelRefusal(
       );
     case "model_unavailable":
       return t.switchModelUnavailable(label, err.detail);
+    case "context_exceeds_target":
+      return t.switchModelContextExceedsTarget(label, err.detail);
+    case "unsupported_preserve":
+      return t.switchModelUnsupportedPreserve(label, err.detail);
     default:
       return null;
   }

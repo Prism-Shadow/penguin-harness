@@ -303,9 +303,8 @@ describe("buildContextBreakdown", () => {
     expect(b.contextClosed).toBe(true);
   });
 
-  it("reports contextClosed for a shard a completed switch left with its session_update pending", () => {
-    // No compaction: the switch left a context whose model could not be reached.
-    const b = buildContextBreakdown([
+  it("keeps contextClosed false for a lossless switch whose session_update has no closing compaction, and true when paired with a completed compaction", () => {
+    const lossless = buildContextBreakdown([
       userText("hi"),
       requestBegin(),
       assistantText("hello"),
@@ -313,7 +312,24 @@ describe("buildContextBreakdown", () => {
       taskEnd(),
       sessionUpdate({ provider: "openai", model_id: "gpt-5.2" }),
     ]);
-    expect(b.contextClosed).toBe(true);
+    expect(lossless.contextClosed).toBe(false);
+
+    const compacted = buildContextBreakdown([
+      userText("hi"),
+      requestBegin(),
+      assistantText("hello"),
+      requestEnd("completed"),
+      taskEnd(),
+      compactionBegin({ reason: "manual", mode: "summarize", context: 100, turns: 1 }),
+      compactionEnd({
+        reason: "manual",
+        mode: "summarize",
+        status: "completed",
+        errorCode: "unavailable",
+      }),
+      sessionUpdate({ provider: "openai", model_id: "gpt-5.2" }),
+    ]);
+    expect(compacted.contextClosed).toBe(true);
   });
 
   it("reopens once a request_begin follows the closing point", () => {

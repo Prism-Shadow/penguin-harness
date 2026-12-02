@@ -385,6 +385,7 @@ export type ErrorCode =
   // (402 payment, 403 permission, 404 no such model, …; 401 is `auth`; 408/429 are retried)
   | "image_rejected" // a `rejected` request whose input held images, retried with them replaced
   | "unsupported" // a deterministic client-side rejection (fast mode without a fast tier)
+  | "unavailable" // no local model/credential config or summarization is disabled (hand-off compaction)
   | "invalid_input" // the input failed to assemble into a request
   // MCP connect failures: a server that could not connect, and a server that was not
   // contacted because the Agent's vault lacks a key its entry references or because it needs
@@ -456,23 +457,25 @@ export interface TaskEndPayload {
 /**
  * A Session-level run setting changed: the record lists the new value of each setting that
  * changed, under the name the setting already has elsewhere. One setting today, the model
- * reference: `provider` + `model_id` (as in session_meta) name the model the Session's NEXT
- * context opens on. Written by the Session when an in-session model switch has completed —
- * after the next context opened, behind the `compaction_end` when there is one — and streamed
- * once, when written. Never written for a switch that was refused, stopped, or could not open
- * its context, nor by a Session that has no Trace file yet.
+ * reference: `provider` + `model_id` (as in session_meta) name the model the Session runs on
+ * from this point forward (in place inside the open Trace shard on a lossless `"preserve"`
+ * switch, or on the next context's shard when paired with a closing `compaction_end`). Written
+ * by the Session when an in-session model switch has completed — behind the `compaction_end`
+ * when the switch closed the context — and streamed once, when written. Never written for a
+ * switch that was refused, stopped, or could not open its context, nor by a Session that has no
+ * Trace file yet.
  *
- * Like the Task records it is appended to the current file and never opens a new one: it lands
- * at the end of the file of the context being left. Until a `request_begin` follows it, that
- * file's context is closed and the next one opens on the model it names (see
- * context-state.ts); several in a row, the last wins. Readers draw the model marker from it
- * and leave it out of Task timing. A patch, so a later setting would be one more optional
- * field; a record carries at least one setting, and the two model fields come together.
+ * Like the Task records it is appended to the current file and never opens a new one. Context
+ * closure belongs solely to a completed compaction span (`closingCompaction`); an uncompacted
+ * `session_update` advances the active model in place (see context-state.ts), and of several in
+ * a row, the last wins. Readers draw the model marker from it and leave it out of Task timing.
+ * A patch, so a later setting would be one more optional field; a record carries at least one
+ * setting, and the two model fields come together.
  *
  * The third stated exception to the closed-vocabulary rule above (owner decision 2026-11-17):
- * between a completed switch and the next file's `session_meta`, no record names the target,
- * and the only alternative was to open that file at once. Traces written before it carry
- * none; readers derive a switch from consecutive `session_meta` records for them.
+ * between a completed switch and the next file's `session_meta` (or inside an open shard after a
+ * lossless switch), no other record names the target. Traces written before it carry none;
+ * readers derive a switch from consecutive `session_meta` records for them.
  */
 export interface SessionUpdatePayload {
   type: "session_update";

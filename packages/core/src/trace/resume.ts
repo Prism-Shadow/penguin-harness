@@ -39,6 +39,7 @@ import {
   isCompleteModelMessage,
   isEventMessage,
   isSessionMeta,
+  latestUpdatedModel,
   pendingModel,
   toolCallOutput,
   updatedModel,
@@ -50,6 +51,10 @@ import {
   lastCompletedReply,
 } from "../engine/compaction-carry.js";
 import { replaceInputImages } from "../engine/rejected-images.js";
+import { approximateMessagesTokens, approximateTokens } from "../llm/context-limits.js";
+import { usableTargetContextCeiling } from "../llm/switch-budget.js";
+import { projectWireMessages, type TurnOriginIdentity } from "../llm/wire-projection.js";
+import { updateSystemPromptModelIdentity } from "../state/prompt-identity.js";
 import type {
   CompactionBeginPayload,
   CompactionMode,
@@ -76,26 +81,36 @@ import {
 export interface ResumeResult {
   /** Committed history (complete model_msg, in order), injected in one shot via setHistory; empty on compaction closure. */
   history: CompleteModelMessage[];
+  /** Index-aligned origin model identity for each record in `history`, tracked across `session_meta` and mid-shard `session_update` records. */
+  historyOrigins?: (TurnOriginIdentity | undefined)[];
   /**
    * Pending input (carry-over): resent alongside new input with the first `run` after resume.
    * Already includes pairing-backfill placeholders — placeholders exist only in memory
    * (synthesized carry-over is never written to Trace) and are resynthesized on each resume.
    */
   carryOver: AmspRecord[];
+  /** Index-aligned origin model identity for each record in `carryOver`. */
+  carryOverOrigins?: (TurnOriginIdentity | undefined)[];
   /**
-   * This file's context is closed (file-level) — by a completed compaction, or by a model switch
-   * whose `session_update` is still pending: resume starts a new, empty context.
+   * This file's context is closed (file-level) — by a completed compaction (or a pre-PRFC-0043
+   * trailing uncompacted `session_update` that exceeds the target's usable context ceiling):
+   * resume starts a new, empty context.
    */
   contextClosed: boolean;
   /**
    * The text the next context opens with when this file's context is closed, prepended to the
    * next run's input: the `[context_summary]` (or the hand-off note) rebuilt from the closing
-   * compaction; for a pending switch with no compaction, the `[model_switch_from]` handoff
-   * regenerated from this file, or the text this context itself opened with.
+   * compaction; for a legacy over-ceiling switch with no compaction, the `[model_switch_from]`
+   * handoff regenerated from this file.
    */
   pendingSummary?: AmspRecord;
-  /** The model the next context opens on, when a completed switch's session_update is still pending in this file. */
+  /** The model a trailing `session_update` names when no `request_begin` followed it. */
   pendingModel?: { provider: string; model_id: string };
+  /**
+   * The latest model in force on this shard (`session_meta` advanced by every `session_update`
+   * in sequence, whether or not later requests ran on it).
+   */
+  activeModel?: { provider: string; model_id: string };
   /**
    * The `[context_summary]` this file's context opened with — or the `[model_switch_from]`
    * handoff a model switch opened it with instead — while no turn has completed on it: its
@@ -331,6 +346,17 @@ export interface ResumeTraceOptions {
   tracePath?: string;
   /** The hand-off note's template in force at resume (see CompactionSettings.handoffNote). */
   handoffNote?: string;
+  /**
+   * Target model's `context_window` (when known): if a pre-PRFC-0043 shard ends with a trailing
+   * uncompacted `session_update` whose projected turns meet or exceed the target's usable
+   * context ceiling, replay falls back to `[model_switch_from]` closure instead of keeping the
+   * turns open.
+   */
+  targetContextWindow?: unknown;
+  /** Whether the target model supports vision inputs (used when projecting legacy trailing-switch shards). */
+  targetModelHasVision?: boolean;
+  /** True when the shard carries a PRFC-0043 span-origin ledger, disabling legacy pre-PRFC-0043 switch fallback. */
+  knownModernShard?: boolean;
 }
 
 /**
@@ -339,17 +365,18 @@ export interface ResumeTraceOptions {
  */
 export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {}): ResumeResult {
   const meta = (messages.find(isSessionMeta) as SessionMetaMessage | undefined) ?? null;
+  const metaModel =
+    meta && typeof meta.payload.provider === "string" && typeof meta.payload.model_id === "string"
+      ? { provider: meta.payload.provider, model_id: meta.payload.model_id }
+      : undefined;
+  const latestModel = latestUpdatedModel(messages) ?? metaModel;
   const sessionTokens = lastSessionTokens(messages);
   const lastRequestTotal = lastRequestTotalOf(messages);
 
-  // —— First check the file-level case: the context is closed (spec replay rule 1) — by a
-  // completed compaction (its last compaction_end is `completed` and no request_begin follows),
-  // by a model switch whose session_update is still pending (no request_begin after it), or
-  // both. Either way the next file was never opened and the whole file is not replayed. What
-  // the Session alone writes behind the closing point never opens the next file and does not
-  // reopen it: Task records, a stop hook's record, the session_update, and the input of a
-  // first run stopped during its MCP connect (see context-state.ts in @prismshadow/amsp/records).
-  // The compaction decides the opening; the pending switch decides the model.
+  // —— First check the file-level case: the context is closed by a completed compaction (its last
+  // compaction_end is `completed` and no request_begin follows). Closing switches always write a
+  // completed compaction pair before `session_update`; uncompacted `session_update` records
+  // advance the active model in place unless legacy ceiling fallback triggers below.
   const switched = pendingModel(messages);
   const switchAt = switched === undefined ? -1 : lastModelUpdate(messages);
   /** User-side input behind index `from`: text alone before the pending switch, as is after it. */
@@ -366,6 +393,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     contextClosed: true,
     ...(opening !== undefined ? { pendingSummary: opening } : {}),
     ...(switched !== undefined ? { pendingModel: switched } : {}),
+    ...(latestModel !== undefined ? { activeModel: latestModel } : {}),
     sessionTokens,
     lastRequestTotal: 0, // new context has no usage yet
     sessionTurns: 0, // turn count resets when a context closes
@@ -375,9 +403,10 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   const closing = closingCompaction(messages);
   if (closing) {
     const p = closing.payload;
+    const closingIdx = messages.lastIndexOf(closing);
     // Input written behind the compaction_end is the next context's own (rule 3 leaves no
     // tool output: the calls it answered stay with the closed context).
-    const behind = inputBehind(messages.lastIndexOf(closing));
+    const behind = inputBehind(closingIdx);
     if (p.mode !== "summarize") return closed(behind, undefined);
     // The opening the live engine wrote, rebuilt by the functions it used (compaction-carry).
     const { tracePath, handoffNote } = opts;
@@ -396,9 +425,64 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
       // turn-by-turn replay — the original context this file still holds is restored, and
       // the committed compaction turn stays in history like any committed turn.
     } else {
-      // The error pair: the hand-off note, from the template in force at resume (see
-      // CompactionEndPayload). A refused ordinary request's own input is not resent: the note
-      // quotes it.
+      // Closing compaction ended with an error pair: `error_code: "unavailable"` followed by
+      // `session_update` is produced exclusively by `handOverContext` (a switch whose outgoing
+      // model was unreachable or had summarization disabled), so rebuild `switchHandoff`
+      // (`[model_switch_from]`) naming the outgoing model active right before `closing`. Other
+      // degraded compactions (`rate_limited`, `rejected`, etc.) rebuild `buildCompactionHandoff`.
+      if (
+        p.error_code === "unavailable" &&
+        switched !== undefined &&
+        switchAt > closingIdx &&
+        meta
+      ) {
+        let outgoing = metaModel;
+        let beginIdx = -1;
+        for (let i = 0; i < closingIdx; i++) {
+          const m = messages[i]!;
+          const u = updatedModel(m);
+          if (u !== undefined) outgoing = u;
+          if (isEventMessage(m) && (m.payload as { type?: string }).type === "compaction_begin") {
+            beginIdx = i;
+          }
+        }
+        let lastCompletedBeforeBegin = -1;
+        for (let i = beginIdx - 1; i >= 0; i--) {
+          const m = messages[i]!;
+          if (isRequestEnd(m) && m.payload.status === "completed") {
+            lastCompletedBeforeBegin = i;
+            break;
+          }
+        }
+        const preSwitchText: AmspRecord[] = [];
+        let insidePriorCompaction = false;
+        for (let i = lastCompletedBeforeBegin + 1; i < beginIdx; i++) {
+          const m = messages[i]!;
+          if (isEventMessage(m)) {
+            const t = (m.payload as { type?: string }).type;
+            if (t === "compaction_begin") insidePriorCompaction = true;
+            else if (t === "compaction_end") insidePriorCompaction = false;
+            continue;
+          }
+          if (insidePriorCompaction || !isCompleteModelMessage(m)) continue;
+          const mp = m.payload as { role?: string; type?: string };
+          if (mp.role === "user" && mp.type === "text") preSwitchText.push(m);
+        }
+        if (outgoing) {
+          return closed(
+            [...preSwitchText, ...behind],
+            userText(
+              buildModelSwitchMessage({
+                sessionId: meta.payload.session_id,
+                ...(tracePath !== undefined ? { tracePath } : {}),
+                workspace: meta.payload.workspace,
+                prevProvider: outgoing.provider,
+                prevModelId: outgoing.model_id,
+              }),
+            ),
+          );
+        }
+      }
       return closed(
         behind,
         userText(buildCompactionHandoff(messages, { tracePath, template: handoffNote })),
@@ -408,12 +492,40 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
 
   // —— Turn-by-turn determination + pending-input convergence.
   const history: CompleteModelMessage[] = [];
+  const historyOrigins: (TurnOriginIdentity | undefined)[] = [];
   /** Pending-input buffer: user-side messages not yet sent with any committed Request. */
   let pending: AmspRecord[] = [];
+  let pendingOrigins: (TurnOriginIdentity | undefined)[] = [];
   /** The current Request's input snapshot (frozen at begin) and its outputs. */
   let snapshot: AmspRecord[] = [];
+  let snapshotOrigins: (TurnOriginIdentity | undefined)[] = [];
   let outputs: CompleteModelMessage[] = [];
   let inRequest = false;
+  /** Model active at the current point in the shard (`session_meta` advanced by `session_update`). */
+  let currentModel = metaModel;
+  /** Zero-based model-span ordinal (`0` = `session_meta`, incremented on each `session_update`). */
+  let currentSpanIndex = 0;
+  /** Zero-based committed `request_end("completed")` ordinal in this shard. */
+  let committedRequestIndex = 0;
+  /** Most recent serialized toolset (`tool_list_ready`) active at the current point in the shard. */
+  let activeToolsJson: string | undefined;
+  /** True once any `request_begin` occurs after an earlier `session_update` (proving a modern PRFC-0043 shard). */
+  let sawMidShardSwitchBeforeRequest = false;
+  /** Model active immediately before the last `session_update` (for legacy handoff fallback). */
+  let prevModelBeforeLastSwitch = metaModel;
+  const toOrigin = (
+    m: { provider: string; model_id: string } | undefined,
+    reqIdx?: number,
+  ): TurnOriginIdentity | undefined =>
+    m
+      ? {
+          provider: m.provider,
+          modelId: m.model_id,
+          spanIndex: currentSpanIndex,
+          ...(reqIdx !== undefined ? { requestIndex: reqIdx } : {}),
+          ...(activeToolsJson !== undefined ? { toolsJson: activeToolsJson } : {}),
+        }
+      : undefined;
   /** Whether we're between a matched pair of compaction events: the compaction prompt in this
    * span is not conversational input and must not be resent as-is if uncommitted. */
   let inCompaction = false;
@@ -422,6 +534,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   /** Ids of tool_calls that are committed (in history) and ids of outputs that are paired (in
    * history input). */
   const committedCallIds = new Set<string>();
+  const committedCallOrigins = new Map<string, TurnOriginIdentity | undefined>();
   const answeredIds = new Set<string>();
   let sessionTurns = 0;
   const renderMessages: AmspRecord[] = [];
@@ -440,9 +553,19 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     // (thinking/text) is allowed to be lost.
     // Exception: a failed compaction turn's compaction prompt is not conversational input and is
     // not reclaimed (structured output is still reclaimed, subject to eligibility filtering).
-    const keep = inCompaction ? snapshot.filter((m) => toolCallOutputId(m) !== null) : snapshot;
-    pending = [...keep, ...pending];
+    const keptMsgs: AmspRecord[] = [];
+    const keptOrigins: (TurnOriginIdentity | undefined)[] = [];
+    for (let i = 0; i < snapshot.length; i++) {
+      const m = snapshot[i]!;
+      if (!inCompaction || toolCallOutputId(m) !== null) {
+        keptMsgs.push(m);
+        keptOrigins.push(snapshotOrigins[i]);
+      }
+    }
+    pending = [...keptMsgs, ...pending];
+    pendingOrigins = [...keptOrigins, ...pendingOrigins];
     snapshot = [];
+    snapshotOrigins = [];
     outputs = [];
     inRequest = false;
   };
@@ -454,23 +577,38 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
       // Defensive: the previous turn had begin but no end (shouldn't happen mid-file — a process
       // exit only affects the tail) — treat it as uncommitted.
       if (inRequest) dropUncommittedRound();
+      if (currentSpanIndex > 0) sawMidShardSwitchBeforeRequest = true;
       inRequest = true;
       snapshot = pending;
+      snapshotOrigins = pendingOrigins;
       pending = [];
+      pendingOrigins = [];
       continue;
     }
     if (isRequestEnd(msg)) {
       if (msg.payload.status === "completed") {
+        const spanOrigin = toOrigin(currentModel, committedRequestIndex);
+        committedRequestIndex += 1;
         // Structural eligibility filter (same rule as the final carry-over): a tool_call_output
         // in the snapshot is kept only if it pairs with a tool_call that is **committed and not
         // yet answered** — tool output dispatched by a dropped turn gets persisted in the next
         // turn's input span, but its tool_call isn't in history, so keeping it as-is would create
         // an orphan tool_result with no preceding tool_use, which every request would be rejected
         // for by the provider after resume ("Replay Rules"' strict pairing guarantee).
-        const eligible = snapshot.filter((m) => {
+        const eligible: AmspRecord[] = [];
+        const eligibleOrigins: (TurnOriginIdentity | undefined)[] = [];
+        for (let i = 0; i < snapshot.length; i++) {
+          const m = snapshot[i]!;
           const id = toolCallOutputId(m);
-          return id === null || (committedCallIds.has(id) && !answeredIds.has(id));
-        });
+          if (id === null || (committedCallIds.has(id) && !answeredIds.has(id))) {
+            eligible.push(m);
+            eligibleOrigins.push(
+              id !== null
+                ? (committedCallOrigins.get(id) ?? spanOrigin)
+                : (snapshotOrigins[i] ?? spanOrigin),
+            );
+          }
+        }
         // Structural repair (best-effort): a tool_call committed earlier but still unpaired — its
         // matching output was once sent as synthesized carry-over but **never written to Trace**
         // — resynthesize a placeholder before this turn's input, to keep the injected history
@@ -481,16 +619,21 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
         for (const id of committedCallIds) {
           if (answeredIds.has(id) || snapshotOutputIds.has(id)) continue;
           history.push(placeholderFor(id));
+          historyOrigins.push(committedCallOrigins.get(id) ?? spanOrigin);
           answeredIds.add(id);
         }
         history.push(...(eligible as CompleteModelMessage[]), ...outputs);
+        historyOrigins.push(...eligibleOrigins, ...outputs.map(() => spanOrigin));
         for (const id of snapshotOutputIds) answeredIds.add(id);
         // Every complete tool_call of a committed request is a committed call: a call closed
         // early belongs to a request that did not complete, which never reaches here. A
         // `stop_reason` on records written by older versions is not read.
         for (const m of outputs) {
           const p = m.payload as Partial<ToolCallPayload>;
-          if (p.type === "tool_call" && p.tool_call_id) committedCallIds.add(p.tool_call_id);
+          if (p.type === "tool_call" && p.tool_call_id) {
+            committedCallIds.add(p.tool_call_id);
+            committedCallOrigins.set(p.tool_call_id, spanOrigin);
+          }
         }
         // A committed request inside a compaction span enters history as usual (MMSP
         // committed it — e.g. an invalid-summary attempt of a compaction that then failed),
@@ -498,6 +641,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
         // request outside a compaction span (`span` unset).
         if (!inCompaction) sessionTurns += 1;
         snapshot = [];
+        snapshotOrigins = [];
         outputs = [];
         inRequest = false;
       } else {
@@ -522,6 +666,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
         // All user-side messages go into the pending buffer: ones between begin/end (output from
         // parallel tools completing during the request) count toward the next turn's input.
         pending.push(msg);
+        pendingOrigins.push(toOrigin(currentModel));
       } else if (inRequest) {
         outputs.push(msg);
       }
@@ -530,8 +675,18 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
       continue;
     }
     if (isEventMessage(msg)) {
+      const nextModel = updatedModel(msg);
+      if (nextModel !== undefined) {
+        prevModelBeforeLastSwitch = currentModel;
+        currentModel = nextModel;
+        currentSpanIndex += 1;
+        continue;
+      }
       const t = (msg.payload as { type?: string }).type;
-      if (t === "compaction_begin") {
+      if (t === "tool_list_ready") {
+        const tools = (msg.payload as { tools?: unknown }).tools;
+        if (Array.isArray(tools)) activeToolsJson = JSON.stringify(tools);
+      } else if (t === "compaction_begin") {
         inCompaction = true;
         danglingBegin = msg as AmspRecord<CompactionBeginPayload>;
       } else if (t === "compaction_end") {
@@ -555,10 +710,20 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   // end — the tool and LLM streams run concurrently, so finishing order is unpredictable) is
   // dropped entirely: its tool_call isn't in history, so a structured resend would form an orphan
   // tool_result with no preceding tool_use, which the provider would reject.
-  pending = pending.filter((m) => {
+  const filteredPending: AmspRecord[] = [];
+  const filteredPendingOrigins: (TurnOriginIdentity | undefined)[] = [];
+  for (let i = 0; i < pending.length; i++) {
+    const m = pending[i]!;
     const id = toolCallOutputId(m);
-    return id === null || (committedCallIds.has(id) && !answeredIds.has(id));
-  });
+    if (id === null || (committedCallIds.has(id) && !answeredIds.has(id))) {
+      filteredPending.push(m);
+      filteredPendingOrigins.push(
+        id !== null ? (committedCallOrigins.get(id) ?? pendingOrigins[i]) : pendingOrigins[i],
+      );
+    }
+  }
+  pending = filteredPending;
+  pendingOrigins = filteredPendingOrigins;
 
   // —— Pairing backfill: for any tool_call committed in history with no matching output in
   // either history or pending input, add an interrupted-state placeholder to pending input.
@@ -570,44 +735,87 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     if (id !== null) pairedIds.add(id);
   }
   const pairingBackfill: AmspRecord[] = [];
+  const pairingBackfillOrigins: (TurnOriginIdentity | undefined)[] = [];
   for (const id of committedCallIds) {
     if (pairedIds.has(id)) continue;
     pairingBackfill.push(placeholderFor(id));
+    pairingBackfillOrigins.push(committedCallOrigins.get(id));
   }
 
   const opening = sessionTurns === 0 ? pending[0] : undefined;
   const opensWith = opening !== undefined && isOpeningText(opening, meta?.payload.session_id);
 
-  // —— A pending switch with no compaction closed this context: it is closed all the same (rule
-  // 1), on the model the record names. Its opening is the one the live switch gave the next
-  // context — the `[model_switch_from]` handoff when the context had completed turns (the
-  // model left behind could not be asked for a summary), else the text this context opened
-  // with — and its unanswered input rides on as text alone; what the Session wrote behind the
-  // record stays as it is.
-  if (switched !== undefined) {
-    const behind = new Set(messages.slice(switchAt + 1));
-    const before = pending.filter((m) => !behind.has(m));
-    const after = pending.filter((m) => behind.has(m));
-    let handoff: AmspRecord | undefined;
-    if (sessionTurns > 0 && meta) {
-      handoff = userText(
-        buildModelSwitchMessage({
-          sessionId: meta.payload.session_id,
-          ...(opts.tracePath !== undefined ? { tracePath: opts.tracePath } : {}),
-          workspace: meta.payload.workspace,
-          prevProvider: meta.payload.provider,
-          prevModelId: meta.payload.model_id,
-        }),
+  // —— Pre-PRFC-0043 compatibility: if a legacy shard on disk (not marked modern by a span-origin
+  // ledger, and holding no earlier mid-shard `session_update` followed by a `request_begin`) ends
+  // with a trailing uncompacted `session_update` after committed turns AND the target-projected
+  // turns meet or exceed the target model's usable context ceiling, fall back to
+  // `[model_switch_from]` closure; otherwise uncompacted `session_update` records keep the shard
+  // open on the latest model in place (PRFC-0043).
+  if (
+    switched !== undefined &&
+    sessionTurns > 0 &&
+    !opts.knownModernShard &&
+    !sawMidShardSwitchBeforeRequest
+  ) {
+    const ceiling = usableTargetContextCeiling(opts.targetContextWindow);
+    if (ceiling !== undefined) {
+      const targetPrompt = updateSystemPromptModelIdentity(meta?.payload.system_prompt ?? "", {
+        provider: switched.provider,
+        modelId: switched.model_id,
+      });
+      const projected = projectWireMessages({
+        history,
+        historyOrigins,
+        carryOver: [...pending, ...pairingBackfill],
+        carryOverOrigins: [...pendingOrigins, ...pairingBackfillOrigins],
+        target: {
+          provider: switched.provider,
+          modelId: switched.model_id,
+          systemPrompt: targetPrompt,
+          ...(activeToolsJson !== undefined ? { toolsJson: activeToolsJson } : {}),
+          modelHasVision: opts.targetModelHasVision ?? true,
+          supportsInlineData: false,
+          toolCallIdMode: "id",
+        },
+      });
+      const estimated = Math.max(
+        lastRequestTotal,
+        approximateTokens(targetPrompt) +
+          (activeToolsJson ? approximateTokens(activeToolsJson) : 0) +
+          approximateMessagesTokens(projected.history) +
+          approximateMessagesTokens(projected.carryOver),
       );
-    } else if (opensWith) handoff = opening;
-    const carried = before.filter((m) => m !== handoff && isText(m));
-    return closed([...carried, ...after], handoff);
+      if (estimated >= ceiling) {
+        const behind = new Set(messages.slice(switchAt + 1));
+        const before = pending.filter((m) => !behind.has(m));
+        const after = pending.filter((m) => behind.has(m));
+        const prev = prevModelBeforeLastSwitch ?? metaModel;
+        const handoff =
+          meta && prev
+            ? userText(
+                buildModelSwitchMessage({
+                  sessionId: meta.payload.session_id,
+                  ...(opts.tracePath !== undefined ? { tracePath: opts.tracePath } : {}),
+                  workspace: meta.payload.workspace,
+                  prevProvider: prev.provider,
+                  prevModelId: prev.model_id,
+                }),
+              )
+            : undefined;
+        const carried = before.filter((m) => m !== handoff && isText(m));
+        return closed([...carried, ...after], handoff);
+      }
+    }
   }
 
   return {
     history,
+    historyOrigins,
     carryOver: [...pending, ...pairingBackfill],
+    carryOverOrigins: [...pendingOrigins, ...pairingBackfillOrigins],
     contextClosed: false,
+    ...(switched !== undefined ? { pendingModel: switched } : {}),
+    ...(currentModel !== undefined ? { activeModel: currentModel } : {}),
     ...(opensWith ? { openingSummary: opening } : {}),
     sessionTokens,
     lastRequestTotal,

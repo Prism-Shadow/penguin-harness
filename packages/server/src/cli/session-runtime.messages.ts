@@ -78,6 +78,12 @@ export interface SessionRuntimeText {
   /** 409 `model_unavailable`: the target is configured but cannot be constructed (e.g. no credential); `detail` is the server's message, verbatim (may be empty). */
   switchModelUnavailable(model: string, detail: string): string;
 
+  /** 409 `context_exceeds_target`: `--preserve` was requested, and the active context exceeds the target model's budget. */
+  switchModelContextExceedsTarget(model: string, detail: string): string;
+
+  /** 409 `unsupported_preserve`: `--preserve` was requested, and the target client does not support history seeding. */
+  switchModelUnsupportedPreserve(model: string, detail: string): string;
+
   /** A switch that could not summarize handed the history over by its Trace path: the file the new model reads it from (absent for a Session that records no Trace). */
   switchModelHandedOver(tracePath?: string): string;
 
@@ -123,6 +129,12 @@ export const sessionruntimeEn: SessionRuntimeText = {
   switchModelUnavailable: (model, detail) =>
     `[model switch] ${model} is configured but cannot be used${detail ? `: ${detail}` : ""}`,
 
+  switchModelContextExceedsTarget: (model, detail) =>
+    `[model switch] cannot switch losslessly to ${model}: active context exceeds its target budget${detail ? ` (${detail})` : ""}; run /compact first or pass --compact`,
+
+  switchModelUnsupportedPreserve: (model, detail) =>
+    `[model switch] cannot switch losslessly to ${model}${detail ? `: ${detail}` : ""}; pass --compact instead`,
+
   switchModelHandedOver: (tracePath) =>
     `[model switch] no summary: the new model reads the earlier history from its Trace file${tracePath ? ` ${tracePath}` : ""}`,
 
@@ -167,6 +179,12 @@ export const sessionruntimeZh: SessionRuntimeText = {
 
   switchModelUnavailable: (model, detail) =>
     `[切换模型] ${model} 已配置但无法使用${detail ? `：${detail}` : ""}`,
+
+  switchModelContextExceedsTarget: (model, detail) =>
+    `[切换模型] 无法无损切换到 ${model}：当前上下文超出目标模型预算${detail ? `（${detail}）` : ""}；请先运行 /compact 或传入 --compact`,
+
+  switchModelUnsupportedPreserve: (model, detail) =>
+    `[切换模型] 无法无损切换到 ${model}${detail ? `：${detail}` : ""}；请改用 --compact`,
 
   switchModelHandedOver: (tracePath) =>
     `[切换模型] 未生成摘要：新模型按需读取此前的 Trace 文件${tracePath ? ` ${tracePath}` : ""}`,

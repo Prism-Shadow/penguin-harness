@@ -752,25 +752,34 @@ describe("resumeTrace over a closed context (replay rule 1)", () => {
     expect(pendingText(result)).toBe(buildCompactionHandoff(degraded, { tracePath: TRACE }));
   });
 
-  it("a switch away from an unreachable model after completed turns opens with the regenerated [model_switch_from] handoff, unanswered text alone riding on", () => {
+  it("an uncompacted trailing session_update preserves committed turns when within target ceiling, and falls back to [model_switch_from] closure when exceeding it", () => {
     const image = imageUrlMessage("data:image/png;base64,AAAA");
-    const result = resumeTrace(
-      [
-        meta(),
-        userText("hello"),
-        requestBegin(),
-        assistantText("hi"),
-        toolCall({ name: "read_file", arguments: "{}", toolCallId: "call_1" }),
-        requestEnd("completed"),
-        tokenUsage(usage(10), usage(10)),
-        userText("and this"),
-        image,
-        requestBegin(),
-        requestEnd("aborted"),
-        sessionUpdate(target),
-      ],
-      { tracePath: TRACE },
-    );
+    const shard = [
+      meta(),
+      userText("hello"),
+      requestBegin(),
+      assistantText("hi"),
+      toolCall({ name: "read_file", arguments: "{}", toolCallId: "call_1" }),
+      requestEnd("completed"),
+      tokenUsage(usage(32_000), usage(32_000)),
+      userText("and this"),
+      image,
+      requestBegin(),
+      requestEnd("aborted"),
+      sessionUpdate(target),
+    ];
+
+    // Within target ceiling: context stays open on `target` with committed history intact.
+    const open = resumeTrace(shard, { tracePath: TRACE, targetContextWindow: 200_000 });
+    expect(open.contextClosed).toBe(false);
+    expect(open.activeModel).toEqual(target);
+    expect(open.pendingModel).toEqual(target);
+    expect(open.sessionTurns).toBe(1);
+    expect(open.history.length).toBeGreaterThan(0);
+
+    // Exceeds target usable ceiling (e.g. legacy pre-PRFC-0043 uncompacted switch onto a 32k window):
+    // falls back to `[model_switch_from]` closure, keeping unanswered text alone.
+    const result = resumeTrace(shard, { tracePath: TRACE, targetContextWindow: 32_768 });
     expect(result.contextClosed).toBe(true);
     expect(result.history).toEqual([]);
     expect(result.pendingModel).toEqual(target);
@@ -788,7 +797,7 @@ describe("resumeTrace over a closed context (replay rule 1)", () => {
     expect(textsOf(result.carryOver)).toEqual(["and this"]);
   });
 
-  it("a switch away from a context that never answered opens with the text that context opened with, and keeps its unanswered text", () => {
+  it("an uncompacted switch on a context that never answered keeps the shard open on the target with its opening summary and unanswered carry-over", () => {
     const image = imageUrlMessage("data:image/png;base64,AAAA");
     const result = resumeTrace([
       meta(),
@@ -799,13 +808,14 @@ describe("resumeTrace over a closed context (replay rule 1)", () => {
       requestEnd("retryable", { errorCode: "network", errorMessage: "reset" }),
       sessionUpdate(target),
     ]);
-    expect(result.contextClosed).toBe(true);
+    expect(result.contextClosed).toBe(false);
+    expect(result.activeModel).toEqual(target);
     expect(result.pendingModel).toEqual(target);
-    expect(pendingText(result)).toBe(SUMMARY);
-    expect(textsOf(result.carryOver)).toEqual(["and now?"]);
+    expect(textsOf([result.openingSummary!])).toEqual([SUMMARY]);
+    expect(textsOf(result.carryOver)).toEqual([SUMMARY, "and now?", "image_url"]);
   });
 
-  it("a switch away from a first context that never answered carries its text with no opening", () => {
+  it("an uncompacted switch on a first context that never answered keeps its unanswered text on the target", () => {
     const result = resumeTrace([
       meta(),
       userText("hello"),
@@ -813,12 +823,13 @@ describe("resumeTrace over a closed context (replay rule 1)", () => {
       requestEnd("aborted"),
       sessionUpdate(target),
     ]);
-    expect(result.contextClosed).toBe(true);
+    expect(result.contextClosed).toBe(false);
+    expect(result.activeModel).toEqual(target);
     expect(result.pendingSummary).toBeUndefined();
     expect(textsOf(result.carryOver)).toEqual(["hello"]);
   });
 
-  it("input the Session wrote behind the pending switch rides on as it is", () => {
+  it("input the Session wrote behind an uncompacted switch rides on as it is", () => {
     const image = imageUrlMessage("data:image/png;base64,BBBB");
     const result = resumeTrace([
       meta(),
@@ -832,7 +843,8 @@ describe("resumeTrace over a closed context (replay rule 1)", () => {
       abortEvent(),
       taskEnd(),
     ]);
-    expect(result.contextClosed).toBe(true);
+    expect(result.contextClosed).toBe(false);
+    expect(result.activeModel).toEqual(target);
     expect(result.carryOver.map((m) => (m.payload as { type: string }).type)).toEqual([
       "text",
       "text",

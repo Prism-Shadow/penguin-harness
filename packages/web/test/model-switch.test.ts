@@ -10,10 +10,15 @@ import { describe, expect, it } from "vitest";
 import { sessionMeta, sessionUpdate } from "@prismshadow/amsp";
 import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import {
+  canCompactSwitchToTarget,
+  decideSessionModelPick,
+  preserveSwitchRefusalReason,
   sessionModelPickerDisabled,
   sessionRowStale,
   switchContextShape as shapeOf,
 } from "@prismshadow/penguin-library-session/web/chat/model-switch";
+import { ApiError } from "../src/api/client";
+import { targetSwitchThreshold } from "../src/lib/context";
 import { createStreamModel, pushMessage } from "../src/lib/amsp/stream-model";
 
 const A = { provider: "anthropic", modelId: "a-1" };
@@ -61,6 +66,8 @@ describe("switchContextShape", () => {
     expect(switchContextShape([user, marker, connect])).toBe("compacted");
     // Conversation since the switch is there to compact again.
     expect(switchContextShape([user, marker, user])).toBe("compact");
+    // An uncompacted lossless switch AFTER a completed assistant turn still holds that turn in the open context!
+    expect(switchContextShape([user, { kind: "assistant_text" }, marker])).toBe("compact");
     // Neither does what the opened context connected behind the compaction…
     expect(switchContextShape([user, done, connect])).toBe("compacted");
     expect(switchContextShape([user, done, connect, marker])).toBe("compacted");
@@ -141,5 +148,123 @@ describe("sessionRowStale", () => {
     pushMessage(stream, sessionUpdate({ provider: B.provider, model_id: B.modelId }));
     expect(sessionRowStale(stream.contextModel, on(A))).toBe(true);
     expect(sessionRowStale(stream.contextModel, on(B))).toBe(false);
+  });
+});
+
+describe("decideSessionModelPick & preserveSwitchRefusalReason (PRFC-0043)", () => {
+  const keyed = { credential: { apiKeyMasked: "sk-…" }, effective: { apiKeySource: "model" } };
+  const SMALL = { provider: "openai", modelId: "small-32k" };
+  const models = {
+    models: [
+      { ...A, contextWindow: 200_000, ...keyed },
+      { ...B, contextWindow: 200_000, ...keyed },
+      { ...SMALL, contextWindow: 32_768, ...keyed },
+    ] as ModelInfo[],
+    providers: {},
+  };
+  const turns = [{ kind: "user_text" }, { kind: "assistant_text" }, { kind: "task_stats" }];
+
+  it("picks preserve immediately with no dialog when empty, freshly compacted, or under target threshold", () => {
+    expect(
+      decideSessionModelPick({ items: [], current: A, target: B, models, contextNow: 0 }),
+    ).toEqual({ action: "preserve", to: B, fallbackShape: "empty" });
+
+    expect(
+      decideSessionModelPick({
+        items: [...turns, { kind: "compaction", running: false, status: "completed" }],
+        current: A,
+        target: SMALL,
+        models,
+        contextNow: 90_000,
+        contextStale: true,
+      }),
+    ).toEqual({ action: "preserve", to: SMALL, fallbackShape: "compacted" });
+
+    expect(
+      decideSessionModelPick({
+        items: turns,
+        current: A,
+        target: B,
+        models,
+        contextNow: 40_000,
+        compactionLimit: 160_000,
+      }),
+    ).toEqual({ action: "preserve", to: B, fallbackShape: "compact" });
+  });
+
+  it("stages behind confirm dialog when context meets/exceeds target threshold or explicitCompact is chosen", () => {
+    expect(
+      decideSessionModelPick({
+        items: turns,
+        current: A,
+        target: SMALL,
+        models,
+        contextNow: 30_000,
+        compactionLimit: 160_000,
+      }),
+    ).toEqual({
+      action: "confirm",
+      ask: { to: SMALL, shape: "compact", reason: "exceeds_target" },
+    });
+
+    expect(
+      decideSessionModelPick({
+        items: turns,
+        current: A,
+        target: B,
+        models,
+        contextNow: 10_000,
+        compactionLimit: 160_000,
+        explicitCompact: true,
+      }),
+    ).toEqual({
+      action: "confirm",
+      ask: { to: B, shape: "compact", reason: "compact_choice" },
+    });
+  });
+
+  it("offers secondary Compact and switch only when active context has uncompacted turns and preserve applies", () => {
+    expect(
+      canCompactSwitchToTarget({ items: [], current: A, target: B, models, contextNow: 0 }),
+    ).toBe(false);
+    expect(
+      canCompactSwitchToTarget({
+        items: turns,
+        current: A,
+        target: B,
+        models,
+        contextNow: 10_000,
+        compactionLimit: 160_000,
+      }),
+    ).toBe(true);
+    // Candidate already over threshold opens confirm on primary click, so no redundant secondary action.
+    expect(
+      canCompactSwitchToTarget({
+        items: turns,
+        current: A,
+        target: SMALL,
+        models,
+        contextNow: 30_000,
+        compactionLimit: 160_000,
+      }),
+    ).toBe(false);
+  });
+
+  it("maps 409 context_exceeds_target and unsupported_preserve to confirmation fallback, leaving other errors as toasts", () => {
+    expect(
+      preserveSwitchRefusalReason(new ApiError(409, "context_exceeds_target", "too large")),
+    ).toBe("context_exceeds_target");
+    expect(
+      preserveSwitchRefusalReason(new ApiError(409, "unsupported_preserve", "no setHistory")),
+    ).toBe("unsupported_preserve");
+    expect(
+      preserveSwitchRefusalReason(new ApiError(409, "model_unavailable", "missing key")),
+    ).toBeNull();
+    expect(preserveSwitchRefusalReason(new Error("network"))).toBeNull();
+  });
+
+  it("targetSwitchThreshold uses usable window ceiling when compaction is disabled (<= 0) and Infinity when window is unset", () => {
+    expect(targetSwitchThreshold(0, 32_768)).toBe(32_768 - 1024 - 512);
+    expect(targetSwitchThreshold(0, undefined)).toBe(Number.POSITIVE_INFINITY);
   });
 });

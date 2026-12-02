@@ -115,6 +115,10 @@ export interface ModelPickerModalProps {
   defaultModel?: ModelRefDto;
   /** A row was chosen. The host closes the dialog (it owns `open`). */
   onPick: (m: ModelInfo) => void;
+  /** Optional secondary row action (e.g., "Compact and switch" on non-current candidate rows). */
+  onSecondaryPick?: (m: ModelInfo) => void;
+  /** Label for `onSecondaryPick`, or a per-row predicate returning null to hide the secondary button. */
+  secondaryPickLabel?: string | ((m: ModelInfo) => string | null);
   /** Opens the Models page when the no-key overlay button is pressed; defaults to navigating to `/models`. */
   onOpenModels?: () => void;
 }
@@ -147,6 +151,8 @@ function ModelPickerBody({
   defaultModel,
   projectId: explicitProjectId,
   onPick,
+  onSecondaryPick,
+  secondaryPickLabel,
   onClose,
   onOpenModels,
 }: Omit<ModelPickerModalProps, "open" | "title">) {
@@ -232,6 +238,11 @@ function ModelPickerBody({
     setSearchRow(0);
   };
 
+  const resolveSecondaryLabel = (m: ModelInfo): string | null => {
+    if (!onSecondaryPick || secondaryPickLabel === undefined || sameModelRef(m, value)) return null;
+    return typeof secondaryPickLabel === "function" ? secondaryPickLabel(m) : secondaryPickLabel;
+  };
+
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const jump = groupShortcutIndex(e);
     if (jump !== null) {
@@ -258,7 +269,13 @@ function ModelPickerBody({
         setSearchRow(stepIndex(searchIndex, flatResults.length, e.key === "ArrowDown" ? 1 : -1));
       } else if (e.key === "Enter") {
         e.preventDefault();
-        if (highlighted) onPick(highlighted);
+        if (highlighted) {
+          if (e.shiftKey && resolveSecondaryLabel(highlighted) !== null) {
+            onSecondaryPick!(highlighted);
+          } else {
+            onPick(highlighted);
+          }
+        }
       }
       // ←/→ belong to the caret while there is text; Tab walks the dialog's controls.
       return;
@@ -279,7 +296,13 @@ function ModelPickerBody({
     if (e.key === "Enter") {
       e.preventDefault();
       if (region === "rail") setRegion("list");
-      else if (highlighted) onPick(highlighted);
+      else if (highlighted) {
+        if (e.shiftKey && resolveSecondaryLabel(highlighted) !== null) {
+          onSecondaryPick!(highlighted);
+        } else {
+          onPick(highlighted);
+        }
+      }
     }
   };
 
@@ -289,6 +312,35 @@ function ModelPickerBody({
   const renderRow = (m: ModelInfo, isHighlighted: boolean, onHover: () => void) => {
     const current = sameModelRef(m, value);
     const label = modelLabel(m);
+    const secondary = resolveSecondaryLabel(m);
+    const rowContent = (
+      <>
+        <ProviderLogo provider={m.provider} className="h-4 w-4 shrink-0" />
+        {/* The marks follow the name rather than the row's far edge, so each reads as part of
+            the model it describes; a long name truncates before they give way. */}
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          <span className={`min-w-0 truncate text-sm${current ? " font-medium" : ""}`}>
+            {label}
+          </span>
+          {pickerRowTags(m, defaultModel, now).map((tag) => (
+            <Pill key={tag.key} tone={tag.tone} tooltip={tag.title}>
+              {tag.label}
+            </Pill>
+          ))}
+        </span>
+        {!hasConfiguredKey(m) && (
+          <span
+            role="img"
+            data-tooltip={S.models.noKey}
+            aria-label={S.models.noKey}
+            className="shrink-0 text-fg-subtle"
+          >
+            <GlyphIcon d={ICONS.keyOff} size={ICON_SIZE.inlineGlyph} />
+          </span>
+        )}
+        <ChoiceCheck on={current} />
+      </>
+    );
     return (
       <li
         key={`${m.provider}:${m.modelId}`}
@@ -297,47 +349,53 @@ function ModelPickerBody({
         aria-selected={isHighlighted}
         ref={isHighlighted ? scrollHighlight : undefined}
       >
-        <button
-          type="button"
-          tabIndex={-1}
-          data-tooltip={label === m.modelId ? label : `${label} · ${m.modelId}`}
-          data-tooltip-extra={label !== m.modelId}
-          // Mouse movement, not mouseenter: rows scrolling under a resting pointer while the
-          // keyboard drives the list must not steal the highlight.
-          onMouseMove={isHighlighted ? undefined : onHover}
-          onClick={() => onPick(m)}
-          // The highlight is the keyboard's and the pointer's at once, so it takes the fill a
-          // picker's highlighted row takes (PickerList); the current model is told by its weight
-          // and its check.
-          className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-fg transition-colors duration-150${
-            isHighlighted ? " bg-line-muted" : ""
-          }`}
-        >
-          <ProviderLogo provider={m.provider} className="h-4 w-4 shrink-0" />
-          {/* The marks follow the name rather than the row's far edge, so each reads as part of
-              the model it describes; a long name truncates before they give way. */}
-          <span className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span className={`min-w-0 truncate text-sm${current ? " font-medium" : ""}`}>
-              {label}
-            </span>
-            {pickerRowTags(m, defaultModel, now).map((tag) => (
-              <Pill key={tag.key} tone={tag.tone} tooltip={tag.title}>
-                {tag.label}
-              </Pill>
-            ))}
-          </span>
-          {!hasConfiguredKey(m) && (
-            <span
-              role="img"
-              data-tooltip={S.models.noKey}
-              aria-label={S.models.noKey}
-              className="shrink-0 text-fg-subtle"
+        {secondary !== null ? (
+          <div
+            onMouseMove={isHighlighted ? undefined : onHover}
+            className={`flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 transition-colors duration-150${
+              isHighlighted ? " bg-line-muted" : ""
+            }`}
+          >
+            <button
+              type="button"
+              tabIndex={-1}
+              data-tooltip={label === m.modelId ? label : `${label} · ${m.modelId}`}
+              data-tooltip-extra={label !== m.modelId}
+              onClick={() => onPick(m)}
+              className="flex min-w-0 flex-1 items-center gap-2 py-0.5 text-left text-fg"
             >
-              <GlyphIcon d={ICONS.keyOff} size={ICON_SIZE.inlineGlyph} />
-            </span>
-          )}
-          <ChoiceCheck on={current} />
-        </button>
+              {rowContent}
+            </button>
+            <Button
+              size="xs"
+              variant="ghost"
+              tabIndex={-1}
+              onClick={() => onSecondaryPick!(m)}
+              className={isHighlighted ? "shrink-0" : "shrink-0 sm:hidden"}
+            >
+              {secondary}
+            </Button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            tabIndex={-1}
+            data-tooltip={label === m.modelId ? label : `${label} · ${m.modelId}`}
+            data-tooltip-extra={label !== m.modelId}
+            // Mouse movement, not mouseenter: rows scrolling under a resting pointer while the
+            // keyboard drives the list must not steal the highlight.
+            onMouseMove={isHighlighted ? undefined : onHover}
+            onClick={() => onPick(m)}
+            // The highlight is the keyboard's and the pointer's at once, so it takes the fill a
+            // picker's highlighted row takes (PickerList); the current model is told by its weight
+            // and its check.
+            className={`flex w-full items-center gap-2 rounded-md px-2 py-2 text-left text-fg transition-colors duration-150${
+              isHighlighted ? " bg-line-muted" : ""
+            }`}
+          >
+            {rowContent}
+          </button>
+        )}
       </li>
     );
   };

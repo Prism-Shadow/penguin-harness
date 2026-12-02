@@ -24,6 +24,7 @@ export * from "./model-connection.js";
 export * from "./command-policy-defaults.js";
 export * from "./project-config.js";
 export * from "./agent-state.js";
+export * from "./prompt-identity.js";
 export * from "./agent-vault.js";
 export * from "./memory.js";
 // A folder written into a directory of folders at once (staged, then renamed): the seeds a

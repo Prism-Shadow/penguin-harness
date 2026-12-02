@@ -4293,6 +4293,9 @@ export const zh = {
     modelSwitchInSessionDirectConfirm: "切换",
     modelSwitchInSessionBody: (from: string, to: string): string =>
       `将先用当前模型「${from}」压缩上下文，成功后以「${to}」继续本对话；压缩失败则改为把本对话的 Trace 文件路径交给「${to}」。`,
+    /** Body when the active context exceeds the target model's threshold or `"preserve"` was refused with `context_exceeds_target`. */
+    modelSwitchInSessionExceedsBody: (from: string, to: string): string =>
+      `当前上下文超出了「${to}」的可用窗口或压缩阈值。将先用「${from}」压缩上下文，成功后以「${to}」继续本对话；压缩失败则改为把本对话的 Trace 文件路径交给「${to}」。`,
     /** Body when the current model is unavailable (not configured, or no key): nothing is summarized, and the target gets the Trace path. */
     modelSwitchInSessionHandoverBody: (from: string, to: string): string =>
       `「${from}」当前不可用，不做摘要：将把本对话的 Trace 文件路径交给「${to}」，由它按需读取此前的历史。`,
@@ -4765,7 +4768,9 @@ export const zh = {
                               ? "模型服务返回错误"
                               : kind === "denied"
                                 ? "服务商不为该账号或模型提供服务（余额、权限或模型不存在）"
-                                : null,
+                                : kind === "unavailable"
+                                  ? "本地模型配置或凭据不可用"
+                                  : null,
       /** A retry whose cause has no words (an unknown code). */
       unknownCause: "原因未知",
       /** Skips the remaining backoff wait. */
@@ -6992,6 +6997,9 @@ export const zh = {
       same_model: "本会话已在使用该模型。",
       model_not_configured: "所选模型不在本 Project 的模型配置中。",
       model_unavailable: "所选模型暂不可用（例如还没有 API key），请先在「模型」页配置。",
+      context_exceeds_target:
+        "当前上下文超出了目标模型的可用窗口或压缩阈值；请先压缩上下文后再切换。",
+      unsupported_preserve: "目标模型连接不支持无损保留当前上下文；请改为压缩后切换。",
       nothing_to_compact: "当前上下文还没有可压缩的内容（尚未完成一轮对话）。",
       already_compacted: "刚刚压缩过，之后还没有新的对话，无需重复压缩。",
       version_conflict: "快照版本不高于当前版本。",

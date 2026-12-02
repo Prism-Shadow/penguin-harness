@@ -306,19 +306,65 @@ export class McpToolProvider {
    * between turns, after the first run's connect completed).
    */
   reconfigure(entries: MCPServerConfig[], vault: Readonly<Record<string, string>> = {}): void {
+    const staged = this.stageReconfigure(entries, vault);
+    staged.commit();
+  }
+
+  /**
+   * Stages a server-list update so target tool discovery can run without terminating outgoing
+   * MCP server connections until the caller commits:
+   * - `commit()` closes any outgoing connections removed or changed by the update.
+   * - `rollback()` closes any newly opened connections and restores the previous server list,
+   *   vault, live connections, and registry intact.
+   */
+  stageReconfigure(
+    entries: MCPServerConfig[],
+    vault: Readonly<Record<string, string>> = {},
+  ): { commit: () => void; rollback: () => void } {
+    const prevSnapshot = {
+      vault: this.vault,
+      servers: this.servers,
+      skipped: this.skipped,
+      configWarnings: this.configWarnings,
+      order: this.order,
+      connections: this.connections,
+      ensurePromise: this.ensurePromise,
+      results: this.results,
+    };
     this.configure(entries, vault);
     // The resolved server is plain data produced by one resolver — vault values filled in, so
     // a changed value reconnects — and its JSON is a stable identity for "the same entry".
     const wanted = new Map(this.servers.map((s) => [s.name, JSON.stringify(s)]));
     const kept: McpConnection[] = [];
-    for (const conn of this.connections) {
+    const removed: McpConnection[] = [];
+    for (const conn of prevSnapshot.connections) {
       if (wanted.get(conn.server.name) === JSON.stringify(conn.server)) kept.push(conn);
-      else void conn.client.close().catch(() => {});
+      else removed.push(conn);
     }
+    const keptSet = new Set(kept);
     this.connections = kept;
     this.ensurePromise = null;
     this.results = [];
     this.rebuildRegistry();
+    return {
+      commit: () => {
+        for (const conn of removed) void conn.client.close().catch(() => {});
+      },
+      rollback: () => {
+        for (const conn of this.connections) {
+          if (!keptSet.has(conn)) void conn.client.close().catch(() => {});
+        }
+        this.vault = prevSnapshot.vault;
+        this.servers = prevSnapshot.servers;
+        this.skipped = prevSnapshot.skipped;
+        this.configWarnings = prevSnapshot.configWarnings;
+        this.order = prevSnapshot.order;
+        this.connections = prevSnapshot.connections;
+        this.ensurePromise = prevSnapshot.ensurePromise;
+        this.results = prevSnapshot.results;
+        this.rebuildRegistry();
+      },
+    };
   }
 
   /** Resolves a server list against the vault into the connectable servers, the skipped ones and the config warnings, keeping config order across both. */
