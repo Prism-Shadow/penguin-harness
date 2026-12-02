@@ -163,6 +163,10 @@ export async function upgrade<A extends Park, C extends Json>(opts: {
   // which is the one outcome this function exists to prevent.
   let instance: Instance<A>;
   try {
+    // Allow an App to await async stop hooks BEFORE synchronous disposal tears down its tree.
+    await (
+      opts.current.api as { beforeDispose?: () => Promise<void> | undefined }
+    ).beforeDispose?.();
     opts.current.dispose();
     // A disposed tree may have an asynchronous tail — work its dispose effects aborted
     // but could not await (effects are synchronous). An implementation exposes it as an

@@ -159,6 +159,8 @@ export interface PlatformApi extends Park {
    * dispose and the successor's boot (see core kernel/upgrade.ts), so a new App never
    * races the old one's stops. Undefined until disposed.
    */
+  /** Optional pre-dispose hook awaited by kernel upgrade() before synchronous tree teardown. */
+  beforeDispose?(): Promise<void> | undefined;
   drained(): Promise<void> | undefined;
 }
 
@@ -672,6 +674,14 @@ async function createInner(
   // the same promise), and `drained` below awaits it — which the KERNEL does between
   // dispose and the successor's boot, so a swap never boots over stops still running.
   let stopping: Promise<void> | undefined;
+  const stopStartupHooks = async (): Promise<void> => {
+    if (startupHooks === undefined) return;
+    stopping = startupHooks.stop();
+    await Promise.race([
+      stopping,
+      new Promise<void>((resolve) => setTimeout(resolve, DRAIN_GRACE_MS).unref?.()),
+    ]);
+  };
   ctx.effect(() => {
     // Held machine sessions are DELIVERED, not suspended: the machines module's own dispose
     // effect closes only its transient sessions and leaves the held ones in the registry.
@@ -768,8 +778,9 @@ async function createInner(
     // both awaited HERE, in the order the App comes down: a hook closes what its start
     // opened before the sessions wrap up, the sessions drain before the disposal that
     // follows, and the disposal calls stop() again, which is a no-op by then.
+    beforeDispose: stopStartupHooks,
     shutdown: async () => {
-      await startupHooks?.stop();
+      await stopStartupHooks();
       if (manager !== null) await manager.shutdown(DRAIN_GRACE_MS);
     },
     drained: () => stopping,

@@ -170,12 +170,17 @@ describe("StartupHooks order", () => {
     slot.onStop("b", () => events.push("stop:b"));
     slot.onStop("a", () => gate.then(() => events.push("stop:a")));
     await slot.run();
-    const stopping = slot.stop();
+    let settled = false;
+    const stopping = slot.stop().then(() => {
+      settled = true;
+    });
     await new Promise<void>((resolve) => setTimeout(resolve, 10));
     // The reverse run is underway; the async stop has not settled with it.
+    expect(settled).toBe(false);
     expect(events).toEqual(["stop:b"]);
     release();
     await stopping;
+    expect(settled).toBe(true);
     expect(events).toEqual(["stop:b", "stop:a"]);
   });
 });

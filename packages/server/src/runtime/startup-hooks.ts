@@ -177,7 +177,7 @@ export class StartupHooksProvider implements StartupHooks {
 
   private applyOptions(hook: StartupHook, opts: StartupHookOptions | undefined): void {
     if (opts?.priority !== undefined) hook.priority = opts.priority;
-    if (opts !== undefined) hook.blocking = opts.blocking === true;
+    if (opts?.blocking !== undefined) hook.blocking = opts.blocking;
   }
 
   private logFailure(name: string, err: unknown): void {
