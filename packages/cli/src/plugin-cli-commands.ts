@@ -144,7 +144,7 @@ export function callerContext(
 ): Pick<PluginCliCommandRunRequest, "projectId" | "sessionId"> {
   const projectId =
     env.PENGUIN_PROJECT_ID?.trim() || (command?.access === "member" ? "default_project" : "");
-  const sessionId = env.PENGUIN_SESSION_ID?.trim() || "";
+  const sessionId = env.PENGUIN_SESSION_ID ?? "";
   return {
     ...(projectId !== "" ? { projectId } : {}),
     ...(projectId !== "" && sessionId !== "" ? { sessionId } : {}),

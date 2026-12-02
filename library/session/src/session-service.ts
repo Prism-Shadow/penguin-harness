@@ -1038,6 +1038,7 @@ export class SessionService {
     agentId: string,
     sessionId: string,
   ): SessionRow | null {
+    if (sessionId === "." || sessionId === "..") return null;
     const facts = this.deps.traceStore.getSession(sessionId);
     if (!facts?.metaRead) return null; // Corrupt/unreadable head: skip (does not block the list; retried by a later reconcile)
     // An older Trace version's session_meta lacks provider (the model reference

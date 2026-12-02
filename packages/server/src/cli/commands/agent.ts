@@ -82,7 +82,7 @@ function createAuthor(flag: unknown): AgentAuthor | undefined | null {
     const value = String(flag).trim().toLowerCase();
     return AUTHORS.find((author) => author === value) ?? null;
   }
-  return process.env.PENGUIN_SESSION_ID?.trim() ? "agent" : undefined;
+  return (process.env.PENGUIN_SESSION_ID ?? "") !== "" ? "agent" : undefined;
 }
 
 interface ApiOpts {

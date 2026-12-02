@@ -21,15 +21,22 @@
  * generator never overwrites one.
  * Docs: /docs/cli § "penguin session".
  */
-import type { Command } from "commander";
+import { CommanderError, type Command } from "commander";
 import {
+  isStandardSessionId,
   resolveAgentId,
   resolveConnection,
   resolveProjectId,
+  sanitizeTerminalText,
   ServerClient,
   shortSessionId,
 } from "@prismshadow/penguin-server/cli";
-import { checkSessionTitle, renameSession, resolveSessionTarget } from "../server-session.js";
+import {
+  checkSessionTitle,
+  hasExplicitProjectScope,
+  renameSession,
+  resolveSessionTarget,
+} from "../server-session.js";
 import { registerInputCommand } from "./input.js";
 import { registerLogCommand } from "./log.js";
 import { registerLsCommand } from "./ls.js";
@@ -47,7 +54,20 @@ export function registerSessionCommand(session: Command, t: Messages): void {
     .command("rename")
     .description(t.session.renameDesc)
     .argument("[sessionId]", t.session.renameSessionId)
-    .requiredOption("-t, --title <title>", t.session.renameTitle)
+    .requiredOption(
+      "-t, --title <title>",
+      t.session.renameTitle,
+      (value: string, previous: string | undefined) => {
+        if (previous !== undefined) {
+          throw new CommanderError(
+            1,
+            "penguin.duplicateOption",
+            t.usage.duplicateOption("-t, --title"),
+          );
+        }
+        return value;
+      },
+    )
     .option("--project-id <id>", t.common.projectId)
     .option("--agent-id <id>", t.common.latestAgentId)
     .option("--json", t.common.json)
@@ -56,22 +76,34 @@ export function registerSessionCommand(session: Command, t: Messages): void {
       const title = checkSessionTitle(String(opts.title), t);
       if (title === null) return;
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
-      // An explicit session_id always wins; the calling session (PENGUIN_SESSION_ID)
-      // is the default, and only with neither set does the latest-session fallback
-      // engage — the agent's most recent session may be a different, parallel one,
-      // so it is a floor rather than a preference.
-      const ref = sessionIdArg ?? (process.env.PENGUIN_SESSION_ID?.trim() || undefined);
-      const sessionId = await resolveSessionTarget(
-        client,
-        { ref, projectId: resolveProjectId(opts.projectId), agentId: resolveAgentId(opts.agentId) },
-        t,
-      );
+      const projectId = resolveProjectId(opts.projectId);
+      // An explicit session_id always wins; the calling session (PENGUIN_SESSION_ID) keeps the
+      // fast path for unbound standard IDs while validating and binding host-project ownership
+      // whenever the caller ID is non-standard or a project scope was explicitly requested.
+      const callerSessionId = process.env.PENGUIN_SESSION_ID || undefined;
+      let sessionId: string | null;
+      if (sessionIdArg === undefined && callerSessionId !== undefined) {
+        if (!isStandardSessionId(callerSessionId) || hasExplicitProjectScope(opts)) {
+          client.bindSessionProject(callerSessionId, projectId);
+        }
+        sessionId = callerSessionId;
+      } else {
+        sessionId = await resolveSessionTarget(
+          client,
+          {
+            ref: sessionIdArg,
+            projectId,
+            agentId: resolveAgentId(opts.agentId),
+          },
+          t,
+        );
+      }
       if (sessionId === null) return; // no session to act on; the hint is already printed
       const stored = (await renameSession(client, sessionId, title)).title ?? title;
       process.stdout.write(
         opts.json === true
           ? `${JSON.stringify({ sessionId, title: stored })}\n`
-          : `${t.session.renamed(shortSessionId(sessionId), stored)}\n`,
+          : `${t.session.renamed(sanitizeTerminalText(shortSessionId(sessionId)), sanitizeTerminalText(stored))}\n`,
       );
     });
 }

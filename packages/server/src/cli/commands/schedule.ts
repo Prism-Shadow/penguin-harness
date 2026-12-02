@@ -41,7 +41,13 @@ import type { CliCommandCode, CliCommandProgram } from "@prismshadow/penguin-cor
 const node = (command: CliCommandProgram): Command => command as Command;
 
 import type { ScheduleItem, SchedulesResponse } from "../../api/types.js";
-import { resolveAgentId, resolveProjectId, ServerClient, shortSessionId } from "../client.js";
+import {
+  resolveAgentId,
+  resolveProjectId,
+  sanitizeTerminalText,
+  ServerClient,
+  shortSessionId,
+} from "../client.js";
 import { resolveConnection } from "../connection.js";
 import { listAgents } from "../agents.js";
 import { renderTable } from "../table.js";
@@ -113,7 +119,9 @@ export function registerScheduleCommand(schedule: Command, t: Messages): void {
             s.enabled ? t.schedule.enabled() : t.schedule.disabled(),
             s.startAt,
             s.period ?? t.schedule.oneShot(),
-            s.sessionId !== undefined ? shortSessionId(s.sessionId) : t.schedule.newSession(),
+            s.sessionId !== undefined
+              ? sanitizeTerminalText(shortSessionId(s.sessionId))
+              : t.schedule.newSession(),
             s.lastFiredAt ?? "-",
             s.status === "active" ? "" : s.status,
           ]);
