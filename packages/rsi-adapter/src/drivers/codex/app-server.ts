@@ -4,8 +4,17 @@
  * split UTF-8 corruption, enforces per-RPC deadlines and 64 MiB line limits, caps stderr
  * capture, tears down the full process tree on close, and routes threads >= 4 MiB (or unknown
  * size) directly to paginated `thread/turns/list`.
+ *
+ * The process is spawned through `executable.ts`, so an npm `codex.cmd` shim works the same as a
+ * native `codex.exe`.
  */
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
+import {
+  findCodexExecutable,
+  resolveCodexCommand,
+  spawnCodex,
+  type CodexExecutablePlan,
+} from "./executable.js";
 
 export const DEFAULT_APP_SERVER_RPC_TIMEOUT_MS = 15_000;
 export const DEFAULT_SOFT_READ_THRESHOLD_BYTES = 4 * 1024 * 1024;
@@ -14,6 +23,9 @@ const MAX_STDERR_BYTES = 64 * 1024;
 const MAX_TURN_PAGES = 10_000;
 
 export interface CodexAppServerOptions {
+  /** A ready spawn plan; wins over `command`. */
+  executable?: CodexExecutablePlan;
+  /** The CLI program or an explicit path. Resolved through `executable.ts` before spawning. */
   command?: string;
   args?: readonly string[];
   cwd?: string;
@@ -108,16 +120,20 @@ export class CodexAppServerClient {
   constructor(private readonly options: CodexAppServerOptions = {}) {
     this.rpcTimeoutMs = options.rpcTimeoutMs ?? DEFAULT_APP_SERVER_RPC_TIMEOUT_MS;
     this.softThresholdBytes = options.softThresholdBytes ?? DEFAULT_SOFT_READ_THRESHOLD_BYTES;
-    const cmd = options.command ?? "codex";
+    const plan = resolveAppServerPlan(options);
     const args = options.args ?? ["app-server"];
-    this.child = spawn(cmd, [...args], {
-      cwd: options.cwd,
-      env: options.env,
-      shell: false,
-      detached: process.platform !== "win32",
-      stdio: ["pipe", "pipe", "pipe"],
-      windowsHide: true,
-    });
+    this.child = spawnCodex(
+      plan,
+      {
+        cwd: options.cwd,
+        env: options.env,
+        shell: false,
+        detached: process.platform !== "win32",
+        stdio: ["pipe", "pipe", "pipe"],
+        windowsHide: true,
+      },
+      [...args],
+    );
 
     this.child.stdout.on("data", (chunk: Buffer) => this.onStdoutChunk(chunk));
     this.child.stderr.on("data", (chunk: Buffer) => this.onStderrChunk(chunk));
@@ -143,7 +159,11 @@ export class CodexAppServerClient {
     if (this.initPromise !== null) return this.initPromise;
     this.initPromise = (async () => {
       await this.request("initialize", {
-        clientInfo: { name: "penguin-rsi-adapter", title: "Penguin RSI Adapter", version: "0.2.20" },
+        clientInfo: {
+          name: "penguin-rsi-adapter",
+          title: "Penguin RSI Adapter",
+          version: "0.2.20",
+        },
         capabilities: { experimentalApi: true },
       });
       await this.notify("initialized", {});
@@ -205,11 +225,7 @@ export class CodexAppServerClient {
       ...(opts.limit !== undefined ? { limit: opts.limit } : {}),
     });
     const res = isRecord(result) ? result : {};
-    const rawTurns = Array.isArray(res.turns)
-      ? res.turns
-      : Array.isArray(res.data)
-        ? res.data
-        : [];
+    const rawTurns = Array.isArray(res.turns) ? res.turns : Array.isArray(res.data) ? res.data : [];
     const nextCursor =
       typeof res.nextCursor === "string" && res.nextCursor !== "" ? res.nextCursor : null;
     return {
@@ -253,10 +269,14 @@ export class CodexAppServerClient {
         };
       }
       if (batch.turns.length === 0) {
-        throw new Error(`thread/turns/list returned empty page with non-null nextCursor for ${threadId}`);
+        throw new Error(
+          `thread/turns/list returned empty page with non-null nextCursor for ${threadId}`,
+        );
       }
       if (seenCursors.has(batch.nextCursor)) {
-        throw new Error(`thread/turns/list cursor cycle detected (${batch.nextCursor}) for ${threadId}`);
+        throw new Error(
+          `thread/turns/list cursor cycle detected (${batch.nextCursor}) for ${threadId}`,
+        );
       }
       seenCursors.add(batch.nextCursor);
       cursor = batch.nextCursor;
@@ -350,9 +370,7 @@ export class CodexAppServerClient {
   private onStdoutChunk(chunk: Buffer): void {
     this.lineBytes += chunk.length;
     if (this.lineBytes > MAX_RPC_LINE_BYTES) {
-      this.recordFatal(
-        new Error(`codex app-server response exceeded ${MAX_RPC_LINE_BYTES} bytes`),
-      );
+      this.recordFatal(new Error(`codex app-server response exceeded ${MAX_RPC_LINE_BYTES} bytes`));
       void this.close();
       return;
     }
@@ -427,6 +445,17 @@ export class CodexAppServerClient {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * An explicit plan wins; otherwise the PATH (or `CODEX_BIN`) is resolved once. `where codex` on
+ * Windows may answer with the extensionless npm shell wrapper, so the resolved path always goes
+ * through `resolveCodexCommand`'s launcher rules before a spawn plan is produced.
+ */
+function resolveAppServerPlan(options: CodexAppServerOptions): CodexExecutablePlan {
+  if (options.executable !== undefined) return options.executable;
+  const executable = findCodexExecutable(options.command, options.env ?? process.env);
+  return resolveCodexCommand(executable, { env: options.env });
 }
 
 function toThreadSummary(raw: Record<string, unknown>): CodexThreadSummary {
