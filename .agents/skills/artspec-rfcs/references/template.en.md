@@ -9,7 +9,7 @@
 <!--
 Header holds only immutable facts. Do not add PRFC PR, Implementation PR, or Rev lines:
 CI rejects them, and the site computes version, update time, and related PRs automatically.
-Category must be a group path from rfcs/taxonomy.json or a parent PRFC-NNNN.
+Category is required: a category path (e.g. Meta, Modules & Plugins, Harness / Agent, Harness / Runtime) or another RFC's number (e.g. PRFC-0003).
 -->
 
 ## Summary

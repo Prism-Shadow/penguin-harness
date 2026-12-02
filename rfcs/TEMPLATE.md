@@ -9,9 +9,9 @@
 <!--
 The header carries only what never changes. Do not add `PRFC PR`, `Implementation PR`, `Rev` or a
 provenance marker: the RFC page computes them and CI refuses them.
-- Category: required for new RFCs (either a group path from `rfcs/taxonomy.json` such as `Meta`,
-  `Modules & Plugins`, `Harness / Observability`, `Harness / Agent`, `Harness / Runtime`,
-  `Harness / Distribution`, or a parent RFC number such as `PRFC-0001` or `PRFC-0003`). Uncategorized RFCs fail CI.
+- Category: required for new RFCs (either a category path such as `Meta`, `Modules & Plugins`,
+  `Harness / Observability`, `Harness / Agent`, `Harness / Runtime`, `Harness / Distribution`,
+  or another RFC's number such as `PRFC-0001` or `PRFC-0003`). Uncategorized RFCs fail CI.
 - Current version: the highest `### vX.Y.Z` under `## Changes`.
 - Related PRs: every pull request touching this document (discovered automatically).
 - Update time: the last date one of those pull requests was opened or merged.

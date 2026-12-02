@@ -8,7 +8,7 @@
 
 <!--
 文档头仅保留不变的静态事实，禁止手写 PRFC PR、Implementation PR 或 Rev 行。
-Category 须填写 rfcs/taxonomy.json 中的分组路径或父级 PRFC-NNNN。
+Category 必填：填写分类路径（如 Meta、Modules & Plugins、Harness / Agent、Harness / Runtime）或另一个 RFC 编号（如 PRFC-0003）。
 二级标题（## ...）保持英文，与已落地 PRFC 及双语对照阅读对齐。
 -->
 

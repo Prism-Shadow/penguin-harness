@@ -56,7 +56,6 @@ import {
   type RfcTreeSpec,
 } from "artspec/browser";
 import { slugifyHeading } from "@prismshadow/penguin-ui/site";
-import rawTaxonomy from "../../../../rfcs/taxonomy.json";
 import { REPO_URL } from "./links";
 
 export {
@@ -169,12 +168,30 @@ export function rfcArticleBodyMarkdown(
   return stripRfcMarkdown(raw, { stripHeaderFields, stripChanges });
 }
 
-export const RFC_TREE_SPEC: readonly RfcTreeSpec[] = rawTaxonomy as readonly RfcTreeSpec[];
+/**
+ * Preferred top-level group order for the landing page tree.
+ * Individual RFCs never edit this list — they declare `- Category:` (a group path or another
+ * RFC's number like `PRFC-0003`) directly in their own Markdown header. Any new group path also
+ * materializes dynamically via `allowDynamicGroups: true`.
+ */
+export const RFC_TREE_SPEC: readonly RfcTreeSpec[] = [
+  { key: "meta", label: "Meta" },
+  { key: "modules-and-plugins", label: "Modules & Plugins" },
+  {
+    key: "harness",
+    label: "Harness",
+    children: [
+      { key: "observability", label: "Observability" },
+      { key: "agent", label: "Agent" },
+      { key: "runtime", label: "Runtime" },
+      { key: "distribution", label: "Distribution" },
+    ],
+  },
+];
 
 /**
  * Fallback categories ONLY for historical pre-`Category` open RFC PRs until they add `- Category:`
- * in their own headers. New RFCs declare `- Category:` directly in their own file header and never
- * touch `rfcs/taxonomy.json` or this map.
+ * in their own headers.
  */
 const LEGACY_OPEN_RFC_CATEGORIES: Readonly<Record<string, string>> = {
   "PRFC-0004": "PRFC-0003",
@@ -206,7 +223,9 @@ const RFC_SLUG_ALIASES: Readonly<Record<string, string>> = {
 };
 
 export function findUncategorizedRfcs(entries: readonly RfcEntry[] = rfcEntries): RfcEntry[] {
-  return artspecFindUncategorizedRfcs(entries, RFC_TREE_SPEC, LEGACY_OPEN_RFC_CATEGORIES);
+  return artspecFindUncategorizedRfcs(entries, RFC_TREE_SPEC, LEGACY_OPEN_RFC_CATEGORIES, {
+    allowDynamicGroups: true,
+  });
 }
 
 export function buildRfcTree(
@@ -218,6 +237,7 @@ export function buildRfcTree(
     fallbackGroupLabel: "Uncategorized",
     disallowUncategorized: options?.disallowUncategorized,
     fallbackCategories: LEGACY_OPEN_RFC_CATEGORIES,
+    allowDynamicGroups: true,
   });
 }
 

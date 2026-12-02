@@ -18,7 +18,7 @@
 
 每份文档保留标题行（`# PRFC-NNNN …`）、元数据列表与正文；节名沿用 Rust RFC 模板（[TEMPLATE.md](TEMPLATE.md)）。每份 RFC 是一对——`PRFC-NNNN-slug.md` 英文与 `PRFC-NNNN-slug.zh.md` 中文，同一份设计的两语版本——两个文件顶部各有语言链接，可在两者之间切换；下面的索引链到英文文件。
 
-- **头部只写不会变的事**：`Feature Name`、`Start Date`、`Category`（[taxonomy.json](taxonomy.json) 中的分组名或父级 RFC 如 `PRFC-0003`；未分类的 RFC 会被 CI 拒绝），以及可选的 `Related`（相关 RFC）。不写 PR 条目、不写 `Rev` 行、不写来源标记；CI 会拒绝它们。
+- **头部只写不会变的事**：`Feature Name`、`Start Date`、`Category`（分类路径如 `Harness / Agent` 或另一个 RFC 编号如 `PRFC-0003`；未分类的 RFC 会被 CI 拒绝），以及可选的 `Related`（相关 RFC）。不写 PR 条目、不写 `Rev` 行、不写来源标记；CI 会拒绝它们。
 - **`## Invariants` 可选**（[PRFC-0022](PRFC-0022-rfc-invariant.zh.md)）：没有必须一直成立的性质的文档省略这一节。
 - **每份文档以 `## Changes` 收尾**：每次修订记为一个 SemVer `### vX.Y.Z` 标题，自 `v1.0.0` 起；中文版记录同样的版本。
 
