@@ -12,7 +12,7 @@
  * files. The capability bit is false when `inspectIsolation` finds nothing.
  */
 import { spawn, spawnSync } from "node:child_process";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import {
   copyFileSync,
   existsSync,
@@ -31,6 +31,7 @@ import {
   type EvalRunRequest,
   type EvalRunResult,
 } from "@prismshadow/rsi-protocol";
+import { sha256Prefixed } from "../../hash.js";
 import { killProcessTree } from "./process-tree.js";
 
 export const DEFAULT_EVAL_IMAGE = "rsi-codex-cell:0.173.0";
@@ -43,8 +44,10 @@ const EXCLUDED_DIRS = new Set([".git", ".codex", ".agents", "node_modules"]);
 
 export interface IsolationReport {
   docker: boolean;
+  /** Probed as a diagnostic; this build has no bubblewrap backend yet. */
   bubblewrap: boolean;
-  backend: "docker" | "bubblewrap" | null;
+  /** The backend this build can actually execute, if any. */
+  backend: "docker" | null;
 }
 
 export interface IsolationProbes {
@@ -78,8 +81,10 @@ function probeBubblewrap(): boolean {
 /** Which isolation backend this host can actually offer right now. */
 export function inspectIsolation(probes: IsolationProbes = {}): IsolationReport {
   const docker = (probes.docker ?? probeDocker)();
-  const bubblewrap = (probes.bubblewrap ?? probeBubblewrap)();
-  return { docker, bubblewrap, backend: docker ? "docker" : bubblewrap ? "bubblewrap" : null };
+  // Docker is the only backend this build runs; do not spend a second probe on a diagnostic
+  // once Docker already answers.
+  const bubblewrap = docker ? false : (probes.bubblewrap ?? probeBubblewrap)();
+  return { docker, bubblewrap, backend: docker ? "docker" : null };
 }
 
 export interface EvalBackendCommand {
@@ -187,10 +192,6 @@ function evalPaths(stateDir: string, runId: string): EvalPaths {
   };
 }
 
-function sha256(bytes: Buffer): string {
-  return `sha256:${createHash("sha256").update(bytes).digest("hex")}`;
-}
-
 /** Writes a relative path under `root`, refusing anything that would resolve outside it. */
 export function writeUnderRoot(root: string, relPath: string, bytes: Buffer): void {
   const target = path.resolve(root, relPath);
@@ -237,7 +238,7 @@ export function collectArtifacts(root: string): EvalArtifact[] {
       artifacts.push({
         rel_path: rel,
         bytes: stat.size,
-        sha256: sha256(readFileSync(full)),
+        sha256: sha256Prefixed(readFileSync(full)),
       });
     }
   };
@@ -279,7 +280,40 @@ function waitForClose(child: ReturnType<typeof spawn>, ms: number): Promise<void
   });
 }
 
-async function runOnce(input: RunEvaluationInput): Promise<EvalRunResult> {
+/**
+ * Startup sweep for cells a killed process left behind: their work, credential-bearing home and
+ * tmp go; a cell with no archived result goes entirely. Normal runs already delete these in
+ * their `finally`, so this is the crash path.
+ */
+export function sweepEvalCells(stateDir: string): number {
+  const root = path.join(stateDir, "eval");
+  let names: string[];
+  try {
+    names = readdirSync(root);
+  } catch {
+    return 0;
+  }
+  let swept = 0;
+  for (const name of names) {
+    const cell = path.join(root, name);
+    for (const sub of ["work", "home", "tmp"]) {
+      rmSync(path.join(cell, sub), { recursive: true, force: true, maxRetries: 2 });
+    }
+    let archived = false;
+    try {
+      archived = readdirSync(path.join(cell, "archive")).length > 0;
+    } catch {
+      archived = false;
+    }
+    if (!archived) {
+      rmSync(cell, { recursive: true, force: true, maxRetries: 2 });
+      swept += 1;
+    }
+  }
+  return swept;
+}
+
+export async function runEvaluation(input: RunEvaluationInput): Promise<EvalRunResult> {
   const request = input.request;
   const clock = input.clock ?? (() => performance.now());
   const runId = (input.newRunId ?? randomUUID)();
@@ -407,9 +441,4 @@ async function runOnce(input: RunEvaluationInput): Promise<EvalRunResult> {
       }
     }
   }
-}
-
-/** Runs one case; throws `source_unavailable` when no thread ever started. */
-export async function runEvaluation(input: RunEvaluationInput): Promise<EvalRunResult> {
-  return runOnce(input);
 }

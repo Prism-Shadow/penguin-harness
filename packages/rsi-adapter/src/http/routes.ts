@@ -243,16 +243,34 @@ function requestedAgent(requested: unknown, bound: string | undefined): string |
   return bound ?? null;
 }
 
-async function readObjectBody(c: Context, phase: RsiErrorPhase): Promise<Obj> {
+/** Reads the body once. An absent or empty body is `undefined` only when it is optional. */
+async function readJsonBody(
+  c: Context,
+  phase: RsiErrorPhase,
+  options: { optional?: boolean } = {},
+): Promise<unknown> {
+  let raw: string;
+  try {
+    raw = await c.req.text();
+  } catch {
+    throw new RsiError("invalid_request", "The request body cannot be read.", { phase });
+  }
+  if (raw.trim() === "") {
+    if (options.optional === true) return undefined;
+    throw new RsiError("invalid_request", "The request body must be valid JSON.", { phase });
+  }
   if (!jsonMediaType(c.req.header("content-type"))) {
     throw new HttpRefusal(415, "invalid_request", "The body must be application/json.", phase);
   }
-  let parsed: unknown;
   try {
-    parsed = await c.req.json();
+    return JSON.parse(raw);
   } catch {
     throw new RsiError("invalid_request", "The request body must be valid JSON.", { phase });
   }
+}
+
+async function readObjectBody(c: Context, phase: RsiErrorPhase): Promise<Obj> {
+  const parsed = await readJsonBody(c, phase);
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
     throw new RsiError("invalid_request", "The request body must be a JSON object.", { phase });
   }
@@ -269,23 +287,5 @@ async function readObjectBody(c: Context, phase: RsiErrorPhase): Promise<Obj> {
 
 /** A DELETE body is optional: no body means `purge_buffer: false`. */
 async function readOptionalHookUninstallBody(c: Context) {
-  if (!jsonMediaType(c.req.header("content-type"))) {
-    return validateHookUninstallRequest(undefined);
-  }
-  let raw: string;
-  try {
-    raw = await c.req.text();
-  } catch {
-    throw new RsiError("invalid_request", "The request body cannot be read.", { phase: "hook" });
-  }
-  if (raw.trim() === "") return validateHookUninstallRequest(undefined);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    throw new RsiError("invalid_request", "The request body must be valid JSON.", {
-      phase: "hook",
-    });
-  }
-  return validateHookUninstallRequest(parsed);
+  return validateHookUninstallRequest(await readJsonBody(c, "hook", { optional: true }));
 }

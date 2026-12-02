@@ -99,12 +99,8 @@ function npmCodexSource(shimPath: string, exists: (file: string) => boolean): st
   const shimDir = path.dirname(shimPath);
   const candidates =
     path.basename(shimDir).toLowerCase() === ".bin"
-      ? [
-          path.join(shimDir, "..", script),
-          path.join(shimDir, "..", "..", script),
-          path.join(shimPath, script),
-        ]
-      : [path.join(shimDir, "node_modules", script), path.join(shimPath, script)];
+      ? [path.join(shimDir, "..", script), path.join(shimDir, "..", "..", script)]
+      : [path.join(shimDir, "node_modules", script)];
   return candidates.map(path.normalize).find((candidate) => exists(candidate));
 }
 
@@ -126,15 +122,14 @@ function windowsLauncher(candidate: string, exists: (file: string) => boolean): 
 }
 
 /**
- * The spawn plan for a resolved path. `platform` and `exists` are parameters so the decision can
- * be tested off Windows and without touching the disk.
+ * The spawn plan for a resolved path. `platform` and `exists` are options so the decision can be
+ * tested off Windows and without touching the disk.
  */
 export function resolveCodexCommand(
   executable: string,
   options: ResolveCodexCommandOptions = {},
-  platformOverride?: NodeJS.Platform,
 ): CodexExecutablePlan {
-  const platform = platformOverride ?? options.platform ?? process.platform;
+  const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
   const exists = options.exists ?? defaultExists;
   const candidate = platform === "win32" ? windowsLauncher(executable, exists) : executable;

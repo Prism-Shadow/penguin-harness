@@ -5,15 +5,16 @@
  * Skills go through the real bundle validation (digest included) with duplicate names refused.
  */
 import { RsiError } from "./errors.js";
-import { relPathProblem, validateAndDecodeSkillBundle } from "./skill-bundle.js";
+import { relPathProblem, SKILL_LIMITS, validateAndDecodeSkillBundle } from "./skill-bundle.js";
 import type { EvalRunRequest, SkillBundle, SkillBundleFile } from "./types.js";
 
 export const EVAL_LIMITS = {
   /** The prompt is passed on stdin, not spliced into a shell command. */
   maxPromptBytes: 256 * 1024,
-  maxWorkspaceFiles: 200,
-  maxWorkspaceFileBytes: 5 * 1024 * 1024,
-  maxWorkspaceBytes: 14 * 1024 * 1024,
+  /** Workspace files obey the same layout and size budget as a Skill bundle. */
+  maxWorkspaceFiles: SKILL_LIMITS.maxFiles,
+  maxWorkspaceFileBytes: SKILL_LIMITS.maxFileBytes,
+  maxWorkspaceBytes: SKILL_LIMITS.maxTotalBytes,
   defaultTimeoutS: 600,
   maxTimeoutS: 1800,
 } as const;
@@ -57,7 +58,7 @@ function validateWorkspaceFiles(value: unknown): SkillBundleFile[] {
       throw invalid("workspace file encoding must be utf8 or base64.", { rel_path });
     }
     if (typeof content !== "string") throw invalid("workspace file content must be a string.");
-    if (encoding === "base64" && !BASE64.test(content)) {
+    if (encoding === "base64" && (content.length % 4 !== 0 || !BASE64.test(content))) {
       throw invalid("workspace file content is not valid base64.", { rel_path });
     }
     const bytes = decodedBytes(content, encoding === "base64" ? "base64" : "utf8");

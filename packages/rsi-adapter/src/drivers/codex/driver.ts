@@ -4,6 +4,7 @@
  * reports is one it actually performs — `eval.run` is false unless an isolation backend was
  * probed successfully.
  */
+import { existsSync } from "node:fs";
 import path from "node:path";
 import type {
   HarnessCapabilities,
@@ -14,23 +15,30 @@ import type {
   TracesListResponse,
   TracesPullResponse,
 } from "@prismshadow/rsi-protocol";
-import { RsiError } from "@prismshadow/rsi-protocol";
+import { HOOK_EVENTS, RsiError } from "@prismshadow/rsi-protocol";
 import type { AdapterConfig } from "../../config.js";
 import type { AdapterDatabase } from "../../db.js";
 import type { HarnessDriver, ListTracesArgs, PullTraceArgs, RevisionAssigner } from "../types.js";
 import { CaptureQueue } from "../../queue/capture.js";
+import { reconstructPushPayload } from "../../queue/deliver.js";
+import type { QueueStore } from "../../queue/store.js";
 import type { CodexHooks } from "./hooks.js";
 import type { EvalRunner } from "./eval-runner.js";
-import type { IsolationReport } from "./eval.js";
 import { normalizeRolloutEntries } from "./normalize.js";
-import { discoverRolloutFiles, listDiscoveredRollouts, readRolloutIncremental } from "./rollout.js";
+import {
+  discoverRolloutFiles,
+  listDiscoveredRollouts,
+  readRolloutIncremental,
+  rolloutFileState,
+} from "./rollout.js";
 
 export interface CodexDriverOptions {
   config: AdapterConfig;
   db: AdapterDatabase;
   hooks?: CodexHooks;
   evalRunner?: EvalRunner;
-  isolation: IsolationReport;
+  /** True only when an execution backend this build implements was probed successfully. */
+  evalAvailable: boolean;
   capture?: CaptureQueue;
 }
 
@@ -43,7 +51,7 @@ export class CodexDriver implements HarnessDriver {
   }
 
   capabilities(): HarnessCapabilities {
-    const { hooks, evalRunner, isolation } = this.options;
+    const { hooks, evalRunner, evalAvailable } = this.options;
     return {
       traces: { list: true, pull: true, push: true, source_replay: true },
       skills: {
@@ -57,8 +65,8 @@ export class CodexDriver implements HarnessDriver {
       hooks:
         hooks === undefined
           ? { install: false, events: [] }
-          : { install: true, events: ["Stop", "SessionEnd"] },
-      eval: { run: evalRunner !== undefined && isolation.backend !== null },
+          : { install: true, events: [...HOOK_EVENTS] },
+      eval: { run: evalAvailable && evalRunner !== undefined },
     };
   }
 
@@ -91,6 +99,22 @@ export class CodexDriver implements HarnessDriver {
     _assignRevision: RevisionAssigner,
   ): Promise<TracesPullResponse> {
     const { config, db } = this.options;
+    const existing = db.queue.getSession(config.sourceId, req.session_id);
+
+    // A repeat pull of unchanged bytes needs neither discovery nor parsing: the stored cursor is
+    // the whole answer. This is the common polling case.
+    if (existing !== null && existsSync(existing.rolloutPath)) {
+      const state = await rolloutFileState(existing.rolloutPath);
+      if (
+        state !== null &&
+        state.size === existing.byteOffset &&
+        state.identity === existing.fileIdentity
+      ) {
+        const snapshot = snapshotOf(db.queue, config.sourceId, req.session_id);
+        if (snapshot !== null) return { snapshot };
+      }
+    }
+
     const rollouts = await discoverRolloutFiles(config.codexHome);
     const rollout = rollouts.find((item) => item.sessionId === req.session_id);
     if (rollout === undefined) {
@@ -132,16 +156,12 @@ export class CodexDriver implements HarnessDriver {
       );
     }
 
-    const latest = db.queue.getLatestRevision(config.sourceId, rollout.sessionId);
-    if (latest === null) {
+    const snapshot = snapshotOf(db.queue, config.sourceId, rollout.sessionId);
+    if (snapshot === null) {
       throw new RsiError("source_unavailable", "The captured revision is not readable.", {
         phase: "pull_traces",
       });
     }
-    const records = db.queue
-      .getRecords(config.sourceId, rollout.sessionId, latest.generation, 0, latest.endSeqExclusive)
-      .map((row) => row.record);
-    const snapshot: SessionSnapshot = { ...latest.header, records };
     return { snapshot };
   }
 
@@ -172,4 +192,20 @@ export class CodexDriver implements HarnessDriver {
     }
     return runner.job(jobId);
   }
+}
+
+/** The full snapshot at a session's latest revision, with the queue's row-count integrity check. */
+function snapshotOf(
+  queue: QueueStore,
+  sourceId: string,
+  sessionId: string,
+): SessionSnapshot | null {
+  const latest = queue.getLatestRevision(sourceId, sessionId);
+  if (latest === null) return null;
+  const payload = reconstructPushPayload(queue, {
+    ...latest,
+    mode: "snapshot",
+    baseRevision: null,
+  });
+  return payload.mode === "snapshot" ? payload.snapshot : null;
 }

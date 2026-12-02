@@ -96,7 +96,7 @@ function setup(options: { hooks?: boolean; evalRunner?: boolean } = {}) {
     db,
     ...(hooks !== undefined ? { hooks } : {}),
     ...(evalRunner !== undefined ? { evalRunner } : {}),
-    isolation: NO_ISOLATION,
+    evalAvailable: false,
   });
   return { driver, config, db };
 }

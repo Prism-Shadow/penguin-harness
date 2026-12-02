@@ -42,7 +42,7 @@ export function createCodexStack(
         adapterPath: options.adapterPath ?? process.argv[1] ?? "penguin-rsi-adapter",
         stateDir: config.stateDir,
         hookId,
-        ...(config.profile !== undefined ? { profile: config.profile } : {}),
+        sourceId: config.sourceId,
       }),
     appServer: async () => {
       const client = new CodexAppServerClient({
@@ -70,7 +70,7 @@ export function createCodexStack(
     db,
     hooks,
     evalRunner,
-    isolation,
+    evalAvailable: isolation.backend !== null,
   });
   return { driver, hooks, evalRunner, isolation };
 }

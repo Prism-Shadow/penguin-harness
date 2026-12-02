@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { findCodexExecutable, resolveCodexCommand } from "../src/drivers/codex/executable.js";
+import { inspectIsolation } from "../src/drivers/codex/eval.js";
 
 interface Flags {
   adapterUrl?: string;
@@ -53,15 +54,6 @@ function parse(argv: string[]): Flags {
   };
 }
 
-function dockerAvailable(): boolean {
-  const result = spawnSync("docker", ["version", "--format", "{{.Server.Version}}"], {
-    encoding: "utf8",
-    timeout: 5_000,
-    windowsHide: true,
-  });
-  return result.status === 0 && (result.stdout ?? "").trim() !== "";
-}
-
 async function adapterGet(flags: Flags, route: string): Promise<Response | null> {
   if (flags.adapterUrl === undefined || flags.controlToken === undefined) return null;
   try {
@@ -77,7 +69,7 @@ async function adapterGet(flags: Flags, route: string): Promise<Response | null>
 async function main(): Promise<void> {
   const flags = parse(process.argv.slice(2));
   const scenarios: Scenario[] = [];
-  const docker = dockerAvailable();
+  const docker = inspectIsolation().docker;
   const codexVersion = (() => {
     try {
       const plan = resolveCodexCommand(findCodexExecutable(undefined, process.env));

@@ -18,9 +18,19 @@ import {
   findCodexExecutable,
   resolveCodexCommand,
   spawnCodex,
+  type ResolveCodexCommandOptions,
 } from "../src/drivers/codex/executable.js";
 
 const isWindows = process.platform === "win32";
+
+/** Tests name the platform on the options channel, exactly as production names it. */
+function resolveFor(
+  executable: string,
+  options: ResolveCodexCommandOptions,
+  platform: NodeJS.Platform,
+) {
+  return resolveCodexCommand(executable, { ...options, platform });
+}
 const dirs: string[] = [];
 
 function scratch(): string {
@@ -98,18 +108,18 @@ describe("findCodexExecutable", () => {
 
 describe("resolveCodexCommand", () => {
   it("spawns a POSIX-style executable directly", () => {
-    const plan = resolveCodexCommand("/usr/local/bin/codex", { exists: () => true }, "linux");
+    const plan = resolveFor("/usr/local/bin/codex", { exists: () => true }, "linux");
     expect(plan).toMatchObject({ command: "/usr/local/bin/codex", argsPrefix: [], batch: false });
   });
 
   it("spawns a Windows .exe directly", () => {
-    const plan = resolveCodexCommand("C:\\tools\\codex.exe", { exists: () => true }, "win32");
+    const plan = resolveFor("C:\\tools\\codex.exe", { exists: () => true }, "win32");
     expect(plan).toMatchObject({ command: "C:\\tools\\codex.exe", argsPrefix: [], batch: false });
   });
 
   it("runs the npm shim's own codex.js with the current Node when it exists", () => {
     const { shim, source } = npmLayout(scratch());
-    const plan = resolveCodexCommand(shim, {}, "win32");
+    const plan = resolveFor(shim, {}, "win32");
     expect(plan).toMatchObject({
       command: process.execPath,
       argsPrefix: [source],
@@ -120,7 +130,7 @@ describe("resolveCodexCommand", () => {
 
   it("falls back to cmd.exe for a Windows .cmd with no sibling script", () => {
     const shim = path.join("C:\\Users\\Jane Doe\\AppData\\Roaming\\npm", "codex.cmd");
-    const plan = resolveCodexCommand(shim, { exists: (file) => file === shim, env: {} }, "win32");
+    const plan = resolveFor(shim, { exists: (file) => file === shim, env: {} }, "win32");
     expect(plan.command.toLowerCase()).toMatch(/cmd(\.exe)?$/);
     expect(plan.argsPrefix).toEqual(["/d", "/c", shim]);
     expect(plan.batch).toBe(true);
@@ -128,7 +138,7 @@ describe("resolveCodexCommand", () => {
   });
 
   it("keeps the .cmd treatment on Windows only", () => {
-    const plan = resolveCodexCommand("/tmp/codex.cmd", { exists: () => true }, "linux");
+    const plan = resolveFor("/tmp/codex.cmd", { exists: () => true }, "linux");
     expect(plan.batch).toBe(false);
     expect(plan.argsPrefix).toEqual([]);
   });
@@ -138,7 +148,7 @@ describe("resolveCodexCommand", () => {
     const wrapper = path.normalize(`${dir}\\codex`);
     const shim = path.normalize(`${dir}\\codex.cmd`);
     const source = path.join(dir, "node_modules", "@openai", "codex", "bin", "codex.js");
-    const plan = resolveCodexCommand(
+    const plan = resolveFor(
       wrapper,
       { exists: (file) => file === shim || file === source, env: {} },
       "win32",
@@ -152,7 +162,7 @@ describe("resolveCodexCommand", () => {
   });
 
   it("spawns an extensionless Windows file with no launcher sibling directly", () => {
-    const plan = resolveCodexCommand(
+    const plan = resolveFor(
       "C:\\tools\\codex",
       { exists: (file) => file === "C:\\tools\\codex" },
       "win32",
@@ -161,14 +171,14 @@ describe("resolveCodexCommand", () => {
   });
 
   it("refuses a Windows path with no runnable launcher", () => {
-    expect(() =>
-      resolveCodexCommand("C:\\tools\\codex.ps1", { exists: () => true }, "win32"),
-    ).toThrow(/no runnable Windows launcher/);
+    expect(() => resolveFor("C:\\tools\\codex.ps1", { exists: () => true }, "win32")).toThrow(
+      /no runnable Windows launcher/,
+    );
   });
 
   it("refuses a path that does not exist", () => {
     expect(() =>
-      resolveCodexCommand(
+      resolveFor(
         "C:\\missing\\codex.exe",
         { exists: (file) => file !== "C:\\missing\\codex.exe" },
         "win32",
@@ -180,14 +190,14 @@ describe("resolveCodexCommand", () => {
 describe.skipIf(!isWindows)("a resolved Windows plan really runs", () => {
   it("runs the npm shim through its sibling codex.js and returns the script's output", async () => {
     const { shim } = npmLayout(scratch());
-    const plan = resolveCodexCommand(shim, {}, "win32");
+    const plan = resolveFor(shim, {}, "win32");
     const { stdout, code } = await runPlan(plan, ["--version"]);
     expect(code).toBe(0);
     expect(stdout).toContain("source-ran --version");
   });
 
   it("runs a bare .cmd shim through cmd.exe and returns its output", async () => {
-    const plan = resolveCodexCommand(bareShim(scratch()), {}, "win32");
+    const plan = resolveFor(bareShim(scratch()), {}, "win32");
     const { stdout, code } = await runPlan(plan, ["--version"]);
     expect(code).toBe(0);
     expect(stdout).toContain("shim-ran");
@@ -199,7 +209,7 @@ describe("spawnCodex", () => {
   it("spawns through the plan with the caller's cwd and env", async () => {
     if (!isWindows) return;
     const { shim } = npmLayout(scratch());
-    const plan = resolveCodexCommand(shim, {}, "win32");
+    const plan = resolveFor(shim, {}, "win32");
     const child = spawnCodex(
       plan,
       { stdio: ["ignore", "pipe", "pipe"], cwd: os.tmpdir(), env: { ...process.env } },

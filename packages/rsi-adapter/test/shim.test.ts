@@ -51,6 +51,7 @@ describe("hook shim", () => {
     };
     const result = await runHookShim({
       hookId: "stop",
+      sourceId: "src-1",
       stateDir,
       stdin: stdinOf(JSON.stringify(payload)),
       newEventId: () => "evt-1",
@@ -65,6 +66,7 @@ describe("hook shim", () => {
     expect(stored).toEqual({
       event_id: "evt-1",
       hook_id: "stop",
+      source_id: "src-1",
       session_id: "sess-1",
       observed_at: "2026-12-02T10:00:00.000Z",
       transcript_path: payload.transcript_path,
@@ -78,6 +80,7 @@ describe("hook shim", () => {
     const split = bytes.indexOf(Buffer.from("é", "utf8")) + 1;
     const result = await runHookShim({
       hookId: "stop",
+      sourceId: "src-1",
       stateDir,
       stdin: (async function* () {
         yield bytes.subarray(0, split);
@@ -93,7 +96,12 @@ describe("hook shim", () => {
   });
 
   it("drops empty stdin", async () => {
-    const result = await runHookShim({ hookId: "stop", stateDir, stdin: stdinOf("  \n ") });
+    const result = await runHookShim({
+      hookId: "stop",
+      sourceId: "src-1",
+      stateDir,
+      stdin: stdinOf("  \n "),
+    });
     expect(result).toEqual({ eventId: null, dropped: "empty" });
     expect(await readyFiles(stateDir)).toEqual([]);
   });
@@ -101,6 +109,7 @@ describe("hook shim", () => {
   it("drops stdin over the byte cap", async () => {
     const result = await runHookShim({
       hookId: "stop",
+      sourceId: "src-1",
       stateDir,
       stdin: stdinOf("x".repeat(200)),
       maxStdinBytes: 100,
@@ -111,7 +120,12 @@ describe("hook shim", () => {
 
   it("drops non-JSON and non-object JSON", async () => {
     for (const body of ["not json", "[1,2]", '"text"', "null"]) {
-      const result = await runHookShim({ hookId: "stop", stateDir, stdin: stdinOf(body) });
+      const result = await runHookShim({
+        hookId: "stop",
+        sourceId: "src-1",
+        stateDir,
+        stdin: stdinOf(body),
+      });
       expect(result).toMatchObject({ eventId: null, dropped: "invalid" });
     }
     expect(await readyFiles(stateDir)).toEqual([]);
@@ -124,6 +138,7 @@ describe("hook shim", () => {
     await writeFile(path.join(paths.ready, "old-2.json"), "{}");
     const result = await runHookShim({
       hookId: "stop",
+      sourceId: "src-1",
       stateDir,
       stdin: stdinOf(JSON.stringify({ session_id: "s" })),
       maxFiles: 2,
@@ -138,6 +153,7 @@ describe("hook shim", () => {
       Array.from({ length: 10 }, () =>
         runHookShim({
           hookId: "stop",
+          sourceId: "src-1",
           stateDir,
           stdin: stdinOf(JSON.stringify({ session_id: "s" })),
           newEventId: () => `evt-${++seq}`,

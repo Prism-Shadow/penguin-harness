@@ -28,6 +28,8 @@ export interface ShimResult {
 
 export interface RunHookShimOptions {
   hookId: string;
+  /** Written into the event so the daemon can tell whose profile this spool belongs to. */
+  sourceId: string;
   stateDir: string;
   /** The hook's stdin. Consumed to the end or to the byte cap. */
   stdin: AsyncIterable<Buffer | string>;
@@ -44,12 +46,24 @@ export function spoolPaths(stateDir: string): { root: string; inbox: string; rea
   return { root, inbox: path.join(root, "inbox"), ready: path.join(root, "ready") };
 }
 
-/** Files currently in the spool, for the capacity check. */
-function spoolUsage(paths: { inbox: string; ready: string }): { files: number; bytes: number } {
+/** Names in the spool; one readdir per directory, no per-file stat. */
+function spoolFileCount(paths: { inbox: string; ready: string }): number {
   let files = 0;
+  for (const dir of [paths.inbox, paths.ready]) {
+    try {
+      files += readdirSync(dir).length;
+    } catch {
+      // An absent directory holds nothing.
+    }
+  }
+  return files;
+}
+
+/** Total spool bytes; only consulted once the file count could reach the byte cap. */
+function spoolBytes(paths: { inbox: string; ready: string }): number {
   let bytes = 0;
   for (const dir of [paths.inbox, paths.ready]) {
-    let names: string[] = [];
+    let names: string[];
     try {
       names = readdirSync(dir);
     } catch {
@@ -58,13 +72,12 @@ function spoolUsage(paths: { inbox: string; ready: string }): { files: number; b
     for (const name of names) {
       try {
         bytes += statSync(path.join(dir, name)).size;
-        files += 1;
       } catch {
         // A file removed between readdir and stat is not part of the budget.
       }
     }
   }
-  return { files, bytes };
+  return bytes;
 }
 
 async function readBounded(
@@ -107,13 +120,18 @@ export async function runHookShim(options: RunHookShimOptions): Promise<ShimResu
     return { eventId: null, dropped: "invalid", detail: "stdin is not a JSON object" };
   }
 
-  const usage = spoolUsage(paths);
-  if (usage.files >= maxFiles || usage.bytes >= maxBytes) {
-    return {
-      eventId: null,
-      dropped: "capacity",
-      detail: `${usage.files} files, ${usage.bytes} bytes`,
-    };
+  // Every event file is at most one bounded stdin plus its small envelope, so below the count
+  // where that maximum could reach the byte cap, counting names is enough.
+  const files = spoolFileCount(paths);
+  if (files >= maxFiles) {
+    return { eventId: null, dropped: "capacity", detail: `${files} files` };
+  }
+  const byteCapFiles = Math.ceil(maxBytes / (maxStdinBytes + 4_096));
+  if (files >= byteCapFiles) {
+    const bytes = spoolBytes(paths);
+    if (bytes >= maxBytes) {
+      return { eventId: null, dropped: "capacity", detail: `${files} files, ${bytes} bytes` };
+    }
   }
 
   const record = payload as Record<string, unknown>;
@@ -124,6 +142,7 @@ export async function runHookShim(options: RunHookShimOptions): Promise<ShimResu
   const event = {
     event_id: eventId,
     hook_id: options.hookId,
+    source_id: options.sourceId,
     session_id: sessionId,
     observed_at: observedAt,
     transcript_path: transcriptPath,

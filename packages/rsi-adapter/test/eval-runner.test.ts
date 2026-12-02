@@ -16,20 +16,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { RsiError } from "@prismshadow/rsi-protocol";
 import { openAdapterDatabase, type AdapterDatabase } from "../src/db.js";
 import { createEvalRunner, type EvalRunner } from "../src/drivers/codex/eval-runner.js";
-import type { EvalBackend } from "../src/drivers/codex/eval.js";
-
-const FIXTURE = path.resolve(import.meta.dirname, "fixtures", "eval", "fake-codex.mjs");
-
-function fixtureBackend(mode = "ok"): EvalBackend {
-  return {
-    kind: "docker",
-    command: ({ work }) => ({
-      command: process.execPath,
-      args: [FIXTURE, work],
-      env: { ...process.env, MOCK_EVAL_MODE: mode },
-    }),
-  };
-}
+import { fixtureBackend } from "./helpers/eval-fixture.js";
 
 const dirs: string[] = [];
 const openDbs: AdapterDatabase[] = [];

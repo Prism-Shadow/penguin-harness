@@ -156,7 +156,12 @@ async function hook(flags: Flags): Promise<void> {
     return;
   }
   const config = resolveConfig(optionsFrom(flags));
-  const result = await runHookShim({ hookId, stateDir: config.stateDir, stdin: process.stdin });
+  const result = await runHookShim({
+    hookId,
+    sourceId: config.sourceId,
+    stateDir: config.stateDir,
+    stdin: process.stdin,
+  });
   if (result.dropped !== null) {
     process.stderr.write(
       `hook event dropped: ${result.dropped}${result.detail ? ` (${result.detail})` : ""}\n`,

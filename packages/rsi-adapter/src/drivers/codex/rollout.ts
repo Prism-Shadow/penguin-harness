@@ -55,6 +55,18 @@ function statIdentity(stat: { dev: number | bigint; ino: number | bigint }): str
   return `${String(stat.dev)}:${String(stat.ino)}`;
 }
 
+/** The identity and size a repeat pull compares against the stored cursor, without reading bytes. */
+export async function rolloutFileState(
+  filePath: string,
+): Promise<{ identity: string; size: number } | null> {
+  try {
+    const info = await fsStat(filePath, { bigint: true });
+    return { identity: statIdentity(info), size: Number(info.size) };
+  } catch {
+    return null;
+  }
+}
+
 function canonicalPathKey(filePath: string): string {
   const resolved = path.resolve(filePath);
   return process.platform === "win32" ? resolved.toLowerCase() : resolved;

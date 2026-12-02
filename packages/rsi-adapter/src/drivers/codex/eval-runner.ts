@@ -16,7 +16,7 @@ import {
 } from "@prismshadow/rsi-protocol";
 import type { AdapterDatabase } from "../../db.js";
 import type { EvalJobRecord } from "../../queue/store.js";
-import { runEvaluation, type EvalBackend } from "./eval.js";
+import { runEvaluation, sweepEvalCells, type EvalBackend } from "./eval.js";
 
 export interface EvalRunnerOptions {
   db: AdapterDatabase;
@@ -60,6 +60,26 @@ export function createEvalRunner(options: EvalRunnerOptions): EvalRunner {
   const now = options.now ?? (() => new Date());
   const newJobId = options.newJobId ?? randomUUID;
   const newRunId = options.newRunId ?? randomUUID;
+  const backend = options.backend;
+
+  /** One place that assembles the run input, shared by the sync and async paths. */
+  function launch(request: ReturnType<typeof validateEvalRunRequest>): Promise<EvalRunResult> {
+    if (backend === null) {
+      throw new RsiError("unsupported_capability", "No isolation backend is available.", {
+        phase: "eval",
+      });
+    }
+    return runEvaluation({
+      stateDir: options.stateDir,
+      request,
+      backend,
+      ...(options.codexHomeSource !== undefined
+        ? { codexHomeSource: options.codexHomeSource }
+        : {}),
+      ...(options.spawnImpl !== undefined ? { spawnImpl: options.spawnImpl } : {}),
+      newRunId,
+    });
+  }
 
   async function execute(
     jobId: string,
@@ -68,16 +88,7 @@ export function createEvalRunner(options: EvalRunnerOptions): EvalRunner {
     const at = now().toISOString();
     options.db.queue.updateEvalJob(jobId, { state: "running", updatedAt: at });
     try {
-      const result = await runEvaluation({
-        stateDir: options.stateDir,
-        request,
-        backend: options.backend!,
-        ...(options.codexHomeSource !== undefined
-          ? { codexHomeSource: options.codexHomeSource }
-          : {}),
-        ...(options.spawnImpl !== undefined ? { spawnImpl: options.spawnImpl } : {}),
-        newRunId,
-      });
+      const result = await launch(request);
       options.db.queue.updateEvalJob(jobId, {
         state: result.status,
         sessionId: result.session_id,
@@ -100,24 +111,13 @@ export function createEvalRunner(options: EvalRunnerOptions): EvalRunner {
 
   return {
     async run(body) {
-      if (options.backend === null) {
+      if (backend === null) {
         throw new RsiError("unsupported_capability", "No isolation backend is available.", {
           phase: "eval",
         });
       }
       const request = validateEvalRunRequest(body);
-      if (!request.async) {
-        return runEvaluation({
-          stateDir: options.stateDir,
-          request,
-          backend: options.backend,
-          ...(options.codexHomeSource !== undefined
-            ? { codexHomeSource: options.codexHomeSource }
-            : {}),
-          ...(options.spawnImpl !== undefined ? { spawnImpl: options.spawnImpl } : {}),
-          newRunId,
-        });
-      }
+      if (!request.async) return launch(request);
 
       const jobId = newJobId();
       const at = now().toISOString();
@@ -147,11 +147,14 @@ export function createEvalRunner(options: EvalRunnerOptions): EvalRunner {
     },
 
     recover() {
-      return options.db.queue.failInterruptedEvalJobs(
+      const failed = options.db.queue.failInterruptedEvalJobs(
         options.sourceId,
         now().toISOString(),
         INTERRUPTED_ERROR,
       );
+      // A killed process leaves its cell (including the credential copy) behind.
+      sweepEvalCells(options.stateDir);
+      return failed;
     },
   };
 }

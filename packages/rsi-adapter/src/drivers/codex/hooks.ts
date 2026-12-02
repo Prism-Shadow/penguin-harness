@@ -4,14 +4,15 @@
  * Codex has no hook-write RPC, so this module edits the JSON file itself. Three rules keep that
  * safe: every write is preceded by a byte-for-byte backup and a durable intent row; the file is
  * replaced atomically through a same-directory rename; and no other handler, unknown field or
- * user edit is ever dropped. Ownership is a `--hook-id <id>` argv marker, never a position.
+ * user edit is ever dropped. Ownership is an argv marker carrying both the hook id and this
+ * source's id, never a position — two profiles that share a `CODEX_HOME` can tell their handlers
+ * apart.
  *
  * Trust is Codex's own state: a new handler is `untrusted` until the user confirms it in the TUI
  * `/hooks` screen, which writes `[hooks.state.'<path>:<event>:<i>:<j>'] trusted_hash` into
  * `config.toml`. Status compares that hash with the live `hooks/list` hash, because the RPC caches
  * trust at app-server start and would otherwise report a stale verdict.
  */
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -26,7 +27,8 @@ import {
   type HookUninstallResponse,
 } from "@prismshadow/rsi-protocol";
 import type { AdapterDatabase } from "../../db.js";
-import type { HookRow } from "../../queue/store.js";
+import { sha256Prefixed } from "../../hash.js";
+import type { HookRow, QueueUsageSummary } from "../../queue/store.js";
 
 /** What a shim handler's command looks like on each platform. */
 export interface HandlerCommand {
@@ -45,16 +47,17 @@ function windowsQuote(value: string): string {
 }
 
 /**
- * The command the host runs for one hook: the current Node binary, this adapter's entry point,
- * the `hook` subcommand and the state directory. Quoting is per platform because the host passes
- * the string to a shell.
+ * The command the host runs for one hook: this adapter's entry point, the `hook` subcommand, the
+ * hook id, the owning source id and the already-resolved state directory. The state directory is
+ * passed expanded and without `--profile` on purpose: the shim must write to the same spool the
+ * daemon reads, so configuration is resolved exactly once, in the daemon.
  */
 export function shimHandlerCommand(input: {
   nodePath: string;
   adapterPath: string;
   stateDir: string;
   hookId: string;
-  profile?: string;
+  sourceId: string;
 }): HandlerCommand {
   const argv = [
     input.nodePath,
@@ -62,9 +65,10 @@ export function shimHandlerCommand(input: {
     "hook",
     "--hook-id",
     input.hookId,
+    "--source-id",
+    input.sourceId,
     "--state-dir",
     input.stateDir,
-    ...(input.profile !== undefined ? ["--profile", input.profile] : []),
   ];
   return {
     command: argv.map(posixQuote).join(" "),
@@ -106,12 +110,17 @@ interface ObservedHook {
   errors: string[];
 }
 
+/** Everything one status pass needs, read once instead of once per hook. */
+interface DescribeContext {
+  /** null when hooks.json is unreadable or corrupt. */
+  doc: Record<string, unknown> | null;
+  trustedHashes: Map<string, string>;
+  observed: readonly ObservedHook[];
+  usage: QueueUsageSummary;
+}
+
 const HOOKS_FILE = "hooks.json";
 const CONFIG_FILE = "config.toml";
-
-function sha256(value: string | Buffer): string {
-  return `sha256:${createHash("sha256").update(value).digest("hex")}`;
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -143,14 +152,19 @@ function hooksPath(codexHome: string): string {
   return path.join(codexHome, HOOKS_FILE);
 }
 
-/** A handler owns a marker when `--hook-id <id>` appears as a token pair. */
-export function hasHookMarker(command: string, hookId: string): boolean {
-  const tokens = command.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
-  const bare = tokens.map((t) => t.replace(/^["']|["']$/g, ""));
+/** True when `--flag value` appears as an adjacent token pair in a shell command string. */
+function hasTokenPair(bare: readonly string[], flag: string, value: string): boolean {
   for (let i = 0; i < bare.length - 1; i++) {
-    if (bare[i] === "--hook-id" && bare[i + 1] === hookId) return true;
+    if (bare[i] === flag && bare[i + 1] === value) return true;
   }
   return false;
+}
+
+/** A handler belongs to this source when both its hook id and source id markers match. */
+export function hasHookMarker(command: string, hookId: string, sourceId: string): boolean {
+  const tokens = command.match(/"[^"]*"|'[^']*'|\S+/g) ?? [];
+  const bare = tokens.map((t) => t.replace(/^["']|["']$/g, ""));
+  return hasTokenPair(bare, "--hook-id", hookId) && hasTokenPair(bare, "--source-id", sourceId);
 }
 
 interface Position {
@@ -158,11 +172,12 @@ interface Position {
   handlerIndex: number;
 }
 
-/** Where this hook's handler sits in the document, if it is there at all. */
+/** Where this source's handler for one event sits in the document, if it is there at all. */
 function findPosition(
   doc: Record<string, unknown>,
   event: HookEventName,
   hookId: string,
+  sourceId: string,
 ): { entry: Record<string, unknown>; position: Position } | null {
   const groups = isRecord(doc.hooks) ? doc.hooks[event] : undefined;
   if (!Array.isArray(groups)) return null;
@@ -178,8 +193,9 @@ function findPosition(
           : typeof entry.commandWindows === "string"
             ? entry.commandWindows
             : "";
-      if (hasHookMarker(command, hookId))
+      if (hasHookMarker(command, hookId, sourceId)) {
         return { entry, position: { groupIndex: i, handlerIndex: j } };
+      }
     }
   }
   return null;
@@ -277,6 +293,15 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
     }
   }
 
+  /** The document for read-only paths: a corrupt file becomes `null` instead of an exception. */
+  function readDocumentSafe(): Record<string, unknown> | null {
+    try {
+      return readDocument().doc;
+    } catch {
+      return null;
+    }
+  }
+
   function writeDocument(doc: Record<string, unknown>): void {
     const tmp = path.join(path.dirname(configPath), `.${HOOKS_FILE}.${process.pid}.tmp`);
     try {
@@ -292,12 +317,15 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
     }
   }
 
-  /** The document with this hook appended after every existing entry, or a description of why not. */
+  /**
+   * The document with this hook appended in a group of its own. The caller has already checked
+   * that the marker is absent; the user's groups, matchers and order stay exactly as they are.
+   */
   function withHandler(
     doc: Record<string, unknown>,
     request: HookInstallRequest,
+    handler: HandlerCommand,
   ): { next: Record<string, unknown>; changes: string[] } {
-    const handler = options.buildHandler(request.hook_id);
     const next = structuredClone(doc);
     if (!isRecord(next.hooks)) next.hooks = {};
     const hooks = next.hooks as Record<string, unknown>;
@@ -310,28 +338,28 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
       });
     }
     const groups = hooks[request.event] as unknown[];
-    const appended = {
-      type: "command",
-      command: handler.command,
-      commandWindows: handler.commandWindows,
-      timeout: 30,
-    };
-    // A group of its own: the user's groups, their matchers and their order stay exactly as-is.
-    groups.push({ hooks: [appended] });
+    groups.push({
+      hooks: [
+        {
+          type: "command",
+          command: handler.command,
+          commandWindows: handler.commandWindows,
+          timeout: 30,
+        },
+      ],
+    });
     return {
       next,
-      changes: [
-        `hooks.${request.event}: append command handler marked --hook-id ${request.hook_id}`,
-      ],
+      changes: [`hooks.${request.event}: append command handler for ${request.hook_id}`],
     };
   }
 
-  /** Removes only this hook's handler; leaves every other byte of structure as the user left it. */
+  /** Removes only this source's handler; leaves every other byte of structure as the user left it. */
   function withoutHandler(
     doc: Record<string, unknown>,
     row: HookRow,
   ): { next: Record<string, unknown>; removed: boolean } {
-    const found = findPosition(doc, row.event, row.hookId);
+    const found = findPosition(doc, row.event, row.hookId, row.sourceId);
     if (found === null) return { next: doc, removed: false };
     const next = structuredClone(doc);
     const groups = (next.hooks as Record<string, unknown>)[row.event] as unknown[];
@@ -340,6 +368,14 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
     handlers.splice(found.position.handlerIndex, 1);
     if (handlers.length === 0) groups.splice(found.position.groupIndex, 1);
     return { next, removed: true };
+  }
+
+  /** The trust key `<configPath>:<event>:<group>:<handler>` of this hook, or null. */
+  function trustKeyOf(doc: Record<string, unknown>, request: HookInstallRequest): string | null {
+    const found = findPosition(doc, request.event, request.hook_id, sourceId);
+    return found === null
+      ? null
+      : `${configPath}:${eventSnake(request.event)}:${found.position.groupIndex}:${found.position.handlerIndex}`;
   }
 
   async function observe(): Promise<ObservedHook[]> {
@@ -357,17 +393,27 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
     }
   }
 
-  /** The platform-facing status of one row, from the file, config.toml and the live list. */
-  function describe(row: HookRow, observed: readonly ObservedHook[]): HookStatus {
+  /** One context for a whole status pass: the file, config.toml and usage are read once. */
+  function describeContext(
+    observed: readonly ObservedHook[],
+    doc: Record<string, unknown> | null = readDocumentSafe(),
+  ): DescribeContext {
+    return {
+      doc,
+      trustedHashes: readTrustedHashes(tomlPath),
+      observed,
+      usage: db.queue.queueUsage(sourceId),
+    };
+  }
+
+  /** The platform-facing status of one row, from the shared context. */
+  function describe(row: HookRow, ctx: DescribeContext): HookStatus {
     const delivery = {
       source_revision: 0,
       pending_count: db.queue.countPendingSpoolForHook(row.hookId),
-      buffer_bytes: db.queue.queueUsage(sourceId).totalBytes,
+      buffer_bytes: ctx.usage.totalBytes,
     };
-    let doc: Record<string, unknown>;
-    try {
-      doc = readDocument().doc;
-    } catch {
+    if (ctx.doc === null) {
       return {
         hook_id: row.hookId,
         status: "broken",
@@ -380,7 +426,7 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
         action_required: "Repair the hook configuration file, then retry.",
       };
     }
-    const found = findPosition(doc, row.event, row.hookId);
+    const found = findPosition(ctx.doc, row.event, row.hookId, row.sourceId);
     if (found === null) {
       return {
         hook_id: row.hookId,
@@ -394,16 +440,17 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
       };
     }
 
-    const live = observed.find(
-      (o) => o.key === row.trustKey || hasHookMarker(o.command, row.hookId),
+    const live = ctx.observed.find(
+      (o) => o.key === row.trustKey || hasHookMarker(o.command, row.hookId, row.sourceId),
     );
     const currentHash =
       live !== undefined && live.currentHash !== ""
         ? live.currentHash
-        : sha256(JSON.stringify(found.entry));
-    // The ledger's key holds this machine's real path; the RPC's key is authoritative only when
-    // the ledger has none (e.g. an install that predates this process).
-    const trustedHash = readTrustedHashes(tomlPath).get(row.trustKey ?? live?.key ?? "");
+        : sha256Prefixed(JSON.stringify(found.entry));
+    // Prefer the live key: after the user reorders groups the install-time key is stale. Fall
+    // back to the ledger key when the RPC has no answer.
+    const trustedHash =
+      ctx.trustedHashes.get(live?.key ?? "") ?? ctx.trustedHashes.get(row.trustKey ?? "");
     const trust: HookTrustStatus =
       live?.isManaged === true
         ? "managed"
@@ -420,9 +467,6 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
       actionRequired = "Fix or re-enable this handler in the host harness.";
     } else if (trust === "trusted" || trust === "managed") {
       status = "active";
-    } else if (trust === "modified") {
-      status = "pending_trust";
-      actionRequired = "trust_hook";
     } else {
       status = "pending_trust";
       actionRequired = "trust_hook";
@@ -449,24 +493,25 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
    * handler that was never written.
    */
   function reconcile(): void {
-    for (const row of db.queue.listHooks(sourceId)) {
-      if (row.stage !== "pending") continue;
-      const at = now().toISOString();
-      let bytes: Buffer | null = null;
-      let doc: Record<string, unknown> | null = null;
-      try {
-        const read = readDocument();
-        bytes = read.bytes;
-        doc = read.doc;
-      } catch {
-        doc = null;
-      }
-      const landed = doc !== null && findPosition(doc, row.event, row.hookId) !== null;
+    const pending = db.queue.listHooks(sourceId).filter((row) => row.stage === "pending");
+    if (pending.length === 0) return;
+    let read: { bytes: Buffer | null; doc: Record<string, unknown> } | null = null;
+    try {
+      read = readDocument();
+    } catch {
+      read = null;
+    }
+    for (const row of pending) {
+      const landed =
+        read !== null && findPosition(read.doc, row.event, row.hookId, row.sourceId) !== null;
       db.queue.upsertHook({
         ...row,
         stage: landed ? "installed" : "removed",
-        configAfterSha256: landed && bytes !== null ? sha256(bytes) : row.configAfterSha256,
-        updatedAt: at,
+        configAfterSha256:
+          landed && read !== null && read.bytes !== null
+            ? sha256Prefixed(read.bytes)
+            : row.configAfterSha256,
+        updatedAt: now().toISOString(),
       });
     }
   }
@@ -475,98 +520,71 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
     const request = validateHookInstallRequest(body);
     reconcile();
     const existing = db.queue.getHook(request.hook_id);
-    if (existing !== null && existing.stage !== "removed") {
-      if (existing.event !== request.event) {
-        throw invalidRequest(`Hook ${request.hook_id} is already installed for ${existing.event}.`);
-      }
-      // A retried install is a no-op only while the handler is still on disk; if the user
-      // removed it by hand, the same request installs it again.
-      const stillThere = findPosition(readDocument().doc, existing.event, request.hook_id) !== null;
-      if (stillThere) {
-        return {
-          changed: false,
-          dry_run: request.dry_run === true,
-          hook: describe(existing, await observe()),
-          changes: [],
-        };
-      }
+    if (existing !== null && existing.stage !== "removed" && existing.event !== request.event) {
+      throw invalidRequest(`Hook ${request.hook_id} is already installed for ${existing.event}.`);
     }
 
     const { bytes, doc } = readDocument();
-    const proposed = withHandler(doc, request);
-    const changed = JSON.stringify(proposed.next) !== JSON.stringify(doc);
     const createdAt = existing?.createdAt ?? now().toISOString();
+    const handler = options.buildHandler(request.hook_id);
+    const baseRow: HookRow = {
+      hookId: request.hook_id,
+      sourceId,
+      event: request.event,
+      configPath,
+      marker: `--hook-id ${request.hook_id} --source-id ${sourceId}`,
+      trustKey: null,
+      command: handler.command,
+      configBeforeSha256: bytes === null ? null : sha256Prefixed(bytes),
+      configBeforeAbsent: bytes === null,
+      configAfterSha256: null,
+      backupPath: null,
+      stage: "pending",
+      isManaged: false,
+      createdAt,
+      updatedAt: now().toISOString(),
+    };
+
+    // The marker in the document is the idempotency fact, not the ledger: a lost ledger row must
+    // not produce a second handler for the same hook.
+    if (findPosition(doc, request.event, request.hook_id, sourceId) !== null) {
+      const row: HookRow =
+        existing !== null && existing.stage !== "removed"
+          ? existing
+          : {
+              ...baseRow,
+              trustKey: trustKeyOf(doc, request),
+              configAfterSha256: bytes === null ? null : sha256Prefixed(bytes),
+              stage: "installed",
+            };
+      if (row !== existing) db.queue.upsertHook(row);
+      return {
+        changed: false,
+        dry_run: request.dry_run === true,
+        hook: describe(row, describeContext(await observe(), doc)),
+        changes: [],
+      };
+    }
+
+    const proposed = withHandler(doc, request, handler);
 
     if (request.dry_run === true) {
       const synthetic: HookRow = {
-        hookId: request.hook_id,
-        sourceId,
-        event: request.event,
-        configPath,
-        marker: `--hook-id ${request.hook_id}`,
-        trustKey: null,
-        command: options.buildHandler(request.hook_id).command,
-        configBeforeSha256: bytes === null ? null : sha256(bytes),
-        configBeforeAbsent: bytes === null,
-        configAfterSha256: null,
-        backupPath: null,
-        stage: changed ? "pending" : "installed",
-        isManaged: false,
-        createdAt,
-        updatedAt: now().toISOString(),
+        ...baseRow,
+        trustKey: trustKeyOf(proposed.next, request),
       };
-      const found = findPosition(proposed.next, request.event, request.hook_id);
-      const key =
-        found === null
-          ? null
-          : `${configPath}:${eventSnake(request.event)}:${found.position.groupIndex}:${found.position.handlerIndex}`;
-      const hook = describe({ ...synthetic, trustKey: key }, await observe());
-      return { changed, dry_run: true, hook, changes: proposed.changes };
-    }
-
-    if (!changed) {
-      const row: HookRow = {
-        hookId: request.hook_id,
-        sourceId,
-        event: request.event,
-        configPath,
-        marker: `--hook-id ${request.hook_id}`,
-        trustKey: existing?.trustKey ?? null,
-        command: options.buildHandler(request.hook_id).command,
-        configBeforeSha256: existing?.configBeforeSha256 ?? (bytes === null ? null : sha256(bytes)),
-        configBeforeAbsent: existing?.configBeforeAbsent ?? bytes === null,
-        configAfterSha256: bytes === null ? null : sha256(bytes),
-        backupPath: null,
-        stage: "removed",
-        isManaged: false,
-        createdAt,
-        updatedAt: now().toISOString(),
-      };
-      db.queue.upsertHook(row);
-      return { changed: false, dry_run: false, hook: describe(row, await observe()), changes: [] };
+      const hook = describe(synthetic, describeContext(await observe(), proposed.next));
+      return { changed: true, dry_run: true, hook, changes: proposed.changes };
     }
 
     const stamp = now().toISOString().replace(/[:.]/g, "-");
     const backupPath = path.join(backupDir, `${request.hook_id}-${stamp}.json`);
+    const pendingRow: HookRow = {
+      ...baseRow,
+      backupPath: bytes === null ? null : backupPath,
+    };
     let wroteIntent = false;
     try {
-      const pendingRow: HookRow = {
-        hookId: request.hook_id,
-        sourceId,
-        event: request.event,
-        configPath,
-        marker: `--hook-id ${request.hook_id}`,
-        trustKey: null,
-        command: options.buildHandler(request.hook_id).command,
-        configBeforeSha256: bytes === null ? null : sha256(bytes),
-        configBeforeAbsent: bytes === null,
-        configAfterSha256: null,
-        backupPath: bytes === null ? null : backupPath,
-        stage: "pending",
-        isManaged: false,
-        createdAt,
-        updatedAt: now().toISOString(),
-      };
       db.queue.upsertHook(pendingRow);
       wroteIntent = true;
       if (bytes !== null) {
@@ -575,15 +593,10 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
       }
       writeDocument(proposed.next);
       const afterBytes = readFileSync(configPath);
-      const found = findPosition(proposed.next, request.event, request.hook_id);
-      const trustKey =
-        found === null
-          ? null
-          : `${configPath}:${eventSnake(request.event)}:${found.position.groupIndex}:${found.position.handlerIndex}`;
       const installed: HookRow = {
         ...pendingRow,
-        trustKey,
-        configAfterSha256: sha256(afterBytes),
+        trustKey: trustKeyOf(proposed.next, request),
+        configAfterSha256: sha256Prefixed(afterBytes),
         stage: "installed",
         updatedAt: now().toISOString(),
       };
@@ -591,7 +604,7 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
       return {
         changed: true,
         dry_run: false,
-        hook: describe(installed, await observe()),
+        hook: describe(installed, describeContext(await observe(), proposed.next)),
         changes: proposed.changes,
       };
     } catch (error) {
@@ -609,12 +622,15 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
 
   async function status(hookId?: string): Promise<{ hooks: HookStatus[] }> {
     reconcile();
-    const observed = await observe();
     const rows = db.queue
       .listHooks(sourceId)
       .filter((row) => hookId === undefined || row.hookId === hookId);
     if (hookId !== undefined && rows.length === 0) throw hookNotFound(hookId);
-    return { hooks: rows.map((row) => describe(row, observed)) };
+    if (rows.length === 0) return { hooks: [] };
+    // Only an installed handler has live trust state worth spawning an app-server for.
+    const observed = rows.some((row) => row.stage === "installed") ? await observe() : [];
+    const ctx = describeContext(observed);
+    return { hooks: rows.map((row) => describe(row, ctx)) };
   }
 
   async function remove(hookId: string, purgeBuffer: boolean): Promise<HookUninstallResponse> {
@@ -625,10 +641,9 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
     }
 
     const { bytes, doc } = readDocument();
-    const currentSha = bytes === null ? null : sha256(bytes);
-    const allRows = db.queue.listHooks(sourceId).filter((r) => r.hookId !== hookId);
-    const sharing = allRows.filter((r) => r.configPath === row.configPath && r.stage !== "removed");
+    const currentSha = bytes === null ? null : sha256Prefixed(bytes);
     const untouched = currentSha !== null && currentSha === row.configAfterSha256;
+    const allRows = db.queue.listHooks(sourceId).filter((r) => r.hookId !== hookId);
 
     // A whole-file restore would also restore every handler the backup happens to contain,
     // including hooks installed earlier and already uninstalled. Only restore when the bytes
@@ -642,12 +657,22 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
         backupDoc = null;
       }
     }
-    const backupHasOtherMarkers =
-      backupDoc !== null &&
-      allRows.some((other) => findPosition(backupDoc!, other.event, other.hookId) !== null);
-    const canRestoreWhole = untouched && sharing.length === 0 && !backupHasOtherMarkers;
+    let sharesConfigPath = false;
+    let backupHasOtherMarkers = false;
+    let createdByAdapter = row.configBeforeAbsent;
+    for (const other of allRows) {
+      if (other.configPath !== row.configPath) continue;
+      if (other.stage !== "removed") sharesConfigPath = true;
+      if (other.configBeforeAbsent) createdByAdapter = true;
+      if (
+        backupDoc !== null &&
+        findPosition(backupDoc, other.event, other.hookId, other.sourceId) !== null
+      ) {
+        backupHasOtherMarkers = true;
+      }
+    }
+    const canRestoreWhole = untouched && !sharesConfigPath && !backupHasOtherMarkers;
 
-    const at = now().toISOString();
     let removed = false;
     if (canRestoreWhole && row.configBeforeAbsent) {
       rmSync(configPath, { force: true });
@@ -659,9 +684,6 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
       const stripped = withoutHandler(doc, row);
       if (stripped.removed) {
         removed = true;
-        const createdByAdapter =
-          row.configBeforeAbsent ||
-          allRows.some((r) => r.configPath === row.configPath && r.configBeforeAbsent);
         if (createdByAdapter && documentIsEmpty(stripped.next)) {
           rmSync(configPath, { force: true });
         } else {
@@ -670,7 +692,7 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
       }
     }
 
-    db.queue.upsertHook({ ...row, stage: "removed", updatedAt: at });
+    db.queue.upsertHook({ ...row, stage: "removed", updatedAt: now().toISOString() });
     const purged = purgeBuffer ? db.queue.purgeSpoolForHook(hookId) : 0;
     return { hook_id: hookId, removed, purged_count: purged };
   }

@@ -30,8 +30,8 @@ const SOURCE = "src-1";
 
 function handlerFor(hookId: string) {
   return {
-    command: `node /opt/rsi/bin.js hook --hook-id ${hookId} --state-dir /state`,
-    commandWindows: `"C:\\Program Files\\nodejs\\node.exe" "C:\\rsi\\bin.js" hook --hook-id ${hookId}`,
+    command: `node /opt/rsi/bin.js hook --hook-id ${hookId} --source-id ${SOURCE} --state-dir /state`,
+    commandWindows: `"C:\\Program Files\\nodejs\\node.exe" "C:\\rsi\\bin.js" hook --hook-id ${hookId} --source-id ${SOURCE}`,
   };
 }
 
@@ -47,7 +47,7 @@ function lister(...results: unknown[]): () => Promise<HookLister> {
 const liveHook = (overrides: Record<string, unknown> = {}) => ({
   key: "/home/dev/.codex/hooks.json:stop:0:0",
   eventName: "stop",
-  command: "node /opt/rsi/bin.js hook --hook-id stop --state-dir /state",
+  command: `node /opt/rsi/bin.js hook --hook-id stop --source-id ${SOURCE} --state-dir /state`,
   currentHash: "sha256:abc",
   trustStatus: "untrusted",
   enabled: true,
@@ -342,11 +342,14 @@ describe("Codex hook lifecycle", () => {
         adapterPath: "/opt/rsi adapter/dist/bin.js",
         stateDir: "/home/dev/.penguin/rsi",
         hookId: "stop",
+        sourceId: SOURCE,
       });
       expect(handler.command).toContain(`'/opt/rsi adapter/dist/bin.js'`);
       expect(handler.command).toContain("'--hook-id' 'stop'");
+      expect(handler.command).toContain(`'--source-id' '${SOURCE}'`);
       expect(handler.command).toContain("'--state-dir' '/home/dev/.penguin/rsi'");
-      expect(hasHookMarker(handler.command, "stop")).toBe(true);
+      expect(handler.command).not.toContain("--profile");
+      expect(hasHookMarker(handler.command, "stop", SOURCE)).toBe(true);
     });
 
     it("escapes a single quote inside a POSIX argument", () => {
@@ -355,31 +358,39 @@ describe("Codex hook lifecycle", () => {
         adapterPath: "/opt/it's/bin.js",
         stateDir: "/s",
         hookId: "stop",
+        sourceId: SOURCE,
       });
       expect(handler.command).toContain(`'/opt/it'\\''s/bin.js'`);
     });
 
-    it("quotes the Windows command and carries the profile", () => {
+    it("quotes the Windows command and carries the owner marker", () => {
       const handler = shimHandlerCommand({
         nodePath: "C:\\Program Files\\nodejs\\node.exe",
         adapterPath: "C:\\rsi\\bin.js",
         stateDir: "C:\\state\\dev",
         hookId: "session-end",
-        profile: "dev",
+        sourceId: SOURCE,
       });
       expect(handler.commandWindows).toContain(`"C:\\Program Files\\nodejs\\node.exe"`);
-      expect(handler.commandWindows).toContain(`"--profile" "dev"`);
-      expect(hasHookMarker(handler.commandWindows, "session-end")).toBe(true);
+      expect(handler.commandWindows).toContain(`"--source-id" "${SOURCE}"`);
+      expect(hasHookMarker(handler.commandWindows, "session-end", SOURCE)).toBe(true);
     });
   });
 
   describe("hasHookMarker", () => {
-    it("matches only a marker pair, never a substring", () => {
-      expect(hasHookMarker("node x hook --hook-id stop", "stop")).toBe(true);
-      expect(hasHookMarker(`node x hook --hook-id "stop"`, "stop")).toBe(true);
-      expect(hasHookMarker("node x hook --hook-id stop-extra", "stop")).toBe(false);
-      expect(hasHookMarker("node x hook --hook-id", "stop")).toBe(false);
-      expect(hasHookMarker("node x hook", "stop")).toBe(false);
+    it("requires both the hook id and the source id, never a substring", () => {
+      const both = `node x hook --hook-id stop --source-id ${SOURCE}`;
+      expect(hasHookMarker(both, "stop", SOURCE)).toBe(true);
+      expect(
+        hasHookMarker(`node x hook --hook-id "stop" --source-id "${SOURCE}"`, "stop", SOURCE),
+      ).toBe(true);
+      expect(hasHookMarker("node x hook --hook-id stop", "stop", SOURCE)).toBe(false);
+      expect(hasHookMarker(both, "stop", "another-source")).toBe(false);
+      expect(
+        hasHookMarker("node x hook --hook-id stop-extra --source-id src-1", "stop", SOURCE),
+      ).toBe(false);
+      expect(hasHookMarker("node x hook --hook-id --source-id src-1", "stop", SOURCE)).toBe(false);
+      expect(hasHookMarker("node x hook", "stop", SOURCE)).toBe(false);
     });
   });
 });

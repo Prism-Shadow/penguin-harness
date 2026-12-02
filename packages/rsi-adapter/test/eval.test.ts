@@ -12,7 +12,7 @@
  * - A workspace path that resolves outside its root is refused.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -22,11 +22,10 @@ import {
   dockerEvalCommand,
   inspectIsolation,
   runEvaluation,
+  sweepEvalCells,
   writeUnderRoot,
-  type EvalBackend,
 } from "../src/drivers/codex/eval.js";
-
-const FIXTURE = path.resolve(import.meta.dirname, "fixtures", "eval", "fake-codex.mjs");
+import { fixtureBackend } from "./helpers/eval-fixture.js";
 const dirs: string[] = [];
 
 function scratch(): string {
@@ -38,17 +37,6 @@ function scratch(): string {
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
-
-function fixtureBackend(mode: string): EvalBackend {
-  return {
-    kind: "docker",
-    command: ({ work }) => ({
-      command: process.execPath,
-      args: [FIXTURE, work],
-      env: { ...process.env, MOCK_EVAL_MODE: mode },
-    }),
-  };
-}
 
 function request(overrides: Record<string, unknown> = {}) {
   return {
@@ -63,16 +51,24 @@ function request(overrides: Record<string, unknown> = {}) {
 }
 
 describe("isolation probing", () => {
-  it("offers Docker first, then bubblewrap, then nothing", () => {
-    expect(inspectIsolation({ docker: () => true, bubblewrap: () => true })).toEqual({
+  it("prefers Docker and skips the bubblewrap probe once Docker answers", () => {
+    expect(
+      inspectIsolation({
+        docker: () => true,
+        bubblewrap: () => {
+          throw new Error("the bubblewrap probe must not run");
+        },
+      }),
+    ).toEqual({
       docker: true,
-      bubblewrap: true,
+      bubblewrap: false,
       backend: "docker",
     });
+    // Bubblewrap is reported as a diagnostic but this build has no backend for it.
     expect(inspectIsolation({ docker: () => false, bubblewrap: () => true })).toEqual({
       docker: false,
       bubblewrap: true,
-      backend: "bubblewrap",
+      backend: null,
     });
     expect(inspectIsolation({ docker: () => false, bubblewrap: () => false })).toEqual({
       docker: false,
@@ -192,6 +188,28 @@ describe("a run", () => {
     expect(result.status).toBe("timeout");
     expect(result.session_id).toBe("thr_mock");
     expect(Date.now() - started).toBeLessThan(10_000);
+  });
+});
+
+describe("startup sweep", () => {
+  it("removes a crashed cell's credential roots but keeps its archive", () => {
+    const stateDir = scratch();
+    const cell = path.join(stateDir, "eval", "r1");
+    writeUnderRoot(cell, "work/out.txt", Buffer.from("x"));
+    writeUnderRoot(cell, "home/auth.json", Buffer.from("{}"));
+    writeUnderRoot(cell, "tmp/a", Buffer.from("x"));
+    mkdirSync(path.join(cell, "archive"), { recursive: true });
+    writeFileSync(path.join(cell, "archive", "r1.jsonl"), "{}\n");
+
+    const orphan = path.join(stateDir, "eval", "r2");
+    writeUnderRoot(orphan, "work/a.txt", Buffer.from("x"));
+
+    expect(sweepEvalCells(stateDir)).toBe(1);
+    expect(existsSync(path.join(cell, "work"))).toBe(false);
+    expect(existsSync(path.join(cell, "home"))).toBe(false);
+    expect(existsSync(path.join(cell, "tmp"))).toBe(false);
+    expect(existsSync(path.join(cell, "archive", "r1.jsonl"))).toBe(true);
+    expect(existsSync(orphan)).toBe(false);
   });
 });
 
