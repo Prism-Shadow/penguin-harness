@@ -11,10 +11,22 @@ interface Subscriber {
   close: () => void;
 }
 
+export interface RunEventBusOptions {
+  maxTerminalRuns?: number;
+}
+
+const DEFAULT_MAX_TERMINAL_RUNS = 256;
+
 export class RunEventBus {
   private readonly subscribers = new Map<string, Set<Subscriber>>();
   private readonly history = new Map<string, RunEventRecord[]>();
   private readonly terminal = new Set<string>();
+  private readonly terminalOrder: string[] = [];
+  private readonly maxTerminalRuns: number;
+
+  constructor(options: RunEventBusOptions = {}) {
+    this.maxTerminalRuns = options.maxTerminalRuns ?? DEFAULT_MAX_TERMINAL_RUNS;
+  }
 
   emit(runId: string, event: string, data: Record<string, unknown>, ts: string): RunEventRecord {
     const list = this.history.get(runId) ?? [];
@@ -32,7 +44,23 @@ export class RunEventBus {
   }
 
   complete(runId: string): void {
-    this.terminal.add(runId);
+    if (!this.terminal.has(runId)) {
+      this.terminal.add(runId);
+      this.terminalOrder.push(runId);
+      while (this.terminalOrder.length > this.maxTerminalRuns) {
+        this.evict(this.terminalOrder.shift()!);
+      }
+    }
+    const subs = this.subscribers.get(runId);
+    if (subs !== undefined) {
+      for (const sub of [...subs]) sub.close();
+      this.subscribers.delete(runId);
+    }
+  }
+
+  private evict(runId: string): void {
+    this.terminal.delete(runId);
+    this.history.delete(runId);
     const subs = this.subscribers.get(runId);
     if (subs !== undefined) {
       for (const sub of [...subs]) sub.close();
@@ -49,8 +77,10 @@ export class RunEventBus {
     onClose: () => void;
   }): () => void {
     const afterSeq = args.afterSeq ?? 0;
+    const terminal = args.alreadyTerminal === true || this.terminal.has(args.runId);
     const known = this.history.get(args.runId) ?? args.initialEvents ?? [];
-    if (!this.history.has(args.runId) && known.length > 0) {
+    // A terminal replay is served from the caller's copy; retaining it would bypass the cap.
+    if (!terminal && !this.history.has(args.runId) && known.length > 0) {
       this.history.set(args.runId, [...known]);
     }
 
@@ -58,7 +88,7 @@ export class RunEventBus {
       if (ev.seq > afterSeq) args.onEvent(ev);
     }
 
-    if (args.alreadyTerminal === true || this.terminal.has(args.runId)) {
+    if (terminal) {
       args.onClose();
       return () => undefined;
     }

@@ -95,6 +95,11 @@ export async function startRsiServer(opts: StartRsiServerOptions = {}): Promise<
     const benchmarks = new BenchmarkStore(config.dataDir);
     eventBus = new RunEventBus();
     const repo = new RsiRepo(db);
+    repo.failInterruptedExperimentRuns(
+      now().toISOString(),
+      "server_restarted",
+      "Experiment run was interrupted because the server restarted while it was queued or running.",
+    );
     experiments = new ExperimentEngine({
       repo,
       benchmarks,

@@ -3,10 +3,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runCli } from "../src/bin.js";
+import { openRsiDatabase } from "../src/db.js";
 import { readServerLock } from "../src/lock.js";
 import { startRsiServer } from "../src/server.js";
 import { DEFAULT_CAPABILITIES } from "../src/service/validate.js";
-import { AVAILABLE, recordsOf, snapshotPush } from "./helpers.js";
+import { RsiRepo } from "../src/store/repo.js";
+import type { RsiExperimentRunRow } from "../src/store/types.js";
+import { AVAILABLE, admin, recordsOf, snapshotPush, source } from "./helpers.js";
 
 const dirs: string[] = [];
 
@@ -93,6 +96,129 @@ describe("startRsiServer", () => {
       expect((await fetch(`${again.url}/healthz`)).status).toBe(200);
     } finally {
       await again.close();
+    }
+  });
+});
+
+describe("experiment run recovery on start", () => {
+  it("fails stale queued/running experiment runs at boot and clears active_run", async () => {
+    const dataDir = await tempDir();
+    const at = "2026-11-30T00:00:00.000Z";
+    const seeded = openRsiDatabase(path.join(dataDir, "rsi.db"));
+    try {
+      const repo = new RsiRepo(seeded);
+      repo.upsertSource(source("src-stale", "p1"));
+      repo.upsertExperiment({
+        expId: "exp-stale",
+        projectId: "p1",
+        sourceId: "src-stale",
+        agentId: null,
+        benchmarkId: "bench-stale",
+        benchmarkContentSha256: "a".repeat(64),
+        skillName: "stale-helper",
+        evalEnvironment: "target_harness",
+        runsPerCase: 2,
+        runtime: { provider: "custom", model_id: "stale-model", thinking: "medium" },
+        gatePolicy: "score_strict",
+        splitLocked: false,
+        currentRound: 1,
+        status: "running",
+        state: {
+          rounds: {
+            "1": {
+              round: 1,
+              status: "diagnose_eval_done",
+              stages: {
+                diagnose_eval: { status: "completed" },
+                diagnose: { status: "pending" },
+                propose: { status: "pending" },
+                holdout_eval: { status: "pending" },
+              },
+            },
+          },
+        },
+        etag: "",
+        createdAt: at,
+        updatedAt: at,
+      });
+      const run = (runId: string, status: string): RsiExperimentRunRow => ({
+        runId,
+        expId: "exp-stale",
+        projectId: "p1",
+        round: 1,
+        stage: "auto",
+        status,
+        events: [],
+        result: null,
+        error: null,
+        createdAt: at,
+        updatedAt: at,
+      });
+      repo.upsertExperimentRun(run("run-stale-queued", "queued"));
+      repo.upsertExperimentRun(run("run-stale-running", "running"));
+      repo.upsertExperimentRun(run("run-stale-completed", "completed"));
+    } finally {
+      seeded.close();
+    }
+
+    const started = await startRsiServer({
+      port: 0,
+      dataDir,
+      adminToken: "stale-admin",
+      host: "127.0.0.1",
+    });
+    try {
+      const check = openRsiDatabase(path.join(dataDir, "rsi.db"));
+      try {
+        const repo = new RsiRepo(check);
+        for (const runId of ["run-stale-queued", "run-stale-running"]) {
+          const recovered = repo.getExperimentRun(runId);
+          expect(recovered?.status).toBe("failed");
+          expect(recovered?.error).toMatchObject({ code: "server_restarted" });
+        }
+        expect(repo.getExperimentRun("run-stale-completed")).toMatchObject({
+          status: "completed",
+          error: null,
+        });
+      } finally {
+        check.close();
+      }
+
+      const tokenRes = await admin(
+        started.app,
+        "/admin/v1/console-tokens",
+        { method: "POST", body: JSON.stringify({ project_id: "p1", name: "stale-console" }) },
+        "stale-admin",
+      );
+      expect(tokenRes.status).toBe(201);
+      const token = ((await tokenRes.json()) as { secret: string }).secret;
+
+      const importRes = await started.app.request("/console/v1/benchmarks/import", {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          format: "official",
+          benchmark_id: "bench-stale",
+          files: [
+            {
+              rel_path: "benchmark_config.toml",
+              content:
+                'id = "bench-stale"\ntitle = "Stale Bench"\nstatus = "published"\nruns = 2\n',
+            },
+            { rel_path: "CASE-001-a/statement/README.md", content: "Task A\n" },
+          ],
+        }),
+      });
+      expect(importRes.status).toBe(201);
+
+      const ovRes = await started.app.request("/console/v1/experiments/exp-stale", {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(ovRes.status).toBe(200);
+      const ovJson = (await ovRes.json()) as { experiment: { active_run: unknown } };
+      expect(ovJson.experiment.active_run).toBeNull();
+    } finally {
+      await started.close();
     }
   });
 });

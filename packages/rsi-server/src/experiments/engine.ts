@@ -1,6 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
 import {
-  computeSkillBundleSha256,
   DOMAIN_NAMES,
   RsiError,
   validateAndDecodeSkillBundle,
@@ -119,6 +118,8 @@ export interface ExperimentEngineDeps {
   drivers?: Partial<ExperimentDrivers>;
 }
 
+const MAX_RUNS_PER_CASE = 50;
+
 const VALID_STAGES: readonly ExperimentStage[] = [
   "diagnose_eval",
   "diagnose",
@@ -126,6 +127,20 @@ const VALID_STAGES: readonly ExperimentStage[] = [
   "holdout_eval",
   "auto",
 ];
+
+const AUTO_STAGE_ORDER: readonly StageSlotName[] = [
+  "diagnose_eval",
+  "diagnose",
+  "propose",
+  "holdout_eval",
+];
+
+const STAGE_REQUIRED_DRIVERS: Record<StageSlotName, readonly (keyof ExperimentDrivers)[]> = {
+  diagnose_eval: ["evaluateSide"],
+  diagnose: ["diagnoseDefects"],
+  propose: ["proposeCandidate", "evaluateSide"],
+  holdout_eval: ["evaluateSide"],
+};
 
 function emptyRoundState(round: number): ExperimentRoundState {
   return {
@@ -136,96 +151,6 @@ function emptyRoundState(round: number): ExperimentRoundState {
       diagnose: { status: "pending" },
       propose: { status: "pending" },
       holdout_eval: { status: "pending" },
-    },
-  };
-}
-
-function fullCoverage(sessions: number): ProofDataCoverage {
-  const full = { available: sessions, partial: 0, unavailable: 0, unknown: 0 };
-  const domains = {} as ProofDataCoverage["domains"];
-  for (const name of DOMAIN_NAMES) domains[name] = { ...full };
-  return { sessions, excluded_sessions: 0, domains };
-}
-
-function defaultDrivers(): ExperimentDrivers {
-  return {
-    async evaluateSide({ experiment, round, splitName, side, cases, onCaseDone }) {
-      const baselineBase = side === "baseline" ? 60 : Math.min(95, 75 + round * 5);
-      const caseScores = cases.map((c, idx) => {
-        const runs = Array.from({ length: experiment.runsPerCase }, (_, rIdx) => {
-          const score = Math.min(100, baselineBase + ((idx + rIdx) % 5));
-          return {
-            score,
-            cost: 0.005,
-            duration_ms: 1200,
-            session_id: `eval-${experiment.expId}-r${round}-${splitName}-${side}-${c.case_id}-${rIdx + 1}`,
-          };
-        });
-        const avg = Math.round((runs.reduce((s, r) => s + r.score, 0) / runs.length) * 100) / 100;
-        onCaseDone?.(c.case_id, avg);
-        return {
-          case_id: c.case_id,
-          score: avg,
-          cost: 0.005,
-          duration_ms: 1200,
-          runs,
-        };
-      });
-      const avgScore =
-        caseScores.length === 0
-          ? 0
-          : Math.round(
-              (caseScores.reduce((acc, item) => acc + item.score, 0) / caseScores.length) * 100,
-            ) / 100;
-      const totalDuration = caseScores.reduce((acc, item) => acc + item.duration_ms, 0);
-      const totalCost = Math.round(caseScores.length * 0.005 * 10000) / 10000;
-      return {
-        agent_state_version: side === "baseline" ? `r${round}-v0` : `r${round}-v1`,
-        case_scores: caseScores,
-        metrics: {
-          score: avgScore,
-          cost_usd: totalCost,
-          duration_ms: totalDuration,
-          tokens: { input: 200 * cases.length, output: 80 * cases.length },
-        },
-        data_coverage: fullCoverage(Math.max(1, cases.length)),
-        summary_title: `${splitName} ${side} round ${round}`,
-      };
-    },
-
-    async diagnoseDefects({ baselineEval, round }) {
-      const weak = baselineEval.case_scores.filter((c) => c.score < 95).map((c) => c.case_id);
-      return {
-        clusters: [
-          {
-            cluster_id: `cluster-r${round}-1`,
-            label: "Missing final output verification",
-            severity: weak.length > 0 ? "high" : "low",
-            case_ids: weak.length > 0 ? weak : baselineEval.case_scores.map((c) => c.case_id),
-            evidence_summary: `Analyzed ${baselineEval.case_scores.length} diagnostic cases in round ${round}.`,
-          },
-        ],
-        summary: `Identified ${weak.length} low-scoring cases in round ${round}.`,
-      };
-    },
-
-    async proposeCandidate({ experiment, round, baseBundle, clusters }) {
-      const skillName = experiment.skillName;
-      const prevBody =
-        baseBundle?.files.find((f) => f.rel_path === "SKILL.md")?.content ??
-        `---\nname: ${skillName}\ndescription: Evolved skill\n---\n\n# ${skillName}\n`;
-      const addendum = `\n## Round ${round} Refinement\n- Address: ${clusters.map((c) => c.label).join("; ") || "general reliability"}\n`;
-      const content = `${prevBody.trimEnd()}\n${addendum}`;
-      const rawFiles = [{ rel_path: "SKILL.md", bytes: Buffer.from(content, "utf8") }];
-      return {
-        skill_bundle: {
-          name: skillName,
-          kind: "skill",
-          content_sha256: computeSkillBundleSha256(rawFiles),
-          files: [{ rel_path: "SKILL.md", encoding: "utf8", content }],
-        },
-        rationale: `Targeted ${clusters.length} diagnostic cluster(s) for round ${round}.`,
-      };
     },
   };
 }
@@ -288,16 +213,24 @@ function coverageWarningsOf(source: RsiSourceRow, coverage?: ProofDataCoverage):
 }
 
 export class ExperimentEngine {
-  private readonly drivers: ExperimentDrivers;
+  private readonly drivers: Partial<ExperimentDrivers>;
   private readonly inFlightRuns = new Set<Promise<void>>();
+  private readonly expTails = new Map<string, Promise<void>>();
 
   constructor(private readonly deps: ExperimentEngineDeps) {
-    const defaults = defaultDrivers();
-    this.drivers = {
-      evaluateSide: deps.drivers?.evaluateSide ?? defaults.evaluateSide,
-      diagnoseDefects: deps.drivers?.diagnoseDefects ?? defaults.diagnoseDefects,
-      proposeCandidate: deps.drivers?.proposeCandidate ?? defaults.proposeCandidate,
-    };
+    this.drivers = deps.drivers ?? {};
+  }
+
+  private requireDriver<K extends keyof ExperimentDrivers>(name: K): ExperimentDrivers[K] {
+    const driver = this.drivers[name];
+    if (driver === undefined) {
+      throw new ConsoleError(
+        501,
+        "unsupported_capability",
+        `Experiment driver "${name}" is not configured on this server.`,
+      );
+    }
+    return driver;
   }
 
   async createExperiment(
@@ -318,8 +251,12 @@ export class ExperimentEngine {
       body.benchmark_id,
     );
     const runsPerCase = body.runs_per_case ?? Math.max(2, benchmark.manifest.runs ?? 2);
-    if (!Number.isInteger(runsPerCase) || runsPerCase < 2) {
-      throw new ConsoleError(400, "invalid_request", "runs_per_case must be an integer >= 2.");
+    if (!Number.isInteger(runsPerCase) || runsPerCase < 2 || runsPerCase > MAX_RUNS_PER_CASE) {
+      throw new ConsoleError(
+        400,
+        "invalid_request",
+        "runs_per_case must be an integer from 2 to 50.",
+      );
     }
     const evalEnv: EvalEnvironment = body.eval_environment ?? "target_harness";
     const gatePolicy: GatePolicy = body.gate_policy ?? "score_strict";
@@ -432,16 +369,19 @@ export class ExperimentEngine {
   }
 
   async startNextRound(auth: ConsoleAuthContext, expId: string): Promise<Record<string, unknown>> {
-    const row = this.assertExperimentOwned(auth, expId);
-    const state = this.stateOf(row);
-    const nextRound = row.currentRound + 1;
-    state.rounds[String(nextRound)] = emptyRoundState(nextRound);
-    const nowIso = this.deps.now().toISOString();
-    row.currentRound = nextRound;
-    row.status = "ready";
-    row.state = state as unknown as Record<string, unknown>;
-    const saved = await this.saveExperiment(row, nowIso);
-    return (await this.getExperimentOverview(auth, saved.expId)).overview;
+    return this.withExperimentLock(expId, async () => {
+      const row = this.assertExperimentOwned(auth, expId);
+      this.assertNoActiveRun(expId);
+      const state = this.stateOf(row);
+      const nextRound = row.currentRound + 1;
+      state.rounds[String(nextRound)] = emptyRoundState(nextRound);
+      const nowIso = this.deps.now().toISOString();
+      row.currentRound = nextRound;
+      row.status = "ready";
+      row.state = state as unknown as Record<string, unknown>;
+      const saved = await this.saveExperiment(row, nowIso);
+      return (await this.getExperimentOverview(auth, saved.expId)).overview;
+    });
   }
 
   async startStageRun(
@@ -450,38 +390,50 @@ export class ExperimentEngine {
     round: number,
     stage: string,
   ): Promise<{ run_id: string; status: "queued" }> {
-    if (!VALID_STAGES.includes(stage as ExperimentStage)) {
-      throw new ConsoleError(400, "invalid_request", `Unknown experiment stage ${stage}.`);
-    }
-    const row = this.assertExperimentOwned(auth, expId);
-    if (!Number.isInteger(round) || round < 1 || round > row.currentRound) {
-      throw new ConsoleError(400, "invalid_request", `Invalid experiment round ${round}.`);
-    }
+    return this.withExperimentLock(expId, async () => {
+      if (!VALID_STAGES.includes(stage as ExperimentStage)) {
+        throw new ConsoleError(400, "invalid_request", `Unknown experiment stage ${stage}.`);
+      }
+      const row = this.assertExperimentOwned(auth, expId);
+      this.assertNoActiveRun(expId);
+      if (!Number.isInteger(round) || round < 1 || round > row.currentRound) {
+        throw new ConsoleError(400, "invalid_request", `Invalid experiment round ${round}.`);
+      }
 
-    const runId = `run_${randomBytes(10).toString("base64url")}`;
-    const nowIso = this.deps.now().toISOString();
-    const runRow: RsiExperimentRunRow = {
-      runId,
-      expId: row.expId,
-      projectId: row.projectId,
-      round,
-      stage,
-      status: "queued",
-      events: [],
-      result: null,
-      error: null,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    };
-    this.deps.repo.upsertExperimentRun(runRow);
+      // Fail closed before creating a run row: without a real driver there is nothing to execute.
+      const stagesToRun: readonly StageSlotName[] =
+        stage === "auto" ? AUTO_STAGE_ORDER : [stage as StageSlotName];
+      for (const stageToRun of stagesToRun) {
+        for (const driverName of STAGE_REQUIRED_DRIVERS[stageToRun]) {
+          this.requireDriver(driverName);
+        }
+      }
 
-    const task = this.executeStageRun(runRow, auth, stage as ExperimentStage)
-      .catch(() => undefined)
-      .finally(() => {
-        this.inFlightRuns.delete(task);
-      });
-    this.inFlightRuns.add(task);
-    return { run_id: runId, status: "queued" };
+      const runId = `run_${randomBytes(10).toString("base64url")}`;
+      const nowIso = this.deps.now().toISOString();
+      const runRow: RsiExperimentRunRow = {
+        runId,
+        expId: row.expId,
+        projectId: row.projectId,
+        round,
+        stage,
+        status: "queued",
+        events: [],
+        result: null,
+        error: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      };
+      this.deps.repo.upsertExperimentRun(runRow);
+
+      const task = this.executeStageRun(runRow, auth, stage as ExperimentStage)
+        .catch(() => undefined)
+        .finally(() => {
+          this.inFlightRuns.delete(task);
+        });
+      this.inFlightRuns.add(task);
+      return { run_id: runId, status: "queued" as const };
+    });
   }
 
   getRunForSubscriber(
@@ -762,10 +714,8 @@ export class ExperimentEngine {
         stage: requestedStage,
       });
 
-      const stagesToRun: StageSlotName[] =
-        requestedStage === "auto"
-          ? ["diagnose_eval", "diagnose", "propose", "holdout_eval"]
-          : [requestedStage];
+      const stagesToRun: readonly StageSlotName[] =
+        requestedStage === "auto" ? AUTO_STAGE_ORDER : [requestedStage];
 
       for (const stage of stagesToRun) {
         const exp = this.assertExperimentOwned(auth, runRow.expId);
@@ -873,7 +823,7 @@ export class ExperimentEngine {
     exp.splitLocked = true;
     const diagCases = benchmark.cases.filter((c) => benchmark.split.diagnostic.includes(c.case_id));
     const casesToRun = diagCases.length > 0 ? diagCases : benchmark.cases;
-    const baseEval = await this.drivers.evaluateSide({
+    const baseEval = await this.requireDriver("evaluateSide")({
       experiment: exp,
       source,
       round: roundState.round,
@@ -937,7 +887,7 @@ export class ExperimentEngine {
         "Run diagnose_eval before diagnose.",
       );
     }
-    const diagnosis = await this.drivers.diagnoseDefects({
+    const diagnosis = await this.requireDriver("diagnoseDefects")({
       experiment: exp,
       source,
       round: roundState.round,
@@ -968,12 +918,16 @@ export class ExperimentEngine {
           names: [exp.skillName],
         });
         baseBundle = pulled.skills.find((s) => s.name === exp.skillName) ?? null;
-      } catch {
-        // If skill is absent or pull returned none, baseline stays null / absent.
+      } catch (err) {
+        // A missing skill is the only pull failure that means "no baseline"; auth, connectivity
+        // and protocol failures must fail the stage instead of silently degrading to absent.
+        if (!(err instanceof RsiError) || String(err.code) !== "skill_not_found") {
+          throw err;
+        }
       }
     }
     const baseHash = baseBundle === null ? "absent" : baseBundle.content_sha256;
-    const proposed = await this.drivers.proposeCandidate({
+    const proposed = await this.requireDriver("proposeCandidate")({
       experiment: exp,
       source,
       round: roundState.round,
@@ -998,7 +952,7 @@ export class ExperimentEngine {
 
     const diagCases = benchmark.cases.filter((c) => benchmark.split.diagnostic.includes(c.case_id));
     const casesToRun = diagCases.length > 0 ? diagCases : benchmark.cases;
-    roundState.diagnostic_candidate = await this.drivers.evaluateSide({
+    roundState.diagnostic_candidate = await this.requireDriver("evaluateSide")({
       experiment: exp,
       source,
       round: roundState.round,
@@ -1022,7 +976,7 @@ export class ExperimentEngine {
     const holdoutCases = benchmark.cases.filter((c) => benchmark.split.holdout.includes(c.case_id));
     const casesToRun = holdoutCases.length > 0 ? holdoutCases : benchmark.cases;
 
-    const baseOut = await this.drivers.evaluateSide({
+    const baseOut = await this.requireDriver("evaluateSide")({
       experiment: exp,
       source,
       round: roundState.round,
@@ -1039,7 +993,7 @@ export class ExperimentEngine {
           score,
         }),
     });
-    const candOut = await this.drivers.evaluateSide({
+    const candOut = await this.requireDriver("evaluateSide")({
       experiment: exp,
       source,
       round: roundState.round,
@@ -1145,6 +1099,39 @@ export class ExperimentEngine {
       roundState.gate_status = "rejected";
       roundState.gate_reasons = issued.reasons;
       delete roundState.verification_proof;
+    }
+  }
+
+  /**
+   * Serializes state-mutating operations per experiment. Tails never reject, so a failed
+   * operation cannot break the chain for the next one.
+   */
+  private async withExperimentLock<T>(expId: string, work: () => Promise<T>): Promise<T> {
+    const previous = this.expTails.get(expId) ?? Promise.resolve();
+    let release!: () => void;
+    const tail = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.expTails.set(expId, tail);
+    try {
+      await previous.catch(() => undefined);
+      return await work();
+    } finally {
+      release();
+      if (this.expTails.get(expId) === tail) this.expTails.delete(expId);
+    }
+  }
+
+  private assertNoActiveRun(expId: string): void {
+    const active = this.deps.repo
+      .listExperimentRuns(expId)
+      .find((run) => run.status === "queued" || run.status === "running");
+    if (active !== undefined) {
+      throw new ConsoleError(
+        409,
+        "experiment_run_in_progress",
+        `Experiment already has an active run (${active.runId}); wait for it to finish.`,
+      );
     }
   }
 

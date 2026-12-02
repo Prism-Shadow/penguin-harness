@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import {
   RsiError,
@@ -361,6 +362,16 @@ export function consoleRoutes(deps: ConsoleDeps): Hono<ConsoleEnv> {
   app.post(
     "/benchmarks/import",
     requireConsoleAuth(gateDeps, { scope: "experiment:run" }),
+    bodyLimit({
+      maxSize: 16 * 1024 * 1024,
+      onError: () => {
+        throw new ConsoleError(
+          413,
+          "payload_too_large",
+          "The request body must not exceed 16 MiB.",
+        );
+      },
+    }),
     async (c) => {
       const auth = c.get("consoleAuth");
       const body = await readJsonObject(c, fail);

@@ -18,13 +18,22 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
   computeSkillBundleSha256,
+  RsiError,
   verifyVerificationProof,
   type SkillBundle,
   type VerificationProof,
 } from "@prismshadow/rsi-protocol";
 import { afterEach, describe, expect, it } from "vitest";
+import type { AdapterClient } from "../src/client/adapter-client.js";
 import { ProofKeyStore } from "../src/proof/key-store.js";
-import { admin, NOW, openStack, recordsOf, snapshotPush } from "./helpers.js";
+import {
+  admin,
+  fakeExperimentDrivers,
+  NOW,
+  openStack,
+  recordsOf,
+  snapshotPush,
+} from "./helpers.js";
 
 function bearer(token: string, json = false): Record<string, string> {
   return {
@@ -394,6 +403,16 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
 
   it("blocks unapproved regression deploys unless override scope is held, and exports proof-bundle on push-only sources", async () => {
     const stack = await openStack(() => NOW, {
+      // src-reg has an unreachable endpoint: model an adapter whose baseline skill is absent and
+      // whose push fails, so the regression run itself still completes.
+      adapterClient: {
+        async pullSkills() {
+          return { pulled_at: NOW.toISOString(), skills: [] };
+        },
+        async pushSkills() {
+          throw new RsiError("source_unavailable", "adapter unreachable", { phase: "push" });
+        },
+      } as unknown as AdapterClient,
       experimentDrivers: {
         // Inject a holdout regression on CASE-002-b so automatic gate rejects.
         async evaluateSide({ round, splitName, side, cases }) {
@@ -684,5 +703,160 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
         require_signature: true,
       }),
     ).toEqual({ ok: true });
+  });
+
+  it("serializes experiment operations per experiment: concurrent stage run and next-round are refused", async () => {
+    const fake = fakeExperimentDrivers();
+    let releaseEvaluation!: () => void;
+    const evaluationGate = new Promise<void>((resolve) => {
+      releaseEvaluation = resolve;
+    });
+    let enteredEvaluation!: () => void;
+    const evaluationStarted = new Promise<void>((resolve) => {
+      enteredEvaluation = resolve;
+    });
+    let blockFirstEvaluation = true;
+
+    const stack = await openStack(() => NOW, {
+      experimentDrivers: {
+        async evaluateSide(ctx) {
+          if (blockFirstEvaluation) {
+            blockFirstEvaluation = false;
+            enteredEvaluation();
+            await evaluationGate;
+          }
+          return fake.evaluateSide(ctx);
+        },
+      },
+    });
+    stacks.push(stack);
+
+    try {
+      await admin(stack.app, "/admin/v1/sources", {
+        method: "POST",
+        body: JSON.stringify({
+          source_id: "src-lock",
+          project_id: "p1",
+          harness_type: "codex",
+          access_level: "gray_box",
+          connection_modes: ["push"],
+        }),
+      });
+      const conRes = await admin(stack.app, "/admin/v1/console-tokens", {
+        method: "POST",
+        body: JSON.stringify({ project_id: "p1", name: "lock-console" }),
+      });
+      const con = ((await conRes.json()) as { secret: string }).secret;
+
+      const importRes = await stack.app.request("/console/v1/benchmarks/import", {
+        method: "POST",
+        headers: bearer(con, true),
+        body: JSON.stringify({
+          format: "official",
+          benchmark_id: "bench-lock",
+          files: [
+            {
+              rel_path: "benchmark_config.toml",
+              content: 'id = "bench-lock"\ntitle = "Lock Bench"\nstatus = "published"\nruns = 2\n',
+            },
+            { rel_path: "CASE-001-a/statement/README.md", content: "Task A\n" },
+            { rel_path: "CASE-001-a/rubric/README.md", content: "100 pts: A\n" },
+            { rel_path: "CASE-002-b/statement/README.md", content: "Task B\n" },
+            { rel_path: "CASE-002-b/rubric/README.md", content: "100 pts: B\n" },
+          ],
+        }),
+      });
+      expect(importRes.status).toBe(201);
+
+      const expRes = await stack.app.request("/console/v1/experiments", {
+        method: "POST",
+        headers: bearer(con, true),
+        body: JSON.stringify({
+          source_id: "src-lock",
+          benchmark_id: "bench-lock",
+          skill_name: "lock-helper",
+        }),
+      });
+      expect(expRes.status).toBe(201);
+      const expId = ((await expRes.json()) as { experiment: { exp_id: string } }).experiment.exp_id;
+
+      const firstRunRes = await stack.app.request(
+        `/console/v1/experiments/${expId}/rounds/1/stages/auto/run`,
+        { method: "POST", headers: bearer(con) },
+      );
+      expect(firstRunRes.status).toBe(202);
+      const { run_id: runId } = (await firstRunRes.json()) as { run_id: string };
+
+      // Wait until the detached run is actually executing the blocked evaluation.
+      await evaluationStarted;
+
+      const secondRunRes = await stack.app.request(
+        `/console/v1/experiments/${expId}/rounds/1/stages/auto/run`,
+        { method: "POST", headers: bearer(con) },
+      );
+      expect(secondRunRes.status).toBe(409);
+      expect(await secondRunRes.json()).toMatchObject({
+        error: { code: "experiment_run_in_progress" },
+      });
+
+      const blockedNextRoundRes = await stack.app.request(
+        `/console/v1/experiments/${expId}/rounds/next`,
+        { method: "POST", headers: bearer(con) },
+      );
+      expect(blockedNextRoundRes.status).toBe(409);
+      expect(await blockedNextRoundRes.json()).toMatchObject({
+        error: { code: "experiment_run_in_progress" },
+      });
+
+      releaseEvaluation();
+      const sse = await readSse(
+        await stack.app.request(`/console/v1/runs/${runId}/events`, { headers: bearer(con) }),
+      );
+      expect(sse.at(-1)?.event).toBe("run.completed");
+
+      const nextRoundRes = await stack.app.request(`/console/v1/experiments/${expId}/rounds/next`, {
+        method: "POST",
+        headers: bearer(con),
+      });
+      expect(nextRoundRes.status).toBe(200);
+      const nextRoundJson = (await nextRoundRes.json()) as {
+        experiment: {
+          current_round: number;
+          rounds: Array<{ round: number; gate_status: string; candidate_hash: string | null }>;
+        };
+      };
+      expect(nextRoundJson.experiment.current_round).toBe(2);
+      const roundOne = nextRoundJson.experiment.rounds.find((r) => r.round === 1);
+      expect(roundOne?.gate_status).toBe("approved");
+      expect(roundOne?.candidate_hash).toBeTruthy();
+    } finally {
+      releaseEvaluation();
+    }
+  });
+
+  it("rejects benchmark import bodies above 16 MiB with 413 payload_too_large", async () => {
+    const stack = await openStack(() => NOW);
+    stacks.push(stack);
+
+    const conRes = await admin(stack.app, "/admin/v1/console-tokens", {
+      method: "POST",
+      body: JSON.stringify({ project_id: "p1", name: "big-import" }),
+    });
+    const con = ((await conRes.json()) as { secret: string }).secret;
+
+    // Valid JSON one byte above the 16 MiB limit; the route must refuse it before parsing.
+    const limit = 16 * 1024 * 1024;
+    const prefix = '{"format":"official","benchmark_id":"bench-big","pad":"';
+    const suffix = '"}';
+    const body = `${prefix}${"x".repeat(limit - prefix.length - suffix.length + 1)}${suffix}`;
+    expect(body.length).toBe(limit + 1);
+
+    const res = await stack.app.request("/console/v1/benchmarks/import", {
+      method: "POST",
+      headers: bearer(con, true),
+      body,
+    });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toMatchObject({ error: { code: "payload_too_large" } });
   });
 });
