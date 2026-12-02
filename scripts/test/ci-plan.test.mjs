@@ -800,6 +800,47 @@ describe("affected CI", { concurrency: false }, () => {
     );
   });
 
+  it("a gallery-only import of an unrelated library file never suppresses Web coverage for src/web-reached files, and deleting a directly imported target keeps its importer (R5 MAJOR-2)", () => {
+    // Add a gallery-only direct import into library/session, then edit library/session/src/web-dir/index.ts
+    // which is reached from library/session/src/web/App.js. Web + browser-smoke must still run.
+    write("library/session/src/gallery-only.ts", "export const galleryOnly = 1;\n");
+    write(
+      "packages/ui-gallery/src/session-extra.ts",
+      'export { galleryOnly } from "../../../library/session/src/gallery-only.js";\n',
+    );
+    commit();
+    const galleryBase = git("rev-parse", "HEAD");
+    write("library/session/src/web-dir/index.ts", "export const webDir = 2;\n");
+    commit();
+    const webPlan = planCI({ cwd, base: galleryBase, event: "pull_request" });
+    assert.equal(webPlan.full, false);
+    assert.ok(
+      webPlan.packages.includes(name("web")),
+      "src/web-dir/index.ts is reached from src/web/App.js so Web must still run",
+    );
+    assert.equal(webPlan.e2e, true, "browser-smoke must still run for Web-reached library files");
+
+    // Editing the gallery-only file itself selects ui-gallery without forcing Web or server.
+    git("reset", "--hard", "--quiet", galleryBase);
+    write("library/session/src/gallery-only.ts", "export const galleryOnly = 2;\n");
+    commit();
+    const galleryOnlyPlan = planCI({ cwd, base: galleryBase, event: "pull_request" });
+    assert.equal(galleryOnlyPlan.full, false);
+    assert.ok(galleryOnlyPlan.packages.includes(name("ui-gallery")));
+    assert.ok(!galleryOnlyPlan.packages.includes(name("web")));
+
+    // Deleting a directly imported target preserves the base-tree edge to its importer.
+    git("reset", "--hard", "--quiet", base);
+    rmSync(join(cwd, "library/workbench/src/page-sdk.ts"));
+    commit();
+    const deletedSdk = planCI({ cwd, base, event: "pull_request" });
+    assert.equal(deletedSdk.full, false);
+    assert.ok(
+      deletedSdk.packages.includes(name("ui-gallery")),
+      "deleting page-sdk.ts must preserve base-tree edge to ui-gallery",
+    );
+  });
+
   it("the CLI entry point writes GITHUB_OUTPUT and GITHUB_STEP_SUMMARY cleanly for push and PR events", () => {
     write("library/workspace/src/workspace-files-service.ts", "export const x = 1;\n");
     commit();
@@ -1307,7 +1348,7 @@ describe("affected CI", { concurrency: false }, () => {
         assert.equal(plan.macos_tests, true, rel);
         assert.equal(plan.windows_tests, true, rel);
       }
-      // Content-based OS branch detection: any unlisted backend file branching on process.platform keeps cross-OS
+      // Content-based OS branch detection: adding OR removing a process.platform branch keeps cross-OS
       git("reset", "--hard", "--quiet", base);
       write(
         "library/session/src/manager.js",
@@ -1317,6 +1358,13 @@ describe("affected CI", { concurrency: false }, () => {
       const dynamicOs = planCI({ cwd, base, event: "pull_request" });
       assert.equal(dynamicOs.macos_tests, true);
       assert.equal(dynamicOs.windows_tests, true);
+      // Removing the sole process.platform branch from base must ALSO keep cross-OS checks (R5 MAJOR-3)
+      const withOsBranch = git("rev-parse", "HEAD");
+      write("library/session/src/manager.js", "export const isWin = false;\n");
+      commit();
+      const removedOs = planCI({ cwd, base: withOsBranch, event: "pull_request" });
+      assert.equal(removedOs.macos_tests, true, "removing OS branch must keep macOS checks");
+      assert.equal(removedOs.windows_tests, true, "removing OS branch must keep Windows checks");
     });
 
     it("a lockfile change keeps macOS and Windows on a pull request", () => {

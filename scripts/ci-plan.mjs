@@ -222,6 +222,40 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       (entry) => `${subpath}/${entry.replaceAll("\\", "/")}`,
     );
   };
+  const filesSet = new Set(files);
+  /** The file's text at a revision, or null where it does not exist. */
+  const show = (rev, file) => {
+    if (!rev) return null;
+    try {
+      return run("git", ["show", `${rev}:${file}`]);
+    } catch {
+      return null;
+    }
+  };
+  const manifestExports = (text) => {
+    try {
+      return JSON.parse(text).exports ?? {};
+    } catch {
+      return {};
+    }
+  };
+  const baseTreeCache = new Map();
+  /** Paths present under `dir` in the comparison base tree (empty when no base exists). */
+  const baseTreeFiles = (dir) => {
+    if (!baseTreeCache.has(dir)) {
+      if (!base) {
+        baseTreeCache.set(dir, new Set());
+      } else {
+        try {
+          const out = run("git", ["ls-tree", "-r", "--name-only", base, "--", dir]);
+          baseTreeCache.set(dir, new Set(out ? out.split(/\r?\n/).filter(Boolean) : []));
+        } catch {
+          baseTreeCache.set(dir, new Set());
+        }
+      }
+    }
+    return baseTreeCache.get(dir);
+  };
   const isFile = (full) => {
     try {
       return statSync(full).isFile();
@@ -229,7 +263,7 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       return false;
     }
   };
-  const resolveModuleFile = (rootPath, relBase) => {
+  const resolveModuleFile = (rootPath, relBase, ownerDir = null) => {
     const tsMapped = relBase.endsWith(".js")
       ? ["ts", "tsx", "mts", "cts"].map((e) => `${relBase.slice(0, -2)}${e}`)
       : relBase.endsWith(".jsx")
@@ -245,34 +279,48 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       ...MODULE_EXTENSIONS.map((e) => `${relBase}.${e}`),
       ...MODULE_EXTENSIONS.map((e) => `${relBase}/index.${e}`),
     ];
-    return candidates.find((c) => isFile(join(rootPath, c))) ?? null;
+    const onDisk = candidates.find((c) => isFile(join(rootPath, c)));
+    if (onDisk) return onDisk;
+    if (ownerDir) {
+      const atBase = baseTreeFiles(ownerDir);
+      return candidates.find((c) => atBase.has(`${ownerDir}/${c}`)) ?? null;
+    }
+    return null;
   };
   const closureCache = new Map();
   /** Files reachable from `entryFiles` through relative imports that stay inside `ownerPath`. */
-  const closureFrom = (ownerPath, entryFiles) => {
+  const closureFrom = (ownerPath, entryFiles, ownerDir = null) => {
     const seen = new Set();
     const queue = [...entryFiles];
     while (queue.length) {
       const file = queue.pop();
       if (seen.has(file)) continue;
       seen.add(file);
-      let text;
+      const texts = [];
+      let foundHead = false;
       try {
-        text = readFileSync(join(ownerPath, file), "utf8");
+        texts.push(readFileSync(join(ownerPath, file), "utf8"));
+        foundHead = true;
       } catch {
-        continue;
+        // deleted in HEAD — fall back to base tree below
       }
-      for (const pattern of IMPORT_SPECS) {
-        for (const match of text.matchAll(pattern)) {
-          const spec = match[1];
-          if (!spec || !spec.startsWith(".")) continue;
-          const relBase = relative(ownerPath, resolve(ownerPath, dirname(file), spec)).replaceAll(
-            "\\",
-            "/",
-          );
-          if (relBase.startsWith("..")) continue;
-          const target = resolveModuleFile(ownerPath, relBase);
-          if (target && !seen.has(target)) queue.push(target);
+      if (ownerDir && (!foundHead || filesSet.has(`${ownerDir}/${file}`))) {
+        const atBase = show(base, `${ownerDir}/${file}`);
+        if (atBase !== null) texts.push(atBase);
+      }
+      for (const text of texts) {
+        for (const pattern of IMPORT_SPECS) {
+          for (const match of text.matchAll(pattern)) {
+            const spec = match[1];
+            if (!spec || !spec.startsWith(".")) continue;
+            const relBase = relative(ownerPath, resolve(ownerPath, dirname(file), spec)).replaceAll(
+              "\\",
+              "/",
+            );
+            if (relBase.startsWith("..")) continue;
+            const target = resolveModuleFile(ownerPath, relBase, ownerDir);
+            if (target && !seen.has(target)) queue.push(target);
+          }
         }
       }
     }
@@ -281,14 +329,36 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
   /**
    * Library files outside `src/web/` that the Web App or UI Gallery imports directly by relative
    * path (for example `packages/web/vite.config.ts -> library/http/src/page-csp.ts` and
-   * `packages/ui-gallery -> library/workbench/src/page-sdk.ts`), indexed by library dir.
+   * `packages/ui-gallery -> library/workbench/src/page-sdk.ts`), indexed by
+   * `libDir -> Map<importerPkgName, Set<targetRelPath>>` across both HEAD and base trees.
    */
-  let frontendDirectLibrarySeeds = null;
-  let frontendDirectLibraryImporters = null;
+  let frontendDirectSeedsByImporter = null;
   const ensureFrontendLibraryScan = () => {
-    if (frontendDirectLibrarySeeds !== null) return;
-    frontendDirectLibrarySeeds = new Map();
-    frontendDirectLibraryImporters = new Map();
+    if (frontendDirectSeedsByImporter !== null) return;
+    frontendDirectSeedsByImporter = new Map();
+    const recordRelativeImports = (pkgName, fileDirAbs, text) => {
+      if (!text || !text.includes("library/")) return;
+      for (const pattern of IMPORT_SPECS) {
+        for (const match of text.matchAll(pattern)) {
+          const spec = match[1];
+          if (!spec || !spec.startsWith(".")) continue;
+          const resolved = relative(cwd, resolve(fileDirAbs, spec)).replaceAll("\\", "/");
+          if (!resolved.startsWith("library/")) continue;
+          const parts = resolved.split("/");
+          if (parts.length < 3) continue;
+          const libDir = `${parts[0]}/${parts[1]}`;
+          const relInside = parts.slice(2).join("/");
+          const target = resolveModuleFile(join(cwd, libDir), relInside, libDir);
+          if (!target) continue;
+          if (!frontendDirectSeedsByImporter.has(libDir)) {
+            frontendDirectSeedsByImporter.set(libDir, new Map());
+          }
+          const byImporter = frontendDirectSeedsByImporter.get(libDir);
+          if (!byImporter.has(pkgName)) byImporter.set(pkgName, new Set());
+          byImporter.get(pkgName).add(target);
+        }
+      }
+    };
     const scanEntries = [];
     for (const pkgName of WEB_SIDE) {
       const pkg = byName.get(pkgName);
@@ -300,6 +370,14 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         const full = join(pkg.path, cfg);
         if (isFile(full)) scanEntries.push([pkgName, full]);
       }
+      // Preserve base-tree edges when a frontend file was edited or deleted in this diff.
+      for (const changedFile of files) {
+        if (!changedFile.startsWith(`${pkg.dir}/`)) continue;
+        const atBase = show(base, changedFile);
+        if (atBase !== null) {
+          recordRelativeImports(pkgName, dirname(join(cwd, changedFile)), atBase);
+        }
+      }
     }
     for (const [pkgName, full] of scanEntries) {
       let text;
@@ -308,41 +386,15 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       } catch {
         continue;
       }
-      if (!text.includes("library/")) continue;
-      for (const pattern of IMPORT_SPECS) {
-        for (const match of text.matchAll(pattern)) {
-          const spec = match[1];
-          if (!spec || !spec.startsWith(".")) continue;
-          const resolved = relative(cwd, resolve(dirname(full), spec)).replaceAll("\\", "/");
-          if (!resolved.startsWith("library/")) continue;
-          const parts = resolved.split("/");
-          if (parts.length < 3) continue;
-          const libDir = `${parts[0]}/${parts[1]}`;
-          const relInside = parts.slice(2).join("/");
-          const target = resolveModuleFile(join(cwd, libDir), relInside);
-          if (!target) continue;
-          if (!frontendDirectLibrarySeeds.has(libDir)) {
-            frontendDirectLibrarySeeds.set(libDir, new Set());
-          }
-          frontendDirectLibrarySeeds.get(libDir).add(target);
-          if (!frontendDirectLibraryImporters.has(libDir)) {
-            frontendDirectLibraryImporters.set(libDir, new Set());
-          }
-          frontendDirectLibraryImporters.get(libDir).add(pkgName);
-        }
-      }
+      recordRelativeImports(pkgName, dirname(full), text);
     }
   };
-  const directWebSeedsForLibrary = (ownerDir) => {
+  const directWebSeedsByImporter = (ownerDir) => {
     ensureFrontendLibraryScan();
-    return [...(frontendDirectLibrarySeeds.get(ownerDir) ?? [])];
-  };
-  const directWebImportersForLibrary = (ownerDir) => {
-    ensureFrontendLibraryScan();
-    return [...(frontendDirectLibraryImporters.get(ownerDir) ?? [])];
+    return frontendDirectSeedsByImporter.get(ownerDir) ?? new Map();
   };
   /** A manifest `exports` entry resolved to the source file it ships, when one exists. */
-  const exportSource = (ownerPath, target) => {
+  const exportSource = (ownerPath, target, ownerDir = null) => {
     if (typeof target !== "string") {
       target = target?.default ?? target?.import ?? target?.types;
     }
@@ -355,23 +407,41 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       ),
       ...["ts", "tsx", "js"].map((e) => `${stripped.replace(/\.js$/, "")}/index.${e}`),
     ];
-    return candidates.find((c) => existsSync(join(ownerPath, c))) ?? null;
+    const onDisk = candidates.find((c) => isFile(join(ownerPath, c)));
+    if (onDisk) return onDisk;
+    if (ownerDir) {
+      const atBase = baseTreeFiles(ownerDir);
+      return candidates.find((c) => atBase.has(`${ownerDir}/${c}`)) ?? null;
+    }
+    return null;
   };
   /**
    * The library package's two halves, as the sets of files each reaches from its entry: the web
-   * half from everything under src/web, the server half from the root barrel and every non-web
-   * subpath export — backend packages re-export those subpaths (the server's model-catalog
-   * re-exports library/model's, for one), so a file a web half imports can be server-side too,
-   * and the fail-safe answer for a file no entry reaches is both sides.
+   * half from everything under src/web plus per-importer direct frontend imports, and the server
+   * half from the root barrel and every non-web subpath export — backend packages re-export those
+   * subpaths (the server's model-catalog re-exports library/model's, for one), so a file a web
+   * half imports can be server-side too, and the fail-safe answer for a file no entry reaches is
+   * both sides.
    */
   const libraryClosures = (owner) => {
     if (!closureCache.has(owner.name)) {
-      const webEntries = [
-        ...filesUnder(join(owner.path, "src/web"), "src/web"),
-        ...directWebSeedsForLibrary(owner.dir),
-      ];
-      const barrel = MODULE_EXTENSIONS.map((e) => `src/index.${e}`).find((f) =>
-        existsSync(join(owner.path, f)),
+      const baseWebEntries = [...baseTreeFiles(`${owner.dir}/src/web`)].map((p) =>
+        p.slice(owner.dir.length + 1),
+      );
+      const webStandard = closureFrom(
+        owner.path,
+        [...filesUnder(join(owner.path, "src/web"), "src/web"), ...baseWebEntries],
+        owner.dir,
+      );
+      const directByImporter = new Map();
+      const web = new Set(webStandard);
+      for (const [pkgName, seedSet] of directWebSeedsByImporter(owner.dir)) {
+        const impClosure = closureFrom(owner.path, [...seedSet], owner.dir);
+        directByImporter.set(pkgName, impClosure);
+        for (const f of impClosure) web.add(f);
+      }
+      const barrel = MODULE_EXTENSIONS.map((e) => `src/index.${e}`).find(
+        (f) => isFile(join(owner.path, f)) || baseTreeFiles(owner.dir).has(`${owner.dir}/${f}`),
       );
       let manifest;
       try {
@@ -380,14 +450,21 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         manifest = {};
       }
       const serverSeeds = [];
-      for (const [key, target] of Object.entries(manifest.exports ?? {})) {
-        if (key === "./package.json" || key === "./web" || key.startsWith("./web/")) continue;
-        const source = exportSource(owner.path, target);
-        if (source) serverSeeds.push(source);
+      for (const exportsMap of [
+        manifest.exports ?? {},
+        manifestExports(show(base, `${owner.dir}/package.json`) ?? ""),
+      ]) {
+        for (const [key, target] of Object.entries(exportsMap)) {
+          if (key === "./package.json" || key === "./web" || key.startsWith("./web/")) continue;
+          const source = exportSource(owner.path, target, owner.dir);
+          if (source) serverSeeds.push(source);
+        }
       }
       closureCache.set(owner.name, {
-        web: closureFrom(owner.path, webEntries),
-        server: closureFrom(owner.path, [...(barrel ? [barrel] : []), ...serverSeeds]),
+        web,
+        webStandard,
+        directByImporter,
+        server: closureFrom(owner.path, [...(barrel ? [barrel] : []), ...serverSeeds], owner.dir),
       });
     }
     return closureCache.get(owner.name);
@@ -409,21 +486,6 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     if (rest.startsWith("src/web/")) return "web";
     if (/\.(?:test|spec)\.[cm]?[jt]sx?$/.test(rest)) return "server";
     return "both";
-  };
-  /** The file's text at a revision, or null where it does not exist. */
-  const show = (rev, file) => {
-    try {
-      return run("git", ["show", `${rev}:${file}`]);
-    } catch {
-      return null;
-    }
-  };
-  const manifestExports = (text) => {
-    try {
-      return JSON.parse(text).exports ?? {};
-    } catch {
-      return {};
-    }
   };
   const pluginExportCache = new Map();
   /** Whether the plugin manifest exports `subpath` in either the comparison base or HEAD. */
@@ -553,9 +615,13 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     if (owner.dir.startsWith("library/")) {
       const rest = file.slice(owner.dir.length + 1);
       const side = librarySide(owner, rest);
+      const { webStandard, directByImporter } = libraryClosures(owner);
+      const directImportersForFile = [...directByImporter.entries()]
+        .filter(([, closure]) => closure.has(rest))
+        .map(([pkgName]) => pkgName);
       if (side === "both") {
         add(owner.name);
-        for (const importer of directWebImportersForLibrary(owner.dir)) add(importer);
+        for (const importer of directImportersForFile) add(importer);
         return true;
       }
       addDirect(owner.name);
@@ -565,16 +631,10 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         if (byName.get(dependent)?.dir?.startsWith("library/")) addDirect(dependent);
       }
       if (side === "web") {
-        const directImporters = directWebImportersForLibrary(owner.dir);
-        if (
-          directImporters.length > 0 &&
-          !rest.startsWith("src/web/") &&
-          !directImporters.includes(`${prefix}web`)
-        ) {
-          for (const importer of directImporters) add(importer);
-        } else {
+        if (rest.startsWith("src/web/") || webStandard.has(rest)) {
           add(`${prefix}web`);
         }
+        for (const importer of directImportersForFile) add(importer);
       } else {
         libraryServerTouched = true;
         // The server resolves every library package, and the packages that resolve the server
@@ -865,10 +925,12 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       if (OS_SENSITIVE_FILE.test(file) || OS_SENSITIVE_PATHS.has(file)) return true;
       if (file.includes("/src/web/") || !/\.[cm]?[jt]sx?$/.test(file)) return false;
       try {
-        return OS_SENSITIVE_CONTENT.test(readFileSync(join(cwd, file), "utf8"));
+        if (OS_SENSITIVE_CONTENT.test(readFileSync(join(cwd, file), "utf8"))) return true;
       } catch {
-        return false;
+        // deleted in HEAD — fall through to base-tree check
       }
+      const atBase = show(base, file);
+      return atBase !== null && OS_SENSITIVE_CONTENT.test(atBase);
     }) ||
     installer ||
     runtime ||
