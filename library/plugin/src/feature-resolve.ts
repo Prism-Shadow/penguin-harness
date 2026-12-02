@@ -458,6 +458,37 @@ export async function resolvePluginInstallPlan(
     rootVersion !== undefined ? [{ op: "=", version: rootVersion }] : [];
   const rootNode = await createNode(rootName, rootConstraints, requestedRootFeatures);
 
+  const topoSortOrThrowCycle = (): string[] => {
+    const order: string[] = [];
+    const state = new Map<string, "visiting" | "done">();
+    const depsOf = (name: string): string[] =>
+      [...(nodes.get(name)?.dependencies ?? [])].filter((d) => nodes.has(d)).sort();
+    const frames: Array<{ name: string; deps: string[]; index: number }> = [
+      { name: rootNode.name, deps: depsOf(rootNode.name), index: 0 },
+    ];
+    state.set(rootNode.name, "visiting");
+    while (frames.length > 0) {
+      const top = frames[frames.length - 1]!;
+      if (top.index < top.deps.length) {
+        const next = top.deps[top.index++]!;
+        const st = state.get(next);
+        if (st === "done") continue;
+        if (st === "visiting") {
+          const start = frames.findIndex((f) => f.name === next);
+          const chain = [...frames.slice(start).map((f) => f.name), next].join(" -> ");
+          throw new FeatureResolveError(`cyclic plugin dependency detected: ${chain}`);
+        }
+        state.set(next, "visiting");
+        frames.push({ name: next, deps: depsOf(next), index: 0 });
+      } else {
+        frames.pop();
+        state.set(top.name, "done");
+        order.push(top.name);
+      }
+    }
+    return order;
+  };
+
   while (worklist.length > 0) {
     if (Date.now() > deadline) {
       throw new FeatureResolveError("plugin install plan resolution exceeded its time budget");
@@ -523,14 +554,21 @@ export async function resolvePluginInstallPlan(
       return aExact !== bExact ? aExact - bExact : aName.localeCompare(bName);
     });
 
-    for (const [depPkg, spec] of orderedTargets) {
+    // Validate cycles, all version constraints, and index availability synchronously before any
+    // remote `ifaces.json` fetch so known cycles or conflicts fail immediately without extra I/O.
+    let touchedExisting = false;
+    for (const [depPkg] of orderedTargets) {
       node.dependencies.add(depPkg);
-      if (depPkg === rootName) {
-        // Defer to the final DFS cycle check so cycles through root report a clear cycle chain.
-        rootNode.requiredBy.add(currentName);
-        continue;
-      }
+      if (nodes.has(depPkg)) touchedExisting = true;
+    }
+    if (touchedExisting) topoSortOrThrowCycle();
 
+    const toCreate: Array<{
+      depPkg: string;
+      allConstraints: ParsedDepVersionConstraint[];
+      features: string[];
+    }> = [];
+    for (const [depPkg, spec] of orderedTargets) {
       for (const c of spec.constraints) recordConstraint(depPkg, c, currentName);
       const allConstraints = normalizeConstraints(
         [...constraints.get(depPkg)!.keys()].map((raw) => parseDepVersionConstraint(raw)!),
@@ -541,8 +579,8 @@ export async function resolvePluginInstallPlan(
 
       const existing = nodes.get(depPkg);
       if (existing === undefined) {
-        const child = await createNode(depPkg, allConstraints, [...spec.features]);
-        child.requiredBy.add(currentName);
+        pickEntryAndChannel(options.entries, depPkg, allConstraints, options.mirrors);
+        toCreate.push({ depPkg, allConstraints, features: [...spec.features] });
       } else {
         existing.requiredBy.add(currentName);
         if (!allConstraints.every((c) => satisfiesDepConstraint(existing.version, c))) {
@@ -572,38 +610,14 @@ export async function resolvePluginInstallPlan(
         }
       }
     }
-  }
 
-  if (Date.now() > deadline) {
-    throw new FeatureResolveError("plugin install plan resolution exceeded its time budget");
-  }
-
-  // Iterative post-order topological sort (dependencies-first) + cycle guard.
-  const order: string[] = [];
-  const state = new Map<string, "visiting" | "done">();
-  const frames: Array<{ name: string; deps: string[]; index: number }> = [
-    { name: rootNode.name, deps: [...rootNode.dependencies].sort(), index: 0 },
-  ];
-  state.set(rootNode.name, "visiting");
-  while (frames.length > 0) {
-    const top = frames[frames.length - 1]!;
-    if (top.index < top.deps.length) {
-      const next = top.deps[top.index++]!;
-      const st = state.get(next);
-      if (st === "done") continue;
-      if (st === "visiting") {
-        const start = frames.findIndex((f) => f.name === next);
-        const chain = [...frames.slice(start).map((f) => f.name), next].join(" -> ");
-        throw new FeatureResolveError(`cyclic plugin dependency detected: ${chain}`);
-      }
-      state.set(next, "visiting");
-      frames.push({ name: next, deps: [...nodes.get(next)!.dependencies].sort(), index: 0 });
-    } else {
-      frames.pop();
-      state.set(top.name, "done");
-      order.push(top.name);
+    for (const { depPkg, allConstraints, features } of toCreate) {
+      const child = await createNode(depPkg, allConstraints, features);
+      child.requiredBy.add(currentName);
     }
   }
+
+  const order = topoSortOrThrowCycle();
 
   const items: InstallPlanItem[] = order.map((name) => {
     const node = nodes.get(name)!;
@@ -626,6 +640,10 @@ export async function resolvePluginInstallPlan(
       declaresModules,
     };
   });
+
+  if (Date.now() > deadline) {
+    throw new FeatureResolveError("plugin install plan resolution exceeded its time budget");
+  }
 
   return {
     root: {
