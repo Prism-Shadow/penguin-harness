@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: "Commit or tag to validate (defaults to the latest commit)"
+        description: "Commit or tag to validate (must include current CI scripts, e.g. scripts/check-ui-package.mjs; defaults to latest)"
         type: string
         default: ""
       run_full_e2e:
@@ -39,9 +39,16 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ inputs.ref || github.sha }}
-      - name: Resolve the commit under test
+      - name: Resolve and validate the commit under test
         id: sha
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          for required in scripts/ci-plan.mjs scripts/check-ui-package.mjs scripts/check-plugin-versions.mjs; do
+            if [ ! -f "$required" ]; then
+              echo "::error::Ref ${{ inputs.ref || github.sha }} lacks $required and is older than the supported Nightly CI range." >&2
+              exit 1
+            fi
+          done
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   # The complete CI pass at the ref: every package, every OS, the release gates. The
   # permissions are what the CI plan needs (nx-set-shas reads workflow run history), and the

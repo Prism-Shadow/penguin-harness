@@ -730,6 +730,12 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
         // with its dependents, when the change removes the export a web half shipped through.
         if (rest === "package.json" && pluginHasWebHalf(owner)) add(`${prefix}web`);
         if (rest === "package.json" && pluginHasCliHalf(owner)) addDirect(`${prefix}cli`);
+        if (owner.dir === "plugins/agent-state-git") {
+          // Desktop depends directly on agent-state-git and packed runtime checks exercise what
+          // its manifest packs (e.g. files / exports / bin).
+          addDirect(`${prefix}desktop`);
+          runtimeForPackedChecks = true;
+        }
       } else if (rest.startsWith("src/web/")) {
         // The plugin's web half: only the Web App imports it.
         if (pluginHasWebHalf(owner)) add(`${prefix}web`);
@@ -765,8 +771,11 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
           runtimeForPackedChecks = true;
         }
       } else if (rest.startsWith("hooks/")) {
-        // Hooks are loaded at runtime; core's suite executes the goal hooks' scripts.
-        if (owner.dir === "plugins/goal") addDirect(`${prefix}core`);
+        // Hooks are loaded at runtime; core and server suites install and execute the goal hooks' scripts.
+        if (owner.dir === "plugins/goal") {
+          addDirect(`${prefix}core`);
+          addServerAppEdge();
+        }
       } else if (rest.startsWith("test/")) {
         if (owner.dir === "plugins/agent-state-git") {
           // The desktop's suite reads this plugin, and the runtime job runs its packed check.

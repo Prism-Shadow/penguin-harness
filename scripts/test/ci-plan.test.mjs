@@ -907,21 +907,102 @@ describe("affected CI", { concurrency: false }, () => {
       true,
       "transitive server subpath re-export must run browser-smoke",
     );
-    // Deleting the server bridge file itself (while editing the library leaf) still preserves Web coverage via base tree.
-    git("reset", "--hard", "--quiet", bridgeBase);
-    rmSync(join(cwd, "packages/server/src/organization/ticket-id.ts"));
+    // R9 MAJOR-1: prove base-only tsup mapping and base bridge contents work WITHOUT relying on
+    // package.json dependents (packages/docs and library/workspace have zero web dependents).
+    git("reset", "--hard", "--quiet", base);
+    write("library/workspace/src/ticket-id.ts", "export const parseTicketId = (s: string) => s;\n");
+    const wsPkg = JSON.parse(readFileSync(join(cwd, "library/workspace/package.json"), "utf8"));
+    wsPkg.exports = { ...(wsPkg.exports ?? {}), "./ticket-id": "./dist/ticket-id.js" };
+    write("library/workspace/package.json", JSON.stringify(wsPkg));
     write(
-      "library/session/src/ticket-id.ts",
+      "packages/docs/tsup.config.ts",
+      `export default { entry: { index: "src/index.ts", "ticket-id": "src/organization/ticket-id.ts" } };\n`,
+    );
+    write(
+      "packages/docs/src/organization/ticket-id.ts",
+      `export { parseTicketId } from "${name("workspace")}/ticket-id";\n`,
+    );
+    const docsPkg = JSON.parse(readFileSync(join(cwd, "packages/docs/package.json"), "utf8"));
+    docsPkg.exports = { ...(docsPkg.exports ?? {}), "./ticket-id": "./dist/ticket-id.js" };
+    write("packages/docs/package.json", JSON.stringify(docsPkg));
+    write(
+      "packages/web/src/docs-ticket-bridge.ts",
+      `export { parseTicketId } from "${name("docs")}/ticket-id";\n`,
+    );
+    commit();
+    const docsBridgeBase = git("rev-parse", "HEAD");
+
+    // Control: editing packages/docs alone does NOT select Web via package.json dependents.
+    write(
+      "packages/docs/src/organization/ticket-id.ts",
+      "export const parseTicketId = (s: string) => s;\n",
+    );
+    commit();
+    const controlDocsPlan = planCI({ cwd, base: docsBridgeBase, event: "pull_request" });
+    assert.equal(controlDocsPlan.packages.includes(name("web")), false);
+
+    // Case A (base-only tsup mapping): removing the tsup entry on HEAD while editing the library leaf
+    // must still select Web + ui-gallery + browser-smoke via the base tsup.config.ts mapping.
+    git("reset", "--hard", "--quiet", docsBridgeBase);
+    write("packages/docs/tsup.config.ts", `export default { entry: { index: "src/index.ts" } };\n`);
+    write(
+      "library/workspace/src/ticket-id.ts",
+      "export const parseTicketId = (s: string) => s.trim();\n",
+    );
+    commit();
+    const removedTsupEntryPlan = planCI({ cwd, base: docsBridgeBase, event: "pull_request" });
+    assert.equal(removedTsupEntryPlan.full, false);
+    assert.ok(
+      removedTsupEntryPlan.packages.includes(name("web")),
+      "base-only tsup mapping must still select Web when HEAD drops the entry",
+    );
+    assert.ok(
+      removedTsupEntryPlan.packages.includes(name("ui-gallery")),
+      "base-only tsup mapping must still select ui-gallery",
+    );
+    assert.equal(removedTsupEntryPlan.e2e, true, "base-only tsup mapping must run browser-smoke");
+
+    // Case B (edited bridge): removing the re-export from the bridge on HEAD while editing the library
+    // leaf must still select Web + ui-gallery + browser-smoke via base bridge contents.
+    git("reset", "--hard", "--quiet", docsBridgeBase);
+    write(
+      "packages/docs/src/organization/ticket-id.ts",
+      "export const parseTicketId = (s: string) => s;\n",
+    );
+    write(
+      "library/workspace/src/ticket-id.ts",
+      "export const parseTicketId = (s: string) => s.toUpperCase();\n",
+    );
+    commit();
+    const editedBridgePlan = planCI({ cwd, base: docsBridgeBase, event: "pull_request" });
+    assert.equal(editedBridgePlan.full, false);
+    assert.ok(
+      editedBridgePlan.packages.includes(name("web")),
+      "edited bridge must still select Web via base bridge re-export",
+    );
+    assert.equal(editedBridgePlan.e2e, true, "edited bridge must still run browser-smoke");
+
+    // Case C (deleted bridge + removed tsup entry): deleting both on HEAD while editing the library
+    // leaf must still select Web + ui-gallery + browser-smoke via base tsup.config.ts + base bridge.
+    git("reset", "--hard", "--quiet", docsBridgeBase);
+    write("packages/docs/tsup.config.ts", `export default { entry: { index: "src/index.ts" } };\n`);
+    rmSync(join(cwd, "packages/docs/src/organization/ticket-id.ts"));
+    write(
+      "library/workspace/src/ticket-id.ts",
       "export const parseTicketId = (s: string) => s.toLowerCase();\n",
     );
     commit();
-    const deletedBridgePlan = planCI({ cwd, base: bridgeBase, event: "pull_request" });
+    const deletedBridgePlan = planCI({ cwd, base: docsBridgeBase, event: "pull_request" });
     assert.equal(deletedBridgePlan.full, false);
     assert.ok(
       deletedBridgePlan.packages.includes(name("web")),
-      "deleted tsup bridge must still select Web via base tree",
+      "deleted bridge + removed tsup entry must still select Web via base tree",
     );
-    assert.equal(deletedBridgePlan.e2e, true, "deleted tsup bridge must still run browser-smoke");
+    assert.equal(
+      deletedBridgePlan.e2e,
+      true,
+      "deleted bridge + removed tsup entry must run browser-smoke",
+    );
 
     // R6 MAJOR-3: plugin workbench UI files compiled by ui-gallery must select ui-gallery.
     git("reset", "--hard", "--quiet", base);
@@ -1024,10 +1105,13 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(plan.installer, false);
   });
 
-  it("the goal hooks' scripts run under core", () => {
+  it("the goal hooks' scripts run under core and server", () => {
     const plan = changed("plugins/goal/hooks/run.js");
     assert.equal(plan.full, false);
-    assert.deepEqual(new Set(plan.packages), new Set(["@penguinharness/goal", name("core")]));
+    assert.deepEqual(
+      new Set(plan.packages),
+      new Set(["@penguinharness/goal", name("core"), name("server")]),
+    );
     assert.equal(plan.plugins, true);
   });
 
@@ -1042,6 +1126,19 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(plan.packages.includes(name("desktop")));
     assert.ok(plan.packages.includes(name("server")));
     assert.equal(plan.runtime, true, "the runtime job verifies the packed plugin's sources");
+  });
+
+  it("the agent-state-git manifest checks the desktop, the server, and the packed check", () => {
+    git("reset", "--hard", "--quiet", base);
+    const pkg = JSON.parse(readFileSync(join(cwd, "plugins/agent-state-git/package.json"), "utf8"));
+    pkg.files = ["dist", "hooks"];
+    write("plugins/agent-state-git/package.json", JSON.stringify(pkg));
+    commit();
+    const plan = planCI({ cwd, base, event: "pull_request" });
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes(name("desktop")));
+    assert.ok(plan.packages.includes(name("server")));
+    assert.equal(plan.runtime, true, "the runtime job verifies what the manifest packs");
   });
 
   it("a library web-half change checks the web side without the server", () => {
