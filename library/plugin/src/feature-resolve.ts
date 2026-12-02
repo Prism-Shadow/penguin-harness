@@ -711,6 +711,18 @@ export async function resolvePluginInstallPlan(
     selectedConstraints.set(rootName, [{ op: "=", version: rootVersion }]);
   }
   const seenStates = new Set<string>([serializeConstraintMap(selectedConstraints)]);
+  const pendingBacktracks: Map<string, ParsedDepVersionConstraint[]>[] = [];
+
+  const hasInstallableCandidate = (
+    pkg: string,
+    constraints: readonly ParsedDepVersionConstraint[],
+  ): boolean =>
+    options.entries.some(
+      (e) =>
+        e.name === pkg &&
+        isValidDepPackageSpecifier(`${e.name}@${e.version}`) &&
+        constraints.every((c) => satisfiesDepConstraint(e.version, c)),
+    );
 
   let pass = await runPass(selectedConstraints);
   let restarts = 0;
@@ -793,23 +805,18 @@ export async function resolvePluginInstallPlan(
           (currentNode === undefined || unsatisfied);
         if (unsatisfied || selectionChanged) {
           versionChanging = true;
-          const hasCandidate = options.entries.some(
-            (e) =>
-              e.name === pkg &&
-              isValidDepPackageSpecifier(`${e.name}@${e.version}`) &&
-              chosen.every((c) => satisfiesDepConstraint(e.version, c)),
-          );
-          if (hasCandidate) changingNodes.add(pkg);
+          if (hasInstallableCandidate(pkg, chosen)) changingNodes.add(pkg);
         }
       }
     }
 
-    // Do not carry provisional constraints emitted exclusively by nodes whose versions are about
-    // to change in this restart (otherwise a doomed provisional node can poison a sibling's pool
-    // and hide the sibling's valid pin, causing oscillation).
+    // Drop provisional constraints emitted exclusively by nodes in `changingNodes` when they
+    // would empty another package's candidate pool (preventing empty-pool oscillation).
     if (changingNodes.size > 0) {
       for (const [pkg, constraintMap] of pass.discoveredConstraints) {
-        if (pkg === rootName || !nextConstraints.has(pkg)) continue;
+        if (pkg === rootName) continue;
+        const currentChosen = nextConstraints.get(pkg);
+        if (currentChosen === undefined || hasInstallableCandidate(pkg, currentChosen)) continue;
         const stableOnly = [...constraintMap.entries()]
           .filter(([, reqs]) => [...reqs].some((r) => r === "root" || !changingNodes.has(r)))
           .map(([raw]) => parseDepVersionConstraint(raw)!);
@@ -819,6 +826,30 @@ export async function resolvePluginInstallPlan(
           areConstraintsCompatible(stableOnly)
         ) {
           nextConstraints.set(pkg, normalizeConstraints(stableOnly));
+        }
+      }
+      // If multiple nodes are narrowing simultaneously (e.g. symmetric mutual downgrades), record
+      // deterministic single-node narrowing fallbacks in sorted package-name order in case the
+      // simultaneous step oscillates back to a seen state.
+      if (changingNodes.size > 1) {
+        for (const targetPkg of [...changingNodes].sort()) {
+          const branch = new Map<string, ParsedDepVersionConstraint[]>();
+          for (const [pkg, list] of nextConstraints) {
+            if (pkg === targetPkg || !changingNodes.has(pkg)) {
+              branch.set(pkg, list);
+            } else {
+              const prev = selectedConstraints.get(pkg);
+              const stable = [...(pass.discoveredConstraints.get(pkg)?.entries() ?? [])]
+                .filter(([, reqs]) => [...reqs].some((r) => r === "root" || !changingNodes.has(r)))
+                .map(([raw]) => parseDepVersionConstraint(raw)!);
+              if (stable.length > 0 && areConstraintsCompatible(stable)) {
+                branch.set(pkg, normalizeConstraints(stable));
+              } else if (prev !== undefined) {
+                branch.set(pkg, prev);
+              }
+            }
+          }
+          pendingBacktracks.push(branch);
         }
       }
     }
@@ -838,12 +869,17 @@ export async function resolvePluginInstallPlan(
 
     if (versionChanging || constraintRemoved) {
       restarts += 1;
-      const key = serializeConstraintMap(nextConstraints);
+      let candidateState = nextConstraints;
+      let key = serializeConstraintMap(candidateState);
+      while (seenStates.has(key) && pendingBacktracks.length > 0) {
+        candidateState = pendingBacktracks.shift()!;
+        key = serializeConstraintMap(candidateState);
+      }
       if (restarts > Math.max(256, pass.nodes.size * 4) || seenStates.has(key)) {
         throw new FeatureResolveError("plugin version narrowing did not converge");
       }
       seenStates.add(key);
-      selectedConstraints = nextConstraints;
+      selectedConstraints = candidateState;
       pass = await runPass(selectedConstraints);
       continue;
     }

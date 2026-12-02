@@ -1201,6 +1201,39 @@ describe("vetPluginDirectory", () => {
       "@acme/osc-root@1.0.0",
     ]);
 
+    // Symmetric mutual downgrade (a@2 -> b=1, b@2 -> a=1, a@1 -> {}, b@1 -> {}) must converge
+    // deterministically to a valid acyclic plan regardless of sibling order.
+    for (const order of [
+      [
+        { package: "@acme/sym-a", version: ">=1.0.0" },
+        { package: "@acme/sym-b", version: ">=1.0.0" },
+      ],
+      [
+        { package: "@acme/sym-b", version: ">=1.0.0" },
+        { package: "@acme/sym-a", version: ">=1.0.0" },
+      ],
+    ]) {
+      const symEntries: IndexDocumentEntry[] = [
+        add("@acme/sym-root", "1.0.0", { deps: order }),
+        add("@acme/sym-a", "2.0.0", { deps: [{ package: "@acme/sym-b", version: "=1.0.0" }] }),
+        add("@acme/sym-a", "1.0.0", {}),
+        add("@acme/sym-b", "2.0.0", { deps: [{ package: "@acme/sym-a", version: "=1.0.0" }] }),
+        add("@acme/sym-b", "1.0.0", {}),
+      ];
+      const symPlan = await resolvePluginInstallPlan({
+        specifier: "@acme/sym-root@1.0.0",
+        entries: symEntries,
+        indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
+        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
+        fetchImpl: opFetch,
+      });
+      expect(symPlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
+        "@acme/sym-a@1.0.0",
+        "@acme/sym-b@2.0.0",
+        "@acme/sym-root@1.0.0",
+      ]);
+    }
+
     // ZIP with `.npmignore` re-including a default-ignored `*.orig` file must pass without
     // double-packing rejection.
     const npmignoreZip = zipSync({

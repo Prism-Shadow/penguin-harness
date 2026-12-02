@@ -114,14 +114,14 @@ const NOTICES_FILE = "THIRD-PARTY-NOTICES.md";
 /** What npm leaves in the prefix that is not a package: its hidden lockfile. Never shipped. */
 const NOT_SHIPPED = new Set(["node_modules/.package-lock.json"]);
 
-function satisfiesDepConstraint(candidateVersion, constraint) {
+function satisfiesDepConstraint(candidateVersion, constraint, compareSemver) {
   if (typeof candidateVersion !== "string" || !semver.valid(candidateVersion)) return false;
   if (constraint.op === "=") return candidateVersion === constraint.version;
-  const cmp = semver.compare(candidateVersion, constraint.version);
+  const cmp = compareSemver(candidateVersion, constraint.version);
   return constraint.op === ">=" ? cmp >= 0 : cmp > 0;
 }
 
-function areConstraintsCompatible(constraints) {
+function areConstraintsCompatible(constraints, compareSemver) {
   let exact = null;
   for (const c of constraints) {
     if (c.op === "=") {
@@ -131,13 +131,13 @@ function areConstraintsCompatible(constraints) {
   }
   if (exact !== null) {
     for (const c of constraints) {
-      if (!satisfiesDepConstraint(exact, c)) return false;
+      if (!satisfiesDepConstraint(exact, c, compareSemver)) return false;
     }
   }
   return true;
 }
 
-function findDepTarball(tarballsDir, name, constraints) {
+function findDepTarball(tarballsDir, name, constraints, compareSemver) {
   if (!tarballsDir || !fs.existsSync(tarballsDir)) return null;
   const exactPin = constraints.find((c) => c.op === "=");
   if (exactPin) {
@@ -149,11 +149,11 @@ function findDepTarball(tarballsDir, name, constraints) {
   for (const file of fs.readdirSync(tarballsDir)) {
     if (!file.startsWith(prefix) || !file.endsWith(".tgz")) continue;
     const version = file.slice(prefix.length, -".tgz".length);
-    if (constraints.every((c) => satisfiesDepConstraint(version, c))) {
+    if (constraints.every((c) => satisfiesDepConstraint(version, c, compareSemver))) {
       candidates.push({ version, file: path.resolve(tarballsDir, file) });
     }
   }
-  candidates.sort((a, b) => semver.compare(b.version, a.version));
+  candidates.sort((a, b) => compareSemver(b.version, a.version));
   return candidates[0]?.file ?? null;
 }
 
@@ -482,6 +482,10 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         const core = await import(
           pathToFileURL(path.join(ROOT, "packages", "core", "dist", "index.js")).href
         );
+        const { compareSemver } = await import(
+          pathToFileURL(path.join(ROOT, "packages", "core", "dist", "plugin", "index-document.js"))
+            .href
+        );
         const byDep = new Map();
         for (const pkgName of Object.keys(dependencies).sort()) {
           const pkgDir = path.join(out, "node_modules", ...pkgName.split("/"));
@@ -508,19 +512,19 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         for (const [depPkg, constraints] of [...byDep.entries()].sort(([a], [b]) =>
           a.localeCompare(b),
         )) {
-          if (!areConstraintsCompatible(constraints)) {
+          if (!areConstraintsCompatible(constraints, compareSemver)) {
             throw new Error(
               `conflicting version constraints for ${depPkg}: ${constraints.map((c) => `${c.op}${c.version}`).join(" vs ")}`,
             );
           }
-          const tgz = findDepTarball(pluginTarballsDir, depPkg, constraints);
+          const tgz = findDepTarball(pluginTarballsDir, depPkg, constraints, compareSemver);
           if (!tgz) continue;
           const dest = path.join(out, "node_modules", ...depPkg.split("/"));
           await fsp.rm(dest, { recursive: true, force: true });
           const manifest = await unpackPackage(tgz, dest);
           if (
             manifest.name !== depPkg ||
-            !constraints.every((c) => satisfiesDepConstraint(manifest.version, c))
+            !constraints.every((c) => satisfiesDepConstraint(manifest.version, c, compareSemver))
           ) {
             await fsp.rm(dest, { recursive: true, force: true });
             throw new Error(

@@ -224,6 +224,43 @@ for (const app of dirs) {
     );
   }
 
+  // Verify the builtin gitoxide facade plugin and its architecture-matched backing binary are
+  // present in the packed app prefix BEFORE checking whether the launcher runs on this host, so
+  // cross-arch bundles are structurally verified even when their launcher cannot execute here.
+  const gixPlugin = path.join(app, "plugins/node_modules/@penguinharness/agent-state-gix");
+  let gixRunnable = false;
+  if (!fs.existsSync(path.join(gixPlugin, "package.json"))) {
+    problems.push(`${app}: builtin @penguinharness/agent-state-gix plugin is missing.`);
+  } else {
+    const gixMod = await import(pathToFileURL(path.join(gixPlugin, "dist/index.js")).href);
+    const hostTriple = gixMod.hostTargetTriple();
+    const bundleTriple =
+      process.platform === "darwin"
+        ? app.includes("mac-arm64")
+          ? "aarch64-apple-darwin"
+          : "x86_64-apple-darwin"
+        : hostTriple;
+    const backingPkg = bundleTriple ? gixMod.TARGET_PACKAGES[bundleTriple] : undefined;
+    const backingDir = backingPkg
+      ? path.join(app, "plugins/node_modules", ...backingPkg.split("/"))
+      : null;
+    if (!backingDir || !fs.existsSync(path.join(backingDir, "index.node"))) {
+      if (process.env.PENGUIN_PLUGIN_TARBALLS) {
+        problems.push(`${app}: plugin target dep ${backingPkg ?? bundleTriple} is missing.`);
+      } else {
+        console.log(
+          `[verify-packed-cli] ${app}: @penguinharness/agent-state-gix present (target dep ${backingPkg ?? "n/a"} not staged for this runner).`,
+        );
+      }
+    } else if (bundleTriple === hostTriple) {
+      gixRunnable = true;
+    } else {
+      console.log(
+        `[verify-packed-cli] ${app}: verified presence of cross-arch target dep ${backingPkg} (skipping host execution).`,
+      );
+    }
+  }
+
   const launcher =
     process.platform === "win32"
       ? path.join(app, "bin", "penguin.cmd")
@@ -254,41 +291,7 @@ for (const app of dirs) {
   }
   ran += 1;
   console.log(`[verify-packed-cli] ${app}: penguin --version -> ${printed}`);
-  // Verify the builtin gitoxide facade plugin is present in the packed app prefix, and exercise
-  // its native backing package offline when staged for this host's target.
-  const gixPlugin = path.join(app, "plugins/node_modules/@penguinharness/agent-state-gix");
-  if (!fs.existsSync(path.join(gixPlugin, "package.json"))) {
-    problems.push(`${app}: builtin @penguinharness/agent-state-gix plugin is missing.`);
-    continue;
-  }
-  const gixMod = await import(pathToFileURL(path.join(gixPlugin, "dist/index.js")).href);
-  const hostTriple = gixMod.hostTargetTriple();
-  const bundleTriple =
-    process.platform === "darwin"
-      ? app.includes("mac-arm64")
-        ? "aarch64-apple-darwin"
-        : "x86_64-apple-darwin"
-      : hostTriple;
-  const backingPkg = bundleTriple ? gixMod.TARGET_PACKAGES[bundleTriple] : undefined;
-  const backingDir = backingPkg
-    ? path.join(app, "plugins/node_modules", ...backingPkg.split("/"))
-    : null;
-  if (!backingDir || !fs.existsSync(path.join(backingDir, "index.node"))) {
-    if (process.env.PENGUIN_PLUGIN_TARBALLS) {
-      problems.push(`${app}: plugin target dep ${backingPkg ?? bundleTriple} is missing.`);
-    } else {
-      console.log(
-        `[verify-packed-cli] ${app}: @penguinharness/agent-state-gix present (target dep ${backingPkg ?? "n/a"} not staged for this runner).`,
-      );
-    }
-    continue;
-  }
-  if (bundleTriple !== hostTriple) {
-    console.log(
-      `[verify-packed-cli] ${app}: verified presence of cross-arch target dep ${backingPkg} (skipping host execution).`,
-    );
-    continue;
-  }
+  if (!gixRunnable) continue;
   const gixSmoke = spawnSync(
     process.execPath,
     [path.resolve(pkgDir, "../../plugins/agent-state-gix/test/packed.mjs"), gixPlugin],

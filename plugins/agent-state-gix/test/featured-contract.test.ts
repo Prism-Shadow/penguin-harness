@@ -19,11 +19,12 @@ import {
   type HostEnvironment,
 } from "@prismshadow/penguin-core";
 import { hostTargetTriple, TARGET_PACKAGES } from "../src/binary.js";
-const { stageTargetPackage, TARGET_SPECS } = (await import(
+const { readNativeCrateVersion, stageTargetPackage, TARGET_SPECS } = (await import(
   pathToFileURL(
     path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "scripts", "pack-target.mjs"),
   ).href
 )) as {
+  readNativeCrateVersion: () => string;
   stageTargetPackage: (opts: {
     target: string;
     binaryPath: string;
@@ -42,10 +43,8 @@ afterAll(async () => {
 });
 
 describe("agent-state-gix PRFC-0027 featured plugin contract", () => {
-  it("projects byFeature: ['target'] and all target backing packages into ifaces.json", async () => {
-    const pkg = JSON.parse(await fs.readFile(path.join(pluginRoot, "package.json"), "utf8")) as {
-      version: string;
-    };
+  it("projects byFeature: ['target'] and all target backing packages into ifaces.json", () => {
+    const nativeVersion = readNativeCrateVersion();
     const table = readPluginTable(pluginRoot);
     expect(table).not.toBeNull();
     expect(table!.byFeature).toEqual(["target"]);
@@ -54,7 +53,7 @@ describe("agent-state-gix PRFC-0027 featured plugin contract", () => {
     for (const [triple, pkgName] of Object.entries(TARGET_PACKAGES)) {
       expect(deps).toContainEqual({
         package: pkgName,
-        version: `=${pkg.version}`,
+        version: `=${nativeVersion}`,
         when: `target:${triple}`,
       });
     }

@@ -61,6 +61,16 @@ export const TARGET_SPECS = {
   },
 };
 
+/** Reads the single-source-of-truth native crate version from `native/Cargo.toml`. */
+export function readNativeCrateVersion() {
+  const toml = fs.readFileSync(path.join(root, "native", "Cargo.toml"), "utf8");
+  const match = /^version\s*=\s*"([^"]+)"/m.exec(toml);
+  if (!match) {
+    throw new Error("Could not find package version in native/Cargo.toml");
+  }
+  return match[1];
+}
+
 /** Stages one target backing package into `<outDir>/<pkg-name>/` and optionally runs `npm pack`. */
 export function stageTargetPackage({ target, binaryPath, outDir, pack = false, version }) {
   const spec = TARGET_SPECS[target];
@@ -73,7 +83,17 @@ export function stageTargetPackage({ target, binaryPath, outDir, pack = false, v
     throw new Error(`Native binary not found at ${binaryPath}`);
   }
   const facadePkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-  const pkgVersion = version ?? facadePkg.version;
+  const pkgVersion = version ?? readNativeCrateVersion();
+  const ifacesPath = path.join(root, "ifaces.json");
+  if (!version && fs.existsSync(ifacesPath)) {
+    const table = JSON.parse(fs.readFileSync(ifacesPath, "utf8"));
+    const dep = (table.deps ?? []).find((d) => d.package === spec.name);
+    if (dep && dep.version !== `=${pkgVersion}`) {
+      throw new Error(
+        `Version drift: native/Cargo.toml is ${pkgVersion} but ifaces.json pins ${spec.name} to ${dep.version}`,
+      );
+    }
+  }
   const pkgDir = path.join(outDir, ...spec.name.split("/"));
   fs.rmSync(pkgDir, { recursive: true, force: true });
   fs.mkdirSync(pkgDir, { recursive: true });

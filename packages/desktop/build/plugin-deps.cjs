@@ -26,10 +26,10 @@ function desktopTargetEnv(platform, arch) {
   return { platform: plat, arch: archName, libc: plat === "linux" ? "gnu" : null };
 }
 
-function satisfiesConstraint(candidateVersion, constraint) {
+function satisfiesConstraint(candidateVersion, constraint, compareSemver) {
   if (typeof candidateVersion !== "string" || !semver.valid(candidateVersion)) return false;
   if (constraint.op === "=") return candidateVersion === constraint.version;
-  const cmp = semver.compare(candidateVersion, constraint.version);
+  const cmp = compareSemver(candidateVersion, constraint.version);
   return constraint.op === ">=" ? cmp >= 0 : cmp > 0;
 }
 
@@ -37,7 +37,7 @@ function formatConstraint(c) {
   return `${c.op}${c.version}`;
 }
 
-function areConstraintsCompatible(constraints) {
+function areConstraintsCompatible(constraints, compareSemver) {
   let exact = null;
   for (const c of constraints) {
     if (c.op === "=") {
@@ -47,7 +47,7 @@ function areConstraintsCompatible(constraints) {
   }
   if (exact !== null) {
     for (const c of constraints) {
-      if (!satisfiesConstraint(exact, c)) return false;
+      if (!satisfiesConstraint(exact, c, compareSemver)) return false;
     }
   }
   return true;
@@ -58,7 +58,7 @@ function tarballPrefix(name) {
 }
 
 /** Finds the highest-version tarball in `tarballsDir` satisfying ALL `constraints` for `name`. */
-function findMatchingTarball(tarballsDir, name, constraints, tarballName) {
+function findMatchingTarball(tarballsDir, name, constraints, tarballName, compareSemver) {
   if (!tarballsDir || !fs.existsSync(tarballsDir)) return null;
   const exactPin = constraints.find((c) => c.op === "=");
   if (exactPin) {
@@ -70,16 +70,16 @@ function findMatchingTarball(tarballsDir, name, constraints, tarballName) {
   for (const file of fs.readdirSync(tarballsDir)) {
     if (!file.startsWith(prefix) || !file.endsWith(".tgz")) continue;
     const version = file.slice(prefix.length, -".tgz".length);
-    if (constraints.every((c) => satisfiesConstraint(version, c))) {
+    if (constraints.every((c) => satisfiesConstraint(version, c, compareSemver))) {
       candidates.push({ version, file: path.resolve(tarballsDir, file) });
     }
   }
-  candidates.sort((a, b) => semver.compare(b.version, a.version));
+  candidates.sort((a, b) => compareSemver(b.version, a.version));
   return candidates[0]?.file ?? null;
 }
 
 /** Validates an unpacked backing package directory against ALL `constraints` for `name`. */
-async function validateBackingDir(dest, name, constraints) {
+async function validateBackingDir(dest, name, constraints, compareSemver) {
   const manifestPath = path.join(dest, "package.json");
   if (!fs.existsSync(manifestPath)) {
     return `${dest}: missing package.json`;
@@ -94,7 +94,7 @@ async function validateBackingDir(dest, name, constraints) {
     return `${dest}: package.json name ${JSON.stringify(manifest?.name)} does not match ${name}`;
   }
   for (const constraint of constraints) {
-    if (!satisfiesConstraint(manifest?.version, constraint)) {
+    if (!satisfiesConstraint(manifest?.version, constraint, compareSemver)) {
       return `${dest}: version ${JSON.stringify(manifest?.version)} does not satisfy ${formatConstraint(constraint)}`;
     }
   }
@@ -136,6 +136,9 @@ async function syncTargetPluginDeps({
   const core =
     coreOverride ??
     (await import(pathToFileURL(path.join(REPO_ROOT, "packages/core/dist/index.js")).href));
+  const { compareSemver } = await import(
+    pathToFileURL(path.join(REPO_ROOT, "packages/core/dist/plugin/index-document.js")).href
+  );
   const { tarballName, unpackPackage } = await import(
     pathToFileURL(path.join(REPO_ROOT, "scripts/lib/external-plugins.mjs")).href
   );
@@ -185,7 +188,7 @@ async function syncTargetPluginDeps({
   }
 
   for (const [name, constraints] of matched) {
-    if (!areConstraintsCompatible(constraints)) {
+    if (!areConstraintsCompatible(constraints, compareSemver)) {
       throw new Error(
         `conflicting version constraints for ${name}: ${constraints.map(formatConstraint).join(" vs ")}`,
       );
@@ -216,18 +219,18 @@ async function syncTargetPluginDeps({
   const missing = [];
   for (const [name, constraints] of [...matched.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const dest = path.join(prefixDir, "node_modules", ...name.split("/"));
-    const tgz = findMatchingTarball(tarballsDir, name, constraints, tarballName);
+    const tgz = findMatchingTarball(tarballsDir, name, constraints, tarballName, compareSemver);
     if (tgz) {
       await fsp.rm(dest, { recursive: true, force: true });
       await unpackPackage(tgz, dest);
-      const fault = await validateBackingDir(dest, name, constraints);
+      const fault = await validateBackingDir(dest, name, constraints, compareSemver);
       if (fault !== null) {
         await fsp.rm(dest, { recursive: true, force: true });
         throw new Error(`invalid plugin target dep tarball ${path.basename(tgz)}: ${fault}`);
       }
       staged.push(name);
     } else if (fs.existsSync(path.join(dest, "package.json"))) {
-      const fault = await validateBackingDir(dest, name, constraints);
+      const fault = await validateBackingDir(dest, name, constraints, compareSemver);
       if (fault !== null) {
         throw new Error(`pre-staged plugin target dep ${name} is invalid: ${fault}`);
       }

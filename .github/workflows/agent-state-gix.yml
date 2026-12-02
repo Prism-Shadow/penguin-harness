@@ -168,7 +168,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: gix-target-${{ matrix.target }}
+          name: ${{ inputs.artifact || 'agent-state-gix-targets' }}--${{ matrix.target }}
           path: ${{ runner.temp }}/gix-target/*.tgz
           if-no-files-found: error
           retention-days: 7
@@ -180,7 +180,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: gix-target-*
+          pattern: ${{ inputs.artifact || 'agent-state-gix-targets' }}--*
           path: gix-targets
           merge-multiple: true
       - name: List and verify all 8 collected backing packages

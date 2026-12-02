@@ -434,8 +434,11 @@ export async function restoreSourceFromDir(
     await fs.rm(staging, { recursive: true, force: true });
     throw err;
   }
-  // Mark swap complete before removing staging so a crash mid-cleanup can be reaped later.
+  // Mark swap complete, remove old/incoming payloads first so `.complete` stays present until
+  // `old/` is gone, then remove the staging directory itself.
   await fs.writeFile(path.join(staging, RESTORE_COMPLETE), "").catch(() => undefined);
+  await fs.rm(aside, { recursive: true, force: true });
+  await fs.rm(incoming, { recursive: true, force: true });
   await fs.rm(staging, { recursive: true, force: true });
 }
 
