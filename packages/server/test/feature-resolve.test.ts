@@ -1344,6 +1344,25 @@ describe("vetPluginDirectory", () => {
       }),
     ).rejects.toThrow(/conflicting versions for @acme\/cbj-leaf/);
 
+    // A real package literally named `root` must not collide with the caller requester sentinel
+    // when backtracking across candidate versions.
+    const literalRootEntries: IndexDocumentEntry[] = [
+      add("@acme/uses-root", "1.0.0", { deps: [{ package: "root", version: ">=1.0.0" }] }),
+      add("root", "2.0.0", { deps: [{ package: "@acme/does-not-exist", version: "=1.0.0" }] }),
+      add("root", "1.0.0", {}),
+    ];
+    const literalRootPlan = await resolvePluginInstallPlan({
+      specifier: "@acme/uses-root@1.0.0",
+      entries: literalRootEntries,
+      indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
+      hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
+      fetchImpl: opFetch,
+    });
+    expect(literalRootPlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
+      "@acme/uses-root@1.0.0",
+      "root@1.0.0",
+    ]);
+
     // ZIP with `.npmignore` re-including a default-ignored `*.orig` file must pass without
     // double-packing rejection.
     const npmignoreZip = zipSync({

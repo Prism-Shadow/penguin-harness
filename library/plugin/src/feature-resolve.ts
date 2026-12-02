@@ -238,6 +238,8 @@ function normalizeConstraints(
 }
 
 const MAX_SEARCH_STEPS = 4096;
+/** Sentinel requester for caller-supplied root constraints (cannot collide with any npm package name, including `"root"`). */
+const CALLER_REQUESTER = "<root>";
 
 /** Collects all installable candidate `(entry, channel)` pairs for `name` satisfying `constraints`, highest SemVer first. */
 function collectCandidateChannels(
@@ -549,20 +551,22 @@ export async function resolvePluginInstallPlan(
       const out = new Set<string>();
       const queue: string[] = [];
       for (const s of seeds) {
-        if (s === "root" || out.has(s)) continue;
+        if (s === CALLER_REQUESTER || out.has(s)) continue;
         out.add(s);
         queue.push(s);
       }
       while (queue.length > 0) {
         const cur = queue.shift()!;
         for (const req of featureRequesters.get(cur) ?? []) {
-          if (req === "root" || out.has(req)) continue;
+          if (req === CALLER_REQUESTER || out.has(req)) continue;
           out.add(req);
           queue.push(req);
         }
       }
       return out;
     };
+
+    const formatRequester = (r: string): string => (r === CALLER_REQUESTER ? "root" : r);
 
     const initAssignedNode = (name: string): AssignedEntry => {
       const a = assigned.get(name)!;
@@ -580,7 +584,7 @@ export async function resolvePluginInstallPlan(
 
     const rootAssigned = initAssignedNode(rootName);
     if (rootVersion !== undefined) {
-      recordConstraint(rootName, { op: "=", version: rootVersion }, "root");
+      recordConstraint(rootName, { op: "=", version: rootVersion }, CALLER_REQUESTER);
     }
     const rootDeclaredAdditive = new Set(
       Object.entries(rootAssigned.table?.features ?? {})
@@ -603,6 +607,9 @@ export async function resolvePluginInstallPlan(
     enqueue(rootName);
 
     while (worklist.length > 0) {
+      if (Date.now() > deadline) {
+        throw new FeatureResolveError("plugin install plan resolution exceeded its time budget");
+      }
       const currentName = worklist.shift()!;
       queued.delete(currentName);
       const current = assigned.get(currentName)!;
@@ -713,7 +720,9 @@ export async function resolvePluginInstallPlan(
       }
       if (!areConstraintsCompatible(parsedEntries.map((e) => e.parsed))) {
         const detail = [...constraintMap.entries()]
-          .map(([v, reqs]) => `${v} (required by ${[...reqs].sort().join(", ")})`)
+          .map(
+            ([v, reqs]) => `${v} (required by ${[...reqs].map(formatRequester).sort().join(", ")})`,
+          )
           .join(" vs ");
         return {
           status: "conflict",
@@ -727,7 +736,7 @@ export async function resolvePluginInstallPlan(
         !parsedEntries.every((e) => satisfiesDepConstraint(assignedNode.entry.version, e.parsed))
       ) {
         const parts = [...constraintMap.entries()].map(
-          ([v, reqs]) => `${v} (required by ${[...reqs].sort().join(", ")})`,
+          ([v, reqs]) => `${v} (required by ${[...reqs].map(formatRequester).sort().join(", ")})`,
         );
         const detail = `=${assignedNode.entry.version} (selected) vs ${parts.join(" vs ")}`;
         return {
@@ -797,10 +806,7 @@ export async function resolvePluginInstallPlan(
   const recordFailure = (err: FeatureResolveError) => {
     if (firstFailure === null) firstFailure = err;
   };
-
-  const search = async (
-    assigned: ReadonlyMap<string, AssignedEntry>,
-  ): Promise<SolvedState | { status: "conflict"; conflictSet: Set<string> }> => {
+  const consumeSearchStep = () => {
     if (Date.now() > deadline) {
       throw new FeatureResolveError("plugin install plan resolution exceeded its time budget");
     }
@@ -808,6 +814,12 @@ export async function resolvePluginInstallPlan(
     if (searchSteps > MAX_SEARCH_STEPS) {
       throw new FeatureResolveError("plugin install plan resolution exceeded its search budget");
     }
+  };
+
+  const search = async (
+    assigned: ReadonlyMap<string, AssignedEntry>,
+  ): Promise<SolvedState | { status: "conflict"; conflictSet: Set<string> }> => {
+    consumeSearchStep();
 
     const state = await evaluateState(assigned);
     if (state.status === "solved") return state;
@@ -823,6 +835,7 @@ export async function resolvePluginInstallPlan(
         table = await loadTable(cand.entry);
       } catch (err) {
         if (err instanceof FeatureResolveError) {
+          consumeSearchStep();
           recordFailure(err);
           combinedConflicts.add(state.pkg);
           continue;
@@ -866,6 +879,7 @@ export async function resolvePluginInstallPlan(
       table = await loadTable(rootCand.entry);
     } catch (err) {
       if (err instanceof FeatureResolveError) {
+        consumeSearchStep();
         recordFailure(err);
         continue;
       }

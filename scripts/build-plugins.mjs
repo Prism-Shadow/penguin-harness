@@ -328,11 +328,16 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
   }
   // PRFC-0027 backing tarballs staged from PENGUIN_PLUGIN_TARBALLS invalidate the cache when updated.
   // External pins in `externals` are already hashed above via pnpm-lock.yaml's locked integrity,
-  // so skip their tarball filenames here (otherwise rebuilding from cache without
-  // PENGUIN_PLUGIN_TARBALLS set would miss the cache).
+  // so skip every filename `lockedTarball` accepts for them (both `tarballName(e)` and any GitHub
+  // release asset basename); otherwise rebuilding from cache without PENGUIN_PLUGIN_TARBALLS set
+  // would miss the cache.
   const pluginTarballsDir = env.PENGUIN_PLUGIN_TARBALLS || "";
   if (pluginTarballsDir && fs.existsSync(pluginTarballsDir)) {
-    const externalTarballNames = new Set(externals.map((e) => tarballName(e)));
+    const externalTarballNames = new Set();
+    for (const e of externals) {
+      externalTarballNames.add(tarballName(e));
+      if (e.asset) externalTarballNames.add(path.basename(new URL(e.asset).pathname));
+    }
     for (const file of (await fsp.readdir(pluginTarballsDir))
       .filter((f) => f.endsWith(".tgz") && !externalTarballNames.has(f))
       .sort()) {
