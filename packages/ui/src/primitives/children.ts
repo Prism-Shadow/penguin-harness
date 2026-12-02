@@ -7,47 +7,50 @@ function isIterableNode(node: ReactNode): node is Iterable<ReactNode> {
   );
 }
 
+function escapeKeySegment(raw: string): string {
+  return raw.replace(/%/g, "%25").replace(/\//g, "%2F");
+}
+
 /**
- * Recursively flattens `React.Fragment` wrappers while preserving render order, scoping nested
- * array/iterable slots by their enclosing child position, and composing parent `Fragment` keys into
- * flattened elements (`${prefix}:${childKey}`), while preserving the original `child.key` of direct
- * keyed children so reordering keyed fragments, mapped groups, or slots retains component state.
+ * Recursively flattens `React.Fragment` wrappers while preserving render order and assigning each
+ * output element a collision-free structural tree-path key (`a<slot>/`, `fk:<key>/`, `fi:<idx>/`,
+ * `ek:<key>`, `ei:<idx>`). Because `/` is escaped inside user keys and every path segment carries
+ * its kind tag, nested array keys (`a0/ek:a`) can never collide with direct sibling keys (including
+ * keys pre-formatted by `React.Children.toArray` such as `ek:.0:$a`).
  */
 export function flattenChildren(children: ReactNode): ReactNode[] {
   const out: ReactNode[] = [];
-  const walk = (node: ReactNode, prefix: string | null, index: number, isChildrenProp: boolean) => {
+  const walk = (node: ReactNode, path: string, index: number, isChildrenProp: boolean) => {
     if (node === null || node === undefined || typeof node === "boolean") return;
     if (isIterableNode(node)) {
-      const iterPrefix = isChildrenProp
-        ? prefix
-        : prefix !== null
-          ? `${prefix}/.${index}`
-          : `.${index}`;
+      const iterPath = isChildrenProp ? path : `${path}a${index}/`;
       let idx = 0;
       for (const item of node) {
-        walk(item, iterPrefix, idx, false);
+        walk(item, iterPath, idx, false);
         idx += 1;
       }
       return;
     }
     if (isValidElement(node)) {
       if (node.type === Fragment) {
-        const fragToken = node.key !== null ? `$${String(node.key)}` : `.${index}`;
-        const nextPrefix = prefix !== null ? `${prefix}/${fragToken}` : fragToken;
-        walk((node as ReactElement<{ children?: ReactNode }>).props.children, nextPrefix, 0, true);
+        const fragSeg =
+          node.key !== null ? `fk:${escapeKeySegment(String(node.key))}/` : `fi:${index}/`;
+        walk(
+          (node as ReactElement<{ children?: ReactNode }>).props.children,
+          `${path}${fragSeg}`,
+          0,
+          true,
+        );
         return;
       }
-      if (prefix !== null) {
-        const ownToken = node.key !== null ? `$${String(node.key)}` : `.${index}`;
-        out.push(cloneElement(node, { key: `${prefix}:${ownToken}` }));
-        return;
-      }
-      out.push(node.key !== null ? node : cloneElement(node, { key: `.${index}` }));
+      const leafSeg =
+        node.key !== null ? `ek:${escapeKeySegment(String(node.key))}` : `ei:${index}`;
+      out.push(cloneElement(node, { key: `${path}${leafSeg}` }));
       return;
     }
     out.push(node);
   };
-  walk(children, null, 0, true);
+  walk(children, "", 0, true);
   return out;
 }
 

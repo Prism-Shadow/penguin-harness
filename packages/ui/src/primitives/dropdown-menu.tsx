@@ -122,7 +122,14 @@ function isButtonInputElement(el: ReactElement<TriggerChildProps>): boolean {
   return inputType === "button" || inputType === "submit" || inputType === "reset";
 }
 
+function isTextEntryElement(el: ReactElement<TriggerChildProps>): boolean {
+  if (el.type === "textarea" || el.type === "select") return true;
+  if (el.type === "input") return !isButtonInputElement(el);
+  return false;
+}
+
 function isKnownInteractiveElement(el: ReactElement<TriggerChildProps>, asChild: boolean): boolean {
+  if (isTextEntryElement(el)) return false;
   if (asChild || KNOWN_BUTTON_COMPONENTS.has(el.type)) return true;
   if (typeof el.type === "string") {
     return INTERACTIVE_TAGS.has(el.type) || isButtonInputElement(el) || el.props.role === "button";

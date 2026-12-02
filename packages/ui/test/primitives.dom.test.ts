@@ -1186,24 +1186,31 @@ describe("Dialog, AlertDialog, ReportDialog, and DropdownMenu DOM parity & guard
     expect(document.querySelector('[role="menu"]')).not.toBeNull();
     await unmountAll();
 
-    // 3. Controlled <input type="text"> anchor must NOT dismiss on click
+    // 3. Controlled <input type="text"> anchor (both plain and asChild) must NOT dismiss on click
     const onOpenChange = vi.fn();
-    await mount(
-      h(
-        DropdownMenu,
-        { open: true, onOpenChange },
-        h(DropdownMenuTrigger, null, h("input", { "data-testid": "text-anchor", type: "text" })),
-        h(DropdownMenuContent, { bare: true }, h("div", { role: "listbox" }, "Suggestions")),
-      ),
-    );
-    await fire(
-      document.querySelector('[data-testid="text-anchor"]')!,
-      new MouseEvent("click", { bubbles: true }),
-    );
-    expect(onOpenChange).not.toHaveBeenCalled();
+    for (const asChild of [false, true]) {
+      await mount(
+        h(
+          DropdownMenu,
+          { open: true, onOpenChange },
+          h(
+            DropdownMenuTrigger,
+            { asChild },
+            h("input", { "data-testid": "text-anchor", type: "text" }),
+          ),
+          h(DropdownMenuContent, { bare: true }, h("div", { role: "listbox" }, "Suggestions")),
+        ),
+      );
+      await fire(
+        document.querySelector('[data-testid="text-anchor"]')!,
+        new MouseEvent("click", { bubbles: true }),
+      );
+      expect(onOpenChange).not.toHaveBeenCalled();
+      await unmountAll();
+    }
   });
 
-  it("scopes sibling mapped arrays with overlapping keys in flattenChildren (CardHeader and Alert)", async () => {
+  it("scopes sibling mapped arrays and Children.toArray spreads with overlapping keys in flattenChildren", async () => {
     function DraftField({ name }: { name: string }) {
       const [v, set] = useState("");
       return h("input", {
@@ -1216,25 +1223,39 @@ describe("Dialog, AlertDialog, ReportDialog, and DropdownMenu DOM parity & guard
     try {
       for (const kind of ["CardHeader", "Alert"] as const) {
         const host = kind === "CardHeader" ? CardHeader : Alert;
-        function View({ left }: { left: string[] }) {
+        function View({ left, spreadRight }: { left: string[]; spreadRight?: boolean }) {
           const group = (side: string, ids: string[]) =>
             ids.map((id) =>
               kind === "Alert"
                 ? h(AlertDescription, { key: id }, h(DraftField, { name: side + id }))
                 : h(DraftField, { key: id, name: side + id }),
             );
+          if (spreadRight) {
+            // Direct siblings pre-keyed as `.0:$a` via React.Children.toArray must not collide with `left`!
+            const preKeyedRight = [
+              kind === "Alert"
+                ? h(AlertDescription, { key: ".0:$a" }, h(DraftField, { name: "right-a" }))
+                : h(DraftField, { key: ".0:$a", name: "right-a" }),
+              kind === "Alert"
+                ? h(AlertDescription, { key: ".0:$b" }, h(DraftField, { name: "right-b" }))
+                : h(DraftField, { key: ".0:$b", name: "right-b" }),
+            ];
+            return h(host, null, group("left-", left), ...preKeyedRight);
+          }
           return h(host, null, group("left-", left), group("right-", ["a", "b"]));
         }
-        const root = await mount(h(View, { left: ["a", "b"] }));
-        const rightA = document.querySelector<HTMLInputElement>('[name="right-a"]')!;
-        await type(rightA, "unsaved draft");
+        for (const spreadRight of [false, true]) {
+          const root = await mount(h(View, { left: ["a", "b"], spreadRight }));
+          const rightA = document.querySelector<HTMLInputElement>('[name="right-a"]')!;
+          await type(rightA, "unsaved draft");
 
-        await root.rerender(h(View, { left: ["b", "a"] }));
-        const fields = [...document.querySelectorAll<HTMLInputElement>("input")];
-        expect(fields).toHaveLength(4);
-        expect(fields.map((f) => f.name)).toEqual(["left-b", "left-a", "right-a", "right-b"]);
-        expect(fields.filter((f) => f.value !== "").map((f) => f.name)).toEqual(["right-a"]);
-        await unmountAll();
+          await root.rerender(h(View, { left: ["b", "a"], spreadRight }));
+          const fields = [...document.querySelectorAll<HTMLInputElement>("input")];
+          expect(fields).toHaveLength(4);
+          expect(fields.map((f) => f.name)).toEqual(["left-b", "left-a", "right-a", "right-b"]);
+          expect(fields.filter((f) => f.value !== "").map((f) => f.name)).toEqual(["right-a"]);
+          await unmountAll();
+        }
       }
       expect(errorSpy).not.toHaveBeenCalled();
     } finally {
