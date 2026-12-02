@@ -1,5 +1,10 @@
 import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
-import type { ClassCtx, ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
+import type {
+  ClassCtx,
+  ManifestTable,
+  ModuleClass,
+  ModuleDef,
+} from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
 import type { HmrCapabilities, ReassemblyChange } from "./hmr/capabilities.js";
 import {

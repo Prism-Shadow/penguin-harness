@@ -492,9 +492,9 @@ export function replacementsFor(
       serverProxyRoutes: machinesServerProxyRoutes(machines, { sockets, events, history }),
       sessionForward: machineSessionForward(machines, { sockets, events, history }),
     };
-    (machinesNode as { setup?: () => void }).setup = function (
-      this: { startupHooks?: StartupHooks },
-    ) {
+    (machinesNode as { setup?: () => void }).setup = function (this: {
+      startupHooks?: StartupHooks;
+    }) {
       this.startupHooks?.onStart(
         "machines.reconnect",
         () => {

@@ -154,8 +154,7 @@ function resolveRequirement(
   if (seen === undefined) {
     throw new Error(`${node}: no module of the platform tree — the ratchet cannot place it`);
   }
-  const requirable = (from: string): boolean =>
-    seen.visible.has(from) && !seen.ancestors.has(from);
+  const requirable = (from: string): boolean => seen.visible.has(from) && !seen.ancestors.has(from);
   // Exact first (the boot's rule): a provider declaring the very interface wins, so the
   // structural scan only runs when nothing declares it.
   const declared: Array<{ module: string; alias: string }> = [];

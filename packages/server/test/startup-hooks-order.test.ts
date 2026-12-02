@@ -324,7 +324,11 @@ describe("the platform's Startup step", () => {
     slot.onStart("hook", () => started.push("hook"));
     const step = wire(Startup, { startupHooks: slot as StartupHooks });
     const disposers: Array<() => void> = [];
-    await step.setup({ contributions: {}, resources: noResources, effect: (d) => disposers.push(d) });
+    await step.setup({
+      contributions: {},
+      resources: noResources,
+      effect: (d) => disposers.push(d),
+    });
     expect(started).toEqual(["hook"]);
     // The step registered the slot's stop as its own dispose effect: the stops run before
     // any consumer is torn down.
