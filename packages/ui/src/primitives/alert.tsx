@@ -87,7 +87,7 @@ export function Alert({
   const items = flattenChildren(children);
   for (let i = 0; i < items.length; i++) {
     const child = items[i]!;
-    const key = isValidElement(child) && child.key !== null ? `${i}:${String(child.key)}` : `.${i}`;
+    const key = isValidElement(child) && child.key !== null ? `k:${String(child.key)}` : `i:${i}`;
     if (isValidElement(child) && child.type === AlertTitle && slotTitle === undefined) {
       slotTitle = (child as ReactElement<AlertTitleProps>).props.children;
     } else if (isValidElement(child) && child.type === AlertDescription) {

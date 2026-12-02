@@ -264,6 +264,32 @@ try {
     }),
   ]);
 
+  const sharedExportIdentityDiff = (label, primMod, rootMod, iconsMod) => {
+    const problems = [];
+    for (const key of Object.keys(primMod)) {
+      if (key === "default" || !(key in rootMod)) continue;
+      if (key === "TableHead") {
+        if (primMod.TableHead !== rootMod.TableHeaderCell) {
+          problems.push(`${label}: primitives TableHead is not root TableHeaderCell`);
+        }
+        continue;
+      }
+      if (primMod[key] !== rootMod[key]) {
+        problems.push(`${label}: ${key} differs between primitives and root`);
+      }
+    }
+    if (iconsMod.ICON_SIZE !== rootMod.ICON_SIZE) {
+      problems.push(`${label}: ICON_SIZE differs between icons and root`);
+    }
+    if (iconsMod.ICON_GAP !== rootMod.ICON_GAP) {
+      problems.push(`${label}: ICON_GAP differs between icons and root`);
+    }
+    if (iconsMod.IconGlyph !== rootMod.GlyphIcon) {
+      problems.push(`${label}: IconGlyph differs from root GlyphIcon`);
+    }
+    return problems;
+  };
+
   const mainUi = await import(pathToFileURL(join(installed, "dist/index.js")).href);
   const primitivesUi = await import(pathToFileURL(join(installed, "dist/primitives.js")).href);
   const iconsUi = await import(pathToFileURL(join(installed, "dist/icons.js")).href);
@@ -272,10 +298,7 @@ try {
     ...["A2uiBlock", "registerA2uiRenderer", "A2uiActionsProvider"].filter(
       (name) => typeof a2ui[name] !== "function" || a2ui[name] !== mainUi[name],
     ),
-    ...["Button", "Card", "Dialog", "DropdownMenu", "Alert", "Tabs", "Separator"].filter(
-      (name) => typeof primitivesUi[name] !== "function" || primitivesUi[name] !== mainUi[name],
-    ),
-    ...(iconsUi.ICON_SIZE === mainUi.ICON_SIZE ? [] : ["ICON_SIZE differs between icons and root"]),
+    ...sharedExportIdentityDiff("dist", primitivesUi, mainUi, iconsUi),
   ]);
 
   // --- rendered classes --------------------------------------------------------------------
@@ -473,14 +496,26 @@ try {
   const wbMainFile = runtime.imports?.["@prismshadow/penguin-ui"];
   const wbPrimFile = runtime.imports?.["@prismshadow/penguin-ui/primitives"];
   const wbIconsFile = runtime.imports?.["@prismshadow/penguin-ui/icons"];
+  const wbReactFile = runtime.imports?.["react"];
+  const wbJsxFile = runtime.imports?.["react/jsx-runtime"];
+  const wbReactDomFile = runtime.imports?.["react-dom"];
+  const wbReactDomClientFile = runtime.imports?.["react-dom/client"];
   const wbExportProblems = [];
   if (
     typeof wbMainFile === "string" &&
     typeof wbPrimFile === "string" &&
     typeof wbIconsFile === "string" &&
+    typeof wbReactFile === "string" &&
+    typeof wbJsxFile === "string" &&
+    typeof wbReactDomFile === "string" &&
+    typeof wbReactDomClientFile === "string" &&
     servableSet.has(wbMainFile) &&
     servableSet.has(wbPrimFile) &&
-    servableSet.has(wbIconsFile)
+    servableSet.has(wbIconsFile) &&
+    servableSet.has(wbReactFile) &&
+    servableSet.has(wbJsxFile) &&
+    servableSet.has(wbReactDomFile) &&
+    servableSet.has(wbReactDomClientFile)
   ) {
     const { JSDOM } = fromUi("jsdom");
     const dom = new JSDOM("<!doctype html><html><body></body></html>", {
@@ -510,16 +545,29 @@ try {
       const wbMain = await import(pathToFileURL(join(wbExecDir, wbMainFile)).href);
       const wbPrim = await import(pathToFileURL(join(wbExecDir, wbPrimFile)).href);
       const wbIcons = await import(pathToFileURL(join(wbExecDir, wbIconsFile)).href);
+      const wbReact = await import(pathToFileURL(join(wbExecDir, wbReactFile)).href);
+      const wbJsx = await import(pathToFileURL(join(wbExecDir, wbJsxFile)).href);
+      const wbReactDom = await import(pathToFileURL(join(wbExecDir, wbReactDomFile)).href);
+      const wbReactDomClient = await import(
+        pathToFileURL(join(wbExecDir, wbReactDomClientFile)).href
+      );
       wbExportProblems.push(
         ...exportSetDiff(wbMainFile, wbMain, mainUi),
         ...exportSetDiff(wbPrimFile, wbPrim, primitivesUi),
         ...exportSetDiff(wbIconsFile, wbIcons, iconsUi),
-        ...(wbPrim.Button === wbMain.Button && wbPrim.Dialog === wbMain.Dialog
+        ...sharedExportIdentityDiff("workbench", wbPrim, wbMain, wbIcons),
+        ...(typeof wbReact.useState === "function"
           ? []
-          : ["workbench primitives and root entry do not share component identity"]),
-        ...(wbIcons.ICON_SIZE === wbMain.ICON_SIZE
+          : [`${wbReactFile} does not export useState`]),
+        ...(typeof wbJsx.jsx === "function" && typeof wbJsx.jsxs === "function"
           ? []
-          : ["workbench icons and root entry do not share ICON_SIZE"]),
+          : [`${wbJsxFile} does not export jsx/jsxs`]),
+        ...(typeof wbReactDom.createPortal === "function"
+          ? []
+          : [`${wbReactDomFile} does not export createPortal`]),
+        ...(typeof wbReactDomClient.createRoot === "function"
+          ? []
+          : [`${wbReactDomClientFile} does not export createRoot`]),
       );
     } finally {
       for (const [key, desc] of savedGlobals) {
@@ -547,7 +595,11 @@ try {
       "grid-cols-12",
       "lg:p-6",
       "gap-3.5",
+      "p-11",
+      "gap-13",
+      "m-15",
       "p-16",
+      "size-16",
       "bg-card",
       "text-muted-foreground",
       "border-border",

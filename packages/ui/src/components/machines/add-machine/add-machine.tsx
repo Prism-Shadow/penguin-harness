@@ -56,7 +56,13 @@ export function AddMachineShell<K extends string>({
     <div className="space-y-4">
       <p className="text-sm">{intro}</p>
       <div>
-        <Tabs value={tab} onValueChange={onTab}>
+        <Tabs
+          value={tab}
+          onValueChange={(next) => {
+            const match = tabs.find((item) => item.key === next);
+            if (match !== undefined) onTab(match.key);
+          }}
+        >
           <TabsList>
             {tabs.map((item) => (
               <TabsTrigger key={item.key} value={item.key} badge={item.badge}>

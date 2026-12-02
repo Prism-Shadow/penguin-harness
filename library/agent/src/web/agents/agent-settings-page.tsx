@@ -408,7 +408,8 @@ export function AgentSettingsPage() {
       <Tabs
         value={tab}
         onValueChange={(next) => {
-          if (next !== tab) switchTab(next);
+          const match = tabs.find((t) => t.key === next);
+          if (match !== undefined && match.key !== tab) switchTab(match.key);
         }}
       >
         <TabsList>

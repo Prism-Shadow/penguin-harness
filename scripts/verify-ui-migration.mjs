@@ -89,9 +89,33 @@ const UI_PACKAGE_SPECS = new Set([
   "@prismshadow/penguin-ui/icons",
 ]);
 
-function isUiRelevantSpecifier(spec, checkImports) {
+const UI_CANONICAL_MODULE_STEMS = new Set([
+  "packages/ui/src/index",
+  "packages/ui/src/primitives/index",
+  "packages/ui/src/primitives/dialog",
+  "packages/ui/src/primitives/alert-dialog",
+  "packages/ui/src/primitives/dropdown-menu",
+  "packages/ui/src/primitives/alert",
+  "packages/ui/src/primitives/label",
+  "packages/ui/src/primitives/separator",
+  "packages/ui/src/primitives/lucide-icons",
+  "packages/ui/src/components/icons/icons",
+  "packages/ui/src/components/layout/card/card",
+  "packages/ui/src/components/navigation/tabs/tabs",
+  ...[...UI_FOUNDATION_FILES].map((f) => f.replace(/\.tsx?$/, "")),
+]);
+
+function isUiRelevantSpecifier(rel, spec, checkImports) {
   if (UI_PACKAGE_SPECS.has(spec)) return true;
-  if (!checkImports && (spec.startsWith("./") || spec.startsWith("../"))) return true;
+  if (!checkImports && (spec.startsWith("./") || spec.startsWith("../"))) {
+    const fromDir = path.posix.dirname(rel.replaceAll("\\", "/"));
+    const resolved = path.posix
+      .normalize(path.posix.join(fromDir, spec))
+      .replace(/\.(?:[cm]?[jt]sx?)$/, "");
+    return (
+      UI_CANONICAL_MODULE_STEMS.has(resolved) || UI_CANONICAL_MODULE_STEMS.has(`${resolved}/index`)
+    );
+  }
   return false;
 }
 
@@ -114,36 +138,36 @@ export function getPrimitivesExportSet() {
 
 function exprReferencesIcons(expr, iconsBindings, uiNamespaces) {
   let hit = false;
-  const checkTarget = (target) => {
-    if (ts.isIdentifier(target) && iconsBindings.has(target.text)) return true;
-    if (
-      ts.isPropertyAccessExpression(target) &&
-      ts.isIdentifier(target.expression) &&
-      uiNamespaces.has(target.expression.text) &&
-      target.name.text === "ICONS"
-    ) {
-      return true;
-    }
-    if (
-      ts.isElementAccessExpression(target) &&
-      ts.isIdentifier(target.expression) &&
-      uiNamespaces.has(target.expression.text) &&
-      target.argumentExpression &&
-      ts.isStringLiteralLike(target.argumentExpression) &&
-      target.argumentExpression.text === "ICONS"
-    ) {
-      return true;
-    }
-    return false;
-  };
-
   const walk = (node) => {
     if (hit) return;
-    if (ts.isPropertyAccessExpression(node) && checkTarget(node.expression)) {
+    if (ts.isIdentifier(node) && iconsBindings.has(node.text)) {
+      // Skip property/method name position on unrelated objects (`foo.ICONS` when `foo` is not a UI namespace).
+      const p = node.parent;
+      const isNonTargetPropName =
+        (ts.isPropertyAccessExpression(p) && p.name === node) ||
+        (ts.isPropertyAssignment(p) && p.name === node);
+      if (!isNonTargetPropName) {
+        hit = true;
+        return;
+      }
+    }
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      uiNamespaces.has(node.expression.text) &&
+      node.name.text === "ICONS"
+    ) {
       hit = true;
       return;
     }
-    if (ts.isElementAccessExpression(node) && checkTarget(node.expression)) {
+    if (
+      ts.isElementAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      uiNamespaces.has(node.expression.text) &&
+      node.argumentExpression &&
+      ts.isStringLiteralLike(node.argumentExpression) &&
+      node.argumentExpression.text === "ICONS"
+    ) {
       hit = true;
       return;
     }
@@ -236,7 +260,7 @@ export function auditSourceText({
       }
     }
 
-    if (isUiRelevantSpecifier(spec, checkImports)) {
+    if (isUiRelevantSpecifier(rel, spec, checkImports)) {
       if (clause.namedBindings && ts.isNamespaceImport(clause.namedBindings)) {
         uiNamespaces.set(clause.namedBindings.name.text, spec);
       } else if (clause.namedBindings && ts.isNamedImports(clause.namedBindings)) {
@@ -351,13 +375,45 @@ export function auditSourceText({
       else if (canonicalTag === "Separator") compoundCounts.Separator++;
 
       if (iconsBindings.size > 0 || uiNamespaces.size > 0) {
-        const checkAllTags =
-          checkImports || canonicalTag === "GlyphIcon" || canonicalTag === "IconGlyph";
+        const isIconRenderer = canonicalTag === "GlyphIcon" || canonicalTag === "IconGlyph";
+        const checkAllTags = checkImports || isIconRenderer;
         if (checkAllTags) {
           for (const prop of opening.attributes.properties) {
+            if (ts.isJsxSpreadAttribute(prop)) {
+              let spreadHit = isIconRenderer
+                ? exprReferencesIcons(prop.expression, iconsBindings, uiNamespaces)
+                : false;
+              if (!spreadHit) {
+                const walkSpread = (inner) => {
+                  if (spreadHit) return;
+                  if (ts.isPropertyAssignment(inner)) {
+                    const propName = ts.isIdentifier(inner.name)
+                      ? inner.name.text
+                      : ts.isStringLiteralLike(inner.name)
+                        ? inner.name.text
+                        : null;
+                    if (
+                      propName === "d" &&
+                      exprReferencesIcons(inner.initializer, iconsBindings, uiNamespaces)
+                    ) {
+                      spreadHit = true;
+                      return;
+                    }
+                  }
+                  ts.forEachChild(inner, walkSpread);
+                };
+                walkSpread(prop.expression);
+              }
+              if (spreadHit) {
+                inlineIconsViolations.push(
+                  `${rel}:${lineOf(prop)} passes inline ICONS reference (${prop.getText(sf)}) on <${rawTag}>`,
+                );
+              }
+              continue;
+            }
             if (
               ts.isJsxAttribute(prop) &&
-              prop.name.getText(sf) === "d" &&
+              (isIconRenderer || prop.name.getText(sf) === "d") &&
               prop.initializer &&
               ts.isJsxExpression(prop.initializer) &&
               prop.initializer.expression &&

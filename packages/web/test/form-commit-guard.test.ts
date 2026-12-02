@@ -282,23 +282,55 @@ function subtreeHasTypedControl(opening: ts.Node): boolean {
   return hit;
 }
 
+/**
+ * Lexically visible `useGuardedClose` bindings at `target`, walking outward through enclosing
+ * blocks/functions so a sibling component's `requestClose` in the same file never excuses another
+ * component's dialog, and inner parameter/variable declarations shadow outer names.
+ */
+function guardedCloseNamesAt(target: ts.Node): Set<string> {
+  const seen = new Set<string>();
+  const guarded = new Set<string>();
+  for (let anc: ts.Node | undefined = target.parent; anc !== undefined; anc = anc.parent) {
+    if (ts.isFunctionLike(anc)) {
+      for (const param of anc.parameters) {
+        if (ts.isIdentifier(param.name)) seen.add(param.name.text);
+      }
+    }
+    if (ts.isBlock(anc) || ts.isSourceFile(anc)) {
+      for (const stmt of anc.statements) {
+        if (!ts.isVariableStatement(stmt)) continue;
+        for (const decl of stmt.declarationList.declarations) {
+          if (!ts.isIdentifier(decl.name)) continue;
+          const name = decl.name.text;
+          if (seen.has(name)) continue;
+          seen.add(name);
+          if (
+            decl.initializer !== undefined &&
+            ts.isCallExpression(decl.initializer) &&
+            decl.initializer.expression.getText() === "useGuardedClose"
+          ) {
+            guarded.add(name);
+          }
+        }
+      }
+    }
+  }
+  return guarded;
+}
+
 /** Check 3: "file:line <Tag> in Component" for every dialog that closes around the guard. */
 function unguardedDialogsInAst(sf: ts.SourceFile, key: string): string[] {
-  const guarded = new Set<string>();
-  visit(sf, (node) => {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.initializer !== undefined &&
-      ts.isCallExpression(node.initializer) &&
-      node.initializer.expression.getText() === "useGuardedClose"
-    ) {
-      guarded.add(node.name.text);
-    }
-  });
   const componentOf = (node: ts.Node): string => {
     for (let n: ts.Node | undefined = node.parent; n !== undefined; n = n.parent) {
       if (ts.isFunctionDeclaration(n) && n.name !== undefined) return n.name.text;
+      if (
+        (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) &&
+        n.parent !== undefined &&
+        ts.isVariableDeclaration(n.parent) &&
+        ts.isIdentifier(n.parent.name)
+      ) {
+        return n.parent.name.text;
+      }
     }
     return "(module)";
   };
@@ -308,6 +340,7 @@ function unguardedDialogsInAst(sf: ts.SourceFile, key: string): string[] {
     if (tag !== "Modal" && tag !== "Dialog" && tag !== "PagedDialog" && tag !== "AlertDialog") {
       return;
     }
+    const guarded = guardedCloseNamesAt(node);
     const onClose = attributeValue(attribute(node, "onClose"));
     const onOpenChange = attributeValue(attribute(node, "onOpenChange"));
     if (tag === "AlertDialog") {
@@ -473,5 +506,18 @@ describe("the settings commit model in the source", () => {
         }
       `),
     ).toEqual([]);
+
+    // A guarded `requestClose` in SiblingA must never excuse an unguarded `requestClose` in SiblingB.
+    expect(
+      parseSnippet(`
+        function SiblingA() {
+          const requestClose = useGuardedClose(onClose, scope);
+          return <Dialog open={open} onClose={requestClose}><Input value={v} /></Dialog>;
+        }
+        function SiblingB({ requestClose }: { requestClose: () => void }) {
+          return <Dialog open={open} onClose={requestClose}><Input value={v} /></Dialog>;
+        }
+      `),
+    ).toEqual(["features/test/snippet.tsx:7 <Dialog> in SiblingB"]);
   });
 });

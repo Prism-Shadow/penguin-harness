@@ -373,8 +373,11 @@ export function ImportPluginTabs({
         <Tabs
           value={tab}
           onValueChange={(next) => {
-            setTab(next);
-            setDirectError(null);
+            const match = IMPORT_TABS.find((key) => key === next);
+            if (match !== undefined) {
+              setTab(match);
+              setDirectError(null);
+            }
           }}
         >
           <TabsList>

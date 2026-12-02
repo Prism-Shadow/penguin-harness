@@ -88,35 +88,42 @@ export interface TableHeaderProps extends HTMLAttributes<HTMLTableSectionElement
 }
 
 /**
- * The `<thead>` section: accepts either explicit `<TableRow>` / `<tr>` children (shadcn/ui form)
- * or direct `<TableHeaderCell>` / `<TableHead>` cells, emitting a single `<thead><tr>...</tr></thead>`
- * in both forms.
+ * The `<thead>` section: renders `<thead>{children}</thead>` for `<TableRow>` or extracted row
+ * components (`<HeaderRow />`), and wraps direct `<TableHeaderCell>` / `<th>` children in the
+ * ruled header `<tr>` so both forms emit a single valid `<thead><tr>...</tr></thead>`.
  */
 export function TableHeader({ children, className, ...rest }: TableHeaderProps) {
   const { framed } = useContext(TableContext);
   const items = flattenChildren(children);
-  const hasExplicitRow = items.some(
-    (child) => isValidElement(child) && (child.type === TableRow || child.type === "tr"),
+  const hasDirectHeaderCell = items.some(
+    (child) => isValidElement(child) && (child.type === TableHeaderCell || child.type === "th"),
   );
+  const baseHeadRow = `border-b border-line text-xs text-fg-muted${framed ? " bg-surface-muted" : ""}`;
   return (
     <TableSectionContext.Provider value="head">
       <thead className={className} {...rest}>
-        {hasExplicitRow ? (
-          children
-        ) : (
-          <tr
-            className={`border-b border-line text-xs text-fg-muted ${framed ? "bg-surface-muted" : ""}`}
-          >
-            {children}
-          </tr>
-        )}
+        {hasDirectHeaderCell ? <tr className={baseHeadRow}>{children}</tr> : children}
       </thead>
     </TableSectionContext.Provider>
   );
 }
 
 /** Legacy root `@prismshadow/penguin-ui` header wrapper (`<thead><tr>...</tr></thead>`). */
-export const TableHead = TableHeader;
+export function TableHead({ children, className, ...rest }: TableHeaderProps) {
+  const { framed } = useContext(TableContext);
+  const items = flattenChildren(children);
+  const hasExplicitRow = items.some(
+    (child) => isValidElement(child) && (child.type === TableRow || child.type === "tr"),
+  );
+  const baseHeadRow = `border-b border-line text-xs text-fg-muted${framed ? " bg-surface-muted" : ""}`;
+  return (
+    <TableSectionContext.Provider value="head">
+      <thead className={className} {...rest}>
+        {hasExplicitRow ? children : <tr className={baseHeadRow}>{children}</tr>}
+      </thead>
+    </TableSectionContext.Provider>
+  );
+}
 
 export type TableAlign = "left" | "center" | "right";
 
@@ -139,12 +146,9 @@ export function TableHeaderCell({
   ...rest
 }: TableHeaderCellProps) {
   const { size } = useContext(TableContext);
+  const baseClass = `${CELL[size]} whitespace-nowrap font-medium ${ALIGN[align]}`;
   return (
-    <th
-      scope="col"
-      {...rest}
-      className={`${CELL[size]} whitespace-nowrap font-medium ${ALIGN[align]} ${className}`}
-    >
+    <th scope="col" {...rest} className={className ? cn(baseClass, className) : baseClass}>
       {children}
     </th>
   );
@@ -170,18 +174,18 @@ export function TableRow({
   const section = useContext(TableSectionContext);
   const { framed } = useContext(TableContext);
   if (section === "head") {
-    const baseHeadRow = `border-b border-line text-xs text-fg-muted ${framed ? "bg-surface-muted" : ""}`;
+    const baseHeadRow = `border-b border-line text-xs text-fg-muted${framed ? " bg-surface-muted" : ""}`;
     return (
       <tr {...rest} className={className ? cn(baseHeadRow, className) : baseHeadRow}>
         {children}
       </tr>
     );
   }
+  const baseBodyRow = `border-b border-line-muted transition-colors duration-150 last:border-b-0 hover:bg-control-hover${
+    rest.onClick !== undefined ? " cursor-default" : ""
+  }`;
   return (
-    <tr
-      {...rest}
-      className={`border-b border-line-muted transition-colors duration-150 last:border-b-0 hover:bg-control-hover ${rest.onClick !== undefined ? "cursor-default " : ""}${className}`}
-    >
+    <tr {...rest} className={className ? cn(baseBodyRow, className) : baseBodyRow}>
       {children}
     </tr>
   );
@@ -206,13 +210,16 @@ export function TableCell({
 }: TableCellProps) {
   const { size } = useContext(TableContext);
   const side = align ?? (numeric ? "right" : "left");
+  const baseClass = [
+    CELL[size],
+    ALIGN[side],
+    numeric ? "tabular-nums" : "",
+    nowrap ? "whitespace-nowrap" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
   return (
-    <td
-      {...rest}
-      className={`${CELL[size]} ${ALIGN[side]} ${numeric ? "tabular-nums" : ""} ${
-        nowrap ? "whitespace-nowrap" : ""
-      } ${className}`}
-    >
+    <td {...rest} className={className ? cn(baseClass, className) : baseClass}>
       {children}
     </td>
   );

@@ -23,7 +23,7 @@ import { CloseButton } from "../components/actions/close-button/close-button";
 import { useDialogLayer } from "../components/overlays/esc-layers/esc-layers";
 import { InfoPopover } from "../components/overlays/info-popover/info-popover";
 import { ICON_GAP } from "../icon-scale";
-import { flattenChildren, hasDescendantElement } from "./children";
+import { dialogBoundaryTypes, findScopedElement, flattenChildren } from "./children";
 import { cn } from "./cn";
 
 interface DialogContextValue {
@@ -31,10 +31,10 @@ interface DialogContextValue {
   close: () => void;
   titleId: string;
   descriptionId: string;
-  titleMounted: boolean;
-  descriptionMounted: boolean;
-  registerTitle: () => () => void;
-  registerDescription: () => () => void;
+  registeredTitleId: string | undefined;
+  registeredDescriptionId: string | undefined;
+  registerTitle: (id: string) => () => void;
+  registerDescription: (id: string) => () => void;
 }
 
 const DialogContext = createContext<DialogContextValue | null>(null);
@@ -70,8 +70,8 @@ export interface DialogProps {
 export function Dialog({ open, onClose, onOpenChange, children }: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
-  const [titleCount, setTitleCount] = useState(0);
-  const [descriptionCount, setDescriptionCount] = useState(0);
+  const [titleIds, setTitleIds] = useState<readonly string[]>([]);
+  const [descriptionIds, setDescriptionIds] = useState<readonly string[]>([]);
 
   const close = useCallback(() => {
     if (onClose !== undefined) {
@@ -81,15 +81,26 @@ export function Dialog({ open, onClose, onOpenChange, children }: DialogProps) {
     }
   }, [onClose, onOpenChange]);
 
-  const registerTitle = useCallback(() => {
-    setTitleCount((c) => c + 1);
-    return () => setTitleCount((c) => Math.max(0, c - 1));
+  const registerTitle = useCallback((id: string) => {
+    setTitleIds((prev) => [...prev, id]);
+    return () =>
+      setTitleIds((prev) => {
+        const idx = prev.indexOf(id);
+        return idx < 0 ? prev : [...prev.slice(0, idx), ...prev.slice(idx + 1)];
+      });
   }, []);
 
-  const registerDescription = useCallback(() => {
-    setDescriptionCount((c) => c + 1);
-    return () => setDescriptionCount((c) => Math.max(0, c - 1));
+  const registerDescription = useCallback((id: string) => {
+    setDescriptionIds((prev) => [...prev, id]);
+    return () =>
+      setDescriptionIds((prev) => {
+        const idx = prev.indexOf(id);
+        return idx < 0 ? prev : [...prev.slice(0, idx), ...prev.slice(idx + 1)];
+      });
   }, []);
+
+  const registeredTitleId = titleIds[0];
+  const registeredDescriptionId = descriptionIds[0];
 
   const value = useMemo<DialogContextValue>(
     () => ({
@@ -97,8 +108,8 @@ export function Dialog({ open, onClose, onOpenChange, children }: DialogProps) {
       close,
       titleId,
       descriptionId,
-      titleMounted: titleCount > 0,
-      descriptionMounted: descriptionCount > 0,
+      registeredTitleId,
+      registeredDescriptionId,
       registerTitle,
       registerDescription,
     }),
@@ -107,8 +118,8 @@ export function Dialog({ open, onClose, onOpenChange, children }: DialogProps) {
       close,
       titleId,
       descriptionId,
-      titleCount,
-      descriptionCount,
+      registeredTitleId,
+      registeredDescriptionId,
       registerTitle,
       registerDescription,
     ],
@@ -146,34 +157,66 @@ export function DialogContent({
   tabIndex = -1,
   ...rest
 }: DialogContentProps) {
-  const { open, close, titleId, descriptionId, titleMounted, descriptionMounted } =
+  const { open, close, titleId, descriptionId, registeredTitleId, registeredDescriptionId } =
     useDialogContext();
   const panelRef = useRef<HTMLDivElement>(null);
+  const refCleanup = useRef<(() => void) | null>(null);
   const { onKeyDown: onPanelKeyDown } = useDialogLayer(open, panelRef, close);
 
   const setRefs = useCallback(
     (node: HTMLDivElement | null) => {
+      if (node === null) {
+        panelRef.current = null;
+        refCleanup.current?.();
+        refCleanup.current = null;
+        return;
+      }
       panelRef.current = node;
       if (typeof externalRef === "function") {
-        externalRef(node);
+        const cleanup = externalRef(node);
+        refCleanup.current =
+          typeof cleanup === "function"
+            ? cleanup
+            : () => {
+                externalRef(null);
+              };
       } else if (externalRef !== undefined && externalRef !== null) {
         (externalRef as { current: HTMLDivElement | null }).current = node;
+        refCleanup.current = () => {
+          (externalRef as { current: HTMLDivElement | null }).current = null;
+        };
+      } else {
+        refCleanup.current = null;
       }
+      return () => {
+        panelRef.current = null;
+        refCleanup.current?.();
+        refCleanup.current = null;
+      };
     },
     [externalRef],
   );
 
-  const hasTitle =
-    titleMounted || hasDescendantElement(children, DialogTitle as (props: never) => ReactNode);
-  const hasDescription =
-    descriptionMounted ||
-    hasDescendantElement(children, DialogDescription as (props: never) => ReactNode);
+  const staticTitle = findScopedElement<{ id?: string }>(
+    children,
+    DialogTitle as (props: never) => ReactNode,
+    dialogBoundaryTypes,
+  );
+  const staticDescription = findScopedElement<{ id?: string }>(
+    children,
+    DialogDescription as (props: never) => ReactNode,
+    dialogBoundaryTypes,
+  );
+  const effectiveTitleId =
+    registeredTitleId ?? (staticTitle !== null ? (staticTitle.props.id ?? titleId) : undefined);
+  const effectiveDescriptionId =
+    registeredDescriptionId ??
+    (staticDescription !== null ? (staticDescription.props.id ?? descriptionId) : undefined);
 
   const resolvedAriaLabel = ariaLabelAttr ?? ariaLabel;
   const resolvedAriaLabelledBy =
-    ariaLabelledByAttr ?? (resolvedAriaLabel === undefined && hasTitle ? titleId : undefined);
-  const resolvedAriaDescribedBy =
-    ariaDescribedByAttr ?? (hasDescription ? descriptionId : undefined);
+    ariaLabelledByAttr ?? (resolvedAriaLabel === undefined ? effectiveTitleId : undefined);
+  const resolvedAriaDescribedBy = ariaDescribedByAttr ?? effectiveDescriptionId;
 
   const baseClass = `ui-glass anim-pop w-full ${widthClass ?? "sm:max-w-md"} ${
     fullScreenOnPhone
@@ -240,7 +283,7 @@ export function DialogHeader({
   );
 }
 
-export interface DialogTitleProps {
+export interface DialogTitleProps extends Omit<HTMLAttributes<HTMLHeadingElement>, "children"> {
   children?: ReactNode;
   /** Semantic explanation disclosed behind a "?" immediately beside the title. */
   info?: ReactNode;
@@ -249,13 +292,21 @@ export interface DialogTitleProps {
   className?: string;
 }
 
-export function DialogTitle({ children, info, infoLabel, className }: DialogTitleProps) {
+export function DialogTitle({
+  children,
+  info,
+  infoLabel,
+  id: idProp,
+  className,
+  ...rest
+}: DialogTitleProps) {
   const { titleId, registerTitle } = useDialogContext();
-  useLayoutEffect(() => registerTitle(), [registerTitle]);
+  const resolvedId = idProp ?? titleId;
+  useLayoutEffect(() => registerTitle(resolvedId), [registerTitle, resolvedId]);
   const label = infoLabel ?? (typeof children === "string" ? children : undefined);
   const baseClass = `flex min-w-0 items-center ${ICON_GAP.row} text-base font-semibold`;
   return (
-    <h2 id={titleId} className={className ? cn(baseClass, className) : baseClass}>
+    <h2 id={resolvedId} className={className ? cn(baseClass, className) : baseClass} {...rest}>
       {children}
       {info !== undefined && <InfoPopover label={label}>{info}</InfoPopover>}
     </h2>
@@ -264,18 +315,23 @@ export function DialogTitle({ children, info, infoLabel, className }: DialogTitl
 
 export function DialogDescription({
   children,
+  id: idProp,
   className,
   ...rest
 }: HTMLAttributes<HTMLParagraphElement>) {
   const { descriptionId, registerDescription } = useDialogContext();
-  useLayoutEffect(() => registerDescription(), [registerDescription]);
+  const resolvedId = idProp ?? descriptionId;
+  useLayoutEffect(() => registerDescription(resolvedId), [registerDescription, resolvedId]);
   const baseClass = "mt-1 text-xs text-fg-muted";
   return (
-    <p id={descriptionId} className={className ? cn(baseClass, className) : baseClass} {...rest}>
+    <p id={resolvedId} className={className ? cn(baseClass, className) : baseClass} {...rest}>
       {children}
     </p>
   );
 }
+
+dialogBoundaryTypes.add(Dialog);
+dialogBoundaryTypes.add(DialogContent);
 
 export function DialogBody({ children, className, ...rest }: HTMLAttributes<HTMLDivElement>) {
   const baseClass = "max-h-[70vh] overflow-y-auto px-4 py-4";

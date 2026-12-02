@@ -14,6 +14,7 @@ import type { ButtonProps } from "../components/actions/button/button";
 import { GlyphIcon } from "../components/icons/glyph-icon/glyph-icon";
 import { ICONS } from "../components/icons/icons";
 import { ICON_SIZE } from "../icon-scale";
+import { dialogBoundaryTypes } from "./children";
 import { cn } from "./cn";
 import { Dialog, DialogBody, DialogContent, useDialogContext } from "./dialog";
 
@@ -198,3 +199,6 @@ export function AlertDialogAction({ variant, ...rest }: AlertDialogActionProps) 
   const { tone } = useContext(AlertDialogContentContext);
   return <Button size="sm" variant={variant ?? tone} {...rest} />;
 }
+
+dialogBoundaryTypes.add(AlertDialog);
+dialogBoundaryTypes.add(AlertDialogContent);

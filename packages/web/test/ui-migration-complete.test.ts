@@ -46,6 +46,8 @@ describe("UI migration completeness across Desktop, Web, Library, Plugins, and U
               <T {...props} />
               <IconGlyph d={I["plus"]} />
               <IconGlyph d={UI.ICONS.trash} />
+              <IconGlyph {...{ d: I["plus"] }} />
+              <IconGlyph d={Object.values(I)[0]} />
             </div>
           );
         }
@@ -62,6 +64,8 @@ describe("UI migration completeness across Desktop, Web, Library, Plugins, and U
     expect(namespaceAndAlias.inlineIconsViolations).toEqual([
       'packages/web/src/features/example.tsx:13 passes inline ICONS reference ({I["plus"]}) on <IconGlyph>',
       "packages/web/src/features/example.tsx:14 passes inline ICONS reference ({UI.ICONS.trash}) on <IconGlyph>",
+      'packages/web/src/features/example.tsx:15 passes inline ICONS reference ({...{ d: I["plus"] }}) on <IconGlyph>',
+      "packages/web/src/features/example.tsx:16 passes inline ICONS reference ({Object.values(I)[0]}) on <IconGlyph>",
     ]);
 
     const localMenu = auditSourceText({
@@ -77,5 +81,27 @@ describe("UI migration completeness across Desktop, Web, Library, Plugins, and U
     expect(localMenu.legacyTagViolations).toEqual([]);
     expect(localMenu.leakedImportViolations).toEqual([]);
     expect(localMenu.inlineIconsViolations).toEqual([]);
+
+    const uiLocalMenuImport = auditSourceText({
+      rel: "packages/ui/src/components/custom/panel.tsx",
+      text: `
+        import { Menu } from "./local-helper";
+        export const Panel = () => <Menu>not overlays/menu</Menu>;
+      `,
+      checkImports: false,
+    });
+    expect(uiLocalMenuImport.legacyTagViolations).toEqual([]);
+
+    const uiLegacyMenuImport = auditSourceText({
+      rel: "packages/ui/src/components/custom/panel.tsx",
+      text: `
+        import { Menu } from "../overlays/menu/menu";
+        export const Panel = () => <Menu label="legacy">item</Menu>;
+      `,
+      checkImports: false,
+    });
+    expect(uiLegacyMenuImport.legacyTagViolations).toEqual([
+      "packages/ui/src/components/custom/panel.tsx:3 renders legacy <Menu> (Menu)",
+    ]);
   });
 });

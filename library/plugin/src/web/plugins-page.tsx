@@ -1681,7 +1681,13 @@ export function PluginsPage() {
             );
           })()}
         {groupBy !== "none" && (
-          <Tabs value={activeTab} onValueChange={selectTab}>
+          <Tabs
+            value={activeTab}
+            onValueChange={(next) => {
+              const match = tabs.find((item) => item.key === next);
+              if (match !== undefined) selectTab(match.key);
+            }}
+          >
             <TabsList>
               {tabs.map((item) => (
                 <TabsTrigger key={item.key} value={item.key}>

@@ -1,39 +1,90 @@
-import { Children, Fragment, isValidElement } from "react";
+import { Children, Fragment, cloneElement, isValidElement } from "react";
 import type { ComponentType, ReactElement, ReactNode } from "react";
 
+function isIterableNode(node: ReactNode): node is Iterable<ReactNode> {
+  return (
+    typeof node === "object" && node !== null && !isValidElement(node) && Symbol.iterator in node
+  );
+}
+
 /**
- * Recursively flattens `React.Fragment` wrappers while preserving render order so compound slots
- * (`DropdownMenuTrigger`, `DropdownMenuContent`, `CardAction`, `AlertTitle`, `AlertDescription`,
- * `DialogTitle`, `DialogDescription`, `TableRow`) work identically when conditionally grouped in
- * `<>...</>`.
+ * Recursively flattens `React.Fragment` wrappers while preserving render order and composing
+ * parent `Fragment` keys into flattened elements (`${prefix}:${childKey}`), while preserving the
+ * original `child.key` of direct keyed children so reordering keyed fragments or slots retains
+ * component state.
  */
 export function flattenChildren(children: ReactNode): ReactNode[] {
   const out: ReactNode[] = [];
-  const push = (nodes: ReactNode) => {
-    for (const child of Children.toArray(nodes)) {
-      if (isValidElement(child) && child.type === Fragment) {
-        push((child as ReactElement<{ children?: ReactNode }>).props.children);
-      } else {
-        out.push(child);
+  const walk = (node: ReactNode, prefix: string | null, index: number) => {
+    if (node === null || node === undefined || typeof node === "boolean") return;
+    if (isIterableNode(node)) {
+      let idx = 0;
+      for (const item of node) {
+        walk(item, prefix, idx);
+        idx += 1;
       }
+      return;
     }
+    if (isValidElement(node)) {
+      if (node.type === Fragment) {
+        const fragToken = node.key !== null ? `$${String(node.key)}` : `.${index}`;
+        const nextPrefix = prefix !== null ? `${prefix}/${fragToken}` : fragToken;
+        walk((node as ReactElement<{ children?: ReactNode }>).props.children, nextPrefix, 0);
+        return;
+      }
+      if (prefix !== null) {
+        const ownToken = node.key !== null ? `$${String(node.key)}` : `.${index}`;
+        out.push(cloneElement(node, { key: `${prefix}:${ownToken}` }));
+        return;
+      }
+      out.push(node.key !== null ? node : cloneElement(node, { key: `.${index}` }));
+      return;
+    }
+    out.push(node);
   };
-  push(children);
+  walk(children, null, 0);
   return out;
+}
+
+/** Boundary component types (`Dialog`, `DialogContent`, `AlertDialog`, `AlertDialogContent`) where scoped child walks stop. */
+export const dialogBoundaryTypes = new WeakSet<object>();
+
+/**
+ * Searches a static JSX child tree for the first element of `targetType`, stopping before any
+ * nested boundary component in `stopTypes` (such as a nested `<Dialog>` or `<AlertDialog>`).
+ */
+export function findScopedElement<P = Record<string, unknown>>(
+  children: ReactNode,
+  targetType: ComponentType<never> | ((props: never) => ReactNode),
+  stopTypes?: WeakSet<object>,
+): ReactElement<P> | null {
+  for (const child of Children.toArray(children)) {
+    if (!isValidElement(child)) continue;
+    if (child.type === targetType) return child as ReactElement<P>;
+    if (
+      stopTypes !== undefined &&
+      (typeof child.type === "function" || typeof child.type === "object") &&
+      child.type !== null &&
+      stopTypes.has(child.type)
+    ) {
+      continue;
+    }
+    const nested = (child as ReactElement<{ children?: ReactNode }>).props.children;
+    if (nested !== undefined) {
+      const hit = findScopedElement<P>(nested, targetType, stopTypes);
+      if (hit !== null) return hit;
+    }
+  }
+  return null;
 }
 
 /** Checks whether a static JSX child tree contains an element of `targetType` before effects run. */
 export function hasDescendantElement(
   children: ReactNode,
   targetType: ComponentType<never> | ((props: never) => ReactNode),
+  stopTypes?: WeakSet<object>,
 ): boolean {
-  for (const child of Children.toArray(children)) {
-    if (!isValidElement(child)) continue;
-    if (child.type === targetType) return true;
-    const nested = (child as ReactElement<{ children?: ReactNode }>).props.children;
-    if (nested !== undefined && hasDescendantElement(nested, targetType)) return true;
-  }
-  return false;
+  return findScopedElement(children, targetType, stopTypes) !== null;
 }
 
 /** Extracts plain human-readable text from a ReactNode tree for accessible names. */

@@ -7,7 +7,7 @@
 
 [English](2026-12-01-standardize-ui-primitives-api.md)
 
-`@prismshadow/penguin-ui` 新增了 `@prismshadow/penguin-ui/primitives`、`@prismshadow/penguin-ui/icons` 子路径导出以及映射到 `--ui-*` 的语义化变量别名；Web App、各业务域 `web` 半区与插件前端完成了弹窗、确认框、下拉菜单、提示条、卡片、标签页、表单标签及 JSX 图标向组合式 API 的迁移，同时保持渲染 DOM、主题类名与根入口旧导出不变。
+`@prismshadow/penguin-ui` 新增了 `@prismshadow/penguin-ui/primitives`、`@prismshadow/penguin-ui/icons` 子路径导出以及映射到 `--ui-*` 的语义化变量别名；Web App、各业务域 `web` 半区与插件前端完成了弹窗、确认框、下拉菜单、提示条、卡片、标签页、表单标签及 JSX 图标向组合式 API 的迁移，同时完整保留四套内置主题下的视觉表现、主题类名与根入口旧导出。
 
 ## 细节
 

@@ -1,4 +1,4 @@
-# `@prismshadow/penguin-ui` exposes compound primitives and named icons, and the web call sites move onto them without changing rendered output
+# `@prismshadow/penguin-ui` exposes compound primitives and named icons, and the web call sites move onto them while preserving visual appearance
 
 - **Date:** 2026-12-01
 - **Type:** feature
@@ -7,7 +7,7 @@
 
 [中文版](2026-12-01-standardize-ui-primitives-api.zh.md)
 
-`@prismshadow/penguin-ui` added `@prismshadow/penguin-ui/primitives`, `@prismshadow/penguin-ui/icons`, and semantic token aliases over `--ui-*`, and the Web App, domain web halves, and plugin web surfaces migrated their dialogs, alert dialogs, dropdown menus, alerts, cards, tabs, labels, and JSX icons to the compound API while keeping the rendered DOM, token classes, and legacy root exports unchanged.
+`@prismshadow/penguin-ui` added `@prismshadow/penguin-ui/primitives`, `@prismshadow/penguin-ui/icons`, and semantic token aliases over `--ui-*`, and the Web App, domain web halves, and plugin web surfaces migrated their dialogs, alert dialogs, dropdown menus, alerts, cards, tabs, labels, and JSX icons to the compound API while preserving visual appearance across all four built-in themes, token classes, and legacy root exports.
 
 ## Details
 

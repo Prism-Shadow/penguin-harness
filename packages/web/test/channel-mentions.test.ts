@@ -1,10 +1,14 @@
+// @vitest-environment jsdom
 /**
- * channel-mentions.ts unit tests: the candidate list, its narrowing to a channel's own
- * membership, its filter and its ranking, what a pick types, the @-token at the caret,
- * splicing a pick into the draft, splitting a stored message into plain and mention runs by
- * the server's own token grammar, and what a mention run displays and whom it addresses.
+ * channel-mentions.ts & ChannelComposer @-mention tests: the candidate list, its narrowing to a
+ * channel's own membership, its filter and its ranking, what a pick types, the @-token at the
+ * caret, splicing a pick into the draft, splitting a stored message into plain and mention runs by
+ * the server's own token grammar, what a mention run displays and whom it addresses, and keeping
+ * the composer's @-mention listbox open when clicking inside the textarea.
  */
-import { describe, expect, it } from "vitest";
+import { createElement as h } from "react";
+import { afterEach, describe, expect, it } from "vitest";
+import { ChannelComposer } from "@prismshadow/penguin-library-organization/web/company/channel-composer";
 import {
   channelMentionCandidates,
   mentionCandidates,
@@ -17,6 +21,10 @@ import {
   mentionRuns,
   rankMentionCandidates,
 } from "@prismshadow/penguin-library-organization/web/company/channel-mentions";
+import { click, mount, pressEscape, type, unmountAll } from "./helpers/dom";
+import { CompanyContext, type CompanyContextValue } from "../src/lib/company-context";
+
+afterEach(unmountAll);
 
 const candidates = mentionCandidates(
   [
@@ -283,5 +291,48 @@ describe("mentionNote", () => {
     expect(mentionNote("all", titles)).toBe("");
     expect(mentionNote("agent:dev", titles)).toBe("");
     expect(mentionNote("nobody", titles)).toBe("");
+  });
+});
+
+describe("ChannelComposer @-mention suggestions", () => {
+  it("keeps the @-mention listbox open when clicking inside the textarea and dismisses on Escape", async () => {
+    const names = new Map([
+      ["ceo", "Alice"],
+      ["pm", "Product"],
+    ]);
+    const companyStub = {
+      currentOrg: null,
+      orgChart: null,
+    } as unknown as CompanyContextValue;
+    await mount(
+      h(
+        CompanyContext.Provider,
+        { value: companyStub },
+        h(ChannelComposer, {
+          candidates,
+          names,
+          onSend: async () => true,
+        }),
+      ),
+    );
+
+    const textarea = document.querySelector("textarea")!;
+    await type(textarea, "hi @ce");
+    textarea.setSelectionRange(6, 6);
+
+    expect(document.querySelector('[role="listbox"]')).not.toBeNull();
+    expect(textarea.getAttribute("aria-expanded")).toBe("true");
+    // WallpaperSurface wrapper must not carry an injected menu trigger click or prohibited aria-expanded.
+    const wrapper = textarea.parentElement!;
+    expect(wrapper.hasAttribute("aria-expanded")).toBe(false);
+    expect(wrapper.hasAttribute("aria-haspopup")).toBe(false);
+
+    await click(textarea);
+    expect(document.querySelector('[role="listbox"]')).not.toBeNull();
+    expect(textarea.getAttribute("aria-expanded")).toBe("true");
+
+    await pressEscape();
+    expect(document.querySelector('[role="listbox"]')).toBeNull();
+    expect(textarea.getAttribute("aria-expanded")).toBe("false");
   });
 });

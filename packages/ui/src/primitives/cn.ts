@@ -103,6 +103,17 @@ const ROUNDED_SIDES: Readonly<Record<string, readonly string[]>> = {
 const ROUNDED_ALL_SUBKEYS = [...Object.keys(ROUNDED_SIDES), ...ROUNDED_CORNERS];
 const ROUNDED_DIR_RE = /^rounded-(tl|tr|br|bl|ss|se|ee|es|t|r|b|l|s|e)(?=-|$)/;
 
+function stripModifierOutsideBrackets(token: string): string {
+  let depth = 0;
+  for (let i = 0; i < token.length; i += 1) {
+    const ch = token[i];
+    if (ch === "[") depth += 1;
+    else if (ch === "]" && depth > 0) depth -= 1;
+    else if (ch === "/" && depth === 0) return token.slice(0, i);
+  }
+  return token;
+}
+
 /**
  * Splits a Tailwind token into its variant/important prefix (`sm:hover:!`) and core utility
  * (`px-4`), returning a conflict-group key when later tokens in the same group should replace
@@ -143,7 +154,9 @@ function conflictGroup(token: string): { key: string; clears?: readonly string[]
   if (TEXT_ALIGN_UTILITIES.has(core)) return withImportantClears("text-align");
   if (TEXT_OVERFLOW_UTILITIES.has(core)) return withImportantClears("text-overflow");
   if (TEXT_WRAP_UTILITIES.has(core)) return withImportantClears("text-wrap");
-  if (TEXT_SIZE_RE.test(core)) return withImportantClears("text-size");
+  if (TEXT_SIZE_RE.test(stripModifierOutsideBrackets(core))) {
+    return withImportantClears("text-size");
+  }
   if (core.startsWith("text-")) return withImportantClears("text-color");
 
   if (BG_ATTACHMENT_UTILITIES.has(core)) return withImportantClears("bg-attachment");
@@ -153,6 +166,7 @@ function conflictGroup(token: string): { key: string; clears?: readonly string[]
   if (BG_REPEAT_RE.test(core)) return withImportantClears("bg-repeat");
   if (BG_SIZE_RE.test(core)) return withImportantClears("bg-size");
   if (BG_IMAGE_RE.test(core)) return withImportantClears("bg-image");
+  if (core.startsWith("bg-blend-")) return withImportantClears("bg-blend");
   if (core.startsWith("bg-")) return withImportantClears("bg-color");
 
   if (core === "rounded" || core.startsWith("rounded-")) {

@@ -43,15 +43,18 @@ export interface TabItem<K extends string = string> {
 interface TabsContextValue {
   baseId: string;
   value: string;
+  tabStopValue: string | null;
   onValueChange: (value: string) => void;
-  hasPanel: (value: string) => boolean;
-  registerPanel: (value: string) => () => void;
+  getPanelId: (value: string) => string | undefined;
+  getTriggerId: (value: string) => string;
+  registerPanel: (value: string, id: string) => () => void;
+  registerTrigger: (value: string, id: string, disabled: boolean) => () => void;
 }
 
 const TabsContext = createContext<TabsContextValue | null>(null);
 
 function domSlug(value: string): string {
-  return value.replace(/[^a-zA-Z0-9_-]/g, (ch) => `_${ch.codePointAt(0)?.toString(16) ?? "0"}_`);
+  return value.replace(/[^a-zA-Z0-9-]/g, (ch) => `_${ch.codePointAt(0)?.toString(16) ?? "0"}_`);
 }
 
 function tabDomId(baseId: string, value: string): string {
@@ -68,15 +71,15 @@ export interface LegacyTabsProps<K extends string = string> {
   onChange: (key: K) => void;
 }
 
-export interface CompoundTabsProps<K extends string = string> {
-  value?: K;
-  defaultValue?: K;
-  onValueChange?: (key: K) => void;
+export interface CompoundTabsProps {
+  value?: string;
+  defaultValue?: string;
+  onValueChange?: (value: string) => void;
   className?: string;
   children?: ReactNode;
 }
 
-export type TabsProps<K extends string = string> = LegacyTabsProps<K> | CompoundTabsProps<K>;
+export type TabsProps<K extends string = string> = LegacyTabsProps<K> | CompoundTabsProps;
 
 export function TabsList({
   children,
@@ -147,6 +150,7 @@ export function TabsTrigger<K extends string = string>({
   className = "",
   onClick,
   id: idProp,
+  disabled,
   tabIndex: tabIndexProp,
   "aria-controls": ariaControlsProp,
   "aria-label": ariaLabelProp,
@@ -157,13 +161,19 @@ export function TabsTrigger<K extends string = string>({
   const selected = ctx?.value === value;
   const badge = rawBadge ?? null;
   const extracted = extractText(children).trim();
-  const labelText = extracted !== "" ? extracted : value;
   const resolvedId = idProp ?? (ctx !== null ? tabDomId(ctx.baseId, value) : undefined);
+  const registerTrigger = ctx?.registerTrigger;
+  useLayoutEffect(() => {
+    if (resolvedId === undefined || !registerTrigger) return;
+    return registerTrigger(value, resolvedId, Boolean(disabled));
+  }, [disabled, registerTrigger, resolvedId, value]);
+
   const resolvedAriaControls =
-    ariaControlsProp ??
-    (ctx !== null && ctx.hasPanel(value) ? panelDomId(ctx.baseId, value) : undefined);
+    ariaControlsProp ?? (ctx !== null ? ctx.getPanelId(value) : undefined);
   const resolvedAriaLabel =
-    ariaLabelProp ?? (badge !== null ? `${labelText} · ${badge}` : undefined);
+    ariaLabelProp ?? (badge !== null && extracted !== "" ? `${extracted} · ${badge}` : undefined);
+  const needsSrBadge = badge !== null && ariaLabelProp === undefined && extracted === "";
+  const isTabStop = !disabled && (selected || ctx?.tabStopValue === value);
 
   const baseClass = `relative -mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm transition-colors duration-150 ${
     selected
@@ -178,7 +188,8 @@ export function TabsTrigger<K extends string = string>({
       {...(resolvedId !== undefined ? { id: resolvedId } : {})}
       aria-selected={selected}
       {...(resolvedAriaControls !== undefined ? { "aria-controls": resolvedAriaControls } : {})}
-      tabIndex={tabIndexProp ?? (selected ? 0 : -1)}
+      tabIndex={tabIndexProp ?? (isTabStop ? 0 : -1)}
+      disabled={disabled}
       {...(badge !== null ? { "data-tooltip": badge } : {})}
       {...(resolvedAriaLabel !== undefined ? { "aria-label": resolvedAriaLabel } : {})}
       onClick={(e) => {
@@ -191,6 +202,7 @@ export function TabsTrigger<K extends string = string>({
       {...rest}
     >
       {children}
+      {needsSrBadge && <span className="sr-only">{` · ${badge}`}</span>}
       {/* Inside the button's own padding, not hanging off its corner: the bar clips
           vertically (overflow-y-hidden above), so an overhanging dot would be cut. */}
       {badge !== null && <UpdateDot size="inline" position="right-1 top-1" />}
@@ -202,11 +214,14 @@ export interface TabsContentProps<
   K extends string = string,
 > extends HTMLAttributes<HTMLDivElement> {
   value: K;
+  /** Keep the panel mounted in the DOM even when inactive. */
+  forceMount?: boolean;
   children?: ReactNode;
 }
 
 export function TabsContent<K extends string = string>({
   value,
+  forceMount = false,
   children,
   className,
   id: idProp,
@@ -215,13 +230,18 @@ export function TabsContent<K extends string = string>({
   ...rest
 }: TabsContentProps<K>) {
   const ctx = useContext(TabsContext);
-  const registerPanel = ctx?.registerPanel;
-  useLayoutEffect(() => registerPanel?.(value), [registerPanel, value]);
-
-  if (ctx !== null && ctx.value !== value) return null;
+  const isActive = ctx === null || ctx.value === value;
+  const isMounted = forceMount || isActive;
   const resolvedId = idProp ?? (ctx !== null ? panelDomId(ctx.baseId, value) : undefined);
+  const registerPanel = ctx?.registerPanel;
+  useLayoutEffect(() => {
+    if (!isMounted || resolvedId === undefined || !registerPanel) return;
+    return registerPanel(value, resolvedId);
+  }, [isMounted, registerPanel, resolvedId, value]);
+
+  if (!isMounted) return null;
   const resolvedAriaLabelledBy =
-    ariaLabelledByProp ?? (ctx !== null ? tabDomId(ctx.baseId, value) : undefined);
+    ariaLabelledByProp ?? (ctx !== null ? ctx.getTriggerId(value) : undefined);
 
   return (
     <div
@@ -230,6 +250,7 @@ export function TabsContent<K extends string = string>({
       {...(resolvedAriaLabelledBy !== undefined
         ? { "aria-labelledby": resolvedAriaLabelledBy }
         : {})}
+      {...(forceMount && !isActive ? { hidden: true } : {})}
       tabIndex={tabIndexProp ?? 0}
       className={className}
       {...rest}
@@ -239,53 +260,141 @@ export function TabsContent<K extends string = string>({
   );
 }
 
-function collectStaticPanelValues(nodes: ReactNode, out: Set<string>): void {
+interface StaticTabsScan {
+  triggerIds: Map<string, string>;
+  enabledValues: string[];
+  mountedPanelIds: Map<string, string>;
+}
+
+function collectStaticTabsTree(
+  nodes: ReactNode,
+  baseId: string,
+  activeValue: string,
+  out: StaticTabsScan,
+): void {
   for (const child of Children.toArray(nodes)) {
     if (!isValidElement(child)) continue;
+    if (child.type === Tabs) continue;
+    if (child.type === TabsTrigger) {
+      const tProps = (child as ReactElement<TabsTriggerProps>).props;
+      if (typeof tProps.value === "string") {
+        if (!out.triggerIds.has(tProps.value)) {
+          out.triggerIds.set(tProps.value, tProps.id ?? tabDomId(baseId, tProps.value));
+        }
+        if (!tProps.disabled) {
+          out.enabledValues.push(tProps.value);
+        }
+      }
+      continue;
+    }
     if (child.type === TabsContent) {
-      const val = (child as ReactElement<TabsContentProps>).props.value;
-      if (typeof val === "string") out.add(val);
+      const pProps = (child as ReactElement<TabsContentProps>).props;
+      if (
+        typeof pProps.value === "string" &&
+        (Boolean(pProps.forceMount) || pProps.value === activeValue)
+      ) {
+        out.mountedPanelIds.set(pProps.value, pProps.id ?? panelDomId(baseId, pProps.value));
+      }
+      continue;
     }
     const nested = (child as ReactElement<{ children?: ReactNode }>).props.children;
-    if (nested !== undefined) collectStaticPanelValues(nested, out);
+    if (nested !== undefined) collectStaticTabsTree(nested, baseId, activeValue, out);
   }
 }
 
-export function Tabs<K extends string = string>(props: TabsProps<K>) {
+interface RegisteredTrigger {
+  token: symbol;
+  value: string;
+  id: string;
+  disabled: boolean;
+}
+
+interface RegisteredPanel {
+  token: symbol;
+  value: string;
+  id: string;
+}
+
+export function Tabs<K extends string = string>(props: LegacyTabsProps<K>): ReactElement;
+export function Tabs(props: TabsProps<string>): ReactElement;
+export function Tabs<K extends string = string>(props: TabsProps<K>): ReactElement {
   const baseId = useId();
   const isLegacy = "items" in props;
   const controlled = isLegacy ? props.active : props.value;
   const initial: string = isLegacy ? props.active : (props.defaultValue ?? "");
   const [uncontrolled, setUncontrolled] = useState<string>(initial);
-  const [panelCounts, setPanelCounts] = useState<Readonly<Record<string, number>>>({});
-  const current = controlled ?? uncontrolled;
+  const [mountedPanels, setMountedPanels] = useState<readonly RegisteredPanel[]>([]);
+  const [mountedTriggers, setMountedTriggers] = useState<readonly RegisteredTrigger[]>([]);
+  const activeValue: string = isLegacy ? props.active : (controlled ?? uncontrolled);
 
-  const staticPanels = useMemo(() => {
-    const found = new Set<string>();
-    if (!isLegacy && props.children !== undefined) {
-      collectStaticPanelValues(props.children, found);
+  const staticScan = useMemo<StaticTabsScan>(() => {
+    const out: StaticTabsScan = {
+      triggerIds: new Map<string, string>(),
+      enabledValues: [],
+      mountedPanelIds: new Map<string, string>(),
+    };
+    if (isLegacy) {
+      for (const item of props.items) {
+        out.triggerIds.set(item.key, tabDomId(baseId, item.key));
+        out.enabledValues.push(item.key);
+      }
+    } else if (props.children !== undefined) {
+      collectStaticTabsTree(props.children, baseId, activeValue, out);
     }
-    return found;
-  }, [isLegacy, isLegacy ? undefined : props.children]);
+    return out;
+  }, [activeValue, baseId, isLegacy, isLegacy ? props.items : props.children]);
 
-  const registerPanel = useCallback((val: string) => {
-    setPanelCounts((prev) => ({ ...prev, [val]: (prev[val] ?? 0) + 1 }));
+  const registerPanel = useCallback((val: string, id: string) => {
+    const token = Symbol(val);
+    setMountedPanels((prev) => [...prev, { token, value: val, id }]);
     return () => {
-      setPanelCounts((prev) => {
-        const nextCount = (prev[val] ?? 1) - 1;
-        if (nextCount <= 0) {
-          const { [val]: _, ...rest } = prev;
-          return rest;
-        }
-        return { ...prev, [val]: nextCount };
-      });
+      setMountedPanels((prev) => prev.filter((entry) => entry.token !== token));
     };
   }, []);
 
-  const hasPanel = useCallback(
-    (val: string) => staticPanels.has(val) || (panelCounts[val] ?? 0) > 0,
-    [staticPanels, panelCounts],
+  const registerTrigger = useCallback((val: string, id: string, disabled: boolean) => {
+    const token = Symbol(val);
+    setMountedTriggers((prev) => [...prev, { token, value: val, id, disabled }]);
+    return () => {
+      setMountedTriggers((prev) => prev.filter((entry) => entry.token !== token));
+    };
+  }, []);
+
+  const dynamicPanelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of mountedPanels) {
+      if (!map.has(entry.value)) map.set(entry.value, entry.id);
+    }
+    return map;
+  }, [mountedPanels]);
+
+  const dynamicTriggerMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of mountedTriggers) {
+      if (!map.has(entry.value)) map.set(entry.value, entry.id);
+    }
+    return map;
+  }, [mountedTriggers]);
+
+  const getPanelId = useCallback(
+    (val: string) => dynamicPanelMap.get(val) ?? staticScan.mountedPanelIds.get(val),
+    [dynamicPanelMap, staticScan],
   );
+
+  const getTriggerId = useCallback(
+    (val: string) =>
+      dynamicTriggerMap.get(val) ?? staticScan.triggerIds.get(val) ?? tabDomId(baseId, val),
+    [baseId, dynamicTriggerMap, staticScan],
+  );
+
+  const tabStopValue = useMemo<string | null>(() => {
+    const enabled =
+      mountedTriggers.length > 0
+        ? mountedTriggers.filter((t) => !t.disabled).map((t) => t.value)
+        : staticScan.enabledValues;
+    if (enabled.includes(activeValue)) return activeValue;
+    return enabled[0] ?? null;
+  }, [activeValue, mountedTriggers, staticScan]);
 
   const handleChange = useCallback(
     (next: string) => {
@@ -293,7 +402,7 @@ export function Tabs<K extends string = string>(props: TabsProps<K>) {
         (props.onChange as (key: string) => void)(next);
       } else {
         if (props.value === undefined) setUncontrolled(next);
-        (props.onValueChange as ((key: string) => void) | undefined)?.(next);
+        props.onValueChange?.(next);
       }
     },
     [props],
@@ -302,12 +411,24 @@ export function Tabs<K extends string = string>(props: TabsProps<K>) {
   const ctxValue = useMemo<TabsContextValue>(
     () => ({
       baseId,
-      value: isLegacy ? props.active : current,
+      value: activeValue,
+      tabStopValue,
       onValueChange: handleChange,
-      hasPanel,
+      getPanelId,
+      getTriggerId,
       registerPanel,
+      registerTrigger,
     }),
-    [baseId, isLegacy, isLegacy ? props.active : current, handleChange, hasPanel, registerPanel],
+    [
+      activeValue,
+      baseId,
+      getPanelId,
+      getTriggerId,
+      handleChange,
+      registerPanel,
+      registerTrigger,
+      tabStopValue,
+    ],
   );
 
   if (isLegacy) {

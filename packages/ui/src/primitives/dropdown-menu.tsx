@@ -7,7 +7,7 @@
  * `MenuLabel`, preserving the Esc-layer stack, viewport clamping and auto-flip, pointer context
  * menu anchoring (`anchorRect` + `anchorOwner`), and keyboard arrow navigation.
  */
-import { cloneElement, isValidElement, useCallback, useState } from "react";
+import { Children, Fragment, cloneElement, isValidElement, useCallback, useState } from "react";
 import type {
   AriaAttributes,
   CSSProperties,
@@ -16,6 +16,8 @@ import type {
   ReactNode,
   RefObject,
 } from "react";
+import { Button, IconButton } from "../components/actions/button/button";
+import { InlineIconButton } from "../components/actions/button/inline-icon-button";
 import { Dropdown } from "../components/overlays/dropdown/dropdown";
 import type { DropdownPortal } from "../components/overlays/dropdown/dropdown";
 import {
@@ -34,6 +36,8 @@ import type { AnchorRect } from "../components/overlays/portal-panel/context-men
 import { flattenChildren } from "./children";
 
 export interface DropdownMenuTriggerProps {
+  /** Forward trigger behaviour directly onto a single custom child component in uncontrolled mode. */
+  asChild?: boolean;
   children?: ReactNode;
 }
 
@@ -101,11 +105,71 @@ function resolvePortal(
 }
 
 interface TriggerChildProps {
+  role?: string;
   onClick?: (e: ReactMouseEvent<HTMLElement>) => void;
   expanded?: boolean;
   ariaHaspopup?: string;
   "aria-haspopup"?: AriaAttributes["aria-haspopup"];
   "aria-expanded"?: AriaAttributes["aria-expanded"];
+}
+
+const INTERACTIVE_TAGS = new Set(["button", "a", "input", "summary"]);
+const KNOWN_BUTTON_COMPONENTS = new Set<unknown>([Button, IconButton, InlineIconButton]);
+
+function isKnownInteractiveElement(el: ReactElement<TriggerChildProps>, asChild: boolean): boolean {
+  if (asChild || KNOWN_BUTTON_COMPONENTS.has(el.type)) return true;
+  if (typeof el.type === "string") {
+    return INTERACTIVE_TAGS.has(el.type) || el.props.role === "button";
+  }
+  return false;
+}
+
+function hasInteractiveOrComponentDescendant(nodes: ReactNode): boolean {
+  for (const child of Children.toArray(nodes)) {
+    if (!isValidElement(child)) continue;
+    if (child.type === Fragment) {
+      if (
+        hasInteractiveOrComponentDescendant(
+          (child as ReactElement<{ children?: ReactNode }>).props.children,
+        )
+      ) {
+        return true;
+      }
+      continue;
+    }
+    if (typeof child.type !== "string") return true;
+    const role = (child.props as { role?: string }).role;
+    if (
+      INTERACTIVE_TAGS.has(child.type) ||
+      child.type === "select" ||
+      child.type === "textarea" ||
+      role === "button"
+    ) {
+      return true;
+    }
+    const nested = (child as ReactElement<{ children?: ReactNode }>).props.children;
+    if (nested !== undefined && hasInteractiveOrComponentDescendant(nested)) return true;
+  }
+  return false;
+}
+
+function ariaMenuAttrs(
+  childProps: TriggerChildProps,
+  isMenuSurface: boolean,
+  open: boolean,
+): Partial<TriggerChildProps> {
+  const injected: Partial<TriggerChildProps> = {};
+  if (
+    isMenuSurface &&
+    childProps["aria-haspopup"] === undefined &&
+    childProps.ariaHaspopup === undefined
+  ) {
+    injected["aria-haspopup"] = "menu";
+  }
+  if (childProps["aria-expanded"] === undefined && childProps.expanded === undefined) {
+    injected["aria-expanded"] = open;
+  }
+  return injected;
 }
 
 export function DropdownMenu({
@@ -134,6 +198,7 @@ export function DropdownMenu({
   );
 
   let rawTriggerChildren: ReactNode = null;
+  let triggerAsChild = false;
   let hasTrigger = false;
   let contentProps: DropdownMenuContentProps | null = null;
   const fallbackChildren: ReactNode[] = [];
@@ -141,7 +206,9 @@ export function DropdownMenu({
   for (const child of flattenChildren(children)) {
     if (isValidElement(child) && child.type === DropdownMenuTrigger) {
       hasTrigger = true;
-      rawTriggerChildren = (child as ReactElement<DropdownMenuTriggerProps>).props.children;
+      const tProps = (child as ReactElement<DropdownMenuTriggerProps>).props;
+      rawTriggerChildren = tProps.children;
+      triggerAsChild = Boolean(tProps.asChild);
     } else if (isValidElement(child) && child.type === DropdownMenuContent) {
       contentProps = (child as ReactElement<DropdownMenuContentProps>).props;
     } else {
@@ -151,35 +218,86 @@ export function DropdownMenu({
 
   let triggerNode: ReactNode = rawTriggerChildren;
   if (hasTrigger) {
+    const isControlled = controlledOpen !== undefined;
+    const isMenuSurface = contentProps === null || !contentProps.bare;
     const triggerItems = flattenChildren(rawTriggerChildren);
-    if (triggerItems.length === 1 && isValidElement(triggerItems[0])) {
+
+    if (isControlled) {
+      // Controlled callers already own when `open` changes (for example via their own button
+      // `onClick` or textarea input state in `ChannelComposer`), so never inject `onClick`.
+      // Only annotate a single interactive/component trigger when rendering a `role="menu"` surface.
+      if (isMenuSurface && triggerItems.length === 1 && isValidElement(triggerItems[0])) {
+        const triggerEl = triggerItems[0] as ReactElement<TriggerChildProps>;
+        if (
+          typeof triggerEl.type !== "string" ||
+          isKnownInteractiveElement(triggerEl, triggerAsChild)
+        ) {
+          const injected = ariaMenuAttrs(triggerEl.props, true, open);
+          if (Object.keys(injected).length > 0) {
+            triggerNode = cloneElement(triggerEl, injected);
+          }
+        }
+      }
+    } else if (
+      triggerItems.length === 1 &&
+      isValidElement(triggerItems[0]) &&
+      isKnownInteractiveElement(triggerItems[0] as ReactElement<TriggerChildProps>, triggerAsChild)
+    ) {
       const triggerEl = triggerItems[0] as ReactElement<TriggerChildProps>;
       const childProps = triggerEl.props;
-      const shouldWireToggle = controlledOpen === undefined || childProps.onClick === undefined;
-      const isMenuSurface = contentProps === null || !contentProps.bare;
-      const injected: Partial<TriggerChildProps> = {};
-
-      if (shouldWireToggle) {
-        injected.onClick = (e: ReactMouseEvent<HTMLElement>) => {
+      const injected: Partial<TriggerChildProps> = {
+        ...ariaMenuAttrs(childProps, isMenuSurface, open),
+        onClick: (e: ReactMouseEvent<HTMLElement>) => {
           childProps.onClick?.(e);
           if (!e.defaultPrevented) {
             setOpen(!open);
           }
-        };
-      }
-      if (
-        isMenuSurface &&
-        childProps["aria-haspopup"] === undefined &&
-        childProps.ariaHaspopup === undefined
-      ) {
-        injected["aria-haspopup"] = "menu";
-      }
-      if (childProps["aria-expanded"] === undefined && childProps.expanded === undefined) {
-        injected["aria-expanded"] = open;
-      }
-
-      if (Object.keys(injected).length > 0) {
-        triggerNode = cloneElement(triggerEl, injected);
+        },
+      };
+      triggerNode = cloneElement(triggerEl, injected);
+    } else if (triggerItems.length > 0) {
+      if (!hasInteractiveOrComponentDescendant(rawTriggerChildren)) {
+        triggerNode = (
+          <button
+            type="button"
+            {...(isMenuSurface ? { "aria-haspopup": "menu" as const } : {})}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {rawTriggerChildren}
+          </button>
+        );
+      } else {
+        let annotatedFirstButton = false;
+        const annotatedItems = triggerItems.map((item) => {
+          if (
+            !annotatedFirstButton &&
+            isValidElement(item) &&
+            isKnownInteractiveElement(item as ReactElement<TriggerChildProps>, false)
+          ) {
+            annotatedFirstButton = true;
+            const injected = ariaMenuAttrs(
+              (item as ReactElement<TriggerChildProps>).props,
+              isMenuSurface,
+              open,
+            );
+            if (Object.keys(injected).length > 0) {
+              return cloneElement(item as ReactElement<TriggerChildProps>, injected);
+            }
+          }
+          return item;
+        });
+        triggerNode = (
+          <span
+            onClick={(e) => {
+              if (!e.defaultPrevented) {
+                setOpen(!open);
+              }
+            }}
+          >
+            {annotatedItems}
+          </span>
+        );
       }
     }
   }

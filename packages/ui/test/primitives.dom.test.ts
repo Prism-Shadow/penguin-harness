@@ -118,13 +118,20 @@ function normalizeIds(html: string): string {
   const seen = new Map<string, string>();
   return html.replace(
     /\b(id|for|aria-labelledby|aria-describedby|aria-controls)="([^"]+)"/g,
-    (_full, attr: string, rawId: string) => {
-      let token = seen.get(rawId);
-      if (token === undefined) {
-        token = `__id_${seen.size + 1}__`;
-        seen.set(rawId, token);
-      }
-      return `${attr}="${token}"`;
+    (_full, attr: string, rawIds: string) => {
+      const normalized = rawIds
+        .trim()
+        .split(/\s+/)
+        .map((rawId) => {
+          let token = seen.get(rawId);
+          if (token === undefined) {
+            token = `__id_${seen.size + 1}__`;
+            seen.set(rawId, token);
+          }
+          return token;
+        })
+        .join(" ");
+      return `${attr}="${normalized}"`;
     },
   );
 }
@@ -148,7 +155,7 @@ describe("cn()", () => {
     expect(cn("p-4", "!p-2")).toBe("!p-2");
   });
 
-  it("separates text-size, text-align, text-overflow, text-wrap, and text-color groups", () => {
+  it("separates text-size (including /lineHeight), text-align, text-overflow, text-wrap, and text-color groups", () => {
     expect(
       cn(
         "text-sm text-left text-ellipsis text-nowrap text-fg-muted",
@@ -159,15 +166,21 @@ describe("cn()", () => {
     expect(cn("text-sm text-fg", "text-[length:var(--custom)]")).toBe(
       "text-fg text-[length:var(--custom)]",
     );
+    expect(cn("text-sm/6", "text-fg")).toBe("text-sm/6 text-fg");
+    expect(cn("text-[14px]/5", "text-fg")).toBe("text-[14px]/5 text-fg");
+    expect(cn("text-sm/6", "text-xs")).toBe("text-xs");
   });
 
-  it("separates bg-attachment, bg-clip, bg-origin, bg-position, bg-repeat, bg-size, and bg-color", () => {
+  it("separates bg-attachment, bg-clip, bg-origin, bg-position, bg-repeat, bg-size, bg-blend, and bg-color", () => {
     expect(
       cn(
-        "bg-surface bg-fixed bg-clip-border bg-origin-border bg-center bg-no-repeat bg-cover",
-        "bg-card bg-scroll bg-clip-padding bg-origin-padding bg-top bg-repeat-x bg-contain",
+        "bg-surface bg-fixed bg-clip-border bg-origin-border bg-center bg-no-repeat bg-cover bg-blend-multiply",
+        "bg-card bg-scroll bg-clip-padding bg-origin-padding bg-top bg-repeat-x bg-contain bg-blend-screen",
       ),
-    ).toBe("bg-card bg-scroll bg-clip-padding bg-origin-padding bg-top bg-repeat-x bg-contain");
+    ).toBe(
+      "bg-card bg-scroll bg-clip-padding bg-origin-padding bg-top bg-repeat-x bg-contain bg-blend-screen",
+    );
+    expect(cn("bg-blend-multiply", "bg-card")).toBe("bg-blend-multiply bg-card");
     expect(cn("bg-card", "bg-no-repeat bg-center bg-cover")).toBe(
       "bg-card bg-no-repeat bg-center bg-cover",
     );
@@ -332,13 +345,50 @@ describe("Alert / Card / Tabs / Table / Label / Separator / Checklist static par
     expect(withPanels).toContain(
       'id="__id_1__" aria-selected="true" aria-controls="__id_2__" tabindex="0"',
     );
-    expect(withPanels).toContain(
-      'id="__id_3__" aria-selected="false" aria-controls="__id_4__" tabindex="-1"',
-    );
+    // Inactive unmounted panel must not leave a dangling aria-controls on its trigger.
+    expect(withPanels).toContain('id="__id_3__" aria-selected="false" tabindex="-1"');
     expect(withPanels).toContain(
       '<div role="tabpanel" id="__id_2__" aria-labelledby="__id_1__" tabindex="0">Active panel</div>',
     );
     expect(withPanels).not.toContain("Hidden panel");
+
+    // Collision-free domSlug ("." vs "_2e_"), Object.prototype key "constructor", custom IDs,
+    // first-enabled tabIndex=0 fallback, and dynamic <HumanLabel /> + sr-only badge naming.
+    function HumanLabel() {
+      return h("span", null, "Human Overview");
+    }
+    const edgeTabsHtml = renderStatic(
+      h(
+        Tabs,
+        null,
+        h(
+          TabsList,
+          null,
+          h(TabsTrigger, { value: "disabled-first", disabled: true }, "Disabled"),
+          h(TabsTrigger, { value: ".", id: "custom-dot-tab", badge: "1 update" }, h(HumanLabel)),
+          h(TabsTrigger, { value: "_2e_" }, "Literal"),
+          h(TabsTrigger, { value: "constructor" }, "Constructor"),
+        ),
+        h(
+          TabsContent,
+          { value: ".", id: "custom-dot-panel", forceMount: true },
+          "Force-mounted dot panel",
+        ),
+        h(TabsContent, { value: "constructor", forceMount: true }, "Constructor panel"),
+      ),
+    );
+    // With no initial active value and a disabled first tab, the first enabled trigger gets tabindex="0".
+    expect(edgeTabsHtml).toContain(
+      'id="custom-dot-tab" aria-selected="false" aria-controls="custom-dot-panel" tabindex="0"',
+    );
+    // Dynamic child component label is not overwritten by aria-label=". · 1 update".
+    expect(edgeTabsHtml).not.toContain('aria-label=". · 1 update"');
+    expect(edgeTabsHtml).toContain(
+      '<span>Human Overview</span><span class="sr-only"> · 1 update</span>',
+    );
+    expect(edgeTabsHtml).toContain('id="custom-dot-panel" aria-labelledby="custom-dot-tab"');
+    expect(edgeTabsHtml).toContain("-tab-_5f_2e_5f_");
+    expect(edgeTabsHtml).toContain("-tab-constructor");
   });
 
   it("navigates compound Tabs via ArrowRight/ArrowLeft/Home/End and honors e.preventDefault() in TabsTrigger onClick", async () => {
@@ -392,7 +442,7 @@ describe("Alert / Card / Tabs / Table / Label / Separator / Checklist static par
     expect(document.querySelector('[role="tabpanel"]')?.textContent).toBe("Panel A");
   });
 
-  it("renders valid single <thead><tr><th> markup for both shadcn TableHeader+TableRow+TableHead and legacy TableHead+TableHeaderCell", () => {
+  it("renders valid single <thead><tr><th> markup for shadcn TableHeader+TableRow, extracted HeaderRow, and legacy TableHead, and merges cell classNames with cn()", () => {
     const legacyHtml = renderStatic(
       h(
         Table,
@@ -426,9 +476,42 @@ describe("Alert / Card / Tabs / Table / Label / Separator / Checklist static par
         ),
       ),
     );
+    function ExtractedHeaderRow() {
+      return h(
+        TableRow,
+        null,
+        h(TableHead, null, "Name"),
+        h(TableHead, { align: "right" }, "Cost"),
+      );
+    }
+    const extractedRowHtml = renderStatic(
+      h(
+        Table,
+        null,
+        h(TableHeader, null, h(ExtractedHeaderRow)),
+        h(
+          TableBody,
+          null,
+          h(TableRow, null, h(TableCell, null, "alpha"), h(TableCell, { numeric: true }, "$1")),
+        ),
+      ),
+    );
     expect(shadcnHtml).toBe(legacyHtml);
-    expect(shadcnHtml.match(/<thead\b/g)).toHaveLength(1);
-    expect(shadcnHtml.match(/<tr\b/g)).toHaveLength(2);
+    expect(extractedRowHtml).toBe(legacyHtml);
+    expect(extractedRowHtml.match(/<thead\b/g)).toHaveLength(1);
+    expect(extractedRowHtml.match(/<tr\b/g)).toHaveLength(2);
+
+    const flushCellHtml = renderStatic(
+      h(
+        Table,
+        null,
+        h(TableHeader, null, h(TableRow, null, h(TableHead, { className: "p-0" }, "FlushHead"))),
+        h(TableBody, null, h(TableRow, null, h(TableCell, { className: "p-0" }, "FlushCell"))),
+      ),
+    );
+    expect(flushCellHtml).not.toContain("px-3");
+    expect(flushCellHtml).not.toContain("py-2");
+    expect(flushCellHtml).toContain("p-0");
   });
 
   it("renders standalone Label as a native <label> in both htmlFor and wrapped-input forms, and Separator with accessible role", () => {
@@ -553,8 +636,20 @@ describe("Dialog, AlertDialog, ReportDialog, and DropdownMenu DOM parity & guard
     }
   });
 
-  it("wires DialogDescription to aria-describedby, omits dangling aria-labelledby when headerless, forwards ref/style/data-*, and merges DialogBody className", async () => {
+  it("wires custom DialogTitle/DialogDescription IDs, runs React 19 callback ref cleanups once, and isolates closed nested Dialogs", async () => {
     const panelRef = createRef<HTMLDivElement>();
+    const cleanupCalls: string[] = [];
+    const callbackRefCalls: Array<HTMLDivElement | null> = [];
+    const callbackRef = (el: HTMLDivElement | null) => {
+      callbackRefCalls.push(el);
+      if (el !== null) {
+        return () => {
+          cleanupCalls.push("cleaned");
+        };
+      }
+      return undefined;
+    };
+
     await mount(
       h(
         Dialog,
@@ -565,8 +660,8 @@ describe("Dialog, AlertDialog, ReportDialog, and DropdownMenu DOM parity & guard
           h(
             DialogHeader,
             null,
-            h(DialogTitle, null, "Title"),
-            h(DialogDescription, null, "Helpful subtitle"),
+            h(DialogTitle, { id: "my-dlg-title" }, "Title"),
+            h(DialogDescription, { id: "my-dlg-desc" }, "Helpful subtitle"),
           ),
           h(DialogBody, { className: "p-0" }, "Body"),
         ),
@@ -576,23 +671,48 @@ describe("Dialog, AlertDialog, ReportDialog, and DropdownMenu DOM parity & guard
     expect(panelRef.current).toBe(panel);
     expect(panel.getAttribute("data-testid")).toBe("custom-dlg");
     expect(panel.style.maxWidth).toBe("420px");
-    expect(panel.getAttribute("aria-labelledby")).toBe(document.querySelector("h2")!.id);
-    expect(panel.getAttribute("aria-describedby")).toBe(document.querySelector("p")!.id);
+    expect(panel.getAttribute("aria-labelledby")).toBe("my-dlg-title");
+    expect(panel.getAttribute("aria-describedby")).toBe("my-dlg-desc");
     const body = document.querySelector<HTMLDivElement>('[data-slot="body"]')!;
     expect(body.className).toContain("p-0");
     expect(body.className).not.toContain("px-4");
     await unmountAll();
+    expect(panelRef.current).toBeNull();
 
+    // React 19 cleanup callback ref: invokes cleanup once on unmount and never calls callbackRef(null).
     await mount(
       h(
         Dialog,
         { open: true, onOpenChange: () => {} },
-        h(DialogContent, null, h(DialogBody, null, "Headerless without ariaLabel")),
+        h(
+          DialogContent,
+          { ref: callbackRef },
+          h(
+            DialogBody,
+            null,
+            "Headerless outer dialog with closed nested Dialog",
+            h(
+              Dialog,
+              { open: false, onOpenChange: () => {} },
+              h(
+                DialogContent,
+                null,
+                h(DialogHeader, null, h(DialogTitle, null, "Nested closed title")),
+                h(DialogDescription, null, "Nested closed desc"),
+              ),
+            ),
+          ),
+        ),
       ),
     );
     const barePanel = document.querySelector<HTMLDivElement>('[role="dialog"]')!;
     expect(barePanel.hasAttribute("aria-labelledby")).toBe(false);
     expect(barePanel.hasAttribute("aria-describedby")).toBe(false);
+    expect(callbackRefCalls).toHaveLength(1);
+    expect(callbackRefCalls[0]).toBe(barePanel);
+    await unmountAll();
+    expect(cleanupCalls).toEqual(["cleaned"]);
+    expect(callbackRefCalls).toHaveLength(1);
   });
 
   it("renders AlertDialog with identical portal DOM to ConfirmModal, supports JSX glyph nodes, and rejects standalone AlertDialogAction", async () => {
@@ -779,6 +899,139 @@ describe("Dialog, AlertDialog, ReportDialog, and DropdownMenu DOM parity & guard
     await mount(h(ControlledMenu));
     await fire(trigger(), new MouseEvent("click", { bubbles: true }));
     expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    await unmountAll();
+
+    // Uncontrolled plain text trigger wraps in <button type="button"> and toggles on click.
+    await mount(
+      h(
+        DropdownMenu,
+        null,
+        h(DropdownMenuTrigger, null, "Plain Actions"),
+        h(DropdownMenuContent, { label: "Plain" }, h(DropdownMenuItem, null, "Row")),
+      ),
+    );
+    expect(trigger().textContent).toBe("Plain Actions");
+    await fire(trigger(), new MouseEvent("click", { bubbles: true }));
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    await unmountAll();
+
+    // Uncontrolled multi-child trigger (<Button>Open</Button><span>Hint</span>) toggles without <button><button> nesting.
+    await mount(
+      h(
+        DropdownMenu,
+        null,
+        h(
+          DropdownMenuTrigger,
+          null,
+          h(Button, { size: "sm" }, "Open"),
+          h("span", { "data-testid": "trigger-hint" }, "Hint"),
+        ),
+        h(DropdownMenuContent, { label: "Multi" }, h(DropdownMenuItem, null, "Row")),
+      ),
+    );
+    expect(document.querySelector("button button")).toBeNull();
+    await fire(
+      document.querySelector('[data-testid="trigger-hint"]')!,
+      new MouseEvent("click", { bubbles: true }),
+    );
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    await fire(trigger(), new MouseEvent("click", { bubbles: true }));
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await unmountAll();
+
+    // Controlled non-button bare anchor (e.g. ChannelComposer WallpaperSurface + textarea) never receives injected onClick.
+    const onControlledChange = vi.fn();
+    await mount(
+      h(
+        DropdownMenu,
+        { open: true, onOpenChange: onControlledChange },
+        h(
+          DropdownMenuTrigger,
+          null,
+          h("div", { "data-testid": "composer-anchor" }, h("textarea", { "aria-label": "Msg" })),
+        ),
+        h(DropdownMenuContent, { bare: true }, h("div", { role: "listbox" }, "Suggestions")),
+      ),
+    );
+    const anchor = document.querySelector('[data-testid="composer-anchor"]')!;
+    expect(anchor.hasAttribute("aria-expanded")).toBe(false);
+    expect(anchor.hasAttribute("aria-haspopup")).toBe(false);
+    await fire(document.querySelector("textarea")!, new MouseEvent("click", { bubbles: true }));
+    expect(onControlledChange).not.toHaveBeenCalled();
+  });
+
+  it("preserves stateful component state when reordering keyed Fragments in CardHeader and keyed AlertDescriptions in Alert", async () => {
+    function StatefulBadge({ id }: { id: string }) {
+      const [count, setCount] = useState(0);
+      return h(
+        "button",
+        {
+          type: "button",
+          "data-badge-id": id,
+          onClick: () => setCount((c) => c + 1),
+        },
+        `${id}:${count}`,
+      );
+    }
+
+    function ReorderableSurface() {
+      const [order, setOrder] = useState<readonly string[]>(["a", "b"]);
+      return h(
+        "div",
+        null,
+        h(
+          "button",
+          {
+            type: "button",
+            "data-testid": "swap",
+            onClick: () => setOrder((prev) => [...prev].reverse()),
+          },
+          "Swap",
+        ),
+        h(
+          Card,
+          null,
+          h(
+            CardHeader,
+            null,
+            order.map((id) => h(Fragment, { key: id }, h(StatefulBadge, { id: `card-${id}` }))),
+          ),
+        ),
+        h(
+          Alert,
+          { tone: "info" },
+          order.map((id) =>
+            h(AlertDescription, { key: id }, h(StatefulBadge, { id: `alert-${id}` })),
+          ),
+        ),
+      );
+    }
+
+    await mount(h(ReorderableSurface));
+    await fire(
+      document.querySelector('[data-badge-id="card-a"]')!,
+      new MouseEvent("click", { bubbles: true }),
+    );
+    await fire(
+      document.querySelector('[data-badge-id="alert-a"]')!,
+      new MouseEvent("click", { bubbles: true }),
+    );
+    expect(document.querySelector('[data-badge-id="card-a"]')!.textContent).toBe("card-a:1");
+    expect(document.querySelector('[data-badge-id="alert-a"]')!.textContent).toBe("alert-a:1");
+
+    await fire(
+      document.querySelector('[data-testid="swap"]')!,
+      new MouseEvent("click", { bubbles: true }),
+    );
+
+    const cardBadges = [...document.querySelectorAll('[data-badge-id^="card-"]')].map(
+      (el) => el.textContent,
+    );
+    const alertBadges = [...document.querySelectorAll('[data-badge-id^="alert-"]')].map(
+      (el) => el.textContent,
+    );
+    expect(cardBadges).toEqual(["card-b:0", "card-a:1"]);
+    expect(alertBadges).toEqual(["alert-b:0", "alert-a:1"]);
   });
 
   it("preserves CardAction attributes and emits zero jsxDEV key warnings on multi-child CardAction and Alert", () => {
