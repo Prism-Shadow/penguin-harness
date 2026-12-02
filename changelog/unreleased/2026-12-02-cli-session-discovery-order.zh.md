@@ -3,6 +3,7 @@
 - **Date:** 2026-12-02
 - **Type:** fix
 - **Scope:** `cli`, `server`
+- **PR:** [#2026](https://github.com/Prism-Shadow/penguin-harness/pull/2026)
 - **Issue:** [#2012](https://github.com/Prism-Shadow/penguin-harness/issues/2012)
 
 [English](2026-12-02-cli-session-discovery-order.md)
