@@ -162,10 +162,12 @@ export class AuthService implements Auth, AuthVerifier {
   /**
    * Startup seeding (idempotent): creates the built-in admin and runs every contributed
    * first-admin step (the initial Project's provisioning among them) when the users table is
-   * empty. A step that fails leaves its own effects rolled back (the Project row goes with
-   * the failure, provisionInitialProject), the user row is removed, and the server retries
-   * on the next startup — the delete happens LAST and any failure it itself hits is attached
-   * to the original error instead of replacing it.
+   * empty. A step that fails unwinds the steps that completed before it — each handed back
+   * its undo (FirstAdminCreatedHook), run newest-first BEFORE the user row is removed, so no
+   * row a step left referencing this user can turn the delete into a foreign-key error that
+   * masks the failure and leaves the seed half-done for good. The delete happens LAST and
+   * any failure it itself hits is attached as a note; the original error stays the thrown
+   * one, and the server retries the whole seed on the next startup.
    *
    * A step may re-assemble the App mid-loop (the fresh root's first Project lists its
    * preinstalled modules, hmr/platform.ts): that disposes the tree this service belongs to
@@ -197,17 +199,29 @@ export class AuthService implements Auth, AuthVerifier {
         createdAt: this.clock.now().toISOString(),
       };
       this.users.insert(user);
+      // What the completed steps handed back to undo themselves, in completion order; a
+      // later step's failure unwinds them newest-first (see the doc above).
+      const undos: Array<() => void | Promise<void>> = [];
       try {
         for (const hook of this.firstAdminHooks) {
-          await hook.onFirstAdminCreated(user, true);
+          const undo = await hook.onFirstAdminCreated(user, true);
+          if (typeof undo === "function") undos.push(undo);
         }
       } catch (err) {
-        // The seeded user is removed so the next startup retries the whole seed — but the
-        // failure that got us here is the one that matters: a step that left a row
-        // referencing this user (its own rollback is what keeps that from happening,
-        // services/project-service.ts) would make the delete fail with a foreign-key error,
-        // and surfacing THAT instead would mask the hook's diagnosis. The delete's failure
-        // rides along, named for what it is; the original error stays the thrown one.
+        for (const undo of undos.reverse()) {
+          try {
+            await undo();
+          } catch (undoErr) {
+            // Best effort, newest-first: a step whose undo failed has its rows reported
+            // here, and the user delete below answers whatever still references it.
+            console.error(
+              `[auth] seeding rollback: a completed step's undo failed ` +
+                `(${undoErr instanceof Error ? undoErr.message : String(undoErr)}); continuing`,
+            );
+          }
+        }
+        // The seeded user is removed so the next startup retries the whole seed. A delete
+        // that still fails is named for what it is; the hook's diagnosis stays the error.
         try {
           this.users.delete(user.userId);
         } catch (rollbackErr) {

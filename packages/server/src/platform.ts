@@ -592,7 +592,7 @@ export class CompanyModule {}
  * HttpModule.accessProbe).
  */
 @Module({
-  children: [HttpModule, HmrRoutes, HealthRoutes, HandshakeRoutes],
+  children: [HttpModule, HmrRoutes, HealthRoutes, HandshakeRoutes, VersionRoutes],
   exports: [Http],
 })
 export class HttpCoreModule {}

@@ -239,17 +239,25 @@ describe("the HTTP surface's name across the rename", () => {
     // createApp resolves the surface per request; the pre-split generation names it
     // `ApiModule` only, and the fallback keeps it resolved (and the pairing route's
     // exemption from the same-origin write check with it) instead of the resolver throwing
-    // out of the fallback's try.
+    // out of the fallback's try. The restored generation's own surface stands in for the
+    // real one: its own-origin rule exempts exactly the pairing route, as the pre-seam
+    // platform's own-origin groups did.
     const t = await createTestApp();
     try {
       const tree = t.boot.tree;
       const older = {
-        api: <T>(module: string, alias: string): T =>
-          module === "HttpCoreModule"
-            ? ((() => {
-                throw new Error(`no api '${alias}' on module '${module}'`);
-              })() as T)
-            : tree.api<T>(module, alias),
+        api: <T>(module: string, alias: string): T => {
+          if (module === "HttpCoreModule") {
+            throw new Error(`no api '${alias}' on module '${module}'`);
+          }
+          if (module === "ApiModule") {
+            return {
+              ownOrigin: (path: string) =>
+                path.replace(/\/+$/, "") === "/api/builtin-browser/extension/pair",
+            } as T;
+          }
+          return tree.api<T>(module, alias);
+        },
       } as unknown as ModuleTree;
       const control = {
         current: async () => ({
@@ -281,13 +289,19 @@ describe("the HTTP surface's name across the rename", () => {
 
   it("ownOrigin: the resolver keeps the last surface across a swap window", async () => {
     // Both names missing (a tree mid-dispose) resolves to nothing new: the current() wrapper
-    // keeps the last one, and a pre-boot throw lands on the runtime's legacy path rule.
+    // keeps the last one, and a pre-boot throw lands on the runtime's legacy path rule. The
+    // stub refuses only the two surface names — the App's other resolvers (the error log, the
+    // settings store, access, auth) read the real tree, as createApp's construction does.
     const t = await createTestApp();
     try {
+      const tree = t.boot.tree;
       const older = {
-        api: (): never => {
-          throw new Error("no api 'Http' on module 'HttpCoreModule'");
-        },
+        api: <T>(module: string, alias: string): T =>
+          module === "HttpCoreModule" || module === "ApiModule"
+            ? ((() => {
+                throw new Error(`no api '${alias}' on module '${module}'`);
+              })() as T)
+            : tree.api<T>(module, alias),
       } as unknown as ModuleTree;
       const control = {
         current: async () => ({

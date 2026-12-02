@@ -22,7 +22,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { AuthVerifier, UserFinder } from "@prismshadow/penguin-library-auth";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { HttpModule, HttpErrorSink } from "../src/http/app.js";
-import { handleError } from "@prismshadow/penguin-library-http/errors";
+import { HttpError, handleError } from "../src/http/errors.js";
 import { hmrRoutes } from "../src/hmr/routes.js";
 import { healthRoutes } from "../src/http/routes/health.js";
 import { WebModule } from "../src/http/routes/contributions.js";
@@ -306,9 +306,19 @@ describe("the HTTP core's error sink", () => {
   });
 
   it("answers the handler's error, not the sink's failure, when the sink is broken", async () => {
+    // The group throws an HttpError, whose public message handleError maps through: the
+    // assertion reads it back, proving the handler's error answered, not the sink's own.
+    const { id, ...data } = failing;
+    const broken: Contributed = (() => {
+      const g = new Hono<AppEnv>();
+      g.all(failing.only ?? "*", () => {
+        throw new HttpError(500, "internal", "broken group");
+      });
+      return { id, from: "test", data, code: g };
+    })();
     const app = assemble([], {
       contributions: {
-        routes: [throwingGroup(failing)],
+        routes: [broken],
         errorSink: [
           {
             id: "test.errorSink",
@@ -338,8 +348,9 @@ describe("the HTTP core's error sink", () => {
       },
     });
 
-    // The handler's plain Error answers 500 (handleError); a sink or probe failure inside
-    // onError must never replace it with something else, nor leave the response unsettled.
+    // The handler's own error answers, mapped through handleError; a sink or probe failure
+    // inside onError must never replace it with something else, nor leave the response
+    // unsettled — and the message on the wire is the handler's, not the sink's.
     const res = await app.fetch("/api/broken/p1", TOKEN);
     expect(res.status).toBe(500);
     const body = (await res.json()) as { error: { message: string } };

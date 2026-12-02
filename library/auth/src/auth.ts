@@ -81,10 +81,21 @@ export abstract class AuthVerifier {
 export abstract class FirstAdminCreatedHook {
   /**
    * Called once per seeded admin, after the user row exists and before `seedAdmin` answers.
-   * A rejection fails the seed: the user row is rolled back and the server retries on the
-   * next startup — the same contract the initial Project's provisioning always had.
+   * A rejection fails the seed: the steps that completed before it undo themselves, the
+   * user row is rolled back, and the server retries on the next startup — the same contract
+   * the initial Project's provisioning always had.
+   *
+   * A completed step hands back what undoes it — a callback (or a promise of one) that
+   * removes whatever it left behind that references the seeded user, or nothing when there
+   * is nothing to undo. `seedAdmin` keeps the callbacks of the steps that completed and
+   * runs them newest-first when a later step fails, BEFORE removing the user row, so that
+   * delete cannot die on a foreign key a completed step created (the Project row naming its
+   * owner). A step's own failure undoes the step itself before it propagates.
    */
-  abstract onFirstAdminCreated(user: UserRow, isAdmin: boolean): Promise<void>;
+  abstract onFirstAdminCreated(
+    user: UserRow,
+    isAdmin: boolean,
+  ): void | (() => void | Promise<void>) | Promise<void | (() => void | Promise<void>)>;
 }
 
 /**

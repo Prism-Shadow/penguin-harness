@@ -161,7 +161,6 @@ import { agentConfigRoutes } from "./http/routes/agent-config.js";
 import { agentTracesRoutes } from "./http/routes/agent-traces.js";
 import { usageRoutes } from "./http/routes/usage.js";
 import { agentSessionsRoutes, sessionsRoutes } from "./http/routes/sessions.js";
-import { versionRoutes } from "./http/routes/version.js";
 import { machinesRoutes } from "@prismshadow/penguin-library-machine/routes";
 import { UsageRecorder } from "./runtime/usage-recorder.js";
 import { previewRoutes } from "./http/routes/preview.js";
@@ -424,7 +423,13 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
     try {
       return boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("HttpCoreModule", "Http");
     } catch {
-      return boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http");
+      try {
+        return boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http");
+      } catch {
+        // Neither name on this generation (a tree mid-dispose): no surface to ask until the
+        // swap settles — the runtime's own legacy path rule answers meanwhile.
+        return {};
+      }
     }
   });
   const ownOrigin = (path: string): boolean => {

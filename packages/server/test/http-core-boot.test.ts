@@ -12,7 +12,12 @@
  * part of it that would drag Projects in).
  */
 import { describe, expect, it } from "vitest";
-import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
+import type {
+  IfaceTable,
+  ManifestTable,
+  ModuleClass,
+  ModuleDef,
+} from "@prismshadow/penguin-core/kernel";
 import { bootModules, moduleDefOf } from "@prismshadow/penguin-core/kernel";
 import { usePreinstallExclusions } from "@prismshadow/penguin-core";
 import { HmrHost, hmrControl } from "@prismshadow/penguin-hmr";
@@ -54,7 +59,7 @@ import { makeTempRoot, removeTempRoot, testConfig } from "./helpers.js";
 
 /** The capability nodes, pre-built over the claim — platformDef's own list. */
 function capabilityInstances(caps: HmrCapabilities): Map<ModuleClass, object> {
-  return new Map([
+  const entries: Array<[ModuleClass, object]> = [
     [RuntimeConfig, new RuntimeConfig(caps)],
     [RuntimeDb, new RuntimeDb(caps)],
     [RuntimeChannels, new RuntimeChannels(caps)],
@@ -65,7 +70,8 @@ function capabilityInstances(caps: HmrCapabilities): Map<ModuleClass, object> {
     [RuntimeDesktop, new RuntimeDesktop(caps)],
     [RuntimeAuthState, new RuntimeAuthState(caps)],
     [RuntimeResourceGroups, new RuntimeResourceGroups(() => true)],
-  ]);
+  ];
+  return new Map(entries);
 }
 
 describe("the HTTP core boots without the desktop bridge or the plugin market", () => {
@@ -91,14 +97,29 @@ describe("the HTTP core boots without the desktop bridge or the plugin market", 
     resources.register(HMR_CONTROL_RESOURCE_ID, ctl);
     resources.register(HMR_OVERRIDES_RESOURCE_ID, []);
     const claim = claimHmrCapabilities(resources);
-    if (claim.kind !== "claimed") throw new Error(`the claim was ${claim.kind}: ${claim.reason}`);
+    if (claim.kind !== "claimed") {
+      throw new Error(
+        claim.kind === "refused" ? `the claim was refused: ${claim.reason}` : "the claim was bare",
+      );
+    }
     const caps = claim.caps;
 
     const { default: table } = await import("../src/ifaces.json");
     const manifests = table.modules as ManifestTable;
     const instances = capabilityInstances(caps);
     const def = (cls: Parameters<typeof moduleDefOf>[0], replace?: Record<string, ModuleDef>) =>
-      moduleDefOf(cls, { manifests, instances, replace });
+      moduleDefOf(cls, {
+        manifests,
+        instances,
+        replace: replace === undefined ? undefined : new Map(Object.entries(replace)),
+      });
+    // A stand-in satisfies the kernel's post-boot shape check: every method the interface
+    // table declares for the provision, as a function that answers nothing — nothing in
+    // this reduced tree reaches for one.
+    const stubbed = (ref: string): Record<string, () => Promise<null>> => {
+      const methods = (table as unknown as IfaceTable).ifaces[ref]!.methods;
+      return Object.fromEntries(Object.keys(methods).map((m) => [m, async () => null]));
+    };
     // The two Observability nodes that read the Project domain stand aside; the group's
     // error sink — the part the HTTP core asks for — boots in full.
     const noProjects: Record<string, ModuleDef> = {
@@ -110,20 +131,31 @@ describe("the HTTP core boots without the desktop bridge or the plugin market", 
           contributes: {},
           children: [],
         },
-        create: () => ({ api: { UsageRecording: {} } }),
+        create: () => ({
+          api: {
+            UsageRecording: stubbed(manifests["UsageRecorder"]!.provides["UsageRecording"]!),
+          },
+        }),
       },
       UsageServiceProvider: {
         manifest: {
           name: "UsageServiceProvider",
           requires: {},
+          // The provisions keep the table's own aliases — `usageQueries`/`service` — so
+          // every ref resolves the way the real node's does.
           provides: {
-            UsageQueries: manifests["UsageServiceProvider"]!.provides["UsageQueries"]!,
-            UsageService: manifests["UsageServiceProvider"]!.provides["UsageService"]!,
+            usageQueries: manifests["UsageServiceProvider"]!.provides["usageQueries"]!,
+            service: manifests["UsageServiceProvider"]!.provides["service"]!,
           },
           contributes: {},
           children: [],
         },
-        create: () => ({ api: { UsageQueries: {}, UsageService: {} } }),
+        create: () => ({
+          api: {
+            usageQueries: stubbed(manifests["UsageServiceProvider"]!.provides["usageQueries"]!),
+            service: stubbed(manifests["UsageServiceProvider"]!.provides["service"]!),
+          },
+        }),
       },
     };
     const treeRoot: ModuleDef = {
@@ -151,7 +183,9 @@ describe("the HTTP core boots without the desktop bridge or the plugin market", 
     };
     let tree: Awaited<ReturnType<typeof bootModules>> | null = null;
     try {
-      tree = await bootModules(treeRoot, { ifaces: manifests.ifaces, resources });
+      // The interface table rides the same json the platform boots from (workbenches does
+      // the same): the whole document carries it, the manifests are the `modules` member.
+      tree = await bootModules(treeRoot, { ifaces: table as unknown as IfaceTable, resources });
       // The groups the core must not require are simply absent from the tree.
       expect(tree.has("DesktopBridgeModule")).toBe(false);
       expect(tree.has("PluginMarketModule")).toBe(false);
@@ -180,8 +214,8 @@ describe("the HTTP core boots without the desktop bridge or the plugin market", 
         }),
       );
       expect(version.status).toBe(200);
-      const body = (await version.json()) as { currentVersion?: string };
-      expect(typeof body.currentVersion).toBe("string");
+      const body = (await version.json()) as { version?: string };
+      expect(typeof body.version).toBe("string");
     } finally {
       tree?.dispose();
       channels.dispose();

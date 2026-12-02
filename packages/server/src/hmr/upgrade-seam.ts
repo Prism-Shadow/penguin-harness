@@ -89,12 +89,12 @@ export function platformUpgradeDeps(
       // (an installed runtime does the same two-step in reverse, through the platform's
       // ApiModule compatibility alias).
       try {
-        return tree.api<UpgradeSurface>("HttpCoreModule", "Http");
+        return tree.api<UpgradeSurface>("HttpCoreModule", "Http") ?? null;
       } catch {
         // No HttpCoreModule on this generation.
       }
       try {
-        return tree.api<UpgradeSurface>("ApiModule", "Http");
+        return tree.api<UpgradeSurface>("ApiModule", "Http") ?? null;
       } catch {
         return null;
       }

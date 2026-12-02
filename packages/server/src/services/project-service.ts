@@ -116,7 +116,7 @@ export class InitialProjectHooks implements FirstAdminCreatedHook {
   /** The hook the contribution binds — the one this component contributes. */
   @Bind("InitialProjectHooks.firstAdmin") firstAdminHook!: FirstAdminCreatedHook;
 
-  onFirstAdminCreated(user: UserRow, isAdmin: boolean): Promise<void> {
+  onFirstAdminCreated(user: UserRow, isAdmin: boolean): Promise<void | (() => void)> {
     return this.projectService.provisionInitialProject(user, isAdmin);
   }
 
@@ -124,11 +124,3 @@ export class InitialProjectHooks implements FirstAdminCreatedHook {
     this.firstAdminHook = this;
   }
 }
-
-/**
- * The first-admin seed's rollback seam: what a failed first-admin step of THIS domain
- * undoes (services/project-service.ts). The auth service calls it before it removes the
- * seeded user row, so the delete cannot die on a foreign key the step created — the
- * failure that used to mask the hook's own error and leave the seed half-done forever.
- */
-export type FirstAdminRollback = (user: UserRow) => Promise<void>;
