@@ -148,7 +148,7 @@ describe("AgentTasks", { timeout: 30_000 }, () => {
       sender: "user",
       text: buildSkillsMessage(["benchmark-design"], "Evaluate the report."),
     });
-    const drivers = t.boot.tree.api<SessionDrivers>("SessionRuntimeModule", "SessionDrivers");
+    const drivers = t.boot.tree.api<SessionDrivers>("SessionStoreModule", "SessionDrivers");
     expect(drivers.driverOf(first.sessionId)).toBe(userId);
   });
 

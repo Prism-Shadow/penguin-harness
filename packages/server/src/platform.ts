@@ -255,7 +255,7 @@ import { OrgCache, OrgCacheScopeParticipant } from "@prismshadow/penguin-library
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule } from "./http/app.js";
 import { WebModule, WebShell } from "./http/routes/contributions.js";
-import { AgentApiModule } from "./amsp/module.js";
+import { AgentApiModule, AmspRoutes } from "./amsp/module.js";
 
 /**
  * The platform's module tree: the root module and its children, in one place.
@@ -435,23 +435,22 @@ export class ModelAuthModule {}
     SessionDriverRegistry,
     AgentStateStore,
     SchedulesRepo,
+    SessionsScopeParticipant,
+  ],
+  exports: [SessionIndex, SessionOrigins, SessionDrivers, AgentState, Schedules],
+})
+export class SessionStoreModule {}
+
+@Module({
+  children: [
     Scheduler,
     CoreSessionLoaders,
     DefaultTitleGenerators,
     SessionsModule,
-    SessionApiRoutes,
-    SchedulerRoutes,
-    EventsRoutes,
     HostAgentTasksProvider,
     SessionRunsScopeParticipant,
-    SessionsScopeParticipant,
   ],
   exports: [
-    SessionIndex,
-    SessionOrigins,
-    SessionDrivers,
-    AgentState,
-    Schedules,
     Scheduling,
     Sessions,
     SessionServiceIface,
@@ -563,7 +562,6 @@ export class TracesModule {}
     InstalledAgentSkillsProvider,
     AgentScopeParticipant,
     AgentRunDirsScopeParticipant,
-    AgentRoutes,
   ],
   exports: [
     AgentIndex,
@@ -584,6 +582,12 @@ export class AgentsModule {}
 export class WorkspaceModule {}
 
 @Module({
+  children: [MessagingBindingsRepo],
+  exports: [MessagingBindings],
+})
+export class MessagingStoreModule {}
+
+@Module({
   children: [
     FeishuSdkProvider,
     TelegramTransportProvider,
@@ -592,12 +596,11 @@ export class WorkspaceModule {}
     WeChatTransportProvider,
     WeChatScanTransportProvider,
     DefaultMessagingTuning,
-    MessagingBindingsRepo,
     MessagingConversationsRepo,
     MessagingModule,
     MessagingAccountsModule,
   ],
-  exports: [Messaging, MessagingBindings],
+  exports: [Messaging],
 })
 export class MessagingHubModule {}
 
@@ -607,8 +610,14 @@ export class MessagingHubModule {}
  * Project deletion reach for leave the group, as OrgCache.
  */
 @Module({
-  children: [OrgCacheRepo, OrganizationModule, OrgRoutes, OrgCacheScopeParticipant],
-  exports: [OrgCache, OrgService, OrgScheduler],
+  children: [OrgCacheRepo, OrgCacheScopeParticipant],
+  exports: [OrgCache],
+})
+export class OrgStoreModule {}
+
+@Module({
+  children: [OrganizationModule],
+  exports: [OrgService, OrgScheduler],
 })
 export class CompanyModule {}
 
@@ -652,7 +661,7 @@ export class ApiModule {}
  * owns the `engines` slot a plugin contributes a faster engine to (./workbenches/engines.ts).
  */
 @Module({
-  children: [AgentStateHistoryModule, WorkbenchService, WorkbenchRoutes],
+  children: [AgentStateHistoryModule, WorkbenchService],
   exports: [Workbenches],
 })
 export class WorkbenchesModule {}
@@ -712,6 +721,9 @@ export class PluginModulesModule {}
     ModelStoreModule,
     ProjectsModule,
     ModelAuthModule,
+    SessionStoreModule,
+    MessagingStoreModule,
+    OrgStoreModule,
     SessionRuntimeModule,
     ObservabilityModule,
     TracesModule,
@@ -730,6 +742,13 @@ export class PluginModulesModule {}
     SessionForwardRoutes,
     ProjectsRoutes,
     ProjectAdminRoutes,
+    SessionApiRoutes,
+    SchedulerRoutes,
+    EventsRoutes,
+    AgentRoutes,
+    OrgRoutes,
+    WorkbenchRoutes,
+    AmspRoutes,
     HistoryRoutes,
     HistoryLinesRoutes,
     WorkbenchesModule,

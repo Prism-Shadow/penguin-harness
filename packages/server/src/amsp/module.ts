@@ -84,7 +84,7 @@ export class AmspRoutes {
 
 /** The Agent API: per-Agent settings and keys in web.db, and the public AMSP routes. */
 @Module({
-  children: [AgentApiRepo, AmspRoutes, AgentApiScopeParticipant],
+  children: [AgentApiRepo, AgentApiScopeParticipant],
   exports: [AgentApi],
 })
 export class AgentApiModule {}
