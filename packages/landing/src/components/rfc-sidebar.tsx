@@ -222,6 +222,7 @@ export function RfcTreeView({ locale, headingId }: { locale: string; headingId?:
       heading={S.rfcs.sectionAll}
       headingId={headingId}
       storageKey={RFC_TREE_COLLAPSED_STORAGE_KEY}
+      defaultStatusFilter="merged"
       renderLink={renderRouterLink}
       labels={{
         heading: S.rfcs.sectionAll,
@@ -229,6 +230,11 @@ export function RfcTreeView({ locale, headingId }: { locale: string; headingId?:
         collapseAll: S.rfcs.collapseAll,
         expandNode: S.rfcs.expandNode,
         collapseNode: S.rfcs.collapseNode,
+        filterMerged: S.rfcs.filterMerged,
+        filterOpen: S.rfcs.filterOpen,
+        filterAll: S.rfcs.filterAll,
+        openRevisions: S.rfcs.openRevisions,
+        draftBadge: S.rfcs.draftBadge,
       }}
     />
   );

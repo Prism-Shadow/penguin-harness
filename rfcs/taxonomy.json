@@ -1,0 +1,106 @@
+[
+  {
+    "key": "meta",
+    "label": "Meta",
+    "children": [
+      { "key": "PRFC-0022-rfc-invariant", "rfcId": "PRFC-0022-rfc-invariant" }
+    ]
+  },
+  {
+    "key": "modules-and-plugins",
+    "label": "Modules & Plugins",
+    "children": [
+      {
+        "key": "PRFC-0001-module",
+        "rfcId": "PRFC-0001-module",
+        "children": [
+          { "key": "PRFC-0010-ui-modules", "rfcId": "PRFC-0010-ui-modules" },
+          { "key": "PRFC-0024-cli-modules", "rfcId": "PRFC-0024-cli-modules" },
+          { "key": "PRFC-0025-module-pass", "rfcId": "PRFC-0025-module-pass" }
+        ]
+      },
+      {
+        "key": "PRFC-0003-plugin",
+        "rfcId": "PRFC-0003-plugin",
+        "children": [
+          { "key": "PRFC-0004-plugin-scope", "rfcId": "PRFC-0004-plugin-scope" },
+          { "key": "PRFC-0005-plugin-versioning", "rfcId": "PRFC-0005-plugin-versioning" },
+          { "key": "PRFC-0006-plugin-distribution", "rfcId": "PRFC-0006-plugin-distribution" },
+          { "key": "PRFC-0012-chat-bots", "rfcId": "PRFC-0012-chat-bots" },
+          { "key": "PRFC-0027-plugin-features", "rfcId": "PRFC-0027-plugin-features" }
+        ]
+      }
+    ]
+  },
+  {
+    "key": "harness",
+    "label": "Harness",
+    "children": [
+      {
+        "key": "observability",
+        "label": "Observability",
+        "children": [
+          { "key": "PRFC-0008-telemetry", "rfcId": "PRFC-0008-telemetry" }
+        ]
+      },
+      {
+        "key": "agent",
+        "label": "Agent",
+        "children": [
+          { "key": "PRFC-0009-sandbox", "rfcId": "PRFC-0009-sandbox" },
+          { "key": "PRFC-0015-agent-state", "rfcId": "PRFC-0015-agent-state" },
+          {
+            "key": "PRFC-0014-workflow",
+            "rfcId": "PRFC-0014-workflow",
+            "children": [
+              { "key": "PRFC-0020-agent-workbench", "rfcId": "PRFC-0020-agent-workbench" }
+            ]
+          },
+          { "key": "PRFC-0017-session-surface", "rfcId": "PRFC-0017-session-surface" },
+          { "key": "PRFC-0018-amsp", "rfcId": "PRFC-0018-amsp" },
+          {
+            "key": "PRFC-0019-rsi-toolkits",
+            "rfcId": "PRFC-0019-rsi-toolkits",
+            "children": [
+              { "key": "PRFC-0028-rsi-api", "rfcId": "PRFC-0028-rsi-api" }
+            ]
+          },
+          { "key": "PRFC-0016-company-proposals", "rfcId": "PRFC-0016-company-proposals" },
+          { "key": "PRFC-0040-model-thinking-capabilities", "rfcId": "PRFC-0040-model-thinking-capabilities" },
+          { "key": "PRFC-0041-tiered-cache-pricing", "rfcId": "PRFC-0041-tiered-cache-pricing" },
+          { "key": "PRFC-0042-readonly-inspection-tools", "rfcId": "PRFC-0042-readonly-inspection-tools" },
+          { "key": "PRFC-0043-lossless-model-switch", "rfcId": "PRFC-0043-lossless-model-switch" },
+          { "key": "PRFC-0044-codemode", "rfcId": "PRFC-0044-codemode" },
+          { "key": "PRFC-0045-model-compaction-threshold", "rfcId": "PRFC-0045-model-compaction-threshold" },
+          { "key": "PRFC-0046-configurable-compaction", "rfcId": "PRFC-0046-configurable-compaction" }
+        ]
+      },
+      {
+        "key": "runtime",
+        "label": "Runtime",
+        "children": [
+          { "key": "PRFC-0002-hmr", "rfcId": "PRFC-0002-hmr" },
+          { "key": "PRFC-0007-schema-migrations", "rfcId": "PRFC-0007-schema-migrations" },
+          { "key": "PRFC-0011-single-socket", "rfcId": "PRFC-0011-single-socket" },
+          { "key": "PRFC-0026-authorization", "rfcId": "PRFC-0026-authorization" },
+          { "key": "PRFC-0029-resource-identity", "rfcId": "PRFC-0029-resource-identity" },
+          { "key": "PRFC-0030-canonical-api-routing", "rfcId": "PRFC-0030-canonical-api-routing" },
+          { "key": "PRFC-0031-api-transport", "rfcId": "PRFC-0031-api-transport" }
+        ]
+      },
+      {
+        "key": "distribution",
+        "label": "Distribution",
+        "children": [
+          {
+            "key": "PRFC-0021-distros",
+            "rfcId": "PRFC-0021-distros",
+            "children": [
+              { "key": "PRFC-0023-harness-meta", "rfcId": "PRFC-0023-harness-meta" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+]

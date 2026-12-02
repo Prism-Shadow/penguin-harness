@@ -1,6 +1,6 @@
 # 设计 RFC（PRFC）
 
-这个目录是 PenguinHarness 的设计 RFC 面：一份文档记一个设计决定，文件名 `PRFC-NNNN-slug.md`。这里的每份文档都迁自设计仓库 [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design)（同名文件居其 `rfcs/` 目录下）。迁移按两种状态全收：已落地于设计仓默认分支的文档，与仍被 open 或 draft 设计 PR 携带的草案。已落地的文档在这个目录里；每份草案随它自己的 PR 进来，在那之前索引行只写文件名、不带链接。
+这个目录是 PenguinHarness 的设计 RFC 面：一份文档记一个设计决定，文件名 `PRFC-NNNN-slug.md`。已落地的文档直接保存在本目录；尚未合入的 Open / Draft 草案随各自 PR 存在，并在站内索引里链向对应 GitHub PR。
 
 [English](README.md)
 
@@ -18,7 +18,7 @@
 
 每份文档保留标题行（`# PRFC-NNNN …`）、元数据列表与正文；节名沿用 Rust RFC 模板（[TEMPLATE.md](TEMPLATE.md)）。每份 RFC 是一对——`PRFC-NNNN-slug.md` 英文与 `PRFC-NNNN-slug.zh.md` 中文，同一份设计的两语版本——两个文件顶部各有语言链接，可在两者之间切换；下面的索引链到英文文件。
 
-- **头部只写不会变的事**：`Feature Name`、`Start Date`，可选的 `Related`（相关 RFC）。不写 PR 条目、不写 `Rev` 行、不写来源标记；CI 会拒绝它们。
+- **头部只写不会变的事**：`Feature Name`、`Start Date`、`Category`（[taxonomy.json](taxonomy.json) 中的分组名或父级 RFC 如 `PRFC-0003`；未分类的 RFC 会被 CI 拒绝），以及可选的 `Related`（相关 RFC）。不写 PR 条目、不写 `Rev` 行、不写来源标记；CI 会拒绝它们。
 - **`## Invariants` 可选**（[PRFC-0022](PRFC-0022-rfc-invariant.zh.md)）：没有必须一直成立的性质的文档省略这一节。
 - **每份文档以 `## Changes` 收尾**：每次修订记为一个 SemVer `### vX.Y.Z` 标题，自 `v1.0.0` 起；中文版记录同样的版本。
 

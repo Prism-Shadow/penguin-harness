@@ -29,9 +29,9 @@ Read `artspec.config.json` at the repository root first to learn this repository
    - Name files `<PREFIX>-NNNN-<kebab-slug>.md` (and `<PREFIX>-NNNN-<kebab-slug>.<lang>.md` for every secondary language in `languages`).
    - Pick the next unused 4-digit number across both landed files and open `request-for-comments` PRs. Never reuse a retired or existing number.
 3. **Immutable static header — NEVER write PR links or revisions by hand**:
-   - Keep only timeless metadata at the top: `Feature Name`, `Start Date`, and optional `Related` RFC links.
+   - Keep only timeless metadata at the top: `Feature Name`, `Start Date`, optional `Category` (required when `<rfcs.dir>/taxonomy.json` exists and the RFC is not listed there — set to a valid group path or parent RFC such as `Modules & Plugins` or `PRFC-0003`), and optional `Related` RFC links.
    - **Forbidden in headers**: `RFC PR`, `PRFC PR`, `Implementation PR`, `Updated by`, `Rev`, `修订`, or provenance blockquotes. CI rejects them.
-   - The site computes **Version** (highest SemVer under `## Changes`), **Latest PR** and per-version release PRs (all PRs labeled `rfcs.label` that edit the file), and **Updated** date automatically.
+   - The site computes **Version** (highest SemVer under `## Changes`), **Latest PR** and per-version release PRs (all PRs labeled `rfcs.label` or touching the RFC file), and **Updated** date automatically.
 4. **Optional `## Invariants`** (or localized heading configured in `rfcs.headings`):
    - Omit when the design carries no permanent property.
    - When present, include only properties that pass three checks: **speaks concepts** (references defined concepts, not file paths), **matters** (breaking it defeats the RFC's purpose), and **survives implementation** (holds even if every implementing file is rewritten).
