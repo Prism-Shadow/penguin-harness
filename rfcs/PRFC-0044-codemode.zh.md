@@ -27,7 +27,7 @@ Penguin 已经有 Session 级工具权限、MCP 连接、审批和 Trace。脚�
 
 ### 在当前 Session 启用
 
-Agent 的 `agent_state/system_config.yaml` 接受以下设置。省略或显式设为 `"off"` 时，模型看到原有工具目录和提示词，CLI 执行请求返回 `codemode_disabled`。设为 `"on"` 后，模型保留直接工具，并多看到一个 `codemode`。宿主在执行时检查同一个开关。只有 CodeMode 已启用且现有 Skill 提示开关打开时，才把该 Skill 的元数据纳入模型提示词。子 Session 遵循自己的有效配置、工具权限和子代理深度限制。
+Agent 的 `agent_state/system_config.yaml` 接受以下设置。省略或显式设为 `"off"` 时，模型看到原有工具目录和提示词，内置 `codemode` 不出现在该目录中。设为 `"on"` 后，模型保留直接工具，并多看到一个 `codemode`。宿主在两条入口的执行时都会再次核对有效开关。CodeMode 关闭时，拒绝发生在准入之前：宿主不分配 `execution_id`，也不发出 `CodemodeResult`。CLI 执行以退出码 1 结束，stdout 保持为空，stderr 写入稳定错误码 `codemode_disabled` 和一条可展示说明。若内置 `codemode` 调用仍到达宿主，其配对的 `tool_call_output` 为 `fatal`，正文携带相同错误码和同一句说明。只有 CodeMode 已启用且现有 Skill 提示开关打开时，才把该 Skill 的元数据纳入模型提示词。子 Session 遵循自己的有效配置、工具权限和子代理深度限制。
 
 ```yaml
 codemode:
@@ -101,7 +101,8 @@ Skill 讲使用方法。工具名、参数、返回字段和能否执行均由�
 
 - **定位与授权。** Agent 子进程已有 `PENGUIN_PROJECT_ID`、`PENGUIN_AGENT_ID` 和 `PENGUIN_SESSION_ID`，用于定位。宿主从可信上下文核对 Project 权限、Session 归属和本次运行的调用身份。CLI 还须证明请求来自本次运行及其外层工具调用，例如通过宿主签发的短期凭据或等价的受信通道。通用 `PENGUIN_API_TOKEN`、调用方提供的 ID 或 `input` 中的值均不能证明这一点。首版 CLI 只向自己的活跃运行提交脚本。
 - **在原运行内执行。** CLI 复用原运行的工具目录、审批回调、取消信号和执行阶段。从 `exec_command` 发起的调用可在该命令等待时进入执行器，避免排在正在等它的那一轮之后。外层 Shell 仍按普通调用审批。CodeMode 内部启动的工具进程继承宿主记录的来源，同一条 CodeMode 调用链再次进入时会被拒绝。
-- **交付结果。** 宿主接受执行后分配 `execution_id`。内置工具把下列结果放入配对的 `tool_call_output`。CLI 的 `--json` 向 stdout 写一个同样结构的 JSON 对象，诊断写 stderr。默认输出供人阅读。`completed` 退出 0，`aborted` 或 `fatal` 退出 1。参数错误（如文件和 `-` 同时给出）退出 2。执行前的准入失败退出 1，向 stderr 报告原因，不分配执行 ID。CLI 收到 Ctrl+C 时取消本次执行。断线后不自动重发脚本。
+- **交付结果。** 准入通过之后，宿主才分配 `execution_id`，下列结构方才适用。内置工具把 `CodemodeResult` 放入配对的 `tool_call_output`。CLI 的 `--json` 向 stdout 写一个同样结构的 JSON 对象，诊断写 stderr。默认输出供人阅读。`completed` 退出 0，`aborted` 或 `fatal` 退出 1。参数错误（如文件和 `-` 同时给出）退出 2。准入前的拒绝退出 1，向 stderr 报告稳定错误码和可展示说明，stdout 保持为空，不分配 `execution_id`。CLI 收到 Ctrl+C 时取消本次执行。断线后不自动重发脚本。
+- **CodeMode 关闭时。** 省略 `codemode.mode` 或设为 `"off"` 时，内置工具不出现在面向模型的目录中；宿主仍在执行时再次核对有效开关。关闭导致的拒绝仅限准入前：无 `execution_id`、无 `CodemodeResult`、不启动 Worker。CLI 以退出码 1 结束，stderr 为 `codemode_disabled` 和说明句「此 Session 未启用 CodeMode。」，stdout 为空。若内置 `codemode` 调用仍到达宿主（例如陈旧提示词），配对的 `tool_call_output` 为 `fatal`，正文携带 `codemode_disabled` 和同一句说明。两条路径均不得伪造 `execution_id` 或序列化 `CodemodeResult`。
 
 CLI 的脚本来源必须为文件或标准输入二选一。参数来源可以省略，或从 `--input-json`、`--input-file` 中选一种。两个入口只接受 JSON 对象作为 `input`，省略时绑定为空对象 `{}`，在本次执行内提供只读视图。两种文件选项都在调用方的文件访问范围内解析，并沿用受保护路径规则。参数中的 ID 或路径只是数据，脚本使用它们取数时照常经过会话工具审批。宿主在启动 Worker 前校验 `input` 的类型和 UTF-8 序列化长度，按本 RFC 规定的 512 KB 上限执行。CLI 的 JSON 语法错误、根类型错误、超限或参数来源冲突均在准入前退出 2，内置工具报告参数错误。此时不派发子调用。
 
@@ -133,7 +134,7 @@ interface CodemodeResult {
 
 `output` 是脚本返回的 JSON 值。顶层无返回值映射为 `null`，其他不能无损表示为 JSON 的值以 `invalid_result` 结束。超出上下文预算时，宿主返回有效的 JSON 预览并标记 `output_truncated: true`。超过硬上限则以 `fatal` 和 `result_too_large` 收尾。取消或外层审批拒绝记为 `aborted`，未捕获的脚本错误记为 `fatal`。这两类失败均返回 `output: null`，`error` 给出稳定错误码和可展示的说明。失败的执行还会返回有界的 `completed_calls`，列出失败前已结束的调用。该摘要让模型知道哪些调用已经完成，避免重复执行；由于不携带工具参数或原始中间载荷，它不能替代重新读取这些结果。每次独立提交都有自己的执行 ID。
 
-`detached_promises` 不是失败。脚本在仍有未等待调用在途时返回，结果为 `status: "completed"`、正常 `output`，并附带一条 `warnings`，其 `code` 为 `detached_promises`。宿主取消在途调用，把它们记为 `cancelled`，由侧文件保留这一事实；这些被取消的调用不进入 `completed_calls`。外层结果和子调用拒绝使用的稳定错误码包括 `invalid_result`、`result_too_large`、`stalled_promise`、`approval_denied`、`approval_unavailable`、`sandbox_fault` 和 `worker_exited`；`detached_promises` 是上述完成场景对应的警告码。
+`detached_promises` 不是失败。脚本在仍有未等待调用在途时返回，结果为 `status: "completed"`、正常 `output`，并附带一条 `warnings`，其 `code` 为 `detached_promises`。宿主取消在途调用，把它们记为 `cancelled`，由侧文件保留这一事实；这些被取消的调用不进入 `completed_calls`。稳定错误码包含 `codemode_disabled`，它仅在准入前使用，不出现在 `CodemodeResult` 内。`CodemodeResult.error` 与子调用拒绝使用的稳定错误码包括 `invalid_result`、`result_too_large`、`stalled_promise`、`approval_denied`、`approval_unavailable`、`sandbox_fault` 和 `worker_exited`；`detached_promises` 是上述完成场景对应的警告码。
 
 按上例的包清单内容，两种入口应产生这样的执行结果。`cm_example` 代表本次分配的 ID。
 
@@ -229,7 +230,7 @@ interface SessionTools {
 
 ### 5. Trace、恢复与验收
 
-为每次提交分配 `execution_id`，并记录 `entrypoint` 为 `tool` 或 `cli`。嵌套调用各有 `tool_call_id`，当存在外层工具调用时以 `parent_tool_call_id` 关联。`origin` 始终只表示子 Session 链。
+每次准入通过的提交分配 `execution_id`，并记录 `entrypoint` 为 `tool` 或 `cli`。嵌套调用各有 `tool_call_id`，当存在外层工具调用时以 `parent_tool_call_id` 关联。`origin` 始终只表示子 Session 链。
 
 | 发起方式 | 主 Trace 中的模型消息 | 执行记录的归属 |
 | --- | --- | --- |
@@ -243,7 +244,7 @@ interface SessionTools {
 实现与 RFC 分开合入。首版验收覆盖以下可观察的行为。
 
 1. **两个入口，三种源码来源。** 在同一 Session 用内置工具、CLI 文件和标准输入运行包清单示例。先省略 `input`，再把同一对象分别作为内置参数、`--input-json` 和 `--input-file` 提交。比较 `output`、终态、截断和嵌套审批，覆盖成功与部分拒绝。各次执行的 ID 可以不同。错误的参数类型、参数来源冲突及超过 512 KB 的输入均不得启动子调用。
-2. **权限与终止。** 覆盖 `off`、跨 Project、缺少当前活跃运行的可信绑定、CLI 递归、旧审批客户端、并发等待和 Session 取消。被拒调用不得执行。兼容 HMR 后可回答原审批，销毁 Environment 后所有待审项均结束。
+2. **权限与终止。** CodeMode 关闭或省略时，确认内置工具不在目录中；两条入口均在准入前拒绝，CLI 的 stderr 或内置 `tool_call_output` 的 fatal 正文携带 `codemode_disabled` 与「此 Session 未启用 CodeMode。」，CLI 的 stdout 为空，且不产生 `execution_id` 或 `CodemodeResult`；运行中关闭开关时，执行时再次核对应得到相同拒绝。另覆盖跨 Project、缺少当前活跃运行的可信绑定、CLI 递归、旧审批客户端、并发等待和 Session 取消。被拒调用不得执行。兼容 HMR 后可回答原审批，销毁 Environment 后所有待审项均结束。
 3. **Trace 与发布产物。** 两条入口均可按执行 ID 找到子调用。中间文件内容不进入模型历史，单文件导入可重放主对话，离线发行产物可以完成同一次读取。
 4. **上下文和运行效率。** 在 Harbor 对同一模型、工具和输入比较直接调用与 CodeMode，分开报告单次读取、批量过滤和多页关联。逐项核对答案和证据，再比较进入模型的工具输出字节、模型输入 Token、模型请求次数与经过的时间。批量场景输入 Token 下降 30% 是待检验目标，工具调用次数与总耗时须实测。
 
