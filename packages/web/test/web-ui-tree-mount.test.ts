@@ -793,7 +793,7 @@ describe("R4 deferred view-transition sync & same-store handoff", () => {
       // Now the browser invokes the deferred view-transition callback: route + navigation commit atomically!
       // Note: React Router's startViewTransition callback awaits its internal renderPromise, which
       // resolves during commit effects — so invoke it inside run() and await its completion after!
-      let vtDone: Promise<void> | void;
+      let vtDone: Promise<void> | void = undefined;
       await run(() => {
         vtDone = deferredCallback!();
       });
