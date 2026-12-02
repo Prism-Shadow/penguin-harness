@@ -356,7 +356,8 @@ export interface ProofSide {
   time: string;
   agent_state_version: string;
   benchmark_content_sha256: string;
-  bundle_sha256: string;
+  /** `null` when the evaluated agent state has no such Skill yet (a new Skill's baseline). */
+  bundle_sha256: string | null;
   metrics: ProofMetrics;
   runs_per_case: number;
   data_coverage: ProofDataCoverage;
@@ -374,6 +375,13 @@ export interface ProofOverride {
   approved_at: string;
   reason: string;
   acknowledged_regressions: readonly string[];
+}
+
+export interface ProofSignature {
+  alg: "ed25519";
+  key_id: string;
+  /** Base64url (unpadded) 64-byte raw Ed25519 signature over `"rsi-proof-sig-v1\0" || proof_sha256`. */
+  value: string;
 }
 
 export interface VerificationProof {
@@ -400,6 +408,7 @@ export interface VerificationProof {
   gate_decision: GateDecision;
   override: ProofOverride | null;
   candidate_hashes: Record<string, string>;
+  signature?: ProofSignature;
 }
 
 export interface RsiErrorEnvelope {

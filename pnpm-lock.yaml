@@ -1494,6 +1494,9 @@ importers:
       '@prismshadow/penguin-ui':
         specifier: workspace:*
         version: link:../ui
+      '@prismshadow/rsi-protocol':
+        specifier: workspace:*
+        version: link:../rsi-protocol
       artspec:
         specifier: https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz
         version: https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz

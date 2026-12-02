@@ -1466,37 +1466,39 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
             "Back up existing host config and incrementally install an observation hook by hook_id, with optional dry_run.",
           fields: {
             "request.hook_id":
-              "Optional stable hook identifier for idempotent install and uninstall.",
-            "request.agent_id": "Target agent identifier.",
-            "request.events":
-              "Lifecycle hook events to observe (for example session_start, post_tool_use, stop).",
-            "request.delivery":
-              "Delivery mode: native_log or local_buffer (native_log disabled when source_replay=false).",
+              "Stable hook identifier used for idempotent install and precise uninstall.",
+            "request.event": "Native event to observe: Stop or SessionEnd.",
+            "request.delivery": "Delivery mode; the current implementation supports local_buffer.",
             "request.dry_run":
               "When true, validate and preview config changes without writing files.",
-            "response.status":
+            "response.changed": "Whether this call actually changed the host configuration.",
+            "response.dry_run": "Whether this response is a dry_run preview.",
+            "response.hook.hook_id": "Identifier of the installed hook.",
+            "response.hook.status":
               "RSI protocol hook state: not_installed, pending_trust, active, or broken.",
-            "response.config_backup_paths":
-              "Backup file paths created before modifying host hook configs.",
-            "response.delivery_limits":
-              "Local buffer size and retention bounds (recommended 2 GB / 14 days).",
+            "response.hook.trust_status":
+              "Native trust state reported by the adapter: managed, trusted, untrusted, modified, or unknown.",
+            "response.hook.delivery":
+              "Adapter buffer progress (source_revision, pending_count, buffer_bytes).",
+            "response.changes": "Redacted list of configuration changes.",
           },
         },
         "hooks.status": {
           summary:
             "Return hook protocol state, external native trust state, definition hashes, and local delivery buffer progress.",
           fields: {
-            hook_id: "Hook identifier; omit the query parameter to receive a hooks array.",
-            status:
+            "hooks[].hook_id": "Hook identifier.",
+            "hooks[].status":
               "Protocol runtime state; enters pending_trust whenever native trust is untrusted or modified.",
-            trust_status:
+            "hooks[].trust_status":
               "Native trust state reported by the adapter: managed, trusted, untrusted, modified, or unknown.",
-            current_hash: "SHA-256 hash of the hook definition currently on disk.",
-            trusted_hash: "Last definition hash approved by the user or host policy.",
-            is_managed:
+            "hooks[].current_hash": "SHA-256 hash of the hook definition currently on disk.",
+            "hooks[].trusted_hash": "Last definition hash approved by the user or host policy.",
+            "hooks[].is_managed":
               "Whether host/enterprise management exempts the hook from manual trust prompts.",
-            delivery: "Adapter buffer progress (source_revision, pending_count, buffer_bytes).",
-            action_required:
+            "hooks[].delivery":
+              "Adapter buffer progress (source_revision, pending_count, buffer_bytes).",
+            "hooks[].action_required":
               "Explicit user action hint when intervention is needed (for example trust_hook).",
           },
         },
@@ -1606,10 +1608,19 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
             "request.prompt": "Prompt input for the case.",
             "request.candidate_skills": "Candidate skill names mounted for this isolated run.",
             "request.timeout_s": "Per-case timeout in seconds.",
+            "request.async":
+              "When true, return 202 with a job_id immediately and poll eval.jobs for the result.",
             "response.status": "Execution outcome: completed, failed, or timeout.",
             "response.session_id": "Generated session ID fetched later via traces.pull.",
             "response.duration_ms": "Elapsed case duration in milliseconds.",
             "response.cost_usd": "Optional estimated execution cost in USD.",
+            "response.artifacts": "Files left in the evaluation workspace with their digests.",
+            "response.artifacts[].rel_path": "Artifact relative path.",
+            "response.artifacts[].bytes": "Artifact size in bytes.",
+            "response.artifacts[].sha256": "Artifact content digest.",
+            "response.candidate_hashes": "Applied candidate skill names mapped to bundle digests.",
+            "response.job_id": "Job identifier returned by an asynchronous 202 response.",
+            "response.state": "Initial state queued for an asynchronous job.",
           },
         },
         SessionSnapshot: {
@@ -1683,6 +1694,9 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
               "Baseline v0 evaluation fingerprint, metrics, symmetric runs_per_case (>= 2), and coverage.",
             candidate:
               "Candidate v1 evaluation fingerprint, metrics, symmetric runs_per_case, and coverage.",
+            "baseline.bundle_sha256":
+              "Baseline skill bundle digest; null when the skill does not exist yet.",
+            "candidate.bundle_sha256": "Candidate skill bundle digest.",
             "baseline.metrics.tokens":
               "Baseline input and output token counts. They are part of the evaluation_id fingerprint.",
             "candidate.metrics.tokens":
@@ -1700,6 +1714,11 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
             override:
               "Manual approval metadata when overridden, or null when approved automatically.",
             candidate_hashes: "Map of skill name to bundle hash matching the skills[] request.",
+            signature:
+              "Optional L3 Ed25519 signature block; adapters must verify it when trusted keys are configured.",
+            "signature.key_id": "Stable identifier of the L3 public key used to sign.",
+            "signature.value":
+              'Base64url Ed25519 signature over "rsi-proof-sig-v1\\0" || proof_sha256.',
           },
         },
         RsiError: {

@@ -13,6 +13,14 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  computeEvaluationId,
+  computeProofSha256,
+  validateHookInstallRequest,
+  verifyVerificationProof,
+  type HookStatus,
+  type VerificationProof as WireVerificationProof,
+} from "@prismshadow/rsi-protocol";
+import {
   ALL_DOMAINS,
   ARCHITECTURE_PROFILES,
   PROOF_STEP_IDS,
@@ -293,6 +301,73 @@ describe("RSI_CATALOG_GROUPS and RSI_CATALOG_DOCS", () => {
     ]);
     expect(ERROR_RECOVERY_ACTIONS).toHaveLength(6);
     expect(new Set(ERROR_RECOVERY_ACTIONS.map((a) => a.id)).size).toBe(6);
+  });
+});
+
+describe("RSI catalog matches the real rsi-protocol contracts", () => {
+  it("accepts the hooks.install example through validateHookInstallRequest", () => {
+    const request = RSI_CATALOG_DOCS["hooks.install"].example.request;
+    const parsed = validateHookInstallRequest(request);
+    expect(parsed.hook_id).toBe("hk_codex_trace");
+    expect(parsed.event).toBe("Stop");
+    expect(parsed.delivery.mode).toBe("local_buffer");
+  });
+
+  it("shapes the hooks.status example as a HookStatus array", () => {
+    const example = RSI_CATALOG_DOCS["hooks.status"].example as unknown as {
+      hooks: HookStatus[];
+    };
+    expect(Array.isArray(example.hooks)).toBe(true);
+    expect(example.hooks.length).toBeGreaterThan(0);
+    for (const hook of example.hooks) {
+      expect(hook.hook_id).toBeTruthy();
+      expect(hook.status).toBeTruthy();
+      expect(hook.delivery).toBeTruthy();
+    }
+  });
+
+  it("passes the real 8-step verifier after evaluation ids and proof_sha256 are recomputed", () => {
+    const example = RSI_CATALOG_DOCS.VerificationProof.example as unknown as WireVerificationProof;
+    const proof = structuredClone(example);
+    for (const side of ["baseline", "candidate"] as const) {
+      proof[side].evaluation_id = computeEvaluationId({
+        benchmark_content_sha256: proof[side].benchmark_content_sha256,
+        bundle_sha256: proof[side].bundle_sha256,
+        agent_state_version: proof[side].agent_state_version,
+        runs_per_case: proof[side].runs_per_case,
+        metrics: proof[side].metrics,
+      });
+    }
+    proof.proof_sha256 = computeProofSha256(proof);
+
+    const skillNames = Object.keys(proof.candidate_hashes);
+    expect(skillNames).toHaveLength(1);
+    const name = skillNames[0]!;
+    const verdict = verifyVerificationProof(proof, {
+      target: proof.target,
+      skills: [{ name, bundle_sha256: proof.candidate.bundle_sha256! }],
+      base_hashes: { [name]: proof.baseline.bundle_sha256! },
+    });
+    expect(verdict).toEqual({ ok: true });
+  });
+
+  it("documents eval.run artifacts, candidate_hashes, and the async job response", () => {
+    const doc = RSI_CATALOG_DOCS["eval.run"];
+    const response = doc.example.response as Record<string, unknown>;
+    expect(response.artifacts).toEqual([
+      {
+        rel_path: expect.any(String),
+        bytes: expect.any(Number),
+        sha256: expect.any(String),
+      },
+    ]);
+    expect(response.candidate_hashes).toMatchObject({
+      "review-helper": expect.any(String),
+    });
+    const paths = doc.fields.map((field) => field.path);
+    expect(paths).toContain("response.artifacts");
+    expect(paths).toContain("response.candidate_hashes");
+    expect(paths).toContain("response.job_id");
   });
 });
 
