@@ -59,8 +59,10 @@ export interface FleetScope {
   projectId: string | null;
 }
 
-const sameScope = (a: FleetScope, b: FleetScope): boolean =>
-  a.userId === b.userId && a.projectId === b.projectId;
+/** Whether two scopes name the same user and Project. */
+export function sameFleetScope(a: FleetScope, b: FleetScope): boolean {
+  return a.userId === b.userId && a.projectId === b.projectId;
+}
 
 // ------------------------------------------------------------------ The account
 
@@ -72,6 +74,13 @@ export interface ServersAccount {
   machines: readonly FleetMachine[];
   /** The first read has answered — or there is none to make for this user. */
   settled: boolean;
+  /**
+   * A fleet read answered with the list itself for this scope: the machines it names are the
+   * authoritative inventory, and a reader that prunes or evicts against the list may act on it.
+   * False before the first answer and while the latest read failed — a list the server could not
+   * read says nothing about which machines are gone.
+   */
+  listRead: boolean;
   /** The last read's failure, in words and with its report for a failure; null when it answered. */
   error: ReactNode;
   /** Reads the list again now. */
@@ -81,6 +90,7 @@ export interface ServersAccount {
 const NONE: ServersAccount = {
   machines: [],
   settled: false,
+  listRead: false,
   error: null,
   refresh: async () => {},
 };
@@ -93,7 +103,7 @@ const accountListeners = new Set<() => void>();
  * account is never shown under a user or Project it was not read for.
  */
 export function serversAccountSnapshot(scope: FleetScope): ServersAccount {
-  return published !== null && sameScope(published.scope, scope) ? published.account : NONE;
+  return published !== null && sameFleetScope(published.scope, scope) ? published.account : NONE;
 }
 
 /** Hears every `publishServersAccount`; the returned function stops it. */
@@ -112,7 +122,7 @@ export function publishServersAccount(account: ServersAccount, scope: FleetScope
 
 /** Clears what was published for `scope` — the owning provider's unmount (its reader's call). */
 export function discardServersAccount(scope: FleetScope): void {
-  if (published !== null && sameScope(published.scope, scope)) {
+  if (published !== null && sameFleetScope(published.scope, scope)) {
     published = null;
     for (const listener of accountListeners) listener();
   }
@@ -280,9 +290,16 @@ export interface ServerFleet {
 
 let fleet: ServerFleet | null = null;
 
-/** Registers the reading of the machines, from the owning module's setup. */
-export function registerServerFleet(reading: ServerFleet): void {
+/**
+ * Registers the reading of the machines, from the owning module's setup. The returned function
+ * unregisters it — the owning module hands it to its teardown (`ctx.effect`), so a disposed
+ * module leaves no fleet behind and every wrapper falls back to answering nothing.
+ */
+export function registerServerFleet(reading: ServerFleet): () => void {
   fleet = reading;
+  return () => {
+    if (fleet === reading) fleet = null;
+  };
 }
 
 // ------------------------------------------------------------------ Consumers' wrappers

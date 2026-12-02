@@ -145,7 +145,7 @@ export function useAppCenter(
     projectId,
     hidden ? loadRemoteHidden : loadRemoteApps,
   );
-  const { settled: machinesSettled } = useServers();
+  const { listRead: machinesListed } = useServers();
   const catalogs = useRef(remotes);
   catalogs.current = remotes;
   useEffect(() => {
@@ -246,7 +246,11 @@ export function useAppCenter(
         return true;
       return appAwaited(
         key,
-        machinesSettled
+        // The machines' list itself was read (listRead): it is the authoritative inventory, and
+        // a machine it no longer names has really gone. Merely settled is not that — a fleet
+        // read that failed settles too, and pruning against a list the server could not read
+        // would drop a machine's saved apps for good.
+        machinesListed
           ? remotes.map((r) => ({ machineId: r.machine.machineId, answered: r.live }))
           : null,
       );

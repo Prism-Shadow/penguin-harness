@@ -21,7 +21,7 @@
  * deletes its line in the same change.
  */
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
-import { dirname, join, posix, relative } from "node:path";
+import { dirname, isAbsolute, join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -277,25 +277,56 @@ const ROOTS: readonly Root[] = [
 ];
 
 /**
+ * Whether `candidate` (a native path) lies within the scanned root `dir`: containment goes by
+ * the native relative path, not by a string prefix — a prefix with `/` misses Windows' `\`, and
+ * one without a separator would let a sibling directory (`web`, `web-plugin`) match.
+ */
+function withinRoot(dir: string, candidate: string): boolean {
+  const rel = relative(dir, candidate);
+  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+}
+
+/** The root-relative path as the findings and the baseline name it: always `/`-separated. */
+function reportedRel(dir: string, candidate: string): string {
+  return relative(dir, candidate).split(sep).join("/");
+}
+
+/** Answers whether `dir`/`rel` names a file (native paths; `rel` is `/`-separated). */
+function statFile(dir: string, rel: string): boolean {
+  try {
+    return statSync(join(dir, rel)).isFile();
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The root-relative file an alias specifier (`@prismshadow/penguin-web/internal`, a library
  * domain's `web` entry, a feature alias) lands on, through the alias table the app compiles with
  * (vite.config.ts's `libraryWebAliases`): the scanned root it sits in and the path under it.
- * `null` when nothing in a scanned root matches (the UI package, the server's types — outside
- * the scan); `undefined` when the alias matches but names no file, which fails the test rather
- * than silently narrowing it.
+ * The table's replacements and the roots are native paths, separators included — so the
+ * containment and the reported path handle Windows' `\` as they handle POSIX' `/`. `null` when
+ * nothing in a scanned root matches (the UI package, the server's types — outside the scan);
+ * `undefined` when the alias matches but names no file, which fails the test rather than
+ * silently narrowing it.
  */
-function resolveAlias(spec: string): { root: Root; rel: string } | null | undefined {
-  for (const { find, replacement } of libraryWebAliases) {
+function resolveAlias(
+  spec: string,
+  aliases: readonly { find: string | RegExp; replacement: string }[] = libraryWebAliases,
+  roots: readonly Root[] = ROOTS,
+  isFile: (dir: string, rel: string) => boolean = statFile,
+): { root: Root; rel: string } | null | undefined {
+  for (const { find, replacement } of aliases) {
     const match = typeof find === "string" ? (spec === find ? [spec] : null) : find.exec(spec);
     if (match === null) continue;
     const base = match.length > 1 ? replacement.replace("$1", match[1]!) : replacement;
     const candidates = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`];
     for (const candidate of candidates) {
-      const root = ROOTS.find((r) => candidate.startsWith(`${r.dir}/`));
+      const root = roots.find((r) => withinRoot(r.dir, candidate));
       if (root === undefined) return null; // the alias names a file outside the scanned roots
-      const rel = posix.relative(root.dir, candidate);
+      const rel = reportedRel(root.dir, candidate);
       try {
-        if (statSync(join(root.dir, rel)).isFile()) return { root, rel };
+        if (isFile(root.dir, rel)) return { root, rel };
       } catch {
         /* not a file: try the next candidate shape */
       }
@@ -483,6 +514,84 @@ describe("the import scan", () => {
       () => false,
     );
     expect(broken.unresolved).toEqual(["lib/a.ts: ./missing"]);
+  });
+});
+
+describe("alias resolution over native paths", () => {
+  /**
+   * Windows-style roots: the app's `src/` and a library web half, backslash separators and a
+   * drive letter — the shape `fileURLToPath` produces on Windows, which the real alias table's
+   * replacements then carry into `resolveAlias`.
+   */
+  const windowsRoots: readonly Root[] = [
+    { prefix: "", dir: "C:\\repo\\packages\\web\\src", rules: SRC_RULES },
+    {
+      prefix: "library/machine/src/web/",
+      dir: "C:\\repo\\library\\machine\\src\\web",
+      rules: libraryRules("C:\\repo\\library\\machine\\src\\web"),
+    },
+  ];
+  const machineAliases = [
+    {
+      find: /^@prismshadow\/penguin-library-machine\/web\/(.*)$/,
+      replacement: "C:\\repo\\library\\machine\\src\\web\\$1",
+    },
+  ];
+  const machineFile = (dir: string, rel: string) =>
+    dir === windowsRoots[1]!.dir && rel === "machines-account.tsx";
+
+  it("resolves a deep alias onto a Windows-style root, reported `/`-separated", () => {
+    const resolved = resolveAlias(
+      "@prismshadow/penguin-library-machine/web/machines-account",
+      machineAliases,
+      windowsRoots,
+      machineFile,
+    );
+    expect(resolved).toEqual({ root: windowsRoots[1], rel: "machines-account.tsx" });
+  });
+
+  it("resolves a whole-entry alias (no capture) onto a Windows-style root", () => {
+    const resolved = resolveAlias(
+      "@prismshadow/penguin-web/internal",
+      [
+        {
+          find: "@prismshadow/penguin-web/internal",
+          replacement: "C:\\repo\\packages\\web\\src\\internal.ts",
+        },
+      ],
+      windowsRoots,
+      (dir, rel) => dir === windowsRoots[0]!.dir && rel === "internal.ts",
+    );
+    expect(resolved).toEqual({ root: windowsRoots[0], rel: "internal.ts" });
+  });
+
+  it("does not take a sibling directory sharing a string prefix for the root", () => {
+    // `web` is a string prefix of `web-plugin`'s path; the native relative path refuses it.
+    const pluginRoot: Root = {
+      prefix: "packages/web-plugin/src/",
+      dir: "C:\\repo\\packages\\web-plugin\\src",
+      rules: libraryRules("C:\\repo\\packages\\web-plugin\\src"),
+    };
+    const appRoot: Root = { prefix: "", dir: "C:\\repo\\packages\\web", rules: SRC_RULES };
+    const resolved = resolveAlias(
+      "@prismshadow/penguin-library-machine/web/x",
+      [
+        { find: /^@prismshadow\/penguin-library-machine\/web\/(.*)$/, replacement: "C:\\repo\\packages\\web-plugin\\src\\$1" },
+      ],
+      [appRoot, pluginRoot],
+      (dir, rel) => dir === pluginRoot.dir && rel === "x.ts",
+    );
+    expect(resolved).toEqual({ root: pluginRoot, rel: "x.ts" });
+  });
+
+  it("answers null for an alias naming a file outside every root", () => {
+    const resolved = resolveAlias(
+      "@prismshadow/penguin-server/model-catalog",
+      [{ find: /^@prismshadow\/penguin-server\/model-catalog$/, replacement: "C:\\elsewhere\\catalog.ts" }],
+      windowsRoots,
+      () => true,
+    );
+    expect(resolved).toBeNull();
   });
 });
 

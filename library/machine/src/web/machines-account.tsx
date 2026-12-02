@@ -58,9 +58,10 @@ import {
   publishUserEvent,
   registerServerFleet,
   routeSessionEvent,
-  useAuth,
+  sameFleetScope,
+  useAuthIfAny,
   useLocalShown,
-  useProject,
+  useProjectIfAny,
 } from "@prismshadow/penguin-web/internal";
 import type { FleetMachine, FleetScope, ServersAccount } from "@prismshadow/penguin-web/internal";
 import type { UserEventHandler } from "@prismshadow/penguin-web-plugin";
@@ -82,12 +83,21 @@ export function subscribeMachinesChanged(listener: () => void): () => void {
   };
 }
 
-/** The machines' raw answer, as the domain's own surfaces read it. */
+/**
+ * The machines' raw answer, as the domain's own surfaces read it.
+ */
 export interface MachinesAccount {
   /** The list as last read; null before the first answer, and for a user with no machines to read. */
   state: MachinesResponse | null;
   /** The first read has answered — or there is none to make for this user. */
   settled: boolean;
+  /**
+   * A fleet read answered with the list itself for this scope: the machines it names are the
+   * authoritative inventory, and a reader that prunes or evicts against the list may act on it.
+   * False before the first answer and while the latest read failed — a list the server could not
+   * read says nothing about which machines are gone.
+   */
+  listRead: boolean;
   /** The last read's failure, in words and with its report for a failure; null when it answered. */
   error: ReactNode;
   /** Reads the list again now. */
@@ -99,17 +109,28 @@ export interface MachinesAccount {
 const NO_ACCOUNT: MachinesAccount = {
   state: null,
   settled: false,
+  listRead: false,
   error: null,
   refresh: async () => {},
   accept: () => {},
 };
 
-let account: MachinesAccount = NO_ACCOUNT;
+/** The account as published, with the user and Project it was read for: another scope's is not shown. */
+let account: { scope: FleetScope; value: MachinesAccount } | null = null;
 const accountListeners = new Set<() => void>();
 
-/** The machines' raw answer as it stands right now, for a reader outside React. */
+/**
+ * The machines' raw answer as it stands right now, for a reader outside React — the last
+ * published account, whatever scope it was read for (its `accept` is still the provider's).
+ * A render reads the account through {@link useMachines}, which masks it by its own scope.
+ */
 export function machinesAccountSnapshot(): MachinesAccount {
-  return account;
+  return account === null ? NO_ACCOUNT : account.value;
+}
+
+/** The machines' raw answer for `scope` — nothing of it while the published one is about another. */
+export function machinesAccountForScope(scope: FleetScope): MachinesAccount {
+  return account !== null && sameFleetScope(account.scope, scope) ? account.value : NO_ACCOUNT;
 }
 
 /** Hears every `publishMachinesAccount`; the returned function stops it. */
@@ -120,19 +141,36 @@ export function subscribeMachinesAccount(listener: () => void): () => void {
   };
 }
 
-/** The domain store takes the provider's latest reading (the provider's call). */
-export function publishMachinesAccount(next: MachinesAccount): void {
-  account = next;
+/** The domain store takes the provider's latest reading and the scope it was read for (the provider's call). */
+export function publishMachinesAccount(next: MachinesAccount, scope: FleetScope): void {
+  account = { scope, value: next };
   for (const listener of accountListeners) listener();
 }
 
-/** The machines' raw answer, for a render. */
+/** Clears the account — the owning provider's unmount (its reader's call). */
+export function clearMachinesAccount(): void {
+  account = null;
+  for (const listener of accountListeners) listener();
+}
+
+/**
+ * The machines' raw answer, for a render — scoped to the user and Project it was read for. An
+ * account about another scope reads as nothing, at once: between a Project switch and the
+ * provider's next reading, no surface sees the fleet the user left, and nothing queues a read
+ * that pairs the new Project with an old machine.
+ */
 export function useMachines(): MachinesAccount {
-  return useSyncExternalStore(
-    subscribeMachinesAccount,
-    machinesAccountSnapshot,
-    machinesAccountSnapshot,
+  const auth = useAuthIfAny();
+  const project = useProjectIfAny();
+  const scope = useMemo<FleetScope>(
+    () => ({
+      userId: auth?.user?.userId ?? null,
+      projectId: project?.currentProject?.projectId ?? null,
+    }),
+    [auth?.user?.userId, project?.currentProject?.projectId],
   );
+  const read = useCallback(() => machinesAccountForScope(scope), [scope]);
+  return useSyncExternalStore(subscribeMachinesAccount, read, read);
 }
 
 /**
@@ -169,14 +207,17 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
   // test's frame) reads the app's own fleet, and a boot without this module registers nothing.
   // The registry is a plain slot: re-registration is the same readings, so once is enough.
   useState(registerMachineFleet);
-  const { currentProject } = useProject();
-  const projectId = currentProject?.projectId ?? null;
-  const { user } = useAuth();
+  const auth = useAuthIfAny();
+  const user = auth?.user ?? null;
   const admin = user?.isAdmin === true;
+  const { currentProject } = useProjectIfAny() ?? { currentProject: null };
+  const projectId = currentProject?.projectId ?? null;
   /** The Project and the account the list is read for: another account's answer is not shown. */
   const scope = admin && projectId !== null ? catalogScope(projectId, user.userId) : null;
   const [state, setState] = useState<MachinesResponse | null>(null);
   const [settled, setSettled] = useState(false);
+  /** The latest fleet read answered with the list itself (see {@link MachinesAccount.listRead}). */
+  const [listRead, setListRead] = useState(false);
   const [error, setError] = useState<ReactNode>(null);
   /** The scope the current answers are about: a late one about another is dropped. */
   const current = useRef<string | null>(null);
@@ -214,9 +255,11 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
           if (current.current !== scope) return;
           adopt(next);
           setError(null);
+          setListRead(true);
         } catch (err) {
           if (current.current !== scope) return;
           if (catalogAccessDenied(err)) adopt(null);
+          setListRead(false);
           setError(
             failureNode(err, { what: "the machines could not be read", mask: { hosts: true } }),
           );
@@ -238,6 +281,8 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
     setError(null);
     // No Project yet is still waiting; a user who reads no machines has an account already.
     setSettled(projectId !== null && !admin);
+    // Nothing has answered for this scope yet: the inventory says nothing until a read does.
+    setListRead(false);
     if (projectId === null || !admin) return;
     void refresh();
     return subscribeMachinesChanged(() => void refresh());
@@ -249,6 +294,7 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
       adopt(next);
       setError(null);
       setSettled(true);
+      setListRead(true);
     },
     [scope, adopt],
   );
@@ -258,28 +304,30 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
     () => ({
       state: visible ? state : null,
       settled: visible ? settled : projectId !== null && !admin,
+      listRead: visible ? listRead : false,
       error: visible ? error : null,
       refresh,
       accept,
     }),
-    [visible, projectId, admin, state, settled, error, refresh, accept],
+    [visible, projectId, admin, state, settled, listRead, error, refresh, accept],
   );
 
   // The domain's own surfaces (the Machines page, the machine covers and standings) read the raw
-  // answer from the domain store. The provider's unmount clears it, so a late re-mount starts
-  // from nothing rather than from a reading whose scope is gone.
+  // answer from the domain store, published for the user and Project it was read for — a reader
+  // under another scope sees nothing of it (useMachines). The provider's unmount clears it, so a
+  // late re-mount starts from nothing rather than from a reading whose scope is gone.
   useEffect(() => {
-    publishMachinesAccount(raw);
-  }, [raw]);
-  useEffect(() => () => publishMachinesAccount(NO_ACCOUNT), []);
+    publishMachinesAccount(raw, { userId, projectId });
+  }, [raw, userId, projectId]);
+  useEffect(() => () => clearMachinesAccount(), []);
 
   // The projection into the app's servers store: every other surface sees this reading from now
   // on, scoped to the user and Project it was read for; the unmount clears what was published.
-  const userId = user?.userId ?? null;
   const projection = useMemo<ServersAccount>(
     () => ({
       machines: fleetMachines(raw.state, raw.settled),
       settled: raw.settled,
+      listRead: raw.listRead,
       error: raw.error,
       refresh: raw.refresh,
     }),
@@ -335,10 +383,11 @@ import { useMachineModels } from "./machine-models";
 /**
  * Registers the per-machine Agent, model and catalog readings the rest of the app reaches
  * through the seam's wrappers — with the provider that owns the account, so a boot without the
- * machines module registers nothing.
+ * machines module registers nothing. The returned function unregisters them: the owning module
+ * hands it to its teardown (`ctx.effect`), so a disposed module leaves no fleet behind.
  */
-export function registerMachineFleet(): void {
-  registerServerFleet({
+export function registerMachineFleet(): () => void {
+  return registerServerFleet({
     useAgents: useMachineAgents,
     useHeldAgents: useHeldMachineAgents,
     useInfo: useMachineInfo,

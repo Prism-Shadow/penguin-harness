@@ -810,8 +810,10 @@ export function PluginsPage() {
   // A machine that leaves the Project's list takes what was read from it along: its Agents'
   // installs and the modules it ran are forgotten, here and in storage. Only a list that has
   // answered counts: the empty one a Project switch passes through is not every machine leaving.
-  const { settled: machinesSettled } = useServers();
-  const listedMachines = machinesSettled
+  // Merely settled is not that either — a fleet read that failed settles too, and forgetting
+  // against a list the server could not read would drop installs nothing confirmed gone.
+  const { listRead: machinesListed } = useServers();
+  const listedMachines = machinesListed
     ? machineLists.map((list) => list.machine.machineId).join(",")
     : null;
   const lastListed = useRef<{ projectId: string; ids: string[] } | null>(null);

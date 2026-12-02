@@ -150,6 +150,61 @@ async function mountAccount() {
   };
 }
 
+/**
+ * The account with a fleet reader mounted BESIDE the provider, ahead of it — the shape a page
+ * sits in (the provider is a session provider, not the pages' ancestor). A Project switch
+ * renders the reader before the provider has re-read anything: what it shows then is what the
+ * raw store hands out under the new Project.
+ */
+async function mountAccountWithFleetReader() {
+  vi.resetModules();
+  const machines = await import("@prismshadow/penguin-library-machine/web");
+  const servers = await import("../src/state/servers");
+  const auth = await import("../src/state/auth");
+  const project = await import("../src/state/project");
+  const handles: {
+    switchTo?: (projectId: string) => void;
+    fleet?: () => string;
+  } = {};
+  /** The domain store and the fleet's Agent lists, as a page beside the provider reads them. */
+  function FleetReader() {
+    const { currentProject, setCurrentProjectId } = project.useProject();
+    const projectId = currentProject?.projectId ?? null;
+    const raw = machines.useMachines();
+    servers.useServerAgents(projectId);
+    handles.switchTo = setCurrentProjectId;
+    handles.fleet = () =>
+      `${raw.settled ? "settled" : "waiting"} ${raw.state?.machines.map((m) => m.alias).join(",") || "—"}`;
+    return null;
+  }
+  function Probe() {
+    const account = servers.useServers();
+    const aliases = account.machines.map((m) => m.label).join(",") || "—";
+    return h("p", null, `${account.settled ? "settled" : "waiting"} ${aliases} `, account.error);
+  }
+  const mounted = await mount(
+    h(
+      auth.AuthProvider,
+      null,
+      h(
+        project.ProjectProvider,
+        null,
+        h(FleetReader),
+        h(machines.MachinesProvider, null, h(Probe)),
+      ),
+    ),
+  );
+  await settle();
+  await settle();
+  return {
+    shown: () => mounted.container.textContent?.trim() ?? "",
+    /** What the fleet reader beside the provider is shown. */
+    fleetShown: () => handles.fleet!(),
+    switchTo: (projectId: ProjectId) => run(() => handles.switchTo!(projectId)),
+    unmount: () => mounted.unmount(),
+  };
+}
+
 describe("the machines account", () => {
   it("reads once on mount, once more for any number of changes during a read, and ends on the newest", async () => {
     const server = machinesServer();
@@ -205,6 +260,8 @@ describe("the machines account", () => {
     await account.changed();
     expect(server.reads()).toEqual([]);
     expect(account.shown()).toBe("settled —");
+    // No read is made, so no list was read: the inventory is never authoritative for a member.
+    expect(account.seam({ userId: "admin", projectId: "alpha" }).listRead).toBe(false);
   });
 
   it("takes the list a request already brought without reading again", async () => {
@@ -213,6 +270,30 @@ describe("the machines account", () => {
     await account.accept(machineList("installed-box"));
     expect(account.shown()).toBe("settled installed-box");
     expect(server.reads()).toHaveLength(1);
+  });
+
+  it("shows nothing of the Project left, and reads none of its machines under the next one, while the new fleet is pending", async () => {
+    const server = machinesServer();
+    const account = await mountAccountWithFleetReader();
+    expect(account.fleetShown()).toBe("settled alpha-box");
+
+    // Beta's own list is on its way: the reader beside the provider renders first, under beta.
+    server.hold();
+    await account.switchTo("beta");
+    // Nothing of alpha's fleet is offered under beta — no machine metadata, not even the
+    // settled word a surface waits on to decide "no machines".
+    expect(account.fleetShown()).toBe("waiting —");
+    // …and the fleet readers queued nothing: no read pairs beta with an alpha machine (which
+    // would ask alpha's server for beta's Agents, and record alpha's Agents under beta).
+    expect(
+      server
+        .reads()
+        .some((r) => r.machine === "alpha-box-id" && r.path === "/api/projects/beta/agents"),
+    ).toBe(false);
+    expect(server.reads("beta")).toHaveLength(1);
+
+    await server.release("beta");
+    expect(account.fleetShown()).toBe("settled beta-box");
   });
 
   it("publishes the projection for its own scope only, and clears it on unmount", async () => {
@@ -231,5 +312,30 @@ describe("the machines account", () => {
     await account.unmount();
     expect(account.seam(own).machines).toEqual([]);
     expect(account.seam(own).settled).toBe(false);
+  });
+
+  it("says when the list itself was read: a failed read settles, but is no inventory", async () => {
+    const server = machinesServer();
+    const own = { userId: "admin", projectId: "alpha" as string | null };
+
+    // While the first read is on its way, nothing is known — not settled, no inventory.
+    server.hold();
+    const account = await mountAccount();
+    expect(account.seam(own).settled).toBe(false);
+    expect(account.seam(own).listRead).toBe(false);
+    await server.release();
+    // The read answered with the list: the machines it names are the authoritative inventory.
+    expect(account.seam(own).listRead).toBe(true);
+
+    // A read that fails still settles the account (a surface does not wait forever), but the
+    // list it could not read says nothing about which machines are gone.
+    server.refuse();
+    await account.changed();
+    expect(account.seam(own).settled).toBe(true);
+    expect(account.seam(own).listRead).toBe(false);
+
+    // The next answer restores it (a request that brought the list is an inventory too).
+    await account.accept(machineList("installed-box"));
+    expect(account.seam(own).listRead).toBe(true);
   });
 });

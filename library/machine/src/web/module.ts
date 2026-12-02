@@ -51,7 +51,10 @@ export class MachinesModule {
   @Bind("machines.restart-notice") restartNotice = MachineRestartNotice;
   @Bind("machines.session-cover") sessionCover = useListedAwayCover;
   @Bind("machines.conversation-views") conversationViews = machineConversationViews;
-  setup(_ctx: ClassCtx): void {
-    registerMachineFleet();
+  setup(ctx: ClassCtx): void {
+    // The app's fleet reading, undone at the module's own teardown: the kernel drains
+    // ctx.effect's disposers on dispose (children first), so a disposed module leaves
+    // nothing registered — a boot after it answers nothing about machines.
+    ctx.effect(registerMachineFleet());
   }
 }
