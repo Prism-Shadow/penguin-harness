@@ -112,66 +112,6 @@ const NOTICES_FILE = "THIRD-PARTY-NOTICES.md";
 /** What npm leaves in the prefix that is not a package: its hidden lockfile. Never shipped. */
 const NOT_SHIPPED = new Set(["node_modules/.package-lock.json"]);
 
-function satisfiesDepConstraint(candidateVersion, constraint, semverOps) {
-  if (
-    typeof candidateVersion !== "string" ||
-    !semverOps.isCanonicalSemver(candidateVersion) ||
-    !semverOps.isSemver(candidateVersion)
-  ) {
-    return false;
-  }
-  if (constraint.op === "=") return candidateVersion === constraint.version;
-  const cmp = semverOps.compareSemver(candidateVersion, constraint.version);
-  return constraint.op === ">=" ? cmp >= 0 : cmp > 0;
-}
-
-function areConstraintsCompatible(constraints, semverOps) {
-  let exact = null;
-  for (const c of constraints) {
-    if (c.op === "=") {
-      if (exact !== null && exact !== c.version) return false;
-      exact = c.version;
-    }
-  }
-  if (exact !== null) {
-    for (const c of constraints) {
-      if (!satisfiesDepConstraint(exact, c, semverOps)) return false;
-    }
-  }
-  return true;
-}
-
-function findDepTarballs(tarballsDir, name, constraints, semverOps) {
-  if (!tarballsDir || !fs.existsSync(tarballsDir)) return { exact: false, files: [] };
-  const exactPin = constraints.find((c) => c.op === "=");
-  if (exactPin) {
-    const exact = path.resolve(tarballsDir, tarballName({ name, version: exactPin.version }));
-    return { exact: true, files: fs.existsSync(exact) ? [exact] : [] };
-  }
-  const prefix = `${name.replace(/^@/, "").replace(/\//g, "-")}-`;
-  const candidates = [];
-  for (const file of fs.readdirSync(tarballsDir)) {
-    if (!file.startsWith(prefix) || !file.endsWith(".tgz")) continue;
-    const version = file.slice(prefix.length, -".tgz".length);
-    if (constraints.every((c) => satisfiesDepConstraint(version, c, semverOps))) {
-      candidates.push({ version, file: path.resolve(tarballsDir, file) });
-    }
-  }
-  candidates.sort((a, b) => semverOps.compareSemver(b.version, a.version));
-  return { exact: false, files: candidates.map((c) => c.file) };
-}
-
-function isUnrelatedPackageCollision(manifest, expectedName, tgzPath) {
-  return (
-    manifest !== null &&
-    typeof manifest === "object" &&
-    typeof manifest.name === "string" &&
-    typeof manifest.version === "string" &&
-    manifest.name !== expectedName &&
-    tarballName({ name: manifest.name, version: manifest.version }) === path.basename(tgzPath)
-  );
-}
-
 /** Files under `dir`, as sorted relative posix paths (symlinks — `.bin` shims — excluded). */
 async function walk(dir, prefix = "") {
   const out = [];
@@ -498,23 +438,13 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         dependencies[pin.name] = pin.version;
       }
       if (staged.length > 0) await writeManifest();
-      // Validate every built-in plugin's `ifaces.json` with core's strict table reader, and stage
-      // every available PRFC-0027 target backing package from PENGUIN_PLUGIN_TARBALLS into
-      // `node_modules/` (intersecting constraints per package, without adding internal backing
-      // packages to `package.json#dependencies`).
+      // Stage every available exact-pinned (`=v`) PRFC-0027 backing tarball from
+      // PENGUIN_PLUGIN_TARBALLS into `node_modules/` (without adding internal backing packages to
+      // `package.json#dependencies`).
       if (pluginTarballsDir && fs.existsSync(pluginTarballsDir)) {
         const core = await import(
           pathToFileURL(path.join(ROOT, "packages", "core", "dist", "index.js")).href
         );
-        const indexDoc = await import(
-          pathToFileURL(path.join(ROOT, "packages", "core", "dist", "plugin", "index-document.js"))
-            .href
-        );
-        const semverOps = {
-          isCanonicalSemver: (v) => core.isValidDepVersionConstraint(`=${v}`),
-          isSemver: indexDoc.isSemver,
-          compareSemver: indexDoc.compareSemver,
-        };
         const byDep = new Map();
         for (const pkgName of Object.keys(dependencies).sort()) {
           const pkgDir = path.join(out, "node_modules", ...pkgName.split("/"));
@@ -527,66 +457,37 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
                 `${pkgName}: dep ${dep.package} has invalid version constraint ${JSON.stringify(dep.version)}`,
               );
             }
-            let list = byDep.get(dep.package);
-            if (!list) {
-              list = [];
-              byDep.set(dep.package, list);
+            if (constraint.op !== "=") continue;
+            const prev = byDep.get(dep.package);
+            if (prev !== undefined && prev !== constraint.version) {
+              throw new Error(
+                `conflicting version pins for ${dep.package}: =${prev} vs =${constraint.version}`,
+              );
             }
-            if (!list.some((c) => c.op === constraint.op && c.version === constraint.version)) {
-              list.push(constraint);
-            }
+            byDep.set(dep.package, constraint.version);
           }
         }
         const stagedBacking = [];
-        for (const [depPkg, constraints] of [...byDep.entries()].sort(([a], [b]) =>
+        for (const [depPkg, version] of [...byDep.entries()].sort(([a], [b]) =>
           a.localeCompare(b),
         )) {
-          if (!areConstraintsCompatible(constraints, semverOps)) {
+          const expectedFile = tarballName({ name: depPkg, version });
+          const tgz = path.resolve(pluginTarballsDir, expectedFile);
+          if (!fs.existsSync(tgz)) continue;
+          const dest = path.join(out, "node_modules", ...depPkg.split("/"));
+          await fsp.rm(dest, { recursive: true, force: true });
+          const manifest = await unpackPackage(tgz, dest);
+          if (manifest.name !== depPkg || manifest.version !== version) {
+            await fsp.rm(dest, { recursive: true, force: true });
             throw new Error(
-              `conflicting version constraints for ${depPkg}: ${constraints.map((c) => `${c.op}${c.version}`).join(" vs ")}`,
+              `Expected ${depPkg}@${version}, ${expectedFile} contains ${manifest.name}@${manifest.version}`,
             );
           }
-          const { exact, files } = findDepTarballs(
-            pluginTarballsDir,
-            depPkg,
-            constraints,
-            semverOps,
-          );
-          const dest = path.join(out, "node_modules", ...depPkg.split("/"));
-          for (const tgz of files) {
-            await fsp.mkdir(path.dirname(dest), { recursive: true });
-            const tmpDest = await fsp.mkdtemp(path.join(path.dirname(dest), ".dep-stage-"));
-            try {
-              const manifest = await unpackPackage(tgz, tmpDest);
-              if (!exact && isUnrelatedPackageCollision(manifest, depPkg, tgz)) {
-                await fsp.rm(tmpDest, { recursive: true, force: true });
-                continue;
-              }
-              if (
-                manifest.name !== depPkg ||
-                !constraints.every((c) => satisfiesDepConstraint(manifest.version, c, semverOps))
-              ) {
-                throw new Error(
-                  `Expected ${depPkg} (${constraints.map((c) => `${c.op}${c.version}`).join(", ")}), ${path.basename(tgz)} contains ${manifest.name}@${manifest.version}`,
-                );
-              }
-              if (
-                manifest.main === "./index.node" &&
-                !fs.existsSync(path.join(tmpDest, "index.node"))
-              ) {
-                throw new Error(
-                  `${path.basename(tgz)} declares main "./index.node" without index.node`,
-                );
-              }
-              await fsp.rm(dest, { recursive: true, force: true });
-              await fsp.rename(tmpDest, dest);
-              stagedBacking.push(`${depPkg}@${manifest.version}`);
-              break;
-            } catch (err) {
-              await fsp.rm(tmpDest, { recursive: true, force: true });
-              throw err;
-            }
+          if (manifest.main === "./index.node" && !fs.existsSync(path.join(dest, "index.node"))) {
+            await fsp.rm(dest, { recursive: true, force: true });
+            throw new Error(`${expectedFile} declares main "./index.node" without index.node`);
           }
+          stagedBacking.push(`${depPkg}@${version}`);
         }
         if (stagedBacking.length > 0) {
           log(

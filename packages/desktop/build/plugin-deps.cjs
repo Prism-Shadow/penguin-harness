@@ -1,8 +1,8 @@
 /**
  * electron-builder afterPack hook: evaluates every built-in plugin's PRFC-0027 conditional
  * `ifaces.json#deps` for this desktop bundle's `(platform, arch)`, pruning other targets and
- * unpacking matching target tarballs from `PENGUIN_PLUGIN_TARBALLS` via the shared
- * `scripts/lib/external-plugins.mjs` `unpackPackage` helper.
+ * unpacking matching exact-pinned (`=v`) target tarballs from `PENGUIN_PLUGIN_TARBALLS` via
+ * `scripts/lib/external-plugins.mjs`.
  */
 const fs = require("node:fs");
 const fsp = require("node:fs/promises");
@@ -24,82 +24,10 @@ function desktopTargetEnv(platform, arch) {
   return { platform: plat, arch: archName, libc: plat === "linux" ? "gnu" : null };
 }
 
-function satisfiesConstraint(candidateVersion, constraint, semverOps) {
-  if (
-    typeof candidateVersion !== "string" ||
-    !semverOps.isCanonicalSemver(candidateVersion) ||
-    !semverOps.isSemver(candidateVersion)
-  ) {
-    return false;
-  }
-  if (constraint.op === "=") return candidateVersion === constraint.version;
-  const cmp = semverOps.compareSemver(candidateVersion, constraint.version);
-  return constraint.op === ">=" ? cmp >= 0 : cmp > 0;
-}
-
-function formatConstraint(c) {
-  return `${c.op}${c.version}`;
-}
-
-function areConstraintsCompatible(constraints, semverOps) {
-  let exact = null;
-  for (const c of constraints) {
-    if (c.op === "=") {
-      if (exact !== null && exact !== c.version) return false;
-      exact = c.version;
-    }
-  }
-  if (exact !== null) {
-    for (const c of constraints) {
-      if (!satisfiesConstraint(exact, c, semverOps)) return false;
-    }
-  }
-  return true;
-}
-
-function tarballPrefix(name) {
-  return `${name.replace(/^@/, "").replace(/\//g, "-")}-`;
-}
-
-/** Finds all candidate tarballs in `tarballsDir` satisfying ALL `constraints` for `name`, highest SemVer first. */
-function findMatchingTarballs(tarballsDir, name, constraints, tarballName, semverOps) {
-  if (!tarballsDir || !fs.existsSync(tarballsDir)) return { exact: false, files: [] };
-  const exactPin = constraints.find((c) => c.op === "=");
-  if (exactPin) {
-    const exact = path.resolve(tarballsDir, tarballName({ name, version: exactPin.version }));
-    return { exact: true, files: fs.existsSync(exact) ? [exact] : [] };
-  }
-  const prefix = tarballPrefix(name);
-  const candidates = [];
-  for (const file of fs.readdirSync(tarballsDir)) {
-    if (!file.startsWith(prefix) || !file.endsWith(".tgz")) continue;
-    const version = file.slice(prefix.length, -".tgz".length);
-    if (constraints.every((c) => satisfiesConstraint(version, c, semverOps))) {
-      candidates.push({ version, file: path.resolve(tarballsDir, file) });
-    }
-  }
-  candidates.sort((a, b) => semverOps.compareSemver(b.version, a.version));
-  return { exact: false, files: candidates.map((c) => c.file) };
-}
-
-/** Whether an unpacked manifest belongs to a different legitimate package whose npm tarball filename collides on prefix. */
-function isUnrelatedPackageCollision(manifest, expectedName, tgzPath, tarballName) {
-  return (
-    manifest !== null &&
-    typeof manifest === "object" &&
-    typeof manifest.name === "string" &&
-    typeof manifest.version === "string" &&
-    manifest.name !== expectedName &&
-    tarballName({ name: manifest.name, version: manifest.version }) === path.basename(tgzPath)
-  );
-}
-
-/** Validates an unpacked backing package directory against ALL `constraints` for `name`. */
-async function validateBackingDir(dest, name, constraints, semverOps) {
+/** Validates an unpacked backing package directory against its exact `(name, version)`. */
+async function validateBackingDir(dest, name, version) {
   const manifestPath = path.join(dest, "package.json");
-  if (!fs.existsSync(manifestPath)) {
-    return `${dest}: missing package.json`;
-  }
+  if (!fs.existsSync(manifestPath)) return `${dest}: missing package.json`;
   let manifest;
   try {
     manifest = JSON.parse(await fsp.readFile(manifestPath, "utf8"));
@@ -109,10 +37,8 @@ async function validateBackingDir(dest, name, constraints, semverOps) {
   if (manifest?.name !== name) {
     return `${dest}: package.json name ${JSON.stringify(manifest?.name)} does not match ${name}`;
   }
-  for (const constraint of constraints) {
-    if (!satisfiesConstraint(manifest?.version, constraint, semverOps)) {
-      return `${dest}: version ${JSON.stringify(manifest?.version)} does not satisfy ${formatConstraint(constraint)}`;
-    }
+  if (manifest?.version !== version) {
+    return `${dest}: version ${JSON.stringify(manifest?.version)} does not satisfy =${version}`;
   }
   if (manifest.main === "./index.node" && !fs.existsSync(path.join(dest, "index.node"))) {
     return `${dest}: declares main "./index.node" but index.node is missing`;
@@ -152,37 +78,25 @@ async function syncTargetPluginDeps({
   const core =
     coreOverride ??
     (await import(pathToFileURL(path.join(REPO_ROOT, "packages/core/dist/index.js")).href));
-  const indexDoc = await import(
-    pathToFileURL(path.join(REPO_ROOT, "packages/core/dist/plugin/index-document.js")).href
-  );
-  const semverOps = {
-    isCanonicalSemver: (v) => core.isValidDepVersionConstraint(`=${v}`),
-    isSemver: indexDoc.isSemver,
-    compareSemver: indexDoc.compareSemver,
-  };
   const { tarballName, unpackPackage } = await import(
     pathToFileURL(path.join(REPO_ROOT, "scripts/lib/external-plugins.mjs")).href
   );
   const partition = core.createBuiltinPartitionEvaluator(targetEnv);
 
-  /** @type {Map<string, Array<{ op: string, version: string }>>} */
+  /** @type {Map<string, string>} Exact-pinned (`=v`) backing packages matched for this target. */
   const matched = new Map();
-  const addMatch = (pkgName, constraint) => {
-    let list = matched.get(pkgName);
-    if (!list) {
-      list = [];
-      matched.set(pkgName, list);
+  const addMatch = (pkgName, version) => {
+    const prev = matched.get(pkgName);
+    if (prev !== undefined && prev !== version) {
+      throw new Error(`conflicting version pins for ${pkgName}: =${prev} vs =${version}`);
     }
-    if (!list.some((c) => c.op === constraint.op && c.version === constraint.version)) {
-      list.push(constraint);
-    }
+    matched.set(pkgName, version);
   };
   const allConditional = new Set();
 
   for (const pkg of listPrefixPackages(prefixDir)) {
     const table = core.readPluginTable(pkg.dir);
     if (!table?.deps?.length) continue;
-    // Seed default-enabled additive/config features, matching feature-resolve.ts semantics.
     const defaultEnabled = new Set(
       Object.entries(table.features ?? {})
         .filter(([, meta]) => meta.default === true)
@@ -195,8 +109,10 @@ async function syncTargetPluginDeps({
           `${pkg.name}: dep ${dep.package} has invalid version constraint ${JSON.stringify(dep.version)}`,
         );
       }
+      // Only exact-pinned (`=v`) backing packages are staged from PENGUIN_PLUGIN_TARBALLS.
+      if (constraint.op !== "=") continue;
       if (dep.when === undefined) {
-        addMatch(dep.package, constraint);
+        addMatch(dep.package, constraint.version);
         continue;
       }
       allConditional.add(dep.package);
@@ -204,15 +120,7 @@ async function syncTargetPluginDeps({
         enabledFeatures: defaultEnabled,
         checkPartition: (ns, val) => partition.checkPartition(ns, val),
       });
-      if (ok) addMatch(dep.package, constraint);
-    }
-  }
-
-  for (const [name, constraints] of matched) {
-    if (!areConstraintsCompatible(constraints, semverOps)) {
-      throw new Error(
-        `conflicting version constraints for ${name}: ${constraints.map(formatConstraint).join(" vs ")}`,
-      );
+      if (ok) addMatch(dep.package, constraint.version);
     }
   }
 
@@ -238,52 +146,27 @@ async function syncTargetPluginDeps({
 
   const staged = [];
   const missing = [];
-  for (const [name, constraints] of [...matched.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [name, version] of [...matched.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const dest = path.join(prefixDir, "node_modules", ...name.split("/"));
-    const { exact, files } = findMatchingTarballs(
-      tarballsDir,
-      name,
-      constraints,
-      tarballName,
-      semverOps,
-    );
-    let unpacked = false;
-    for (const tgz of files) {
-      await fsp.mkdir(path.dirname(dest), { recursive: true });
-      const tmpDest = await fsp.mkdtemp(path.join(path.dirname(dest), ".dep-stage-"));
-      try {
-        const pkgManifest = await unpackPackage(tgz, tmpDest);
-        if (!exact && isUnrelatedPackageCollision(pkgManifest, name, tgz, tarballName)) {
-          await fsp.rm(tmpDest, { recursive: true, force: true });
-          continue;
-        }
-        const fault = await validateBackingDir(tmpDest, name, constraints, semverOps);
-        if (fault !== null) {
-          throw new Error(`invalid plugin target dep tarball ${path.basename(tgz)}: ${fault}`);
-        }
+    const expectedFile = tarballName({ name, version });
+    const tgz = tarballsDir ? path.resolve(tarballsDir, expectedFile) : null;
+    if (tgz && fs.existsSync(tgz)) {
+      await fsp.rm(dest, { recursive: true, force: true });
+      await unpackPackage(tgz, dest);
+      const fault = await validateBackingDir(dest, name, version);
+      if (fault !== null) {
         await fsp.rm(dest, { recursive: true, force: true });
-        await fsp.rename(tmpDest, dest);
-        unpacked = true;
-        break;
-      } catch (err) {
-        await fsp.rm(tmpDest, { recursive: true, force: true });
-        throw err;
+        throw new Error(`invalid plugin target dep tarball ${expectedFile}: ${fault}`);
       }
-    }
-    if (unpacked) {
       staged.push(name);
     } else if (fs.existsSync(path.join(dest, "package.json"))) {
-      const fault = await validateBackingDir(dest, name, constraints, semverOps);
+      const fault = await validateBackingDir(dest, name, version);
       if (fault !== null) {
         throw new Error(`pre-staged plugin target dep ${name} is invalid: ${fault}`);
       }
       staged.push(name);
     } else {
-      const exactPin = constraints.find((c) => c.op === "=");
-      const want = exactPin
-        ? tarballName({ name, version: exactPin.version })
-        : `${name}@${constraints.map(formatConstraint).join(",")}`;
-      missing.push(want);
+      missing.push(expectedFile);
     }
   }
 
