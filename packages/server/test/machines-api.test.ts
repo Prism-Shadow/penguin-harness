@@ -1320,7 +1320,8 @@ describe("machines API", () => {
 
     it("the App's boot re-holds what the record says was held, without being asked", async () => {
       // What a hot push or a restart finds: a record written by the generation before. Nobody
-      // calls start() here — the Startup component does, as the App comes up.
+      // calls start() here — the boot's startup run does (the "machines.reconnect" hook), as
+      // the App comes up.
       const heldNow: string[] = [];
       await boot({
         hold: async (target) => {

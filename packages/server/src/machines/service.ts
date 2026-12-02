@@ -209,7 +209,7 @@ export class MachinesModule {
     );
     // A Session deleted on its machine takes the hub's copy of it along (history-routes.ts).
     const untap = events.tap((machineId, data) => history.hear(machineId, data));
-    // Machines, in one sweep over the App's startup slot (the platform's Startup runs it once
+    // Machines, in one sweep over the App's startup slot (the boot runs it once
     // the whole tree is up): a push here is a push everywhere, so this App booting hands the
     // same build on to any machine still carrying a different one, and then re-holds every
     // connection the record says was held — the generation before closed what it opened on

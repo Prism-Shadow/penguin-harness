@@ -12,7 +12,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import { usePreinstallExclusions } from "@prismshadow/penguin-core";
 import { bootAppDeps, createApp } from "../src/app.js";
 import type { ServerBoot } from "../src/app.js";
-import type { ModuleTree, ModuleClass } from "@prismshadow/penguin-core/kernel";
+import type { ModuleTree, ModuleClass, ModuleCtx } from "@prismshadow/penguin-core/kernel";
 import type { DatabaseSync } from "node:sqlite";
 import type { ServerHmrHost } from "../src/hmr/platform.js";
 import type { ChannelHub } from "../src/runtime/channel.js";
@@ -482,20 +482,21 @@ export function replacementsFor(
     // The supplied instance stands in for the module's own: the tree keeps the fields it
     // carries and fills the rest, so this setup mirrors the one thing the module's setup
     // does that a plain double would otherwise lose — registering the fire-and-forget
-    // reconnect sweep on the startup slot, exactly as machines/service.ts registers it
-    // (the tree fills the module's private `startupHooks` field before setup runs). It
-    // runs on every generation the instance boots in — a fresh boot, a re-assembly, a
-    // restore — the way the real module's registration does.
+    // reconnect sweep on the startup slot, exactly as machines/service.ts registers it.
+    // The slot is read from the BOOT's resolved wiring (ctx.use), not from the instance's
+    // field: the tree fills a supplied instance's missing @Use fields once, so across a
+    // re-assembly the field would still name generation 1's slot, and the registration
+    // would land on a dead generation. Read per boot, it binds to whatever slot this
+    // generation actually serves.
     const machinesNode = {
       machines,
       routes: machinesRoutes({ machines, access: accessDouble(), events }),
       serverProxyRoutes: machinesServerProxyRoutes(machines, { sockets, events, history }),
       sessionForward: machineSessionForward(machines, { sockets, events, history }),
     };
-    (machinesNode as { setup?: () => void }).setup = function (this: {
-      startupHooks?: StartupHooks;
-    }) {
-      this.startupHooks?.onStart(
+    (machinesNode as { setup?: (ctx: ModuleCtx) => void }).setup = (ctx) => {
+      const hooks = (ctx.use as Record<string, unknown>).startupHooks as StartupHooks | undefined;
+      hooks?.onStart(
         "machines.reconnect",
         () => {
           void machines.start().catch(() => {});

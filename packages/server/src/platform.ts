@@ -1,10 +1,5 @@
-import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
-import type {
-  ClassCtx,
-  ManifestTable,
-  ModuleClass,
-  ModuleDef,
-} from "@prismshadow/penguin-core/kernel";
+import { Module, moduleDefOf } from "@prismshadow/penguin-core/kernel";
+import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
 import type { HmrCapabilities, ReassemblyChange } from "./hmr/capabilities.js";
 import {
@@ -247,33 +242,11 @@ import { AgentApiModule } from "./amsp/module.js";
  *
  * The root provides nothing and requires nothing itself; it exists so the children have a
  * scope to see each other in. Everything else a module used to reach through `AppDeps` it
- * now names in its manifest. The App-wide startup is NOT a child of the root: the steps run
- * from the `Startup` step, which `platformDef` appends after the plugin modules — the last
- * thing the boot creates.
+ * now names in its manifest. The App-wide startup is not a module at all: every domain and
+ * plugin module registers its first pass on the `StartupHooks` slot while the tree is
+ * created, and the boot runs the slot explicitly once the whole tree is up — after the
+ * plugin modules mounted (hmr/platform.ts), with nothing hanging on a node's position.
  */
-
-/**
- * The App-wide steps that need the whole business tree up: each domain contributes its own
- * first pass to the `StartupHooks` slot (runtime/startup-hooks.ts), and this step runs them.
- * It names no business domain: the only capability it requires is the runtime's own slot, so
- * a new domain hooks the boot without this file ever naming it.
- *
- * The step is the LAST node the boot creates — `platformDef` appends it after the plugin
- * modules under the root — so a plugin's own hooks are registered by the time they run, and
- * a late plugin that fails the boot does so before any hook has started anything. Its
- * dispose is drained first on the way down (reverse creation order), so the hooks' stops
- * run before any consumer is torn down.
- */
-@Component()
-export class Startup {
-  @Use() private readonly startupHooks!: StartupHooks;
-
-  async setup({ effect }: ClassCtx) {
-    // Stop before teardown: this step is created last, so its dispose runs first.
-    effect(() => this.startupHooks.stop());
-    await this.startupHooks.run();
-  }
-}
 
 /**
  * The tree, grouped by mechanism. Each group is a @Module whose `exports` are the
@@ -661,9 +634,8 @@ export class PlatformModule {}
 /**
  * The platform tree as the booter takes it: the runtime nodes pre-built over the claimed
  * capabilities, the claim's replacements standing in for the nodes a test names, and the
- * plugin modules appended under the root — with the `Startup` step after them, the LAST
- * node the boot creates, so its hooks run (and its dispose stops them) around the whole
- * assembled tree.
+ * plugin modules appended under the root. The `StartupHooks` slot is not a node here: the
+ * boot runs it once the whole tree — plugins mounted — is up (hmr/platform.ts).
  */
 export function platformDef(
   caps: HmrCapabilities,
@@ -704,7 +676,7 @@ export function platformDef(
   return moduleDefOf(PlatformModule, {
     manifests: table.modules as ManifestTable,
     instances,
-    extra: [...plugins, moduleDefOf(Startup, { manifests: table.modules as ManifestTable })],
+    extra: [...plugins],
     replace,
   });
 }

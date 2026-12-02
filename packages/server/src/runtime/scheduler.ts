@@ -192,7 +192,7 @@ export class Scheduler implements Scheduling {
 
   setup({ effect }: ClassCtx): void {
     // Startup: startup reconciliation (missed, don't backfill) + periodic scan, over the
-    // App's startup slot — the platform's Startup runs it once the whole tree is up. Not on
+    // App's startup slot — the boot runs it once the whole tree is up. Not on
     // the boot path: a pass can fire a missed slot, and a fire can reach the network (a
     // model's credential refresh) before it is queued — the port is announced and local
     // pages are served without waiting on it.

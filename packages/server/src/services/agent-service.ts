@@ -116,7 +116,7 @@ export class AgentServiceProvider {
     await this.AgentService.setup(ctx);
     // Deleted Agents whose files a stopped process had not finished removing: removed now, in
     // the background, the way the delete itself removes them — over the App's startup slot
-    // (the platform's Startup runs it once the whole tree is up), fire-and-forget.
+    // (the boot runs it once the whole tree is up), fire-and-forget.
     const agentService = this.AgentService;
     this.startupHooks.onStart(
       "agents.resume-deletions",

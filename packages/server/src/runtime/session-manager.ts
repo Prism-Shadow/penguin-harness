@@ -4662,7 +4662,7 @@ export class SessionsModule {
       agentInUse: (projectId, agentId) => manager.agentInUse(projectId, agentId),
     };
     // Startup adoption sweep: fold Trace-only Sessions into the index, over the App's startup
-    // slot (the platform's Startup runs it once the whole tree is up). Fire-and-forget — a
+    // slot (the boot runs it once the whole tree is up). Fire-and-forget — a
     // broken trace shard must not block the boot.
     const startupHooks = this.startupHooks;
     startupHooks.onStart(

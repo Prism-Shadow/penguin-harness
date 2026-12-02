@@ -1,29 +1,26 @@
 /**
- * The platform's startup step (src/platform.ts `Startup`) over the `StartupHooks` slot.
+ * The App's startup hook slot (src/runtime/startup-hooks.ts) at its two load-bearing seams.
  *
- * `Startup` no longer names any business domain: the six domains register their own first
- * passes on the slot (runtime/startup-hooks.ts), and this component runs them. What the old
- * step pinned still holds, per hook:
+ * Every domain and every plugin module registers its own first pass on the slot, and the
+ * boot runs it explicitly once the whole tree is up — after the plugin modules mounted
+ * (hmr/platform.ts), with nothing hanging on a node's position. What the checks ride on:
  *
- * - A first pass can fire a missed slot, and a fire can reach the network before it is queued
- *   (a model's credential refresh): the boot must not wait on it, so the port is announced
- *   and local pages are served first. The one blocking hook — the stored-config migration —
- *   settles before the next hook runs, exactly as the old step awaited it.
- * - A first pass that fails is recorded (by the domain's own callback) and the boot is
- *   untouched.
- *
- * The blocking and the record sides are checked against the real provider
- * (ProjectConfigServiceProvider), only its migration replaced with a test double; the last
- * block boots the real platform tree with a plugin module that hooks the boot the way any
- * plugin does: the step runs the plugin's hook, and its dispose stops the hook before the
- * tree tears the plugin down.
+ * - The one blocking hook — the stored-config migration, registered by the real provider
+ *   (ProjectConfigServiceProvider), only its migration and the error dashboard stood in
+ *   for — holds the RUN until it settles: while the migration hangs, the run has not
+ *   settled, and nothing after it would have started either. A migration that fails never
+ *   holds the boot — it is recorded on the error dashboard instead, each file read again at
+ *   its next pass through the server.
+ * - A plugin module hooks the boot the way any plugin does — by requiring the slot's
+ *   interface over the real platform tree: its hook is IN the run (not appended after it),
+ *   its stop settles before the session manager drains, and the disposal that follows
+ *   calls stop again — a no-op by then — before the plugin's own teardown effect.
  */
 import { describe, expect, it } from "vitest";
 import { parseManifest, wire } from "@prismshadow/penguin-core/kernel";
-import type { ModuleDef, Resources } from "@prismshadow/penguin-core/kernel";
+import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { Errors } from "@prismshadow/penguin-library-observability";
 import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
-import { Startup } from "../src/platform.js";
 import { StartupHooksProvider } from "../src/runtime/startup-hooks.js";
 import type { StartupHooks } from "../src/runtime/startup-hooks.js";
 import type { Paths } from "../src/hmr/capabilities.js";
@@ -31,125 +28,12 @@ import { ProjectConfigServiceProvider } from "../src/services/project-config-ser
 import { createTestApp } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
-/** The step's setup registers no live resource, so the registry holds nothing. */
-const noResources: Resources = {
-  register: () => () => {},
-  claim: () => undefined,
-};
-
-/**
- * The startup step over the real slot, with the six migrated hooks registered exactly as
- * their domains register them — same names, priorities, blocking flag and error codes —
- * over a first pass whose behavior `pass` decides.
- */
-function startup(pass: () => Promise<void>) {
-  const slot = new StartupHooksProvider();
-  /** The hook callbacks as they fire, in fire order. */
-  const events: string[] = [];
-  /** The codes the domains' own callbacks recorded. */
-  const codes: string[] = [];
-  slot.onStart(
-    "projects.config-migration",
-    () => {
-      events.push("projects.config-migration");
-      return Promise.reject(new Error("migration failed")).catch(() =>
-        codes.push("config_migration_failed"),
-      );
-    },
-    { priority: 100, blocking: true },
-  );
-  slot.onStart(
-    "schedules.start",
-    () => {
-      events.push("schedules.start");
-      void pass().catch(() => codes.push("scheduler_start_failed"));
-    },
-    { priority: 200 },
-  );
-  slot.onStart(
-    "company.scheduler-start",
-    () => {
-      events.push("company.scheduler-start");
-      void pass().catch(() => codes.push("org_scheduler_start_failed"));
-    },
-    { priority: 300 },
-  );
-  slot.onStart(
-    "sessions.adopt-traces",
-    () => {
-      events.push("sessions.adopt-traces");
-      void pass().catch(() => codes.push("trace_adoption_failed"));
-    },
-    { priority: 400 },
-  );
-  slot.onStart(
-    "agents.resume-deletions",
-    () => {
-      events.push("agents.resume-deletions");
-      void pass().catch(() => codes.push("agent_purge_failed"));
-    },
-    { priority: 500 },
-  );
-  slot.onStart(
-    "machines.reconnect",
-    () => {
-      events.push("machines.reconnect");
-      void pass().catch(() => codes.push("machines_reconnect_failed"));
-    },
-    { priority: 600 },
-  );
-  const step = wire(Startup, { startupHooks: slot });
-  return { step, slot, events, codes };
-}
-
-describe("the startup step", () => {
-  it("runs the hooks in the migrated order and completes while non-blocking passes hang", async () => {
-    const { step, events } = startup(() => new Promise<void>(() => {}));
-    await step.setup({ contributions: {}, resources: noResources, effect: () => {} });
-    // The blocking migration settled; the rest fired and were left to run — the boot
-    // did not wait for them, so the setup returned with their passes still pending.
-    expect(events).toEqual([
-      "projects.config-migration",
-      "schedules.start",
-      "company.scheduler-start",
-      "sessions.adopt-traces",
-      "agents.resume-deletions",
-      "machines.reconnect",
-    ]);
-  });
-
-  it("names no business domain: the step carries exactly the slot field", () => {
-    const { step } = startup(async () => {});
-    // `wire` assigns exactly the fields it is given; a business dependency would need a
-    // second field on the class, and this is where a @Use() field would show up.
-    expect(Object.getOwnPropertyNames(step)).toEqual(["startupHooks"]);
-  });
-
-  it("a pass that fails is recorded by the domain's own callback; the boot is untouched", async () => {
-    const { step, codes, events } = startup(async () => {
-      throw new Error("credential refresh failed");
-    });
-    await step.setup({ contributions: {}, resources: noResources, effect: () => {} });
-    // Let the fire-and-forget passes settle: their catches record the domain codes.
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(codes).toEqual([
-      "config_migration_failed",
-      "scheduler_start_failed",
-      "org_scheduler_start_failed",
-      "trace_adoption_failed",
-      "agent_purge_failed",
-      "machines_reconnect_failed",
-    ]);
-    expect(events).toHaveLength(6);
-  });
-});
-
 // ───────────────── the blocking migration, over the real provider ─────────────────
 
 /**
  * The one blocking hook — `projects.config-migration`, registered by the real provider
  * (services/project-config-service.ts): the promise the hook returns IS the migration, so
- * `blocking` holds the boot until it settles, and a failure never does — it is recorded on
+ * `blocking` holds the run until it settles, and a failure never does — it is recorded on
  * the error dashboard instead, each file read again at its next pass through the server.
  */
 describe("the projects.config-migration hook", () => {
@@ -171,6 +55,7 @@ describe("the projects.config-migration hook", () => {
     const provider = wiredProvider(slot, codes);
     await provider.setup();
     let finished = false;
+    let runSettled = false;
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
       release = resolve;
@@ -179,13 +64,18 @@ describe("the projects.config-migration hook", () => {
       await gate;
       finished = true;
     };
-    const run = slot.run();
+    const run = slot.run().finally(() => {
+      runSettled = true;
+    });
     // Let microtasks turn: the hook fired and hangs inside the migration — the blocking
-    // run has not settled, and nothing after it would have started either.
+    // run itself is still pending (this is what the boot waits on), and nothing after it
+    // would have started either.
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(finished).toBe(false);
+    expect(runSettled).toBe(false);
     release();
     await run;
+    expect(runSettled).toBe(true);
     expect(finished).toBe(true);
     expect(codes).toEqual([]);
   });
@@ -205,20 +95,20 @@ describe("the projects.config-migration hook", () => {
   });
 });
 
-// ───────────────────── the step over the real platform tree ─────────────────────
+// ───────────────────── the slot over the real platform tree ─────────────────────
 
 /**
  * A plugin module hooks the boot the way any plugin does — by requiring the slot's
  * interface (`requiringTasks` in agent-tasks.test.ts is the pattern) — over the real
- * platform tree. The step is the LAST node the boot creates, after the plugin modules, so
- * the plugin's hook is registered by the time it runs: the boot executes it. Under the
- * previous shape (the step a declared child of the root, created before the plugins) the
- * hook was registered too late and never ran. The stop side rides along on the same app:
- * the step's dispose is drained first on the way down, so the plugin's stop precedes its
- * own teardown effect.
+ * platform tree. The run happens after the plugin modules mounted, so the plugin's hook is
+ * registered by the time it runs; under the previous shape (a root-child step created
+ * before the plugins) it was registered too late and never ran. The down side rides on the
+ * same app, in the order an App comes down: the hooks' stops settle before the session
+ * manager's drain, and the disposal's second stop is a no-op before the plugin's own
+ * teardown effect.
  */
-describe("the startup step over the real platform tree", { timeout: 30_000 }, () => {
-  it("runs a plugin module's hook, and stops it before the plugin's own teardown", async () => {
+describe("the startup hooks over the real platform tree", { timeout: 30_000 }, () => {
+  it("runs a plugin module's hook, stops it before the session drain, and tears it down once", async () => {
     const events: string[] = [];
     const host = new PluginHost();
     host.use({
@@ -234,8 +124,8 @@ describe("the startup step over the real platform tree", { timeout: 30_000 }, ()
           }),
           create({ use, effect }) {
             const hooks = use.startupHooks as StartupHooks;
-            // Priority 50: the plugin's hook runs first, ahead of the six domains — it is
-            // IN the run, not appended after it.
+            // Priority 50: the plugin's hook runs first, ahead of the domains — it is IN
+            // the run, not appended after it.
             hooks.onStart("acme.startup", () => events.push("start:acme"), { priority: 50 });
             hooks.onStop("acme.startup", () => events.push("stop:acme"));
             effect(() => events.push("teardown:acme"));
@@ -249,11 +139,21 @@ describe("the startup step over the real platform tree", { timeout: 30_000 }, ()
     try {
       // The boot ran the plugin's hook — and nothing else pushed here.
       expect(events).toEqual(["start:acme"]);
-      // Down the tree, the step's dispose is drained first: the plugin's stop runs before
-      // its own teardown — and before every other consumer's.
-      t.deps.tree.dispose();
-      expect(events.indexOf("stop:acme")).toBeGreaterThan(-1);
-      expect(events.indexOf("stop:acme")).toBeLessThan(events.indexOf("teardown:acme"));
+      // The process-exit shutdown: the hooks' stops settle BEFORE the session manager's
+      // drain — a hook closes what its start opened first. The manager's drain is recorded
+      // by patching it, and restored, so the disposal below runs the real one.
+      const drain = t.deps.manager.shutdown.bind(t.deps.manager);
+      t.deps.manager.shutdown = async () => {
+        events.push("session-drain");
+      };
+      const platform = await t.deps.hmr.ensure();
+      await platform.api.shutdown();
+      expect(events).toEqual(["start:acme", "stop:acme", "session-drain"]);
+      t.deps.manager.shutdown = drain;
+      // The disposal that follows (a swap, a process exit) calls stop() again — a no-op by
+      // then — and the tree's teardown runs the plugin's own dispose effect.
+      t.deps.hmr.dispose();
+      expect(events).toEqual(["start:acme", "stop:acme", "session-drain", "teardown:acme"]);
     } finally {
       await t.cleanup();
     }

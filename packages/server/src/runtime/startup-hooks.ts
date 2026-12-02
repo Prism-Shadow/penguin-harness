@@ -4,21 +4,22 @@
  *
  * A hook is a named pair of callbacks — `start`, run as the App comes up, and `stop`, run
  * when it goes down. A domain registers its hooks from its own module setup, through the
- * `StartupHooks` capability this file provides; the platform's `Startup` step — the LAST node
- * the boot creates, after the plugin modules appended under the root (see platform.ts) —
- * calls `run()` once everything is created, and its own dispose, which the kernel drains
- * FIRST on the way down, stops the hooks before any consumer is torn down. `Startup`
- * therefore requires only this capability and has no direct `@Use()` dependency on any
- * business domain.
+ * `StartupHooks` capability this file provides; nothing in the tree runs them on its own.
+ * The boot calls `run()` explicitly once the whole tree is up — every declared module and
+ * every dynamic plugin module mounted (hmr/platform.ts) — and the stops are awaited by the
+ * two places that take an App down: the process-exit shutdown, before the session manager's
+ * graceful drain, and the App's own disposal, before the tree tears down (their completion
+ * is what `drained` reports to the kernel, so a successor never boots over stops still
+ * running). No node's position in the tree is load-bearing for either.
  *
  * Ordering: every hook carries a priority (lower runs first; ties keep registration order)
  * and an optional `blocking` flag — the boot waits for a blocking hook's start to settle
  * before the next one runs, while the rest are fire-and-forget exactly like the calls they
- * replaced. Stop hooks always run in the reverse of the start order, once — and only for
- * hooks the run actually reached: a boot that failed before a hook's first pass never
- * started it, and a stop that raced a still-running run closes what has started only. The
- * slot runs the stops from the `Startup` step's dispose, which is synchronous, so a stop
- * that returns a promise has it drained in the background.
+ * replaced. Stop hooks run in the reverse of the start order, once — and only for hooks the
+ * run actually reached: a boot that failed before a hook's first pass never started it, and
+ * a stop that raced a still-running run closes what has started only. `stop()` is
+ * idempotent: a second call — a shutdown that already stopped the hooks, then the disposal
+ * — is handed back the same promise.
  *
  * A start failure must not block the boot: the slot catches it and logs one line naming the
  * hook. A domain that wants the failure on the error dashboard records it itself, inside
@@ -41,7 +42,7 @@ export interface StartupHook {
   stop?: () => unknown;
   priority: number;
   blocking: boolean;
-  /** Whether the run has reached this hook: its start fired, or it had none — the only hooks a stop stops. */
+  /** Whether the run reached this hook: its start fired, or it had none — the only hooks a stop stops. */
   started: boolean;
 }
 
@@ -57,8 +58,12 @@ export abstract class StartupHooks {
    * the rest are fired and left to run. Once: a second call changes nothing.
    */
   abstract run(): Promise<void>;
-  /** Run every stop hook in reverse start order, once. */
-  abstract stop(): void;
+  /**
+   * Run every stop hook in reverse start order, once, awaiting each — a hook that closes
+   * what its start opened settles before the teardown that follows the stop. Once:
+   * further calls are handed back the first run's promise.
+   */
+  abstract stop(): Promise<void>;
 }
 
 /** Failed-hook log prefix, so a scan can tell these from the App's own lines. */
@@ -71,12 +76,13 @@ export class StartupHooksProvider implements StartupHooks {
   private readonly hooks: StartupHook[] = [];
   private ran = false;
   private stopped = false;
+  /** The run of the stops, from the first `stop()` call to the last callback settled. */
+  private stopping: Promise<void> | null = null;
 
   setup() {
     this.startupHooks = this;
-    // The hooks are stopped by the platform's `Startup` step (platform.ts), whose dispose
-    // the kernel drains before any consumer's — an effect on this provider would run last,
-    // created as it is before every domain that registers on the slot.
+    // Nothing here stops the hooks on dispose: the boot's own shutdown and disposal call
+    // `stop()` explicitly, before the session drain and the tree teardown (hmr/platform.ts).
   }
 
   onStart(name: string, start: () => unknown, opts?: StartupHookOptions): void {
@@ -106,12 +112,17 @@ export class StartupHooksProvider implements StartupHooks {
       // A stop that raced the run closes what has started only: past this line the hook
       // never did, and its stop must not run either.
       if (this.stopped) return;
-      hook.started = true;
-      if (hook.start === undefined) continue;
       // Fire-and-forget like the calls this slot replaced: a slow or broken pass must not
       // hold up the boot. Only a blocking hook is waited for.
       const settle = Promise.resolve()
-        .then(hook.start)
+        .then(() => {
+          // The queued callback is where the hook actually starts: a stop that landed in
+          // the same turn is honored here — the hook never starts, and is never marked
+          // started, so the stops have nothing to close for it.
+          if (this.stopped) return;
+          hook.started = true;
+          return hook.start?.();
+        })
         .catch((err: unknown) => this.logFailure(hook.name, err));
       if (hook.blocking) {
         await settle;
@@ -121,26 +132,24 @@ export class StartupHooksProvider implements StartupHooks {
     }
   }
 
-  stop(): void {
-    if (this.stopped) return;
+  async stop(): Promise<void> {
+    if (this.stopped) return this.stopping ?? Promise.resolve();
     this.stopped = true;
     const order = this.order();
-    for (let i = order.length - 1; i >= 0; i--) {
-      const hook = order[i]!;
+    const runStop = async (hook: StartupHook): Promise<void> => {
       // Only what started stops: a hook the run never reached has nothing to close — a
       // boot that failed before its first pass never started one.
-      if (!hook.started || hook.stop === undefined) continue;
+      if (!hook.started || hook.stop === undefined) return;
       try {
-        const result = hook.stop();
-        // A stop that returned a promise is drained in the background: the kernel's dispose
-        // is synchronous, and a slow stop must not hold up shutting the process down.
-        if (result instanceof Promise) {
-          result.catch((err: unknown) => this.logFailure(hook.name, err));
-        }
+        await hook.stop();
       } catch (err) {
         this.logFailure(hook.name, err);
       }
-    }
+    };
+    this.stopping = (async () => {
+      for (let i = order.length - 1; i >= 0; i--) await runStop(order[i]!);
+    })();
+    return this.stopping;
   }
 
   /** The hooks in run order: by priority, ties in registration order. Computed once. */
