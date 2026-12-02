@@ -13,6 +13,7 @@ export * from "./benchmark-dirs.js";
 export * from "./layout-migration/index.js";
 export * from "./reserved-names.js";
 export * from "./default-config.js";
+export * from "./compaction-config.js";
 export * from "./kernel-history.js";
 export * from "./kernel-update.js";
 export * from "./builtin-agents.js";

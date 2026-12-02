@@ -58,7 +58,7 @@ import type { TracePaths } from "./ports.js";
 import type { TraceIndex, TraceIndexStore } from "./trace.js";
 import type { SessionOrigins } from "@prismshadow/penguin-library-session";
 
-const TRACE_FILE_RE = /^(.+)_(\d{3})\.jsonl$/;
+const TRACE_FILE_RE = /^(.+)_(\d{3,})\.jsonl$/;
 
 /** Absolute path of an indexed shard (reconstructed — rows never store paths; the data root may move). */
 export { traceFilePath };
@@ -66,7 +66,7 @@ export { traceFilePath };
 async function listDirs(dir: string): Promise<string[]> {
   try {
     const entries = await fs.readdir(dir, { withFileTypes: true });
-    return entries.filter((e) => e.isDirectory()).map((e) => e.name);
+    return entries.filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name);
   } catch {
     return [];
   }

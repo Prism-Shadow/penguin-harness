@@ -87,6 +87,7 @@ export type {
   VaultUpdateRequest,
   AgentModelConfigDto,
   AgentCompactionConfigDto,
+  AgentCompactionConfigUpdateDto,
   AgentMemoryConfigDto,
   AgentVaultConfigDto,
   AgentSkillsConfigDto,

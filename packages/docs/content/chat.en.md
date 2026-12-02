@@ -89,7 +89,7 @@ Type `/` to open the slash menu. Press Enter or Tab to run the highlighted entry
 
 | Command | What it does |
 | --- | --- |
-| `/compact` | Compacts the context |
+| `/compact [focus]` | Compacts the context, optionally passing `focus` instructions to guide summarization |
 | `/agent` | Hands the conversation to another agent; see [Hand off to another agent](#hand-off-to-another-agent) |
 | `/model` | Opens a new conversation on another model; see [Switch the model](#switch-the-model) |
 | `/goal` | Turns on goal mode; see [Set a goal](#set-a-goal) |

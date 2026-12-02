@@ -41,6 +41,8 @@ export class UsageRecorder implements UsageRecording {
    * row (a failed attempt is the compaction's, which its `compaction_end` reports).
    */
   private readonly compacting = new Set<string>();
+  /** Explicit `(provider, modelId)` stamped on an active main-session `request_begin` (e.g. auxiliary `summarize.model`). */
+  private readonly activeRequestModels = new Map<string, { provider: string; modelId: string }>();
 
   @Use() private readonly usage!: UsageStore;
   @Use() private readonly clock!: Clock;
@@ -77,6 +79,8 @@ export class UsageRecorder implements UsageRecording {
       request?: { cache_read: number; cache_write: number; output: number; total: number };
       status?: string;
       error_code?: string;
+      provider?: string;
+      model_id?: string;
     };
 
     const originSessionId =
@@ -84,8 +88,23 @@ export class UsageRecorder implements UsageRecording {
     const requestSessionId = originSessionId ?? ctx.sessionId;
     const standalone = source === "standalone";
     if (!standalone) {
-      if (payload.type === "compaction_begin") this.compacting.add(requestSessionId);
-      else if (payload.type === "compaction_end") this.compacting.delete(requestSessionId);
+      if (payload.type === "compaction_begin") {
+        this.compacting.add(requestSessionId);
+        this.activeRequestModels.delete(requestSessionId);
+      } else if (payload.type === "compaction_end") {
+        this.compacting.delete(requestSessionId);
+        this.activeRequestModels.delete(requestSessionId);
+      }
+      if (payload.type === "request_begin") {
+        if (typeof payload.provider === "string" && typeof payload.model_id === "string") {
+          this.activeRequestModels.set(requestSessionId, {
+            provider: payload.provider,
+            modelId: payload.model_id,
+          });
+        } else {
+          this.activeRequestModels.delete(requestSessionId);
+        }
+      }
       if (
         (payload.type === "request_begin" || payload.type === "request_end") &&
         this.compacting.has(requestSessionId)
@@ -103,10 +122,15 @@ export class UsageRecorder implements UsageRecording {
     // nothing: its row would outlive the Project, and count for a later one given its id.
     const billable = payload.type === "token_usage" || payload.type === "request_end";
     if (billable && this.projects.findById(ctx.projectId) === null) return;
-    // Empty origin → main session's Model; otherwise look up the mapping, falling back to the main Session's Model (paired) on a miss.
+    // Empty origin → explicit `request_begin.{provider, model_id}` (if any), else main session's Model;
+    // non-empty origin → subagent mapping, falling back to the main Session's Model on a miss.
+    const explicitMainModel =
+      !standalone && originSessionId === null
+        ? this.activeRequestModels.get(requestSessionId)
+        : undefined;
     const ref =
       originSessionId === null
-        ? { provider: ctx.provider, modelId: ctx.modelId }
+        ? (explicitMainModel ?? { provider: ctx.provider, modelId: ctx.modelId })
         : (this.originModels.get(originSessionId) ?? {
             provider: ctx.provider,
             modelId: ctx.modelId,

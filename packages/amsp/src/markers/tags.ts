@@ -15,6 +15,10 @@ export const MARKER_TAGS = {
   contextSummary: "context_summary",
   /** The summary the model is asked to write during compaction (compaction prompt / parser). */
   summary: "summary",
+  /** Optional scratchpad reasoning block stripped outside `[summary]` when `strip_analysis` is enabled. */
+  analysis: "analysis",
+  /** Reversibly escaped carried human request embedded inside a successor shard's opening. */
+  carriedUserRequest: "Carried user request",
   /** Mid-run user message delivered between turns (Session.steer). */
   userSteering: "user_steering",
   /** Skill invocation block prefixed to a user message (Web composer). */

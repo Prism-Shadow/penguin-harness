@@ -726,7 +726,7 @@ export class GenerativeModel implements LLMInterface {
    * the prefix is part of every request but never part of `newMessages`. Seeds
    * `lastRequestTotal`, and re-seeds it in `setHistory`.
    */
-  private readonly baseInputTokens: number;
+  readonly baseInputTokens: number;
   /**
    * The current context's size: the most recent completed request's real
    * `token_usage.request.total` once one exists (a measured total always includes the
@@ -1181,7 +1181,11 @@ export class GenerativeModel implements LLMInterface {
    * Docs: /docs/sessions-and-traces § "Session recovery".
    */
   setHistory(history: AmspRecord[]): void {
-    if (history.length === 0) return;
+    if (history.length === 0) {
+      if (this.client.getHistory().length > 0) this.client.setHistory([]);
+      this.lastRequestTotal = this.baseInputTokens;
+      return;
+    }
     // Resume seeding: register tool_call_ids already used in history into the uniqueness registry. A
     // name-as-id provider (e.g. Gemini) only gets a new suffix when it calls the same tool again after
     // resume, so it won't collide with the history tool cards the frontend already rendered.

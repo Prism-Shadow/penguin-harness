@@ -6737,6 +6737,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
       model_not_configured: "That model is not in this Project's model configuration.",
       model_unavailable:
         "That model cannot be used yet (it may have no API key) — configure it on the Models page first.",
+      context_exceeds_target:
+        "The mandatory context of this conversation exceeds the target model's context window ceiling.",
       nothing_to_compact:
         "There is nothing to compact in the current context yet (no completed conversation turn).",
       already_compacted:

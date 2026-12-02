@@ -39,6 +39,7 @@ import {
   sessionScratchpadDir,
   stripLeadingMarkerBlocks,
   userText,
+  validateCompactFocusInput,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type {
@@ -1621,7 +1622,31 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
 
   app.post("/:sessionId/compact", async (c) => {
     const row = resolveSession(c);
-    const { sessionId } = await deps.manager.startCompact(row.sessionId);
+    const rawBody = await c.req.text();
+    let focus: string | undefined;
+    if (rawBody.trim() !== "") {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawBody);
+      } catch {
+        throw badRequest("Request body must be valid JSON.");
+      }
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw badRequest("Request body must be a JSON object.");
+      }
+      const rawFocus = (parsed as Record<string, unknown>).focus;
+      if (rawFocus !== undefined) {
+        if (typeof rawFocus !== "string") {
+          throw badRequest("focus must be a string.");
+        }
+        try {
+          focus = validateCompactFocusInput(rawFocus);
+        } catch (err) {
+          throw badRequest(err instanceof Error ? err.message : String(err));
+        }
+      }
+    }
+    const { sessionId } = await deps.manager.startCompact(row.sessionId, focus);
     return c.json({ sessionId } satisfies TaskCreateResponse, 202);
   });
 

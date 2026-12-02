@@ -29,7 +29,9 @@ export const MAX_UNPACKED_BYTES = 512 * 1024 * 1024;
 export const MAX_ENTRIES = 20_000;
 
 const DATE_DIR = /^\d{4}-\d{2}-\d{2}$/;
-const TRACE_FILE = /^([A-Za-z0-9_-]{1,128})_(\d{3})\.jsonl$/;
+const TRACE_FILE = /^([A-Za-z0-9_-]{1,128})_(\d{3,})\.jsonl$/;
+const SIDE_CLOSURE_FILE = /^([A-Za-z0-9_-]{1,128})_(\d{3,})\.closure\.json$/;
+const SIDE_STATE_FILE = /^([A-Za-z0-9_-]{1,128})\.json$/;
 
 /** Where the workbenches' data folders sit below the Agent's directory (core's `workbenchDataDir`). */
 export const APP_DATA = ["app", "data"] as const;
@@ -101,6 +103,13 @@ export async function unpackAgentZip(
         const [part, date, file] = rel.split("/");
         if (part === "agent_state") return keep(rel);
         if (isAppDataEntry(rel)) return keep(rel);
+        if (
+          part === "traces" &&
+          date === ".compaction-state" &&
+          (SIDE_CLOSURE_FILE.test(file ?? "") || SIDE_STATE_FILE.test(file ?? ""))
+        ) {
+          return true;
+        }
         return part === "traces" && DATE_DIR.test(date ?? "") && TRACE_FILE.test(file ?? "");
       },
     });
@@ -123,9 +132,13 @@ export async function unpackAgentZip(
  * files named as the Trace Writer names them, in date folders that are real folders, are read: a
  * snapshot package's tar may carry anything there, links included.
  */
-export async function readPackageTraces(
-  dir: string,
-): Promise<{ sessionId: string; files: { date: string; index: number; body: string }[] }[]> {
+export async function readPackageTraces(dir: string): Promise<
+  {
+    sessionId: string;
+    files: { date: string; index: number; body: string }[];
+    sidecars?: { name: string; body: string }[];
+  }[]
+> {
   const sessions = new Map<string, { date: string; index: number; body: string }[]>();
   const dates = await fs.readdir(dir, { withFileTypes: true }).catch(() => []);
   for (const date of dates.filter((d) => d.isDirectory() && DATE_DIR.test(d.name))) {
@@ -138,5 +151,26 @@ export async function readPackageTraces(
       sessions.set(match[1]!, files);
     }
   }
-  return [...sessions].map(([sessionId, files]) => ({ sessionId, files }));
+  const sidecarsBySession = new Map<string, { name: string; body: string }[]>();
+  const sidecarDir = path.join(dir, ".compaction-state");
+  const sidecarEntries = await fs.readdir(sidecarDir, { withFileTypes: true }).catch(() => []);
+  for (const entry of sidecarEntries) {
+    if (!entry.isFile()) continue;
+    const cm = SIDE_CLOSURE_FILE.exec(entry.name);
+    const sm = cm === null ? SIDE_STATE_FILE.exec(entry.name) : null;
+    const sessionId = cm?.[1] ?? sm?.[1];
+    if (!sessionId || !sessions.has(sessionId)) continue;
+    const body = await fs.readFile(path.join(sidecarDir, entry.name), "utf8");
+    const list = sidecarsBySession.get(sessionId) ?? [];
+    list.push({ name: entry.name, body });
+    sidecarsBySession.set(sessionId, list);
+  }
+  return [...sessions].map(([sessionId, files]) => {
+    const sidecars = sidecarsBySession.get(sessionId);
+    return {
+      sessionId,
+      files,
+      ...(sidecars && sidecars.length > 0 ? { sidecars } : {}),
+    };
+  });
 }

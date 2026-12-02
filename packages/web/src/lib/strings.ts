@@ -6992,6 +6992,7 @@ export const zh = {
       same_model: "本会话已在使用该模型。",
       model_not_configured: "所选模型不在本 Project 的模型配置中。",
       model_unavailable: "所选模型暂不可用（例如还没有 API key），请先在「模型」页配置。",
+      context_exceeds_target: "当前会话必须保留的上下文超出了目标模型的窗口上限，无法直接切换。",
       nothing_to_compact: "当前上下文还没有可压缩的内容（尚未完成一轮对话）。",
       already_compacted: "刚刚压缩过，之后还没有新的对话，无需重复压缩。",
       version_conflict: "快照版本不高于当前版本。",

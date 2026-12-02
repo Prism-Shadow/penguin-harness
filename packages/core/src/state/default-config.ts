@@ -24,6 +24,7 @@ import type {
   ToolDefinitionConfig,
 } from "../interfaces/index.js";
 import type { CompactionMode } from "@prismshadow/amsp/records";
+import type { CompactionStepEntry, PreTurnCompactionConfig } from "./compaction-config.js";
 // The seeded compaction threshold is declared beside the derivation that caps it, so the
 // default and the cap cannot drift apart.
 import { DEFAULT_MAX_CONTEXT_LENGTH } from "../llm/context-limits.js";
@@ -122,6 +123,14 @@ export interface CompactionConfig {
   reminder?: string;
   /** The note a context opens with when no summary could be had; defaults to {@link DEFAULT_COMPACTION_HANDOFF_NOTE}, blank gives the quoted data alone. */
   handoff_note?: string;
+  /** Optional post-turn soft trigger ratio in [0.50, 1.0] evaluated at Task-boundary checkpoints. */
+  post_turn_ratio?: number;
+  /** Consecutive automatic compaction failure ceiling before tripping the circuit breaker (default 3). */
+  max_consecutive_failures?: number;
+  /** Optional cold-cache pre-turn observation masking pass. */
+  pre_turn?: PreTurnCompactionConfig;
+  /** Ordered compaction pipeline steps. When omitted, flat `mode` compiles to the default pipeline. */
+  steps?: CompactionStepEntry[];
 }
 
 /** Tool rounds a summarize compaction may take when `compaction.max_rounds` is absent. */

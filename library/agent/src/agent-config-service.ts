@@ -47,10 +47,13 @@ import {
   saveAgentVault,
   systemConfigPath,
   THINKING_LEVEL_NAMES,
+  validateCompactionConfig,
 } from "@prismshadow/penguin-core";
 import type {
   AgentAuthor,
+  CompactionStepEntry,
   MCPServerConfig,
+  PreTurnCompactionConfig,
   ThinkingLevelName,
   ToolDefinitionConfig,
 } from "@prismshadow/penguin-core";
@@ -243,6 +246,12 @@ export class AgentConfigService implements AgentConfig {
       ...(typeof compaction.max_session_turns === "number"
         ? { maxSessionTurns: compaction.max_session_turns }
         : {}),
+      ...(typeof compaction.post_turn_ratio === "number"
+        ? { postTurnRatio: compaction.post_turn_ratio }
+        : {}),
+      ...(typeof compaction.max_consecutive_failures === "number"
+        ? { maxConsecutiveFailures: compaction.max_consecutive_failures }
+        : {}),
       ...(compaction.mode === "summarize" || compaction.mode === "discard"
         ? { mode: compaction.mode }
         : {}),
@@ -259,6 +268,14 @@ export class AgentConfigService implements AgentConfig {
         typeof compaction.handoff_note === "string"
           ? compaction.handoff_note
           : DEFAULT_COMPACTION_HANDOFF_NOTE,
+      ...(compaction.pre_turn !== null &&
+      typeof compaction.pre_turn === "object" &&
+      !Array.isArray(compaction.pre_turn)
+        ? { preTurn: compaction.pre_turn as PreTurnCompactionConfig }
+        : {}),
+      ...(Array.isArray(compaction.steps)
+        ? { steps: compaction.steps as CompactionStepEntry[] }
+        : {}),
     };
     // Memory's effective state, not the literal YAML: core treats anything but an explicit
     // `false` as on and falls back to the built-in prompts, so a config predating the section
@@ -468,16 +485,95 @@ export class AgentConfigService implements AgentConfig {
       );
     }
     if (cfg.compaction !== undefined) {
-      const compaction = asRecord(cfg.compaction);
-      setIfProvided(
-        ["compaction", "max_context_length"],
-        optionalNumber(compaction, "maxContextLength", { integer: true, positiveOrMinusOne: true }),
-      );
-      setIfProvided(
-        ["compaction", "max_session_turns"],
-        optionalNumber(compaction, "maxSessionTurns", { integer: true, positiveOrMinusOne: true }),
-      );
-      setIfProvided(["compaction", "mode"], optionalEnum(compaction, "mode", COMPACTION_MODES));
+      if (
+        cfg.compaction === null ||
+        typeof cfg.compaction !== "object" ||
+        Array.isArray(cfg.compaction)
+      ) {
+        throw badRequest("compaction must be an object.");
+      }
+      const compaction = cfg.compaction as Record<string, unknown>;
+      const allowedCompactionDtoKeys = new Set([
+        "maxContextLength",
+        "maxSessionTurns",
+        "postTurnRatio",
+        "maxConsecutiveFailures",
+        "mode",
+        "prompt",
+        "maxRounds",
+        "reminder",
+        "handoffNote",
+        "preTurn",
+        "steps",
+      ]);
+      for (const key of Object.keys(compaction)) {
+        if (!allowedCompactionDtoKeys.has(key)) {
+          throw badRequest(`compaction contains unknown key "${key}".`);
+        }
+      }
+
+      const existingCompaction = (doc.toJS() as Record<string, unknown> | null)?.compaction;
+      if (
+        existingCompaction !== undefined &&
+        (existingCompaction === null ||
+          typeof existingCompaction !== "object" ||
+          Array.isArray(existingCompaction))
+      ) {
+        doc.setIn(["compaction"], doc.createNode({}));
+      }
+
+      if (compaction.maxContextLength === null) {
+        doc.deleteIn(["compaction", "max_context_length"]);
+      } else {
+        setIfProvided(
+          ["compaction", "max_context_length"],
+          optionalNumber(compaction, "maxContextLength", {
+            integer: true,
+            positiveOrMinusOne: true,
+          }),
+        );
+      }
+      if (compaction.maxSessionTurns === null) {
+        doc.deleteIn(["compaction", "max_session_turns"]);
+      } else {
+        setIfProvided(
+          ["compaction", "max_session_turns"],
+          optionalNumber(compaction, "maxSessionTurns", {
+            integer: true,
+            positiveOrMinusOne: true,
+          }),
+        );
+      }
+      if (compaction.postTurnRatio === null) {
+        doc.deleteIn(["compaction", "post_turn_ratio"]);
+      } else if (compaction.postTurnRatio !== undefined) {
+        if (
+          typeof compaction.postTurnRatio !== "number" ||
+          !Number.isFinite(compaction.postTurnRatio) ||
+          compaction.postTurnRatio < 0.5 ||
+          compaction.postTurnRatio > 1.0
+        ) {
+          throw badRequest("compaction.postTurnRatio must be a finite number in [0.50, 1.0].");
+        }
+        doc.setIn(["compaction", "post_turn_ratio"], compaction.postTurnRatio);
+      }
+      if (compaction.maxConsecutiveFailures === null) {
+        doc.deleteIn(["compaction", "max_consecutive_failures"]);
+      } else if (compaction.maxConsecutiveFailures !== undefined) {
+        if (
+          typeof compaction.maxConsecutiveFailures !== "number" ||
+          !Number.isInteger(compaction.maxConsecutiveFailures) ||
+          compaction.maxConsecutiveFailures < 1
+        ) {
+          throw badRequest("compaction.maxConsecutiveFailures must be an integer >= 1.");
+        }
+        doc.setIn(["compaction", "max_consecutive_failures"], compaction.maxConsecutiveFailures);
+      }
+      if (compaction.mode === null) {
+        doc.deleteIn(["compaction", "mode"]);
+      } else {
+        setIfProvided(["compaction", "mode"], optionalEnum(compaction, "mode", COMPACTION_MODES));
+      }
       setIfProvided(["compaction", "prompt"], optionalString(compaction, "prompt"));
       setIfProvided(
         ["compaction", "max_rounds"],
@@ -485,6 +581,33 @@ export class AgentConfigService implements AgentConfig {
       );
       setIfProvided(["compaction", "reminder"], optionalString(compaction, "reminder"));
       setIfProvided(["compaction", "handoff_note"], optionalString(compaction, "handoffNote"));
+
+      if (compaction.preTurn === null) {
+        doc.deleteIn(["compaction", "pre_turn"]);
+      } else if (compaction.preTurn !== undefined) {
+        const preTurnErr = validateCompactionConfig({ pre_turn: compaction.preTurn });
+        if (preTurnErr !== null) throw badRequest(preTurnErr);
+        doc.setIn(["compaction", "pre_turn"], doc.createNode(compaction.preTurn));
+      }
+
+      if (compaction.steps === null) {
+        doc.deleteIn(["compaction", "steps"]);
+      } else if (compaction.steps !== undefined) {
+        const requestCheck = validateCompactionConfig({
+          ...(compaction.mode !== undefined && compaction.mode !== null
+            ? { mode: compaction.mode }
+            : {}),
+          steps: compaction.steps,
+        });
+        if (requestCheck !== null) throw badRequest(requestCheck);
+        doc.setIn(["compaction", "steps"], doc.createNode(compaction.steps));
+        // Saving a non-empty steps list removes any redundant top-level mode.
+        doc.deleteIn(["compaction", "mode"]);
+      }
+
+      const resultingCompaction = (doc.toJS() as Record<string, unknown> | null)?.compaction;
+      const finalErr = validateCompactionConfig(resultingCompaction, { strictSave: true });
+      if (finalErr !== null) throw badRequest(finalErr);
     }
     if (cfg.memory !== undefined) {
       // The toggle only decides whether Memory reaches the context and whether Workspace

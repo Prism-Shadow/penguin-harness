@@ -19,6 +19,7 @@
  */
 import {
   abortEvent,
+  emptyTokenCounts,
   mcpConnectEnd,
   sessionMeta,
   sessionUpdate,
@@ -66,8 +67,19 @@ import { vetoForToolCall, withCommandPolicy } from "./internal/command-policy.js
 import type { CommandPolicySource } from "./internal/command-policy.js";
 import { generateTitleWithLLM } from "./internal/session-title.js";
 import type { SessionTitleResult } from "./internal/session-title.js";
+import { approximateMessagesTokens } from "./llm/context-limits.js";
 import { readTraceTolerant } from "./trace/resume.js";
 import { buildCompactionHandoff } from "./engine/compaction-carry.js";
+import {
+  CompactionFocusError,
+  stageClosureCheckpointEntry,
+  validateCompactFocusInput,
+} from "./engine/compaction/index.js";
+import type {
+  IsolatedCompactionClientHandle,
+  IsolatedCompactionClientRequest,
+  RestorationPolicy,
+} from "./engine/compaction/index.js";
 import { compactAvailability, ContextEngine } from "./engine/context-engine.js";
 import type {
   CompactAvailability,
@@ -195,6 +207,14 @@ export interface SessionConfig {
    * `{ enabled: false }` opts out. Docs: /docs/configuration § "Command policy".
    */
   commandPolicy?: CommandPolicySource;
+  /** Live confined restoration policy (`denyAll`, `maskPaths`, `protectedPaths`) for `restore_state`. */
+  restorationPolicy?: () => RestorationPolicy | undefined;
+  /** Optional isolated compaction client builder (`summarize.model` and `overflow_trim_head`). */
+  createIsolatedCompactionClient?: (
+    req: IsolatedCompactionClientRequest,
+  ) => Promise<IsolatedCompactionClientHandle | null>;
+  /** Optional clock override (ms) for deterministic `pre_turn` idle-window testing. */
+  nowMs?: () => number;
 }
 
 /** `Session.run` options: the engine's per-call options. */
@@ -211,6 +231,8 @@ export type ModelSwitchRefusal =
   | "model_not_configured"
   /** The target is configured but its client cannot be constructed (a missing credential foremost), or this Session cannot switch at all (no switch support, or no opener for a next context). */
   | "model_unavailable"
+  /** Mandatory pending/opening payload exceeds the target model's finite context window ceiling. */
+  | "context_exceeds_target"
   /**
    * No longer produced: a Session without compaction hands its history over by Trace path
    * instead of refusing. Kept so SDK callers that branch on it still compile; remove it at the
@@ -255,6 +277,10 @@ export interface ModelSwitchSupport {
    * bootstrap builds as usual.
    */
   reassembleInitialContext(ref: ModelRef): Promise<Omit<SessionOpenedContext, "llm">>;
+  /** Optional target window-ceiling headroom guard; throws `ModelSwitchRefusedError("context_exceeds_target", ...)` when `mandatoryPayloadTokens` cannot fit on `ref`. */
+  checkTargetHeadroom?(ref: ModelRef, mandatoryPayloadTokens: number): Promise<void>;
+  /** Rolls back `Agent` runtime context (`current` + `equip`) when an opened candidate context fails to commit closure. */
+  rollbackOpenedContext?(): void;
 }
 
 /** `Session.switchModel` options: the target's paired reference, and the abort signal for the compaction request. */
@@ -402,6 +428,9 @@ export class Session {
   private readonly modelSwitch: ModelSwitchSupport | undefined;
   /** The model a switch in flight opens the next context on: what the opener is told (see `switchModel`). */
   private switchTarget: ModelRef | undefined;
+  /** Snapshotted manual `/compact` settings validated upfront before starting execution. */
+  private preparedCompactSnapshot:
+    { focus: string | undefined; compaction: CompactionSettings | undefined } | undefined;
   /**
    * The hooks of the context that is running, and the spawner for a stop hook's subagent
    * answer: the first context's at construction, replaced whole by each context
@@ -479,7 +508,10 @@ export class Session {
                 ...(this.switchTarget ? { modelRef: this.switchTarget } : {}),
               });
               this.adoptContext(opened.sessionMeta, modelHasVision, hooks);
-              return opened;
+              return {
+                ...opened,
+                ...(modelHasVision !== undefined ? { modelHasVision } : {}),
+              };
             },
           }
         : {}),
@@ -488,6 +520,15 @@ export class Session {
       ...(config.compactionToolGate ? { compactionToolGate: config.compactionToolGate } : {}),
       buildHandoff: (template) => this.compactionHandoff(template),
       ...(config.initialEngineState ? { initialState: config.initialEngineState } : {}),
+      workspaceDir: config.meta.workspace,
+      sessionScratchpadDir: config.imagesDir,
+      ...(config.restorationPolicy !== undefined
+        ? { restorationPolicy: config.restorationPolicy }
+        : {}),
+      ...(config.createIsolatedCompactionClient !== undefined
+        ? { createIsolatedCompactionClient: config.createIsolatedCompactionClient }
+        : {}),
+      ...(config.nowMs !== undefined ? { nowMs: config.nowMs } : {}),
       // The engine assembles one input of its own — a steering message with images — and folds
       // it through the same converter `runTask` uses, failures included: a scratchpad that
       // can't be written to ends the run rather than dropping the attachment and carrying on.
@@ -927,7 +968,12 @@ export class Session {
               await baseTrace.write(msg);
             },
             ...(baseTrace.rotate ? { rotate: () => baseTrace.rotate!() } : {}),
+            ...(baseTrace.rotateWithHeader
+              ? { rotateWithHeader: (hdrs) => baseTrace.rotateWithHeader!(hdrs) }
+              : {}),
             ...(baseTrace.currentPath ? { currentPath: () => baseTrace.currentPath!() } : {}),
+            ...(baseTrace.currentIndex ? { currentIndex: () => baseTrace.currentIndex!() } : {}),
+            ...(baseTrace.tracesRootDir ? { tracesRootDir: () => baseTrace.tracesRootDir!() } : {}),
           }
         : baseTrace;
     this.engine = new ContextEngine({
@@ -935,6 +981,7 @@ export class Session {
       ...(trace !== undefined ? { trace } : {}),
       llm,
       sessionMeta: this.meta,
+      modelHasVision: this.modelHasVision,
       ...(toolsMsg !== undefined ? { toolList: toolsMsg } : {}),
       bootstrapRecords: connectRecords,
     });
@@ -1066,6 +1113,25 @@ export class Session {
       );
     if (!this.modelSwitch) throw unavailable();
     await this.modelSwitch.validate(target);
+    const bootstrapCarryTokens = approximateMessagesTokens(
+      this.carryOverInput.filter((m) => (m.payload as { type?: string }).type === "text"),
+    );
+    const engineCarryTokens = this.engine
+      ? this.engine.pendingHumanInputTokens()
+      : approximateMessagesTokens(
+          (this.engineDeps.initialState?.carryOver ?? []).filter(
+            (m) => (m.payload as { type?: string }).type === "text",
+          ),
+        );
+    const engineToolTokens = this.engine ? this.engine.currentToolSchemaTokens() : 0;
+    const minimalOpeningTokens =
+      this.engine || this.metaWritten ? approximateMessagesTokens([this.switchHandoff(from)]) : 0;
+    if (this.modelSwitch.checkTargetHeadroom) {
+      await this.modelSwitch.checkTargetHeadroom(
+        target,
+        bootstrapCarryTokens + engineCarryTokens + engineToolTokens + minimalOpeningTokens,
+      );
+    }
     if (!this.engine && !this.metaWritten) {
       // Never ran: no context to close and nothing recorded — the first context is simply
       // assembled again, on the target, and the first run writes that context's meta.
@@ -1078,9 +1144,22 @@ export class Session {
     }
     // A context to close needs a next one to open.
     if (!this.engineDeps.openNextContext) throw unavailable();
-    // The model the Session is on, asked the target's question: one that is no longer
-    // configured, or whose client cannot be built, is sent nothing.
-    const reachable = await this.modelSwitch.validate(from).then(
+    // Evaluate reachability on the model configured to run `summarize` (`summarize.model` when set,
+    // otherwise the outgoing model `from`), so an unreachable outgoing model still runs a reachable
+    // auxiliary summarizer.
+    const currentComp = this.engine
+      ? await this.engine.peekCompaction()
+      : this.engineDeps.readCompaction && this.engineDeps.compaction
+        ? await Promise.resolve(this.engineDeps.readCompaction()).catch(
+            () => this.engineDeps.compaction,
+          )
+        : this.engineDeps.compaction;
+    const sumStep = currentComp?.steps?.find((s) => s.kind === "summarize");
+    const summarizerRef: ModelRef =
+      sumStep?.kind === "summarize" && sumStep.model !== undefined
+        ? { provider: sumStep.model.provider, model_id: sumStep.model.modelId }
+        : from;
+    const reachable = await this.modelSwitch.validate(summarizerRef).then(
       () => true,
       (err: unknown) => {
         if (err instanceof ModelSwitchRefusedError) return false;
@@ -1090,14 +1169,27 @@ export class Session {
     // Written now, while the Trace still points at the file of the context being left.
     const handoff = this.switchHandoff(from);
     if (!(yield* this.ensureEngine(opts.signal))) return "aborted";
+    const prevMeta = this.meta;
+    const prevVision = this.modelHasVision;
+    const prevStop = this.stopHooks;
+    const prevPreTool = this.preToolUseHooks;
+    const prevUserPrompt = this.userPromptHooks;
+    const prevSpawn = this.spawnSubagent;
+    let switchCommitted = false;
     this.switchTarget = target;
     try {
-      // Summary first, the handoff as the compaction's last rung; an unreachable model, at once.
-      const status = reachable
+      // Summary first, the handoff as the compaction's last rung; an unreachable model, at once
+      // unless explicit pipeline steps (e.g. `keep_tail` / `restore_state` / `summarize.model`) are configured.
+      const runPipelineOnSwitch =
+        reachable || sumStep?.model !== undefined || Boolean(currentComp?.hasExplicitSteps);
+      const status = runPipelineOnSwitch
         ? yield* this.engine!.switchContext(
             opts.signal,
             handoff,
             this.compactionApprove(opts.approve),
+            {
+              skipUnreachableInBandSummarize: !reachable && sumStep?.model === undefined,
+            },
           )
         : yield* this.engine!.handOverContext(handoff);
       if (status === "completed") {
@@ -1106,16 +1198,52 @@ export class Session {
         this.carryOverInput = this.carryOverInput.filter(
           (m) => (m.payload as { type?: string }).type === "text",
         );
-        // The switch's record: the next context is open in memory, its file not yet.
-        yield* this.sessionRecord(
-          sessionUpdate({ provider: target.provider, model_id: target.model_id }),
-        );
+        await this.engine!.notifyModelUpdated();
+        const upd = sessionUpdate({ provider: target.provider, model_id: target.model_id });
+        const closingPath = this.trace?.currentPath?.();
+        if (this.engine!.contextOpenPending() && closingPath) {
+          const curOpening = this.engine!.currentOpeningSummary();
+          const staged = await stageClosureCheckpointEntry(closingPath, {
+            commitKind: "session_update",
+            ...(upd.timestamp !== undefined ? { sessionUpdateTimestamp: upd.timestamp } : {}),
+            mode: "summarize",
+            isModelSwitch: true,
+            targetModel: { provider: target.provider, modelId: target.model_id },
+            ...(curOpening !== null ? { openingMessage: curOpening } : {}),
+            pendingInputsAtClosure: [...this.carryOverInput],
+            syntheticResiduals: [],
+            sessionTokens: emptyTokenCounts(),
+            compactionState: this.engine!.getCompactionRuntimeState(),
+          });
+          if (staged === null) {
+            throw new Error("Failed to stage session_update closure checkpoint.");
+          }
+        }
+        // The switch's record: confirm Trace write when backed by a Trace sink before yielding completion.
+        if (this.trace) {
+          await this.trace.write(upd);
+          switchCommitted = true;
+          yield upd;
+        } else {
+          switchCommitted = true;
+          yield* this.sessionRecord(upd);
+        }
         // Streamed with the context it opens; written at that context's file head.
-        if (this.engine!.opensWith(handoff)) yield handoff;
+        const switchOpening = this.engine!.switchOpeningRecord(handoff);
+        if (switchOpening) yield switchOpening;
       }
       return status;
     } finally {
       this.switchTarget = undefined;
+      if (!switchCommitted) {
+        this.meta = prevMeta;
+        this.modelHasVision = prevVision;
+        this.stopHooks = prevStop;
+        this.preToolUseHooks = prevPreTool;
+        this.userPromptHooks = prevUserPrompt;
+        this.spawnSubagent = prevSpawn;
+        this.modelSwitch?.rollbackOpenedContext?.();
+      }
     }
   }
 
@@ -1135,6 +1263,7 @@ export class Session {
         prevProvider: from.provider,
         prevModelId: from.model_id,
       }),
+      "harness",
     );
   }
 
@@ -1173,7 +1302,80 @@ export class Session {
    * `approve` answers its tool-round calls (see `compactionApprove`); absent, each is denied.
    * Docs: /docs/agent-loop § "Compaction".
    */
-  async *compact(opts?: { signal?: AbortSignal; approve?: ApproveFn }): AsyncGenerator<AmspRecord> {
+  /** Validates manual `/compact` options (including live-reloaded `mode === "discard"` rejection) and snapshots the pipeline for the upcoming `compact()` call. */
+  async validateCompact(opts?: { focus?: string }): Promise<void> {
+    const normalizedFocus = validateCompactFocusInput(opts?.focus);
+    if (this.engine) {
+      const snap = await this.engine.validateCompact(opts);
+      this.preparedCompactSnapshot = { focus: normalizedFocus, compaction: snap };
+      return;
+    }
+    if (this.engineDeps.compaction && this.engineDeps.readCompaction) {
+      try {
+        this.engineDeps.compaction = await this.engineDeps.readCompaction();
+      } catch {
+        // Keep cached compaction settings in force when live re-read throws.
+      }
+    }
+    if (normalizedFocus !== undefined && this.engineDeps.compaction?.mode === "discard") {
+      throw new CompactionFocusError(
+        "Compaction focus is not supported when compaction mode is discard.",
+      );
+    }
+    this.preparedCompactSnapshot = {
+      focus: normalizedFocus,
+      compaction: this.engineDeps.compaction,
+    };
+  }
+
+  compact(opts?: {
+    signal?: AbortSignal;
+    approve?: ApproveFn;
+    focus?: string;
+  }): AsyncGenerator<AmspRecord> {
+    const normalizedFocus = validateCompactFocusInput(opts?.focus);
+    const takenSnapshot =
+      this.preparedCompactSnapshot && this.preparedCompactSnapshot.focus === normalizedFocus
+        ? this.preparedCompactSnapshot
+        : undefined;
+    this.preparedCompactSnapshot = undefined;
+
+    const syncMode = takenSnapshot
+      ? takenSnapshot.compaction?.mode
+      : this.engine
+        ? this.engine.currentCompactionMode()
+        : !this.engineDeps.readCompaction
+          ? this.engineDeps.compaction?.mode
+          : undefined;
+    if (normalizedFocus !== undefined && syncMode === "discard") {
+      throw new CompactionFocusError(
+        "Compaction focus is not supported when compaction mode is discard.",
+      );
+    }
+    return this.compactSessionGenerator(opts, normalizedFocus, takenSnapshot?.compaction);
+  }
+
+  private async *compactSessionGenerator(
+    opts: { signal?: AbortSignal; approve?: ApproveFn; focus?: string } | undefined,
+    normalizedFocus: string | undefined,
+    pinnedCompaction: CompactionSettings | undefined,
+  ): AsyncGenerator<AmspRecord> {
+    let effectiveCompaction = pinnedCompaction;
+    if (effectiveCompaction === undefined && !this.engine) {
+      if (this.engineDeps.compaction && this.engineDeps.readCompaction) {
+        try {
+          this.engineDeps.compaction = await this.engineDeps.readCompaction();
+        } catch {
+          // Keep cached compaction settings in force when live re-read throws.
+        }
+      }
+      effectiveCompaction = this.engineDeps.compaction;
+    }
+    if (normalizedFocus !== undefined && !this.engine && effectiveCompaction?.mode === "discard") {
+      throw new CompactionFocusError(
+        "Compaction focus is not supported when compaction mode is discard.",
+      );
+    }
     // Nothing compactable and no engine: stay a strict no-op, without bootstrapping — a
     // session that never ran must not leave trace records (meta / tool_list_ready) behind,
     // or an untouched session would look resumable.
@@ -1182,6 +1384,8 @@ export class Session {
     yield* this.engine!.compact({
       ...(opts?.signal ? { signal: opts.signal } : {}),
       approve: this.compactionApprove(opts?.approve),
+      ...(normalizedFocus !== undefined ? { focus: normalizedFocus } : {}),
+      ...(effectiveCompaction !== undefined ? { pinnedCompaction: effectiveCompaction } : {}),
     });
   }
 

@@ -262,14 +262,35 @@ export function sessionUpdate(
   return event({ type: "session_update", ...update });
 }
 
+export interface RequestBeginOptions {
+  provider?: string;
+  modelId?: string;
+  isolated?: true;
+  maskedSlots?: string[];
+  strippedImageSlots?: string[];
+}
+
 /**
  * request begin event: marks the start of one LLM Request, stamped with the effective thinking
- * level the request goes out at (omitted when none is sent).
+ * level the request goes out at (omitted when none is sent), optional isolated compaction model
+ * attribution, and any pre-turn observation or image mask slots committed before dispatch.
  */
-export function requestBegin(thinkingLevel?: ThinkingLevelName): AmspRecord<RequestBeginPayload> {
+export function requestBegin(
+  thinkingLevel?: ThinkingLevelName,
+  options: RequestBeginOptions = {},
+): AmspRecord<RequestBeginPayload> {
   return event({
     type: "request_begin",
     ...(thinkingLevel !== undefined ? { thinking_level: thinkingLevel } : {}),
+    ...(options.provider !== undefined ? { provider: options.provider } : {}),
+    ...(options.modelId !== undefined ? { model_id: options.modelId } : {}),
+    ...(options.isolated === true ? { isolated: true } : {}),
+    ...(options.maskedSlots !== undefined && options.maskedSlots.length > 0
+      ? { masked_slots: options.maskedSlots }
+      : {}),
+    ...(options.strippedImageSlots !== undefined && options.strippedImageSlots.length > 0
+      ? { stripped_image_slots: options.strippedImageSlots }
+      : {}),
   });
 }
 

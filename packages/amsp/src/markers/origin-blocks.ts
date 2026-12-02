@@ -8,7 +8,7 @@
  * banners rather than raw markers. The block's field lines are `key: value`; free-text
  * explanation lines are ignored by the parsers.
  */
-import { dualFormPatterns, markerBlock, matchDualForm } from "./block.js";
+import { dualFormPatterns, markerBlock, matchDualForm, startsWithMarker } from "./block.js";
 import { MARKER_TAGS, TITLE_NOISE_TAGS } from "./tags.js";
 import { isHarnessInput } from "../records/types.js";
 import type { AmspRecord } from "../records/types.js";
@@ -364,36 +364,38 @@ export interface ModelSwitchOrigin {
  * with this same block, word for word: there `session` names the Session itself, which is how a
  * reader tells the two apart (see `parseInPlaceModelSwitch`).
  */
-export function buildModelSwitchMessage(origin: ModelSwitchOrigin): string {
+export function buildModelSwitchMessage(origin: ModelSwitchOrigin, extraBody?: string): string {
   const title = origin.sessionTitle ? ` (${origin.sessionTitle})` : "";
   const lines = [`session: ${origin.sessionId}${title}`];
   if (origin.tracePath) lines.push(`trace: ${origin.tracePath}`);
   if (origin.workspace) lines.push(`workspace: ${origin.workspace}`);
   if (origin.prevModelId) lines.push(`previous_model: ${origin.prevModelId}`);
   if (origin.prevProvider) lines.push(`previous_provider: ${origin.prevProvider}`);
-  return markerBlock(
-    MARKER_TAGS.modelSwitchFrom,
-    [
-      "The user switched models: you continue the conversation listed below, now on a different model. Its earlier history is NOT in your context — when you need it, read the trace file at the path below (JSONL, one message envelope per line: user/assistant text, tool calls and results). Earlier trace files of that conversation, if any, have the same name with a lower number, in the same or an earlier date folder. The user's message, if any, follows.",
-      ...lines,
-    ].join("\n"),
-  );
+  const header = [
+    "The user switched models: you continue the conversation listed below, now on a different model. Its earlier history is NOT in your context — when you need it, read the trace file at the path below (JSONL, one message envelope per line: user/assistant text, tool calls and results). Earlier trace files of that conversation, if any, have the same name with a lower number, in the same or an earlier date folder. The user's message, if any, follows.",
+    ...lines,
+  ].join("\n");
+  const fullBody =
+    extraBody !== undefined && extraBody.trim() !== "" ? `${header}\n\n${extraBody}` : header;
+  return markerBlock(MARKER_TAGS.modelSwitchFrom, fullBody);
 }
 
 const MODEL_SWITCH_PATTERNS = dualFormPatterns(MARKER_TAGS.modelSwitchFrom, "\\n([\\s\\S]*)\\n");
 
 /**
  * Inverse of `buildModelSwitchMessage`: returns origin info when the **whole** message is one
- * `[model_switch_from]` block, otherwise null. The session line's `(title)` label is split
- * off; prose lines are ignored.
+ * `[model_switch_from]` block, otherwise null. Reads the five switch metadata fields strictly
+ * from the delimited top metadata header above the first blank line so restored prose, user
+ * quotes, or trailers below never forge switch metadata.
  */
 export function parseModelSwitchMessage(text: string): ModelSwitchOrigin | null {
   const trimmed = text.trim();
   const block = matchDualForm(MODEL_SWITCH_PATTERNS, trimmed);
   if (!block || block.index !== 0 || block[0].length !== trimmed.length) return null;
+  const topHeader = block[1]!.split(/\n\n/)[0]!;
   const origin: ModelSwitchOrigin = { sessionId: "" };
   const keys = ["session", "trace", "workspace", "previous_model", "previous_provider"];
-  for (const [key, value] of fieldLines(block[1]!, keys)) {
+  for (const [key, value] of fieldLines(topHeader, keys)) {
     if (key === "session") {
       const { id, label } = splitLabeled(value);
       origin.sessionId = id;
@@ -553,7 +555,10 @@ export function isWholeOriginBlock(text: string): boolean {
  */
 export function isHookInput(msg: AmspRecord): boolean {
   if (!isHarnessInput(msg)) return false;
-  return parseBackgroundTaskDoneMessage((msg.payload as { text: string }).text) === null;
+  const text = (msg.payload as { text: string }).text;
+  if (startsWithMarker(text, MARKER_TAGS.contextSummary)) return false;
+  if (parseModelSwitchMessage(text) !== null) return false;
+  return parseBackgroundTaskDoneMessage(text) === null;
 }
 
 /**

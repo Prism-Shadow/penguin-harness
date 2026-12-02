@@ -47,8 +47,11 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import {
+  atomicWriteFile,
   attachedFileLine,
   attachedImageLine,
+  closureCheckpointPathForShard,
+  compactionStateCheckpointPath,
   isSessionMeta,
   isSteeredBackgroundNotice,
   isTaskBegin,
@@ -58,15 +61,25 @@ import {
   modelVisiblePath,
   parseBackgroundTaskDoneMessage,
   parseInPlaceModelSwitch,
+  parseModelSwitchMessage,
   parseTraceLines,
   parseUserSteeringText,
+  readClosureCheckpointFile,
   readTraceTolerant,
+  reconstructCompactionStateFromRecords,
+  resolveCommittedClosureEntry,
   resumeTrace,
   scratchpadDir,
+  sidecarDirForTracesRoot,
   tracesDir,
   updatedModel,
+  writeCompactionStateCheckpoint,
 } from "@prismshadow/penguin-core";
-import type { CompactionMode, AmspRecord } from "@prismshadow/penguin-core";
+import type {
+  AmspRecord,
+  CompactionMode,
+  PersistedClosureCheckpointFile,
+} from "@prismshadow/penguin-core";
 import { promptLabel } from "./trace-prompt-label.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
@@ -92,7 +105,11 @@ import {
   serializePrefix,
 } from "./message-window.js";
 import type { ChildAggregate, ScanState } from "./message-window.js";
-import { buildContextBreakdown, emptyContextBreakdown } from "./context-breakdown.js";
+import {
+  buildContextBreakdown,
+  emptyContextBreakdown,
+  extractReferencedPredecessorIndices,
+} from "./context-breakdown.js";
 import { sessionIdCreatedAt } from "@prismshadow/penguin-library-session/session-id";
 import {
   listCategory,
@@ -109,7 +126,7 @@ import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import type { TracePricing, TracePaths } from "./ports.js";
 import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-session";
 
-const TRACE_FILE_RE = /^(.+)_(\d{3})\.jsonl$/;
+const TRACE_FILE_RE = /^(.+)_(\d{3,})\.jsonl$/;
 
 /**
  * session_id an imported Trace file may declare: same alphabet as resource ids plus a length
@@ -161,42 +178,13 @@ function isTaskStartingUser(msg: AmspRecord): boolean {
   return !p.text.startsWith("[context_summary]") && !p.text.startsWith("<context_summary>");
 }
 
-function rewriteForkText(
+function rewriteAttachedLinesOnly(
   text: string,
-  sourceScratchpad: string,
-  forkScratchpad: string,
-  sessions: { source: string; fork: string },
+  rewriteTarget: (value: string) => string | null,
 ): string {
-  const source = modelVisiblePath(sourceScratchpad).replace(/\/$/, "");
-  const target = modelVisiblePath(forkScratchpad).replace(/\/$/, "");
-  const rewriteTarget = (value: string): string | null => {
-    if (value === source) return target;
-    if (value.startsWith(`${source}/`)) return `${target}${value.slice(source.length)}`;
-    return null;
-  };
-  // A compaction summary names files of the Session it was written in: the hand-off files in
-  // its scratchpad, and its last line the compacted context's Trace file. The fork copied the
-  // whole scratchpad and has its own copy of every Trace file, so both are the fork's there.
-  if (text.startsWith("[context_summary]")) {
-    return rewriteSummaryPaths(text, sourceScratchpad, forkScratchpad, sessions);
-  }
-  // An in-session model switch's Trace handoff names the Session itself and one of its Trace
-  // files: in the fork it names the fork and the fork's copy of that file, or the fork would
-  // read it as a /model block pointing at the Session it was cut from.
-  const handoff = parseInPlaceModelSwitch(text, sessions.source) !== null;
   return text
     .split("\n")
     .map((line) => {
-      if (handoff && line.startsWith(`session: ${sessions.source}`)) {
-        return `session: ${sessions.fork}${line.slice(`session: ${sessions.source}`.length)}`;
-      }
-      if (handoff && line.startsWith("trace: ")) {
-        const file = line.slice("trace: ".length);
-        const base = path.basename(file);
-        if (base.startsWith(`${sessions.source}_`)) {
-          return `trace: ${path.join(path.dirname(file), sessions.fork + base.slice(sessions.source.length))}`;
-        }
-      }
       const trimmed = line.trim();
       const image = matchAttachedImageLine(trimmed);
       if (image !== null) {
@@ -213,12 +201,62 @@ function rewriteForkText(
     .join("\n");
 }
 
+function rewriteForkText(
+  text: string,
+  sourceScratchpad: string,
+  forkScratchpad: string,
+  sessions: { source: string; fork: string },
+  isShardHeadOpening = true,
+): string {
+  const source = modelVisiblePath(sourceScratchpad).replace(/\/$/, "");
+  const target = modelVisiblePath(forkScratchpad).replace(/\/$/, "");
+  const rewriteTarget = (value: string): string | null => {
+    if (value === source) return target;
+    if (value.startsWith(`${source}/`)) return `${target}${value.slice(source.length)}`;
+    return null;
+  };
+  if (
+    isShardHeadOpening &&
+    (text.startsWith("[context_summary]") || text.startsWith("<context_summary>"))
+  ) {
+    return rewriteSummaryPaths(text, sourceScratchpad, forkScratchpad, sessions);
+  }
+  const sameSessionSwitch =
+    isShardHeadOpening &&
+    (parseInPlaceModelSwitch(text, sessions.source) !== null ||
+      parseModelSwitchMessage(text)?.sessionId === sessions.source);
+  if (sameSessionSwitch) {
+    const rewrittenHeader = text
+      .split("\n")
+      .map((line) => {
+        if (line.startsWith(`session: ${sessions.source}`)) {
+          return `session: ${sessions.fork}${line.slice(`session: ${sessions.source}`.length)}`;
+        }
+        if (line.startsWith("trace: ")) {
+          const file = line.slice("trace: ".length);
+          const base = path.basename(file);
+          if (base.startsWith(`${sessions.source}_`)) {
+            return `trace: ${path.join(path.dirname(file), sessions.fork + base.slice(sessions.source.length))}`;
+          }
+        }
+        return line;
+      })
+      .join("\n");
+    return rewriteSummaryPaths(rewrittenHeader, sourceScratchpad, forkScratchpad, sessions);
+  }
+  return rewriteAttachedLinesOnly(text, rewriteTarget);
+}
+
+const RESTORED_FILES_HEADER = "## Restored workspace files\n";
+const RESTORED_FILES_STOP_RE =
+  /\n(?=## (?:Session scratchpad|Running background tasks|Compaction focus|Earlier recent-turn excerpts)|\[Carried user request\]|Trace file of the compacted context|Retained context slice: |\[\/context_summary\]|<\/context_summary>|\[\/model_switch_from\]|<\/model_switch_from>)/;
+
 /**
- * A `[context_summary]` text with the source Session's paths made the fork's: every Trace file
- * named after the source Session (`<source>_NNN.jsonl`; the fork's copies keep the date folder
- * and the index), and the source scratchpad directory in each spelling a summary carries — the
- * native one, the model-visible one the compaction Prompt hands the model, and the native one
- * as a quoted `[tool_call]` line's JSON arguments spell it (doubled backslashes on Windows).
+ * A `[context_summary]` / `<context_summary>` (or `[model_switch_from]` body) text with the source
+ * Session's paths made the fork's: every Trace file named after the source Session
+ * (`<source>_NNN+.jsonl`; the fork's copies keep the date folder and the index), and the source
+ * scratchpad directory in each spelling a summary carries, while preserving any
+ * `## Restored workspace files` section verbatim so restored workspace file bodies are never mutated.
  */
 export function rewriteSummaryPaths(
   text: string,
@@ -226,16 +264,31 @@ export function rewriteSummaryPaths(
   forkScratchpad: string,
   sessions: { source: string; fork: string },
 ): string {
-  // The JSON spelling goes first: it is the longest, so no shorter spelling is replaced inside it.
   const spellings = new Map<string, string>([
     [jsonSpelling(sourceScratchpad), jsonSpelling(forkScratchpad)],
     [sourceScratchpad, forkScratchpad],
     [modelVisiblePath(sourceScratchpad), modelVisiblePath(forkScratchpad)],
   ]);
-  let out = text;
-  for (const [source, target] of spellings) out = out.split(source).join(target);
-  const traceFile = new RegExp(`${escapeRegExp(sessions.source)}(_\\d{3}\\.jsonl)`, "g");
-  return out.replace(traceFile, `${sessions.fork}$1`);
+  const traceFile = new RegExp(`${escapeRegExp(sessions.source)}(_\\d{3,}\\.jsonl)`, "g");
+  const replaceSegment = (seg: string): string => {
+    let out = seg;
+    for (const [source, target] of spellings) out = out.split(source).join(target);
+    return out.replace(traceFile, `${sessions.fork}$1`);
+  };
+
+  const restoredStart = text.indexOf(RESTORED_FILES_HEADER);
+  if (restoredStart < 0) {
+    return replaceSegment(text);
+  }
+  const afterHeaderIdx = restoredStart + RESTORED_FILES_HEADER.length;
+  const tail = text.slice(afterHeaderIdx);
+  const stopMatch = RESTORED_FILES_STOP_RE.exec(tail);
+  const restoredEnd = stopMatch ? afterHeaderIdx + stopMatch.index : text.length;
+  return (
+    replaceSegment(text.slice(0, restoredStart)) +
+    text.slice(restoredStart, restoredEnd) +
+    replaceSegment(text.slice(restoredEnd))
+  );
 }
 
 /** `value` as it reads inside a JSON string literal (backslashes and quotes escaped). */
@@ -569,11 +622,25 @@ export class TraceService implements Traces {
     return ordered;
   }
 
-  /** Deletes all of this Session's Trace files (called when the Session is deleted); the index rows go with them. */
+  /** Deletes all of this Session's Trace files and compaction sidecars (called when the Session is deleted); the index rows go with them. */
   async deleteSessionTraces(projectId: string, agentId: string, sessionId: string): Promise<void> {
     const files = await this.locateAll(projectId, agentId, sessionId);
     for (const file of files) {
       await fs.rm(file.path, { force: true });
+      const cpPath = closureCheckpointPathForShard(file.path);
+      if (cpPath) await fs.rm(cpPath, { force: true });
+    }
+    const sidecarDir = sidecarDirForTracesRoot(tracesDir(this.root, projectId, agentId));
+    await fs.rm(path.join(sidecarDir, `${sessionId}.json`), { force: true }).catch(() => undefined);
+    const sidecarEntries = await fs.readdir(sidecarDir, { withFileTypes: true }).catch(() => []);
+    for (const entry of sidecarEntries) {
+      if (
+        entry.isFile() &&
+        entry.name.startsWith(`${sessionId}_`) &&
+        entry.name.endsWith(".closure.json")
+      ) {
+        await fs.rm(path.join(sidecarDir, entry.name), { force: true }).catch(() => undefined);
+      }
     }
     this.index.removeSession(projectId, agentId, sessionId);
   }
@@ -1208,22 +1275,36 @@ export class TraceService implements Traces {
     }
     if (!completedRequest) throw invalid("The selected assistant reply has not completed yet.");
 
-    const resumed = resumeTrace(targetShard.slice(0, cutOrdinal));
-    if (
-      resumed.contextClosed ||
-      resumed.carryOver.length > 0 ||
-      !resumed.history.some((message) => message === target)
-    ) {
+    const rawPredecessorShards = new Map<number, string>();
+    for (let i = 0; i < targetFilePos; i++) {
+      const f = files[i]!;
+      const raw = await fs.readFile(f.path, "utf8").catch(() => null);
+      if (raw !== null) rawPredecessorShards.set(f.index, raw);
+    }
+
+    const targetSlice = targetShard.slice(0, cutOrdinal);
+    const resumed = resumeTrace(targetSlice, {
+      sessionId: sourceSessionId,
+      shardIndex: files[targetFilePos]!.index,
+      readPredecessorShard: (idx) => rawPredecessorShards.get(idx) ?? null,
+    });
+    const targetCommitted =
+      resumed.history.some((message) => message === target) ||
+      Boolean(resumed.localTurns?.some((t) => t.assistant.includes(target)));
+    if (resumed.contextClosed || resumed.carryOver.length > 0 || !targetCommitted) {
       throw invalid("The selected reply is not a complete resumable Task boundary.");
     }
 
     const firstMeta = shards.flat().find(isSessionMeta);
     if (!firstMeta) throw invalid("The source Trace has no session metadata.");
-    // The fork's model is the target shard's: one shard is one model context, and a model
-    // switch's next context opens a new shard headed by its own session_meta (the cut stops
-    // at the switch's session_update, above).
     const targetMeta = targetShard.find(isSessionMeta) ?? firstMeta;
-    const model = { provider: targetMeta.payload.provider, modelId: targetMeta.payload.model_id };
+    let model = { provider: targetMeta.payload.provider, modelId: targetMeta.payload.model_id };
+    for (const m of targetSlice) {
+      const upd = updatedModel(m);
+      if (upd !== undefined) {
+        model = { provider: upd.provider, modelId: upd.model_id };
+      }
+    }
 
     const created = new Date();
     const createdAt = created.toISOString();
@@ -1233,7 +1314,7 @@ export class TraceService implements Traces {
     const forkScratchpad = path.join(scratchpadRoot, newSessionId);
     const written: string[] = [];
 
-    const rewrite = (msg: AmspRecord): AmspRecord => {
+    const rewriteRecord = (msg: AmspRecord, isShardHeadOpening: boolean): AmspRecord => {
       if (isSessionMeta(msg)) {
         const sourcePrompt = msg.payload.system_prompt;
         const sourceVisible = modelVisiblePath(sourceScratchpad);
@@ -1262,10 +1343,16 @@ export class TraceService implements Traces {
           ...msg,
           payload: {
             ...msg.payload,
-            text: rewriteForkText(p.text, sourceScratchpad, forkScratchpad, {
-              source: sourceSessionId,
-              fork: newSessionId,
-            }),
+            text: rewriteForkText(
+              p.text,
+              sourceScratchpad,
+              forkScratchpad,
+              {
+                source: sourceSessionId,
+                fork: newSessionId,
+              },
+              isShardHeadOpening,
+            ),
           },
         } as AmspRecord;
       }
@@ -1289,15 +1376,42 @@ export class TraceService implements Traces {
         if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
       }
 
+      const agentTracesRoot = tracesDir(this.root, projectId, agentId);
+      let immediatePredClosureState:
+        PersistedClosureCheckpointFile["entries"][number]["compactionState"] | undefined;
       for (let filePos = 0; filePos <= targetFilePos; filePos++) {
         const sourceFile = files[filePos]!;
         const sourceMessages = shards[filePos]!;
         const limit = filePos === targetFilePos ? cutOrdinal : sourceMessages.length;
-        const records = sourceMessages.slice(0, limit).map(rewrite);
+        let sawFirstRequestBegin = false;
+        let checkedFirstUserOpening = false;
+        const records = sourceMessages.slice(0, limit).map((m) => {
+          const isMain = !m.origin || m.origin.length === 0;
+          if (
+            isMain &&
+            m.type === "event_msg" &&
+            (m.payload as { type?: string }).type === "request_begin"
+          ) {
+            sawFirstRequestBegin = true;
+          }
+          let isHeadOpening = false;
+          if (
+            isMain &&
+            !sawFirstRequestBegin &&
+            !checkedFirstUserOpening &&
+            m.type === "model_msg" &&
+            (m.payload as { role?: string; type?: string }).role === "user" &&
+            (m.payload as { type?: string }).type === "text"
+          ) {
+            checkedFirstUserOpening = true;
+            isHeadOpening = true;
+          }
+          return rewriteRecord(m, isHeadOpening);
+        });
         if (!isSessionMeta(records[0]!)) {
           throw invalid(`Trace shard ${sourceFile.index} does not start with session metadata.`);
         }
-        const dir = path.join(tracesDir(this.root, projectId, agentId), sourceFile.date);
+        const dir = path.join(agentTracesRoot, sourceFile.date);
         await fs.mkdir(dir, { recursive: true });
         const file = path.join(
           dir,
@@ -1315,6 +1429,108 @@ export class TraceService implements Traces {
           sizeBytes: Buffer.byteLength(body, "utf8"),
           records,
         });
+
+        // Copy only committed closure checkpoint versions strictly within the copied prefix (`filePos < targetFilePos`).
+        if (filePos < targetFilePos) {
+          const sourceCp = await readClosureCheckpointFile(sourceFile.path);
+          const committedEntry = sourceCp
+            ? resolveCommittedClosureEntry(sourceCp, sourceMessages)
+            : null;
+          const forkCpPath = closureCheckpointPathForShard(file);
+          if (committedEntry && forkCpPath) {
+            if (filePos === targetFilePos - 1) {
+              immediatePredClosureState = committedEntry.compactionState;
+            }
+            const rewrittenEntry = {
+              ...committedEntry,
+              ...(committedEntry.openingMessage !== undefined
+                ? { openingMessage: rewriteRecord(committedEntry.openingMessage, true) }
+                : {}),
+              pendingInputsAtClosure: committedEntry.pendingInputsAtClosure.map((m) =>
+                rewriteRecord(m, false),
+              ),
+            };
+            const forkCpFile: PersistedClosureCheckpointFile = {
+              version: 1,
+              sessionId: newSessionId,
+              closingShardIndex: sourceFile.index,
+              entries: [{ ...rewrittenEntry, entryVersion: 1 }],
+            };
+            await fs.mkdir(path.dirname(forkCpPath), { recursive: true });
+            await atomicWriteFile(forkCpPath, JSON.stringify(forkCpFile));
+            written.push(forkCpPath);
+          }
+        }
+      }
+
+      // Persist circuit-breaker and `no_reclaim` state reconstructed strictly across all predecessor
+      // shards up through the exact fork cutoff `targetSlice`.
+      const forkCompactionState = reconstructCompactionStateFromRecords([
+        ...shards.slice(0, targetFilePos).flat(),
+        ...targetSlice,
+      ]);
+      if (immediatePredClosureState) {
+        if (immediatePredClosureState.configDigest !== undefined) {
+          forkCompactionState.configDigest = immediatePredClosureState.configDigest;
+        }
+        if (immediatePredClosureState.noReclaimArmed) {
+          const resetInTarget = targetSlice.some((m) => {
+            if (m.origin && m.origin.length > 0) return false;
+            if (m.type !== "event_msg") return false;
+            const p = m.payload as {
+              type?: string;
+              reason?: string;
+              provider?: string;
+              model_id?: string;
+            };
+            if (p.type === "session_update" && p.provider && p.model_id) return true;
+            if (p.type === "compaction_begin" && p.reason === "manual") return true;
+            if (p.type === "compaction_end") return true;
+            return false;
+          });
+          const floor = immediatePredClosureState.noReclaimFloor ?? 0;
+          let exceededFloor = false;
+          if (floor > 0) {
+            let inCompaction = false;
+            let inIsolated = false;
+            for (const m of targetSlice) {
+              if (m.origin && m.origin.length > 0) continue;
+              if (m.type !== "event_msg") continue;
+              const p = m.payload as {
+                type?: string;
+                isolated?: boolean;
+                request?: { total?: number };
+              };
+              if (p.type === "compaction_begin") inCompaction = true;
+              else if (p.type === "compaction_end") inCompaction = false;
+              else if (p.type === "request_begin") inIsolated = p.isolated === true;
+              else if (p.type === "request_end") inIsolated = false;
+              else if (
+                p.type === "token_usage" &&
+                !inCompaction &&
+                !inIsolated &&
+                (p.request?.total ?? 0) > floor
+              ) {
+                exceededFloor = true;
+                break;
+              }
+            }
+          }
+          if (!resetInTarget && !exceededFloor) {
+            forkCompactionState.noReclaimArmed = true;
+            if (floor > 0) forkCompactionState.noReclaimFloor = floor;
+          }
+        }
+      }
+      const hasNonDefault =
+        forkCompactionState.consecutiveSummarizeFailures > 0 ||
+        forkCompactionState.consecutiveFatalRotations > 0 ||
+        forkCompactionState.noReclaimArmed ||
+        forkCompactionState.configDigest !== undefined;
+      if (hasNonDefault) {
+        const statePath = compactionStateCheckpointPath(agentTracesRoot, newSessionId);
+        await writeCompactionStateCheckpoint(agentTracesRoot, newSessionId, forkCompactionState);
+        written.push(statePath);
       }
       return { sessionId: newSessionId, createdAt, ...model };
     } catch (err) {
@@ -1326,10 +1542,8 @@ export class TraceService implements Traces {
   }
 
   /**
-   * Composition of the Session's current model context, read from its **newest** Trace shard —
-   * one shard is one complete context (see context-breakdown.ts). A Session with no Trace yet
-   * answers with zeros rather than a 404: "nothing in the context" is a true statement about it,
-   * and the caller is a display that would have to invent the same answer.
+   * Composition of the Session's current model context, read from its **newest** Trace shard
+   * (plus up to four referenced predecessor shards when `keep_tail` recorded a slice pointer).
    */
   async contextBreakdown(
     projectId: string,
@@ -1342,7 +1556,25 @@ export class TraceService implements Traces {
       null,
     );
     if (newest === null) return emptyContextBreakdown();
-    return buildContextBreakdown(await this.readShard(newest.path));
+    const newestMessages = await this.readShard(newest.path);
+    const refIndices = extractReferencedPredecessorIndices(newestMessages).filter(
+      (idx) => idx < newest.index,
+    );
+    if (refIndices.length === 0) {
+      return buildContextBreakdown(newestMessages);
+    }
+    const predMap = new Map<number, string>();
+    for (const idx of refIndices.slice(0, 4)) {
+      const located = files.find((f) => f.index === idx);
+      if (!located) continue;
+      const raw = await fs.readFile(located.path, "utf8").catch(() => null);
+      if (raw !== null) predMap.set(idx, raw);
+    }
+    return buildContextBreakdown(newestMessages, {
+      sessionId,
+      shardIndex: newest.index,
+      readPredecessorShard: (idx) => predMap.get(idx) ?? null,
+    });
   }
 
   /** List of Trace files (index / date / size / mtime). */
@@ -1453,6 +1685,24 @@ export class TraceService implements Traces {
       (m) => isSessionMeta(m) && (m.origin === undefined || m.origin.length === 0),
     );
     const pricing = await this.filePricing(projectId, meta);
+    const auxRatesByKey = new Map<string, TieredRates | undefined>();
+    for (const m of messages) {
+      if (m.type !== "event_msg") continue;
+      const p = m.payload as { type?: string; provider?: unknown; model_id?: unknown };
+      if (
+        p.type === "request_begin" &&
+        typeof p.provider === "string" &&
+        p.provider !== "" &&
+        typeof p.model_id === "string" &&
+        p.model_id !== ""
+      ) {
+        const key = `${p.provider}\0${p.model_id}`;
+        if (!auxRatesByKey.has(key)) {
+          auxRatesByKey.set(key, await this.lookupPricing(projectId, p.provider, p.model_id));
+        }
+      }
+    }
+    let anyCostComputed = false;
     const headWindow = (meta?.payload as { model_context_window?: unknown } | undefined)
       ?.model_context_window;
     const modelContextWindow =
@@ -1506,12 +1756,9 @@ export class TraceService implements Traces {
     // compaction request entirely from TPS — matching the same convention as
     // compactionActive in the Chat page's task-stats.
     let compactionActive = false;
-    // The active compaction's mode, read off its `compaction_begin`, so the turn can be
-    // reported as the operation it actually was: `discard` drops the old context outright and
-    // compacts nothing, so calling it a compaction turn in the UI reads wrong. Null outside a
-    // compaction and for a `compaction_begin` carrying no recognizable mode — the DTO field is
-    // then simply left absent, which consumers read as the historical `summarize`.
     let compactionMode: CompactionMode | null = null;
+    /** Explicit `(provider, modelId)` stamped on the latest main-session `request_begin` (e.g. auxiliary `summarize.model`). */
+    let currentRequestModel: { provider: string; modelId: string } | null = null;
     // Token / duration totals per Task (computed server-side over the whole file:
     // frontend events are fetched in pages, so summing them there would be
     // mismatched).
@@ -1665,6 +1912,10 @@ export class TraceService implements Traces {
             if (!continuation) taskIndex++; // Not a continuation -> a new Task
             sawToolCallThisRequest = false;
             requestCallIds = [];
+            currentRequestModel =
+              typeof p.provider === "string" && typeof p.model_id === "string"
+                ? { provider: p.provider, modelId: p.model_id }
+                : null;
           }
           // Settle taskIndex before opening the span: the span belongs directly to
           // the current Task. Nearest-neighbor pairing: if the previous begin was
@@ -1820,6 +2071,7 @@ export class TraceService implements Traces {
             continuation = false;
             compactionActive = false;
             compactionMode = null;
+            currentRequestModel = null;
           }
         } else if (p.type === "token_usage") {
           const request = p.request as
@@ -1843,23 +2095,29 @@ export class TraceService implements Traces {
             t.tokens.cacheRead += request?.cache_read ?? 0;
             t.tokens.cacheWrite += request?.cache_write ?? 0;
             t.tokens.output += request?.output ?? 0;
-            if (pricing !== null) {
-              // Priced per Request, at the tier this Request's own timestamp fell in — the
-              // rule the cost center applies to the usage row this same event produced, so
-              // the two figures for one request are the same figure.
+            const effectiveTiered =
+              currentRequestModel !== null
+                ? auxRatesByKey.get(
+                    `${currentRequestModel.provider}\0${currentRequestModel.modelId}`,
+                  )
+                : pricing?.rates;
+            const rateProvider = currentRequestModel?.provider ?? pricing?.provider ?? "";
+            const rateModelId = currentRequestModel?.modelId ?? pricing?.modelId ?? "";
+            if (effectiveTiered !== undefined && rateProvider !== "" && rateModelId !== "") {
               const counts = {
                 cacheRead: request?.cache_read ?? 0,
                 cacheWrite: request?.cache_write ?? 0,
                 output: request?.output ?? 0,
               };
               const rates = ratesAt(
-                pricing.rates,
-                pricing.provider,
-                pricing.modelId,
+                effectiveTiered,
+                rateProvider,
+                rateModelId,
                 new Date(msg.timestamp),
               );
               t.cost = (t.cost ?? 0) + requestCostUsd(counts, rates);
               costParts = sumCostParts(costParts, requestCostParts(counts, rates));
+              anyCostComputed = true;
             }
             if (!compactionActive) {
               // The context snapshot only takes non-compaction Requests: tokens
@@ -2038,7 +2296,10 @@ export class TraceService implements Traces {
     // follows above, so a reader adding up the turn cards lands on the totals.
     const apiMs = tasks.reduce((sum, t) => sum + t.llmMs, 0);
     const toolMs = tasks.reduce((sum, t) => sum + t.toolMs, 0);
-    const cost = pricing !== null ? tasks.reduce((sum, t) => sum + (t.cost ?? 0), 0) : undefined;
+    const cost =
+      pricing !== null || anyCostComputed
+        ? tasks.reduce((sum, t) => sum + (t.cost ?? 0), 0)
+        : undefined;
     return {
       elapsedMs,
       apiMs,
@@ -2281,8 +2542,49 @@ export class TraceService implements Traces {
     }
     const ts = Date.parse(first.timestamp);
     const date = formatLocalDate(Number.isNaN(ts) ? new Date() : new Date(ts));
-    // Normalize to exactly one trailing newline (the JSONL convention the writer follows).
-    const body = content.replace(/\n+$/, "") + "\n";
+    // Preserve `local:<k>:*` `request_begin` masks intact across single-file import to `_001.jsonl`
+    // while discarding numeric `<pred_shard_index>:*` masks belonging to absent predecessor shards.
+    let rewroteMasks = false;
+    const sanitizedRecords = records.map((rec) => {
+      if (rec.type !== "event_msg") return rec;
+      const p = rec.payload as {
+        type?: string;
+        masked_slots?: unknown;
+        stripped_image_slots?: unknown;
+      };
+      if (p.type !== "request_begin") return rec;
+      const rawMasked = Array.isArray(p.masked_slots) ? (p.masked_slots as string[]) : undefined;
+      const rawStripped = Array.isArray(p.stripped_image_slots)
+        ? (p.stripped_image_slots as string[])
+        : undefined;
+      const localMasked = rawMasked?.filter((s) => typeof s === "string" && s.startsWith("local:"));
+      const localStripped = rawStripped?.filter(
+        (s) => typeof s === "string" && s.startsWith("local:"),
+      );
+      const changedMasked = rawMasked !== undefined && localMasked!.length !== rawMasked.length;
+      const changedStripped =
+        rawStripped !== undefined && localStripped!.length !== rawStripped.length;
+      if (!changedMasked && !changedStripped) return rec;
+      rewroteMasks = true;
+      const {
+        masked_slots: _m,
+        stripped_image_slots: _s,
+        ...rest
+      } = rec.payload as unknown as Record<string, unknown>;
+      return {
+        ...rec,
+        payload: {
+          ...rest,
+          ...(localMasked && localMasked.length > 0 ? { masked_slots: localMasked } : {}),
+          ...(localStripped && localStripped.length > 0
+            ? { stripped_image_slots: localStripped }
+            : {}),
+        },
+      } as unknown as AmspRecord;
+    });
+    const body = rewroteMasks
+      ? sanitizedRecords.map((r) => JSON.stringify(r)).join("\n") + "\n"
+      : content.replace(/\n+$/, "") + "\n";
     const { skipped } = await this.importSessions(projectId, agentId, [
       { sessionId, files: [{ date, index: 1, body }] },
     ]);
@@ -2311,11 +2613,11 @@ export class TraceService implements Traces {
     // One forced pass for the whole set: the index is never the authority for absence.
     await this.index.reconcileAgent(projectId, agentId, { force: true });
     const skipped: string[] = [];
-    for (const { sessionId, files } of sessions) {
+    for (const { sessionId, files, sidecars } of sessions) {
       const taken =
         this.store.listFilesBySession(projectId, agentId, sessionId).length > 0 ||
         this.sessions?.findById?.(sessionId);
-      if (taken || !(await this.writeShards(projectId, agentId, sessionId, files))) {
+      if (taken || !(await this.writeShards(projectId, agentId, sessionId, files, sidecars))) {
         skipped.push(sessionId);
         continue;
       }
@@ -2343,15 +2645,26 @@ export class TraceService implements Traces {
     agentId: string,
     sessionId: string,
     files: ImportedSession["files"],
+    sidecars?: ImportedSession["sidecars"],
   ): Promise<boolean> {
     const written: string[] = [];
     try {
+      const agentTracesRoot = tracesDir(this.root, projectId, agentId);
       for (const { date, index, body } of files) {
-        const dir = path.join(tracesDir(this.root, projectId, agentId), date);
+        const dir = path.join(agentTracesRoot, date);
         await fs.mkdir(dir, { recursive: true });
         const file = path.join(dir, `${sessionId}_${String(index).padStart(3, "0")}.jsonl`);
         await fs.writeFile(file, body, { encoding: "utf8", flag: "wx" });
         written.push(file);
+      }
+      if (sidecars && sidecars.length > 0) {
+        const sidecarDir = sidecarDirForTracesRoot(agentTracesRoot);
+        await fs.mkdir(sidecarDir, { recursive: true });
+        for (const sc of sidecars) {
+          const target = path.join(sidecarDir, path.basename(sc.name));
+          await atomicWriteFile(target, sc.body);
+          written.push(target);
+        }
       }
       return true;
     } catch (err) {

@@ -70,23 +70,27 @@ export function useModelSwitches({
   // "finished" — the outcome only shows up on the stream (see the staged-switch watcher).
   // false means the server refused it (409 while a task runs / nothing to compact / …) and
   // the reason has already been surfaced as a toast.
-  const runCompaction = useCallback(async (): Promise<boolean> => {
-    if (!selected) return false;
-    try {
-      // compact shares get-or-resume-or-heal with tasks: it can likewise self-heal to a new session_id.
-      const res = await api.postCompact(selected.sessionId);
-      await syncHealedSessionId(selected.sessionId, res.sessionId);
-      return true;
-    } catch (e) {
-      toastApiError(e, { modelId: selected.modelId });
-      return false;
-    }
-  }, [selected, syncHealedSessionId]);
+  const runCompaction = useCallback(
+    async (focus?: string): Promise<boolean> => {
+      if (!selected) return false;
+      try {
+        // compact shares get-or-resume-or-heal with tasks: it can likewise self-heal to a new session_id.
+        const res = await api.postCompact(selected.sessionId, focus);
+        await syncHealedSessionId(selected.sessionId, res.sessionId);
+        return true;
+      } catch (e) {
+        toastApiError(e, { modelId: selected.modelId });
+        return false;
+      }
+    },
+    [selected, syncHealedSessionId],
+  );
 
-  // The composer's /compact command: unchanged behavior (fire it, errors land as a toast).
-  const onCompact = useCallback(async () => {
-    await runCompaction();
-  }, [runCompaction]);
+  // The composer's /compact [focus] command (fire it, errors land as a toast).
+  const onCompact = useCallback(
+    async (focus?: string): Promise<boolean> => runCompaction(focus),
+    [runCompaction],
+  );
 
   // Session picker pick: pinned directly while it cannot hurt (empty transcript, a re-pick
   // of the displayed level, or right after a successful compaction), staged behind the

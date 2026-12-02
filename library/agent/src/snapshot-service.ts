@@ -30,6 +30,7 @@ import {
   agentVaultPath,
   snapshotsDir,
   systemConfigPath,
+  validateCompactionConfig,
 } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
@@ -248,6 +249,13 @@ export class SnapshotService implements Snapshots {
       if (typeof (parsed as { system_prompt?: unknown }).system_prompt !== "string") {
         parsed = overTemplate(parsed as Record<string, unknown>);
         await fs.writeFile(configPath, stringifyYaml(parsed));
+      } else if ((parsed as { compaction?: unknown }).compaction !== undefined) {
+        const compactionErr = validateCompactionConfig(
+          (parsed as { compaction?: unknown }).compaction,
+        );
+        if (compactionErr !== null) {
+          throw badRequest(`Import failed: ${compactionErr}`);
+        }
       }
       const incomingRaw = (parsed as { version?: unknown }).version;
       if (

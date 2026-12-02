@@ -149,6 +149,13 @@ export interface SessionContextParts {
    * carries. The same state in which the chat page's context ring shows `—`.
    */
   contextClosed: boolean;
+  /**
+   * Estimated active window occupancy (`lastRequestTotal` adjusted for post-measurement `pre_turn`
+   * masks and pending input when `lastRequestTotal > 0`, else `total`), distinct from billed `token_usage`.
+   */
+  estimatedOccupancy?: number;
+  /** True when the active opening reflects a degraded compaction or unavailable retained slice shard. */
+  compactionDegraded?: boolean;
 }
 
 export interface TraceAnalysisResponse {
@@ -277,6 +284,8 @@ export interface HistoryTraceFile {
 export interface ImportedSession {
   sessionId: string;
   files: readonly { date: string; index: number; body: string }[];
+  /** Optional `.compaction-state/` sidecar files (`<sessionId>.json`, `<sessionId>_<NNN>.closure.json`). */
+  sidecars?: readonly { name: string; body: string }[];
 }
 
 export interface HistoryWindowRead {

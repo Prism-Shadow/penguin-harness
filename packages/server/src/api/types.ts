@@ -1365,6 +1365,7 @@ export { HOST_COMMANDS, LEGACY_HOST_COMMANDS } from "@prismshadow/penguin-librar
 export type {
   AgentArchiveQuery,
   AgentCompactionConfigDto,
+  AgentCompactionConfigUpdateDto,
   AgentConfigDto,
   AgentConfigResponse,
   AgentConfigUpdateRequest,
@@ -2162,6 +2163,11 @@ export interface GoalResponse {
  *   the target: a Session whose own model can no longer be reached is loaded for the switch
  *   anyway, and hands its history over.
  */
+export interface SessionCompactRequest {
+  /** Optional focus instruction (`<= 4,000` trimmed chars) guiding `summarize` and recorded in the opening. */
+  focus?: string;
+}
+
 export interface SessionSwitchModelRequest {
   /** Provider group of the target model. */
   provider: string;

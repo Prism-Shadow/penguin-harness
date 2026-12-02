@@ -303,7 +303,7 @@ export class Environment implements EnvironmentInterface {
    * the tools then work in this process; any other answer names the sandboxed helper to
    * work through, started from that very answer (see fs-worker.ts).
    */
-  private fileSystem(): ToolFs {
+  fileSystem(): ToolFs {
     const confiner = this.confineSpawn?.() ?? null;
     if (confiner === null) return localFsPort;
     const argv = fsWorkerArgv();

@@ -1564,11 +1564,11 @@ export const postInterrupt = (sessionId: string, body: InterruptRequest) =>
     body,
   });
 
-export const postCompact = (sessionId: string) =>
+export const postCompact = (sessionId: string, focus?: string) =>
   // Same shape as tasks: the response carries the actual current session_id (a new id after self-healing; the frontend updates its route accordingly).
   apiFetch<TaskCreateResponse>(`/api/sessions/${encodeURIComponent(sessionId)}/compact`, {
     method: "POST",
-    body: {},
+    body: focus !== undefined && focus.trim() !== "" ? { focus: focus.trim() } : {},
   });
 
 /**

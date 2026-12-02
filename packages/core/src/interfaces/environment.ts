@@ -19,6 +19,7 @@ import type { LLMInterface } from "./llm.js";
 // Concrete classes, used only for EnvironmentServices type annotations (type-only import; no runtime dependency, no circular reference).
 import type { CommandSessionManager } from "../environment/tools/command/session-manager.js";
 import type { SubagentSessionManager } from "../environment/tools/subagent/session-manager.js";
+import type { ToolFs } from "../environment/tools/fs-port.js";
 
 // ---------------------------------------------------------------------------
 // Tool configuration
@@ -558,6 +559,8 @@ export interface EnvironmentInterface {
   executeTool(request: ToolExecutionRequest): AsyncGenerator<AmspRecord>;
   /** Looks up a tool's permission level (for frontend permission-mode decisions); returns undefined for unknown tools. */
   toolPermission(name: string): ToolPermission | undefined;
+  /** Confined file-system port backing this Session's file tools (`SandboxedFsHost` when confined, `localFsPort` otherwise). Optional for standalone test environments. */
+  fileSystem?(): ToolFs;
   /** Background command processes this environment currently owns (host UI process list). Optional — standalone embedders may not track any. */
   listBackgroundCommands?(): BackgroundCommandInfo[];
   /** Kills one background command process by id (whole process group); false when the id is unknown. Optional, like listBackgroundCommands. */

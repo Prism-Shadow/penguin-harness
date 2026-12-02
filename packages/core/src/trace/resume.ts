@@ -31,7 +31,7 @@
  * Docs: /docs/sessions-and-traces § "Session recovery".
  */
 import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 import {
   closingCompaction,
@@ -40,7 +40,6 @@ import {
   isEventMessage,
   isSessionMeta,
   pendingModel,
-  toolCallOutput,
   updatedModel,
   userText,
 } from "@prismshadow/amsp/records";
@@ -49,9 +48,26 @@ import {
   closingSpan,
   lastCompletedReply,
 } from "../engine/compaction-carry.js";
-import { replaceInputImages } from "../engine/rejected-images.js";
+import {
+  applyPersistedSlotMasks,
+  assembleHistoryAndCarryOver,
+  cloneCanonicalTurn,
+  extractRetainedSliceTrailer,
+  formatShardFilename,
+  injectUnavailableSegmentsNotice,
+  materializeShard,
+  parseShardFilename,
+  projectTurnsForModel,
+  reconstructCompactionStateFromRecords,
+  resolveCommittedClosureEntry,
+  validateSegmentAgainstTurns,
+} from "../engine/compaction/index.js";
 import type {
-  CompactionBeginPayload,
+  CanonicalTurn,
+  CompactionRuntimeState,
+  PersistedClosureCheckpointFile,
+} from "../engine/compaction/index.js";
+import type {
   CompactionMode,
   CompactionReason,
   CompleteModelMessage,
@@ -59,16 +75,18 @@ import type {
   RequestBeginPayload,
   RequestEndPayload,
   SessionMetaMessage,
+  TextSender,
   TokenCounts,
   TokenUsagePayload,
-  ToolCallPayload,
 } from "@prismshadow/amsp/records";
 import {
+  buildCarriedUserRequestBlock,
   buildContextSummaryText,
   buildModelSwitchMessage,
+  extractCarriedUserRequest,
   extractSummary,
   MARKER_TAGS,
-  parseInPlaceModelSwitch,
+  markerBlock,
   startsWithMarker,
 } from "@prismshadow/amsp/markers";
 
@@ -124,10 +142,29 @@ export interface ResumeResult {
    * unclosed span would hide everything appended after it (issue #288).
    */
   danglingCompaction?: { reason: CompactionReason; mode: CompactionMode };
+  /** Retained cross-shard canonical turns seeded when resuming a `keep_tail` context. */
+  retainedTurns?: CanonicalTurn[];
+  /** Local committed canonical turns recovered from the open shard. */
+  localTurns?: CanonicalTurn[];
+  /** Extracted shard-head opening without `[Carried user request]` items. */
+  priorOpening?: AmspRecord | null;
+  /** Total committed turn counts of predecessor shards referenced by `retainedTurns`. */
+  shardTotalTurns?: Map<number, number>;
+  /** Cumulative open-shard `request_begin.masked_slots`. */
+  maskedSlots?: string[];
+  /** Cumulative open-shard `request_begin.stripped_image_slots`. */
+  strippedImageSlots?: string[];
+  /** Recovered circuit-breaker and `no_reclaim` state. */
+  compactionState?: CompactionRuntimeState;
+  /** True when recovery degraded due to unavailable retained segments or missing closure checkpoint. */
+  compactionDegraded?: boolean;
+  /** Number of retained shard segments dropped during recovery. */
+  unavailableRetainedSegments?: number;
+  /** Latest upstream provider dispatch/completion timestamp (ms) on the open shard. */
+  lastProviderDispatchEndMs?: number;
+  /** Missing compacting-switch `session_update` to append idempotently once before opening successor shard. */
+  missingSessionUpdateToRepair?: { provider: string; model_id: string };
 }
-
-/** Content of the pairing-backfill placeholder output (the tool hadn't finished and no output was persisted before the process exited). */
-const PROCESS_EXIT_PLACEHOLDER = "[interrupted: process exited before the tool finished]";
 
 /** Options for `parseTraceLines`. */
 export interface ParseTraceLinesOptions {
@@ -213,29 +250,40 @@ export interface LocatedTraceFile {
   index: number;
 }
 
-const TRACE_FILE_RE = /^(.+)_(\d{3})\.jsonl$/;
+const TRACE_FILE_RE = /^(.+)_(\d{3,})\.jsonl$/;
+
+/**
+ * Locate all Trace shard files for a Session under `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index>.jsonl`,
+ * sorted ascending by numeric shard index.
+ */
+export async function findSessionTraceFiles(
+  tracesDir: string,
+  sessionId: string,
+): Promise<LocatedTraceFile[]> {
+  const byIndex = new Map<number, LocatedTraceFile>();
+  for (const dateDir of await listDirs(tracesDir)) {
+    for (const file of await listFiles(join(tracesDir, dateDir))) {
+      const match = TRACE_FILE_RE.exec(file);
+      if (!match || match[1] !== sessionId) continue;
+      const index = Number(match[2]);
+      if (!Number.isSafeInteger(index) || index < 1) continue;
+      byIndex.set(index, { path: join(tracesDir, dateDir, file), dateDir, index });
+    }
+  }
+  return [...byIndex.values()].sort((a, b) => a.index - b.index);
+}
 
 /**
  * Locate the **highest-index** Trace file for a Session (one Trace file corresponds to one
- * complete model context). Scans `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index3>.jsonl`; returns
+ * complete model context). Scans `<tracesDir>/<yyyy-mm-dd>/<sessionId>_<index>.jsonl`; returns
  * null if no match is found.
  */
 export async function findLatestTraceFile(
   tracesDir: string,
   sessionId: string,
 ): Promise<LocatedTraceFile | null> {
-  let best: LocatedTraceFile | null = null;
-  for (const dateDir of await listDirs(tracesDir)) {
-    for (const file of await listFiles(join(tracesDir, dateDir))) {
-      const match = TRACE_FILE_RE.exec(file);
-      if (!match || match[1] !== sessionId) continue;
-      const index = Number(match[2]);
-      if (!best || index > best.index) {
-        best = { path: join(tracesDir, dateDir, file), dateDir, index };
-      }
-    }
-  }
-  return best;
+  const all = await findSessionTraceFiles(tracesDir, sessionId);
+  return all.length > 0 ? all[all.length - 1]! : null;
 }
 
 /**
@@ -246,7 +294,14 @@ export async function findLatestTraceFile(
 export async function latestSessionId(tracesDir: string): Promise<string | null> {
   const dateDirs = (await listDirs(tracesDir)).sort((a, b) => b.localeCompare(a));
   for (const dateDir of dateDirs) {
-    const files = (await listFiles(join(tracesDir, dateDir))).sort((a, b) => b.localeCompare(a));
+    const files = (await listFiles(join(tracesDir, dateDir))).sort((a, b) => {
+      const ma = TRACE_FILE_RE.exec(a);
+      const mb = TRACE_FILE_RE.exec(b);
+      if (ma && mb && ma[1] === mb[1]) {
+        return Number(mb[2]) - Number(ma[2]);
+      }
+      return b.localeCompare(a);
+    });
     for (const file of files) {
       const match = TRACE_FILE_RE.exec(file);
       if (!match) continue;
@@ -270,7 +325,7 @@ async function hasResumableTraceContent(file: string): Promise<boolean> {
 async function listDirs(dir: string): Promise<string[]> {
   try {
     const entries = await readdir(dir, { withFileTypes: true });
-    return entries.filter((e) => e.isDirectory()).map((e) => e.name);
+    return entries.filter((e) => e.isDirectory() && !e.name.startsWith(".")).map((e) => e.name);
   } catch {
     return []; // traces directory doesn't exist yet: no Sessions
   }
@@ -293,32 +348,12 @@ function isRequestEnd(msg: AmspRecord): msg is AmspRecord<RequestEndPayload> {
   return isEventMessage(msg) && (msg.payload as { type?: string }).type === "request_end";
 }
 
-/** A user-side complete model message: what a run sends as input. */
 function isUserInput(msg: AmspRecord): boolean {
   return isCompleteModelMessage(msg) && (msg.payload as { role?: string }).role === "user";
 }
 
-/** Text alone: what a model switch carries to the next context (see ContextEngine's switchCarry). */
 function isText(msg: AmspRecord): boolean {
   return (msg.payload as { type?: string }).type === "text";
-}
-
-/**
- * Whether the message is the text a context opened with: a `[context_summary]` user text (the
- * first input of a context a summarize compaction opened), or a user text that is one whole
- * `[model_switch_from]` block naming `sessionId`, the file's own Session (the handoff a model
- * switch opened it with when it could not summarize — a `/model` conversation's first message
- * names the Session it came from, and is the user's Prompt). Read off the text because no field
- * marks the record (see the markers module's consumption boundary for why that is safe here).
- */
-function isOpeningText(msg: AmspRecord, sessionId: string | undefined): boolean {
-  const p = msg.payload as { type?: string; role?: string; text?: string };
-  if (p.type !== "text" || p.role !== "user") return false;
-  const text = p.text ?? "";
-  return (
-    startsWithMarker(text, MARKER_TAGS.contextSummary) ||
-    parseInPlaceModelSwitch(text, sessionId) !== null
-  );
 }
 
 function toolCallOutputId(msg: AmspRecord): string | null {
@@ -331,6 +366,323 @@ export interface ResumeTraceOptions {
   tracePath?: string;
   /** The hand-off note's template in force at resume (see CompactionSettings.handoffNote). */
   handoffNote?: string;
+  /** Expected session ID (falls back to `session_meta.payload.session_id` or `tracePath`). */
+  sessionId?: string;
+  /** 1-based shard index of `messages` (falls back to parsing `tracePath`, else `1`). */
+  shardIndex?: number;
+  /** Parsed `<sessionId>_<shardIndex>.closure.json` for this shard, when available. */
+  closureCheckpoint?: PersistedClosureCheckpointFile | null;
+  /** Predecessor shard's `<sessionId>_<shardIndex - 1>.closure.json`, when `messages` is an open shard `>= 2`. */
+  predecessorClosureCheckpoint?: PersistedClosureCheckpointFile | null;
+  /** Predecessor shard's messages, used to verify committed entries on `predecessorClosureCheckpoint`. */
+  predecessorMessages?: readonly AmspRecord[];
+  /** Persisted `.compaction-state/<sessionId>.json` state, when available. */
+  compactionStateCheckpoint?: CompactionRuntimeState | null;
+  /** Fallback cumulative `sessionTokens` from predecessor shards when `messages` has no `token_usage`. */
+  fallbackSessionTokens?: TokenCounts;
+  /** Synchronous raw-JSONL reader for predecessor shards (`1 .. shardIndex - 1`) to resolve `Retained context slice:`. */
+  readPredecessorShard?: (shardIndex: number) => string | null;
+  /** When `false`, images on retained/local turns are replaced with text notes during wire projection. */
+  targetVision?: boolean;
+}
+
+function recordsToCarriedItems(records: readonly AmspRecord[]) {
+  const out: { text: string; sender?: TextSender }[] = [];
+  for (const m of records) {
+    if (m.type !== "model_msg") continue;
+    const p = m.payload as {
+      type?: string;
+      role?: string;
+      text?: string;
+      sender?: TextSender;
+      mime_type?: string;
+    };
+    if (p.role !== "user") continue;
+    if (p.type === "text" && typeof p.text === "string") {
+      out.push({ text: p.text, ...(p.sender !== undefined ? { sender: p.sender } : {}) });
+    } else if (p.type === "image_url") {
+      out.push({ text: "[attached image carried across context compaction]" });
+    } else if (p.type === "inline_data") {
+      out.push({
+        text: `[attached ${p.mime_type ?? "binary"} item carried across context compaction]`,
+      });
+    }
+  }
+  return out;
+}
+
+function mergeBehindIntoOpening(
+  openingRecord: AmspRecord | undefined,
+  behindRecords: readonly AmspRecord[],
+  mode: CompactionMode,
+): {
+  traceOpening: AmspRecord | undefined;
+  wireOpening: AmspRecord | null;
+  allCarried: AmspRecord[];
+} {
+  const extraItems = recordsToCarriedItems(behindRecords);
+  if (!openingRecord) {
+    if (extraItems.length === 0) {
+      return { traceOpening: undefined, wireOpening: null, allCarried: [] };
+    }
+    if (mode === "discard") {
+      const carriedOnly = userText(
+        markerBlock(MARKER_TAGS.contextSummary, buildCarriedUserRequestBlock(extraItems)),
+        "harness",
+      );
+      return {
+        traceOpening: carriedOnly,
+        wireOpening: null,
+        allCarried: [...behindRecords],
+      };
+    }
+    return { traceOpening: undefined, wireOpening: null, allCarried: [...behindRecords] };
+  }
+
+  const rawText = (openingRecord.payload as { text?: string }).text ?? "";
+  const sender = (openingRecord.payload as { sender?: TextSender }).sender;
+  const { openingWithoutCarried, carriedItems } =
+    sender === "harness"
+      ? extractCarriedUserRequest(rawText)
+      : { openingWithoutCarried: rawText, carriedItems: [] };
+  const mergedItems = [...carriedItems, ...extraItems];
+  const mergedCarriedRecords: AmspRecord[] = [
+    ...carriedItems.map((it) =>
+      it.sender !== undefined ? userText(it.text, it.sender) : userText(it.text),
+    ),
+    ...behindRecords,
+  ];
+
+  if (mergedItems.length === 0) {
+    return {
+      traceOpening: openingRecord,
+      wireOpening: openingRecord,
+      allCarried: [],
+    };
+  }
+
+  const wireOpening =
+    openingWithoutCarried !== "" ? userText(openingWithoutCarried, "harness") : null;
+  if (extraItems.length === 0) {
+    return {
+      traceOpening: openingRecord,
+      wireOpening,
+      allCarried: mergedCarriedRecords,
+    };
+  }
+
+  const carriedBlock = buildCarriedUserRequestBlock(mergedItems);
+  let rebuiltText: string;
+  if (openingWithoutCarried === "") {
+    rebuiltText = markerBlock(MARKER_TAGS.contextSummary, carriedBlock);
+  } else if (startsWithMarker(openingWithoutCarried, MARKER_TAGS.contextSummary)) {
+    const closeIdx = openingWithoutCarried.lastIndexOf("[/context_summary]");
+    const inner =
+      closeIdx >= 0
+        ? openingWithoutCarried.slice("[context_summary]".length, closeIdx).trim()
+        : openingWithoutCarried;
+    rebuiltText = markerBlock(MARKER_TAGS.contextSummary, `${inner}\n\n${carriedBlock}`);
+  } else if (startsWithMarker(openingWithoutCarried, MARKER_TAGS.modelSwitchFrom)) {
+    const closeIdx = openingWithoutCarried.lastIndexOf("[/model_switch_from]");
+    const inner =
+      closeIdx >= 0
+        ? openingWithoutCarried.slice("[model_switch_from]".length, closeIdx).trim()
+        : openingWithoutCarried;
+    rebuiltText = markerBlock(MARKER_TAGS.modelSwitchFrom, `${inner}\n\n${carriedBlock}`);
+  } else {
+    rebuiltText = `${openingWithoutCarried}\n\n${carriedBlock}`;
+  }
+
+  return {
+    traceOpening: userText(rebuiltText, "harness"),
+    wireOpening,
+    allCarried: mergedCarriedRecords,
+  };
+}
+
+function resolveRetainedTurnsFromOpening(opts: {
+  openingRecord: AmspRecord | null;
+  trusted: boolean;
+  sessionId: string | undefined;
+  currentShardIndex: number;
+  readPredecessorShard?: (shardIndex: number) => string | null;
+  inMemoryShards?: ReadonlyMap<number, readonly AmspRecord[]>;
+}): {
+  retainedTurns: CanonicalTurn[];
+  shardTotalTurns: Map<number, number>;
+  inheritedMaskedSlots: string[];
+  inheritedStrippedImageSlots: string[];
+  updatedOpening: AmspRecord | null;
+  degraded: boolean;
+  unavailableCount: number;
+} {
+  if (!opts.openingRecord || !opts.trusted) {
+    return {
+      retainedTurns: [],
+      shardTotalTurns: new Map(),
+      inheritedMaskedSlots: [],
+      inheritedStrippedImageSlots: [],
+      updatedOpening: opts.openingRecord,
+      degraded: false,
+      unavailableCount: 0,
+    };
+  }
+  const rawText = (opts.openingRecord.payload as { text?: string }).text ?? "";
+  const trailer = extractRetainedSliceTrailer(rawText);
+  if (!trailer.malformed && trailer.segments.length === 0) {
+    return {
+      retainedTurns: [],
+      shardTotalTurns: new Map(),
+      inheritedMaskedSlots: [],
+      inheritedStrippedImageSlots: [],
+      updatedOpening: opts.openingRecord,
+      degraded: false,
+      unavailableCount: 0,
+    };
+  }
+
+  if (trailer.malformed || trailer.segments.length > 4 || !opts.sessionId) {
+    const dropCount = Math.max(1, trailer.rawSegmentCount || trailer.segments.length);
+    const updatedText = injectUnavailableSegmentsNotice(rawText, dropCount);
+    return {
+      retainedTurns: [],
+      shardTotalTurns: new Map(),
+      inheritedMaskedSlots: [],
+      inheritedStrippedImageSlots: [],
+      updatedOpening: userText(updatedText, "harness"),
+      degraded: true,
+      unavailableCount: dropCount,
+    };
+  }
+
+  // Validate chronological ordering and resolve each predecessor shard strictly.
+  interface ResolvedSeg {
+    shardIndex: number;
+    totalTurns: number;
+    turns: CanonicalTurn[];
+    maskedSlots: string[];
+    strippedImageSlots: string[];
+  }
+  const resolved: (ResolvedSeg | null)[] = [];
+  let prevIdx = 0;
+
+  for (const seg of trailer.segments) {
+    const stepPrevIdx = prevIdx;
+    prevIdx = Math.max(prevIdx, seg.shardIndex);
+    if (
+      seg.sessionId !== opts.sessionId ||
+      seg.shardIndex <= stepPrevIdx ||
+      seg.shardIndex >= opts.currentShardIndex
+    ) {
+      resolved.push(null);
+      continue;
+    }
+
+    let shardRecords: readonly AmspRecord[] | null = null;
+    if (opts.readPredecessorShard) {
+      const rawContent = opts.readPredecessorShard(seg.shardIndex);
+      if (rawContent !== null) {
+        try {
+          shardRecords = parseTraceLines(rawContent, { onMalformed: "throw" });
+        } catch {
+          shardRecords = null;
+        }
+      }
+    } else {
+      shardRecords = opts.inMemoryShards?.get(seg.shardIndex) ?? null;
+    }
+
+    if (!shardRecords) {
+      resolved.push(null);
+      continue;
+    }
+
+    // Freeze strictly prior to any completed closing compaction_begin on that predecessor shard.
+    const predClosing = closingCompaction(shardRecords as AmspRecord[]);
+    let stopBefore: number | undefined;
+    if (predClosing) {
+      for (let i = shardRecords.length - 1; i >= 0; i--) {
+        const rec = shardRecords[i]!;
+        if (isEventMessage(rec) && (rec.payload as { type?: string }).type === "compaction_begin") {
+          stopBefore = i;
+          break;
+        }
+      }
+    }
+
+    const predMat = materializeShard(shardRecords, {
+      source: seg.shardIndex,
+      shardFilename: formatShardFilename(opts.sessionId, seg.shardIndex),
+      sessionId: opts.sessionId,
+      ...(stopBefore !== undefined ? { stopBeforeIndex: stopBefore } : {}),
+    });
+
+    if (
+      !validateSegmentAgainstTurns(
+        seg,
+        opts.sessionId,
+        opts.currentShardIndex,
+        stepPrevIdx,
+        predMat.committedTurns,
+      )
+    ) {
+      resolved.push(null);
+      continue;
+    }
+
+    const sliced = predMat.committedTurns.slice(seg.startTurn, seg.endTurn + 1);
+    const masked = applyPersistedSlotMasks(sliced, seg.maskedSlots, seg.strippedImageSlots);
+    resolved.push({
+      shardIndex: seg.shardIndex,
+      totalTurns: predMat.committedTurns.length,
+      turns: masked,
+      maskedSlots: [...seg.maskedSlots],
+      strippedImageSlots: [...seg.strippedImageSlots],
+    });
+  }
+
+  // Dropping an unavailable/invalid segment also drops all earlier segments before it.
+  let lastFailedIdx = -1;
+  for (let i = 0; i < resolved.length; i++) {
+    if (resolved[i] === null) lastFailedIdx = i;
+  }
+
+  const kept = lastFailedIdx >= 0 ? resolved.slice(lastFailedIdx + 1) : resolved;
+  const unavailableCount = lastFailedIdx >= 0 ? lastFailedIdx + 1 : 0;
+  const retainedTurns: CanonicalTurn[] = [];
+  const shardTotalTurns = new Map<number, number>();
+  const inheritedMaskedSlots: string[] = [];
+  const inheritedStrippedImageSlots: string[] = [];
+  for (const item of kept) {
+    if (!item) continue;
+    shardTotalTurns.set(item.shardIndex, item.totalTurns);
+    retainedTurns.push(...item.turns);
+    inheritedMaskedSlots.push(...item.maskedSlots);
+    inheritedStrippedImageSlots.push(...item.strippedImageSlots);
+  }
+
+  if (unavailableCount > 0) {
+    const updatedText = injectUnavailableSegmentsNotice(rawText, unavailableCount);
+    return {
+      retainedTurns,
+      shardTotalTurns,
+      inheritedMaskedSlots,
+      inheritedStrippedImageSlots,
+      updatedOpening: userText(updatedText, "harness"),
+      degraded: true,
+      unavailableCount,
+    };
+  }
+
+  return {
+    retainedTurns,
+    shardTotalTurns,
+    inheritedMaskedSlots,
+    inheritedStrippedImageSlots,
+    updatedOpening: opts.openingRecord,
+    degraded: false,
+    unavailableCount: 0,
+  };
 }
 
 /**
@@ -339,20 +691,20 @@ export interface ResumeTraceOptions {
  */
 export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {}): ResumeResult {
   const meta = (messages.find(isSessionMeta) as SessionMetaMessage | undefined) ?? null;
-  const sessionTokens = lastSessionTokens(messages);
-  const lastRequestTotal = lastRequestTotalOf(messages);
+  const parsedTraceFile = opts.tracePath ? parseShardFilename(basename(opts.tracePath)) : null;
+  const effectiveSessionId =
+    opts.sessionId ?? meta?.payload.session_id ?? parsedTraceFile?.sessionId;
+  const currentShardIndex = opts.shardIndex ?? parsedTraceFile?.index ?? 1;
 
-  // —— First check the file-level case: the context is closed (spec replay rule 1) — by a
-  // completed compaction (its last compaction_end is `completed` and no request_begin follows),
-  // by a model switch whose session_update is still pending (no request_begin after it), or
-  // both. Either way the next file was never opened and the whole file is not replayed. What
-  // the Session alone writes behind the closing point never opens the next file and does not
-  // reopen it: Task records, a stop hook's record, the session_update, and the input of a
-  // first run stopped during its MCP connect (see context-state.ts in @prismshadow/amsp/records).
-  // The compaction decides the opening; the pending switch decides the model.
+  const rawTokens = lastSessionTokens(messages);
+  const sessionTokens =
+    rawTokens.total > 0 || !opts.fallbackSessionTokens ? rawTokens : opts.fallbackSessionTokens;
+
+  const recoveredCompactionState =
+    opts.compactionStateCheckpoint ?? reconstructCompactionStateFromRecords(messages);
+
   const switched = pendingModel(messages);
   const switchAt = switched === undefined ? -1 : lastModelUpdate(messages);
-  /** User-side input behind index `from`: text alone before the pending switch, as is after it. */
   const inputBehind = (from: number): AmspRecord[] =>
     messages
       .slice(from + 1)
@@ -360,236 +712,371 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
       .filter(({ msg }) => isUserInput(msg))
       .filter(({ msg, at }) => (at < switchAt ? isText(msg) : toolCallOutputId(msg) === null))
       .map(({ msg }) => msg);
-  const closed = (carryOver: AmspRecord[], opening: AmspRecord | undefined): ResumeResult => ({
+
+  // Check committed closure checkpoint on this shard when closed.
+  const closing = closingCompaction(messages);
+  const committedEntry =
+    closing || switched !== undefined
+      ? resolveCommittedClosureEntry(opts.closureCheckpoint ?? null, messages)
+      : null;
+
+  if (committedEntry && (closing || switched !== undefined)) {
+    const closeIdx =
+      committedEntry.commitKind === "session_update" && switchAt >= 0
+        ? switchAt
+        : closing
+          ? messages.lastIndexOf(closing)
+          : switchAt;
+    const behind = closeIdx >= 0 ? inputBehind(closeIdx) : [];
+    const { traceOpening, wireOpening, allCarried } = mergeBehindIntoOpening(
+      committedEntry.openingMessage,
+      behind,
+      committedEntry.mode,
+    );
+
+    const targetModelPair =
+      switched ??
+      (committedEntry.commitKind === "session_update" && committedEntry.targetModel
+        ? {
+            provider: committedEntry.targetModel.provider,
+            model_id: committedEntry.targetModel.modelId,
+          }
+        : committedEntry.isModelSwitch && committedEntry.targetModel
+          ? {
+              provider: committedEntry.targetModel.provider,
+              model_id: committedEntry.targetModel.modelId,
+            }
+          : undefined);
+    const missingSessionUpdateToRepair =
+      committedEntry.commitKind === "compaction" &&
+      committedEntry.isModelSwitch === true &&
+      committedEntry.targetModel !== undefined &&
+      switched === undefined
+        ? {
+            provider: committedEntry.targetModel.provider,
+            model_id: committedEntry.targetModel.modelId,
+          }
+        : undefined;
+
+    const effectiveTokens = sessionTokens.total > 0 ? sessionTokens : committedEntry.sessionTokens;
+    const inMemoryMap = new Map<number, readonly AmspRecord[]>([[currentShardIndex, messages]]);
+    const sliceRes = resolveRetainedTurnsFromOpening({
+      openingRecord: wireOpening,
+      trusted: Boolean(
+        traceOpening && (traceOpening.payload as { sender?: string }).sender === "harness",
+      ),
+      sessionId: effectiveSessionId,
+      currentShardIndex: currentShardIndex + 1,
+      readPredecessorShard: opts.readPredecessorShard,
+      inMemoryShards: inMemoryMap,
+    });
+
+    const finalWireOpening = sliceRes.degraded ? sliceRes.updatedOpening : wireOpening;
+    const finalTraceOpening =
+      sliceRes.degraded && traceOpening
+        ? userText(
+            injectUnavailableSegmentsNotice(
+              (traceOpening.payload as { text?: string }).text ?? "",
+              sliceRes.unavailableCount,
+            ),
+            "harness",
+          )
+        : traceOpening;
+
+    const targetForProjection = targetModelPair
+      ? { provider: targetModelPair.provider, modelId: targetModelPair.model_id }
+      : meta
+        ? { provider: meta.payload.provider, modelId: meta.payload.model_id }
+        : undefined;
+
+    if (sliceRes.retainedTurns.length > 0) {
+      const projected = projectTurnsForModel(sliceRes.retainedTurns, [], {
+        ...(targetForProjection !== undefined ? { targetModel: targetForProjection } : {}),
+        ...(opts.targetVision !== undefined ? { targetVision: opts.targetVision } : {}),
+      });
+      const { history, carryOver } = assembleHistoryAndCarryOver({
+        priorOpening: finalWireOpening,
+        retainedTurns: projected.turns,
+        localTurns: [],
+        carriedUserInputs: allCarried,
+        pendingUserInputs: committedEntry.syntheticResiduals,
+      });
+      return {
+        history: history as CompleteModelMessage[],
+        carryOver,
+        contextClosed: true,
+        ...(finalTraceOpening !== undefined ? { openingSummary: finalTraceOpening } : {}),
+        ...(targetModelPair !== undefined ? { pendingModel: targetModelPair } : {}),
+        ...(missingSessionUpdateToRepair !== undefined ? { missingSessionUpdateToRepair } : {}),
+        sessionTokens: effectiveTokens,
+        lastRequestTotal: 0,
+        sessionTurns: 0,
+        renderMessages: [],
+        meta,
+        retainedTurns: sliceRes.retainedTurns,
+        localTurns: [],
+        priorOpening: finalWireOpening,
+        shardTotalTurns: sliceRes.shardTotalTurns,
+        maskedSlots: sliceRes.inheritedMaskedSlots,
+        strippedImageSlots: sliceRes.inheritedStrippedImageSlots,
+        compactionState: committedEntry.compactionState,
+        ...(sliceRes.degraded || committedEntry.errorCode !== undefined
+          ? { compactionDegraded: true }
+          : {}),
+        ...(sliceRes.unavailableCount > 0
+          ? { unavailableRetainedSegments: sliceRes.unavailableCount }
+          : {}),
+      };
+    }
+
+    return {
+      history: [],
+      carryOver: [...allCarried, ...committedEntry.syntheticResiduals],
+      contextClosed: true,
+      ...(finalWireOpening !== null ? { pendingSummary: finalWireOpening } : {}),
+      ...(finalTraceOpening !== undefined ? { openingSummary: finalTraceOpening } : {}),
+      ...(targetModelPair !== undefined ? { pendingModel: targetModelPair } : {}),
+      ...(missingSessionUpdateToRepair !== undefined ? { missingSessionUpdateToRepair } : {}),
+      sessionTokens: effectiveTokens,
+      lastRequestTotal: 0,
+      sessionTurns: 0,
+      renderMessages: [],
+      meta,
+      retainedTurns: [],
+      localTurns: [],
+      priorOpening: finalWireOpening,
+      compactionState: committedEntry.compactionState,
+      ...(sliceRes.degraded || committedEntry.errorCode !== undefined
+        ? { compactionDegraded: true }
+        : {}),
+      ...(sliceRes.unavailableCount > 0
+        ? { unavailableRetainedSegments: sliceRes.unavailableCount }
+        : {}),
+    };
+  }
+
+  const closedLegacy = (
+    carryOver: AmspRecord[],
+    opening: AmspRecord | undefined,
+    degraded = false,
+  ): ResumeResult => ({
     history: [],
     carryOver,
     contextClosed: true,
     ...(opening !== undefined ? { pendingSummary: opening } : {}),
     ...(switched !== undefined ? { pendingModel: switched } : {}),
     sessionTokens,
-    lastRequestTotal: 0, // new context has no usage yet
-    sessionTurns: 0, // turn count resets when a context closes
+    lastRequestTotal: 0,
+    sessionTurns: 0,
     renderMessages: [],
     meta,
+    compactionState: recoveredCompactionState,
+    ...(degraded ? { compactionDegraded: true } : {}),
   });
-  const closing = closingCompaction(messages);
+
   if (closing) {
     const p = closing.payload;
-    // Input written behind the compaction_end is the next context's own (rule 3 leaves no
-    // tool output: the calls it answered stay with the closed context).
-    const behind = inputBehind(messages.lastIndexOf(closing));
-    if (p.mode !== "summarize") return closed(behind, undefined);
-    // The opening the live engine wrote, rebuilt by the functions it used (compaction-carry).
+    const closingIdx = messages.lastIndexOf(closing);
+    const behind = inputBehind(closingIdx);
+
+    // Reconstruct any unanswered human inputs pending right before the closing `compaction_begin`
+    // (for standalone imported closing shards without `.closure.json`).
+    let beginIdx = -1;
+    for (let i = closingIdx - 1; i >= 0; i--) {
+      const m = messages[i]!;
+      if (isEventMessage(m) && (m.payload as { type?: string }).type === "compaction_begin") {
+        beginIdx = i;
+        break;
+      }
+    }
+    const preClosureMat =
+      beginIdx >= 0
+        ? materializeShard(messages, {
+            source: "local",
+            shardFilename: formatShardFilename(effectiveSessionId ?? "session", currentShardIndex),
+            sessionId: effectiveSessionId,
+            stopBeforeIndex: beginIdx,
+          })
+        : null;
+    const preClosureHuman = preClosureMat?.pendingUserInputs ?? [];
+
+    if (p.mode !== "summarize") {
+      const mergedDiscard = [...preClosureHuman, ...behind];
+      if (preClosureHuman.length > 0) {
+        const items = recordsToCarriedItems(mergedDiscard);
+        const traceWrap = userText(
+          markerBlock(MARKER_TAGS.contextSummary, buildCarriedUserRequestBlock(items)),
+          "harness",
+        );
+        return {
+          ...closedLegacy(mergedDiscard, undefined),
+          openingSummary: traceWrap,
+        };
+      }
+      return closedLegacy(mergedDiscard, undefined);
+    }
+
     const { tracePath, handoffNote } = opts;
     if (p.error_code === undefined && p.error_message === undefined) {
-      // A full summary: the text of the span's last completed Request, even an empty one (an
-      // earlier one is a tool round's reply, never the summary). Always rebuilt in the current
-      // [context_summary] form — extractSummary itself still accepts the old <summary> tags an
-      // old Trace may contain.
-      const summaryText = extractSummary(lastCompletedReply(closingSpan(messages)));
+      const span = closingSpan(messages);
+      const spanHadRequest = span.some(isRequestBegin);
+      const summaryText = extractSummary(lastCompletedReply(span));
       if (summaryText !== "") {
-        return closed(behind, userText(buildContextSummaryText(summaryText, tracePath)));
+        return closedLegacy(behind, userText(buildContextSummaryText(summaryText, tracePath)));
       }
-      // The compaction output extracts to an **empty** summary: only a pre-#83 engine could
-      // have written such a "completed" closure (a compaction never adopts an empty
-      // summary, which would erase the task state). Void the closure and fall through to
-      // turn-by-turn replay — the original context this file still holds is restored, and
-      // the committed compaction turn stays in history like any committed turn.
+      if (!spanHadRequest) {
+        // Zero-LLM `summarize`-mode closure imported without its `.closure.json` checkpoint:
+        // open visibly degraded rather than voiding the closure.
+        const merged = [...preClosureHuman, ...behind];
+        const fallbackText = buildCompactionHandoff(messages, {
+          ...(tracePath !== undefined ? { tracePath } : {}),
+          ...(handoffNote !== undefined ? { template: handoffNote } : {}),
+        });
+        const degradedNote = userText(
+          fallbackText.replace(
+            /^\[context_summary\]\n/,
+            "[context_summary]\n[closure checkpoint unavailable during import]\n\n",
+          ),
+          "harness",
+        );
+        return closedLegacy(merged, degradedNote, true);
+      }
+      // Pre-#83 empty-reply compaction: void closure and fall through to open-shard replay.
     } else {
-      // The error pair: the hand-off note, from the template in force at resume (see
-      // CompactionEndPayload). A refused ordinary request's own input is not resent: the note
-      // quotes it.
-      return closed(
-        behind,
+      const merged = [...preClosureHuman, ...behind];
+      return closedLegacy(
+        merged,
         userText(buildCompactionHandoff(messages, { tracePath, template: handoffNote })),
+        true,
       );
     }
   }
 
-  // —— Turn-by-turn determination + pending-input convergence.
-  const history: CompleteModelMessage[] = [];
-  /** Pending-input buffer: user-side messages not yet sent with any committed Request. */
-  let pending: AmspRecord[] = [];
-  /** The current Request's input snapshot (frozen at begin) and its outputs. */
-  let snapshot: AmspRecord[] = [];
-  let outputs: CompleteModelMessage[] = [];
-  let inRequest = false;
-  /** Whether we're between a matched pair of compaction events: the compaction prompt in this
-   * span is not conversational input and must not be resent as-is if uncommitted. */
-  let inCompaction = false;
-  /** The last compaction_begin still waiting for its end (null once matched): a non-null value at the end of the file is a compaction the user quit out of, closed as failed by the resume path (see ResumeResult.danglingCompaction). */
-  let danglingBegin: AmspRecord<CompactionBeginPayload> | null = null;
-  /** Ids of tool_calls that are committed (in history) and ids of outputs that are paired (in
-   * history input). */
-  const committedCallIds = new Set<string>();
-  const answeredIds = new Set<string>();
-  let sessionTurns = 0;
-  const renderMessages: AmspRecord[] = [];
-
-  const placeholderFor = (id: string): CompleteModelMessage =>
-    toolCallOutput({
-      output: PROCESS_EXIT_PLACEHOLDER,
-      toolCallId: id,
-      status: "aborted",
-    }) as CompleteModelMessage;
-
-  const dropUncommittedRound = (): void => {
-    // Uncommitted turn: the whole turn is excluded from history. Its **original input** (user
-    // text/images and structured tool output) goes back into the pending buffer as-is — best
-    // effort to resend "the last input that got no response"; incomplete model output
-    // (thinking/text) is allowed to be lost.
-    // Exception: a failed compaction turn's compaction prompt is not conversational input and is
-    // not reclaimed (structured output is still reclaimed, subject to eligibility filtering).
-    const keep = inCompaction ? snapshot.filter((m) => toolCallOutputId(m) !== null) : snapshot;
-    pending = [...keep, ...pending];
-    snapshot = [];
-    outputs = [];
-    inRequest = false;
-  };
-
-  for (const msg of messages) {
-    if (isSessionMeta(msg)) continue;
-
-    if (isRequestBegin(msg)) {
-      // Defensive: the previous turn had begin but no end (shouldn't happen mid-file — a process
-      // exit only affects the tail) — treat it as uncommitted.
-      if (inRequest) dropUncommittedRound();
-      inRequest = true;
-      snapshot = pending;
-      pending = [];
-      continue;
-    }
-    if (isRequestEnd(msg)) {
-      if (msg.payload.status === "completed") {
-        // Structural eligibility filter (same rule as the final carry-over): a tool_call_output
-        // in the snapshot is kept only if it pairs with a tool_call that is **committed and not
-        // yet answered** — tool output dispatched by a dropped turn gets persisted in the next
-        // turn's input span, but its tool_call isn't in history, so keeping it as-is would create
-        // an orphan tool_result with no preceding tool_use, which every request would be rejected
-        // for by the provider after resume ("Replay Rules"' strict pairing guarantee).
-        const eligible = snapshot.filter((m) => {
-          const id = toolCallOutputId(m);
-          return id === null || (committedCallIds.has(id) && !answeredIds.has(id));
-        });
-        // Structural repair (best-effort): a tool_call committed earlier but still unpaired — its
-        // matching output was once sent as synthesized carry-over but **never written to Trace**
-        // — resynthesize a placeholder before this turn's input, to keep the injected history
-        // structurally valid (every assistant tool_use is followed by a user tool_result).
-        const snapshotOutputIds = new Set(
-          eligible.map(toolCallOutputId).filter((id): id is string => id !== null),
-        );
-        for (const id of committedCallIds) {
-          if (answeredIds.has(id) || snapshotOutputIds.has(id)) continue;
-          history.push(placeholderFor(id));
-          answeredIds.add(id);
-        }
-        history.push(...(eligible as CompleteModelMessage[]), ...outputs);
-        for (const id of snapshotOutputIds) answeredIds.add(id);
-        // Every complete tool_call of a committed request is a committed call: a call closed
-        // early belongs to a request that did not complete, which never reaches here. A
-        // `stop_reason` on records written by older versions is not read.
-        for (const m of outputs) {
-          const p = m.payload as Partial<ToolCallPayload>;
-          if (p.type === "tool_call" && p.tool_call_id) committedCallIds.add(p.tool_call_id);
-        }
-        // A committed request inside a compaction span enters history as usual (MMSP
-        // committed it — e.g. an invalid-summary attempt of a compaction that then failed),
-        // but does not count as a Session turn: in-process runTurn counts a turn only for a
-        // request outside a compaction span (`span` unset).
-        if (!inCompaction) sessionTurns += 1;
-        snapshot = [];
-        outputs = [];
-        inRequest = false;
-      } else {
-        // The provider refused this turn's input over its images: the engine replaced every
-        // image in it with the fixed note before sending it again, so the input goes back the
-        // same way — otherwise the resumed history would carry the image the provider
-        // refuses, and every request after resume would fail on it. Only the attempt's own
-        // input: what landed during the request was never part of it. The `[request_error]`
-        // line the retry carried is not rebuilt, like the rest of a failed attempt's transcript.
-        if (msg.payload.error_code === "image_rejected") {
-          snapshot = replaceInputImages(snapshot);
-        }
-        dropUncommittedRound();
-      }
-      continue;
-    }
-
-    if (isCompleteModelMessage(msg)) {
-      renderMessages.push(msg);
-      const role = (msg.payload as { role?: string }).role;
-      if (role === "user") {
-        // All user-side messages go into the pending buffer: ones between begin/end (output from
-        // parallel tools completing during the request) count toward the next turn's input.
-        pending.push(msg);
-      } else if (inRequest) {
-        outputs.push(msg);
-      }
-      // Defensive: assistant messages outside a span (shouldn't happen) are excluded from
-      // history, kept only for rendering.
-      continue;
-    }
-    if (isEventMessage(msg)) {
-      const t = (msg.payload as { type?: string }).type;
-      if (t === "compaction_begin") {
-        inCompaction = true;
-        danglingBegin = msg as AmspRecord<CompactionBeginPayload>;
-      } else if (t === "compaction_end") {
-        inCompaction = false;
-        danglingBegin = null;
-      } else if (t === "abort" && (msg.origin?.length ?? 0) === 0) renderMessages.push(msg);
-      // Other events (token_usage / approval_decision / tool_list_ready / mcp_connect_*,
-      // task_begin / task_end, etc.) don't participate in turn determination and stay out of
-      // the render view —
-      // the bootstrap records are re-emitted live by the next run when they matter.
-    }
-  }
-
-  // File ends mid-request (begin but no end — the process exited during a request): treat as an
-  // uncommitted turn.
-  if (inRequest) dropUncommittedRound();
-
-  // —— Structured resend eligibility filter: a tool_call_output in the pending input is kept
-  // only if it pairs with a tool_call that is **committed and not yet answered**. Tool output
-  // dispatched by an uncommitted turn itself (which may be persisted before or after that turn's
-  // end — the tool and LLM streams run concurrently, so finishing order is unpredictable) is
-  // dropped entirely: its tool_call isn't in history, so a structured resend would form an orphan
-  // tool_result with no preceding tool_use, which the provider would reject.
-  pending = pending.filter((m) => {
-    const id = toolCallOutputId(m);
-    return id === null || (committedCallIds.has(id) && !answeredIds.has(id));
+  // —— Open shard materialization & recovery.
+  const shardFilename = formatShardFilename(effectiveSessionId ?? "session", currentShardIndex);
+  const shard = materializeShard(messages, {
+    source: "local",
+    shardFilename,
+    sessionId: effectiveSessionId,
   });
 
-  // —— Pairing backfill: for any tool_call committed in history with no matching output in
-  // either history or pending input, add an interrupted-state placeholder to pending input.
-  // Placeholders exist only in memory (synthesized carry-over is never written to Trace) and are
-  // resynthesized on each resume as needed.
-  const pairedIds = new Set<string>(answeredIds);
-  for (const m of pending) {
-    const id = toolCallOutputId(m);
-    if (id !== null) pairedIds.add(id);
-  }
-  const pairingBackfill: AmspRecord[] = [];
-  for (const id of committedCallIds) {
-    if (pairedIds.has(id)) continue;
-    pairingBackfill.push(placeholderFor(id));
+  // Check if `messages` is a partial custom-sink header on shard >= 2 whose predecessor had a
+  // committed non-discard closure checkpoint and `_002.jsonl` died before writing its opening.
+  if (
+    currentShardIndex > 1 &&
+    shard.committedTurns.length === 0 &&
+    shard.rawOpeningRecord === null &&
+    opts.predecessorClosureCheckpoint &&
+    opts.predecessorMessages
+  ) {
+    const predEntry = resolveCommittedClosureEntry(
+      opts.predecessorClosureCheckpoint,
+      opts.predecessorMessages,
+    );
+    if (predEntry && predEntry.openingMessage) {
+      const merged = mergeBehindIntoOpening(
+        predEntry.openingMessage,
+        shard.pendingUserInputs,
+        predEntry.mode,
+      );
+      const sliceRes = resolveRetainedTurnsFromOpening({
+        openingRecord: merged.wireOpening,
+        trusted: true,
+        sessionId: effectiveSessionId,
+        currentShardIndex,
+        readPredecessorShard: opts.readPredecessorShard,
+      });
+      const finalWire = sliceRes.degraded ? sliceRes.updatedOpening : merged.wireOpening;
+      const targetModel = shard.activeModel ?? undefined;
+      const projected = projectTurnsForModel(sliceRes.retainedTurns, [], {
+        ...(targetModel !== undefined ? { targetModel } : {}),
+        ...(opts.targetVision !== undefined ? { targetVision: opts.targetVision } : {}),
+      });
+      const { history, carryOver } = assembleHistoryAndCarryOver({
+        priorOpening: finalWire,
+        retainedTurns: projected.turns,
+        localTurns: [],
+        carriedUserInputs: merged.allCarried,
+        pendingUserInputs: predEntry.syntheticResiduals,
+      });
+      return {
+        history: history as CompleteModelMessage[],
+        carryOver,
+        contextClosed: false,
+        ...(merged.traceOpening !== undefined ? { openingSummary: merged.traceOpening } : {}),
+        sessionTokens: sessionTokens.total > 0 ? sessionTokens : predEntry.sessionTokens,
+        lastRequestTotal: 0,
+        sessionTurns: 0,
+        renderMessages: [
+          ...(merged.traceOpening ? [merged.traceOpening] : []),
+          ...shard.renderMessages,
+        ],
+        meta: shard.meta,
+        retainedTurns: sliceRes.retainedTurns,
+        localTurns: [],
+        priorOpening: finalWire,
+        shardTotalTurns: sliceRes.shardTotalTurns,
+        maskedSlots: Array.from(new Set([...sliceRes.inheritedMaskedSlots, ...shard.maskedSlots])),
+        strippedImageSlots: Array.from(
+          new Set([...sliceRes.inheritedStrippedImageSlots, ...shard.strippedImageSlots]),
+        ),
+        compactionState: predEntry.compactionState,
+        ...(sliceRes.degraded ? { compactionDegraded: true } : {}),
+      };
+    }
   }
 
-  const opening = sessionTurns === 0 ? pending[0] : undefined;
-  const opensWith = opening !== undefined && isOpeningText(opening, meta?.payload.session_id);
+  // Resolve any `Retained context slice:` on the verified `sender: "harness"` shard-head opening.
+  const sliceRes = resolveRetainedTurnsFromOpening({
+    openingRecord: shard.priorOpening,
+    trusted: shard.priorOpeningTrusted,
+    sessionId: effectiveSessionId,
+    currentShardIndex,
+    readPredecessorShard: opts.readPredecessorShard,
+  });
 
-  // —— A pending switch with no compaction closed this context: it is closed all the same (rule
-  // 1), on the model the record names. Its opening is the one the live switch gave the next
-  // context — the `[model_switch_from]` handoff when the context had completed turns (the
-  // model left behind could not be asked for a summary), else the text this context opened
-  // with — and its unanswered input rides on as text alone; what the Session wrote behind the
-  // record stays as it is.
+  // Apply cumulative open-shard `request_begin.{masked_slots, stripped_image_slots}` to both
+  // inherited retained turns (`<pred_index>:*`) and local committed turns (`local:*`).
+  const combinedMasked =
+    shard.maskedSlots.length > 0 || shard.strippedImageSlots.length > 0
+      ? applyPersistedSlotMasks(
+          [...sliceRes.retainedTurns, ...shard.committedTurns],
+          shard.maskedSlots,
+          shard.strippedImageSlots,
+        )
+      : [...sliceRes.retainedTurns, ...shard.committedTurns].map(cloneCanonicalTurn);
+
+  const retainedLen = sliceRes.retainedTurns.length;
+  const maskedRetained = combinedMasked.slice(0, retainedLen);
+  const maskedLocal = combinedMasked.slice(retainedLen);
+
+  // When `localTurns.length === 0`, attach any checkpointed transient synthetic residuals from predecessor closure.
+  let syntheticFromPred: AmspRecord[] = [];
+  if (maskedLocal.length === 0 && opts.predecessorClosureCheckpoint && opts.predecessorMessages) {
+    const predEntry = resolveCommittedClosureEntry(
+      opts.predecessorClosureCheckpoint,
+      opts.predecessorMessages,
+    );
+    if (predEntry && predEntry.syntheticResiduals.length > 0) {
+      syntheticFromPred = [...predEntry.syntheticResiduals];
+    }
+  }
+
+  const effectivePriorOpening = sliceRes.degraded ? sliceRes.updatedOpening : shard.priorOpening;
+  const opensWith = shard.sessionTurns === 0 && shard.rawOpeningRecord !== null;
+
+  // Pending switch with no compaction on an open shard (Rule 1).
   if (switched !== undefined) {
-    const behind = new Set(messages.slice(switchAt + 1));
-    const before = pending.filter((m) => !behind.has(m));
-    const after = pending.filter((m) => behind.has(m));
+    const behindSet = new Set(messages.slice(switchAt + 1));
+    const allPendingText = [
+      ...(effectivePriorOpening ? [effectivePriorOpening] : []),
+      ...shard.carriedUserInputs,
+      ...shard.pendingUserInputs,
+    ];
+    const before = allPendingText.filter((m) => !behindSet.has(m));
+    const after = shard.pendingUserInputs.filter((m) => behindSet.has(m));
     let handoff: AmspRecord | undefined;
-    if (sessionTurns > 0 && meta) {
+    if (shard.sessionTurns > 0 && meta) {
       handoff = userText(
         buildModelSwitchMessage({
           sessionId: meta.payload.session_id,
@@ -599,30 +1086,106 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
           prevModelId: meta.payload.model_id,
         }),
       );
-    } else if (opensWith) handoff = opening;
+    } else if (opensWith) {
+      handoff = shard.rawOpeningRecord ?? undefined;
+    }
     const carried = before.filter((m) => m !== handoff && isText(m));
-    return closed([...carried, ...after], handoff);
+    return closedLegacy([...carried, ...after], handoff);
   }
 
+  const targetModel = shard.activeModel ?? undefined;
+  const projected = projectTurnsForModel([...maskedRetained, ...maskedLocal], [], {
+    ...(targetModel !== undefined ? { targetModel } : {}),
+    ...(opts.targetVision !== undefined ? { targetVision: opts.targetVision } : {}),
+  });
+  const { history, carryOver } = assembleHistoryAndCarryOver({
+    priorOpening: effectivePriorOpening,
+    retainedTurns: projected.turns.slice(0, retainedLen),
+    localTurns: projected.turns.slice(retainedLen),
+    carriedUserInputs: shard.carriedUserInputs,
+    pendingUserInputs: [...syntheticFromPred, ...shard.pendingUserInputs],
+  });
+
+  // Update `renderMessages[0]` in memory when `sliceRes.degraded` injected the unavailable-segment notice
+  // so Web/CLI views see the exact degraded notice inside the opening banner.
+  let renderMessages = shard.renderMessages;
+  if (sliceRes.degraded && shard.rawOpeningRecord !== null) {
+    const rawIdx = renderMessages.indexOf(shard.rawOpeningRecord);
+    if (rawIdx >= 0) {
+      const updatedRaw = userText(
+        injectUnavailableSegmentsNotice(
+          (shard.rawOpeningRecord.payload as { text?: string }).text ?? "",
+          sliceRes.unavailableCount,
+        ),
+        "harness",
+      );
+      renderMessages = [...renderMessages];
+      renderMessages[rawIdx] = updatedRaw;
+    }
+  }
+
+  const openingSummaryForResult = opensWith
+    ? sliceRes.degraded && effectivePriorOpening
+      ? effectivePriorOpening
+      : (shard.rawOpeningRecord ?? undefined)
+    : undefined;
+
   return {
-    history,
-    carryOver: [...pending, ...pairingBackfill],
+    history: history as CompleteModelMessage[],
+    carryOver,
     contextClosed: false,
-    ...(opensWith ? { openingSummary: opening } : {}),
+    ...(openingSummaryForResult !== undefined ? { openingSummary: openingSummaryForResult } : {}),
     sessionTokens,
-    lastRequestTotal,
-    sessionTurns,
+    lastRequestTotal: shard.lastOrdinaryRequestTotal,
+    sessionTurns: shard.sessionTurns,
     renderMessages,
-    meta,
-    ...(danglingBegin !== null
+    meta: shard.meta,
+    ...(shard.danglingCompaction !== undefined
       ? {
           danglingCompaction: {
-            reason: danglingBegin.payload.reason,
-            mode: danglingBegin.payload.mode,
+            reason: shard.danglingCompaction.reason,
+            mode: shard.danglingCompaction.mode,
           },
         }
       : {}),
+    retainedTurns: maskedRetained,
+    localTurns: maskedLocal,
+    priorOpening: effectivePriorOpening,
+    shardTotalTurns: sliceRes.shardTotalTurns,
+    maskedSlots: Array.from(new Set([...sliceRes.inheritedMaskedSlots, ...shard.maskedSlots])),
+    strippedImageSlots: Array.from(
+      new Set([...sliceRes.inheritedStrippedImageSlots, ...shard.strippedImageSlots]),
+    ),
+    compactionState: recoveredCompactionState,
+    ...(sliceRes.degraded ? { compactionDegraded: true } : {}),
+    ...(sliceRes.unavailableCount > 0
+      ? { unavailableRetainedSegments: sliceRes.unavailableCount }
+      : {}),
+    lastProviderDispatchEndMs: lastDispatchTimestampMs(messages),
   };
+}
+
+/** Latest upstream provider dispatch/completion timestamp (ms) on non-isolated requests, or 0. */
+function lastDispatchTimestampMs(messages: readonly AmspRecord[]): number {
+  let inIsolated = false;
+  let latestMs = 0;
+  for (const msg of messages) {
+    if (!isEventMessage(msg)) continue;
+    if (isRequestBegin(msg)) {
+      inIsolated = msg.payload.isolated === true;
+      if (!inIsolated && typeof msg.timestamp === "string") {
+        const parsed = Date.parse(msg.timestamp);
+        if (Number.isFinite(parsed) && parsed > latestMs) latestMs = parsed;
+      }
+    } else if (isRequestEnd(msg)) {
+      if (!inIsolated && typeof msg.timestamp === "string") {
+        const parsed = Date.parse(msg.timestamp);
+        if (Number.isFinite(parsed) && parsed > latestMs) latestMs = parsed;
+      }
+      inIsolated = false;
+    }
+  }
+  return latestMs;
 }
 
 /** Index of the file's last session_update that names a model, or -1. */
@@ -642,15 +1205,4 @@ function lastSessionTokens(messages: AmspRecord[]): TokenCounts {
     if (p.type === "token_usage" && p.session) return p.session;
   }
   return emptyTokenCounts();
-}
-
-/** The request.total from the last token_usage (context usage figure; 0 if none). */
-function lastRequestTotalOf(messages: AmspRecord[]): number {
-  for (let i = messages.length - 1; i >= 0; i--) {
-    const msg = messages[i]!;
-    if (!isEventMessage(msg)) continue;
-    const p = msg.payload as Partial<TokenUsagePayload>;
-    if (p.type === "token_usage" && p.request) return p.request.total;
-  }
-  return 0;
 }

@@ -6,7 +6,9 @@
  */
 import type {
   AgentAuthor,
+  CompactionStepEntry,
   MCPServerConfig,
+  PreTurnCompactionConfig,
   ThinkingLevelName,
   ToolDefinitionConfig,
 } from "@prismshadow/penguin-core";
@@ -50,6 +52,8 @@ export interface AgentModelConfigDto {
 export interface AgentCompactionConfigDto {
   maxContextLength?: number;
   maxSessionTurns?: number;
+  postTurnRatio?: number;
+  maxConsecutiveFailures?: number;
   mode?: "summarize" | "discard";
   prompt?: string;
   /**
@@ -62,6 +66,27 @@ export interface AgentCompactionConfigDto {
   reminder?: string;
   /** The note a context opens with when no summary could be had (`handoff_note`); effective value like `maxRounds`. A blank one gives the quoted data alone. */
   handoffNote?: string;
+  preTurn?: PreTurnCompactionConfig;
+  steps?: CompactionStepEntry[];
+}
+
+/**
+ * Writable compaction patch on `PUT …/config`: omitting a field preserves the stored YAML key;
+ * `null` deletes optional overrides (`max_context_length`, `max_session_turns`, `post_turn_ratio`,
+ * `max_consecutive_failures`, `mode`, `pre_turn`, `steps`).
+ */
+export interface AgentCompactionConfigUpdateDto {
+  maxContextLength?: number | null;
+  maxSessionTurns?: number | null;
+  postTurnRatio?: number | null;
+  maxConsecutiveFailures?: number | null;
+  mode?: "summarize" | "discard" | null;
+  prompt?: string;
+  maxRounds?: number;
+  reminder?: string;
+  handoffNote?: string;
+  preTurn?: PreTurnCompactionConfig | null;
+  steps?: CompactionStepEntry[] | null;
 }
 
 /** Memory config. All fields report effective values (a config with no `memory` section reads as enabled with the built-in prompts, matching core); the prompts are edited on the Memory tab. */
@@ -185,7 +210,7 @@ export interface AgentConfigUpdateRequest {
     systemPrompt?: string;
     maxTurns?: number;
     model?: AgentModelConfigDto;
-    compaction?: AgentCompactionConfigDto;
+    compaction?: AgentCompactionConfigUpdateDto;
     memory?: Partial<AgentMemoryConfigDto>;
     /** Only the writable half of the DTO — the template facts (templateHasPlaceholder / legacySectionPresent) are computed, never written. */
     vault?: { enabled?: boolean; prompt?: string };

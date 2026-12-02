@@ -251,7 +251,7 @@ export class FakeServer {
   /** The approval requests a running Session is waiting on: replayed to each new subscriber, after the snapshot. */
   pendingApprovals: Json[] = [];
   /** POST /compact behavior: "reject" -> 409 nothing_to_compact; a function emits its messages like a task. */
-  compact: "reject" | ((session: FakeSessionState) => unknown[]) = "reject";
+  compact: "reject" | ((session: FakeSessionState, body: Json) => unknown[]) = "reject";
   /**
    * POST /switch-model behavior. "inline" (default): the Session never ran, so it switches
    * inside the request and answers 200 with the updated SessionResponse; "inline-rebuilt" does
@@ -2316,7 +2316,7 @@ export class FakeServer {
         if (this.compact === "reject") {
           return this.error(409, "nothing_to_compact", "Nothing to compact.");
         }
-        this.runTurn(session, this.compact(session));
+        this.runTurn(session, this.compact(session, body ?? {}));
         return this.json({ sessionId: session.sessionId }, 202);
       }
       if (rest === "/switch-model" && method === "POST") {

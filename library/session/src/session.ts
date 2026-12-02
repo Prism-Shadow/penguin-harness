@@ -256,6 +256,11 @@ export interface SwitchModelOpts extends RunOpts {
   modelId: string;
 }
 
+/** Manual compaction options (`approve` answers the compaction's tool rounds; `focus` guides summarization). */
+export interface CompactOpts extends RunOpts {
+  focus?: string;
+}
+
 /**
  * A queued message's file attachment as held for recall: the scratchpad path it was written
  * to, plus what is needed to rebuild the composer-shaped part — the submitted name and media
@@ -457,7 +462,9 @@ export interface RuntimeSession {
   /** Core's current context header, available even when a CLI attaches after its first Task. */
   readonly metaMessage?: AmspRecord;
   run(newMessages: AmspRecord[], opts: RunOpts): AsyncGenerator<AmspRecord>;
-  compact(opts: RunOpts): AsyncGenerator<AmspRecord>;
+  compact(opts: CompactOpts): AsyncGenerator<AmspRecord>;
+  /** Validates manual `/compact` options (such as rejecting `focus` on a `discard` pipeline) before starting a run. */
+  validateCompact?(opts?: { focus?: string }): Promise<void>;
   /**
    * The running context's model (core `Session.provider` / `Session.modelId`, getters over
    * the context's session_meta): the row's pair at creation, moved by each in-session switch

@@ -68,6 +68,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  CompactionFocusError,
   createAgent,
   findLatestTraceFile,
   getModel,
@@ -81,6 +82,7 @@ import {
   tracesDir,
   updatedModel,
   userText,
+  validateCompactFocusInput,
 } from "@prismshadow/penguin-core";
 import type {
   ApproveFn,
@@ -92,6 +94,7 @@ import type {
   AgentAssembly,
   AmspRecord,
   ProxyEnvPolicy,
+  RestorationPolicy,
   SpawnConfiner,
   SessionMetaPayload,
   SessionTitleResult,
@@ -310,6 +313,7 @@ export function createCoreSessionLoader(
     controlEnv?: (ctx: ControlEnvContext) => Record<string, string>;
     pathPrepend?: () => string[];
     confineSpawn?: (ctx: ControlEnvContext) => SpawnConfiner | null;
+    restorationPolicy?: (ctx: ControlEnvContext) => RestorationPolicy | undefined;
     assembly?: AgentAssembly;
   } = {},
 ): SessionLoader {
@@ -324,6 +328,7 @@ export function createCoreSessionLoader(
         ...(opts.controlEnv ? { controlEnv: opts.controlEnv } : {}),
         ...(opts.pathPrepend ? { pathPrepend: opts.pathPrepend } : {}),
         ...(opts.confineSpawn ? { confineSpawn: opts.confineSpawn } : {}),
+        ...(opts.restorationPolicy ? { restorationPolicy: opts.restorationPolicy } : {}),
         ...(opts.assembly ? { assembly: opts.assembly } : {}),
       });
       const located = await findLatestTraceFile(
@@ -1982,7 +1987,7 @@ export class SessionManager {
   }
 
   /** Manually compact the context: 409 if already running; compaction output also flows into the SSE channel. */
-  async startCompact(sessionId: string): Promise<{ sessionId: string }> {
+  async startCompact(sessionId: string, focus?: string): Promise<{ sessionId: string }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
       this.assertAgentNotDeleting(sessionId);
@@ -1990,24 +1995,44 @@ export class SessionManager {
       const entry = await this.ensureEntry(sessionId);
       assertNotStranded(entry);
       this.assertIdle(entry);
-      // When there's nothing to compact, core's compact() yields no messages at all: we
-      // can't just return 202 and walk away, or the frontend would wait forever for a
-      // compaction banner that never comes (this is exactly the "/compact does nothing
-      // after an interrupt" complaint). Reject explicitly, and **say why** clearly —
-      // "just compacted" and "haven't talked yet" share the same internal state
-      // (sessionTurns === 0), but are two completely different messages to the user:
-      // telling someone who just compacted that there's "no completed conversation turn
-      // yet" tells them nothing.
+      let normalizedFocus: string | undefined;
+      try {
+        normalizedFocus = validateCompactFocusInput(focus);
+        await entry.session.validateCompact?.({
+          ...(normalizedFocus !== undefined ? { focus: normalizedFocus } : {}),
+        });
+      } catch (err) {
+        if (
+          err instanceof CompactionFocusError ||
+          (err instanceof Error && err.name === "CompactionFocusError")
+        ) {
+          throw new HttpError(400, "invalid_request", err.message);
+        }
+        throw err;
+      }
       const why = entry.session.compactability();
       if (why !== "ok") throw compactUnavailable(why);
       const ac = new AbortController();
+      let gen: AsyncGenerator<AmspRecord>;
+      try {
+        gen = entry.session.compact({
+          approve: this.entryApprove(entry),
+          signal: ac.signal,
+          ...(normalizedFocus !== undefined ? { focus: normalizedFocus } : {}),
+        });
+      } catch (err) {
+        if (
+          err instanceof CompactionFocusError ||
+          (err instanceof Error && err.name === "CompactionFocusError")
+        ) {
+          throw new HttpError(400, "invalid_request", err.message);
+        }
+        throw err;
+      }
       entry.status = "compacting";
       entry.abort = ac;
       entry.lastActivityMs = Date.now();
       this.publishState(entry, "compacting");
-      // The compaction's tool rounds are approved like a Task's calls: under always-ask a
-      // hand-off file write waits for the user's click, as any write would.
-      const gen = entry.session.compact({ approve: this.entryApprove(entry), signal: ac.signal });
       entry.running = this.drive(entry, gen);
       return { sessionId: entry.sessionId };
     });
@@ -3958,7 +3983,7 @@ export abstract class Sessions {
     },
   ): Promise<{ sessionId: string }>;
   /** Manually compact the context: 409 if already running; compaction output also flows into the SSE channel. */
-  abstract startCompact(sessionId: string): Promise<{ sessionId: string }>;
+  abstract startCompact(sessionId: string, focus?: string): Promise<{ sessionId: string }>;
   /**
    * Switches the Session's model in place (`POST /switch-model`) — core `Session.switchModel`,
    * gated like a compaction (open, not deleting, idle). Core decides everything before its
@@ -4560,6 +4585,24 @@ export class SessionsModule {
         ),
     };
 
+    const restorationPolicy = (ctx: ControlEnvContext): RestorationPolicy => {
+      const root = manager.rootSessionOf(ctx.sessionId);
+      const row = sessionsRepo.findById(root);
+      const denyAll = row?.approvalMode === "deny-all";
+      const sandboxDoc = pluginConfig.get(SANDBOX_GROUP);
+      const switchOn = sandboxEnabledOf(sandboxDoc);
+      const docMasks =
+        switchOn && Array.isArray(sandboxDoc.maskPaths)
+          ? sandboxDoc.maskPaths.filter((p): p is string => typeof p === "string" && p !== "")
+          : [];
+      const rowMasks = row?.sandbox?.maskPaths ?? [];
+      const maskPaths = [...new Set([...rowMasks, ...docMasks])];
+      return {
+        ...(denyAll ? { denyAll: true } : {}),
+        ...(maskPaths.length > 0 ? { maskPaths } : {}),
+      };
+    };
+
     const notifyProjectUsers = (projectId: string, event: ServerEvent): void =>
       this.projectEvents.notifyProjectUsers(projectId, event);
     const titles = this.titleGenerators.create({
@@ -4592,6 +4635,7 @@ export class SessionsModule {
         controlEnv: env.controlEnv,
         pathPrepend: env.pathPrepend,
         confineSpawn: env.confineSpawn,
+        restorationPolicy,
         assembly,
       }),
       sources,
@@ -4631,6 +4675,7 @@ export class SessionsModule {
       orgIdsOfProject: (projectId) => orgCache.orgIdsOfProject(projectId),
       pathPrepend: env.pathPrepend,
       confineSpawn: env.confineSpawn,
+      restorationPolicy,
       assembly,
       sandboxDefaults: () => sandbox.currentSettings(),
       sandboxDimensions: () => [...new Set(sandbox.backends().flatMap((b) => b.dimensions))],

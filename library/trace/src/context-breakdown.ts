@@ -24,20 +24,33 @@ import os from "node:os";
 import path from "node:path";
 import {
   DEFAULT_MAX_CONTEXT_LENGTH,
+  MARKER_TAGS,
+  RETAINED_SLICE_PREFIX,
   approximateMessagesTokens,
   approximateTokens,
   closingCompaction,
   effectiveMaxContextLength,
+  extractRetainedSliceTrailer,
+  isEventMessage,
   pendingModel,
+  resumeTrace,
+  startsWithMarker,
 } from "@prismshadow/penguin-core";
 import type {
   AmspRecord,
+  RequestBeginPayload,
   SessionMetaPayload,
   ToolCallOutputPayload,
   ToolCallPayload,
   ToolListReadyPayload,
 } from "@prismshadow/penguin-core";
 import type { ContextFileShare, SessionContextParts } from "./trace.js";
+
+export interface BuildContextBreakdownOptions {
+  sessionId?: string;
+  shardIndex?: number;
+  readPredecessorShard?: (shardIndex: number) => string | null;
+}
 
 /** How many entries each ranking — tools, files — names before the tail is dropped. */
 const RANKING_SIZE = 5;
@@ -137,13 +150,307 @@ function isInside(rel: string): boolean {
  * next shard; what the Session writes itself (Task records, a stop hook's record, the
  * `session_update`) never opens a file, so it lands here, behind the closing point.
  */
-function contextIsClosed(messages: AmspRecord[]): boolean {
-  return closingCompaction(messages) !== undefined || pendingModel(messages) !== undefined;
+function contextIsClosed(messages: readonly AmspRecord[]): boolean {
+  return (
+    closingCompaction(messages as AmspRecord[]) !== undefined ||
+    pendingModel(messages as AmspRecord[]) !== undefined
+  );
 }
 
-/** Composition of the context held by one Trace shard's messages (in write order). */
-export function buildContextBreakdown(messages: AmspRecord[]): SessionContextParts {
+const INTERRUPTED_TOOL_PLACEHOLDER = "[tool_call interrupted before output was recorded]";
+
+/**
+ * Extracts referenced predecessor shard indices (`<= 4`) from a verified `sender: "harness"`
+ * shard-head opening carrying `Retained context slice:`, returning `[]` when none is present.
+ */
+export function extractReferencedPredecessorIndices(messages: readonly AmspRecord[]): number[] {
+  for (const msg of messages) {
+    if (msg.origin && msg.origin.length > 0) continue;
+    if (isEventMessage(msg)) {
+      if ((msg.payload as { type?: string }).type === "request_begin") break;
+      continue;
+    }
+    if (msg.type !== "model_msg") continue;
+    const p = msg.payload as { type?: string; role?: string; text?: string; sender?: string };
+    if (p.role !== "user" || p.type === "tool_call_output") continue;
+    if (p.type === "text" && p.sender === "harness" && typeof p.text === "string") {
+      if (!p.text.includes(RETAINED_SLICE_PREFIX)) return [];
+      const parsed = extractRetainedSliceTrailer(p.text);
+      if (parsed.malformed || parsed.segments.length === 0) return [];
+      return [...new Set(parsed.segments.map((s) => s.shardIndex))];
+    }
+    break;
+  }
+  return [];
+}
+
+function shouldUseProjectedSequence(messages: readonly AmspRecord[]): boolean {
+  if (contextIsClosed(messages)) return false;
+  let inRequest = false;
+  let inCompaction = false;
+  let sawOrdinaryRequestBegin = false;
+  let sawHarnessHeadOpening = false;
+  let checkedFirstUser = false;
+
+  for (const msg of messages) {
+    if (msg.origin && msg.origin.length > 0) continue;
+    if (msg.type === "event_msg") {
+      const t = (msg.payload as { type?: string }).type;
+      if (t === "compaction_begin") {
+        inCompaction = true;
+        inRequest = false;
+      } else if (t === "compaction_end") {
+        inCompaction = false;
+        inRequest = false;
+      } else if (t === "request_begin") {
+        inRequest = true;
+        if (!inCompaction) sawOrdinaryRequestBegin = true;
+      } else if (t === "request_end") {
+        inRequest = false;
+      }
+      continue;
+    }
+    if (msg.type === "model_msg" && !inCompaction) {
+      const p = msg.payload as { type?: string; role?: string; text?: string; sender?: string };
+      if (
+        !inRequest &&
+        (p.role === "assistant" ||
+          p.type === "thinking" ||
+          p.type === "inline_thinking" ||
+          p.type === "tool_call")
+      ) {
+        // Synthetic test array without request_begin/request_end brackets: use linear walk.
+        return false;
+      }
+      if (!sawOrdinaryRequestBegin && !checkedFirstUser && p.role === "user" && p.type === "text") {
+        checkedFirstUser = true;
+        if (
+          p.sender === "harness" &&
+          typeof p.text === "string" &&
+          (startsWithMarker(p.text, MARKER_TAGS.contextSummary) ||
+            startsWithMarker(p.text, MARKER_TAGS.modelSwitchFrom))
+        ) {
+          sawHarnessHeadOpening = true;
+        }
+      }
+    }
+  }
+  return sawOrdinaryRequestBegin || sawHarnessHeadOpening;
+}
+
+function openingIndicatesDegraded(messages: readonly AmspRecord[]): boolean {
+  for (const msg of messages) {
+    if (msg.origin && msg.origin.length > 0) continue;
+    if (msg.type === "event_msg") {
+      if ((msg.payload as { type?: string }).type === "request_begin") break;
+      continue;
+    }
+    if (msg.type !== "model_msg") continue;
+    const p = msg.payload as { type?: string; role?: string; text?: string };
+    if (p.role !== "user" || p.type === "tool_call_output") continue;
+    if (p.type === "text" && typeof p.text === "string") {
+      if (startsWithMarker(p.text, MARKER_TAGS.modelSwitchFrom)) return true;
+      if (
+        p.text.includes("retained shard segment(s) unavailable during recovery]") ||
+        p.text.includes("[closure checkpoint unavailable during import]")
+      ) {
+        return true;
+      }
+    }
+    break;
+  }
+  return false;
+}
+
+function accumulatePayloadMessages(
+  payloadSeq: readonly AmspRecord[],
+  workspace: string | undefined,
+  out: SessionContextParts,
+): void {
+  const perTool = new Map<string, number>();
+  const callName = new Map<string, string>();
+  const perFile = new Map<string, FileRow>();
+  const callFile = new Map<string, string>();
+
+  for (const msg of payloadSeq) {
+    if (msg.type !== "model_msg") continue;
+    const p = msg.payload as { type?: string; role?: string; text?: string };
+    // Skip synthetic in-memory continuation bridge `[context continued]` if ever present.
+    if (
+      p.type === "text" &&
+      p.role === "user" &&
+      (msg.payload as { sender?: string }).sender === "harness" &&
+      p.text === "[context continued]"
+    ) {
+      continue;
+    }
+    const size = approximateMessagesTokens([msg]);
+    switch (p.type) {
+      case "text":
+      case "image_url":
+      case "inline_data":
+        if (p.role === "assistant") out.assistantMessages += size;
+        else out.userMessages += size;
+        break;
+      case "thinking":
+      case "inline_thinking":
+        out.assistantMessages += size;
+        break;
+      case "tool_call": {
+        const tc = p as unknown as ToolCallPayload;
+        out.toolRequests += size;
+        callName.set(tc.tool_call_id, tc.name);
+        bump(perTool, tc.name, size);
+        const op = FILE_TOOL_OPS.get(tc.name);
+        if (op !== undefined) {
+          const file = fileDisplayPath(tc.arguments, workspace);
+          if (file !== null) {
+            callFile.set(tc.tool_call_id, file);
+            const row = fileRow(perFile, file);
+            row.tokens += size;
+            row.ops[op] += 1;
+          }
+        }
+        break;
+      }
+      case "tool_call_output": {
+        const result = p as unknown as ToolCallOutputPayload;
+        out.toolResults += size;
+        const name = callName.get(result.tool_call_id);
+        if (name !== undefined) bump(perTool, name, size);
+        const file = callFile.get(result.tool_call_id);
+        if (file !== undefined) fileRow(perFile, file).tokens += size;
+        break;
+      }
+    }
+  }
+
+  out.topTools = [...perTool]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, RANKING_SIZE)
+    .map(([name, tokens]) => ({ name, tokens }));
+  out.topFiles = [...perFile]
+    .sort((a, b) => b[1].tokens - a[1].tokens || a[0].localeCompare(b[0]))
+    .slice(0, RANKING_SIZE)
+    .map(([file, row]) => ({ path: file, tokens: row.tokens, ops: row.ops }));
+}
+
+function computePostMeasurementMaskDelta(
+  messages: readonly AmspRecord[],
+  opts: BuildContextBreakdownOptions | undefined,
+  currentHistoryTokens: number,
+): number {
+  let lastCompletedEndIdx = -1;
+  let inCompaction = false;
+  let currentIsolated = false;
+  for (let i = 0; i < messages.length; i++) {
+    const m = messages[i]!;
+    if (m.origin && m.origin.length > 0) continue;
+    if (m.type !== "event_msg") continue;
+    const p = m.payload as { type?: string; status?: string; isolated?: boolean };
+    if (p.type === "compaction_begin") inCompaction = true;
+    else if (p.type === "compaction_end") inCompaction = false;
+    else if (p.type === "request_begin") currentIsolated = p.isolated === true;
+    else if (
+      p.type === "request_end" &&
+      !inCompaction &&
+      !currentIsolated &&
+      p.status === "completed"
+    ) {
+      lastCompletedEndIdx = i;
+    }
+  }
+  if (lastCompletedEndIdx < 0) return 0;
+
+  let hasTrailingMasks = false;
+  for (let i = lastCompletedEndIdx + 1; i < messages.length; i++) {
+    const m = messages[i]!;
+    if (m.origin && m.origin.length > 0) continue;
+    if (m.type !== "event_msg") continue;
+    const p = m.payload as Partial<RequestBeginPayload>;
+    if (
+      p.type === "request_begin" &&
+      p.isolated !== true &&
+      ((p.masked_slots?.length ?? 0) > 0 || (p.stripped_image_slots?.length ?? 0) > 0)
+    ) {
+      hasTrailingMasks = true;
+      break;
+    }
+  }
+  if (!hasTrailingMasks) return 0;
+
+  const atLastMeasurement = resumeTrace(messages.slice(0, lastCompletedEndIdx + 1), {
+    ...(opts?.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
+    ...(opts?.shardIndex !== undefined ? { shardIndex: opts.shardIndex } : {}),
+    ...(opts?.readPredecessorShard !== undefined
+      ? { readPredecessorShard: opts.readPredecessorShard }
+      : {}),
+  });
+  const priorHistoryTokens = approximateMessagesTokens(atLastMeasurement.history);
+  return Math.max(0, priorHistoryTokens - currentHistoryTokens);
+}
+
+/** Composition of the context held by one Trace shard's messages (and any referenced retained slice). */
+export function buildContextBreakdown(
+  messages: AmspRecord[],
+  opts?: BuildContextBreakdownOptions,
+): SessionContextParts {
   const out = emptyContextBreakdown();
+  let workspace: string | undefined;
+
+  for (const msg of messages) {
+    if (msg.origin && msg.origin.length > 0) continue;
+    if (msg.type === "session_meta") {
+      const meta = msg.payload as SessionMetaPayload;
+      out.systemPrompt = approximateTokens(meta.system_prompt ?? "");
+      workspace = meta.workspace || undefined;
+    } else if (msg.type === "event_msg") {
+      const p = msg.payload as { type?: string };
+      if (p.type === "tool_list_ready") {
+        const tools = (p as unknown as ToolListReadyPayload).tools ?? [];
+        out.toolDefs = tools.reduce((n, t) => n + approximateTokens(JSON.stringify(t)), 0);
+      }
+    }
+  }
+
+  if (shouldUseProjectedSequence(messages)) {
+    const resumed = resumeTrace(messages, {
+      ...(opts?.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
+      ...(opts?.shardIndex !== undefined ? { shardIndex: opts.shardIndex } : {}),
+      ...(opts?.readPredecessorShard !== undefined
+        ? { readPredecessorShard: opts.readPredecessorShard }
+        : {}),
+    });
+    const pendingInput = resumed.carryOver.filter((m) => {
+      const p = m.payload as { type?: string; output?: string };
+      return !(p.type === "tool_call_output" && p.output === INTERRUPTED_TOOL_PLACEHOLDER);
+    });
+    const projectedSequence: AmspRecord[] = [...resumed.history, ...pendingInput];
+    accumulatePayloadMessages(projectedSequence, workspace, out);
+    out.total =
+      out.systemPrompt +
+      out.toolDefs +
+      out.userMessages +
+      out.assistantMessages +
+      out.toolRequests +
+      out.toolResults;
+    out.contextClosed = false;
+
+    if (resumed.lastRequestTotal > 0) {
+      const currentHistoryTokens = approximateMessagesTokens(resumed.history);
+      const maskDelta = computePostMeasurementMaskDelta(messages, opts, currentHistoryTokens);
+      const pendingTokens = approximateMessagesTokens(pendingInput);
+      out.estimatedOccupancy = Math.max(0, resumed.lastRequestTotal - maskDelta + pendingTokens);
+    } else {
+      out.estimatedOccupancy = out.total;
+    }
+
+    if (resumed.compactionDegraded || openingIndicatesDegraded(messages)) {
+      out.compactionDegraded = true;
+    }
+    return out;
+  }
+
   /** name -> its calls plus their results; the definition is the `toolDefs` part, not a tool's own share. */
   const perTool = new Map<string, number>();
   /** tool_call_id -> tool name, so a result can be attributed to the tool that produced it. */
@@ -152,38 +459,21 @@ export function buildContextBreakdown(messages: AmspRecord[]): SessionContextPar
   const perFile = new Map<string, FileRow>();
   /** tool_call_id -> the file its call named, so a file tool's result reaches the same row. */
   const callFile = new Map<string, string>();
-  /** The Workspace file paths are resolved against; recorded by the shard's `session_meta`, which precedes every call. */
-  let workspace: string | undefined;
   let compacting = false;
 
   for (const msg of messages) {
     if (msg.type === "session_meta") {
-      // A per-shard invariant, not an accumulation: a resumed process writes its own copy into
-      // the shard it continues, and a rotation writes one at the head of the new file. The
-      // newest wins; adding them would count one system prompt several times.
-      const meta = msg.payload as SessionMetaPayload;
-      out.systemPrompt = approximateTokens(meta.system_prompt ?? "");
-      workspace = meta.workspace || undefined;
       continue;
     }
     const p = msg.payload as { type?: string; role?: string };
     if (msg.type === "event_msg") {
-      // Events are observability records — none of them is sent to the model — so the only ones
-      // that matter here are the toolset record and the compaction span's boundaries.
-      if (p.type === "tool_list_ready") {
-        // Same "newest wins" reasoning as session_meta: this record rides the first run of each
-        // process and each rotation, and it always carries the whole toolset.
-        const tools = (p as unknown as ToolListReadyPayload).tools ?? [];
-        out.toolDefs = tools.reduce((n, t) => n + approximateTokens(JSON.stringify(t)), 0);
-      } else if (p.type === "compaction_begin") {
+      if (p.type === "compaction_begin") {
         compacting = true;
       } else if (p.type === "compaction_end") {
         compacting = false;
       }
       continue;
     }
-    // A compaction is an LLM Request of its own, recorded inside this shard: its prompt and the
-    // summary it produces were never part of the context being described.
     if (compacting) continue;
 
     const size = approximateMessagesTokens([msg]);
@@ -218,9 +508,6 @@ export function buildContextBreakdown(messages: AmspRecord[]): SessionContextPar
       case "tool_call_output": {
         const result = p as unknown as ToolCallOutputPayload;
         out.toolResults += size;
-        // An output whose call is not in this shard still counts toward the tool-results part;
-        // it just has no tool to be attributed to, so the ranking can sum to less than
-        // `toolRequests + toolResults`.
         const name = callName.get(result.tool_call_id);
         if (name !== undefined) bump(perTool, name, size);
         const file = callFile.get(result.tool_call_id);
@@ -238,7 +525,6 @@ export function buildContextBreakdown(messages: AmspRecord[]): SessionContextPar
     out.toolRequests +
     out.toolResults;
   out.topTools = [...perTool]
-    // Name breaks ties so equal-sized tools keep a stable order across calls.
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
     .slice(0, RANKING_SIZE)
     .map(([name, tokens]) => ({ name, tokens }));
@@ -247,6 +533,12 @@ export function buildContextBreakdown(messages: AmspRecord[]): SessionContextPar
     .slice(0, RANKING_SIZE)
     .map(([file, row]) => ({ path: file, tokens: row.tokens, ops: row.ops }));
   out.contextClosed = contextIsClosed(messages);
+  if (!out.contextClosed && messages.length > 0) {
+    out.estimatedOccupancy = out.total;
+  }
+  if (openingIndicatesDegraded(messages)) {
+    out.compactionDegraded = true;
+  }
   return out;
 }
 

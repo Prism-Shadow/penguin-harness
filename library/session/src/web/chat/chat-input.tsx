@@ -744,8 +744,8 @@ export function ChatInput({
    */
   onHandoff?: (target: AgentSummary, input: TaskInputPart[]) => Promise<boolean>;
   onStop: () => Promise<void>;
-  /** Manual context compaction (/compact). Optional: without it the command is not offered (the draft has no Session to compact, and the subagent variant has no compaction surface). */
-  onCompact?: () => Promise<void>;
+  /** Manual context compaction (`/compact [focus]`). Optional: without it the command is not offered (the draft has no Session to compact, and the subagent variant has no compaction surface). */
+  onCompact?: (focus?: string) => Promise<boolean | void>;
   /** Currently selected model reference ((provider, modelId) is the unique key); null = not yet chosen. */
   modelRef: ModelRefDto | null;
   /**
@@ -1464,8 +1464,17 @@ export function ChatInput({
               cmd: "/compact",
               desc: S.chat.compact,
               run: () => {
-                clearInput();
-                void onCompact();
+                const match = slashMatchRef.current;
+                const remainder = (match ? removeSlashToken(textRef.current, match) : "").trim();
+                setText("");
+                onTextChange?.("");
+                void (async () => {
+                  const ok = await onCompact(remainder !== "" ? remainder : undefined);
+                  if (ok === false && remainder !== "") {
+                    setText(remainder);
+                    onTextChange?.(remainder);
+                  }
+                })();
               },
             },
           ]
@@ -1916,6 +1925,23 @@ export function ChatInput({
       return;
     }
     if (!canSend) return;
+    const compactCmd = onCompact ? /^\/compact(?:\s+([\s\S]*))?$/.exec(text.trim()) : null;
+    if (onCompact && compactCmd && images.length === 0 && attachments.length === 0 && !staged) {
+      const focusArg = compactCmd[1]?.trim() ?? "";
+      setBusy(true);
+      try {
+        const ok = await onCompact(focusArg !== "" ? focusArg : undefined);
+        if (ok !== false) {
+          setText("");
+          onTextChange?.("");
+          setReferences([]);
+        }
+      } finally {
+        setBusy(false);
+        textareaRef.current?.focus();
+      }
+      return;
+    }
     const mode = commands.find((item) => item.modeName && item.cmd === text.trim());
     if (mode) {
       mode.run();

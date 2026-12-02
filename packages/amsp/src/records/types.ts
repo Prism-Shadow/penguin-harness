@@ -500,6 +500,16 @@ export interface RequestBeginPayload {
    * the closed-vocabulary rule above.
    */
   thinking_level?: ThinkingLevelName;
+  /** Auxiliary compaction model provider when an isolated compaction attempt executes out-of-band. */
+  provider?: string;
+  /** Auxiliary compaction model id when an isolated compaction attempt executes out-of-band. */
+  model_id?: string;
+  /** Marks an isolated compaction attempt whose traffic never enters the main client's history. */
+  isolated?: true;
+  /** Source-qualified tool-output slot keys masked right before this request was dispatched. */
+  masked_slots?: string[];
+  /** Source-qualified image slot keys stripped right before this request was dispatched. */
+  stripped_image_slots?: string[];
 }
 
 /**
