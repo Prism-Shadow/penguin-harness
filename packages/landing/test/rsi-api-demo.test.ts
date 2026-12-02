@@ -15,6 +15,8 @@ import { describe, expect, it } from "vitest";
 import {
   computeEvaluationId,
   computeProofSha256,
+  validateAndDecodeSkillBundle,
+  validateEvalRunRequest,
   validateHookInstallRequest,
   verifyVerificationProof,
   type HookStatus,
@@ -368,6 +370,83 @@ describe("RSI catalog matches the real rsi-protocol contracts", () => {
     expect(paths).toContain("response.artifacts");
     expect(paths).toContain("response.candidate_hashes");
     expect(paths).toContain("response.job_id");
+  });
+
+  it("shapes hooks.uninstall as a route-parameter DELETE with a purge flag", () => {
+    const doc = RSI_CATALOG_DOCS["hooks.uninstall"];
+    const request = doc.example.request as Record<string, unknown>;
+    const response = doc.example.response as Record<string, unknown>;
+    expect(Object.keys(request).sort()).toEqual(["purge_buffer"]);
+    expect(Object.keys(response).sort()).toEqual(["hook_id", "purged_count", "removed"]);
+  });
+
+  it("shapes skills.push diffs without changed_files", () => {
+    const response = RSI_CATALOG_DOCS["skills.push"].example.response as {
+      diffs: Record<string, unknown>[];
+    };
+    expect(response.diffs[0]).toHaveProperty("added");
+    expect(response.diffs[0]).toHaveProperty("modified");
+    expect(response.diffs[0]).toHaveProperty("removed");
+    expect(response.diffs[0]).not.toHaveProperty("changed_files");
+  });
+
+  it("shapes skills.rollback without backup_id or restored_at", () => {
+    const response = RSI_CATALOG_DOCS["skills.rollback"].example.response as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(response)).toEqual(
+      expect.arrayContaining(["restored", "removed", "current_hashes", "trust_state"]),
+    );
+    expect(response).not.toHaveProperty("backup_id");
+    expect(response).not.toHaveProperty("restored_at");
+  });
+
+  it("shapes traces.list with page/page_size/workspace requests and session pages", () => {
+    const doc = RSI_CATALOG_DOCS["traces.list"];
+    const request = doc.example.request as Record<string, unknown>;
+    const response = doc.example.response as Record<string, unknown>;
+    expect(Object.keys(request).sort()).toEqual(["page", "page_size", "workspace"]);
+    expect(Object.keys(response).sort()).toEqual(["has_more", "page", "page_size", "sessions"]);
+  });
+
+  it("shapes traces.push snapshot requests and sync responses", () => {
+    const doc = RSI_CATALOG_DOCS["traces.push"];
+    const request = doc.example.request as Record<string, unknown>;
+    const response = doc.example.response as Record<string, unknown>;
+    expect(request).toHaveProperty("source_id");
+    expect(request).not.toHaveProperty("base_revision");
+    expect(request).not.toHaveProperty("delivery");
+    expect(response).toHaveProperty("sync");
+    expect(response).not.toHaveProperty("content_sha256");
+  });
+
+  it("limits harness.info hook events to Stop and SessionEnd", () => {
+    const info = RSI_CATALOG_DOCS["harness.info"].example as {
+      capabilities: { hooks: { events: string[] } };
+    };
+    expect(info.capabilities.hooks.events).toEqual(["Stop", "SessionEnd"]);
+  });
+
+  it("sends candidate_skills as SkillBundle objects in eval.run", () => {
+    const request = RSI_CATALOG_DOCS["eval.run"].example.request as {
+      candidate_skills: Record<string, unknown>[];
+    };
+    const [bundle] = request.candidate_skills;
+    expect(typeof bundle).toBe("object");
+    expect(bundle).toHaveProperty("name");
+    expect(bundle).toHaveProperty("content_sha256");
+    expect(bundle).toHaveProperty("files");
+  });
+
+  it("passes the SkillBundle example through the real bundle validator", () => {
+    expect(validateAndDecodeSkillBundle(RSI_CATALOG_DOCS.SkillBundle.example).ok).toBe(true);
+  });
+
+  it("passes the eval.run request example through validateEvalRunRequest", () => {
+    expect(() =>
+      validateEvalRunRequest(RSI_CATALOG_DOCS["eval.run"].example.request),
+    ).not.toThrow();
   });
 });
 

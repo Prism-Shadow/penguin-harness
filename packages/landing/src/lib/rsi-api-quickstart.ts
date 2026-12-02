@@ -53,7 +53,7 @@ curl -sS -X POST ${RSI_ADAPTER_URL}/skills/push \\
     "rollout_stage": "canary",
     "backup_before_write": true,
     "base_hashes": { "review-helper": "dc13b8f4..." },
-    "skills": [{ "name": "review-helper", "kind": "skill", "content_sha256": "9bc35cd5...", "files": [] }],
+    "skills": [{ "name": "review-helper", "kind": "skill", "content_sha256": "47699a76...", "files": [] }],
     "verification": { "proof_version": "1", "gate_decision": "approved", "proof_sha256": "85a28ed4..." }
   }'`;
 
@@ -75,7 +75,7 @@ export const RSI_CURL_RESPONSE = `{
     "applied": ["review-helper"],
     "skipped": [],
     "conflicts": [],
-    "bundle_hashes": { "review-helper": "9bc35cd5..." },
+    "bundle_hashes": { "review-helper": "47699a76..." },
     "trust_state": "active"
   }
 }`;

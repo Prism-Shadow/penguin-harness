@@ -1504,24 +1504,39 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
         },
         "hooks.uninstall": {
           summary:
-            "Remove the specified hook_id and restore backed-up config files while preserving buffered events by default.",
+            "Remove the hook named by the DELETE route parameter and restore backed-up config files, with only purge_buffer in the request body and buffered events preserved by default.",
           fields: {
-            "request.hook_id": "Target hook identifier in the route path.",
             "request.purge_buffer": "Whether to discard unsent buffered events; defaults to false.",
-            "response.uninstalled": "Whether the hook definition was removed.",
-            "response.restored_paths": "Host config paths restored from backup.",
+            "response.hook_id": "Identifier of the removed hook, matching the route parameter.",
+            "response.removed": "Whether the hook definition was removed.",
+            "response.purged_count": "Number of unsent buffered notifications purged.",
           },
         },
         "traces.list": {
           summary:
-            "Discover external session summaries ordered by source_updated_at DESC with page-based pagination and no public cursor.",
+            "Discover external session summaries ordered by source_updated_at DESC with page-based pagination, optional workspace filtering, and no public cursor.",
           fields: {
-            "request.from": "Lower-bound update timestamp filter (UTC ISO 8601).",
-            "request.to": "Upper-bound update timestamp filter (UTC ISO 8601).",
             "request.page": "1-based page number.",
             "request.page_size": "Items per page (1..200, default 50).",
-            "request.include_subagents": "Whether to include child sessions, defaulting to true.",
-            "response.items": "Ordered list of TraceListItem summaries.",
+            "request.workspace": "Filter sessions by workspace path.",
+            "response.sessions": "Ordered list of TraceListItem summaries.",
+            "response.sessions[].session_id":
+              "Opaque session identifier from the external harness.",
+            "response.sessions[].source_id": "Restart-stable adapter identifier.",
+            "response.sessions[].harness_type": "External harness type enum.",
+            "response.sessions[].status":
+              "Session state: running, idle, completed, interrupted, or unknown.",
+            "response.sessions[].started_at":
+              "Session start time recorded by the source (UTC ISO 8601).",
+            "response.sessions[].source_updated_at":
+              "Last update time recorded by the source (UTC ISO 8601).",
+            "response.sessions[].workspace":
+              "Session workspace path, present only when the source reports it.",
+            "response.sessions[].parent_session_id":
+              "Parent session ID; null or omitted when there is no fork or subagent lineage.",
+            "response.page": "Current page number.",
+            "response.page_size": "Item count on the current page.",
+            "response.has_more": "Whether more pages are available.",
           },
         },
         "traces.pull": {
@@ -1540,15 +1555,20 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
           fields: {
             "request.mode":
               "Use delta for strict prefix appends; use snapshot whenever turns change, compact, or visibility shifts.",
-            "request.base_revision":
-              "Required for delta mode; must equal stored_revision or returns 409 revision_gap.",
+            "request.source_id":
+              "Stable source_id of the sending adapter, bound to the credential.",
             "request.strict":
               "When true, older revisions return 409 snapshot_stale instead of stale_ignored.",
-            "request.snapshot": "Full SessionSnapshot or SnapshotHeader when pushing a delta.",
-            "request.delivery": "Optional adapter delivery buffer telemetry.",
+            "request.snapshot": "Full SessionSnapshot in snapshot mode.",
+            "request.base_revision":
+              "Required in delta mode; must equal the receiver's current stored_revision.",
+            "request.header": "SnapshotHeader in delta mode (identity, revision, and visibility).",
+            "request.append_records": "AmspRecord[] appended in delta mode.",
+            "request.connection": "Optional ConnectionSummary of the sending adapter.",
             "response.accepted": "Arbitration outcome: stored, duplicate, or stale_ignored.",
             "response.stored_revision": "Highest revision currently persisted on the receiver.",
-            "response.content_sha256": "Confirmed content hash on the stored revision.",
+            "response.sync":
+              "Receiver-reported delivery sync state (synced, pending, or stale with stored_revision).",
           },
         },
         "skills.pull": {
@@ -1566,6 +1586,7 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
           summary:
             'Restricted to 1 bundle per request, mode="merge", and backup_before_write=true; enforces 8-step Proof and base_hashes lock before atomic rename.',
           fields: {
+            "request.agent_id": "Optional target agent identifier.",
             "request.mode":
               'Fixed to "merge": adds or updates only the submitted skill without pruning other host skills.',
             "request.skills":
@@ -1579,11 +1600,25 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
             "request.rollout_stage": "Rollout observation stage tag (for example canary).",
             "request.backup_before_write":
               "Must be true in v1; backs up the existing directory to staging before rename.",
+            "request.dry_run":
+              "When true, preview the diff without writing or consuming the request_id.",
             "response.backup_id":
               "Backup identifier passed to skills.rollback if recovery is needed.",
             "response.applied": "List of skill names written atomically.",
+            "response.skipped":
+              "Skill names skipped because no write was needed or policy excluded them.",
+            "response.conflicts":
+              "Skills that conflict with current disk state (name, base_hash, current_hash).",
+            "response.diffs": "Per-skill file-level change details.",
+            "response.diffs[].name": "Skill name the diff belongs to.",
+            "response.diffs[].added": "Relative paths added.",
+            "response.diffs[].modified": "Relative paths modified.",
+            "response.diffs[].removed": "Relative paths removed.",
+            "response.bundle_hashes": "Post-write map of skill names to bundle digests.",
             "response.trust_state":
               "Host effective state for the updated skill: active, pending_trust, or rejected.",
+            "response.already_applied":
+              "True when an idempotent request_id replay returns the prior receipt.",
           },
         },
         "skills.rollback": {
@@ -1595,7 +1630,11 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
             "request.expected_current_hashes":
               "Expected current directory hashes on disk before restoring.",
             "response.restored": "Skill names restored atomically.",
-            "response.restored_at": "UTC ISO 8601 timestamp of rollback completion.",
+            "response.removed": "Skill names removed because the backup does not contain them.",
+            "response.current_hashes":
+              "Post-rollback map of skill names to current bundle digests.",
+            "response.trust_state":
+              "Host effective state after rollback: active, pending_trust, or rejected.",
             "response.already_restored":
               "Idempotently returns true when disk contents already match the backup.",
           },
@@ -1606,7 +1645,8 @@ penguin run --message "Analyze data.csv and summarize quarterly sales"`,
           fields: {
             "request.case_id": "Benchmark case identifier.",
             "request.prompt": "Prompt input for the case.",
-            "request.candidate_skills": "Candidate skill names mounted for this isolated run.",
+            "request.candidate_skills":
+              "Candidate SkillBundle objects mounted for this isolated run.",
             "request.timeout_s": "Per-case timeout in seconds.",
             "request.async":
               "When true, return 202 with a job_id immediately and poll eval.jobs for the result.",

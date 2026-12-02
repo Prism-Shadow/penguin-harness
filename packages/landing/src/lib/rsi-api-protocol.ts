@@ -55,18 +55,7 @@ export type NormalizationKind = "native" | "normalized" | "unknown";
 
 export type SessionStatus = "running" | "idle" | "completed" | "interrupted" | "unknown";
 
-export type HookEventName =
-  | "session_start"
-  | "user_prompt"
-  | "pre_tool_use"
-  | "post_tool_use"
-  | "stop"
-  | "interrupt"
-  | "pre_compact"
-  | "post_compact"
-  | "session_end"
-  | "subagent_start"
-  | "subagent_end";
+export type HookEventName = "Stop" | "SessionEnd";
 
 export type HookDeliveryMode = "native_log" | "local_buffer";
 

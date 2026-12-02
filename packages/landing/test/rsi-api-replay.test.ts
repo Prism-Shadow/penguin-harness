@@ -88,7 +88,7 @@ describe("foldRsiScenario", () => {
     expect(s5.receipt).toMatchObject({
       skillName: "review-helper",
       v0Hash: "dc13b8f4",
-      v1Hash: "9bc35cd5",
+      v1Hash: "47699a76",
       backupId: "bk_20261127_01",
       trustState: "active",
       stagingAtomicApplied: true,
