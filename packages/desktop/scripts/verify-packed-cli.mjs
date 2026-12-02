@@ -263,21 +263,30 @@ for (const app of dirs) {
   }
   const gixMod = await import(pathToFileURL(path.join(gixPlugin, "dist/index.js")).href);
   const hostTriple = gixMod.hostTargetTriple();
-  const backingPkg = hostTriple ? gixMod.TARGET_PACKAGES[hostTriple] : undefined;
+  const bundleTriple =
+    process.platform === "darwin"
+      ? app.includes("mac-arm64")
+        ? "aarch64-apple-darwin"
+        : "x86_64-apple-darwin"
+      : hostTriple;
+  const backingPkg = bundleTriple ? gixMod.TARGET_PACKAGES[bundleTriple] : undefined;
   const backingDir = backingPkg
     ? path.join(app, "plugins/node_modules", ...backingPkg.split("/"))
     : null;
   if (!backingDir || !fs.existsSync(path.join(backingDir, "index.node"))) {
-    const isCrossArchMac =
-      process.platform === "darwin" &&
-      (process.arch === "arm64" ? !app.includes("mac-arm64") : app.includes("mac-arm64"));
-    if (process.env.PENGUIN_PLUGIN_TARBALLS && !isCrossArchMac) {
-      problems.push(`${app}: plugin target dep ${backingPkg ?? hostTriple} is missing.`);
+    if (process.env.PENGUIN_PLUGIN_TARBALLS) {
+      problems.push(`${app}: plugin target dep ${backingPkg ?? bundleTriple} is missing.`);
     } else {
       console.log(
         `[verify-packed-cli] ${app}: @penguinharness/agent-state-gix present (target dep ${backingPkg ?? "n/a"} not staged for this runner).`,
       );
     }
+    continue;
+  }
+  if (bundleTriple !== hostTriple) {
+    console.log(
+      `[verify-packed-cli] ${app}: verified presence of cross-arch target dep ${backingPkg} (skipping host execution).`,
+    );
     continue;
   }
   const gixSmoke = spawnSync(

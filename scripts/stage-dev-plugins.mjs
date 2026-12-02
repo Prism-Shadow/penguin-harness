@@ -67,6 +67,13 @@ for (const plugin of plugins) {
     const from = path.join(plugin.dir, rel);
     if (fs.existsSync(from)) fs.cpSync(from, path.join(target, rel), { recursive: true });
   }
+  // If a developer built a local native addon (e.g. `pnpm --filter @penguinharness/agent-state-gix
+  // build:native`), carry `native/index.node` into the dev prefix so the staged facade can load it.
+  const localAddon = path.join(plugin.dir, "native", "index.node");
+  if (fs.existsSync(localAddon)) {
+    fs.mkdirSync(path.join(target, "native"), { recursive: true });
+    fs.copyFileSync(localAddon, path.join(target, "native", "index.node"));
+  }
 }
 const dependencies = Object.fromEntries(plugins.map((p) => [p.name, p.version]));
 fs.writeFileSync(

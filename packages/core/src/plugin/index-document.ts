@@ -328,7 +328,10 @@ export function compareSemver(a: string, b: string): number {
     const xn = /^\d+$/.test(x);
     const yn = /^\d+$/.test(y);
     if (xn && yn) {
-      if (x !== y) return Number(x) - Number(y);
+      if (x !== y) {
+        if (x.length !== y.length) return x.length - y.length;
+        return x < y ? -1 : 1;
+      }
     } else if (xn !== yn) {
       return xn ? -1 : 1;
     } else if (x !== y) {

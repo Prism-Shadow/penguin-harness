@@ -33,15 +33,36 @@ function satisfiesConstraint(candidateVersion, constraint) {
   return constraint.op === ">=" ? cmp >= 0 : cmp > 0;
 }
 
+function formatConstraint(c) {
+  return `${c.op}${c.version}`;
+}
+
+function areConstraintsCompatible(constraints) {
+  let exact = null;
+  for (const c of constraints) {
+    if (c.op === "=") {
+      if (exact !== null && exact !== c.version) return false;
+      exact = c.version;
+    }
+  }
+  if (exact !== null) {
+    for (const c of constraints) {
+      if (!satisfiesConstraint(exact, c)) return false;
+    }
+  }
+  return true;
+}
+
 function tarballPrefix(name) {
   return `${name.replace(/^@/, "").replace(/\//g, "-")}-`;
 }
 
-/** Finds the highest-version tarball in `tarballsDir` matching `(name, constraint)`. */
-function findMatchingTarball(tarballsDir, name, constraint, tarballName) {
+/** Finds the highest-version tarball in `tarballsDir` satisfying ALL `constraints` for `name`. */
+function findMatchingTarball(tarballsDir, name, constraints, tarballName) {
   if (!tarballsDir || !fs.existsSync(tarballsDir)) return null;
-  if (constraint.op === "=") {
-    const exact = path.resolve(tarballsDir, tarballName({ name, version: constraint.version }));
+  const exactPin = constraints.find((c) => c.op === "=");
+  if (exactPin) {
+    const exact = path.resolve(tarballsDir, tarballName({ name, version: exactPin.version }));
     return fs.existsSync(exact) ? exact : null;
   }
   const prefix = tarballPrefix(name);
@@ -49,7 +70,7 @@ function findMatchingTarball(tarballsDir, name, constraint, tarballName) {
   for (const file of fs.readdirSync(tarballsDir)) {
     if (!file.startsWith(prefix) || !file.endsWith(".tgz")) continue;
     const version = file.slice(prefix.length, -".tgz".length);
-    if (satisfiesConstraint(version, constraint)) {
+    if (constraints.every((c) => satisfiesConstraint(version, c))) {
       candidates.push({ version, file: path.resolve(tarballsDir, file) });
     }
   }
@@ -57,8 +78,8 @@ function findMatchingTarball(tarballsDir, name, constraint, tarballName) {
   return candidates[0]?.file ?? null;
 }
 
-/** Validates an unpacked backing package directory against `(name, constraint)`. */
-async function validateBackingDir(dest, name, constraint) {
+/** Validates an unpacked backing package directory against ALL `constraints` for `name`. */
+async function validateBackingDir(dest, name, constraints) {
   const manifestPath = path.join(dest, "package.json");
   if (!fs.existsSync(manifestPath)) {
     return `${dest}: missing package.json`;
@@ -72,8 +93,10 @@ async function validateBackingDir(dest, name, constraint) {
   if (manifest?.name !== name) {
     return `${dest}: package.json name ${JSON.stringify(manifest?.name)} does not match ${name}`;
   }
-  if (!satisfiesConstraint(manifest?.version, constraint)) {
-    return `${dest}: version ${JSON.stringify(manifest?.version)} does not satisfy ${constraint.op}${constraint.version}`;
+  for (const constraint of constraints) {
+    if (!satisfiesConstraint(manifest?.version, constraint)) {
+      return `${dest}: version ${JSON.stringify(manifest?.version)} does not satisfy ${formatConstraint(constraint)}`;
+    }
   }
   if (manifest.main === "./index.node" && !fs.existsSync(path.join(dest, "index.node"))) {
     return `${dest}: declares main "./index.node" but index.node is missing`;
@@ -118,12 +141,29 @@ async function syncTargetPluginDeps({
   );
   const partition = core.createBuiltinPartitionEvaluator(targetEnv);
 
+  /** @type {Map<string, Array<{ op: string, version: string }>>} */
   const matched = new Map();
+  const addMatch = (pkgName, constraint) => {
+    let list = matched.get(pkgName);
+    if (!list) {
+      list = [];
+      matched.set(pkgName, list);
+    }
+    if (!list.some((c) => c.op === constraint.op && c.version === constraint.version)) {
+      list.push(constraint);
+    }
+  };
   const allConditional = new Set();
 
   for (const pkg of listPrefixPackages(prefixDir)) {
     const table = core.readPluginTable(pkg.dir);
     if (!table?.deps?.length) continue;
+    // Seed default-enabled additive/config features, matching feature-resolve.ts semantics.
+    const defaultEnabled = new Set(
+      Object.entries(table.features ?? {})
+        .filter(([, meta]) => meta.default === true)
+        .map(([feat]) => feat),
+    );
     for (const dep of table.deps) {
       const constraint = core.parseDepVersionConstraint(dep.version);
       if (constraint === null) {
@@ -132,15 +172,23 @@ async function syncTargetPluginDeps({
         );
       }
       if (dep.when === undefined) {
-        matched.set(dep.package, constraint);
+        addMatch(dep.package, constraint);
         continue;
       }
       allConditional.add(dep.package);
       const ok = await core.evaluateFeatureExpr(core.parseFeatureExpr(dep.when), {
-        enabledFeatures: new Set(),
+        enabledFeatures: defaultEnabled,
         checkPartition: (ns, val) => partition.checkPartition(ns, val),
       });
-      if (ok) matched.set(dep.package, constraint);
+      if (ok) addMatch(dep.package, constraint);
+    }
+  }
+
+  for (const [name, constraints] of matched) {
+    if (!areConstraintsCompatible(constraints)) {
+      throw new Error(
+        `conflicting version constraints for ${name}: ${constraints.map(formatConstraint).join(" vs ")}`,
+      );
     }
   }
 
@@ -166,29 +214,29 @@ async function syncTargetPluginDeps({
 
   const staged = [];
   const missing = [];
-  for (const [name, constraint] of [...matched.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  for (const [name, constraints] of [...matched.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const dest = path.join(prefixDir, "node_modules", ...name.split("/"));
-    const tgz = findMatchingTarball(tarballsDir, name, constraint, tarballName);
+    const tgz = findMatchingTarball(tarballsDir, name, constraints, tarballName);
     if (tgz) {
       await fsp.rm(dest, { recursive: true, force: true });
       await unpackPackage(tgz, dest);
-      const fault = await validateBackingDir(dest, name, constraint);
+      const fault = await validateBackingDir(dest, name, constraints);
       if (fault !== null) {
         await fsp.rm(dest, { recursive: true, force: true });
         throw new Error(`invalid plugin target dep tarball ${path.basename(tgz)}: ${fault}`);
       }
       staged.push(name);
     } else if (fs.existsSync(path.join(dest, "package.json"))) {
-      const fault = await validateBackingDir(dest, name, constraint);
+      const fault = await validateBackingDir(dest, name, constraints);
       if (fault !== null) {
         throw new Error(`pre-staged plugin target dep ${name} is invalid: ${fault}`);
       }
       staged.push(name);
     } else {
-      const want =
-        constraint.op === "="
-          ? tarballName({ name, version: constraint.version })
-          : `${name}@${constraint.op}${constraint.version}`;
+      const exactPin = constraints.find((c) => c.op === "=");
+      const want = exactPin
+        ? tarballName({ name, version: exactPin.version })
+        : `${name}@${constraints.map(formatConstraint).join(",")}`;
       missing.push(want);
     }
   }

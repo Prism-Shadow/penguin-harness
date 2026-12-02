@@ -1175,6 +1175,32 @@ describe("vetPluginDirectory", () => {
       }),
     ).rejects.toThrow(/was not found in the plugin index/);
 
+    // Provisional `a@2.0.0` emitting an unsatisfiable `b>2.0.0` while `b@2.0.0` pins `a=1.0.0`
+    // must converge cleanly to `a@1.0.0 + b@2.0.0` without oscillating.
+    const noOscEntries: IndexDocumentEntry[] = [
+      add("@acme/osc-root", "1.0.0", {
+        deps: [
+          { package: "@acme/osc-a", version: ">=1.0.0" },
+          { package: "@acme/osc-b", version: ">=1.0.0" },
+        ],
+      }),
+      add("@acme/osc-a", "2.0.0", { deps: [{ package: "@acme/osc-b", version: ">2.0.0" }] }),
+      add("@acme/osc-a", "1.0.0", {}),
+      add("@acme/osc-b", "2.0.0", { deps: [{ package: "@acme/osc-a", version: "=1.0.0" }] }),
+    ];
+    const noOscPlan = await resolvePluginInstallPlan({
+      specifier: "@acme/osc-root@1.0.0",
+      entries: noOscEntries,
+      indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
+      hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
+      fetchImpl: opFetch,
+    });
+    expect(noOscPlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
+      "@acme/osc-a@1.0.0",
+      "@acme/osc-b@2.0.0",
+      "@acme/osc-root@1.0.0",
+    ]);
+
     // ZIP with `.npmignore` re-including a default-ignored `*.orig` file must pass without
     // double-packing rejection.
     const npmignoreZip = zipSync({

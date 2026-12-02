@@ -324,7 +324,7 @@ async function installOnce(
   const home = agentDir(root, projectId, DEFAULT_AGENT_ID);
   // As the install route does: a folder in the layout before Agent State moves first.
   const pending = await migrateWorkbenches(home);
-  if (pending.includes(WORKBENCH)) {
+  if (pending.some((id) => id.toLowerCase() === WORKBENCH.toLowerCase())) {
     log(
       `[rsi-workbench] ${projectId}: ${DEFAULT_AGENT_ID}'s legacy ${WORKBENCH} workbench has unimported history; deferring ${PLUGIN} install until the history engine migrates it`,
     );

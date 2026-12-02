@@ -720,6 +720,7 @@ export async function resolvePluginInstallPlan(
       nextConstraints.set(rootName, [{ op: "=", version: rootVersion }]);
     }
     const conflicts: Array<{ pkg: string; constraints: Map<string, Set<string>> }> = [];
+    const changingNodes = new Set<string>();
     let versionChanging = false;
 
     for (const [pkg, constraintMap] of pass.discoveredConstraints) {
@@ -792,6 +793,32 @@ export async function resolvePluginInstallPlan(
           (currentNode === undefined || unsatisfied);
         if (unsatisfied || selectionChanged) {
           versionChanging = true;
+          const hasCandidate = options.entries.some(
+            (e) =>
+              e.name === pkg &&
+              isValidDepPackageSpecifier(`${e.name}@${e.version}`) &&
+              chosen.every((c) => satisfiesDepConstraint(e.version, c)),
+          );
+          if (hasCandidate) changingNodes.add(pkg);
+        }
+      }
+    }
+
+    // Do not carry provisional constraints emitted exclusively by nodes whose versions are about
+    // to change in this restart (otherwise a doomed provisional node can poison a sibling's pool
+    // and hide the sibling's valid pin, causing oscillation).
+    if (changingNodes.size > 0) {
+      for (const [pkg, constraintMap] of pass.discoveredConstraints) {
+        if (pkg === rootName || !nextConstraints.has(pkg)) continue;
+        const stableOnly = [...constraintMap.entries()]
+          .filter(([, reqs]) => [...reqs].some((r) => r === "root" || !changingNodes.has(r)))
+          .map(([raw]) => parseDepVersionConstraint(raw)!);
+        if (
+          stableOnly.length > 0 &&
+          stableOnly.length < constraintMap.size &&
+          areConstraintsCompatible(stableOnly)
+        ) {
+          nextConstraints.set(pkg, normalizeConstraints(stableOnly));
         }
       }
     }

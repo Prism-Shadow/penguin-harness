@@ -304,10 +304,12 @@ async function hasExcludedEntries(rootDir: string, dirPath: string): Promise<boo
 }
 
 const RESTORE_STALE_MS = 60 * 60 * 1000;
+const RESTORE_COMPLETE = ".complete";
 
 /**
- * Reaps stale restore staging directories ONLY when their `old/` directory is empty (so retained
- * live originals from an earlier failed undo are never silently deleted).
+ * Reaps stale restore staging directories ONLY when their swap completed (`.complete` marker) or
+ * their `old/` directory is confirmed empty (so retained live originals from an earlier failed
+ * undo are never silently deleted).
  */
 async function removeEmptyRestoreLeftovers(dir: string, skipName: string): Promise<void> {
   const names = await fs.readdir(dir).catch(() => [] as string[]);
@@ -317,17 +319,21 @@ async function removeEmptyRestoreLeftovers(dir: string, skipName: string): Promi
     const entry = path.join(dir, name);
     const stat = await fs.lstat(entry).catch(() => null);
     if (stat === null || now - stat.mtimeMs <= RESTORE_STALE_MS) continue;
-    let retained: string[];
-    try {
-      retained = await fs.readdir(path.join(entry, "old"));
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") {
-        retained = [];
-      } else {
-        continue;
+    const completed =
+      (await fs.lstat(path.join(entry, RESTORE_COMPLETE)).catch(() => null)) !== null;
+    if (!completed) {
+      let retained: string[];
+      try {
+        retained = await fs.readdir(path.join(entry, "old"));
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException | null)?.code === "ENOENT") {
+          retained = [];
+        } else {
+          continue;
+        }
       }
+      if (retained.length > 0) continue;
     }
-    if (retained.length > 0) continue;
     await fs.rm(entry, { recursive: true, force: true }).catch(() => undefined);
   }
 }
@@ -428,6 +434,8 @@ export async function restoreSourceFromDir(
     await fs.rm(staging, { recursive: true, force: true });
     throw err;
   }
+  // Mark swap complete before removing staging so a crash mid-cleanup can be reaped later.
+  await fs.writeFile(path.join(staging, RESTORE_COMPLETE), "").catch(() => undefined);
   await fs.rm(staging, { recursive: true, force: true });
 }
 

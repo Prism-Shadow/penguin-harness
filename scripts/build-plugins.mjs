@@ -51,7 +51,7 @@ import fsp from "node:fs/promises";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   externalPins,
   lockedTarball,
@@ -114,26 +114,6 @@ const NOTICES_FILE = "THIRD-PARTY-NOTICES.md";
 /** What npm leaves in the prefix that is not a package: its hidden lockfile. Never shipped. */
 const NOT_SHIPPED = new Set(["node_modules/.package-lock.json"]);
 
-/** Parses a PRFC-0027 dep version constraint (`=v`, `>=v`, `>v`). */
-function parseDepConstraint(raw) {
-  if (typeof raw !== "string") return null;
-  let op;
-  let version;
-  if (raw.startsWith(">=")) {
-    op = ">=";
-    version = raw.slice(2);
-  } else if (raw.startsWith(">")) {
-    op = ">";
-    version = raw.slice(1);
-  } else if (raw.startsWith("=")) {
-    op = "=";
-    version = raw.slice(1);
-  } else {
-    return null;
-  }
-  return semver.valid(version) ? { op, version } : null;
-}
-
 function satisfiesDepConstraint(candidateVersion, constraint) {
   if (typeof candidateVersion !== "string" || !semver.valid(candidateVersion)) return false;
   if (constraint.op === "=") return candidateVersion === constraint.version;
@@ -141,10 +121,27 @@ function satisfiesDepConstraint(candidateVersion, constraint) {
   return constraint.op === ">=" ? cmp >= 0 : cmp > 0;
 }
 
-function findDepTarball(tarballsDir, name, constraint) {
+function areConstraintsCompatible(constraints) {
+  let exact = null;
+  for (const c of constraints) {
+    if (c.op === "=") {
+      if (exact !== null && exact !== c.version) return false;
+      exact = c.version;
+    }
+  }
+  if (exact !== null) {
+    for (const c of constraints) {
+      if (!satisfiesDepConstraint(exact, c)) return false;
+    }
+  }
+  return true;
+}
+
+function findDepTarball(tarballsDir, name, constraints) {
   if (!tarballsDir || !fs.existsSync(tarballsDir)) return null;
-  if (constraint.op === "=") {
-    const exact = path.resolve(tarballsDir, tarballName({ name, version: constraint.version }));
+  const exactPin = constraints.find((c) => c.op === "=");
+  if (exactPin) {
+    const exact = path.resolve(tarballsDir, tarballName({ name, version: exactPin.version }));
     return fs.existsSync(exact) ? exact : null;
   }
   const prefix = `${name.replace(/^@/, "").replace(/\//g, "-")}-`;
@@ -152,7 +149,7 @@ function findDepTarball(tarballsDir, name, constraint) {
   for (const file of fs.readdirSync(tarballsDir)) {
     if (!file.startsWith(prefix) || !file.endsWith(".tgz")) continue;
     const version = file.slice(prefix.length, -".tgz".length);
-    if (satisfiesDepConstraint(version, constraint)) {
+    if (constraints.every((c) => satisfiesDepConstraint(version, c))) {
       candidates.push({ version, file: path.resolve(tarballsDir, file) });
     }
   }
@@ -477,41 +474,66 @@ export async function buildBuiltinPlugins({ log = () => {}, root = ROOT, env = p
         dependencies[pin.name] = pin.version;
       }
       if (staged.length > 0) await writeManifest();
-      // Stage every available PRFC-0027 target backing package from PENGUIN_PLUGIN_TARBALLS into
-      // `node_modules/` (without adding internal backing packages to `package.json#dependencies`),
-      // so shared prefixes (`install-image.gz` for Machines and pre-afterPack desktop trees) carry
-      // all built targets while desktop `afterPack` prunes down to each bundle's single target.
+      // Validate every built-in plugin's `ifaces.json` with core's strict table reader, and stage
+      // every available PRFC-0027 target backing package from PENGUIN_PLUGIN_TARBALLS into
+      // `node_modules/` (intersecting constraints per package, without adding internal backing
+      // packages to `package.json#dependencies`).
       if (pluginTarballsDir && fs.existsSync(pluginTarballsDir)) {
-        const stagedBacking = [];
+        const core = await import(
+          pathToFileURL(path.join(ROOT, "packages", "core", "dist", "index.js")).href
+        );
+        const byDep = new Map();
         for (const pkgName of Object.keys(dependencies).sort()) {
-          const ifacesFile = path.join(out, "node_modules", ...pkgName.split("/"), "ifaces.json");
-          if (!fs.existsSync(ifacesFile)) continue;
-          const table = JSON.parse(await fsp.readFile(ifacesFile, "utf8"));
-          for (const dep of table.deps ?? []) {
-            const constraint = parseDepConstraint(dep.version);
-            if (!constraint) continue;
-            const tgz = findDepTarball(pluginTarballsDir, dep.package, constraint);
-            if (!tgz) continue;
-            const dest = path.join(out, "node_modules", ...dep.package.split("/"));
-            await fsp.rm(dest, { recursive: true, force: true });
-            const manifest = await unpackPackage(tgz, dest);
-            if (
-              manifest.name !== dep.package ||
-              !satisfiesDepConstraint(manifest.version, constraint)
-            ) {
-              await fsp.rm(dest, { recursive: true, force: true });
+          const pkgDir = path.join(out, "node_modules", ...pkgName.split("/"));
+          const table = core.readPluginTable(pkgDir);
+          if (!table?.deps?.length) continue;
+          for (const dep of table.deps) {
+            const constraint = core.parseDepVersionConstraint(dep.version);
+            if (constraint === null) {
               throw new Error(
-                `Expected ${dep.package} (${dep.version}), ${path.basename(tgz)} contains ${manifest.name}@${manifest.version}`,
+                `${pkgName}: dep ${dep.package} has invalid version constraint ${JSON.stringify(dep.version)}`,
               );
             }
-            if (manifest.main === "./index.node" && !fs.existsSync(path.join(dest, "index.node"))) {
-              await fsp.rm(dest, { recursive: true, force: true });
-              throw new Error(
-                `${path.basename(tgz)} declares main "./index.node" without index.node`,
-              );
+            let list = byDep.get(dep.package);
+            if (!list) {
+              list = [];
+              byDep.set(dep.package, list);
             }
-            stagedBacking.push(`${dep.package}@${manifest.version}`);
+            if (!list.some((c) => c.op === constraint.op && c.version === constraint.version)) {
+              list.push(constraint);
+            }
           }
+        }
+        const stagedBacking = [];
+        for (const [depPkg, constraints] of [...byDep.entries()].sort(([a], [b]) =>
+          a.localeCompare(b),
+        )) {
+          if (!areConstraintsCompatible(constraints)) {
+            throw new Error(
+              `conflicting version constraints for ${depPkg}: ${constraints.map((c) => `${c.op}${c.version}`).join(" vs ")}`,
+            );
+          }
+          const tgz = findDepTarball(pluginTarballsDir, depPkg, constraints);
+          if (!tgz) continue;
+          const dest = path.join(out, "node_modules", ...depPkg.split("/"));
+          await fsp.rm(dest, { recursive: true, force: true });
+          const manifest = await unpackPackage(tgz, dest);
+          if (
+            manifest.name !== depPkg ||
+            !constraints.every((c) => satisfiesDepConstraint(manifest.version, c))
+          ) {
+            await fsp.rm(dest, { recursive: true, force: true });
+            throw new Error(
+              `Expected ${depPkg} (${constraints.map((c) => `${c.op}${c.version}`).join(", ")}), ${path.basename(tgz)} contains ${manifest.name}@${manifest.version}`,
+            );
+          }
+          if (manifest.main === "./index.node" && !fs.existsSync(path.join(dest, "index.node"))) {
+            await fsp.rm(dest, { recursive: true, force: true });
+            throw new Error(
+              `${path.basename(tgz)} declares main "./index.node" without index.node`,
+            );
+          }
+          stagedBacking.push(`${depPkg}@${manifest.version}`);
         }
         if (stagedBacking.length > 0) {
           log(

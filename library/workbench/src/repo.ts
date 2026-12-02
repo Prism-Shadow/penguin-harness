@@ -198,8 +198,15 @@ export class AgentStateRepo {
         for (let attempt = 0; attempt < 8; attempt++) {
           const head = await repo.resolveHead();
           if (head.commit !== null) {
-            const listed = await repo.listTree(head.commit, rel);
-            if (listed !== null && hashTree(listed) === wantTree) {
+            // Single-commit O(1) exact subtree OID check (never walks parents and never drops
+            // symlinks/gitlinks/empty trees like rehashing a filtered file listing would).
+            const [latest] = await repo.walkHistory({
+              fromCommit: head.commit,
+              prefix: rel,
+              limit: 1,
+              maxWalk: 1,
+            });
+            if (latest?.tree === wantTree) {
               return { commit: head.commit.slice(0, SHORT), changed: false };
             }
           }
