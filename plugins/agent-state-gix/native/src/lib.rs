@@ -47,16 +47,6 @@ fn is_valid_rel_path(rel: &str, for_local_fs: bool) -> bool {
             .all(|c| matches!(c, Component::Normal(_)))
 }
 
-fn join_prefix(prefix: &str, rel: &str) -> String {
-    if prefix.is_empty() {
-        rel.to_string()
-    } else if rel.is_empty() {
-        prefix.to_string()
-    } else {
-        format!("{prefix}/{rel}")
-    }
-}
-
 fn write_blob_from_file(repo: &gix::Repository, path: &str) -> Result<gix::hash::ObjectId> {
     let lmeta = fs::symlink_metadata(path)
         .map_err(|e| git_err("IO_ERROR", format!("cannot stat {path}: {e}")))?;
@@ -266,7 +256,9 @@ fn collect_tree_entries(
                 format!("malformed tree entry name {name:?} in tree {tree_id}"),
             ));
         }
-        let rel = join_prefix(base, name);
+        let rel =
+            gix::path::join_bstr_unix_pathsep(base.as_bytes().as_bstr(), name.as_bytes().as_bstr())
+                .to_string();
         let oid = entry.oid.to_owned();
         if kind == gix::object::tree::EntryKind::Tree {
             if only_prefixes.is_some_and(|p| !p.contains(rel.as_str())) {
@@ -862,7 +854,11 @@ fn prepare_commit_sync(
                     if !is_valid_rel_path(rel, false) {
                         return Err(git_err("INVALID_PATH", format!("unsafe remove path: {rel}")));
                     }
-                    let full_path = join_prefix(&input.prefix, rel);
+                    let full_path = gix::path::join_bstr_unix_pathsep(
+                        input.prefix.as_bytes().as_bstr(),
+                        rel.as_bytes().as_bstr(),
+                    )
+                    .to_string();
                     editor
                         .remove(full_path.as_str())
                         .map_err(|e| git_err("IO_ERROR", format!("cannot remove {full_path}: {e}")))?;
@@ -893,7 +889,11 @@ fn prepare_commit_sync(
                 Some("100755") => gix::object::tree::EntryKind::BlobExecutable,
                 _ => gix::object::tree::EntryKind::Blob,
             };
-            let full_path = join_prefix(&input.prefix, &file.rel);
+            let full_path = gix::path::join_bstr_unix_pathsep(
+                input.prefix.as_bytes().as_bstr(),
+                file.rel.as_bytes().as_bstr(),
+            )
+            .to_string();
             editor
                 .upsert(full_path.as_str(), kind, blob_id)
                 .map_err(|e| git_err("IO_ERROR", format!("cannot upsert {full_path}: {e}")))?;
