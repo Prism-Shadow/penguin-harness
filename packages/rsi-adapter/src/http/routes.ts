@@ -6,6 +6,7 @@ import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import {
   RsiError,
+  validateHookUninstallRequest,
   type AccessLevel,
   type ConnectionMode,
   type HarnessInfo,
@@ -143,7 +144,8 @@ export function mountAdapterRoutes(app: Hono, options: AdapterRoutesOptions): vo
     requireControl(tokens, { scope: "hooks:read", phase: "hook" }),
     async (c) => {
       if (driver.hooks === undefined) throw unsupported("hook", "Hook status is not supported.");
-      return c.json(await driver.hooks.status());
+      const hookId = c.req.query("hook_id");
+      return c.json(await driver.hooks.status(hookId === "" ? undefined : hookId));
     },
   );
 
@@ -154,7 +156,8 @@ export function mountAdapterRoutes(app: Hono, options: AdapterRoutesOptions): vo
       if (!driver.capabilities().hooks.install || driver.hooks === undefined) {
         throw unsupported("hook", "Hook removal is not supported.");
       }
-      return c.json(await driver.hooks.remove(c.req.param("hook_id")));
+      const body = await readOptionalHookUninstallBody(c);
+      return c.json(await driver.hooks.remove(c.req.param("hook_id"), body.purge_buffer));
     },
   );
 
@@ -249,4 +252,27 @@ async function readObjectBody(c: Context, phase: RsiErrorPhase): Promise<Obj> {
     );
   }
   return body;
+}
+
+/** A DELETE body is optional: no body means `purge_buffer: false`. */
+async function readOptionalHookUninstallBody(c: Context) {
+  if (!jsonMediaType(c.req.header("content-type"))) {
+    return validateHookUninstallRequest(undefined);
+  }
+  let raw: string;
+  try {
+    raw = await c.req.text();
+  } catch {
+    throw new RsiError("invalid_request", "The request body cannot be read.", { phase: "hook" });
+  }
+  if (raw.trim() === "") return validateHookUninstallRequest(undefined);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new RsiError("invalid_request", "The request body must be valid JSON.", {
+      phase: "hook",
+    });
+  }
+  return validateHookUninstallRequest(parsed);
 }

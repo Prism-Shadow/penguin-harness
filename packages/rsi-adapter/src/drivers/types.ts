@@ -6,6 +6,9 @@
 import type {
   HarnessCapabilities,
   HarnessType,
+  HookInstallResponse,
+  HookStatusResponse,
+  HookUninstallResponse,
   RsiErrorPhase,
   TracesListRequest,
   TracesListResponse,
@@ -29,9 +32,10 @@ export interface PullTraceArgs extends TracesPullRequest {
 }
 
 export interface HarnessHookControl {
-  install(body: unknown): Promise<unknown>;
-  status(): Promise<unknown>;
-  remove(hookId: string): Promise<unknown>;
+  install(body: unknown): Promise<HookInstallResponse>;
+  /** Without an id, every hook this source manages; with one, that hook or `hook_not_found`. */
+  status(hookId?: string): Promise<HookStatusResponse>;
+  remove(hookId: string, purgeBuffer: boolean): Promise<HookUninstallResponse>;
 }
 
 export interface HarnessDriver {

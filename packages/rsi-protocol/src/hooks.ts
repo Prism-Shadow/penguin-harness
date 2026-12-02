@@ -6,7 +6,7 @@
  */
 import { HOOK_DELIVERY_MODES, HOOK_EVENTS } from "./constants.js";
 import { RsiError } from "./errors.js";
-import type { HookInstallRequest, HookUninstallRequest } from "./types.js";
+import type { HookInstallRequest } from "./types.js";
 
 const HOOK_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
@@ -66,7 +66,7 @@ export function validateHookInstallRequest(body: unknown): HookInstallRequest {
   };
 }
 
-export function validateHookUninstallRequest(body: unknown): HookUninstallRequest {
+export function validateHookUninstallRequest(body: unknown): { purge_buffer: boolean } {
   if (body === undefined || body === null) return { purge_buffer: false };
   if (!isRecord(body)) {
     throw invalid("The hooks.uninstall body must be a JSON object.");
