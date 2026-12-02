@@ -145,10 +145,33 @@ CREATE INDEX IF NOT EXISTS idx_queue_spool_pending
   ON queue_spool (source_id, consumed_at, created_at);
 `;
 
+const M2_HOOKS_SCHEMA = `
+CREATE TABLE IF NOT EXISTS queue_hooks (
+  hook_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  event TEXT NOT NULL CHECK (event IN ('Stop', 'SessionEnd')),
+  config_path TEXT NOT NULL,
+  marker TEXT NOT NULL,
+  trust_key TEXT,
+  command TEXT NOT NULL,
+  config_before_sha256 TEXT,
+  config_before_absent INTEGER NOT NULL DEFAULT 0,
+  config_after_sha256 TEXT,
+  backup_path TEXT,
+  stage TEXT NOT NULL CHECK (stage IN ('pending', 'installed', 'uninstalling', 'removed')),
+  is_managed INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_queue_hooks_source
+  ON queue_hooks (source_id, event, hook_id);
+`;
+
 const MIGRATIONS: ReadonlyArray<{ readonly name: string; readonly sql: string }> = [
   { name: "2026-12-01-adapter-state", sql: SCHEMA },
   { name: "2026-12-02-rollback-intents", sql: ROLLBACK_INTENTS_SCHEMA },
   { name: "2026-12-02-m2-queue-and-rollouts", sql: M2_QUEUE_SCHEMA },
+  { name: "2026-12-02-m2-hooks", sql: M2_HOOKS_SCHEMA },
 ];
 
 export class AdapterDatabase {

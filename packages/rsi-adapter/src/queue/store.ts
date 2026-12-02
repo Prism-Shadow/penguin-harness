@@ -78,6 +78,42 @@ export interface QueueUsageSummary {
   oldestUnackedAt: string | null;
 }
 
+/** What a shim writes for one hook delivery, before the daemon consumes it. */
+export interface SpoolEventInput {
+  eventId: string;
+  hookId: string;
+  sourceId: string;
+  sessionId: string | null;
+  observedAt: string;
+  transcriptPath: string | null;
+  payloadJson: string;
+}
+
+export interface SpoolEventRow extends SpoolEventInput {
+  createdAt: string;
+}
+
+/** The durable record of one installed hook, including the bytes it replaced. */
+export interface HookRow {
+  hookId: string;
+  sourceId: string;
+  event: "Stop" | "SessionEnd";
+  configPath: string;
+  marker: string;
+  /** `<sourcePath>:<event_snake>:<i>:<j>` as last observed; moves when the arrays shift. */
+  trustKey: string | null;
+  command: string;
+  configBeforeSha256: string | null;
+  /** The file did not exist before this install; an uninstall removes it rather than restoring. */
+  configBeforeAbsent: boolean;
+  configAfterSha256: string | null;
+  backupPath: string | null;
+  stage: "pending" | "installed" | "uninstalling" | "removed";
+  isManaged: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CommitCaptureInput {
   session: {
     sourceId: string;
@@ -158,6 +194,16 @@ export interface QueueStore {
   ): void;
   pauseRevision(sourceId: string, sessionId: string, revision: number, reason: string): void;
   reclaimAckedGenerations(sourceId: string, sessionId: string): number;
+  /** True when the event was new; false for a duplicate delivery of the same `event_id`. */
+  insertSpoolEvent(input: SpoolEventInput): boolean;
+  listPendingSpoolEvents(sourceId: string, limit: number): SpoolEventRow[];
+  markSpoolConsumed(eventId: string, at: string): void;
+  countPendingSpoolForHook(hookId: string): number;
+  /** Removes one hook's unconsumed notifications only; returns how many were dropped. */
+  purgeSpoolForHook(hookId: string): number;
+  upsertHook(input: HookRow): void;
+  getHook(hookId: string): HookRow | null;
+  listHooks(sourceId: string): HookRow[];
 }
 
 type Row = Record<string, unknown>;
@@ -658,5 +704,164 @@ export function createQueueStore(
         return Number(res.changes);
       });
     },
+
+    insertSpoolEvent(input) {
+      const at = new Date().toISOString();
+      const res = db
+        .prepare(
+          `INSERT OR IGNORE INTO queue_spool
+             (event_id, hook_id, source_id, session_id, observed_at, transcript_path,
+              payload_json, consumed_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?)`,
+        )
+        .run(
+          input.eventId,
+          input.hookId,
+          input.sourceId,
+          input.sessionId,
+          input.observedAt,
+          input.transcriptPath,
+          input.payloadJson,
+          at,
+        );
+      return Number(res.changes) > 0;
+    },
+
+    listPendingSpoolEvents(sourceId, limit) {
+      const rows = db
+        .prepare(
+          `SELECT event_id, hook_id, source_id, session_id, observed_at, transcript_path,
+                  payload_json, created_at
+             FROM queue_spool
+            WHERE source_id = ? AND consumed_at IS NULL
+            ORDER BY observed_at, event_id
+            LIMIT ?`,
+        )
+        .all(sourceId, limit) as Row[];
+      return rows.map(toSpoolEvent);
+    },
+
+    markSpoolConsumed(eventId, at) {
+      db.prepare(
+        `UPDATE queue_spool
+            SET consumed_at = COALESCE(consumed_at, ?)
+          WHERE event_id = ?`,
+      ).run(at, eventId);
+    },
+
+    countPendingSpoolForHook(hookId) {
+      const row = db
+        .prepare(
+          `SELECT COUNT(*) AS cnt FROM queue_spool
+            WHERE hook_id = ? AND consumed_at IS NULL`,
+        )
+        .get(hookId) as Row | undefined;
+      return Number(row?.cnt ?? 0);
+    },
+
+    purgeSpoolForHook(hookId) {
+      const res = db
+        .prepare(`DELETE FROM queue_spool WHERE hook_id = ? AND consumed_at IS NULL`)
+        .run(hookId);
+      return Number(res.changes);
+    },
+
+    upsertHook(input) {
+      db.prepare(
+        `INSERT INTO queue_hooks
+           (hook_id, source_id, event, config_path, marker, trust_key, command,
+            config_before_sha256, config_before_absent, config_after_sha256, backup_path,
+            stage, is_managed, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(hook_id) DO UPDATE SET
+           source_id = excluded.source_id,
+           event = excluded.event,
+           config_path = excluded.config_path,
+           marker = excluded.marker,
+           trust_key = excluded.trust_key,
+           command = excluded.command,
+           config_before_sha256 = excluded.config_before_sha256,
+           config_before_absent = excluded.config_before_absent,
+           config_after_sha256 = excluded.config_after_sha256,
+           backup_path = excluded.backup_path,
+           stage = excluded.stage,
+           is_managed = excluded.is_managed,
+           updated_at = excluded.updated_at`,
+      ).run(
+        input.hookId,
+        input.sourceId,
+        input.event,
+        input.configPath,
+        input.marker,
+        input.trustKey,
+        input.command,
+        input.configBeforeSha256,
+        input.configBeforeAbsent ? 1 : 0,
+        input.configAfterSha256,
+        input.backupPath,
+        input.stage,
+        input.isManaged ? 1 : 0,
+        input.createdAt,
+        input.updatedAt,
+      );
+    },
+
+    getHook(hookId) {
+      const row = db
+        .prepare(
+          `SELECT hook_id, source_id, event, config_path, marker, trust_key, command,
+                  config_before_sha256, config_before_absent, config_after_sha256, backup_path,
+                  stage, is_managed, created_at, updated_at
+             FROM queue_hooks WHERE hook_id = ?`,
+        )
+        .get(hookId) as Row | undefined;
+      return row === undefined ? null : toHook(row);
+    },
+
+    listHooks(sourceId) {
+      const rows = db
+        .prepare(
+          `SELECT hook_id, source_id, event, config_path, marker, trust_key, command,
+                  config_before_sha256, config_before_absent, config_after_sha256, backup_path,
+                  stage, is_managed, created_at, updated_at
+             FROM queue_hooks WHERE source_id = ?
+            ORDER BY event, hook_id`,
+        )
+        .all(sourceId) as Row[];
+      return rows.map(toHook);
+    },
+  };
+}
+
+function toSpoolEvent(r: Row): SpoolEventRow {
+  return {
+    eventId: String(r.event_id),
+    hookId: String(r.hook_id),
+    sourceId: String(r.source_id),
+    sessionId: r.session_id === null ? null : String(r.session_id),
+    observedAt: String(r.observed_at),
+    transcriptPath: r.transcript_path === null ? null : String(r.transcript_path),
+    payloadJson: String(r.payload_json),
+    createdAt: String(r.created_at),
+  };
+}
+
+function toHook(r: Row): HookRow {
+  return {
+    hookId: String(r.hook_id),
+    sourceId: String(r.source_id),
+    event: String(r.event) as HookRow["event"],
+    configPath: String(r.config_path),
+    marker: String(r.marker),
+    trustKey: r.trust_key === null ? null : String(r.trust_key),
+    command: String(r.command),
+    configBeforeSha256: r.config_before_sha256 === null ? null : String(r.config_before_sha256),
+    configBeforeAbsent: Number(r.config_before_absent) === 1,
+    configAfterSha256: r.config_after_sha256 === null ? null : String(r.config_after_sha256),
+    backupPath: r.backup_path === null ? null : String(r.backup_path),
+    stage: String(r.stage) as HookRow["stage"],
+    isManaged: Number(r.is_managed) === 1,
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
   };
 }
