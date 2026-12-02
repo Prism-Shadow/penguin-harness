@@ -11,11 +11,12 @@
  * - Status maps untrusted/modified to pending_trust + trust_hook, a matching trusted_hash to
  *   active, a disabled entry to broken, and an unknown id to hook_not_found.
  * - A crash between the intent row and the rename is settled from the disk digest.
+ * - A failed install restores the original bytes through an atomic rename.
  */
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RsiError } from "@prismshadow/rsi-protocol";
 import { openAdapterDatabase, type AdapterDatabase } from "../src/db.js";
 import {
@@ -186,6 +187,31 @@ describe("Codex hook lifecycle", () => {
     expect(JSON.parse(await readFile(hooksFile, "utf8"))).toEqual(original);
     expect(db.queue.getHook("stop")?.stage).toBe("removed");
     expect((await hooks.remove("stop", false)).removed).toBe(false);
+  });
+
+  it("restores the original bytes through a rename when the install fails after the write", async () => {
+    const original = { hooks: { Stop: [{ hooks: [{ type: "command", command: "user-stop" }] }] } };
+    const originalBytes = Buffer.from(`${JSON.stringify(original, null, 2)}\n`, "utf8");
+    await writeFile(hooksFile, originalBytes);
+    const hooks = make({ appServer: lister({ data: [{ hooks: [liveHook()] }] }) });
+    const writeRow = db.queue.upsertHook.bind(db.queue);
+    let calls = 0;
+    const spy = vi.spyOn(db.queue, "upsertHook").mockImplementation((row) => {
+      calls += 1;
+      if (calls === 2) throw new Error("ledger write failed");
+      writeRow(row);
+    });
+    try {
+      await expect(
+        hooks.install({ hook_id: "stop", event: "Stop", delivery: { mode: "local_buffer" } }),
+      ).rejects.toThrow("ledger write failed");
+    } finally {
+      spy.mockRestore();
+    }
+    // The handler written by this attempt is gone and the original bytes are back, with no
+    // temp file left behind.
+    expect(await readFile(hooksFile)).toEqual(originalBytes);
+    expect((await readdir(codexHome)).filter((name) => name.endsWith(".tmp"))).toEqual([]);
   });
 
   it("removes the file this install created", async () => {

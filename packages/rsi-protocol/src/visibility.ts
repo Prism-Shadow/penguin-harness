@@ -93,9 +93,10 @@ function filterSessionMeta(
  * Keep what the snapshot's own `visibility` shows. `available` and `partial` domains are kept as
  * the source gave them (a `partial` one already holds only what was read); `unavailable` and
  * `unknown` ones are removed, and so is any domain the map leaves out (fail-closed: `unknown`).
- * Every non-`available` domain ends with at least one gap, and `gaps` is sorted by domain then
- * reason. A `partial` `skill_usage` with no evidence drops `active_skills`/`skill_evidence`
- * instead of keeping an `[]` that would claim a clean check.
+ * Every non-`available` domain ends with at least one gap, a gap carried for a domain that is now
+ * `available` is dropped, and `gaps` is sorted by domain then reason. A `partial` `skill_usage`
+ * with no evidence drops `active_skills`/`skill_evidence` instead of keeping an `[]` that would
+ * claim a clean check.
  */
 export function filterSnapshotByVisibility(snapshot: SessionSnapshot): SessionSnapshot {
   const visibility = Object.fromEntries(
@@ -132,7 +133,10 @@ export function filterSnapshotByVisibility(snapshot: SessionSnapshot): SessionSn
     delete header.skill_evidence;
   }
 
-  const gaps: VisibilityGap[] = [...(snapshot.gaps ?? [])];
+  // A gap carried over from an older snapshot for a domain that is now available is stale.
+  const gaps: VisibilityGap[] = (snapshot.gaps ?? []).filter(
+    (gap) => visibility[gap.domain] !== "available",
+  );
   for (const domain of DOMAIN_NAMES) {
     const reason = DEFAULT_GAP_REASON[visibility[domain]];
     if (reason !== undefined && !gaps.some((gap) => gap.domain === domain)) {

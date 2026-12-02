@@ -5,7 +5,12 @@
  * Skills go through the real bundle validation (digest included) with duplicate names refused.
  */
 import { RsiError } from "./errors.js";
-import { relPathProblem, SKILL_LIMITS, validateAndDecodeSkillBundle } from "./skill-bundle.js";
+import {
+  relPathProblem,
+  SKILL_LIMITS,
+  validateAndDecodeSkillBundle,
+  WINDOWS_RESERVED,
+} from "./skill-bundle.js";
 import type { EvalRunRequest, SkillBundle, SkillBundleFile } from "./types.js";
 
 export const EVAL_LIMITS = {
@@ -51,7 +56,14 @@ function validateWorkspaceFiles(value: unknown): SkillBundleFile[] {
     if (problem !== null) {
       throw invalid(`workspace file path is not allowed: ${problem}.`, { rel_path });
     }
-    if (rel_path.toLowerCase().includes("skills/")) {
+    const segments = rel_path.split("/");
+    // A new workspace file must be portable to Windows, the same creation-time rule a bundle obeys.
+    if (segments.some((segment) => WINDOWS_RESERVED.test(segment))) {
+      throw invalid("workspace file path is not allowed: path_reserved_name.", { rel_path });
+    }
+    // The Skill home is a whole `skills` segment; a file named `skills` or a `foo-skills`
+    // directory is fine.
+    if (segments.slice(0, -1).some((segment) => segment.toLowerCase() === "skills")) {
       throw invalid("workspace files may not write into the Skill home.", { rel_path });
     }
     if (encoding !== "utf8" && encoding !== "base64") {

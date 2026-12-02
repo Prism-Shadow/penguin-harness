@@ -7,6 +7,8 @@
  *   background, and a later query returns the stored result.
  * - An unknown job is `job_not_found`; a restart marks unfinished jobs failed instead of leaving
  *   them running forever.
+ * - Async jobs run at most maxConcurrentJobs at a time and queue at most maxQueuedJobs; a caller
+ *   over capacity is refused 503 before a row exists.
  * - Invalid requests are refused before any job row exists.
  */
 import { mkdtempSync, rmSync } from "node:fs";
@@ -94,6 +96,47 @@ describe("eval runner", () => {
     expect(done.result).toMatchObject({ status: "completed", session_id: "thr_mock" });
     expect(db.queue.getEvalJob("job-1")?.sessionId).toBe("thr_mock");
   });
+
+  it("bounds async jobs by concurrency and queue capacity", async () => {
+    const waiters = new Map<string, () => void>();
+    const done = new Map<string, Promise<void>>();
+    const waitFor = (jobId: string): Promise<void> => {
+      let promise = done.get(jobId);
+      if (promise === undefined) {
+        promise = new Promise<void>((resolve) => waiters.set(jobId, resolve));
+        done.set(jobId, promise);
+      }
+      return promise;
+    };
+    const firstDone = waitFor("job-1");
+    const secondDone = waitFor("job-2");
+    const { runner } = setup({
+      backend: fixtureBackend("sleep", { MOCK_EVAL_SLEEP_MS: "500" }),
+      maxConcurrentJobs: 1,
+      maxQueuedJobs: 1,
+      onJobSettled: (jobId) => waiters.get(jobId)?.(),
+    });
+
+    const first = await runner.run({ ...base, async: true });
+    const second = await runner.run({ ...base, async: true });
+    expect(first).toMatchObject({ job_id: "job-1", state: "queued" });
+    expect(second).toMatchObject({ job_id: "job-2", state: "queued" });
+    await expect(runner.run({ ...base, async: true })).rejects.toMatchObject({
+      code: "source_unavailable",
+      status: 503,
+      retryable: true,
+    });
+    await expect(runner.job("job-3")).rejects.toMatchObject({ code: "job_not_found" });
+
+    // The first job owns the only slot; the second waits in memory and in its row.
+    expect((await runner.job("job-1")).state).toBe("running");
+    expect((await runner.job("job-2")).state).toBe("queued");
+
+    await firstDone;
+    await secondDone;
+    expect((await runner.job("job-1")).state).toBe("completed");
+    expect((await runner.job("job-2")).state).toBe("completed");
+  }, 15_000);
 
   it("records a failed run as a failed job with its error", async () => {
     const { runner, settled } = setup({ backend: fixtureBackend("no-thread") });

@@ -2,7 +2,9 @@
  * `eval.run` dispatch: synchronous by default, a durable job when `async: true`.
  *
  * A job row is committed before the background run starts, so the caller can poll
- * `eval.job` immediately and still find the result after a restart. A job interrupted by a
+ * `eval.job` immediately and still find the result after a restart. A bounded in-memory FIFO
+ * starts at most `maxConcurrentJobs` runs and holds at most `maxQueuedJobs` behind them; a
+ * caller over capacity is refused before a row exists. A job interrupted by a
  * restart cannot be resumed (its process is gone), so it is reported failed rather than left
  * `running` forever; its archived transcript and session id remain pullable when they exist.
  */
@@ -31,6 +33,10 @@ export interface EvalRunnerOptions {
   newRunId?: () => string;
   /** Awaited hook for tests: resolves when a background job settles. */
   onJobSettled?: (jobId: string) => void;
+  /** How many asynchronous jobs may execute at once. Defaults to 2. */
+  maxConcurrentJobs?: number;
+  /** How many asynchronous jobs may wait behind the running ones. Defaults to 32. */
+  maxQueuedJobs?: number;
 }
 
 export interface EvalRunner {
@@ -44,6 +50,14 @@ const INTERRUPTED_ERROR = JSON.stringify({
   code: "source_unavailable",
   message: "The adapter restarted before the job finished.",
 });
+
+const DEFAULT_MAX_CONCURRENT_JOBS = 2;
+const DEFAULT_MAX_QUEUED_JOBS = 32;
+
+interface QueuedJob {
+  jobId: string;
+  request: ReturnType<typeof validateEvalRunRequest>;
+}
 
 function jobOf(row: EvalJobRecord): EvalJob {
   return {
@@ -61,6 +75,11 @@ export function createEvalRunner(options: EvalRunnerOptions): EvalRunner {
   const newJobId = options.newJobId ?? randomUUID;
   const newRunId = options.newRunId ?? randomUUID;
   const backend = options.backend;
+  const maxConcurrentJobs = options.maxConcurrentJobs ?? DEFAULT_MAX_CONCURRENT_JOBS;
+  const maxQueuedJobs = options.maxQueuedJobs ?? DEFAULT_MAX_QUEUED_JOBS;
+  /** Jobs that have a row but no execution slot yet, in arrival order. */
+  const queuedJobs: QueuedJob[] = [];
+  const activeJobs = new Set<string>();
 
   /** One place that assembles the run input, shared by the sync and async paths. */
   function launch(request: ReturnType<typeof validateEvalRunRequest>): Promise<EvalRunResult> {
@@ -109,6 +128,18 @@ export function createEvalRunner(options: EvalRunnerOptions): EvalRunner {
     }
   }
 
+  /** Starts queued jobs while a slot is free; each settle frees its slot and pumps again. */
+  function pump(): void {
+    while (activeJobs.size < maxConcurrentJobs && queuedJobs.length > 0) {
+      const next = queuedJobs.shift()!;
+      activeJobs.add(next.jobId);
+      void execute(next.jobId, next.request).finally(() => {
+        activeJobs.delete(next.jobId);
+        pump();
+      });
+    }
+  }
+
   return {
     async run(body) {
       if (backend === null) {
@@ -118,6 +149,13 @@ export function createEvalRunner(options: EvalRunnerOptions): EvalRunner {
       }
       const request = validateEvalRunRequest(body);
       if (!request.async) return launch(request);
+
+      if (activeJobs.size + queuedJobs.length >= maxConcurrentJobs + maxQueuedJobs) {
+        throw new RsiError("source_unavailable", "Too many eval jobs are queued; retry later.", {
+          phase: "eval",
+          retryable: true,
+        });
+      }
 
       const jobId = newJobId();
       const at = now().toISOString();
@@ -132,7 +170,8 @@ export function createEvalRunner(options: EvalRunnerOptions): EvalRunner {
         createdAt: at,
         updatedAt: at,
       });
-      void execute(jobId, request);
+      queuedJobs.push({ jobId, request });
+      pump();
       return { job_id: jobId, state: "queued" };
     },
 
@@ -147,6 +186,9 @@ export function createEvalRunner(options: EvalRunnerOptions): EvalRunner {
     },
 
     recover() {
+      // No in-memory job survives the restart; the durable rows are settled just below.
+      queuedJobs.length = 0;
+      activeJobs.clear();
       const failed = options.db.queue.failInterruptedEvalJobs(
         options.sourceId,
         now().toISOString(),

@@ -183,12 +183,34 @@ CREATE INDEX IF NOT EXISTS idx_eval_jobs_source
   ON eval_jobs (source_id, state, created_at);
 `;
 
+const PUSH_INTENTS_SCHEMA = `
+CREATE TABLE IF NOT EXISTS skill_push_intents (
+  intent_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  agent_id TEXT NOT NULL,
+  request_id TEXT NOT NULL,
+  epoch INTEGER NOT NULL,
+  payload_sha256 TEXT NOT NULL,
+  skills_dir TEXT NOT NULL,
+  backup_id TEXT NOT NULL,
+  manifest_json TEXT NOT NULL,
+  response_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'completed', 'aborted')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (source_id, agent_id, request_id, epoch)
+);
+CREATE INDEX IF NOT EXISTS idx_skill_push_intents_pending
+  ON skill_push_intents (status, source_id, agent_id);
+`;
+
 const MIGRATIONS: ReadonlyArray<{ readonly name: string; readonly sql: string }> = [
   { name: "2026-12-01-adapter-state", sql: SCHEMA },
   { name: "2026-12-02-rollback-intents", sql: ROLLBACK_INTENTS_SCHEMA },
   { name: "2026-12-02-m2-queue-and-rollouts", sql: M2_QUEUE_SCHEMA },
   { name: "2026-12-02-m2-hooks", sql: M2_HOOKS_SCHEMA },
   { name: "2026-12-02-m2-eval-jobs", sql: M2_EVAL_JOBS_SCHEMA },
+  { name: "2026-12-03-push-intents", sql: PUSH_INTENTS_SCHEMA },
 ];
 
 export class AdapterDatabase {

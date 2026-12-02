@@ -124,3 +124,37 @@ describe("eval request rejections", () => {
     refusal(() => validateEvalRunRequest({ ...base, candidate_skills: [first, first] }));
   });
 });
+
+describe("workspace file paths", () => {
+  const workspaceFile = (rel_path: string) => ({
+    rel_path,
+    encoding: "utf8" as const,
+    content: "x",
+  });
+  const accepted = (rel_path: string) =>
+    validateEvalRunRequest({ ...base, workspace_files: [workspaceFile(rel_path)] });
+
+  it("refuses a Windows reserved device name in any segment", () => {
+    for (const rel_path of ["nul", "NUL.txt", "con.log", "src/aux/readme.md", "lpt1", "com9.bat"]) {
+      refusal(() => accepted(rel_path));
+    }
+  });
+
+  it("accepts a name that merely begins like a device name", () => {
+    for (const rel_path of ["console.ts", "nullable.ts", "auxiliary/notes.md", "com0.txt"]) {
+      expect(accepted(rel_path).workspace_files).toHaveLength(1);
+    }
+  });
+
+  it("refuses a file under the Skill home, matching whole path segments only", () => {
+    for (const rel_path of ["skills/a.ts", "src/skills/a.ts", "Skills/A.TS", "skills/"]) {
+      refusal(() => accepted(rel_path));
+    }
+  });
+
+  it("accepts a directory that only contains 'skills' and a file named 'skills'", () => {
+    for (const rel_path of ["foo-skills/bar.ts", "myskills/bar.ts", "skills"]) {
+      expect(accepted(rel_path).workspace_files).toHaveLength(1);
+    }
+  });
+});

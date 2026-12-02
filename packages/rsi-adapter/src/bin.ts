@@ -100,48 +100,58 @@ function codexHooksFor(config: AdapterConfig, db: AdapterDatabase) {
 
 async function installHooks(flags: Flags): Promise<void> {
   const config = resolveConfig(optionsFrom(flags));
-  const db = openAdapterDatabase(config.stateDir);
+  const release = acquireAdapterLock(config.stateDir);
   try {
-    const hooks = codexHooksFor(config, db);
-    const results = [];
-    for (const target of hookTargets(flags)) {
-      results.push(
-        await hooks.install({
-          hook_id: target.id,
-          event: target.event,
-          delivery: { mode: "local_buffer" },
-          ...(flags["dry-run"] === "true" ? { dry_run: true } : {}),
-        }),
-      );
+    const db = openAdapterDatabase(config.stateDir);
+    try {
+      const hooks = codexHooksFor(config, db);
+      const results = [];
+      for (const target of hookTargets(flags)) {
+        results.push(
+          await hooks.install({
+            hook_id: target.id,
+            event: target.event,
+            delivery: { mode: "local_buffer" },
+            ...(flags["dry-run"] === "true" ? { dry_run: true } : {}),
+          }),
+        );
+      }
+      process.stdout.write(`${JSON.stringify(results)}\n`);
+    } finally {
+      db.close();
     }
-    process.stdout.write(`${JSON.stringify(results)}\n`);
   } finally {
-    db.close();
+    release();
   }
 }
 
 async function uninstallHooks(flags: Flags): Promise<void> {
   const config = resolveConfig(optionsFrom(flags));
-  const db = openAdapterDatabase(config.stateDir);
+  const release = acquireAdapterLock(config.stateDir);
   try {
-    const hooks = codexHooksFor(config, db);
-    const purge = flags["purge-buffer"] === "true";
-    const results = [];
-    for (const target of hookTargets(flags)) {
-      try {
-        results.push(await hooks.remove(target.id, purge));
-      } catch (error) {
-        // A default pair uninstall tolerates the id that was never installed.
-        if (error instanceof RsiError && error.code === "hook_not_found") {
-          results.push({ hook_id: target.id, removed: false, purged_count: 0 });
-        } else {
-          throw error;
+    const db = openAdapterDatabase(config.stateDir);
+    try {
+      const hooks = codexHooksFor(config, db);
+      const purge = flags["purge-buffer"] === "true";
+      const results = [];
+      for (const target of hookTargets(flags)) {
+        try {
+          results.push(await hooks.remove(target.id, purge));
+        } catch (error) {
+          // A default pair uninstall tolerates the id that was never installed.
+          if (error instanceof RsiError && error.code === "hook_not_found") {
+            results.push({ hook_id: target.id, removed: false, purged_count: 0 });
+          } else {
+            throw error;
+          }
         }
       }
+      process.stdout.write(`${JSON.stringify(results)}\n`);
+    } finally {
+      db.close();
     }
-    process.stdout.write(`${JSON.stringify(results)}\n`);
   } finally {
-    db.close();
+    release();
   }
 }
 
@@ -171,13 +181,18 @@ async function hook(flags: Flags): Promise<void> {
 
 async function spoolOnce(flags: Flags): Promise<void> {
   const config = resolveConfig(optionsFrom(flags));
-  const db = openAdapterDatabase(config.stateDir);
+  const release = acquireAdapterLock(config.stateDir);
   try {
-    process.stdout.write(
-      `${JSON.stringify(ingestSpoolFiles({ queue: db.queue, sourceId: config.sourceId, stateDir: config.stateDir }))}\n`,
-    );
+    const db = openAdapterDatabase(config.stateDir);
+    try {
+      process.stdout.write(
+        `${JSON.stringify(ingestSpoolFiles({ queue: db.queue, sourceId: config.sourceId, stateDir: config.stateDir }))}\n`,
+      );
+    } finally {
+      db.close();
+    }
   } finally {
-    db.close();
+    release();
   }
 }
 
@@ -211,36 +226,43 @@ async function pushOnce(flags: Flags): Promise<void> {
   if (config.rsiServerUrl === undefined || config.ingestToken === undefined) {
     throw new Error("push-once needs RSI_SERVER_URL and RSI_INGEST_TOKEN.");
   }
-  const db = openAdapterDatabase(config.stateDir);
-  const driver = new PenguinDriver({
-    penguinDataDir: config.penguinDataDir,
-    sourceId: config.sourceId,
-    projectId: config.projectId,
-    agentId: config.agentId,
-    visibility: config.visibility,
-    serverUrl: config.penguinServerUrl,
-    statusOverlay: config.statusOverlay,
-  });
+  const release = acquireAdapterLock(config.stateDir);
   try {
-    const results = await pushAllSessions({
-      serverUrl: config.rsiServerUrl,
-      ingestToken: config.ingestToken,
-      driver,
-      assignRevision: (sessionId, content, metadata) =>
-        db.assignRevision(config.sourceId, sessionId, content, metadata),
-      connection: {
-        harness_type: driver.harnessType,
-        ...(driver.harnessVersion !== undefined ? { harness_version: driver.harnessVersion } : {}),
-        connection_modes: [...config.connectionModes],
-        access_level: config.accessLevel,
-        capabilities: driver.capabilities(),
-        default_visibility: config.visibility,
-      },
+    const db = openAdapterDatabase(config.stateDir);
+    const driver = new PenguinDriver({
+      penguinDataDir: config.penguinDataDir,
+      sourceId: config.sourceId,
+      projectId: config.projectId,
+      agentId: config.agentId,
+      visibility: config.visibility,
+      serverUrl: config.penguinServerUrl,
+      statusOverlay: config.statusOverlay,
     });
-    process.stdout.write(`${JSON.stringify(results)}\n`);
+    try {
+      const results = await pushAllSessions({
+        serverUrl: config.rsiServerUrl,
+        ingestToken: config.ingestToken,
+        driver,
+        assignRevision: (sessionId, content, metadata) =>
+          db.assignRevision(config.sourceId, sessionId, content, metadata),
+        connection: {
+          harness_type: driver.harnessType,
+          ...(driver.harnessVersion !== undefined
+            ? { harness_version: driver.harnessVersion }
+            : {}),
+          connection_modes: [...config.connectionModes],
+          access_level: config.accessLevel,
+          capabilities: driver.capabilities(),
+          default_visibility: config.visibility,
+        },
+      });
+      process.stdout.write(`${JSON.stringify(results)}\n`);
+    } finally {
+      driver.close();
+      db.close();
+    }
   } finally {
-    driver.close();
-    db.close();
+    release();
   }
 }
 

@@ -10,13 +10,13 @@ export const EVAL_FIXTURE = path.resolve(
   "fake-codex.mjs",
 );
 
-export function fixtureBackend(mode = "ok"): EvalBackend {
+export function fixtureBackend(mode = "ok", env: NodeJS.ProcessEnv = {}): EvalBackend {
   return {
     kind: "docker",
     command: ({ work }) => ({
       command: process.execPath,
       args: [EVAL_FIXTURE, work],
-      env: { ...process.env, MOCK_EVAL_MODE: mode },
+      env: { ...process.env, MOCK_EVAL_MODE: mode, ...env },
     }),
   };
 }

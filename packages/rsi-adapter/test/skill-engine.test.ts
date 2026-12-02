@@ -14,6 +14,8 @@
  *   touching the installed Skill.
  * - Given a crash before, mid-way through, or after rollback disk swap (simulated via persisted
  *   pending rollback intents), reconcile() and subsequent push/rollback recover deterministically.
+ * - Given a push that crashed after its rename or before it (simulated via persisted pending push
+ *   intents), reconcile() and retries finalize or abort the intent so backup_id is not lost.
  */
 import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -29,7 +31,7 @@ import {
   type VerificationProof,
 } from "@prismshadow/rsi-protocol";
 import { openAdapterDatabase, type AdapterDatabase } from "../src/db.js";
-import { createSkillEngine, type SkillEngine } from "../src/skills/engine.js";
+import { createSkillEngine, payloadSha256, type SkillEngine } from "../src/skills/engine.js";
 
 const SOURCE = "src-test";
 const AGENT = "agent-1";
@@ -177,6 +179,71 @@ describe("skill write-back", () => {
       backup_before_write: true,
       ...over,
     };
+  }
+
+  /**
+   * Recreates what a push leaves behind when the process dies after the intent is durable:
+   * the backup on disk, the crash-time staging root, and the pending intent row. `applyToDisk`
+   * selects between a crash after `rename(stagingDir, targetDir)` and one before it.
+   */
+  async function stagePushCrash(args: {
+    name: string;
+    before: Record<string, string>;
+    after: Record<string, string>;
+    backupId: string;
+    requestId: string;
+    intentId: string;
+    body: ReturnType<typeof request>;
+    applyToDisk: boolean;
+  }): Promise<void> {
+    const { name, before, after, backupId } = args;
+    const previousHash = hashOf(before);
+    const appliedHash = hashOf(after);
+    const stagingRoot = path.join(skillsDir, ".rsi-staging", backupId);
+    await install(name, before, path.join(stateDir, "backups", backupId));
+    if (args.applyToDisk) {
+      await install(name, after);
+      await install(name, before, path.join(stagingRoot, "__displaced__"));
+    } else {
+      await install(name, after, stagingRoot);
+    }
+    db.skills.beginPushIntent({
+      intentId: args.intentId,
+      sourceId: SOURCE,
+      agentId: AGENT,
+      requestId: args.requestId,
+      epoch: db.skills.epoch(SOURCE, AGENT),
+      payloadSha256: payloadSha256({
+        agent_id: AGENT,
+        mode: "merge",
+        skills: [{ name, content_sha256: appliedHash }],
+        base_hashes: { [name]: previousHash },
+        verification_sha256: args.body.verification.proof_sha256,
+        rollout_stage: "canary",
+      }),
+      skillsDir,
+      backupId,
+      manifest: [
+        {
+          name,
+          existedBefore: true,
+          previousHash,
+          appliedHash,
+          backupDirRel: `backups/${backupId}/${name}`,
+          backupRoot: "state_dir",
+        },
+      ],
+      response: {
+        backup_id: backupId,
+        applied: [name],
+        skipped: [],
+        conflicts: [],
+        diffs: [],
+        bundle_hashes: { [name]: appliedHash },
+        trust_state: "active",
+      },
+      createdAt: "2026-12-03T00:00:00.000Z",
+    });
   }
 
   it("refuses a proof that does not verify and leaves the disk untouched", async () => {
@@ -710,6 +777,141 @@ describe("skill write-back", () => {
     );
     expect(rolledKept.restored).toEqual([kept]);
     expect(await readFile(path.join(skillsDir, kept, "SKILL.md"), "utf8")).toBe(before["SKILL.md"]);
+  });
+
+  it("finalizes a push intent left by a crash after rename when the same request_id retries", async () => {
+    const name = "review-helper";
+    const before = filesOf(name, "before");
+    const after = filesOf(name, "after");
+    await install(name, before);
+    const backupId = "bak_after_rename";
+    const requestId = "req-after-rename";
+    const intentId = "psi_after_rename";
+    const body = request(name, after, hashOf(before), { request_id: requestId });
+    await stagePushCrash({
+      name,
+      before,
+      after,
+      backupId,
+      requestId,
+      intentId,
+      body,
+      applyToDisk: true,
+    });
+
+    const retried = await engine.push(skillsDir, AGENT, body);
+    expect(retried).toEqual({
+      backup_id: backupId,
+      applied: [name],
+      skipped: [],
+      conflicts: [],
+      diffs: [],
+      bundle_hashes: { [name]: hashOf(after) },
+      trust_state: "active",
+      already_applied: true,
+    });
+    expect(db.skills.pushIntent(intentId)?.status).toBe("completed");
+    expect(
+      db.skills.receipt(SOURCE, AGENT, requestId, db.skills.epoch(SOURCE, AGENT))?.response
+        .backup_id,
+    ).toBe(backupId);
+  });
+
+  it("reconciles a crashed push intent at startup and the later replay keeps its backup_id", async () => {
+    const name = "review-helper";
+    const before = filesOf(name, "before");
+    const after = filesOf(name, "after");
+    await install(name, before);
+    const backupId = "bak_startup_reconcile";
+    const requestId = "req-startup-reconcile";
+    const intentId = "psi_startup_reconcile";
+    const body = request(name, after, hashOf(before), { request_id: requestId });
+    await stagePushCrash({
+      name,
+      before,
+      after,
+      backupId,
+      requestId,
+      intentId,
+      body,
+      applyToDisk: true,
+    });
+
+    db.close();
+    db = openAdapterDatabase(stateDir);
+    engine = createSkillEngine({ db, stateDir, sourceId: SOURCE, harnessType: "penguin" });
+
+    const reconciled = await engine.reconcile();
+    expect(reconciled).toEqual({ completed: [intentId], aborted: [], failed: [] });
+    expect(db.skills.pushIntent(intentId)?.status).toBe("completed");
+    expect(
+      db.skills.receipt(SOURCE, AGENT, requestId, db.skills.epoch(SOURCE, AGENT))?.response
+        .backup_id,
+    ).toBe(backupId);
+    await expect(lstat(path.join(skillsDir, ".rsi-staging", backupId))).rejects.toThrow();
+
+    const replay = await engine.push(skillsDir, AGENT, body);
+    expect(replay.already_applied).toBe(true);
+    expect(replay.backup_id).toBe(backupId);
+    expect(replay.applied).toEqual([name]);
+  });
+
+  it("aborts a push intent whose rename never happened so a retry applies with a fresh backup", async () => {
+    const name = "review-helper";
+    const before = filesOf(name, "before");
+    const after = filesOf(name, "after");
+    await install(name, before);
+    const backupId = "bak_pre_rename";
+    const requestId = "req-pre-rename";
+    const intentId = "psi_pre_rename";
+    const body = request(name, after, hashOf(before), { request_id: requestId });
+    await stagePushCrash({
+      name,
+      before,
+      after,
+      backupId,
+      requestId,
+      intentId,
+      body,
+      applyToDisk: false,
+    });
+
+    const reconciled = await engine.reconcile();
+    expect(reconciled).toEqual({ completed: [], aborted: [intentId], failed: [] });
+    expect(db.skills.pushIntent(intentId)?.status).toBe("aborted");
+    await expect(lstat(path.join(skillsDir, ".rsi-staging", backupId))).rejects.toThrow();
+    await expect(lstat(path.join(stateDir, "backups", backupId))).rejects.toThrow();
+    expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(before["SKILL.md"]);
+
+    const retried = await engine.push(skillsDir, AGENT, body);
+    expect(retried.already_applied).toBeUndefined();
+    expect(retried.applied).toEqual([name]);
+    expect(retried.backup_id).toMatch(/^bak_/);
+    expect(retried.backup_id).not.toBe(backupId);
+    expect(db.skills.pendingPushIntents()).toEqual([]);
+    expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(after["SKILL.md"]);
+  });
+
+  it("leaves no pending push intent and a receipt with backup_id after a normal push", async () => {
+    const name = "review-helper";
+    const files = filesOf(name);
+    const requestId = "req-normal-intent";
+    const written = await engine.push(
+      skillsDir,
+      AGENT,
+      request(name, files, "absent", { request_id: requestId }),
+    );
+    expect(written.applied).toEqual([name]);
+    expect(written.backup_id).toMatch(/^bak_/);
+    expect(db.skills.pendingPushIntents()).toEqual([]);
+    expect(db.skills.pendingPushIntents({ sourceId: SOURCE, agentId: AGENT })).toEqual([]);
+    const epoch = db.skills.epoch(SOURCE, AGENT);
+    expect(db.skills.receipt(SOURCE, AGENT, requestId, epoch)?.response.backup_id).toBe(
+      written.backup_id,
+    );
+    const intent = db.skills.pushIntentFor(SOURCE, AGENT, requestId, epoch);
+    expect(intent?.status).toBe("completed");
+    expect(intent?.backupId).toBe(written.backup_id);
   });
 
   it("pulls installed Skills and skips dot directories", async () => {

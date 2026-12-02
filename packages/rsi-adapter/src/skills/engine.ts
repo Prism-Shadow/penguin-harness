@@ -1,8 +1,8 @@
 /**
  * Host-side Skill write-back. Backups and locks live under `<stateDir>` outside the Agent's
  * writable `skillsDir`; only `.rsi-staging` stays on the `skillsDir` volume for atomic `rename`.
- * Rollback records a durable intent in SQLite before swapping bytes so a crash mid-rollback can
- * be reconciled on restart or before the next operation.
+ * Push and rollback record a durable intent in SQLite before swapping bytes so a crash mid-swap
+ * can be reconciled on restart or before the next operation.
  */
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -38,7 +38,12 @@ import {
   type VerificationProof,
 } from "@prismshadow/rsi-protocol";
 import type { AdapterDatabase } from "../db.js";
-import type { SkillBackup, SkillBackupEntry, SkillRollbackIntent } from "./store.js";
+import type {
+  SkillBackup,
+  SkillBackupEntry,
+  SkillPushIntent,
+  SkillRollbackIntent,
+} from "./store.js";
 
 const TRUST_STATE = "active" as const;
 const STAGING = ".rsi-staging";
@@ -401,6 +406,39 @@ async function pushSkills(
     const currentHash = installed === null ? "absent" : installed.bundle.content_sha256;
     const bundleHashes = { [name]: candidate };
     if (currentHash === candidate) {
+      // A crash after the rename but before the ledger commit leaves a pending intent whose
+      // response (including backup_id) is durable; finalize it instead of reporting a bare
+      // already_applied.
+      const pending = ctx.store.pushIntentFor(ctx.sourceId, agentId, requestId, epoch);
+      if (
+        pending !== null &&
+        pending.status === "pending" &&
+        pending.manifest.some((entry) => entry.name === name && entry.appliedHash === candidate)
+      ) {
+        const at = ctx.now().toISOString();
+        ctx.store.commitPushIntent(
+          pending.intentId,
+          {
+            backupId: pending.backupId,
+            sourceId: pending.sourceId,
+            agentId: pending.agentId,
+            manifest: pending.manifest,
+            createdAt: at,
+            restoredAt: null,
+          },
+          {
+            sourceId: pending.sourceId,
+            agentId: pending.agentId,
+            requestId: pending.requestId,
+            epoch: pending.epoch,
+            payloadSha256: pending.payloadSha256,
+            response: pending.response,
+            createdAt: at,
+          },
+          at,
+        );
+        return { ...pending.response, already_applied: true };
+      }
       return {
         applied: [],
         skipped: [name],
@@ -437,10 +475,29 @@ async function pushSkills(
     const backupTmpRoot = path.join(ctx.stateDir, BACKUPS_DIR, `.tmp-${backupId}`);
     const backupFinalRoot = path.join(ctx.stateDir, BACKUPS_DIR, backupId);
     const existedBefore = installed !== null;
+    const manifest: SkillBackupEntry[] = [
+      {
+        name,
+        existedBefore,
+        previousHash: currentHash,
+        appliedHash: candidate,
+        backupDirRel,
+        backupRoot: "state_dir",
+      },
+    ];
+    const response: SkillsPushResponse = {
+      backup_id: backupId,
+      applied: [name],
+      skipped: [],
+      conflicts: [],
+      diffs,
+      bundle_hashes: bundleHashes,
+      trust_state: TRUST_STATE,
+    };
     let movedToDisplaced = false;
     let movedIn = false;
     let backupCommitted = false;
-    let response!: SkillsPushResponse;
+    let intentId: string | null = null;
     try {
       await writeSkillFiles(stagingDir, decoded.files);
       if (existedBefore) {
@@ -455,6 +512,20 @@ async function pushSkills(
           details: { name, expected_base: currentHash, actual: again },
         });
       }
+      intentId = `psi_${randomBytes(12).toString("hex")}`;
+      ctx.store.beginPushIntent({
+        intentId,
+        sourceId: ctx.sourceId,
+        agentId,
+        requestId,
+        epoch,
+        payloadSha256: intent,
+        skillsDir,
+        backupId,
+        manifest,
+        response,
+        createdAt: ctx.now().toISOString(),
+      });
       if (existedBefore) {
         await mkdir(path.dirname(displacedDir), { recursive: true });
         await rename(targetDir, displacedDir);
@@ -463,31 +534,14 @@ async function pushSkills(
       await mkdir(skillsDir, { recursive: true });
       await rename(stagingDir, targetDir);
       movedIn = true;
-      response = {
-        backup_id: backupId,
-        applied: [name],
-        skipped: [],
-        conflicts: [],
-        diffs,
-        bundle_hashes: bundleHashes,
-        trust_state: TRUST_STATE,
-      };
       const at = ctx.now().toISOString();
-      ctx.store.recordPush(
+      ctx.store.commitPushIntent(
+        intentId,
         {
           backupId,
           sourceId: ctx.sourceId,
           agentId,
-          manifest: [
-            {
-              name,
-              existedBefore,
-              previousHash: currentHash,
-              appliedHash: candidate,
-              backupDirRel,
-              backupRoot: "state_dir",
-            },
-          ],
+          manifest,
           createdAt: at,
           restoredAt: null,
         },
@@ -500,14 +554,34 @@ async function pushSkills(
           response,
           createdAt: at,
         },
+        at,
       );
     } catch (error) {
-      if (movedIn) await rename(targetDir, stagingDir).catch(() => undefined);
-      if (movedToDisplaced) await rename(displacedDir, targetDir).catch(() => undefined);
-      await rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
-      await rm(backupTmpRoot, { recursive: true, force: true }).catch(() => undefined);
-      if (backupCommitted) {
-        await rm(backupFinalRoot, { recursive: true, force: true }).catch(() => undefined);
+      // Abort the intent only when the disk is known to be back at its previous state. If a
+      // rename-back fails, leave the intent pending so reconcile owns the remains.
+      let restored = true;
+      if (movedIn) {
+        await rename(targetDir, stagingDir).catch(() => {
+          restored = false;
+        });
+      }
+      if (movedToDisplaced) {
+        await rename(displacedDir, targetDir).catch(() => {
+          restored = false;
+        });
+      }
+      // Cleanup and abort only when the disk is known to be back at its previous state. If a
+      // rename-back failed, keep the staging and backup bytes so reconcile (or a human) can still
+      // finish or undo the swap.
+      if (restored) {
+        await rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
+        await rm(backupTmpRoot, { recursive: true, force: true }).catch(() => undefined);
+        if (backupCommitted) {
+          await rm(backupFinalRoot, { recursive: true, force: true }).catch(() => undefined);
+        }
+        if (intentId !== null) {
+          ctx.store.abortPushIntent(intentId, ctx.now().toISOString());
+        }
       }
       throw error;
     }
@@ -652,7 +726,7 @@ async function ensureNoPendingRollbacks(
     const first = summary.failed[0]!;
     throw new RsiError(
       "rollback_failed",
-      "A previous rollback failed mid-flight and requires inspection.",
+      "A previous Skill operation failed mid-flight and requires inspection.",
       {
         phase,
         details: { intent_id: first.intentId, backup_id: first.backupId, reason: first.reason },
@@ -867,12 +941,15 @@ async function reconcileIntents(
   agentId?: string,
 ): Promise<RollbackReconcileResult> {
   const result: RollbackReconcileResult = { completed: [], aborted: [], failed: [] };
-  const pending = ctx.store.pendingRollbackIntents({
+  const filter = {
     sourceId: ctx.sourceId,
     ...(agentId !== undefined ? { agentId } : {}),
-  });
-  for (const intent of pending) {
+  };
+  for (const intent of ctx.store.pendingRollbackIntents(filter)) {
     await reconcileSingleIntent(ctx, intent, result);
+  }
+  for (const intent of ctx.store.pendingPushIntents(filter)) {
+    await reconcilePushIntent(ctx, intent, result);
   }
   return result;
 }
@@ -1053,6 +1130,84 @@ async function reconcileSingleIntent(
   });
 }
 
+async function reconcilePushIntent(
+  ctx: EngineContext,
+  intent: SkillPushIntent,
+  result: RollbackReconcileResult,
+): Promise<void> {
+  const names = intent.manifest.map((entry) => entry.name);
+  await withSkillLocks(ctx.stateDir, intent.skillsDir, names, "push", async () => {
+    const latest = ctx.store.pushIntent(intent.intentId);
+    if (latest === null || latest.status !== "pending") return;
+
+    const diskHashes: Record<string, string> = {};
+    for (const entry of latest.manifest) {
+      try {
+        diskHashes[entry.name] = await currentHashOf(latest.skillsDir, entry.name, "push");
+      } catch {
+        result.failed.push({
+          intentId: latest.intentId,
+          backupId: latest.backupId,
+          reason: "unexpected_disk_state",
+        });
+        return;
+      }
+    }
+
+    const stagingRoot = path.join(latest.skillsDir, STAGING, latest.backupId);
+    // Case A: the rename landed but the ledger commit did not. Finishing the push keeps the
+    // backup and the receipt (with backup_id) for every later replay.
+    if (latest.manifest.every((entry) => diskHashes[entry.name] === entry.appliedHash)) {
+      const at = ctx.now().toISOString();
+      ctx.store.commitPushIntent(
+        latest.intentId,
+        {
+          backupId: latest.backupId,
+          sourceId: latest.sourceId,
+          agentId: latest.agentId,
+          manifest: latest.manifest,
+          createdAt: at,
+          restoredAt: null,
+        },
+        {
+          sourceId: latest.sourceId,
+          agentId: latest.agentId,
+          requestId: latest.requestId,
+          epoch: latest.epoch,
+          payloadSha256: latest.payloadSha256,
+          response: latest.response,
+          createdAt: at,
+        },
+        at,
+      );
+      await rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
+      result.completed.push(latest.intentId);
+      return;
+    }
+
+    // Case B: the disk never gained the new bytes, so the push did not take effect. Drop its
+    // intent, staging root and backup; a retry with the same request_id starts fresh.
+    if (latest.manifest.every((entry) => diskHashes[entry.name] === targetHashOf(entry))) {
+      ctx.store.abortPushIntent(latest.intentId, ctx.now().toISOString());
+      await rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
+      await rm(path.join(ctx.stateDir, BACKUPS_DIR, latest.backupId), {
+        recursive: true,
+        force: true,
+      }).catch(() => undefined);
+      result.aborted.push(latest.intentId);
+      return;
+    }
+
+    // Case C: neither the previous nor the applied bytes are fully on disk; refuse until a human
+    // inspects the Skill.
+    result.failed.push({
+      intentId: latest.intentId,
+      backupId: latest.backupId,
+      reason: "conflict",
+    });
+  });
+}
+
 async function tryRestoreFromParking(
   intent: SkillRollbackIntent,
   entries: readonly SkillBackupEntry[],
@@ -1080,7 +1235,7 @@ async function tryRestoreFromParking(
   }
 }
 
-function payloadSha256(intent: Record<string, unknown>): string {
+export function payloadSha256(intent: Record<string, unknown>): string {
   return createHash("sha256")
     .update("rsi-push-intent-v1\0")
     .update(canonicalize(intent))

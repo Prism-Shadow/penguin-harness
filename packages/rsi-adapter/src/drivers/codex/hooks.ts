@@ -13,6 +13,7 @@
  * `config.toml`. Status compares that hash with the live `hooks/list` hash, because the RPC caches
  * trust at app-server start and would otherwise report a stale verdict.
  */
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -150,6 +151,28 @@ function eventSnake(event: HookEventName): string {
 
 function hooksPath(codexHome: string): string {
   return path.join(codexHome, HOOKS_FILE);
+}
+
+/**
+ * Replaces `target` atomically: the bytes go to a unique same-directory temp file that is then
+ * renamed over the target, so no reader ever sees a half-written configuration. A failed write
+ * removes its temp file instead of leaving it behind.
+ */
+function writeFileAtomic(target: string, bytes: string | Uint8Array): void {
+  const dir = path.dirname(target);
+  const tmp = path.join(dir, `.${path.basename(target)}.${process.pid}.${randomUUID()}.tmp`);
+  try {
+    mkdirSync(dir, { recursive: true });
+    if (typeof bytes === "string") {
+      writeFileSync(tmp, bytes, { encoding: "utf8", mode: 0o600 });
+    } else {
+      writeFileSync(tmp, bytes, { mode: 0o600 });
+    }
+    renameSync(tmp, target);
+  } catch (error) {
+    rmSync(tmp, { force: true });
+    throw error;
+  }
 }
 
 /** True when `--flag value` appears as an adjacent token pair in a shell command string. */
@@ -303,13 +326,9 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
   }
 
   function writeDocument(doc: Record<string, unknown>): void {
-    const tmp = path.join(path.dirname(configPath), `.${HOOKS_FILE}.${process.pid}.tmp`);
     try {
-      mkdirSync(path.dirname(configPath), { recursive: true });
-      writeFileSync(tmp, `${JSON.stringify(doc, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
-      renameSync(tmp, configPath);
+      writeFileAtomic(configPath, `${JSON.stringify(doc, null, 2)}\n`);
     } catch (error) {
-      rmSync(tmp, { force: true });
       throw new RsiError("hook_write_denied", "The hook configuration cannot be written.", {
         phase: "hook",
         details: { reason: error instanceof Error ? error.message : String(error) },
@@ -611,7 +630,7 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
       if (wroteIntent && bytes !== null) {
         // The original bytes are still in memory: put them back rather than leave a half state.
         try {
-          writeFileSync(configPath, bytes);
+          writeFileAtomic(configPath, bytes);
         } catch {
           // Leave the backup for manual recovery; the error below carries the reason.
         }
@@ -678,7 +697,7 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
       rmSync(configPath, { force: true });
       removed = true;
     } else if (canRestoreWhole && row.backupPath !== null && backupDoc !== null) {
-      writeFileSync(configPath, readFileSync(row.backupPath));
+      writeFileAtomic(configPath, readFileSync(row.backupPath));
       removed = true;
     } else {
       const stripped = withoutHandler(doc, row);

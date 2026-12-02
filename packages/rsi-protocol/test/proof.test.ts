@@ -6,7 +6,8 @@
  * - Step 1: a proof_version other than "1", a non-object, or a missing or mistyped member fails.
  * - Step 2: any edit left unsealed fails; so does a changed proof_sha256.
  * - Step 3: a benchmark that is not published, or a side measured on another Benchmark, fails.
- * - Step 4: score_strict needs a positive delta and no regressions; pareto needs pareto_improved
+ * - Step 4: the delta's score is candidate minus baseline within a floating tolerance; then
+ *   score_strict needs a positive delta and no regressions; pareto needs pareto_improved
  *   and no regressions; override_by_user needs all four override members and then passes even with
  *   regressions.
  * - Step 5: an approved proof needs no excluded sessions, messages and tool_calls fully available,
@@ -152,14 +153,28 @@ describe("step 4: the gate", () => {
   const regression = { case_id: "CASE-3", baseline_score: 80, candidate_score: 40 };
 
   it("score_strict with no improvement fails, and a zero delta is no improvement", () => {
-    expect(failure(resealed((p) => (p.delta.score = 0)))).toMatchObject({
+    for (const diff of [0, -3]) {
+      const proof = resealed((p) => {
+        p.candidate.metrics.score = p.baseline.metrics.score + diff;
+        p.candidate.evaluation_id = computeEvaluationId(p.candidate);
+        p.delta.score = diff;
+      });
+      expect(failure(proof)).toMatchObject({ step: 4, reason: "score_not_improved" });
+    }
+  });
+
+  it("a delta.score that is not candidate minus baseline fails before the gate", () => {
+    const verdict = failure(resealed((p) => (p.delta.score = 19.5)));
+    expect(verdict).toMatchObject({
       step: 4,
-      reason: "score_not_improved",
+      reason: "delta_score_mismatch",
+      details: { expected: "18.5", actual: "19.5" },
     });
-    expect(failure(resealed((p) => (p.delta.score = -3)))).toMatchObject({
-      step: 4,
-      reason: "score_not_improved",
-    });
+  });
+
+  it("a delta.score within the floating tolerance of the metrics passes", () => {
+    const proof = resealed((p) => (p.delta.score = 18.5 + 1e-9));
+    expect(verifyVerificationProof(proof, PRFC_CONTEXT)).toEqual({ ok: true });
   });
 
   it("score_strict with any regression fails even when the total score rose", () => {
@@ -170,6 +185,8 @@ describe("step 4: the gate", () => {
   it("pareto passes on pareto_improved even when the headline score did not rise", () => {
     const proof = resealed((p) => {
       p.gate_policy = "pareto";
+      p.candidate.metrics.score = p.baseline.metrics.score - 1;
+      p.candidate.evaluation_id = computeEvaluationId(p.candidate);
       p.delta.score = -1;
     });
     expect(verifyVerificationProof(proof, PRFC_CONTEXT)).toEqual({ ok: true });
@@ -202,6 +219,8 @@ describe("step 4: the gate", () => {
     const proof = resealed((p) => {
       p.gate_decision = "override_by_user";
       p.regressions = [regression];
+      p.candidate.metrics.score = p.baseline.metrics.score - 5;
+      p.candidate.evaluation_id = computeEvaluationId(p.candidate);
       p.delta.score = -5;
       p.override = override;
     });
@@ -280,7 +299,7 @@ describe("step 4: the gate", () => {
         p.candidate.evaluation_id = computeEvaluationId(p.candidate);
         p.delta.score = 10;
       });
-      expect(failure(proof)).toMatchObject({ step: 4, reason: "score_not_improved" });
+      expect(failure(proof)).toMatchObject({ step: 4, reason: "delta_score_mismatch" });
     }
   });
 
@@ -552,7 +571,12 @@ describe("step 7: the assets", () => {
 
 describe("step 8: the evaluation_ids", () => {
   it("a baseline whose claims do not reproduce its evaluation_id fails", () => {
-    const verdict = failure(resealed((p) => (p.baseline.metrics.score = 70)));
+    const verdict = failure(
+      resealed((p) => {
+        p.baseline.metrics.score = 70;
+        p.delta.score = p.candidate.metrics.score - p.baseline.metrics.score;
+      }),
+    );
     expect(verdict).toMatchObject({
       step: 8,
       reason: "evaluation_id_mismatch",

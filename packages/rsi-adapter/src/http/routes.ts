@@ -243,18 +243,66 @@ function requestedAgent(requested: unknown, bound: string | undefined): string |
   return bound ?? null;
 }
 
+/** Request-body caps: ordinary calls are small; eval carries a whole workspace. */
+const DEFAULT_BODY_LIMIT = 2 * 1024 * 1024;
+const LARGE_BODY_LIMIT = 32 * 1024 * 1024;
+
+function bodyLimitFor(phase: RsiErrorPhase): number {
+  // Push has its own 20 MiB route middleware; the reader uses the same cap for chunked bodies.
+  if (phase === "push") return SKILLS_PUSH_BODY_LIMIT;
+  return phase === "eval" ? LARGE_BODY_LIMIT : DEFAULT_BODY_LIMIT;
+}
+
+function payloadTooLarge(phase: RsiErrorPhase, limit: number): RsiError {
+  return new RsiError(
+    "payload_too_large",
+    `The request body exceeds the ${limit / (1024 * 1024)} MB limit.`,
+    { phase },
+  );
+}
+
+/**
+ * Reads the body while counting bytes. A declared content-length over the phase's limit is
+ * refused before any read; otherwise the stream is cut off the moment it passes the limit, so
+ * memory stays bounded by the limit rather than by what the client sends.
+ */
+async function readBodyText(c: Context, phase: RsiErrorPhase): Promise<string> {
+  const limit = bodyLimitFor(phase);
+  const declared = c.req.header("content-length");
+  if (declared !== undefined) {
+    const length = Number(declared);
+    if (Number.isFinite(length) && length > limit) throw payloadTooLarge(phase, limit);
+  }
+  const body = c.req.raw.body;
+  if (body === null) return "";
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel().catch(() => undefined);
+        throw payloadTooLarge(phase, limit);
+      }
+      chunks.push(value);
+    }
+  } catch (error) {
+    if (error instanceof RsiError) throw error;
+    throw new RsiError("invalid_request", "The request body cannot be read.", { phase });
+  }
+  return Buffer.concat(chunks, total).toString("utf8");
+}
+
 /** Reads the body once. An absent or empty body is `undefined` only when it is optional. */
 async function readJsonBody(
   c: Context,
   phase: RsiErrorPhase,
   options: { optional?: boolean } = {},
 ): Promise<unknown> {
-  let raw: string;
-  try {
-    raw = await c.req.text();
-  } catch {
-    throw new RsiError("invalid_request", "The request body cannot be read.", { phase });
-  }
+  const raw = await readBodyText(c, phase);
   if (raw.trim() === "") {
     if (options.optional === true) return undefined;
     throw new RsiError("invalid_request", "The request body must be valid JSON.", { phase });

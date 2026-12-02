@@ -4,6 +4,7 @@
  * - Given unsupported hook/eval routes or unknown /v1 paths, enforces auth first then responds
  *   with 501 unsupported_capability or 404 JSON error envelopes.
  * - Given non-JSON or oversized (> 20 MiB) /v1/skills/push payloads, responds with 415 or 413.
+ * - Given a non-eval body over the 2 MiB default cap, responds with 413 payload_too_large.
  * - Given trustedProofKeys on the HTTP surface, /v1/skills/push refuses unsigned or forged
  *   proofs with 422 verification_gate_failed and accepts validly Ed25519-signed proofs.
  * - Given RSI_ADAPTER_TRUSTED_PROOF_KEYS (map or { keys: [...] }), file paths, and
@@ -372,6 +373,19 @@ describe("adapter HTTP routes", () => {
     expect(huge.status).toBe(413);
     expect((await errorOf(huge)).code).toBe("skill_too_large");
   }, 30_000);
+
+  it("rejects a non-eval body over the 2 MiB default with 413", async () => {
+    const application = await app();
+    const huge = await application.request("/v1/traces/list", {
+      method: "POST",
+      headers: { authorization: `Bearer ${FULL}`, "content-type": "application/json" },
+      body: Buffer.alloc(2 * 1024 * 1024 + 1, 0x78),
+    });
+    expect(huge.status).toBe(413);
+    const body = await errorOf(huge);
+    expect(body.code).toBe("payload_too_large");
+    expect(body.phase).toBe("pull_traces");
+  });
 
   it("enforces Ed25519 VerificationProof signatures over HTTP /v1/skills/push", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "rsi-http-sig-"));

@@ -4,6 +4,7 @@
  * - A synchronous `POST /v1/eval/run` answers 200 with the result.
  * - An asynchronous one answers 202 with `{ job_id, state: "queued" }`.
  * - `GET /v1/eval/jobs/:job_id` returns the stored job; an unknown id is 404 `job_not_found`.
+ * - A body over the 32 MiB eval cap is refused 413 `payload_too_large`.
  * - Without the eval capability both answer 501 after the token check.
  */
 import { describe, expect, it } from "vitest";
@@ -101,7 +102,7 @@ function makeApp(evalRun: boolean) {
   });
 }
 
-async function post(app: ReturnType<typeof makeApp>, body: string): Promise<Response> {
+async function post(app: ReturnType<typeof makeApp>, body: string | Uint8Array): Promise<Response> {
   return await app.request("/v1/eval/run", {
     method: "POST",
     headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
@@ -141,6 +142,14 @@ describe("eval HTTP surface", () => {
       "job_not_found",
     );
   });
+
+  it("rejects a body over the 32 MiB eval limit with 413 payload_too_large", async () => {
+    const response = await post(makeApp(true), Buffer.alloc(32 * 1024 * 1024 + 1, 0x78));
+    expect(response.status).toBe(413);
+    const body = (await response.json()) as { error: { code: string; phase: string } };
+    expect(body.error.code).toBe("payload_too_large");
+    expect(body.error.phase).toBe("eval");
+  }, 30_000);
 
   it("answers 501 when the capability is off", async () => {
     const app = makeApp(false);

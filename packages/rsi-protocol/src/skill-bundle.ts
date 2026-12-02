@@ -38,7 +38,8 @@ export type SkillBundleResult =
 const NAME = /^[A-Za-z0-9_-]+$/;
 const DRIVE_LETTER = /^[A-Za-z]:/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
-const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
+/** Windows device names, matched against one path segment at a time (`CON`, `NUL.txt`, `COM1`). */
+export const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 
 const invalid = (reason: string, rel_path?: string): SkillBundleResult => ({

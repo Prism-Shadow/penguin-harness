@@ -18,6 +18,7 @@
  *   survive, nothing is padded with [] or "", and each domain has a gap.
  * - Given one domain hidden, exactly that domain's records and header fields go.
  * - Given partial, the records stay and a gap is added only when the source named none.
+ * - A gap carried over for a domain that is now available is dropped, not merged into the output.
  * - Given a domain the map leaves out, it is treated as unknown.
  * - Given skill_usage: an empty active_skills survives only under available.
  * - The digests of the filtered snapshot cover the filtered content, and filtering again changes nothing.
@@ -486,6 +487,13 @@ describe("visibility filter", () => {
       expect(payloadTypes(out)).not.toContain("subagent");
       expect(out.gaps).toEqual([{ domain: "subagents", reason: "unreported" }]);
     });
+  });
+
+  it("drops a stale gap for a domain the effective visibility marks available", () => {
+    const out = filterSnapshotByVisibility(
+      snapshotWith({}, { gaps: [{ domain: "messages", reason: "not_captured" }] }),
+    );
+    expect(out).not.toHaveProperty("gaps");
   });
 
   describe("an empty skill list", () => {

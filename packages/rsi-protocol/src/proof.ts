@@ -108,7 +108,16 @@ export function verifyVerificationProof(
     }
   }
 
-  // 4. The gate: the policy's improvement, or a complete human override.
+  // 4. The gate: the delta is candidate minus baseline, then the policy's improvement or a
+  // complete human override.
+  const expectedDelta = parsed.candidate.metrics.score - parsed.baseline.metrics.score;
+  const deltaDrift = Math.abs(parsed.delta.score - expectedDelta);
+  if (deltaDrift > 1e-6 * Math.max(1, Math.abs(parsed.delta.score), Math.abs(expectedDelta))) {
+    return fail(4, "delta_score_mismatch", {
+      expected: String(expectedDelta),
+      actual: String(parsed.delta.score),
+    });
+  }
   const gate = checkGate(parsed);
   if (gate !== null) return fail(4, gate.reason, gate.details);
 
