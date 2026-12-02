@@ -4,8 +4,10 @@
  * Compatibility owner: the Workbench maintainers. Keep through 0.2.x; remove when the minimum
  * supported data version is 0.3 and upgrades from Workflow builds no longer need conversion.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import fs from "node:fs/promises";
 import path from "node:path";
+import type { GitEngine } from "@prismshadow/penguin-core/plugin";
 import { migrateWorkbenchesIntoState } from "./migrate-state.js";
 import { readFolder } from "./store.js";
 
@@ -97,25 +99,59 @@ async function convertHistory(base: string): Promise<void> {
   }
 }
 
-/** The run in flight per Agent directory: every caller for one Agent awaits the same run. */
-const running = new Map<string, Promise<void>>();
+const agentMutations = new Map<string, Promise<unknown>>();
+const activeAgentLocks = new AsyncLocalStorage<Set<string>>();
+
+/**
+ * Single reentrant per-Agent barrier serializing migrations, workbench filesystem mutations
+ * (upload, rollback, delete, switches, settings), and Agent archive overwrites.
+ */
+export async function serializeAgentWorkbenches<T>(
+  agentDir: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  // Resolve the on-disk canonical path so case-variant Agent IDs on macOS/Windows share one
+  // barrier while distinct IDs on case-sensitive filesystems stay separate.
+  const key = await fs.realpath(agentDir).catch(() => path.resolve(agentDir));
+  const held = activeAgentLocks.getStore();
+  if (held?.has(key)) return run();
+  const next = (agentMutations.get(key) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(() => {
+      const nextHeld = new Set(held);
+      nextHeld.add(key);
+      return activeAgentLocks.run(nextHeld, run);
+    });
+  agentMutations.set(key, next);
+  void next
+    .finally(() => {
+      if (agentMutations.get(key) === next) agentMutations.delete(key);
+    })
+    .catch(() => undefined);
+  return next;
+}
 
 /**
  * Every one-time step an Agent's workbenches need, in order: the Workflow conversion, then the
- * move into Agent State (./migrate-state.ts). Any caller may await it before touching the
- * workbenches, concurrently with others.
+ * move into Agent State (./migrate-state.ts). Serialized on the per-Agent barrier so it never
+ * races Agent archive overwrites or folder mutations.
  */
-export function migrateWorkbenches(agentDir: string): Promise<void> {
-  const key = path.resolve(agentDir);
-  const inFlight = running.get(key);
-  if (inFlight) return inFlight;
-  const run = (async () => {
+export function migrateWorkbenches(
+  agentDir: string,
+  engine?: GitEngine | (() => GitEngine),
+): Promise<string[]> {
+  return serializeAgentWorkbenches(agentDir, async () => {
     // What the conversion has just published, the server wrote: no Agent is writing it.
     const converted = await convertWorkflows(agentDir);
-    await migrateWorkbenchesIntoState(agentDir, { settled: converted });
-  })().finally(() => running.delete(key));
-  running.set(key, run);
-  return run;
+    let settledBefore: number | undefined;
+    if (!converted) {
+      const completeStat = await fs
+        .stat(path.join(agentDir, ".workbench-migration", "complete"))
+        .catch(() => null);
+      if (completeStat !== null) settledBefore = completeStat.mtimeMs + 1_000;
+    }
+    return migrateWorkbenchesIntoState(agentDir, { settled: converted, settledBefore, engine });
+  });
 }
 
 /** True when this call published the converted folders. */

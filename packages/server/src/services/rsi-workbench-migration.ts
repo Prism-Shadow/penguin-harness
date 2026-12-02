@@ -207,8 +207,9 @@ async function migrateProject(
   for (const agentId of await agentIds(root, projectId)) {
     await replaceInRepoWorkbench(deps, projectId, agentId, plugin);
   }
-  if (installsWhereMissing()) await installOnce(deps, projectId, plugin);
-  if (await moveBenchmarks(deps, projectId)) ledger.finish(MIGRATION, projectId, now());
+  const installed = installsWhereMissing() ? await installOnce(deps, projectId, plugin) : true;
+  const moved = await moveBenchmarks(deps, projectId);
+  if (installed && moved) ledger.finish(MIGRATION, projectId, now());
 }
 
 async function hasDefaultAgent(root: string, projectId: string): Promise<boolean> {
@@ -312,17 +313,23 @@ async function replaceInRepoWorkbench(
   );
 }
 
-/** Step 2 (see the module header and {@link installsWhereMissing}). */
+/** Step 2 (see the module header and {@link installsWhereMissing}). Returns false when deferred. */
 async function installOnce(
   deps: RsiWorkbenchMigrationDeps,
   projectId: string,
   plugin: LibraryPlugin,
-): Promise<void> {
+): Promise<boolean> {
   const { root, ledger, log, now } = deps;
-  if (finished(ledger, INSTALL, projectId)) return;
+  if (finished(ledger, INSTALL, projectId)) return true;
   const home = agentDir(root, projectId, DEFAULT_AGENT_ID);
   // As the install route does: a folder in the layout before Agent State moves first.
-  await migrateWorkbenches(home);
+  const pending = await migrateWorkbenches(home);
+  if (pending.some((id) => id.toLowerCase() === WORKBENCH.toLowerCase())) {
+    log(
+      `[rsi-workbench] ${projectId}: ${DEFAULT_AGENT_ID}'s legacy ${WORKBENCH} workbench has unimported history; deferring ${PLUGIN} install until the history engine migrates it`,
+    );
+    return false;
+  }
   const dir = path.join(workbenchesDir(root, projectId, DEFAULT_AGENT_ID), WORKBENCH);
   if ((await lstatOrNull(dir)) === null) {
     // The install replaces an unedited copy of the plugin's Skills; an edited one stays, and its
@@ -353,6 +360,7 @@ async function installOnce(
     }
   }
   ledger.finish(INSTALL, projectId, now());
+  return true;
 }
 
 /** Answers whether the move is done; false leaves it for the next start (see the module header). */

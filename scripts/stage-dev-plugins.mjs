@@ -40,6 +40,7 @@ function checkoutCodePlugins() {
     const manifestFile = path.join(dir, "package.json");
     if (!fs.existsSync(manifestFile)) continue;
     const pkg = JSON.parse(fs.readFileSync(manifestFile, "utf8"));
+    if (pkg.private === true) continue;
     if (pkg.main === undefined && pkg.exports === undefined) continue;
     if (Object.keys(pkg.dependencies ?? {}).length > 0) continue;
     const table = core.readPluginTable(dir);
@@ -65,6 +66,13 @@ for (const plugin of plugins) {
   for (const rel of ["package.json", ...plugin.files]) {
     const from = path.join(plugin.dir, rel);
     if (fs.existsSync(from)) fs.cpSync(from, path.join(target, rel), { recursive: true });
+  }
+  // If a developer built a local native addon (e.g. `pnpm --filter @penguinharness/agent-state-gix
+  // build:native`), carry `native/index.node` into the dev prefix so the staged facade can load it.
+  const localAddon = path.join(plugin.dir, "native", "index.node");
+  if (fs.existsSync(localAddon)) {
+    fs.mkdirSync(path.join(target, "native"), { recursive: true });
+    fs.copyFileSync(localAddon, path.join(target, "native", "index.node"));
   }
 }
 const dependencies = Object.fromEntries(plugins.map((p) => [p.name, p.version]));

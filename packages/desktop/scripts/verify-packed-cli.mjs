@@ -224,6 +224,43 @@ for (const app of dirs) {
     );
   }
 
+  // Verify the builtin gitoxide facade plugin and its architecture-matched backing binary are
+  // present in the packed app prefix BEFORE checking whether the launcher runs on this host, so
+  // cross-arch bundles are structurally verified even when their launcher cannot execute here.
+  const gixPlugin = path.join(app, "plugins/node_modules/@penguinharness/agent-state-gix");
+  let gixRunnable = false;
+  if (!fs.existsSync(path.join(gixPlugin, "package.json"))) {
+    problems.push(`${app}: builtin @penguinharness/agent-state-gix plugin is missing.`);
+  } else {
+    const gixMod = await import(pathToFileURL(path.join(gixPlugin, "dist/index.js")).href);
+    const hostTriple = gixMod.hostTargetTriple();
+    const bundleTriple =
+      process.platform === "darwin"
+        ? app.includes("mac-arm64")
+          ? "aarch64-apple-darwin"
+          : "x86_64-apple-darwin"
+        : hostTriple;
+    const backingPkg = bundleTriple ? gixMod.TARGET_PACKAGES[bundleTriple] : undefined;
+    const backingDir = backingPkg
+      ? path.join(app, "plugins/node_modules", ...backingPkg.split("/"))
+      : null;
+    if (!backingDir || !fs.existsSync(path.join(backingDir, "index.node"))) {
+      if (process.env.PENGUIN_PLUGIN_TARBALLS) {
+        problems.push(`${app}: plugin target dep ${backingPkg ?? bundleTriple} is missing.`);
+      } else {
+        console.log(
+          `[verify-packed-cli] ${app}: @penguinharness/agent-state-gix present (target dep ${backingPkg ?? "n/a"} not staged for this runner).`,
+        );
+      }
+    } else if (bundleTriple === hostTriple) {
+      gixRunnable = true;
+    } else {
+      console.log(
+        `[verify-packed-cli] ${app}: verified presence of cross-arch target dep ${backingPkg} (skipping host execution).`,
+      );
+    }
+  }
+
   const launcher =
     process.platform === "win32"
       ? path.join(app, "bin", "penguin.cmd")
@@ -254,21 +291,15 @@ for (const app of dirs) {
   }
   ran += 1;
   console.log(`[verify-packed-cli] ${app}: penguin --version -> ${printed}`);
-  // Exercise the native engine from the server's installed prefix, with no PATH Git or network.
-  const gitPlugin = path.join(app, "plugins/node_modules/@penguinharness/agent-state-git");
-  // A macOS app carries Git for its own architecture alone (build/mac-native-git.cjs), so the
-  // other architecture's app, whose launcher Rosetta may still have run, has none for this Node.
-  const hostGit = path.join(gitPlugin, "dist/native", `${process.platform}-${process.arch}`);
-  if (process.platform === "darwin" && !fs.existsSync(hostGit)) {
-    console.log(`[verify-packed-cli] ${app}: built for another architecture, native Git not run.`);
-    continue;
-  }
-  const gitSmoke = spawnSync(
+  if (!gixRunnable) continue;
+  const gixSmoke = spawnSync(
     process.execPath,
-    [path.resolve(pkgDir, "../../plugins/agent-state-git/test/packed.mjs"), gitPlugin],
+    [path.resolve(pkgDir, "../../plugins/agent-state-gix/test/packed.mjs"), gixPlugin],
     { stdio: "inherit" },
   );
-  if (gitSmoke.status !== 0) problems.push(`${app}: native Git failed to save and read a version.`);
+  if (gixSmoke.status !== 0) {
+    problems.push(`${app}: native gitoxide plugin failed to save and read a version.`);
+  }
 }
 
 if (ran === 0 && problems.length === 0) {
