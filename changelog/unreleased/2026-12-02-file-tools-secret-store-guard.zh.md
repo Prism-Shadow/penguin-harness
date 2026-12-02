@@ -3,6 +3,7 @@
 - **Date:** 2026-12-02
 - **Type:** fix
 - **Scope:** `core`
+- **PR:** [#2025](https://github.com/Prism-Shadow/penguin-harness/pull/2025)
 - **Issue:** [#2014](https://github.com/Prism-Shadow/penguin-harness/issues/2014)
 
 [English](2026-12-02-file-tools-secret-store-guard.md)
