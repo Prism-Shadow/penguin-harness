@@ -25,13 +25,15 @@ Read `artspec.config.json` at the repository root first to learn this repository
 ## Core Rules
 
 1. **Separate design from implementation**: An RFC and its implementation code ship in separate pull requests.
-2. **Filename & numbering**:
+2. **Filename, numbering & labels**:
    - Name files `<PREFIX>-NNNN-<kebab-slug>.md` (and `<PREFIX>-NNNN-<kebab-slug>.<lang>.md` for every secondary language in `languages`).
-   - Pick the next unused 4-digit number across both landed files and open `request-for-comments` PRs. Never reuse a retired or existing number.
+   - Run `pnpm --filter @prismshadow/penguin-landing exec artspec allocate-rfc` to allocate the **first unused 4-digit number** across landed files and **OPEN** `request-for-comments` PRs (**CLOSED** unmerged PRs are excluded and their numbers are reusable).
+   - **Collision resolution**: if two open PRs pick the same RFC number, the **smaller PR number wins**. Re-run `pnpm --filter @prismshadow/penguin-landing exec artspec allocate-rfc --fix` on the losing PR branch to renumber its files, internal references, and `taxonomy.json` to the next unused number.
+   - **Mutually-exclusive PR labels**: `request-for-comments` marks PRs introducing a **new** RFC; `rfc-revision` marks PRs **revising** existing landed RFC(s). They are never applied to the same PR.
 3. **Immutable static header — NEVER write PR links or revisions by hand**:
    - Keep only timeless metadata at the top: `Feature Name`, `Start Date`, optional `Category` (required when `<rfcs.dir>/taxonomy.json` exists and the RFC is not listed there — set to a valid group path or parent RFC such as `Modules & Plugins` or `PRFC-0003`), and optional `Related` RFC links.
    - **Forbidden in headers**: `RFC PR`, `PRFC PR`, `Implementation PR`, `Updated by`, `Rev`, `修订`, or provenance blockquotes. CI rejects them.
-   - The site computes **Version** (highest SemVer under `## Changes`), **Latest PR** and per-version release PRs (all PRs labeled `rfcs.label` or touching the RFC file), and **Updated** date automatically.
+   - The site computes **Version** (highest SemVer under `## Changes`), **Latest PR** and per-version release PRs (all PRs labeled `request-for-comments` or `rfc-revision` touching the RFC file), and **Updated** date automatically.
 4. **Optional `## Invariants`** (or localized heading configured in `rfcs.headings`):
    - Omit when the design carries no permanent property.
    - When present, include only properties that pass three checks: **speaks concepts** (references defined concepts, not file paths), **matters** (breaking it defeats the RFC's purpose), and **survives implementation** (holds even if every implementing file is rewritten).

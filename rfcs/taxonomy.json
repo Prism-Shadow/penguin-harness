@@ -78,6 +78,10 @@
           {
             "key": "PRFC-0046-configurable-compaction",
             "rfcId": "PRFC-0046-configurable-compaction"
+          },
+          {
+            "key": "PRFC-0047-on-demand-mcp",
+            "rfcId": "PRFC-0047-on-demand-mcp"
           }
         ]
       },

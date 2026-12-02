@@ -27,12 +27,12 @@ Each document keeps its title line (`# PRFC-NNNN …`), metadata bullets and bod
 An RFC page shows three facts above the body, none of them written in the document:
 
 - **Current version** — the highest `### vX.Y.Z` under `## Changes`.
-- **Related PRs** — every pull request labeled `request-for-comments` that edits the document. A workflow adds the existing `request-for-comments` label automatically when a pull request touches `rfcs/PRFC-NNNN-*.md`.
+- **Related PRs** — every pull request labeled `request-for-comments` (new RFC) or `rfc-revision` (revision to an existing RFC) that edits the document. The labeling workflow applies exactly one of the two labels automatically — they are mutually exclusive and never appear on the same PR.
 - **Update time** — the last date one of those pull requests was opened or merged into `main`; a closed, unmerged pull request does not count.
 
 A change to a document's body raises its version; a change to its header alone does not.
 
 ## Numbering
 
-Numbers and filenames carry over from the design repository unchanged. The number `0013` is retired: the HMR RFC was drafted as PRFC-0013 and renumbered to PRFC-0002 before it landed.
+Run `pnpm --filter @prismshadow/penguin-landing exec artspec allocate-rfc` to get the first unused 4-digit number across landed RFCs and **open** `request-for-comments` PRs (closed unmerged PRs are excluded). If two open PRs pick the same number, the **smaller PR number wins**; run `artspec allocate-rfc --fix` on the losing branch to renumber automatically.
 

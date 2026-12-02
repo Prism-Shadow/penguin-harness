@@ -844,7 +844,7 @@ describe("refreshRfcPrStatusCache", () => {
     expect(result.fetched).toBe(true);
     expect(graphql).toHaveBeenCalledTimes(2);
     const listQuery = String(graphql.mock.calls[0]?.[0] ?? "");
-    expect(listQuery).toContain('labels: ["request-for-comments"]');
+    expect(listQuery).toContain('labels: ["request-for-comments", "rfc-revision"]');
     expect(listQuery).toContain("pr_1875: pullRequest(number: 1875)");
     expect(listQuery).not.toContain("pr_1228:");
     const blobQuery = String(graphql.mock.calls[1]?.[0] ?? "");
