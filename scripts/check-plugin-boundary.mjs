@@ -499,21 +499,21 @@ function resourcesClaimCallsOf(setup) {
     }
   }
 
-  const isScopeBoundary = (node) =>
-    ts.isBlock(node) ||
-    ts.isFunctionDeclaration(node) ||
-    ts.isFunctionExpression(node) ||
-    ts.isArrowFunction(node) ||
-    ts.isMethodDeclaration(node) ||
-    ts.isForStatement(node) ||
-    ts.isForInStatement(node) ||
-    ts.isForOfStatement(node);
-
   const isFunctionBoundary = (node) =>
     ts.isFunctionDeclaration(node) ||
     ts.isFunctionExpression(node) ||
     ts.isArrowFunction(node) ||
-    ts.isMethodDeclaration(node);
+    ts.isMethodDeclaration(node) ||
+    ts.isConstructorDeclaration(node) ||
+    ts.isGetAccessorDeclaration(node) ||
+    ts.isSetAccessorDeclaration(node);
+
+  const isScopeBoundary = (node) =>
+    ts.isBlock(node) ||
+    isFunctionBoundary(node) ||
+    ts.isForStatement(node) ||
+    ts.isForInStatement(node) ||
+    ts.isForOfStatement(node);
 
   const isVarDeclarationList = (list) =>
     ts.isVariableDeclarationList(list) &&
@@ -532,6 +532,10 @@ function resourcesClaimCallsOf(setup) {
           : undefined;
       const hoisted = list !== undefined && isVarDeclarationList(list);
       for (const d of list?.declarations ?? []) {
+        // In a plain `for (var x; ...)` with no initializer, JS leaves an existing binding
+        // in the enclosing function scope untouched; for-in / for-of assigns on every step, and
+        // `let`/`const` always creates a fresh lexical binding inside the loop.
+        if (hoisted && ts.isForStatement(node) && d.initializer === undefined) continue;
         declarePattern(
           d.name,
           d.initializer !== undefined

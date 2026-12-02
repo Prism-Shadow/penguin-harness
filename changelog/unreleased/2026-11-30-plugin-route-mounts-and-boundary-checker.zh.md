@@ -3,6 +3,7 @@
 - **Date:** 2026-11-30
 - **Type:** refactor
 - **Scope:** `server`, `plugins`, `scripts`
+- **PR:** [#2002](https://github.com/Prism-Shadow/penguin-harness/pull/2002)
 
 [English](2026-11-30-plugin-route-mounts-and-boundary-checker.md)
 

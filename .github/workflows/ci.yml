@@ -117,6 +117,10 @@ jobs:
       # base skips the library-edge comparison; plugin violations stay zero regardless.)
       - name: Plugin & library boundaries
         run: |
+          if [ -n '${{ inputs.ref }}' ] && [ ! -f scripts/check-plugin-boundary.mjs ]; then
+            echo "Skipping plugin boundary check: scripts/check-plugin-boundary.mjs absent in older ref"
+            exit 0
+          fi
           base=''
           if [ '${{ github.event_name }}' = 'pull_request' ]; then
             base='${{ github.event.pull_request.base.sha }}'

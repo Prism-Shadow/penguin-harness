@@ -986,3 +986,61 @@ describe("R4 fixes (function-scoped var hoisting & dotted parent dirs)", () => {
     );
   });
 });
+
+describe("R5 fixes (initializer-free for-var no-clobber & constructor/accessor fn scope)", () => {
+  it("does not clobber an outer var binding on initializer-free for (var res;)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "boundary-for-var-"));
+    try {
+      const file = join(dir, "plugins", "demo", "src", "index.ts");
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(
+        file,
+        [
+          "export class DemoModule {",
+          "  setup(ctx: any) {",
+          "    var res = ctx.resources;",
+          "    for (var res; false; ) {}",
+          "    res.claim('kept');",
+          "  }",
+          "}",
+        ].join("\n"),
+      );
+      const violations = scanFile(file, "plugins/demo", dir);
+      assert.ok(violations.some((v) => v.rule === "no-direct-resources-claim"));
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("isolates var declarations inside nested class constructors and accessors", () => {
+    const dir = mkdtempSync(join(tmpdir(), "boundary-ctor-var-"));
+    try {
+      const file = join(dir, "plugins", "demo", "src", "index.ts");
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(
+        file,
+        [
+          "export class DemoModule {",
+          "  setup(ctx: any) {",
+          "    var res = ctx.resources;",
+          "    class Helper {",
+          "      constructor() { var res = { claim() {} }; res.claim(); }",
+          "      get x() { var res = { claim() {} }; return res; }",
+          "    }",
+          "    void Helper;",
+          "    res.claim('outer');",
+          "  }",
+          "}",
+        ].join("\n"),
+      );
+      const violations = scanFile(file, "plugins/demo", dir);
+      assert.equal(
+        violations.filter((v) => v.rule === "no-direct-resources-claim").length,
+        1,
+        "only the outer res.claim must be flagged, not the nested constructor/getter locals",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
