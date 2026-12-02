@@ -1177,4 +1177,52 @@ describe("R7 fixes (assignment aliases & standalone initializer-free var shadow)
     ]);
     assert.equal(violations.length, 0);
   });
+
+  it("R9 MAJOR-1: synchronous nested function (IIFE) assigning ctx.resources propagates to outer binding", () => {
+    const violations = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    let res: any = {};",
+      "    (() => { res = ctx.resources; })();",
+      '    res.claim("x");',
+      "  }",
+      "}",
+    ]);
+    assert.ok(violations.some((v) => v.rule === "no-direct-resources-claim"));
+  });
+
+  it("R9 MINOR-1: array destructuring and array assignment propagate tracked aliases", () => {
+    const v1 = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    const [res] = [ctx.resources];",
+      '    res.claim("x");',
+      "  }",
+      "}",
+    ]);
+    assert.ok(v1.some((v) => v.rule === "no-direct-resources-claim"));
+    const v2 = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    let res: any;",
+      "    [res] = [ctx.resources];",
+      '    res.claim("x");',
+      "  }",
+      "}",
+    ]);
+    assert.ok(v2.some((v) => v.rule === "no-direct-resources-claim"));
+  });
+
+  it("R9 MINOR-2: switch CaseBlock lexical bindings do not overwrite outer tracked aliases", () => {
+    const violations = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    let res = ctx.resources;",
+      "    switch (1) { case 1: let res = {}; void res; break; }",
+      '    res.claim("x");',
+      "  }",
+      "}",
+    ]);
+    assert.ok(violations.some((v) => v.rule === "no-direct-resources-claim"));
+  });
 });

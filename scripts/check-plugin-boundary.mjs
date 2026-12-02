@@ -470,7 +470,26 @@ function resourcesClaimCallsOf(setup) {
     if (preserveExisting && scopes[scopes.length - 1].map.has(text)) return;
     scopes[scopes.length - 1].map.set(text, kind);
   };
-  const declarePattern = (name, kind, hoisted = false, preserveExisting = false) => {
+  const unwrapExpr = (e) => {
+    let cur = e;
+    while (
+      ts.isParenthesizedExpression(cur) ||
+      ts.isAsExpression(cur) ||
+      ts.isTypeAssertionExpression(cur) ||
+      ts.isNonNullExpression(cur) ||
+      ts.isSatisfiesExpression(cur)
+    ) {
+      cur = cur.expression;
+    }
+    return cur;
+  };
+  const declarePattern = (
+    name,
+    kind,
+    hoisted = false,
+    preserveExisting = false,
+    initExpr = null,
+  ) => {
     if (ts.isIdentifier(name)) {
       declare(name.text, kind, hoisted, preserveExisting);
     } else if (ts.isObjectBindingPattern(name)) {
@@ -487,11 +506,22 @@ function resourcesClaimCallsOf(setup) {
         }
       }
     } else if (ts.isArrayBindingPattern(name)) {
-      for (const element of name.elements) {
+      const unwrapped = initExpr !== null ? unwrapExpr(initExpr) : null;
+      const arrEls =
+        unwrapped !== null && ts.isArrayLiteralExpression(unwrapped) ? unwrapped.elements : null;
+      name.elements.forEach((element, idx) => {
         if (ts.isBindingElement(element)) {
-          declarePattern(element.name, BINDING.OPAQUE, hoisted, preserveExisting);
+          const elExpr =
+            arrEls !== null && element.dotDotDotToken === undefined && idx < arrEls.length
+              ? arrEls[idx]
+              : null;
+          const elKind =
+            elExpr !== null && !ts.isOmittedExpression(elExpr) && !ts.isSpreadElement(elExpr)
+              ? bindingKindOfExpression(elExpr, lookup)
+              : BINDING.OPAQUE;
+          declarePattern(element.name, elKind, hoisted, preserveExisting, elExpr);
         }
-      }
+      });
     }
   };
   if (ts.isIdentifier(param)) {
@@ -520,6 +550,7 @@ function resourcesClaimCallsOf(setup) {
     ts.isBlock(node) ||
     isFunctionBoundary(node) ||
     ts.isCatchClause(node) ||
+    ts.isCaseBlock(node) ||
     ts.isForStatement(node) ||
     ts.isForInStatement(node) ||
     ts.isForOfStatement(node);
@@ -573,15 +604,25 @@ function resourcesClaimCallsOf(setup) {
           return;
         }
       }
-      // Inside a nested/deferred function, isolate assignments to outer bindings in the nested
-      // function's own scope so an uncalled helper cannot erase enclosing aliases after leaving it.
       if (fnFloor > 0) {
+        // Soundness lattice across nested functions: if a nested function (e.g. an IIFE) assigns a
+        // tracked DI binding to an outer variable, propagate the tracked taint to the enclosing
+        // binding so claims after it are still caught; if it assigns OPAQUE, isolate it inside the
+        // nested function so an uncalled helper cannot erase an enclosing tracked alias.
+        if (kind !== BINDING.OPAQUE) {
+          for (let i = fnFloor - 1; i >= 0; i -= 1) {
+            if (scopes[i].map.has(text)) {
+              scopes[i].map.set(text, kind);
+              return;
+            }
+          }
+        }
         scopes[fnFloor].map.set(text, kind);
         return;
       }
       declare(text, kind, true);
     };
-    const assignTarget = (lhs, kind) => {
+    const assignTarget = (lhs, kind, rhsExpr = null) => {
       if (ts.isIdentifier(lhs)) {
         assignName(lhs.text, kind);
       } else if (ts.isObjectLiteralExpression(lhs)) {
@@ -610,10 +651,21 @@ function resourcesClaimCallsOf(setup) {
           }
         }
       } else if (ts.isArrayLiteralExpression(lhs)) {
-        for (const el of lhs.elements) {
-          if (ts.isSpreadElement(el)) assignTarget(el.expression, BINDING.OPAQUE);
-          else if (!ts.isOmittedExpression(el)) assignTarget(el, BINDING.OPAQUE);
-        }
+        const unwrapped = rhsExpr !== null ? unwrapExpr(rhsExpr) : null;
+        const arrEls =
+          unwrapped !== null && ts.isArrayLiteralExpression(unwrapped) ? unwrapped.elements : null;
+        lhs.elements.forEach((el, idx) => {
+          if (ts.isSpreadElement(el)) {
+            assignTarget(el.expression, BINDING.OPAQUE);
+          } else if (!ts.isOmittedExpression(el)) {
+            const elExpr = arrEls !== null && idx < arrEls.length ? arrEls[idx] : null;
+            const elKind =
+              elExpr !== null && !ts.isOmittedExpression(elExpr) && !ts.isSpreadElement(elExpr)
+                ? bindingKindOfExpression(elExpr, lookup)
+                : BINDING.OPAQUE;
+            assignTarget(el, elKind, elExpr);
+          }
+        });
       }
     };
     if (ts.isVariableDeclaration(node)) {
@@ -621,7 +673,7 @@ function resourcesClaimCallsOf(setup) {
       if (node.initializer !== undefined) {
         const initKind = bindingKindOfExpression(node.initializer, lookup);
         visit(node.initializer);
-        declarePattern(node.name, initKind, hoisted);
+        declarePattern(node.name, initKind, hoisted, false, node.initializer);
         if (pushed) scopes.pop();
         return;
       } else {
@@ -636,7 +688,7 @@ function resourcesClaimCallsOf(setup) {
       const rhsKind = bindingKindOfExpression(node.right, lookup);
       visit(node.left);
       visit(node.right);
-      assignTarget(node.left, rhsKind);
+      assignTarget(node.left, rhsKind, node.right);
       if (pushed) scopes.pop();
       return;
     }
