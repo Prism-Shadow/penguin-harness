@@ -69,23 +69,10 @@ Read the templates in `references/template.en.md` (and `references/template.zh.m
 
 ## Title Style Guide
 
-Follow IETF RFC naming conventions: name the **durable subject** as a concise noun phrase, never a PR commit message or a stack of qualifiers.
+Name the durable subject as a concise noun phrase following IETF RFC conventions (~8,900 RFCs: ~31% plain noun phrases like `HTTP Semantics` [RFC 9110] / `HTTP/3` [RFC 9114]; ~55% relational with `for`/`in`/`:`/`over` like `URI: Generic Syntax` [RFC 3986] / `EPP Transport over QUIC` [RFC 10087]; <2% leading verbs; <1% trailing `Specification` in RFC 8000+). Avoid stacked qualifiers (`Optional`, `Automatic`, `Zero-Overhead`) and align the filename slug with the title.
 
-**Reference (empirical patterns across ~8,900 IETF RFCs):**
-- **Plain noun phrase (~31%)**: `HTTP Semantics` (RFC 9110), `HTTP/3` (RFC 9114), `The OAuth 2.0 Authorization Framework` (RFC 6749).
-- **Scoped / relational noun phrase (~55% combined)** — choose the preposition or colon that fits the relationship (`for` ~39%, `in` ~11%, `:` ~8%, `over` ~4%): `Uniform Resource Identifier (URI): Generic Syntax` (RFC 3986), `QUIC: A UDP-Based Multiplexed and Secure Transport` (RFC 9000), `Extensible Provisioning Protocol (EPP) Transport over QUIC` (RFC 10087).
-- **Rare / avoided in IETF**: leading verbs (`Add …` / `Implement …`, <2%) and filler `Specification` suffixes (<1% in RFC 8000+).
-
-**Harness examples:**
-- **Good (core concept):** `Tool Approval Policy`, `Session Checkpoints`, `Background Task Queue`
-- **Good (scoped / relational):** `Workspace Grants for Tool Approval`, `Branching Replay in Session Checkpoints`, `Tool Streaming over Local Sockets`
-- **Bad (stacked qualifiers / implementation adjectives):** `Optional Configurable Per-Session Safe Tool Approval Workflow`, `Zero-Overhead Automatic In-Memory Session Checkpointing System`
-- **Bad (PR/task phrasing or filler words):** `Add Persistent Background Task Execution Support for Agents`
-
-Rules of thumb:
-- Drop leading verbs (`Add`, `Support`, `Implement`, `Enable`) and trailing filler (`Specification`, `System`, `Support`, `Workflow`).
-- Avoid adjective piles (`Optional`, `Automatic`, `Configurable`, `Unified`, `Zero-Overhead`); if a mechanism or scope is the actual subject, state it plainly with `for` / `in` / `over` / `:`.
-- Keep the filename slug aligned with the title (e.g. `PRFC-NNNN-tool-approval-policy.md`).
+- **Good:** `Tool Approval Policy`, `Workspace Grants for Tool Approval`, `Branching Replay in Session Checkpoints`, `Tool Streaming over Local Sockets`
+- **Bad:** `Optional Configurable Per-Session Safe Tool Approval Workflow`, `Add Persistent Background Task Execution Support for Agents`
 
 ## Section Writing Guide
 
