@@ -344,9 +344,9 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
 
       const allEntries =
         (await this.listTree(opts.commitOid, opts.prefix, { withSize: true })) ?? [];
-      const wanted = opts.onlyPaths
-        ? allEntries.filter((e) => opts.onlyPaths!.includes(e.rel))
-        : allEntries;
+      const wanted = (
+        opts.onlyPaths ? allEntries.filter((e) => opts.onlyPaths!.includes(e.rel)) : allEntries
+      ).filter((e) => isSafeRelPath(e.rel));
       if (wanted.length === 0) return { files: [], totalBytes: 0 };
 
       const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-gitcl-idx-"));
@@ -360,7 +360,8 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           opts.destDir,
           "checkout-index",
           "-f",
-          ...(opts.onlyPaths ? ["--", ...wanted.map((e) => e.rel)] : ["-a"]),
+          "--",
+          ...wanted.map((e) => e.rel),
         ];
         await inBare(checkoutArgs, { extraEnv: idxEnv });
       } finally {
@@ -403,31 +404,70 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
       let addedWorktree = false;
       try {
         if (input.parent !== null) {
-          await inBare(["worktree", "add", "--detach", "-q", wt, input.parent]);
+          await inBare(["worktree", "add", "--detach", "--no-checkout", "-q", wt, input.parent]);
           addedWorktree = true;
+          await runGit(git, ["-C", wt, "read-tree", input.parent]);
         } else {
           await runGit(git, ["init", "-q", wt]);
         }
 
+        const toFullRel = (rel: string) => (input.prefix ? `${input.prefix}/${rel}` : rel);
         const targetRoot = input.prefix ? path.join(wt, ...input.prefix.split("/")) : wt;
+
         if (input.change.kind === "replace") {
-          if (input.prefix === "") {
-            for (const entry of await fs.readdir(wt)) {
-              if (entry !== ".git")
-                await fs.rm(path.join(wt, entry), { recursive: true, force: true });
-            }
-          } else {
-            await fs.rm(targetRoot, { recursive: true, force: true });
+          if (input.parent !== null) {
+            await runGit(git, [
+              "-C",
+              wt,
+              "rm",
+              "--cached",
+              "-r",
+              "-f",
+              "-q",
+              "--ignore-unmatch",
+              "--",
+              input.prefix || ".",
+            ]);
           }
-          for (const f of filesToWrite) await writeCommitFile(targetRoot, f);
-        } else {
-          for (const rel of input.change.remove) {
-            await fs.rm(path.join(targetRoot, ...rel.split("/")), { recursive: true, force: true });
-          }
-          for (const f of filesToWrite) await writeCommitFile(targetRoot, f);
+        } else if (input.parent !== null && input.change.remove.length > 0) {
+          await runGit(git, [
+            "-C",
+            wt,
+            "rm",
+            "--cached",
+            "-r",
+            "-f",
+            "-q",
+            "--ignore-unmatch",
+            "--",
+            ...input.change.remove.map(toFullRel),
+          ]);
         }
 
-        await runGit(git, ["-C", wt, "add", "-A", "-f"]);
+        if (filesToWrite.length > 0) {
+          const fullRels = filesToWrite.map((f) => toFullRel(f.rel));
+          if (input.parent !== null && input.change.kind === "patch") {
+            const conflicts = new Set<string>(fullRels);
+            for (const full of fullRels) {
+              const segs = full.split("/");
+              for (let i = 1; i < segs.length; i++) conflicts.add(segs.slice(0, i).join("/"));
+            }
+            await runGit(git, [
+              "-C",
+              wt,
+              "rm",
+              "--cached",
+              "-r",
+              "-f",
+              "-q",
+              "--ignore-unmatch",
+              "--",
+              ...conflicts,
+            ]);
+          }
+          for (const f of filesToWrite) await writeCommitFile(targetRoot, f);
+          await runGit(git, ["-C", wt, "add", "-f", "--", ...fullRels]);
+        }
 
         // Ensure explicit 100755 / 100644 modes match across POSIX and Windows.
         const execPaths: string[] = [];
