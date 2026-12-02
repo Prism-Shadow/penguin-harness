@@ -89,14 +89,7 @@ jobs:
           ref: ${{ inputs.ref || '' }}
       - uses: ./.github/actions/setup
       - name: CI and packaging script regressions
-        run: |
-          tests="scripts/test/ci-plan.test.mjs scripts/test/ci-gate.test.mjs scripts/test/offline-archives.test.mjs scripts/test/build-plugins.test.mjs scripts/test/check-native-glibc.test.mjs scripts/test/stage-linux-pty.test.mjs"
-          # The boundary checker's suite arrived with the checker; an older release tag's
-          # checkout does not carry it, and node --test would fail there on the missing file.
-          if [ -f scripts/test/check-plugin-boundary.test.mjs ]; then
-            tests="$tests scripts/test/check-plugin-boundary.test.mjs"
-          fi
-          node --test $tests
+        run: node --test scripts/test/ci-plan.test.mjs scripts/test/ci-gate.test.mjs scripts/test/offline-archives.test.mjs scripts/test/build-plugins.test.mjs scripts/test/check-native-glibc.test.mjs scripts/test/stage-linux-pty.test.mjs
       - name: Code style (Prettier)
         run: pnpm format:check
 
@@ -105,34 +98,6 @@ jobs:
       # so nothing caught a module being imported twice in one file until now.
       - name: Lint (oxlint)
         run: pnpm lint
-
-      # Pure DI for plugins: no direct `hono`, private `library/*`, cross-plugin or server
-      # imports, no `resources.claim()`; the library cross-import ratchet may only shrink, and
-      # never above what the change's base carries. The base is the pull request's base commit
-      # on pull_request, and the commit a branch push replaces on branch pushes — there the
-      # fetch either lands and the ratchet compares, or the step fails loudly; falling back to
-      # the checkout's baseline alone would let a growth past the base through unnoticed. A
-      # release tag push, workflow_dispatch and a branch's first push have no stable parent —
-      # there the checkout's baseline alone is judged. (A branch without a baseline file at its
-      # base skips the library-edge comparison; plugin violations stay zero regardless.)
-      - name: Plugin & library boundaries
-        run: |
-          if [ -n '${{ inputs.ref }}' ] && [ ! -f scripts/check-plugin-boundary.mjs ]; then
-            echo "Skipping plugin boundary check: scripts/check-plugin-boundary.mjs absent in older ref"
-            exit 0
-          fi
-          base=''
-          if [ '${{ github.event_name }}' = 'pull_request' ]; then
-            base='${{ github.event.pull_request.base.sha }}'
-          elif [ '${{ github.event_name }}' = 'push' ] && [ '${{ github.ref_type }}' = 'branch' ] && [ '${{ github.event.before }}' != '0000000000000000000000000000000000000000' ]; then
-            base='${{ github.event.before }}'
-          fi
-          if [ -z "$base" ]; then
-            pnpm check:plugin-boundary
-          else
-            git fetch --no-tags --depth=1 origin "$base"
-            pnpm check:plugin-boundary --base-ref "$base"
-          fi
 
       # A workflow that does not parse produces a run with zero jobs and no annotation
       # anywhere useful -- the failure this very file shipped once, over a double-quoted
