@@ -237,9 +237,12 @@ export class AgentConfigService implements AgentConfig {
       ...(typeof model.timeoutMs === "number" ? { timeoutMs: model.timeoutMs } : {}),
     };
     const compactionDto: AgentCompactionConfigDto = {
-      ...(typeof compaction.max_context_length === "number"
+      ...(typeof compaction.max_context_length === "number" &&
+      Number.isFinite(compaction.max_context_length)
         ? { maxContextLength: compaction.max_context_length }
-        : {}),
+        : compaction.max_context_length === Number.NEGATIVE_INFINITY
+          ? { maxContextLength: -1 }
+          : {}),
       ...(typeof compaction.max_session_turns === "number"
         ? { maxSessionTurns: compaction.max_session_turns }
         : {}),
@@ -468,11 +471,40 @@ export class AgentConfigService implements AgentConfig {
       );
     }
     if (cfg.compaction !== undefined) {
-      const compaction = asRecord(cfg.compaction);
-      setIfProvided(
-        ["compaction", "max_context_length"],
-        optionalNumber(compaction, "maxContextLength", { integer: true, positiveOrMinusOne: true }),
-      );
+      if (
+        cfg.compaction === null ||
+        typeof cfg.compaction !== "object" ||
+        Array.isArray(cfg.compaction)
+      ) {
+        throw badRequest("compaction must be an object.");
+      }
+      const compaction = cfg.compaction as Record<string, unknown>;
+      if (compaction.maxContextLength === null) {
+        const compNode = isMap(doc.contents) ? doc.getIn(["compaction"], true) : undefined;
+        if (isMap(compNode)) {
+          compNode.delete("max_context_length");
+        } else if (compNode !== undefined) {
+          const jsRoot = doc.toJS();
+          const jsComp =
+            jsRoot !== null && typeof jsRoot === "object" && !Array.isArray(jsRoot)
+              ? (jsRoot as Record<string, unknown>).compaction
+              : undefined;
+          if (jsComp !== null && typeof jsComp === "object" && !Array.isArray(jsComp)) {
+            const nextComp = { ...(jsComp as Record<string, unknown>) };
+            delete nextComp.max_context_length;
+            doc.setIn(["compaction"], nextComp);
+          }
+        }
+      } else {
+        const maxContextLength = optionalNumber(compaction, "maxContextLength", {
+          integer: true,
+          positiveOrMinusOne: true,
+        });
+        if (maxContextLength !== undefined && !Number.isSafeInteger(maxContextLength)) {
+          throw badRequest("maxContextLength must be a safe integer.");
+        }
+        setIfProvided(["compaction", "max_context_length"], maxContextLength);
+      }
       setIfProvided(
         ["compaction", "max_session_turns"],
         optionalNumber(compaction, "maxSessionTurns", { integer: true, positiveOrMinusOne: true }),

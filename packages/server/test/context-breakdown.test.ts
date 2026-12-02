@@ -31,6 +31,7 @@ import type { AmspRecord, SessionMetaPayload, ToolDefinition } from "@prismshado
 import {
   buildContextBreakdown,
   compactionThresholdFor,
+  compactionThresholdInfoFor,
 } from "../src/services/context-breakdown.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
 
@@ -380,28 +381,66 @@ describe("TraceService.contextBreakdown", () => {
   });
 });
 
-describe("compactionThresholdFor", () => {
-  it("caps the configured threshold at what the window leaves room for", () => {
-    // An eighth of a 200k window stays free under it: the turn's pending outputs, the compaction
-    // request's own prompt and the summary have to fit.
+describe("compactionThresholdFor and compactionThresholdInfoFor", () => {
+  it("caps a manual threshold at what the window leaves room for", () => {
+    expect(compactionThresholdInfoFor(256_000, 200_000)).toEqual({
+      mode: "manual",
+      threshold: 175_000,
+    });
+    expect(compactionThresholdInfoFor(100_000, 1_000_000)).toEqual({
+      mode: "manual",
+      threshold: 100_000,
+    });
     expect(compactionThresholdFor(256_000, 200_000)).toBe(175_000);
-    // Configured below the cap: taken as configured.
-    expect(compactionThresholdFor(100_000, 1_000_000)).toBe(100_000);
   });
 
-  it("falls back to the seeded threshold when the Agent configures none", () => {
-    expect(compactionThresholdFor(undefined, 1_000_000)).toBe(256_000);
+  it("derives an automatic threshold from window and pricing tiers, preserving 256,000 on legacy three-bucket entries", () => {
+    expect(compactionThresholdInfoFor(undefined, 1_000_000)).toEqual({
+      mode: "automatic",
+      threshold: 967_232,
+    });
+    expect(
+      compactionThresholdInfoFor(undefined, 1_048_576, {
+        input: 2,
+        cache_read: 0.2,
+        output: 12,
+        tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 18 }],
+      }),
+    ).toEqual({
+      mode: "automatic",
+      threshold: 175_000,
+    });
+    expect(
+      compactionThresholdInfoFor(undefined, 1_000_000, {
+        cache_read: 0.2,
+        cache_write: 2,
+        output: 12,
+      }),
+    ).toEqual({
+      mode: "automatic",
+      threshold: 256_000,
+    });
   });
 
-  it("derives from the assumed window when the model configures none", () => {
+  it("derives from the assumed 128,000 window when the model configures none or below 4,096", () => {
     expect(compactionThresholdFor(256_000, undefined)).toBe(112_000);
+    expect(compactionThresholdFor(256_000, 2000)).toBe(112_000);
+    expect(compactionThresholdInfoFor(undefined, 2000)).toEqual({
+      mode: "automatic",
+      threshold: 112_000,
+    });
   });
 
-  it("has nothing to mark when compaction is off or the threshold is not inside the window", () => {
+  it("reports disabled (threshold null) when compaction is off", () => {
+    expect(compactionThresholdInfoFor(-1, 200_000)).toEqual({
+      mode: "disabled",
+      threshold: null,
+    });
+    expect(compactionThresholdInfoFor(0, 200_000)).toEqual({
+      mode: "disabled",
+      threshold: null,
+    });
     expect(compactionThresholdFor(-1, 200_000)).toBeNull();
     expect(compactionThresholdFor(0, 200_000)).toBeNull();
-    // An implausibly small window is treated as unconfigured, so the derivation reasons from the
-    // assumed default instead — a threshold far outside the gauge it would be drawn on.
-    expect(compactionThresholdFor(256_000, 2000)).toBeNull();
   });
 });

@@ -43,6 +43,14 @@ async function openSessionWithNotes(page, user, paths = ["notes/demo.md"]) {
   });
   expect(put.ok(), "put models").toBeTruthy();
 
+  const putAgent = await page.request.put(
+    `${BASE}/api/projects/${projectId}/agents/default_agent/config`,
+    {
+      data: { config: { compaction: { maxContextLength: 256000 } } },
+    },
+  );
+  expect(putAgent.ok(), "put agent compaction threshold").toBeTruthy();
+
   const sess = await (
     await page.request.post(`${BASE}/api/projects/${projectId}/agents/default_agent/sessions`, {
       data: { provider: "custom", modelId: "claude-4-8" },

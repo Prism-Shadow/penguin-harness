@@ -57,7 +57,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { MessageCursor, WindowPriorStats } from "./trace.js";
 
 /** Bump when any counting/boundary rule changes: cached page_stats records with an older version are recomputed. */
-export const CACHE_VERSION = 5;
+export const CACHE_VERSION = 6;
 
 /** Open-Task bookkeeping carried across messages (mirrors StreamModel.task* fields). */
 interface TaskCarry {
@@ -94,6 +94,9 @@ interface TaskCarry {
   openTools: Record<string, number>;
   /** This Task's settled tool execution intervals (ms), unioned when it closes (mirrors task-stats taskToolIntervals). */
   toolIntervals: Array<[number, number]>;
+  /** Snapshot of committed `contextTokens` before an open non-compaction Request. */
+  reqContextBefore: number;
+  reqSawContextUsage: boolean;
 }
 
 /**
@@ -162,6 +165,8 @@ export function initialScanState(): ScanState {
       apiMs: 0,
       openTools: {},
       toolIntervals: [],
+      reqContextBefore: 0,
+      reqSawContextUsage: false,
     },
     compactionActive: false,
     steeringOpen: false,
@@ -228,6 +233,8 @@ function startTask(state: ScanState, ms: number | null): void {
   t.apiMs = 0;
   t.openTools = {};
   t.toolIntervals = [];
+  t.reqContextBefore = state.totals.contextTokens;
+  t.reqSawContextUsage = false;
 }
 
 /** A non-user item entered the stream: the user-item run breaks (buildOutline's lastWasUser = false). */
@@ -458,6 +465,10 @@ export async function scanMessages(
           state.task.pendingCompactionUsage = false;
         }
         const status = p.status;
+        if (status !== "completed" && state.task.reqSawContextUsage) {
+          state.totals.contextTokens = state.task.reqContextBefore;
+        }
+        state.task.reqSawContextUsage = false;
         // A retryable end renders a reconnect-hint item. The legacy spellings
         // (failed/timeout/malformed) keep pre-convergence Traces rendering the same way.
         if (
@@ -479,7 +490,10 @@ export async function scanMessages(
         if (state.compactionActive) {
           state.task.pendingCompactionUsage = true;
         } else {
-          if (typeof request?.total === "number") state.totals.contextTokens = request.total;
+          if (typeof request?.total === "number" && request.total > 0) {
+            state.totals.contextTokens = request.total;
+            state.task.reqSawContextUsage = true;
+          }
           state.task.sawUsage = true;
         }
         continue;
@@ -499,7 +513,11 @@ export async function scanMessages(
         // No item, no run change — but a new request means the previous turn's tool
         // outputs have been sent with it (mirrors stream-model's request_begin reset;
         // compaction requests don't consume the pending turn state).
-        if (!state.compactionActive) state.task.turnToolOutputs = false;
+        if (!state.compactionActive) {
+          state.task.turnToolOutputs = false;
+          state.task.reqContextBefore = state.totals.contextTokens;
+          state.task.reqSawContextUsage = false;
+        }
         if (ms !== null) state.task.reqBeginMs = ms;
         continue;
       }

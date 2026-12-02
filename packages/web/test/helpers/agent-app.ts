@@ -223,9 +223,18 @@ const MERGED = new Set(["model", "compaction", "memory", "vault", "skills", "sch
 function applyUpdate(res: AgentConfigResponse, update: AgentConfigUpdateRequest) {
   const config: Record<string, unknown> = { ...res.config };
   for (const [key, value] of Object.entries(update.config ?? {})) {
-    config[key] = MERGED.has(key)
-      ? { ...(config[key] as object | undefined), ...(value as object) }
-      : value;
+    if (MERGED.has(key)) {
+      const merged: Record<string, unknown> = {
+        ...(config[key] as Record<string, unknown> | undefined),
+        ...(value as Record<string, unknown>),
+      };
+      if (key === "compaction" && merged.maxContextLength === null) {
+        delete merged.maxContextLength;
+      }
+      config[key] = merged;
+    } else {
+      config[key] = value;
+    }
   }
   return {
     ...res,

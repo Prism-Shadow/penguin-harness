@@ -24,9 +24,6 @@ import type {
   ToolDefinitionConfig,
 } from "../interfaces/index.js";
 import type { CompactionMode } from "@prismshadow/amsp/records";
-// The seeded compaction threshold is declared beside the derivation that caps it, so the
-// default and the cap cannot drift apart.
-import { DEFAULT_MAX_CONTEXT_LENGTH } from "../llm/context-limits.js";
 import { KERNEL_VERSION } from "./kernel-history.js";
 
 /** Docs: /docs/configuration § "System prompt placeholders". */
@@ -108,7 +105,7 @@ export const SCHEDULE_LIST_PLACEHOLDER = "{{SCHEDULE_LIST}}";
  * Docs: /docs/configuration § "Agent config".
  */
 export interface CompactionConfig {
-  /** Context Token threshold (taken from the most recent token_usage's request.total); defaults to {@link DEFAULT_MAX_CONTEXT_LENGTH}, <=0 disables. */
+  /** Context Token threshold (taken from the most recent token_usage's request.total); omitted derives automatically per model, <=0 disables. */
   max_context_length?: number;
   /** Session cumulative turn threshold (counted in LLM Requests, across Tasks); defaults to -1, <=0 means no limit. */
   max_session_turns?: number;
@@ -436,7 +433,7 @@ export interface SystemConfig {
     thinking_level?: ThinkingLevelName;
     timeoutMs?: number;
   };
-  /** Context compaction (enabled by default, max_context_length 256k, mode summarize). */
+  /** Context compaction (enabled by default, automatic per-model threshold, mode summarize). */
   compaction?: CompactionConfig;
   /** Memory (enabled by default; only reaches the prompt through the template's `{{MEMORY}}` placeholder). */
   memory?: MemoryConfig;
@@ -1010,9 +1007,9 @@ export function defaultSystemConfig(): SystemConfig {
       // the answer starts. 120s, and later 300s, cut such requests off mid-thought.
       timeoutMs: 600000,
     },
-    // Key order is the order a compaction uses them in.
+    // Key order is the order a compaction uses them in; `max_context_length` is omitted so new
+    // Agents derive the threshold automatically from each Session's active model.
     compaction: {
-      max_context_length: DEFAULT_MAX_CONTEXT_LENGTH,
       max_session_turns: -1,
       mode: "summarize",
       prompt: DEFAULT_COMPACTION_PROMPT,

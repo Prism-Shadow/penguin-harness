@@ -1,26 +1,14 @@
 /**
- * Window-derived request limits (issue #218) — pure arithmetic shared by the per-request
- * output-token clamp (GenerativeModel) and the compaction-threshold derivation (Agent).
+ * Window- and tier-derived request limits — pure arithmetic shared by the per-request
+ * output-token clamp (GenerativeModel) and the compaction-threshold derivation (Agent,
+ * server context reports, and Web gauges).
  *
- * The problem both solve: a model entry's `max_tokens` and the Agent's
- * `compaction.max_context_length` are fixed numbers, while the space they must fit into is
- * the model's `context_window` minus whatever the input already occupies. Small-window
- * models (a local vLLM with `--max-model-len 32768`, say) reject any request whose
- * `input + max_tokens` exceeds the window with a non-retryable 400 — with the seeded
- * per-Agent `max_tokens` of 32000 that is *every* request, before compaction ever gets a
- * chance to run. Everything here is derived at use from the configured values; stored
- * config is never rewritten.
- *
- * `OUTPUT_SAFETY_MARGIN` is the tunable of the per-request margin: the output floor is derived
- * from it (PR #235 review), so the floor cannot drift above the margin. The compaction room
- * under the window ({@link compactionReserve}) is its own fact, as are
- * `DEFAULT_CONTEXT_WINDOW`, `DEFAULT_MAX_CONTEXT_LENGTH` and `IMAGE_TOKEN_ESTIMATE`.
- *
- * Thinking-level interaction (considered, out of scope): on a high-reasoning session a
- * small derived cap can be consumed by thinking tokens before any visible answer, ending
- * the request as length -> failed. The arithmetic has no notion of the thinking level;
- * the compaction threshold firing the reserve below the window keeps caps from staying
- * small for long, which bounds the exposure.
+ * Per-request output clamping fits `estimated input + max_tokens` inside `context_window`.
+ * Context-size compaction keeps {@link compactionReserve} below the smaller of the model's
+ * usable `context_window` and its first usable prompt-surcharge boundary when
+ * `compaction.max_context_length` is unset, or caps an explicit positive manual threshold
+ * at `context_window − compactionReserve(context_window)`. Everything here is derived at use
+ * from the configured values; stored config is never rewritten.
  */
 import type { AmspRecord } from "@prismshadow/amsp/records";
 
@@ -32,34 +20,65 @@ import type { AmspRecord } from "@prismshadow/amsp/records";
  * output clamp is disabled without a configured window (see effectiveMaxOutputTokens).
  * Models with a *smaller* real window still need `context_window` set on their entry —
  * no derivation can protect a window it doesn't know about.
- *
- * Not {@link DEFAULT_MAX_CONTEXT_LENGTH}, the compaction-threshold default below — a separate
- * number that happens to concern the same axis. The seeded threshold sits above this
- * assumption, so an entry without a usable `context_window` effectively compacts at
- * `DEFAULT_CONTEXT_WINDOW − compactionReserve(DEFAULT_CONTEXT_WINDOW)` (112000).
  */
 export const DEFAULT_CONTEXT_WINDOW = 128000;
 
 /**
- * Seeded `compaction.max_context_length`: the context-token threshold newly created Agents
- * start with, and the value {@link effectiveMaxContextLength}'s callers substitute for an Agent
- * whose config carries none. Set high on purpose, because the model's own `context_window` is
- * the backstop: the effective threshold is the smaller of this value and the window minus
- * {@link compactionReserve}, taken at use. A window with no room for this value plus that
- * reserve therefore decides the trigger point, so a small-window model still compacts inside
- * its window rather than never; on a roomier window (288768 tokens and up) this value is what
- * fires. A model entry with no usable `context_window` falls back to
- * {@link DEFAULT_CONTEXT_WINDOW}, which is a different number from this one and must not be
- * conflated with it.
+ * Automatic compaction ceiling for pre-four-bucket (`input`-less, tier-less) stored model
+ * pricing entries.
  *
- * Lives beside the derivation rather than with the rest of the seeded config, so that both
- * halves of the threshold rule — the default and the cap applied to it — reach a browser
- * bundle through one dependency-free module: the web app draws the composer's context ring
- * against this same effective threshold and must not re-derive either number.
- *
- * Persisted per-agent in system_config.yaml — existing agents keep their stored value.
+ * COMPAT (until 1.0, removed by whoever prepares 1.0 once three-bucket `.project_config.toml`
+ * pricing entries are retired): legacy three-bucket entries carry no `tiers` metadata, so
+ * their automatic threshold keeps the historical `min(256000, W - reserve(W))` cap until the
+ * owner edits the row's pricing or runs Restore defaults. Current four-bucket and uncosted
+ * entries never consult this number.
  */
-export const DEFAULT_MAX_CONTEXT_LENGTH = 256000;
+export const LEGACY_THREE_BUCKET_MAX_CONTEXT_LENGTH = 256000;
+
+/**
+ * @deprecated New Agents omit `compaction.max_context_length` and current model entries derive
+ * their automatic threshold from the model's window and pricing tiers; retained as an alias of
+ * {@link LEGACY_THREE_BUCKET_MAX_CONTEXT_LENGTH}.
+ */
+export const DEFAULT_MAX_CONTEXT_LENGTH = LEGACY_THREE_BUCKET_MAX_CONTEXT_LENGTH;
+
+/**
+ * How a Session's context-size compaction threshold was resolved:
+ * - `automatic`: `compaction.max_context_length` is unset; derived from the active model's
+ *   window and raw pricing shape.
+ * - `manual`: `compaction.max_context_length` is a positive integer; capped at `W - reserve(W)`.
+ * - `disabled`: `compaction.max_context_length` is non-positive (`<= 0`).
+ */
+export type CompactionThresholdMode = "automatic" | "manual" | "disabled";
+
+export interface ResolvedCompactionThreshold {
+  mode: CompactionThresholdMode;
+  /** Resolved integer token threshold when enabled, or `null` when `disabled`. */
+  threshold: number | null;
+}
+
+/** Accepts both TOML snake_case (`ModelPricingTier`) and API DTO camelCase (`ModelPricingTierDto`). */
+export interface CompactionPricingTierLike {
+  above_prompt_tokens?: number;
+  abovePromptTokens?: number;
+  input?: number;
+  cache_read?: number;
+  cacheRead?: number;
+  cache_write?: number;
+  cacheWrite?: number;
+  output?: number;
+}
+
+/** Accepts both raw TOML `ModelPricing` and API DTO `ModelPricingDto`. */
+export interface CompactionPricingLike {
+  input?: number;
+  cache_read?: number;
+  cacheRead?: number;
+  cache_write?: number;
+  cacheWrite?: number;
+  output?: number;
+  tiers?: readonly CompactionPricingTierLike[];
+}
 
 /**
  * Smallest `context_window` value taken at face value. Anything below is treated as
@@ -120,8 +139,8 @@ export function compactionReserve(window: number): number {
 const IMAGE_TOKEN_ESTIMATE = 1600;
 
 /**
- * Resolves a model entry's `context_window` to a usable number: a finite number at or
- * above {@link MIN_USABLE_CONTEXT_WINDOW} wins; anything else — unset, non-numeric,
+ * Resolves a model entry's `context_window` to a usable integer: a finite number at or
+ * above {@link MIN_USABLE_CONTEXT_WINDOW} is floored; anything else — unset, non-numeric,
  * non-positive, or implausibly small — is `undefined` ("unconfigured"). Callers decide
  * what unconfigured means for them: the output clamp switches itself off, the compaction
  * derivation falls back to {@link DEFAULT_CONTEXT_WINDOW}.
@@ -130,7 +149,7 @@ export function resolveContextWindow(contextWindow: unknown): number | undefined
   return typeof contextWindow === "number" &&
     Number.isFinite(contextWindow) &&
     contextWindow >= MIN_USABLE_CONTEXT_WINDOW
-    ? contextWindow
+    ? Math.floor(contextWindow)
     : undefined;
 }
 
@@ -213,21 +232,176 @@ export function effectiveMaxOutputTokens(
   return Math.min(configured, Math.max(remaining, MIN_OUTPUT_TOKENS));
 }
 
+function nonNegativeRate(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
 /**
- * Effective compaction threshold: the configured `compaction.max_context_length` capped at
- * `context_window − compactionReserve(context_window)` — the threshold must stay below the
- * hard window limit by enough to fit the compaction itself, otherwise small-window models get
- * rejected by the provider (a non-retryable 400) before compaction even triggers, or their
- * summary is clamped to a stub. An unconfigured window (unset, or below
- * {@link MIN_USABLE_CONTEXT_WINDOW}) derives from {@link DEFAULT_CONTEXT_WINDOW}: unlike
- * the output clamp, a threshold derived from the assumption is harmless-to-helpful — it
- * only makes compaction fire by the assumed mark. Not clamped when `<=0` (compaction
- * disabled — the value keeps its "off" meaning); with every usable window at least
- * `MIN_USABLE_CONTEXT_WINDOW`, the derived threshold is always positive and can never
- * silently flip into the "disabled" contract.
+ * Classifies a model entry's raw `pricing` shape before read-time `input <- cache_write`
+ * normalization:
+ * - `legacy-three-bucket`: `pricing` is present, omits `input`, declares no `tiers`, and
+ *   carries at least one legacy prompt bucket (`cache_read` or `cache_write`).
+ * - `current`: `pricing` is absent, output-only, or declares `input` / `tiers`. When `tiers`
+ *   are present, `firstSurchargeBoundary` is the smallest integer `above_prompt_tokens >= 4096`
+ *   whose tier raises at least one bucket rate strictly above the base rates.
  */
-export function effectiveMaxContextLength(configured: number, contextWindow: unknown): number {
-  if (configured <= 0) return configured;
+function classifyCompactionPricing(pricing: unknown): {
+  kind: "legacy-three-bucket" | "current";
+  firstSurchargeBoundary: number | undefined;
+} {
+  if (!isPlainRecord(pricing)) {
+    return { kind: "current", firstSurchargeBoundary: undefined };
+  }
+  const input = nonNegativeRate(pricing.input);
+  const cacheRead = nonNegativeRate(pricing.cache_read ?? pricing.cacheRead);
+  const cacheWrite = nonNegativeRate(pricing.cache_write ?? pricing.cacheWrite);
+  const output = nonNegativeRate(pricing.output);
+  const rawTiers = pricing.tiers;
+
+  const hasTiers = Array.isArray(rawTiers) && rawTiers.length > 0;
+  if (
+    pricing.input === undefined &&
+    !hasTiers &&
+    (cacheRead !== undefined || cacheWrite !== undefined)
+  ) {
+    return { kind: "legacy-three-bucket", firstSurchargeBoundary: undefined };
+  }
+
+  if (!hasTiers) {
+    return { kind: "current", firstSurchargeBoundary: undefined };
+  }
+
+  const baseInput = input ?? cacheWrite ?? 0;
+  const baseCacheRead = cacheRead ?? 0;
+  const baseCacheWrite = cacheWrite ?? baseInput;
+  const baseOutput = output ?? 0;
+
+  let firstSurchargeBoundary: number | undefined;
+  for (const item of rawTiers) {
+    if (!isPlainRecord(item)) continue;
+    const rawAbove = item.above_prompt_tokens ?? item.abovePromptTokens;
+    if (
+      typeof rawAbove !== "number" ||
+      !Number.isInteger(rawAbove) ||
+      rawAbove < MIN_USABLE_CONTEXT_WINDOW
+    ) {
+      continue;
+    }
+    const rawTierInput = item.input;
+    const rawTierCacheRead = item.cache_read ?? item.cacheRead;
+    const rawTierCacheWrite = item.cache_write ?? item.cacheWrite;
+    const rawTierOutput = item.output;
+    if (
+      (rawTierInput !== undefined && nonNegativeRate(rawTierInput) === undefined) ||
+      (rawTierCacheRead !== undefined && nonNegativeRate(rawTierCacheRead) === undefined) ||
+      (rawTierCacheWrite !== undefined && nonNegativeRate(rawTierCacheWrite) === undefined) ||
+      (rawTierOutput !== undefined && nonNegativeRate(rawTierOutput) === undefined)
+    ) {
+      continue;
+    }
+    const tierInput = nonNegativeRate(rawTierInput);
+    const tierCacheRead = nonNegativeRate(rawTierCacheRead);
+    const tierCacheWrite = nonNegativeRate(rawTierCacheWrite);
+    const tierOutput = nonNegativeRate(rawTierOutput);
+    if (
+      tierInput === undefined &&
+      tierCacheRead === undefined &&
+      tierCacheWrite === undefined &&
+      tierOutput === undefined
+    ) {
+      continue;
+    }
+    const effInput = tierInput ?? baseInput;
+    const effCacheRead = tierCacheRead ?? baseCacheRead;
+    const effCacheWrite = tierCacheWrite ?? tierInput ?? baseCacheWrite;
+    const effOutput = tierOutput ?? baseOutput;
+    if (
+      effInput > baseInput ||
+      effCacheRead > baseCacheRead ||
+      effCacheWrite > baseCacheWrite ||
+      effOutput > baseOutput
+    ) {
+      firstSurchargeBoundary =
+        firstSurchargeBoundary === undefined
+          ? rawAbove
+          : Math.min(firstSurchargeBoundary, rawAbove);
+    }
+  }
+  return { kind: "current", firstSurchargeBoundary };
+}
+
+/**
+ * Stable cache key fragment for the pricing facts that can move a Session's automatic
+ * compaction threshold (`legacy-three-bucket` vs `current`, and the first usable surcharge
+ * boundary when present).
+ */
+export function compactionPricingKey(pricing: unknown): string {
+  const classified = classifyCompactionPricing(pricing);
+  return classified.kind === "legacy-three-bucket"
+    ? "legacy3"
+    : `current:${classified.firstSurchargeBoundary ?? "flat"}`;
+}
+
+/**
+ * Resolves both the compaction threshold mode (`automatic`, `manual`, or `disabled`) and the
+ * integer token threshold for a Session's active model:
+ * - `configured <= 0`: `disabled` (`threshold: null`);
+ * - `configured > 0`: `manual` (`min(floor(configured), W - reserve(W))`);
+ * - `configured` unset (`undefined` or `null`): `automatic` — `min(256000, W - reserve(W))` on
+ *   a legacy three-bucket pricing entry, else `ceiling - reserve(ceiling)` where `ceiling` is
+ *   the smaller of `W` and the first usable surcharge boundary `T >= 4096`.
+ */
+export function resolveCompactionThreshold(
+  configured: number | null | undefined,
+  contextWindow: unknown,
+  pricing?: unknown,
+): ResolvedCompactionThreshold {
+  if (typeof configured === "number" && !Number.isNaN(configured) && configured <= 0) {
+    return { mode: "disabled", threshold: null };
+  }
   const window = resolveContextWindow(contextWindow) ?? DEFAULT_CONTEXT_WINDOW;
-  return Math.min(configured, window - compactionReserve(window));
+  if (typeof configured === "number" && Number.isFinite(configured) && configured > 0) {
+    return {
+      mode: "manual",
+      threshold: Math.min(Math.max(1, Math.floor(configured)), window - compactionReserve(window)),
+    };
+  }
+  const classified = classifyCompactionPricing(pricing);
+  if (classified.kind === "legacy-three-bucket") {
+    return {
+      mode: "automatic",
+      threshold: Math.min(
+        LEGACY_THREE_BUCKET_MAX_CONTEXT_LENGTH,
+        window - compactionReserve(window),
+      ),
+    };
+  }
+  const ceiling =
+    classified.firstSurchargeBoundary !== undefined
+      ? Math.min(window, classified.firstSurchargeBoundary)
+      : window;
+  return {
+    mode: "automatic",
+    threshold: ceiling - compactionReserve(ceiling),
+  };
+}
+
+/**
+ * Effective compaction threshold for the engine's `context` trigger: returns a non-positive
+ * `configured` value verbatim (compaction disabled), or the resolved positive integer token
+ * threshold from {@link resolveCompactionThreshold} when automatic or manual.
+ */
+export function effectiveMaxContextLength(
+  configured: number | null | undefined,
+  contextWindow: unknown,
+  pricing?: unknown,
+): number {
+  if (typeof configured === "number" && !Number.isNaN(configured) && configured <= 0) {
+    return configured;
+  }
+  return resolveCompactionThreshold(configured, contextWindow, pricing).threshold!;
 }

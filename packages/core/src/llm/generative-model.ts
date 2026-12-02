@@ -720,7 +720,8 @@ export class GenerativeModel implements LLMInterface {
   /** Configured output cap (`GenerativeModelConfig.maxTokens`); the per-request clamp derives the effective cap from it (see effectiveMaxTokens). */
   private readonly configuredMaxTokens: number | undefined;
   /** Model context window; `undefined` when unconfigured (or implausibly small, see resolveContextWindow) — the per-request clamp then disables itself rather than clamp against an assumption. */
-  private readonly contextWindow: number | undefined;
+  private contextWindow: number | undefined;
+  private resolveContextWindowFn?: () => Promise<number | undefined>;
   /**
    * Construction-time estimate of the fixed request prefix (system prompt + tool schemas):
    * the prefix is part of every request but never part of `newMessages`. Seeds
@@ -787,6 +788,20 @@ export class GenerativeModel implements LLMInterface {
       approximateTokens(config.systemPrompt ?? "") +
       approximateTokens(JSON.stringify(this.uniConfig.tools ?? []));
     this.lastRequestTotal = this.baseInputTokens;
+  }
+
+  /** Registers a live context-window reader so per-request output clamping tracks `.project_config.toml` edits alongside compaction. */
+  setContextWindowResolver(fn: () => Promise<number | undefined>): void {
+    this.resolveContextWindowFn = fn;
+  }
+
+  private async refreshContextWindow(): Promise<void> {
+    if (this.resolveContextWindowFn === undefined) return;
+    try {
+      this.contextWindow = resolveContextWindow(await this.resolveContextWindowFn());
+    } catch {
+      // Keep the last resolved window when the project config cannot be read.
+    }
   }
 
   /** Swap a rotated credential into MMSP without losing its stateful conversation. */
@@ -978,6 +993,7 @@ export class GenerativeModel implements LLMInterface {
     let it: AsyncIterator<UniEvent> | undefined;
     try {
       await this.refreshApiKey();
+      await this.refreshContextWindow();
       historyLength = this.client.getHistory().length;
       it = this.openStream(
         uniMessage,

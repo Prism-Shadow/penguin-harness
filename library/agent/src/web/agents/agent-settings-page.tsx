@@ -1035,6 +1035,7 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
               label={S.agent.maxContextLength}
               info={S.agent.maxContextLengthHint}
               infoLabel={S.agent.maxContextLength}
+              placeholder={S.agent.maxContextLengthPlaceholder}
               size="sm"
               value={form.draft.maxContextLength}
               error={errorOf("maxContextLength")}

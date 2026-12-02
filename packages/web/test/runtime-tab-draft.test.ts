@@ -51,10 +51,17 @@ const dirty = (draft: RuntimeDraft) =>
   !sameDraft(normalizeRuntime(draft), normalizeRuntime(STORED));
 
 describe("the Runtime form's rules", () => {
-  it("treats a box cleared of a saved value as a change Save cannot make", () => {
+  it("treats a box cleared of a saved value as a change Save cannot make, except maxContextLength which clears to null", () => {
     const draft = edit({ maxTurns: "" });
     expect(dirty(draft)).toBe(true);
     expect(runtimeErrors(draft, STORED)).toEqual({ maxTurns: "cannotClear" });
+
+    const autoThreshold = edit({ maxContextLength: "" });
+    expect(dirty(autoThreshold)).toBe(true);
+    expect(runtimeErrors(autoThreshold, STORED)).toBeNull();
+    expect(runtimeUpdateOf(autoThreshold, STORED)).toEqual({
+      compaction: { maxContextLength: null },
+    });
   });
 
   it("treats text that is not a number as a change, and an error", () => {
@@ -266,6 +273,24 @@ describe("the Runtime tab", () => {
     expect(server.writes("/config")[0]!.body).toEqual({
       config: { compaction: { prompt: "Shorter." } },
     });
+  });
+
+  it("clears maxContextLength to automatic (null) on Save and shows the Automatic placeholder", async () => {
+    const { server } = await openRuntime();
+    const maxContext = field(en.agent.maxContextLength);
+    expect(maxContext.value).toBe("100000");
+    expect(maxContext.placeholder).toBe(en.agent.maxContextLengthPlaceholder);
+
+    await type(maxContext, "");
+    expect(save().disabled).toBe(false);
+    await click(save());
+    await waitFor(() => server.writes("/config").length === 1);
+    expect(server.writes("/config")[0]!.body).toEqual({
+      config: { compaction: { maxContextLength: null } },
+    });
+    await waitFor(() => save().disabled);
+    expect(maxContext.value).toBe("");
+    expect(hasUnsaved()).toBe(false);
   });
 
   it("keeps a refused edit, still unsaved", async () => {

@@ -135,6 +135,10 @@ export interface TaskStatsTracker {
   sessionToolMs: number;
   /** Compaction in progress (between compaction_begin and end). */
   compactionActive: boolean;
+  /** Snapshot of committed context occupancy before an open non-compaction Request. */
+  contextBeforeRequest: number;
+  contextStaleBeforeRequest: boolean;
+  requestSawContextUsage: boolean;
 }
 
 export function createTaskStatsTracker(): TaskStatsTracker {
@@ -160,6 +164,9 @@ export function createTaskStatsTracker(): TaskStatsTracker {
     sessionLlmMs: 0,
     sessionToolMs: 0,
     compactionActive: false,
+    contextBeforeRequest: 0,
+    contextStaleBeforeRequest: false,
+    requestSawContextUsage: false,
   };
 }
 
@@ -257,10 +264,29 @@ export function trackMainUsage(t: TaskStatsTracker, p: TokenUsagePayload): void 
   }
   t.taskTokens += p.request.total;
   addBuckets(t, p);
-  t.contextNow = p.request.total; // Current context occupancy = total from the most recent normal request
-  t.contextStale = false; // New occupancy measured, ring resumes showing a real value
+  if (p.request.total > 0) {
+    t.contextNow = p.request.total; // Current context occupancy = total from the most recent normal request
+    t.contextStale = false; // New occupancy measured, ring resumes showing a real value
+    t.requestSawContextUsage = true;
+  }
   t.taskMainOutput += p.request.output; // Output TPS numerator (normal requests only)
   t.hasUsage = true;
+}
+
+/** Snapshots committed context occupancy at a non-compaction `request_begin`. */
+export function beginMainRequest(t: TaskStatsTracker): void {
+  t.contextBeforeRequest = t.contextNow;
+  t.contextStaleBeforeRequest = t.contextStale;
+  t.requestSawContextUsage = false;
+}
+
+/** Rolls back uncommitted context occupancy when a non-compaction Request ends without completing. */
+export function endMainRequest(t: TaskStatsTracker, completed: boolean): void {
+  if (!completed && t.requestSawContextUsage) {
+    t.contextNow = t.contextBeforeRequest;
+    t.contextStale = t.contextStaleBeforeRequest;
+  }
+  t.requestSawContextUsage = false;
 }
 
 /**

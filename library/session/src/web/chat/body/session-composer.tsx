@@ -13,7 +13,11 @@ import type {
   SessionInfo,
   SkillMetadataItem,
 } from "@prismshadow/penguin-server/api";
-import { machineForSession, refusalHandoff } from "@prismshadow/penguin-web/internal";
+import {
+  machineForSession,
+  refusalHandoff,
+  type ConfiguredCompactionLimit,
+} from "@prismshadow/penguin-web/internal";
 import { sameModelRef, sessionThinkingLevel } from "@prismshadow/penguin-web/internal-hub";
 
 import { ChatInput, type ComposerControl } from "../chat-input";
@@ -39,7 +43,7 @@ export interface SessionComposerSession {
   turnThinkingLevel: string;
   /** The Agent config's thinking level ("" = unset or loading). */
   agentThinkingLevel: string;
-  compactionLimit: number | undefined;
+  compactionLimit: ConfiguredCompactionLimit | undefined;
   modeSaving: boolean;
   sessionDraft: DraftCache;
   inputHistory: ChatInputProps["history"];
@@ -137,6 +141,7 @@ export function SessionComposer({
       // Guarded: a mid-chat change stages behind the prefix-cache confirm dialog (issue #310).
       onChangeTurnThinkingLevel={onPickTurnThinkingLevel}
       {...(contextWindow !== undefined ? { contextWindow } : {})}
+      {...(modelInfo?.pricing !== undefined ? { modelPricing: modelInfo.pricing } : {})}
       {...(compactionLimit !== undefined ? { compactionLimit } : {})}
       onChangeCompactionLimit={onChangeCompactionLimit}
       onOpenAgentSettings={() =>

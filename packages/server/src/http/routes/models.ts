@@ -78,8 +78,69 @@ export function publishCredentialsUpdated(deps: ModelsRouteDeps, projectId: stri
  *   reach them or their Sessions keep failing on the old one — or start on the wrong default.
  *   Not awaited: the person editing is not the one who should wait for a set of ssh tunnels.
  */
-export function modelConfigChanged(deps: ModelsRouteDeps, projectId: string): void {
-  deps.manager.invalidateProjectRuntimes(projectId);
+/**
+ * Fingerprint of the fields in `.project_config.toml` that affect an already-loaded Session
+ * runtime's client/credential/capability setup. `pricing`, `context_window`, and `display_name`
+ * are re-read live from disk at compaction/rotation checkpoints without tearing down cached
+ * Session runtimes.
+ */
+function canonicalizeJsonValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalizeJsonValue);
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+      .map(([k, v]) => [k, canonicalizeJsonValue(v)]);
+    return Object.fromEntries(entries);
+  }
+  return value;
+}
+
+function stripProviderTimestamps(providers: unknown): unknown {
+  if (providers === null || typeof providers !== "object" || Array.isArray(providers)) {
+    return providers;
+  }
+  return Object.fromEntries(
+    Object.entries(providers as Record<string, unknown>).map(([k, v]) => {
+      if (v === null || typeof v !== "object" || Array.isArray(v)) return [k, v];
+      const { created_at: _createdAt, ...rest } = v as Record<string, unknown>;
+      return [k, rest];
+    }),
+  );
+}
+
+export function runtimeModelConfigFingerprint(table: Record<string, unknown>): string {
+  const models = Array.isArray(table.models)
+    ? table.models.map((entry) => {
+        if (entry === null || typeof entry !== "object" || Array.isArray(entry)) return entry;
+        const {
+          pricing: _pricing,
+          context_window: _contextWindow,
+          display_name: _displayName,
+          created_at: _createdAt,
+          ...rest
+        } = entry as Record<string, unknown>;
+        return rest;
+      })
+    : table.models;
+  return JSON.stringify(
+    canonicalizeJsonValue([
+      models,
+      stripProviderTimestamps(table.providers),
+      table.default_model,
+      table.vision_model,
+    ]),
+  );
+}
+
+export function modelConfigChanged(
+  deps: ModelsRouteDeps,
+  projectId: string,
+  opts?: { invalidateRuntimes?: boolean },
+): void {
+  if (opts?.invalidateRuntimes !== false) {
+    deps.manager.invalidateProjectRuntimes(projectId);
+  }
   publishCredentialsUpdated(deps, projectId);
   void deps.machines.syncConfigEverywhere(projectId);
 }
@@ -232,17 +293,95 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
       if (p === null || typeof p !== "object" || Array.isArray(p)) {
         throw badRequest(`models[${i}].pricing must be an object.`);
       }
-      for (const key of ["cacheRead", "cacheWrite", "output"] as const) {
-        const v = p[key];
-        if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
-          throw badRequest(`models[${i}].pricing.${key} must be a non-negative number.`);
+      if (typeof p.output !== "number" || !Number.isFinite(p.output) || p.output < 0) {
+        throw badRequest(`models[${i}].pricing.output must be a non-negative number.`);
+      }
+      if (p.input !== undefined) {
+        if (typeof p.input !== "number" || !Number.isFinite(p.input) || p.input < 0) {
+          throw badRequest(`models[${i}].pricing.input must be a non-negative number.`);
         }
       }
-      entry.pricing = {
-        cacheRead: p.cacheRead as number,
-        cacheWrite: p.cacheWrite as number,
-        output: p.output as number,
-      };
+      const isOutputOnly =
+        p.outputOnly === true ||
+        (p.input === undefined &&
+          p.cacheRead === undefined &&
+          p.cacheWrite === undefined &&
+          p.tiers === undefined);
+      if (isOutputOnly) {
+        entry.pricing = {
+          input: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          outputOnly: true,
+          output: p.output,
+        };
+      } else {
+        for (const key of ["cacheRead", "cacheWrite"] as const) {
+          const v = p[key];
+          if (v === undefined && key === "cacheWrite" && typeof p.input === "number") continue;
+          if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+            throw badRequest(`models[${i}].pricing.${key} must be a non-negative number.`);
+          }
+        }
+        let tiers: NonNullable<ModelUpdateEntry["pricing"]>["tiers"];
+        if (p.tiers !== undefined) {
+          if (!Array.isArray(p.tiers)) {
+            throw badRequest(`models[${i}].pricing.tiers must be an array.`);
+          }
+          let prevAbove = 0;
+          tiers = p.tiers.map((rawTier, ti) => {
+            if (rawTier === null || typeof rawTier !== "object" || Array.isArray(rawTier)) {
+              throw badRequest(`models[${i}].pricing.tiers[${ti}] must be an object.`);
+            }
+            const t = rawTier as Record<string, unknown>;
+            const above = t.abovePromptTokens;
+            if (typeof above !== "number" || !Number.isInteger(above) || above <= prevAbove) {
+              throw badRequest(
+                `models[${i}].pricing.tiers[${ti}].abovePromptTokens must be a strictly increasing positive integer.`,
+              );
+            }
+            prevAbove = above;
+            for (const key of ["input", "cacheRead", "output"] as const) {
+              const v = t[key];
+              if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
+                throw badRequest(
+                  `models[${i}].pricing.tiers[${ti}].${key} must be a non-negative number.`,
+                );
+              }
+            }
+            if (t.cacheWrite !== undefined) {
+              const cw = t.cacheWrite;
+              if (typeof cw !== "number" || !Number.isFinite(cw) || cw < 0) {
+                throw badRequest(
+                  `models[${i}].pricing.tiers[${ti}].cacheWrite must be a non-negative number.`,
+                );
+              }
+            }
+            return {
+              abovePromptTokens: above,
+              input: t.input as number,
+              cacheRead: t.cacheRead as number,
+              ...(t.cacheWrite !== undefined ? { cacheWrite: t.cacheWrite as number } : {}),
+              output: t.output as number,
+            };
+          });
+        }
+        const cacheWriteInherited =
+          typeof p.input === "number" &&
+          (p.cacheWrite === undefined || p.cacheWriteInherited === true);
+        entry.pricing = {
+          ...(p.input !== undefined
+            ? { input: p.input as number }
+            : p.legacyThreeBucket === true
+              ? { legacyThreeBucket: true }
+              : {}),
+          cacheRead: p.cacheRead as number,
+          cacheWrite: (p.cacheWrite ?? p.input) as number,
+          ...(cacheWriteInherited ? { cacheWriteInherited: true } : {}),
+          output: p.output,
+          ...(tiers !== undefined ? { tiers } : {}),
+        };
+      }
     }
     // The promotion stored for this row (null clears it); the service checks the range.
     if (m.discount !== undefined) {
@@ -327,8 +466,14 @@ export function modelsRoutes(deps: ModelsRouteDeps): Hono<AppEnv> {
     const projectId = requireValidId(c, "projectId");
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
     const req = parseModelsUpdate(await readJson(c));
+    const before = await deps.projectConfigService.readRaw?.(projectId).catch(() => undefined);
     const res = await deps.projectConfigService.updateModels(projectId, req);
-    modelConfigChanged(deps, projectId);
+    const after = await deps.projectConfigService.readRaw?.(projectId).catch(() => undefined);
+    const invalidateRuntimes =
+      before === undefined ||
+      after === undefined ||
+      runtimeModelConfigFingerprint(before) !== runtimeModelConfigFingerprint(after);
+    modelConfigChanged(deps, projectId, { invalidateRuntimes });
     return c.json(res);
   });
 

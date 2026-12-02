@@ -1124,6 +1124,90 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     }
   });
 
+  it("Given a newly initialized Agent without max_context_length, When model pricing or the Session's model changes, Then automatic compaction threshold updates live", async () => {
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "google",
+      model_id: "gemini-3.1-pro-preview",
+      context_window: 1_048_576,
+      pricing: {
+        unit: "usd_per_mtok",
+        input: 2,
+        cache_read: 0.2,
+        cache_write: 2,
+        output: 12,
+        tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 18 }],
+      },
+    });
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "openai",
+      model_id: "gpt-flat-1m",
+      context_window: 1_000_000,
+      pricing: {
+        unit: "usd_per_mtok",
+        input: 2.5,
+        cache_read: 0.25,
+        cache_write: 2.5,
+        output: 15,
+      },
+    });
+    await setProviderConnection(tmpRoot, DEFAULT_PROJECT_ID, "google", {
+      api_key: "sk-google",
+      base_url: "http://127.0.0.1:9",
+    });
+    await setProviderConnection(tmpRoot, DEFAULT_PROJECT_ID, "openai", {
+      api_key: "sk-openai",
+      base_url: "http://127.0.0.1:9",
+    });
+
+    const agent = await createAgent();
+    const rawYaml = parseYaml(
+      await fs.readFile(systemConfigPath(tmpRoot, DEFAULT_PROJECT_ID, DEFAULT_AGENT_ID), "utf8"),
+    ) as SystemConfig;
+    expect(rawYaml.compaction?.max_context_length).toBeUndefined();
+
+    const ws = path.join(tmpRoot, "ws-auto-compaction");
+    await fs.mkdir(ws, { recursive: true });
+    const session = await agent.createSession({
+      workspaceDir: ws,
+      provider: "google",
+      modelId: "gemini-3.1-pro-preview",
+    });
+    try {
+      const readCompaction = (
+        session as unknown as {
+          engineDeps: {
+            readCompaction?: () => Promise<{ maxContextLength: number; mode: string }>;
+          };
+        }
+      ).engineDeps.readCompaction!;
+
+      // Surcharge tier above 200k -> 175,000
+      expect((await readCompaction()).maxContextLength).toBe(175_000);
+
+      // Editing .project_config.toml pricing tiers updates the live checkpoint reader without rotation.
+      await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+        provider: "google",
+        model_id: "gemini-3.1-pro-preview",
+        context_window: 1_048_576,
+        pricing: {
+          unit: "usd_per_mtok",
+          input: 2,
+          cache_read: 0.2,
+          cache_write: 2,
+          output: 12,
+          tiers: [{ above_prompt_tokens: 100_000, input: 4, cache_read: 0.4, output: 18 }],
+        },
+      });
+      expect((await readCompaction()).maxContextLength).toBe(87_500);
+
+      // Switching an empty Session to the flat-priced 1M model moves the threshold to 967,232.
+      await drain(session.switchModel({ provider: "openai", modelId: "gpt-flat-1m" }));
+      expect((await readCompaction()).maxContextLength).toBe(967_232);
+    } finally {
+      session.dispose();
+    }
+  });
+
   it("the compaction texts reach the engine with the Session's scratchpad filled in: keys the file lacks read as the defaults, and an edit on disk is what the next checkpoint reads", async () => {
     const agent = await createAgent();
     const ws = path.join(tmpRoot, "ws-compaction-texts");
