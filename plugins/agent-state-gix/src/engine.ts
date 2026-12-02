@@ -34,18 +34,10 @@ export function gixEngine(native: Native, version: string): AgentStateEngine {
         refName: c.ref,
         parent: c.parent ?? undefined,
         rel: c.rel,
-        files: c.files?.map((f) => {
-          const body = f.body;
-          let buf: Buffer;
-          if (utilTypes.isSharedArrayBuffer(body.buffer)) {
-            const view = new Uint8Array(body.buffer, body.byteOffset, body.byteLength);
-            buf = Buffer.allocUnsafe(view.byteLength);
-            for (let i = 0; i < view.byteLength; i++) buf[i] = Atomics.load(view, i);
-          } else {
-            buf = Buffer.from(body.buffer, body.byteOffset, body.byteLength);
-          }
-          return { rel: f.rel, bodyBase64: buf.toString("base64") };
-        }),
+        files: c.files?.map((f) => ({
+          rel: f.rel,
+          body: utilTypes.isSharedArrayBuffer(f.body.buffer) ? new Uint8Array(f.body) : f.body,
+        })),
         message: c.message,
         author: identity(c.author),
         committer: identity(c.committer),

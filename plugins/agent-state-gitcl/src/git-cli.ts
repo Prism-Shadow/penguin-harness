@@ -4,8 +4,8 @@
  *   - `listTree`:    `git ls-tree -r -z -l`
  *   - `walkHistory`: `git log --first-parent` + `git rev-parse`
  *   - `extractTree`: `git read-tree` + `git checkout-index`
- *   - `commit`:      throwaway `git worktree` (or `git init` for root commit) + `git add` +
- *                    `git commit` + `git update-ref` (atomic CAS)
+ *   - `commit`:      temp `GIT_INDEX_FILE` + `git read-tree` / `git add` / `git write-tree` +
+ *                    `git commit-tree` + `git update-ref` (atomic CAS)
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
@@ -19,7 +19,6 @@ import type {
   GitErrorCode,
   GitExtractTreeOptions,
   GitExtractTreeResult,
-  GitFileMode,
   GitHistoryEntry,
   GitRepo,
   GitTreeEntry,
@@ -40,33 +39,19 @@ function gitError(code: GitErrorCode, message: string, cause?: unknown): GitErro
 }
 
 function isSafeRelPath(rel: string): boolean {
+  if (!rel || rel.includes("\0") || rel.includes("\\") || path.posix.isAbsolute(rel)) {
+    return false;
+  }
+  const normalized = path.posix.normalize(rel);
   if (
-    !rel ||
-    rel.startsWith("/") ||
-    rel.endsWith("/") ||
-    rel.includes("\0") ||
-    rel.includes("\\")
+    normalized !== rel ||
+    normalized === "." ||
+    normalized === ".." ||
+    normalized.startsWith("../")
   ) {
     return false;
   }
-  return rel
-    .split("/")
-    .every((seg) => seg !== "" && seg !== "." && seg !== ".." && seg.toLowerCase() !== ".git");
-}
-
-function isValidRefName(ref: string): boolean {
-  if (
-    !ref.startsWith("refs/") ||
-    ref.endsWith("/") ||
-    ref.endsWith(".lock") ||
-    ref.includes("..") ||
-    ref.includes("//") ||
-    ref.includes("@{")
-  ) {
-    return false;
-  }
-  if (/[\x00-\x20\x7f~^:?*[\\]/.test(ref)) return false;
-  return ref.split("/").every((seg) => seg !== "" && !seg.startsWith(".") && !seg.endsWith("."));
+  return !rel.split("/").some((seg) => seg.toLowerCase() === ".git");
 }
 
 function zoneOf(offset: number): string {
@@ -104,6 +89,8 @@ const SAFE_CONFIG_ARGS = [
   "core.eol=lf",
   "-c",
   "core.symlinks=false",
+  "-c",
+  "core.fileMode=false",
   "-c",
   "core.quotepath=false",
   "-c",
@@ -187,6 +174,12 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
   const inBare = (args: string[], opts?: Parameters<typeof runGit>[2]) =>
     runGit(git, ["--git-dir", gitdir, ...args], opts);
 
+  async function assertValidRefName(ref: string): Promise<void> {
+    if (!ref.startsWith("refs/")) throw gitError("INVALID_REF", `invalid ref: ${ref}`);
+    const check = await inBare(["check-ref-format", ref], { allowNonZero: true });
+    if (check.status !== 0) throw gitError("INVALID_REF", `invalid ref: ${ref}`);
+  }
+
   async function resolveSubtreeOid(commitOid: string, prefix: string): Promise<string | null> {
     if (prefix === "") {
       const res = await inBare(["rev-parse", "--verify", "--quiet", `${commitOid}^{tree}`], {
@@ -215,7 +208,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         throw gitError("INVALID_REF", `detached or unreadable HEAD in ${gitdir}`);
       }
       const ref = sym.stdout.toString("utf8").trim();
-      if (!isValidRefName(ref)) throw gitError("INVALID_REF", `invalid HEAD ref: ${ref}`);
+      await assertValidRefName(ref);
 
       const tip = await inBare(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
         allowNonZero: true,
@@ -374,7 +367,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
     },
 
     async commit(input: GitCommitInput): Promise<string> {
-      if (!isValidRefName(input.ref)) throw gitError("INVALID_REF", `invalid ref: ${input.ref}`);
+      await assertValidRefName(input.ref);
       if (input.prefix !== "" && !isSafeRelPath(input.prefix)) {
         throw gitError("INVALID_PATH", `unsafe prefix: ${input.prefix}`);
       }
@@ -400,25 +393,30 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         }
       }
 
-      const wt = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-gitcl-wt-"));
-      let addedWorktree = false;
+      const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-gitcl-"));
       try {
+        const indexPath = path.join(tmpDir, "index");
+        const stageDir = path.join(tmpDir, "stage");
+        await fs.mkdir(stageDir);
+        const idxEnv = { GIT_INDEX_FILE: indexPath };
+        const inStage = (args: string[]) =>
+          inBare(["-c", "core.bare=false", "--work-tree", stageDir, ...args], { extraEnv: idxEnv });
+
         if (input.parent !== null) {
-          await inBare(["worktree", "add", "--detach", "--no-checkout", "-q", wt, input.parent]);
-          addedWorktree = true;
-          await runGit(git, ["-C", wt, "read-tree", input.parent]);
-        } else {
-          await runGit(git, ["init", "-q", wt]);
+          await inBare(["read-tree", input.parent], { extraEnv: idxEnv });
+        } else if (filesToWrite.length === 0) {
+          await inBare(["read-tree", "--empty"], { extraEnv: idxEnv });
         }
 
         const toFullRel = (rel: string) => (input.prefix ? `${input.prefix}/${rel}` : rel);
-        const targetRoot = input.prefix ? path.join(wt, ...input.prefix.split("/")) : wt;
+        const targetRoot = input.prefix
+          ? path.join(stageDir, ...input.prefix.split("/"))
+          : stageDir;
+        const fullRels = filesToWrite.map((f) => toFullRel(f.rel));
 
-        if (input.change.kind === "replace") {
-          if (input.parent !== null) {
-            await runGit(git, [
-              "-C",
-              wt,
+        if (input.parent !== null) {
+          if (input.change.kind === "replace") {
+            await inStage([
               "rm",
               "--cached",
               "-r",
@@ -428,79 +426,53 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
               "--",
               input.prefix || ".",
             ]);
+          } else {
+            const toRemove = [...input.change.remove.map(toFullRel), ...fullRels];
+            if (toRemove.length > 0) {
+              await inStage([
+                "rm",
+                "--cached",
+                "-r",
+                "-f",
+                "-q",
+                "--ignore-unmatch",
+                "--",
+                ...toRemove,
+              ]);
+            }
           }
-        } else if (input.parent !== null && input.change.remove.length > 0) {
-          await runGit(git, [
-            "-C",
-            wt,
-            "rm",
-            "--cached",
-            "-r",
-            "-f",
-            "-q",
-            "--ignore-unmatch",
-            "--",
-            ...input.change.remove.map(toFullRel),
-          ]);
+          const ancestorFiles = new Set<string>();
+          for (const full of fullRels) {
+            const segs = full.split("/");
+            for (let i = 1; i < segs.length; i++) ancestorFiles.add(segs.slice(0, i).join("/"));
+          }
+          if (ancestorFiles.size > 0) {
+            await inStage(["update-index", "--force-remove", "--", ...ancestorFiles]);
+          }
         }
 
         if (filesToWrite.length > 0) {
-          const fullRels = filesToWrite.map((f) => toFullRel(f.rel));
-          if (input.parent !== null && input.change.kind === "patch") {
-            const conflicts = new Set<string>(fullRels);
-            for (const full of fullRels) {
-              const segs = full.split("/");
-              for (let i = 1; i < segs.length; i++) conflicts.add(segs.slice(0, i).join("/"));
-            }
-            await runGit(git, [
-              "-C",
-              wt,
-              "rm",
-              "--cached",
-              "-r",
-              "-f",
-              "-q",
-              "--ignore-unmatch",
-              "--",
-              ...conflicts,
-            ]);
-          }
           for (const f of filesToWrite) await writeCommitFile(targetRoot, f);
-          await runGit(git, ["-C", wt, "add", "-f", "--", ...fullRels]);
+          await inStage(["add", "-f", "--", ...fullRels]);
+          const execPaths = filesToWrite
+            .filter((f) => f.mode === "100755")
+            .map((f) => toFullRel(f.rel));
+          if (execPaths.length > 0) {
+            await inStage(["update-index", "--chmod=+x", "--", ...execPaths]);
+          }
         }
 
-        // Ensure explicit 100755 / 100644 modes match across POSIX and Windows.
-        const execPaths: string[] = [];
-        const plainPaths: string[] = [];
-        for (const f of filesToWrite) {
-          const fullRel = input.prefix ? `${input.prefix}/${f.rel}` : f.rel;
-          const mode: GitFileMode = f.mode ?? "100644";
-          if (mode === "100755") execPaths.push(fullRel);
-          else plainPaths.push(fullRel);
-        }
-        if (execPaths.length > 0) {
-          await runGit(git, ["-C", wt, "update-index", "--chmod=+x", "--", ...execPaths]);
-        }
-        if (plainPaths.length > 0) {
-          await runGit(git, ["-C", wt, "update-index", "--chmod=-x", "--", ...plainPaths]);
-        }
-
+        const treeOid = (await inBare(["write-tree"], { extraEnv: idxEnv })).stdout
+          .toString("utf8")
+          .trim();
         const whenStr = `@${Math.trunc(input.when.seconds)} ${zoneOf(input.when.offset)}`;
-        await runGit(
-          git,
-          [
-            "-C",
-            wt,
-            "commit",
-            "-q",
-            "--allow-empty",
-            "--allow-empty-message",
-            "--cleanup=verbatim",
-            "--no-verify",
-            "-F",
-            "-",
-          ],
-          {
+        const commitArgs = [
+          "commit-tree",
+          treeOid,
+          ...(input.parent !== null ? ["-p", input.parent] : []),
+        ];
+        const commitOid = (
+          await inBare(commitArgs, {
             input: Buffer.from(input.message, "utf8"),
             extraEnv: {
               GIT_AUTHOR_NAME: input.author.name,
@@ -510,19 +482,10 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
               GIT_COMMITTER_EMAIL: input.committer.email,
               GIT_COMMITTER_DATE: whenStr,
             },
-          },
-        );
-
-        const commitOid = (await runGit(git, ["-C", wt, "rev-parse", "HEAD"])).stdout
+          })
+        ).stdout
           .toString("utf8")
           .trim();
-        const treeOid = (await runGit(git, ["-C", wt, "rev-parse", "HEAD^{tree}"])).stdout
-          .toString("utf8")
-          .trim();
-
-        if (input.parent === null) {
-          await inBare(["fetch", "-q", wt, "HEAD"]);
-        }
 
         if (input.beforeMoveRef !== undefined) {
           await input.beforeMoveRef.call(input, { commit: commitOid, tree: treeOid });
@@ -544,12 +507,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
         }
         return commitOid;
       } finally {
-        if (addedWorktree) {
-          await inBare(["worktree", "remove", "--force", wt], { allowNonZero: true }).catch(
-            () => undefined,
-          );
-        }
-        await fs.rm(wt, { recursive: true, force: true }).catch(() => undefined);
+        await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => undefined);
       }
     },
 

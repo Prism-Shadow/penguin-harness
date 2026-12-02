@@ -39,23 +39,14 @@ function wrapGitError(err: unknown): never {
   throw out;
 }
 
-function encodeBase64Safe(bytes: Uint8Array): string {
-  const view = new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (utilTypes.isSharedArrayBuffer(bytes.buffer)) {
-    const copy = Buffer.allocUnsafe(view.byteLength);
-    for (let i = 0; i < view.byteLength; i++) {
-      copy[i] = Atomics.load(view, i);
-    }
-    return copy.toString("base64");
-  }
-  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("base64");
-}
-
 function toNativeFile(f: GitCommitFile): NativeRepoCommitFileInput {
   if (f.source.kind === "file") {
     return { rel: f.rel, filePath: f.source.path, mode: f.mode ?? "100644" };
   }
-  return { rel: f.rel, bodyBase64: encodeBase64Safe(f.source.body), mode: f.mode ?? "100644" };
+  const body = utilTypes.isSharedArrayBuffer(f.source.body.buffer)
+    ? new Uint8Array(f.source.body)
+    : f.source.body;
+  return { rel: f.rel, body, mode: f.mode ?? "100644" };
 }
 
 function wrapRepo(handle: NativeRepo): GitRepo {

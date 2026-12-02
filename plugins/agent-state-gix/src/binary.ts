@@ -54,7 +54,7 @@ export interface NativeExtractResult {
 export interface NativeRepoCommitFileInput {
   rel: string;
   filePath?: string;
-  bodyBase64?: string;
+  body?: Uint8Array;
   mode?: string;
 }
 
@@ -99,7 +99,7 @@ export interface Native {
     refName: string;
     parent?: string;
     rel: string;
-    files?: Array<{ rel: string; bodyBase64: string }>;
+    files?: Array<{ rel: string; body: Uint8Array }>;
     message: string;
     author: NativeIdentityInput;
     committer: NativeIdentityInput;

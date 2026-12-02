@@ -11,62 +11,14 @@
 use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::path::{Component, Path};
 use std::sync::{Arc, RwLock};
 
+use gix::bstr::ByteSlice as _;
 use gix::objs::{Find as _, Write as _};
-use napi::bindgen_prelude::{AsyncTask, Buffer};
+use napi::bindgen_prelude::{AsyncTask, Buffer, Uint8Array};
 use napi::{Env, Error, Result, Status, Task};
 use napi_derive::napi;
-
-/// Decodes standard padded base64 into raw bytes for small in-memory commit blobs passed across
-/// N-API as immutable UTF-8 strings (avoiding any `unsafe` `ArrayBuffer` backing-store access).
-fn decode_base64(input: &str) -> Result<Vec<u8>> {
-    let bytes = input.as_bytes();
-    if bytes.is_empty() {
-        return Ok(Vec::new());
-    }
-    if !bytes.len().is_multiple_of(4) {
-        return Err(git_err("INVALID_PATH", "invalid base64 length"));
-    }
-    let val = |b: u8| -> Option<u8> {
-        match b {
-            b'A'..=b'Z' => Some(b - b'A'),
-            b'a'..=b'z' => Some(b - b'a' + 26),
-            b'0'..=b'9' => Some(b - b'0' + 52),
-            b'+' => Some(62),
-            b'/' => Some(63),
-            _ => None,
-        }
-    };
-    let pad = bytes.iter().rev().take(2).take_while(|&&b| b == b'=').count();
-    let mut out = Vec::with_capacity((bytes.len() / 4) * 3 - pad);
-    for (idx, chunk) in bytes.as_chunks::<4>().0.iter().enumerate() {
-        let is_last = (idx + 1) * 4 == bytes.len();
-        let a = val(chunk[0]).ok_or_else(|| git_err("INVALID_PATH", "invalid base64 byte"))?;
-        let b = val(chunk[1]).ok_or_else(|| git_err("INVALID_PATH", "invalid base64 byte"))?;
-        if chunk[2] == b'=' {
-            if !is_last || chunk[3] != b'=' {
-                return Err(git_err("INVALID_PATH", "invalid base64 padding"));
-            }
-            out.push((a << 2) | (b >> 4));
-        } else {
-            let c = val(chunk[2]).ok_or_else(|| git_err("INVALID_PATH", "invalid base64 byte"))?;
-            out.push((a << 2) | (b >> 4));
-            if chunk[3] == b'=' {
-                if !is_last {
-                    return Err(git_err("INVALID_PATH", "invalid base64 padding"));
-                }
-                out.push((b << 4) | (c >> 2));
-            } else {
-                let d = val(chunk[3]).ok_or_else(|| git_err("INVALID_PATH", "invalid base64 byte"))?;
-                out.push((b << 4) | (c >> 2));
-                out.push((c << 6) | d);
-            }
-        }
-    }
-    Ok(out)
-}
 
 /// Structured error encoded for TypeScript `GitError` decoding.
 fn git_err(code: &str, message: impl std::fmt::Display) -> Error {
@@ -98,47 +50,24 @@ fn oid_of(hex: &str) -> Result<gix::hash::ObjectId> {
     })
 }
 
-fn is_safe_rel_path(rel: &str) -> bool {
-    if rel.is_empty() || rel.starts_with('/') || rel.ends_with('/') || rel.contains('\\') || rel.contains('\0') {
+fn is_valid_rel_path(rel: &str, for_local_fs: bool) -> bool {
+    if rel.is_empty() || rel.contains('\0') || rel.contains('\\') {
         return false;
     }
-    rel.split('/').all(|seg| !seg.is_empty() && seg != "." && seg != ".." && !seg.eq_ignore_ascii_case(".git"))
-}
-
-fn is_platform_extractable_path(rel: &str) -> bool {
-    if !is_safe_rel_path(rel) {
+    let opts = gix::validate::path::component::Options {
+        protect_windows: for_local_fs && cfg!(windows),
+        protect_hfs: for_local_fs && cfg!(target_os = "macos"),
+        protect_ntfs: for_local_fs && cfg!(windows),
+    };
+    if !rel
+        .split('/')
+        .all(|seg| gix::validate::path::component(seg.as_bytes().as_bstr(), None, opts).is_ok())
+    {
         return false;
     }
-    if !Path::new(rel)
+    Path::new(rel)
         .components()
-        .all(|c| matches!(c, std::path::Component::Normal(_)))
-    {
-        return false;
-    }
-    #[cfg(windows)]
-    {
-        for seg in rel.split('/') {
-            if seg.ends_with(' ') || seg.ends_with('.') {
-                return false;
-            }
-            if seg.bytes().any(|b| b < 0x20 || matches!(b, b'<' | b'>' | b':' | b'"' | b'|' | b'?' | b'*')) {
-                return false;
-            }
-            let stem = seg.split('.').next().unwrap_or("").trim_end_matches(' ');
-            let upper = stem.to_uppercase();
-            if matches!(
-                upper.as_str(),
-                "CON" | "PRN" | "AUX" | "NUL"
-                    | "COM1" | "COM2" | "COM3" | "COM4" | "COM5" | "COM6" | "COM7" | "COM8" | "COM9"
-                    | "COM\u{00B9}" | "COM\u{00B2}" | "COM\u{00B3}"
-                    | "LPT1" | "LPT2" | "LPT3" | "LPT4" | "LPT5" | "LPT6" | "LPT7" | "LPT8" | "LPT9"
-                    | "LPT\u{00B9}" | "LPT\u{00B2}" | "LPT\u{00B3}"
-            ) {
-                return false;
-            }
-        }
-    }
-    true
+        .all(|c| matches!(c, Component::Normal(_)))
 }
 
 fn join_prefix(prefix: &str, rel: &str) -> String {
@@ -593,7 +522,7 @@ fn walk_history_sync(
 ) -> Result<Vec<NativeHistoryEntry>> {
     let mut out = Vec::new();
     let start_id = oid_of(from_commit).map_err(|e| git_err("INVALID_OID", e.reason))?;
-    if !prefix.is_empty() && !is_safe_rel_path(prefix) {
+    if !prefix.is_empty() && !is_valid_rel_path(prefix, false) {
         return Err(git_err("INVALID_PATH", format!("unsafe prefix: {prefix}")));
     }
     if limit == 0 || max_walk == 0 {
@@ -687,14 +616,14 @@ fn extract_tree_sync(
     only_paths: Option<&[String]>,
 ) -> Result<NativeExtractResult> {
     let commit_id = oid_of(commit_oid).map_err(|e| git_err("INVALID_OID", e.reason))?;
-    if !prefix.is_empty() && !is_safe_rel_path(prefix) {
+    if !prefix.is_empty() && !is_valid_rel_path(prefix, false) {
         return Err(git_err("INVALID_PATH", format!("unsafe prefix: {prefix}")));
     }
     let only_set: Option<HashSet<&str>> = match only_paths {
         Some(paths) => {
             let mut set = HashSet::with_capacity(paths.len());
             for p in paths {
-                if !is_safe_rel_path(p) {
+                if !is_valid_rel_path(p, false) {
                     return Err(git_err("INVALID_PATH", format!("unsafe onlyPaths entry: {p}")));
                 }
                 set.insert(p.as_str());
@@ -752,7 +681,7 @@ fn extract_tree_sync(
         None => entries,
     };
     for entry in &selected {
-        if !is_platform_extractable_path(&entry.rel) {
+        if !is_valid_rel_path(&entry.rel, true) {
             return Err(git_err(
                 "INVALID_PATH",
                 format!("unsafe or unextractable tree entry path: {}", entry.rel),
@@ -868,8 +797,8 @@ pub struct RepoCommitFileInput {
     pub rel: String,
     /// Present for `kind: "file"` (direct streaming from disk).
     pub file_path: Option<String>,
-    /// Present for `kind: "bytes"` (base64-encoded immutable JS string).
-    pub body_base64: Option<String>,
+    /// Present for `kind: "bytes"`.
+    pub body: Option<Uint8Array>,
     /// "100644" (default) or "100755".
     pub mode: Option<String>,
 }
@@ -890,7 +819,7 @@ pub struct RepoCommitInput {
 struct OwnedRepoCommitFile {
     rel: String,
     file_path: Option<String>,
-    body_base64: Option<String>,
+    body: Option<Vec<u8>>,
     mode: Option<String>,
 }
 
@@ -918,7 +847,7 @@ impl From<RepoCommitInput> for OwnedRepoCommitInput {
                     .map(|f| OwnedRepoCommitFile {
                         rel: f.rel,
                         file_path: f.file_path,
-                        body_base64: f.body_base64,
+                        body: f.body.map(|b| b.to_vec()),
                         mode: f.mode,
                     })
                     .collect()
@@ -1019,7 +948,7 @@ fn prepare_commit_sync(
         gix::refs::FullName::try_from(ref_name.as_str())
             .map_err(|e| git_err("INVALID_REF", format!("invalid ref name {ref_name}: {e}")))?;
     }
-    if !input.prefix.is_empty() && !is_safe_rel_path(&input.prefix) {
+    if !input.prefix.is_empty() && !is_valid_rel_path(&input.prefix, false) {
         return Err(git_err("INVALID_PATH", format!("unsafe prefix: {}", input.prefix)));
     }
 
@@ -1062,7 +991,7 @@ fn prepare_commit_sync(
         let mut seen_files: HashSet<&str> = HashSet::new();
         let mut seen_dirs: HashSet<&str> = HashSet::new();
         for file in files {
-            if !is_safe_rel_path(&file.rel) {
+            if !is_valid_rel_path(&file.rel, false) {
                 return Err(git_err("INVALID_PATH", format!("unsafe path: {}", file.rel)));
             }
             if seen_files.contains(file.rel.as_str()) || seen_dirs.contains(file.rel.as_str()) {
@@ -1095,18 +1024,16 @@ fn prepare_commit_sync(
             }
             if let Some(ref files) = input.files {
                 for file in files {
-                    let blob_id = match (&file.file_path, &file.body_base64) {
+                    let blob_id = match (&file.file_path, &file.body) {
                         (Some(path), _) => write_blob_from_file(repo, path)?,
-                        (None, Some(b64)) => {
-                            let bytes = decode_base64(b64)?;
-                            repo.write_blob(bytes.as_slice())
-                                .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", file.rel)))?
-                                .detach()
-                        }
+                        (None, Some(bytes)) => repo
+                            .write_blob(bytes.as_slice())
+                            .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", file.rel)))?
+                            .detach(),
                         (None, None) => {
                             return Err(git_err(
                                 "INVALID_PATH",
-                                format!("file {} has neither filePath nor bodyBase64", file.rel),
+                                format!("file {} has neither filePath nor body", file.rel),
                             ));
                         }
                     };
@@ -1127,7 +1054,7 @@ fn prepare_commit_sync(
             }
             if let Some(ref removes) = input.remove {
                 for rel in removes {
-                    if !is_safe_rel_path(rel) {
+                    if !is_valid_rel_path(rel, false) {
                         return Err(git_err("INVALID_PATH", format!("unsafe remove path: {rel}")));
                     }
                     let full_path = join_prefix(&input.prefix, rel);
@@ -1138,14 +1065,12 @@ fn prepare_commit_sync(
             }
             if let Some(ref files) = input.files {
                 for file in files {
-                    let blob_id = match (&file.file_path, &file.body_base64) {
+                    let blob_id = match (&file.file_path, &file.body) {
                         (Some(path), _) => write_blob_from_file(repo, path)?,
-                        (None, Some(b64)) => {
-                            let bytes = decode_base64(b64)?;
-                            repo.write_blob(bytes.as_slice())
-                                .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", file.rel)))?
-                                .detach()
-                        }
+                        (None, Some(bytes)) => repo
+                            .write_blob(bytes.as_slice())
+                            .map_err(|e| git_err("IO_ERROR", format!("cannot write {}: {e}", file.rel)))?
+                            .detach(),
                         (None, None) => {
                             return Err(git_err(
                                 "INVALID_PATH",
@@ -1396,7 +1321,7 @@ impl Task for ListTreeTask {
     fn compute(&mut self) -> Result<Self::Output> {
         let local = self.repo.to_thread_local();
         let cid = oid_of(&self.commit_oid).map_err(|e| git_err("INVALID_OID", e.reason))?;
-        if !self.prefix.is_empty() && !is_safe_rel_path(&self.prefix) {
+        if !self.prefix.is_empty() && !is_valid_rel_path(&self.prefix, false) {
             return Err(git_err("INVALID_PATH", format!("invalid prefix: {}", self.prefix)));
         }
         let Some(tree_id) = subtree_oid(&local, cid, &self.prefix)? else {
@@ -1613,7 +1538,7 @@ impl NativeRepo {
 #[napi(object)]
 pub struct FileEntry {
     pub rel: String,
-    pub body_base64: String,
+    pub body: Uint8Array,
 }
 
 #[napi(object)]
@@ -1630,7 +1555,7 @@ pub struct CommitInput {
 
 struct OwnedFileEntry {
     rel: String,
-    body_base64: String,
+    body: Vec<u8>,
 }
 
 struct OwnedCommitInput {
@@ -1655,7 +1580,7 @@ impl From<CommitInput> for OwnedCommitInput {
                 fs.into_iter()
                     .map(|f| OwnedFileEntry {
                         rel: f.rel,
-                        body_base64: f.body_base64,
+                        body: f.body.to_vec(),
                     })
                     .collect()
             }),
@@ -1706,10 +1631,8 @@ fn commit_sync(input: &OwnedCommitInput) -> Result<String> {
                     .map_err(|e| refuse(format!("cannot replace {}: {e}", input.rel)))?;
             }
             for file in files {
-                let body = decode_base64(&file.body_base64)
-                    .map_err(|e| refuse(format!("cannot decode {}: {}", file.rel, e.reason)))?;
                 let blob = repo
-                    .write_blob(body.as_slice())
+                    .write_blob(file.body.as_slice())
                     .map_err(|e| refuse(format!("cannot write {}: {e}", file.rel)))?;
                 let path = format!("{}/{}", input.rel, file.rel);
                 editor
