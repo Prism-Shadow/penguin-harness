@@ -473,8 +473,6 @@
       "@prismshadow/penguin-library-observability/scope-participant": [
         "../../library/observability/src/scope-participant.ts"
       ],
-        "../../library/observability/src/observability.ts"
-      ],
       "@prismshadow/penguin-library-observability/repos": [
         "../../library/observability/src/repos/index.ts"
       ],
