@@ -178,6 +178,52 @@ export interface HookStatus {
 }
 
 // ---------------------------------------------------------------------------
+// Hooks (hooks.install / hooks.status / hooks.uninstall)
+// ---------------------------------------------------------------------------
+
+/** The native events the install request may name. `hooks/list` spells them camelCase. */
+export type HookEventName = "Stop" | "SessionEnd";
+
+/** `local_buffer` feeds the adapter's spool; `native_log` reads the host's own log. */
+export type HookDeliveryMode = "local_buffer" | "native_log";
+
+export interface HookDeliveryRequest {
+  mode: HookDeliveryMode;
+}
+
+export interface HookInstallRequest {
+  hook_id: string;
+  event: HookEventName;
+  delivery: HookDeliveryRequest;
+  /** Observe what would change; creates neither a backup nor a row. */
+  dry_run?: boolean;
+}
+
+export interface HookInstallResponse {
+  changed: boolean;
+  dry_run: boolean;
+  /** Synthetic for a dry run: the current observation plus the proposed changes. */
+  hook: HookStatus;
+  /** Redacted field-level changes; empty when the request is a no-op. */
+  changes: string[];
+}
+
+export interface HookStatusResponse {
+  hooks: HookStatus[];
+}
+
+export interface HookUninstallRequest {
+  /** Default false: removing a hook keeps its unconsumed notifications. */
+  purge_buffer?: boolean;
+}
+
+export interface HookUninstallResponse {
+  hook_id: string;
+  removed: boolean;
+  purged_count: number;
+}
+
+// ---------------------------------------------------------------------------
 // Snapshots
 // ---------------------------------------------------------------------------
 

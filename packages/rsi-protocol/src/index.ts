@@ -4,6 +4,8 @@ export {
   CONNECTION_MODES,
   DOMAIN_STATES,
   HARNESS_TYPES,
+  HOOK_DELIVERY_MODES,
+  HOOK_EVENTS,
   SESSION_STATUSES,
   SYNC_STATE_VALUES,
 } from "./constants.js";
@@ -48,3 +50,8 @@ export {
   type SkillBundleResult,
 } from "./skill-bundle.js";
 export { RSI_ERROR_META, RsiError, toRsiErrorEnvelope, type RsiErrorOptions } from "./errors.js";
+export {
+  validateHookId,
+  validateHookInstallRequest,
+  validateHookUninstallRequest,
+} from "./hooks.js";

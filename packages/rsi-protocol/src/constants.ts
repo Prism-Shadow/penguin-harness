@@ -7,6 +7,8 @@ import type {
   ConnectionMode,
   DomainState,
   HarnessType,
+  HookDeliveryMode,
+  HookEventName,
   SessionStatus,
   SyncStateValue,
 } from "./types.js";
@@ -39,3 +41,9 @@ export const SESSION_STATUSES: readonly SessionStatus[] = [
 ];
 
 export const SYNC_STATE_VALUES: readonly SyncStateValue[] = ["synced", "pending", "stale"];
+
+/** The hook events M2 declares. Codex spells them PascalCase on disk and camelCase in RPC. */
+export const HOOK_EVENTS: readonly HookEventName[] = ["Stop", "SessionEnd"];
+
+/** `native_log` is legal on the wire; an adapter that cannot honour it refuses at install. */
+export const HOOK_DELIVERY_MODES: readonly HookDeliveryMode[] = ["local_buffer", "native_log"];
