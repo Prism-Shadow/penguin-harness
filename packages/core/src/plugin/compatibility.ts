@@ -1,8 +1,9 @@
 /**
- * Host compatibility ranges (`package.json#penguin.compatible` and `index.json#compatible`).
+ * Host compatibility ranges (`package.json#penguin.compatible` and `index.json#compatible`),
+ * evaluated via the standard `semver` library (`includePrerelease: true`).
  *
- * Pure display/catalog filter metadata: declares which Penguin versions a plugin is known to be
- * compatible with, e.g.:
+ * Pure display/catalog filter metadata: declares which Penguin versions a plugin is compatible
+ * with, e.g.:
  *   ```json
  *   "penguin": {
  *     "compatible": {
@@ -19,91 +20,36 @@
  *   }
  *   ```
  *
- * Semantics:
- *   - Array items (and `||`-separated branches within one string) are OR'd: any matching branch
- *     makes the plugin compatible.
- *   - Comma-separated (or whitespace-separated) comparators within one branch are AND'd: every
- *     comparator in the branch must match.
- *   - Supported comparators: `>=`, `<=`, `>`, `<`, `=`, exact version, or `*`, with an optional
- *     leading `v`/`V` on the SemVer 2.0.0 version.
- *   - Comparisons use strict SemVer 2.0.0 total precedence (`compareSemver`), so prereleases sit
- *     naturally below their release (`0.2.20 < 0.2.21-rc.1 < 0.2.21`).
- *
- * This metadata only affects catalog filtering; it never blocks a user from removing the filter
- * and force-installing a plugin if core accepts it.
+ * Array items are OR'd; within each string, standard npm `semver` range syntax is supported
+ * (with `,` accepted as comparator conjunction alongside whitespace). Only affects catalog
+ * filtering; never blocks force-installation.
  */
-import { compareSemver, isSemver } from "./semver.js";
+import semver from "semver";
 
 /** Normalized compatibility constraints declared under `package.json#penguin.compatible`. */
 export interface PenguinCompatibility {
-  /** Compatible Penguin host version ranges (OR across entries, AND across commas). */
+  /** Compatible Penguin host version ranges (OR across entries). */
   penguin?: string[];
 }
 
-type ComparatorOp = ">=" | "<=" | ">" | "<" | "=" | "*";
-
-interface Comparator {
-  op: ComparatorOp;
-  /** Bare SemVer 2.0.0 string without leading `v`, empty for `*`. */
-  version: string;
-}
-
-const COMPARATOR_RE = /^(>=|<=|>|<|=)?\s*[vV]?(.+)$/;
-
-function stripLeadingV(version: string): string {
-  const trimmed = version.trim();
-  return trimmed.startsWith("v") || trimmed.startsWith("V") ? trimmed.slice(1) : trimmed;
-}
-
-function parseComparator(token: string): Comparator | null {
-  const trimmed = token.trim();
-  if (trimmed === "") return null;
-  if (trimmed === "*") return { op: "*", version: "" };
-  const match = COMPARATOR_RE.exec(trimmed);
-  if (match === null) return null;
-  const op = (match[1] ?? "=") as ComparatorOp;
-  const version = match[2]!.trim();
-  if (!isSemver(version)) return null;
-  return { op, version };
-}
+const RANGE_OPTIONS = { includePrerelease: true } as const;
 
 /**
- * Splits a single AND-clause into comparators: comma-separated (`">v0.2.20,<v0.2.21"`), or
- * whitespace-separated (`">=v0.2.22-rc.1 <v0.2.24"`), while keeping spaces between an operator
- * and its version (`">= v0.2.20"`) together.
+ * Normalizes comma-separated comparators (e.g. `">v0.2.20,<v0.2.21"`) into standard space-separated
+ * `semver` syntax while rejecting empty segments (e.g. `">v0.2.20,"`). Returns null if invalid.
  */
-function parseAndClause(clause: string): Comparator[] | null {
-  const trimmed = clause.trim();
+function toSemverRange(raw: string): string | null {
+  const trimmed = raw.trim();
   if (trimmed === "") return null;
-  const parts = trimmed.includes(",")
-    ? trimmed.split(",")
-    : trimmed.replace(/([<>]=?|=)\s+/g, "$1").split(/\s+/);
-  const out: Comparator[] = [];
-  for (const part of parts) {
-    const cmp = parseComparator(part);
-    if (cmp === null) return null;
-    out.push(cmp);
-  }
-  return out.length > 0 ? out : null;
-}
-
-/** Parses one range string (possibly containing `||` OR branches) into OR-of-AND comparators. */
-function parseRangeString(range: string): Comparator[][] | null {
-  const trimmed = range.trim();
-  if (trimmed === "") return null;
-  const branches = trimmed.split("||");
-  const parsed: Comparator[][] = [];
-  for (const branch of branches) {
-    const andClause = parseAndClause(branch);
-    if (andClause === null) return null;
-    parsed.push(andClause);
-  }
-  return parsed.length > 0 ? parsed : null;
+  const parts = trimmed.split(",").map((s) => s.trim());
+  if (parts.some((p) => p === "")) return null;
+  const expr = parts.join(" ");
+  return semver.validRange(expr, RANGE_OPTIONS) !== null ? expr : null;
 }
 
 /** Whether a single compatibility range string is syntactically valid. */
 export function isValidCompatibilityRange(range: string): boolean {
-  return parseRangeString(range) !== null;
+  return toSemverRange(range) !== null;
 }
 
 /**
@@ -179,23 +125,6 @@ export function parsePenguinCompatibility(raw: unknown): {
   return { warnings };
 }
 
-function matchesComparator(hostVersion: string, cmp: Comparator): boolean {
-  if (cmp.op === "*") return true;
-  const delta = compareSemver(hostVersion, cmp.version);
-  switch (cmp.op) {
-    case ">":
-      return delta > 0;
-    case ">=":
-      return delta >= 0;
-    case "<":
-      return delta < 0;
-    case "<=":
-      return delta <= 0;
-    case "=":
-      return delta === 0;
-  }
-}
-
 function rangesOf(
   compatible: PenguinCompatibility | readonly string[] | string | undefined,
 ): readonly string[] {
@@ -219,21 +148,19 @@ export function isCompatibleWithPenguin(
   const list = rangesOf(compatible);
   if (list.length === 0) return true;
   if (penguinVersion === undefined) return true;
-  const host = stripLeadingV(penguinVersion);
-  if (!isSemver(host)) return true;
+  const host = semver.valid(penguinVersion.trim());
+  if (host === null) return true;
 
-  let anyParsed = false;
+  let anyValid = false;
   for (const range of list) {
-    const branches = parseRangeString(range);
-    if (branches === null) continue;
-    anyParsed = true;
-    for (const branch of branches) {
-      if (branch.every((cmp) => matchesComparator(host, cmp))) {
-        return true;
-      }
+    const expr = toSemverRange(range);
+    if (expr === null) continue;
+    anyValid = true;
+    if (semver.satisfies(host, expr, RANGE_OPTIONS)) {
+      return true;
     }
   }
-  return !anyParsed;
+  return !anyValid;
 }
 
 /** Human-readable display of declared `compatible.penguin` ranges, or null when unrestricted. */
