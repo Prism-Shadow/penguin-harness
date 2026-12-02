@@ -29,7 +29,7 @@
  *      `compilePinnedWorkbenchUi` compiles a migrated build into `.build/<revision>/ui/` while
  *      leaving the restored source bytes on disk untouched.
  */
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -41,6 +41,7 @@ import type { SourceFile as RepoSourceFile } from "./repo.js";
 import {
   readFolder,
   readLoadedSource,
+  readPinnedUiRevision,
   TMP_SUFFIX,
   UI_DIR,
   withWorkbenchDirLock,
@@ -135,11 +136,11 @@ const LEGACY_SYNTHETIC_TYPES: Readonly<Record<string, { reactTypes: string[]; bo
   },
   MenuItemProps: {
     reactTypes: ["ReactNode"],
-    body: '{ label: ReactNode; onSelect?: () => void; glyph?: string | ReactNode; description?: ReactNode; trailing?: ReactNode; danger?: boolean; checked?: boolean; disabled?: boolean; href?: string; download?: string; density?: "sm" | "md"; role?: "menuitem" | "menuitemcheckbox" | "menuitemradio" | "option"; className?: string; tabIndex?: number; [attr: `aria-${string}`]: string | number | boolean | undefined; [attr: `data-${string}`]: string | number | boolean | undefined }',
+    body: '{ label: ReactNode; onSelect?: () => void; glyph?: string | ReactNode; description?: ReactNode; trailing?: ReactNode; danger?: boolean; checked?: boolean; disabled?: boolean; href?: string; download?: string; density?: "sm" | "md"; role?: "menuitem" | "menuitemcheckbox" | "menuitemradio" | "option"; className?: string; tabIndex?: number; "aria-label"?: string; "aria-labelledby"?: string; "aria-describedby"?: string; [attr: `data-${string}`]: string | number | boolean | undefined }',
   },
   MenuRadioItemProps: {
     reactTypes: ["ReactNode"],
-    body: '{ label: ReactNode; checked: boolean; onSelect?: () => void; glyph?: string | ReactNode; description?: ReactNode; trailing?: ReactNode; danger?: boolean; href?: string; download?: string; disabled?: boolean; density?: "sm" | "md"; role?: "menuitem" | "menuitemcheckbox" | "menuitemradio" | "option"; className?: string; tabIndex?: number; [attr: `aria-${string}`]: string | number | boolean | undefined; [attr: `data-${string}`]: string | number | boolean | undefined }',
+    body: '{ label: ReactNode; checked: boolean; onSelect?: () => void; glyph?: string | ReactNode; description?: ReactNode; trailing?: ReactNode; danger?: boolean; href?: string; download?: string; disabled?: boolean; density?: "sm" | "md"; role?: "menuitem" | "menuitemcheckbox" | "menuitemradio" | "option"; className?: string; tabIndex?: number; "aria-label"?: string; "aria-labelledby"?: string; "aria-describedby"?: string; [attr: `data-${string}`]: string | number | boolean | undefined }',
   },
   GlyphIconProps: {
     reactTypes: [],
@@ -391,6 +392,7 @@ function collectStatementsDeclaredNames(
   stmts: readonly import("typescript").Statement[],
   out: Set<string>,
   skipUiImports: boolean,
+  skipBarrelModules?: ReadonlySet<string>,
 ): void {
   for (const stmt of stmts) {
     if (ts.isImportDeclaration(stmt)) {
@@ -399,7 +401,8 @@ function collectStatementsDeclaredNames(
         ts.isStringLiteral(stmt.moduleSpecifier) &&
         (stmt.moduleSpecifier.text === ROOT_SPEC ||
           stmt.moduleSpecifier.text === PRIMITIVES_SPEC ||
-          stmt.moduleSpecifier.text === ICONS_SPEC)
+          stmt.moduleSpecifier.text === ICONS_SPEC ||
+          Boolean(skipBarrelModules?.has(stmt.moduleSpecifier.text)))
       ) {
         continue;
       }
@@ -494,7 +497,11 @@ function isShadowedAt(
     const scopeSet = new Set<string>();
     if (ts.isFunctionLike(cur)) {
       for (const p of cur.parameters) collectBindingNames(ts, p.name, scopeSet);
-      collectHoistedVarsInScope(ts, cur, scopeSet);
+      // In ES2015+, `var` declarations inside `cur.body` live in a separate inner lexical
+      // environment from parameter default expressions (`function f(x = Foo) { var Foo = 1; }`).
+      if ("body" in cur && cur.body && node.pos >= cur.body.pos && node.end <= cur.body.end) {
+        collectHoistedVarsInScope(ts, cur.body, scopeSet);
+      }
       if (cur.typeParameters) {
         for (const tp of cur.typeParameters) scopeSet.add(tp.name.text);
       }
@@ -1103,7 +1110,13 @@ export function transformWorkbenchUiSource(
         ts.isJsxSelfClosingElement(prop.initializer) ||
         ts.isJsxFragment(prop.initializer)
       ) {
-        const jsxText = rewriteSlice(prop.initializer);
+        const rawJsxText = rewriteSlice(prop.initializer);
+        // If a nested JSX rewrite (e.g. `ConfirmModal` IIFE) wrapped itself in `{...}` because
+        // `prop` is a `JsxAttribute`, unwrap that outer brace pair before storing `exprText` / `rawAttr`.
+        const jsxText =
+          rawJsxText.startsWith("{") && rawJsxText.endsWith("}")
+            ? rawJsxText.slice(1, -1)
+            : rawJsxText;
         const info: AttrInfo = {
           name,
           rawAttr: `${name}={${jsxText}}`,
@@ -1750,10 +1763,11 @@ export function transformWorkbenchUiSource(
           } else {
             allKeysLiteral = false;
             const valText = rewriteSlice(p.initializer);
-            if (isPureConstantExpr(ts, p.initializer) || ts.isIdentifier(p.initializer)) {
+            if (isPureConstantExpr(ts, p.initializer)) {
               reactKeyAttr = `key={${valText}}`;
               keyAttr = `value={${valText}}`;
             } else {
+              // Always capture non-constant keys (including identifiers) once before `label` runs!
               computedKeyExpr = valText;
               reactKeyAttr = "";
               keyAttr = "";
@@ -1801,17 +1815,16 @@ export function transformWorkbenchUiSource(
       unionType = [...new Set(literalKeys)].join(" | ");
     }
 
-    // Contextually narrow `onValueChange`'s argument to `unionType` when `onChange` is an inline
-    // callback (e.g. `(k) => { if (k === "b") ... }`) so `active="a"` or `const active = "a" as const`
-    // keeps the full item-key union without needing `<Tabs<K>>` type arguments on compound `Tabs`!
-    const isInlineOnChange =
-      onChange.rawInitializerNode !== undefined &&
-      (ts.isArrowFunction(onChange.rawInitializerNode) ||
-        ts.isFunctionExpression(onChange.rawInitializerNode));
+    // Bridge `onChange: (key: K) => void` onto 0-type-arg `<Tabs onValueChange={(v: string) => void}>`:
+    // `((fn: (k: Union) => unknown) => (v: string) => { fn(v as Union); })(onChange)` contextually
+    // types inline `(k) => ...` as `Union`, accepts 0-arg `() => refresh()`, accepts named
+    // `(k: Union) => void` handlers, and still rejects incompatible callback types (`(n: number) => void`)!
     let onValueChangeAttr = `onValueChange${onChange.attrRhs}`;
-    if (unionType !== null && isInlineOnChange) {
+    if (unionType !== null) {
+      const fnVar = freshTempVar("__ui_tabfn");
+      const kVar = freshTempVar("__ui_tabarg");
       const nv = freshTempVar("__ui_tabv");
-      onValueChangeAttr = `onValueChange={(${nv}: string) => (${onChange.exprText})(${nv} as ${unionType})}`;
+      onValueChangeAttr = `onValueChange={((${fnVar}: (${kVar}: ${unionType}) => unknown) => (${nv}: string) => { ${fnVar}(${nv} as ${unionType}); })(${onChange.exprText})}`;
     }
 
     const rootAttrs = [
@@ -2020,6 +2033,7 @@ export function transformWorkbenchUiSource(
   );
   const previewTopDeclared = new Set<string>();
   collectStatementsDeclaredNames(ts, previewSf.statements, previewTopDeclared, true);
+  for (const local of barrelImportedLocals.keys()) previewTopDeclared.delete(local);
   const referencedInBody = collectTopLevelBodyIdentifiers(ts, previewSf, previewTopDeclared);
   const isReferencedInBody = (ident: string): boolean => referencedInBody.has(ident);
 
@@ -2230,12 +2244,15 @@ export function transformWorkbenchUiSource(
       const targetStem = resolveRelativeUiSpec(fileName, mod);
       if (targetStem !== null && ctx.localBarrelExports) {
         const keptBarrelElements: string[] = [];
+        let keptAnyValueElement = Boolean(clause.name);
+        let hadAnyValueElement = Boolean(clause.name);
         let changedThisBarrelImport = false;
         const clauseTypeOnly = clause.isTypeOnly;
         for (const el of clause.namedBindings.elements) {
           const imported = (el.propertyName ?? el.name).text;
           const local = el.name.text;
           const typeOnly = clauseTypeOnly || el.isTypeOnly;
+          if (!typeOnly) hadAnyValueElement = true;
           const rootSym = ctx.localBarrelExports.get(`${targetStem}:${imported}`);
           if (
             rootSym !== undefined &&
@@ -2245,20 +2262,24 @@ export function transformWorkbenchUiSource(
             changedThisBarrelImport = true;
             movedImport = true;
             if (
-              Object.hasOwn(LEGACY_SYNTHETIC_TYPES, rootSym) &&
-              !LEGACY_VALUE_IMPORTS.has(rootSym)
+              (Object.hasOwn(LEGACY_SYNTHETIC_TYPES, rootSym) &&
+                !LEGACY_VALUE_IMPORTS.has(rootSym)) ||
+              rootSym === "ICONS"
             ) {
               routeRootSymbol(rootSym, local, typeOnly);
             } else if (isReferencedInBody(local)) {
               keptBarrelElements.push(el.getText(sf));
+              if (!typeOnly) keptAnyValueElement = true;
             }
           } else {
             keptBarrelElements.push(el.getText(sf));
+            if (!typeOnly) keptAnyValueElement = true;
           }
         }
         if (changedThisBarrelImport) {
+          const rawSpec = stmt.moduleSpecifier.getText(sf);
           if (keptBarrelElements.length === 0 && !clause.name) {
-            if (clauseTypeOnly) {
+            if (clauseTypeOnly || !hadAnyValueElement) {
               let end = stmt.getEnd();
               if (sourceText[end] === "\r") end++;
               if (sourceText[end] === "\n") end++;
@@ -2268,7 +2289,7 @@ export function transformWorkbenchUiSource(
               extraImportPatches.push({
                 start: stmt.getStart(sf),
                 end: stmt.getEnd(),
-                text: `import ${stmt.moduleSpecifier.getText(sf)};`,
+                text: `import ${rawSpec};`,
               });
             }
           } else {
@@ -2278,11 +2299,17 @@ export function transformWorkbenchUiSource(
             const namedPart = keptBarrelElements.length
               ? `{ ${keptBarrelElements.join(", ")} }`
               : "";
-            const nextStmt = `import ${clauseTypeOnly ? "type " : ""}${defaultPart}${namedPart} from ${stmt.moduleSpecifier.getText(sf)};`;
+            const nextStmt = `import ${clauseTypeOnly ? "type " : ""}${defaultPart}${namedPart} from ${rawSpec};`;
+            // If all remaining specifiers are `type ...`, TypeScript erases `nextStmt` at emit time,
+            // so prepend `import "./kit.js";` whenever the original statement carried value imports!
+            const finalText =
+              !clauseTypeOnly && hadAnyValueElement && !keptAnyValueElement
+                ? `import ${rawSpec};\n${nextStmt}`
+                : nextStmt;
             extraImportPatches.push({
               start: stmt.getStart(sf),
               end: stmt.getEnd(),
-              text: nextStmt,
+              text: finalText,
             });
           }
         }
@@ -2427,7 +2454,7 @@ export interface MigratedWorkbenchUi {
   changedFiles: string[];
 }
 
-const JOURNAL_DIR = ".migrate-ui-journal";
+const JOURNAL_DIR = `.migrate-ui-journal${TMP_SUFFIX}`;
 
 interface PublishJournalEntry {
   index: number;
@@ -2437,6 +2464,7 @@ interface PublishJournalEntry {
   origMtimeMs: number;
   origSize: number;
   incomingIno: number;
+  incomingSha256: string;
 }
 
 interface PublishJournal {
@@ -2444,11 +2472,74 @@ interface PublishJournal {
   entries: PublishJournalEntry[];
 }
 
+function sha256Hex(buf: Uint8Array): string {
+  return createHash("sha256").update(buf).digest("hex");
+}
+
 /**
- * Recovers an interrupted multi-file migration if a previous process crashed (`SIGKILL`) mid-batch:
- * if `.migrate-ui-journal/journal.json` is present and the folder does not match `expectedPostRevision`,
- * restores any entry whose live inode is either missing or matches `incomingIno` (never clobbering
- * an inode written later by a user or external tool).
+ * Validates that a journal entry's relative path stays strictly inside `<dir>/ui/*.ts(x)` without
+ * `..`, absolute prefixes, or symlink parent escapes.
+ */
+function resolveSafeJournalTarget(dir: string, rel: unknown): string | null {
+  if (typeof rel !== "string" || path.isAbsolute(rel) || rel.includes("\\")) return null;
+  const parts = rel.split("/");
+  if (parts.length < 2 || parts[0] !== UI_DIR) return null;
+  if (parts.some((p) => p === "" || p === "." || p === "..")) return null;
+  if (!SOURCE.test(rel) || DECLARATION.test(rel)) return null;
+  const rootReal = fsSync.realpathSync.native(dir);
+  const target = path.resolve(rootReal, rel);
+  if (!target.startsWith(`${rootReal}${path.sep}`)) return null;
+  // Walk existing parent directories to refuse symlink escapes inside `ui/`.
+  let cursor = rootReal;
+  for (const seg of parts.slice(0, -1)) {
+    cursor = path.join(cursor, seg);
+    const st = fsSync.lstatSync(cursor, { throwIfNoEntry: false });
+    if (st !== undefined && st.isSymbolicLink()) return null;
+  }
+  return target;
+}
+
+/**
+ * Restores `origCopy` onto `target` synchronously iff `target` is missing OR is a regular file
+ * whose `(ino, sha256)` still matches the migrated `incomingIno` + `incomingSha256` (zero `await`
+ * window, so neither in-place saves nor atomic editor replacements can ever be overwritten).
+ */
+async function restoreEntryIfUnmodified(
+  journalDir: string,
+  origCopy: string,
+  target: string,
+  entry: PublishJournalEntry,
+  tag: string,
+): Promise<void> {
+  if (!Number.isInteger(entry.index) || entry.index < 0) {
+    throw new Error("Invalid journal entry index");
+  }
+  const restoreTmp = path.join(journalDir, `${tag}-${entry.index}${TMP_SUFFIX}`);
+  await fs.copyFile(origCopy, restoreTmp);
+  await fs.chmod(restoreTmp, entry.mode & 0o7777);
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  try {
+    const st = fsSync.lstatSync(target, { throwIfNoEntry: false });
+    const shouldRestore =
+      st === undefined ||
+      (st.isFile() &&
+        st.ino === entry.incomingIno &&
+        typeof entry.incomingSha256 === "string" &&
+        sha256Hex(fsSync.readFileSync(target)) === entry.incomingSha256);
+    if (shouldRestore) {
+      fsSync.renameSync(restoreTmp, target);
+    } else {
+      fsSync.rmSync(restoreTmp, { force: true });
+    }
+  } catch (err) {
+    fsSync.rmSync(restoreTmp, { force: true });
+    throw err;
+  }
+}
+
+/**
+ * Recovers an interrupted multi-file migration if a previous process crashed (`SIGKILL`) mid-batch.
+ * Never deletes the journal if an entry fails to restore, so transient I/O errors remain retryable.
  */
 async function recoverInterruptedUiMigration(dir: string, id: string): Promise<void> {
   const journalDir = path.join(dir, JOURNAL_DIR);
@@ -2456,30 +2547,24 @@ async function recoverInterruptedUiMigration(dir: string, id: string): Promise<v
   let raw: string;
   try {
     raw = await fs.readFile(manifestPath, "utf8");
-  } catch {
-    await fs.rm(journalDir, { recursive: true, force: true }).catch(() => {});
-    return;
-  }
-  try {
-    const journal = JSON.parse(raw) as PublishJournal;
-    const cur = await readFolder(dir, id);
-    if (cur === null || cur.revision !== journal.expectedPostRevision) {
-      for (const entry of journal.entries) {
-        const target = path.join(dir, entry.rel);
-        const origCopy = path.join(journalDir, "originals", String(entry.index));
-        const st = await fs.lstat(target).catch(() => null);
-        if (st === null || st.ino === entry.incomingIno) {
-          const restoreTmp = path.join(journalDir, `recover-${entry.index}${TMP_SUFFIX}`);
-          await fs.copyFile(origCopy, restoreTmp);
-          await fs.chmod(restoreTmp, entry.mode & 0o7777);
-          await fs.mkdir(path.dirname(target), { recursive: true });
-          await fs.rename(restoreTmp, target);
-        }
-      }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+      await fs.rm(journalDir, { recursive: true, force: true }).catch(() => {});
+      return;
     }
-  } finally {
-    await fs.rm(journalDir, { recursive: true, force: true }).catch(() => {});
+    throw err;
   }
+  const journal = JSON.parse(raw) as PublishJournal;
+  const cur = await readFolder(dir, id);
+  if (cur === null || cur.revision !== journal.expectedPostRevision) {
+    for (const entry of journal.entries) {
+      const target = resolveSafeJournalTarget(dir, entry.rel);
+      if (target === null) continue;
+      const origCopy = path.join(journalDir, "originals", String(entry.index));
+      await restoreEntryIfUnmodified(journalDir, origCopy, target, entry, "recover");
+    }
+  }
+  await fs.rm(journalDir, { recursive: true, force: true });
 }
 
 async function computeFolderUiUpdates(
@@ -2616,6 +2701,9 @@ async function migrateWorkbenchUiLocked(
   const initialCheck = await readFolder(folder.dir, folder.id);
   if (initialCheck === null) return null;
   const baselineRevision = initialCheck.revision;
+  // Re-check `.pinned-ui-revision` INSIDE the folder lock so a concurrent `rollback()` that ran
+  // while this reload waited for the lock is never undone by a queued migration!
+  if ((await readPinnedUiRevision(folder.dir)) === baselineRevision) return null;
 
   const updates = await computeFolderUiUpdates(ts, initialCheck, surface);
   if (updates === null) return null;
@@ -2698,15 +2786,10 @@ async function migrateWorkbenchUiLocked(
   const entries: PublishJournalEntry[] = [];
   const rollbackPublished = async () => {
     for (const entry of [...entries].reverse()) {
-      const target = path.join(folder.dir, entry.rel);
+      const target = resolveSafeJournalTarget(folder.dir, entry.rel);
+      if (target === null) continue;
       const origCopy = path.join(originalsDir, String(entry.index));
-      const st = await fs.lstat(target).catch(() => null);
-      if (st !== null && st.ino === entry.incomingIno) {
-        const restoreTmp = path.join(journalDir, `undo-${entry.index}${TMP_SUFFIX}`);
-        await fs.copyFile(origCopy, restoreTmp);
-        await fs.chmod(restoreTmp, entry.mode & 0o7777);
-        await fs.rename(restoreTmp, target);
-      }
+      await restoreEntryIfUnmodified(journalDir, origCopy, target, entry, "undo");
     }
   };
 
@@ -2723,7 +2806,8 @@ async function migrateWorkbenchUiLocked(
         throw new Error(`Concurrent modification detected in ${rel}`);
       }
       const incPath = path.join(incomingDir, String(i));
-      await fs.writeFile(incPath, updates.get(rel)!, "utf8");
+      const incBytes = Buffer.from(updates.get(rel)!, "utf8");
+      await fs.writeFile(incPath, incBytes);
       await fs.chmod(incPath, st.mode & 0o7777);
       const incStat = await fs.lstat(incPath);
       entries.push({
@@ -2734,6 +2818,7 @@ async function migrateWorkbenchUiLocked(
         origMtimeMs: st.mtimeMs,
         origSize: st.size,
         incomingIno: incStat.ino,
+        incomingSha256: sha256Hex(incBytes),
       });
     }
 
@@ -2785,7 +2870,9 @@ async function migrateWorkbenchUiLocked(
     opts.log?.(
       "UI auto-migration rolled back: concurrent tree change detected at post-publish check",
     );
-    await rollbackPublished().catch(() => {});
+    // Do not swallow `rollbackPublished()` errors: if rollback fails transiently, `.migrate-ui-journal.penguin-tmp`
+    // must remain on disk so the next load recovers cleanly!
+    await rollbackPublished();
     await fs.rm(journalDir, { recursive: true, force: true }).catch(() => {});
     return null;
   }

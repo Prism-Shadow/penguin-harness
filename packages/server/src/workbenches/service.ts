@@ -1328,8 +1328,12 @@ export class WorkbenchService implements Workbenches {
               folder.revision,
               nodeTypesRoot(this.hmr.assetsDir()),
             );
+            pages = compileWorkbenchUi(ts, folder, runtime);
+          } else if ((await readPinnedUiRevision(folder.dir)) === folder.revision) {
+            pages = await compilePinnedWorkbenchUi(ts, folder, runtime);
+          } else {
+            pages = compileWorkbenchUi(ts, folder, runtime);
           }
-          pages = compileWorkbenchUi(ts, folder, runtime);
         }
       }
       const written = readHarnessTable(folder.dir);

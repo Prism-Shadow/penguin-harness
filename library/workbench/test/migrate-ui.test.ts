@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -346,6 +347,74 @@ export function Page({ iconKey }: { iconKey: string }) {
     // Dynamic `ICONS[iconKey]` synthesizes a local `const ICONS` map instead of importing retired `ICONS`!
     expect(appOut).toContain("const ICONS: Readonly<Record<string, string>> =");
     expect(appOut).toContain('<AlertStrip tone="info">');
+
+    // Mixed barrel `import { Modal, ICONS, type ModalProps, type Settings } from "./kit.js"` keeps
+    // `import "./kit.js";` side-effect evaluation, synthesizes `ModalProps` + `ICONS`, and preserves
+    // parameter default bindings when a function body declares `var`!
+    const mixedBarrelApp = `import { Modal, ICONS, type ModalProps, type Settings } from "./kit.js";
+import { Button, ConfirmModal, Tabs, type MenuItemProps } from "@prismshadow/penguin-ui";
+
+export function withDefault(Btn = Button) {
+  var Button = "local-var-in-body";
+  return { Btn, Button };
+}
+
+export function Mixed({
+  name,
+  cfg,
+  item,
+  busy,
+  onNamedTab,
+}: {
+  name: string;
+  cfg: Settings;
+  item: MenuItemProps;
+  busy: boolean;
+  onNamedTab: (k: "one" | "two") => void;
+}): ModalProps["title"] {
+  const aria: string | undefined = item["aria-label"];
+  let mutKey = "one" as "one" | "two";
+  return String(
+    <div>
+      <Modal
+        open={true}
+        onClose={() => {}}
+        title={aria ?? cfg.title}
+        titleInfo={<ConfirmModal open={true} onClose={() => {}} onConfirm={() => {}} title="Nested" confirmLabel="OK" cancelLabel="No" busy={busy}>Sure?</ConfirmModal>}
+      >
+        {ICONS[name]}
+      </Modal>
+      <Tabs active="one" onChange={() => {}} items={[{ key: mutKey, label: (mutKey = "two") }]} />
+      <Tabs active="one" onChange={onNamedTab} items={[{ key: "one", label: "1" }, { key: "two", label: "2" }]} />
+    </div>,
+  );
+}
+`;
+    const mixedMap = new Map([
+      ["ui/kit:Modal", "Modal"],
+      ["ui/kit:ICONS", "ICONS"],
+      ["ui/kit:ModalProps", "ModalProps"],
+    ]);
+    const mixedOut = transformWorkbenchUiSource(ts, mixedBarrelApp, "ui/mixed.tsx", SURFACE, {
+      localBarrelExports: mixedMap,
+    })!;
+    expect(mixedOut).not.toBeNull();
+    expect(mixedOut).toContain('import "./kit.js";\nimport { type Settings } from "./kit.js";');
+    expect(mixedOut).toContain("type ModalProps =");
+    expect(mixedOut).toContain("const ICONS: Readonly<Record<string, string>> =");
+    expect(mixedOut).toContain("Button,");
+    expect(mixedOut).not.toContain("info={{");
+    // Verify the generated TSX parses with zero syntax diagnostics!
+    const parsedMixed = ts.createSourceFile(
+      "ui/mixed.tsx",
+      mixedOut,
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    expect(
+      (parsedMixed as unknown as { parseDiagnostics?: unknown[] }).parseDiagnostics ?? [],
+    ).toHaveLength(0);
   });
 });
 
@@ -557,14 +626,19 @@ describe("migrateWorkbenchUi staging, atomicity, concurrency, and permissions", 
       expect(await fs.readFile(bPath, "utf8")).toBe(srcB);
       await fs.rm(path.join(wbDir, "ui", "extra.js"));
 
-      // 3. Crash-recovery journal restores half-migrated batch on next load before re-migrating!
+      // 3. Crash-recovery journal restores half-migrated batch on next load, ignores path traversal,
+      // and never overwrites an in-place user edit on the same inode!
+      const outsidePath = path.join(tmpRoot, "outside.tsx");
       await fs.writeFile(aPath, srcA);
       await fs.writeFile(bPath, srcB);
-      const journalDir = path.join(wbDir, ".migrate-ui-journal");
+      const journalDir = path.join(wbDir, ".migrate-ui-journal.penguin-tmp");
       await fs.mkdir(path.join(journalDir, "originals"), { recursive: true });
       await fs.writeFile(path.join(journalDir, "originals", "0"), srcA);
-      await fs.writeFile(aPath, "// half-crashed migrated a.tsx\n");
+      await fs.writeFile(path.join(journalDir, "originals", "1"), "SHOULD_NOT_ESCAPE");
+      const crashedBytes = "// half-crashed migrated a.tsx\n";
+      await fs.writeFile(aPath, crashedBytes);
       const crashedAStat = await fs.lstat(aPath);
+      const crashedSha = createHash("sha256").update(crashedBytes).digest("hex");
       await fs.writeFile(
         path.join(journalDir, "journal.json"),
         JSON.stringify({
@@ -574,6 +648,14 @@ describe("migrateWorkbenchUi staging, atomicity, concurrency, and permissions", 
               index: 0,
               rel: "ui/a.tsx",
               incomingIno: Number(crashedAStat.ino),
+              incomingSha256: crashedSha,
+              mode: 0o644,
+            },
+            {
+              index: 1,
+              rel: "../outside.tsx",
+              incomingIno: 0,
+              incomingSha256: crashedSha,
               mode: 0o644,
             },
           ],
@@ -587,10 +669,38 @@ describe("migrateWorkbenchUi staging, atomicity, concurrency, and permissions", 
         },
       });
       expect(sawRestoredBeforeWrite).toBe(true);
+      expect(fsSync.existsSync(outsidePath)).toBe(false);
       expect(recovered).not.toBeNull();
       expect(await fs.readFile(aPath, "utf8")).toContain("AlertStrip");
       expect(await fs.readFile(bPath, "utf8")).toContain("Label");
-      expect((await fs.readdir(wbDir)).includes(".migrate-ui-journal")).toBe(false);
+      expect((await fs.readdir(wbDir)).some((n) => n.includes(".migrate-ui-journal"))).toBe(false);
+
+      // 4. In-place edit on the same inode is preserved (sha256 mismatch prevents clobbering user bytes)!
+      await fs.mkdir(path.join(journalDir, "originals"), { recursive: true });
+      await fs.writeFile(path.join(journalDir, "originals", "0"), srcA);
+      const inPlaceUserBytes = `// user saved in place\nexport const A = () => null;\n`;
+      await fs.writeFile(aPath, inPlaceUserBytes);
+      const sameInoStat = await fs.lstat(aPath);
+      await fs.writeFile(
+        path.join(journalDir, "journal.json"),
+        JSON.stringify({
+          expectedPostRevision: "interrupted-revision",
+          entries: [
+            {
+              index: 0,
+              rel: "ui/a.tsx",
+              incomingIno: Number(sameInoStat.ino),
+              incomingSha256: "stale-migrated-sha256",
+              mode: 0o644,
+            },
+          ],
+        }),
+      );
+      const inPlaceFolder = (await readFolder(wbDir, "two-files"))!;
+      await migrateWorkbenchUi(ts, inPlaceFolder, mockRuntime(), {
+        beforeWrite: async () => {},
+      });
+      expect(await fs.readFile(aPath, "utf8")).toBe(inPlaceUserBytes);
     } finally {
       fsSync.renameSync = origRenameSync;
       await fs.rm(tmpRoot, { recursive: true, force: true });
