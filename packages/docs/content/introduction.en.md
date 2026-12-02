@@ -41,7 +41,7 @@ PenguinHarness is summed up in one line as the **Unified and Stable RSI Framewor
 
 These principles run through every component, and the design pages keep coming back to them:
 
-- **A minimal toolset**: dedicated file tools (`read_file` / `edit_file` / `write_file`) handle precise reading and editing, and the shell (`exec_command`) is the general-purpose fallback for everything else. See [Tools & Approval](/tools).
+- **A minimal toolset**: dedicated file and search tools (`read_file` / `list_files` / `search_files` / `edit_file` / `write_file`) handle bounded discovery, reading, and editing, and the shell (`exec_command`) is the general-purpose fallback for everything else. See [Tools & Approval](/tools).
 - **Agents are editable data**: prompts, Skills and config are editable files on disk, not hardcoded constants. What you can see, an agent can improve. See the [Configuration Reference](/configuration).
 - **Everything is observable**: every request, tool call and approval decision is appended to the [Trace](/sessions-and-traces), and a Session restores fully from it.
 - **Errors converge into messages**: model and tool failures never throw. They become messages the model can react to. See [The Agent Loop](/agent-loop).

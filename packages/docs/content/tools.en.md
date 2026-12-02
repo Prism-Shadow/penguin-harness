@@ -3,9 +3,9 @@ title: Tools & Approval
 description: How the built-in tools run under one execution contract, how each call is approved and audited in the Trace, and how MCP servers join them.
 ---
 
-PenguinHarness ships a deliberately minimal built-in toolset. Dedicated file tools (`read_file` / `edit_file` / `write_file`) cover precise reading and editing, because line-numbered output and exact-string replacement beat quoting `sed` one-liners. The shell (`exec_command`) remains the general-purpose fallback for everything else: running programs, searching, installing dependencies. Every tool that remains earns the schema Tokens it costs.
+PenguinHarness ships a deliberately minimal built-in toolset. Dedicated file and workspace inspection tools (`read_file` / `list_files` / `search_files` / `edit_file` / `write_file`) cover bounded path discovery, content search, and precise reading and editing without shelling out. The shell (`exec_command`) remains the general-purpose fallback for everything else: builds, tests, git, package installs, and pipelines. Every tool that remains earns the schema Tokens it costs.
 
-The Environment runs every tool call through one shared contract and handles the close-out centrally. This page covers that contract first, then the per-tool configuration, the 7 built-in tools and their background behavior, the per-call approval recorded in the Trace, and how to customize the toolset and add MCP servers.
+The Environment runs every tool call through one shared contract and handles the close-out centrally. This page covers that contract first, then the per-tool configuration, the 9 built-in tools and their background behavior, the per-call approval recorded in the Trace, and how to customize the toolset and add MCP servers.
 
 ## Execution contract
 
@@ -106,13 +106,15 @@ Each tool is described by one `ToolDefinitionConfig`:
 
 ## Built-in tools
 
-There are 7 built-in tools, assembled through `packages/core/src/environment/tools/registry.ts`:
+There are 9 built-in tools, assembled through `packages/core/src/environment/tools/registry.ts`:
 
 | Tool | Permission | Timeout (ms) | Purpose |
 | --- | --- | --- | --- |
 | `exec_command` | rw | 120000 | Run a shell command in the Workspace (through `bash -lc` where bash exists), streaming stdout/stderr |
 | `input_command` | rw | 120000 | Drive a command session by `process_id`: write stdin, send Ctrl-C, poll output, or terminate it (`kill: true`) |
 | `read_file` | r | 60000 | Read a text file as a line-numbered (`cat -n`) window paged by offset/limit, or an image (path or URL) as image content; for a text-only model, the `vision_model` describes the image in text |
+| `list_files` | r | 30000 | List directory entries or match file paths by glob under a target directory, honoring `.gitignore` rules |
+| `search_files` | r | 30000 | Search regular text files by regular expression or literal string, returning `path:line: content` matches |
 | `edit_file` | rw | 30000 | Replace an exact string in an existing file, echoing a diff of the change |
 | `write_file` | rw | 30000 | Create or overwrite a whole file, creating parent directories as needed |
 | `run_subagent` | rw | 600000 | Delegate a self-contained subtask to a child agent in the same Workspace |
@@ -134,7 +136,7 @@ The argument is declared as a normal `description` property in each entry's `par
 
 The per-entry `call_description` field switches the whole feature. Missing means kept; `call_description: false` removes the property and its `required` entry from the schema at assembly time. This happens in memory only; the YAML is never rewritten.
 
-The file tools do not take the argument, because their `file_path` already says what the call is about.
+The file and workspace inspection tools do not take the argument, because their target `file_path`, `path`, `glob`, and `pattern` fields already say what the call is about.
 
 ### Command sessions
 
@@ -188,7 +190,7 @@ The tools' arguments (explicit keys):
 
 ### File tools
 
-`read_file` / `edit_file` / `write_file` are harness code, but every file-system effect they have — a stat, a read, an atomic write, a directory listing, a symlink resolution, and `read_file`'s download of an image URL — goes through a file-system port. Relative paths resolve against the Workspace, and absolute paths are allowed. A symlinked path is followed to the file it names: reads, edits and writes all land on that file, and the link stays a link. `read_file` refuses the secret stores `.vault.toml` and `.project_config.toml`, matched by file name in any directory and after following symlinks.
+`read_file` / `list_files` / `search_files` / `edit_file` / `write_file` are harness code, but every file-system effect they have — a stat, a read, an atomic write, a directory walk, a content search, a symlink resolution, and `read_file`'s download of an image URL — goes through a file-system port. Relative paths resolve against the Workspace, and absolute paths are allowed. On direct file targets (`read_file`, `edit_file`, `write_file`), a symlinked path is followed to the file it names and the link stays a link. Directory walks in `list_files` and `search_files` resolve a canonical inspection root first and skip broken or cyclic links, targets escaping that canonical inspection root, and already-visited canonical directories, while honoring `.gitignore` rules unless `path` names an ignored file or directory directly. `read_file`, `list_files`, and `search_files` all enforce the case-insensitive secret-store guard for `.vault.toml` and `.project_config.toml` across lexical names and `realpath`: direct calls are refused, and walks and missing-path hints omit them.
 
 In a Session the [sandbox](/settings#sandbox) confines, the port is a helper process the same confiner wraps that wraps a command: the harness starts a Node process with the helper's program inline (`node -e …`, builtin modules only, so nothing has to ship beside a bundle) under the same policy and scope — the Workspace and the Session's scratchpad — and the tools' operations cross to it as JSON lines on its stdin and stdout. What the tools can do is then exactly what a command can: the backend that bounds the Session's commands bounds them, mask paths included, and a download follows the network level. One helper serves a Session: it starts at the first confined file operation, is reused for the rest, is started over when the Session's policy changes or after a crash, is killed when a call is aborted (the sandbox may be stalling that operation), and stops with the Session. A refused write comes back as the kernel's permission error, and the tool names the sandbox so the next attempt can take another route:
 
@@ -219,6 +221,28 @@ The branch is decided by the `VisionDescriberService` that the SDK injects into 
   offset?: number;         // 1-based line to start from; default 1
   limit?: number;          // max lines returned; default 2000 — a trailing note points at the continuation
   prompt?: string;         // text-only models only: a question about an image, answered by the vision_model; default: a detailed description
+}
+
+// list_files — one relative path per line using forward slashes, trailing "/" on directories.
+// Skips .git and .gitignore matches unless path names an ignored directory directly, and appends
+// an explicit partial-coverage note whenever any entry, directory, or output cap stops the walk.
+{
+  path?: string;           // target directory, relative to the Workspace or absolute; defaults to the Workspace
+  glob?: string;           // glob matched against paths relative to path (e.g. "**/*.test.ts", "src/**")
+  depth?: number;          // positive integer recursion depth cap; defaults to 1 without glob, full subtree with glob
+  limit?: number;          // max entries returned (1-1000; default 200)
+}
+
+// search_files — deterministic path:line: content matches across regular text files (or
+// line: content for a single file), bounded regex time per chunk, binary NUL detection, and an
+// explicit partial-coverage footer whenever any match, entry, directory, per-file byte, or
+// aggregate byte cap stops scanning early.
+{
+  pattern: string;         // required: non-empty regular expression, or exact text when literal is true
+  path?: string;           // directory or single regular file, relative to the Workspace or absolute; defaults to the Workspace
+  glob?: string;           // glob restricting candidate files relative to path during directory searches
+  literal?: boolean;       // match pattern as literal text instead of a regex; default false
+  limit?: number;          // max matching lines returned (1-500; default 100)
 }
 
 // edit_file — the file must exist; old_string must occur exactly once (or set replace_all);
@@ -296,7 +320,7 @@ A message is a user input to the child, whatever its state: steering while it ru
 - Depth is capped at 1: a subagent cannot spawn another subagent.
 - The child Session follows the parent Session, never the Project defaults: its model (unless `model_id` / `provider` pick another) and its Workspace.
 - The thinking level also follows the parent unless `thinking_level` picks one (lower for cheap mechanical subtasks, higher for hard analysis). The child inherits the parent Session's level from creation, or else the level the parent's current context opened with. A level set on the parent Session mid-conversation is not passed down.
-- The child Session inherits the parent agent's approval callback, so the approval mode follows the parent.
+- The child Session inherits the parent Session's sandbox policy and approval mode, while evaluating tool permissions against the child Agent's own effective tool definitions.
 - The child Session gets its own Trace, linked from the parent by a `subagent` pointer event. Child messages stream back into the parent's flow tagged with `origin`. See [Sessions & Traces](/sessions-and-traces).
 
 ### Background completion reports

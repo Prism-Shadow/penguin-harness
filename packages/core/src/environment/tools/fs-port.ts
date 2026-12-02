@@ -1,20 +1,34 @@
 /**
- * The file-system port of the file tools. read_file, edit_file and write_file do their
- * file-system work through this interface rather than through `node:fs` directly, so that
- * the same tool code runs against two implementations: the harness process itself
- * (`localFsPort`), and a helper process the Session's sandbox confines exactly as it
- * confines a command (see fs-worker.ts). Which one a call gets is the Environment's
- * decision, made from the Session's confiner at every call: an unconfined Session works
- * in-process, a confined one through the helper.
+ * The file-system port of the file and workspace inspection tools. `read_file`, `list_files`,
+ * `search_files`, `edit_file`, and `write_file` do their file-system work through this interface
+ * rather than through `node:fs` directly, so that the same tool code runs against two
+ * implementations: the harness process itself (`localFsPort`), and a helper process the Session's
+ * sandbox confines exactly as it confines a command (see fs-worker.ts). Which one a call gets is
+ * the Environment's decision, made from the Session's confiner at every call: an unconfined
+ * Session works in-process, a confined one through the helper.
  *
- * The surface is the handful of primitives the three tools need, spelled so both sides
- * can carry them over a JSON line: plain stat facts instead of a `Stats` object, bytes
- * instead of file handles, a fetch that answers with the body already read. Errors keep
- * their `code` (ENOENT, EISDIR, EROFS…) on both sides, since the tools diagnose from it.
+ * The surface carries both low-level file primitives and bounded workspace walks (`listFiles`,
+ * `searchFiles`) so confined directory traversal and content search execute inside the confined
+ * helper process without O(files) cross-process RPC round-trips.
  */
+import { constants as fsConstants } from "node:fs";
 import path from "node:path";
-import { mkdir, open, readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
+import * as fsPromises from "node:fs/promises";
+import vm from "node:vm";
 import { atomicWriteFile } from "../../internal/atomic-write.js";
+import { createGlobKit } from "./glob.js";
+import { createGitignoreKit } from "./gitignore.js";
+import {
+  createInspectionOps,
+  type ListFilesRequest,
+  type ListFilesResponse,
+  type SearchFilesRequest,
+  type SearchFilesResponse,
+} from "./inspection-ops.js";
+import { createRegexKit } from "./safe-regex.js";
+import { createSecretStoreKit } from "./secret-store.js";
+
+const { lstat, mkdir, open, opendir, readdir, readlink, realpath, stat } = fsPromises;
 
 export interface FsStat {
   isFile: boolean;
@@ -28,6 +42,8 @@ export interface FsDirent {
   name: string;
   isFile: boolean;
   isDirectory: boolean;
+  /** Present and `true` when the directory entry itself is a symbolic link. */
+  isSymbolicLink?: true;
 }
 
 /** What a URL read comes back with: the response's status and type, and its whole body. */
@@ -44,7 +60,7 @@ export interface FsPort {
   readFile(target: string): Promise<Buffer>;
   /** Up to `length` bytes from `position`; fewer at the end of the file, none past it. */
   readRange(target: string, position: number, length: number): Promise<Buffer>;
-  readdir(target: string): Promise<FsDirent[]>;
+  readdir(target: string, maxEntries?: number): Promise<FsDirent[]>;
   realpath(target: string): Promise<string>;
   readlink(target: string): Promise<string>;
   /** Creates the directory and its missing parents. */
@@ -57,12 +73,110 @@ export interface FsPort {
   ): Promise<void>;
   /** Downloads `url` whole; `maxBytes` caps the body, a declared or actual size beyond it rejects with code `ETOOBIG`. */
   fetch(url: string, opts: { maxBytes: number; signal?: AbortSignal }): Promise<FsFetchResult>;
+  /** Bounded directory listing / path globbing inside the executing filesystem namespace. */
+  listFiles(req: ListFilesRequest, signal?: AbortSignal): Promise<ListFilesResponse>;
+  /** Bounded regular-file content search inside the executing filesystem namespace. */
+  searchFiles(req: SearchFilesRequest, signal?: AbortSignal): Promise<SearchFilesResponse>;
 }
 
 /** The port a file tool works through: the primitives, and whether they run in the sandboxed helper — which decides how a refused effect is worded. */
 export interface ToolFs extends FsPort {
   readonly sandboxed: boolean;
 }
+
+const localSecretKit = createSecretStoreKit(path);
+const localSecretAdapter = { realpath, readlink };
+const SAFE_READ_FLAGS =
+  process.platform === "win32"
+    ? "r"
+    : fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0) | (fsConstants.O_NONBLOCK ?? 0);
+
+async function openVerifiedLocalRead(target: string) {
+  const preSecret = await localSecretKit.secretStoreHit(localSecretAdapter, target);
+  if (preSecret !== null) {
+    throw Object.assign(new Error(`Refusing to read ${preSecret}: secret store`), {
+      code: "EACCES",
+      secretName: preSecret,
+    });
+  }
+  const real = await realpath(target);
+  const realSecret = await localSecretKit.secretStoreHit(localSecretAdapter, real);
+  if (realSecret !== null) {
+    throw Object.assign(new Error(`Refusing to read ${realSecret}: secret store`), {
+      code: "EACCES",
+      secretName: realSecret,
+    });
+  }
+  const preStat = await lstat(real, { bigint: true });
+  if (preStat.isDirectory()) {
+    throw Object.assign(new Error("EISDIR: illegal operation on a directory, read"), {
+      code: "EISDIR",
+    });
+  }
+  const fh = await open(real, SAFE_READ_FLAGS);
+  try {
+    const openedStat = await fh.stat({ bigint: true });
+    if (openedStat.isDirectory()) {
+      throw Object.assign(new Error("EISDIR: illegal operation on a directory, read"), {
+        code: "EISDIR",
+      });
+    }
+    if (preStat.ino !== 0n && (openedStat.dev !== preStat.dev || openedStat.ino !== preStat.ino)) {
+      throw Object.assign(new Error("target changed concurrently while opening"), {
+        code: "EAGAIN",
+      });
+    }
+    const postReal = await realpath(real);
+    const postSecret = await localSecretKit.secretStoreHit(localSecretAdapter, postReal);
+    if (postSecret !== null) {
+      throw Object.assign(new Error(`Refusing to read ${postSecret}: secret store`), {
+        code: "EACCES",
+        secretName: postSecret,
+      });
+    }
+    const postStat = await lstat(postReal, { bigint: true });
+    if (
+      postReal !== real ||
+      (postStat.ino !== 0n && (postStat.dev !== openedStat.dev || postStat.ino !== openedStat.ino))
+    ) {
+      throw Object.assign(new Error("target changed concurrently while opening"), {
+        code: "EAGAIN",
+      });
+    }
+    if (process.platform === "linux") {
+      try {
+        const procReal = await realpath(`/proc/self/fd/${fh.fd}`);
+        const procSecret = await localSecretKit.secretStoreHit(localSecretAdapter, procReal);
+        if (procSecret !== null) {
+          throw Object.assign(new Error(`Refusing to read ${procSecret}: secret store`), {
+            code: "EACCES",
+            secretName: procSecret,
+          });
+        }
+      } catch (err) {
+        if ((err as { secretName?: unknown } | null)?.secretName !== undefined) throw err;
+      }
+    }
+    return { fh, size: Number(openedStat.size) };
+  } catch (err) {
+    await fh.close().catch(() => undefined);
+    throw err;
+  }
+}
+
+const localGlobKit = createGlobKit();
+const localInspectionOps = createInspectionOps({
+  fs: fsPromises,
+  fsConstants,
+  path,
+  processPlatform: process.platform,
+  toLocal: (p) => p,
+  fromLocal: (p) => p,
+  globKit: localGlobKit,
+  gitignoreKit: createGitignoreKit(localGlobKit),
+  regexKit: createRegexKit(vm),
+  secretStoreKit: localSecretKit,
+});
 
 /** The port over this process's own file system: what an unconfined Session works through. */
 export const localFsPort: ToolFs = {
@@ -71,20 +185,69 @@ export const localFsPort: ToolFs = {
     const st = await stat(target);
     return { isFile: st.isFile(), isDirectory: st.isDirectory(), size: st.size, mode: st.mode };
   },
-  readFile: (target) => readFile(target),
-  async readRange(target, position, length) {
-    const fd = await open(target, "r");
+  async readFile(target) {
+    const { fh } = await openVerifiedLocalRead(target);
     try {
-      const buf = Buffer.alloc(length);
-      const { bytesRead } = await fd.read(buf, 0, length, position);
-      return buf.subarray(0, bytesRead);
+      return await fh.readFile();
     } finally {
-      await fd.close();
+      await fh.close();
     }
   },
-  async readdir(target) {
-    const entries = await readdir(target, { withFileTypes: true });
-    return entries.map((e) => ({ name: e.name, isFile: e.isFile(), isDirectory: e.isDirectory() }));
+  async readRange(target, position, length) {
+    const { fh } = await openVerifiedLocalRead(target);
+    try {
+      const buf = Buffer.alloc(length);
+      const { bytesRead } = await fh.read(buf, 0, length, position);
+      return buf.subarray(0, bytesRead);
+    } finally {
+      await fh.close();
+    }
+  },
+  async readdir(target, maxEntries) {
+    const real = await realpath(target);
+    let dirFh: Awaited<ReturnType<typeof open>> | null = null;
+    try {
+      let openPath = real;
+      if (process.platform === "linux") {
+        dirFh = await open(
+          real,
+          fsConstants.O_RDONLY |
+            (fsConstants.O_DIRECTORY ?? 0) |
+            (fsConstants.O_NOFOLLOW ?? 0) |
+            (fsConstants.O_NONBLOCK ?? 0),
+        );
+        const fdPath = `/proc/self/fd/${dirFh.fd}`;
+        try {
+          await realpath(fdPath);
+          openPath = fdPath;
+        } catch {
+          openPath = real;
+        }
+      }
+      if (maxEntries !== undefined) {
+        const out: FsDirent[] = [];
+        const dir = await opendir(openPath);
+        for await (const e of dir) {
+          out.push({
+            name: e.name,
+            isFile: e.isFile(),
+            isDirectory: e.isDirectory(),
+            ...(e.isSymbolicLink() ? { isSymbolicLink: true as const } : {}),
+          });
+          if (out.length >= maxEntries) break;
+        }
+        return out;
+      }
+      const entries = await readdir(openPath, { withFileTypes: true });
+      return entries.map((e) => ({
+        name: e.name,
+        isFile: e.isFile(),
+        isDirectory: e.isDirectory(),
+        ...(e.isSymbolicLink() ? { isSymbolicLink: true as const } : {}),
+      }));
+    } finally {
+      if (dirFh !== null) await dirFh.close().catch(() => undefined);
+    }
   },
   realpath: (target) => realpath(target),
   readlink: (target) => readlink(target),
@@ -100,6 +263,8 @@ export const localFsPort: ToolFs = {
     if (bytes.length > opts.maxBytes) throw tooBig(bytes.length);
     return { ok: res.ok, status: res.status, contentType: res.headers.get("content-type"), bytes };
   },
+  listFiles: (req, signal) => localInspectionOps.listFiles(req, signal),
+  searchFiles: (req, signal) => localInspectionOps.searchFiles(req, signal),
 };
 
 /**
@@ -119,12 +284,14 @@ export function lazyToolFs(resolve: () => ToolFs): ToolFs {
     stat: (target) => get().stat(target),
     readFile: (target) => get().readFile(target),
     readRange: (target, position, length) => get().readRange(target, position, length),
-    readdir: (target) => get().readdir(target),
+    readdir: (target, maxEntries) => get().readdir(target, maxEntries),
     realpath: (target) => get().realpath(target),
     readlink: (target) => get().readlink(target),
     mkdir: (target) => get().mkdir(target),
     writeFileAtomic: (target, content, opts) => get().writeFileAtomic(target, content, opts),
     fetch: (url, opts) => get().fetch(url, opts),
+    listFiles: (req, signal) => get().listFiles(req, signal),
+    searchFiles: (req, signal) => get().searchFiles(req, signal),
   };
 }
 

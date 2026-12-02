@@ -3,9 +3,9 @@ title: 工具与审批
 description: 内置工具如何运行在同一套执行契约之下，每次调用如何经过审批、在 Trace 中留下审计记录，以及 MCP Server 如何接入。
 ---
 
-PenguinHarness 刻意只提供一套极简的内置工具集。专用文件工具（`read_file` / `edit_file` / `write_file`）负责精确的读取和编辑，因为带行号的输出和精确字符串替换，比手写 `sed` 单行命令更可靠。Shell（`exec_command`）则是其他一切的通用兜底：运行程序、搜索、安装依赖。留下来的每个工具，都配得上它在 schema 上占用的 Token。
+PenguinHarness 刻意只提供一套极简的内置工具集。专用的文件与工作区检索工具（`read_file` / `list_files` / `search_files` / `edit_file` / `write_file`）在不启动 Shell 的前提下覆盖有界的路径发现、文本搜索以及精确的读取和编辑。Shell（`exec_command`）则是其他一切的通用兜底：构建、测试、git、安装依赖与管道。留下来的每个工具，都配得上它在 schema 上占用的 Token。
 
-Environment 让每一次工具调用都走同一套共享契约，并集中处理收尾。本页先讲这套契约，之后依次介绍：各工具的配置字段、7 个内置工具和它们的后台行为、记录在 Trace 中的逐次调用审批，以及如何自定义工具集、添加 MCP Server。
+Environment 让每一次工具调用都走同一套共享契约，并集中处理收尾。本页先讲这套契约，之后依次介绍：各工具的配置字段、9 个内置工具和它们的后台行为、记录在 Trace 中的逐次调用审批，以及如何自定义工具集、添加 MCP Server。
 
 ## 执行契约
 
@@ -106,13 +106,15 @@ Trace 不会再存一份这些内容，但会记录展示给模型、Web App 和
 
 ## 内置工具
 
-内置工具共 7 个，通过 `packages/core/src/environment/tools/registry.ts` 组装：
+内置工具共 9 个，通过 `packages/core/src/environment/tools/registry.ts` 组装：
 
 | 工具 | 权限 | 超时（ms） | 用途 |
 | --- | --- | --- | --- |
 | `exec_command` | rw | 120000 | 在 Workspace 中执行 shell 命令（有 bash 的环境通过 `bash -lc` 执行），流式输出 stdout/stderr |
 | `input_command` | rw | 120000 | 通过 `process_id` 操控命令会话：写入 stdin、发送 Ctrl-C、轮询输出，或终止会话（`kill: true`） |
 | `read_file` | r | 60000 | 读取文本文件，返回带行号（`cat -n`）的窗口，按 offset/limit 分页；或读取图片（路径或 URL）返回图片内容；对纯文本模型，由 `vision_model` 用文字描述图片 |
+| `list_files` | r | 30000 | 在目标目录下列举条目或按通配符匹配路径，默认遵守 `.gitignore` 规则 |
+| `search_files` | r | 30000 | 在普通文本文件中按正则表达式或字面量搜索内容，返回 `path:line: content` 命中行 |
 | `edit_file` | rw | 30000 | 在已有文件中精确替换字符串，并回显变更的 diff |
 | `write_file` | rw | 30000 | 创建或覆盖整个文件，必要时自动创建父目录 |
 | `run_subagent` | rw | 600000 | 把一个自包含的子任务委托给同一 Workspace 中的子 Agent |
@@ -134,7 +136,7 @@ Trace 不会再存一份这些内容，但会记录展示给模型、Web App 和
 
 每个条目的 `call_description` 字段控制整个功能。字段缺省表示保留；`call_description: false` 会在组装时从 schema 中移除这个属性及其 `required` 条目。这个变更只发生在内存里，YAML 文件本身不会改动。
 
-文件工具不接受这个参数，因为它们的 `file_path` 已经说明了调用在做什么。
+文件与工作区检索工具不接受这个参数，因为它们的 `file_path`、`path`、`glob` 与 `pattern` 字段已经说明了调用在做什么。
 
 ### 命令会话
 
@@ -188,7 +190,7 @@ exec_command(cmd)
 
 ### 文件工具
 
-`read_file` / `edit_file` / `write_file` 是 harness 自己的代码，但它们的每一次文件系统效果——stat、读取、原子写入、列目录、解析符号链接，以及 `read_file` 下载图片 URL——都经一个文件系统端口执行。相对路径以 Workspace 为基准解析，也允许绝对路径。符号链接会解析到它指向的文件：读取、编辑和写入都作用于目标文件，链接本身仍是链接。`read_file` 拒绝读取机密存储 `.vault.toml` 和 `.project_config.toml`：无论文件位于哪个目录、路径是否经过符号链接，都按文件名匹配。
+`read_file` / `list_files` / `search_files` / `edit_file` / `write_file` 是 harness 自己的代码，但它们的每一次文件系统效果——stat、读取、原子写入、目录遍历、内容搜索、解析符号链接，以及 `read_file` 下载图片 URL——都经一个文件系统端口执行。相对路径以 Workspace 为基准解析，也允许绝对路径。对单文件目标（`read_file`、`edit_file`、`write_file`），符号链接会解析到它指向的文件，链接本身仍是链接。`list_files` 与 `search_files` 的目录遍历则先解析单次调用的规范检索根，无错跳过失效或成环链接、越出规范检索根的目标与已访问过的规范目录，并在未通过 `path` 直接指定被忽略文件或目录时遵守 `.gitignore` 规则。`read_file`、`list_files` 和 `search_files` 均按字面文件名与 `realpath` 对 `.vault.toml` 和 `.project_config.toml` 执行大小写不敏感的机密存储保护：直接访问予以拒绝，目录遍历与缺失路径提示静默跳过。
 
 在被[沙盒](/settings#沙盒)封禁的 Session 里，这个端口是一个助手进程，由包裹命令的同一个 confiner 包裹：harness 以内联程序启动一个 Node 进程（`node -e …`，只用内置模块，因此无需随 bundle 分发任何文件），策略与范围（Workspace 与 Session 的 scratchpad）与命令相同，工具的各项操作以 JSON 行经它的 stdin / stdout 往返。文件工具能做的于是与命令完全一致：约束 Session 命令的后端同样约束它们，屏蔽路径也不例外，下载遵守网络档位。每个 Session 一个助手：在第一次受封禁的文件操作时启动、此后复用，Session 的策略改变或助手崩溃后重新启动，调用被中止时被杀掉（沙盒可能正卡住这次操作），随 Session 一起结束。被拒绝的写入以内核的权限错误返回，工具点明是沙盒所为，让模型换一条路再试：
 
@@ -219,6 +221,28 @@ WSL 后端下，助手在发行版内运行，初始化时已把 `nodejs` 装进
   offset?: number;         // 1-based line to start from; default 1
   limit?: number;          // max lines returned; default 2000 — a trailing note points at the continuation
   prompt?: string;         // text-only models only: a question about an image, answered by the vision_model; default: a detailed description
+}
+
+// list_files — one relative path per line using forward slashes, trailing "/" on directories.
+// Skips .git and .gitignore matches unless path names an ignored directory directly, and appends
+// an explicit partial-coverage note whenever any entry, directory, or output cap stops the walk.
+{
+  path?: string;           // target directory, relative to the Workspace or absolute; defaults to the Workspace
+  glob?: string;           // glob matched against paths relative to path (e.g. "**/*.test.ts", "src/**")
+  depth?: number;          // positive integer recursion depth cap; defaults to 1 without glob, full subtree with glob
+  limit?: number;          // max entries returned (1-1000; default 200)
+}
+
+// search_files — deterministic path:line: content matches across regular text files (or
+// line: content for a single file), bounded regex time per chunk, binary NUL detection, and an
+// explicit partial-coverage footer whenever any match, entry, directory, per-file byte, or
+// aggregate byte cap stops scanning early.
+{
+  pattern: string;         // required: non-empty regular expression, or exact text when literal is true
+  path?: string;           // directory or single regular file, relative to the Workspace or absolute; defaults to the Workspace
+  glob?: string;           // glob restricting candidate files relative to path during directory searches
+  literal?: boolean;       // match pattern as literal text instead of a regex; default false
+  limit?: number;          // max matching lines returned (1-500; default 100)
 }
 
 // edit_file — the file must exist; old_string must occur exactly once (or set replace_all);
@@ -296,7 +320,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
 - 深度上限为 1：子 Agent 不能再派生另一个子 Agent。
 - 子 Session 跟随父 Session，而不是 Project 的默认值：模型（除非 `model_id` / `provider` 另有指定）和 Workspace 都取自父 Session。
 - 思考等级同样跟随父 Session，除非 `thinking_level` 另有指定（成本低的机械性子任务用低等级，困难的分析用高等级）。子 Session 从创建起就继承父 Session 的等级；父 Session 没有显式设置时，继承的则是它当前上下文开启时的等级。父 Session 在对话中途设置的等级不会向下传递。
-- 子 Session 继承父 Agent 的审批回调，因此审批模式跟随父 Session。
+- 子 Session 继承父 Session 的沙盒策略与审批模式，同时按子 Agent 自身生效的工具定义判定工具权限。
 - 子 Session 拥有自己的 Trace，父 Session 通过一个 `subagent` 指针事件与它关联。子 Agent 的消息带 `origin` 标签流回父 Session 的消息流。参见 [Session 与 Trace](/sessions-and-traces)。
 
 ### 后台完成回报

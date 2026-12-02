@@ -54,8 +54,15 @@ describe("agent config: per-tool call_description", () => {
   it("defaults carry call_description: true and the description property; PUT false round-trips", async () => {
     const initial = (await (await owner.get(configPath)).json()) as AgentConfigResponse;
     const names = initial.config.toolsBuiltin.map((tool) => tool.name);
-    // File tools lead the default toolset; the renamed shell tool follows.
-    expect(names.slice(0, 4)).toEqual(["read_file", "edit_file", "write_file", "exec_command"]);
+    // File and inspection tools lead the default toolset; the shell tool follows.
+    expect(names.slice(0, 6)).toEqual([
+      "read_file",
+      "list_files",
+      "search_files",
+      "edit_file",
+      "write_file",
+      "exec_command",
+    ]);
     const propsOf = (tool: ToolDefinitionConfig): Record<string, unknown> =>
       (tool.parameters as { properties: Record<string, unknown> }).properties;
     for (const name of ["exec_command", "input_command", "run_subagent", "input_subagent"]) {
@@ -63,7 +70,7 @@ describe("agent config: per-tool call_description", () => {
       expect(tool.call_description).toBe(true);
       expect(propsOf(tool)["description"]).toBeDefined();
     }
-    for (const name of ["read_file", "edit_file", "write_file"]) {
+    for (const name of ["read_file", "list_files", "search_files", "edit_file", "write_file"]) {
       const tool = initial.config.toolsBuiltin.find((row) => row.name === name)!;
       expect(tool.call_description).toBeUndefined();
       expect(propsOf(tool)["description"]).toBeUndefined();

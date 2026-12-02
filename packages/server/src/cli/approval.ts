@@ -50,20 +50,25 @@ export function makeApprove(args: {
   interactivePrompt: ApproveFn;
 }): ApproveFn {
   const { mode, toolPermission, interactivePrompt } = args;
-  return async (toolCall) => {
+  return async (toolCall, context) => {
     const name = toolCall.payload.name;
     switch (mode) {
       case "allow-all":
         return "allow";
       case "deny-all":
         return "deny";
-      case "read-only":
+      case "read-only": {
         // Auto-approve read-only tools; defer read-write/unknown tools to a human.
-        if (toolPermission(name) === "r") return "allow";
-        return interactivePrompt(toolCall);
+        const perm =
+          context !== undefined && "toolPermission" in context
+            ? context.toolPermission
+            : toolPermission(name);
+        if (perm === "r") return "allow";
+        return interactivePrompt(toolCall, context);
+      }
       case "always-ask":
       default:
-        return interactivePrompt(toolCall);
+        return interactivePrompt(toolCall, context);
     }
   };
 }

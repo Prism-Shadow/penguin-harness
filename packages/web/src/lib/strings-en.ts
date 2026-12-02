@@ -4978,6 +4978,8 @@ Example: Optimize the current app's interface so complete beginners with no tech
      */
     toolAliases: {
       read_file: "read",
+      list_files: "list",
+      search_files: "search",
       write_file: "write",
       edit_file: "edit",
       exec_command: "exec",

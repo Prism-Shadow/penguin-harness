@@ -58,6 +58,22 @@ describe("previewArguments", () => {
     );
   });
 
+  it("renders list_files and search_files by target path, glob, and pattern (defaulting omitted path to '.')", () => {
+    expect(previewArguments("list_files", "{}")).toBe(".");
+    expect(
+      previewArguments("list_files", '{"path":"packages/core/src/state","glob":"**/*.ts"}'),
+    ).toBe("…/src/state (**/*.ts)");
+    expect(previewArguments("search_files", '{"pattern":"TODO","glob":"packages/**/*.ts"}')).toBe(
+      "TODO in . (packages/**/*.ts)",
+    );
+    expect(
+      previewArguments(
+        "search_files",
+        '{"pattern":"createAgent","path":"packages/core/src/agent.ts"}',
+      ),
+    ).toBe("createAgent in …/src/agent.ts");
+  });
+
   it("keeps the real command even when a description argument is present (approval fidelity)", () => {
     expect(
       previewArguments("exec_command", '{"cmd":"rm -rf build","description":"Clean caches"}'),
@@ -134,6 +150,19 @@ describe("headerSubtitle", () => {
       "…/src/a.tsx",
     );
     expect(headerSubtitle("write_file", '{"file_path":"out.md"}')).toBe("out.md");
+    expect(headerSubtitle("list_files", "{}")).toBe(".");
+    expect(headerSubtitle("list_files", '{"glob":"**/*.test.ts"}')).toBe(". (**/*.test.ts)");
+    expect(
+      headerSubtitle("search_files", '{"pattern":"TODO","path":"packages/core/src/state"}'),
+    ).toBe("TODO in …/src/state");
+    expect(
+      headerSubtitlePath("search_files", '{"pattern":"TODO","path":"packages/core/src/state"}'),
+    ).toBe("TODO in packages/core/src/state");
+    expect(headerSubtitle("search_files", '{"pattern":"path","path":"src"}')).toBe("path in src");
+    expect(headerSubtitle("search_files", '{"pattern":"  ","path":"src"}')).toBe('"  " in src');
+    expect(headerSubtitle("list_files", '{"path":"wrong","path":"src"}')).toBe("src");
+    expect(headerSubtitle("list_files", '{"path":"packages/co', false)).toBeNull();
+    expect(headerSubtitle("search_files", '{"pattern":"TODO"', false)).toBeNull();
     expect(headerSubtitle("search", '{"q":"x"}')).toBeNull();
   });
 
@@ -203,6 +232,15 @@ describe("pendingFilePayload", () => {
     expect(
       pendingFilePayload("read_file", '{"file_path":"shot.png","prompt":"read the error"}'),
     ).toBe("file_path: shot.png\nprompt: read the error");
+    expect(pendingFilePayload("list_files", '{"glob":"src/**","depth":2,"limit":50}')).toBe(
+      "path: .\nglob: src/**\ndepth: 2\nlimit: 50",
+    );
+    expect(
+      pendingFilePayload(
+        "search_files",
+        '{"pattern":"TODO","glob":"**/*.ts","literal":true,"limit":25}',
+      ),
+    ).toBe("pattern: TODO\npath: .\nglob: **/*.ts\nliteral: true\nlimit: 25");
   });
 
   it("returns null for non-file tools and incomplete JSON", () => {

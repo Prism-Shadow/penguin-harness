@@ -17,6 +17,8 @@
 import type { EnvironmentServices, ToolDefinitionConfig } from "../../interfaces/index.js";
 import type { BuiltinTool } from "./types.js";
 import { READ_FILE_NAME, createReadFileTool } from "./read-file.js";
+import { LIST_FILES_NAME, createListFilesTool } from "./list-files.js";
+import { SEARCH_FILES_NAME, createSearchFilesTool } from "./search-files.js";
 import { EDIT_FILE_NAME, createEditFileTool } from "./edit-file.js";
 import { WRITE_FILE_NAME, createWriteFileTool } from "./write-file.js";
 import { EXEC_COMMAND_NAME, createExecCommandTool } from "./exec-command.js";
@@ -38,6 +40,8 @@ export type BuiltinToolFactory = (
 /** Tool name -> factory. */
 export const BUILTIN_TOOL_FACTORIES: Record<string, BuiltinToolFactory> = {
   [READ_FILE_NAME]: createReadFileTool,
+  [LIST_FILES_NAME]: createListFilesTool,
+  [SEARCH_FILES_NAME]: createSearchFilesTool,
   [EDIT_FILE_NAME]: createEditFileTool,
   [WRITE_FILE_NAME]: createWriteFileTool,
   [EXEC_COMMAND_NAME]: createExecCommandTool,

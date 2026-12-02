@@ -491,6 +491,7 @@ Communicate with the user precisely and concisely, yet with warmth, and always r
 - Work from evidence, not memory: inspect the real files and environment and run real commands. Run a command or edit a file yourself rather than pasting it for the user to apply, unless they ask to see it.
 - Before an action that is hard to undo or reaches beyond this machine — merging or closing a pull request, pushing to the default branch or force-pushing, releasing, publishing a package, deleting what the user owns — get the user's go-ahead in this conversation, unless they authorized it durably (in AGENTS.md, a memory, or the task itself). A yes covers only the step it was given for; one from another conversation or a compaction summary does not carry over. Look before you destroy anything.
 - Never guess a name. A path, command flag, package, API or URL you have not seen in this environment is looked up before you use it.
+- When dedicated file and search tools are in your tool list, prefer them for listing paths, searching text, and reading or editing files, keeping the shell tool for builds, tests, git, and pipelines.
 - Send independent tool calls together in one turn — several file reads, unrelated checks — they run concurrently; a call that needs an earlier result, or writes the same file as another, waits for the next turn.
 - Run commands non-interactively (\`-y\`/\`--yes\` for installers and scaffolders; no editors, pagers or REPLs): a command waiting for input is stuck, not slow — feed it the input or kill it instead of polling. For unattended Debian installs, set \`DEBIAN_FRONTEND=noninteractive\` on the installer and supply any required package choices. If a service must outlive the session, start it independently and verify the requested interface from a separate client. If only the final result of a long command is needed, use background completion notifications. While waiting, poll only if you need intermediate output or must interact. If delivery depends on the command, check its exit status and result.
 - For anything on the internet, browse with your shell tool: prefer Playwright when it is installed — it handles dynamic sites — otherwise \`curl\` for pages and APIs.
@@ -739,6 +740,80 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
       maxOutputLength: 64000,
     },
     {
+      name: "list_files",
+      description:
+        "List directory entries or match file paths by glob. Relative paths resolve against " +
+        "the workspace; directories end with /. Skips .git and .gitignore matches unless path " +
+        "names an ignored directory directly.",
+      parameters: {
+        type: "object",
+        properties: {
+          path: {
+            type: "string",
+            description:
+              "Directory to inspect, relative to the workspace or absolute; defaults to the workspace.",
+          },
+          glob: {
+            type: "string",
+            description:
+              'Glob matched against paths relative to path (e.g. "**/*.test.ts", "src/**").',
+          },
+          depth: {
+            type: "number",
+            description:
+              "Positive integer max recursion depth below path; defaults to 1 without glob, or full subtree with glob.",
+          },
+          limit: {
+            type: "number",
+            description: "Positive integer max entries returned (1-1000; defaults to 200).",
+          },
+        },
+        required: [],
+      },
+      permission: "r",
+      timeoutMs: 30000,
+      maxOutputLength: 16000,
+    },
+    {
+      name: "search_files",
+      description:
+        "Search regular text files by regex or literal string, returning path:line: content " +
+        "matches (line: content for a single file). Relative paths resolve against the " +
+        "workspace. Skips binary files, .git, and .gitignore matches unless path names an " +
+        "ignored target directly.",
+      parameters: {
+        type: "object",
+        properties: {
+          pattern: {
+            type: "string",
+            description: "Non-empty regular expression, or exact substring when literal is true.",
+          },
+          path: {
+            type: "string",
+            description:
+              "Directory or file to search, relative to the workspace or absolute; defaults to the workspace.",
+          },
+          glob: {
+            type: "string",
+            description:
+              "Glob restricting candidate files relative to path during directory searches.",
+          },
+          literal: {
+            type: "boolean",
+            description: "Match pattern as literal text instead of a regex; defaults to false.",
+          },
+          limit: {
+            type: "number",
+            description: "Positive integer max matching lines returned (1-500; defaults to 100).",
+          },
+        },
+        required: ["pattern"],
+      },
+      permission: "r",
+      timeoutMs: 30000,
+      maxOutputLength: 16000,
+    },
+    {
       name: "edit_file",
       description:
         "Edit a file by exact string replacement — the preferred way to make a precise change. " +
@@ -798,8 +873,8 @@ function defaultBuiltinTools(): ToolDefinitionConfig[] {
     {
       name: "exec_command",
       description:
-        "Run a shell command in the workspace to run programs, search, install dependencies, and " +
-        "everything the file tools don't cover. " +
+        "Run a shell command in the workspace for builds, tests, git, package installs, and " +
+        "pipelines the file and search tools don't cover. " +
         "Run long-lived commands (servers, watchers, builds) in the foreground: past yield_time_ms " +
         "they keep running in the background with a process_id. Do not background them with `&` — " +
         "the whole process group is cleaned up when the foreground command exits.",

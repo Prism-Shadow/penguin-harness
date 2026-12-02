@@ -49,9 +49,9 @@
  */
 import { modelVisiblePath } from "../../internal/model-visible-path.js";
 import path from "node:path";
-import { realpath } from "node:fs/promises";
 import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
 import type { FsPort } from "./fs-port.js";
+import { secretStoreHit } from "./secret-store.js";
 import { imageUrlMessage, partialToolCallOutput, userText } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type {
@@ -102,36 +102,6 @@ const NO_VISION_MODEL_MESSAGE =
   "No vision model is configured for this project. The current model does not accept " +
   "images; ask the user to pick a vision model in the model settings (vision_model) " +
   "to enable image reading.";
-
-/**
- * Secret stores the system prompt bans the model from reading; read_file refuses them by
- * basename regardless of directory. The tool needs its own guard because `permission: "r"`
- * makes it auto-approved under read-only approval (the shell tool stays rw-gated).
- */
-const SECRET_BASENAMES = new Set([".vault.toml", ".project_config.toml"]);
-
-/**
- * The secret-store name a path hits, or null. Checks the LOWERCASED basename of both the
- * lexical path and its realpath: a case-insensitive filesystem (macOS/Windows) opens
- * ".VAULT.TOML" as .vault.toml, and a symlink's own name says nothing about what it
- * dereferences to — either would slip past a plain case-sensitive basename check. On a
- * case-sensitive filesystem the lowercase compare can refuse a differently-cased sibling
- * that is NOT the secret store; for a guard, that false positive is the right trade.
- */
-async function secretStoreHit(resolved: string): Promise<string | null> {
-  let target = resolved;
-  try {
-    target = await realpath(resolved);
-  } catch {
-    // Missing file / permission error: the lexical name is still checked below, and the
-    // read path reports the real error afterwards.
-  }
-  for (const name of [path.basename(resolved), path.basename(target)]) {
-    const lower = name.toLowerCase();
-    if (SECRET_BASENAMES.has(lower)) return lower;
-  }
-  return null;
-}
 
 /** Renders one `cat -n` style line: 6-column right-aligned line number, tab, content. */
 export function numberedLine(lineNo: number, content: string): string {
@@ -299,6 +269,7 @@ async function* readImageSource(
   ctx: ToolExecutionContext,
   describer: VisionDescriberService | undefined,
   delta: (output: string) => AmspRecord,
+  pinnedLocalPath?: string,
 ): AsyncGenerator<AmspRecord, ToolResult | void> {
   const { signal } = ctx;
   let proxy: ConfiguredDescriber | null = null;
@@ -313,7 +284,7 @@ async function* readImageSource(
   }
 
   const fs = ctx.fs ?? localFsPort;
-  const res = await loadImage(source, ctx.workspaceDir, signal, fs, fs.sandboxed);
+  const res = await loadImage(source, ctx.workspaceDir, signal, fs, fs.sandboxed, pinnedLocalPath);
   if (!res.ok) {
     if (res.reason === "aborted") return { status: "aborted" };
     yield delta(res.message);
@@ -447,7 +418,7 @@ export function createReadFileTool(
       // secretStoreHit resolves symlinks and compares case-insensitively — the lexical
       // basename alone is bypassable via ".VAULT.TOML" (case-insensitive filesystems) or
       // a symlink pointing at the store.
-      const secretHit = await secretStoreHit(resolved);
+      const secretHit = await secretStoreHit(fs, resolved);
       if (secretHit !== null) {
         yield delta(
           `Refusing to read "${filePath}": ${secretHit} holds the user's secrets and must never enter the conversation.`,
@@ -455,9 +426,25 @@ export function createReadFileTool(
         return { status: "fatal" };
       }
 
+      // Pin reads to the canonical target so retargeting an alias between stat, header sniff,
+      // and chunked `readRange` calls cannot pivot onto `.vault.toml` or `.project_config.toml`.
+      let targetPath = resolved;
+      try {
+        targetPath = await fs.realpath(resolved);
+        const canonicalSecret = await secretStoreHit(fs, targetPath);
+        if (canonicalSecret !== null) {
+          yield delta(
+            `Refusing to read "${filePath}": ${canonicalSecret} holds the user's secrets and must never enter the conversation.`,
+          );
+          return { status: "fatal" };
+        }
+      } catch {
+        targetPath = resolved;
+      }
+
       let size: number;
       try {
-        const st = await fs.stat(resolved);
+        const st = await fs.stat(targetPath);
         if (st.isDirectory) {
           yield delta(
             `Cannot read "${filePath}": it is a directory. Pass the path of a file inside it.`,
@@ -487,15 +474,22 @@ export function createReadFileTool(
       }
 
       // Images take the image branch whatever offset/limit say; everything else is text.
-      if (await looksLikeImageFile(resolved, fs)) {
-        return yield* readImageSource(filePath, args, ctx, describer, delta);
+      if (await looksLikeImageFile(targetPath, fs, resolved)) {
+        return yield* readImageSource(filePath, args, ctx, describer, delta, targetPath);
       }
 
       let scan: ScanOutcome;
       try {
-        scan = await scanWindow(resolved, offset, limit, fs, signal);
+        scan = await scanWindow(targetPath, offset, limit, fs, signal);
       } catch (err) {
         if (signal?.aborted) return { status: "aborted" };
+        const secretName = (err as { secretName?: unknown } | null)?.secretName;
+        if (typeof secretName === "string") {
+          yield delta(
+            `Refusing to read "${filePath}": ${secretName} holds the user's secrets and must never enter the conversation.`,
+          );
+          return { status: "fatal" };
+        }
         yield delta(`Failed to read "${filePath}": ${describeFsError(err, sandboxed)}`);
         return { status: "fatal" };
       }

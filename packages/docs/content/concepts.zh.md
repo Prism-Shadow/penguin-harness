@@ -86,7 +86,7 @@ AMSP 记录是 PenguinHarness 各处通用的统一消息格式中的一条消�
 
 ### 工具
 
-工具是 Agent 能执行的操作。内置工具可以运行 shell 命令（`exec_command`、`input_command`），读取和编辑文件（`read_file`、`edit_file`、`write_file`），以及把工作交给子 Agent（`run_subagent`、`input_subagent`）。
+工具是 Agent 能执行的操作。内置工具可以运行 shell 命令（`exec_command`、`input_command`），检索、读取和编辑工作区文件（`read_file`、`list_files`、`search_files`、`edit_file`、`write_file`），以及把工作交给子 Agent（`run_subagent`、`input_subagent`）。
 
 见[工具与审批](/tools)。
 

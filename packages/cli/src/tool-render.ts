@@ -81,20 +81,11 @@ interface PartialField {
   complete: boolean;
 }
 
-/** Extract a string field from a possibly-incomplete JSON object string, reporting completeness. */
-function extractField(argsJson: string, field: string): PartialField | null {
-  const key = `"${field}"`;
-  const keyIndex = argsJson.indexOf(key);
-  if (keyIndex === -1) return null;
-
-  let i = keyIndex + key.length;
-  while (/\s/.test(argsJson[i] ?? "")) i += 1;
-  if (argsJson[i] !== ":") return null;
-  i += 1;
-  while (/\s/.test(argsJson[i] ?? "")) i += 1;
-  if (argsJson[i] !== '"') return null;
-  i += 1;
-
+function readJsonStringAt(
+  argsJson: string,
+  quoteIndex: number,
+): { value: string; complete: boolean; nextIndex: number } {
+  let i = quoteIndex + 1;
   let out = "";
   let escaped = false;
   for (; i < argsJson.length; i += 1) {
@@ -126,7 +117,9 @@ function extractField(argsJson: string, field: string): PartialField | null {
           // emitting the incomplete hex as a literal would cause a rollback once the next
           // increment completes it (breaking append-only preview); the render layer falls
           // back to a new line in that case.
-          if (i + 5 > argsJson.length) return { value: out, complete: false };
+          if (i + 5 > argsJson.length) {
+            return { value: out, complete: false, nextIndex: argsJson.length };
+          }
           const hex = argsJson.slice(i + 1, i + 5);
           if (/^[0-9a-fA-F]{4}$/.test(hex)) {
             out += String.fromCharCode(Number.parseInt(hex, 16));
@@ -145,10 +138,82 @@ function extractField(argsJson: string, field: string): PartialField | null {
       escaped = true;
       continue;
     }
-    if (ch === '"') return { value: out, complete: true };
+    if (ch === '"') return { value: out, complete: true, nextIndex: i + 1 };
     out += ch;
   }
-  return { value: out, complete: false };
+  return { value: out, complete: false, nextIndex: argsJson.length };
+}
+
+/**
+ * Extract a top-level string property from a possibly-incomplete JSON object string, reporting
+ * completeness while ignoring matching substrings inside string values or nested objects.
+ */
+function extractField(argsJson: string, field: string): PartialField | null {
+  let i = 0;
+  while (/\s/.test(argsJson[i] ?? "")) i += 1;
+  if (argsJson[i] !== "{") return null;
+  i += 1;
+
+  let depth = 1;
+  let expectingKey = true;
+  let found: PartialField | null = null;
+  while (i < argsJson.length) {
+    while (/\s/.test(argsJson[i] ?? "")) i += 1;
+    if (i >= argsJson.length) break;
+    const ch = argsJson[i]!;
+
+    if (depth === 1 && expectingKey) {
+      if (ch === "}") return found;
+      if (ch !== '"') return found;
+      const key = readJsonStringAt(argsJson, i);
+      if (!key.complete) return found;
+      i = key.nextIndex;
+      while (/\s/.test(argsJson[i] ?? "")) i += 1;
+      if (argsJson[i] !== ":") return found;
+      i += 1;
+      while (/\s/.test(argsJson[i] ?? "")) i += 1;
+      if (key.value === field) {
+        if (argsJson[i] !== '"') {
+          found = null;
+          expectingKey = false;
+          continue;
+        }
+        const val = readJsonStringAt(argsJson, i);
+        found = { value: val.value, complete: val.complete };
+        if (!val.complete) return found;
+        i = val.nextIndex;
+        expectingKey = false;
+        continue;
+      }
+      expectingKey = false;
+      continue;
+    }
+
+    if (ch === '"') {
+      const skipped = readJsonStringAt(argsJson, i);
+      if (!skipped.complete) return found;
+      i = skipped.nextIndex;
+      continue;
+    }
+    if (ch === "{" || ch === "[") {
+      depth += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "}" || ch === "]") {
+      depth -= 1;
+      if (depth <= 0) return found;
+      i += 1;
+      continue;
+    }
+    if (ch === "," && depth === 1) {
+      expectingKey = true;
+      i += 1;
+      continue;
+    }
+    i += 1;
+  }
+  return found;
 }
 
 /** Extract the current value of a string field from a possibly-incomplete JSON object string. */
@@ -158,6 +223,9 @@ function extractPartialStringField(argsJson: string, field: string): string | nu
 
 /** The three file tools: previewed as `<name> <shortened file_path>`. */
 const FILE_TOOL_NAMES = new Set(["read_file", "edit_file", "write_file"]);
+
+/** Read-only workspace inspection tools: previewed once settled by target path/glob/pattern. */
+const INSPECTION_TOOL_NAMES = new Set(["list_files", "search_files"]);
 
 /**
  * Shortens a path for one-line display: at most one parent directory plus the filename
@@ -310,6 +378,29 @@ export function renderPartialToolCall(
     }
     return null;
   }
+  if (INSPECTION_TOOL_NAMES.has(name)) {
+    // Render once the JSON object settles so omitted `path` (`.` default) and optional `glob`
+    // never rewrite an already-printed line.
+    const settled = opts.final === true || argsComplete(argsJson);
+    if (!settled) return null;
+    const rawPath = extractField(argsJson, "path");
+    const targetPath =
+      rawPath !== null && toSingleLine(rawPath.value).length > 0
+        ? shortenPath(toSingleLine(rawPath.value))
+        : ".";
+    const rawGlob = extractField(argsJson, "glob");
+    const glob = rawGlob !== null ? toSingleLine(rawGlob.value) : "";
+    const scope = glob ? `${targetPath} (${glob})` : targetPath;
+    if (name === "list_files") return `${name} ${scope}`;
+    const rawPattern = extractField(argsJson, "pattern");
+    if (rawPattern === null || rawPattern.value.length === 0) return null;
+    const singlePattern = toSingleLine(rawPattern.value);
+    const pattern =
+      singlePattern.length > 0
+        ? capPreview(singlePattern)
+        : capPreview(JSON.stringify(rawPattern.value));
+    return `${name} ${pattern} in ${scope}`;
+  }
   return `${name || "tool_call"}(${toSingleLine(argsJson)}`;
 }
 
@@ -321,14 +412,14 @@ export function renderPartialToolCall(
  * arguments (arguments are complete by approval time).
  */
 export function renderFileToolApprovalPayload(name: string, argsJson: string): string | null {
-  if (!FILE_TOOL_NAMES.has(name)) return null;
+  if (!FILE_TOOL_NAMES.has(name) && !INSPECTION_TOOL_NAMES.has(name)) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(argsJson);
   } catch {
     return null;
   }
-  if (parsed === null || typeof parsed !== "object") return null;
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const args = parsed as Record<string, unknown>;
   const lines: string[] = [];
   const pushField = (label: string, value: unknown): void => {
@@ -340,7 +431,24 @@ export function renderFileToolApprovalPayload(name: string, argsJson: string): s
       lines.push(`${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
     }
   };
-  pushField("file_path", args["file_path"]);
+  if (name === "list_files") {
+    const rawPath =
+      typeof args["path"] === "string" && args["path"].length > 0 ? args["path"] : ".";
+    pushField("path", rawPath);
+    pushField("glob", args["glob"]);
+    pushField("depth", args["depth"]);
+    pushField("limit", args["limit"]);
+  } else if (name === "search_files") {
+    pushField("pattern", args["pattern"]);
+    const rawPath =
+      typeof args["path"] === "string" && args["path"].length > 0 ? args["path"] : ".";
+    pushField("path", rawPath);
+    pushField("glob", args["glob"]);
+    if (args["literal"] === true) pushField("literal", true);
+    pushField("limit", args["limit"]);
+  } else {
+    pushField("file_path", args["file_path"]);
+  }
   if (name === "read_file") {
     pushField("offset", args["offset"]);
     pushField("limit", args["limit"]);

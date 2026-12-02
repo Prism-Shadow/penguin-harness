@@ -85,6 +85,8 @@ const DETAIL_ARG_KEYS = [
   "command",
   "file_path",
   "path",
+  "pattern",
+  "glob",
   "process_id",
   "subagent_id",
   "url",
@@ -265,7 +267,9 @@ export class Environment implements EnvironmentInterface {
     this.toolConfig = toolConfig;
     this.tools = new Map();
     for (const def of toolConfig.customTools) {
-      const factory = BUILTIN_TOOL_FACTORIES[def.name];
+      const factory = Object.hasOwn(BUILTIN_TOOL_FACTORIES, def.name)
+        ? BUILTIN_TOOL_FACTORIES[def.name]
+        : undefined;
       if (factory) this.tools.set(def.name, factory(def, this.services));
     }
   }
@@ -669,13 +673,11 @@ export class Environment implements EnvironmentInterface {
    * (unreachable servers are skipped with a stderr warning; see environment/mcp/).
    */
   async listTools(): Promise<ToolDefinition[]> {
-    const builtin = this.toolConfig.customTools
-      .filter((tool) => this.tools.has(tool.name))
-      .map((tool) => ({
-        name: tool.name,
-        description: tool.description,
-        ...(tool.parameters !== undefined ? { parameters: tool.parameters } : {}),
-      }));
+    const builtin = [...this.tools.values()].map(({ definition: tool }) => ({
+      name: tool.name,
+      description: tool.description,
+      ...(tool.parameters !== undefined ? { parameters: tool.parameters } : {}),
+    }));
     if (!this.mcp) return builtin;
     return [...builtin, ...(await this.mcp.listTools())];
   }
@@ -692,10 +694,7 @@ export class Environment implements EnvironmentInterface {
 
   /** Looks up a tool's permission level (for the frontend's permission-mode decisions); returns undefined for an unknown tool. MCP tools answer from their entry's `permission` after discovery, or from their own `readOnlyHint` annotation when the entry sets none. */
   toolPermission(name: string): ToolPermission | undefined {
-    return (
-      this.toolConfig.customTools.find((t) => t.name === name)?.permission ??
-      this.mcp?.toolPermission(name)
-    );
+    return this.tools.get(name)?.definition.permission ?? this.mcp?.toolPermission(name);
   }
 
   /**
@@ -739,8 +738,17 @@ export class Environment implements EnvironmentInterface {
       return;
     }
 
-    const args =
-      parsed !== null && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+      const received =
+        parsed === null ? "null" : Array.isArray(parsed) ? "an array" : typeof parsed;
+      yield* emitFailure(
+        toolCallId,
+        `Tool call "${name}" failed: arguments must be a JSON object, got ${received}. Re-issue the call with one complete, valid JSON object.`,
+      );
+      return;
+    }
+
+    const args = parsed as Record<string, unknown>;
 
     const maxOutputLength = tool.definition.maxOutputLength ?? DEFAULT_MAX_OUTPUT_LENGTH;
     const timeoutMs = tool.definition.timeoutMs ?? DEFAULT_TOOL_TIMEOUT_MS;

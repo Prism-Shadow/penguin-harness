@@ -41,7 +41,7 @@ PenguinHarness 可以用一句话概括为**统一、稳定的 Agent 自进化�
 
 这些原则贯穿所有组件，设计文档也会反复提到它们：
 
-- **极简工具集**：专门的文件工具（`read_file` / `edit_file` / `write_file`）负责精确读写，其余一切由 shell（`exec_command`）兜底。见[工具与审批](/tools)。
+- **极简工具集**：专用的文件与搜索工具（`read_file` / `list_files` / `search_files` / `edit_file` / `write_file`）负责有界检索与精确读写，其余一切由 shell（`exec_command`）兜底。见[工具与审批](/tools)。
 - **Agent 是可编辑的数据**：提示词、Skill 和配置都是磁盘上可编辑的文件，而不是硬编码的常量。你能看到的，Agent 就能改进。见[配置参考](/configuration)。
 - **一切可观测**：每一次请求、工具调用和审批决定都会追加写入 [Trace](/sessions-and-traces)，Session 可以从 Trace 完整恢复。
 - **错误收敛为消息**：模型和工具的失败从不抛出异常，而是变成模型可以继续处理的消息。见 [Agent 运行循环](/agent-loop)。

@@ -3,6 +3,11 @@ import { Readable, Writable } from "node:stream";
 import { toolCall } from "@prismshadow/penguin-core";
 import type { AmspRecord, ToolCallPayload } from "@prismshadow/penguin-core";
 import { makeApprove, promptApproval, resolveApprovalMode } from "../../src/cli/approval.js";
+import {
+  ApprovalRegistry,
+  makeApprove as makeRuntimeApprove,
+  type PendingApproval,
+} from "../../src/runtime/approvals.js";
 import { getMessages } from "../../src/cli/i18n.js";
 
 const t = getMessages("en");
@@ -143,6 +148,12 @@ describe("makeApprove permission modes", () => {
     // Read-write tools are handed off to the interactive prompt (denied here).
     expect(await approve(writeTool())).toBe("deny");
     expect(prompted).toBe(1);
+    // Cross-Agent child context permission wins over the parent's table: a child `"r"` tool
+    // auto-allows even when unknown/rw on the parent, and a child `"rw"` override prompts.
+    expect(await approve(writeTool(), { toolPermission: "r" })).toBe("allow");
+    expect(prompted).toBe(1);
+    expect(await approve(readTool(), { toolPermission: "rw" })).toBe("deny");
+    expect(prompted).toBe(2);
   });
 
   it("always-ask → always delegates to the interactive prompt", async () => {
@@ -158,5 +169,28 @@ describe("makeApprove permission modes", () => {
     expect(await approve(readTool())).toBe("allow");
     expect(await approve(writeTool())).toBe("allow");
     expect(prompted).toBe(2);
+  });
+});
+
+describe("server runtime makeApprove (read-only, unattended, cross-Agent toolPermission)", () => {
+  it("auto-allows child read-only tools under unattended read-only mode while denying rw tools", async () => {
+    const published: PendingApproval[] = [];
+    let mode: "read-only" | "deny-all" = "read-only";
+    const approve = makeRuntimeApprove({
+      getMode: () => mode,
+      toolPermission,
+      registry: new ApprovalRegistry(),
+      publishRequest: (req) => published.push(req),
+      unattended: () => true,
+    });
+
+    // Parent table marks `write_file` as `"rw"`, but child's own context marks it `"r"` -> allowed!
+    expect(await approve(writeTool(), { toolPermission: "r" })).toBe("allow");
+    // Child overrides `read_file` to `"rw"` -> denied immediately on unattended Session!
+    expect(await approve(readTool(), { toolPermission: "rw" })).toBe("deny");
+    expect(published).toHaveLength(0);
+
+    mode = "deny-all";
+    expect(await approve(readTool(), { toolPermission: "r" })).toBe("deny");
   });
 });

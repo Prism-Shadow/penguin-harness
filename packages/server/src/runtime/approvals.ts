@@ -191,10 +191,16 @@ export function makeApprove(args: {
         return "allow";
       case "deny-all":
         return "deny";
-      case "read-only":
+      case "read-only": {
         // Auto-approve read-only tools; route read-write/unknown tools to manual approval (matches CLI semantics).
-        if (toolPermission(toolCall.payload.name) === "r") return "allow";
+        // Prefer the executing Session's effective tool permission when attached (cross-Agent subagents).
+        const perm =
+          context !== undefined && "toolPermission" in context
+            ? context.toolPermission
+            : toolPermission(toolCall.payload.name);
+        if (perm === "r") return "allow";
         return manual(toolCall);
+      }
       case "always-ask":
       default:
         return manual(toolCall);

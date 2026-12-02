@@ -5225,6 +5225,8 @@ export const zh = {
      */
     toolAliases: {
       read_file: "读取",
+      list_files: "列出",
+      search_files: "搜索",
       write_file: "写入",
       edit_file: "编辑",
       exec_command: "执行命令",

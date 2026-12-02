@@ -208,6 +208,27 @@ describe("renderPartialToolCall — file tools", () => {
     expect(
       renderPartialToolCall("write_file", '{"file_path":"packages/core/src/state/out.ts"}'),
     ).toBe("write_file …/state/out.ts");
+    expect(renderPartialToolCall("list_files", '{"path":"packages/core')).toBeNull();
+    expect(renderPartialToolCall("list_files", "{}")).toBe("list_files .");
+    expect(
+      renderPartialToolCall("list_files", '{"path":"packages/core/src/state","glob":"*.ts"}'),
+    ).toBe("list_files …/src/state (*.ts)");
+    expect(renderPartialToolCall("search_files", '{"pattern":"TODO"')).toBeNull();
+    expect(
+      renderPartialToolCall("search_files", '{"pattern":"TODO","glob":"packages/**/*.ts"}'),
+    ).toBe("search_files TODO in . (packages/**/*.ts)");
+    // Value `"path"` in `"pattern"` must not shadow top-level key `"path": "src"`.
+    expect(renderPartialToolCall("search_files", '{"pattern":"path","path":"src"}')).toBe(
+      "search_files path in src",
+    );
+    // Whitespace-only patterns stay visible rather than collapsing to empty.
+    expect(renderPartialToolCall("search_files", '{"pattern":"  ","path":"src"}')).toBe(
+      'search_files "  " in src',
+    );
+    // Duplicate top-level JSON keys match JSON.parse (last key wins).
+    expect(renderPartialToolCall("list_files", '{"path":"wrong","path":"src"}')).toBe(
+      "list_files src",
+    );
   });
 });
 
@@ -266,6 +287,12 @@ describe("renderFileToolApprovalPayload", () => {
         '{"file_path":"shot.png","prompt":"read the error"}',
       ),
     ).toBe(["file_path: shot.png", "prompt: read the error"].join("\n"));
+    expect(renderFileToolApprovalPayload("list_files", '{"glob":"**/*.ts","depth":2}')).toBe(
+      ["path: .", "glob: **/*.ts", "depth: 2"].join("\n"),
+    );
+    expect(
+      renderFileToolApprovalPayload("search_files", '{"pattern":"TODO","literal":true,"limit":10}'),
+    ).toBe(["pattern: TODO", "path: .", "literal: true", "limit: 10"].join("\n"));
   });
 
   it("bounds the payload to a line count with an explicit elision note", () => {

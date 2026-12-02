@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
  * change without it moving. (The reverse — moving it with no default change — is inert rather
  * than an error: nothing is keyed by version, so there is no table to fall out of sync with.)
  */
-export const KERNEL_VERSION = "2026-11-26";
+export const KERNEL_VERSION = "2026-12-02";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -258,14 +258,18 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
  * - `2026-11-25` — `# Suggested workflows` asks the agent, before coding in a git
  *   repository, to check whether it is behind its remote and stop to ask the user whether to
  *   update to the latest commit before making changes. The prompt tab moved.
- * - `2026-11-26` (current) — `# Success criteria`, `# Stop rules` and `# Tool use` refine
+ * - `2026-11-26` — `# Success criteria`, `# Stop rules` and `# Tool use` refine
  *   deliverable verification, low-cost failure narrowing, early candidate saving, unattended
  *   Debian installs, independent services and background command completion. The prompt tab moved.
+ * - `2026-12-02` (current) — read-only workspace inspection tools (`list_files`, `search_files`)
+ *   join `tools.builtin` with `permission: "r"`, `exec_command` steers routine lookups toward
+ *   them, and `# Tool use` adds conditional guidance to prefer dedicated file and search tools
+ *   when enabled. The prompt and tools tabs moved.
  */
 export const KERNEL_DEFAULT_TAB_HASHES: Readonly<Record<KernelTab, string>> = {
-  prompt: "737cebfe1ff5a46dc7dd5670713285f09b10741f9f6fa4e42f90b569e41f180b",
+  prompt: "8e43eb57b565f2ec3e140a1b220ea90c028143ee1baf333d42bce948d2472516",
   runtime: "9ab165938ad24e6f4471495826c0fcf941fbf706fad1d598eefe5deee80f5045",
-  tools: "8a5bc6ee7233d992aa09448e71533234b306daa637d2018d9a5785b950d743cc",
+  tools: "653f9c39949e1b7ce6504e04eb45468c111f74a1b3554b64dfa61587dc43f34b",
   skills: "7e343aa692e5eaeadfc8add6bb375fb50ac33ef81ebe460490fc219b0f3d707f",
   memory: "a9614cd7bd07f576edbcfc311c32c2fa40a57807a26e069a90c3e526dac272b6",
   vault: "19bd36a6d4ab442b66583c423450602b817990a9a79bafa21c9b6137fb6b47d8",
@@ -295,6 +299,7 @@ export const KERNEL_SUPERSEDED_TAB_HASHES: KernelSupersededTabHashes = {
     "c1ce239d2ef23ef533b5f00d3ed453e98bd7eb66ac8af9916fd0a5281455effb", // before the go-ahead rule in # Tool use
     "3ab519fe2fb0394ffe061eb239d70dfbd21fa27e413f25cebaf73e9b307d0077", // before the git-freshness check in # Suggested workflows
     "9b5d45852b04fe8a7edbd6a32692215a23b21ea4599bd3af756ba24c857a2595", // before the deliverable-verification and tool-execution refinements
+    "737cebfe1ff5a46dc7dd5670713285f09b10741f9f6fa4e42f90b569e41f180b", // before conditional guidance for dedicated file and search tools
   ],
   runtime: [
     "808ae1d1b544f46daff4f59f1e62357b89a61f60803061e86b10635616e0102c", // compaction.max_context_length was 128000, before the rise to 256000
@@ -311,6 +316,7 @@ export const KERNEL_SUPERSEDED_TAB_HASHES: KernelSupersededTabHashes = {
     "c24bcf47b1377e9da4dcfb69a1f7240dcdbfff2d420df5db0a5eaec2b7d4087d", // before the image tools folded into read_file
     "a5e067fe58899be651c3c0541f587b2d5999030dc3008a39737a8fe21f5f7a23", // read_file's description named `prompt`, before the argument went text-only
     "3ee93edff7292412e9b0bbaff6cc64ee53127299450e6738fbd2e7448e148d5b", // before using the child Session ID as its address
+    "8a5bc6ee7233d992aa09448e71533234b306daa637d2018d9a5785b950d743cc", // before list_files and search_files joined tools.builtin
   ],
   memory: [
     "c28acdda755552967cd0c99ba4ced407eddfa843b3dce228a965da4674676dc7", // before #397 named when a fact is worth saving

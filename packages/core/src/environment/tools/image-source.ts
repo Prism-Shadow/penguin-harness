@@ -110,14 +110,19 @@ export function isHttpUrl(source: string): boolean {
 export async function looksLikeImageFile(
   filePath: string,
   fs: FsPort = localFsPort,
+  declaredPath: string = filePath,
 ): Promise<boolean> {
   let head: Buffer;
   try {
     head = await fs.readRange(filePath, 0, SNIFF_BYTES);
   } catch {
-    return imageMimeFromExt(filePath) !== null;
+    return imageMimeFromExt(declaredPath) !== null || imageMimeFromExt(filePath) !== null;
   }
-  return sniffImageMime(head) !== null || imageMimeFromExt(filePath) !== null;
+  return (
+    sniffImageMime(head) !== null ||
+    imageMimeFromExt(declaredPath) !== null ||
+    imageMimeFromExt(filePath) !== null
+  );
 }
 
 /** Byte count -> human-readable size (B / kB / MB, one decimal place). */
@@ -163,6 +168,8 @@ export async function loadImage(
   /** The file system (and network) to work through — the Session's sandboxed helper when confined (see fs-port.ts). */
   fs: FsPort = localFsPort,
   sandboxed = false,
+  /** Pre-pinned canonical local path when the caller already verified `source` (prevents alias retargeting after sniff). */
+  pinnedLocalPath?: string,
 ): Promise<LoadImageResult> {
   if (signal?.aborted) return { ok: false, reason: "aborted" };
 
@@ -210,7 +217,7 @@ export async function loadImage(
   } else {
     // Local-path branch: relative paths are resolved against Workspace; stat first to check the
     // size before reading, to avoid reading an oversized file into memory in one go.
-    const filePath = path.resolve(workspaceDir, source);
+    const filePath = pinnedLocalPath ?? path.resolve(workspaceDir, source);
     try {
       const st = await fs.stat(filePath);
       // Explicitly reject non-file paths such as directories: readFile's EISDIR error isn't
@@ -228,13 +235,21 @@ export async function loadImage(
       bytes = await fs.readFile(filePath);
     } catch (err) {
       if (signal?.aborted) return { ok: false, reason: "aborted" };
+      const secretName = (err as { secretName?: unknown } | null)?.secretName;
+      if (typeof secretName === "string") {
+        return {
+          ok: false,
+          reason: "failed",
+          message: `Refusing to read "${source}": ${secretName} holds the user's secrets and must never enter the conversation.`,
+        };
+      }
       return {
         ok: false,
         reason: "failed",
         message: `Failed to read image "${source}": ${describeFsError(err, sandboxed)}`,
       };
     }
-    declared = imageMimeFromExt(filePath);
+    declared = imageMimeFromExt(source) ?? imageMimeFromExt(filePath);
   }
 
   if (signal?.aborted) return { ok: false, reason: "aborted" };

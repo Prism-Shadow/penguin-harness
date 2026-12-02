@@ -61,6 +61,13 @@ export interface ApprovalReason {
 export interface ApprovalContext {
   /** Present when the Project's security policy asks for a person (see {@link ApprovalReason}). */
   reason?: ApprovalReason;
+  /**
+   * Effective permission of the tool on the executing Session (`undefined` when the tool is
+   * unknown to that Session). Attached by the innermost `Session.run` so cross-Agent subagents
+   * evaluate `read-only` auto-approval against the child Agent's effective tool definition
+   * rather than the parent Agent's.
+   */
+  toolPermission?: "r" | "rw" | undefined;
 }
 
 /**

@@ -638,7 +638,18 @@ export class Session {
     // with its reason and is matched once more (see internal/command-policy.ts). With no
     // callback at all the engine denies everything anyway, so there is nothing to guard.
     if (opts?.approve) {
-      opts = { ...opts, approve: withCommandPolicy(opts.approve, this.commandPolicy) };
+      const rawApprove = opts.approve;
+      const stamped: ApproveFn = (tc, context) => {
+        const nextContext =
+          context !== undefined && "toolPermission" in context
+            ? context
+            : { ...context, toolPermission: this.toolPermission(tc.payload.name) };
+        return rawApprove(tc, nextContext);
+      };
+      opts = {
+        ...opts,
+        approve: withCommandPolicy(stamped, this.commandPolicy),
+      };
     }
     // Pre-tool-use hooks ride the engine's consult seam (RunOptions.preToolUse): the
     // engine records their events in stream order and applies the first decision before

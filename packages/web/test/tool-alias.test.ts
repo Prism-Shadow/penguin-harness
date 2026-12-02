@@ -11,7 +11,7 @@ import { en } from "../src/lib/strings-en";
 import { toolDisplayName } from "../src/lib/tool-alias";
 
 /** Built-in tools, by wire name. */
-const BUILTINS = ["exec_command", "read_file", "run_subagent"];
+const BUILTINS = ["exec_command", "read_file", "list_files", "search_files", "run_subagent"];
 
 /** Names that must pass through: an MCP tool, and tools no longer assembled but still in old Traces. */
 const PASSTHROUGH = [
@@ -27,14 +27,16 @@ afterEach(() => setActiveStrings(zh));
 
 describe("toolDisplayName", () => {
   it("names a built-in tool by its short name, in the active language", () => {
-    setActiveStrings(en);
-    const english = toolDisplayName("exec_command", true);
-    setActiveStrings(zh);
-    const chinese = toolDisplayName("exec_command", true);
+    for (const name of ["exec_command", "list_files", "search_files"]) {
+      setActiveStrings(en);
+      const english = toolDisplayName(name, true);
+      setActiveStrings(zh);
+      const chinese = toolDisplayName(name, true);
 
-    expect(english).not.toBe("exec_command");
-    expect(chinese).not.toBe("exec_command");
-    expect(chinese).not.toBe(english);
+      expect(english).not.toBe(name);
+      expect(chinese).not.toBe(name);
+      expect(chinese).not.toBe(english);
+    }
   });
 
   it("passes MCP tools and historical names through with the switch on", () => {

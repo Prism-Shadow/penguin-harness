@@ -86,7 +86,7 @@ See [Tools & Approval](/tools#subagents).
 
 ### Tools
 
-Tools are the actions an agent can take. The built-in tools run shell commands (`exec_command`, `input_command`), read and edit files (`read_file`, `edit_file`, `write_file`), and delegate work to subagents (`run_subagent`, `input_subagent`).
+Tools are the actions an agent can take. The built-in tools run shell commands (`exec_command`, `input_command`), inspect, read, and edit workspace files (`read_file`, `list_files`, `search_files`, `edit_file`, `write_file`), and delegate work to subagents (`run_subagent`, `input_subagent`).
 
 See [Tools & Approval](/tools).
 

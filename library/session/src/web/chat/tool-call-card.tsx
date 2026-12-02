@@ -52,6 +52,9 @@ const DESCRIBED_TOOLS = new Set([
 /** The three file tools: previewed by their `file_path` argument. */
 const FILE_TOOLS = new Set(["read_file", "edit_file", "write_file"]);
 
+/** Read-only workspace inspection tools: previewed by `path` (defaulting to `.`), `glob`, and `pattern`. */
+const INSPECTION_TOOLS = new Set(["list_files", "search_files"]);
+
 /**
  * The tools whose running call can be handed back as a background task: the two that own a
  * registry the work can move into (a process_id, a subagent_id). The file tools have nothing
@@ -101,6 +104,10 @@ export function previewArguments(name: string, argsJson: string): string {
     const cmd = extractStringField(argsJson, "cmd") ?? extractStringField(argsJson, "command");
     if (cmd !== null) return `$ ${cmd.value.replace(/\s+/g, " ").trim()}`;
   }
+  if (name === "list_files" || name === "search_files") {
+    const target = inspectionTarget(name, argsJson, true);
+    if (target !== null) return target.preview;
+  }
   const pathArg = pathArgument(name);
   if (pathArg !== null) {
     const filePath = extractStringField(argsJson, pathArg);
@@ -109,22 +116,106 @@ export function previewArguments(name: string, argsJson: string): string {
   return argsJson.replace(/\s+/g, " ").trim();
 }
 
+function isCompleteJsonObject(argsJson: string): boolean {
+  try {
+    const parsed = JSON.parse(argsJson);
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed);
+  } catch {
+    return false;
+  }
+}
+
+function inspectionTarget(
+  name: "list_files" | "search_files",
+  argsJson: string,
+  settled: boolean,
+): {
+  preview: string;
+  scopeShort: string;
+  scopeFull: string;
+  pattern?: string;
+} | null {
+  const ready = settled || isCompleteJsonObject(argsJson);
+  const pathField = extractStringField(argsJson, "path");
+  if (pathField !== null && !pathField.complete && !settled) return null;
+  const globField = extractStringField(argsJson, "glob");
+  if (globField !== null && !globField.complete && !settled) return null;
+  if (pathField === null && !ready) return null;
+  if (globField === null && !ready) return null;
+
+  const fullPath =
+    pathField !== null && pathField.value.trim().length > 0
+      ? pathField.value.replace(/\s+/g, " ").trim()
+      : ".";
+  const shortPath = shortenPath(fullPath);
+  const glob =
+    globField !== null && globField.value.trim().length > 0
+      ? globField.value.replace(/\s+/g, " ").trim()
+      : "";
+  const scopeShort = glob ? `${shortPath} (${glob})` : shortPath;
+  const scopeFull = glob ? `${fullPath} (${glob})` : fullPath;
+
+  if (name === "list_files") {
+    return { preview: scopeShort, scopeShort, scopeFull };
+  }
+
+  const patternField = extractStringField(argsJson, "pattern");
+  if (patternField === null || (!patternField.complete && !settled)) return null;
+  if (patternField.value.length === 0) return null;
+  const singlePattern = patternField.value.replace(/\s+/g, " ").trim();
+  const pattern = singlePattern.length > 0 ? singlePattern : JSON.stringify(patternField.value);
+  return {
+    preview: `${pattern} in ${scopeShort}`,
+    scopeShort,
+    scopeFull,
+    pattern,
+  };
+}
+
 /**
  * Read a call's header from the arguments as they stream: the model-written `description`
- * argument and, for the file tools, the file path. Wait for each field's closing quote before
- * showing it (#137), unless the call ended before closing the string. The compact header shows
- * both; a regular row has one subtitle and prefers the description.
+ * argument and, for the file and inspection tools, the target path/scope/pattern. Wait for each
+ * field's closing quote before showing it (#137), unless the call ended before closing the
+ * string. The compact header shows both; a regular row has one subtitle and prefers the
+ * description.
  *
- * Only the built-in tools that declare `description` (and the file tools, whose schema may enable
- * it) are read for one: any other tool's `description` is payload — an issue's body, an event's
- * notes — not a line about the call.
+ * Only the built-in tools that declare `description` (and the file/inspection tools, whose
+ * schema may enable it) are read for one: any other tool's `description` is payload — an
+ * issue's body, an event's notes — not a line about the call.
  */
 export function toolHeaderDetails(name: string, argsJson: string, settled = true) {
   const desc =
-    DESCRIBED_TOOLS.has(name) || FILE_TOOLS.has(name)
+    DESCRIBED_TOOLS.has(name) || FILE_TOOLS.has(name) || INSPECTION_TOOLS.has(name)
       ? extractStringField(argsJson, "description")
       : null;
   const rawDescription = desc && (desc.complete || settled) ? desc.value.trim() : "";
+
+  if (name === "list_files" || name === "search_files") {
+    const target =
+      desc && !desc.complete && !settled ? null : inspectionTarget(name, argsJson, settled);
+    const path = target ? { short: target.scopeShort, full: target.scopeFull } : undefined;
+    const userDesc =
+      rawDescription &&
+      rawDescription !== target?.scopeFull &&
+      rawDescription !== target?.scopeShort &&
+      rawDescription !== target?.preview
+        ? rawDescription.replace(/\s+/g, " ")
+        : undefined;
+    const subtitle = userDesc ?? target?.preview ?? null;
+    const subtitleFull =
+      !userDesc && target && target.scopeShort !== target.scopeFull
+        ? name === "search_files" && target.pattern
+          ? `${target.pattern} in ${target.scopeFull}`
+          : target.scopeFull
+        : null;
+    return {
+      description: userDesc ?? target?.pattern,
+      path,
+      subtitle,
+      subtitleFull,
+    };
+  }
+
   const key = pathArgument(name);
   const file = key && extractStringField(argsJson, key);
   const full = file && (file.complete || settled) ? file.value.trim() : "";
@@ -217,14 +308,14 @@ export function showsBackgroundAction(
  * Null for other tools or unparseable arguments (arguments are complete by approval time).
  */
 export function pendingFilePayload(name: string, argsJson: string): string | null {
-  if (!FILE_TOOLS.has(name)) return null;
+  if (!FILE_TOOLS.has(name) && !INSPECTION_TOOLS.has(name)) return null;
   let parsed: unknown;
   try {
     parsed = JSON.parse(argsJson);
   } catch {
     return null;
   }
-  if (parsed === null || typeof parsed !== "object") return null;
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const args = parsed as Record<string, unknown>;
   const sections: string[] = [];
   const push = (label: string, value: unknown): void => {
@@ -235,6 +326,25 @@ export function pendingFilePayload(name: string, argsJson: string): string | nul
       sections.push(`${label}: ${typeof value === "string" ? value : JSON.stringify(value)}`);
     }
   };
+  if (name === "list_files") {
+    const rawPath =
+      typeof args["path"] === "string" && args["path"].length > 0 ? args["path"] : ".";
+    push("path", rawPath);
+    push("glob", args["glob"]);
+    push("depth", args["depth"]);
+    push("limit", args["limit"]);
+    return sections.join("\n");
+  }
+  if (name === "search_files") {
+    push("pattern", args["pattern"]);
+    const rawPath =
+      typeof args["path"] === "string" && args["path"].length > 0 ? args["path"] : ".";
+    push("path", rawPath);
+    push("glob", args["glob"]);
+    if (args["literal"] === true) push("literal", true);
+    push("limit", args["limit"]);
+    return sections.join("\n");
+  }
   push("file_path", args["file_path"]);
   if (name === "read_file") {
     push("offset", args["offset"]);
@@ -257,24 +367,33 @@ interface PartialField {
   complete: boolean;
 }
 
-/** Extracts the current value of a string field from a possibly-incomplete JSON object string (a simplified version, good enough for preview purposes). */
-function extractStringField(argsJson: string, field: string): PartialField | null {
-  const key = `"${field}"`;
-  const keyIndex = argsJson.indexOf(key);
-  if (keyIndex === -1) return null;
-  let i = keyIndex + key.length;
-  while (/\s/.test(argsJson[i] ?? "")) i += 1;
-  if (argsJson[i] !== ":") return null;
-  i += 1;
-  while (/\s/.test(argsJson[i] ?? "")) i += 1;
-  if (argsJson[i] !== '"') return null;
-  i += 1;
+function readJsonStringAt(
+  argsJson: string,
+  quoteIndex: number,
+): { value: string; complete: boolean; nextIndex: number } {
+  let i = quoteIndex + 1;
   let out = "";
   let escaped = false;
   for (; i < argsJson.length; i += 1) {
     const ch = argsJson[i]!;
     if (escaped) {
-      out += ch === "n" ? "\n" : ch === "t" ? "\t" : ch;
+      if (ch === "n") out += "\n";
+      else if (ch === "r") out += "\r";
+      else if (ch === "t") out += "\t";
+      else if (ch === "b") out += "\b";
+      else if (ch === "f") out += "\f";
+      else if (ch === "u") {
+        if (i + 5 > argsJson.length) {
+          return { value: out, complete: false, nextIndex: argsJson.length };
+        }
+        const hex = argsJson.slice(i + 1, i + 5);
+        if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+          out += String.fromCharCode(Number.parseInt(hex, 16));
+          i += 4;
+        }
+      } else {
+        out += ch;
+      }
       escaped = false;
       continue;
     }
@@ -282,10 +401,82 @@ function extractStringField(argsJson: string, field: string): PartialField | nul
       escaped = true;
       continue;
     }
-    if (ch === '"') return { value: out, complete: true };
+    if (ch === '"') return { value: out, complete: true, nextIndex: i + 1 };
     out += ch;
   }
-  return { value: out, complete: false };
+  return { value: out, complete: false, nextIndex: argsJson.length };
+}
+
+/**
+ * Extracts a top-level string property from a possibly-incomplete JSON object string, ignoring
+ * matching substrings inside string values or nested objects.
+ */
+function extractStringField(argsJson: string, field: string): PartialField | null {
+  let i = 0;
+  while (/\s/.test(argsJson[i] ?? "")) i += 1;
+  if (argsJson[i] !== "{") return null;
+  i += 1;
+
+  let depth = 1;
+  let expectingKey = true;
+  let found: PartialField | null = null;
+  while (i < argsJson.length) {
+    while (/\s/.test(argsJson[i] ?? "")) i += 1;
+    if (i >= argsJson.length) break;
+    const ch = argsJson[i]!;
+
+    if (depth === 1 && expectingKey) {
+      if (ch === "}") return found;
+      if (ch !== '"') return found;
+      const key = readJsonStringAt(argsJson, i);
+      if (!key.complete) return found;
+      i = key.nextIndex;
+      while (/\s/.test(argsJson[i] ?? "")) i += 1;
+      if (argsJson[i] !== ":") return found;
+      i += 1;
+      while (/\s/.test(argsJson[i] ?? "")) i += 1;
+      if (key.value === field) {
+        if (argsJson[i] !== '"') {
+          found = null;
+          expectingKey = false;
+          continue;
+        }
+        const val = readJsonStringAt(argsJson, i);
+        found = { value: val.value, complete: val.complete };
+        if (!val.complete) return found;
+        i = val.nextIndex;
+        expectingKey = false;
+        continue;
+      }
+      expectingKey = false;
+      continue;
+    }
+
+    if (ch === '"') {
+      const skipped = readJsonStringAt(argsJson, i);
+      if (!skipped.complete) return found;
+      i = skipped.nextIndex;
+      continue;
+    }
+    if (ch === "{" || ch === "[") {
+      depth += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === "}" || ch === "]") {
+      depth -= 1;
+      if (depth <= 0) return found;
+      i += 1;
+      continue;
+    }
+    if (ch === "," && depth === 1) {
+      expectingKey = true;
+      i += 1;
+      continue;
+    }
+    i += 1;
+  }
+  return found;
 }
 
 const TICKET_SESSION_LINE_RE =
