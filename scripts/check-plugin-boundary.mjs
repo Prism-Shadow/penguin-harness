@@ -383,13 +383,13 @@ function collectFiles(targetPath, out) {
  * go through here, so neither counts what the other skips.
  */
 function isRuntimeSourceFile(absPath, repoRoot = REPO_ROOT) {
-  const posix = absPath.replace(/\\/g, "/");
-  if (!RUNTIME_EXTENSIONS.has(path.extname(posix))) return false;
-  if (/\.(?:d\.[cm]?ts)$/.test(posix)) return false;
-  if (/\.test\.|\.spec\./.test(posix)) return false;
-  // Test directories are read against the repository-relative path, not the absolute one:
-  // every directory above the checkout root is someone else's layout, not this repo's.
+  // All path-based test filters are evaluated against the repository-relative path so a
+  // checkout living under a parent directory like /tmp/plugin.test.checkout/ or /test/ never
+  // filters out its own runtime sources.
   const rel = path.relative(repoRoot, absPath).split(path.sep).join("/");
+  if (!RUNTIME_EXTENSIONS.has(path.extname(rel))) return false;
+  if (/\.(?:d\.[cm]?ts)$/.test(rel)) return false;
+  if (/\.test\.|\.spec\./.test(rel)) return false;
   return !/(?:^|\/)(?:test|__tests__)\//.test(rel);
 }
 
@@ -448,31 +448,40 @@ function resourcesClaimCallsOf(setup) {
   if (param === undefined) return calls;
   // A scope chain: index 0 holds the setup parameter, every block, loop or nested function
   // pushes.
-  const scopes = [new Map()];
+  const scopes = [{ map: new Map(), isFn: true }];
   const lookup = (text) => {
     for (let i = scopes.length - 1; i >= 0; i -= 1) {
-      const kind = scopes[i].get(text);
+      const kind = scopes[i].map.get(text);
       if (kind !== undefined) return kind;
     }
     return BINDING.OPAQUE;
   };
-  const declare = (text, kind) => {
-    if (text !== undefined) scopes[scopes.length - 1].set(text, kind);
+  const declare = (text, kind, hoisted = false) => {
+    if (text === undefined) return;
+    if (hoisted) {
+      for (let i = scopes.length - 1; i >= 0; i -= 1) {
+        if (scopes[i].isFn) {
+          scopes[i].map.set(text, kind);
+          return;
+        }
+      }
+    }
+    scopes[scopes.length - 1].map.set(text, kind);
   };
-  const declarePattern = (name, kind) => {
+  const declarePattern = (name, kind, hoisted = false) => {
     if (ts.isIdentifier(name)) {
-      declare(name.text, kind);
+      declare(name.text, kind, hoisted);
     } else if (ts.isObjectBindingPattern(name)) {
       // Destructuring a context yields its `resources` property; destructuring a resources
       // object yields its bare `claim`. Any other property stays opaque.
       for (const element of name.elements) {
         const prop = bindingPropertyOf(element);
         if (kind === BINDING.CONTEXT && prop === "resources") {
-          declarePattern(element.name, BINDING.RESOURCES);
+          declarePattern(element.name, BINDING.RESOURCES, hoisted);
         } else if (kind === BINDING.RESOURCES && prop === "claim") {
-          declarePattern(element.name, BINDING.CLAIM);
+          declarePattern(element.name, BINDING.CLAIM, hoisted);
         } else {
-          declarePattern(element.name, BINDING.OPAQUE);
+          declarePattern(element.name, BINDING.OPAQUE, hoisted);
         }
       }
     }
@@ -500,39 +509,45 @@ function resourcesClaimCallsOf(setup) {
     ts.isForInStatement(node) ||
     ts.isForOfStatement(node);
 
+  const isFunctionBoundary = (node) =>
+    ts.isFunctionDeclaration(node) ||
+    ts.isFunctionExpression(node) ||
+    ts.isArrowFunction(node) ||
+    ts.isMethodDeclaration(node);
+
+  const isVarDeclarationList = (list) =>
+    ts.isVariableDeclarationList(list) &&
+    (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0;
+
   const visit = (node) => {
     const pushed = isScopeBoundary(node);
-    if (pushed) scopes.push(new Map());
-    // A loop's own lexical scope: its `let`/`const` bindings live for the loop only, so a
-    // loop-local name shadows the DI handover inside the loop and cannot overwrite it after
-    // the loop. A for-of/for-in declaration carries no initializer of its own.
+    if (pushed) scopes.push({ map: new Map(), isFn: isFunctionBoundary(node) });
+    // A loop's own lexical scope: its `let`/`const` bindings live for the loop only, while
+    // `var` declarations hoist to the nearest enclosing function scope so a loop-header
+    // `for (var r = ctx.resources; ...)` remains tracked after the loop exits.
     if (ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) {
       const list =
         node.initializer !== undefined && ts.isVariableDeclarationList(node.initializer)
           ? node.initializer
           : undefined;
+      const hoisted = list !== undefined && isVarDeclarationList(list);
       for (const d of list?.declarations ?? []) {
         declarePattern(
           d.name,
           d.initializer !== undefined
             ? bindingKindOfExpression(d.initializer, lookup)
             : BINDING.OPAQUE,
+          hoisted,
         );
       }
     }
     // A nested function's parameters name new things, not the DI handover.
-    if (
-      pushed &&
-      node !== setup &&
-      (ts.isFunctionDeclaration(node) ||
-        ts.isFunctionExpression(node) ||
-        ts.isArrowFunction(node) ||
-        ts.isMethodDeclaration(node))
-    ) {
+    if (pushed && node !== setup && isFunctionBoundary(node)) {
       for (const p of node.parameters) declarePattern(p.name, BINDING.OPAQUE);
     }
     if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
-      declarePattern(node.name, bindingKindOfExpression(node.initializer, lookup));
+      const hoisted = node.parent !== undefined && isVarDeclarationList(node.parent);
+      declarePattern(node.name, bindingKindOfExpression(node.initializer, lookup), hoisted);
     }
     if (ts.isCallExpression(node)) {
       const callee = node.expression;

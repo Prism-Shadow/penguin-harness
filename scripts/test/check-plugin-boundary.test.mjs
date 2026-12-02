@@ -946,3 +946,43 @@ describe("the CLI", () => {
     });
   });
 });
+
+describe("R4 fixes (function-scoped var hoisting & dotted parent dirs)", () => {
+  it("tracks function-scoped var aliases declared in a for-header after the loop exits (R4 MAJOR-1)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "boundary-var-"));
+    try {
+      const file = join(dir, "plugins", "demo", "src", "index.ts");
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(
+        file,
+        [
+          "export class DemoModule {",
+          "  setup(ctx: any) {",
+          "    for (var res = ctx.resources; false; ) {}",
+          "    res.claim('smuggled');",
+          "  }",
+          "}",
+        ].join("\n"),
+      );
+      const violations = scanFile(file, "plugins/demo", dir);
+      assert.ok(
+        violations.some((v) => v.rule === "no-direct-resources-claim"),
+        "for (var res = ctx.resources) must stay tracked after loop exit",
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("ignores .test. / .spec. segments above repoRoot in isRuntimeSourceFile (R4 MINOR-1)", () => {
+    const fakeRoot = "/tmp/plugin.test.checkout/repo";
+    assert.equal(
+      isRuntimeSourceFile(join(fakeRoot, "plugins", "demo", "src", "index.ts"), fakeRoot),
+      true,
+    );
+    assert.equal(
+      isRuntimeSourceFile(join(fakeRoot, "plugins", "demo", "src", "index.test.ts"), fakeRoot),
+      false,
+    );
+  });
+});
