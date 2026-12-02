@@ -7,7 +7,7 @@
 
 [English](2026-12-02-workbench-ui-auto-migration.md)
 
-在 Workbench 加载与 `.zip` 归档导入流程中新增旧版 `@prismshadow/penguin-ui` TSX 页面自动 AST 迁移，将旧版属性式封装组件与图标字典查询升级至 `@prismshadow/penguin-ui/primitives` 与 `@prismshadow/penguin-ui/icons`，在落盘前将迁移前源码提交至 `agent_state.git/` 版本历史，并在预编译校验不通过时保持原文件不变。
+在 Workbench 加载与 `.zip` 归档导入流程中新增旧版 `@prismshadow/penguin-ui` TSX 页面自动 AST 迁移，将旧版属性式封装组件与图标字典查询升级至 `@prismshadow/penguin-ui/primitives` 与 `@prismshadow/penguin-ui/icons`，要求在落盘前先将迁移前源码成功提交至 `agent_state.git/` 版本历史，并在预编译校验或历史写入失败时保持原文件不变。详见[本批次的向后兼容](2026-12-02-backward-compatibility.zh.md)。
 
 ## 细节
 

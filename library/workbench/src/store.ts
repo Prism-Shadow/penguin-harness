@@ -285,6 +285,58 @@ async function blockerOf(dir: string, rel: string): Promise<string | null> {
 const RESTORE_STAGING = `.restore${TMP_SUFFIX}`;
 
 /**
+ * Dot-marker inside a workbench folder recording the exact `revision` restored by an explicit
+ * `rollback()`. While the folder's source stays at that revision, automatic UI migration compiles
+ * a migrated build in `.build/<revision>/ui/` without overwriting the restored `ui/*.tsx` bytes on
+ * disk; any subsequent edit or archive import clears or supersedes the marker.
+ */
+export const PINNED_UI_REVISION_MARKER = ".pinned-ui-revision";
+
+export async function readPinnedUiRevision(dir: string): Promise<string | null> {
+  try {
+    const raw = (await fs.readFile(path.join(dir, PINNED_UI_REVISION_MARKER), "utf8")).trim();
+    return /^[0-9a-f]{12}$/.test(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function writePinnedUiRevision(dir: string, revision: string | null): Promise<void> {
+  const marker = path.join(dir, PINNED_UI_REVISION_MARKER);
+  if (revision === null) {
+    await fs.rm(marker, { force: true }).catch(() => undefined);
+    return;
+  }
+  const staged = tempPath(marker);
+  try {
+    await fs.writeFile(staged, `${revision}\n`, "utf8");
+    await fs.rename(staged, marker);
+  } catch (err) {
+    await fs.rm(staged, { force: true }).catch(() => undefined);
+    throw err;
+  }
+}
+
+const dirLocks = new Map<string, Promise<unknown>>();
+
+/**
+ * Serializes source-replacing writers (`writeWorkbenchSource`, `restoreSource`, `migrateWorkbenchUi`)
+ * targeting the same workbench folder path so archive uploads, rollbacks, and on-load UI migrations
+ * never interleave file moves on one folder.
+ */
+export function withWorkbenchDirLock<T>(dir: string, run: () => Promise<T>): Promise<T> {
+  const k = path.resolve(dir);
+  const next = (dirLocks.get(k) ?? Promise.resolve()).catch(() => undefined).then(run);
+  dirLocks.set(k, next);
+  void next
+    .finally(() => {
+      if (dirLocks.get(k) === next) dirLocks.delete(k);
+    })
+    .catch(() => undefined);
+  return next;
+}
+
+/**
  * Makes the folder's source exactly `files`, or leaves it as it was. The version's files are
  * written aside first; then every current source file, and whatever stands where a file of the
  * version goes (a file where a directory now is, or the reverse), moves aside, and the new files
@@ -294,6 +346,13 @@ const RESTORE_STAGING = `.restore${TMP_SUFFIX}`;
  * fail too, the previous files are kept in the staging folder the error names.
  */
 export async function restoreSource(
+  folder: WorkbenchFolder,
+  files: readonly SourceFile[],
+): Promise<void> {
+  return withWorkbenchDirLock(folder.dir, () => restoreSourceUnlocked(folder, files));
+}
+
+async function restoreSourceUnlocked(
   folder: WorkbenchFolder,
   files: readonly SourceFile[],
 ): Promise<void> {

@@ -34,6 +34,8 @@ import {
   isSafeRelPath,
   isTempName,
   isWorkbenchId,
+  withWorkbenchDirLock,
+  writePinnedUiRevision,
   type WorkbenchFolder,
 } from "./store.js";
 
@@ -402,6 +404,13 @@ export async function writeWorkbenchSource(
   dir: string,
   files: ReadonlyMap<string, Uint8Array>,
 ): Promise<void> {
+  return withWorkbenchDirLock(dir, () => writeWorkbenchSourceUnlocked(dir, files));
+}
+
+async function writeWorkbenchSourceUnlocked(
+  dir: string,
+  files: ReadonlyMap<string, Uint8Array>,
+): Promise<void> {
   const removals = await planRemovals(dir, files);
   const base = path.dirname(dir);
   await removeLeftovers(base, STAGING_PREFIX);
@@ -425,6 +434,7 @@ export async function writeWorkbenchSource(
     }
     for (const rel of removals.rest) await removeSource(dir, rel);
     await fs.rm(path.join(dir, HARNESS_DIR), { recursive: true, force: true });
+    await writePinnedUiRevision(dir, null);
   } finally {
     await fs.rm(staging, { recursive: true, force: true });
   }

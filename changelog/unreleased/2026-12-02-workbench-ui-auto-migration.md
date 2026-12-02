@@ -7,7 +7,7 @@
 
 [中文版](2026-12-02-workbench-ui-auto-migration.zh.md)
 
-Added automatic AST migration for legacy `@prismshadow/penguin-ui` TSX pages during Workbench load and `.zip` archive import, upgrading legacy prop-based components and icon lookups onto `@prismshadow/penguin-ui/primitives` and `@prismshadow/penguin-ui/icons`, recording the pre-migration source in `agent_state.git/`, and leaving user files untouched when pre-flight TypeScript compilation rejects a rewrite.
+Added automatic AST migration for legacy `@prismshadow/penguin-ui` TSX pages during Workbench load and `.zip` archive import, upgrading legacy prop-based components and icon lookups onto `@prismshadow/penguin-ui/primitives` and `@prismshadow/penguin-ui/icons`, requiring the pre-migration source to be recorded in `agent_state.git/` before modifying disk, and leaving user files untouched when pre-flight TypeScript compilation or history recording fails. See [backward compatibility](2026-12-02-backward-compatibility.md).
 
 ## Details
 
