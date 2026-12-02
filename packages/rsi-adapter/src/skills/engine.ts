@@ -1198,8 +1198,80 @@ async function reconcilePushIntent(
       return;
     }
 
-    // Case C: neither the previous nor the applied bytes are fully on disk; refuse until a human
-    // inspects the Skill.
+    // Case C: a crash between `rename(targetDir, displacedDir)` and
+    // `rename(stagingDir, targetDir)` leaves the target absent while the candidate and the
+    // displaced previous bytes survive under the staging root. Finish the swap when the candidate
+    // is intact, or undo it when only the displaced previous bytes are intact. v1 pushes exactly
+    // one Skill, so the surviving directories can be matched by name.
+    if (latest.manifest.length === 1) {
+      const entry = latest.manifest[0]!;
+      if (diskHashes[entry.name] === "absent") {
+        const targetDir = path.join(latest.skillsDir, entry.name);
+        const stagedDir = path.join(stagingRoot, entry.name);
+        const displacedDir = path.join(stagingRoot, "__displaced__", entry.name);
+        const hashStagingDir = async (dir: string): Promise<string | null> => {
+          try {
+            const loaded = await readInstalledSkillBundle(
+              path.dirname(dir),
+              path.basename(dir),
+              "push",
+            );
+            return loaded === null ? null : loaded.bundle.content_sha256;
+          } catch {
+            return null;
+          }
+        };
+        const stagedHash = await hashStagingDir(stagedDir);
+        const displacedHash = await hashStagingDir(displacedDir);
+        if (
+          stagedHash === entry.appliedHash &&
+          (!entry.existedBefore || displacedHash === entry.previousHash)
+        ) {
+          await mkdir(latest.skillsDir, { recursive: true });
+          await rename(stagedDir, targetDir);
+          const at = ctx.now().toISOString();
+          ctx.store.commitPushIntent(
+            latest.intentId,
+            {
+              backupId: latest.backupId,
+              sourceId: latest.sourceId,
+              agentId: latest.agentId,
+              manifest: latest.manifest,
+              createdAt: at,
+              restoredAt: null,
+            },
+            {
+              sourceId: latest.sourceId,
+              agentId: latest.agentId,
+              requestId: latest.requestId,
+              epoch: latest.epoch,
+              payloadSha256: latest.payloadSha256,
+              response: latest.response,
+              createdAt: at,
+            },
+            at,
+          );
+          await rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
+          result.completed.push(latest.intentId);
+          return;
+        }
+        if (displacedHash === entry.previousHash) {
+          await mkdir(latest.skillsDir, { recursive: true });
+          await rename(displacedDir, targetDir);
+          ctx.store.abortPushIntent(latest.intentId, ctx.now().toISOString());
+          await rm(stagingRoot, { recursive: true, force: true }).catch(() => undefined);
+          await rm(path.join(ctx.stateDir, BACKUPS_DIR, latest.backupId), {
+            recursive: true,
+            force: true,
+          }).catch(() => undefined);
+          result.aborted.push(latest.intentId);
+          return;
+        }
+      }
+    }
+
+    // Otherwise neither the previous nor the applied bytes are recoverable deterministically;
+    // refuse until a human inspects the Skill.
     result.failed.push({
       intentId: latest.intentId,
       backupId: latest.backupId,

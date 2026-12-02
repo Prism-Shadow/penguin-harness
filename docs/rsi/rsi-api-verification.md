@@ -32,8 +32,8 @@
 
 ### 1.4 `/rsi-api` 展示页
 
-- `packages/landing` 的契约浏览器与 `@prismshadow/rsi-protocol` 对齐：`HookInstallRequest/Response`、`HookStatus[]`、带可选 Ed25519 `signature` 的 `VerificationProof`、`EvalRunResult`（artifacts / candidate_hashes / 异步 202）。
-- `test/rsi-api-demo.test.ts` 直接用 `validateHookInstallRequest` 与真实 8 步 `verifyVerificationProof` 校验示例，防止后续再次漂移。
+- `packages/landing` 的契约浏览器与 `@prismshadow/rsi-protocol` 全量对齐：`HookEventName`（Stop / SessionEnd）、`HookInstallRequest/Response`、`HookStatus[]`、`HookUninstallResponse`、`traces.list` / `traces.pull` / `traces.push`（含 delta 变体）、`SkillsPullResponse` / `SkillsPushResponse`（`SkillDiff`）/ `SkillsRollbackResponse`、带可选 Ed25519 `signature` 的 `VerificationProof`、`EvalRunRequest`（`SkillBundle[]`）与 `EvalRunResult`（artifacts / candidate_hashes / 异步 202）。
+- `test/rsi-api-demo.test.ts` 直接把示例交给真实协议校验：`validateHookInstallRequest`、8 步 `verifyVerificationProof`、`validateAndDecodeSkillBundle` 与 `validateEvalRunRequest`，并断言 `hooks.uninstall`、`skills.push`、`skills.rollback`、`traces.*` 的请求/响应形状，防止后续再次漂移。
 
 ## 2. 验证
 
@@ -41,8 +41,8 @@
 | --- | --- |
 | `pnpm --filter @prismshadow/rsi-protocol test` | 8 文件，316 测试通过 |
 | `pnpm --filter @prismshadow/rsi-server test` | 12 文件，64 测试通过 |
-| `pnpm --filter @prismshadow/rsi-adapter test` | 17 文件通过 + 1 个真机用例跳过；145 通过 + 1 跳过 |
-| `pnpm --filter @prismshadow/penguin-landing test` | 24 文件，257 测试通过 |
+| `pnpm --filter @prismshadow/rsi-adapter test` | 17 文件通过 + 1 个真机用例跳过；148 通过 + 1 跳过 |
+| `pnpm --filter @prismshadow/penguin-landing test` | 24 文件，266 测试通过 |
 | `pnpm --filter @prismshadow/penguin-ui test` | 213 文件，1832 测试通过 |
 | `pnpm typecheck` | 全工作区 `tsc --noEmit` 通过 |
 | `pnpm format:check` | Prettier 全仓通过 |
@@ -50,7 +50,7 @@
 
 ## 3. 已知边界
 
-- 两次 push rename 之间崩溃时，磁盘既非旧版本也非新版本；对账会保留 staging/backup 字节并报告 `conflict`，需要人工确认后才能继续写该 Skill。
+- 两次 push rename 之间崩溃时，对账会从 `.rsi-staging/<backupId>/<name>` 与 `__displaced__/<name>` 的副本自动完成或撤销交换；仅当目标目录存在未知内容、或所需副本缺失/摘要不符时报告 `conflict` 并保留字节等待人工确认。
 - `RunEventBus` 的历史保留在内存中并按已终结 run 计数；活跃 run 的事件不淘汰，进程重启后由数据库中的 run events 重放。
 - 一次性 CLI 写命令在 `serve` 持有 state 目录锁时会拒绝执行（`already running`），这是有意的跨进程协调。
-- 展示页仍保留少量未在本轮审查清单内的示例漂移（例如 `hooks.uninstall` 响应字段），后续可继续用同一一致性测试收敛。
+- 展示页的字段表是协议类型的精选子集；所有列出的示例形状均由上述真实校验器或形状断言覆盖。

@@ -183,8 +183,10 @@ describe("skill write-back", () => {
 
   /**
    * Recreates what a push leaves behind when the process dies after the intent is durable:
-   * the backup on disk, the crash-time staging root, and the pending intent row. `applyToDisk`
-   * selects between a crash after `rename(stagingDir, targetDir)` and one before it.
+   * the backup on disk, the crash-time staging root, and the pending intent row. `layout`
+   * selects the crash window: after `rename(stagingDir, targetDir)` ("renamed"), before
+   * `rename(targetDir, displacedDir)` ("staged"), or between the two renames
+   * ("between-renames", where the target is missing).
    */
   async function stagePushCrash(args: {
     name: string;
@@ -194,15 +196,18 @@ describe("skill write-back", () => {
     requestId: string;
     intentId: string;
     body: ReturnType<typeof request>;
-    applyToDisk: boolean;
+    layout: "renamed" | "staged" | "between-renames";
   }): Promise<void> {
     const { name, before, after, backupId } = args;
     const previousHash = hashOf(before);
     const appliedHash = hashOf(after);
     const stagingRoot = path.join(skillsDir, ".rsi-staging", backupId);
     await install(name, before, path.join(stateDir, "backups", backupId));
-    if (args.applyToDisk) {
+    if (args.layout === "renamed") {
       await install(name, after);
+      await install(name, before, path.join(stagingRoot, "__displaced__"));
+    } else if (args.layout === "between-renames") {
+      await install(name, after, stagingRoot);
       await install(name, before, path.join(stagingRoot, "__displaced__"));
     } else {
       await install(name, after, stagingRoot);
@@ -796,7 +801,7 @@ describe("skill write-back", () => {
       requestId,
       intentId,
       body,
-      applyToDisk: true,
+      layout: "renamed",
     });
 
     const retried = await engine.push(skillsDir, AGENT, body);
@@ -834,7 +839,7 @@ describe("skill write-back", () => {
       requestId,
       intentId,
       body,
-      applyToDisk: true,
+      layout: "renamed",
     });
 
     db.close();
@@ -873,7 +878,7 @@ describe("skill write-back", () => {
       requestId,
       intentId,
       body,
-      applyToDisk: false,
+      layout: "staged",
     });
 
     const reconciled = await engine.reconcile();
@@ -890,6 +895,100 @@ describe("skill write-back", () => {
     expect(retried.backup_id).not.toBe(backupId);
     expect(db.skills.pendingPushIntents()).toEqual([]);
     expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(after["SKILL.md"]);
+  });
+
+  it("finishes a push that crashed between displacing the old Skill and moving the candidate in", async () => {
+    const name = "review-helper";
+    const before = filesOf(name, "before");
+    const after = filesOf(name, "after");
+    const backupId = "bak_between_renames";
+    const requestId = "req-between-renames";
+    const intentId = "psi_between_renames";
+    const body = request(name, after, hashOf(before), { request_id: requestId });
+    await stagePushCrash({
+      name,
+      before,
+      after,
+      backupId,
+      requestId,
+      intentId,
+      body,
+      layout: "between-renames",
+    });
+
+    const reconciled = await engine.reconcile();
+    expect(reconciled).toEqual({ completed: [intentId], aborted: [], failed: [] });
+    expect(db.skills.pushIntent(intentId)?.status).toBe("completed");
+    expect(
+      db.skills.receipt(SOURCE, AGENT, requestId, db.skills.epoch(SOURCE, AGENT))?.response
+        .backup_id,
+    ).toBe(backupId);
+    expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(after["SKILL.md"]);
+    await expect(lstat(path.join(skillsDir, ".rsi-staging", backupId))).rejects.toThrow();
+  });
+
+  it("undoes a mid-swap push crash when only the displaced previous bytes survived", async () => {
+    const name = "review-helper";
+    const before = filesOf(name, "before");
+    const after = filesOf(name, "after");
+    const backupId = "bak_between_undo";
+    const requestId = "req-between-undo";
+    const intentId = "psi_between_undo";
+    const body = request(name, after, hashOf(before), { request_id: requestId });
+    await stagePushCrash({
+      name,
+      before,
+      after,
+      backupId,
+      requestId,
+      intentId,
+      body,
+      layout: "between-renames",
+    });
+    await rm(path.join(skillsDir, ".rsi-staging", backupId, name), {
+      recursive: true,
+      force: true,
+    });
+
+    const reconciled = await engine.reconcile();
+    expect(reconciled).toEqual({ completed: [], aborted: [intentId], failed: [] });
+    expect(db.skills.pushIntent(intentId)?.status).toBe("aborted");
+    expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(before["SKILL.md"]);
+    await expect(lstat(path.join(skillsDir, ".rsi-staging", backupId))).rejects.toThrow();
+    await expect(lstat(path.join(stateDir, "backups", backupId))).rejects.toThrow();
+  });
+
+  it("refuses a mid-swap push crash when the target holds unexpected bytes", async () => {
+    const name = "review-helper";
+    const before = filesOf(name, "before");
+    const after = filesOf(name, "after");
+    const unexpected = filesOf(name, "someone-else");
+    const backupId = "bak_between_conflict";
+    const requestId = "req-between-conflict";
+    const intentId = "psi_between_conflict";
+    const body = request(name, after, hashOf(before), { request_id: requestId });
+    await stagePushCrash({
+      name,
+      before,
+      after,
+      backupId,
+      requestId,
+      intentId,
+      body,
+      layout: "between-renames",
+    });
+    await install(name, unexpected);
+
+    const reconciled = await engine.reconcile();
+    expect(reconciled).toEqual({
+      completed: [],
+      aborted: [],
+      failed: [{ intentId, backupId, reason: "conflict" }],
+    });
+    expect(db.skills.pushIntent(intentId)?.status).toBe("pending");
+    expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(
+      unexpected["SKILL.md"],
+    );
   });
 
   it("leaves no pending push intent and a receipt with backup_id after a normal push", async () => {
