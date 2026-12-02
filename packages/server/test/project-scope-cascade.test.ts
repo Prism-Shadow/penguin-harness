@@ -30,7 +30,7 @@ import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sess
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
-const PROJECT = "gone";
+const PROJECT = "ann-gone";
 const AGENT = "extra_agent";
 const SESSION = "sess-gone-0001";
 const AT = "2026-01-01T00:00:00.000Z";
@@ -259,7 +259,7 @@ describe("a Project's deletion runs the scope cascade", () => {
 
 describe("the participants keep their independence from the owning domain", () => {
   it("no participant file imports library/project", () => {
-    const libraries = path.resolve(import.meta.dirname, "../../library");
+    const libraries = path.resolve(import.meta.dirname, "../../../library");
     const participants = readdirSync(libraries).flatMap((dir) => {
       const file = path.join(libraries, dir, "src", "scope-participant.ts");
       return existsSync(file) ? [file] : [];
