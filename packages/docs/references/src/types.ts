@@ -170,6 +170,8 @@ export interface SlotRecord {
 }
 
 export interface HttpEntry {
+  /** The slot the contribution was read from: `routes` (an app) or `mounts` (a mount). */
+  slot: "routes" | "mounts";
   id: string;
   prefix: string;
   auth: string;

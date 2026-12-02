@@ -1,6 +1,6 @@
 /**
  * This plugin's HTTP routes, mounted by the host at `/api/projects/:projectId/multimodal-tools`
- * behind its sign-in (`HttpModule.routes`). For the Web App: dictation, read-aloud and the
+ * behind its sign-in (`HttpModule.mounts`). For the Web App: dictation, read-aloud and the
  * Session's generated files. Any member of the Project uses them; only an owner changes the
  * transcript-editing settings.
  *
@@ -21,7 +21,8 @@
  * cap. A refusal answers `{ error: { code, message } }`, as the host's own routes do.
  */
 import { Readable } from "node:stream";
-import { Hono, type Context } from "hono";
+import type { Context } from "hono";
+import type { AppEnv, RouteMount } from "@prismshadow/penguin-server/plugin";
 import { badInput, errorFields, ToolError } from "./errors.js";
 import type { ProjectAccess, SessionLookup } from "./host.js";
 import { extensionOf } from "./media.js";
@@ -34,18 +35,13 @@ import {
 import { isFileName, isRunId, isSpeechName } from "./store.js";
 import type { Tools } from "./tools.js";
 
-/** What the host's sign-in leaves on a request. */
-export interface RouteEnv {
-  Variables: { user: { userId: string; isAdmin: boolean } };
-}
-
 export interface RouteDeps {
   tools: () => Tools;
   access: ProjectAccess;
   sessions: SessionLookup;
 }
 
-type C = Context<RouteEnv>;
+type C = Context<AppEnv>;
 
 function projectOf(c: C, deps: RouteDeps): string {
   const projectId = c.req.param("projectId") ?? "";
@@ -126,198 +122,202 @@ function inputOf(b: Record<string, unknown>): OperationInput {
   return Object.fromEntries(entries.filter(([, v]) => v !== undefined)) as OperationInput;
 }
 
-export function toolRoutes(deps: RouteDeps): Hono<RouteEnv> {
-  const app = new Hono<RouteEnv>();
-  // The host mounts this app inside its own; its errors are answered here, in the host's shape.
-  app.onError((err, c) => {
-    const { status, code, message } = errorFields(err);
-    if (status >= 500 && code === "internal") console.error("[multimodal-tools]", err);
-    return c.json({ error: { code, message } }, status as 400);
-  });
-
-  app.post("/:operation/run", async (c) => {
-    const projectId = projectOf(c, deps);
-    const op = c.req.param("operation");
-    if (!isOperation(op))
-      throw new ToolError(404, "unknown_operation", `No operation named '${op.slice(0, 32)}'.`);
-    const b = await body(c);
-    const sessionId = sessionOf(deps, projectId, b.sessionId);
-    const detach = b.detach === true;
-    if (detach && sessionId === undefined)
-      throw badInput("detach keeps the run in its Session: name a sessionId.");
-    const { record, done } = await deps.tools().start(projectId, sessionId, op, inputOf(b));
-    if (detach) return c.json(record, 202);
-    const finished = await done;
-    if (finished.record.status === "cancelled")
-      throw new ToolError(409, "run_cancelled", "The run was cancelled.");
-    if (finished.record.status === "failed") {
-      throw new ToolError(502, "run_failed", finished.record.error ?? "The run failed.");
-    }
-    return c.json(finished.record);
-  });
-
-  app.post("/t2s/audio", async (c) => {
-    const projectId = projectOf(c, deps);
-    const input = await body(c);
-    const tools = deps.tools();
-    const { record, done } = await tools.start(projectId, undefined, "t2s", {
-      text: optionalString(input, "text"),
-      voice: optionalString(input, "voice"),
+export function toolRoutes(deps: RouteDeps): RouteMount {
+  return (app) => {
+    // The host mounts this app inside its own; its errors are answered here, in the host's shape.
+    app.onError((err, c) => {
+      const { status, code, message } = errorFields(err);
+      if (status >= 500 && code === "internal") console.error("[multimodal-tools]", err);
+      return c.json({ error: { code, message } }, status as 400);
     });
-    const signal = c.req.raw.signal;
-    const stop = () => {
-      void tools.runs.cancel(projectId, record.id);
-    };
-    signal.addEventListener("abort", stop, { once: true });
-    if (signal.aborted) stop();
-    try {
-      const result = await done;
-      if (result.record.status === "cancelled")
+
+    app.post("/:operation/run", async (c) => {
+      const projectId = projectOf(c, deps);
+      const op = c.req.param("operation");
+      if (!isOperation(op))
+        throw new ToolError(404, "unknown_operation", `No operation named '${op.slice(0, 32)}'.`);
+      const b = await body(c);
+      const sessionId = sessionOf(deps, projectId, b.sessionId);
+      const detach = b.detach === true;
+      if (detach && sessionId === undefined)
+        throw badInput("detach keeps the run in its Session: name a sessionId.");
+      const { record, done } = await deps.tools().start(projectId, sessionId, op, inputOf(b));
+      if (detach) return c.json(record, 202);
+      const finished = await done;
+      if (finished.record.status === "cancelled")
         throw new ToolError(409, "run_cancelled", "The run was cancelled.");
-      if (result.record.status === "failed")
-        throw new ToolError(502, "run_failed", result.record.error ?? "Speech synthesis failed.");
-      const audio = result.files[0];
-      if (!audio) throw new ToolError(502, "missing_media", "The speech model returned no audio.");
-      return new Response(Readable.toWeb(Readable.from([audio.data])) as ReadableStream, {
+      if (finished.record.status === "failed") {
+        throw new ToolError(502, "run_failed", finished.record.error ?? "The run failed.");
+      }
+      return c.json(finished.record);
+    });
+
+    app.post("/t2s/audio", async (c) => {
+      const projectId = projectOf(c, deps);
+      const input = await body(c);
+      const tools = deps.tools();
+      const { record, done } = await tools.start(projectId, undefined, "t2s", {
+        text: optionalString(input, "text"),
+        voice: optionalString(input, "voice"),
+      });
+      const signal = c.req.raw.signal;
+      const stop = () => {
+        void tools.runs.cancel(projectId, record.id);
+      };
+      signal.addEventListener("abort", stop, { once: true });
+      if (signal.aborted) stop();
+      try {
+        const result = await done;
+        if (result.record.status === "cancelled")
+          throw new ToolError(409, "run_cancelled", "The run was cancelled.");
+        if (result.record.status === "failed")
+          throw new ToolError(502, "run_failed", result.record.error ?? "Speech synthesis failed.");
+        const audio = result.files[0];
+        if (!audio)
+          throw new ToolError(502, "missing_media", "The speech model returned no audio.");
+        return new Response(Readable.toWeb(Readable.from([audio.data])) as ReadableStream, {
+          headers: {
+            "Content-Type": audio.mimeType,
+            "Content-Length": String(audio.data.byteLength),
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
+          },
+        });
+      } finally {
+        signal.removeEventListener("abort", stop);
+      }
+    });
+
+    app.get("/runs/:runId", async (c) => {
+      const projectId = projectOf(c, deps);
+      const runId = c.req.param("runId");
+      const sessionId = sessionOf(deps, projectId, c.req.query("sessionId"));
+      const record = isRunId(runId)
+        ? await deps.tools().runs.get(projectId, runId, sessionId)
+        : null;
+      if (record === null) throw new ToolError(404, "run_not_found", "No such run.");
+      return c.json(record);
+    });
+
+    app.delete("/runs/:runId", async (c) => {
+      const projectId = projectOf(c, deps);
+      const runId = c.req.param("runId");
+      const record = isRunId(runId) ? await deps.tools().runs.cancel(projectId, runId) : null;
+      if (record === null) throw new ToolError(404, "run_not_running", "No such run is in flight.");
+      return c.json(record);
+    });
+
+    app.get("/sessions/:sessionId/runs", async (c) => {
+      const projectId = projectOf(c, deps);
+      const sessionId = sessionOf(deps, projectId, c.req.param("sessionId"))!;
+      const tools = deps.tools();
+      // A stored run still marked running is read through the runs in flight, which say whether
+      // it still is.
+      const runs = await Promise.all(
+        (await tools.store.runs(projectId, sessionId)).map(async (run) =>
+          run.status === "running"
+            ? ((await tools.runs.get(projectId, run.id, sessionId)) ?? run)
+            : run,
+        ),
+      );
+      return c.json({ runs });
+    });
+
+    app.get("/sessions/:sessionId/files", async (c) => {
+      const projectId = projectOf(c, deps);
+      const sessionId = sessionOf(deps, projectId, c.req.param("sessionId"))!;
+      return c.json({ files: await deps.tools().store.files(projectId, sessionId) });
+    });
+
+    app.get("/sessions/:sessionId/files/:name", async (c) => {
+      const projectId = projectOf(c, deps);
+      const sessionId = sessionOf(deps, projectId, c.req.param("sessionId"))!;
+      const name = c.req.param("name");
+      const tools = deps.tools();
+      const listed = isFileName(name)
+        ? (await tools.store.files(projectId, sessionId)).find((f) => f.name === name)
+        : undefined;
+      const opened =
+        listed === undefined ? null : await tools.store.openFile(projectId, sessionId, name);
+      if (listed === undefined || opened === null || extensionOf(listed.mimeType) === undefined) {
+        throw new ToolError(404, "file_not_found", "No such file in this Session.");
+      }
+      return new Response(Readable.toWeb(opened.stream as Readable) as ReadableStream, {
         headers: {
-          "Content-Type": audio.mimeType,
-          "Content-Length": String(audio.data.byteLength),
+          "Content-Type": listed.mimeType,
+          "Content-Length": String(opened.bytes),
+          "Content-Disposition": `inline; filename="${name}"`,
           "Cache-Control": "private, no-store",
           "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "sandbox; default-src 'none'",
         },
       });
-    } finally {
-      signal.removeEventListener("abort", stop);
-    }
-  });
-
-  app.get("/runs/:runId", async (c) => {
-    const projectId = projectOf(c, deps);
-    const runId = c.req.param("runId");
-    const sessionId = sessionOf(deps, projectId, c.req.query("sessionId"));
-    const record = isRunId(runId) ? await deps.tools().runs.get(projectId, runId, sessionId) : null;
-    if (record === null) throw new ToolError(404, "run_not_found", "No such run.");
-    return c.json(record);
-  });
-
-  app.delete("/runs/:runId", async (c) => {
-    const projectId = projectOf(c, deps);
-    const runId = c.req.param("runId");
-    const record = isRunId(runId) ? await deps.tools().runs.cancel(projectId, runId) : null;
-    if (record === null) throw new ToolError(404, "run_not_running", "No such run is in flight.");
-    return c.json(record);
-  });
-
-  app.get("/sessions/:sessionId/runs", async (c) => {
-    const projectId = projectOf(c, deps);
-    const sessionId = sessionOf(deps, projectId, c.req.param("sessionId"))!;
-    const tools = deps.tools();
-    // A stored run still marked running is read through the runs in flight, which say whether
-    // it still is.
-    const runs = await Promise.all(
-      (await tools.store.runs(projectId, sessionId)).map(async (run) =>
-        run.status === "running"
-          ? ((await tools.runs.get(projectId, run.id, sessionId)) ?? run)
-          : run,
-      ),
-    );
-    return c.json({ runs });
-  });
-
-  app.get("/sessions/:sessionId/files", async (c) => {
-    const projectId = projectOf(c, deps);
-    const sessionId = sessionOf(deps, projectId, c.req.param("sessionId"))!;
-    return c.json({ files: await deps.tools().store.files(projectId, sessionId) });
-  });
-
-  app.get("/sessions/:sessionId/files/:name", async (c) => {
-    const projectId = projectOf(c, deps);
-    const sessionId = sessionOf(deps, projectId, c.req.param("sessionId"))!;
-    const name = c.req.param("name");
-    const tools = deps.tools();
-    const listed = isFileName(name)
-      ? (await tools.store.files(projectId, sessionId)).find((f) => f.name === name)
-      : undefined;
-    const opened =
-      listed === undefined ? null : await tools.store.openFile(projectId, sessionId, name);
-    if (listed === undefined || opened === null || extensionOf(listed.mimeType) === undefined) {
-      throw new ToolError(404, "file_not_found", "No such file in this Session.");
-    }
-    return new Response(Readable.toWeb(opened.stream as Readable) as ReadableStream, {
-      headers: {
-        "Content-Type": listed.mimeType,
-        "Content-Length": String(opened.bytes),
-        "Content-Disposition": `inline; filename="${name}"`,
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "sandbox; default-src 'none'",
-      },
     });
-  });
 
-  app.get("/voice-polish/settings", async (c) => {
-    const projectId = projectOf(c, deps);
-    return c.json(await deps.tools().polish.view(projectId));
-  });
-
-  app.patch("/voice-polish/settings", async (c) => {
-    const projectId = projectOf(c, deps);
-    deps.access.requireProjectOwner(c.var.user.userId, projectId);
-    const b = await body(c);
-    const enabled = b.enabled;
-    if (enabled !== undefined && typeof enabled !== "boolean")
-      throw badInput("enabled must be a boolean.");
-    const prompt = b.prompt;
-    if (prompt !== undefined && prompt !== null && typeof prompt !== "string")
-      throw badInput("prompt must be a string or null.");
-    return c.json(
-      await deps.tools().polish.update(projectId, {
-        ...(enabled !== undefined ? { enabled } : {}),
-        ...(prompt !== undefined ? { prompt: prompt as string | null } : {}),
-      }),
-    );
-  });
-
-  app.post("/voice-polish", async (c) => {
-    const projectId = projectOf(c, deps);
-    const b = await body(c);
-    const sessionId = sessionOf(deps, projectId, b.sessionId);
-    const text = optionalString(b, "text") ?? "";
-    return c.json(await deps.tools().polish.run(projectId, sessionId, text, c.req.raw.signal));
-  });
-
-  app.post("/read-aloud", async (c) => {
-    const projectId = projectOf(c, deps);
-    const b = await body(c);
-    const sessionId = sessionOf(deps, projectId, b.sessionId);
-    if (sessionId === undefined)
-      throw badInput("Reading aloud keeps its audio in a Session: name a sessionId.");
-    const text = optionalString(b, "text") ?? "";
-    return c.json(await deps.tools().readAloud.speak(projectId, sessionId, text, c.req.raw.signal));
-  });
-
-  app.get("/sessions/:sessionId/read-aloud/:name", async (c) => {
-    const projectId = projectOf(c, deps);
-    const sessionId = sessionOf(deps, projectId, c.req.param("sessionId"))!;
-    const name = c.req.param("name");
-    const { store } = deps.tools();
-    const stored = isSpeechName(name)
-      ? await store.readSpeech(projectId, sessionId, name.slice(0, name.indexOf(".")))
-      : null;
-    const opened =
-      stored?.name === name ? await store.openSpeech(projectId, sessionId, name) : null;
-    if (stored === null || opened === null)
-      throw new ToolError(404, "file_not_found", "No such audio in this Session.");
-    return new Response(Readable.toWeb(opened.stream as Readable) as ReadableStream, {
-      headers: {
-        "Content-Type": stored.mimeType,
-        "Content-Length": String(opened.bytes),
-        "Cache-Control": "private, max-age=86400, immutable",
-        "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "sandbox; default-src 'none'",
-      },
+    app.get("/voice-polish/settings", async (c) => {
+      const projectId = projectOf(c, deps);
+      return c.json(await deps.tools().polish.view(projectId));
     });
-  });
 
-  return app;
+    app.patch("/voice-polish/settings", async (c) => {
+      const projectId = projectOf(c, deps);
+      deps.access.requireProjectOwner(c.var.user.userId, projectId);
+      const b = await body(c);
+      const enabled = b.enabled;
+      if (enabled !== undefined && typeof enabled !== "boolean")
+        throw badInput("enabled must be a boolean.");
+      const prompt = b.prompt;
+      if (prompt !== undefined && prompt !== null && typeof prompt !== "string")
+        throw badInput("prompt must be a string or null.");
+      return c.json(
+        await deps.tools().polish.update(projectId, {
+          ...(enabled !== undefined ? { enabled } : {}),
+          ...(prompt !== undefined ? { prompt: prompt as string | null } : {}),
+        }),
+      );
+    });
+
+    app.post("/voice-polish", async (c) => {
+      const projectId = projectOf(c, deps);
+      const b = await body(c);
+      const sessionId = sessionOf(deps, projectId, b.sessionId);
+      const text = optionalString(b, "text") ?? "";
+      return c.json(await deps.tools().polish.run(projectId, sessionId, text, c.req.raw.signal));
+    });
+
+    app.post("/read-aloud", async (c) => {
+      const projectId = projectOf(c, deps);
+      const b = await body(c);
+      const sessionId = sessionOf(deps, projectId, b.sessionId);
+      if (sessionId === undefined)
+        throw badInput("Reading aloud keeps its audio in a Session: name a sessionId.");
+      const text = optionalString(b, "text") ?? "";
+      return c.json(
+        await deps.tools().readAloud.speak(projectId, sessionId, text, c.req.raw.signal),
+      );
+    });
+
+    app.get("/sessions/:sessionId/read-aloud/:name", async (c) => {
+      const projectId = projectOf(c, deps);
+      const sessionId = sessionOf(deps, projectId, c.req.param("sessionId"))!;
+      const name = c.req.param("name");
+      const { store } = deps.tools();
+      const stored = isSpeechName(name)
+        ? await store.readSpeech(projectId, sessionId, name.slice(0, name.indexOf(".")))
+        : null;
+      const opened =
+        stored?.name === name ? await store.openSpeech(projectId, sessionId, name) : null;
+      if (stored === null || opened === null)
+        throw new ToolError(404, "file_not_found", "No such audio in this Session.");
+      return new Response(Readable.toWeb(opened.stream as Readable) as ReadableStream, {
+        headers: {
+          "Content-Type": stored.mimeType,
+          "Content-Length": String(opened.bytes),
+          "Cache-Control": "private, max-age=86400, immutable",
+          "X-Content-Type-Options": "nosniff",
+          "Content-Security-Policy": "sandbox; default-src 'none'",
+        },
+      });
+    });
+  };
 }

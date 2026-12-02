@@ -70,20 +70,60 @@ export abstract class Http {
 
 export type { UpgradeCaller, WebSocketUpgrade } from "./upgrade-endpoints.js";
 
+/**
+ * A route group's router, as the host hands it to a contributing module: the host's own copy of
+ * Hono, typed for the app's environment (`AppEnv` — the signed-in user, how the session was
+ * established). A plugin never builds one: it mounts its handlers onto the group the host
+ * passes (see {@link RouteMount}), so the whole surface runs on one Hono copy and a plugin's
+ * bundle carries none.
+ */
+export type RouteGroup = Hono<AppEnv>;
+
+/**
+ * The code half of an `HttpModule.mounts` contribution: mounts the group's handlers onto the
+ * router the host hands it — `this.mounts = mountMyRoutes(deps)` in `setup()`, where
+ * `mountMyRoutes` fills the group it receives and returns nothing. The host builds every group
+ * with its own Hono copy and calls the mount with it, so a plugin imports no `hono` at all
+ * (the route helpers it needs — the error type, the body and query readers, the human gate —
+ * come from `@prismshadow/penguin-server/plugin`).
+ *
+ * The mount fills the group synchronously: the surface is assembled the moment `setup()`
+ * returns, so a mount that returned a promise would fill a group nobody serves. TypeScript
+ * cannot refuse one (a promise-returning function is assignable to a void-returning one), so
+ * the host checks the mount's return and refuses it loudly (http/app.ts).
+ */
+export type RouteMount = (group: RouteGroup) => void;
+
 export interface HttpSlots {
   /**
-   * A route group. `auth: "user"` accepts a cookie or the local API token; `"token"` accepts
-   * only the local API token, without renewing cookies; `"none"` is public. `order` is the
-   * mount position (a stable number, since Hono matches in order). `origin: "own"` says the
-   * group judges its callers' origin itself (a caller that is cross-origin by design, such as a
-   * browser extension): such groups are mounted ahead of the others and of the same-origin rule
-   * for writes, which so never runs for a request one of them answers (http/own-origin.ts). The
-   * code half is the Hono app — any copy of Hono: one built with a plugin's own copy is made to
-   * hand its errors to the App's handler (http/foreign-groups.ts).
+   * A route group contributed as the Hono app itself — the older contract, kept so a plugin
+   * compiled against this face never hands an older host anything new to mount: the app — any
+   * copy of Hono, one a plugin's bundle built included — is what the host mounts, and its
+   * default error handler is made to hand errors to the App's handler (http/foreign-groups.ts).
+   * `auth: "user"` accepts a cookie or the local API token; `"token"` accepts only the local
+   * API token, without renewing cookies; `"none"` is public. `order` is the mount position (a
+   * stable number, since Hono matches in order). `origin: "own"` says the group judges its
+   * callers' origin itself (a caller that is cross-origin by design, such as a browser
+   * extension): such groups are mounted ahead of the others and of the same-origin rule for
+   * writes, which so never runs for a request one of them answers (http/own-origin.ts).
+   * New contributions use {@link mounts} instead, where the host builds the group.
    */
   routes: Slot<
     { prefix: string; auth: "user" | "token" | "none"; order: number; origin?: "own" },
     Opaque<"Hono", Hono<AppEnv>>
+  >;
+  /**
+   * A route group the host builds: the code half is a {@link RouteMount} — the host builds the
+   * group with its own Hono copy and the mount fills it, so the whole surface runs on one Hono
+   * copy and a plugin's bundle carries none. The data half matches {@link routes} (prefix, auth,
+   * order, origin), and the two slots feed one assembled surface: every contribution from either
+   * is mounted in `order`. A platform older than this slot drops a contribution naming it
+   * (plugin/unsatisfied.ts) rather than crashing on it — that drop is why a mount lives in its
+   * own slot instead of reusing `routes`.
+   */
+  mounts: Slot<
+    { prefix: string; auth: "user" | "token" | "none"; order: number; origin?: "own" },
+    Opaque<"RouteMount", RouteMount>
   >;
   /**
    * A WebSocket endpoint: the upgrades whose path `prefix` covers (that path, or below it;
@@ -100,9 +140,10 @@ export interface HttpSlots {
 }
 
 /**
- * The platform's whole HTTP surface, assembled from `HttpModule.routes` contributions: every
- * module that serves requests contributes its groups here as data (prefix, auth, order)
- * and binds the Hono app by id. Adding an endpoint is adding a line to a manifest.
+ * The platform's whole HTTP surface, assembled from `HttpModule.routes` and `HttpModule.mounts`
+ * contributions: every module that serves requests contributes its groups here as data (prefix,
+ * auth, order) and binds the code half by id — the app itself on `routes`, a mount the host
+ * hands the group to on `mounts`. Adding an endpoint is adding a line to a manifest.
  */
 @Module()
 export class HttpModule {
@@ -115,16 +156,46 @@ export class HttpModule {
   @Use() private readonly users!: Users;
   @Provide() http!: Http;
   setup({ contributions }: ClassCtx) {
-    const routes = [...(contributions.routes ?? [])]
-      .map((c) => ({
+    const routes = [
+      ...(contributions.routes ?? []).map((c) => ({
         id: c.id,
         prefix: c.data.prefix as string,
         auth: c.data.auth as "user" | "token" | "none",
         order: c.data.order as number,
         ...(c.data.origin === "own" ? { origin: "own" as const } : {}),
+        // The older contract: the code half IS the app — any copy of Hono, one a plugin's
+        // bundle built included — and its errors are adopted below.
         app: c.code as Hono<AppEnv>,
-      }))
-      .sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
+      })),
+      ...(contributions.mounts ?? []).map((c) => {
+        const group = new Hono<AppEnv>();
+        // A mount fills the group this copy builds, synchronously: the surface is assembled
+        // the moment this setup returns, so a mount that returned a promise would fill a
+        // group nobody serves. TypeScript cannot refuse one (a promise-returning function is
+        // assignable to a void-returning one), so the return is checked here — null-safely,
+        // and with the refused promise caught before the refusal is raised, so a rejected
+        // async mount never surfaces as an unhandled rejection on top of the error below.
+        const returned = (c.code as RouteMount)(group);
+        if (
+          returned !== null &&
+          returned !== undefined &&
+          typeof (returned as { then?: unknown }).then === "function"
+        ) {
+          Promise.resolve(returned).catch(() => {});
+          throw new Error(
+            `route mount '${c.id}' returned a promise — a mount fills its group synchronously; make the function non-async (HttpModule.mounts)`,
+          );
+        }
+        return {
+          id: c.id,
+          prefix: c.data.prefix as string,
+          auth: c.data.auth as "user" | "token" | "none",
+          order: c.data.order as number,
+          ...(c.data.origin === "own" ? { origin: "own" as const } : {}),
+          app: group,
+        };
+      }),
+    ].sort((a, b) => a.order - b.order || a.id.localeCompare(b.id));
     for (const r of routes) adoptGroup(r.app);
     const upgrade = upgradeDispatch(
       (contributions.upgrades ?? []).map((c) => ({

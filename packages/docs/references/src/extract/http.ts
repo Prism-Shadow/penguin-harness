@@ -11,6 +11,11 @@ import {
 
 const HTTP_METHODS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "ALL", "HEAD", "OPTIONS"]);
 
+/** The slots that carry HTTP route groups, and the order their entries render in. */
+const HTTP_SLOTS = ["routes", "mounts"] as const;
+type HttpSlot = (typeof HTTP_SLOTS)[number];
+const slotKeyOf = (slot: HttpSlot): string => `HttpModule.${slot}`;
+
 export function extractEndpointsFromNode(
   root: ts.Node,
   sf: ts.SourceFile,
@@ -71,8 +76,11 @@ export function extractHttpContribs(params: {
 
   const httpCountByFile = new Map<string, number>();
   for (const node of allNodes) {
-    const entries = node.contributes["HttpModule.routes"];
-    if (Array.isArray(entries) && entries.length > 0) {
+    const entries = HTTP_SLOTS.flatMap((slot) => {
+      const list = node.contributes[slotKeyOf(slot)];
+      return Array.isArray(list) ? (list as unknown[]) : [];
+    });
+    if (entries.length > 0) {
       httpCountByFile.set(node.file, (httpCountByFile.get(node.file) ?? 0) + 1);
     }
   }
@@ -80,14 +88,18 @@ export function extractHttpContribs(params: {
   const httpContribs: HttpContribRecord[] = [];
   const usedHttpSlugs = new Set<string>();
   for (const node of allNodes) {
-    const entries = node.contributes["HttpModule.routes"];
-    if (!Array.isArray(entries) || entries.length === 0) continue;
+    const entries = HTTP_SLOTS.flatMap((slot) => {
+      const list = node.contributes[slotKeyOf(slot)];
+      return Array.isArray(list) ? (list as unknown[]).map((rawEntry) => ({ rawEntry, slot })) : [];
+    });
+    if (entries.length === 0) continue;
     const sf = fileSfCache.get(node.file);
     const clsNode = classNodeByKey.get(`${node.file}#${node.name}`);
-    const parsedEntries = entries.map((rawEntry) => {
+    const parsedEntries = entries.map(({ rawEntry, slot }) => {
       const e = (rawEntry ?? {}) as Record<string, unknown>;
       const ord = e.order;
       return {
+        slot,
         id: String(e.id ?? ""),
         prefix: String(e.prefix ?? ""),
         auth: String(e.auth ?? ""),
@@ -119,10 +131,11 @@ export function extractHttpContribs(params: {
     if (sf && clsNode) {
       for (const entry of parsedEntries) {
         const entryBinds = node.binds.filter((b) => entry.id && b.id === entry.id);
+        // An entry whose id matches no bind (or carries none at all) still reads the module's
+        // bound callbacks, so a module contributing several slots — routes and mounts
+        // together — does not lose its inline mount endpoints over a missing id.
         const fields = new Set(
-          (entryBinds.length > 0 ? entryBinds : parsedEntries.length === 1 ? node.binds : []).map(
-            (b) => b.field,
-          ),
+          (entryBinds.length > 0 ? entryBinds : node.binds).map((b) => b.field),
         );
         const meta = {
           mountPrefix: entry.prefix || undefined,

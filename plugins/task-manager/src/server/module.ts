@@ -19,7 +19,6 @@
  */
 import { Bind, Module, Use } from "@prismshadow/penguin-core/plugin";
 import type { ClassCtx } from "@prismshadow/penguin-core/plugin";
-import type { Hono } from "hono";
 import {
   userChannelKey,
   type Access,
@@ -28,6 +27,7 @@ import {
   type Channels,
   type Clock,
   type Log,
+  type RouteMount,
   type SessionIndex,
   type SessionServiceIface,
   type Sessions,
@@ -51,7 +51,7 @@ const USAGE_WINDOW_MS = 365 * 24 * 60 * 60 * 1000;
  */
 @Module({
   contributes: {
-    "HttpModule.routes": [
+    "HttpModule.mounts": [
       {
         id: "TaskManagerModule.routes",
         prefix: "/api/me/tasks",
@@ -73,7 +73,7 @@ export class TaskManagerModule {
   @Use() private readonly usageQueries!: UsageQueries;
   @Use() private readonly clock!: Clock;
   @Use() private readonly log!: Log;
-  @Bind("TaskManagerModule.routes") routes!: Hono<AppEnv>;
+  @Bind("TaskManagerModule.routes") routes!: RouteMount;
 
   setup(_ctx: ClassCtx) {
     const log = this.log;

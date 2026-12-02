@@ -120,13 +120,13 @@ function mount(
     c.set("sessionVia", opts.human ? "desktop" : "token");
     await next();
   });
-  app.route(
-    "/api/builtin-browser",
-    builtinBrowserRoutes(
-      browser,
-      opts.resourceAccess ? { resourceAccess: opts.resourceAccess } : {},
-    ),
+  const group = new Hono<AppEnv>();
+  const mountBrowser = builtinBrowserRoutes(
+    browser,
+    opts.resourceAccess ? { resourceAccess: opts.resourceAccess } : {},
   );
+  mountBrowser(group);
+  app.route("/api/builtin-browser", group);
   return {
     shell: shell ?? new FakeShell(),
     browser,
