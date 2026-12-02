@@ -159,38 +159,63 @@ function RouterInitialSync({ router }: { router: NavigationRouter }): null {
 function RouterTransitionSub({ router }: { router: NavigationRouter }): null {
   const store = useStateTree();
   useLayoutEffect(() => {
-    const doc = router.window?.document;
+    let disposed = false;
     let pendingVtPathname: string | null = null;
+    let activeVtToken = 0;
+    const doc = router.window?.document ?? (typeof document !== "undefined" ? document : undefined);
     const origStartVt = doc?.startViewTransition;
     if (doc !== undefined && typeof origStartVt === "function") {
       const boundStartVt = origStartVt.bind(doc);
       doc.startViewTransition = ((
         cbOrOpts?: ViewTransitionUpdateCallback | StartViewTransitionOptions,
       ) => {
-        const flushPending = () => {
-          if (pendingVtPathname !== null) {
-            const next = pendingVtPathname;
-            pendingVtPathname = null;
-            store.setNavigation(navigationFromPathname(next));
-          }
-        };
+        // Snapshot the pathname and sequence token for THIS specific view transition so an
+        // overlapping/interrupted transition cannot hijack an earlier callback, an unrelated
+        // non-router startViewTransition leaves pending router state untouched, and unmount
+        // invalidates all deferred callbacks already handed to the browser.
+        const capturedPathname = pendingVtPathname;
+        pendingVtPathname = null;
+        const token = capturedPathname !== null ? ++activeVtToken : -1;
+        const wrapUpdate =
+          <T,>(updateFn: () => T): (() => T) =>
+          () => {
+            if (disposed || capturedPathname === null || token !== activeVtToken) {
+              return updateFn();
+            }
+            let syncError: unknown;
+            let hasSyncError = false;
+            try {
+              store.setNavigation(navigationFromPathname(capturedPathname));
+            } catch (err) {
+              syncError = err;
+              hasSyncError = true;
+            }
+            const result = updateFn();
+            if (hasSyncError) throw syncError;
+            return result;
+          };
         if (typeof cbOrOpts === "function") {
-          return boundStartVt(() => {
-            flushPending();
-            return cbOrOpts();
-          });
+          return boundStartVt(wrapUpdate(cbOrOpts));
         }
         if (cbOrOpts !== undefined && typeof cbOrOpts.update === "function") {
-          const origUpdate = cbOrOpts.update;
           return boundStartVt({
             ...cbOrOpts,
-            update: () => {
-              flushPending();
-              return origUpdate();
-            },
+            update: wrapUpdate(cbOrOpts.update),
           });
         }
-        flushPending();
+        if (!disposed && capturedPathname !== null && token === activeVtToken) {
+          let syncError: unknown;
+          let hasSyncError = false;
+          try {
+            store.setNavigation(navigationFromPathname(capturedPathname));
+          } catch (err) {
+            syncError = err;
+            hasSyncError = true;
+          }
+          const result = boundStartVt(cbOrOpts);
+          if (hasSyncError) throw syncError;
+          return result;
+        }
         return boundStartVt(cbOrOpts);
       }) as Document["startViewTransition"];
     }
@@ -206,10 +231,14 @@ function RouterTransitionSub({ router }: { router: NavigationRouter }): null {
         return;
       }
       pendingVtPathname = null;
+      activeVtToken += 1;
       store.setNavigation(navigationFromPathname(state.location.pathname));
     });
     store.setNavigation(navigationFromPathname(router.state.location.pathname));
     return () => {
+      disposed = true;
+      activeVtToken += 1;
+      pendingVtPathname = null;
       unsubscribe();
       if (doc !== undefined && origStartVt !== undefined) {
         doc.startViewTransition = origStartVt;

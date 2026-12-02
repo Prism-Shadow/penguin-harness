@@ -148,7 +148,9 @@ export function WebUiStateTreeProvider(props: WebUiStateTreeProviderProps) {
   // replays mount → cleanup → mount on one instance: the replayed mount cancels the disposal
   // the cleanup scheduled, and only an unmount that stays unmounted disposes.
   const existingRef = useRef(existing);
-  existingRef.current = existing;
+  useLayoutEffect(() => {
+    existingRef.current = existing;
+  }, [existing]);
   const disposeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (existing !== undefined) {

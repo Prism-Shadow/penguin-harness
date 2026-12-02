@@ -759,7 +759,9 @@ describe("R4 deferred view-transition sync & same-store handoff", () => {
         finished,
         ready: resolved,
         updateCallbackDone: resolved,
-        skipTransition: () => {},
+        skipTransition: () => {
+          resolveFinished?.();
+        },
         types: new Set<string>(),
       } as unknown as ViewTransition;
     }) as Document["startViewTransition"];
@@ -767,7 +769,95 @@ describe("R4 deferred view-transition sync & same-store handoff", () => {
     try {
       window.history.replaceState(null, "", "/chat/A");
       const router = createBrowserRouter([{ path: "/chat/:id", element: h(ChatPage) }], { window });
-      await mount(
+      let mounted: Awaited<ReturnType<typeof mount>> | null = null;
+      try {
+        mounted = await mount(
+          h(
+            WebUiStateTreeProvider,
+            { store },
+            h(
+              WebUiRouterNavigationBridge,
+              { router },
+              h(RouterProvider, { router, useTransitions: false }),
+            ),
+          ),
+        );
+        expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
+        observed.length = 0;
+
+        // Trigger a view-transition navigation: outgoing route must stay on chat/A until deferredCallback runs!
+        await run(async () => {
+          await router.navigate("/chat/B", { viewTransition: true });
+        });
+        expect(deferredCallback).not.toBeNull();
+        expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
+        expect(observed).toEqual([]);
+        expect(document.getElementById("vt-chat")?.dataset.scope).toBe("chat/A");
+
+        // Now the browser invokes the deferred view-transition callback: route + navigation commit atomically!
+        // Note: React Router's startViewTransition callback awaits its internal renderPromise, which
+        // resolves during commit effects — so invoke it inside run() and await its completion after!
+        let vtDone: Promise<void> | void = undefined;
+        await run(() => {
+          vtDone = deferredCallback!();
+        });
+        await vtDone;
+        await run(() => {
+          resolveFinished?.();
+        });
+        expect(observed).toEqual([{ param: "B", hookScope: "chat/B" }]);
+        expect(store.getState().global.navigation.activeScopeKey).toBe("chat/B");
+        expect(document.getElementById("vt-chat")?.dataset.scope).toBe("chat/B");
+      } finally {
+        await mounted?.unmount();
+        router.dispose();
+      }
+    } finally {
+      document.startViewTransition = origVt;
+      window.history.replaceState(null, "", "/");
+      store.dispose();
+    }
+  });
+
+  it("R5 MAJOR-1 & MAJOR-2: overlapping view transitions and unmount invalidate stale callbacks without corrupting the surviving store", async () => {
+    const store = createWebUiStateTree();
+    const callbacks: Array<() => Promise<void> | void> = [];
+    const finishResolvers: Array<() => void> = [];
+    const origVt = document.startViewTransition;
+    document.startViewTransition = ((
+      cb?: ViewTransitionUpdateCallback | StartViewTransitionOptions,
+    ) => {
+      const fn = typeof cb === "function" ? cb : cb?.update;
+      if (fn) callbacks.push(fn);
+      let resolveFinished!: () => void;
+      const finished = new Promise<void>((r) => {
+        resolveFinished = r;
+      });
+      finishResolvers.push(resolveFinished);
+      const resolved = Promise.resolve();
+      return {
+        finished,
+        ready: resolved,
+        updateCallbackDone: resolved,
+        skipTransition: () => {
+          resolveFinished();
+        },
+        types: new Set<string>(),
+      } as unknown as ViewTransition;
+    }) as Document["startViewTransition"];
+
+    function SimpleChat() {
+      const { id } = useParams();
+      const scope = useActiveScope();
+      return h("div", { id: "vt-overlap", "data-param": id, "data-scope": scope });
+    }
+
+    try {
+      window.history.replaceState(null, "", "/chat/A");
+      const router = createBrowserRouter([{ path: "/chat/:id", element: h(SimpleChat) }], {
+        window,
+      });
+      const mounted = await mount(
         h(
           WebUiStateTreeProvider,
           { store },
@@ -778,32 +868,32 @@ describe("R4 deferred view-transition sync & same-store handoff", () => {
           ),
         ),
       );
-      expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
-      observed.length = 0;
+      try {
+        // Queue VT B, then interrupt with VT C before B's callback runs.
+        await run(async () => {
+          await router.navigate("/chat/B", { viewTransition: true });
+        });
+        await run(async () => {
+          await router.navigate("/chat/C", { viewTransition: true });
+        });
+        expect(callbacks.length).toBe(2);
+        // Stale callback B must NOT advance store to C (nor overwrite with B once superseded by C).
+        await run(() => {
+          void callbacks[0]!();
+        });
+        expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
 
-      // Trigger a view-transition navigation: outgoing route must stay on chat/A until deferredCallback runs!
-      await run(async () => {
-        await router.navigate("/chat/B", { viewTransition: true });
-      });
-      expect(deferredCallback).not.toBeNull();
-      expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
-      expect(observed).toEqual([]);
-      expect(document.getElementById("vt-chat")?.dataset.scope).toBe("chat/A");
-
-      // Now the browser invokes the deferred view-transition callback: route + navigation commit atomically!
-      // Note: React Router's startViewTransition callback awaits its internal renderPromise, which
-      // resolves during commit effects — so invoke it inside run() and await its completion after!
-      let vtDone: Promise<void> | void = undefined;
-      await run(() => {
-        vtDone = deferredCallback!();
-      });
-      await vtDone;
-      await run(() => {
-        resolveFinished?.();
-      });
-      expect(observed).toEqual([{ param: "B", hookScope: "chat/B" }]);
-      expect(store.getState().global.navigation.activeScopeKey).toBe("chat/B");
-      expect(document.getElementById("vt-chat")?.dataset.scope).toBe("chat/B");
+        // Now unmount the bridge before callback C fires (simulating a locale remount over the
+        // surviving store): invoking stale callback C after unmount must NOT write to store.
+        await mounted.unmount();
+        await run(() => {
+          void callbacks[1]!();
+        });
+        expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
+      } finally {
+        for (const r of finishResolvers) r();
+        router.dispose();
+      }
     } finally {
       document.startViewTransition = origVt;
       window.history.replaceState(null, "", "/");
