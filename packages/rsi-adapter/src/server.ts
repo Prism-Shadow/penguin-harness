@@ -35,6 +35,9 @@ export async function startRsiAdapter(options: AdapterOptions = {}): Promise<Sta
     db,
     sourceId: config.sourceId,
     harnessType: driver.harnessType,
+    stateDir: config.stateDir,
+    trustedProofKeys: config.trustedProofKeys,
+    requireProofSignature: config.requireProofSignature,
   });
   const app = createAdapterApp({
     driver,
@@ -48,6 +51,7 @@ export async function startRsiAdapter(options: AdapterOptions = {}): Promise<Sta
     tokens: config.controlTokens.map((token) => controlCredential(token.token, token.scopes)),
   });
   try {
+    await engine.reconcile();
     const listening = await listen(app, config.host, config.port);
     return {
       url: `http://${config.host}:${listening.port}`,

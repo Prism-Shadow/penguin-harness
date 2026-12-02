@@ -1,10 +1,21 @@
 /**
- * The Skill engine's observable contract: a proof that does not verify writes nothing, a stale
- * base_hashes is a conflict, a new Skill uses "absent", a request_id replays or conflicts, a
- * dry run leaves the disk and the ledger alone, and a rollback restores bytes and retires the
- * request_id.
+ * The Skill engine's observable contract:
+ * - Given an invalid, unsigned, untrusted, or tampered VerificationProof when trusted keys are
+ *   configured, push refuses with 422 verification_gate_failed and leaves the disk untouched.
+ * - Given trustedProofKeys with requireProofSignature=false, push accepts unsigned or validly
+ *   signed proofs while still rejecting invalid signatures.
+ * - Given stale base_hashes, push refuses with 409 skill_conflict_detected; given a new Skill
+ *   addressed as absent, push writes atomically and replays/conflicts on request_id across
+ *   database reopens.
+ * - Given dry_run=true, push previews diffs without mutating disk or consuming request_id.
+ * - Given backups and locks isolated to <stateDir>, neither .rsi-backups nor .rsi-locks is
+ *   created inside skillsDir, and two agents sharing a skill name remain isolated.
+ * - Given a tampered or symlinked backup directory, rollback refuses with rollback_failed before
+ *   touching the installed Skill.
+ * - Given a crash before, mid-way through, or after rollback disk swap (simulated via persisted
+ *   pending rollback intents), reconcile() and subsequent push/rollback recover deterministically.
  */
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -12,6 +23,8 @@ import {
   computeEvaluationId,
   computeProofSha256,
   computeSkillBundleSha256,
+  generateProofKeyPair,
+  signVerificationProof,
   type SkillBundle,
   type VerificationProof,
 } from "@prismshadow/rsi-protocol";
@@ -126,7 +139,7 @@ describe("skill write-back", () => {
     stateDir = path.join(root, "state");
     await mkdir(skillsDir, { recursive: true });
     db = openAdapterDatabase(stateDir);
-    engine = createSkillEngine({ db, sourceId: SOURCE, harnessType: "penguin" });
+    engine = createSkillEngine({ db, stateDir, sourceId: SOURCE, harnessType: "penguin" });
   });
 
   afterEach(async () => {
@@ -136,9 +149,13 @@ describe("skill write-back", () => {
 
   const filesOf = (name: string, body = "hello") => ({ "SKILL.md": skillMd(name, body) });
 
-  async function install(name: string, files: Record<string, string>): Promise<void> {
+  async function install(
+    name: string,
+    files: Record<string, string>,
+    dir = skillsDir,
+  ): Promise<void> {
     for (const [rel, content] of Object.entries(files)) {
-      const file = path.join(skillsDir, name, ...rel.split("/"));
+      const file = path.join(dir, name, ...rel.split("/"));
       await mkdir(path.dirname(file), { recursive: true });
       await writeFile(file, content);
     }
@@ -171,6 +188,174 @@ describe("skill write-back", () => {
       engine.push(skillsDir, AGENT, request(name, files, "absent", { verification: proof })),
     ).rejects.toMatchObject({ code: "verification_gate_failed", status: 422 });
     await expect(readFile(path.join(skillsDir, name, "SKILL.md"))).rejects.toThrow();
+  });
+
+  it("enforces Ed25519 signatures when trustedProofKeys are configured", async () => {
+    const key1 = generateProofKeyPair();
+    const key2 = generateProofKeyPair();
+    const other = generateProofKeyPair();
+    const key1Id = "k-2026-01";
+    const key2Id = "k-2026-02";
+    const otherId = "k-rogue";
+    const signedEngine = createSkillEngine({
+      db,
+      stateDir,
+      sourceId: SOURCE,
+      harnessType: "penguin",
+      trustedProofKeys: {
+        [key1Id]: key1.publicKeyBase64Url,
+        [key2Id]: key2.publicKeyPem,
+      },
+    });
+
+    const name = "review-helper";
+    const v1 = filesOf(name, "v1");
+    const unsignedProof = proofFor({ name, base: "absent", candidate: hashOf(v1) });
+
+    await expect(
+      signedEngine.push(
+        skillsDir,
+        AGENT,
+        request(name, v1, "absent", { verification: unsignedProof }),
+      ),
+    ).rejects.toMatchObject({
+      code: "verification_gate_failed",
+      status: 422,
+      details: { step: "2", reason: "proof_signature_missing" },
+    });
+
+    const rogueProof = signVerificationProof(unsignedProof, {
+      key_id: otherId,
+      privateKey: other.privateKeyPem,
+    });
+    await expect(
+      signedEngine.push(
+        skillsDir,
+        AGENT,
+        request(name, v1, "absent", { verification: rogueProof }),
+      ),
+    ).rejects.toMatchObject({
+      code: "verification_gate_failed",
+      status: 422,
+      details: { step: "2", reason: "proof_key_untrusted" },
+    });
+
+    const validProof1 = signVerificationProof(unsignedProof, {
+      key_id: key1Id,
+      privateKey: key1.privateKeyPem,
+    });
+    const tamperedBytes = Buffer.from(validProof1.signature!.value, "base64url");
+    tamperedBytes[0] = (tamperedBytes[0] ?? 0) ^ 0xff;
+    const tamperedProof: VerificationProof = {
+      ...validProof1,
+      signature: { ...validProof1.signature!, value: tamperedBytes.toString("base64url") },
+    };
+    await expect(
+      signedEngine.push(
+        skillsDir,
+        AGENT,
+        request(name, v1, "absent", { verification: tamperedProof }),
+      ),
+    ).rejects.toMatchObject({
+      code: "verification_gate_failed",
+      status: 422,
+      details: { step: "2", reason: "proof_signature_invalid" },
+    });
+    await expect(readFile(path.join(skillsDir, name, "SKILL.md"))).rejects.toThrow();
+
+    const first = await signedEngine.push(
+      skillsDir,
+      AGENT,
+      request(name, v1, "absent", { request_id: "req-k1", verification: validProof1 }),
+    );
+    expect(first.applied).toEqual([name]);
+
+    const v2 = filesOf(name, "v2");
+    const validProof2 = signVerificationProof(
+      proofFor({ name, base: hashOf(v1), candidate: hashOf(v2) }),
+      { key_id: key2Id, privateKey: key2.privateKeyPem },
+    );
+    const second = await signedEngine.push(
+      skillsDir,
+      AGENT,
+      request(name, v2, hashOf(v1), { request_id: "req-k2", verification: validProof2 }),
+    );
+    expect(second.applied).toEqual([name]);
+  });
+
+  it("supports soft rollout (requireProofSignature=false) and fails closed with empty trusted keys", async () => {
+    const trusted = generateProofKeyPair();
+    const rogue = generateProofKeyPair();
+    const trustedId = "k-soft";
+    const rogueId = "k-rogue";
+    const softEngine = createSkillEngine({
+      db,
+      stateDir,
+      sourceId: SOURCE,
+      harnessType: "penguin",
+      trustedProofKeys: { [trustedId]: trusted.publicKeyBase64Url },
+      requireProofSignature: false,
+    });
+
+    const name = "soft-skill";
+    const v1 = filesOf(name, "v1");
+    await expect(
+      softEngine.push(
+        skillsDir,
+        AGENT,
+        request(name, v1, "absent", { request_id: "req-unsigned" }),
+      ),
+    ).resolves.toMatchObject({ applied: [name] });
+
+    const v2 = filesOf(name, "v2");
+    const rogueSigned = signVerificationProof(
+      proofFor({ name, base: hashOf(v1), candidate: hashOf(v2) }),
+      { key_id: rogueId, privateKey: rogue.privateKeyPem },
+    );
+    await expect(
+      softEngine.push(
+        skillsDir,
+        AGENT,
+        request(name, v2, hashOf(v1), { request_id: "req-rogue", verification: rogueSigned }),
+      ),
+    ).rejects.toMatchObject({
+      code: "verification_gate_failed",
+      status: 422,
+      details: { reason: "proof_key_untrusted" },
+    });
+
+    const trustedSigned = signVerificationProof(
+      proofFor({ name, base: hashOf(v1), candidate: hashOf(v2) }),
+      { key_id: trustedId, privateKey: trusted.privateKeyPem },
+    );
+    await expect(
+      softEngine.push(
+        skillsDir,
+        AGENT,
+        request(name, v2, hashOf(v1), { request_id: "req-trusted", verification: trustedSigned }),
+      ),
+    ).resolves.toMatchObject({ applied: [name] });
+
+    const strictEmptyEngine = createSkillEngine({
+      db,
+      stateDir,
+      sourceId: SOURCE,
+      harnessType: "penguin",
+      trustedProofKeys: {},
+      requireProofSignature: true,
+    });
+    const v3 = filesOf(name, "v3");
+    await expect(
+      strictEmptyEngine.push(
+        skillsDir,
+        AGENT,
+        request(name, v3, hashOf(v2), { request_id: "req-empty-keys" }),
+      ),
+    ).rejects.toMatchObject({
+      code: "verification_gate_failed",
+      status: 422,
+      details: { reason: "proof_signature_missing" },
+    });
   });
 
   it("refuses a push whose base_hashes no longer describe the disk", async () => {
@@ -216,7 +401,7 @@ describe("skill write-back", () => {
     const written = await engine.push(skillsDir, AGENT, body);
     db.close();
     db = openAdapterDatabase(stateDir);
-    engine = createSkillEngine({ db, sourceId: SOURCE, harnessType: "penguin" });
+    engine = createSkillEngine({ db, stateDir, sourceId: SOURCE, harnessType: "penguin" });
     const replay = await engine.push(skillsDir, AGENT, body);
     expect(replay.already_applied).toBe(true);
     expect(replay.backup_id).toBe(written.backup_id);
@@ -275,7 +460,57 @@ describe("skill write-back", () => {
     expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(files["SKILL.md"]);
   });
 
-  it("restores the previous bytes of a Skill the push replaced", async () => {
+  it("stores backups and locks in stateDir rather than skillsDir, isolates agents, and restores bytes", async () => {
+    const name = "review-helper";
+    const before = filesOf(name, "before");
+    const after = filesOf(name, "after");
+    const otherSkillsDir = path.join(root, "skills-agent-2");
+    await mkdir(otherSkillsDir, { recursive: true });
+    await install(name, before);
+    await install(name, before, otherSkillsDir);
+
+    const [pushed1, pushed2] = await Promise.all([
+      engine.push(skillsDir, AGENT, request(name, after, hashOf(before), { request_id: "req-a1" })),
+      engine.push(
+        otherSkillsDir,
+        "agent-2",
+        request(name, after, hashOf(before), {
+          request_id: "req-a2",
+          verification: proofFor({
+            name,
+            base: hashOf(before),
+            candidate: hashOf(after),
+            agentId: "agent-2",
+          }),
+        }),
+      ),
+    ]);
+    expect(pushed1.applied).toEqual([name]);
+    expect(pushed2.applied).toEqual([name]);
+    expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(after["SKILL.md"]);
+    expect(await readFile(path.join(otherSkillsDir, name, "SKILL.md"), "utf8")).toBe(
+      after["SKILL.md"],
+    );
+
+    const backup = await readFile(
+      path.join(stateDir, "backups", pushed1.backup_id!, name, "SKILL.md"),
+      "utf8",
+    );
+    expect(backup).toBe(before["SKILL.md"]);
+    await expect(lstat(path.join(skillsDir, ".rsi-backups"))).rejects.toThrow();
+    await expect(lstat(path.join(skillsDir, ".rsi-locks"))).rejects.toThrow();
+    expect((await lstat(path.join(stateDir, "locks"))).isDirectory()).toBe(true);
+
+    await engine.rollback(
+      { backup_id: pushed1.backup_id, expected_current_hashes: { [name]: hashOf(after) } },
+      async () => skillsDir,
+      AGENT,
+    );
+    expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(before["SKILL.md"]);
+    await expect(lstat(path.join(stateDir, "backups", pushed1.backup_id!))).rejects.toThrow();
+  });
+
+  it("refuses rollback cleanly if backup bytes were tampered with or replaced by a symlink", async () => {
     const name = "review-helper";
     const before = filesOf(name, "before");
     const after = filesOf(name, "after");
@@ -283,21 +518,198 @@ describe("skill write-back", () => {
     const pushed = await engine.push(
       skillsDir,
       AGENT,
-      request(name, after, hashOf(before), { request_id: "req-replace" }),
+      request(name, after, hashOf(before), { request_id: "req-tamper" }),
     );
-    expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(after["SKILL.md"]);
-    const backup = await readFile(
-      path.join(skillsDir, ".rsi-backups", pushed.backup_id!, name, "SKILL.md"),
-      "utf8",
-    );
-    expect(backup).toBe(before["SKILL.md"]);
+    const backupSkillDir = path.join(stateDir, "backups", pushed.backup_id!, name);
+    await writeFile(path.join(backupSkillDir, "SKILL.md"), skillMd(name, "tampered"));
 
-    await engine.rollback(
+    await expect(
+      engine.rollback(
+        { backup_id: pushed.backup_id, expected_current_hashes: { [name]: hashOf(after) } },
+        async () => skillsDir,
+        AGENT,
+      ),
+    ).rejects.toMatchObject({ code: "rollback_failed", status: 500 });
+    expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(after["SKILL.md"]);
+
+    const outsideDir = path.join(root, "outside");
+    await mkdir(outsideDir, { recursive: true });
+    await writeFile(path.join(outsideDir, "SKILL.md"), before["SKILL.md"]);
+    await rm(backupSkillDir, { recursive: true, force: true });
+    await symlink(outsideDir, backupSkillDir, process.platform === "win32" ? "junction" : "dir");
+
+    await expect(
+      engine.rollback(
+        { backup_id: pushed.backup_id, expected_current_hashes: { [name]: hashOf(after) } },
+        async () => skillsDir,
+        AGENT,
+      ),
+    ).rejects.toMatchObject({ code: "rollback_failed", status: 500 });
+    expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(after["SKILL.md"]);
+  });
+
+  it("reconciles a rollback that crashed after disk swap before DB commit", async () => {
+    const name = "review-helper";
+    const before = filesOf(name, "before");
+    const after = filesOf(name, "after");
+    await install(name, before);
+    const pushed = await engine.push(
+      skillsDir,
+      AGENT,
+      request(name, after, hashOf(before), { request_id: "req-crash-after" }),
+    );
+    const intentId = "rbi_crash_after";
+    const parkingDir = path.join(skillsDir, ".rsi-staging", `rb-${intentId}`);
+    await mkdir(path.join(parkingDir, "__parked__", name), { recursive: true });
+    db.skills.beginRollbackIntent({
+      intentId,
+      backupId: pushed.backup_id!,
+      sourceId: SOURCE,
+      agentId: AGENT,
+      skillsDir,
+      names: [name],
+      expectedHashes: { [name]: hashOf(after) },
+      parkingDir,
+      createdAt: "2026-12-02T00:00:00.000Z",
+    });
+    // Simulate completed disk swap without DB commit.
+    await writeFile(path.join(skillsDir, name, "SKILL.md"), before["SKILL.md"]);
+
+    db.close();
+    db = openAdapterDatabase(stateDir);
+    engine = createSkillEngine({ db, stateDir, sourceId: SOURCE, harnessType: "penguin" });
+
+    const reconciled = await engine.reconcile();
+    expect(reconciled).toEqual({ completed: [intentId], aborted: [], failed: [] });
+    expect(db.skills.rollbackIntent(intentId)?.status).toBe("completed");
+    expect(db.skills.backup(pushed.backup_id!)?.restoredAt).not.toBeNull();
+    expect(db.skills.epoch(SOURCE, AGENT)).toBe(1);
+    await expect(lstat(parkingDir)).rejects.toThrow();
+    await expect(lstat(path.join(stateDir, "backups", pushed.backup_id!))).rejects.toThrow();
+
+    const replay = await engine.rollback(
       { backup_id: pushed.backup_id, expected_current_hashes: { [name]: hashOf(after) } },
       async () => skillsDir,
       AGENT,
     );
+    expect(replay.already_restored).toBe(true);
+
+    const repushed = await engine.push(
+      skillsDir,
+      AGENT,
+      request(name, after, hashOf(before), { request_id: "req-crash-after" }),
+    );
+    expect(repushed.applied).toEqual([name]);
+    expect(repushed.already_applied).toBeUndefined();
+  });
+
+  it("reconciles a mid-swap crash where the current Skill was parked and commits on restart", async () => {
+    const name = "review-helper";
+    const before = filesOf(name, "before");
+    const after = filesOf(name, "after");
+    await install(name, before);
+    const pushed = await engine.push(
+      skillsDir,
+      AGENT,
+      request(name, after, hashOf(before), { request_id: "req-mid-swap" }),
+    );
+    const intentId = "rbi_mid_swap";
+    const parkingDir = path.join(skillsDir, ".rsi-staging", `rb-${intentId}`);
+    const parkedSkill = path.join(parkingDir, "__parked__", name);
+    await mkdir(parkedSkill, { recursive: true });
+    await writeFile(path.join(parkedSkill, "SKILL.md"), after["SKILL.md"]);
+    db.skills.beginRollbackIntent({
+      intentId,
+      backupId: pushed.backup_id!,
+      sourceId: SOURCE,
+      agentId: AGENT,
+      skillsDir,
+      names: [name],
+      expectedHashes: { [name]: hashOf(after) },
+      parkingDir,
+      createdAt: "2026-12-02T00:00:00.000Z",
+    });
+    // Simulate crash right after targetDir was parked and before backup was moved in.
+    await rm(path.join(skillsDir, name), { recursive: true, force: true });
+
+    const reconciled = await engine.reconcile();
+    expect(reconciled).toEqual({ completed: [intentId], aborted: [], failed: [] });
     expect(await readFile(path.join(skillsDir, name, "SKILL.md"), "utf8")).toBe(before["SKILL.md"]);
+    expect(db.skills.rollbackIntent(intentId)?.status).toBe("completed");
+    await expect(lstat(parkingDir)).rejects.toThrow();
+  });
+
+  it("reconciles an absent-skill deletion crash after removal and aborts a pre-swap crash automatically before push", async () => {
+    const newSkill = "fresh-skill";
+    const freshFiles = filesOf(newSkill, "fresh");
+    const pushedNew = await engine.push(
+      skillsDir,
+      AGENT,
+      request(newSkill, freshFiles, "absent", { request_id: "req-del-crash" }),
+    );
+    const delIntentId = "rbi_del_after";
+    const delParking = path.join(skillsDir, ".rsi-staging", `rb-${delIntentId}`);
+    await mkdir(delParking, { recursive: true });
+    db.skills.beginRollbackIntent({
+      intentId: delIntentId,
+      backupId: pushedNew.backup_id!,
+      sourceId: SOURCE,
+      agentId: AGENT,
+      skillsDir,
+      names: [newSkill],
+      expectedHashes: { [newSkill]: hashOf(freshFiles) },
+      parkingDir: delParking,
+      createdAt: "2026-12-02T00:00:00.000Z",
+    });
+    await rm(path.join(skillsDir, newSkill), { recursive: true, force: true });
+
+    const reconciledDel = await engine.reconcile();
+    expect(reconciledDel).toEqual({ completed: [delIntentId], aborted: [], failed: [] });
+    expect(db.skills.rollbackIntent(delIntentId)?.status).toBe("completed");
+
+    // Pre-swap crash on another skill: push triggers auto-reconcile and aborts without losing backup.
+    const kept = "kept-skill";
+    const before = filesOf(kept, "before");
+    const after = filesOf(kept, "after");
+    await install(kept, before);
+    const pushedKept = await engine.push(
+      skillsDir,
+      AGENT,
+      request(kept, after, hashOf(before), { request_id: "req-preswap" }),
+    );
+    const abortIntentId = "rbi_pre_swap";
+    const abortParking = path.join(skillsDir, ".rsi-staging", `rb-${abortIntentId}`);
+    await mkdir(abortParking, { recursive: true });
+    db.skills.beginRollbackIntent({
+      intentId: abortIntentId,
+      backupId: pushedKept.backup_id!,
+      sourceId: SOURCE,
+      agentId: AGENT,
+      skillsDir,
+      names: [kept],
+      expectedHashes: { [kept]: hashOf(after) },
+      parkingDir: abortParking,
+      createdAt: "2026-12-02T00:00:01.000Z",
+    });
+
+    // Without calling reconcile() manually, a subsequent push or rollback clears the pre-swap intent.
+    const pushedThird = await engine.push(
+      skillsDir,
+      AGENT,
+      request("other-skill", filesOf("other-skill"), "absent", { request_id: "req-other" }),
+    );
+    expect(pushedThird.applied).toEqual(["other-skill"]);
+    expect(db.skills.rollbackIntent(abortIntentId)?.status).toBe("aborted");
+    await expect(lstat(abortParking)).rejects.toThrow();
+
+    // Backup from pushedKept is still intact so a subsequent rollback succeeds.
+    const rolledKept = await engine.rollback(
+      { backup_id: pushedKept.backup_id, expected_current_hashes: { [kept]: hashOf(after) } },
+      async () => skillsDir,
+      AGENT,
+    );
+    expect(rolledKept.restored).toEqual([kept]);
+    expect(await readFile(path.join(skillsDir, kept, "SKILL.md"), "utf8")).toBe(before["SKILL.md"]);
   });
 
   it("pulls installed Skills and skips dot directories", async () => {

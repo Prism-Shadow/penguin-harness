@@ -1,4 +1,12 @@
-import { resolveConfig, type AdapterOptions } from "./config.js";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import {
+  parseStrictBoolean,
+  parseTrustedProofKeysJson,
+  resolveConfig,
+  type AdapterDriverKind,
+  type AdapterOptions,
+} from "./config.js";
 import { openAdapterDatabase } from "./db.js";
 import { PenguinDriver } from "./drivers/penguin/driver.js";
 import { acquireAdapterLock } from "./lock.js";
@@ -8,15 +16,21 @@ import { startRsiAdapter } from "./server.js";
 const USAGE = `penguin-rsi-adapter <serve|push-once|status> [options]
 
 Options:
-  --host         Listen address (default 127.0.0.1)
-  --port         Listen port (default 7374)
-  --state-dir    Adapter state directory
-  --data-dir     Penguin data directory
-  --project      Penguin project id (default default_project)
-  --agent        Bound agent id
-  --source-id    Stable source id
-  --server-url   RSI server base URL
-  --penguin-url  Penguin server base URL for the status overlay
+  --driver                   Harness driver (penguin|codex, default penguin)
+  --profile                  Profile subdirectory for state isolation
+  --codex-home               Codex CLI home directory (default ~/.codex)
+  --host                     Listen address (default 127.0.0.1)
+  --port                     Listen port (default 7374)
+  --state-dir                Adapter state directory
+  --data-dir                 Penguin data directory
+  --project                  Penguin project id (default default_project)
+  --agent                    Bound agent id
+  --source-id                Stable source id
+  --server-url               RSI server base URL
+  --penguin-url              Penguin server base URL for the status overlay
+  --trusted-proof-keys       JSON map or {"keys":[...]} of trusted Ed25519 proof keys
+  --trusted-proof-keys-file  Path to JSON file of trusted Ed25519 proof keys
+  --require-proof-signature  Require Ed25519 proof signature (true|false)
 `;
 
 async function main(): Promise<void> {
@@ -110,13 +124,35 @@ async function status(flags: Flags): Promise<void> {
   } catch {
     healthy = false;
   }
+  let queue: Record<string, unknown> | undefined;
+  if (existsSync(path.join(config.stateDir, "state.db"))) {
+    const db = openAdapterDatabase(config.stateDir);
+    try {
+      const usage = db.queue.queueUsage(config.sourceId);
+      const sourceState = db.queue.getSourceState(config.sourceId);
+      queue = {
+        pending_revisions: usage.pendingRevisions,
+        total_bytes: usage.totalBytes,
+        oldest_unacked_at: usage.oldestUnackedAt,
+        paused_reason: sourceState?.pausedReason ?? null,
+        quota_halted_at: sourceState?.quotaHaltedAt ?? null,
+        loss_intervals: sourceState?.lossIntervals ?? [],
+      };
+    } finally {
+      db.close();
+    }
+  }
   process.stdout.write(
     `${JSON.stringify({
       service: "rsi-adapter",
+      driver: config.driver,
+      ...(config.profile !== undefined ? { profile: config.profile } : {}),
+      source_id: config.sourceId,
       url: base,
       state_dir: config.stateDir,
-      data_dir: config.penguinDataDir,
+      data_dir: config.driver === "codex" ? config.codexHome : config.penguinDataDir,
       healthy,
+      ...(queue !== undefined ? { queue } : {}),
     })}\n`,
   );
 }
@@ -125,7 +161,18 @@ type Flags = Record<string, string>;
 
 function optionsFrom(flags: Flags): AdapterOptions {
   const port = flags.port === undefined ? undefined : readPort(flags.port);
+  const trustedProofKeys =
+    flags["trusted-proof-keys"] === undefined
+      ? undefined
+      : parseTrustedProofKeysJson(flags["trusted-proof-keys"], "--trusted-proof-keys");
+  const requireProofSignature =
+    flags["require-proof-signature"] === undefined
+      ? undefined
+      : parseStrictBoolean(flags["require-proof-signature"], "--require-proof-signature");
   return {
+    ...(flags.driver !== undefined ? { driver: flags.driver as AdapterDriverKind } : {}),
+    ...(flags.profile !== undefined ? { profile: flags.profile } : {}),
+    ...(flags["codex-home"] !== undefined ? { codexHome: flags["codex-home"] } : {}),
     ...(flags.host !== undefined ? { host: flags.host } : {}),
     ...(port !== undefined ? { port } : {}),
     ...(flags["state-dir"] !== undefined ? { stateDir: flags["state-dir"] } : {}),
@@ -135,6 +182,11 @@ function optionsFrom(flags: Flags): AdapterOptions {
     ...(flags["source-id"] !== undefined ? { sourceId: flags["source-id"] } : {}),
     ...(flags["server-url"] !== undefined ? { rsiServerUrl: flags["server-url"] } : {}),
     ...(flags["penguin-url"] !== undefined ? { penguinServerUrl: flags["penguin-url"] } : {}),
+    ...(trustedProofKeys !== undefined ? { trustedProofKeys } : {}),
+    ...(flags["trusted-proof-keys-file"] !== undefined
+      ? { trustedProofKeysFile: flags["trusted-proof-keys-file"] }
+      : {}),
+    ...(requireProofSignature !== undefined ? { requireProofSignature } : {}),
   };
 }
 
