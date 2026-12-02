@@ -14,7 +14,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { bootModules, type IfaceTable, type Resources } from "@prismshadow/penguin-core/kernel";
 
 import table from "../src/ifaces.json";
-import { pluginWebModules, webRootDef } from "../src/web-root";
+import { webRootDef } from "../src/web-root";
 import {
   cachedServerAgents,
   readServerAgents,
@@ -32,7 +32,7 @@ const NO_RESOURCES: Resources = {
 async function boot(): Promise<{ dispose(): void }> {
   // The shipped tree, exactly as bootWeb boots it (the app's modules and the shipped plugins'
   // web halves), with the machines module among them — its setup is what registers the fleet.
-  const tree = await bootModules(webRootDef(pluginWebModules, {}), {
+  const tree = await bootModules(webRootDef(), {
     ifaces: table as unknown as IfaceTable,
     resources: NO_RESOURCES,
   });

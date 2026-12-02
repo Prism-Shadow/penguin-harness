@@ -45,7 +45,13 @@ export function fleetAccount(
   settled: boolean,
   error: ServersAccount["error"] = null,
 ): ServersAccount {
-  return { machines: fleetMachines(state, settled), settled, error, refresh: async () => {} };
+  return {
+    machines: fleetMachines(state, settled),
+    settled,
+    listRead: settled,
+    error,
+    refresh: async () => {},
+  };
 }
 
 /** Publishes one reading to both stores, as the machines module would. */
