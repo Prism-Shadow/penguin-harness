@@ -1304,4 +1304,70 @@ describe("R7 fixes (assignment aliases & standalone initializer-free var shadow)
     ]);
     assert.ok(v3.some((v) => v.rule === "no-direct-resources-claim"));
   });
+
+  it("R11 sound may-alias: catches switch fallthrough, nested IIFEs, forward closures, ternary/&&, loops, try/catch, ??=, for..of, and object rest", () => {
+    const cases = [
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        "  let res: any;",
+        '  switch (1) { case 1: res = ctx.resources; case 2: res.claim("x"); break; }',
+        "} }",
+      ],
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        "  let res: any;",
+        '  (() => { res = undefined; (() => { res = ctx.resources; })(); res.claim("x"); })();',
+        "} }",
+      ],
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        '  const run = () => res.claim("x");',
+        "  const res = ctx.resources;",
+        "  run();",
+        "} }",
+      ],
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        "  let res: any = ctx.resources;",
+        '  ctx.flag ? (res = {}) : res.claim("x");',
+        "} }",
+      ],
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        "  let res: any = ctx.resources;",
+        "  while (ctx.flag) res = {};",
+        '  res.claim("x");',
+        "} }",
+      ],
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        "  let res: any = ctx.resources;",
+        '  try { ctx.mayThrow(); res = {}; } catch { res.claim("x"); }',
+        "} }",
+      ],
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        "  let res: any;",
+        '  res ??= ctx.resources; res.claim("x");',
+        "} }",
+      ],
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        '  for (const res of [ctx.resources]) res.claim("x");',
+        "} }",
+      ],
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        '  const { ...copy } = ctx; copy.resources.claim("x");',
+        "} }",
+      ],
+    ];
+    for (const lines of cases) {
+      const v = scanDemo(lines);
+      assert.ok(
+        v.some((x) => x.rule === "no-direct-resources-claim"),
+        `expected violation for:\n${lines.join("\n")}`,
+      );
+    }
+  });
 });

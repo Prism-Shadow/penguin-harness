@@ -400,13 +400,17 @@ function isRuntimeSourceFile(absPath, repoRoot = REPO_ROOT) {
  * a nested function's own parameter), which must never match.
  */
 /**
- * Monotonic bitmask of what a binding in `setup(ctx)` may hold at runtime:
- * - `CONTEXT` (1): the `setup(ctx)` parameter itself
- * - `RESOURCES` (2): `ctx.resources` (or an alias)
- * - `CLAIM` (4): `ctx.resources.claim` (or an alias)
- * Joining (`|`) across branches and nested functions ensures a deferred closure or mutually
- * exclusive branch can never erase an outer tracked alias, while a synchronous IIFE or branch
- * assigning `ctx.resources` still propagates outward.
+ * Sound, flow-insensitive lexical may-alias bitmask for `no-direct-resources-claim`:
+ * - `CONTEXT` (1): may alias the `setup(ctx)` parameter
+ * - `RESOURCES` (2): may alias `ctx.resources`
+ * - `CLAIM` (4): may alias `ctx.resources.claim`
+ *
+ * Every declared lexical binding (parameter, `let`/`const`/`var`, `catch` parameter, nested
+ * function/class name) gets its own unique binding ID, so inner shadows stay completely distinct
+ * from outer aliases. Propagation runs to a fixed point over the `setup` AST using monotonic
+ * bitwise-OR (`|`) without ever clearing bits, making the check sound across every control-flow
+ * construct (`if`/`else`, `switch` fallthrough, loops, `try`/`catch`, `?:`, short-circuit ops,
+ * forward-referenced closures, and nested IIFEs) while keeping the implementation compact.
  */
 const BINDING = {
   OPAQUE: 0,
@@ -435,346 +439,312 @@ function bindingPropertyOf(element) {
   return ts.isIdentifier(prop) || ts.isStringLiteral(prop) ? prop.text : undefined;
 }
 
-function bindingKindOfExpression(expr, lookup) {
-  const e = unwrapExpr(expr);
-  if (ts.isIdentifier(e)) return lookup(e.text);
-  let name = null;
-  let receiver = null;
-  if (ts.isPropertyAccessExpression(e)) {
-    name = e.name.text;
-    receiver = e.expression;
-  } else if (ts.isElementAccessExpression(e) && ts.isStringLiteral(e.argumentExpression)) {
-    name = e.argumentExpression.text;
-    receiver = e.expression;
-  }
-  if (name === null || receiver === null) return BINDING.OPAQUE;
-  const receiverMask = bindingKindOfExpression(receiver, lookup);
-  let out = BINDING.OPAQUE;
-  if ((receiverMask & BINDING.CONTEXT) !== 0 && name === "resources") out |= BINDING.RESOURCES;
-  if ((receiverMask & BINDING.RESOURCES) !== 0 && name === "claim") out |= BINDING.CLAIM;
-  return out;
-}
-
-function collectLexicalNames(pattern, out) {
+function collectPatternNames(pattern, out) {
   if (ts.isIdentifier(pattern)) {
-    out.add(pattern.text);
+    out.push(pattern.text);
   } else if (ts.isObjectBindingPattern(pattern) || ts.isArrayBindingPattern(pattern)) {
     for (const el of pattern.elements) {
-      if (ts.isBindingElement(el)) collectLexicalNames(el.name, out);
+      if (ts.isBindingElement(el)) collectPatternNames(el.name, out);
     }
   }
 }
 
-function predeclareBlockLexicals(statements, declareLocal) {
-  for (const stmt of statements) {
-    if (ts.isVariableStatement(stmt)) {
-      const flags = stmt.declarationList.flags;
-      if ((flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) !== 0) {
-        const names = new Set();
-        for (const d of stmt.declarationList.declarations) collectLexicalNames(d.name, names);
-        for (const n of names) declareLocal(n);
-      }
-    } else if (
-      (ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt)) &&
-      stmt.name !== undefined
-    ) {
-      declareLocal(stmt.name.text);
-    }
-  }
-}
+const isFunctionBoundary = (node) =>
+  ts.isFunctionDeclaration(node) ||
+  ts.isFunctionExpression(node) ||
+  ts.isArrowFunction(node) ||
+  ts.isMethodDeclaration(node) ||
+  ts.isConstructorDeclaration(node) ||
+  ts.isGetAccessorDeclaration(node) ||
+  ts.isSetAccessorDeclaration(node);
+
+const isScopeBoundary = (node) =>
+  ts.isBlock(node) ||
+  isFunctionBoundary(node) ||
+  ts.isCatchClause(node) ||
+  ts.isCaseBlock(node) ||
+  ts.isForStatement(node) ||
+  ts.isForInStatement(node) ||
+  ts.isForOfStatement(node);
+
+const isVarDeclarationList = (list) =>
+  ts.isVariableDeclarationList(list) &&
+  (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0;
+
+const ASSIGN_TOKENS = new Set([
+  ts.SyntaxKind.EqualsToken,
+  ts.SyntaxKind.BarBarEqualsToken,
+  ts.SyntaxKind.AmpersandAmpersandEqualsToken,
+  ts.SyntaxKind.QuestionQuestionEqualsToken,
+]);
 
 function resourcesClaimCallsOf(setup) {
   const calls = [];
   const param = setup.parameters[0]?.name;
-  if (param === undefined) return calls;
+  if (param === undefined || setup.body === undefined) return calls;
 
-  // Each scope frame tracks its binding bitmasks (`map`) separately from names truly declared in
-  // that frame (`locals`), so a nested function's temporary shadow of an outer variable is never
-  // mistaken for a local declaration on a subsequent assignment.
-  const scopes = [{ map: new Map(), locals: new Set(), isFn: true }];
-  const lookup = (text) => {
-    for (let i = scopes.length - 1; i >= 0; i -= 1) {
-      const mask = scopes[i].map.get(text);
-      if (mask !== undefined) return mask;
-    }
-    return BINDING.OPAQUE;
-  };
-  const declare = (text, mask, hoisted = false, preserveExisting = false) => {
-    if (text === undefined) return;
+  // Phase 1: build the lexical scope tree and assign every declared binding a unique integer ID.
+  // Each AST scope-boundary node maps to its ScopeFrame so Phase 2 & 3 resolve identifiers identically.
+  let nextBindingId = 0;
+  const masks = [];
+  const makeScope = (parent, isFn) => ({ parent, isFn, bindings: new Map() });
+  const rootScope = makeScope(null, true);
+  const scopeOfNode = new WeakMap();
+
+  const declareIn = (scope, name, hoisted) => {
+    let target = scope;
     if (hoisted) {
-      for (let i = scopes.length - 1; i >= 0; i -= 1) {
-        if (scopes[i].isFn) {
-          scopes[i].locals.add(text);
-          if (preserveExisting && scopes[i].map.has(text)) return;
-          scopes[i].map.set(text, mask);
-          return;
+      while (target.parent !== null && !target.isFn) target = target.parent;
+    }
+    let id = target.bindings.get(name);
+    if (id === undefined) {
+      id = nextBindingId++;
+      masks.push(BINDING.OPAQUE);
+      target.bindings.set(name, id);
+    }
+    return id;
+  };
+
+  const resolveIn = (scope, name) => {
+    let cur = scope;
+    while (cur !== null) {
+      const id = cur.bindings.get(name);
+      if (id !== undefined) return id;
+      cur = cur.parent;
+    }
+    return -1;
+  };
+
+  // Declare setup parameter names in rootScope.
+  const paramNames = [];
+  collectPatternNames(param, paramNames);
+  for (const n of paramNames) declareIn(rootScope, n, false);
+
+  const buildScopes = (node, scope) => {
+    let cur = scope;
+    if (isScopeBoundary(node)) {
+      cur = makeScope(scope, isFunctionBoundary(node));
+      scopeOfNode.set(node, cur);
+      if (node !== setup && isFunctionBoundary(node)) {
+        for (const p of node.parameters) {
+          const names = [];
+          collectPatternNames(p.name, names);
+          for (const n of names) declareIn(cur, n, false);
         }
       }
     }
-    const top = scopes[scopes.length - 1];
-    top.locals.add(text);
-    if (preserveExisting && top.map.has(text)) return;
-    top.map.set(text, mask);
+    if (ts.isVariableDeclaration(node)) {
+      const hoisted = node.parent !== undefined && isVarDeclarationList(node.parent);
+      const names = [];
+      collectPatternNames(node.name, names);
+      for (const n of names) declareIn(cur, n, hoisted);
+    } else if (
+      (ts.isFunctionDeclaration(node) || ts.isClassDeclaration(node)) &&
+      node.name !== undefined &&
+      node !== setup
+    ) {
+      // A function/class declaration name binds in its enclosing scope (not its own body scope).
+      declareIn(scope, node.name.text, false);
+    }
+    ts.forEachChild(node, (child) => buildScopes(child, cur));
   };
-  const declarePattern = (
-    name,
-    mask,
-    hoisted = false,
-    preserveExisting = false,
-    initExpr = null,
-  ) => {
-    if (ts.isIdentifier(name)) {
-      declare(name.text, mask, hoisted, preserveExisting);
-    } else if (ts.isObjectBindingPattern(name)) {
-      for (const element of name.elements) {
-        const prop = bindingPropertyOf(element);
+  buildScopes(setup.body, rootScope);
+
+  // Helper to compute the may-alias bitmask of an expression in a lexical scope.
+  const maskOfExpr = (expr, scope) => {
+    const e = unwrapExpr(expr);
+    if (ts.isIdentifier(e)) {
+      const id = resolveIn(scope, e.text);
+      return id >= 0 ? masks[id] : BINDING.OPAQUE;
+    }
+    if (ts.isConditionalExpression(e)) {
+      return maskOfExpr(e.whenTrue, scope) | maskOfExpr(e.whenFalse, scope);
+    }
+    if (
+      ts.isBinaryExpression(e) &&
+      (e.operatorToken.kind === ts.SyntaxKind.BarBarToken ||
+        e.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken ||
+        e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken)
+    ) {
+      return maskOfExpr(e.left, scope) | maskOfExpr(e.right, scope);
+    }
+    if (ts.isBinaryExpression(e) && ASSIGN_TOKENS.has(e.operatorToken.kind)) {
+      return maskOfExpr(e.right, scope);
+    }
+    let propName = null;
+    let receiver = null;
+    if (ts.isPropertyAccessExpression(e)) {
+      propName = e.name.text;
+      receiver = e.expression;
+    } else if (ts.isElementAccessExpression(e) && ts.isStringLiteral(e.argumentExpression)) {
+      propName = e.argumentExpression.text;
+      receiver = e.expression;
+    }
+    if (propName !== null && receiver !== null) {
+      const rm = maskOfExpr(receiver, scope);
+      let out = BINDING.OPAQUE;
+      if ((rm & BINDING.CONTEXT) !== 0 && propName === "resources") out |= BINDING.RESOURCES;
+      if ((rm & BINDING.RESOURCES) !== 0 && propName === "claim") out |= BINDING.CLAIM;
+      return out;
+    }
+    return BINDING.OPAQUE;
+  };
+
+  let changed = false;
+  const joinId = (id, bits) => {
+    if (id < 0 || bits === BINDING.OPAQUE) return;
+    const next = masks[id] | bits;
+    if (next !== masks[id]) {
+      masks[id] = next;
+      changed = true;
+    }
+  };
+
+  const joinPattern = (pattern, mask, scope, initExpr = null) => {
+    if (ts.isIdentifier(pattern)) {
+      joinId(resolveIn(scope, pattern.text), mask);
+    } else if (ts.isObjectBindingPattern(pattern)) {
+      let resourcesExtracted = false;
+      for (const el of pattern.elements) {
+        if (el.dotDotDotToken !== undefined) continue;
+        const prop = bindingPropertyOf(el);
         let next = BINDING.OPAQUE;
-        if ((mask & BINDING.CONTEXT) !== 0 && prop === "resources") next |= BINDING.RESOURCES;
+        if ((mask & BINDING.CONTEXT) !== 0 && prop === "resources") {
+          next |= BINDING.RESOURCES;
+          resourcesExtracted = true;
+        }
         if ((mask & BINDING.RESOURCES) !== 0 && prop === "claim") next |= BINDING.CLAIM;
-        declarePattern(element.name, next, hoisted, preserveExisting);
+        joinPattern(el.name, next, scope);
       }
-    } else if (ts.isArrayBindingPattern(name)) {
+      for (const el of pattern.elements) {
+        if (el.dotDotDotToken !== undefined) {
+          // Object rest on ctx (`const { ...copy } = ctx`) preserves own `resources` unless extracted.
+          const restMask =
+            (mask & BINDING.CONTEXT) !== 0 && !resourcesExtracted
+              ? BINDING.CONTEXT
+              : BINDING.OPAQUE;
+          joinPattern(el.name, restMask, scope);
+        }
+      }
+    } else if (ts.isArrayBindingPattern(pattern)) {
       const unwrapped = initExpr !== null ? unwrapExpr(initExpr) : null;
       const arrEls =
         unwrapped !== null && ts.isArrayLiteralExpression(unwrapped) ? unwrapped.elements : null;
-      const resolved = name.elements.map((element, idx) => {
-        if (!ts.isBindingElement(element)) return null;
+      pattern.elements.forEach((el, idx) => {
+        if (!ts.isBindingElement(el)) return;
         const elExpr =
-          arrEls !== null && element.dotDotDotToken === undefined && idx < arrEls.length
+          arrEls !== null && el.dotDotDotToken === undefined && idx < arrEls.length
             ? arrEls[idx]
             : null;
         const elMask =
           elExpr !== null && !ts.isOmittedExpression(elExpr) && !ts.isSpreadElement(elExpr)
-            ? bindingKindOfExpression(elExpr, lookup)
+            ? maskOfExpr(elExpr, scope)
             : BINDING.OPAQUE;
-        return { name: element.name, elMask, elExpr };
+        joinPattern(el.name, elMask, scope, elExpr);
       });
-      for (const item of resolved) {
-        if (item !== null) {
-          declarePattern(item.name, item.elMask, hoisted, preserveExisting, item.elExpr);
-        }
-      }
-    }
-  };
-  if (ts.isIdentifier(param)) {
-    declare(param.text, BINDING.CONTEXT);
-  } else if (ts.isObjectBindingPattern(param)) {
-    for (const element of param.elements) {
-      declarePattern(
-        element.name,
-        bindingPropertyOf(element) === "resources" ? BINDING.RESOURCES : BINDING.OPAQUE,
-      );
-    }
-  }
-
-  const isFunctionBoundary = (node) =>
-    ts.isFunctionDeclaration(node) ||
-    ts.isFunctionExpression(node) ||
-    ts.isArrowFunction(node) ||
-    ts.isMethodDeclaration(node) ||
-    ts.isConstructorDeclaration(node) ||
-    ts.isGetAccessorDeclaration(node) ||
-    ts.isSetAccessorDeclaration(node);
-
-  const isScopeBoundary = (node) =>
-    ts.isBlock(node) ||
-    isFunctionBoundary(node) ||
-    ts.isCatchClause(node) ||
-    ts.isCaseBlock(node) ||
-    ts.isForStatement(node) ||
-    ts.isForInStatement(node) ||
-    ts.isForOfStatement(node);
-
-  const isVarDeclarationList = (list) =>
-    ts.isVariableDeclarationList(list) &&
-    (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0;
-
-  const snapshotScopes = () => scopes.map((s) => new Map(s.map));
-  const restoreScopes = (snap) => {
-    for (let i = 0; i < snap.length && i < scopes.length; i += 1) {
-      scopes[i].map = new Map(snap[i]);
-    }
-  };
-  const joinInto = (acc) => {
-    for (let i = 0; i < acc.length && i < scopes.length; i += 1) {
-      for (const [k, v] of scopes[i].map.entries()) {
-        if (v !== BINDING.OPAQUE) {
-          acc[i].set(k, (acc[i].get(k) ?? BINDING.OPAQUE) | v);
-        }
-      }
     }
   };
 
-  const currentFnFloor = () => {
-    for (let i = scopes.length - 1; i >= 0; i -= 1) {
-      if (scopes[i].isFn) return i;
-    }
-    return 0;
-  };
-
-  const assignName = (text, mask) => {
-    const fnFloor = currentFnFloor();
-    for (let i = scopes.length - 1; i >= fnFloor; i -= 1) {
-      if (scopes[i].locals.has(text)) {
-        scopes[i].map.set(text, mask);
-        return;
-      }
-    }
-    if (fnFloor > 0) {
-      scopes[fnFloor].map.set(text, mask);
-      if (mask !== BINDING.OPAQUE) {
-        for (let i = fnFloor - 1; i >= 0; i -= 1) {
-          if (scopes[i].locals.has(text)) {
-            scopes[i].map.set(text, (scopes[i].map.get(text) ?? BINDING.OPAQUE) | mask);
-            return;
-          }
-        }
-      }
-      return;
-    }
-    for (let i = scopes.length - 1; i >= 0; i -= 1) {
-      if (scopes[i].locals.has(text)) {
-        scopes[i].map.set(text, mask);
-        return;
-      }
-    }
-    declare(text, mask, true);
-  };
-
-  const assignTarget = (lhs, mask, rhsExpr = null) => {
+  const joinTarget = (lhs, mask, scope, rhsExpr = null) => {
     const target = unwrapExpr(lhs);
     if (ts.isIdentifier(target)) {
-      assignName(target.text, mask);
+      joinId(resolveIn(scope, target.text), mask);
     } else if (ts.isObjectLiteralExpression(target)) {
-      const writes = [];
+      let resourcesExtracted = false;
       for (const prop of target.properties) {
         if (ts.isShorthandPropertyAssignment(prop)) {
-          const propName = prop.name.text;
+          const pName = prop.name.text;
           let next = BINDING.OPAQUE;
-          if ((mask & BINDING.CONTEXT) !== 0 && propName === "resources") next |= BINDING.RESOURCES;
-          if ((mask & BINDING.RESOURCES) !== 0 && propName === "claim") next |= BINDING.CLAIM;
-          writes.push(() => assignName(prop.name.text, next));
+          if ((mask & BINDING.CONTEXT) !== 0 && pName === "resources") {
+            next |= BINDING.RESOURCES;
+            resourcesExtracted = true;
+          }
+          if ((mask & BINDING.RESOURCES) !== 0 && pName === "claim") next |= BINDING.CLAIM;
+          joinId(resolveIn(scope, pName), next);
         } else if (ts.isPropertyAssignment(prop)) {
-          const propName =
+          const pName =
             ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null;
           let next = BINDING.OPAQUE;
-          if ((mask & BINDING.CONTEXT) !== 0 && propName === "resources") next |= BINDING.RESOURCES;
-          if ((mask & BINDING.RESOURCES) !== 0 && propName === "claim") next |= BINDING.CLAIM;
-          writes.push(() => assignTarget(prop.initializer, next));
-        } else if (ts.isSpreadAssignment(prop)) {
-          writes.push(() => assignTarget(prop.expression, BINDING.OPAQUE));
+          if ((mask & BINDING.CONTEXT) !== 0 && pName === "resources") {
+            next |= BINDING.RESOURCES;
+            resourcesExtracted = true;
+          }
+          if ((mask & BINDING.RESOURCES) !== 0 && pName === "claim") next |= BINDING.CLAIM;
+          joinTarget(prop.initializer, next, scope);
         }
       }
-      for (const w of writes) w();
+      for (const prop of target.properties) {
+        if (ts.isSpreadAssignment(prop)) {
+          const restMask =
+            (mask & BINDING.CONTEXT) !== 0 && !resourcesExtracted
+              ? BINDING.CONTEXT
+              : BINDING.OPAQUE;
+          joinTarget(prop.expression, restMask, scope);
+        }
+      }
     } else if (ts.isArrayLiteralExpression(target)) {
       const unwrapped = rhsExpr !== null ? unwrapExpr(rhsExpr) : null;
       const arrEls =
         unwrapped !== null && ts.isArrayLiteralExpression(unwrapped) ? unwrapped.elements : null;
-      const resolved = target.elements.map((el, idx) => {
-        if (ts.isSpreadElement(el))
-          return { el: el.expression, elMask: BINDING.OPAQUE, elExpr: null };
-        if (ts.isOmittedExpression(el)) return null;
+      target.elements.forEach((el, idx) => {
+        if (ts.isSpreadElement(el) || ts.isOmittedExpression(el)) return;
         const elExpr = arrEls !== null && idx < arrEls.length ? arrEls[idx] : null;
         const elMask =
           elExpr !== null && !ts.isOmittedExpression(elExpr) && !ts.isSpreadElement(elExpr)
-            ? bindingKindOfExpression(elExpr, lookup)
+            ? maskOfExpr(elExpr, scope)
             : BINDING.OPAQUE;
-        return { el, elMask, elExpr };
+        joinTarget(el, elMask, scope, elExpr);
       });
-      for (const item of resolved) {
-        if (item !== null) assignTarget(item.el, item.elMask, item.elExpr);
-      }
     }
   };
 
-  const visit = (node) => {
-    if (ts.isIfStatement(node)) {
-      visit(node.expression);
-      const before = snapshotScopes();
-      const joined = snapshotScopes();
-      visit(node.thenStatement);
-      joinInto(joined);
-      restoreScopes(before);
-      if (node.elseStatement !== undefined) {
-        visit(node.elseStatement);
-        joinInto(joined);
-      }
-      restoreScopes(joined);
-      return;
-    }
+  // Seed setup parameter binding(s).
+  if (ts.isIdentifier(param)) {
+    joinId(resolveIn(rootScope, param.text), BINDING.CONTEXT);
+  } else if (ts.isObjectBindingPattern(param)) {
+    joinPattern(param, BINDING.CONTEXT, rootScope);
+  }
 
-    const pushed = isScopeBoundary(node);
-    if (pushed) scopes.push({ map: new Map(), locals: new Set(), isFn: isFunctionBoundary(node) });
-
-    if (ts.isBlock(node)) {
-      predeclareBlockLexicals(node.statements, (name) =>
-        declare(name, BINDING.OPAQUE, false, true),
-      );
-    } else if (ts.isCaseBlock(node)) {
-      for (const clause of node.clauses) {
-        predeclareBlockLexicals(clause.statements, (name) =>
-          declare(name, BINDING.OPAQUE, false, true),
-        );
+  // Phase 2: monotonic fixed-point propagation over the setup AST.
+  const propagate = (node, scope) => {
+    const cur = scopeOfNode.get(node) ?? scope;
+    if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
+      joinPattern(node.name, maskOfExpr(node.initializer, cur), cur, node.initializer);
+    } else if (ts.isBinaryExpression(node) && ASSIGN_TOKENS.has(node.operatorToken.kind)) {
+      joinTarget(node.left, maskOfExpr(node.right, cur), cur, node.right);
+    } else if (ts.isForOfStatement(node)) {
+      const iter = unwrapExpr(node.expression);
+      let elemMask = BINDING.OPAQUE;
+      if (ts.isArrayLiteralExpression(iter)) {
+        for (const el of iter.elements) {
+          if (!ts.isOmittedExpression(el) && !ts.isSpreadElement(el)) {
+            elemMask |= maskOfExpr(el, cur);
+          }
+        }
       }
-      const before = snapshotScopes();
-      const joined = snapshotScopes();
-      for (const clause of node.clauses) {
-        restoreScopes(before);
-        visit(clause);
-        joinInto(joined);
-      }
-      restoreScopes(joined);
-      scopes.pop();
-      return;
-    }
-
-    if (ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) {
-      const list =
-        node.initializer !== undefined && ts.isVariableDeclarationList(node.initializer)
-          ? node.initializer
-          : undefined;
-      const hoisted = list !== undefined && isVarDeclarationList(list);
-      for (const d of list?.declarations ?? []) {
-        const preserveExisting = hoisted && ts.isForStatement(node) && d.initializer === undefined;
-        declarePattern(
-          d.name,
-          d.initializer !== undefined
-            ? bindingKindOfExpression(d.initializer, lookup)
-            : BINDING.OPAQUE,
-          hoisted,
-          preserveExisting,
-          d.initializer ?? null,
-        );
-      }
-    }
-    if (pushed && node !== setup && isFunctionBoundary(node)) {
-      for (const p of node.parameters) declarePattern(p.name, BINDING.OPAQUE);
-    }
-    if (ts.isVariableDeclaration(node)) {
-      const hoisted = node.parent !== undefined && isVarDeclarationList(node.parent);
-      if (node.initializer !== undefined) {
-        const initMask = bindingKindOfExpression(node.initializer, lookup);
-        visit(node.initializer);
-        declarePattern(node.name, initMask, hoisted, false, node.initializer);
-        if (pushed) scopes.pop();
-        return;
+      if (ts.isVariableDeclarationList(node.initializer)) {
+        for (const d of node.initializer.declarations) joinPattern(d.name, elemMask, cur);
       } else {
-        declarePattern(node.name, BINDING.OPAQUE, hoisted, hoisted);
+        joinTarget(node.initializer, elemMask, cur);
       }
     }
-    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      const rhsMask = bindingKindOfExpression(node.right, lookup);
-      visit(node.left);
-      visit(node.right);
-      assignTarget(node.left, rhsMask, node.right);
-      if (pushed) scopes.pop();
-      return;
-    }
+    ts.forEachChild(node, (child) => propagate(child, cur));
+  };
+
+  do {
+    changed = false;
+    propagate(setup.body, rootScope);
+  } while (changed);
+
+  // Phase 3: report every call whose receiver may alias `ctx.resources` or callee may alias `claim`.
+  const collectCalls = (node, scope) => {
+    const cur = scopeOfNode.get(node) ?? scope;
     if (ts.isCallExpression(node)) {
       const callee = unwrapExpr(node.expression);
       let label = null;
       if (ts.isIdentifier(callee)) {
-        if ((lookup(callee.text) & BINDING.CLAIM) !== 0) label = `${callee.text}()`;
+        const id = resolveIn(cur, callee.text);
+        if (id >= 0 && (masks[id] & BINDING.CLAIM) !== 0) label = `${callee.text}()`;
       } else {
         let name = null;
         let receiver = null;
@@ -791,17 +761,16 @@ function resourcesClaimCallsOf(setup) {
         if (
           name === "claim" &&
           receiver !== null &&
-          (bindingKindOfExpression(receiver, lookup) & BINDING.RESOURCES) !== 0
+          (maskOfExpr(receiver, cur) & BINDING.RESOURCES) !== 0
         ) {
           label = `${receiver.getText()}.claim`;
         }
       }
       if (label !== null) calls.push({ node, label });
     }
-    ts.forEachChild(node, visit);
-    if (pushed) scopes.pop();
+    ts.forEachChild(node, (child) => collectCalls(child, cur));
   };
-  if (setup.body !== undefined) visit(setup.body);
+  collectCalls(setup.body, rootScope);
   return calls;
 }
 
