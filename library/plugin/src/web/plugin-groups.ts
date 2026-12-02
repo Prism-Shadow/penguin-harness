@@ -15,6 +15,10 @@ import {
   PLUGIN_CATEGORIES,
   type PluginCategory,
 } from "@prismshadow/penguin-core/plugin-categories";
+import {
+  isCompatibleWithPenguin,
+  type PenguinCompatibility,
+} from "@prismshadow/penguin-core/plugin-index";
 import type {
   InstalledPluginsResponse,
   PluginGroupItem,
@@ -64,6 +68,34 @@ export interface PluginRow {
   category: string;
   library?: PluginItem;
   module?: ModulePart;
+}
+
+/** The declared host compatibility ranges of a row (library wins over index). */
+export function rowCompatible(row: PluginRow): PenguinCompatibility | undefined {
+  return row.library?.compatible ?? row.module?.entry?.compatible;
+}
+
+/** Whether a row declares compatibility with `penguinVersion` (unrestricted rows always return true). */
+export function isRowCompatible(row: PluginRow, penguinVersion: string | undefined): boolean {
+  return isCompatibleWithPenguin(rowCompatible(row), penguinVersion);
+}
+
+/**
+ * Filters plugin rows by `compatible.penguin` against `penguinVersion` when `compatibleOnly` is on.
+ * Display filter only — removing the filter (`compatibleOnly = false`) reveals every row so the
+ * user can still force-install it.
+ */
+export function filterCompatibleRows(
+  rows: readonly PluginRow[],
+  penguinVersion: string | undefined,
+  compatibleOnly: boolean,
+): { rows: PluginRow[]; hiddenCount: number } {
+  const compatible = rows.filter((row) => isRowCompatible(row, penguinVersion));
+  const hiddenCount = rows.length - compatible.length;
+  return {
+    rows: compatibleOnly ? compatible : [...rows],
+    hiddenCount,
+  };
 }
 
 /** The display name of a package: its name without the scope. */

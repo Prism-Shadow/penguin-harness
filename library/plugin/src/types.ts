@@ -236,6 +236,8 @@ export interface PluginIndexEntry {
    * field is the default for none.
    */
   sandboxDefaultFor?: string[];
+  /** Host compatibility ranges (`package.json#penguin.compatible`); display filter only. */
+  compatible?: { penguin?: string[] };
   /** Unix timestamp (seconds) of the entry's last update. */
   updatedAt?: number;
   /**
@@ -678,6 +680,8 @@ export interface PluginItem {
   license?: string;
   homepage?: string;
   repository?: string;
+  /** Host compatibility ranges (`package.json#penguin.compatible`); display filter only. */
+  compatible?: { penguin?: string[] };
   /** The plugin's skills (metadata only), each with its own dated `version`. */
   skills: SkillMetadataItem[];
   workbenches?: Array<{ name: string; version: string }>;
@@ -1056,6 +1060,8 @@ export interface UnsatisfiedPlugin {
 /** GET /api/plugins: the library by category (any logged-in user). */
 export interface PluginLibraryResponse {
   groups: PluginGroupItem[];
+  /** This server's Penguin version, used by the Plugins page compatibility filter. */
+  penguinVersion?: string;
 }
 
 export interface PluginGroupItem {
@@ -1132,6 +1138,8 @@ export interface PluginModuleDecideRequest {
 /** GET /api/plugins/registry: the merged index of every configured registry (currently the builtin one). */
 export interface PluginIndexResponse {
   plugins: PluginIndexEntry[];
+  /** This server's Penguin version, used by the Plugins page compatibility filter. */
+  penguinVersion?: string;
   /**
    * Sources that could not be read, by `source` and reason. Present and empty when every
    * source answered. A remote index that is down shortens the listing rather than emptying

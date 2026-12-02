@@ -84,7 +84,8 @@ import { SkillTile } from "@prismshadow/penguin-web/internal-hub";
 import { linkSegments } from "./lib/link-segments";
 import { PluginCover } from "./plugin-cover";
 import { PluginMcpSection } from "./plugin-mcp";
-import type { ModulePart, PluginRow } from "./plugin-groups";
+import { formatCompatibility } from "@prismshadow/penguin-core/plugin-index";
+import { rowCompatible, type ModulePart, type PluginRow } from "./plugin-groups";
 import {
   pluginTags,
   rowDetails,
@@ -556,6 +557,13 @@ function PackageFacts({ row, head }: { row: PluginRow; head: PluginDetailHead })
     facts.push({
       label: S.plugins.fact.version,
       value: <span className="font-mono">{version}</span>,
+    });
+  }
+  const compatText = formatCompatibility(rowCompatible(row));
+  if (compatText !== null) {
+    facts.push({
+      label: S.plugins.fact.compatibility,
+      value: <span className="font-mono text-xs">{compatText}</span>,
     });
   }
   facts.push({ label: S.plugins.fact.category, value: head.categoryTitle });

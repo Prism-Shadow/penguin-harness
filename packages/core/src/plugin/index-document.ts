@@ -6,6 +6,19 @@
  * index by the same rules: a row the App would refuse never reaches the site's catalog.
  */
 
+import { isValidCompatibilityRange, type PenguinCompatibility } from "./compatibility.js";
+import { compareSemver, isSemver } from "./semver.js";
+
+export {
+  formatCompatibility,
+  isCompatibleWithPenguin,
+  isValidCompatibilityRange,
+  parsePenguinCompatibility,
+  parsePenguinCompatibilityRanges,
+  type PenguinCompatibility,
+} from "./compatibility.js";
+export { compareSemver, isSemver } from "./semver.js";
+
 /**
  * One place a version can be installed from, every channel serving the same bytes the row's
  * `integrity` pins. `github` is a release asset tarball at `url`; `npm` is the npm registry, which
@@ -55,6 +68,8 @@ export interface IndexDocumentEntry {
    * as its package declares them; absent, the default for none.
    */
   sandboxDefaultFor?: string[];
+  /** Host compatibility ranges (`package.json#penguin.compatible`, display filter only). */
+  compatible?: PenguinCompatibility;
   /** Unix timestamp (seconds) of the entry's last update. */
   updatedAt?: number;
   /** `sha512-<base64>` of the tarball the row's channel serves. */
@@ -106,6 +121,28 @@ function entryFault(value: unknown): string | null {
   for (const key of ["keywords", "categories", "sandboxDefaultFor"] as const) {
     if (e[key] !== undefined && !isStringArray(e[key])) return `"${key}" is not a list of strings`;
   }
+  if (e.compatible !== undefined) {
+    if (typeof e.compatible !== "object" || e.compatible === null || Array.isArray(e.compatible)) {
+      return `"compatible" is not an object`;
+    }
+    const compatObj = e.compatible as Record<string, unknown>;
+    if (compatObj.penguin !== undefined) {
+      const rawCompat =
+        typeof compatObj.penguin === "string"
+          ? [compatObj.penguin]
+          : isStringArray(compatObj.penguin)
+            ? compatObj.penguin
+            : null;
+      if (rawCompat === null) {
+        return `"compatible.penguin" must be a version range string or a list of version range strings`;
+      }
+      for (const [ci, clause] of rawCompat.entries()) {
+        if (!isValidCompatibilityRange(clause)) {
+          return `compatible.penguin[${ci}] (${JSON.stringify(clause)}) is not a valid version range`;
+        }
+      }
+    }
+  }
   if (e.updatedAt !== undefined && typeof e.updatedAt !== "number") {
     return `"updatedAt" is not a number`;
   }
@@ -143,12 +180,32 @@ function entryFault(value: unknown): string | null {
 
 /** A well-formed raw entry as a row, less what only the serving machine may say. */
 function asIndexEntry(value: object): IndexDocumentEntry {
+  const rec = value as Record<string, unknown>;
+  let out: Record<string, unknown> = rec;
   // Only the serving machine can report an installed version, even when the index is self-hosted.
-  if ("localInstall" in value) {
-    const { localInstall: _localOnly, ...entry } = value as Record<string, unknown>;
-    return entry as unknown as IndexDocumentEntry;
+  if ("localInstall" in out) {
+    const { localInstall: _localOnly, ...entry } = out;
+    out = entry;
   }
-  return value as IndexDocumentEntry;
+  if (
+    typeof out.compatible === "object" &&
+    out.compatible !== null &&
+    !Array.isArray(out.compatible)
+  ) {
+    const compatObj = out.compatible as Record<string, unknown>;
+    if (typeof compatObj.penguin === "string") {
+      out = { ...out, compatible: { ...compatObj, penguin: [compatObj.penguin.trim()] } };
+    } else if (Array.isArray(compatObj.penguin)) {
+      out = {
+        ...out,
+        compatible: {
+          ...compatObj,
+          penguin: (compatObj.penguin as string[]).map((s) => s.trim()),
+        },
+      };
+    }
+  }
+  return out as unknown as IndexDocumentEntry;
 }
 
 /** The row a malformed entry claims to be, for its failure: ` (name@version)` when it says. */
@@ -276,67 +333,6 @@ export function indexChannelOf(entry: IndexDocumentEntry): {
  */
 export const NIGHTLY_INDEX_URL =
   "https://github.com/Prism-Shadow/penguin-harness-plugins/releases/download/nightly/index.json";
-
-/** A parsed semver: the numeric core and the prerelease identifiers, `null` when there are none. */
-interface ParsedSemver {
-  core: [number, number, number];
-  pre: string[] | null;
-}
-
-const SEMVER =
-  /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
-
-function parseSemver(version: string): ParsedSemver | null {
-  const match = SEMVER.exec(version);
-  if (match === null) return null;
-  return {
-    core: [Number(match[1]), Number(match[2]), Number(match[3])],
-    pre: match[4] === undefined ? null : match[4].split("."),
-  };
-}
-
-/** Whether the version parses as a semver at all (a row whose version does not is unranked). */
-export function isSemver(version: string): boolean {
-  return parseSemver(version) !== null;
-}
-
-/**
- * SemVer 2.0.0 precedence (semver.org §11), negative when `a` ranks below `b`, positive above,
- * zero when equivalent: the numeric core first; then a prerelease ranks BELOW the release it
- * belongs to (`0.0.1-alpha.2 < 0.0.1`), its dot-separated identifiers compare left to right —
- * numeric identifiers by value (`alpha.2 < alpha.10`, the trap a string compare falls into),
- * alphanumeric by ASCII (`alpha < beta`), numeric below alphanumeric — and a shorter prerelease
- * that matches so far ranks lower (`alpha < alpha.1`). Build metadata never takes part:
- * `1.0.0+x` and `1.0.0+y` are equivalent. Both versions must parse (`isSemver`); one that does
- * not throws — the caller gates on `isSemver` first.
- */
-export function compareSemver(a: string, b: string): number {
-  const left = parseSemver(a);
-  const right = parseSemver(b);
-  if (left === null) throw new Error(`not a semver: ${a}`);
-  if (right === null) throw new Error(`not a semver: ${b}`);
-  for (let i = 0; i < 3; i += 1) {
-    if (left.core[i] !== right.core[i]) return left.core[i]! - right.core[i]!;
-  }
-  if (left.pre === null && right.pre === null) return 0;
-  if (left.pre === null) return 1;
-  if (right.pre === null) return -1;
-  const shared = Math.min(left.pre.length, right.pre.length);
-  for (let i = 0; i < shared; i += 1) {
-    const x = left.pre[i]!;
-    const y = right.pre[i]!;
-    const xn = /^\d+$/.test(x);
-    const yn = /^\d+$/.test(y);
-    if (xn && yn) {
-      if (x !== y) return Number(x) - Number(y);
-    } else if (xn !== yn) {
-      return xn ? -1 : 1;
-    } else if (x !== y) {
-      return x < y ? -1 : 1;
-    }
-  }
-  return left.pre.length - right.pre.length;
-}
 
 /** Whether version `a` outranks `b` for the same package: a semver outranks a non-semver, two non-semvers keep the first, two semvers go by precedence (equal keeps the first). */
 function outranks(a: string, b: string): boolean {

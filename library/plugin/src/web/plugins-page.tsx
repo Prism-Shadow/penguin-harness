@@ -181,6 +181,7 @@ import { PluginBatchInstallModal, type BatchPluginItem } from "./plugin-batch-in
 import { usePluginSourceAssist } from "./plugin-source-assist";
 import {
   PLUGIN_GROUP_BYS,
+  filterCompatibleRows,
   groupRows,
   initialPluginsGroupBy,
   pluginCategories,
@@ -382,6 +383,8 @@ export function PluginsPage() {
   const [groupBy, setGroupBy] = useState<PluginGroupBy>(() => initialPluginsGroupBy());
   const [layout, chooseLayout] = useShowcaseLayout("penguin.pluginsLayout");
   const [sort, setSort] = useState<PluginSort>(() => initialPluginsSort());
+  /** Display-only compatibility filter (`package.json#penguin.compatibleWith`); turning it off allows force-installing incompatible plugins. */
+  const [compatibleOnly, setCompatibleOnly] = useState(true);
 
   const chooseGroupBy = (by: PluginGroupBy) => {
     setGroupBy(by);
@@ -1150,7 +1153,13 @@ export function PluginsPage() {
   const view = allMachines
     ? ({ all: true } as const)
     : ({ all: false, machineId: viewMachine } as const);
-  const rows: PluginRow[] = marketRows(view, here, machineMarkets, fallback.value);
+  const allRows: PluginRow[] = marketRows(view, here, machineMarkets, fallback.value);
+  const penguinVersion = registry.value?.penguinVersion ?? library.value?.penguinVersion;
+  const { rows, hiddenCount: hiddenIncompatible } = filterCompatibleRows(
+    allRows,
+    penguinVersion,
+    compatibleOnly,
+  );
   const categories = pluginCategories(
     [...(groups ?? []), ...machineMarkets.flatMap((m) => m.library ?? [])],
     locale,
@@ -1222,7 +1231,8 @@ export function PluginsPage() {
               here,
               machineMarkets,
               null,
-            ).find((row) => row.name === openName)) ?? rows.find((row) => row.name === openName));
+            ).find((row) => row.name === openName)) ??
+        allRows.find((row) => row.name === openName));
 
   const cardProps = (row: PluginRow): PluginCardProps => {
     const choices = targetsFor(row);
@@ -1510,6 +1520,9 @@ export function PluginsPage() {
               sort={shownSort}
               sorts={sorts}
               onSort={chooseSort}
+              compatibleOnly={compatibleOnly}
+              hiddenIncompatible={hiddenIncompatible}
+              onToggleCompatibleOnly={() => setCompatibleOnly((prev) => !prev)}
               locale={locale}
             />
           </div>
@@ -1700,6 +1713,13 @@ export function PluginsPage() {
           <span>{S.plugins.noMatchHere(tab.elsewhere)}</span>
           <Button size="sm" variant="link" onClick={() => selectTab(ALL_TAB)}>
             {S.plugins.showAllResults}
+          </Button>
+        </p>
+      ) : compatibleOnly && hiddenIncompatible > 0 ? (
+        <p className="flex flex-wrap items-center gap-x-2 px-1 text-sm text-fg-muted">
+          <span>{S.plugins.hiddenByCompatibility(hiddenIncompatible)}</span>
+          <Button size="sm" variant="link" onClick={() => setCompatibleOnly(false)}>
+            {S.plugins.showIncompatible}
           </Button>
         </p>
       ) : (
@@ -1979,6 +1999,9 @@ export function PluginsListControls({
   sort,
   sorts,
   onSort,
+  compatibleOnly,
+  hiddenIncompatible,
+  onToggleCompatibleOnly,
   locale,
 }: {
   groupBy: PluginGroupBy;
@@ -1987,9 +2010,16 @@ export function PluginsListControls({
   /** The sorts on offer ("popular" only while the market sends popularity figures). */
   sorts: readonly PluginSort[];
   onSort: (sort: PluginSort) => void;
+  /** Whether incompatible plugins are hidden by the compatibility filter. */
+  compatibleOnly?: boolean;
+  /** Number of plugins excluded by `compatibleWith` (0 when none). */
+  hiddenIncompatible?: number;
+  onToggleCompatibleOnly?: () => void;
   locale: "zh" | "en";
 }) {
   const width = CONTROL_WIDTH[locale];
+  const hidden = hiddenIncompatible ?? 0;
+  const active = compatibleOnly !== false;
   return (
     <>
       <div className={`min-w-0 flex-1 sm:flex-none ${width.groupBy}`}>
@@ -2020,6 +2050,21 @@ export function PluginsListControls({
           ))}
         </Select>
       </div>
+      {onToggleCompatibleOnly !== undefined && (
+        <Button
+          size="sm"
+          variant={active ? "secondary" : "ghost"}
+          aria-pressed={active}
+          data-testid="compatibility-filter-toggle"
+          onClick={onToggleCompatibleOnly}
+        >
+          {active
+            ? hidden > 0
+              ? S.plugins.compatibleOnlyCount(hidden)
+              : S.plugins.compatibleOnly
+            : S.plugins.allVersions}
+        </Button>
+      )}
     </>
   );
 }
