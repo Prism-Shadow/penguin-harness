@@ -91,6 +91,7 @@ export type RsiErrorCode =
   | "session_not_found"
   | "revision_not_found"
   | "hook_not_found"
+  | "job_not_found"
   | "backup_not_found"
   | "session_unreadable"
   | "hook_trust_pending"

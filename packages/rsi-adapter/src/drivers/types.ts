@@ -4,6 +4,9 @@
  * Hooks and eval are absent unless the driver actually implements them.
  */
 import type {
+  EvalJob,
+  EvalJobAccepted,
+  EvalRunResult,
   HarnessCapabilities,
   HarnessType,
   HookInstallResponse,
@@ -47,5 +50,7 @@ export interface HarnessDriver {
   pullTrace(req: PullTraceArgs, assignRevision: RevisionAssigner): Promise<TracesPullResponse>;
   resolveSkillsDir(agentId: string, phase: RsiErrorPhase): Promise<string>;
   hooks?: HarnessHookControl;
-  evalRun?(body: unknown): Promise<unknown>;
+  /** A synchronous result, or `{ job_id }` when the request asked for a job. */
+  evalRun?(body: unknown): Promise<EvalRunResult | EvalJobAccepted>;
+  evalJob?(jobId: string): Promise<EvalJob>;
 }

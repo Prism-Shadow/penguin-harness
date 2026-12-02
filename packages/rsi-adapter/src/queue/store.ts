@@ -114,6 +114,19 @@ export interface HookRow {
   updatedAt: string;
 }
 
+/** One asynchronous eval job, durable across restarts. */
+export interface EvalJobRecord {
+  jobId: string;
+  sourceId: string;
+  requestJson: string;
+  state: "queued" | "running" | "completed" | "failed" | "timeout";
+  sessionId: string | null;
+  resultJson: string | null;
+  errorJson: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface CommitCaptureInput {
   session: {
     sourceId: string;
@@ -204,6 +217,16 @@ export interface QueueStore {
   upsertHook(input: HookRow): void;
   getHook(hookId: string): HookRow | null;
   listHooks(sourceId: string): HookRow[];
+  createEvalJob(input: EvalJobRecord): void;
+  updateEvalJob(
+    jobId: string,
+    patch: Partial<
+      Pick<EvalJobRecord, "state" | "sessionId" | "resultJson" | "errorJson" | "updatedAt">
+    >,
+  ): void;
+  getEvalJob(jobId: string): EvalJobRecord | null;
+  /** On startup: a job this process never finished cannot be resumed; mark it failed. */
+  failInterruptedEvalJobs(sourceId: string, updatedAt: string, errorJson: string): number;
 }
 
 type Row = Record<string, unknown>;
@@ -830,6 +853,67 @@ export function createQueueStore(
         .all(sourceId) as Row[];
       return rows.map(toHook);
     },
+
+    createEvalJob(input) {
+      db.prepare(
+        `INSERT INTO eval_jobs
+           (job_id, source_id, request_json, state, session_id, result_json, error_json,
+            created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).run(
+        input.jobId,
+        input.sourceId,
+        input.requestJson,
+        input.state,
+        input.sessionId,
+        input.resultJson,
+        input.errorJson,
+        input.createdAt,
+        input.updatedAt,
+      );
+    },
+
+    updateEvalJob(jobId, patch) {
+      const sets: string[] = [];
+      const values: (string | null)[] = [];
+      const fields: [string, keyof typeof patch][] = [
+        ["state", "state"],
+        ["session_id", "sessionId"],
+        ["result_json", "resultJson"],
+        ["error_json", "errorJson"],
+        ["updated_at", "updatedAt"],
+      ];
+      for (const [column, key] of fields) {
+        if (patch[key] !== undefined) {
+          sets.push(`${column} = ?`);
+          values.push(patch[key] as string | null);
+        }
+      }
+      if (sets.length === 0) return;
+      db.prepare(`UPDATE eval_jobs SET ${sets.join(", ")} WHERE job_id = ?`).run(...values, jobId);
+    },
+
+    getEvalJob(jobId) {
+      const row = db
+        .prepare(
+          `SELECT job_id, source_id, request_json, state, session_id, result_json, error_json,
+                  created_at, updated_at
+             FROM eval_jobs WHERE job_id = ?`,
+        )
+        .get(jobId) as Row | undefined;
+      return row === undefined ? null : toEvalJob(row);
+    },
+
+    failInterruptedEvalJobs(sourceId, updatedAt, errorJson) {
+      const res = db
+        .prepare(
+          `UPDATE eval_jobs
+              SET state = 'failed', error_json = ?, updated_at = ?
+            WHERE source_id = ? AND state IN ('queued', 'running')`,
+        )
+        .run(errorJson, updatedAt, sourceId);
+      return Number(res.changes);
+    },
   };
 }
 
@@ -861,6 +945,20 @@ function toHook(r: Row): HookRow {
     backupPath: r.backup_path === null ? null : String(r.backup_path),
     stage: String(r.stage) as HookRow["stage"],
     isManaged: Number(r.is_managed) === 1,
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  };
+}
+
+function toEvalJob(r: Row): EvalJobRecord {
+  return {
+    jobId: String(r.job_id),
+    sourceId: String(r.source_id),
+    requestJson: String(r.request_json),
+    state: String(r.state) as EvalJobRecord["state"],
+    sessionId: r.session_id === null ? null : String(r.session_id),
+    resultJson: r.result_json === null ? null : String(r.result_json),
+    errorJson: r.error_json === null ? null : String(r.error_json),
     createdAt: String(r.created_at),
     updatedAt: String(r.updated_at),
   };

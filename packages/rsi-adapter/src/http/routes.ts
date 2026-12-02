@@ -168,7 +168,20 @@ export function mountAdapterRoutes(app: Hono, options: AdapterRoutesOptions): vo
       if (!driver.capabilities().eval.run || driver.evalRun === undefined) {
         throw unsupported("eval", "Remote evaluation is not supported.");
       }
-      return c.json(await driver.evalRun(await readObjectBody(c, "eval")));
+      const result = await driver.evalRun(await readObjectBody(c, "eval"));
+      // An asynchronous run is accepted, not finished: 202 with the job's id.
+      return "job_id" in result ? c.json(result, 202) : c.json(result);
+    },
+  );
+
+  app.get(
+    "/v1/eval/jobs/:job_id",
+    requireControl(tokens, { scope: "eval:run", phase: "eval" }),
+    async (c) => {
+      if (!driver.capabilities().eval.run || driver.evalJob === undefined) {
+        throw unsupported("eval", "Evaluation jobs are not supported.");
+      }
+      return c.json(await driver.evalJob(c.req.param("job_id")));
     },
   );
 

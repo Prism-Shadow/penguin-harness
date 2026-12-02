@@ -167,11 +167,28 @@ CREATE INDEX IF NOT EXISTS idx_queue_hooks_source
   ON queue_hooks (source_id, event, hook_id);
 `;
 
+const M2_EVAL_JOBS_SCHEMA = `
+CREATE TABLE IF NOT EXISTS eval_jobs (
+  job_id TEXT PRIMARY KEY,
+  source_id TEXT NOT NULL,
+  request_json TEXT NOT NULL,
+  state TEXT NOT NULL CHECK (state IN ('queued', 'running', 'completed', 'failed', 'timeout')),
+  session_id TEXT,
+  result_json TEXT,
+  error_json TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_eval_jobs_source
+  ON eval_jobs (source_id, state, created_at);
+`;
+
 const MIGRATIONS: ReadonlyArray<{ readonly name: string; readonly sql: string }> = [
   { name: "2026-12-01-adapter-state", sql: SCHEMA },
   { name: "2026-12-02-rollback-intents", sql: ROLLBACK_INTENTS_SCHEMA },
   { name: "2026-12-02-m2-queue-and-rollouts", sql: M2_QUEUE_SCHEMA },
   { name: "2026-12-02-m2-hooks", sql: M2_HOOKS_SCHEMA },
+  { name: "2026-12-02-m2-eval-jobs", sql: M2_EVAL_JOBS_SCHEMA },
 ];
 
 export class AdapterDatabase {

@@ -58,6 +58,11 @@ export const RSI_ERROR_META: Readonly<Record<RsiErrorCode, ErrorMeta>> = {
     retryable: false,
     repair_hint: "List the installed hooks and use an existing hook_id.",
   },
+  job_not_found: {
+    status: 404,
+    retryable: false,
+    repair_hint: "Use the job_id returned by the asynchronous eval.run.",
+  },
   backup_not_found: {
     status: 404,
     retryable: false,
