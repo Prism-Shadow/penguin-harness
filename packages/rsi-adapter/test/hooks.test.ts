@@ -20,7 +20,9 @@ import { RsiError } from "@prismshadow/rsi-protocol";
 import { openAdapterDatabase, type AdapterDatabase } from "../src/db.js";
 import {
   createCodexHooks,
+  hasHookMarker,
   readTrustedHashes,
+  shimHandlerCommand,
   type HookLister,
 } from "../src/drivers/codex/hooks.js";
 
@@ -206,6 +208,20 @@ describe("Codex hook lifecycle", () => {
     expect(after.hooks.Stop[0].hooks[0].command).toBe("user-added");
   });
 
+  it("does not resurrect an earlier hook when the later one is uninstalled", async () => {
+    const hooks = make({ appServer: lister({ data: [{ hooks: [liveHook()] }] }) });
+    await hooks.install({ hook_id: "stop", event: "Stop", delivery: { mode: "local_buffer" } });
+    await hooks.install({
+      hook_id: "session-end",
+      event: "SessionEnd",
+      delivery: { mode: "local_buffer" },
+    });
+    await hooks.remove("stop", false);
+    await hooks.remove("session-end", false);
+    // Both handlers came from a file the adapter created, so the file goes with them.
+    await expect(readFile(hooksFile)).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
   it("reports hook_not_found for an unknown id", async () => {
     const hooks = make();
     await expect(hooks.remove("missing", false)).rejects.toBeInstanceOf(RsiError);
@@ -317,5 +333,53 @@ describe("Codex hook lifecycle", () => {
     expect(hashes.get("/a/hooks.json:session_end:0:0")).toBe("sha256:two");
     expect(hashes.has("other")).toBe(false);
     expect(hashes.size).toBe(2);
+  });
+
+  describe("shimHandlerCommand", () => {
+    it("quotes a POSIX path with spaces and keeps the marker as tokens", () => {
+      const handler = shimHandlerCommand({
+        nodePath: "/usr/bin/node",
+        adapterPath: "/opt/rsi adapter/dist/bin.js",
+        stateDir: "/home/dev/.penguin/rsi",
+        hookId: "stop",
+      });
+      expect(handler.command).toContain(`'/opt/rsi adapter/dist/bin.js'`);
+      expect(handler.command).toContain("'--hook-id' 'stop'");
+      expect(handler.command).toContain("'--state-dir' '/home/dev/.penguin/rsi'");
+      expect(hasHookMarker(handler.command, "stop")).toBe(true);
+    });
+
+    it("escapes a single quote inside a POSIX argument", () => {
+      const handler = shimHandlerCommand({
+        nodePath: "/usr/bin/node",
+        adapterPath: "/opt/it's/bin.js",
+        stateDir: "/s",
+        hookId: "stop",
+      });
+      expect(handler.command).toContain(`'/opt/it'\\''s/bin.js'`);
+    });
+
+    it("quotes the Windows command and carries the profile", () => {
+      const handler = shimHandlerCommand({
+        nodePath: "C:\\Program Files\\nodejs\\node.exe",
+        adapterPath: "C:\\rsi\\bin.js",
+        stateDir: "C:\\state\\dev",
+        hookId: "session-end",
+        profile: "dev",
+      });
+      expect(handler.commandWindows).toContain(`"C:\\Program Files\\nodejs\\node.exe"`);
+      expect(handler.commandWindows).toContain(`"--profile" "dev"`);
+      expect(hasHookMarker(handler.commandWindows, "session-end")).toBe(true);
+    });
+  });
+
+  describe("hasHookMarker", () => {
+    it("matches only a marker pair, never a substring", () => {
+      expect(hasHookMarker("node x hook --hook-id stop", "stop")).toBe(true);
+      expect(hasHookMarker(`node x hook --hook-id "stop"`, "stop")).toBe(true);
+      expect(hasHookMarker("node x hook --hook-id stop-extra", "stop")).toBe(false);
+      expect(hasHookMarker("node x hook --hook-id", "stop")).toBe(false);
+      expect(hasHookMarker("node x hook", "stop")).toBe(false);
+    });
   });
 });

@@ -100,9 +100,9 @@ trunk (upstream/main)
 ### M2-PR3 Hook 生命周期、`shim` 与 `spool` 通知
 
 - **依赖**：`M2-PR2`。
-- **文件范围**：`packages/rsi-adapter/src/drivers/codex/{hooks.ts,shim.ts}`、`packages/rsi-adapter/src/http/routes.ts`、`packages/rsi-adapter/test/hooks.test.ts`。
-- **单点变更**：实现 `hooks.install`、`hooks.status`、`hooks.uninstall`（备份 `hooks.json`、精准摘除、四态探测），`shim -> spool -> capture` 低延迟通道（空 stdout、exit 0），以及可选共享 daemon `thread/started` 通知。
-- **验证门禁**：并发 shim 写入、满盘保护、部分安装崩溃恢复全绿；正常退出到刷盘 < 1,000 ms。
+- **文件范围**：`packages/rsi-adapter/src/drivers/codex/{hooks.ts,shim.ts,executable.ts}`、`packages/rsi-adapter/src/{queue/spool.ts,http/routes.ts,bin.ts}`、`packages/rsi-adapter/test/{hooks,hooks-routes,shim,spool-ingest,hook-store}.test.ts`。
+- **单点变更**：实现 `hooks.install`、`hooks.status`、`hooks.uninstall`（备份 `hooks.json`、精准摘除、四态探测），`shim -> spool -> capture` 低延迟通道（空 stdout、exit 0），以及 `install-hooks`/`uninstall-hooks`/`hook`/`spool-once` CLI。附带修复：npm 形态的 `codex`/`codex.cmd` 无法被 `spawn` 直接拉起，新增 `executable.ts` 解析（优先同目录 `codex.js`，否则 `cmd /d /c`）。
+- **验证门禁**：并发 shim 写入、满盘保护、部分安装崩溃恢复全绿；正常退出到刷盘 < 1,000 ms。**已通过**（包测试 108 项，真机 codex-cli 0.173.0 完成 install → shim → spool-once → uninstall）。capture 唤醒随 M2-PR4 接入驱动时完成。
 
 ### M2-PR4 隔离 `eval.run`、异步 Job（吸收 UEP PR #3）与 6 场景签收
 

@@ -34,6 +34,44 @@ export interface HandlerCommand {
   commandWindows: string;
 }
 
+/** Single-quotes one POSIX shell argument; an embedded quote is closed, escaped and reopened. */
+function posixQuote(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+/** Double-quotes one Windows argument, escaping embedded quotes for `cmd.exe`. */
+function windowsQuote(value: string): string {
+  return `"${value.replace(/"/g, '\\"')}"`;
+}
+
+/**
+ * The command the host runs for one hook: the current Node binary, this adapter's entry point,
+ * the `hook` subcommand and the state directory. Quoting is per platform because the host passes
+ * the string to a shell.
+ */
+export function shimHandlerCommand(input: {
+  nodePath: string;
+  adapterPath: string;
+  stateDir: string;
+  hookId: string;
+  profile?: string;
+}): HandlerCommand {
+  const argv = [
+    input.nodePath,
+    input.adapterPath,
+    "hook",
+    "--hook-id",
+    input.hookId,
+    "--state-dir",
+    input.stateDir,
+    ...(input.profile !== undefined ? ["--profile", input.profile] : []),
+  ];
+  return {
+    command: argv.map(posixQuote).join(" "),
+    commandWindows: argv.map(windowsQuote).join(" "),
+  };
+}
+
 /** The slice of the app-server client status needs; a test can supply a stub. */
 export interface HookLister {
   listHooks(): Promise<unknown>;
@@ -77,6 +115,14 @@ function sha256(value: string | Buffer): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** `{}` or `{ "hooks": { "Stop": [], "SessionEnd": [] } }` — nothing a user or hook still owns. */
+function documentIsEmpty(doc: Record<string, unknown>): boolean {
+  const keys = Object.keys(doc);
+  if (keys.length === 0) return true;
+  if (keys.length !== 1 || !isRecord(doc.hooks)) return false;
+  return Object.values(doc.hooks).every((value) => Array.isArray(value) && value.length === 0);
 }
 
 function invalidRequest(message: string): RsiError {
@@ -580,30 +626,53 @@ export function createCodexHooks(options: CodexHooksOptions): CodexHooks {
 
     const { bytes, doc } = readDocument();
     const currentSha = bytes === null ? null : sha256(bytes);
-    const otherRows = db.queue
-      .listHooks(sourceId)
-      .filter((r) => r.hookId !== hookId && r.stage !== "removed");
-    const soleOwner = otherRows.every((r) => r.configPath !== row.configPath);
+    const allRows = db.queue.listHooks(sourceId).filter((r) => r.hookId !== hookId);
+    const sharing = allRows.filter((r) => r.configPath === row.configPath && r.stage !== "removed");
     const untouched = currentSha !== null && currentSha === row.configAfterSha256;
 
-    const at = now().toISOString();
-    if (untouched && soleOwner) {
-      if (row.configBeforeAbsent) {
-        rmSync(configPath, { force: true });
-      } else if (row.backupPath !== null && existsSync(row.backupPath)) {
-        writeFileSync(configPath, readFileSync(row.backupPath));
-      } else {
-        const restored = withoutHandler(doc, row);
-        writeDocument(restored.next);
+    // A whole-file restore would also restore every handler the backup happens to contain,
+    // including hooks installed earlier and already uninstalled. Only restore when the bytes
+    // belong to this hook alone.
+    let backupDoc: Record<string, unknown> | null = null;
+    if (row.backupPath !== null && existsSync(row.backupPath)) {
+      try {
+        const parsed: unknown = JSON.parse(readFileSync(row.backupPath, "utf8"));
+        backupDoc = isRecord(parsed) ? parsed : null;
+      } catch {
+        backupDoc = null;
       }
+    }
+    const backupHasOtherMarkers =
+      backupDoc !== null &&
+      allRows.some((other) => findPosition(backupDoc!, other.event, other.hookId) !== null);
+    const canRestoreWhole = untouched && sharing.length === 0 && !backupHasOtherMarkers;
+
+    const at = now().toISOString();
+    let removed = false;
+    if (canRestoreWhole && row.configBeforeAbsent) {
+      rmSync(configPath, { force: true });
+      removed = true;
+    } else if (canRestoreWhole && row.backupPath !== null && backupDoc !== null) {
+      writeFileSync(configPath, readFileSync(row.backupPath));
+      removed = true;
     } else {
       const stripped = withoutHandler(doc, row);
-      if (stripped.removed) writeDocument(stripped.next);
+      if (stripped.removed) {
+        removed = true;
+        const createdByAdapter =
+          row.configBeforeAbsent ||
+          allRows.some((r) => r.configPath === row.configPath && r.configBeforeAbsent);
+        if (createdByAdapter && documentIsEmpty(stripped.next)) {
+          rmSync(configPath, { force: true });
+        } else {
+          writeDocument(stripped.next);
+        }
+      }
     }
 
     db.queue.upsertHook({ ...row, stage: "removed", updatedAt: at });
     const purged = purgeBuffer ? db.queue.purgeSpoolForHook(hookId) : 0;
-    return { hook_id: hookId, removed: true, purged_count: purged };
+    return { hook_id: hookId, removed, purged_count: purged };
   }
 
   return { install, status, remove };

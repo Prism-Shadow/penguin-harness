@@ -1,21 +1,25 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
+import { RsiError } from "@prismshadow/rsi-protocol";
 import {
   parseStrictBoolean,
   parseTrustedProofKeysJson,
   resolveConfig,
+  type AdapterConfig,
   type AdapterDriverKind,
   type AdapterOptions,
 } from "./config.js";
-import { openAdapterDatabase } from "./db.js";
+import { openAdapterDatabase, type AdapterDatabase } from "./db.js";
 import { PenguinDriver } from "./drivers/penguin/driver.js";
+import { CodexAppServerClient } from "./drivers/codex/app-server.js";
+import { createCodexHooks, shimHandlerCommand } from "./drivers/codex/hooks.js";
 import { runHookShim } from "./drivers/codex/shim.js";
 import { acquireAdapterLock } from "./lock.js";
 import { pushAllSessions } from "./push/client.js";
 import { ingestSpoolFiles } from "./queue/spool.js";
 import { startRsiAdapter } from "./server.js";
 
-const USAGE = `penguin-rsi-adapter <serve|push-once|status|hook|spool-once> [options]
+const USAGE = `penguin-rsi-adapter <serve|push-once|status|hook|spool-once|install-hooks|uninstall-hooks> [options]
 
 Options:
   --driver                   Harness driver (penguin|codex, default penguin)
@@ -33,8 +37,17 @@ Options:
   --trusted-proof-keys       JSON map or {"keys":[...]} of trusted Ed25519 proof keys
   --trusted-proof-keys-file  Path to JSON file of trusted Ed25519 proof keys
   --require-proof-signature  Require Ed25519 proof signature (true|false)
-  --hook-id                  Hook id for the "hook" shim subcommand
+  --hook-id                  Hook id for "hook"; a single target for install/uninstall
+  --event                    Event for a single-hook install (Stop|SessionEnd)
+  --dry-run                  install-hooks: report the change without writing
+  --purge-buffer             uninstall-hooks: drop that hook's unconsumed notifications
 `;
+
+/** The hook pair every install targets unless one id is named. */
+const DEFAULT_HOOKS = [
+  { id: "stop", event: "Stop" as const },
+  { id: "session-end", event: "SessionEnd" as const },
+];
 
 async function main(): Promise<void> {
   const { command, flags } = parseArgs(process.argv.slice(2));
@@ -58,8 +71,101 @@ async function main(): Promise<void> {
     await spoolOnce(flags);
     return;
   }
+  if (command === "install-hooks") {
+    await installHooks(flags);
+    return;
+  }
+  if (command === "uninstall-hooks") {
+    await uninstallHooks(flags);
+    return;
+  }
   process.stderr.write(USAGE);
   process.exitCode = 1;
+}
+
+/** One id with `--hook-id`, else the default Stop + SessionEnd pair. */
+function hookTargets(flags: Flags): { id: string; event: "Stop" | "SessionEnd" }[] {
+  const hookId = flags["hook-id"];
+  if (hookId === undefined || hookId === "") return DEFAULT_HOOKS;
+  const event = flags.event ?? (hookId === "session-end" ? "SessionEnd" : "Stop");
+  return [{ id: hookId, event: event as "Stop" | "SessionEnd" }];
+}
+
+/** A Codex hook manager that can also ask a short-lived app-server for live trust state. */
+function codexHooksFor(config: AdapterConfig, db: AdapterDatabase) {
+  return createCodexHooks({
+    db,
+    sourceId: config.sourceId,
+    stateDir: config.stateDir,
+    codexHome: config.codexHome,
+    buildHandler: (hookId) =>
+      shimHandlerCommand({
+        nodePath: process.execPath,
+        adapterPath: process.argv[1] ?? "penguin-rsi-adapter",
+        stateDir: config.stateDir,
+        hookId,
+        ...(config.profile !== undefined ? { profile: config.profile } : {}),
+      }),
+    appServer: async () => {
+      const client = new CodexAppServerClient({
+        env: { ...process.env, CODEX_HOME: config.codexHome },
+      });
+      try {
+        await client.initialize();
+        return client;
+      } catch {
+        await client.close().catch(() => undefined);
+        return null;
+      }
+    },
+  });
+}
+
+async function installHooks(flags: Flags): Promise<void> {
+  const config = resolveConfig(optionsFrom(flags));
+  const db = openAdapterDatabase(config.stateDir);
+  try {
+    const hooks = codexHooksFor(config, db);
+    const results = [];
+    for (const target of hookTargets(flags)) {
+      results.push(
+        await hooks.install({
+          hook_id: target.id,
+          event: target.event,
+          delivery: { mode: "local_buffer" },
+          ...(flags["dry-run"] === "true" ? { dry_run: true } : {}),
+        }),
+      );
+    }
+    process.stdout.write(`${JSON.stringify(results)}\n`);
+  } finally {
+    db.close();
+  }
+}
+
+async function uninstallHooks(flags: Flags): Promise<void> {
+  const config = resolveConfig(optionsFrom(flags));
+  const db = openAdapterDatabase(config.stateDir);
+  try {
+    const hooks = codexHooksFor(config, db);
+    const purge = flags["purge-buffer"] === "true";
+    const results = [];
+    for (const target of hookTargets(flags)) {
+      try {
+        results.push(await hooks.remove(target.id, purge));
+      } catch (error) {
+        // A default pair uninstall tolerates the id that was never installed.
+        if (error instanceof RsiError && error.code === "hook_not_found") {
+          results.push({ hook_id: target.id, removed: false, purged_count: 0 });
+        } else {
+          throw error;
+        }
+      }
+    }
+    process.stdout.write(`${JSON.stringify(results)}\n`);
+  } finally {
+    db.close();
+  }
 }
 
 /**
