@@ -16,12 +16,12 @@
 import type { UserInfo, Admin, AuthSessions, Users } from "@prismshadow/penguin-library-auth";
 import { HttpError } from "../http/errors.js";
 import { ADMIN_USER_ID, MIN_PASSWORD_LENGTH, toUserInfo } from "../auth/service.js";
-import type { PasswordHasher } from "../auth/password.js";
+import type { PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { SEMANTIC_ID_RULE, USERNAME_PATTERN } from "./ids.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Clock } from "../hmr/capabilities.js";
-import type { LiveStreams } from "../auth/live-streams.js";
+import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { ProjectLifecycle, Projects } from "@prismshadow/penguin-library-project";
 
 @Component()

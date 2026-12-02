@@ -22,7 +22,7 @@
 export * from "./lib/account-sync/cache";
 export { LAUNCHER_HIDDEN_KEY, STEER_MODE_KEY } from "./lib/account-sync/prefs";
 export { onCommand } from "./lib/shortcuts/dispatcher";
-export { chordEquals, chordOf, parseChord } from "./lib/shortcuts/chord";
+export * from "./lib/shortcuts/chord";
 export * from "./api/client";
 export * from "./api/endpoints";
 export * from "./api/tool-types";
@@ -93,13 +93,13 @@ export * as api from "./api/endpoints";
 export { probeSession } from "./api/session-probe";
 export * from "./api/socket";
 export { VersionStamp } from "./components/account/version-stamp";
-export { chordKeys } from "./components/ui/chord-kbd";
+export * from "./components/ui/chord-kbd";
 export * from "./components/ui/group-list";
 export * from "./components/ui/session-row-menu";
 export { restoreSelection } from "./components/ui/text-selection";
 export * from "./components/ui/truncated";
 export { a2uiDrafts } from "./lib/a2ui-drafts";
-export { isDesktopShellWindow } from "./lib/account-menu";
+export * from "./lib/account-menu";
 export {
   compactionDegraded,
   compactionResultVisible,
@@ -166,7 +166,7 @@ export {
 } from "./lib/amsp/task-stats";
 export type { BucketPricing, TaskStats, TaskStatsTracker } from "./lib/amsp/task-stats";
 export { attachmentFileName, splitAttachments } from "./lib/attachments";
-export { PENGUIN_LOGO_URL } from "./lib/brand-logo";
+export * from "./lib/brand-logo";
 export * from "./lib/category-colors";
 export * from "./lib/clipboard";
 export { useCompany as useCompanyContext } from "./lib/company-context";
@@ -198,7 +198,7 @@ export { FindRevealContext, useRegionRevealed } from "./lib/find-expand";
 export { elidedArgumentsPreview, elidedPreview } from "./lib/history/elided-preview";
 export { transferAmount } from "./lib/history/transfer-amount";
 export { isLongPaste, longPasteFileName } from "./lib/long-paste";
-export { cachedMachineAgents, rememberMachineAgents } from "./lib/machine-cache";
+export * from "./lib/machine-cache";
 export { useMachineModels } from "./lib/machine-models";
 export type {
   MainSidebarProps,
@@ -227,7 +227,7 @@ export {
   useContributionShown,
   useModuleGates,
 } from "./lib/module-gate";
-export { publishPageAgent, usePageAgent } from "./lib/page-agent";
+export * from "./lib/page-agent";
 export { PageIdentity, usePaneFocus } from "./lib/page-focus";
 export { PAGE_DRAG_TYPE, pageSessionId } from "./lib/page-layout";
 export type { OpenPage } from "./lib/page-layout";
@@ -252,7 +252,7 @@ export {
   sandboxSwitchOff,
 } from "./lib/permission-level";
 export type { PermissionLevel, PermissionPick, PresetBlock } from "./lib/permission-level";
-export { onPluginConfigSaved } from "./lib/plugin-config-event";
+export * from "./lib/plugin-config-event";
 export { randomHex } from "./lib/random-id";
 export * from "./lib/reply-link";
 export { inEditable, writeSelectionCopy } from "./lib/selection-copy";
@@ -266,7 +266,7 @@ export {
   selectionEndAnchor,
   streamMenuContent,
 } from "./lib/selection-menu";
-export { apiUrl } from "./lib/server-context";
+export * from "./lib/server-context";
 export * from "./lib/session-activity";
 export * from "./lib/session-app-dock";
 export * from "./lib/session-grouping";
@@ -286,21 +286,13 @@ export {
 } from "./lib/session-order";
 export type { SessionOrderStorage, SessionSortMode } from "./lib/session-order";
 export { closeSessionResources, listSessionResourceCounts } from "./lib/session-resource-counts";
-export type {
-  RowAction,
-  SessionRowEntry,
-  SessionRowMark,
-  SessionRowMarkKind,
-  WorkspaceEntryHost,
-  WorkspaceGroupEntry,
-  WorkspaceTarget,
-} from "./lib/session-row-contributions";
+export * from "./lib/session-row-contributions";
 export { forgetSession, noteSessionSeen, useSessionSeen } from "./lib/session-seen";
-export { backgroundSourceMark, programSource } from "./lib/session-source-mark";
+export * from "./lib/session-source-mark";
 export * from "./lib/session-workbenches";
-export { currentPlatform } from "./lib/shortcuts/platform";
+export * from "./lib/shortcuts/platform";
 export * from "./lib/shortcuts/use-keymap";
-export type { Chord, CommandId, Keymap } from "./lib/shortcuts/types";
+export * from "./lib/shortcuts/types";
 export { currentModeIndex, sectionsIn } from "./lib/sidebar-modes";
 export { stripAnsi } from "./lib/strip-ansi";
 export * from "./lib/terminal-machines";
@@ -343,13 +335,29 @@ export * from "./lib/workbench-load-failure";
 export * from "./lib/workbench-theme";
 export * from "./state/user-events";
 
+// Additional leaf bindings consumed by library/{messaging,observability,plugin,setting}:
+export * from "./components/account/change-password-dialog";
+export * from "./lib/account-sync/theme-packs";
+export * from "./lib/amsp/user-events";
+export * from "./lib/file-path";
+export * from "./lib/module-gate";
+export * from "./lib/notification-pref";
+export * from "./lib/reader-find";
+export * from "./lib/settings-request";
+export * from "./lib/settings-sections";
+export * from "./lib/shortcuts/format";
+export * from "./lib/shortcuts/registry";
+export * from "./lib/shortcuts/reserved";
+export * from "./lib/shortcuts/store";
+export * from "./lib/usage-controls";
+export * from "./state/background";
+export * from "./state/theme-entries";
+export * from "./state/theme-prefs";
 // Additional leaf bindings consumed by library/{machine,sandbox,terminal,workspace}:
 export * from "./api/workspace-files";
 export * from "./lib/notice-dismissals";
-export * from "./lib/reader-find";
 export * from "./lib/text-preview";
 export * from "./lib/shortcuts/match";
-export * from "./lib/shortcuts/store";
 export { adminGetSettings, adminPutSettings, getSession, getWorkbenches } from "./api/endpoints";
 export * from "./rescue/error-boundary";
 export * from "./rescue/rescue-panel";
@@ -357,7 +365,12 @@ export * from "./lib/use-visual-viewport-height";
 export * from "./lib/shortcuts/terminal-clipboard";
 export * from "./lib/shortcuts/terminal-keys";
 export * from "./lib/terminal-http";
-export * from "./lib/unsaved/scopes";
+export { SETTINGS_SCOPE } from "@prismshadow/penguin-library-setting/web/lib/unsaved/scopes";
+
+// Leaf bindings for the plugin web half's shared lib layer (moved in S20-S22; the entities
+// live in the plugin package, the hosts and pages read them here):
+export * from "@prismshadow/penguin-library-plugin/web/install-progress";
+export * from "@prismshadow/penguin-library-plugin/web/lib/plugin-source-assist";
 
 export * from "@prismshadow/penguin-library-agent/web";
 export * from "@prismshadow/penguin-library-model/web";

@@ -33,9 +33,9 @@ import { streamSSE } from "hono/streaming";
 import type { ServerEvent } from "@prismshadow/penguin-library-project";
 import { HttpError } from "./errors.js";
 import type { Channel, ChannelEvent, ChannelListener } from "../runtime/channel.js";
-import type { LiveStreams } from "../auth/live-streams.js";
+import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import { bearerToken, sessionCookies } from "../auth/middleware.js";
+import { bearerToken, sessionCookies } from "@prismshadow/penguin-library-auth/middleware";
 import { answerOf } from "../socket/stream-answer.js";
 import type { StreamAnswer } from "../socket/stream-answer.js";
 

@@ -99,7 +99,7 @@ import type {
 import nodeFs from "node:fs";
 import git from "isomorphic-git";
 import type { GitEngine, GitEngineSource } from "@prismshadow/penguin-core/plugin";
-import { PluginHost } from "../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import {
   apiClient,
   createTestApp,
@@ -162,7 +162,7 @@ import type { WorkbenchPackage } from "@prismshadow/penguin-server/plugin";
 export default {
   modules: {
     Workbench: {
-      create({ use }) {
+      create({ use, pageId }) {
         const host = use.host;
         let releaseEvents: (() => void) | undefined;
         return {
@@ -175,7 +175,7 @@ export default {
                   // No argument at all is this Agent: the rendered types keep the parameter optional.
                   const opened = await (agent ? host.createSession({ agentId: agent }) : host.createSession()).catch((e: Error) => e.message);
                   const ran = await host.run(req.query["session"] ?? "", [{ text: "hi" }]).catch((e: Error) => e.message);
-                  return { body: { opened, ran, agents: host.listAgents().map((a) => a.agentId) } };
+                  return { body: { opened, ran, pageId, hostPageId: host.pageId, agents: host.listAgents().map((a) => a.agentId) } };
                 }
                 if (req.path === "/talk") {
                   // The mode is whatever the page sent, cast past its type as plain JavaScript could.
@@ -580,6 +580,8 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect(await res.json()).toEqual({
       opened: "createSession: this Project has no Agent 'nobody'",
       ran: "run: this Project has no Session 'not-a-session'",
+      pageId: wf.pageId,
+      hostPageId: wf.pageId,
       agents: [AGENT],
     });
     const system = (await (await owner.get(`${BASE}/demo/api/open?agent=system_agent`)).json()) as {
@@ -589,10 +591,17 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect(t.deps.sessionsRepo.listByAgent(PROJECT, "system_agent")).toEqual([]);
     const own = (await (await owner.get(`${BASE}/demo/api/open`)).json()) as {
       opened: { sessionId: string };
+      pageId: string;
+      hostPageId: string;
     };
     // Assert the Session the workbench caller receives, including its unattended approval
-    // mode, rather than the arguments of an internal service or a missing ambient key.
+    // mode, rather than the arguments of an internal service or a missing ambient key. The
+    // source is the page's own id: the page is what opened it, and its id is what tells this
+    // page's Sessions from another page's.
+    expect(wf.pageId).toMatch(/^page-\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-[0-9a-f]{8}$/);
     expect(own).toMatchObject({
+      pageId: wf.pageId,
+      hostPageId: wf.pageId,
       opened: {
         sessionId: expect.any(String),
         projectId: PROJECT,
@@ -600,7 +609,7 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
         provider: "custom",
         modelId: "workbench-test",
         approvalMode: "allow-all",
-        source: "workbench",
+        source: wf.pageId,
         archived: true,
       },
     });
@@ -611,6 +620,10 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
         `/api/me/archived-sessions?source=workbench&projectId=${PROJECT}&workspace=temp&limit=100`,
       )
     ).json()) as ArchivedSessionsResponse;
+    // A Session that never ran records its source in session_meta, which its first run writes:
+    // with the in-process registry dropped, what is left is the row's client hint, and that
+    // names the kind (`unrunSource`), not the page. A page's id is the archive's `workbench`
+    // filter all the same — the page is what opened it.
     expect(archived.sessions).toEqual(
       expect.arrayContaining([expect.objectContaining({ sessionId, source: "workbench" })]),
     );
@@ -620,6 +633,8 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
     expect(active.sessions.map((s: { sessionId: string }) => s.sessionId)).not.toContain(sessionId);
     expect((await owner.patch(`/api/sessions/${sessionId}`, { archived: false })).status).toBe(200);
     const kept = (await (await owner.get(`/api/sessions/${sessionId}`)).json()) as SessionResponse;
+    // Same reason as the archive listing above: the registry was dropped and this Session never
+    // ran, so the row's client hint is what is left to read — the kind, not the page.
     expect(kept.session).toMatchObject({ source: "workbench", archived: false });
   });
 
@@ -676,14 +691,17 @@ describe("a loaded workbench", { timeout: 30_000 }, () => {
         provider: "custom",
         modelId: talkModel,
         approvalMode: "deny-all",
-        source: "workbench",
+        source: expect.stringMatching(/^page-/),
       });
       expect(quiet.model).toBe(talkModel);
       expect(quiet.toolResult).toContain("Tool call denied by user.");
       expect(quiet.toolResult).not.toContain("the probe was read");
 
       const working = await talk();
-      expect(working.opened).toMatchObject({ approvalMode: "allow-all", source: "workbench" });
+      expect(working.opened).toMatchObject({
+        approvalMode: "allow-all",
+        source: expect.stringMatching(/^page-/),
+      });
       expect(working.toolResult).toContain("the probe was read");
       expect(working.toolResult).not.toContain("Tool call denied");
 

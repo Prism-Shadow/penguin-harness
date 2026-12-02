@@ -70,7 +70,7 @@ import {
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
 
-import { MessagingBindingModal } from "@prismshadow/penguin-web/features/messaging";
+import { MessagingBindingModal } from "@prismshadow/penguin-library-messaging/web";
 
 import { useCompany } from "./company-state";
 

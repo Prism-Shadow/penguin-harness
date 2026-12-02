@@ -26,9 +26,17 @@ import {
   slugify,
   subordinatesOf,
   ancestorsOf,
-} from "../src/organization/files.js";
-import type { ChannelConfig, OrgChart, OrgConfig, TicketDoc } from "../src/organization/files.js";
-import { formatPrincipal, parsePrincipal } from "../src/organization/principal.js";
+} from "@prismshadow/penguin-library-organization/files";
+import type {
+  ChannelConfig,
+  OrgChart,
+  OrgConfig,
+  TicketDoc,
+} from "@prismshadow/penguin-library-organization/files";
+import {
+  formatPrincipal,
+  parsePrincipal,
+} from "@prismshadow/penguin-library-organization/principal";
 import {
   DEFAULT_CHANNEL_ID,
   channelConfigPath,
@@ -37,13 +45,13 @@ import {
   normalizeWorkspaceSpec,
   ticketMonth,
   ticketPath,
-} from "../src/organization/paths.js";
+} from "@prismshadow/penguin-library-organization/paths";
 import {
   zonedDate,
   zonedMonthRange,
   zonedOffsetMinutes,
   zonedPeriodRange,
-} from "../src/organization/zoned.js";
+} from "@prismshadow/penguin-library-organization/zoned";
 
 const config: OrgConfig = {
   name: "Acme",

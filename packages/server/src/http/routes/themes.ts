@@ -22,7 +22,7 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import { THEME_PACK_LIMITS, ThemePackError } from "@prismshadow/penguin-theme-pack";
 import type { ThemePackImportResponse, ThemePacksResponse } from "../../api/types.js";
 import type { ServerEvent } from "@prismshadow/penguin-library-project";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Channels, Clock, Config, Hmr, Paths } from "../../hmr/capabilities.js";
 import { PACK_RULES, packRuleHits } from "@prismshadow/penguin-ui/pack-rules";
 import { ThemeStore } from "@prismshadow/penguin-library-setting/theme-store";

@@ -2,13 +2,8 @@
 
 [English](PRFC-0002-hmr.md)
 
-> **来源**：设计仓 [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) 的 `rfcs/PRFC-0002-hmr.md`——落地于默认分支 `main`（提交 [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac)）。
-> **修订**：v1.0.0（迁入主仓）；本面的约定见 [README.zh.md](README.zh.md)，逐版本改动记在文末 `## Changes`。
-
 - Feature Name: `hmr`
 - Start Date: 2026-09-08
-- PRFC PR: [Prism-Shadow/penguin-harness-design#128](https://github.com/Prism-Shadow/penguin-harness-design/pull/128)
-- Implementation PR: [Prism-Shadow/penguin-harness#656](https://github.com/Prism-Shadow/penguin-harness/pull/656)（第一批）
 
 ## Summary
 [summary]: #summary

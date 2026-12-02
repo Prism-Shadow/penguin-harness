@@ -6,9 +6,9 @@
 import { describe, expect, it } from "vitest";
 import type { OrgTicketChange } from "@prismshadow/penguin-library-organization";
 import type { OrgDeskNoticeRow } from "@prismshadow/penguin-library-organization/organizations";
-import type { TicketDoc } from "../src/organization/files.js";
-import { deskDigest } from "../src/runtime/organization/digest.js";
-import type { DigestTicket } from "../src/runtime/organization/digest.js";
+import type { TicketDoc } from "@prismshadow/penguin-library-organization/files";
+import { deskDigest } from "@prismshadow/penguin-library-organization/runtime/digest";
+import type { DigestTicket } from "@prismshadow/penguin-library-organization/runtime/digest";
 
 let seq = 0;
 

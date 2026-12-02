@@ -16,7 +16,7 @@
  */
 import { Hono } from "hono";
 import type { DirectorySkillsResponse } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { requireProjectDir, requireValidId } from "../validate.js";
 
 /** What this route group reaches — bound by its module (src/modules). */
@@ -26,7 +26,7 @@ export interface DirectorySkillsRouteDeps {
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { HttpError } from "../errors.js";
 import { directorySkillIcon, discoverDirectorySkills } from "../../services/directory-skills.js";
-import { toSkillItem } from "../../services/plugin-library.js";
+import { toSkillItem } from "@prismshadow/penguin-library-plugin/plugin-library";
 import type { Access } from "@prismshadow/penguin-library-project";
 
 /** Where a directory Skill's icon is served: the listing's own path, and the Skill's name. */

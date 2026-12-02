@@ -11,7 +11,7 @@
  * for the same package, npm 11.19.1 and npm 12.2.1 on Node 24.22.1.
  */
 import { describe, expect, it } from "vitest";
-import { packedFileName, PluginInstallError } from "../src/plugin/install.js";
+import { packedFileName, PluginInstallError } from "@prismshadow/penguin-library-plugin/install";
 
 const packed = {
   id: "@demo/penguin-probe@1.0.0",

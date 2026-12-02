@@ -14,7 +14,11 @@
   },
   "files": [
     "dist",
-    "LICENSE"
+    "LICENSE",
+    "src/setting.ts",
+    "src/resource-limits.ts",
+    "src/web",
+    "tsconfig.web.json"
   ],
   "type": "module",
   "main": "./dist/index.js",
@@ -91,7 +95,43 @@
     "./repos": {
       "types": "./dist/repos/index.d.ts",
       "import": "./dist/repos/index.js"
-    }
+    },
+    "./web": "./src/web/index.ts",
+    "./web/advanced-fold": "./src/web/advanced-fold.tsx",
+    "./web/agent-api-section": "./src/web/agent-api-section.tsx",
+    "./web/appearance-section": "./src/web/appearance-section.tsx",
+    "./web/archived-sessions-paging": "./src/web/archived-sessions-paging.ts",
+    "./web/archived-sessions-section": "./src/web/archived-sessions-section.tsx",
+    "./web/archived-sessions-state": "./src/web/archived-sessions-state.ts",
+    "./web/background-controls": "./src/web/background-controls.tsx",
+    "./web/company-mode-write": "./src/web/company-mode-write.ts",
+    "./web/company-section": "./src/web/company-section.tsx",
+    "./web/contributed-sections": "./src/web/contributed-sections.ts",
+    "./web/lib/plugin-pages": "./src/web/lib/plugin-pages.ts",
+    "./web/lib/profile-form": "./src/web/lib/profile-form.ts",
+    "./web/lib/sandbox-backend-prompt": "./src/web/lib/sandbox-backend-prompt.ts",
+    "./web/lib/shortcuts/conflicts": "./src/web/lib/shortcuts/conflicts.ts",
+    "./web/lib/shortcuts/recorder": "./src/web/lib/shortcuts/recorder.ts",
+    "./web/plugin-config-card": "./src/web/plugin-config-card.tsx",
+    "./web/plugin-config-draft": "./src/web/plugin-config-draft.ts",
+    "./web/plugin-config-field": "./src/web/plugin-config-field.tsx",
+    "./web/plugin-config-field-cell": "./src/web/plugin-config-field-cell.tsx",
+    "./web/plugin-config-groups": "./src/web/plugin-config-groups.ts",
+    "./web/plugin-config-heading": "./src/web/plugin-config-heading.tsx",
+    "./web/plugin-config-row-menu": "./src/web/plugin-config-row-menu.tsx",
+    "./web/plugin-config-table": "./src/web/plugin-config-table.tsx",
+    "./web/plugin-config-table-cells": "./src/web/plugin-config-table-cells.tsx",
+    "./web/plugin-module-requests": "./src/web/plugin-module-requests.tsx",
+    "./web/plugins-section": "./src/web/plugins-section.tsx",
+    "./web/proxy-section": "./src/web/proxy-section.tsx",
+    "./web/settings-dialog": "./src/web/settings-dialog.tsx",
+    "./web/settings-layer": "./src/web/settings-layer.tsx",
+    "./web/shortcut-runtime": "./src/web/shortcut-runtime.tsx",
+    "./web/shortcuts-section": "./src/web/shortcuts-section.tsx",
+    "./web/theme-packs-section": "./src/web/theme-packs-section.tsx",
+    "./web/trace-import-row": "./src/web/trace-import-row.tsx",
+    "./web/uploads-section": "./src/web/uploads-section.tsx",
+    "./web/lib/unsaved/scopes": "./src/web/lib/unsaved/scopes.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -102,13 +142,19 @@
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
-    "@prismshadow/penguin-theme-pack": "workspace:*"
+    "@prismshadow/penguin-theme-pack": "workspace:*",
+    "@prismshadow/amsp": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^24",
+    "@types/react": "^19.1.0",
+    "@prismshadow/penguin-ui": "workspace:*",
+    "@prismshadow/penguin-web-plugin": "workspace:*",
+    "react": "^19.1.0",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.12"
+    "vitest": "^4.1.12",
+    "zustand": "^5.0.15"
   },
   "engines": {
     "node": ">=24"

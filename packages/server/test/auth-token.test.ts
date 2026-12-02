@@ -34,7 +34,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { wire } from "@prismshadow/penguin-core/kernel";
 import { CLI_TOKEN_MAX_TTL_MS, mintApiToken, mintApiTokenOnceSeeded } from "../src/auth-token.js";
 import type { MintTokenResult, SeedWait } from "../src/auth-token.js";
-import { SESSION_COOKIE } from "../src/auth/middleware.js";
+import { SESSION_COOKIE } from "@prismshadow/penguin-library-auth/middleware";
 import { openDatabase, openExistingDatabase } from "@prismshadow/penguin-library-db";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import { acquireServerLock, releaseServerLock } from "../src/lock.js";

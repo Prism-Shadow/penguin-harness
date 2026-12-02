@@ -2,14 +2,8 @@
 
 [中文版](PRFC-0020-agent-workbench.zh.md)
 
-> **Source**: `rfcs/PRFC-0020-agent-workbench.md` from the design repository [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) — landed (default branch `main`, commit [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac)).
-> **Rev**: v1.3.0 (the App Center as a personal home screen, from design PR [#425](https://github.com/Prism-Shadow/penguin-harness-design/pull/425)); the conventions for this surface are in [README.md](README.md), and changes from version to version are recorded in `## Changes` at the end.
-
 - Feature Name: `agent_workbench`
 - Start Date: 2026-10-14
-- PRFC PR: [Prism-Shadow/penguin-harness-design#331](https://github.com/Prism-Shadow/penguin-harness-design/pull/331)
-- Implementation PR: [Prism-Shadow/penguin-harness#1133](https://github.com/Prism-Shadow/penguin-harness/pull/1133)
-- Status: implementation PR #1133 was merged into main on 2026-10-14.
 - Status note (2026-11-03): app folders moved into the Agent State (`agent_state/workbenches/<id>/`), their versions are commits of the Agent State's git repository, and the settings page imports and exports zips ([#1442](https://github.com/Prism-Shadow/penguin-harness/pull/1442)–[#1445](https://github.com/Prism-Shadow/penguin-harness/pull/1445)). The body below keeps its earlier shape for those parts; the design repository's copy carries the full text.
 - Status note (2026-11-04): an app can declare `penguin.appCenter` in its manifest to have a shortcut in the Project's App Center, and the settings page's switch rewrites its `show`; see "App Center" below. The "Names and boundaries" table gains an "App Center" row and the route table gains `PATCH /:id/app-center`; the rest of the body keeps its earlier shape.
 - Status note (2026-11-09): the App Center becomes a personal home screen. A shortcut carries its build state (`build`), and a load that starts sends `workbench_building`; the icon is served as an image by `GET /:id/app-center/icon`, its format told by its bytes; the viewer's order and folders are kept in their account (`ui_prefs.appCenterLayouts`, written through `PUT /api/projects/:projectId/app-center/layout`); see "App Center" below. The route table gains the icon route.

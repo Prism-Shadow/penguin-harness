@@ -14,7 +14,9 @@
   },
   "files": [
     "dist",
-    "LICENSE"
+    "LICENSE",
+    "src/web",
+    "tsconfig.web.json"
   ],
   "type": "module",
   "main": "./dist/index.js",
@@ -167,7 +169,21 @@
     "./wechat-scan": {
       "types": "./dist/wechat-scan.d.ts",
       "import": "./dist/wechat-scan.js"
-    }
+    },
+    "./web": "./src/web/index.ts",
+    "./web/channels/channel-ids": "./src/web/channels/channel-ids.ts",
+    "./web/channels/feishu/form": "./src/web/channels/feishu/form.ts",
+    "./web/channels/telegram/test-notices": "./src/web/channels/telegram/test-notices.ts",
+    "./web/main-dock-panel": "./src/web/main-dock-panel.tsx",
+    "./web/messaging-binding-cache": "./src/web/messaging-binding-cache.ts",
+    "./web/messaging-binding-editor": "./src/web/messaging-binding-editor.tsx",
+    "./web/messaging-binding-form": "./src/web/messaging-binding-form.ts",
+    "./web/messaging-binding-location": "./src/web/messaging-binding-location.ts",
+    "./web/messaging-binding-modal": "./src/web/messaging-binding-modal.tsx",
+    "./web/messaging-panel": "./src/web/messaging-panel.tsx",
+    "./web/qq-scan-connect": "./src/web/qq-scan-connect.tsx",
+    "./web/session-row-action": "./src/web/session-row-action.tsx",
+    "./web/wechat-scan-connect": "./src/web/wechat-scan-connect.tsx"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
@@ -192,10 +208,15 @@
     "@larksuiteoapi/node-sdk": "^1.73.0"
   },
   "devDependencies": {
+    "@types/mdast": "^4.0.4",
+    "@types/react": "^19.1.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router": "^8.3.0",
     "tsup": "^8.3.0",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.12",
-    "@types/mdast": "^4.0.4"
+    "uqr": "^0.1.3",
+    "vitest": "^4.1.12"
   },
   "engines": {
     "node": ">=24"

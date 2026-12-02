@@ -72,8 +72,7 @@ export type Accent = AccentChoice;
 export type TerminalThemeMode = "light" | "dark" | "app";
 /** Display currency (prices are always stored as USD/million Tokens; conversion happens only for display and input). */
 export type Currency = "USD" | "CNY";
-/** 1 USD ≈ 7 CNY (fixed conversion rate). */
-export const USD_TO_CNY = 7;
+export { USD_TO_CNY } from "./theme-prefs";
 
 const MODE_KEY = THEME_STORAGE_KEYS.mode;
 const THEME_ID_KEY = THEME_STORAGE_KEYS.themeId;

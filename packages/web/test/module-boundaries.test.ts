@@ -173,16 +173,20 @@ const SRC_RULES: ScanRules = {
 };
 
 /** A library web half's spelling: its modules sit one level down, the entry `index.ts` is the composition root. */
-const libraryRules = (): ScanRules => ({
-  compositionRoot: "index.ts",
-  moduleDirOf: (file) => {
-    const match = /^([^/]+)\//.exec(file);
-    return match === null ? null : match[1]!;
-  },
-  libraryMayImport: () => false,
-  isIndexFile: (target) => /^([^/]+)\/index\.tsx?$/.test(target),
-  compositionRootMayImportIndex: true,
-});
+const libraryRules = (root: string): ScanRules => {
+  const isModuleSubdir = (name: string) =>
+    existsSync(join(root, name, "index.ts")) || existsSync(join(root, name, "index.tsx"));
+  return {
+    compositionRoot: "index.ts",
+    moduleDirOf: (file) => {
+      const match = /^([^/]+)\//.exec(file);
+      return match !== null && isModuleSubdir(match[1]!) ? match[1]! : null;
+    },
+    libraryMayImport: () => false,
+    isIndexFile: (target) => /^([^/]+)\/index\.tsx?$/.test(target),
+    compositionRootMayImportIndex: true,
+  };
+};
 
 /** Applies the rules to a set of files; `read` and `isFile` take root-relative paths. */
 function scan(
@@ -259,7 +263,7 @@ function scanLibrary(domain: string): Scan {
     sourceFiles(root),
     (rel) => readFileSync(join(root, rel), "utf8"),
     isFile,
-    libraryRules(),
+    libraryRules(root),
   );
   const prefix = libraryPrefix(domain);
   return {
@@ -390,11 +394,15 @@ describe("module boundaries in packages/web/src and the library web halves", () 
     expect(Object.keys(LIBRARY_ROOTS).sort()).toEqual([
       "agent",
       "machine",
+      "messaging",
       "model",
+      "observability",
       "organization",
+      "plugin",
       "project",
       "sandbox",
       "session",
+      "setting",
       "terminal",
       "trace",
       "workbench",

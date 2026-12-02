@@ -8,15 +8,15 @@ import type { AdminUserCreateResponse, AdminUsersResponse } from "../../api/type
 import { HttpError } from "../errors.js";
 import { rejectInDesktopMode } from "./desktop.js";
 import type { DesktopService } from "../../services/desktop-service.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { pathParam, readJson, requireString } from "../validate.js";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Desktop, Proxy } from "../../hmr/capabilities.js";
 import { adminSettingsRoutes } from "./admin-settings.js";
 import { adminPluginConfigRoutes } from "./admin-plugin-config.js";
-import { PluginConfigAdmin } from "../../plugin/config-page.js";
-import { pluginHostFrom, pluginPackageDisplayOf } from "../../plugin/host.js";
+import { PluginConfigAdmin } from "@prismshadow/penguin-library-plugin/config-page";
+import { pluginHostFrom, pluginPackageDisplayOf } from "@prismshadow/penguin-library-plugin/host";
 import type { Admin } from "@prismshadow/penguin-library-auth";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 

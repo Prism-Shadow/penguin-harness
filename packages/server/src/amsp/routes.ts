@@ -27,7 +27,7 @@
  */
 import { Hono } from "hono";
 import type { AgentResponse, SessionResponse, TaskResponse } from "@prismshadow/amsp";
-import type { AppEnv } from "../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { HttpError } from "../http/errors.js";
 import { readJson, requireEnum } from "../http/validate.js";
 import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";

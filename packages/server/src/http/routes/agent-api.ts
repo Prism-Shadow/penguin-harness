@@ -27,8 +27,8 @@ import type {
   AgentApiKeyInfo,
   AgentApiResponse,
 } from "../../api/types.js";
-import { requireHuman } from "../../auth/middleware.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { mintAgentApiKey } from "../../amsp/keys.js";
 import { refuseSystemAgentSessions } from "../../services/system-agent.js";
 import { HttpError } from "../errors.js";

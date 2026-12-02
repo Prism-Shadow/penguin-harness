@@ -24,7 +24,7 @@
  */
 import { Hono } from "hono";
 import type { Context } from "hono";
-import type { AppEnv } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface MemoryRouteDeps {

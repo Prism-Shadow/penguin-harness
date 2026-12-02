@@ -1,6 +1,6 @@
 import { Hono } from "hono";
-import { bearerToken, SESSION_COOKIE } from "../../auth/middleware.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import { bearerToken, SESSION_COOKIE } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import { HttpError } from "../errors.js";

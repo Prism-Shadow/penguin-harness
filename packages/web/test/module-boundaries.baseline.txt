@@ -7,11 +7,9 @@
 # (compiled in via `@prismshadow/penguin-web/internal-hub`): each line below is a feature module
 # still under `features/` whose surface a moved half consumes. These lines are the migration seam
 # and leave as the features they name grow faces of their own.
+internal-hub.ts -> features/admin/index.ts
 internal-hub.ts -> features/ai-create/index.ts
-internal-hub.ts -> features/messaging/index.ts
-internal-hub.ts -> features/plugins/index.ts
 internal-hub.ts -> features/schedules/index.ts
 internal-hub.ts -> features/semantic-id/index.ts
-internal-hub.ts -> features/settings/index.ts
 internal-hub.ts -> features/skills/index.ts
 internal-hub.ts -> features/todos/index.ts

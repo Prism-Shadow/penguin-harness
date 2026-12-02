@@ -20,7 +20,7 @@ const BASE = import.meta.env.BASE_URL.replace(/\/+$/, "");
 
 // These covers already ship with the server. External plugins and screenshots use the community host.
 const bundledCovers = import.meta.glob<string>(
-  "../../../../server/src/plugin/market-covers/*/*.webp",
+  "../../../../../library/plugin/src/market-covers/*/*.webp",
   {
     eager: true,
     import: "default",
@@ -29,7 +29,7 @@ const bundledCovers = import.meta.glob<string>(
 );
 function coverUrl(path: string): string {
   return (
-    bundledCovers[`../../../../server/src/plugin/market-covers/${path}`] ?? pluginAssetUrl(path)
+    bundledCovers[`../../../../../library/plugin/src/market-covers/${path}`] ?? pluginAssetUrl(path)
   );
 }
 

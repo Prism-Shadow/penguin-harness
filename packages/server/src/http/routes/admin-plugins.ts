@@ -15,16 +15,17 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import { ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type { PluginHoldersResponse, PluginServerUninstallResponse } from "../../api/types.js";
-import type { AppEnv } from "../../auth/middleware.js";
-import { requireHuman } from "../../auth/middleware.js";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
 import type { Config, Db, Hmr, Log, Reassembly } from "../../hmr/capabilities.js";
 import type { AgentConfig } from "../../mechanisms/agents.js";
-import type { PluginPackages } from "../../mechanisms/plugins.js";
+import type { PluginPackages } from "@prismshadow/penguin-library-plugin/mechanisms";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
-import type { PluginLibrary } from "../../plugin/library-module.js";
+import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
 import { PACKAGE_NAME, pluginBases, readPluginClosure } from "../../plugin/loader.js";
 import type { Sessions as ManagerIface } from "../../runtime/session-manager.js";
-import { PluginServerUninstall } from "../../services/plugin-server-uninstall.js";
+import { pluginUninstallWorkbenches } from "../../plugin/platform-ports.js";
+import { PluginServerUninstall } from "@prismshadow/penguin-library-plugin/plugin-server-uninstall";
 import { HttpError } from "../errors.js";
 
 export function adminPluginRoutes(service: PluginServerUninstall): Hono<AppEnv> {
@@ -97,7 +98,7 @@ export class AdminPluginRoutes {
         machineId,
         bases: () => pluginBases(root, hmr.assetsDir()),
         library: this.library,
-        workbenches: this.workbenches,
+        workbenches: pluginUninstallWorkbenches(this.workbenches),
         projectConfig: {
           getPluginTables: (projectId) => projectConfig.getPluginTables(projectId),
           setPluginTables: async (projectId, tables) => {
