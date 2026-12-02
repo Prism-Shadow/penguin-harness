@@ -26,7 +26,12 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { moduleDefOf, satisfies } from "@prismshadow/penguin-core/kernel";
-import type { IfaceDecl, ManifestTable, TableLike } from "@prismshadow/penguin-core/kernel";
+import type {
+  IfaceDecl,
+  IfaceTable,
+  ManifestTable,
+  TypeTable,
+} from "@prismshadow/penguin-core/kernel";
 import { PlatformModule } from "../src/platform.js";
 import table from "../src/ifaces.json" with { type: "json" };
 
@@ -45,12 +50,12 @@ type ManifestRow = {
 const generated = table as unknown as {
   modules: ManifestTable;
   ifaces: Record<string, IfaceDecl>;
-  types: TableLike["types"];
+  types: TypeTable;
 };
 const manifestTable = generated.modules;
 const manifests = manifestTable as unknown as Record<string, ManifestRow>;
 /** The generated interface declarations, for resolving requirements the boot would resolve. */
-const IFACES: TableLike = { ifaces: generated.ifaces ?? {}, types: generated.types ?? {} };
+const IFACES: IfaceTable = { ifaces: generated.ifaces ?? {}, types: generated.types ?? {} };
 
 /** The platform root's children: the groups this test counts. */
 const GROUPS = [...(manifests[PlatformModule.name]?.children ?? [])];
