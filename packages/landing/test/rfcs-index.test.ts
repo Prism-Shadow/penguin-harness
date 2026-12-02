@@ -454,15 +454,26 @@ describe("buildRfcIndex", () => {
     const keys = collapsibleRfcTreeKeys(rfcTree);
     expect(keys).toEqual([
       "meta",
+      "PRFC-0022-rfc-invariant",
       "modules-and-plugins",
       "PRFC-0001-module",
+      "PRFC-0024-cli-modules",
       "PRFC-0003-plugin",
       "harness",
+      "observability",
       "agent",
+      "PRFC-0009-sandbox",
+      "PRFC-0015-agent-state",
       "PRFC-0014-workflow",
+      "PRFC-0020-agent-workbench",
+      "PRFC-0018-amsp",
+      "PRFC-0019-rsi-toolkits",
       "runtime",
+      "PRFC-0002-hmr",
+      "PRFC-0007-schema-migrations",
       "distribution",
       "PRFC-0021-distros",
+      "PRFC-0023-harness-meta",
     ]);
     const groupCounts = rfcTree.map((n) => countRfcTreeDescendantEntries(n));
     expect(groupCounts.every((c) => c > 0)).toBe(true);
