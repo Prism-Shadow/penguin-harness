@@ -196,7 +196,9 @@ describe("the HTTP surface's name across the rename", () => {
       const surface = t.boot.tree.api<UpgradeSurface>("ApiModule", "Http");
       expect(typeof surface.upgrade).toBe("function");
       // The same object the current name resolves to, not a second assembly.
-      expect(surface.upgrade).toBe(t.boot.tree.api<UpgradeSurface>("HttpCoreModule", "Http").upgrade);
+      expect(surface.upgrade).toBe(
+        t.boot.tree.api<UpgradeSurface>("HttpCoreModule", "Http").upgrade,
+      );
     } finally {
       await t.cleanup();
     }
@@ -212,9 +214,9 @@ describe("the HTTP surface's name across the rename", () => {
       const older = {
         api: <T>(module: string, alias: string): T =>
           module === "HttpCoreModule"
-            ? (() => {
+            ? ((() => {
                 throw new Error(`no api '${alias}' on module '${module}'`);
-              })() as T
+              })() as T)
             : tree.api<T>(module, alias),
       } as unknown as ModuleTree;
       const hmr = { ensure: async () => ({ api: { business: () => older } }) };
@@ -244,9 +246,9 @@ describe("the HTTP surface's name across the rename", () => {
       const older = {
         api: <T>(module: string, alias: string): T =>
           module === "HttpCoreModule"
-            ? (() => {
+            ? ((() => {
                 throw new Error(`no api '${alias}' on module '${module}'`);
-              })() as T
+              })() as T)
             : tree.api<T>(module, alias),
       } as unknown as ModuleTree;
       const control = {

@@ -1,4 +1,4 @@
-import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
+import { Component, Module, moduleDefOf, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
 import type { HmrCapabilities, ReassemblyChange } from "./hmr/capabilities.js";
@@ -241,7 +241,6 @@ import { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import { OrgCache } from "@prismshadow/penguin-library-organization";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule } from "./http/app.js";
-import { ApiModuleCompat } from "./http/api-module-compat.js";
 import { HealthRoutes } from "./http/routes/health.js";
 import { WebModule, WebShell } from "./http/routes/contributions.js";
 import { AgentApiModule } from "./amsp/module.js";
@@ -599,9 +598,19 @@ export class CompanyModule {}
 export class HttpCoreModule {}
 
 /**
- * The `ApiModule` name the split left behind (http/api-module-compat.ts): an installed
- * runtime still reads the HTTP surface under it.
+ * The old `ApiModule` name, kept as an export alias for installed runtimes (server restack:
+ * ApiModule split into thin domain modules). Defined alongside HttpCoreModule to avoid a
+ * circular ESM dependency on `HttpCoreModule`.
  */
+@Module({ name: "ApiModule" })
+export class ApiModuleCompat {
+  @Use(HttpCoreModule) private readonly surface!: Http;
+  @Provide() Http!: Http;
+  setup(): void {
+    this.Http = this.surface;
+  }
+}
+
 @Module({ children: [ApiModuleCompat] })
 export class ApiModuleAliasModule {}
 

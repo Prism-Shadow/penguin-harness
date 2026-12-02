@@ -82,7 +82,10 @@ export function canonicalResourcePath(spec: CanonicalResourceSpec): string {
  * itself is added once, so mounting never stacks handlers.
  */
 interface CanonicalMounts {
-  dispatches: Map<string, Map<string, { spec: CanonicalResourceSpec; handler: CanonicalResourceHandler }>>;
+  dispatches: Map<
+    string,
+    Map<string, { spec: CanonicalResourceSpec; handler: CanonicalResourceHandler }>
+  >;
   descriptors: CanonicalResourceDescriptor[];
 }
 
@@ -142,10 +145,7 @@ export function mountCanonicalResourceRoute(
 /** Serves one canonical request: the registered handler for the resource it names. */
 async function serveCanonical(
   c: Context<AppEnv>,
-  dispatch: Map<
-    string,
-    { spec: CanonicalResourceSpec; handler: CanonicalResourceHandler }
-  >,
+  dispatch: Map<string, { spec: CanonicalResourceSpec; handler: CanonicalResourceHandler }>,
 ): Promise<Response> {
   const scope = c.req.param("scope") ?? "";
   const res = c.req.param("res") ?? "";
