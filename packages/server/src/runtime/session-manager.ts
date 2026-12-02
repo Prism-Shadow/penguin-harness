@@ -64,21 +64,38 @@ import type {
   Errors,
   UsageRecording,
 } from "@prismshadow/penguin-library-observability";
+import { apiTokenPath } from "@prismshadow/penguin-library-auth/api-token";
 import { randomUUID } from "node:crypto";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import path from "node:path";
+import { parse as parseYaml } from "yaml";
 import {
+  agentStateDir,
+  agentVaultPath,
+  agentsDir,
   CompactionFocusError,
   createAgent,
+  evaluateCompactionPreview,
   findLatestTraceFile,
+  findSessionTraceFiles,
   getModel,
   isHookContinue,
   isHookInput,
   isSessionMeta,
+  listInstalledHooks,
+  loadProjectConfigReadOnly,
   ModelSwitchRefusedError,
   normalizeSessionSource,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
+  projectConfigPath,
+  projectsDir,
+  readTraceTolerant,
+  resolveCompactionPolicy,
+  resolveEffectiveBuiltinToolPermission,
+  sessionScratchpadDir,
+  systemConfigPath,
   tracesDir,
   updatedModel,
   userText,
@@ -90,6 +107,7 @@ import type {
   BackgroundSubagentInfo,
   HostedSubagentAccess,
   CompactAvailability,
+  CompactionPreviewResult,
   ControlEnvContext,
   AgentAssembly,
   AmspRecord,
@@ -487,6 +505,12 @@ export interface SessionManagerDeps {
    * the desk. Optional; unit tests that do not wire it get nothing.
    */
   onHumanInput?: (sessionId: string) => void;
+  /** Live confined restoration policy (`denyAll`, `interactiveApproval`, `maskPaths`) for preview & runtime. */
+  restorationPolicy?: (ctx: ControlEnvContext) => RestorationPolicy | undefined;
+  /** Strict `read-only` + closed-temp + `network: none` confiner for dry-run preview hooks (null = do not execute hooks). */
+  previewConfiner?: (ctx: ControlEnvContext) => SpawnConfiner | null;
+  /** PATH directories prepended for hook subprocesses (same as runtime). */
+  pathPrepend?: () => string[];
 }
 
 /**
@@ -1957,7 +1981,7 @@ export class SessionManager {
         if (waiting && !first?.interrupt && (!first || !waiting.after.has(first.id))) {
           delete entry.queuedModel;
           try {
-            const result = await this.switchUnderLock(entry, waiting.target);
+            const result = await this.switchUnderLock(entry, waiting.target, waiting.strategy);
             if (!result.switched) return; // The handoff will resume this same drain.
           } catch (err) {
             this.recordModelSwitchFailure(entry, waiting.target);
@@ -1986,14 +2010,50 @@ export class SessionManager {
     }
   }
 
-  /** Manually compact the context: 409 if already running; compaction output also flows into the SSE channel. */
-  async startCompact(sessionId: string, focus?: string): Promise<{ sessionId: string }> {
+  /**
+   * Manually compact the context.
+   * When `whenBusy === "queue"` and a Task is running (`entry.status === "running"`), validates
+   * `focus` and queues compaction for the active Task's next turn checkpoint (returning
+   * `{ sessionId, queued: true }`, auto-cancelled if the Task aborts before reaching a checkpoint).
+   * Otherwise returns 409 when busy (`task_in_progress` / `compacting`).
+   */
+  async startCompact(
+    sessionId: string,
+    focus?: string,
+    whenBusy: "reject" | "queue" = "reject",
+  ): Promise<{ sessionId: string; queued: boolean }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
       this.assertAgentNotDeleting(sessionId);
       this.assertSessionNotDeleting(sessionId);
       const entry = await this.ensureEntry(sessionId);
       assertNotStranded(entry);
+      if (entry.status === "running" && whenBusy === "queue") {
+        let normalizedFocus: string | undefined;
+        try {
+          normalizedFocus = validateCompactFocusInput(focus);
+          await entry.session.validateCompact?.({
+            ...(normalizedFocus !== undefined ? { focus: normalizedFocus } : {}),
+          });
+        } catch (err) {
+          if (
+            err instanceof CompactionFocusError ||
+            (err instanceof Error && err.name === "CompactionFocusError")
+          ) {
+            throw new HttpError(400, "invalid_request", err.message);
+          }
+          throw err;
+        }
+        const accepted = entry.session.queueCompact?.(normalizedFocus) === true;
+        if (!accepted) {
+          throw new HttpError(
+            409,
+            "task_in_progress",
+            "Session cannot accept a queued compaction right now.",
+          );
+        }
+        return { sessionId: entry.sessionId, queued: true };
+      }
       this.assertIdle(entry);
       let normalizedFocus: string | undefined;
       try {
@@ -2034,7 +2094,195 @@ export class SessionManager {
       entry.lastActivityMs = Date.now();
       this.publishState(entry, "compacting");
       entry.running = this.drive(entry, gen);
-      return { sessionId: entry.sessionId };
+      return { sessionId: entry.sessionId, queued: false };
+    });
+  }
+
+  /**
+   * Read-only dry-run compaction preview (`POST /api/sessions/:sessionId/compact/preview`):
+   * performs zero LLM calls and zero disk writes, reporting both `automatic_checkpoint` and
+   * `manual_compact_plan`. Executes `compaction` hook scripts ONLY under strict `read-only` +
+   * closed-temp + `network: none` confinement (reporting `not_executed` otherwise) and lists
+   * `stop` hooks statically.
+   */
+  async previewCompact(sessionId: string, focus?: string): Promise<CompactionPreviewResult> {
+    this.assertOpen();
+    let normalizedFocus: string | undefined;
+    try {
+      normalizedFocus = validateCompactFocusInput(focus);
+    } catch (err) {
+      throw new HttpError(400, "invalid_request", err instanceof Error ? err.message : String(err));
+    }
+    const row = this.deps.sessions.findById(sessionId);
+    if (!row) {
+      throw new HttpError(404, "session_not_found", `Session not found: ${sessionId}`);
+    }
+    const root = this.deps.root;
+    if (!root) {
+      throw new HttpError(500, "preview_unavailable", "Data root is not configured for preview.");
+    }
+    const { projectId, agentId } = row;
+    const projReadOnly = await loadProjectConfigReadOnly(root, projectId);
+    let parsedAgent: Record<string, unknown> = {};
+    let agentYamlResolved = false;
+    try {
+      const rawYaml = await fs.readFile(systemConfigPath(root, projectId, agentId), "utf8");
+      const doc = parseYaml(rawYaml);
+      if (doc !== null && typeof doc === "object" && !Array.isArray(doc)) {
+        parsedAgent = doc as Record<string, unknown>;
+        agentYamlResolved = true;
+      }
+    } catch {
+      // Lenient read: missing/broken YAML falls back cleanly to Project + defaults,
+      // while disk restoration fails closed (`agentYamlResolved === false`).
+    }
+
+    const activeEntry = this.entries.get(sessionId);
+    const provider = activeEntry?.provider ?? row.provider;
+    const modelId = activeEntry?.modelId ?? row.modelId;
+    const modelEntry = getModel(projReadOnly.config, { provider, model_id: modelId });
+    const rawPricing = projReadOnly.rawPricingByModel.get(`${provider}\0${modelId}`);
+    const scratchpadDir = sessionScratchpadDir(root, projectId, agentId, sessionId);
+
+    const policy = resolveCompactionPolicy({
+      project: projReadOnly.rawCompaction,
+      agent: parsedAgent.compaction,
+      ...(modelEntry?.context_window !== undefined
+        ? { contextWindow: modelEntry.context_window }
+        : {}),
+      ...(rawPricing !== undefined ? { pricing: rawPricing } : {}),
+      scratchpadDir,
+    });
+
+    const tDir = tracesDir(root, projectId, agentId);
+    const allShards = await findSessionTraceFiles(tDir, sessionId).catch(() => []);
+    const latestShard = allShards.length > 0 ? allShards[allShards.length - 1]! : null;
+    const allShardMessages: AmspRecord[][] = [];
+    for (const sh of allShards) {
+      allShardMessages.push(await readTraceTolerant(sh.path).catch(() => []));
+    }
+    const latestRecords =
+      allShardMessages.length > 0 ? allShardMessages[allShardMessages.length - 1]! : [];
+
+    const hooksEnabled =
+      parsedAgent.hooks === undefined ||
+      parsedAgent.hooks === null ||
+      typeof parsedAgent.hooks !== "object" ||
+      (parsedAgent.hooks as { enabled?: unknown }).enabled !== false;
+    const isSubagent =
+      this.deps.sources.get(sessionId) === "subagent" ||
+      this.childRoots.has(sessionId) ||
+      (latestRecords[0] !== undefined &&
+        isSessionMeta(latestRecords[0]) &&
+        latestRecords[0].payload.source === "subagent");
+    const installedHooksRaw =
+      hooksEnabled && !isSubagent
+        ? await listInstalledHooks(root, projectId, agentId).catch(() => [])
+        : [];
+    const installedHooks = installedHooksRaw.map((h) => ({
+      dir: h.dir,
+      manifest: {
+        name: h.name,
+        version: h.version,
+        description: h.description,
+        stop: h.stop,
+        pre_tool_use: h.pre_tool_use,
+        user_prompt: h.user_prompt,
+        compaction: h.compaction ?? [],
+      },
+    }));
+
+    const ctx: ControlEnvContext = { projectId, agentId, sessionId };
+    const modelVision = modelEntry?.vision !== false;
+    const rawAgentHandoff =
+      parsedAgent.compaction !== null &&
+      typeof parsedAgent.compaction === "object" &&
+      !Array.isArray(parsedAgent.compaction) &&
+      typeof (parsedAgent.compaction as Record<string, unknown>).handoff_note === "string"
+        ? ((parsedAgent.compaction as Record<string, unknown>).handoff_note as string)
+        : undefined;
+    const defaultProtected = [
+      projectConfigPath(root, projectId),
+      agentVaultPath(root, projectId, agentId),
+      agentStateDir(root, projectId, agentId),
+    ];
+    // Evaluate restoration authorization lazily at Stage 3 (after hooks finish) so any approval
+    // mode revocation occurring while a hook runs takes effect immediately.
+    const resolveRestorationPolicy = (): RestorationPolicy => {
+      const liveRow = this.deps.sessions.findById(sessionId);
+      const liveApprovalMode = liveRow?.approvalMode ?? "deny-all";
+      const liveActive = this.entries.get(sessionId);
+      const liveBaseRestPolicy = this.deps.restorationPolicy?.(ctx);
+      const liveReadFilePermission = ((): "r" | "rw" | undefined => {
+        if (liveActive) return liveActive.session.toolPermission("read_file");
+        if (!agentYamlResolved) return undefined; // Policy unresolvable -> fail closed.
+        return resolveEffectiveBuiltinToolPermission(parsedAgent.tools, "read_file", modelVision);
+      })();
+      const liveUnattendedReadAllowed =
+        liveApprovalMode === "allow-all"
+          ? liveReadFilePermission !== undefined
+          : liveApprovalMode === "read-only"
+            ? liveReadFilePermission === "r"
+            : false;
+      return {
+        ...liveBaseRestPolicy,
+        ...(liveApprovalMode === "deny-all" ? { denyAll: true } : {}),
+        ...(liveApprovalMode === "always-ask" ? { interactiveApproval: true } : {}),
+        ...(liveApprovalMode === "read-only" ? { readOnlyApproval: true } : {}),
+        unattendedReadAllowed: liveUnattendedReadAllowed,
+        protectedPaths: [
+          ...new Set([...defaultProtected, ...(liveBaseRestPolicy?.protectedPaths ?? [])]),
+        ],
+      };
+    };
+    const confiner = this.deps.previewConfiner?.(ctx) ?? null;
+    const liveState = activeEntry?.session.compactionRuntimeState?.();
+
+    const extraWarnings: string[] = [];
+    if (policy.summarizeModel !== undefined) {
+      const auxEntry = getModel(projReadOnly.config, policy.summarizeModel);
+      if (!auxEntry) {
+        extraWarnings.push(
+          `compaction.summarize_model (${policy.summarizeModel.provider}/${policy.summarizeModel.model_id}) is not configured in Project ${projectId}; runtime will fall back to the active model.`,
+        );
+      }
+    }
+
+    const liveCompactability = activeEntry?.session.compactability();
+    const liveCheckpoint = activeEntry?.session.liveCompactionCheckpointState?.();
+
+    return evaluateCompactionPreview({
+      sessionId,
+      sessionStatus: this.statusOf(sessionId),
+      approvalMode: row.approvalMode,
+      isSubagent,
+      ...(latestShard !== null ? { tracePath: latestShard.path } : {}),
+      traceRecords: latestRecords,
+      ...(allShardMessages.length > 1 ? { allShardMessages } : {}),
+      workspaceDir: row.workspace,
+      scratchpadDir,
+      activeModel: { provider, model_id: modelId },
+      policy,
+      ...(normalizedFocus !== undefined ? { focus: normalizedFocus } : {}),
+      ...(liveState !== undefined
+        ? {
+            liveCircuitBreaker: {
+              consecutiveSummarizeFailures: liveState.consecutiveSummarizeFailures,
+              consecutiveFatalRotations: liveState.consecutiveFatalRotations,
+            },
+          }
+        : {}),
+      ...(liveCompactability !== undefined ? { liveCompactability } : {}),
+      ...(liveCheckpoint !== undefined ? { liveCheckpoint } : {}),
+      ...(rawAgentHandoff !== undefined ? { rawHandoffTemplate: rawAgentHandoff } : {}),
+      installedHooks,
+      hooksEnabled,
+      readOnlyConfiner: confiner,
+      resolveRestorationPolicy,
+      ...(activeEntry?.session.getEnvironment?.() !== undefined
+        ? { env: activeEntry.session.getEnvironment!() }
+        : {}),
+      ...(extraWarnings.length > 0 ? { extraWarnings } : {}),
     });
   }
 
@@ -2076,6 +2324,7 @@ export class SessionManager {
     sessionId: string,
     ref: ModelRefDto,
     whenIdle = false,
+    strategy?: "auto" | "compact" | "handoff",
   ): Promise<{ sessionId: string; switched: boolean }> {
     return this.withLock(sessionId, async () => {
       this.assertOpen();
@@ -2103,6 +2352,7 @@ export class SessionManager {
           active.queuedModel = {
             target: ref,
             after: active.queuedModel?.after ?? new Set(active.followUps.map((item) => item.id)),
+            ...(strategy !== undefined ? { strategy } : {}),
           };
         }
         this.clearModelSwitchFailure(sessionId);
@@ -2127,13 +2377,14 @@ export class SessionManager {
       }
       const entry = await this.ensureEntry(sessionId, { switchTo: ref });
       this.assertIdle(entry);
-      return this.switchUnderLock(entry, ref);
+      return this.switchUnderLock(entry, ref, strategy);
     });
   }
 
   private async switchUnderLock(
     entry: RuntimeEntry,
     ref: ModelRefDto,
+    strategy?: "auto" | "compact" | "handoff",
   ): Promise<{ sessionId: string; switched: boolean }> {
     const from = { provider: entry.provider, modelId: entry.modelId };
     if (from.provider === ref.provider && from.modelId === ref.modelId) {
@@ -2158,6 +2409,7 @@ export class SessionManager {
     const ac = new AbortController();
     const gen = entry.session.switchModel({
       ...ref,
+      ...(strategy !== undefined ? { strategy } : {}),
       approve: this.entryApprove(entry),
       signal: ac.signal,
     });
@@ -3982,8 +4234,14 @@ export abstract class Sessions {
       budget: number;
     },
   ): Promise<{ sessionId: string }>;
-  /** Manually compact the context: 409 if already running; compaction output also flows into the SSE channel. */
-  abstract startCompact(sessionId: string, focus?: string): Promise<{ sessionId: string }>;
+  /** Manually compact the context (`whenBusy: "queue"` queues for the active Task's next checkpoint). */
+  abstract startCompact(
+    sessionId: string,
+    focus?: string,
+    whenBusy?: "reject" | "queue",
+  ): Promise<{ sessionId: string; queued: boolean }>;
+  /** Pure read-only dry-run compaction preview (zero LLM calls, zero disk writes). */
+  abstract previewCompact(sessionId: string, focus?: string): Promise<CompactionPreviewResult>;
   /**
    * Switches the Session's model in place (`POST /switch-model`) — core `Session.switchModel`,
    * gated like a compaction (open, not deleting, idle). Core decides everything before its
@@ -4022,6 +4280,7 @@ export abstract class Sessions {
     sessionId: string,
     ref: ModelRefDto,
     whenIdle?: boolean,
+    strategy?: "auto" | "compact" | "handoff",
   ): Promise<{ sessionId: string; switched: boolean }>;
   /**
    * Subscribes to a Session's model moving: an in-session switch completing, or a row brought
@@ -4589,6 +4848,10 @@ export class SessionsModule {
       const root = manager.rootSessionOf(ctx.sessionId);
       const row = sessionsRepo.findById(root);
       const denyAll = row?.approvalMode === "deny-all";
+      const interactiveApproval = row?.approvalMode === "always-ask";
+      const readOnlyApproval = row?.approvalMode === "read-only";
+      const unattendedReadAllowed =
+        row?.approvalMode === "allow-all" || row?.approvalMode === "read-only";
       const sandboxDoc = pluginConfig.get(SANDBOX_GROUP);
       const switchOn = sandboxEnabledOf(sandboxDoc);
       const docMasks =
@@ -4599,8 +4862,78 @@ export class SessionsModule {
       const maskPaths = [...new Set([...rowMasks, ...docMasks])];
       return {
         ...(denyAll ? { denyAll: true } : {}),
+        ...(interactiveApproval ? { interactiveApproval: true } : {}),
+        ...(readOnlyApproval ? { readOnlyApproval: true } : {}),
+        unattendedReadAllowed,
         ...(maskPaths.length > 0 ? { maskPaths } : {}),
       };
+    };
+
+    const previewConfiner = (ctx: ControlEnvContext): SpawnConfiner | null => {
+      // One single mounted backend must enforce the complete dry-run confinement profile
+      // (read-only filesystem, network cut, closed temp, AND masked secret paths).
+      const hasCompleteBackend = sandbox
+        .backends()
+        .some(
+          (b) =>
+            b.dimensions.includes("fs-write") &&
+            b.dimensions.includes("network") &&
+            b.dimensions.includes("closed-temp") &&
+            b.dimensions.includes("mask-paths"),
+        );
+      if (!hasCompleteBackend) return null;
+      const rootId = manager.rootSessionOf(ctx.sessionId);
+      const row = sessionsRepo.findById(rootId);
+      const sandboxDoc = pluginConfig.get(SANDBOX_GROUP);
+      const switchOn = sandboxEnabledOf(sandboxDoc);
+      const docMasks =
+        switchOn && Array.isArray(sandboxDoc.maskPaths)
+          ? sandboxDoc.maskPaths.filter((p): p is string => typeof p === "string" && p !== "")
+          : [];
+      // Always exclude server credentials, admin API token, DB, runtime locks, Project config, Vault, and sibling Projects/Agents.
+      const secretMasks: string[] = [
+        apiTokenPath(config.root),
+        projectConfigPath(config.root, ctx.projectId),
+        agentVaultPath(config.root, ctx.projectId, ctx.agentId),
+        path.join(config.root, "web.db"),
+        path.join(config.root, "web.db-wal"),
+        path.join(config.root, "web.db-shm"),
+        path.join(config.root, "server.lock"),
+        path.join(config.root, "run"),
+        path.join(config.root, "app"),
+        path.join(config.root, "plugins"),
+      ];
+      if (config.dbPath && config.dbPath !== ":memory:") {
+        secretMasks.push(config.dbPath, `${config.dbPath}-wal`, `${config.dbPath}-shm`);
+      }
+      try {
+        for (const pEntry of fsSync.readdirSync(projectsDir(config.root))) {
+          if (pEntry !== ctx.projectId) {
+            secretMasks.push(path.join(projectsDir(config.root), pEntry));
+          }
+        }
+      } catch {
+        // projectsDir may not exist yet in synthetic tests.
+      }
+      try {
+        const aDir = agentsDir(config.root, ctx.projectId);
+        for (const aEntry of fsSync.readdirSync(aDir)) {
+          if (aEntry !== ctx.agentId) {
+            secretMasks.push(path.join(aDir, aEntry));
+          }
+        }
+      } catch {
+        // agentsDir may not exist yet in synthetic tests.
+      }
+      const maskPaths = [
+        ...new Set([...secretMasks, ...(row?.sandbox?.maskPaths ?? []), ...docMasks]),
+      ];
+      return sandbox.confinerFor(() => ({
+        mode: "read-only",
+        network: "none",
+        writableTemp: false,
+        maskPaths,
+      }));
     };
 
     const notifyProjectUsers = (projectId: string, event: ServerEvent): void =>
@@ -4651,6 +4984,9 @@ export class SessionsModule {
       onHumanInput: (sessionId) => {
         if (orgCache.ownerOfSession(sessionId) !== null) orgCache.setTriggerHop(sessionId, 0);
       },
+      restorationPolicy,
+      previewConfiner,
+      pathPrepend: env.pathPrepend,
       now: () => this.clock.now(),
     });
     const sessionService = new SessionService({

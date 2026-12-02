@@ -24,11 +24,7 @@ function cleanHealthyOpeningDetail(rawOpening: string): string {
   const lines = body.split("\n");
   while (lines.length > 0) {
     const last = lines[lines.length - 1]!.trim();
-    if (
-      last === "" ||
-      last.startsWith("Trace file ") ||
-      last.startsWith("Retained context slice: ")
-    ) {
+    if (last === "" || last.startsWith("Trace file ")) {
       lines.pop();
       continue;
     }

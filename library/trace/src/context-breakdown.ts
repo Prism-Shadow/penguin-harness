@@ -23,22 +23,19 @@
 import os from "node:os";
 import path from "node:path";
 import {
-  DEFAULT_MAX_CONTEXT_LENGTH,
   MARKER_TAGS,
-  RETAINED_SLICE_PREFIX,
   approximateMessagesTokens,
   approximateTokens,
   closingCompaction,
-  effectiveMaxContextLength,
-  extractRetainedSliceTrailer,
-  isEventMessage,
   pendingModel,
+  resolveCompactionThreshold,
   resumeTrace,
   startsWithMarker,
 } from "@prismshadow/penguin-core";
 import type {
   AmspRecord,
-  RequestBeginPayload,
+  CompactionMaxContextLength,
+  ModelPricingLike,
   SessionMetaPayload,
   ToolCallOutputPayload,
   ToolCallPayload,
@@ -49,7 +46,7 @@ import type { ContextFileShare, SessionContextParts } from "./trace.js";
 export interface BuildContextBreakdownOptions {
   sessionId?: string;
   shardIndex?: number;
-  readPredecessorShard?: (shardIndex: number) => string | null;
+  predecessorMessages?: readonly AmspRecord[];
 }
 
 /** How many entries each ranking — tools, files — names before the tail is dropped. */
@@ -159,31 +156,6 @@ function contextIsClosed(messages: readonly AmspRecord[]): boolean {
 
 const INTERRUPTED_TOOL_PLACEHOLDER = "[tool_call interrupted before output was recorded]";
 
-/**
- * Extracts referenced predecessor shard indices (`<= 4`) from a verified `sender: "harness"`
- * shard-head opening carrying `Retained context slice:`, returning `[]` when none is present.
- */
-export function extractReferencedPredecessorIndices(messages: readonly AmspRecord[]): number[] {
-  for (const msg of messages) {
-    if (msg.origin && msg.origin.length > 0) continue;
-    if (isEventMessage(msg)) {
-      if ((msg.payload as { type?: string }).type === "request_begin") break;
-      continue;
-    }
-    if (msg.type !== "model_msg") continue;
-    const p = msg.payload as { type?: string; role?: string; text?: string; sender?: string };
-    if (p.role !== "user" || p.type === "tool_call_output") continue;
-    if (p.type === "text" && p.sender === "harness" && typeof p.text === "string") {
-      if (!p.text.includes(RETAINED_SLICE_PREFIX)) return [];
-      const parsed = extractRetainedSliceTrailer(p.text);
-      if (parsed.malformed || parsed.segments.length === 0) return [];
-      return [...new Set(parsed.segments.map((s) => s.shardIndex))];
-    }
-    break;
-  }
-  return [];
-}
-
 function shouldUseProjectedSequence(messages: readonly AmspRecord[]): boolean {
   if (contextIsClosed(messages)) return false;
   let inRequest = false;
@@ -250,12 +222,6 @@ function openingIndicatesDegraded(messages: readonly AmspRecord[]): boolean {
     if (p.role !== "user" || p.type === "tool_call_output") continue;
     if (p.type === "text" && typeof p.text === "string") {
       if (startsWithMarker(p.text, MARKER_TAGS.modelSwitchFrom)) return true;
-      if (
-        p.text.includes("retained shard segment(s) unavailable during recovery]") ||
-        p.text.includes("[closure checkpoint unavailable during import]")
-      ) {
-        return true;
-      }
     }
     break;
   }
@@ -335,62 +301,7 @@ function accumulatePayloadMessages(
     .map(([file, row]) => ({ path: file, tokens: row.tokens, ops: row.ops }));
 }
 
-function computePostMeasurementMaskDelta(
-  messages: readonly AmspRecord[],
-  opts: BuildContextBreakdownOptions | undefined,
-  currentHistoryTokens: number,
-): number {
-  let lastCompletedEndIdx = -1;
-  let inCompaction = false;
-  let currentIsolated = false;
-  for (let i = 0; i < messages.length; i++) {
-    const m = messages[i]!;
-    if (m.origin && m.origin.length > 0) continue;
-    if (m.type !== "event_msg") continue;
-    const p = m.payload as { type?: string; status?: string; isolated?: boolean };
-    if (p.type === "compaction_begin") inCompaction = true;
-    else if (p.type === "compaction_end") inCompaction = false;
-    else if (p.type === "request_begin") currentIsolated = p.isolated === true;
-    else if (
-      p.type === "request_end" &&
-      !inCompaction &&
-      !currentIsolated &&
-      p.status === "completed"
-    ) {
-      lastCompletedEndIdx = i;
-    }
-  }
-  if (lastCompletedEndIdx < 0) return 0;
-
-  let hasTrailingMasks = false;
-  for (let i = lastCompletedEndIdx + 1; i < messages.length; i++) {
-    const m = messages[i]!;
-    if (m.origin && m.origin.length > 0) continue;
-    if (m.type !== "event_msg") continue;
-    const p = m.payload as Partial<RequestBeginPayload>;
-    if (
-      p.type === "request_begin" &&
-      p.isolated !== true &&
-      ((p.masked_slots?.length ?? 0) > 0 || (p.stripped_image_slots?.length ?? 0) > 0)
-    ) {
-      hasTrailingMasks = true;
-      break;
-    }
-  }
-  if (!hasTrailingMasks) return 0;
-
-  const atLastMeasurement = resumeTrace(messages.slice(0, lastCompletedEndIdx + 1), {
-    ...(opts?.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
-    ...(opts?.shardIndex !== undefined ? { shardIndex: opts.shardIndex } : {}),
-    ...(opts?.readPredecessorShard !== undefined
-      ? { readPredecessorShard: opts.readPredecessorShard }
-      : {}),
-  });
-  const priorHistoryTokens = approximateMessagesTokens(atLastMeasurement.history);
-  return Math.max(0, priorHistoryTokens - currentHistoryTokens);
-}
-
-/** Composition of the context held by one Trace shard's messages (and any referenced retained slice). */
+/** Composition of the context held by one Trace shard's messages (including any pre-open carried turns). */
 export function buildContextBreakdown(
   messages: AmspRecord[],
   opts?: BuildContextBreakdownOptions,
@@ -417,8 +328,8 @@ export function buildContextBreakdown(
     const resumed = resumeTrace(messages, {
       ...(opts?.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
       ...(opts?.shardIndex !== undefined ? { shardIndex: opts.shardIndex } : {}),
-      ...(opts?.readPredecessorShard !== undefined
-        ? { readPredecessorShard: opts.readPredecessorShard }
+      ...(opts?.predecessorMessages !== undefined
+        ? { predecessorMessages: opts.predecessorMessages }
         : {}),
     });
     const pendingInput = resumed.carryOver.filter((m) => {
@@ -437,10 +348,8 @@ export function buildContextBreakdown(
     out.contextClosed = false;
 
     if (resumed.lastRequestTotal > 0) {
-      const currentHistoryTokens = approximateMessagesTokens(resumed.history);
-      const maskDelta = computePostMeasurementMaskDelta(messages, opts, currentHistoryTokens);
       const pendingTokens = approximateMessagesTokens(pendingInput);
-      out.estimatedOccupancy = Math.max(0, resumed.lastRequestTotal - maskDelta + pendingTokens);
+      out.estimatedOccupancy = Math.max(0, resumed.lastRequestTotal + pendingTokens);
     } else {
       out.estimatedOccupancy = out.total;
     }
@@ -554,13 +463,13 @@ export function buildContextBreakdown(
  * instead of the configured one.
  */
 export function compactionThresholdFor(
-  configured: number | undefined,
+  configured: CompactionMaxContextLength | undefined,
   contextWindow: number | undefined,
+  pricing?: ModelPricingLike | undefined,
 ): number | null {
-  const threshold = effectiveMaxContextLength(
-    configured ?? DEFAULT_MAX_CONTEXT_LENGTH,
-    contextWindow,
-  );
-  if (threshold <= 0) return null;
-  return contextWindow !== undefined && threshold >= contextWindow ? null : threshold;
+  const resolved = resolveCompactionThreshold(configured, contextWindow, pricing);
+  if (resolved.threshold <= 0) return null;
+  return contextWindow !== undefined && resolved.threshold >= contextWindow
+    ? null
+    : resolved.threshold;
 }

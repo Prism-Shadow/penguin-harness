@@ -254,6 +254,8 @@ export type RunOpts = {
 export interface SwitchModelOpts extends RunOpts {
   provider: string;
   modelId: string;
+  /** `"compact"` preserves warm-prefix outgoing summarization; `"handoff"` uses deterministic handoff under disabled/discard policy. */
+  strategy?: "auto" | "compact" | "handoff";
 }
 
 /** Manual compaction options (`approve` answers the compaction's tool rounds; `focus` guides summarization). */
@@ -465,6 +467,22 @@ export interface RuntimeSession {
   compact(opts: CompactOpts): AsyncGenerator<AmspRecord>;
   /** Validates manual `/compact` options (such as rejecting `focus` on a `discard` pipeline) before starting a run. */
   validateCompact?(opts?: { focus?: string }): Promise<void>;
+  /** Queues an on-demand manual compaction to fire at the active Task's next turn checkpoint (PRFC-0046). */
+  queueCompact?(focus?: string): boolean;
+  /** Cancels any queued on-demand compaction. */
+  cancelQueuedCompact?(): void;
+  /** Current compaction runtime state (circuit breaker / no-reclaim) for read-only dry-run preview. */
+  compactionRuntimeState?(): import("@prismshadow/penguin-core").CompactionRuntimeState | undefined;
+  /** Live Task/queue/steering/notice checkpoint state for read-only dry-run preview. */
+  liveCompactionCheckpointState?(): {
+    taskRunning: boolean;
+    hasQueuedCompact: boolean;
+    queuedCompactFocus?: string;
+    hasSteering: boolean;
+    hasPendingNotices: boolean;
+  };
+  /** Active Environment instance for read-only dry-run preview (background tasks). */
+  getEnvironment?(): import("@prismshadow/penguin-core").EnvironmentInterface | undefined;
   /**
    * The running context's model (core `Session.provider` / `Session.modelId`, getters over
    * the context's session_meta): the row's pair at creation, moved by each in-session switch
@@ -669,7 +687,11 @@ export interface RuntimeEntry {
   /** Credential reloads may replace a runtime whose tools are still running. */
   retired?: Map<RuntimeSession, Promise<void> | null>;
   /** A confirmed choice waiting behind the inputs already queued when it was made. */
-  queuedModel?: { target: { provider: string; modelId: string }; after: Set<string> };
+  queuedModel?: {
+    target: { provider: string; modelId: string };
+    after: Set<string>;
+    strategy?: "auto" | "compact" | "handoff";
+  };
   /** The target of the handoff already in progress. */
   switchingModel?: { provider: string; modelId: string };
   /**

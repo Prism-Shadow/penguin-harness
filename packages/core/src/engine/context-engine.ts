@@ -51,6 +51,8 @@ import {
   buildTurnAbortedBlock,
   buildTurnRetriedBlock,
   extractCarriedUserRequest,
+  MARKER_TAGS,
+  startsWithMarker,
   stripRequestErrorLines,
   transcribeRequestError,
   transcribeText,
@@ -92,44 +94,56 @@ import type {
 } from "../interfaces/index.js";
 import { DEFAULT_MAX_TURN_ATTEMPTS, isInterruptedToolCall } from "../interfaces/llm.js";
 import { MergeQueue } from "../internal/merge-queue.js";
-import { approximateMessagesTokens, approximateTokens } from "../llm/context-limits.js";
+import {
+  approximateMessagesTokens,
+  approximateTokens,
+  compactionReserve,
+  resolveContextWindow,
+} from "../llm/context-limits.js";
 import {
   DEFAULT_COMPACTION_HANDOFF_NOTE,
   DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES,
+  DEFAULT_PRUNE_PROTECT_RECENT_TOKENS,
+  DEFAULT_PRUNE_STRIP_OLD_IMAGES,
+  DEFAULT_PRUNE_TOOL_OUTPUTS_ENABLED,
+  DEFAULT_RETAIN_TOKENS,
+  DEFAULT_RESTORE_BACKGROUND_TASKS,
+  DEFAULT_RESTORE_RECENT_FILES,
+  DEFAULT_RESTORE_SCRATCHPAD_PLAN,
   DEFAULT_ZERO_LLM_HANDOFF_NOTE,
+  resolveCompactionPolicy,
 } from "../state/compaction-config.js";
 import type {
-  CompiledCompactionStep,
-  CompiledPreTurnMaskObservations,
+  ResolvedCompactionPolicy,
+  ResolvedPruneToolOutputs,
+  ResolvedRestoreState,
 } from "../state/compaction-config.js";
+import type { ModelRef } from "../state/project-config.js";
+import { runCompactionHooks } from "../hooks/compaction-hook.js";
+import type { CompactionHook } from "../hooks/compaction-hook.js";
 import {
+  applyCircuitBreakerTransition,
   assembleHistoryAndCarryOver,
   assembleOpeningMessage,
-  buildRetainedSliceSegments,
   cloneCanonicalTurn,
   collectRestoreState,
   CompactionFocusError,
   computeHeadroomLimits,
-  defaultCompactionRuntimeState,
   estimateFirstRequestTotalTokens,
-  evaluateColdCachePreTurn,
+  evaluateToolOutputPruning,
   executeCompactionPipeline,
-  extractOpeningSemanticBody,
-  formatShardFilename,
+  flattenCarriedTurnsToRecords,
   isHumanReadEpochBoundary,
-  parseShardFilename,
   projectTurnsForModel,
   reconstructTrimStateFromOpening,
+  renderRestoredStateSections,
   runIterativeHeadroomTrim,
-  stageClosureCheckpointEntry,
   validateCompactFocusInput,
-  writeCompactionStateCheckpoint,
 } from "./compaction/index.js";
 import type {
   CanonicalTurn,
   CompactionRuntimeState,
   CompactionTurnResult,
-  EffectivePipelineSpec,
   ExecutePipelineResult,
   IsolatedCompactionClientHandle,
   IsolatedCompactionClientRequest,
@@ -174,19 +188,21 @@ export interface CompactionSettings {
   reminder?: string;
   /** The hand-off note's template (see ContextEngineDeps.buildHandoff). Blank: the quoted data alone. */
   handoffNote?: string;
-  /** Optional post-turn soft trigger ratio in [0.50, 1.0]. */
+  /** Optional post-turn soft trigger ratio in `[0.5, 1.0)`. */
   postTurnRatio?: number;
-  /** Consecutive automatic failure ceiling before tripping the circuit breaker (default 3). */
+  /** Consecutive automatic failure ceiling before tripping the dual circuit breaker (default `3`). */
   maxConsecutiveFailures?: number;
-  /** Optional cold-cache pre-turn observation masking config. */
-  preTurnMaskObservations?: CompiledPreTurnMaskObservations;
-  /** Ordered compiled pipeline steps when compiled from `system_config.yaml`. */
-  steps?: readonly CompiledCompactionStep[];
-  /** True when `steps` was explicitly configured in `system_config.yaml`. */
-  hasExplicitSteps?: boolean;
-  /** Scratchpad-substituted default zero-LLM handoff template. */
-  zeroLlmHandoffNote?: string;
-  /** Deterministic SHA-256 digest of the accepted compaction config. */
+  /** Deterministic pre-summary tool-output pruning settings (Stage 1). */
+  pruneToolOutputs?: ResolvedPruneToolOutputs;
+  /** Verbatim recent-turn retention token budget (default `0`). */
+  retainTokens?: number;
+  /** Optional auxiliary summarization model `{ provider, model_id }`. */
+  summarizeModel?: ModelRef;
+  /** Confined working-state restoration toggles (Stage 3). */
+  restoreState?: ResolvedRestoreState;
+  /** Full resolved two-layer compaction policy when supplied by `Agent`. */
+  policy?: ResolvedCompactionPolicy;
+  /** Deterministic SHA-256 digest of the resolved compaction policy. */
   configDigest?: string;
 }
 
@@ -212,6 +228,10 @@ export interface OpenedContext {
   maxTurns?: number;
   /** Compaction settings of this context (thresholds, mode, Prompt). */
   compaction?: CompactionSettings;
+  /** Commits staged target resources (environment/hooks/meta) once durable closure succeeds. */
+  onCommit?: () => void;
+  /** Discards staged target resources if compaction aborts or fails before closure. */
+  onAbort?: () => void;
 }
 
 /** What {@link ContextEngineDeps.openNextContext} is called with. */
@@ -241,6 +261,8 @@ export interface RunOptions {
   preToolUse?: PreToolUseFn;
   /** User-prompt hook consult, called once with this call's Prompt after it is written and before the first request — never for a call with no new input, which has no Prompt; its records follow the Prompt on the stream and in the Trace, and the user texts among them join the request input (see {@link UserPromptFn}). */
   userPrompt?: UserPromptFn;
+  /** Compaction trigger hooks consulted at turn/Task checkpoints when built-in triggers did not fire (PRFC-0046). */
+  compactionHooks?: readonly CompactionHook[];
 }
 
 /**
@@ -270,22 +292,14 @@ export interface EngineInitialState {
   lastRequestTotal?: number;
   /** Recovered from a completed compaction: the context is already closed, so rotate the Trace file (index+1, writing session_meta) before the first write. */
   pendingTraceRotation?: boolean;
-  /** Retained cross-shard canonical turns seeded when resuming a `keep_tail` context. */
+  /** Carried pre-open turns recovered from the shard. */
   retainedTurns?: CanonicalTurn[];
   /** Local committed canonical turns recovered from the open shard. */
   localTurns?: CanonicalTurn[];
   /** Extracted shard-head opening without `[Carried user request]` items. */
   priorOpening?: AmspRecord | null;
-  /** Total committed turn counts of predecessor shards referenced by `retainedTurns`. */
-  shardTotalTurns?: ReadonlyMap<number, number>;
-  /** Cumulative open-shard `request_begin.masked_slots`. */
-  maskedSlots?: string[];
-  /** Cumulative open-shard `request_begin.stripped_image_slots`. */
-  strippedImageSlots?: string[];
-  /** Persisted circuit-breaker and `no_reclaim` state recovered on resume. */
+  /** Recovered dual circuit-breaker state from Trace records. */
   compactionState?: CompactionRuntimeState;
-  /** Latest upstream provider dispatch/end timestamp (ms) on the active model prefix, for `pre_turn` idle checks. */
-  lastProviderDispatchEndMs?: number;
   /** Whether the resumed context's active model accepts image inputs (`true` unless explicitly `false`). */
   modelHasVision?: boolean;
 }
@@ -357,7 +371,10 @@ export interface ContextEngineDeps {
    * filling `template` (CompactionSettings.handoffNote) when one is given. Absent or throwing,
    * the engine writes a bare note of its own.
    */
-  buildHandoff?: (template?: string) => AmspRecord | Promise<AmspRecord>;
+  buildHandoff?: (
+    template?: string,
+    error?: { errorCode?: ErrorCode; errorMessage?: string },
+  ) => AmspRecord | Promise<AmspRecord>;
   /**
    * Live compaction settings, re-read at every point the engine consults them for a decision:
    * the post-request checkpoint (threshold and turn count), and the start of a compaction
@@ -429,13 +446,13 @@ export interface ContextEngineDeps {
    * embedders).
    */
   backgroundNotices?: { drain(): AmspRecord[]; pending(): number };
-  /** Workspace root directory for `mask_observations.dedupe_file_reads` and `restore_state`. */
+  /** Workspace root directory for `prune_tool_outputs` file-read dedup and `restore_state`. */
   workspaceDir?: string;
-  /** Session-scoped scratchpad directory (`<agentDir>/scratchpad/<sessionId>`) for `restore_state.scratchpad_files`. */
+  /** Session-scoped scratchpad directory (`<agentDir>/scratchpad/<sessionId>`) for `restore_state.scratchpad_plan`. */
   sessionScratchpadDir?: string;
   /** Live getter returning the Session's current confined restoration policy (`denyAll`, `maskPaths`, `protectedPaths`). */
   restorationPolicy?: () => RestorationPolicy | undefined;
-  /** Optional builder for isolated compaction clients (`summarize.model` and `overflow_trim_head` retries). */
+  /** Optional builder for isolated compaction clients (`summarize_model` and `overflow_trim_head` retries). */
   createIsolatedCompactionClient?: (
     req: IsolatedCompactionClientRequest,
   ) => Promise<IsolatedCompactionClientHandle | null>;
@@ -527,8 +544,6 @@ interface TurnOptions {
   handOff?: boolean;
   /** A compaction's request: calls collected, not run; no turn counted (see streamsInSpan). */
   span?: boolean;
-  /** Already-persisted `request_begin` record when `pre_turn.mask_observations` wrote it ahead of `setHistory`. */
-  preWrittenRequestBegin?: AmspRecord | undefined;
 }
 
 /**
@@ -626,30 +641,22 @@ export class ContextEngine {
   private steeringQueue: AmspRecord[][] = [];
   /** Whether a `run` is currently in flight (gates `steer`; compaction does not count). */
   private taskRunning = false;
-  /** Retained cross-shard canonical turns inherited by the active context (`keep_tail`). */
+  /** Carried pre-open canonical turns inherited by the active context. */
   private retainedTurns: CanonicalTurn[] = [];
   /** Committed local canonical turns recorded on the active shard. */
   private localTurns: CanonicalTurn[] = [];
-  /** Predecessor shard total committed-turn counts referenced by `retainedTurns`. */
-  private shardTotalTurns: Map<number, number> = new Map();
   /** Shard-head opening record (`openingWithoutCarried`) active across this shard's turns. */
   private activePriorOpening: AmspRecord | null = null;
-  /** Cumulative `masked_slots` active on the current shard. */
-  private activeMaskedSlots: string[] = [];
-  /** Cumulative `stripped_image_slots` active on the current shard. */
-  private activeStrippedImageSlots: string[] = [];
-  /** Circuit-breaker and `no_reclaim` state across the Session. */
+  /** Dual circuit-breaker and `no_reclaim` state across the Session. */
   private compactionState: CompactionRuntimeState;
+  /** Queued on-demand compaction (`penguin session compact` or deferred discard-mode hook), cancelled on Task abort. */
+  private queuedCompact: { reason: "manual" | "hook"; focus?: string } | null = null;
   /** Mandatory minimal token floor when `noReclaimArmed` is set. */
   private noReclaimFloor = 0;
-  /** Latest upstream provider dispatch/completion timestamp (ms) on the active model prefix. */
-  private lastProviderDispatchEndMs = 0;
-  /** Compaction settings returned by the latest `openNextContext`, applied at `adoptPipelineContext`. */
+  /** Compaction settings returned by the latest `openNextContext`, applied at `adoptContext`. */
   private pendingOpenedCompaction: CompactionSettings | undefined;
   /** Whether the active model accepts image inputs (`true` unless explicitly `false`). */
   private currentModelHasVision = true;
-  /** Set when `pre_turn.mask_observations` persisted a mask record before `setHistory` threw, requiring reseed before next dispatch. */
-  private pendingHistoryReseed = false;
   /** Structured opening state held while `pendingTraceRotation` is armed for deferred Turn-1 headroom re-trim. */
   private pendingTrimState: PendingTurnOneTrimState | null = null;
   /** Progress cursor (`-1` before `rotate()`, `0..N` during header writes) for custom `TraceSink`s without `rotateWithHeader`. */
@@ -665,6 +672,67 @@ export class ContextEngine {
     return { ...this.compactionState };
   }
 
+  /** Queues an on-demand compaction for the next turn checkpoint (replacing any earlier queued focus). */
+  queueCompact(focus?: string): void {
+    const normalized = validateCompactFocusInput(focus);
+    this.queuedCompact =
+      normalized !== undefined ? { reason: "manual", focus: normalized } : { reason: "manual" };
+  }
+
+  /** Cancels any pending queued compaction (e.g. when a running Task aborts before reaching a checkpoint). */
+  cancelQueuedCompact(): void {
+    this.queuedCompact = null;
+  }
+
+  /** Whether an on-demand compaction is currently queued on the running Task. */
+  hasQueuedCompact(): boolean {
+    return this.queuedCompact !== null;
+  }
+
+  /** Live snapshot of Task/queue/steering/notice state for dry-run preview consistency. */
+  liveCheckpointState(): {
+    taskRunning: boolean;
+    hasQueuedCompact: boolean;
+    queuedCompactReason?: "manual" | "hook";
+    queuedCompactFocus?: string;
+    hasSteering: boolean;
+    hasPendingNotices: boolean;
+  } {
+    return {
+      taskRunning: this.taskRunning,
+      hasQueuedCompact: this.queuedCompact !== null,
+      ...(this.queuedCompact !== null ? { queuedCompactReason: this.queuedCompact.reason } : {}),
+      ...(this.queuedCompact?.focus !== undefined
+        ? { queuedCompactFocus: this.queuedCompact.focus }
+        : {}),
+      hasSteering: this.steeringQueue.length > 0,
+      hasPendingNotices: this.pendingNoticeCount() > 0,
+    };
+  }
+
+  /** Current compaction metrics snapshot for `stop` hooks and diagnostics. */
+  compactionMetrics(): {
+    contextTokens: number;
+    compactionThreshold: number;
+    contextWindow: number;
+    sessionTurns: number;
+    mode: CompactionMode | undefined;
+  } {
+    const window =
+      resolveContextWindow(
+        this.contextMeta && isSessionMeta(this.contextMeta)
+          ? this.contextMeta.payload.model_context_window
+          : undefined,
+      ) ?? 128_000;
+    return {
+      contextTokens: this.lastRequestTotal,
+      compactionThreshold: this.compaction?.maxContextLength ?? -1,
+      contextWindow: window,
+      sessionTurns: this.sessionTurns,
+      mode: this.compaction?.mode,
+    };
+  }
+
   /** Resets circuit-breaker counters and `no_reclaim` (e.g., on `session_update`). */
   async notifyModelUpdated(): Promise<void> {
     this.compactionState.consecutiveSummarizeFailures = 0;
@@ -672,11 +740,6 @@ export class ContextEngine {
     this.compactionState.consecutiveFatalRotations = 0;
     this.compactionState.noReclaimArmed = false;
     this.noReclaimFloor = 0;
-    await this.persistCompactionState();
-  }
-
-  private nowMs(): number {
-    return this.deps.nowMs?.() ?? Date.now();
   }
 
   /**
@@ -723,14 +786,25 @@ export class ContextEngine {
     this.contextRecords = deps.toolList ? [deps.toolList] : [];
     const init = deps.initialState;
     this.compactionState = init?.compactionState
-      ? { ...init.compactionState }
-      : defaultCompactionRuntimeState(deps.compaction?.configDigest);
+      ? {
+          ...init.compactionState,
+          ...(init.compactionState.configDigest === undefined &&
+          deps.compaction?.configDigest !== undefined
+            ? { configDigest: deps.compaction.configDigest }
+            : {}),
+        }
+      : {
+          consecutiveSummarizeFailures: 0,
+          consecutiveFatalRotations: 0,
+          noReclaimArmed: false,
+          ...(deps.compaction?.configDigest !== undefined
+            ? { configDigest: deps.compaction.configDigest }
+            : {}),
+        };
     // Session resumption: apply the initial state derived from replay.
     if (init) {
       this.pendingCarryOver = init.carryOver ?? [];
       this.pendingSummary = init.pendingSummary ?? null;
-      // A resumed context that has not completed a turn still opens with its summary: the one
-      // already on its own file, or the one a closed file left pending.
       this.openingSummary = init.openingSummary ?? this.pendingSummary;
       this.sessionTurns = init.sessionTurns ?? 0;
       this.fromCompaction = init.fromCompaction ?? false;
@@ -739,15 +813,11 @@ export class ContextEngine {
       this.pendingTraceRotation = init.pendingTraceRotation ?? false;
       this.retainedTurns = (init.retainedTurns ?? []).map(cloneCanonicalTurn);
       this.localTurns = (init.localTurns ?? []).map(cloneCanonicalTurn);
-      this.shardTotalTurns = new Map(init.shardTotalTurns ?? []);
       this.activePriorOpening =
         init.priorOpening !== undefined ? init.priorOpening : (this.openingSummary ?? null);
-      this.activeMaskedSlots = [...(init.maskedSlots ?? [])];
-      this.activeStrippedImageSlots = [...(init.strippedImageSlots ?? [])];
       this.noReclaimFloor = this.compactionState.noReclaimArmed
         ? (this.compactionState.noReclaimFloor ?? init.lastRequestTotal ?? 0)
         : 0;
-      this.lastProviderDispatchEndMs = init.lastProviderDispatchEndMs ?? 0;
     }
     this.currentModelHasVision = (init?.modelHasVision ?? deps.modelHasVision) !== false;
   }
@@ -789,6 +859,7 @@ export class ContextEngine {
     } finally {
       this.taskRunning = false;
       this.steeringQueue = [];
+      this.queuedCompact = null;
     }
   }
 
@@ -1012,12 +1083,17 @@ export class ContextEngine {
     // If `_002.jsonl` was already published on an earlier failed/aborted Turn-1 attempt and new
     // Turn-1 inputs overflow `hardLimit` while `retainedTurns` are still held, rotate append-only
     // to `_003.jsonl` carrying the unanswered `_002.jsonl` human inputs in `[Carried user request]`.
+    const hasPendingToolOutputsAtStart = nextInput.some(
+      (m) => (m.payload as { type?: string }).type === "tool_call_output",
+    );
     if (
       !this.pendingTraceRotation &&
       this.fromCompaction &&
       this.localTurns.length === 0 &&
       this.retainedTurns.length > 0 &&
       this.compaction &&
+      this.compaction.mode !== "discard" &&
+      !hasPendingToolOutputsAtStart &&
       this.deps.openNextContext
     ) {
       const overHard = this.exceedsActiveHardLimit(nextInput);
@@ -1030,11 +1106,14 @@ export class ContextEngine {
         if (rotated.status === "completed") {
           yield* this.openPendingContext();
           nextInput = [
-            ...(rotated.wirePendingOpening ? [rotated.wirePendingOpening] : []),
-            ...rotated.nextCarryOver,
+            ...(rotated.pendingOpening ? [rotated.pendingOpening] : []),
+            ...(rotated.postRotationCarryOver ?? []),
+            ...nextInput.filter(
+              (m) => (m.payload as { type?: string }).type !== "tool_call_output",
+            ),
           ];
         } else if (rotated.status === "aborted") {
-          this.pendingCarryOver = rotated.pending;
+          this.pendingCarryOver = nextInput;
           yield* this.emitAbort("compaction_interrupted");
           return { kind: "abort", errorCode: "compaction_interrupted" };
         }
@@ -1060,148 +1139,26 @@ export class ContextEngine {
       }
       turnCount += 1;
 
-      // If an earlier cold-cache `pre_turn` persisted a mask record before `setHistory` threw,
-      // reseed the live client from the already-masked canonical state before dispatching.
-      if (this.pendingHistoryReseed && typeof this.llm.setHistory === "function") {
-        const activeModel = this.activeModelFromMeta();
-        const combined = [...this.retainedTurns, ...this.localTurns];
-        const projected = projectTurnsForModel(combined, [], {
-          ...(activeModel !== undefined ? { targetModel: activeModel } : {}),
-          targetVision: this.currentModelHasVision,
-        });
-        const rLen = this.retainedTurns.length;
-        const assembled = assembleHistoryAndCarryOver({
-          priorOpening: this.activePriorOpening,
-          retainedTurns: projected.turns.slice(0, rLen),
-          localTurns: projected.turns.slice(rLen),
-          pendingUserInputs: [],
-        });
-        try {
-          this.llm.setHistory(assembled.history);
-          this.pendingHistoryReseed = false;
-          const finalOut =
-            projected.turns.length > 0
-              ? projected.turns[projected.turns.length - 1]!.toolOutputs
-              : [];
-          nextInput = replaceLeadingToolOutputs(nextInput, finalOut);
-        } catch (err) {
-          const errorMessage = messageOf(err);
-          const level = this.effectiveThinkingLevel();
-          const startEvt = requestBegin(level);
-          yield startEvt;
-          await this.write(startEvt);
-          const stopEvt = requestEnd("fatal", { errorCode: "invalid_input", errorMessage });
-          yield stopEvt;
-          await this.write(stopEvt);
-          this.pendingCarryOver = nextInput;
-          return { kind: "llm_failure", errorCode: "invalid_input", errorMessage };
-        }
-      }
-
-      // Cold-cache `pre_turn.mask_observations` (only before attempt 1, never between in-turn retries).
-      let preWrittenBeginForAttemptOne: AmspRecord | undefined;
-      if (
-        this.retainedTurns.length + this.localTurns.length > 0 &&
-        typeof this.llm.setHistory === "function" &&
-        this.lastProviderDispatchEndMs > 0
-      ) {
-        const elapsedIdleMs = this.nowMs() - this.lastProviderDispatchEndMs;
-        if (elapsedIdleMs >= 5 * 60_000) {
-          await this.refreshCompaction();
-          const preCfg = this.compaction?.preTurnMaskObservations;
-          if (preCfg) {
-            const evalRes = evaluateColdCachePreTurn({
-              config: preCfg,
-              elapsedIdleMs,
-              priorOpening: this.activePriorOpening,
-              retainedTurns: this.retainedTurns,
-              localTurns: this.localTurns,
-              existingMaskedSlots: this.activeMaskedSlots,
-              existingStrippedImageSlots: this.activeStrippedImageSlots,
-              workspaceDir: this.currentWorkspaceDir(),
-              activeModel: this.activeModelFromMeta(),
-              targetVision: this.currentModelHasVision,
-            });
-            if (evalRes !== null) {
-              const level = this.effectiveThinkingLevel();
-              const maskedBegin = requestBegin(level, {
-                ...(evalRes.newlyMaskedSlots.length > 0
-                  ? { maskedSlots: evalRes.newlyMaskedSlots }
-                  : {}),
-                ...(evalRes.newlyStrippedImageSlots.length > 0
-                  ? { strippedImageSlots: evalRes.newlyStrippedImageSlots }
-                  : {}),
-              });
-              let applyMask = true;
-              if (this.deps.trace) {
-                await this.rotateIfPending();
-                const persistedMasked = await this.writeStrict(maskedBegin);
-                if (persistedMasked) {
-                  preWrittenBeginForAttemptOne = maskedBegin;
-                } else {
-                  applyMask = false;
-                  const plainBegin = requestBegin(level);
-                  const persistedPlain = await this.writeStrict(plainBegin);
-                  if (!persistedPlain) {
-                    const errorMessage =
-                      "Failed to persist request_begin to Trace before dispatch.";
-                    yield plainBegin;
-                    yield requestEnd("fatal", { errorMessage });
-                    this.pendingCarryOver = nextInput;
-                    return { kind: "llm_failure", errorMessage };
-                  }
-                  preWrittenBeginForAttemptOne = plainBegin;
-                }
-              }
-              if (applyMask) {
-                this.retainedTurns = evalRes.maskedRetainedTurns;
-                this.localTurns = evalRes.maskedLocalTurns;
-                this.activeMaskedSlots = evalRes.allMaskedSlots;
-                this.activeStrippedImageSlots = evalRes.allStrippedImageSlots;
-                this.pendingHistoryReseed = true;
-                try {
-                  this.llm.setHistory(evalRes.newHistory);
-                  this.pendingHistoryReseed = false;
-                } catch (err) {
-                  const errorMessage = messageOf(err);
-                  if (preWrittenBeginForAttemptOne) yield preWrittenBeginForAttemptOne;
-                  else yield maskedBegin;
-                  const fatalStop = requestEnd("fatal", {
-                    errorCode: "invalid_input",
-                    errorMessage,
-                  });
-                  yield fatalStop;
-                  await this.write(fatalStop);
-                  this.pendingCarryOver = nextInput;
-                  return { kind: "llm_failure", errorCode: "invalid_input", errorMessage };
-                }
-                nextInput = replaceLeadingToolOutputs(nextInput, evalRes.finalTurnToolOutputs);
-                if (!preWrittenBeginForAttemptOne) {
-                  preWrittenBeginForAttemptOne = maskedBegin;
-                }
-              }
-            }
-          }
-        }
-      }
-
       // Deterministic finite `window_ceiling` guard before attempt 1.
+      // Never run `discard` mid-Task or while tool outputs are active: `discard` is strictly
+      // deferred to natural Task boundaries so an active tool call/result is never wiped.
       const windowOverflow = this.checkPreDispatchWindowCeiling(nextInput);
       if (windowOverflow.exceeded) {
+        const hasToolOuts = nextInput.some(
+          (m) => (m.payload as { type?: string }).type === "tool_call_output",
+        );
+        const allowDiscardHere =
+          this.compaction?.mode !== "discard" ||
+          (turnCount === 1 &&
+            !hasToolOuts &&
+            this.steeringQueue.length === 0 &&
+            this.pendingNoticeCount() === 0);
         if (
           this.retainedTurns.length + this.localTurns.length > 0 &&
           this.compaction &&
+          allowDiscardHere &&
           this.deps.openNextContext
         ) {
-          if (preWrittenBeginForAttemptOne) {
-            yield preWrittenBeginForAttemptOne;
-            const cancelPre = requestEnd("aborted", {
-              errorMessage: "Superseded by pre-dispatch window compaction.",
-            });
-            yield cancelPre;
-            await this.write(cancelPre);
-            preWrittenBeginForAttemptOne = undefined;
-          }
           const shed = yield* this.runCompactionPipeline("context", nextInput, {
             signal,
             approve,
@@ -1210,11 +1167,14 @@ export class ContextEngine {
           if (shed.status === "completed") {
             yield* this.openPendingContext();
             nextInput = [
-              ...(shed.wirePendingOpening ? [shed.wirePendingOpening] : []),
-              ...shed.nextCarryOver,
+              ...(shed.pendingOpening ? [shed.pendingOpening] : []),
+              ...(shed.postRotationCarryOver ?? []),
+              ...nextInput.filter(
+                (m) => (m.payload as { type?: string }).type !== "tool_call_output",
+              ),
             ];
           } else if (shed.status === "aborted") {
-            this.pendingCarryOver = shed.pending;
+            this.pendingCarryOver = nextInput;
             yield* this.emitAbort("compaction_interrupted");
             return { kind: "abort", errorCode: "compaction_interrupted" };
           }
@@ -1224,9 +1184,9 @@ export class ContextEngine {
           const errorMessage =
             "Input exceeds model context window ceiling with no evictable conversation history.";
           const level = this.effectiveThinkingLevel();
-          const startEvt = preWrittenBeginForAttemptOne ?? requestBegin(level);
+          const startEvt = requestBegin(level);
           yield startEvt;
-          if (!preWrittenBeginForAttemptOne) await this.write(startEvt);
+          await this.write(startEvt);
           const stopEvt = requestEnd("fatal", { errorCode: "invalid_input", errorMessage });
           yield stopEvt;
           await this.write(stopEvt);
@@ -1246,15 +1206,12 @@ export class ContextEngine {
 
       for (;;) {
         const resend = attempts + 1 < this.maxTurnAttempts;
-        const preWrittenForThisAttempt = attempts === 0 ? preWrittenBeginForAttemptOne : undefined;
-        preWrittenBeginForAttemptOne = undefined;
         turn = yield* this.runTurn(attemptInput, {
           approve,
           preToolUse,
           signal,
           attempts,
           resend,
-          preWrittenRequestBegin: preWrittenForThisAttempt,
           handOff:
             this.sessionTurns > 0 &&
             this.compaction !== undefined &&
@@ -1303,9 +1260,7 @@ export class ContextEngine {
             return { kind: "compaction_failure", errorMessage: handed.errorMessage };
           }
           handoffs += 1;
-          nextInput = handed.opening
-            ? [handed.opening, ...refusedTextInputs]
-            : [...refusedTextInputs];
+          nextInput = [...handed.carryOver, ...refusedTextInputs];
           attemptInput = nextInput;
           failedTurns.length = 0;
           consecutive = 0;
@@ -1354,39 +1309,169 @@ export class ContextEngine {
         }
       }
 
-      // Compaction checkpoint: after every LLM Request produces token_usage. This also
-      // applies mid-Task — when runTurn returns, all of this turn's
-      // tool results are ready and paired with their tool_call.
+      // Compaction checkpoint (PRFC-0046): evaluated after every completed ordinary turn when
+      // `sessionTurns >= 1`, in priority order:
+      // 1. Queued on-demand compaction (`reason: "manual"`)
+      // 2. Hard context threshold (`reason: "context"`)
+      // 3. Post-turn soft threshold (`reason: "context"`, natural Task boundary only)
+      // 4. Turn-count threshold (`reason: "turns"`)
+      // 5. Custom `compaction` trigger hooks (`reason: "hook"`, only when 1-4 did not fire)
+      // In `mode === "discard"`, EVERY trigger defers until a natural Task boundary.
       const midTask = turn.toolOutputs.length > 0;
       await this.refreshCompaction();
       const atTaskBoundary =
         !midTask && this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0;
-      const compactionReason = this.compactionTrigger(atTaskBoundary);
-      if (compactionReason) {
-        const mode = this.compaction!.mode;
+      const mode = this.compaction?.mode;
+
+      let trigger: {
+        reason: CompactionReason;
+        focus?: string;
+        isPostTurnTrigger?: boolean;
+      } | null = null;
+
+      if (this.sessionTurns >= 1 && this.compaction && this.deps.openNextContext) {
+        if (this.queuedCompact !== null) {
+          if (mode !== "discard" || atTaskBoundary) {
+            const queued = this.queuedCompact;
+            this.queuedCompact = null;
+            trigger = {
+              reason: queued.reason,
+              ...(mode !== "discard" && queued.focus !== undefined ? { focus: queued.focus } : {}),
+            };
+          }
+        } else {
+          const builtin = this.compactionTrigger(atTaskBoundary);
+          if (builtin !== null) {
+            trigger = builtin;
+          } else if (
+            opts?.compactionHooks &&
+            opts.compactionHooks.length > 0 &&
+            !(
+              this.deps.sessionMeta &&
+              isSessionMeta(this.deps.sessionMeta) &&
+              this.deps.sessionMeta.payload.source === "subagent"
+            ) &&
+            this.compactionState.consecutiveFatalRotations <
+              (this.compaction.maxConsecutiveFailures ??
+                DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES)
+          ) {
+            const metrics = this.compactionMetrics();
+            const hookOutcome = await runCompactionHooks(opts.compactionHooks, {
+              sessionId: this.currentSessionId(),
+              ...(this.deps.trace?.currentPath?.() !== undefined
+                ? { tracePath: this.deps.trace.currentPath() }
+                : {}),
+              ...(this.deps.sessionScratchpadDir !== undefined
+                ? { scratchpadDir: this.deps.sessionScratchpadDir }
+                : {}),
+              phase: atTaskBoundary ? "task_end" : "turn_end",
+              contextTokens: metrics.contextTokens,
+              compactionThreshold: metrics.compactionThreshold,
+              contextWindow: metrics.contextWindow,
+              sessionTurns: metrics.sessionTurns,
+              ...(signal !== undefined ? { signal } : {}),
+            });
+            for (const ev of hookOutcome.events) {
+              yield ev;
+              await this.write(ev);
+            }
+            const postHookBoundary =
+              !midTask && this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0;
+            // Re-check for a higher-priority manual compaction queued while awaiting the hook.
+            const liveQueued = this.queuedCompact as {
+              reason: "manual" | "hook";
+              focus?: string;
+            } | null;
+            if (liveQueued !== null && liveQueued.reason === "manual") {
+              if (mode !== "discard" || postHookBoundary) {
+                this.queuedCompact = null;
+                trigger = {
+                  reason: "manual",
+                  ...(mode !== "discard" && liveQueued.focus !== undefined
+                    ? { focus: liveQueued.focus }
+                    : {}),
+                };
+              }
+            } else if (hookOutcome.compact) {
+              if (mode === "discard" && !postHookBoundary) {
+                if (liveQueued?.reason !== "manual") {
+                  this.queuedCompact = { reason: "hook" };
+                }
+              } else {
+                trigger = {
+                  reason: "hook",
+                  ...(mode !== "discard" && hookOutcome.focus !== undefined
+                    ? { focus: hookOutcome.focus }
+                    : {}),
+                };
+              }
+            }
+          }
+        }
+      }
+
+      if (trigger) {
         if (mode === "discard") {
-          if (atTaskBoundary) {
-            const result = yield* this.runCompactionPipeline(compactionReason, [], {
+          // Re-verify natural Task boundary right before discard (steering/notices may have
+          // arrived while awaiting compaction hooks).
+          const stillAtTaskBoundary =
+            !midTask && this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0;
+          if (!stillAtTaskBoundary) {
+            if (
+              trigger.reason === "manual" ||
+              (trigger.reason === "hook" && this.queuedCompact?.reason !== "manual")
+            ) {
+              this.queuedCompact = {
+                reason: trigger.reason,
+                ...(trigger.focus !== undefined ? { focus: trigger.focus } : {}),
+              };
+            }
+          } else {
+            const result = yield* this.runCompactionPipeline(trigger.reason, [], {
               modeOverride: "discard",
               signal,
               approve,
             });
             if (result.status === "completed") {
-              this.pendingSummary = result.wirePendingOpening;
-              this.pendingCarryOver = result.nextCarryOver;
-              return null;
+              if (this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0) {
+                this.pendingSummary = result.pendingOpening ?? null;
+                this.pendingCarryOver = [...(result.postRotationCarryOver ?? [])];
+                return null;
+              }
+              // Steering or background notices arrived during the discard rotation: open the
+              // new context and drain them cleanly instead of discarding or stranding them.
+              yield* this.openPendingContext();
+              const injected = [
+                ...(yield* this.deliverBackgroundNotices()),
+                ...(yield* this.deliverSteering()),
+              ];
+              nextInput = [
+                ...(result.pendingOpening ? [result.pendingOpening] : []),
+                ...(result.postRotationCarryOver ?? []),
+                ...injected,
+              ];
+              if (nextInput.length === 0) {
+                return null;
+              }
+              continue;
             }
           }
         } else {
           const result = yield* this.runCompactionPipeline(
-            compactionReason,
+            trigger.reason,
             midTask ? turn.toolOutputs : [],
-            { signal, approve },
+            {
+              signal,
+              approve,
+              ...(trigger.focus !== undefined ? { focus: trigger.focus } : {}),
+              ...(trigger.isPostTurnTrigger ? { isPostTurnTrigger: true } : {}),
+            },
           );
           if (result.status === "completed") {
+            const carryOver = result.postRotationCarryOver ?? [];
             if (!midTask && this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0) {
-              this.pendingSummary = result.wirePendingOpening;
-              this.pendingCarryOver = result.nextCarryOver;
+              this.pendingSummary = result.pendingOpening ?? null;
+              this.pendingCarryOver = [...carryOver];
               return null;
             }
             yield* this.openPendingContext();
@@ -1395,8 +1480,8 @@ export class ContextEngine {
               ...(yield* this.deliverSteering()),
             ];
             nextInput = [
-              ...(result.wirePendingOpening ? [result.wirePendingOpening] : []),
-              ...result.nextCarryOver,
+              ...(result.pendingOpening ? [result.pendingOpening] : []),
+              ...carryOver,
               ...injected,
             ];
             if (nextInput.length === 0) {
@@ -1404,7 +1489,12 @@ export class ContextEngine {
             }
             continue;
           }
-          this.pendingCarryOver = result.pending;
+          this.pendingCarryOver =
+            result.remainingCarryOver !== undefined
+              ? result.remainingCarryOver
+              : midTask
+                ? turn.toolOutputs
+                : [];
           if (midTask) {
             if (result.status === "aborted") {
               yield* this.emitAbort("compaction_interrupted");
@@ -1416,6 +1506,7 @@ export class ContextEngine {
             };
           }
           if (result.status === "aborted") return null;
+          if (result.status === "fatal") return null;
         }
       }
 
@@ -1521,6 +1612,8 @@ export class ContextEngine {
     pinnedCompaction?: CompactionSettings | undefined;
     /** Skip in-band summarization during model switch when the outgoing model is unreachable. */
     skipUnreachableInBandSummarize?: boolean | undefined;
+    /** Optional hook invoked right before `opened.onCommit()` (e.g. persisting `session_update` before adopting a switched model). */
+    beforeCommit?: (() => Promise<void>) | undefined;
   }): AsyncGenerator<AmspRecord, StopReason | undefined> {
     const normalizedFocus = validateCompactFocusInput(opts?.focus);
     const activeMode = opts?.mode ?? opts?.pinnedCompaction?.mode ?? this.compaction?.mode;
@@ -1543,6 +1636,7 @@ export class ContextEngine {
           isModelSwitch?: boolean | undefined;
           pinnedCompaction?: CompactionSettings | undefined;
           skipUnreachableInBandSummarize?: boolean | undefined;
+          beforeCommit?: (() => Promise<void>) | undefined;
         }
       | undefined,
     normalizedFocus: string | undefined,
@@ -1571,14 +1665,76 @@ export class ContextEngine {
       focus: normalizedFocus,
       isModelSwitch: opts?.isModelSwitch,
       skipUnreachableInBandSummarize: opts?.skipUnreachableInBandSummarize,
+      ...(opts?.beforeCommit !== undefined ? { beforeCommit: opts.beforeCommit } : {}),
     });
     if (result.status === "completed") {
-      this.pendingSummary = result.wirePendingOpening;
-      this.pendingCarryOver = result.nextCarryOver;
+      this.pendingSummary = result.pendingOpening ?? null;
+      const fallbackTexts =
+        result.usedFallback || effectiveMode === "discard" ? folded.filter(isTextMessage) : [];
+      this.pendingCarryOver = [...(result.postRotationCarryOver ?? []), ...fallbackTexts];
     } else {
-      this.pendingCarryOver = result.pending;
+      this.pendingCarryOver =
+        result.remainingCarryOver !== undefined ? result.remainingCarryOver : folded;
     }
     return result.status;
+  }
+
+  /**
+   * Hook-triggered compaction at Task end (e.g. `stop` hook returning `compact: true`).
+   * Enforces the `sessionTurns >= 1` zero-turn loop guard, fatal circuit-breaker ceiling,
+   * natural-boundary deferral for `discard` mode when steering/notices are pending, and ignores
+   * `focus` in `discard` mode.
+   */
+  async *compactForHook(opts?: {
+    focus?: string;
+    signal?: AbortSignal;
+    approve?: ApproveFn;
+  }): AsyncGenerator<AmspRecord, StopReason | undefined> {
+    await this.refreshCompaction();
+    if (!this.compaction || !this.deps.openNextContext) return;
+    if (this.sessionTurns === 0) return;
+    const maxFailures =
+      this.compaction.maxConsecutiveFailures ?? DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES;
+    if (this.compactionState.consecutiveFatalRotations >= maxFailures) return;
+    const effectiveMode = this.compaction.mode;
+    if (effectiveMode === "discard") {
+      const atTaskBoundary = this.steeringQueue.length === 0 && this.pendingNoticeCount() === 0;
+      if (!atTaskBoundary) {
+        if (this.queuedCompact?.reason !== "manual") {
+          this.queuedCompact = { reason: "hook" };
+        }
+        return;
+      }
+    }
+    const focus = effectiveMode === "discard" ? undefined : opts?.focus;
+    const folded = this.pendingCarryOver;
+    this.pendingCarryOver = [];
+    const result = yield* this.runCompactionPipeline("hook", folded, {
+      modeOverride: effectiveMode,
+      ...(opts?.signal !== undefined ? { signal: opts.signal } : {}),
+      ...(opts?.approve !== undefined ? { approve: opts.approve } : {}),
+      ...(focus !== undefined ? { focus } : {}),
+    });
+    if (result.status === "completed") {
+      this.pendingSummary = result.pendingOpening ?? null;
+      const fallbackTexts =
+        result.usedFallback || effectiveMode === "discard" ? folded.filter(isTextMessage) : [];
+      this.pendingCarryOver = [...(result.postRotationCarryOver ?? []), ...fallbackTexts];
+    } else {
+      this.pendingCarryOver =
+        result.remainingCarryOver !== undefined ? result.remainingCarryOver : folded;
+    }
+    return result.status;
+  }
+
+  /** Whether compaction policy is currently configured on this engine. */
+  hasCompactionConfig(): boolean {
+    return this.compaction !== undefined;
+  }
+
+  /** Refreshes the live compaction policy from disk before strategy/checkpoint decisions. */
+  async refreshCompactionPolicy(): Promise<void> {
+    await this.refreshCompaction();
   }
 
   /**
@@ -1591,14 +1747,25 @@ export class ContextEngine {
     signal?: AbortSignal,
     handoff?: AmspRecord,
     approve?: ApproveFn,
-    switchOpts?: { skipUnreachableInBandSummarize?: boolean },
+    switchOpts?: { skipUnreachableInBandSummarize?: boolean; beforeCommit?: () => Promise<void> },
   ): AsyncGenerator<AmspRecord, StopReason> {
-    if (this.sessionTurns === 0) return yield* this.replaceContext(this.switchCarry());
-    await this.refreshCompaction();
-    if (!this.compaction) return handoff ? yield* this.handOverContext(handoff) : "fatal";
-    if (this.compaction.hasExplicitSteps && this.compaction.mode === "discard") {
-      return handoff ? yield* this.handOverContext(handoff) : "fatal";
+    if (this.sessionTurns === 0) {
+      return yield* this.replaceContext(this.switchCarry(), undefined, {
+        signal,
+        beforeCommit: switchOpts?.beforeCommit,
+      });
     }
+    await this.refreshCompaction();
+    if (!this.compaction) {
+      return handoff
+        ? yield* this.handOverContext(handoff, {
+            signal,
+            beforeCommit: switchOpts?.beforeCommit,
+          })
+        : "fatal";
+    }
+    // Explicit PRFC-0043 `"compact"` model switch summarizes on the reachable outgoing model's
+    // warm prefix even when the Agent's compaction policy is `mode: "discard"`.
     const status = yield* this.compact({
       signal,
       mode: "summarize",
@@ -1606,6 +1773,7 @@ export class ContextEngine {
       handoff,
       isModelSwitch: true,
       skipUnreachableInBandSummarize: switchOpts?.skipUnreachableInBandSummarize,
+      ...(switchOpts?.beforeCommit !== undefined ? { beforeCommit: switchOpts.beforeCommit } : {}),
     });
     return status ?? "fatal";
   }
@@ -1615,9 +1783,12 @@ export class ContextEngine {
    * no compaction pair is written. A context with completed turns is replaced by one that opens
    * with `handoff` in the summary's place; one with none is replaced as `switchContext` does.
    */
-  async *handOverContext(handoff: AmspRecord): AsyncGenerator<AmspRecord, StopReason> {
+  async *handOverContext(
+    handoff: AmspRecord,
+    opts?: { signal?: AbortSignal | undefined; beforeCommit?: (() => Promise<void>) | undefined },
+  ): AsyncGenerator<AmspRecord, StopReason> {
     const opening = this.sessionTurns > 0 ? handoff : undefined;
-    return yield* this.replaceContext(this.switchCarry(), opening);
+    return yield* this.replaceContext(this.switchCarry(), opening, opts);
   }
 
   /** A switch carries text alone: tool outputs and images stay with the context left behind. */
@@ -1634,16 +1805,15 @@ export class ContextEngine {
   private async *replaceContext(
     text: AmspRecord[],
     handoff?: AmspRecord,
+    opts?: { signal?: AbortSignal | undefined; beforeCommit?: (() => Promise<void>) | undefined },
   ): AsyncGenerator<AmspRecord, StopReason> {
     const hadRetained = handoff === undefined && this.retainedTurns.length > 0;
-    yield* this.rotate(null, handoff && (() => handoff));
+    const res = yield* this.rotate(null, handoff && (() => handoff), opts);
+    if (res.status !== "completed") return res.status;
     if (handoff) {
       this.activePriorOpening = handoff;
       this.retainedTurns = [];
       this.localTurns = [];
-      this.shardTotalTurns = new Map();
-      this.activeMaskedSlots = [];
-      this.activeStrippedImageSlots = [];
       this.pendingCarryOver = [handoff, ...text];
       return "completed";
     }
@@ -1665,16 +1835,18 @@ export class ContextEngine {
     }
     this.retainedTurns = [];
     this.localTurns = [];
-    this.shardTotalTurns = new Map();
-    this.activeMaskedSlots = [];
-    this.activeStrippedImageSlots = [];
     this.pendingCarryOver = text;
     return "completed";
   }
 
   /** Whether `record` is the text the running context opens with (a model switch's handoff, written at its file's head and streamed with it). */
   opensWith(record: AmspRecord): boolean {
-    return this.openingSummary === record;
+    if (this.openingSummary === record) return true;
+    if (!this.openingSummary || this.openingSummary.type !== record.type) return false;
+    if (this.openingSummary.timestamp !== record.timestamp) return false;
+    const a = this.openingSummary.payload as { type?: string; role?: string; text?: string };
+    const b = record.payload as { type?: string; role?: string; text?: string };
+    return a.type === "text" && b.type === "text" && a.role === b.role && a.text === b.text;
   }
 
   /** Returns the `[model_switch_from]` opening record (`handoff` or pipeline-enriched `[model_switch_from]`) when the context opened with one. */
@@ -1824,12 +1996,9 @@ export class ContextEngine {
     const drive = (async () => {
       try {
         const level = this.effectiveThinkingLevel();
-        const startEvt = opts.preWrittenRequestBegin ?? requestBegin(level);
+        const startEvt = requestBegin(level);
         queue.push(startEvt);
-        if (!opts.preWrittenRequestBegin) {
-          await this.write(startEvt);
-        }
-        this.lastProviderDispatchEndMs = this.nowMs();
+        await this.write(startEvt);
         const gen = this.llm.streamGenerate({
           newMessages: input,
           ...(signal ? { signal } : {}),
@@ -1839,7 +2008,6 @@ export class ContextEngine {
           const res = await gen.next();
           if (res.done) {
             outcome = res.value;
-            this.lastProviderDispatchEndMs = this.nowMs();
             if (!span && sawUsage && outcome.status === "completed") {
               this.sessionTurns += 1;
               this.openingSummary = null;
@@ -1848,7 +2016,6 @@ export class ContextEngine {
                   this.compactionState.noReclaimArmed = false;
                   delete this.compactionState.noReclaimFloor;
                   this.noReclaimFloor = 0;
-                  await this.persistCompactionState();
                 }
                 this.lastRequestTotal = turnRequestTotal;
               }
@@ -1960,26 +2127,28 @@ export class ContextEngine {
   }
 
   /**
-   * Executes an out-of-band isolated compaction request (`summarize.model` or `overflow_trim_head`)
+   * Executes an out-of-band isolated compaction request (`summarize_model` or `overflow_trim_head`)
    * without touching the active model client's history, `lastRequestTotal`, or `lastProviderDispatchEndMs`.
    */
   private async *runIsolatedTurn(
     isolatedLlm: LLMInterface,
     input: AmspRecord[],
     opts: {
-      attempts: number;
+      attempt: number;
+      stream: boolean;
       provider?: string;
       modelId?: string;
-      retryInMs: (outcome: LLMOutcome) => number | undefined;
       signal?: AbortSignal;
     },
   ): AsyncGenerator<AmspRecord, CompactionTurnResult> {
     const partials = { text: false, thinking: false };
     const toolCalls: AmspRecord<ToolCallPayload>[] = [];
-    const assistantSegments: AmspRecord[] = [];
+    const assistantRecords: AmspRecord[] = [];
+    let text = "";
     let outcome: LLMOutcome = { status: "completed" };
-    let receivedContent = false;
 
+    // Persist `request_begin(isolated: true)` BEFORE any isolated prompt record so a crash
+    // mid-write never leaves an untagged prompt in pending input (PRFC-0046).
     const level = isolatedLlm.defaultThinkingLevel ?? this.effectiveThinkingLevel();
     const startEvt = requestBegin(level, {
       ...(opts.provider !== undefined ? { provider: opts.provider } : {}),
@@ -1998,53 +2167,42 @@ export class ContextEngine {
       const res = await gen.next();
       if (res.done) {
         outcome = res.value;
-        const refused = outcome.status === "fatal" && outcome.errorCode === "rejected";
-        const imageRetry = refused && hasInputImages(input);
-        if (imageRetry) {
-          outcome = {
-            status: "retryable",
-            errorCode: "image_rejected",
-            ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
-          };
-        }
-        const retryInMs = imageRetry ? 0 : opts.retryInMs(outcome);
         const stopEvt = requestEnd(outcome.status, {
           ...(outcome.errorCode !== undefined ? { errorCode: outcome.errorCode } : {}),
           ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
-          ...(outcome.status !== "completed" || opts.attempts > 0
-            ? { attempt: opts.attempts + 1 }
-            : {}),
-          ...(retryInMs !== undefined ? { retryInMs } : {}),
+          ...(outcome.status !== "completed" || opts.attempt > 1 ? { attempt: opts.attempt } : {}),
         });
         yield stopEvt;
         await this.write(stopEvt);
         break;
       }
       const msg = res.value;
-      receivedContent = true;
       const usage = this.observeTokenUsage(msg) !== null;
-      if (usage || streamsInSpan(msg, partials)) {
+      if (usage || (opts.stream && streamsInSpan(msg, partials))) {
         yield msg;
       }
       await this.write(msg);
-      if (
-        isCompleteModelMessage(msg) &&
-        (msg.payload.type === "thinking" || msg.payload.type === "text")
-      ) {
-        assistantSegments.push(msg);
-      }
-      if (isCompleteModelMessage(msg) && msg.payload.type === "tool_call") {
-        if (isInterruptedToolCall(msg)) continue;
-        toolCalls.push(msg as AmspRecord<ToolCallPayload>);
+      if (isCompleteModelMessage(msg)) {
+        if (msg.payload.type === "text") {
+          text += msg.payload.text;
+          assistantRecords.push(msg);
+        } else if (msg.payload.type === "thinking" || msg.payload.type === "inline_thinking") {
+          assistantRecords.push(msg);
+        } else if (msg.payload.type === "tool_call") {
+          if (isInterruptedToolCall(msg)) continue;
+          toolCalls.push(msg as AmspRecord<ToolCallPayload>);
+          assistantRecords.push(msg);
+        }
       }
     }
 
     return {
-      toolOutputs: [],
+      status: outcome.status,
+      ...(outcome.errorCode !== undefined ? { errorCode: outcome.errorCode } : {}),
+      ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
+      text,
       toolCalls,
-      assistantSegments,
-      receivedContent,
-      outcome,
+      assistantRecords,
     };
   }
 
@@ -2194,17 +2352,19 @@ export class ContextEngine {
     if (!this.compaction || !this.deps.readCompaction) return;
     try {
       const next = await this.deps.readCompaction();
-      if (
-        next.configDigest !== undefined &&
-        next.configDigest !== this.compactionState.configDigest
-      ) {
-        this.compactionState.consecutiveSummarizeFailures = 0;
-        delete this.compactionState.lastSummarizeErrorCode;
-        this.compactionState.consecutiveFatalRotations = 0;
-        this.compactionState.noReclaimArmed = false;
-        this.noReclaimFloor = 0;
-        this.compactionState.configDigest = next.configDigest;
-        await this.persistCompactionState();
+      if (next.configDigest !== undefined) {
+        if (this.compactionState.configDigest === undefined) {
+          // First refresh after initialization/resume: record baseline digest without
+          // clearing recovered circuit-breaker counters.
+          this.compactionState.configDigest = next.configDigest;
+        } else if (next.configDigest !== this.compactionState.configDigest) {
+          this.compactionState.consecutiveSummarizeFailures = 0;
+          delete this.compactionState.lastSummarizeErrorCode;
+          this.compactionState.consecutiveFatalRotations = 0;
+          this.compactionState.noReclaimArmed = false;
+          this.noReclaimFloor = 0;
+          this.compactionState.configDigest = next.configDigest;
+        }
       }
       this.compaction = next;
     } catch (e) {
@@ -2218,11 +2378,13 @@ export class ContextEngine {
   }
 
   /**
-   * Checks the post-turn compaction threshold: context threshold (`"context"`, evaluated first,
-   * using `postTurnRatio` at a Task boundary unless `noReclaimArmed`) or Session turn threshold
-   * (`"turns"`), paused when `consecutiveFatalRotations >= maxConsecutiveFailures`.
+   * Checks built-in post-turn compaction thresholds in PRFC-0046 priority order:
+   * hard context threshold -> post-turn soft threshold (Task boundary only) -> turn count.
+   * Paused when `consecutiveFatalRotations >= maxConsecutiveFailures`.
    */
-  private compactionTrigger(atTaskBoundary: boolean): CompactionReason | null {
+  private compactionTrigger(
+    atTaskBoundary: boolean,
+  ): { reason: CompactionReason; isPostTurnTrigger?: boolean } | null {
     const settings = this.compaction;
     if (!settings || !this.deps.openNextContext) return null;
     const maxFailures =
@@ -2230,16 +2392,21 @@ export class ContextEngine {
     if (this.compactionState.consecutiveFatalRotations >= maxFailures) return null;
 
     if (settings.maxContextLength > 0 && !this.compactionState.noReclaimArmed) {
-      const effectiveContextLimit =
-        atTaskBoundary && settings.postTurnRatio !== undefined
-          ? Math.max(1, Math.floor(settings.postTurnRatio * settings.maxContextLength))
-          : settings.maxContextLength;
-      if (this.lastRequestTotal >= effectiveContextLimit) {
-        return "context";
+      if (this.lastRequestTotal >= settings.maxContextLength) {
+        return { reason: "context" };
+      }
+      if (atTaskBoundary && settings.postTurnRatio !== undefined) {
+        const postTurnThreshold = Math.max(
+          1,
+          Math.floor(settings.postTurnRatio * settings.maxContextLength),
+        );
+        if (this.lastRequestTotal >= postTurnThreshold) {
+          return { reason: "context", isPostTurnTrigger: true };
+        }
       }
     }
     if (settings.maxSessionTurns > 0 && this.sessionTurns >= settings.maxSessionTurns) {
-      return "turns";
+      return { reason: "turns" };
     }
     return null;
   }
@@ -2262,72 +2429,49 @@ export class ContextEngine {
   }
 
   /**
-   * Refused ordinary-request hand-off: overrides `discard` with `handoff_note`, skips `summarize`
-   * and `keep_tail`, runs `restore_state` when configured, and embeds refused human text items inside
-   * `[Carried user request]` on the rotated shard's opening.
+   * Refused ordinary-request hand-off (PRFC-0046 corner case):
+   * Always overrides `discard` so mid-Task refusal never wipes task context.
+   * When `prune_tool_outputs` is enabled and deterministic pruning shrinks the projected payload
+   * within the post-pruning window budget while reclaiming at least `compactionReserve(W)` tokens,
+   * preserves the pruned turns alongside the refusal hand-off note and authorized `restore_state`
+   * in zero LLM calls; otherwise rotates with the refusal hand-off note + bounded `restore_state`.
    */
   private async *handOffContext(
     outcome: LLMOutcome,
     refusedTextInputs: readonly AmspRecord[],
-  ): AsyncGenerator<AmspRecord, { opening: AmspRecord | null } | { errorMessage: string }> {
+  ): AsyncGenerator<AmspRecord, { carryOver: AmspRecord[] } | { errorMessage: string }> {
     await this.refreshCompaction();
     const settings = this.compaction!;
-    const fromCompiled = Boolean(settings.steps);
+    const policy = this.toResolvedPolicy(settings);
 
-    if (!fromCompiled) {
-      yield* this.emitCompactionBegin("context", "summarize");
-      const rotated = yield* this.rotate(
-        {
-          reason: "context",
-          mode: "summarize",
-          error: {
-            errorCode: "rejected",
-            ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
-          },
-        },
-        () => this.inPlaceHandoff(settings.handoffNote, this.deps.trace?.currentPath?.()),
-      );
-      if (rotated.status === "fatal") return { errorMessage: rotated.errorMessage };
-      this.activePriorOpening = rotated.opening ?? null;
-      this.retainedTurns = [];
-      this.localTurns = [];
-      this.shardTotalTurns = new Map();
-      this.activeMaskedSlots = [];
-      this.activeStrippedImageSlots = [];
-      yield* this.openPendingContext();
-      return { opening: rotated.opening ?? null };
+    const beginTs = yield* this.emitCompactionBegin("context", "summarize");
+    if (beginTs === undefined) {
+      const errorMessage = "Failed to persist compaction_begin to Trace.";
+      this.compactionState.consecutiveFatalRotations += 1;
+      return { errorMessage };
     }
-
-    let beginTimestamp: string | undefined;
-    for await (const ev of this.emitCompactionBegin("context", "summarize")) {
-      beginTimestamp = ev.timestamp;
-      yield ev;
-    }
-
-    const restoreStep = settings.steps?.find(
-      (s): s is Extract<CompiledCompactionStep, { kind: "restore_state" }> =>
-        s.kind === "restore_state",
-    );
-    const fallbackStep = settings.steps?.find(
-      (
-        s,
-      ): s is Extract<CompiledCompactionStep, { kind: "handoff_fallback"; mode: "handoff_note" }> =>
-        s.kind === "handoff_fallback" && s.mode === "handoff_note",
-    );
 
     const allCommitted = [...this.retainedTurns, ...this.localTurns];
-    const restoredState = restoreStep
-      ? await collectRestoreState({
-          step: restoreStep,
-          evictedPrefix: allCommitted,
-          allTurns: allCommitted,
-          workspaceDir: this.currentWorkspaceDir(),
-          sessionScratchpadDir: this.deps.sessionScratchpadDir,
-          sessionId: this.currentSessionId(),
-          env: this.deps.environment,
-          restorationPolicy: this.deps.restorationPolicy?.(),
-        })
-      : null;
+    const closingTracePath = this.deps.trace?.currentPath?.();
+    const restoredState =
+      policy.restoreState.recentFiles ||
+      policy.restoreState.scratchpadPlan ||
+      policy.restoreState.backgroundTasks
+        ? await collectRestoreState({
+            config: policy.restoreState,
+            evictedPrefix: allCommitted,
+            allTurns: allCommitted,
+            workspaceDir: this.currentWorkspaceDir(),
+            ...(this.deps.sessionScratchpadDir !== undefined
+              ? { sessionScratchpadDir: this.deps.sessionScratchpadDir }
+              : {}),
+            sessionId: this.currentSessionId(),
+            env: this.deps.environment,
+            ...(this.deps.restorationPolicy?.() !== undefined
+              ? { restorationPolicy: this.deps.restorationPolicy() }
+              : {}),
+          })
+        : null;
 
     const openerRecords: AmspRecord[] = [];
     let opened: OpenedContext;
@@ -2336,7 +2480,6 @@ export class ContextEngine {
     } catch (err) {
       const errorMessage = messageOf(err);
       this.compactionState.consecutiveFatalRotations += 1;
-      await this.persistCompactionState();
       yield* this.emitCompactionEnd("context", "summarize", "fatal", { errorMessage });
       return { errorMessage };
     }
@@ -2350,60 +2493,200 @@ export class ContextEngine {
         ? effectiveMeta.payload.model_context_window
         : undefined;
     const targetLimits = computeHeadroomLimits({
-      contextWindow: targetWindow,
+      ...(targetWindow !== undefined ? { contextWindow: targetWindow } : {}),
       effectiveThreshold: effectiveCompaction.maxContextLength,
-      postTurnRatio: effectiveCompaction.postTurnRatio,
+      ...(effectiveCompaction.postTurnRatio !== undefined
+        ? { postTurnRatio: effectiveCompaction.postTurnRatio }
+        : {}),
     });
-    const targetBaseTokens = this.estimateBaseTokens(opened.llm, effectiveMeta);
+    const targetBaseTokens = this.estimateBaseTokens(opened.llm, effectiveMeta, openerRecords);
 
-    const carriedItems: CarriedUserRequestItem[] = refusedTextInputs
-      .filter((m) => {
-        const t = (m.payload as Partial<TextPayload>).text;
-        return typeof t === "string" && unwrapSyntheticBlock(t) === null;
-      })
-      .map((m) => {
-        const p = m.payload as TextPayload;
-        return {
+    const carriedItems: CarriedUserRequestItem[] = [];
+    const syntheticRefusedInputs: AmspRecord[] = [];
+    for (const m of refusedTextInputs) {
+      const p = m.payload as Partial<TextPayload>;
+      if (typeof p.text !== "string") {
+        syntheticRefusedInputs.push(m);
+        continue;
+      }
+      const isOpeningBlock =
+        startsWithMarker(p.text, MARKER_TAGS.contextSummary) ||
+        startsWithMarker(p.text, MARKER_TAGS.modelSwitchFrom);
+      if (!isOpeningBlock) {
+        carriedItems.push({
           text: p.text,
           ...(p.sender !== undefined ? { sender: p.sender } : {}),
-        };
-      });
+        });
+      } else {
+        syntheticRefusedInputs.push(m);
+      }
+    }
 
-    const closingTracePath = this.deps.trace?.currentPath?.();
-    const trimResult = runIterativeHeadroomTrim({
-      limits: targetLimits,
-      targetBaseTokens,
-      assembly: {
+    // Check if deterministic pruning reclaims >= reserve(W) and fits within post-pruning window budget.
+    let preservedPrunedTurns: CanonicalTurn[] = [];
+    if (
+      policy.pruneToolOutputs.enabled &&
+      allCommitted.length > 0 &&
+      typeof opened.llm.setHistory === "function" &&
+      Number.isFinite(targetLimits.usableWindow)
+    ) {
+      const pruned = evaluateToolOutputPruning(allCommitted, policy.pruneToolOutputs, {
+        workspaceDir: this.currentWorkspaceDir(),
+        ...(closingTracePath !== undefined ? { tracePath: closingTracePath } : {}),
+      });
+      const minReclaim = compactionReserve(targetLimits.usableWindow);
+      const preCheckOpening = assembleOpeningMessage({
         outcome: "fallback_error",
-        ...(fallbackStep?.template !== undefined
-          ? { customHandoffTemplate: fallbackStep.template }
-          : settings.handoffNote !== undefined
-            ? { customHandoffTemplate: settings.handoffNote }
-            : {}),
-        defaultZeroLlmTemplate: settings.zeroLlmHandoffNote ?? DEFAULT_ZERO_LLM_HANDOFF_NOTE,
-        defaultErrorTemplate: settings.handoffNote ?? DEFAULT_COMPACTION_HANDOFF_NOTE,
+        ...(settings.handoffNote !== undefined
+          ? { customHandoffTemplate: settings.handoffNote }
+          : {}),
+        defaultZeroLlmTemplate: DEFAULT_ZERO_LLM_HANDOFF_NOTE,
+        defaultErrorTemplate: policy.handoffNote,
         errorCode: "rejected",
         ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
-        evictedPrefix: allCommitted,
-        retainedTail: [],
-        restoredState,
+        evictedPrefix: [],
+        retainedTail: pruned.turns,
+        restoredState: null,
         carriedItems,
         ...(closingTracePath !== undefined ? { tracePath: closingTracePath } : {}),
         workspaceDir: this.currentWorkspaceDir(),
-      },
-      summarizeRanOnEvicted: false,
-      sessionId: this.currentSessionId(),
-      closingShardIndex: this.currentShardIndex(),
-      shardTotalTurns: this.shardTotalTurns,
-      allMaskedSlots: this.activeMaskedSlots,
-      allStrippedImageSlots: this.activeStrippedImageSlots,
-      extraPendingInputs: [],
-    });
+      });
+      const projectedPayload = estimateFirstRequestTotalTokens({
+        targetBaseTokens,
+        openingMessage: preCheckOpening,
+        retainedTail: pruned.turns,
+        extraPendingInputs: syntheticRefusedInputs,
+      });
+      if (pruned.savedTokens >= minReclaim && projectedPayload <= targetLimits.windowCeiling) {
+        preservedPrunedTurns = pruned.turns;
+      }
+    }
+
+    const restoredSectionsCount = renderRestoredStateSections(
+      restoredState,
+      preservedPrunedTurns.length > 0 ? [] : allCommitted,
+      preservedPrunedTurns,
+      this.currentWorkspaceDir(),
+    ).sections.length;
+
+    let finalOpening: AmspRecord | null;
+    let finalRetainedTail: CanonicalTurn[];
+    let exceededHardLimit = false;
+    let exceededWindowCeiling = false;
+    let minimalTotal = 0;
+
+    if (
+      preservedPrunedTurns.length === 0 &&
+      restoredSectionsCount === 0 &&
+      carriedItems.length === 0
+    ) {
+      const legacyOpening = await this.inPlaceHandoff(settings.handoffNote, closingTracePath, {
+        errorCode: "rejected",
+        ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
+      });
+      const legacyTotal = estimateFirstRequestTotalTokens({
+        targetBaseTokens,
+        openingMessage: legacyOpening,
+        retainedTail: [],
+        extraPendingInputs: syntheticRefusedInputs,
+      });
+      const legacyOverHard =
+        Number.isFinite(targetLimits.hardLimit) && legacyTotal > targetLimits.hardLimit;
+      const legacyOverWindow =
+        Number.isFinite(targetLimits.windowCeiling) && legacyTotal > targetLimits.windowCeiling;
+      if (!legacyOverHard && !legacyOverWindow) {
+        finalOpening = legacyOpening;
+        finalRetainedTail = [];
+        minimalTotal = legacyTotal;
+      } else {
+        const trimResult = runIterativeHeadroomTrim({
+          limits: targetLimits,
+          targetBaseTokens,
+          assembly: {
+            outcome: "fallback_error",
+            ...(settings.handoffNote !== undefined
+              ? { customHandoffTemplate: settings.handoffNote }
+              : {}),
+            defaultZeroLlmTemplate: DEFAULT_ZERO_LLM_HANDOFF_NOTE,
+            defaultErrorTemplate: policy.handoffNote,
+            errorCode: "rejected",
+            ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
+            evictedPrefix: allCommitted,
+            retainedTail: [],
+            restoredState: null,
+            carriedItems: [],
+            ...(closingTracePath !== undefined ? { tracePath: closingTracePath } : {}),
+            workspaceDir: this.currentWorkspaceDir(),
+          },
+          summarizeRanOnEvicted: false,
+          extraPendingInputs: syntheticRefusedInputs,
+          protectRetainedTail: true,
+        });
+        finalOpening = trimResult.openingMessage;
+        finalRetainedTail = [];
+        exceededHardLimit = trimResult.exceededHardLimit;
+        exceededWindowCeiling = trimResult.exceededWindowCeiling;
+        minimalTotal = trimResult.minimalTotal;
+      }
+    } else {
+      const trimResult = runIterativeHeadroomTrim({
+        limits: targetLimits,
+        targetBaseTokens,
+        assembly: {
+          outcome: "fallback_error",
+          ...(settings.handoffNote !== undefined
+            ? { customHandoffTemplate: settings.handoffNote }
+            : {}),
+          defaultZeroLlmTemplate: DEFAULT_ZERO_LLM_HANDOFF_NOTE,
+          defaultErrorTemplate: policy.handoffNote,
+          errorCode: "rejected",
+          ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
+          evictedPrefix: preservedPrunedTurns.length > 0 ? [] : allCommitted,
+          retainedTail: preservedPrunedTurns,
+          restoredState,
+          carriedItems,
+          ...(closingTracePath !== undefined ? { tracePath: closingTracePath } : {}),
+          workspaceDir: this.currentWorkspaceDir(),
+        },
+        summarizeRanOnEvicted: false,
+        extraPendingInputs: syntheticRefusedInputs,
+        protectRetainedTail: true,
+      });
+      finalOpening = trimResult.openingMessage;
+      finalRetainedTail = trimResult.retainedTail;
+      exceededHardLimit = trimResult.exceededHardLimit;
+      exceededWindowCeiling = trimResult.exceededWindowCeiling;
+      minimalTotal = trimResult.minimalTotal;
+    }
+
+    // Enforce destination window ceiling before committing `compaction_end(completed)`.
+    if (exceededWindowCeiling) {
+      opened.onAbort?.();
+      const errorMessage =
+        "Refusal hand-off opening exceeds destination model context window ceiling.";
+      applyCircuitBreakerTransition(this.compactionState, {
+        kind: "compaction_end",
+        reason: "context",
+        mode: "summarize",
+        status: "fatal",
+      });
+      yield* this.emitCompactionEnd("context", "summarize", "fatal", {
+        errorCode: "invalid_input",
+        errorMessage,
+      });
+      return { errorMessage };
+    }
 
     const prevStateSnapshot = { ...this.compactionState };
-    this.compactionState.consecutiveFatalRotations = 0;
-    this.compactionState.noReclaimArmed = trimResult.exceededHardLimit;
-    this.noReclaimFloor = trimResult.exceededHardLimit ? trimResult.minimalTotal : 0;
+    applyCircuitBreakerTransition(this.compactionState, {
+      kind: "compaction_end",
+      reason: "context",
+      mode: "summarize",
+      status: "completed",
+      errorCode: "rejected",
+    });
+    this.compactionState.noReclaimArmed = exceededHardLimit;
+    this.noReclaimFloor = exceededHardLimit ? minimalTotal : 0;
     if (this.noReclaimFloor > 0) {
       this.compactionState.noReclaimFloor = this.noReclaimFloor;
     } else {
@@ -2411,28 +2694,14 @@ export class ContextEngine {
     }
 
     try {
-      if (closingTracePath) {
-        const staged = await stageClosureCheckpointEntry(closingTracePath, {
-          commitKind: "compaction",
-          ...(beginTimestamp !== undefined ? { compactionBeginTimestamp: beginTimestamp } : {}),
-          mode: "summarize",
-          ...(trimResult.openingMessage !== null
-            ? { openingMessage: trimResult.openingMessage }
-            : {}),
-          pendingInputsAtClosure: carriedItems.map((it) =>
-            it.sender !== undefined ? userText(it.text, it.sender) : userText(it.text),
-          ),
-          syntheticResiduals: [],
-          sessionTokens: this.lastSessionTokens,
-          compactionState: { ...this.compactionState },
-          errorCode: "rejected",
-          ...(outcome.errorMessage !== undefined ? { errorMessage: outcome.errorMessage } : {}),
-        });
-        if (
-          staged === null &&
-          parseShardFilename(closingTracePath.split(/[\\/]/).pop() ?? "") !== null
-        ) {
-          throw new Error("Failed to stage hand-off closure checkpoint.");
+      if (this.deps.trace) {
+        if (finalOpening !== null) {
+          const ok = await this.writeStrict(finalOpening);
+          if (!ok) throw new Error("Failed to persist refusal hand-off opening to Trace.");
+        }
+        for (const rec of flattenCarriedTurnsToRecords(finalRetainedTail)) {
+          const ok = await this.writeStrict(rec);
+          if (!ok) throw new Error("Failed to persist carried turn record to Trace.");
         }
       }
       const endMsg = compactionEnd({
@@ -2446,39 +2715,51 @@ export class ContextEngine {
         const ok = await this.writeStrict(endMsg);
         if (!ok) throw new Error("Failed to persist compaction_end to Trace.");
       }
-      await this.persistCompactionState();
       yield endMsg;
     } catch (err) {
+      opened.onAbort?.();
       const errorMessage = messageOf(err);
       Object.assign(this.compactionState, prevStateSnapshot);
-      this.compactionState.consecutiveFatalRotations += 1;
-      await this.persistCompactionState();
+      applyCircuitBreakerTransition(this.compactionState, {
+        kind: "compaction_end",
+        reason: "context",
+        mode: "summarize",
+        status: "fatal",
+      });
       yield* this.emitCompactionEnd("context", "summarize", "fatal", { errorMessage });
       return { errorMessage };
     }
 
     yield* this.adoptContext(opened, openerRecords);
-    this.openingSummary = trimResult.openingMessage;
-    const wireOpening = this.extractWirePriorOpening(trimResult.openingMessage);
+    this.openingSummary = finalOpening;
+    const wireOpening = this.extractWirePriorOpening(finalOpening);
     this.activePriorOpening = wireOpening;
-    this.retainedTurns = [];
+    this.retainedTurns = finalRetainedTail;
     this.localTurns = [];
-    this.shardTotalTurns = new Map();
-    this.activeMaskedSlots = [];
-    this.activeStrippedImageSlots = [];
+    let refusalCarryOver: AmspRecord[] = wireOpening !== null ? [wireOpening] : [];
+    if (finalRetainedTail.length > 0 && typeof this.llm.setHistory === "function") {
+      const { history, carryOver } = assembleHistoryAndCarryOver({
+        priorOpening: wireOpening,
+        retainedTurns: finalRetainedTail,
+        localTurns: [],
+        pendingUserInputs: [],
+      });
+      this.llm.setHistory(history);
+      refusalCarryOver = carryOver;
+    }
     yield* this.openPendingContext();
-    return { opening: wireOpening };
+    return { carryOver: refusalCarryOver };
   }
 
   /**
-   * Runs the 5-primitive compaction pipeline across `discard`, `summarize`, zero-LLM `keep_tail`,
-   * `restore_state`, and `handoff_fallback`.
+   * Runs the fixed 4-stage session compaction pipeline (PRFC-0046).
    */
   private async *runCompactionPipeline(
     reason: CompactionReason,
     pendingBatch: readonly AmspRecord[],
     opts?: {
       modeOverride?: CompactionMode;
+      isPostTurnTrigger?: boolean;
       signal?: AbortSignal;
       approve?: ApproveFn;
       handoff?: AmspRecord;
@@ -2486,11 +2767,12 @@ export class ContextEngine {
       isModelSwitch?: boolean;
       preservePendingHumanInputs?: boolean;
       skipUnreachableInBandSummarize?: boolean;
+      beforeCommit?: () => Promise<void>;
     },
   ): AsyncGenerator<AmspRecord, ExecutePipelineResult> {
     const settings = this.compaction!;
     const approve: ApproveFn = opts?.approve ?? (async () => "deny");
-    const spec = this.buildPipelineSpec(settings, opts?.modeOverride);
+    const policy = this.toResolvedPolicy(settings);
 
     const foldedToolOutputs: AmspRecord[] = [];
     const pendingHumanInputs: AmspRecord[] = [];
@@ -2516,12 +2798,11 @@ export class ContextEngine {
 
     const result = yield* executeCompactionPipeline({
       reason,
-      spec,
+      policy,
+      ...(opts?.modeOverride !== undefined ? { modeOverride: opts.modeOverride } : {}),
+      ...(opts?.isPostTurnTrigger ? { isPostTurnTrigger: true } : {}),
       priorOpening: this.activePriorOpening,
       committedTurns: [...this.retainedTurns, ...this.localTurns],
-      shardTotalTurns: this.shardTotalTurns,
-      existingMaskedSlots: this.activeMaskedSlots,
-      existingStrippedImageSlots: this.activeStrippedImageSlots,
       foldedToolOutputs,
       pendingHumanInputs,
       syntheticResiduals,
@@ -2538,29 +2819,30 @@ export class ContextEngine {
       compactionState: this.compactionState,
       sessionTokens: this.lastSessionTokens,
       sessionId: this.currentSessionId(),
-      closingShardIndex: this.currentShardIndex(),
       ...(this.deps.trace?.currentPath?.() !== undefined
         ? { closingTracePath: this.deps.trace.currentPath() }
-        : {}),
-      ...(this.deps.trace?.tracesRootDir?.() !== undefined
-        ? { tracesRootDir: this.deps.trace.tracesRootDir() }
         : {}),
       workspaceDir: this.currentWorkspaceDir(),
       ...(this.deps.sessionScratchpadDir !== undefined
         ? { sessionScratchpadDir: this.deps.sessionScratchpadDir }
         : {}),
-      ...(this.contextMeta !== undefined ? { activeContextMeta: this.contextMeta } : {}),
+      ...(this.contextMeta && isSessionMeta(this.contextMeta)
+        ? { activeContextMeta: this.contextMeta.payload }
+        : {}),
+      activeBaseTokens: this.estimateBaseTokens(this.llm, this.contextMeta, this.contextRecords),
       activeTools: await this.currentTools(),
       env: this.deps.environment,
-      ...(this.deps.restorationPolicy?.() !== undefined
-        ? { restorationPolicy: this.deps.restorationPolicy() }
+      ...(this.deps.restorationPolicy !== undefined
+        ? { resolveRestorationPolicy: this.deps.restorationPolicy }
         : {}),
       ...(opts?.handoff !== undefined ? { handoffOverride: opts.handoff } : {}),
+      ...(settings.handoffNote !== undefined ? { rawHandoffTemplate: settings.handoffNote } : {}),
       callbacks: {
         emitCompactionBegin: (r, m) => this.emitCompactionBegin(r, m),
         emitCompactionEnd: (r, m, s, d) => this.emitCompactionEnd(r, m, s, d),
         ...(this.deps.trace !== undefined
           ? {
+              writeTraceStrict: (m) => this.writeStrict(m),
               commitCompactionEndStrict: async (r, m, d) => {
                 const msg = compactionEnd({ reason: r, mode: m, status: "completed", ...d });
                 const ok = await this.writeStrict(msg);
@@ -2569,7 +2851,7 @@ export class ContextEngine {
             }
           : {}),
         writeTrace: (msg) => this.write(msg),
-        runInBandTurn: (input, turnOpts) => this.runInBandCompactionTurn(input, turnOpts),
+        runInBandTurn: (input, turnOpts) => this.runInBandCompactionTurn(input, turnOpts, approve),
         runIsolatedTurn: (llm, input, turnOpts) => this.runIsolatedTurn(llm, input, turnOpts),
         answerCompactionCalls: (toolCalls, allowRound, app, sig) =>
           this.answerCompactionCalls(
@@ -2587,7 +2869,9 @@ export class ContextEngine {
           deferredOpenerRecords = emitted;
           return {
             llm: opened.llm,
-            ...(opened.sessionMeta !== undefined ? { sessionMeta: opened.sessionMeta } : {}),
+            ...(opened.sessionMeta && isSessionMeta(opened.sessionMeta)
+              ? { sessionMeta: opened.sessionMeta.payload }
+              : {}),
             ...(opened.modelHasVision !== undefined
               ? { modelHasVision: opened.modelHasVision }
               : {}),
@@ -2599,27 +2883,40 @@ export class ContextEngine {
               ? { postTurnRatio: opened.compaction.postTurnRatio }
               : {}),
             records: emitted,
+            ...(opened.onCommit !== undefined ? { onCommit: opened.onCommit } : {}),
+            ...(opened.onAbort !== undefined ? { onAbort: opened.onAbort } : {}),
           };
         },
-        buildLegacyHandoff: (template, tracePath) => this.inPlaceHandoff(template, tracePath),
+        buildLegacyHandoff: (template, tracePath, error) =>
+          this.inPlaceHandoff(template, tracePath, error),
         ...(this.deps.createIsolatedCompactionClient !== undefined
           ? { createIsolatedClient: this.deps.createIsolatedCompactionClient }
           : {}),
+        ...(opts?.beforeCommit !== undefined ? { beforeCommit: opts.beforeCommit } : {}),
+        onWarning: (msg) => {
+          process.stderr.write(`[penguin] ${msg}\n`);
+        },
       },
     });
 
     if (result.status === "completed") {
       const openedCtx: OpenedContext = {
         llm: result.opened.llm,
-        ...(result.opened.sessionMeta !== undefined
-          ? { sessionMeta: result.opened.sessionMeta }
+        ...(this.pendingOpenedCompaction !== undefined
+          ? { compaction: this.pendingOpenedCompaction }
           : {}),
         ...(result.opened.modelHasVision !== undefined
           ? { modelHasVision: result.opened.modelHasVision }
           : {}),
         ...(result.opened.maxTurns !== undefined ? { maxTurns: result.opened.maxTurns } : {}),
-        ...(this.pendingOpenedCompaction !== undefined
-          ? { compaction: this.pendingOpenedCompaction }
+        ...(result.opened.sessionMeta !== undefined
+          ? {
+              sessionMeta: {
+                timestamp: new Date().toISOString(),
+                type: "session_meta",
+                payload: result.opened.sessionMeta,
+              } as AmspRecord,
+            }
           : {}),
       };
       yield* this.adoptContext(openedCtx, deferredOpenerRecords);
@@ -2627,15 +2924,10 @@ export class ContextEngine {
       this.openingSummary = result.traceOpening;
       this.activePriorOpening =
         result.wirePendingOpening ?? this.extractWirePriorOpening(result.traceOpening);
-      this.retainedTurns = result.retainedTurns;
+      this.retainedTurns = result.carriedTurns;
       this.localTurns = [];
-      this.shardTotalTurns = result.shardTotalTurns;
-      this.activeMaskedSlots = result.retainedMaskedSlots;
-      this.activeStrippedImageSlots = result.retainedStrippedImageSlots;
       this.noReclaimFloor = result.noReclaimFloor;
-      this.lastProviderDispatchEndMs = this.nowMs();
     } else if (result.inBandCommittedTurns.length > 0) {
-      // Abandoned in-band compaction rounds live in `this.llm`'s history: keep `this.localTurns` aligned.
       for (const committed of result.inBandCommittedTurns) {
         this.recordCommittedLocalTurn(
           committed.userInputs,
@@ -2648,81 +2940,63 @@ export class ContextEngine {
     return result;
   }
 
-  private buildPipelineSpec(
-    settings: CompactionSettings,
-    modeOverride?: CompactionMode,
-  ): EffectivePipelineSpec {
-    const maxFailures =
-      settings.maxConsecutiveFailures ?? DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES;
-    const effectiveMode = modeOverride ?? settings.mode;
-
-    if (effectiveMode === "discard") {
-      return {
-        maxContextLength: settings.maxContextLength,
-        maxSessionTurns: settings.maxSessionTurns,
-        ...(settings.postTurnRatio !== undefined ? { postTurnRatio: settings.postTurnRatio } : {}),
-        maxConsecutiveFailures: maxFailures,
-        mode: "discard",
-        steps: [{ kind: "handoff_fallback", mode: "discard" }],
-        fromCompiledPipeline: Boolean(settings.steps),
-        appendDirectZeroRoundsInstruction: Boolean(settings.steps),
-      };
-    }
-
-    if (settings.steps && settings.mode !== "discard") {
-      return {
-        maxContextLength: settings.maxContextLength,
-        maxSessionTurns: settings.maxSessionTurns,
-        ...(settings.postTurnRatio !== undefined ? { postTurnRatio: settings.postTurnRatio } : {}),
-        maxConsecutiveFailures: maxFailures,
-        mode: "summarize",
-        steps: settings.steps,
-        fromCompiledPipeline: true,
-        appendDirectZeroRoundsInstruction: true,
-        ...(settings.zeroLlmHandoffNote !== undefined
-          ? { zeroLlmHandoffNote: settings.zeroLlmHandoffNote }
+  private toResolvedPolicy(settings: CompactionSettings): ResolvedCompactionPolicy {
+    if (settings.policy) return settings.policy;
+    const base = resolveCompactionPolicy({
+      agent: {
+        mode: settings.mode,
+        max_context_length: settings.maxContextLength <= 0 ? -1 : settings.maxContextLength,
+        max_session_turns: settings.maxSessionTurns <= 0 ? -1 : settings.maxSessionTurns,
+        ...(settings.postTurnRatio !== undefined
+          ? { post_turn_ratio: settings.postTurnRatio }
           : {}),
-        ...(settings.handoffNote !== undefined
-          ? { defaultErrorHandoffNote: settings.handoffNote }
+        ...(settings.maxConsecutiveFailures !== undefined
+          ? { max_consecutive_failures: settings.maxConsecutiveFailures }
           : {}),
-        ...(settings.handoffNote !== undefined
-          ? { legacyHandoffTemplate: settings.handoffNote }
+        ...(settings.pruneToolOutputs !== undefined
+          ? {
+              prune_tool_outputs: {
+                enabled: settings.pruneToolOutputs.enabled,
+                protect_recent_tokens: settings.pruneToolOutputs.protectRecentTokens,
+                strip_old_images: settings.pruneToolOutputs.stripOldImages,
+              },
+            }
+          : {
+              prune_tool_outputs: {
+                enabled: DEFAULT_PRUNE_TOOL_OUTPUTS_ENABLED,
+                protect_recent_tokens: DEFAULT_PRUNE_PROTECT_RECENT_TOKENS,
+                strip_old_images: DEFAULT_PRUNE_STRIP_OLD_IMAGES,
+              },
+            }),
+        retain_tokens: settings.retainTokens ?? DEFAULT_RETAIN_TOKENS,
+        ...(settings.summarizeModel !== undefined
+          ? { summarize_model: settings.summarizeModel }
           : {}),
-      };
-    }
-
+        restore_state: settings.restoreState
+          ? {
+              recent_files: settings.restoreState.recentFiles,
+              scratchpad_plan: settings.restoreState.scratchpadPlan,
+              background_tasks: settings.restoreState.backgroundTasks,
+            }
+          : {
+              recent_files: DEFAULT_RESTORE_RECENT_FILES,
+              scratchpad_plan: DEFAULT_RESTORE_SCRATCHPAD_PLAN,
+              background_tasks: DEFAULT_RESTORE_BACKGROUND_TASKS,
+            },
+        prompt: settings.prompt,
+        ...(settings.maxRounds !== undefined ? { max_rounds: settings.maxRounds } : {}),
+        ...(settings.reminder !== undefined ? { reminder: settings.reminder } : {}),
+        ...(settings.handoffNote !== undefined ? { handoff_note: settings.handoffNote } : {}),
+      },
+      contextWindow: this.contextWindowFromCurrentMeta(),
+      ...(this.deps.sessionScratchpadDir !== undefined
+        ? { scratchpadDir: this.deps.sessionScratchpadDir }
+        : {}),
+    });
     return {
+      ...base,
       maxContextLength: settings.maxContextLength,
-      maxSessionTurns: settings.maxSessionTurns,
-      ...(settings.postTurnRatio !== undefined ? { postTurnRatio: settings.postTurnRatio } : {}),
-      maxConsecutiveFailures: maxFailures,
-      mode: "summarize",
-      steps: [
-        {
-          kind: "summarize",
-          prompt: settings.prompt,
-          maxRounds: settings.maxRounds ?? 0,
-          reminder: settings.reminder ?? "",
-          stripAnalysis: true,
-          overflowTrimHead: Boolean(settings.steps),
-        },
-        {
-          kind: "handoff_fallback",
-          mode: "handoff_note",
-          ...(settings.handoffNote !== undefined ? { template: settings.handoffNote } : {}),
-        },
-      ],
-      fromCompiledPipeline: Boolean(settings.steps),
-      appendDirectZeroRoundsInstruction: Boolean(settings.steps),
-      ...(settings.zeroLlmHandoffNote !== undefined
-        ? { zeroLlmHandoffNote: settings.zeroLlmHandoffNote }
-        : {}),
-      ...(settings.handoffNote !== undefined
-        ? { defaultErrorHandoffNote: settings.handoffNote }
-        : {}),
-      ...(settings.handoffNote !== undefined
-        ? { legacyHandoffTemplate: settings.handoffNote }
-        : {}),
+      ...(settings.configDigest !== undefined ? { configDigest: settings.configDigest } : {}),
     };
   }
 
@@ -2734,10 +3008,11 @@ export class ContextEngine {
   private async inPlaceHandoff(
     template: string | undefined,
     tracePath: string | undefined,
+    error?: { errorCode?: ErrorCode; errorMessage?: string },
   ): Promise<AmspRecord> {
     if (this.deps.buildHandoff) {
       try {
-        return await this.deps.buildHandoff(template);
+        return await this.deps.buildHandoff(template, error);
       } catch (err) {
         process.stderr.write(
           `[penguin] the compaction hand-off note could not be built: ${messageOf(err)}; using the bare note.\n`,
@@ -2749,6 +3024,7 @@ export class ContextEngine {
         ...(tracePath !== undefined ? { tracePath } : {}),
         ...(template !== undefined ? { template } : {}),
       }),
+      "harness",
     );
   }
 
@@ -2824,20 +3100,42 @@ export class ContextEngine {
       error?: { errorCode: ErrorCode; errorMessage?: string };
     } | null,
     opening?: () => AmspRecord | Promise<AmspRecord>,
+    opts?: { signal?: AbortSignal | undefined; beforeCommit?: (() => Promise<void>) | undefined },
   ): AsyncGenerator<
     AmspRecord,
-    { status: "completed"; opening?: AmspRecord } | { status: "fatal"; errorMessage: string }
+    | { status: "completed"; opening?: AmspRecord }
+    | { status: "aborted" }
+    | { status: "fatal"; errorMessage: string }
   > {
     const attempt = span?.attempt !== undefined ? { attempt: span.attempt } : {};
+    if (opts?.signal?.aborted) {
+      if (span !== null) {
+        yield* this.emitCompactionEnd(span.reason, span.mode, "aborted", attempt);
+      }
+      return { status: "aborted" };
+    }
     const records: AmspRecord[] = [];
     let opened: OpenedContext;
     try {
       opened = await this.deps.openNextContext!({ emit: (msg) => records.push(msg) });
     } catch (err) {
+      if (opts?.signal?.aborted) {
+        if (span !== null) {
+          yield* this.emitCompactionEnd(span.reason, span.mode, "aborted", attempt);
+        }
+        return { status: "aborted" };
+      }
       if (span === null) throw err;
       const errorMessage = messageOf(err);
       yield* this.emitCompactionEnd(span.reason, span.mode, "fatal", { ...attempt, errorMessage });
       return { status: "fatal", errorMessage };
+    }
+    if (opts?.signal?.aborted) {
+      opened.onAbort?.();
+      if (span !== null) {
+        yield* this.emitCompactionEnd(span.reason, span.mode, "aborted", attempt);
+      }
+      return { status: "aborted" };
     }
     if (span !== null) {
       yield* this.emitCompactionEnd(span.reason, span.mode, "completed", {
@@ -2846,6 +3144,14 @@ export class ContextEngine {
       });
     }
     const built = opening ? await opening() : undefined;
+    if (opts?.beforeCommit) {
+      try {
+        await opts.beforeCommit();
+      } catch (err) {
+        opened.onAbort?.();
+        throw err;
+      }
+    }
     yield* this.adoptContext(opened, records);
     this.openingSummary = built ?? (span === null ? this.openingSummary : null);
     if (!built) return { status: "completed" };
@@ -2856,8 +3162,8 @@ export class ContextEngine {
     opened: OpenedContext,
     records: AmspRecord[],
   ): AsyncGenerator<AmspRecord> {
+    opened.onCommit?.();
     this.pendingTraceRotation = true;
-    this.pendingHistoryReseed = false;
     this.pendingTrimState = null;
     this.legacyRotateHeaderProgress = -1;
     this.llm = opened.llm;
@@ -2886,19 +3192,23 @@ export class ContextEngine {
     yield* records;
   }
 
-  /** Yields and records a compaction start event (carrying reason/mode/current context usage/Session cumulative turns). */
+  /** Yields and strictly records a compaction start event; returns undefined if strict Trace persistence fails. */
   private async *emitCompactionBegin(
     reason: CompactionReason,
     mode: CompactionMode,
-  ): AsyncGenerator<AmspRecord> {
+  ): AsyncGenerator<AmspRecord, string | undefined> {
     const msg = compactionBegin({
       reason,
       mode,
       context: this.lastRequestTotal,
       turns: this.sessionTurns,
     });
+    if (this.deps.trace) {
+      const ok = await this.writeStrict(msg);
+      if (!ok) return undefined;
+    }
     yield msg;
-    await this.write(msg);
+    return msg.timestamp;
   }
 
   /** Yields and records a compaction stop event: the result status — `completed` replaced the context, and with an error pair it did so without a full summary — plus its share of the RetryDetail block (final attempt ordinal, error detail). */
@@ -3061,6 +3371,7 @@ export class ContextEngine {
         ...(this.contextMeta ? [this.contextMeta] : []),
         ...this.contextRecords,
         ...(this.openingSummary ? [this.openingSummary] : []),
+        ...flattenCarriedTurnsToRecords(this.retainedTurns),
       ];
       if (trace.rotateWithHeader) {
         await trace.rotateWithHeader(headerRecords);
@@ -3111,7 +3422,7 @@ export class ContextEngine {
   }
 
   /**
-   * Strict Trace write used for `pre_turn.mask_observations` `request_begin` and closure commits:
+   * Strict Trace write used for isolated compaction `request_begin` and closure commits:
    * returns `true` when confirmed on disk, `false` if rotation or write failed.
    */
   private async writeStrict(msg: AmspRecord): Promise<boolean> {
@@ -3128,48 +3439,54 @@ export class ContextEngine {
     }
   }
 
-  private async persistCompactionState(): Promise<void> {
-    const root = this.deps.trace?.tracesRootDir?.();
-    const sid = this.currentSessionId();
-    if (root && sid) {
-      await writeCompactionStateCheckpoint(root, sid, this.compactionState).catch(() => undefined);
-    }
-  }
-
   private async *runInBandCompactionTurn(
     input: AmspRecord[],
     turnOpts: {
-      attempts: number;
-      retryInMs: (outcome: LLMOutcome) => number | undefined;
-      approve: ApproveFn;
+      attempt: number;
+      stream: boolean;
       signal?: AbortSignal;
+      resend?: boolean;
     },
+    approve: ApproveFn,
   ): AsyncGenerator<AmspRecord, CompactionTurnResult> {
     const t = yield* this.runTurn(input, {
-      approve: turnOpts.approve,
+      approve,
       signal: turnOpts.signal,
-      attempts: turnOpts.attempts,
-      retryInMs: (o) => turnOpts.retryInMs(o),
+      attempts: Math.max(0, turnOpts.attempt - 1),
+      ...(turnOpts.resend !== undefined ? { resend: turnOpts.resend } : {}),
+      retryInMs: (o) =>
+        o.errorCode === "output_truncated"
+          ? undefined
+          : o.status === "retryable"
+            ? this.retryDelayMs(turnOpts.attempt, this.compactionMaxReconnects)
+            : undefined,
       span: true,
     });
+    let text = "";
+    for (const seg of t.committedAssistant) {
+      if (isCompleteModelMessage(seg) && seg.payload.type === "text") {
+        text += seg.payload.text;
+      }
+    }
     return {
-      toolOutputs: t.toolOutputs,
+      status: t.outcome.status,
+      ...(t.outcome.errorCode !== undefined ? { errorCode: t.outcome.errorCode } : {}),
+      ...(t.outcome.errorMessage !== undefined ? { errorMessage: t.outcome.errorMessage } : {}),
+      text,
       toolCalls: t.toolCalls,
-      assistantSegments: t.committedAssistant,
-      receivedContent: t.receivedContent,
-      outcome: t.outcome,
+      assistantRecords: t.committedAssistant,
     };
   }
 
   private currentSessionId(): string {
+    if (this.contextMeta && isSessionMeta(this.contextMeta)) {
+      return this.contextMeta.payload.session_id;
+    }
     const p = this.deps.trace?.currentPath?.();
     if (p) {
       const base = p.split(/[\\/]/).pop() ?? "";
-      const parsed = parseShardFilename(base);
-      if (parsed) return parsed.sessionId;
-    }
-    if (this.contextMeta && isSessionMeta(this.contextMeta)) {
-      return this.contextMeta.payload.session_id;
+      const m = /^(.+)_\d{3,}\.jsonl$/.exec(base);
+      if (m?.[1]) return m[1];
     }
     return "session";
   }
@@ -3181,14 +3498,19 @@ export class ContextEngine {
     const p = this.deps.trace?.currentPath?.();
     if (p) {
       const base = p.split(/[\\/]/).pop() ?? "";
-      const parsed = parseShardFilename(base);
-      if (parsed) return parsed.index;
+      const m = /^.+_(\d{3,})\.jsonl$/.exec(base);
+      if (m?.[1]) return Number(m[1]);
     }
     return 1;
   }
 
   private currentShardFilename(): string {
-    return formatShardFilename(this.currentSessionId(), this.currentShardIndex());
+    const p = this.deps.trace?.currentPath?.();
+    if (p) {
+      const base = p.split(/[\\/]/).pop();
+      if (base) return base;
+    }
+    return `${this.currentSessionId()}_${String(this.currentShardIndex()).padStart(3, "0")}.jsonl`;
   }
 
   private currentWorkspaceDir(): string {
@@ -3218,12 +3540,27 @@ export class ContextEngine {
     return undefined;
   }
 
-  private estimateBaseTokens(llm: LLMInterface, meta?: AmspRecord): number {
+  private estimateBaseTokens(
+    llm: LLMInterface,
+    meta?: AmspRecord,
+    records?: readonly AmspRecord[],
+  ): number {
     if (typeof llm.baseInputTokens === "number" && llm.baseInputTokens > 0) {
       return llm.baseInputTokens;
     }
     const sp = meta && isSessionMeta(meta) ? meta.payload.system_prompt : "";
-    return approximateTokens(sp);
+    let toolsTokens = 0;
+    const sourceRecords = records && records.length > 0 ? records : this.contextRecords;
+    for (const r of sourceRecords) {
+      if (r.type === "event_msg") {
+        const p = r.payload as { type?: string; tools?: unknown };
+        if (p.type === "tool_list_ready" && Array.isArray(p.tools) && p.tools.length > 0) {
+          toolsTokens = approximateTokens(JSON.stringify(p.tools));
+          break;
+        }
+      }
+    }
+    return approximateTokens(sp) + toolsTokens;
   }
 
   private extractWirePriorOpening(traceOpening: AmspRecord | null): AmspRecord | null {
@@ -3263,10 +3600,10 @@ export class ContextEngine {
     const ordinal = this.localTurns.length;
     const activeModel = this.activeModelFromMeta();
     this.localTurns.push({
-      source: "local",
       shardFilename: this.currentShardFilename(),
       ordinal,
       ...(activeModel !== undefined ? { model: activeModel } : {}),
+      originVerified: true,
       startsNewReadEpoch: ordinal === 0 || isHumanReadEpochBoundary(userInputs),
       userInputs,
       assistant: [...committedAssistant],
@@ -3291,49 +3628,40 @@ export class ContextEngine {
   ): AmspRecord[] | null {
     const settings = this.compaction;
     if (!settings) return null;
-    const trimState =
-      this.pendingTrimState ??
-      reconstructTrimStateFromOpening(
-        this.openingSummary,
-        Math.max(1, this.currentShardIndex()),
-        this.currentWorkspaceDir(),
-      );
-    if (!trimState || trimState.outcome === "discard") return null;
     const limits = computeHeadroomLimits({
       contextWindow: this.contextWindowFromCurrentMeta(),
       effectiveThreshold: settings.maxContextLength,
       postTurnRatio: settings.postTurnRatio,
     });
     if (!Number.isFinite(limits.softLimit)) return null;
-
     const baseTokens = this.estimateBaseTokens(this.llm, this.contextMeta);
-    const reconstructedAfterRestart = this.pendingTrimState === null;
-    const carriedRecordSet = new Set<AmspRecord>(trimState.carriedRecords);
-    let reconMatchIdx = 0;
+    const trimState =
+      this.pendingTrimState ??
+      reconstructTrimStateFromOpening({
+        opening: this.openingSummary,
+        retainedTail: this.retainedTurns,
+        limits,
+        targetBaseTokens: baseTokens,
+        workspaceDir: this.currentWorkspaceDir(),
+        sessionId: this.currentSessionId(),
+        ...(this.deps.trace?.currentPath?.() !== undefined
+          ? { tracePath: this.deps.trace.currentPath() }
+          : {}),
+      });
+    if (!trimState || trimState.outcome === "discard") return null;
+
     const nonToolExtras: AmspRecord[] = [];
     for (const m of combinedPendingAndNew) {
       if (m === this.activePriorOpening || m === this.openingSummary) continue;
-      if (carriedRecordSet.has(m)) continue;
-      const mp = m.payload as { type?: string; role?: string; text?: string; sender?: string };
+      const mp = m.payload as { type?: string };
       if (mp.type === "tool_call_output") continue;
-      if (
-        reconstructedAfterRestart &&
-        reconMatchIdx < trimState.carriedItems.length &&
-        mp.type === "text" &&
-        mp.role === "user" &&
-        mp.text === trimState.carriedItems[reconMatchIdx]!.text &&
-        mp.sender === trimState.carriedItems[reconMatchIdx]!.sender
-      ) {
-        reconMatchIdx += 1;
-        continue;
-      }
       nonToolExtras.push(m);
     }
     const currentEst = estimateFirstRequestTotalTokens({
       targetBaseTokens: baseTokens,
       openingMessage: this.openingSummary,
       retainedTail: this.retainedTurns,
-      extraPendingInputs: [...trimState.carriedRecords, ...nonToolExtras],
+      extraPendingInputs: nonToolExtras,
     });
     if (currentEst <= limits.softLimit) return null;
 
@@ -3390,30 +3718,25 @@ export class ContextEngine {
           : {}),
       },
       summarizeRanOnEvicted: trimState.summarizeRanOnEvicted,
-      sessionId: this.currentSessionId(),
-      closingShardIndex: trimState.closingShardIndex,
-      shardTotalTurns: this.shardTotalTurns,
-      allMaskedSlots: this.activeMaskedSlots,
-      allStrippedImageSlots: this.activeStrippedImageSlots,
       extraPendingInputs: nonToolExtras,
     });
 
     this.pendingTrimState = {
       ...trimState,
       evictedPrefix: trimRes.evictedPrefix,
+      retainedTail: trimRes.retainedTail,
       restoredState: trimRes.restoredState,
     };
     this.openingSummary = trimRes.openingMessage;
     this.activePriorOpening = this.extractWirePriorOpening(trimRes.openingMessage);
     this.retainedTurns = trimRes.retainedTail;
 
-    const allPendingInputs = [...trimState.carriedRecords, ...nonToolExtras];
     if (trimRes.retainedTail.length > 0 && typeof this.llm.setHistory === "function") {
       const { history, carryOver } = assembleHistoryAndCarryOver({
         priorOpening: this.activePriorOpening,
         retainedTurns: trimRes.retainedTail,
         localTurns: [],
-        pendingUserInputs: allPendingInputs,
+        pendingUserInputs: nonToolExtras,
       });
       this.llm.setHistory(history);
       return carryOver;
@@ -3421,7 +3744,7 @@ export class ContextEngine {
     if (typeof this.llm.setHistory === "function") {
       this.llm.setHistory([]);
     }
-    return [...(this.activePriorOpening ? [this.activePriorOpening] : []), ...allPendingInputs];
+    return [...(this.activePriorOpening ? [this.activePriorOpening] : []), ...nonToolExtras];
   }
 
   private exceedsActiveHardLimit(nextInput: readonly AmspRecord[]): boolean {
@@ -3488,25 +3811,6 @@ export class ContextEngine {
       ceiling: limits.windowCeiling,
     };
   }
-}
-
-function replaceLeadingToolOutputs(
-  input: readonly AmspRecord[],
-  updatedFinalToolOutputs: readonly AmspRecord[],
-): AmspRecord[] {
-  if (updatedFinalToolOutputs.length === 0) return [...input];
-  const byId = new Map<string, AmspRecord>();
-  for (const out of updatedFinalToolOutputs) {
-    const id = (out.payload as { tool_call_id?: string }).tool_call_id;
-    if (id) byId.set(id, out);
-  }
-  return input.map((msg) => {
-    const p = msg.payload as { type?: string; tool_call_id?: string };
-    if (p.type === "tool_call_output" && p.tool_call_id && byId.has(p.tool_call_id)) {
-      return byId.get(p.tool_call_id)!;
-    }
-    return msg;
-  });
 }
 
 function messageOf(err: unknown): string {

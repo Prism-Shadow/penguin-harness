@@ -2388,13 +2388,6 @@ const BETWEEN_ROW_AND_OPENING: ReadonlySet<ChatItem["kind"]> = new Set([
  * carried on by a switch with nothing to compact: it marks that switch's marker and adds nothing
  * else. A summary's opening adds nothing: its row already shows the summary as its result.
  */
-function isRecoveryDegradedOpening(text: string): boolean {
-  return (
-    text.includes("retained shard segment(s) unavailable during recovery]") ||
-    text.includes("[closure checkpoint unavailable during import]")
-  );
-}
-
 function foldContextOpening(model: StreamModel, opening: ContextOpening): void {
   let at = model.items.length;
   if (opening.switched) {
@@ -2410,13 +2403,12 @@ function foldContextOpening(model: StreamModel, opening: ContextOpening): void {
   let before = at - 1;
   while (before >= 0 && BETWEEN_ROW_AND_OPENING.has(model.items[before]!.kind)) before--;
   const own = model.items[before];
-  const recoveryDegraded = isRecoveryDegradedOpening(opening.text);
 
   if (
     own?.kind === "compaction" &&
     !own.running &&
     own.handover === undefined &&
-    (compactionDegraded(own) || recoveryDegraded)
+    compactionDegraded(own)
   ) {
     if (model.lastHandoverText === opening.text) return;
     own.handover = handover;
@@ -2424,9 +2416,9 @@ function foldContextOpening(model: StreamModel, opening: ContextOpening): void {
     return;
   }
 
-  // Healthy `[context_summary]` opening (zero-LLM pipeline, `restore_state`, or `summarize`):
+  // Healthy `[context_summary]` opening (zero-LLM pruning skip, `restore_state`, or `summarize`):
   // attach once to `openingDetail` without setting `handover` or triggering `compactionDegraded`.
-  if (!opening.switched && !recoveryDegraded) {
+  if (!opening.switched) {
     if (model.lastOpeningText === opening.text) return;
     if (own?.kind === "compaction" && !own.running && !compactionDegraded(own)) {
       own.openingDetail = handover;
@@ -2436,7 +2428,6 @@ function foldContextOpening(model: StreamModel, opening: ContextOpening): void {
   }
 
   if (model.lastHandoverText === opening.text) return;
-  if (!opening.switched && !recoveryDegraded) return;
   model.lastHandoverText = opening.text;
   model.items.splice(at, 0, {
     kind: "compaction",

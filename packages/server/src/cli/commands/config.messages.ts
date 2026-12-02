@@ -46,6 +46,15 @@ export interface ConfigText {
     vaultRemoveDesc: string;
     vaultKey: string;
     vaultValue: string;
+    compactionDesc: string;
+    compactionShowDesc: string;
+    compactionSetDesc: string;
+    compactionResetDesc: string;
+    compactionAgentId: string;
+    compactionModelProvider: string;
+    compactionModelId: string;
+    compactionUpdated(target: string): string;
+    compactionReset(target: string): string;
   };
 
   langInvalid(value: string): string;
@@ -193,6 +202,21 @@ export const configEn: ConfigText = {
     vaultRemoveDesc: "Remove a vault environment variable",
     vaultKey: "Variable name (letters, digits and underscores; must not start with a digit)",
     vaultValue: "Variable value, written to the Agent's agent_state/.vault.toml",
+    compactionDesc: "Inspect, update, or reset Project and Agent session compaction policy",
+    compactionShowDesc:
+      "Show effective compaction policy, per-field provenance, resolved thresholds, and installed hooks",
+    compactionSetDesc:
+      "Update compaction policy fields (Project scope by default; pass --agent-id for Agent overrides)",
+    compactionResetDesc:
+      "Clear compaction policy overrides (Project [compaction] by default; pass --agent-id for Agent)",
+    compactionAgentId:
+      "Explicit Agent id to inspect or override (omitted = Project scope; never inferred from PENGUIN_AGENT_ID)",
+    compactionModelProvider:
+      "Evaluate model-aware thresholds against this provider (pairs with --model-id)",
+    compactionModelId:
+      "Evaluate model-aware thresholds against this model_id (pairs with --provider)",
+    compactionUpdated: (target) => `Updated compaction policy for ${target}.`,
+    compactionReset: (target) => `Cleared compaction policy overrides for ${target}.`,
   },
 
   langInvalid: (value) => `Invalid language "${value}". Use en or zh.`,
@@ -346,6 +370,18 @@ export const configZh: ConfigText = {
     vaultRemoveDesc: "删除一个 vault 环境变量",
     vaultKey: "变量名（字母、数字与下划线，不能以数字开头）",
     vaultValue: "变量值，写入该 Agent 的 agent_state/.vault.toml",
+    compactionDesc: "查看、更新或重置 Project 与 Agent 的会话压缩策略",
+    compactionShowDesc: "查看生效的压缩策略、逐字段来源、模型感知阈值及已安装钩子",
+    compactionSetDesc:
+      "更新压缩策略字段（默认写入 Project 层；显式传 --agent-id 时写入 Agent 覆盖层）",
+    compactionResetDesc:
+      "清除压缩策略覆盖项（默认清除 Project 层；显式传 --agent-id 时清除 Agent 覆盖层）",
+    compactionAgentId:
+      "显式指定要查看或覆盖的 Agent id（省略表示 Project 层；不会读取 PENGUIN_AGENT_ID）",
+    compactionModelProvider: "按指定模型评估自动阈值时的 provider（须与 --model-id 成对提供）",
+    compactionModelId: "按指定模型评估自动阈值时的 model_id（须与 --provider 成对提供）",
+    compactionUpdated: (target) => `已更新 ${target} 的压缩策略。`,
+    compactionReset: (target) => `已清除 ${target} 的压缩策略覆盖项。`,
   },
 
   langInvalid: (value) => `无效的语言 "${value}"。请使用 en 或 zh。`,

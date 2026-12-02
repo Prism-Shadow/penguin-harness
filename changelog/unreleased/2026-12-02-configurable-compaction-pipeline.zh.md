@@ -1,29 +1,29 @@
-# 可配置的上下文压缩流水线
+# 会话压缩策略、触发钩子与 CLI 干跑预览
 
 - **Date:** 2026-12-02
 - **Type:** feature
-- **Scope:** `core`, `server`, `cli`, `web`, `docs`
+- **Scope:** `amsp`, `core`, `server`, `cli`, `web`, `docs`
 - **PR:** [#2029](https://github.com/Prism-Shadow/penguin-harness/pull/2029)
 - **Issue:** [#2017](https://github.com/Prism-Shadow/penguin-harness/issues/2017)
 
 [English](2026-12-02-configurable-compaction-pipeline.md)
 
-上下文压缩新增可配置的多阶段流水线（`compaction.steps`）、冷缓存空闲工具输出遮蔽（`compaction.pre_turn.mask_observations`）、轮末预算触发比例（`compaction.post_turn_ratio`）、连续失败熔断器（`compaction.max_consecutive_failures`）以及带焦点的手动压缩（`/compact [focus]`），落地 [#2018](https://github.com/Prism-Shadow/penguin-harness/pull/2018) 的设计，同时将既有扁平 `compaction` 配置原样编译为兼容流水线。
+实现了 [#2018](https://github.com/Prism-Shadow/penguin-harness/pull/2018) 设计的两层扁平压缩策略、固定四阶段压缩流水线、自定义压缩触发钩子、HTTP 预览与排队接口，以及 CLI 策略管理与干跑命令。
 
-## 流水线配置与校验
+## 两层策略与严格写入 / 宽容读取
 
-- 在 `@prismshadow/penguin-core` 中新增 `compileCompactionPipeline` 与 `validateCompactionConfig`，校验四阶段单调顺序（`keep_tail` / `mask_observations` → `summarize` → `restore_state` → `handoff_fallback`）、`handoff_fallback.mode: "discard"` 独立单步约束，以及 `mode` 与 `steps` 冲突拒绝规则。
-- 更新 `@prismshadow/penguin-library-agent` 的配置保存与局部 `PUT` 合并逻辑：局部更新扁平字段时保留磁盘上的 `steps` 与 `pre_turn`，支持通过 `null` 删除可选流水线字段，保存 `steps` 时清理预置的冗余 `mode` 键，对非法流水线返回 HTTP `400`，并在磁盘手工编辑校验失败时保留上一次生效的已编译流水线。
+- 在 `@prismshadow/penguin-core` 中新增覆盖 `.project_config.toml`（`[compaction]`）与 `agent_state/system_config.yaml`（`compaction`）的扁平压缩策略解析，每个字段与子字段按「Agent 覆盖 > Project 默认 > 内置模型感知默认值」独立生效。
+- 新增模型感知自动阈值（`max_context_length: "auto"`）、`post_turn_ratio`、`max_session_turns`、`max_consecutive_failures`、`prune_tool_outputs`、`retain_tokens`、`summarize_model` 与 `restore_state`；新建 Project 与 Agent 默认省略 `compaction` 块，并将 `kernel_version` 推进至 `2026-12-02`，使内核更新自动清理未改动过的旧预置块。
+- 写入路径（`penguin config compaction set`、`PUT /api/projects/:projectId/compaction`、Agent 配置 `PUT`）执行严格校验（返回 `400` / 退出码 `1`）；运行时读取、`show` 与 `--dry-run` 执行不回写磁盘的逐字段宽容解析并输出警告。
 
-## 压缩原语与冷缓存遮蔽
+## 四阶段流水线、触发钩子与持久化分片轮转
 
-- 实现 `mask_observations`：支持带来源前缀的槽位追踪（`local:<k>:*` 与 `<shard>:<k>:*`）、图片剥离、同轮连续读取纪元内经内容校验的 `dedupe_file_reads`，以及受 `idle_minutes >= 5` 与 `min_savings_tokens` 门控、在调用 `setHistory` 前先持久化 `request_begin` 的冷缓存 `pre_turn.mask_observations`。
-- 实现基于工具闭合规范轮次的 `keep_tail`：通过零拷贝跨分片 `Retained context slice:` 尾注（最多引用 4 个前驱分片）保留近期轮次，保证角色严格交替并完成跨模型消息投影。
-- 扩展 `summarize`：支持独立摘要模型（`summarize.model: { provider, model_id }`）并在 `UsageRecorder` 与 `TraceService` 中按辅助模型单独计费，支持剥离外层 `[analysis]` / `<analysis>` 块（`strip_analysis`）、临时隔离客户端上的 `overflow_trim_head` 退避重试，以及最长 4,000 字符的 `/compact [focus]`。
-- 实现 `restore_state`（`recent_user_messages_tokens`、`recent_files`、`scratchpad_files` 与 `running_background_tasks`）：通过基于打开文件描述符校验的受限 `ToolFs` 读取恢复文件与暂存目录，严格执行 `denyAll`、`readDisabled`、`maskPaths`、符号链接与命名管道拦截，以及针对 `.project_config.toml` 和 `.vault.toml` 的大小写无关路径与 `(dev, ino)` 硬链接排除。
-- 新增 `handoff_fallback`：为零 LLM 流水线提供非警告态开场文本，使用双射转义的 `[Carried user request]` 块保存未答复用户输入（导出归档时按 Agent vault 脱敏），并加入首轮迭代预算裁剪与 `max_consecutive_failures` 连续失败熔断器。
+- 在 `@prismshadow/penguin-core` 中实现固定四阶段压缩流水线：阶段 1 预先拟合 `retain_tokens` 并执行确定性 `prune_tool_outputs` 与 `read_file` 去重（自动压力触发且裁剪后预估上下文降到 `<= floor(0.75 * active_trigger)` 且低于窗口上限时跳过阶段 2 模型摘要）；阶段 2 支持单次调用的 `summarize_model` 与活跃模型回退、切换模型热前缀摘要保留及隔离头部裁剪重试；阶段 3 的 `restore_state` 仅在允许无人值守读取时读盘，并排除 `.project_config.toml`、`.vault.toml`、`agent_state`、`.env*` 与 `maskPaths`；阶段 4 在写出 `compaction_end(status: "completed")` 前将裁剪后的开篇文本与保留轮次持久化写入关闭分片。
+- 在 `hooks.json` 中新增 `compaction` 钩子，为 `stop` 钩子补充 `compact` / `compact_focus` 与上下文指标，加入 `session_turns === 0` 循环保护、子 Agent 排除与 `discard` 模式下的自然 Task 边界延迟；在 `@prismshadow/amsp` 中增量扩展 `"compaction"` 钩子、`"compact"` 决策、`"hook"` 压缩原因以及 `request_begin` 的 `provider`、`model_id` 与 `isolated` 字段。
+- 更新 `TraceService`，在多片读取时仅当源记录存在于前驱分片时抑制重复的保留轮次，同时保留单分片独立重放能力。
 
-## 恢复、Trace、CLI 与 Web
+## 服务端 API、CLI、Web 与文档
 
-- 更新 `Writer`、`resumeTrace`、`.closure.json` 与 `.compaction-state` 旁路检查点、`buildContextBreakdown`、`forkSessionTrace` 及 `importTraceFile`，支持跨分片保留切片的确定性崩溃重放、会话分叉时重写分片指针而不改动已恢复的工作区文件正文，并在单文件导入时剥离悬空的前驱遮蔽槽位。
-- 新增 `Session.compact({ focus })`、`POST /api/sessions/:sessionId/compact` 的 `focus` 请求体、CLI `/compact [focus]`、Web `/compact [focus]` 补全与非警告态压缩横幅展示，并同步更新 `packages/docs/content/` 下的中英双语文档。
+- 新增 `GET / PUT / DELETE /api/projects/:projectId/compaction`（纯只读 `GET`，零回写、零 `api_key` 暴露），为 `POST /api/sessions/:sessionId/compact` 增加 `whenBusy: "reject" | "queue"`，并新增零模型调用、零磁盘写入、受沙盒门控执行 `compaction` 钩子的 `POST /api/sessions/:sessionId/compact/preview`。
+- 新增 `penguin config compaction show | set | reset`（服务端可达时经由 HTTP API 读写，且绝不从 `PENGUIN_AGENT_ID` 推断 `--agent-id`）与 `penguin session compact [session_id] [--focus <text>] [--dry-run]`，并在 CLI 聊天与 Web 中支持 `/compact [focus]`。
+- 更新 Web 上下文阈值计算以兼容 `"auto"` 阈值，并同步更新 `packages/docs/content/` 中的中英双语文档。

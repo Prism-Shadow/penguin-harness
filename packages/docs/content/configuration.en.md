@@ -355,13 +355,15 @@ What the policy does buy: a destructive one-liner does not run without a person'
 | `model.max_tokens` | `32000` | Output Token ceiling per Request |
 | `model.thinking_level` | `medium` | The thinking level each model context opens at, unless the Session pins one |
 | `model.timeoutMs` | `600000` | **Idle** budget for a Request, in milliseconds |
-| `compaction.max_context_length` | `256000` | Context Token threshold that triggers compaction |
+| `compaction.max_context_length` | `"auto"` | Manual token cap, `"auto"` for automatic model-aware derivation, or `-1` to disable |
 | `compaction.max_session_turns` | `-1` | Cumulative Session turn threshold |
-| `compaction.post_turn_ratio` | — | Optional Task-boundary soft threshold ratio (`0.50` to `1.0`) |
-| `compaction.max_consecutive_failures` | `3` | Circuit-breaker limit on repeated automatic `summarize` failures |
-| `compaction.pre_turn` | — | Optional cold-cache observation masking (`mask_observations` with `idle_minutes >= 5`) |
-| `compaction.steps` | Compiled from flat fields | Ordered pipeline steps (`mask_observations`, `keep_tail`, `summarize`, `restore_state`, `handoff_fallback`) |
-| `compaction.mode` | `summarize` | `summarize` / `discard` (flat shorthand when `steps` is omitted) |
+| `compaction.post_turn_ratio` | — | Optional natural Task-end soft threshold ratio (`[0.5, 1.0)`) |
+| `compaction.max_consecutive_failures` | `3` | Circuit-breaker limit on repeated automatic summarize or fatal rotation failures |
+| `compaction.prune_tool_outputs` | `{ enabled: true, protect_recent_tokens: 40000, strip_old_images: false }` | Stage 1 deterministic tool-output pruning and duplicate `read_file` pruning |
+| `compaction.retain_tokens` | `0` | Token budget of recent tool-closed turns carried verbatim across rotation |
+| `compaction.summarize_model` | — | Optional `{ provider, model_id }` auxiliary model for single-shot summarization |
+| `compaction.restore_state` | `{ recent_files: true, scratchpad_plan: true, background_tasks: true }` | Stage 3 working-state restoration toggles |
+| `compaction.mode` | `summarize` | `summarize` / `discard` |
 | `compaction.prompt` | Built-in template | Prompt used for summarize compaction |
 | `compaction.max_rounds` | `8` | How many times the harness asks again before the summary |
 | `compaction.reminder` | Built-in line | Sent behind the tool outputs each time the harness asks again |
@@ -391,7 +393,7 @@ What the policy does buy: a destructive one-liner does not run without a person'
 - `compaction.max_session_turns`: `-1` means unlimited.
 - `compaction.post_turn_ratio`: a number between `0.50` and `1.0`. Mid-Task checkpoints still compare against the full `max_context_length`, while a Task boundary (no tool calls on the completed turn, empty steering queue, and no pending background notices) compacts early once `lastRequestTotal >= floor(effective_threshold * post_turn_ratio)`.
 - `compaction.max_consecutive_failures`: positive integer (`3` by default). After that many consecutive failed automatic `summarize` steps without an intervening summary, later automatic rotations skip `summarize` and run the remaining non-LLM steps directly; a manual `/compact` or a change to the `compaction` block resets the counter.
-- `compaction.pre_turn` and `compaction.steps`: see [Configurable compaction pipelines](#configurable-compaction-pipelines).
+- `compaction.prune_tool_outputs`, `compaction.retain_tokens`, `compaction.summarize_model`, and `compaction.restore_state`: see [Compaction policy and triggers](#compaction-policy-and-triggers).
 - `compaction.max_rounds`: a ceiling, not a plan. The harness counts the rounds, not the model; the default Prompt asks for about three and names no limit. `0` asks nothing again and appends a direct text-only instruction to the built-in Prompt when no custom `prompt` is set, so a first reply that is not the summary ends with the hand-off note. Each round re-reads the cached context at the cache-read price, about 0.75 M cached tokens per compaction at three rounds of a 250k context.
 - `compaction.prompt`, `compaction.reminder`, `compaction.handoff_note`: see [How a summarize compaction runs](#how-a-summarize-compaction-runs).
 - `*.prompt`: each section prompt is editable on its settings tab: both Memory prompts on **Memory**, `vault.prompt` on **Vault**, `skills.prompt` on the **Skills** sub-page of **Plugins**, and `schedules.prompt` on **Schedules**.
@@ -402,7 +404,7 @@ What the policy does buy: a destructive one-liner does not run without a person'
 - `tools.builtin`: each entry has `name` / `description` / `parameters` / `permission` (`r` or `rw`) / `forModel` / `timeoutMs` / `maxOutputLength` / `call_description`. `call_description` is the per-tool switch for the `description` call argument, which is required while on; missing means kept.
 - `tools.mcpServers`: the transport is `stdio`, `http` or `sse`, and discovered tools join the toolset as `mcp__<server>__<tool>`. `config.permission` (`auto` / `r` / `rw`, default `auto`) fixes the approval level of every tool of that server instead of trusting its `readOnlyHint`. A string value in `config` may hold a `${KEY}` reference to a Vault key, filled in when the server connects; see [Vault references](/tools#vault-references). `plugin` names the plugin whose install wrote the entry: reinstalling or uninstalling that plugin touches exactly the entries carrying its name, and an entry without the field is your own. Removing the field makes the entry yours, after which the plugin reads as not installed and installing it again is refused while the name is taken. See [MCP Servers](/tools#mcp-servers).
 
-The `compaction.*` fields are the one part of this file a running conversation does not wait for. The engine re-reads the section at every compaction checkpoint (after each request reports its token usage, before an idle cold-cache turn when `pre_turn` is set, and on a manual `/compact`), so a saved change applies to Sessions already running; a compaction keeps the section it started with, and an edit saved while it runs applies from the next one. Everything else is read when a model context opens and lands at the next compaction. In the Web App you can also [change the threshold](/chat#change-the-compaction-threshold) from the context panel by dragging the dashed cutter on its bar.
+The `compaction.*` fields are the one part of this file a running conversation does not wait for. The engine re-reads the Project `[compaction]` table and the Agent `compaction` section at every compaction checkpoint (after each request reports its token usage, at natural Task end for `post_turn_ratio` and hooks, and on a manual `/compact`), so a saved change applies to Sessions already running; a compaction keeps the policy it started with, and an edit saved while it runs applies from the next one. Everything else is read when a model context opens and lands at the next compaction. In the Web App you can also [change the threshold](/chat#change-the-compaction-threshold) from the context panel by dragging the dashed cutter on its bar.
 
 For tool permissions and approval semantics, see [Tools & Approval](/tools).
 
@@ -454,69 +456,62 @@ The harness fills these placeholders:
 
 A placeholder with nothing to quote reads `(not recorded)`. A blank text means no prose from the harness: a blank `reminder` sends a round's tool outputs alone, so an empty reply, which leaves nothing to send, ends with the note; a blank `handoff_note` gives the four quoted values, one per line. A key missing from the file reads as its default: a file written before `max_rounds`, `reminder` and `handoff_note` existed runs on their defaults and keeps a `prompt` edited there; the new keys appear in the file once a [kernel update](#kernel-updates) or a restore of defaults rewrites the section, or once one is saved on the agent's **Runtime** tab, where all three are edited beside the `prompt`.
 
-### Configurable compaction pipelines
+### Compaction policy and triggers
 
-When `compaction.steps` is omitted, the flat fields above compile to `[summarize, handoff_fallback(handoff_note)]` for `mode: summarize` and `[handoff_fallback(discard)]` for `mode: discard`. When `steps` is written, shard rotation runs the listed built-in steps in order, and `handoff_fallback` must be the final step (`mode: discard` in `handoff_fallback` is only valid as the sole step). Contradictory combinations such as `mode: discard` alongside a multi-step `steps` array, duplicate step types, or out-of-order stages are rejected with `400` on save.
+Compaction settings are flat and layered: `.project_config.toml` holds Project defaults under `[compaction]`, and `agent_state/system_config.yaml` holds per-Agent overrides under `compaction`. Every field and sub-field resolves independently in order: Agent override → Project default → built-in model-aware defaults. Newly created Projects and Agents omit both sections until you change a setting.
 
-Each step comes from one of four monotonic stages before `handoff_fallback`:
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `mode` | `"summarize"` \| `"discard"` | `"summarize"` | How the old context closes when compaction runs |
+| `max_context_length` | integer \| `"auto"` | `"auto"` | Manual token cap, `"auto"` for automatic model-aware threshold derivation (also overrides a Project integer back to automatic on an Agent), or `-1` to disable automatic token-threshold compaction |
+| `post_turn_ratio` | number (`[0.5, 1.0)`) | unset | Optional softer threshold evaluated only at natural Task end (zero tool calls, empty steering queue, no pending background notices) |
+| `max_session_turns` | integer | `-1` (unlimited) | Positive integer caps live turns before compaction; `-1` or omitted disables turn-count compaction |
+| `max_consecutive_failures` | integer (`>= 1`) | `3` | Circuit-breaker limit for consecutive summary failures or consecutive fatal rotation failures |
+| `prune_tool_outputs` | boolean \| table | `{ enabled: true, protect_recent_tokens: 40000, strip_old_images: false }` | Deterministic Stage 1 pruning of older oversized `tool_call_output` bodies and superseded identical `read_file` views; `false` disables it |
+| `retain_tokens` | integer (`>= 0`) | `0` | Token budget of recent tool-closed turns carried verbatim into the next context when the model client supports `setHistory` |
+| `summarize_model` | `{ provider, model_id }` | unset | Optional auxiliary model used for single-shot (`max_rounds: 0`) summarization; missing or failing entries warn and fall back to the active model |
+| `restore_state` | boolean \| table | `{ recent_files: true, scratchpad_plan: true, background_tasks: true }` | Stage 3 working-state restoration; disk re-reads run only when unattended reads are allowed (skipped under `deny-all` or `always-ask`) and exclude `.project_config.toml`, `.vault.toml`, `agent_state`, `.env*`, and active `maskPaths` |
 
-1. `mask_observations`: replaces older `tool_call_output` bodies (`min_output_tokens`, default `200`) with compact Trace line pointers while keeping recent tool calls (`keep_recent_calls`) or recent output tokens (`keep_recent_tokens`) intact. `dedupe_file_reads: true` masks earlier `read_file` outputs covered by a later untruncated read with no intervening write, and `strip_images: true` replaces older image attachments with text placeholders.
-2. `keep_tail`: keeps recent tool-closed canonical turns verbatim across shard rotation (`max_tokens` and/or `turns`) through a verified cross-shard `Retained context slice:` pointer, without copying old records into the new `.jsonl` shard.
-3. `summarize`: summarizes evicted turns (`prompt`, `max_rounds`, `reminder`, `strip_analysis`, `overflow_trim_head`). Setting `model: { provider, model_id }` runs summarization on an isolated auxiliary model and attributes its token usage to that model; omitting `model` runs in-band on the warm prompt cache whenever earlier steps left the prefix untouched.
-4. `restore_state`: folds working state from evicted turns into the opening (`recent_user_messages_tokens`, `recent_files`, `scratchpad_files`, `running_background_tasks`) under the Session's active sandbox `maskPaths`, `deny-all` rules, and secret exclusions.
+Agent `system_config.yaml` also accepts the summarize-only fields `prompt`, `max_rounds`, `reminder`, and `handoff_note`. Writes through `penguin config compaction set` or the HTTP API validate strictly (`400` on unknown keys, invalid types, or out-of-range scalars); runtime reads parse each field leniently, warning and falling back on invalid or deprecated keys without rewriting files on disk.
 
-`compaction.pre_turn.mask_observations` applies the same masking rules in place before an ordinary turn only after the Session has been idle for at least `idle_minutes` (minimum `5`) and saves at least `min_savings_tokens`, leaving active warm prompt caches untouched.
+Every summarize compaction executes the same four-stage pipeline:
 
-Cache-preserving summarization with tail retention and working-state restoration:
+1. **Stage 1 (`retain_tokens` + `prune_tool_outputs`)**: fits the verbatim tail budget upfront, protects `max(protect_recent_tokens, tokens(retained_tail))`, and prunes older oversized tool outputs and duplicate `read_file` views. On automatic context pressure triggers (`reason: "context"`, or `reason: "hook"` without `focus`) when `setHistory` is supported, if post-pruning projected context drops to `<= floor(0.75 * active_trigger)` and below the model's window ceiling, Stage 2 summarization is skipped.
+2. **Stage 2 (`summarize`)**: runs single-shot on `summarize_model` when configured, or in-band on the active model's warm prefix otherwise, with bounded isolated head-trim retry on context-length rejections. In-session model switches always preserve outgoing warm-prefix summarization even under `mode: "discard"`.
+3. **Stage 3 (`restore_state`)**: appends bounded sections for recent workspace files, scratchpad plans, and active background tasks.
+4. **Stage 4 (headroom and durable Trace)**: clamps the assembled opening to first-request headroom and writes the opening plus any carried turns inside the closing shard before `compaction_end(status: "completed")`.
 
-```yaml
-compaction:
-  max_context_length: 256000
-  post_turn_ratio: 0.85
-  pre_turn:
-    mask_observations:
-      idle_minutes: 6
-      min_savings_tokens: 15000
-      keep_recent_calls: 8
-      dedupe_file_reads: true
-  steps:
-    - keep_tail:
-        max_tokens: 24000
-        turns: 4
-    - summarize:
-        max_rounds: 2
-        strip_analysis: true
-        overflow_trim_head: true
-    - restore_state:
-        recent_user_messages_tokens: 8000
-        recent_files:
-          max_files: 5
-          max_tokens_per_file: 4000
-          max_total_tokens: 16000
-        scratchpad_files: true
-        running_background_tasks: true
-    - handoff_fallback:
-        mode: handoff_note
+Installed hook packages can also declare `compaction` commands in `hooks.json` (run at `turn_end` and `task_end` with context token metrics on stdin and `{ decision: "compact" | "skip", focus?, reason? }` on stdout), and `stop` hooks can request compaction before continuing via `compact: true` and `compact_focus`. Compaction hooks are skipped when `hooks.enabled` is `false`, when `session_turns === 0`, and inside subagents; in `mode: "discard"`, hook triggers defer until a natural Task boundary.
+
+Project default in `.project_config.toml`:
+
+```toml
+[compaction]
+mode = "summarize"
+max_context_length = "auto"
+post_turn_ratio = 0.85
+retain_tokens = 12000
+
+[compaction.prune_tool_outputs]
+enabled = true
+protect_recent_tokens = 40000
+strip_old_images = false
+
+[compaction.restore_state]
+recent_files = true
+scratchpad_plan = true
+background_tasks = true
 ```
 
-Zero-LLM observation masking and sliding window (no summary model call):
+Agent override in `agent_state/system_config.yaml`:
 
 ```yaml
 compaction:
-  max_context_length: 200000
-  steps:
-    - mask_observations:
-        keep_recent_tokens: 12000
-        dedupe_file_reads: true
-        strip_images: true
-    - keep_tail:
-        max_tokens: 40000
-    - restore_state:
-        recent_user_messages_tokens: 12000
-        recent_files: true
-        scratchpad_files: true
-    - handoff_fallback:
-        mode: handoff_note
+  max_context_length: auto
+  summarize_model:
+    provider: openai
+    model_id: gpt-5-mini
+  retain_tokens: 16000
 ```
 
 ### When the provider refuses a request

@@ -40,14 +40,6 @@ function asUpdate(config: Fields): NonNullable<AgentConfigUpdateRequest["config"
 /** The template's config with `partial` laid over it; a 400 for a value the config route refuses. */
 export function overTemplate(partial: Fields): Fields {
   const merged = overlay(defaultSystemConfig(), partial) as Fields;
-  if (
-    isObject(partial.compaction) &&
-    partial.compaction.steps !== undefined &&
-    partial.compaction.mode === undefined &&
-    isObject(merged.compaction)
-  ) {
-    delete merged.compaction.mode;
-  }
   AgentConfigService.applyConfigFields(new Document({}), asUpdate(merged));
   return merged;
 }

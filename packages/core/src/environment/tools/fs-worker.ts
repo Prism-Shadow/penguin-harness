@@ -110,7 +110,7 @@ const ops = {
     };
     const hasSecret = (p) => p.split(/[\\/]+/).some((seg) => {
       const low = seg.toLowerCase();
-      return low === ".vault.toml" || low === ".project_config.toml";
+      return low === ".vault.toml" || low === ".project_config.toml" || low === "agent_state" || low.startsWith(".env");
     });
     try {
       const localRoot = path.resolve(toLocal(rootDir));
@@ -190,7 +190,7 @@ const ops = {
       const fh = await fs.open(canonicalTarget, flags);
       try {
         const fdStat = await fh.stat();
-        if (!fdStat.isFile() || protDevInos.has(fdStat.dev + ":" + fdStat.ino)) return null;
+        if (!fdStat.isFile() || fdStat.nlink !== 1 || protDevInos.has(fdStat.dev + ":" + fdStat.ino)) return null;
         for (const d of dirChain) {
           const stAfter = await fs.lstat(d.path).catch(() => null);
           if (!stAfter || stAfter.isSymbolicLink() || !stAfter.isDirectory() || stAfter.dev !== d.dev || stAfter.ino !== d.ino) return null;
@@ -199,7 +199,7 @@ const ops = {
         const postTarget = await fs.realpath(localTarget).catch(() => null);
         if (postRoot !== canonicalRoot || postTarget !== canonicalTarget) return null;
         const pathStat = await fs.lstat(canonicalTarget);
-        if (pathStat.isSymbolicLink() || pathStat.dev !== fdStat.dev || pathStat.ino !== fdStat.ino) return null;
+        if (pathStat.isSymbolicLink() || pathStat.nlink !== 1 || pathStat.dev !== fdStat.dev || pathStat.ino !== fdStat.ino) return null;
         if (process.platform === "linux") {
           const procTarget = await fs.readlink("/proc/self/fd/" + fh.fd).catch(() => null);
           if (procTarget !== null && procTarget !== canonicalTarget) return null;

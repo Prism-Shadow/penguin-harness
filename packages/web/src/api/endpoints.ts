@@ -40,6 +40,7 @@ import type {
   ChatDefaultsDto,
   CommandPolicyDto,
   CommandPolicyRuleDto,
+  CompactionConfigInspectResponse,
   DefaultModelResponse,
   DefaultModelUpdateRequest,
   DesktopPrivacyPane,
@@ -900,6 +901,26 @@ export const getAgentConfig = (projectId: string, agentId: string, machineId: st
     `/api/projects/${encodeURIComponent(projectId)}/agents/${encodeURIComponent(agentId)}/config`,
     { server: machineId },
   );
+
+/** Scoped resolved compaction policy and provenance (Project default + Agent override + built-in defaults). */
+export const getCompactionConfig = (
+  projectId: string,
+  agentId: string | undefined,
+  machineId: string | null,
+  model?: { provider: string; modelId: string } | null,
+) => {
+  const params = new URLSearchParams();
+  if (agentId) params.set("agentId", agentId);
+  if (model?.provider && model?.modelId) {
+    params.set("provider", model.provider);
+    params.set("modelId", model.modelId);
+  }
+  const qs = params.toString();
+  return apiFetch<CompactionConfigInspectResponse>(
+    `/api/projects/${encodeURIComponent(projectId)}/compaction${qs ? `?${qs}` : ""}`,
+    { server: machineId },
+  );
+};
 
 export const putAgentConfig = (
   projectId: string,

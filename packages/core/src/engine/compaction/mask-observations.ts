@@ -1,17 +1,19 @@
 /**
- * Observation and image masking (`mask_observations` and cold-cache `pre_turn.mask_observations`).
+ * Deterministic pre-summary tool-output pruning (`prune_tool_outputs`, Stage 1 of PRFC-0046).
  *
- * Implements minimum-size preservation, content-verified `dedupe_file_reads` within uninterrupted
- * Task read epochs, independent `strip_images`, and source-qualified slot tracking.
+ * Replaces older oversized `tool_call_output` bodies (`>= 200` tokens by default) and superseded
+ * byte-identical `read_file` views outside a protected recent token window with compact plain-text
+ * placeholders referencing the Trace path, preserving original record timestamps for multi-shard
+ * deduplication. Never runs during ordinary turns below compaction thresholds.
  */
 import path from "node:path";
 import { userText } from "@prismshadow/amsp/records";
-import type { AmspRecord, ToolCallPayload, ToolCallOutputPayload } from "@prismshadow/amsp/records";
+import type { AmspRecord, ToolCallOutputPayload, ToolCallPayload } from "@prismshadow/amsp/records";
 import { approximateMessagesTokens, approximateTokens } from "../../llm/context-limits.js";
-import type { CompiledMaskObservations } from "../../state/compaction-config.js";
+import { DEFAULT_PRUNE_MIN_OUTPUT_TOKENS } from "../../state/compaction-config.js";
+import type { ResolvedPruneToolOutputs } from "../../state/compaction-config.js";
 import { cloneCanonicalTurn } from "./canonical-turns.js";
-import { formatQualifiedSlotKey, parseQualifiedSlotKey } from "./slice-pointer.js";
-import type { CanonicalTurn, TurnSource } from "./types.js";
+import type { CanonicalTurn } from "./types.js";
 
 const IMAGE_EXTENSIONS = new Set([
   ".png",
@@ -60,18 +62,24 @@ function summarizeTargetFromCall(call: ToolCallPayload | undefined): string {
   return "";
 }
 
-export function formatMaskedObservationText(
+/** PRFC-0046 deterministic pruned tool output placeholder. */
+export function formatPrunedToolOutputText(
   toolName: string,
   targetSummary: string,
   charCount: number,
-  shardFilename: string,
+  traceRef: string,
 ): string {
   const targetPart = targetSummary ? ` ${targetSummary}` : "";
-  return `[observation masked: ${toolName || "tool"}${targetPart} (${charCount} chars); Trace shard: ${shardFilename}]`;
+  return `[pruned tool output: ${toolName || "tool"}${targetPart} (${charCount} chars); see ${traceRef}]`;
 }
 
-export function formatStrippedImageText(shardFilename: string): string {
-  return `[image stripped during compaction; Trace shard: ${shardFilename}]`;
+/** PRFC-0046 stripped old image note when `prune_tool_outputs.strip_old_images` is enabled. */
+export function formatStrippedImageText(traceRef: string): string {
+  return `[image stripped during compaction; see ${traceRef}]`;
+}
+
+function isAlreadyPrunedOutput(output: string): boolean {
+  return output.startsWith("[pruned tool output: ") && output.endsWith("]");
 }
 
 function isUserImageRecord(msg: AmspRecord): boolean {
@@ -125,7 +133,6 @@ export function parseUntruncatedReadFileWindow(
   }
 
   const rawLines = text.split("\n");
-  // Strip trailing CRLF / continuation notes that carry zero truncation markers.
   let endIdx = rawLines.length;
   while (endIdx > 0) {
     const tail = rawLines[endIdx - 1]!;
@@ -142,7 +149,7 @@ export function parseUntruncatedReadFileWindow(
   let prevLine = -1;
   for (let i = 0; i < endIdx; i++) {
     const m = NUMBERED_LINE_RE.exec(rawLines[i]!);
-    if (!m) return null; // Hard-cut row or non-numbered diagnostic text
+    if (!m) return null;
     const lineNo = Number(m[1]);
     if (!Number.isSafeInteger(lineNo) || lineNo < 1) return null;
     if (startLine === -1) {
@@ -194,301 +201,254 @@ export function approximateCanonicalTurnTokens(turn: CanonicalTurn): number {
   );
 }
 
-/**
- * Replays already-committed `masked_slots` and `stripped_image_slots` onto a turn list, returning a
- * cloned turn list with all matching slots masked/stripped in memory.
- */
-export function applyPersistedSlotMasks(
-  turns: readonly CanonicalTurn[],
-  maskedSlots: readonly string[],
-  strippedImageSlots: readonly string[],
-): CanonicalTurn[] {
-  if (maskedSlots.length === 0 && strippedImageSlots.length === 0) {
-    return turns.map(cloneCanonicalTurn);
-  }
-  const maskedSet = new Set(maskedSlots);
-  const strippedSet = new Set(strippedImageSlots);
+const MUTATING_TOOL_NAMES = new Set([
+  "write_file",
+  "edit_file",
+  "exec_command",
+  "input_command",
+  "run_subagent",
+  "input_subagent",
+  "delete_file",
+  "apply_patch",
+]);
 
-  return turns.map((orig) => {
-    const turn = cloneCanonicalTurn(orig);
-    for (let uIdx = 0; uIdx < turn.userInputs.length; uIdx++) {
-      const slot = formatQualifiedSlotKey(turn.source, turn.ordinal, "u", uIdx);
-      if (strippedSet.has(slot) && isUserImageRecord(turn.userInputs[uIdx]!)) {
-        turn.userInputs[uIdx] = userText(formatStrippedImageText(turn.shardFilename));
-      }
-    }
-    for (let oIdx = 0; oIdx < turn.toolOutputs.length; oIdx++) {
-      const outMsg = turn.toolOutputs[oIdx]!;
-      const p = outMsg.payload as ToolCallOutputPayload;
-      const slot = formatQualifiedSlotKey(turn.source, turn.ordinal, "o", oIdx);
-      if (maskedSet.has(slot)) {
-        const call = findMatchingToolCall(turn, p.tool_call_id);
-        const maskedText = formatMaskedObservationText(
-          call?.name ?? "tool",
-          summarizeTargetFromCall(call),
-          p.output.length,
-          turn.shardFilename,
-        );
-        const { images: _images, ...rest } = p;
-        turn.toolOutputs[oIdx] = {
-          ...outMsg,
-          payload: { ...rest, output: maskedText },
-        } as AmspRecord;
-      } else if (strippedSet.has(slot) && Array.isArray(p.images) && p.images.length > 0) {
-        const note = formatStrippedImageText(turn.shardFilename);
-        const nextOutput = p.output.length > 0 ? `${p.output}\n${note}` : note;
-        const { images: _images, ...rest } = p;
-        turn.toolOutputs[oIdx] = {
-          ...outMsg,
-          payload: { ...rest, output: nextOutput },
-        } as AmspRecord;
-      }
-    }
-    return turn;
-  });
+function isReadOnlyTool(name: string): boolean {
+  if (MUTATING_TOOL_NAMES.has(name)) return false;
+  return (
+    name === "read_file" ||
+    name === "grep" ||
+    name === "glob" ||
+    name === "list_files" ||
+    name === "search_files" ||
+    name === "find_files"
+  );
 }
 
-export interface MaskObservationsOptions {
+export interface PruneToolOutputsOptions {
   workspaceDir: string;
-  /** Already-committed masked slots to skip during delta computation. */
-  existingMaskedSlots?: readonly string[];
-  /** Already-committed stripped-image slots to skip during delta computation. */
-  existingStrippedImageSlots?: readonly string[];
+  /** Trace path or shard filename included in placeholders (`see <trace_path>`). */
+  tracePath?: string;
+  /** Token size of any upfront-fitted `retained_tail` that must be protected alongside `protectRecentTokens`. */
+  retainedTailTokens?: number;
+  /** Exact count of trailing turns belonging to `retained_tail` that must stay completely untouched. */
+  protectedTailTurnCount?: number;
+  /** Minimum output tokens to prune oversized tool outputs (defaults to 200). */
+  minOutputTokens?: number;
 }
 
-export interface MaskObservationsResult {
+export interface PruneToolOutputsResult {
   turns: CanonicalTurn[];
-  newlyMaskedSlots: string[];
-  newlyStrippedImageSlots: string[];
-  allMaskedSlots: string[];
-  allStrippedImageSlots: string[];
+  prunedToolCount: number;
+  strippedImageCount: number;
+  beforeTokens: number;
+  afterTokens: number;
   savedTokens: number;
 }
 
 /**
- * Evaluates `mask_observations` over `inputTurns`, returning the masked turn list, newly added
- * source-qualified slot keys, cumulative slot keys, and estimated token savings.
+ * Evaluates Stage-1 deterministic `prune_tool_outputs` over `inputTurns`.
+ * Protects `max(config.protectRecentTokens, retainedTailTokens)` from the newest end (plus every
+ * turn in `protectedTailTurnCount`), deduplicates superseded byte-identical `read_file` outputs
+ * within uninterrupted read-only spans, prunes older oversized `tool_call_output` bodies, and
+ * optionally strips old images outside the protected window.
  */
-export function evaluateObservationMasking(
+export function evaluateToolOutputPruning(
   inputTurns: readonly CanonicalTurn[],
-  config: CompiledMaskObservations,
-  options: MaskObservationsOptions,
-): MaskObservationsResult {
-  const existingMasked = new Set(options.existingMaskedSlots ?? []);
-  const existingStripped = new Set(options.existingStrippedImageSlots ?? []);
-
-  // Ensure existing masks are applied before computing incremental savings.
-  const baseTurns = applyPersistedSlotMasks(
-    inputTurns,
-    options.existingMaskedSlots ?? [],
-    options.existingStrippedImageSlots ?? [],
-  );
+  config: ResolvedPruneToolOutputs,
+  options: PruneToolOutputsOptions,
+): PruneToolOutputsResult {
+  const baseTurns = inputTurns.map(cloneCanonicalTurn);
   const beforeTokens = baseTurns.reduce((sum, t) => sum + approximateCanonicalTurnTokens(t), 0);
 
-  // Determine protected tail window (`keepRecentCalls` and `keepRecentTokens`).
+  if (!config.enabled || baseTurns.length === 0) {
+    return {
+      turns: baseTurns,
+      prunedToolCount: 0,
+      strippedImageCount: 0,
+      beforeTokens,
+      afterTokens: beforeTokens,
+      savedTokens: 0,
+    };
+  }
+
+  const minOutputTokens = options.minOutputTokens ?? DEFAULT_PRUNE_MIN_OUTPUT_TOKENS;
+  const protectedBudget = Math.max(config.protectRecentTokens, options.retainedTailTokens ?? 0);
+  const protectedTailTurnStart =
+    options.protectedTailTurnCount !== undefined && options.protectedTailTurnCount > 0
+      ? Math.max(0, baseTurns.length - options.protectedTailTurnCount)
+      : baseTurns.length;
+
+  // Identify protected slots from the tail covering `protectedBudget` and `protectedTailTurnStart`.
   const protectedOutputSlots = new Set<string>();
   const protectedUserImageSlots = new Set<string>();
+  const slotKey = (tIdx: number, kind: "o" | "u", idx: number): string => `${tIdx}:${kind}:${idx}`;
 
-  if ((config.keepRecentCalls ?? 0) > 0) {
-    let remainingCalls = config.keepRecentCalls!;
-    for (let tIdx = baseTurns.length - 1; tIdx >= 0 && remainingCalls > 0; tIdx--) {
-      const turn = baseTurns[tIdx]!;
-      for (let oIdx = turn.toolOutputs.length - 1; oIdx >= 0 && remainingCalls > 0; oIdx--) {
-        protectedOutputSlots.add(formatQualifiedSlotKey(turn.source, turn.ordinal, "o", oIdx));
-        remainingCalls -= 1;
-      }
-      if (remainingCalls > 0) {
-        for (let uIdx = 0; uIdx < turn.userInputs.length; uIdx++) {
-          if (isUserImageRecord(turn.userInputs[uIdx]!)) {
-            protectedUserImageSlots.add(
-              formatQualifiedSlotKey(turn.source, turn.ordinal, "u", uIdx),
-            );
-          }
-        }
+  for (let tIdx = protectedTailTurnStart; tIdx < baseTurns.length; tIdx++) {
+    const turn = baseTurns[tIdx]!;
+    for (let oIdx = 0; oIdx < turn.toolOutputs.length; oIdx++) {
+      protectedOutputSlots.add(slotKey(tIdx, "o", oIdx));
+    }
+    for (let uIdx = 0; uIdx < turn.userInputs.length; uIdx++) {
+      if (isUserImageRecord(turn.userInputs[uIdx]!)) {
+        protectedUserImageSlots.add(slotKey(tIdx, "u", uIdx));
       }
     }
   }
 
-  if ((config.keepRecentTokens ?? 0) > 0) {
+  if (protectedBudget > 0) {
     let accTokens = 0;
-    const budget = config.keepRecentTokens!;
     for (let tIdx = baseTurns.length - 1; tIdx >= 0; tIdx--) {
       const turn = baseTurns[tIdx]!;
       const turnTokens = approximateCanonicalTurnTokens(turn);
-      if (accTokens + turnTokens > budget) break;
+      if (accTokens > 0 && accTokens + turnTokens > protectedBudget) {
+        // Walk individual outputs from the end of this boundary turn while budget remains.
+        for (let oIdx = turn.toolOutputs.length - 1; oIdx >= 0; oIdx--) {
+          const itemTokens = approximateMessagesTokens([turn.toolOutputs[oIdx]!]);
+          if (accTokens + itemTokens > protectedBudget) break;
+          accTokens += itemTokens;
+          protectedOutputSlots.add(slotKey(tIdx, "o", oIdx));
+        }
+        break;
+      }
       accTokens += turnTokens;
       for (let oIdx = 0; oIdx < turn.toolOutputs.length; oIdx++) {
-        protectedOutputSlots.add(formatQualifiedSlotKey(turn.source, turn.ordinal, "o", oIdx));
+        protectedOutputSlots.add(slotKey(tIdx, "o", oIdx));
       }
       for (let uIdx = 0; uIdx < turn.userInputs.length; uIdx++) {
         if (isUserImageRecord(turn.userInputs[uIdx]!)) {
-          protectedUserImageSlots.add(formatQualifiedSlotKey(turn.source, turn.ordinal, "u", uIdx));
+          protectedUserImageSlots.add(slotKey(tIdx, "u", uIdx));
         }
       }
     }
   }
 
-  // Content-verified `dedupe_file_reads` within uninterrupted Task read epochs.
-  const dedupeMaskedSlots = new Set<string>();
-  if (config.dedupeFileReads) {
-    interface EpochReadEntry {
-      slot: string;
-      window: ParsedReadWindow;
-    }
-    let epochReads: EpochReadEntry[] = [];
+  // Pass 1: identify superseded `read_file` windows within uninterrupted read-only spans.
+  // A read-only span resets whenever a human prompt boundary occurs or any non-read-only tool runs.
+  interface ReadEntry {
+    tIdx: number;
+    oIdx: number;
+    win: ParsedReadWindow;
+  }
+  const supersededReadSlots = new Set<string>();
+  let spanReads: ReadEntry[] = [];
 
-    const flushEpoch = () => {
-      for (let i = 0; i < epochReads.length; i++) {
-        const earlier = epochReads[i]!;
-        for (let j = i + 1; j < epochReads.length; j++) {
-          if (isWindowCoveredBy(earlier.window, epochReads[j]!.window)) {
-            dedupeMaskedSlots.add(earlier.slot);
-            break;
+  for (let tIdx = 0; tIdx < baseTurns.length; tIdx++) {
+    const turn = baseTurns[tIdx]!;
+    if (turn.startsNewReadEpoch) {
+      spanReads = [];
+    }
+    for (let oIdx = 0; oIdx < turn.toolOutputs.length; oIdx++) {
+      const outMsg = turn.toolOutputs[oIdx]!;
+      const p = outMsg.payload as ToolCallOutputPayload;
+      const call = findMatchingToolCall(turn, p.tool_call_id);
+      const toolName = call?.name ?? "";
+      if (!isReadOnlyTool(toolName)) {
+        // Any mutating or unknown tool ends the current read-only span.
+        spanReads = [];
+        continue;
+      }
+      if (toolName !== "read_file" || !call) continue;
+      const parsed = parseUntruncatedReadFileWindow(call, p, options.workspaceDir);
+      if (!parsed) continue;
+      for (const prev of spanReads) {
+        if (isWindowCoveredBy(prev.win, parsed)) {
+          const prevKey = slotKey(prev.tIdx, "o", prev.oIdx);
+          if (!protectedOutputSlots.has(prevKey)) {
+            supersededReadSlots.add(prevKey);
           }
         }
       }
-      epochReads = [];
-    };
-
-    for (const turn of baseTurns) {
-      if (turn.startsNewReadEpoch) {
-        flushEpoch();
-      }
-      for (let oIdx = 0; oIdx < turn.toolOutputs.length; oIdx++) {
-        const slot = formatQualifiedSlotKey(turn.source, turn.ordinal, "o", oIdx);
-        if (existingMasked.has(slot)) continue;
-        const outMsg = turn.toolOutputs[oIdx]!;
-        const outPayload = outMsg.payload as ToolCallOutputPayload;
-        const call = findMatchingToolCall(turn, outPayload.tool_call_id);
-        const toolName = call?.name ?? "";
-        if (toolName !== "read_file") {
-          // Any non-read_file tool call breaks the uninterrupted read epoch.
-          flushEpoch();
-          continue;
-        }
-        if (approximateTokens(outPayload.output) < config.minOutputTokens) {
-          continue;
-        }
-        if (call) {
-          const parsed = parseUntruncatedReadFileWindow(call, outPayload, options.workspaceDir);
-          if (parsed !== null) {
-            epochReads.push({ slot, window: parsed });
-          }
-        }
-      }
+      spanReads.push({ tIdx, oIdx, win: parsed });
     }
-    flushEpoch();
   }
 
-  const newlyMaskedSlots: string[] = [];
-  const newlyStrippedImageSlots: string[] = [];
-  const nextTurns = baseTurns.map(cloneCanonicalTurn);
+  // Pass 2: materialize pruned placeholders & optional image stripping, preserving timestamps.
+  let prunedToolCount = 0;
+  let strippedImageCount = 0;
 
-  for (let tIdx = 0; tIdx < nextTurns.length; tIdx++) {
-    const turn = nextTurns[tIdx]!;
+  for (let tIdx = 0; tIdx < baseTurns.length; tIdx++) {
+    const turn = baseTurns[tIdx]!;
+    const traceRef = options.tracePath ?? turn.shardFilename;
 
-    if (config.stripImages) {
+    if (config.stripOldImages) {
       for (let uIdx = 0; uIdx < turn.userInputs.length; uIdx++) {
-        const slot = formatQualifiedSlotKey(turn.source, turn.ordinal, "u", uIdx);
-        if (existingStripped.has(slot) || protectedUserImageSlots.has(slot)) continue;
-        if (isUserImageRecord(turn.userInputs[uIdx]!)) {
-          turn.userInputs[uIdx] = userText(formatStrippedImageText(turn.shardFilename));
-          newlyStrippedImageSlots.push(slot);
+        const msg = turn.userInputs[uIdx]!;
+        if (!isUserImageRecord(msg)) continue;
+        if (protectedUserImageSlots.has(slotKey(tIdx, "u", uIdx))) continue;
+        const stripped = userText(formatStrippedImageText(traceRef));
+        stripped.timestamp = msg.timestamp;
+        const origRole = (msg.payload as { role?: string }).role;
+        if (typeof origRole === "string" && origRole !== "user") {
+          (stripped.payload as { role: string }).role = origRole;
         }
+        turn.userInputs[uIdx] = stripped;
+        strippedImageCount += 1;
       }
     }
 
     for (let oIdx = 0; oIdx < turn.toolOutputs.length; oIdx++) {
-      const slot = formatQualifiedSlotKey(turn.source, turn.ordinal, "o", oIdx);
-      if (existingMasked.has(slot)) continue;
-
+      const key = slotKey(tIdx, "o", oIdx);
       const outMsg = turn.toolOutputs[oIdx]!;
       const p = outMsg.payload as ToolCallOutputPayload;
-      const textTokens = approximateTokens(p.output);
-      const eligibleBySize = textTokens >= config.minOutputTokens;
-      const shouldMaskText =
-        eligibleBySize && (dedupeMaskedSlots.has(slot) || !protectedOutputSlots.has(slot));
+      const isProtected = protectedOutputSlots.has(key);
+      const isSuperseded = supersededReadSlots.has(key);
 
-      if (shouldMaskText) {
-        const call = findMatchingToolCall(turn, p.tool_call_id);
-        const maskedText = formatMaskedObservationText(
-          call?.name ?? "tool",
-          summarizeTargetFromCall(call),
-          p.output.length,
-          turn.shardFilename,
-        );
-        // Only mask when replacing actually shrinks or matches without inflating tiny outputs.
-        if (
-          maskedText.length < p.output.length ||
-          (Array.isArray(p.images) && p.images.length > 0)
-        ) {
-          const { images: _images, ...rest } = p;
-          turn.toolOutputs[oIdx] = {
-            ...outMsg,
-            payload: { ...rest, output: maskedText },
-          } as AmspRecord;
-          newlyMaskedSlots.push(slot);
-          continue;
+      if (!isProtected && !isAlreadyPrunedOutput(p.output)) {
+        const outputTokens = approximateTokens(p.output);
+        const shouldPrune = isSuperseded || outputTokens >= minOutputTokens;
+        if (shouldPrune) {
+          const call = findMatchingToolCall(turn, p.tool_call_id);
+          const prunedText = formatPrunedToolOutputText(
+            call?.name ?? "tool",
+            summarizeTargetFromCall(call),
+            p.output.length,
+            traceRef,
+          );
+          if (prunedText.length < p.output.length || (config.stripOldImages && p.images?.length)) {
+            const { images: existingImages, ...rest } = p;
+            const keepImages =
+              !config.stripOldImages && Array.isArray(existingImages) && existingImages.length > 0;
+            if (
+              config.stripOldImages &&
+              Array.isArray(existingImages) &&
+              existingImages.length > 0
+            ) {
+              strippedImageCount += existingImages.length;
+            }
+            turn.toolOutputs[oIdx] = {
+              ...outMsg,
+              payload: {
+                ...rest,
+                output: prunedText,
+                ...(keepImages ? { images: existingImages } : {}),
+              },
+            } as AmspRecord;
+            prunedToolCount += 1;
+            continue;
+          }
         }
       }
 
-      if (
-        config.stripImages &&
-        !existingStripped.has(slot) &&
-        !protectedOutputSlots.has(slot) &&
-        Array.isArray(p.images) &&
-        p.images.length > 0
-      ) {
-        const note = formatStrippedImageText(turn.shardFilename);
+      if (!isProtected && config.stripOldImages && Array.isArray(p.images) && p.images.length > 0) {
+        const note = formatStrippedImageText(traceRef);
         const nextOutput = p.output.length > 0 ? `${p.output}\n${note}` : note;
-        const { images: _images, ...rest } = p;
+        const { images: droppedImages, ...rest } = p;
+        strippedImageCount += droppedImages.length;
         turn.toolOutputs[oIdx] = {
           ...outMsg,
           payload: { ...rest, output: nextOutput },
         } as AmspRecord;
-        newlyStrippedImageSlots.push(slot);
       }
     }
   }
 
-  const afterTokens = nextTurns.reduce((sum, t) => sum + approximateCanonicalTurnTokens(t), 0);
-  const savedTokens = Math.max(0, beforeTokens - afterTokens);
-
+  const afterTokens = baseTurns.reduce((sum, t) => sum + approximateCanonicalTurnTokens(t), 0);
   return {
-    turns: nextTurns,
-    newlyMaskedSlots,
-    newlyStrippedImageSlots,
-    allMaskedSlots: [...existingMasked, ...newlyMaskedSlots],
-    allStrippedImageSlots: [...existingStripped, ...newlyStrippedImageSlots],
-    savedTokens,
+    turns: baseTurns,
+    prunedToolCount,
+    strippedImageCount,
+    beforeTokens,
+    afterTokens,
+    savedTokens: Math.max(0, beforeTokens - afterTokens),
   };
-}
-
-/**
- * Translates `"local"` slot keys into `<closingShardIndex>:*` keys for serializing into a
- * successor shard's `Retained context slice:` pointer.
- */
-export function qualifyLocalSlotKeys(
-  slots: readonly string[],
-  closingShardIndex: number,
-): string[] {
-  const out: string[] = [];
-  const seen = new Set<string>();
-  for (const slot of slots) {
-    const parsed = parseQualifiedSlotKey(slot);
-    if (!parsed) continue;
-    const resolvedSource: TurnSource =
-      parsed.source === "local" ? closingShardIndex : parsed.source;
-    const formatted = formatQualifiedSlotKey(
-      resolvedSource,
-      parsed.turn,
-      parsed.kind,
-      parsed.index,
-    );
-    if (!seen.has(formatted)) {
-      seen.add(formatted);
-      out.push(formatted);
-    }
-  }
-  return out;
 }

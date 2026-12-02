@@ -53,6 +53,7 @@ export function createMainChatView(
     agentSkills,
     agentThinkingLevel,
     compactionLimit,
+    resolvedCompactionThreshold,
     onChangeCompactionLimit,
     onSend,
     onSwitchModel,
@@ -165,6 +166,7 @@ export function createMainChatView(
       onChangeTurnThinkingLevel={onPickTurnThinkingLevel}
       {...(contextWindow !== undefined ? { contextWindow } : {})}
       {...(compactionLimit !== undefined ? { compactionLimit } : {})}
+      {...(resolvedCompactionThreshold !== undefined ? { resolvedCompactionThreshold } : {})}
       onChangeCompactionLimit={onChangeCompactionLimit}
       onOpenAgentSettings={() =>
         navigate(agentPagePath(selected.agentId, machineForSession(selected.sessionId), "runtime"))

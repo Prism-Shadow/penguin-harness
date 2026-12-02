@@ -19,7 +19,6 @@
  */
 import {
   abortEvent,
-  emptyTokenCounts,
   mcpConnectEnd,
   sessionMeta,
   sessionUpdate,
@@ -43,6 +42,7 @@ import { sameModelRef } from "./state/project-config.js";
 import { imagesToScratchpadPaths } from "./internal/session-support.js";
 import { runStopHooks } from "./hooks/stop-hook.js";
 import type { HookSubagentSpawner, SessionHooks, StopHook } from "./hooks/stop-hook.js";
+import type { CompactionHook } from "./hooks/compaction-hook.js";
 import { runPreToolUseHooks } from "./hooks/tool-hook.js";
 import type { PreToolUseHook } from "./hooks/tool-hook.js";
 import { runUserPromptHooks } from "./hooks/prompt-hook.js";
@@ -70,11 +70,7 @@ import type { SessionTitleResult } from "./internal/session-title.js";
 import { approximateMessagesTokens } from "./llm/context-limits.js";
 import { readTraceTolerant } from "./trace/resume.js";
 import { buildCompactionHandoff } from "./engine/compaction-carry.js";
-import {
-  CompactionFocusError,
-  stageClosureCheckpointEntry,
-  validateCompactFocusInput,
-} from "./engine/compaction/index.js";
+import { CompactionFocusError, validateCompactFocusInput } from "./engine/compaction/index.js";
 import type {
   IsolatedCompactionClientHandle,
   IsolatedCompactionClientRequest,
@@ -209,7 +205,7 @@ export interface SessionConfig {
   commandPolicy?: CommandPolicySource;
   /** Live confined restoration policy (`denyAll`, `maskPaths`, `protectedPaths`) for `restore_state`. */
   restorationPolicy?: () => RestorationPolicy | undefined;
-  /** Optional isolated compaction client builder (`summarize.model` and `overflow_trim_head`). */
+  /** Optional isolated compaction client builder (`summarize_model` and `overflow_trim_head`). */
   createIsolatedCompactionClient?: (
     req: IsolatedCompactionClientRequest,
   ) => Promise<IsolatedCompactionClientHandle | null>;
@@ -290,6 +286,15 @@ export interface ModelSwitchOptions {
   signal?: AbortSignal;
   /** Approves the compaction's tool-round calls (see `compactionApprove`); absent denies them all. */
   approve?: ApproveFn;
+  /**
+   * Switch compaction strategy:
+   * - `"compact"` (default): explicit compact switch preserving warm-prefix outgoing summarization.
+   * - `"auto"`: automatic fallback resolving against the current compaction policy (deterministic
+   *   handoff when `mode === "discard"`, context-size compaction is disabled, or compaction is
+   *   unconfigured; otherwise warm-prefix outgoing summarization when reachable).
+   * - `"handoff"`: deterministic `[model_switch_from]` handoff without summarization.
+   */
+  strategy?: "auto" | "compact" | "handoff";
 }
 
 /**
@@ -431,6 +436,12 @@ export class Session {
   /** Snapshotted manual `/compact` settings validated upfront before starting execution. */
   private preparedCompactSnapshot:
     { focus: string | undefined; compaction: CompactionSettings | undefined } | undefined;
+  /** True while `Session.run` owns an active Task (including first-Task bootstrap before `engine` exists). */
+  private taskActive = false;
+  /** True after a Task's engine turns have finished and stop hooks / post-hook compaction are running. */
+  private inStopHooks = false;
+  /** Queued compaction buffered before `engine.run` starts on the active Task. */
+  private pendingQueuedCompact: { focus?: string } | null = null;
   /**
    * The hooks of the context that is running, and the spawner for a stop hook's subagent
    * answer: the first context's at construction, replaced whole by each context
@@ -441,6 +452,7 @@ export class Session {
   private stopHooks: readonly StopHook[] = [];
   private preToolUseHooks: readonly PreToolUseHook[] = [];
   private userPromptHooks: readonly UserPromptHook[] = [];
+  private compactionHooks: readonly CompactionHook[] = [];
   private spawnSubagent: HookSubagentSpawner | undefined;
   private readonly commandPolicy?: CommandPolicySource;
   private metaWritten = false;
@@ -503,14 +515,26 @@ export class Session {
       ...(config.openNextContext
         ? {
             openNextContext: async (opts: OpenContextOptions): Promise<OpenedContext> => {
-              const { hooks, modelHasVision, ...opened } = await config.openNextContext!({
-                ...opts,
-                ...(this.switchTarget ? { modelRef: this.switchTarget } : {}),
-              });
-              this.adoptContext(opened.sessionMeta, modelHasVision, hooks);
+              const { hooks, modelHasVision, onCommit, onAbort, ...opened } =
+                await config.openNextContext!({
+                  ...opts,
+                  ...(this.switchTarget ? { modelRef: this.switchTarget } : {}),
+                });
+              let settled = false;
               return {
                 ...opened,
                 ...(modelHasVision !== undefined ? { modelHasVision } : {}),
+                onCommit: () => {
+                  if (settled) return;
+                  settled = true;
+                  onCommit?.();
+                  this.adoptContext(opened.sessionMeta, modelHasVision, hooks);
+                },
+                onAbort: () => {
+                  if (settled) return;
+                  settled = true;
+                  onAbort?.();
+                },
               };
             },
           }
@@ -518,7 +542,7 @@ export class Session {
       ...(config.compaction ? { compaction: config.compaction } : {}),
       ...(config.readCompaction ? { readCompaction: config.readCompaction } : {}),
       ...(config.compactionToolGate ? { compactionToolGate: config.compactionToolGate } : {}),
-      buildHandoff: (template) => this.compactionHandoff(template),
+      buildHandoff: (template, error) => this.compactionHandoff(template, error),
       ...(config.initialEngineState ? { initialState: config.initialEngineState } : {}),
       workspaceDir: config.meta.workspace,
       sessionScratchpadDir: config.imagesDir,
@@ -588,6 +612,7 @@ export class Session {
     this.stopHooks = hooks.stop ?? [];
     this.preToolUseHooks = hooks.preToolUse ?? [];
     this.userPromptHooks = hooks.userPrompt ?? [];
+    this.compactionHooks = hooks.compaction ?? [];
     this.spawnSubagent = hooks.spawnSubagent;
   }
 
@@ -717,74 +742,141 @@ export class Session {
         },
       };
     }
+    const isSubagentSession = this.meta.payload.source === "subagent";
     const approve = opts?.approve;
     // User-prompt hooks ride the engine's consult seam too (RunOptions.userPrompt), for the
     // call's own Prompt only: a Task a stop hook continues into starts from the hook's
-    // input, which no user submitted.
-    let taskOpts: SessionRunOptions | undefined = {
+    // input, which no user submitted. Child subagent Sessions run zero compaction/stop hooks.
+    let taskOpts: RunOptions | undefined = {
       ...opts,
       userPrompt: (prompt, signal) => this.consultUserPromptHooks(prompt, signal),
+      compactionHooks: isSubagentSession ? [] : this.compactionHooks,
     };
     let input = newMessages;
     /** Whether `input` is a stop hook's `continue`: yielded by the Session, since no host submitted it. */
     let continued = false;
-    for (;;) {
-      // The Task's pair opens ahead of everything the Task writes, behind the session_meta
-      // that heads the Session's first file. Written through the Session's own sink, never the
-      // engine's: a Task record must not open the file a completed compaction left pending —
-      // the summary is only in the old file until the next context's first message opens the
-      // new one (see TaskBeginPayload).
-      if (await this.ensureMetaWritten()) yield this.meta;
-      yield* this.sessionRecord(taskBegin());
-      if (continued) {
-        // The continued Task's input is the first thing it writes: a context a compaction left
-        // pending opens on it, so the new file's session_meta streams ahead of it, as on disk.
-        if (this.engine) yield* this.engine.openPendingContext();
-        yield input[0]!;
-      }
-      // Manual iteration (not for-await) so the engine's return value — how the Task ended —
-      // is read: a cutoff means the model never finished, which no `continue` may override.
-      const it = this.runTask(input, taskOpts);
-      taskOpts = opts;
-      let cutoff: RunCutoff | null = null;
+    this.taskActive = true;
+    try {
       for (;;) {
-        const res = await it.next();
-        if (res.done) {
-          cutoff = res.value;
-          break;
+        // The Task's pair opens ahead of everything the Task writes, behind the session_meta
+        // that heads the Session's first file. Written through the Session's own sink, never the
+        // engine's: a Task record must not open the file a completed compaction left pending —
+        // the summary is only in the old file until the next context's first message opens the
+        // new one (see TaskBeginPayload).
+        if (await this.ensureMetaWritten()) yield this.meta;
+        yield* this.sessionRecord(taskBegin());
+        if (continued) {
+          // The continued Task's input is the first thing it writes: a context a compaction left
+          // pending opens on it, so the new file's session_meta streams ahead of it, as on disk.
+          if (this.engine) yield* this.engine.openPendingContext();
+          yield input[0]!;
         }
-        yield res.value;
-      }
-      let next: string | null = null;
-      if (this.stopHooks.length > 0) {
-        const tracePath = this.trace?.currentPath?.();
-        const spawn = this.spawnSubagent;
-        const outcome = await runStopHooks(
-          this.stopHooks,
-          {
-            sessionId: this.sessionId,
-            ...(tracePath !== undefined ? { tracePath } : {}),
+        // Manual iteration (not for-await) so the engine's return value — how the Task ended —
+        // is read: a cutoff means the model never finished, which no `continue` may override.
+        const it = this.runTask(input, taskOpts);
+        taskOpts = { ...opts, compactionHooks: isSubagentSession ? [] : this.compactionHooks };
+        let cutoff: RunCutoff | null = null;
+        for (;;) {
+          const res = await it.next();
+          if (res.done) {
+            cutoff = res.value;
+            break;
+          }
+          yield res.value;
+        }
+        let next: string | null = null;
+        let stopCompact = false;
+        let stopCompactFocus: string | undefined;
+        this.inStopHooks = true;
+        if (!isSubagentSession && this.stopHooks.length > 0) {
+          const tracePath = this.trace?.currentPath?.();
+          const metrics = this.engine?.compactionMetrics();
+          const spawn = this.spawnSubagent;
+          const outcome = await runStopHooks(
+            this.stopHooks,
+            {
+              sessionId: this.sessionId,
+              ...(tracePath !== undefined ? { tracePath } : {}),
+              ...(this.engineDeps.sessionScratchpadDir !== undefined
+                ? { scratchpadDir: this.engineDeps.sessionScratchpadDir }
+                : {}),
+              ...(metrics !== undefined
+                ? {
+                    contextTokens: metrics.contextTokens,
+                    compactionThreshold: metrics.compactionThreshold,
+                    contextWindow: metrics.contextWindow,
+                    sessionTurns: metrics.sessionTurns,
+                  }
+                : {}),
+              ...(opts?.signal ? { signal: opts.signal } : {}),
+            },
+            spawn ? (request) => spawn(request, approve) : undefined,
+          );
+          for (const ev of outcome.events) {
+            await this.writeTrace(ev, "hook event");
+            yield ev;
+          }
+          next = outcome.next;
+          stopCompact = outcome.compact;
+          stopCompactFocus = outcome.compactFocus;
+        }
+        // PRFC-0046: when a `stop` hook returns `compact: true` with `sessionTurns >= 1` and no
+        // user abort/cutoff, compact AFTER recording stop hook events and BEFORE delivering any
+        // winning `continue` prompt into the rotated context. If `discard` mode deferred because
+        // background notices arrived while awaiting stop hooks, drain them in the current Task so
+        // discard fires at the next eligible natural Task boundary.
+        if (
+          !isSubagentSession &&
+          stopCompact &&
+          cutoff === null &&
+          !opts?.signal?.aborted &&
+          this.engine !== null &&
+          this.engine.compactionMetrics().sessionTurns >= 1
+        ) {
+          const hookStatus = yield* this.engine.compactForHook({
+            ...(stopCompactFocus !== undefined ? { focus: stopCompactFocus } : {}),
             ...(opts?.signal ? { signal: opts.signal } : {}),
-          },
-          spawn ? (request) => spawn(request, approve) : undefined,
-        );
-        for (const ev of outcome.events) {
-          await this.writeTrace(ev, "hook event");
-          yield ev;
+            ...(approve ? { approve: this.compactionApprove(approve) } : {}),
+          });
+          if (
+            (hookStatus === undefined || hookStatus === "completed") &&
+            this.pendingNotices.length > 0 &&
+            !opts?.signal?.aborted
+          ) {
+            this.inStopHooks = false;
+            const drainIt = this.runTask([], taskOpts);
+            for (;;) {
+              const res = await drainIt.next();
+              if (res.done) {
+                cutoff = res.value;
+                break;
+              }
+              yield res.value;
+            }
+          }
         }
-        next = outcome.next;
+        // Reached only when the Task returned, however it ended: a throw from the Task or its
+        // hooks propagates past this point and leaves the pair open, which is the record that
+        // the Task never reached its end. Clear any Task-bound queued compaction at every
+        // `task_end` so an unexecuted `whenBusy` request never leaks into a stop-hook `continue`
+        // Task.
+        this.inStopHooks = false;
+        this.pendingQueuedCompact = null;
+        this.engine?.cancelQueuedCompact();
+        yield* this.sessionRecord(taskEnd());
+        // A user's interruption outranks every hook: after a cutoff, or with the signal
+        // already aborted between Tasks, a `continue` is recorded but never run — an aborted
+        // engine would only hold the injected input as carry-over and leak it into the
+        // user's next message.
+        if (next === null || cutoff !== null || opts?.signal?.aborted) return cutoff;
+        input = [userText(next, "harness")];
+        continued = true;
       }
-      // Reached only when the Task returned, however it ended: a throw from the Task or its
-      // hooks propagates past this point and leaves the pair open, which is the record that
-      // the Task never reached its end.
-      yield* this.sessionRecord(taskEnd());
-      // A user's interruption outranks every hook: after a cutoff, or with the signal
-      // already aborted between Tasks, a `continue` is recorded but never run — an aborted
-      // engine would only hold the injected input as carry-over and leak it into the
-      // user's next message.
-      if (next === null || cutoff !== null || opts?.signal?.aborted) return cutoff;
-      input = [userText(next, "harness")];
-      continued = true;
+    } finally {
+      this.taskActive = false;
+      this.inStopHooks = false;
+      this.pendingQueuedCompact = null;
+      this.engine?.cancelQueuedCompact();
     }
   }
 
@@ -855,6 +947,12 @@ export class Session {
           TITLE_USER_MATERIAL_LIMIT,
         );
       }
+    }
+    // Forward any compaction queued during first-Task bootstrap before `engine.run` starts.
+    if (this.pendingQueuedCompact !== null) {
+      const queued = this.pendingQueuedCompact;
+      this.pendingQueuedCompact = null;
+      this.engine!.queueCompact(queued.focus);
     }
     // Manual iteration (not for-await) so the engine's return value — how the run ended —
     // propagates to this generator's own return.
@@ -1123,13 +1221,12 @@ export class Session {
             (m) => (m.payload as { type?: string }).type === "text",
           ),
         );
-    const engineToolTokens = this.engine ? this.engine.currentToolSchemaTokens() : 0;
     const minimalOpeningTokens =
       this.engine || this.metaWritten ? approximateMessagesTokens([this.switchHandoff(from)]) : 0;
     if (this.modelSwitch.checkTargetHeadroom) {
       await this.modelSwitch.checkTargetHeadroom(
         target,
-        bootstrapCarryTokens + engineCarryTokens + engineToolTokens + minimalOpeningTokens,
+        bootstrapCarryTokens + engineCarryTokens + minimalOpeningTokens,
       );
     }
     if (!this.engine && !this.metaWritten) {
@@ -1144,22 +1241,8 @@ export class Session {
     }
     // A context to close needs a next one to open.
     if (!this.engineDeps.openNextContext) throw unavailable();
-    // Evaluate reachability on the model configured to run `summarize` (`summarize.model` when set,
-    // otherwise the outgoing model `from`), so an unreachable outgoing model still runs a reachable
-    // auxiliary summarizer.
-    const currentComp = this.engine
-      ? await this.engine.peekCompaction()
-      : this.engineDeps.readCompaction && this.engineDeps.compaction
-        ? await Promise.resolve(this.engineDeps.readCompaction()).catch(
-            () => this.engineDeps.compaction,
-          )
-        : this.engineDeps.compaction;
-    const sumStep = currentComp?.steps?.find((s) => s.kind === "summarize");
-    const summarizerRef: ModelRef =
-      sumStep?.kind === "summarize" && sumStep.model !== undefined
-        ? { provider: sumStep.model.provider, model_id: sumStep.model.modelId }
-        : from;
-    const reachable = await this.modelSwitch.validate(summarizerRef).then(
+    // PRFC-0043 + PRFC-0046: check reachability of the outgoing model `from`.
+    const reachable = await this.modelSwitch.validate(from).then(
       () => true,
       (err: unknown) => {
         if (err instanceof ModelSwitchRefusedError) return false;
@@ -1174,53 +1257,49 @@ export class Session {
     const prevStop = this.stopHooks;
     const prevPreTool = this.preToolUseHooks;
     const prevUserPrompt = this.userPromptHooks;
+    const prevCompaction = this.compactionHooks;
     const prevSpawn = this.spawnSubagent;
     let switchCommitted = false;
     this.switchTarget = target;
     try {
-      // Summary first, the handoff as the compaction's last rung; an unreachable model, at once
-      // unless explicit pipeline steps (e.g. `keep_tail` / `restore_state` / `summarize.model`) are configured.
-      const runPipelineOnSwitch =
-        reachable || sumStep?.model !== undefined || Boolean(currentComp?.hasExplicitSteps);
-      const status = runPipelineOnSwitch
+      await this.engine!.refreshCompactionPolicy();
+      const metrics = this.engine!.compactionMetrics();
+      const policyDisabledOrDiscard =
+        metrics.mode === "discard" ||
+        metrics.compactionThreshold <= 0 ||
+        !this.engine!.hasCompactionConfig();
+      const useHandoff =
+        !reachable ||
+        opts.strategy === "handoff" ||
+        (opts.strategy === "auto" && policyDisabledOrDiscard);
+      const upd = sessionUpdate({ provider: target.provider, model_id: target.model_id });
+      let updPersisted = false;
+      const persistSessionUpdate = async (): Promise<void> => {
+        if (this.trace) {
+          await this.trace.write(upd);
+          updPersisted = true;
+        }
+      };
+      const status = !useHandoff
         ? yield* this.engine!.switchContext(
             opts.signal,
             handoff,
             this.compactionApprove(opts.approve),
-            {
-              skipUnreachableInBandSummarize: !reachable && sumStep?.model === undefined,
-            },
+            { beforeCommit: persistSessionUpdate },
           )
-        : yield* this.engine!.handOverContext(handoff);
+        : yield* this.engine!.handOverContext(handoff, {
+            signal: opts.signal,
+            beforeCommit: persistSessionUpdate,
+          });
       if (status === "completed") {
-        // Input an aborted bootstrap left with the Session rides on like the engine's pending
-        // input: its text alone, in memory (the original stays where the abort wrote it).
         this.carryOverInput = this.carryOverInput.filter(
           (m) => (m.payload as { type?: string }).type === "text",
         );
         await this.engine!.notifyModelUpdated();
-        const upd = sessionUpdate({ provider: target.provider, model_id: target.model_id });
-        const closingPath = this.trace?.currentPath?.();
-        if (this.engine!.contextOpenPending() && closingPath) {
-          const curOpening = this.engine!.currentOpeningSummary();
-          const staged = await stageClosureCheckpointEntry(closingPath, {
-            commitKind: "session_update",
-            ...(upd.timestamp !== undefined ? { sessionUpdateTimestamp: upd.timestamp } : {}),
-            mode: "summarize",
-            isModelSwitch: true,
-            targetModel: { provider: target.provider, modelId: target.model_id },
-            ...(curOpening !== null ? { openingMessage: curOpening } : {}),
-            pendingInputsAtClosure: [...this.carryOverInput],
-            syntheticResiduals: [],
-            sessionTokens: emptyTokenCounts(),
-            compactionState: this.engine!.getCompactionRuntimeState(),
-          });
-          if (staged === null) {
-            throw new Error("Failed to stage session_update closure checkpoint.");
-          }
-        }
-        // The switch's record: confirm Trace write when backed by a Trace sink before yielding completion.
-        if (this.trace) {
+        if (updPersisted) {
+          switchCommitted = true;
+          yield upd;
+        } else if (this.trace) {
           await this.trace.write(upd);
           switchCommitted = true;
           yield upd;
@@ -1228,7 +1307,6 @@ export class Session {
           switchCommitted = true;
           yield* this.sessionRecord(upd);
         }
-        // Streamed with the context it opens; written at that context's file head.
         const switchOpening = this.engine!.switchOpeningRecord(handoff);
         if (switchOpening) yield switchOpening;
       }
@@ -1241,6 +1319,7 @@ export class Session {
         this.stopHooks = prevStop;
         this.preToolUseHooks = prevPreTool;
         this.userPromptHooks = prevUserPrompt;
+        this.compactionHooks = prevCompaction;
         this.spawnSubagent = prevSpawn;
         this.modelSwitch?.rollbackOpenedContext?.();
       }
@@ -1272,7 +1351,10 @@ export class Session {
    * the one being closed, since the rotation comes after it; an unreadable file gives the note
    * without its digest.
    */
-  private async compactionHandoff(template?: string): Promise<AmspRecord> {
+  private async compactionHandoff(
+    template?: string,
+    error?: { errorCode?: import("@prismshadow/amsp/records").ErrorCode; errorMessage?: string },
+  ): Promise<AmspRecord> {
     const tracePath = this.trace?.currentPath?.();
     const records =
       tracePath !== undefined ? await readTraceTolerant(tracePath).catch(() => []) : [];
@@ -1280,7 +1362,10 @@ export class Session {
       buildCompactionHandoff(records, {
         ...(tracePath !== undefined ? { tracePath } : {}),
         ...(template !== undefined ? { template } : {}),
+        ...(error?.errorCode !== undefined ? { errorCode: error.errorCode } : {}),
+        ...(error?.errorMessage !== undefined ? { errorMessage: error.errorMessage } : {}),
       }),
+      "harness",
     );
   }
 
@@ -1387,6 +1472,77 @@ export class Session {
       ...(normalizedFocus !== undefined ? { focus: normalizedFocus } : {}),
       ...(effectiveCompaction !== undefined ? { pinnedCompaction: effectiveCompaction } : {}),
     });
+  }
+
+  /** Queues an on-demand compaction for the next turn checkpoint on a running Task (PRFC-0046). */
+  queueCompact(focus?: string): boolean {
+    if (!this.taskActive) return false;
+    const normalized = validateCompactFocusInput(focus);
+    if (this.engine?.isTaskRunning) {
+      this.engine.queueCompact(normalized);
+      return true;
+    }
+    // Once the active Task's turns have finished and stop hooks are running, no further turn
+    // checkpoints remain in this Task — reject instead of acknowledging a request that would drop
+    // or leak into a later stop-hook `continue` Task.
+    if (this.inStopHooks) return false;
+    // Buffer for the active Task before `engine.run` starts (both first-Task bootstrap and
+    // between `task_begin` and `runTask` on subsequent Tasks); consumed at `runTask` entry and
+    // cleared at every `task_end`.
+    this.pendingQueuedCompact = normalized !== undefined ? { focus: normalized } : {};
+    return true;
+  }
+
+  /** Cancels any queued compaction on the running Task. */
+  cancelQueuedCompact(): void {
+    this.pendingQueuedCompact = null;
+    this.engine?.cancelQueuedCompact();
+  }
+
+  /** Live checkpoint/queue/steering/notice snapshot for resident dry-run preview consistency. */
+  liveCompactionCheckpointState(): {
+    taskRunning: boolean;
+    hasQueuedCompact: boolean;
+    queuedCompactReason?: "manual" | "hook";
+    queuedCompactFocus?: string;
+    hasSteering: boolean;
+    hasPendingNotices: boolean;
+  } {
+    if (this.engine) {
+      const state = this.engine.liveCheckpointState();
+      if (!state.hasQueuedCompact && this.pendingQueuedCompact !== null) {
+        return {
+          ...state,
+          taskRunning: state.taskRunning || this.taskActive,
+          hasQueuedCompact: true,
+          queuedCompactReason: "manual",
+          ...(this.pendingQueuedCompact.focus !== undefined
+            ? { queuedCompactFocus: this.pendingQueuedCompact.focus }
+            : {}),
+        };
+      }
+      return state;
+    }
+    return {
+      taskRunning: this.taskActive,
+      hasQueuedCompact: this.pendingQueuedCompact !== null,
+      ...(this.pendingQueuedCompact !== null ? { queuedCompactReason: "manual" as const } : {}),
+      ...(this.pendingQueuedCompact?.focus !== undefined
+        ? { queuedCompactFocus: this.pendingQueuedCompact.focus }
+        : {}),
+      hasSteering: false,
+      hasPendingNotices: this.pendingNotices.length > 0,
+    };
+  }
+
+  /** Live dual circuit-breaker runtime state, when the engine is constructed. */
+  compactionRuntimeState() {
+    return this.engine?.getCompactionRuntimeState();
+  }
+
+  /** Live Environment reference (used by read-only dry-run preview to snapshot running background tasks). */
+  getEnvironment(): EnvironmentInterface {
+    return this.environment;
   }
 
   /**

@@ -550,10 +550,12 @@ describe("agent.resumeSession", () => {
     ]);
     const configFile = systemConfigPath(tmpRoot, "default_project", "default_agent");
     const config = parseYaml(await fs.readFile(configFile, "utf8")) as {
-      compaction: Record<string, unknown>;
+      compaction?: Record<string, unknown>;
     };
-    config.compaction.handoff_note =
-      "Edited note.\n{{ERROR}}\n{{USER_MESSAGES}}\nSee {{TRACE_PATH}}";
+    config.compaction = {
+      ...config.compaction,
+      handoff_note: "Edited note.\n{{ERROR}}\n{{USER_MESSAGES}}\nSee {{TRACE_PATH}}",
+    };
     await fs.writeFile(configFile, stringifyYaml(config), "utf8");
 
     const session = await agent.resumeSession({ sessionId: SID });

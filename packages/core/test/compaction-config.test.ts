@@ -1,265 +1,366 @@
 /**
- * Compaction pipeline configuration validation and compilation tests.
- *
- * Given raw `compaction` blocks from `system_config.yaml` (flat legacy configurations, all six
- * ordered pipeline strategies, and invalid shapes),
- * When `validateCompactionConfig` and `compileCompactionPipeline` evaluate them,
- * Then valid flat and `steps` configurations compile deterministically to normalized
- * `CompiledCompactionPipeline` specs (preserving absent-only fallbacks and stable digests), while
- * unknown keys, stage-order violations, duplicate steps, invalid numeric bounds, and contradictory
- * `mode` + `steps` pairings fail with `CompactionConfigError`.
+ * Two-layer flat compaction policy, PRFC-0045 threshold derivation, strict write vs lenient read,
+ * read-only project config loading, and kernel-update migration tests (PRFC-0046).
  */
-import { describe, expect, it } from "vitest";
-import { parse as parseYaml } from "yaml";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
 import {
+  applyKernelUpdate,
   CompactionConfigError,
-  DEFAULT_COMPACTION_HANDOFF_NOTE,
-  compileCompactionPipeline,
-  validateCompactionConfig,
-} from "../src/state/compaction-config.js";
-import {
-  DEFAULT_COMPACTION_PROMPT,
-  DEFAULT_COMPACTION_REMINDER,
-} from "../src/state/default-config.js";
+  defaultProjectConfig,
+  defaultSystemConfig,
+  KERNEL_VERSION,
+  loadProjectConfigReadOnly,
+  parseCompactionPolicyLenient,
+  parseProjectConfigToml,
+  projectConfigPath,
+  resolveCompactionPolicy,
+  resolveCompactionThreshold,
+  systemConfigPath,
+  validateCompactionPolicyWrite,
+} from "../src/index.js";
 
-describe("validateCompactionConfig and compileCompactionPipeline", () => {
-  it("compiles all six reference YAML strategies into normalized ordered pipelines", () => {
-    const strategy1 = parseYaml(`
-max_consecutive_failures: 3
-pre_turn:
-  mask_observations:
-    idle_minutes: 6
-    min_savings_tokens: 20000
-    keep_recent_calls: 8
-steps:
-  - summarize:
-      strip_analysis: true
-      max_rounds: 8
-  - restore_state:
-      recent_files:
-        max_files: 5
-        max_tokens_per_file: 5000
-        max_total_tokens: 25000
-      scratchpad_files: true
-      running_background_tasks: true
-  - handoff_fallback:
-      mode: handoff_note
-`);
-    const c1 = compileCompactionPipeline(strategy1, { contextWindow: 400_000 });
-    expect(c1.mode).toBe("summarize");
-    expect(c1.preTurnMaskObservations).toMatchObject({
-      idleMinutes: 6,
-      minSavingsTokens: 20000,
-      keepRecentCalls: 8,
+const tmpDirs: string[] = [];
+
+async function makeTmpDir(): Promise<string> {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-compaction-cfg-"));
+  tmpDirs.push(dir);
+  return dir;
+}
+
+afterEach(async () => {
+  await Promise.all(tmpDirs.splice(0).map((d) => fs.rm(d, { recursive: true, force: true })));
+});
+
+describe("PRFC-0045 automatic threshold derivation", () => {
+  it("derives automatic threshold from declared context window and surcharge tier", () => {
+    const standard = resolveCompactionThreshold("auto", 200_000);
+    expect(standard.mode).toBe("automatic");
+    expect(standard.threshold).toBeGreaterThan(0);
+    expect(standard.threshold).toBeLessThan(200_000);
+
+    const tiered = resolveCompactionThreshold("auto", 1_000_000, {
+      input: 3,
+      cache_read: 0.3,
+      cache_write: 3.75,
+      output: 15,
+      tiers: [{ above_prompt_tokens: 200_000, input: 6, output: 22.5 }],
     });
-    expect(c1.steps.map((s) => s.kind)).toEqual(["summarize", "restore_state", "handoff_fallback"]);
+    expect(tiered.mode).toBe("automatic");
+    expect(tiered.surchargeTier).toBe(200_000);
+    expect(tiered.threshold).toBeLessThan(200_000);
+  });
 
-    const strategy2 = parseYaml(`
-post_turn_ratio: 0.85
-steps:
-  - keep_tail:
-      max_tokens: 16000
-  - summarize:
-      strip_analysis: true
-      overflow_trim_head: true
-      max_rounds: 0
-  - restore_state:
-      recent_user_messages_tokens: 20000
-      running_background_tasks: true
-  - handoff_fallback:
-      mode: handoff_note
-`);
-    const c2 = compileCompactionPipeline(strategy2, { contextWindow: 400_000 });
-    expect(c2.postTurnRatio).toBe(0.85);
-    expect(c2.steps.map((s) => s.kind)).toEqual([
-      "keep_tail",
-      "summarize",
-      "restore_state",
-      "handoff_fallback",
-    ]);
+  it("disables automatic compaction for -1 or legacy <= 0 and clamps manual caps below window", () => {
+    expect(resolveCompactionThreshold(-1, 200_000)).toMatchObject({
+      mode: "disabled",
+      threshold: -1,
+    });
+    expect(resolveCompactionThreshold(0, 200_000)).toMatchObject({
+      mode: "disabled",
+      threshold: -1,
+    });
+    const manual = resolveCompactionThreshold(900_000, 128_000);
+    expect(manual.mode).toBe("manual");
+    expect(manual.threshold).toBeLessThan(128_000);
+  });
+});
 
-    const strategy3 = parseYaml(`
-steps:
-  - keep_tail:
-      max_tokens: 20000
-  - summarize:
-      strip_analysis: true
-      max_rounds: 3
-  - handoff_fallback:
-      mode: handoff_note
-`);
-    const c3 = compileCompactionPipeline(strategy3, { contextWindow: 400_000 });
-    expect(c3.steps.map((s) => s.kind)).toEqual(["keep_tail", "summarize", "handoff_fallback"]);
+describe("Two-layer flat compaction policy resolution", () => {
+  it("omits compaction from newly created default project and agent configs", () => {
+    expect(defaultProjectConfig().compaction).toBeUndefined();
+    expect(defaultSystemConfig().compaction).toBeUndefined();
+  });
 
-    const strategy4 = parseYaml(`
-steps:
-  - mask_observations:
-      keep_recent_calls: 10
-      dedupe_file_reads: true
-      strip_images: true
-  - keep_tail:
-      max_tokens: 40000
-  - restore_state:
-      recent_files:
-        max_files: 5
-        max_tokens_per_file: 4000
-        max_total_tokens: 20000
-      scratchpad_files: true
-      running_background_tasks: true
-  - handoff_fallback:
-      mode: handoff_note
-`);
-    const c4 = compileCompactionPipeline(strategy4, { contextWindow: 400_000 });
-    expect(c4.mode).toBe("summarize");
-    expect(c4.steps.map((s) => s.kind)).toEqual([
-      "mask_observations",
-      "keep_tail",
-      "restore_state",
-      "handoff_fallback",
-    ]);
-
-    const strategy5 = parseYaml(`
-max_consecutive_failures: 3
-max_rounds: 8
-steps:
-  - mask_observations:
-      keep_recent_calls: 6
-      dedupe_file_reads: true
-  - keep_tail:
-      turns: 6
-      max_tokens: 16000
-  - summarize:
-      model:
-        provider: aux-provider
-        model_id: aux-checkpoint-mini
-      strip_analysis: true
-      prompt: |
-        Compress the evicted history into a structured state checkpoint:
-        [summary]
-        ## Goal and invariants
-        [/summary]
-  - restore_state:
-      scratchpad_files: true
-      running_background_tasks: true
-  - handoff_fallback:
-      mode: handoff_note
-`);
-    const c5 = compileCompactionPipeline(strategy5, { contextWindow: 400_000 });
-    const sum5 = c5.steps.find((s) => s.kind === "summarize");
-    expect(sum5).toMatchObject({
-      kind: "summarize",
-      model: { provider: "aux-provider", modelId: "aux-checkpoint-mini" },
-      // Top-level max_rounds applies only to in-band summarize; out-of-band defaults to 0.
-      maxRounds: 0,
-      stripAnalysis: true,
+  it("merges per-field and sub-field independently (Agent > Project > default) and lets Agent 'auto' override Project manual cap", () => {
+    const resolved = resolveCompactionPolicy({
+      project: {
+        mode: "summarize",
+        max_context_length: 120_000,
+        post_turn_ratio: 0.85,
+        retain_tokens: 8_000,
+        prune_tool_outputs: {
+          enabled: true,
+          protect_recent_tokens: 25_000,
+          strip_old_images: true,
+        },
+        restore_state: {
+          recent_files: false,
+          scratchpad_plan: true,
+          background_tasks: true,
+        },
+      },
+      agent: {
+        max_context_length: "auto",
+        prune_tool_outputs: {
+          strip_old_images: false,
+        },
+        restore_state: {
+          recent_files: true,
+        },
+      },
+      contextWindow: 200_000,
     });
 
-    const strategy6 = parseYaml(`
-post_turn_ratio: 0.90
-steps:
-  - handoff_fallback:
-      mode: discard
-`);
-    const c6 = compileCompactionPipeline(strategy6, { contextWindow: 400_000 });
-    expect(c6.mode).toBe("discard");
-    expect(c6.postTurnRatio).toBe(0.9);
-    expect(c6.steps).toEqual([{ kind: "handoff_fallback", mode: "discard" }]);
+    // Agent "auto" overrides Project integer 120_000 back to automatic derivation (175_000 on 200k)
+    expect(resolved.maxContextLengthSetting).toBe("auto");
+    expect(resolved.threshold.mode).toBe("automatic");
+    expect(resolved.maxContextLength).toBe(resolved.threshold.threshold);
+    expect(resolved.provenance.max_context_length).toBe("agent");
+
+    // Inherited from Project
+    expect(resolved.postTurnRatio).toBe(0.85);
+    expect(resolved.provenance.post_turn_ratio).toBe("project");
+    expect(resolved.retainTokens).toBe(8_000);
+    expect(resolved.provenance.retain_tokens).toBe("project");
+
+    // Sub-field merge + per-sub-field provenance for prune_tool_outputs
+    expect(resolved.pruneToolOutputs).toEqual({
+      enabled: true,
+      protectRecentTokens: 25_000,
+      stripOldImages: false,
+    });
+    expect(resolved.provenance.prune_tool_outputs).toEqual({
+      enabled: "project",
+      protect_recent_tokens: "project",
+      strip_old_images: "agent",
+    });
+
+    // Sub-field merge + per-sub-field provenance for restore_state
+    expect(resolved.restoreState).toEqual({
+      recentFiles: true,
+      scratchpadPlan: true,
+      backgroundTasks: true,
+    });
+    expect(resolved.provenance.restore_state).toEqual({
+      recent_files: "agent",
+      scratchpad_plan: "project",
+      background_tasks: "project",
+    });
+
+    // Built-in defaults
+    expect(resolved.maxSessionTurns).toBe(-1);
+    expect(resolved.provenance.max_session_turns).toBe("default");
+    expect(resolved.maxConsecutiveFailures).toBe(3);
+    expect(resolved.provenance.max_consecutive_failures).toBe("default");
   });
 
-  it("compiles flat configs equivalently to their default pipelines and preserves explicit 0 and empty strings", () => {
-    const emptyFlat = compileCompactionPipeline(undefined, { contextWindow: 400_000 });
-    const explicitDefaults = compileCompactionPipeline(
-      {
-        max_context_length: 256_000,
-        max_session_turns: -1,
-        mode: "summarize",
-        prompt: DEFAULT_COMPACTION_PROMPT,
-        max_rounds: 8,
-        reminder: DEFAULT_COMPACTION_REMINDER,
-        handoff_note: DEFAULT_COMPACTION_HANDOFF_NOTE,
+  it("supports boolean shorthands for prune_tool_outputs and restore_state", () => {
+    const resolved = resolveCompactionPolicy({
+      project: {
+        prune_tool_outputs: false,
+        restore_state: false,
       },
-      { contextWindow: 400_000 },
+      agent: {
+        restore_state: { background_tasks: true },
+      },
+      contextWindow: 200_000,
+    });
+
+    expect(resolved.pruneToolOutputs.enabled).toBe(false);
+    expect(resolved.restoreState).toEqual({
+      recentFiles: false,
+      scratchpadPlan: false,
+      backgroundTasks: true,
+    });
+  });
+});
+
+describe("Strict write validation vs lenient read parsing", () => {
+  it("rejects deprecated steps/pre_turn, unknown keys, and out-of-range scalars on strict write", () => {
+    expect(() =>
+      validateCompactionPolicyWrite({ steps: [{ type: "summarize" }] }, { scope: "agent" }),
+    ).toThrow(CompactionConfigError);
+    expect(() =>
+      validateCompactionPolicyWrite({ pre_turn: { mask_observations: {} } }, { scope: "agent" }),
+    ).toThrow(CompactionConfigError);
+    expect(() =>
+      validateCompactionPolicyWrite({ unknown_field: 123 }, { scope: "project" }),
+    ).toThrow(CompactionConfigError);
+    expect(() =>
+      validateCompactionPolicyWrite({ post_turn_ratio: 0.4 }, { scope: "project" }),
+    ).toThrow(CompactionConfigError);
+    expect(() =>
+      validateCompactionPolicyWrite({ post_turn_ratio: 1.0 }, { scope: "project" }),
+    ).toThrow(CompactionConfigError);
+    expect(() =>
+      validateCompactionPolicyWrite({ max_consecutive_failures: 0 }, { scope: "project" }),
+    ).toThrow(CompactionConfigError);
+    expect(() =>
+      validateCompactionPolicyWrite({ retain_tokens: -5 }, { scope: "project" }),
+    ).toThrow(CompactionConfigError);
+    expect(() =>
+      validateCompactionPolicyWrite(
+        { summarize_model: { provider: "openai" } },
+        { scope: "project" },
+      ),
+    ).toThrow(CompactionConfigError);
+    // Project scope rejects agent-only prompt fields
+    expect(() => validateCompactionPolicyWrite({ prompt: "custom" }, { scope: "project" })).toThrow(
+      CompactionConfigError,
     );
-    expect(emptyFlat.configDigest).toBe(explicitDefaults.configDigest);
-    expect(emptyFlat.steps.map((s) => s.kind)).toEqual(["summarize", "handoff_fallback"]);
-
-    const flatDiscard = compileCompactionPipeline({ mode: "discard" }, { contextWindow: 400_000 });
-    expect(flatDiscard.mode).toBe("discard");
-    expect(flatDiscard.steps).toEqual([{ kind: "handoff_fallback", mode: "discard" }]);
-
-    const zeroAndBlank = compileCompactionPipeline(
+    // Agent scope accepts valid flat + agent-only prompt fields
+    const validated = validateCompactionPolicyWrite(
       {
         mode: "summarize",
-        max_rounds: 0,
-        reminder: "",
-        handoff_note: "",
+        max_context_length: "auto",
+        post_turn_ratio: 0.85,
+        retain_tokens: 4000,
+        prompt: "custom prompt",
+        max_rounds: 3,
       },
-      { contextWindow: 400_000 },
+      { scope: "agent" },
     );
-    expect(zeroAndBlank.maxRounds).toBe(0);
-    expect(zeroAndBlank.reminder).toBe("");
-    expect(zeroAndBlank.handoffNote).toBe("");
+    expect(validated.mode).toBe("summarize");
+    expect(validated.max_context_length).toBe("auto");
+    expect(validated.retain_tokens).toBe(4000);
   });
 
-  it("appends handoff_fallback(handoff_note) implicitly and allows pre-seeded mode: summarize alongside non-discard steps", () => {
-    const compiled = compileCompactionPipeline(
+  it("leniently parses unknown/deprecated keys and out-of-range scalars with warnings without throwing", () => {
+    const parsed = parseCompactionPolicyLenient(
       {
         mode: "summarize",
-        steps: [{ keep_tail: { turns: 3 } }, { mask_observations: { keep_recent_calls: 4 } }],
+        max_context_length: 150_000,
+        post_turn_ratio: 0.25,
+        max_consecutive_failures: 0,
+        steps: [{ type: "summarize" }],
+        pre_turn: {},
+        bogus_key: true,
       },
-      { contextWindow: 400_000 },
+      { scope: "agent" },
     );
-    expect(compiled.steps.map((s) => s.kind)).toEqual([
-      "keep_tail",
-      "mask_observations",
-      "handoff_fallback",
-    ]);
+
+    expect(parsed.layer.mode).toBe("summarize");
+    expect(parsed.layer.max_context_length).toBe(150_000);
+    expect(parsed.layer.post_turn_ratio).toBeUndefined();
+    expect(parsed.warnings.length).toBeGreaterThanOrEqual(4);
+    expect(parsed.warnings.some((w) => w.includes("steps"))).toBe(true);
+    expect(parsed.warnings.some((w) => w.includes("pre_turn"))).toBe(true);
+    expect(parsed.warnings.some((w) => w.includes("bogus_key"))).toBe(true);
+  });
+});
+
+describe("loadProjectConfigReadOnly and kernel update migration", () => {
+  it("loads project config read-only without creating or mutating .project_config.toml", async () => {
+    const root = await makeTmpDir();
+    const projectId = "proj_ro";
+    const filePath = projectConfigPath(root, projectId);
+
+    // Missing file -> returns empty default without writing to disk
+    const missing = await loadProjectConfigReadOnly(root, projectId);
+    expect(missing.exists).toBe(false);
+    expect(missing.config.compaction).toBeUndefined();
+    await expect(fs.access(filePath)).rejects.toThrow();
+
+    // Existing file with unknown compaction key -> byte-identical before and after read
+    await fs.mkdir(path.dirname(filePath), { recursive: true });
+    const raw = `
+default_model = { provider = "openai", model_id = "gpt-5" }
+
+[compaction]
+mode = "summarize"
+max_context_length = 128000
+legacy_unknown = true
+`;
+    await fs.writeFile(filePath, raw, "utf8");
+    const loaded = await loadProjectConfigReadOnly(root, projectId);
+    expect(loaded.exists).toBe(true);
+    expect(loaded.config.compaction?.mode).toBe("summarize");
+    expect(loaded.config.compaction?.max_context_length).toBe(128_000);
+    expect(loaded.compactionWarnings.some((w) => w.includes("legacy_unknown"))).toBe(true);
+    expect(await fs.readFile(filePath, "utf8")).toBe(raw);
   });
 
-  it("rejects out-of-order stages, duplicate step types, non-sole discard, contradictory mode+steps, and invalid bounds", () => {
-    const invalidCases: unknown[] = [
-      // Unknown top-level key
-      { unknown_knob: true },
-      // Empty steps
-      { steps: [] },
-      // Multi-key step entry
-      { steps: [{ keep_tail: { turns: 2 }, summarize: {} }] },
-      // Duplicate step kind
-      { steps: [{ keep_tail: { turns: 2 } }, { keep_tail: { max_tokens: 5000 } }] },
-      // Stage 1 (`keep_tail`) after Stage 2 (`summarize`)
-      { steps: [{ summarize: {} }, { keep_tail: { turns: 2 } }] },
-      // Stage 1 (`mask_observations`) after Stage 3 (`restore_state`)
-      { steps: [{ restore_state: { scratchpad_files: true } }, { mask_observations: {} }] },
-      // Stage 4 (`handoff_fallback`) before Stage 2 (`summarize`)
-      { steps: [{ handoff_fallback: { mode: "handoff_note" } }, { summarize: {} }] },
-      // `discard` not sole step
-      { steps: [{ keep_tail: { turns: 2 } }, { handoff_fallback: { mode: "discard" } }] },
-      // Contradictory `mode: discard` + non-discard `steps`
-      { mode: "discard", steps: [{ keep_tail: { turns: 2 } }] },
-      // Contradictory `mode: summarize` + `discard` `steps`
-      { mode: "summarize", steps: [{ handoff_fallback: { mode: "discard" } }] },
-      // `keep_tail` missing both bounds or non-positive
-      { steps: [{ keep_tail: {} }] },
-      { steps: [{ keep_tail: { turns: 0, max_tokens: 1000 } }] },
-      // `post_turn_ratio` outside [0.50, 1.0]
-      { post_turn_ratio: 0.49 },
-      { post_turn_ratio: 1.01 },
-      // `max_consecutive_failures` < 1
-      { max_consecutive_failures: 0 },
-      // `pre_turn` missing mandatory guards or idle_minutes < 5
-      { pre_turn: { mask_observations: { idle_minutes: 4, min_savings_tokens: 1000 } } },
-      { pre_turn: { mask_observations: { idle_minutes: 6 } } },
-      // `summarize.model` incomplete
-      { steps: [{ summarize: { model: { provider: "aux-provider", model_id: "" } } }] },
-      // Unknown nested key in restore_state
-      { steps: [{ restore_state: { recent_files: { unknown_limit: 5 } } }] },
-    ];
+  it("clears untouched legacy seeded compaction on kernel update while preserving customized Runtime tabs", async () => {
+    const root = await makeTmpDir();
+    const projectId = "p1";
 
-    for (const bad of invalidCases) {
-      expect(validateCompactionConfig(bad)).toEqual(expect.any(String));
-      expect(() => compileCompactionPipeline(bad as never, { contextWindow: 400_000 })).toThrow(
-        CompactionConfigError,
-      );
+    // Untouched legacy seeded Runtime tab (exact pre-handoff generation matching superseded hash)
+    const untouchedCfg = systemConfigPath(root, projectId, "untouched");
+    await fs.mkdir(path.dirname(untouchedCfg), { recursive: true });
+    await fs.writeFile(
+      untouchedCfg,
+      [
+        'kernel_version: "2026-10-19"',
+        "name: untouched",
+        "max_turns: -1",
+        "model:",
+        "  max_tokens: 32000",
+        "  thinking_level: medium",
+        "  timeoutMs: 600000",
+        "compaction:",
+        "  max_context_length: 256000",
+        "  max_session_turns: -1",
+        "  mode: summarize",
+        '  prompt: "Summarize the task transcript above. The summary will replace the transcript as its only record, so include everything needed to continue the task — the original request, current state, next steps, and any learnings. Do not call any tools; reply with text only, in exactly this format and nothing after it:\\n\\n[summary]put the summary text here...[/summary]"',
+      ].join("\n") + "\n",
+      "utf8",
+    );
+
+    const untouchedRes = await applyKernelUpdate(root, projectId, "untouched");
+    expect(untouchedRes.kernelVersion).toBe(KERNEL_VERSION);
+    expect(untouchedRes.advanced).toContain("runtime");
+    const updatedRaw = await fs.readFile(untouchedCfg, "utf8");
+    expect(updatedRaw).not.toContain("max_context_length: 256000");
+
+    // Customized Runtime tab (custom max_turns) is preserved in full!
+    const customCfg = systemConfigPath(root, projectId, "custom");
+    await fs.mkdir(path.dirname(customCfg), { recursive: true });
+    await fs.writeFile(
+      customCfg,
+      [
+        'kernel_version: "2026-11-01"',
+        "name: custom",
+        "max_turns: 25",
+        "model:",
+        "  max_tokens: 32000",
+        "  thinking_level: medium",
+        "  timeoutMs: 600000",
+        "compaction:",
+        "  max_context_length: 180000",
+        "  mode: summarize",
+      ].join("\n") + "\n",
+      "utf8",
+    );
+
+    const customRes = await applyKernelUpdate(root, projectId, "custom");
+    expect(customRes.kept).toContain("runtime");
+    const keptRaw = await fs.readFile(customCfg, "utf8");
+    expect(keptRaw).toContain("max_context_length: 180000");
+  });
+
+  it("sanitizes TOML syntax errors and lenient compaction warnings so api_key values are never leaked", () => {
+    const brokenToml = [
+      "[[models]]",
+      'provider = "openai"',
+      'model_id = "gpt-5"',
+      'api_key = "SUPER_SECRET_KEY_MARKER"',
+      "[compaction",
+      'mode = "summarize"',
+    ].join("\n");
+    let caught = "";
+    try {
+      parseProjectConfigToml(brokenToml);
+    } catch (err) {
+      caught = err instanceof Error ? err.message : String(err);
+    }
+    expect(caught).toContain("line 5");
+    expect(caught).not.toContain("SUPER_SECRET_KEY_MARKER");
+
+    const lenient = parseCompactionPolicyLenient(
+      {
+        mode: { secret: "LEAK_OBJECT_MARKER" },
+        max_context_length: "LEAK_SCALAR_MARKER",
+        post_turn_ratio: 99,
+      },
+      { scope: "project" },
+    );
+    expect(lenient.warnings.length).toBeGreaterThanOrEqual(3);
+    for (const w of lenient.warnings) {
+      expect(w).not.toContain("LEAK_OBJECT_MARKER");
+      expect(w).not.toContain("LEAK_SCALAR_MARKER");
     }
   });
 });

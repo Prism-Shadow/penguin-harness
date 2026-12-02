@@ -35,6 +35,7 @@ import {
   THINKING_LEVEL_NAMES,
   imageUrlMessage,
   isValidId,
+  resolveCompactionPolicy,
   scratchpadDir,
   sessionScratchpadDir,
   stripLeadingMarkerBlocks,
@@ -164,6 +165,7 @@ import { platformAuthRoutes } from "./platform-auth.js";
 import { modelScopeAuthRoutes } from "./modelscope-auth.js";
 import { chatDefaultsRoutes } from "./chat-defaults.js";
 import { commandPolicyRoutes } from "./command-policy.js";
+import { compactionRoutes } from "./compaction.js";
 import { usageRoutes } from "./usage.js";
 import { registerWorkspaceFileRoutes, workspaceFilesRoutes } from "./workspace-files.js";
 import { archivedSessionsRoutes } from "./archived-sessions.js";
@@ -235,14 +237,36 @@ async function sessionCompactionThreshold(
   row: SessionRow,
 ): Promise<number | null> {
   try {
-    const [agent, project] = await Promise.all([
+    const [agent, projReadOnly] = await Promise.all([
       deps.agentConfigService.getConfig(row.projectId, row.agentId),
-      deps.projectConfigService.loadConfig(row.projectId),
+      deps.projectConfigService.getCompactionReadOnly(row.projectId),
     ]);
-    const entry = (project.models ?? []).find(
+    const entry = projReadOnly.models.find(
       (m) => m.provider === row.provider && m.model_id === row.modelId,
     );
-    return compactionThresholdFor(agent.config.compaction?.maxContextLength, entry?.context_window);
+    const resolved = resolveCompactionPolicy({
+      project: projReadOnly.rawCompaction,
+      agent: agent.config.compaction
+        ? {
+            ...(agent.config.compaction.maxContextLength !== undefined
+              ? { max_context_length: agent.config.compaction.maxContextLength }
+              : {}),
+            ...(agent.config.compaction.postTurnRatio !== undefined
+              ? { post_turn_ratio: agent.config.compaction.postTurnRatio }
+              : {}),
+            ...(agent.config.compaction.mode !== undefined
+              ? { mode: agent.config.compaction.mode }
+              : {}),
+          }
+        : undefined,
+      ...(entry?.context_window !== undefined ? { contextWindow: entry.context_window } : {}),
+      ...(entry?.pricing !== undefined ? { pricing: entry.pricing } : {}),
+    });
+    return compactionThresholdFor(
+      resolved.maxContextLengthSetting,
+      entry?.context_window,
+      entry?.pricing as import("@prismshadow/penguin-core").ModelPricingLike | undefined,
+    );
   } catch {
     return null;
   }
@@ -1624,6 +1648,45 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const row = resolveSession(c);
     const rawBody = await c.req.text();
     let focus: string | undefined;
+    let whenBusy: "reject" | "queue" = "reject";
+    if (rawBody.trim() !== "") {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(rawBody);
+      } catch {
+        throw badRequest("Request body must be valid JSON.");
+      }
+      if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+        throw badRequest("Request body must be a JSON object.");
+      }
+      const obj = parsed as Record<string, unknown>;
+      const rawFocus = obj.focus;
+      if (rawFocus !== undefined) {
+        if (typeof rawFocus !== "string") {
+          throw badRequest("focus must be a string.");
+        }
+        try {
+          focus = validateCompactFocusInput(rawFocus);
+        } catch (err) {
+          throw badRequest(err instanceof Error ? err.message : String(err));
+        }
+      }
+      const rawWhenBusy = obj.whenBusy;
+      if (rawWhenBusy !== undefined) {
+        if (rawWhenBusy !== "reject" && rawWhenBusy !== "queue") {
+          throw badRequest('whenBusy must be "reject" or "queue".');
+        }
+        whenBusy = rawWhenBusy;
+      }
+    }
+    const { sessionId, queued } = await deps.manager.startCompact(row.sessionId, focus, whenBusy);
+    return c.json({ sessionId, queued } satisfies TaskCreateResponse, 202);
+  });
+
+  app.post("/:sessionId/compact/preview", async (c) => {
+    const row = resolveSession(c);
+    const rawBody = await c.req.text();
+    let focus: string | undefined;
     if (rawBody.trim() !== "") {
       let parsed: unknown;
       try {
@@ -1646,8 +1709,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         }
       }
     }
-    const { sessionId } = await deps.manager.startCompact(row.sessionId, focus);
-    return c.json({ sessionId } satisfies TaskCreateResponse, 202);
+    const preview = await deps.manager.previewCompact(row.sessionId, focus);
+    return c.json(preview, 200);
   });
 
   // In-session model switch (see SessionSwitchModelRequest): the complete (provider, modelId)
@@ -1662,7 +1725,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       modelId: requireString(body, "modelId", { minLen: 1 }),
     };
     const whenIdle = optionalBoolean(body, "whenIdle");
-    const outcome = await deps.manager.startSwitch(row.sessionId, ref, whenIdle);
+    const strategy = optionalEnum(body, "strategy", ["auto", "compact", "handoff"] as const);
+    const outcome = await deps.manager.startSwitch(row.sessionId, ref, whenIdle, strategy);
     if (!outcome.switched) {
       return c.json({ sessionId: outcome.sessionId } satisfies TaskCreateResponse, 202);
     }
@@ -1869,6 +1933,12 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         order: 130,
       },
       {
+        id: "session-api.compaction",
+        prefix: "/api/projects/:projectId/compaction",
+        auth: "user",
+        order: 135,
+      },
+      {
         id: "session-api.agents",
         prefix: "/api/projects/:projectId/agents",
         auth: "user",
@@ -1981,6 +2051,7 @@ export class SessionApiRoutes {
   @Bind("session-api.modelscope-auth") modelScopeAuthRoutes!: Hono<AppEnv>;
   @Bind("session-api.chat-defaults") chatDefaultsRoutes!: Hono<AppEnv>;
   @Bind("session-api.command-policy") commandPolicyRoutes!: Hono<AppEnv>;
+  @Bind("session-api.compaction") compactionRoutes!: Hono<AppEnv>;
   @Bind("session-api.agents") agentsRoutes!: Hono<AppEnv>;
   @Bind("session-api.agent-deletions") agentDeletionsRoutes!: Hono<AppEnv>;
   @Bind("session-api.agent-config") agentConfigRoutes!: Hono<AppEnv>;
@@ -2065,6 +2136,13 @@ export class SessionApiRoutes {
       machines: this.machines,
     });
     this.commandPolicyRoutes = commandPolicyRoutes({
+      projectConfigService,
+      access,
+      machines: this.machines,
+    });
+    this.compactionRoutes = compactionRoutes({
+      root: this.config.root,
+      agentConfigService,
       projectConfigService,
       access,
       machines: this.machines,

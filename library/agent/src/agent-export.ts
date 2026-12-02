@@ -17,7 +17,6 @@ import {
   extractCarriedUserRequest,
   loadAgentVault,
   parseTraceLines,
-  sidecarDirForTracesRoot,
   tracesDir,
   workbenchesDir,
 } from "@prismshadow/penguin-core";
@@ -227,37 +226,8 @@ export async function exportAgent(
     return pre;
   };
   const agentTracesDir = tracesDir(deps.root, projectId, agentId);
-  const sidecarDir = sidecarDirForTracesRoot(agentTracesDir);
-  const addScrubbedSidecar = async (sidecarFileName: string): Promise<void> => {
-    const full = path.join(sidecarDir, sidecarFileName);
-    const st = await fs.lstat(full).catch(() => null);
-    if (!st || !st.isFile() || st.isSymbolicLink()) return;
-    let raw = await fs.readFile(full, "utf8");
-    if (rawSecrets.length > 0 && raw.includes("[Carried user request]")) {
-      try {
-        const parsed = JSON.parse(raw) as {
-          entries?: Array<{ openingMessage?: { payload?: { text?: string } } }>;
-        };
-        if (Array.isArray(parsed.entries)) {
-          for (const entry of parsed.entries) {
-            if (typeof entry.openingMessage?.payload?.text === "string") {
-              entry.openingMessage.payload.text = scrubOpeningCarried(
-                entry.openingMessage.payload.text,
-              );
-            }
-          }
-          raw = JSON.stringify(parsed);
-        }
-      } catch {
-        // Fall through to raw string scrubbing.
-      }
-    }
-    for (const [value, key] of secrets) raw = raw.split(value).join(`[vault:${key}]`);
-    add(`traces/.compaction-state/${sidecarFileName}`, new TextEncoder().encode(raw));
-  };
   const taken = new Set(chosen.map((s) => s.sessionId));
   for (let s = chosen.shift(); s !== undefined; s = chosen.shift()) {
-    await addScrubbedSidecar(`${s.sessionId}.json`);
     for (const { date, index } of s.files) {
       const padded = String(index).padStart(3, "0");
       const name = `${s.sessionId}_${padded}.jsonl`;
@@ -265,7 +235,6 @@ export async function exportAgent(
         await fs.readFile(path.join(agentTracesDir, date, name), "utf8"),
       );
       add(`traces/${date}/${name}`, new TextEncoder().encode(text));
-      await addScrubbedSidecar(`${s.sessionId}_${padded}.closure.json`);
       for (const { payload } of parseTraceLines(text)) {
         const pointer = payload as { type?: unknown; session_id?: unknown };
         const child = pointer.type === "subagent" ? all.get(String(pointer.session_id)) : undefined;

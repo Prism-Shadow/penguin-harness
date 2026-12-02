@@ -39,7 +39,8 @@ export interface SessionComposerSession {
   turnThinkingLevel: string;
   /** The Agent config's thinking level ("" = unset or loading). */
   agentThinkingLevel: string;
-  compactionLimit: number | undefined;
+  compactionLimit: number | "auto" | undefined;
+  resolvedCompactionThreshold?: number | undefined;
   modeSaving: boolean;
   sessionDraft: DraftCache;
   inputHistory: ChatInputProps["history"];
@@ -80,6 +81,7 @@ export function SessionComposer({
     turnThinkingLevel,
     agentThinkingLevel,
     compactionLimit,
+    resolvedCompactionThreshold,
     modeSaving,
     sessionDraft,
     inputHistory,
@@ -138,6 +140,7 @@ export function SessionComposer({
       onChangeTurnThinkingLevel={onPickTurnThinkingLevel}
       {...(contextWindow !== undefined ? { contextWindow } : {})}
       {...(compactionLimit !== undefined ? { compactionLimit } : {})}
+      {...(resolvedCompactionThreshold !== undefined ? { resolvedCompactionThreshold } : {})}
       onChangeCompactionLimit={onChangeCompactionLimit}
       onOpenAgentSettings={() =>
         navigate(agentPagePath(selected.agentId, machineForSession(selected.sessionId), "runtime"))

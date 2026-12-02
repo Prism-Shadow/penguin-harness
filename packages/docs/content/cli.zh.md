@@ -246,6 +246,30 @@ penguin session rename 402a2e24 -t "Q3 发布准备"     # 会话外：按片段
 penguin session rename 402a2e24 -t "Q3 发布准备" --json
 ```
 
+### penguin session compact
+
+对指定 Session 触发手动上下文压缩，或使用 `--dry-run` 只读预览压缩计划。
+
+```bash
+penguin session compact [session_id] [--focus <text>] [--dry-run] [options]
+```
+
+| 选项 | 说明 | 默认值 |
+| --- | --- | --- |
+| `--focus <text>` | 可选的聚焦指令（去除首尾空白后至多 4,000 字符），用于指导摘要重点并记录在开篇说明中。 | — |
+| `--dry-run` | 评估生效的压缩策略、自动触发条件、阶段 1 裁剪预估与手动压缩计划，不发起模型调用也不写入磁盘。 | `false` |
+| `--project-id <id>` | 片段搜索的范围。 | `PENGUIN_PROJECT_ID`，否则 `default_project` |
+| `--agent-id <id>` | 省略 `session_id` 且未设置 `PENGUIN_SESSION_ID` 时，解析哪个 Agent 的最近一次会话。 | `PENGUIN_AGENT_ID`，否则 `default_agent` |
+| `--json` / `--server <url>` | 见[全局约定](#全局约定)。 | — |
+
+目标按 `session_id` → `PENGUIN_SESSION_ID` → 该 Agent 最近一次会话的顺序解析。向正在运行的 Session 发起在线压缩时，命令传入 `whenBusy: "queue"`，返回 `{ sessionId, queued: true }`，在下一个轮次边界执行（若当前 Task 在到达检查点前中止，排队压缩自动取消）。在 `--dry-run` 下，仅当具备只读 + 封闭临时目录 + 无网络的沙盒隔离时才执行 `compaction` 钩子脚本（否则标记为 `not_executed`），`stop` 钩子仅作静态列出。
+
+```bash
+penguin session compact --dry-run
+penguin session compact 402a2e24 --focus "保留数据库迁移结论"
+penguin session compact --dry-run --json
+```
+
 ## penguin agent
 
 `agent ls` 列出 Project 的 Agent，包括 id、名称、会话数和描述。`agent create` 创建 Agent。`agent export` 与 `agent import` 以 Agent 目录的 zip 搬运 Agent，见 [penguin agent export 与 import](#penguin-agent-export-与-import)。`agent api` 管理 Agent 的 API，见 [penguin agent api](#penguin-agent-api)。
@@ -777,6 +801,21 @@ penguin config model remove --provider <group>
 - `model list` 先列各分组的连接信息：每个 `[providers.<分组>]` 的 `base_url`、`client_type` 与 key（掩码），分组没有存的项显示 `-`。随后列出已配置的模型，并用 `*` 标记默认模型。其中 `client_type`、`api_key`（掩码）与 `base_url` 列显示每个模型实际使用的值，只读文件：取自分组的值标 `(provider)`，读自环境变量的 key 标 `(env)`，不带标记的是模型自己的值。
 - `model remove` 删除一条模型条目，连同直接写在条目上的凭证一起删除。命令精确匹配 `--model-id` 和 `--provider` 这对组合，所以另一个分组下相同上游 id 的条目不受影响；这对组合不在配置里时，命令以非零退出码退出。如果删除的条目是默认模型或视觉模型，相应设置会一并清空：指向已不存在的模型，会让下一次会话直接失败。删除用户自定义分组的最后一个模型时，该分组的连接信息也一并删除。
 - 不带 `--model-id` 的 `model remove` 移除分组的连接信息，即整张 `[providers.<分组>]` 表（包括分组密钥），组内模型保留：没有自己设置对应项的模型随之改用客户端缺省。分组没有存连接信息时，命令以非零退出码退出。
+
+### compaction
+
+查看和修改两层压缩策略：`.project_config.toml` 中的 Project 默认值（`[compaction]`）或 `agent_state/system_config.yaml` 中的单 Agent 覆盖值（`compaction`）。
+
+```bash
+penguin config compaction show  [--project-id <id>] [--agent-id <id>] [--provider <p> --model-id <m>] [--json] [--server <url>]
+penguin config compaction set   [--project-id <id>] [--agent-id <id>] [policy flags...] [--clear-<field>...] [--json] [--server <url>]
+penguin config compaction reset [--project-id <id>] [--agent-id <id>] [--json] [--server <url>]
+```
+
+- **显式作用域**：`--agent-id` 绝不从 `PENGUIN_AGENT_ID` 隐式推断。省略 `--agent-id` 查看或编辑 Project 默认层；传入 `--agent-id <id>` 查看或编辑该 Agent 的覆盖层。
+- **`show`** 严格只读（绝不回写 `.project_config.toml`，绝不暴露 `api_key`），输出解析后的策略、逐字段来源（`agent`、`project` 或 `default`）、模型感知阈值详情、已安装的 `compaction` / `stop` 钩子（传入 `--agent-id` 时）以及宽容解析警告。
+- **`set`** 严格校验，遇到未知或越界参数时以退出码 `1` 拒绝。支持的值选项：`--mode <summarize|discard>`、`--max-context-length <auto|-1|N>`、`--post-turn-ratio <ratio>`、`--max-session-turns <-1|N>`、`--max-consecutive-failures <N>`、`--prune-tool-outputs <true|false>`、`--protect-recent-tokens <N>`、`--strip-old-images <true|false>`、`--retain-tokens <N>`、`--summarize-provider <p> --summarize-model-id <m>`、`--restore-state <true|false>`、`--restore-recent-files <true|false>`、`--restore-scratchpad-plan <true|false>`、`--restore-background-tasks <true|false>`，以及对应的 `--clear-*` 选项以清空单个字段并恢复继承。
+- **`reset`** 移除 Project 层的 `[compaction]` 表或 Agent 层的 `compaction` 覆盖。服务器可达时，`show`、`set`、`reset` 均经由 `/api/projects/:projectId/compaction` 执行，在无 `.project_config.toml` 写权限的沙盒中也可正常工作。
 
 ### vault
 

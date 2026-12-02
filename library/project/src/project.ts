@@ -426,6 +426,30 @@ export abstract class ProjectConfigStore {
   abstract getPluginTables(projectId: string): Promise<PluginTables>;
   /** Replaces the tables (a declarative PUT); answers what was written. */
   abstract setPluginTables(projectId: string, tables: PluginTables): Promise<PluginTables>;
+  /** Pure read-only inspection of Project `[compaction]` and model metadata (zero write-back, no secrets). */
+  abstract getCompactionReadOnly(projectId: string): Promise<{
+    rawCompaction: unknown;
+    compactionWarnings: string[];
+    defaultModel?: ModelRef;
+    models: Array<{
+      provider: string;
+      model_id: string;
+      context_window?: number;
+      pricing?: unknown;
+    }>;
+  }>;
+  /** Strictly validates and applies a partial patch to Project `[compaction]`. */
+  abstract updateCompaction(
+    projectId: string,
+    patch: import("@prismshadow/penguin-core").CompactionPolicyPatch,
+  ): Promise<import("@prismshadow/penguin-core").CompactionPolicyLayer | undefined>;
+  /** Strictly validates and replaces Project `[compaction]` whole (or clears when empty/null). */
+  abstract setCompaction(
+    projectId: string,
+    rawCompaction: unknown,
+  ): Promise<import("@prismshadow/penguin-core").CompactionPolicyLayer | undefined>;
+  /** Removes `[compaction]` from `.project_config.toml`. */
+  abstract resetCompaction(projectId: string): Promise<void>;
   abstract getCommandPolicy(projectId: string): Promise<CommandPolicyDto>;
   abstract setCommandPolicy(
     projectId: string,

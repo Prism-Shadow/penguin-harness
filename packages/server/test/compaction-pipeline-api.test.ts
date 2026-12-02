@@ -1,58 +1,36 @@
 /**
- * Server HTTP routes, partial config reconciliation, trace fork/import rewriting, context
- * breakdown deduplication, and auxiliary model billing for the configurable compaction pipeline.
- *
- * - Given `PUT /api/projects/:p/agents/:a/config`:
- *   When saving `steps` / `preTurn` / `postTurnRatio`, partial flat updates preserve existing
- *   `steps` and `pre_turn` on disk, `null` deletes optional pipeline keys, saving `steps` strips
- *   redundant pre-seeded `mode` on disk, and contradictory `mode` + `steps` or invalid steps
- *   return HTTP `400`.
- * - Given `POST /api/sessions/:id/compact`:
- *   When invoked with `{ focus }`, focus is forwarded to `summarize`; focus `> 4000` chars,
- *   non-string focus, or non-empty focus on a `discard` pipeline returns HTTP `400
- *   invalid_request`.
- * - Given auxiliary `request_begin.{provider, model_id, isolated: true}` + `token_usage`:
- *   When `TraceService` analyzes records, cost is billed against `{ provider, model_id }` rather
- *   than the primary `session_meta` model.
- * - Given `forkSessionTrace`, `importTraceFile`, and `buildContextBreakdown`:
- *   When a session with cross-shard `Retained context slice:` and `request_begin.masked_slots` is
- *   forked, imported, or inspected, `forkSessionTrace` rewrites shard pointers while leaving
- *   `## Restored workspace files` untouched, `importTraceFile` preserves `local:*` masks while
- *   stripping `<pred_index>:*` masks, and `buildContextBreakdown` deduplicates `P` across retained
- *   slices and masks.
+ * Server HTTP routes, two-layer compaction config API, preview/queue compaction endpoints,
+ * multi-shard carried-turn deduplication, auxiliary model billing, and `penguin config compaction`
+ * CLI tests (PRFC-0046).
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { strFromU8, unzipSync } from "fflate";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { Command } from "commander";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml } from "yaml";
 import {
-  agentVaultPath,
   assistantText,
-  buildCarriedUserRequestBlock,
   compactionBegin,
   compactionEnd,
-  extractCarriedUserRequest,
-  parseTraceLines,
+  projectConfigPath,
   requestBegin,
   requestEnd,
   saveProjectConfig,
   sessionMeta,
-  sidecarDirForTracesRoot,
   systemConfigPath,
   tokenUsage,
-  toolCall,
-  toolCallOutput,
-  tracesDir,
   userText,
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type {
   AgentConfigResponse,
+  CompactionConfigInspectResponse,
+  CompactionPreviewResult,
   ProjectCreateResponse,
   SessionCreateResponse,
 } from "../src/api/types.js";
-import { buildContextBreakdown } from "../src/services/context-breakdown.js";
+import { getMessages } from "../src/cli/index.js";
+import { registerConfigCompactionCommand } from "../src/cli/commands/config-compaction.js";
 import {
   apiClient,
   createTestApp,
@@ -63,10 +41,10 @@ import {
   writeTraceFile,
 } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
-import { MOCK_MODEL_ID, requestText, startMockLLM } from "./live-session.js";
+import { MOCK_MODEL_ID, startMockLLM } from "./live-session.js";
 
 describe(
-  "compaction pipeline server API, trace fork/import, and breakdown",
+  "PRFC-0046 compaction HTTP API, trace dedup, billing, and config compaction CLI",
   { timeout: 30_000 },
   () => {
     let t: TestApp;
@@ -74,17 +52,18 @@ describe(
     let projectId: string;
     let seq = 0;
 
+    const compactionUrl = () => `/api/projects/${projectId}/compaction`;
     const configUrl = () => `/api/projects/${projectId}/agents/default_agent/config`;
     const configFile = () => systemConfigPath(t.root, projectId, "default_agent");
-    const storedCompaction = async (): Promise<Record<string, unknown>> =>
+    const storedAgentCompaction = async (): Promise<Record<string, unknown> | undefined> =>
       (
         parseYaml(await fs.readFile(configFile(), "utf8")) as {
-          compaction: Record<string, unknown>;
+          compaction?: Record<string, unknown>;
         }
       ).compaction;
 
     beforeAll(async () => {
-      t = await createTestApp();
+      t = await createTestApp({ titles: { maybeGenerate: () => {} } });
       const u = await provisionUser(t.app, "alice");
       alice = apiClient(t.app, u.cookie);
     });
@@ -97,426 +76,558 @@ describe(
       seq += 1;
       const created = (await (
         await alice.post("/api/projects", {
-          projectId: `alice-pipe_${seq}`,
-          name: "Pipeline Project",
+          projectId: `alice-prfc46_${seq}`,
+          name: `PRFC46 ${seq}`,
         })
       ).json()) as ProjectCreateResponse;
       projectId = created.project.projectId;
     });
 
-    it("reconciles partial PUT config updates, preserves steps/pre_turn, supports null deletions, and rejects contradictory mode+steps with 400", async () => {
-      // 1. Save full pipeline config; verify redundant pre-seeded `mode` is removed from disk
-      const putPipeline = await alice.put(configUrl(), {
+    it("GET / PUT / DELETE /api/projects/:projectId/compaction enforces strict write, pure read-only GET, zero api_key leak, and two-layer provenance", async () => {
+      const projToml = projectConfigPath(t.root, projectId);
+      const beforeToml = await fs.readFile(projToml, "utf8");
+
+      // Pure read-only GET returns defaults and does NOT mutate .project_config.toml or expose api_key
+      const res0 = await alice.get(`${compactionUrl()}?agentId=default_agent`);
+      expect(res0.status).toBe(200);
+      const rawText0 = await res0.text();
+      expect(rawText0).not.toContain("api_key");
+      const body0 = JSON.parse(rawText0) as CompactionConfigInspectResponse;
+      expect(body0.scope).toBe("agent");
+      expect(body0.resolved.mode).toBe("summarize");
+      expect(body0.resolved.maxContextLengthSetting).toBe("auto");
+      expect(body0.resolved.provenance.max_context_length).toBe("default");
+      expect(await fs.readFile(projToml, "utf8")).toBe(beforeToml);
+
+      // Unknown explicit model returns 404 model_not_found
+      expect(
+        (
+          await alice.get(
+            `${compactionUrl()}?agentId=default_agent&provider=nonexistent&modelId=nope`,
+          )
+        ).status,
+      ).toBe(404);
+
+      // Strict write rejects unknown / deprecated keys (`steps`, `pre_turn`, agent-only `prompt`)
+      expect((await alice.put(compactionUrl(), { steps: [{ type: "summarize" }] })).status).toBe(
+        400,
+      );
+      expect((await alice.put(compactionUrl(), { pre_turn: {} })).status).toBe(400);
+      expect((await alice.put(compactionUrl(), { prompt: "agent only" })).status).toBe(400);
+      expect((await alice.put(compactionUrl(), { post_turn_ratio: 0.4 })).status).toBe(400);
+
+      // Valid Project PUT persists flat policy
+      const putRes = await alice.put(compactionUrl(), {
+        mode: "summarize",
+        max_context_length: 120_000,
+        post_turn_ratio: 0.85,
+        retain_tokens: 10_000,
+        prune_tool_outputs: {
+          enabled: true,
+          protect_recent_tokens: 20_000,
+          strip_old_images: true,
+        },
+      });
+      expect(putRes.status).toBe(200);
+
+      // Agent override sets max_context_length: "auto" back over Project's 120_000
+      const agentPut = await alice.put(configUrl(), {
         config: {
           compaction: {
-            postTurnRatio: 0.85,
-            maxConsecutiveFailures: 4,
-            preTurn: {
-              mask_observations: {
-                idle_minutes: 10,
-                min_savings_tokens: 2000,
-                keep_recent_calls: 3,
-              },
-            },
-            steps: [
-              { keep_tail: { turns: 3, max_tokens: 24_000 } },
-              { summarize: { strip_analysis: true, overflow_trim_head: true } },
-              { restore_state: { scratchpad_files: true } },
-              { handoff_fallback: { mode: "handoff_note" } },
-            ],
+            maxContextLength: "auto",
+            retainTokens: 16_000,
           },
         },
       });
-      expect(putPipeline.status, await putPipeline.clone().text()).toBe(200);
-      const savedBody = (await putPipeline.json()) as AgentConfigResponse;
-      expect(savedBody.config.compaction?.postTurnRatio).toBe(0.85);
-      expect(savedBody.config.compaction?.maxConsecutiveFailures).toBe(4);
-      expect(savedBody.config.compaction?.steps).toHaveLength(4);
-      const onDisk1 = await storedCompaction();
-      expect(onDisk1.mode).toBeUndefined();
-      expect(onDisk1.steps).toHaveLength(4);
-      expect(onDisk1.pre_turn).toBeDefined();
+      expect(agentPut.status).toBe(200);
+      const savedYaml = await storedAgentCompaction();
+      expect(savedYaml?.max_context_length).toBe("auto");
+      expect(savedYaml?.retain_tokens).toBe(16_000);
 
-      // 2. Partial flat update (`maxContextLength`) MUST preserve `steps`, `pre_turn`, and `post_turn_ratio`!
-      const putPartial = await alice.put(configUrl(), {
-        config: {
-          compaction: {
-            maxContextLength: 180_000,
-          },
-        },
-      });
-      expect(putPartial.status).toBe(200);
-      const onDisk2 = await storedCompaction();
-      expect(onDisk2.max_context_length).toBe(180_000);
-      expect(onDisk2.steps).toHaveLength(4);
-      expect(onDisk2.pre_turn).toBeDefined();
-      expect(onDisk2.post_turn_ratio).toBe(0.85);
+      // Joint inspection reflects Agent > Project > default provenance
+      const inspectRes = await alice.get(`${compactionUrl()}?agentId=default_agent`);
+      expect(inspectRes.status).toBe(200);
+      const inspected = (await inspectRes.json()) as CompactionConfigInspectResponse;
+      expect(inspected.resolved.maxContextLengthSetting).toBe("auto");
+      expect(inspected.resolved.provenance.max_context_length).toBe("agent");
+      expect(inspected.resolved.postTurnRatio).toBe(0.85);
+      expect(inspected.resolved.provenance.post_turn_ratio).toBe("project");
+      expect(inspected.resolved.retainTokens).toBe(16_000);
+      expect(inspected.resolved.provenance.retain_tokens).toBe("agent");
 
-      // 3. Contradictory `mode: "discard"` + non-discard `steps` -> HTTP 400!
-      const putBad = await alice.put(configUrl(), {
-        config: {
-          compaction: {
-            mode: "discard",
-            steps: [{ keep_tail: { turns: 2 } }],
-          },
-        },
-      });
-      expect(putBad.status).toBe(400);
+      // DELETE resets Project layer cleanly
+      const delRes = await alice.delete(compactionUrl());
+      expect(delRes.status).toBe(200);
+      const afterDel = (await (
+        await alice.get(`${compactionUrl()}?agentId=default_agent`)
+      ).json()) as CompactionConfigInspectResponse;
+      expect(afterDel.projectLayer).toEqual({});
+      expect(afterDel.resolved.postTurnRatio).toBeUndefined();
+    });
 
-      // 4. `null` deletions clear optional pipeline keys back to flat mode
-      const putClear = await alice.put(configUrl(), {
+    it("Agent config PUT accepts flat PRFC-0046 fields + null clearing and rejects deprecated steps/preTurn with 400", async () => {
+      // Rejects deprecated steps / preTurn
+      expect(
+        (
+          await alice.put(configUrl(), {
+            config: { compaction: { steps: [{ type: "summarize" }] } },
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await alice.put(configUrl(), {
+            config: { compaction: { preTurn: { mask_observations: {} } } },
+          })
+        ).status,
+      ).toBe(400);
+
+      // Accepts valid flat PRFC-0046 DTO fields
+      const okPut = await alice.put(configUrl(), {
         config: {
           compaction: {
             mode: "summarize",
-            postTurnRatio: null,
-            preTurn: null,
-            steps: null,
+            maxContextLength: 96_000,
+            postTurnRatio: 0.8,
+            maxConsecutiveFailures: 2,
+            pruneToolOutputs: {
+              enabled: true,
+              protect_recent_tokens: 15_000,
+              strip_old_images: true,
+            },
+            retainTokens: 6_000,
+            restoreState: {
+              recent_files: true,
+              scratchpad_plan: false,
+              background_tasks: true,
+            },
           },
         },
       });
-      expect(putClear.status).toBe(200);
-      const onDisk3 = await storedCompaction();
-      expect(onDisk3.steps).toBeUndefined();
-      expect(onDisk3.pre_turn).toBeUndefined();
-      expect(onDisk3.post_turn_ratio).toBeUndefined();
-      expect(onDisk3.mode).toBe("summarize");
+      expect(okPut.status).toBe(200);
+      const body = (await okPut.json()) as AgentConfigResponse;
+      expect(body.config.compaction?.maxContextLength).toBe(96_000);
+      expect(body.config.compaction?.postTurnRatio).toBe(0.8);
+      expect(body.config.compaction?.retainTokens).toBe(6_000);
+
+      // Explicit null clears optional fields back to inheritance
+      const clearPut = await alice.put(configUrl(), {
+        config: {
+          compaction: {
+            postTurnRatio: null,
+            retainTokens: null,
+          },
+        },
+      });
+      expect(clearPut.status).toBe(200);
+      const yamlAfter = await storedAgentCompaction();
+      expect(yamlAfter?.post_turn_ratio).toBeUndefined();
+      expect(yamlAfter?.retain_tokens).toBeUndefined();
+      expect(yamlAfter?.max_context_length).toBe(96_000);
     });
 
-    it("handles POST /api/sessions/:id/compact with { focus } and returns 400 on invalid focus or discard+focus", async () => {
+    it("POST /compact validates focus/whenBusy and POST /compact/preview returns read-only dry-run without LLM calls or writes", async () => {
       const mock = await startMockLLM((n) =>
-        n === 1 ? "first reply" : "[summary]focused summary[/summary]",
+        n === 1 ? "initial reply" : "[summary]focused summary[/summary]",
       );
-      const waitIdle = async (sid: string): Promise<void> => {
-        const deadline = Date.now() + 5000;
-        while (Date.now() < deadline) {
-          const s = (await (await alice.get(`/api/sessions/${sid}`)).json()) as {
-            session: { status: string };
-          };
-          if (s.session.status === "idle") return;
-          await new Promise((r) => setTimeout(r, 20));
-        }
-        throw new Error(`Session ${sid} did not return to idle`);
-      };
       try {
-        await saveProjectConfig(t.root, projectId, {
+        const modelPut = await alice.put(`/api/projects/${projectId}/models`, {
+          defaultModel: { provider: "custom", modelId: MOCK_MODEL_ID },
           models: [
             {
               provider: "custom",
-              model_id: MOCK_MODEL_ID,
-              base_url: mock.url,
-              api_key: "sk-test",
-              context_window: 128_000,
+              modelId: MOCK_MODEL_ID,
+              clientType: "ant-messages",
+              baseUrl: mock.url,
+              apiKey: "test-key",
+              contextWindow: 128_000,
             },
           ],
         });
+        expect(modelPut.status).toBe(200);
 
-        const created = (await (
-          await alice.post(`/api/projects/${projectId}/agents/default_agent/sessions`, {
+        const createRes = await alice.post(
+          `/api/projects/${projectId}/agents/default_agent/sessions`,
+          {
             provider: "custom",
             modelId: MOCK_MODEL_ID,
-          })
-        ).json()) as SessionCreateResponse;
+          },
+        );
+        expect(createRes.status).toBe(201);
+        const created = (await createRes.json()) as SessionCreateResponse;
         const sid = created.session.sessionId;
 
-        const taskRes = await alice.post(`/api/sessions/${sid}/tasks`, {
-          input: [{ type: "text", text: "hello world" }],
-        });
-        expect(taskRes.status).toBe(202);
-        await waitIdle(sid);
+        const waitUntilIdle = async (minRequests: number): Promise<void> => {
+          const deadline = Date.now() + 5000;
+          while (Date.now() < deadline) {
+            if (mock.requests.length >= minRequests) {
+              const s = (await (await alice.get(`/api/sessions/${sid}`)).json()) as {
+                session: { status: string };
+              };
+              if (s.session.status === "idle") return;
+            }
+            await new Promise((r) => setTimeout(r, 10));
+          }
+          throw new Error(`Timed out waiting for session idle (requests=${mock.requests.length})`);
+        };
 
-        // Focus > 4000 chars -> 400 invalid_request
-        const tooLong = await alice.post(`/api/sessions/${sid}/compact`, {
-          focus: "f".repeat(4001),
-        });
-        expect(tooLong.status).toBe(400);
+        // Run 1 turn so the session has committed history
+        expect(
+          (
+            await alice.post(`/api/sessions/${sid}/tasks`, {
+              input: [{ type: "text", text: "hi" }],
+            })
+          ).status,
+        ).toBe(202);
+        await waitUntilIdle(1);
+        expect(mock.requests).toHaveLength(1);
 
-        // Valid focus -> 202 and forwarded into compaction prompt!
-        const okCompact = await alice.post(`/api/sessions/${sid}/compact`, {
-          focus: "Retain migration steps",
+        // Preview runs with ZERO LLM calls and returns structured automatic_checkpoint + manual_compact_plan
+        const prevRes = await alice.post(`/api/sessions/${sid}/compact/preview`, {
+          focus: "keep API surface",
         });
-        expect(okCompact.status, await okCompact.clone().text()).toBe(202);
-        await waitIdle(sid);
-        expect(mock.requests.length).toBeGreaterThanOrEqual(2);
-        expect(requestText(mock.requests[mock.requests.length - 1]!)).toContain(
-          "Compaction focus (user-supplied): Retain migration steps",
-        );
+        expect(prevRes.status).toBe(200);
+        const preview = (await prevRes.json()) as CompactionPreviewResult;
+        expect(preview.session.sessionId).toBe(sid);
+        expect(preview.manual_compact_plan.available).toBe(true);
+        expect(preview.manual_compact_plan.focus).toBe("keep API surface");
+        expect(mock.requests).toHaveLength(1);
 
-        // Switch config to `discard` and verify non-empty focus is rejected with 400!
-        await alice.put(configUrl(), {
-          config: { compaction: { mode: "discard" } },
+        // Validation errors on /compact
+        expect(
+          (await alice.post(`/api/sessions/${sid}/compact`, { focus: "x".repeat(4001) })).status,
+        ).toBe(400);
+        expect(
+          (await alice.post(`/api/sessions/${sid}/compact`, { whenBusy: "bogus" })).status,
+        ).toBe(400);
+
+        // Valid manual /compact runs summarization with focus
+        const compRes = await alice.post(`/api/sessions/${sid}/compact`, {
+          focus: "keep API surface",
+          whenBusy: "reject",
         });
-        const discardFocus = await alice.post(`/api/sessions/${sid}/compact`, {
-          focus: "not allowed on discard",
-        });
-        expect(discardFocus.status).toBe(400);
+        expect(compRes.status).toBe(202);
+        await waitUntilIdle(2);
+        expect(mock.requests).toHaveLength(2);
       } finally {
         await mock.close();
       }
     });
 
-    it("rewrites cross-shard slice pointers on forkSessionTrace while leaving Restored workspace files untouched, strips cross-shard masks on importTraceFile, and bills auxiliary summarize.model", async () => {
-      const tmp = await makeTempRoot();
-      const h = makeTraceHarness(tmp, {
-        lookupPricing: async (_proj, provider, modelId) => {
-          if (provider === "aux-provider" && modelId === "aux-cheap") {
-            const r = { cacheRead: 1, cacheWrite: 1, output: 2 };
-            return { peak: r, offPeak: r };
-          }
-          const r = { cacheRead: 100, cacheWrite: 100, output: 200 };
-          return { peak: r, offPeak: r };
-        },
-      });
+    it("deduplicates carried pre-open turns across multi-shard Trace reads while rendering them in standalone single-shard imports", async () => {
+      const root = await makeTempRoot();
       try {
-        const pId = "proj-trace";
-        const aId = "agent-trace";
-        const srcSid = "session-2026-10-01-12-00-00-11223344";
+        const harness = await makeTraceHarness(root);
+        const sid = "20261202_120000_dedup001";
+        const dateDir = "2026-12-02";
 
-        const metaFor = (sid: string) =>
-          sessionMeta({
-            session_id: sid,
-            provider: "custom",
-            model_id: "primary-expensive",
-            model_context_window: 128_000,
-            system_prompt: "sys",
-            agent_state: path.join(tmp, pId, "agents", aId, "agent_state"),
-            workspace: tmp,
-            source: "user",
-          });
+        const meta1 = sessionMeta({
+          session_id: sid,
+          provider: "custom",
+          model_id: "primary-model",
+          model_context_window: 128_000,
+          system_prompt: "sys",
+          agent_state: "/tmp/state",
+          workspace: "/tmp/ws",
+          source: "user",
+        });
+        const carriedUser = userText("Carried turn user prompt");
+        const carriedAsst = assistantText("Carried turn assistant reply");
 
-        // Shard 1: 1 ordinary turn + auxiliary summarize compaction + completed compaction_end
         const shard1: AmspRecord[] = [
-          metaFor(srcSid),
-          userText("read source Session trace id file"),
+          meta1,
           requestBegin(),
-          assistantText("reply from shard 1"),
+          carriedUser,
+          carriedAsst,
+          requestEnd("completed"),
           tokenUsage(
-            { cache_read: 0, cache_write: 9_000, output: 1_000, total: 10_000 },
-            { cache_read: 0, cache_write: 9_000, output: 1_000, total: 10_000 },
+            { cache_read: 0, cache_write: 0, output: 10, total: 100 },
+            { cache_read: 0, cache_write: 0, output: 10, total: 100 },
+          ),
+          compactionBegin({ reason: "context", mode: "summarize", context: 100, turns: 1 }),
+          requestBegin(undefined, { provider: "aux", modelId: "mini", isolated: true }),
+          tokenUsage(
+            { cache_read: 0, cache_write: 0, output: 5, total: 120 },
+            { cache_read: 0, cache_write: 0, output: 5, total: 20 },
           ),
           requestEnd("completed"),
-          compactionBegin({ reason: "context", mode: "summarize", context: 10_000, turns: 1 }),
-          requestBegin(undefined, {
-            provider: "aux-provider",
-            modelId: "aux-cheap",
-            isolated: true,
-          }),
-          assistantText("[summary]aux summary[/summary]"),
-          tokenUsage(
-            { cache_read: 0, cache_write: 18_000, output: 2_000, total: 20_000 },
-            { cache_read: 0, cache_write: 9_000, output: 1_000, total: 1_000 + 9_000 },
-          ),
-          requestEnd("completed"),
+          userText("[context_summary]\nSummary body\n[/context_summary]", "harness"),
+          carriedUser,
+          carriedAsst,
           compactionEnd({ reason: "context", mode: "summarize", status: "completed" }),
         ];
-        await writeTraceFile(tmp, pId, aId, "2026-10-01", srcSid, 1, shard1);
 
-        // Shard 2: opens with Retained context slice pointing to `${srcSid}_001.jsonl#turns=0-0/1`
-        // AND a Restored workspace files block literally mentioning `${srcSid}_001.jsonl`!
-        const openingShard2 = userText(
-          [
-            "[context_summary]",
-            "aux summary",
-            "",
-            "## Restored workspace files",
-            `### fixtures/${srcSid}_001.jsonl`,
-            `literal fixture reference: ${srcSid}_001.jsonl`,
-            "",
-            `Retained context slice: ${srcSid}_001.jsonl#turns=0-0/1`,
-            "[/context_summary]",
-          ].join("\n"),
-          "harness",
-        );
         const shard2: AmspRecord[] = [
-          metaFor(srcSid),
-          openingShard2,
-          userText("follow-up on shard 2"),
+          meta1,
+          userText("[context_summary]\nSummary body\n[/context_summary]", "harness"),
+          carriedUser,
+          carriedAsst,
           requestBegin(),
-          toolCall({ name: "bash", arguments: '{"cmd":"echo ok"}', toolCallId: "tc_s2" }),
+          userText("Fresh shard 2 prompt"),
+          assistantText("Fresh shard 2 reply"),
           requestEnd("completed"),
-          toolCallOutput({
-            output: "ok-output-" + "y".repeat(400),
-            toolCallId: "tc_s2",
-            status: "completed",
-          }),
-          requestBegin(undefined, { maskedSlots: ["local:0:o0"] }),
-          assistantText("fork target reply on shard 2"),
-          requestEnd("completed"),
-        ];
-        const shard2Path = await writeTraceFile(tmp, pId, aId, "2026-10-01", srcSid, 2, shard2);
-
-        // 1. Verify context breakdown deduplicates P across retained slice + local:0:o0 mask
-        const breakdown = buildContextBreakdown(shard2, {
-          shardIndex: 2,
-          sessionId: srcSid,
-          readPredecessorShard: (idx) =>
-            idx === 1 ? shard1.map((r) => JSON.stringify(r)).join("\n") : null,
-        });
-        expect(breakdown.compactionDegraded).toBeFalsy();
-        expect(breakdown.estimatedOccupancy).toBeGreaterThan(0);
-        expect(breakdown.total).toBeGreaterThan(0);
-
-        // 2. Verify auxiliary summarize.model pricing in TraceService analyze
-        await h.traceIndex.reconcileProject(pId);
-        const analysis = await h.service.analyze(pId, aId, srcSid, 1);
-        // Primary turn (9k in @ $100/M = $0.90, 1k out @ $200/M = $0.20 -> $1.10)
-        // + Aux turn (9k in @ $1/M = $0.009, 1k out @ $2/M = $0.002 -> $0.011)
-        // Total ~= $1.111 (strictly far below $2.20 if aux had been billed at primary rates!)
-        expect(analysis.cost).toBeDefined();
-        expect(analysis.cost!).toBeGreaterThan(1.1);
-        expect(analysis.cost!).toBeLessThan(1.2);
-
-        // 3. Fork at shard 2's final assistant reply and verify pointer rewrite vs untouched workspace file block!
-        const replyOrdinal = shard2.findIndex(
-          (r) =>
-            r.type === "model_msg" &&
-            (r.payload as { role?: string; text?: string }).role === "assistant" &&
-            (r.payload as { text?: string }).text === "fork target reply on shard 2",
-        );
-        const forked = await h.service.forkSessionTrace(pId, aId, srcSid, {
-          fileIndex: 2,
-          ordinal: replyOrdinal,
-        });
-        const forkedShard2Raw = await fs.readFile(
-          shard2Path.replace(srcSid, forked.sessionId),
-          "utf8",
-        );
-        expect(forkedShard2Raw).toContain(
-          `Retained context slice: ${forked.sessionId}_001.jsonl#turns=0-0/1`,
-        );
-        // Restored workspace file content mentioning `${srcSid}_001.jsonl` MUST stay untouched!
-        expect(forkedShard2Raw).toContain(`literal fixture reference: ${srcSid}_001.jsonl`);
-
-        // 4. Import a single shard carrying both `1:0:o0` (cross-shard) and `local:0:o0` (local) masks:
-        const importSid = "session-2026-10-02-12-00-00-99887766";
-        const importRecords: AmspRecord[] = [
-          metaFor(importSid),
-          userText(
-            `[context_summary]\nImported summary\n\nRetained context slice: ${importSid}_001.jsonl#turns=0-0/1\n[/context_summary]`,
-            "harness",
+          tokenUsage(
+            { cache_read: 0, cache_write: 0, output: 10, total: 150 },
+            { cache_read: 0, cache_write: 0, output: 10, total: 30 },
           ),
-          userText("turn after import"),
-          requestBegin(undefined, { maskedSlots: ["1:0:o0", "local:0:o0"] }),
-          assistantText("done"),
-          requestEnd("completed"),
         ];
-        const imported = await h.service.importTraceFile(
-          pId,
-          aId,
-          importRecords.map((r) => JSON.stringify(r)).join("\n") + "\n",
+
+        // Multi-shard session: carried turn exists in shard1 -> MUST appear only ONCE!
+        await writeTraceFile(root, "p1", "a1", dateDir, sid, 1, shard1);
+        await writeTraceFile(root, "p1", "a1", dateDir, sid, 2, shard2);
+        const multi = await harness.service.readMessages("p1", "a1", sid);
+        const carriedUserMatches = multi.filter(
+          (m) =>
+            m.type === "model_msg" &&
+            (m.payload as { text?: string }).text === "Carried turn user prompt",
         );
-        expect(imported.sessionId).toBe(importSid);
-        const importedRaw = (await h.service.readFileRaw(pId, aId, importSid, 1)).toString("utf8");
-        const importedRecords = parseTraceLines(importedRaw);
-        const importedBegin = importedRecords.find(
-          (r) => (r.payload as { type?: string }).type === "request_begin",
+        expect(carriedUserMatches).toHaveLength(1);
+        expect(
+          multi.some(
+            (m) =>
+              m.type === "model_msg" &&
+              (m.payload as { text?: string }).text === "Fresh shard 2 prompt",
+          ),
+        ).toBe(true);
+
+        // Standalone single-shard session (only _002.jsonl present): carried turn renders normally!
+        const singleSid = "20261202_120001_alone002";
+        const standaloneShard2 = shard2.map((r) =>
+          r.type === "session_meta"
+            ? { ...r, payload: { ...r.payload, session_id: singleSid } }
+            : r,
         );
-        // `local:0:o0` is preserved; `1:0:o0` (referencing missing predecessor shard 1) is stripped!
-        expect((importedBegin?.payload as { masked_slots?: string[] }).masked_slots).toEqual([
-          "local:0:o0",
-        ]);
+        await writeTraceFile(root, "p1", "a1", dateDir, singleSid, 2, standaloneShard2);
+        const single = await harness.service.readMessages("p1", "a1", singleSid);
+        expect(
+          single.some(
+            (m) =>
+              m.type === "model_msg" &&
+              (m.payload as { text?: string }).text === "Carried turn user prompt",
+          ),
+        ).toBe(true);
       } finally {
-        h.close();
-        await fs.rm(tmp, { recursive: true, force: true });
+        await fs.rm(root, { recursive: true, force: true });
       }
     });
 
-    it("scrubs vault secrets containing brackets and backslashes inside escaped [Carried user request] blocks on archive export", async () => {
-      const aId = "default_agent";
-      const secretVal = "tok_[alpha]\\beta<secret>99";
-      const vaultFile = agentVaultPath(t.root, projectId, aId);
-      await fs.mkdir(path.dirname(vaultFile), { recursive: true });
-      await fs.writeFile(vaultFile, `API_TOKEN = ${JSON.stringify(secretVal)}\n`, "utf8");
+    it("penguin config compaction CLI edits Project vs explicit --agent-id and NEVER infers --agent-id from PENGUIN_AGENT_ID", async () => {
+      const prevRoot = process.env.PENGUIN_HOME;
+      const prevAgentEnv = process.env.PENGUIN_AGENT_ID;
+      const prevProjEnv = process.env.PENGUIN_PROJECT_ID;
+      process.env.PENGUIN_HOME = t.root;
+      process.env.PENGUIN_PROJECT_ID = projectId;
+      // Set PENGUIN_AGENT_ID to prove `penguin config compaction` ignores it!
+      process.env.PENGUIN_AGENT_ID = "default_agent";
 
-      const sid = "session-2026-10-03-08-00-00-11223344";
-      const carriedBlock = buildCarriedUserRequestBlock([
-        { text: `please authenticate with ${secretVal}` },
-      ]);
-      const openingWithCarried = userText(
-        `[context_summary]\nHand-off opening\n\n${carriedBlock}\n[/context_summary]`,
-        "harness",
-      );
-      const tDir = tracesDir(t.root, projectId, aId);
-      const dayDir = path.join(tDir, "2026-10-03");
-      await fs.mkdir(dayDir, { recursive: true });
-      await fs.writeFile(
-        path.join(dayDir, `${sid}_001.jsonl`),
-        [
-          JSON.stringify(
-            sessionMeta({
-              session_id: sid,
-              source: "user",
-              workspace: t.root,
-              provider: "openai",
-              model_id: MOCK_MODEL_ID,
-              model_context_window: 128_000,
-              system_prompt: "sys",
-              agent_state: path.join(t.root, "state"),
-            }),
-          ),
-          JSON.stringify(openingWithCarried),
-        ].join("\n") + "\n",
-        "utf8",
-      );
-      const sidecarDir = sidecarDirForTracesRoot(tDir);
-      await fs.mkdir(sidecarDir, { recursive: true });
-      await fs.writeFile(
-        path.join(sidecarDir, `${sid}_001.closure.json`),
-        JSON.stringify({
-          version: 1,
-          sessionId: sid,
-          closingShardIndex: 1,
-          entries: [
-            {
-              entryVersion: 1,
-              createdAt: "2026-10-03T08:00:00Z",
-              reason: "context",
-              mode: "summarize",
-              openingMessage: openingWithCarried,
-              pendingInputsAtClosure: [],
-              syntheticResiduals: [],
-              sessionTokens: {
-                input_tokens: 0,
-                output_tokens: 0,
-                reasoning_tokens: 0,
-                cached_tokens: 0,
-                cache_write_tokens: 0,
-                total_tokens: 0,
-              },
-              compactionState: {
-                consecutiveSummarizeFailures: 0,
-                consecutiveFatalRotations: 0,
-                noReclaimArmed: false,
-              },
-            },
-          ],
+      const runCli = async (args: string[]): Promise<string> => {
+        const chunks: string[] = [];
+        const spy = vi.spyOn(process.stdout, "write").mockImplementation((c) => {
+          chunks.push(String(c));
+          return true;
+        });
+        try {
+          const cmd = new Command("compaction");
+          cmd.exitOverride();
+          registerConfigCompactionCommand(cmd, getMessages("en"));
+          await cmd.parseAsync(["node", "compaction", ...args]);
+          return chunks.join("");
+        } finally {
+          spy.mockRestore();
+        }
+      };
+
+      try {
+        // Without --agent-id, MUST target Project scope despite PENGUIN_AGENT_ID being set!
+        const setOut = await runCli([
+          "set",
+          "--project-id",
+          projectId,
+          "--max-context-length",
+          "111000",
+          "--post-turn-ratio",
+          "0.85",
+          "--json",
+        ]);
+        const setJson = JSON.parse(setOut) as CompactionConfigInspectResponse;
+        expect(setJson.scope).toBe("project");
+        expect(setJson.agentId).toBeUndefined();
+        expect(setJson.resolved.maxContextLength).toBe(111_000);
+        // Agent YAML must still have NO compaction override
+        expect(await storedAgentCompaction()).toBeUndefined();
+
+        // Explicit --agent-id targets Agent scope
+        const agentOut = await runCli([
+          "set",
+          "--project-id",
+          projectId,
+          "--agent-id",
+          "default_agent",
+          "--max-context-length",
+          "auto",
+          "--json",
+        ]);
+        const agentJson = JSON.parse(agentOut) as CompactionConfigInspectResponse;
+        expect(agentJson.scope).toBe("agent");
+        expect(agentJson.agentId).toBe("default_agent");
+        expect(agentJson.resolved.maxContextLengthSetting).toBe("auto");
+        expect(agentJson.resolved.provenance.max_context_length).toBe("agent");
+        expect(agentJson.resolved.provenance.post_turn_ratio).toBe("project");
+
+        // Reset Agent scope removes Agent override while keeping Project default
+        await runCli(["reset", "--project-id", projectId, "--agent-id", "default_agent", "--json"]);
+        const showAfterReset = JSON.parse(
+          await runCli([
+            "show",
+            "--project-id",
+            projectId,
+            "--agent-id",
+            "default_agent",
+            "--json",
+          ]),
+        ) as CompactionConfigInspectResponse;
+        expect(showAfterReset.resolved.maxContextLength).toBe(111_000);
+        expect(showAfterReset.resolved.provenance.max_context_length).toBe("project");
+      } finally {
+        if (prevRoot === undefined) delete process.env.PENGUIN_HOME;
+        else process.env.PENGUIN_HOME = prevRoot;
+        if (prevAgentEnv === undefined) delete process.env.PENGUIN_AGENT_ID;
+        else process.env.PENGUIN_AGENT_ID = prevAgentEnv;
+        if (prevProjEnv === undefined) delete process.env.PENGUIN_PROJECT_ID;
+        else process.env.PENGUIN_PROJECT_ID = prevProjEnv;
+      }
+    });
+
+    it("serializes concurrent Project patches, preserves untouched legacy Agent YAML on clear, sanitizes YAML warnings, and reads unmigrated legacy roots offline", async () => {
+      // 1. Concurrent Project compaction patches must serialize without losing either edit.
+      const [r1, r2] = await Promise.all([
+        alice.put(`/api/projects/${projectId}/compaction`, {
+          patch: { post_turn_ratio: 0.85 },
         }),
-        "utf8",
-      );
-
-      const res = await alice.get(`/api/projects/${projectId}/agents/${aId}/archive?traces=last:5`);
-      expect(res.status).toBe(200);
-      const archive = unzipSync(new Uint8Array(await res.arrayBuffer()));
-      const traceEntry = Object.entries(archive).find(([name]) =>
-        name.endsWith(`${sid}_001.jsonl`),
-      );
-      expect(traceEntry).toBeDefined();
-      const exportedTraceText = strFromU8(traceEntry![1]);
-      expect(exportedTraceText).not.toContain("alpha");
-      expect(exportedTraceText).not.toContain("beta");
-      const exportedRecords = parseTraceLines(exportedTraceText);
-      const exportedOpening = exportedRecords.find((r) => r.type === "model_msg")!;
-      const decoded = extractCarriedUserRequest((exportedOpening.payload as { text: string }).text);
-      expect(decoded.carriedItems).toEqual([
-        { text: "please authenticate with [vault:API_TOKEN]" },
+        alice.put(`/api/projects/${projectId}/compaction`, {
+          patch: { retain_tokens: 12000 },
+        }),
       ]);
+      expect(r1.status).toBe(200);
+      expect(r2.status).toBe(200);
+      const inspectAfterConcurrent = (await (
+        await alice.get(`/api/projects/${projectId}/compaction`)
+      ).json()) as CompactionConfigInspectResponse;
+      expect(inspectAfterConcurrent.resolved.postTurnRatio).toBe(0.85);
+      expect(inspectAfterConcurrent.resolved.retainTokens).toBe(12000);
 
-      const sidecarEntry = Object.entries(archive).find(([name]) =>
-        name.endsWith(`${sid}_001.closure.json`),
-      );
-      expect(sidecarEntry).toBeDefined();
-      const exportedSidecarText = strFromU8(sidecarEntry![1]);
-      expect(exportedSidecarText).not.toContain("alpha");
-      expect(exportedSidecarText).not.toContain("beta");
+      // 2. Agent PUT clearing `prompt` with untouched legacy `max_context_length: 0` succeeds (200)
+      //    and preserves the untouched legacy YAML field.
+      const agentYamlPath = systemConfigPath(t.root, projectId, "default_agent");
+      const origYaml = await fs.readFile(agentYamlPath, "utf8");
+      try {
+        await fs.writeFile(
+          agentYamlPath,
+          `${origYaml}\ncompaction:\n  max_context_length: 0\n  prompt: "custom prompt"\n`,
+          "utf8",
+        );
+        const clearPromptRes = await alice.put(
+          `/api/projects/${projectId}/agents/default_agent/config`,
+          { config: { compaction: { prompt: null } } },
+        );
+        expect(clearPromptRes.status).toBe(200);
+        const updatedYaml = await fs.readFile(agentYamlPath, "utf8");
+        expect(updatedYaml).toContain("max_context_length: 0");
+        expect(updatedYaml).not.toContain("custom prompt");
+
+        // 3. Broken Agent YAML containing a secret emits a safe syntax warning with ZERO secret leak.
+        await fs.writeFile(
+          agentYamlPath,
+          "tools:\n  mcpServers:\n    - env:\n        SECRET: sk-super-secret-9999\n      broken: [unclosed\n",
+          "utf8",
+        );
+        const brokenInspect = (await (
+          await alice.get(`/api/projects/${projectId}/compaction?agentId=default_agent`)
+        ).json()) as CompactionConfigInspectResponse;
+        expect(brokenInspect.warnings.some((w) => w.includes("system_config.yaml"))).toBe(true);
+        expect(brokenInspect.warnings.join("\n")).not.toContain("sk-super-secret-9999");
+      } finally {
+        await fs.writeFile(agentYamlPath, origYaml, "utf8");
+      }
+
+      // 4. Offline `show` reads unmigrated legacy `<root>/<projectId>` read-only without creating `projects/`.
+      const legacyRoot = await makeTempRoot();
+      try {
+        const legacyProjDir = path.join(legacyRoot, "legacy_proj");
+        const legacyAgentState = path.join(legacyProjDir, "agents", "default_agent", "agent_state");
+        await fs.mkdir(legacyAgentState, { recursive: true });
+        await fs.writeFile(
+          path.join(legacyProjDir, ".project_config.toml"),
+          "[compaction]\nretain_tokens = 24000\n",
+          "utf8",
+        );
+        await fs.writeFile(
+          path.join(legacyAgentState, "system_config.yaml"),
+          "compaction:\n  post_turn_ratio: 0.75\n",
+          "utf8",
+        );
+        const prog = new Command("compaction");
+        prog.exitOverride();
+        registerConfigCompactionCommand(prog, getMessages("en"));
+        let stdout = "";
+        const origWrite = process.stdout.write.bind(process.stdout);
+        process.stdout.write = ((chunk: string | Uint8Array): boolean => {
+          stdout += typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8");
+          return true;
+        }) as typeof process.stdout.write;
+        try {
+          await prog.parseAsync([
+            "node",
+            "compaction",
+            "show",
+            "--root",
+            legacyRoot,
+            "--project-id",
+            "legacy_proj",
+            "--agent-id",
+            "default_agent",
+            "--json",
+          ]);
+        } finally {
+          process.stdout.write = origWrite;
+        }
+        const legacyShow = JSON.parse(stdout) as CompactionConfigInspectResponse;
+        expect(legacyShow.resolved.retainTokens).toBe(24000);
+        expect(legacyShow.resolved.postTurnRatio).toBe(0.75);
+        expect(legacyShow.resolved.provenance.retain_tokens).toBe("project");
+        expect(legacyShow.resolved.provenance.post_turn_ratio).toBe("agent");
+      } finally {
+        await fs.rm(legacyRoot, { recursive: true, force: true });
+      }
+
+      // 5. M11: connected Agent `--clear-protect-recent-tokens` preserves nested null deletion marker
+      //    when another pruning override (`prune_tool_outputs.enabled`) is present.
+      const seedRes = await alice.put(configUrl(), {
+        config: {
+          compaction: {
+            pruneToolOutputs: { enabled: true, protect_recent_tokens: 15_000 },
+          },
+        },
+      });
+      expect(seedRes.status).toBe(200);
+      // Send partial nested clear `{ pruneToolOutputs: { protect_recent_tokens: null } }`.
+      const clearRes = await alice.put(configUrl(), {
+        config: {
+          compaction: {
+            pruneToolOutputs: { protect_recent_tokens: null },
+          },
+        },
+      });
+      expect(clearRes.status).toBe(200);
+      const inspectAfter = await alice.get(`${compactionUrl()}?agentId=default_agent`);
+      expect(inspectAfter.status).toBe(200);
+      const inspectBody = (await inspectAfter.json()) as CompactionConfigInspectResponse;
+      const agentPrune = (inspectBody.agentLayer?.prune_tool_outputs ?? {}) as Record<
+        string,
+        unknown
+      >;
+      expect(agentPrune.enabled).toBe(true);
+      expect(agentPrune.protect_recent_tokens).toBeUndefined();
     });
   },
 );

@@ -6,9 +6,11 @@
  */
 import type {
   AgentAuthor,
-  CompactionStepEntry,
+  CompactionMaxContextLength,
   MCPServerConfig,
-  PreTurnCompactionConfig,
+  ModelRef,
+  PruneToolOutputsConfig,
+  RestoreStateConfig,
   ThinkingLevelName,
   ToolDefinitionConfig,
 } from "@prismshadow/penguin-core";
@@ -50,11 +52,15 @@ export interface AgentModelConfigDto {
 }
 
 export interface AgentCompactionConfigDto {
-  maxContextLength?: number;
+  maxContextLength?: CompactionMaxContextLength;
   maxSessionTurns?: number;
   postTurnRatio?: number;
   maxConsecutiveFailures?: number;
   mode?: "summarize" | "discard";
+  pruneToolOutputs?: PruneToolOutputsConfig;
+  retainTokens?: number;
+  summarizeModel?: ModelRef;
+  restoreState?: RestoreStateConfig;
   prompt?: string;
   /**
    * Tool rounds a summarize compaction may take before the summary (`max_rounds`); `<= 0` allows
@@ -66,27 +72,26 @@ export interface AgentCompactionConfigDto {
   reminder?: string;
   /** The note a context opens with when no summary could be had (`handoff_note`); effective value like `maxRounds`. A blank one gives the quoted data alone. */
   handoffNote?: string;
-  preTurn?: PreTurnCompactionConfig;
-  steps?: CompactionStepEntry[];
 }
 
 /**
  * Writable compaction patch on `PUT …/config`: omitting a field preserves the stored YAML key;
- * `null` deletes optional overrides (`max_context_length`, `max_session_turns`, `post_turn_ratio`,
- * `max_consecutive_failures`, `mode`, `pre_turn`, `steps`).
+ * `null` deletes the Agent-level override so inheritance falls back to Project / built-in defaults.
  */
 export interface AgentCompactionConfigUpdateDto {
-  maxContextLength?: number | null;
+  maxContextLength?: CompactionMaxContextLength | null;
   maxSessionTurns?: number | null;
   postTurnRatio?: number | null;
   maxConsecutiveFailures?: number | null;
   mode?: "summarize" | "discard" | null;
-  prompt?: string;
-  maxRounds?: number;
-  reminder?: string;
-  handoffNote?: string;
-  preTurn?: PreTurnCompactionConfig | null;
-  steps?: CompactionStepEntry[] | null;
+  pruneToolOutputs?: PruneToolOutputsConfig | null;
+  retainTokens?: number | null;
+  summarizeModel?: ModelRef | null;
+  restoreState?: RestoreStateConfig | null;
+  prompt?: string | null;
+  maxRounds?: number | null;
+  reminder?: string | null;
+  handoffNote?: string | null;
 }
 
 /** Memory config. All fields report effective values (a config with no `memory` section reads as enabled with the built-in prompts, matching core); the prompts are edited on the Memory tab. */
@@ -210,7 +215,7 @@ export interface AgentConfigUpdateRequest {
     systemPrompt?: string;
     maxTurns?: number;
     model?: AgentModelConfigDto;
-    compaction?: AgentCompactionConfigUpdateDto;
+    compaction?: AgentCompactionConfigUpdateDto | null;
     memory?: Partial<AgentMemoryConfigDto>;
     /** Only the writable half of the DTO — the template facts (templateHasPlaceholder / legacySectionPresent) are computed, never written. */
     vault?: { enabled?: boolean; prompt?: string };

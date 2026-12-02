@@ -47,11 +47,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import {
-  atomicWriteFile,
   attachedFileLine,
   attachedImageLine,
-  closureCheckpointPathForShard,
-  compactionStateCheckpointPath,
+  findSuppressedCarriedRecordIndices,
   isSessionMeta,
   isSteeredBackgroundNotice,
   isTaskBegin,
@@ -64,22 +62,13 @@ import {
   parseModelSwitchMessage,
   parseTraceLines,
   parseUserSteeringText,
-  readClosureCheckpointFile,
   readTraceTolerant,
-  reconstructCompactionStateFromRecords,
-  resolveCommittedClosureEntry,
   resumeTrace,
   scratchpadDir,
-  sidecarDirForTracesRoot,
   tracesDir,
   updatedModel,
-  writeCompactionStateCheckpoint,
 } from "@prismshadow/penguin-core";
-import type {
-  AmspRecord,
-  CompactionMode,
-  PersistedClosureCheckpointFile,
-} from "@prismshadow/penguin-core";
+import type { AmspRecord, CompactionMode } from "@prismshadow/penguin-core";
 import { promptLabel } from "./trace-prompt-label.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { TraceFileRow, TraceSessionRow } from "./repos/trace-index.js";
@@ -105,11 +94,7 @@ import {
   serializePrefix,
 } from "./message-window.js";
 import type { ChildAggregate, ScanState } from "./message-window.js";
-import {
-  buildContextBreakdown,
-  emptyContextBreakdown,
-  extractReferencedPredecessorIndices,
-} from "./context-breakdown.js";
+import { buildContextBreakdown, emptyContextBreakdown } from "./context-breakdown.js";
 import { sessionIdCreatedAt } from "@prismshadow/penguin-library-session/session-id";
 import {
   listCategory,
@@ -298,6 +283,63 @@ function jsonSpelling(value: string): string {
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Finds record indices inside a closing `compaction_begin .. compaction_end` span that hold
+ * PRFC-0046 durability copies of the assembled harness opening (`[context_summary]` or
+ * `[model_switch_from]`) and carried `model_msg` turns written before `compaction_end`.
+ * Suppressing these in rendered history prevents duplicate turns and avoids polluting
+ * `CompactionItem` summary text while leaving raw Trace JSONL untouched for `resumeTrace`.
+ */
+function findClosingSpanDurabilityIndices(records: readonly AmspRecord[]): Set<number> {
+  const out = new Set<number>();
+  let inCompaction = false;
+  let inCompactionRequest = false;
+  let closingOpeningIdx = -1;
+  for (let i = 0; i < records.length; i++) {
+    const m = records[i]!;
+    if (m.origin && m.origin.length > 0) continue;
+    if (m.type === "event_msg") {
+      const t = (m.payload as { type?: string }).type;
+      if (t === "compaction_begin") {
+        inCompaction = true;
+        inCompactionRequest = false;
+        closingOpeningIdx = -1;
+      } else if (t === "compaction_end") {
+        if (inCompaction && closingOpeningIdx !== -1) {
+          for (let j = closingOpeningIdx; j < i; j++) out.add(j);
+        }
+        inCompaction = false;
+        inCompactionRequest = false;
+        closingOpeningIdx = -1;
+      } else if (inCompaction && t === "request_begin") {
+        inCompactionRequest = true;
+        closingOpeningIdx = -1;
+      } else if (inCompaction && t === "request_end") {
+        inCompactionRequest = false;
+      }
+      continue;
+    }
+    if (
+      inCompaction &&
+      !inCompactionRequest &&
+      closingOpeningIdx === -1 &&
+      m.type === "model_msg"
+    ) {
+      const p = m.payload as { type?: string; role?: string; sender?: string; text?: string };
+      if (
+        p.type === "text" &&
+        p.role === "user" &&
+        p.sender === "harness" &&
+        typeof p.text === "string" &&
+        (p.text.startsWith("[context_summary]") || p.text.startsWith("[model_switch_from]"))
+      ) {
+        closingOpeningIdx = i;
+      }
+    }
+  }
+  return out;
 }
 
 function positioned(
@@ -622,25 +664,11 @@ export class TraceService implements Traces {
     return ordered;
   }
 
-  /** Deletes all of this Session's Trace files and compaction sidecars (called when the Session is deleted); the index rows go with them. */
+  /** Deletes all of this Session's Trace files (called when the Session is deleted); the index rows go with them. */
   async deleteSessionTraces(projectId: string, agentId: string, sessionId: string): Promise<void> {
     const files = await this.locateAll(projectId, agentId, sessionId);
     for (const file of files) {
       await fs.rm(file.path, { force: true });
-      const cpPath = closureCheckpointPathForShard(file.path);
-      if (cpPath) await fs.rm(cpPath, { force: true });
-    }
-    const sidecarDir = sidecarDirForTracesRoot(tracesDir(this.root, projectId, agentId));
-    await fs.rm(path.join(sidecarDir, `${sessionId}.json`), { force: true }).catch(() => undefined);
-    const sidecarEntries = await fs.readdir(sidecarDir, { withFileTypes: true }).catch(() => []);
-    for (const entry of sidecarEntries) {
-      if (
-        entry.isFile() &&
-        entry.name.startsWith(`${sessionId}_`) &&
-        entry.name.endsWith(".closure.json")
-      ) {
-        await fs.rm(path.join(sidecarDir, entry.name), { force: true }).catch(() => undefined);
-      }
     }
     this.index.removeSession(projectId, agentId, sessionId);
   }
@@ -684,14 +712,25 @@ export class TraceService implements Traces {
     };
     const files = await this.locateAll(projectId, agentId, sessionId);
     const out: AmspRecord[] = [];
-    for (const file of files) {
+    const earlierShards: AmspRecord[][] = [];
+    for (let filePos = 0; filePos < files.length; filePos++) {
+      const file = files[filePos]!;
       const raw = positioned(await this.readShard(file.path), file.index);
-      if (sources !== undefined) {
-        raw.forEach((m, ordinal) =>
-          sources.set(m, { agentId, sessionId, fileIndex: file.index, ordinal, chain: null }),
-        );
+      const suppressedCarried =
+        filePos > 0 ? findSuppressedCarriedRecordIndices(raw, earlierShards) : new Set<number>();
+      const closingDurabilityIndices = findClosingSpanDurabilityIndices(raw);
+      const visible: HistoryMessage[] = [];
+      for (let ordinal = 0; ordinal < raw.length; ordinal++) {
+        const m = raw[ordinal]!;
+        if (sources !== undefined) {
+          sources.set(m, { agentId, sessionId, fileIndex: file.index, ordinal, chain: null });
+        }
+        if (closingDurabilityIndices.has(ordinal)) continue;
+        if (suppressedCarried.has(ordinal)) continue;
+        visible.push(m);
       }
-      out.push(...(await this.expandMessages(projectId, raw, ctx)));
+      earlierShards.push(raw);
+      out.push(...(await this.expandMessages(projectId, visible, ctx)));
     }
     return out;
   }
@@ -983,6 +1022,19 @@ export class TraceService implements Traces {
       ? [{ at: 0, boundary: null }]
       : [];
     let nextUnit = 0;
+    const earlierShardsCache = new Map<number, AmspRecord[]>();
+    const ensureEarlierShards = async (pos: number): Promise<AmspRecord[][]> => {
+      const shards: AmspRecord[][] = [];
+      for (let p = 0; p < pos; p++) {
+        let prevMsgs = shardMessages.get(p) ?? earlierShardsCache.get(p);
+        if (!prevMsgs) {
+          prevMsgs = await this.readShard(files[p]!.path);
+          earlierShardsCache.set(p, prevMsgs);
+        }
+        shards.push(prevMsgs);
+      }
+      return shards;
+    };
     for (let pos = widest.pos; pos <= endPos; pos++) {
       const messages = shardMessages.get(pos) ?? (await this.readShard(files[pos]!.path));
       const from = pos === widest.pos ? widest.ordinal : 0;
@@ -990,6 +1042,11 @@ export class TraceService implements Traces {
         pos === endPos && endOrdinal !== null
           ? Math.min(endOrdinal, messages.length)
           : messages.length;
+      const closingDurabilityIndices = findClosingSpanDurabilityIndices(messages);
+      const suppressedCarried =
+        pos > 0
+          ? findSuppressedCarriedRecordIndices(messages, await ensureEarlierShards(pos))
+          : new Set<number>();
       for (let i = from; i < to; i++) {
         const unit = units[nextUnit];
         if (unit !== undefined && unit.pos === pos && unit.ordinal === i) {
@@ -999,6 +1056,8 @@ export class TraceService implements Traces {
           }
           nextUnit += 1;
         }
+        if (closingDurabilityIndices.has(i)) continue;
+        if (suppressedCarried.has(i)) continue;
         const record: HistoryMessage = {
           ...messages[i]!,
           tracePosition: { fileIndex: files[pos]!.index, ordinal: i },
@@ -1275,18 +1334,9 @@ export class TraceService implements Traces {
     }
     if (!completedRequest) throw invalid("The selected assistant reply has not completed yet.");
 
-    const rawPredecessorShards = new Map<number, string>();
-    for (let i = 0; i < targetFilePos; i++) {
-      const f = files[i]!;
-      const raw = await fs.readFile(f.path, "utf8").catch(() => null);
-      if (raw !== null) rawPredecessorShards.set(f.index, raw);
-    }
-
     const targetSlice = targetShard.slice(0, cutOrdinal);
     const resumed = resumeTrace(targetSlice, {
       sessionId: sourceSessionId,
-      shardIndex: files[targetFilePos]!.index,
-      readPredecessorShard: (idx) => rawPredecessorShards.get(idx) ?? null,
     });
     const targetCommitted =
       resumed.history.some((message) => message === target) ||
@@ -1377,8 +1427,6 @@ export class TraceService implements Traces {
       }
 
       const agentTracesRoot = tracesDir(this.root, projectId, agentId);
-      let immediatePredClosureState:
-        PersistedClosureCheckpointFile["entries"][number]["compactionState"] | undefined;
       for (let filePos = 0; filePos <= targetFilePos; filePos++) {
         const sourceFile = files[filePos]!;
         const sourceMessages = shards[filePos]!;
@@ -1429,108 +1477,6 @@ export class TraceService implements Traces {
           sizeBytes: Buffer.byteLength(body, "utf8"),
           records,
         });
-
-        // Copy only committed closure checkpoint versions strictly within the copied prefix (`filePos < targetFilePos`).
-        if (filePos < targetFilePos) {
-          const sourceCp = await readClosureCheckpointFile(sourceFile.path);
-          const committedEntry = sourceCp
-            ? resolveCommittedClosureEntry(sourceCp, sourceMessages)
-            : null;
-          const forkCpPath = closureCheckpointPathForShard(file);
-          if (committedEntry && forkCpPath) {
-            if (filePos === targetFilePos - 1) {
-              immediatePredClosureState = committedEntry.compactionState;
-            }
-            const rewrittenEntry = {
-              ...committedEntry,
-              ...(committedEntry.openingMessage !== undefined
-                ? { openingMessage: rewriteRecord(committedEntry.openingMessage, true) }
-                : {}),
-              pendingInputsAtClosure: committedEntry.pendingInputsAtClosure.map((m) =>
-                rewriteRecord(m, false),
-              ),
-            };
-            const forkCpFile: PersistedClosureCheckpointFile = {
-              version: 1,
-              sessionId: newSessionId,
-              closingShardIndex: sourceFile.index,
-              entries: [{ ...rewrittenEntry, entryVersion: 1 }],
-            };
-            await fs.mkdir(path.dirname(forkCpPath), { recursive: true });
-            await atomicWriteFile(forkCpPath, JSON.stringify(forkCpFile));
-            written.push(forkCpPath);
-          }
-        }
-      }
-
-      // Persist circuit-breaker and `no_reclaim` state reconstructed strictly across all predecessor
-      // shards up through the exact fork cutoff `targetSlice`.
-      const forkCompactionState = reconstructCompactionStateFromRecords([
-        ...shards.slice(0, targetFilePos).flat(),
-        ...targetSlice,
-      ]);
-      if (immediatePredClosureState) {
-        if (immediatePredClosureState.configDigest !== undefined) {
-          forkCompactionState.configDigest = immediatePredClosureState.configDigest;
-        }
-        if (immediatePredClosureState.noReclaimArmed) {
-          const resetInTarget = targetSlice.some((m) => {
-            if (m.origin && m.origin.length > 0) return false;
-            if (m.type !== "event_msg") return false;
-            const p = m.payload as {
-              type?: string;
-              reason?: string;
-              provider?: string;
-              model_id?: string;
-            };
-            if (p.type === "session_update" && p.provider && p.model_id) return true;
-            if (p.type === "compaction_begin" && p.reason === "manual") return true;
-            if (p.type === "compaction_end") return true;
-            return false;
-          });
-          const floor = immediatePredClosureState.noReclaimFloor ?? 0;
-          let exceededFloor = false;
-          if (floor > 0) {
-            let inCompaction = false;
-            let inIsolated = false;
-            for (const m of targetSlice) {
-              if (m.origin && m.origin.length > 0) continue;
-              if (m.type !== "event_msg") continue;
-              const p = m.payload as {
-                type?: string;
-                isolated?: boolean;
-                request?: { total?: number };
-              };
-              if (p.type === "compaction_begin") inCompaction = true;
-              else if (p.type === "compaction_end") inCompaction = false;
-              else if (p.type === "request_begin") inIsolated = p.isolated === true;
-              else if (p.type === "request_end") inIsolated = false;
-              else if (
-                p.type === "token_usage" &&
-                !inCompaction &&
-                !inIsolated &&
-                (p.request?.total ?? 0) > floor
-              ) {
-                exceededFloor = true;
-                break;
-              }
-            }
-          }
-          if (!resetInTarget && !exceededFloor) {
-            forkCompactionState.noReclaimArmed = true;
-            if (floor > 0) forkCompactionState.noReclaimFloor = floor;
-          }
-        }
-      }
-      const hasNonDefault =
-        forkCompactionState.consecutiveSummarizeFailures > 0 ||
-        forkCompactionState.consecutiveFatalRotations > 0 ||
-        forkCompactionState.noReclaimArmed ||
-        forkCompactionState.configDigest !== undefined;
-      if (hasNonDefault) {
-        const statePath = compactionStateCheckpointPath(agentTracesRoot, newSessionId);
-        await writeCompactionStateCheckpoint(agentTracesRoot, newSessionId, forkCompactionState);
-        written.push(statePath);
       }
       return { sessionId: newSessionId, createdAt, ...model };
     } catch (err) {
@@ -1543,7 +1489,7 @@ export class TraceService implements Traces {
 
   /**
    * Composition of the Session's current model context, read from its **newest** Trace shard
-   * (plus up to four referenced predecessor shards when `keep_tail` recorded a slice pointer).
+   * (with immediate predecessor verification when present).
    */
   async contextBreakdown(
     projectId: string,
@@ -1557,23 +1503,9 @@ export class TraceService implements Traces {
     );
     if (newest === null) return emptyContextBreakdown();
     const newestMessages = await this.readShard(newest.path);
-    const refIndices = extractReferencedPredecessorIndices(newestMessages).filter(
-      (idx) => idx < newest.index,
-    );
-    if (refIndices.length === 0) {
-      return buildContextBreakdown(newestMessages);
-    }
-    const predMap = new Map<number, string>();
-    for (const idx of refIndices.slice(0, 4)) {
-      const located = files.find((f) => f.index === idx);
-      if (!located) continue;
-      const raw = await fs.readFile(located.path, "utf8").catch(() => null);
-      if (raw !== null) predMap.set(idx, raw);
-    }
     return buildContextBreakdown(newestMessages, {
       sessionId,
       shardIndex: newest.index,
-      readPredecessorShard: (idx) => predMap.get(idx) ?? null,
     });
   }
 
@@ -2542,49 +2474,7 @@ export class TraceService implements Traces {
     }
     const ts = Date.parse(first.timestamp);
     const date = formatLocalDate(Number.isNaN(ts) ? new Date() : new Date(ts));
-    // Preserve `local:<k>:*` `request_begin` masks intact across single-file import to `_001.jsonl`
-    // while discarding numeric `<pred_shard_index>:*` masks belonging to absent predecessor shards.
-    let rewroteMasks = false;
-    const sanitizedRecords = records.map((rec) => {
-      if (rec.type !== "event_msg") return rec;
-      const p = rec.payload as {
-        type?: string;
-        masked_slots?: unknown;
-        stripped_image_slots?: unknown;
-      };
-      if (p.type !== "request_begin") return rec;
-      const rawMasked = Array.isArray(p.masked_slots) ? (p.masked_slots as string[]) : undefined;
-      const rawStripped = Array.isArray(p.stripped_image_slots)
-        ? (p.stripped_image_slots as string[])
-        : undefined;
-      const localMasked = rawMasked?.filter((s) => typeof s === "string" && s.startsWith("local:"));
-      const localStripped = rawStripped?.filter(
-        (s) => typeof s === "string" && s.startsWith("local:"),
-      );
-      const changedMasked = rawMasked !== undefined && localMasked!.length !== rawMasked.length;
-      const changedStripped =
-        rawStripped !== undefined && localStripped!.length !== rawStripped.length;
-      if (!changedMasked && !changedStripped) return rec;
-      rewroteMasks = true;
-      const {
-        masked_slots: _m,
-        stripped_image_slots: _s,
-        ...rest
-      } = rec.payload as unknown as Record<string, unknown>;
-      return {
-        ...rec,
-        payload: {
-          ...rest,
-          ...(localMasked && localMasked.length > 0 ? { masked_slots: localMasked } : {}),
-          ...(localStripped && localStripped.length > 0
-            ? { stripped_image_slots: localStripped }
-            : {}),
-        },
-      } as unknown as AmspRecord;
-    });
-    const body = rewroteMasks
-      ? sanitizedRecords.map((r) => JSON.stringify(r)).join("\n") + "\n"
-      : content.replace(/\n+$/, "") + "\n";
+    const body = content.replace(/\n+$/, "") + "\n";
     const { skipped } = await this.importSessions(projectId, agentId, [
       { sessionId, files: [{ date, index: 1, body }] },
     ]);
@@ -2613,11 +2503,11 @@ export class TraceService implements Traces {
     // One forced pass for the whole set: the index is never the authority for absence.
     await this.index.reconcileAgent(projectId, agentId, { force: true });
     const skipped: string[] = [];
-    for (const { sessionId, files, sidecars } of sessions) {
+    for (const { sessionId, files } of sessions) {
       const taken =
         this.store.listFilesBySession(projectId, agentId, sessionId).length > 0 ||
         this.sessions?.findById?.(sessionId);
-      if (taken || !(await this.writeShards(projectId, agentId, sessionId, files, sidecars))) {
+      if (taken || !(await this.writeShards(projectId, agentId, sessionId, files))) {
         skipped.push(sessionId);
         continue;
       }
@@ -2645,7 +2535,6 @@ export class TraceService implements Traces {
     agentId: string,
     sessionId: string,
     files: ImportedSession["files"],
-    sidecars?: ImportedSession["sidecars"],
   ): Promise<boolean> {
     const written: string[] = [];
     try {
@@ -2656,15 +2545,6 @@ export class TraceService implements Traces {
         const file = path.join(dir, `${sessionId}_${String(index).padStart(3, "0")}.jsonl`);
         await fs.writeFile(file, body, { encoding: "utf8", flag: "wx" });
         written.push(file);
-      }
-      if (sidecars && sidecars.length > 0) {
-        const sidecarDir = sidecarDirForTracesRoot(agentTracesRoot);
-        await fs.mkdir(sidecarDir, { recursive: true });
-        for (const sc of sidecars) {
-          const target = path.join(sidecarDir, path.basename(sc.name));
-          await atomicWriteFile(target, sc.body);
-          written.push(target);
-        }
       }
       return true;
     } catch (err) {

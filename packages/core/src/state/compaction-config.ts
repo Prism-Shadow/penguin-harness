@@ -1,13 +1,15 @@
 /**
- * Compaction pipeline configuration schema, static validator, and compiler.
+ * Two-layer flat session compaction policy schema, strict write-time validation,
+ * lenient read-time parsing, and per-field provenance resolution (PRFC-0046).
  *
- * Compiles both flat `compaction` configs and ordered `steps` pipelines into one normalized
- * `CompiledCompactionPipeline`, enforcing stage ordering, numeric bounds, and mutual-exclusion
- * invariants before a config is saved or live-reloaded.
+ * Precedence: Agent override (`agent_state/system_config.yaml` `compaction`)
+ *           > Project default (`.project_config.toml` `[compaction]`)
+ *           > Built-in model-aware defaults (PRFC-0045 + PRFC-0046).
  */
 import { createHash } from "node:crypto";
 import type { CompactionMode } from "@prismshadow/amsp/records";
-import { DEFAULT_MAX_CONTEXT_LENGTH, effectiveMaxContextLength } from "../llm/context-limits.js";
+import { resolveCompactionThreshold } from "../llm/context-limits.js";
+import type { ResolvedCompactionThreshold } from "../llm/context-limits.js";
 import {
   COMPACTION_SCRATCHPAD_PLACEHOLDER,
   DEFAULT_COMPACTION_HANDOFF_NOTE,
@@ -15,11 +17,28 @@ import {
   DEFAULT_COMPACTION_PROMPT,
   DEFAULT_COMPACTION_REMINDER,
 } from "./default-config.js";
-import type { CompactionConfig } from "./default-config.js";
+import type { ModelRef } from "./project-config.js";
 
 export { DEFAULT_COMPACTION_HANDOFF_NOTE } from "./default-config.js";
+
+// ---------------------------------------------------------------------------
+// Built-in defaults & engine constants
+// ---------------------------------------------------------------------------
+
+export const DEFAULT_COMPACTION_MODE: CompactionMode = "summarize";
+export const DEFAULT_COMPACTION_MAX_SESSION_TURNS = -1;
 export const DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES = 3;
-export const DEFAULT_MASK_MIN_OUTPUT_TOKENS = 200;
+export const DEFAULT_PRUNE_TOOL_OUTPUTS_ENABLED = true;
+export const DEFAULT_PRUNE_PROTECT_RECENT_TOKENS = 40_000;
+export const DEFAULT_PRUNE_STRIP_OLD_IMAGES = false;
+export const DEFAULT_PRUNE_MIN_OUTPUT_TOKENS = 200;
+export const DEFAULT_POST_PRUNE_BUDGET_RATIO = 0.75;
+export const DEFAULT_RETAIN_TOKENS = 0;
+export const DEFAULT_RESTORE_RECENT_FILES = true;
+export const DEFAULT_RESTORE_SCRATCHPAD_PLAN = true;
+export const DEFAULT_RESTORE_BACKGROUND_TASKS = true;
+
+// Engine-owned working-state restoration caps (internal defaults).
 export const DEFAULT_RESTORE_RECENT_FILES_MAX_FILES = 5;
 export const DEFAULT_RESTORE_RECENT_FILES_MAX_TOKENS_PER_FILE = 5000;
 export const DEFAULT_RESTORE_RECENT_FILES_MAX_TOTAL_TOKENS = 25000;
@@ -27,17 +46,10 @@ export const DEFAULT_RESTORE_SCRATCHPAD_MAX_PLAN_TOKENS = 4000;
 export const DEFAULT_RESTORE_SCRATCHPAD_MAX_FILES = 20;
 
 /**
- * Default continuity prose for intentional zero-LLM compactions (when `summarize` is omitted or
- * skipped on an empty automatic evicted prefix): carries no error wording so neither the model nor
- * the user sees a false failure notice.
+ * Default continuity prose for zero-LLM compactions (such as Stage-1 pruning skipping Stage 2):
+ * carries no error wording so neither the model nor the user sees a false failure notice.
  */
-export const DEFAULT_ZERO_LLM_HANDOFF_NOTE = `Earlier turns were compacted by the configured zero-LLM pipeline. Turns not retained directly in your active window remain available in the Trace file below.
-
-The user's messages, oldest first:
-{{USER_MESSAGES}}
-
-The last completed turn:
-{{LAST_TURN}}
+export const DEFAULT_ZERO_LLM_HANDOFF_NOTE = `Earlier tool outputs were pruned to reclaim context budget without calling a summarization model. Full unpruned outputs remain available in the Trace file below.
 
 Trace file (JSONL, one record per line): {{TRACE_PATH}}
 Hand-off files written earlier, if any, are under ${COMPACTION_SCRATCHPAD_PLACEHOLDER}/handoff/.
@@ -45,173 +57,143 @@ Hand-off files written earlier, if any, are under ${COMPACTION_SCRATCHPAD_PLACEH
 Continue the task from the current state. Consent does not carry over: anything that requires user approval must be requested again.`;
 
 // ---------------------------------------------------------------------------
-// Raw YAML / config types
+// Raw two-layer configuration types
 // ---------------------------------------------------------------------------
 
-export interface MaskObservationsConfig {
-  keep_recent_calls?: number;
-  keep_recent_tokens?: number;
-  min_output_tokens?: number;
-  dedupe_file_reads?: boolean;
-  strip_images?: boolean;
+/** `max_context_length` value stored in Project `[compaction]` or Agent `compaction`. */
+export type CompactionMaxContextLength = number | "auto";
+
+/** Object form of `prune_tool_outputs`. */
+export interface PruneToolOutputsObjectConfig {
+  enabled?: boolean;
+  protect_recent_tokens?: number;
+  strip_old_images?: boolean;
 }
 
-export interface PreTurnMaskObservationsConfig extends MaskObservationsConfig {
-  idle_minutes: number;
-  min_savings_tokens: number;
+/** Boolean shorthand or object form of `prune_tool_outputs`. */
+export type PruneToolOutputsConfig = boolean | PruneToolOutputsObjectConfig;
+
+/** Object form of `restore_state`. */
+export interface RestoreStateObjectConfig {
+  recent_files?: boolean;
+  scratchpad_plan?: boolean;
+  background_tasks?: boolean;
 }
 
-export interface PreTurnCompactionConfig {
-  mask_observations: PreTurnMaskObservationsConfig;
+/** Boolean shorthand or object form of `restore_state`. */
+export type RestoreStateConfig = boolean | RestoreStateObjectConfig;
+
+/**
+ * Shared flat compaction policy layer stored in `.project_config.toml` `[compaction]`
+ * and inherited/overridden per field by `agent_state/system_config.yaml` `compaction`.
+ */
+export interface CompactionPolicyLayer {
+  mode?: CompactionMode;
+  max_context_length?: CompactionMaxContextLength;
+  post_turn_ratio?: number;
+  max_session_turns?: number;
+  max_consecutive_failures?: number;
+  prune_tool_outputs?: PruneToolOutputsConfig;
+  retain_tokens?: number;
+  summarize_model?: ModelRef;
+  restore_state?: RestoreStateConfig;
 }
 
-export interface KeepTailConfig {
-  turns?: number;
-  max_tokens?: number;
-}
-
-export interface SummarizeModelRefConfig {
-  provider: string;
-  model_id: string;
-}
-
-export interface SummarizeStepConfig {
-  model?: SummarizeModelRefConfig;
+/**
+ * Agent-level compaction config stored in `agent_state/system_config.yaml` `compaction`.
+ * Extends the shared flat policy vocabulary with optional Agent-specific prompt/handoff overrides.
+ */
+export interface AgentCompactionConfig extends CompactionPolicyLayer {
   prompt?: string;
   max_rounds?: number;
   reminder?: string;
-  strip_analysis?: boolean;
-  overflow_trim_head?: boolean;
+  handoff_note?: string;
 }
-
-export interface RestoreStateRecentFilesConfig {
-  max_files?: number;
-  max_tokens_per_file?: number;
-  max_total_tokens?: number;
-}
-
-export interface RestoreStateScratchpadFilesConfig {
-  max_plan_tokens?: number;
-  max_files?: number;
-}
-
-export interface RestoreStateConfig {
-  recent_user_messages_tokens?: number;
-  recent_files?: boolean | RestoreStateRecentFilesConfig;
-  scratchpad_files?: boolean | RestoreStateScratchpadFilesConfig;
-  running_background_tasks?: boolean;
-}
-
-export interface HandoffFallbackConfig {
-  mode: "handoff_note" | "discard";
-  template?: string;
-}
-
-export type CompactionStepEntry =
-  | { mask_observations: MaskObservationsConfig }
-  | { keep_tail: KeepTailConfig }
-  | { summarize: SummarizeStepConfig }
-  | { restore_state: RestoreStateConfig }
-  | { handoff_fallback: HandoffFallbackConfig };
-
-export type CompactionStepKind =
-  "mask_observations" | "keep_tail" | "summarize" | "restore_state" | "handoff_fallback";
 
 // ---------------------------------------------------------------------------
-// Compiled pipeline types
+// Resolved policy & per-field provenance
 // ---------------------------------------------------------------------------
 
-export interface CompiledMaskObservations {
-  keepRecentCalls?: number;
-  keepRecentTokens?: number;
-  minOutputTokens: number;
-  dedupeFileReads: boolean;
-  stripImages: boolean;
+export type CompactionProvenance = "default" | "project" | "agent";
+
+export interface ResolvedPruneToolOutputs {
+  enabled: boolean;
+  protectRecentTokens: number;
+  stripOldImages: boolean;
 }
 
-export interface CompiledPreTurnMaskObservations extends CompiledMaskObservations {
-  idleMinutes: number;
-  minSavingsTokens: number;
+export interface ResolvedRestoreState {
+  recentFiles: boolean;
+  scratchpadPlan: boolean;
+  backgroundTasks: boolean;
 }
 
-export interface CompiledMaskObservationsStep extends CompiledMaskObservations {
-  kind: "mask_observations";
+export interface CompactionPolicyProvenance {
+  mode: CompactionProvenance;
+  max_context_length: CompactionProvenance;
+  post_turn_ratio: CompactionProvenance;
+  max_session_turns: CompactionProvenance;
+  max_consecutive_failures: CompactionProvenance;
+  prune_tool_outputs: {
+    enabled: CompactionProvenance;
+    protect_recent_tokens: CompactionProvenance;
+    strip_old_images: CompactionProvenance;
+  };
+  retain_tokens: CompactionProvenance;
+  summarize_model: CompactionProvenance;
+  restore_state: {
+    recent_files: CompactionProvenance;
+    scratchpad_plan: CompactionProvenance;
+    background_tasks: CompactionProvenance;
+  };
+  prompt: CompactionProvenance;
+  max_rounds: CompactionProvenance;
+  reminder: CompactionProvenance;
+  handoff_note: CompactionProvenance;
 }
 
-export interface CompiledKeepTailStep {
-  kind: "keep_tail";
-  turns?: number;
-  maxTokens?: number;
-}
-
-export interface CompiledSummarizeStep {
-  kind: "summarize";
-  model?: { provider: string; modelId: string };
-  prompt: string;
-  maxRounds: number;
-  reminder: string;
-  stripAnalysis: boolean;
-  overflowTrimHead: boolean;
-}
-
-export interface CompiledRestoreRecentFiles {
-  maxFiles: number;
-  maxTokensPerFile: number;
-  maxTotalTokens: number;
-}
-
-export interface CompiledRestoreScratchpadFiles {
-  maxPlanTokens: number;
-  maxFiles: number;
-}
-
-export interface CompiledRestoreStateStep {
-  kind: "restore_state";
-  recentUserMessagesTokens?: number;
-  recentFiles?: CompiledRestoreRecentFiles;
-  scratchpadFiles?: CompiledRestoreScratchpadFiles;
-  runningBackgroundTasks: boolean;
-}
-
-export type CompiledHandoffFallbackStep =
-  | { kind: "handoff_fallback"; mode: "discard" }
-  | { kind: "handoff_fallback"; mode: "handoff_note"; template?: string };
-
-export type CompiledCompactionStep =
-  | CompiledMaskObservationsStep
-  | CompiledKeepTailStep
-  | CompiledSummarizeStep
-  | CompiledRestoreStateStep
-  | CompiledHandoffFallbackStep;
-
-export interface CompiledCompactionPipeline {
-  /** Effective context token threshold (>0 enabled, -1 disabled). */
-  maxContextLength: number;
-  /** Raw configured `max_context_length` before window clamping, if any. */
-  configuredMaxContextLength?: number;
-  /** Session cumulative request threshold (>0 enabled, <=0 disabled). */
-  maxSessionTurns: number;
-  /** Optional post-turn soft ratio in [0.50, 1.0]. */
-  postTurnRatio?: number;
-  /** Consecutive automatic failure ceiling before tripping the circuit breaker (default 3). */
-  maxConsecutiveFailures: number;
-  /** Optional cold-cache pre-turn observation masking config. */
-  preTurnMaskObservations?: CompiledPreTurnMaskObservations;
-  /** Closed-vocabulary AMSP compaction mode ("discard" for sole-step discard, else "summarize"). */
+export interface ResolvedCompactionPolicy {
   mode: CompactionMode;
-  /** Ordered compiled pipeline steps (always ending with a `handoff_fallback` step). */
-  steps: readonly CompiledCompactionStep[];
-  /** Legacy/effective flat accessors preserved for existing callers and prompt rendering. */
+  /** Raw resolved `max_context_length` (`"auto"`, positive integer, or `-1`). */
+  maxContextLengthSetting: CompactionMaxContextLength;
+  /** Resolved threshold details (mode, integer trigger, window, surcharge tier, ceiling). */
+  threshold: ResolvedCompactionThreshold;
+  /** Effective hard context token threshold (`> 0` enabled, `-1` disabled). */
+  maxContextLength: number;
+  /** Optional post-turn soft trigger ratio in `[0.5, 1.0)`. */
+  postTurnRatio?: number;
+  /** Effective post-turn soft trigger in tokens (`max(1, floor(threshold * postTurnRatio))`), if enabled. */
+  postTurnThreshold?: number;
+  /** Session cumulative turn threshold (`> 0` enabled, `-1` unlimited). */
+  maxSessionTurns: number;
+  /** Consecutive failure ceiling for the dual circuit breaker (`>= 1`, default `3`). */
+  maxConsecutiveFailures: number;
+  /** Deterministic pre-summary tool-output pruning settings. */
+  pruneToolOutputs: ResolvedPruneToolOutputs;
+  /** Verbatim recent-turn retention token budget (`>= 0`, default `0`). */
+  retainTokens: number;
+  /** Optional auxiliary summarization model `(provider, model_id)`. */
+  summarizeModel?: ModelRef;
+  /** Confined working-state restoration toggles. */
+  restoreState: ResolvedRestoreState;
+  /** Effective summarization prompt (with `{{SCRATCHPAD_DIR}}` substituted when provided). */
   prompt: string;
+  /** Effective max tool rounds for in-band summarization (`>= 0`, default `8`). */
   maxRounds: number;
+  /** Effective reminder sent after each compaction tool round. */
   reminder: string;
+  /** Effective hand-off note used when summarization fails or is skipped by the circuit breaker. */
   handoffNote: string;
-  /** Deterministic SHA-256 digest of the accepted compaction configuration. */
+  /** Per-field & sub-field layer provenance (`default` | `project` | `agent`). */
+  provenance: CompactionPolicyProvenance;
+  /** Non-fatal lenient parse warnings surfaced during read. */
+  warnings: string[];
+  /** Deterministic SHA-256 digest of the resolved policy (triggers circuit-breaker reset on change). */
   configDigest: string;
 }
 
 // ---------------------------------------------------------------------------
-// Static validation
+// Strict write-time validation
 // ---------------------------------------------------------------------------
 
 export class CompactionConfigError extends Error {
@@ -221,136 +203,81 @@ export class CompactionConfigError extends Error {
   }
 }
 
-export interface ValidateCompactionOptions {
-  /**
-   * Enforce strict save-time bounds on `max_context_length` and `max_session_turns` (`> 0` or
-   * `-1`). Disk reload leaves legacy `<= 0` integers accepted as disabled.
-   */
-  strictSave?: boolean;
-}
-
-const TOP_LEVEL_KEYS = new Set([
-  "max_context_length",
-  "max_session_turns",
-  "post_turn_ratio",
-  "max_consecutive_failures",
+const SHARED_KEYS = new Set([
   "mode",
-  "prompt",
-  "max_rounds",
-  "reminder",
-  "handoff_note",
-  "pre_turn",
-  "steps",
+  "max_context_length",
+  "post_turn_ratio",
+  "max_session_turns",
+  "max_consecutive_failures",
+  "prune_tool_outputs",
+  "retain_tokens",
+  "summarize_model",
+  "restore_state",
 ]);
 
-const MASK_KEYS = new Set([
-  "keep_recent_calls",
-  "keep_recent_tokens",
-  "min_output_tokens",
-  "dedupe_file_reads",
-  "strip_images",
-]);
-
-const PRE_TURN_MASK_KEYS = new Set([...MASK_KEYS, "idle_minutes", "min_savings_tokens"]);
-const KEEP_TAIL_KEYS = new Set(["turns", "max_tokens"]);
-const SUMMARIZE_KEYS = new Set([
-  "model",
-  "prompt",
-  "max_rounds",
-  "reminder",
-  "strip_analysis",
-  "overflow_trim_head",
-]);
-const SUMMARIZE_MODEL_KEYS = new Set(["provider", "model_id"]);
-const RESTORE_STATE_KEYS = new Set([
-  "recent_user_messages_tokens",
-  "recent_files",
-  "scratchpad_files",
-  "running_background_tasks",
-]);
-const RECENT_FILES_KEYS = new Set(["max_files", "max_tokens_per_file", "max_total_tokens"]);
-const SCRATCHPAD_FILES_KEYS = new Set(["max_plan_tokens", "max_files"]);
-const HANDOFF_FALLBACK_KEYS = new Set(["mode", "template"]);
-
-const STEP_STAGE: Record<CompactionStepKind, number> = {
-  mask_observations: 1,
-  keep_tail: 1,
-  summarize: 2,
-  restore_state: 3,
-  handoff_fallback: 4,
-};
+const AGENT_EXTRA_KEYS = new Set(["prompt", "max_rounds", "reminder", "handoff_note"]);
+const AGENT_KEYS = new Set([...SHARED_KEYS, ...AGENT_EXTRA_KEYS]);
+const PRUNE_KEYS = new Set(["enabled", "protect_recent_tokens", "strip_old_images"]);
+const RESTORE_KEYS = new Set(["recent_files", "scratchpad_plan", "background_tasks"]);
+const MODEL_REF_KEYS = new Set(["provider", "model_id"]);
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function unknownKeyOf(obj: Record<string, unknown>, allowed: ReadonlySet<string>): string | null {
-  for (const key of Object.keys(obj)) {
-    if (!allowed.has(key)) return key;
-  }
-  return null;
-}
-
-function isIntAtLeast(value: unknown, min: number): value is number {
-  return typeof value === "number" && Number.isInteger(value) && value >= min;
-}
-
-function validateMaskFields(
+function assertNoUnknownKeys(
   obj: Record<string, unknown>,
-  prefix: string,
   allowed: ReadonlySet<string>,
-): string | null {
-  const unknown = unknownKeyOf(obj, allowed);
-  if (unknown !== null) return `${prefix} contains unknown key "${unknown}".`;
-  if (obj.keep_recent_calls !== undefined && !isIntAtLeast(obj.keep_recent_calls, 0)) {
-    return `${prefix}.keep_recent_calls must be an integer >= 0.`;
+  prefix: string,
+): void {
+  for (const key of Object.keys(obj)) {
+    if (!allowed.has(key)) {
+      throw new CompactionConfigError(`${prefix} contains unknown key "${key}".`);
+    }
   }
-  if (obj.keep_recent_tokens !== undefined && !isIntAtLeast(obj.keep_recent_tokens, 0)) {
-    return `${prefix}.keep_recent_tokens must be an integer >= 0.`;
-  }
-  if (obj.min_output_tokens !== undefined && !isIntAtLeast(obj.min_output_tokens, 1)) {
-    return `${prefix}.min_output_tokens must be an integer >= 1.`;
-  }
-  if (obj.dedupe_file_reads !== undefined && typeof obj.dedupe_file_reads !== "boolean") {
-    return `${prefix}.dedupe_file_reads must be a boolean.`;
-  }
-  if (obj.strip_images !== undefined && typeof obj.strip_images !== "boolean") {
-    return `${prefix}.strip_images must be a boolean.`;
-  }
-  return null;
+}
+
+export interface ValidateCompactionWriteOptions {
+  scope: "project" | "agent";
 }
 
 /**
- * Validates a `compaction` config section, returning `null` when valid or a human-readable
- * validation failure reason when invalid.
+ * Strictly validates a compaction policy object before writing to `.project_config.toml` or
+ * `agent_state/system_config.yaml`. Rejects unknown keys, invalid types, and out-of-range scalars
+ * with {@link CompactionConfigError}.
  */
-export function validateCompactionConfig(
+export function validateCompactionPolicyWrite(
   raw: unknown,
-  options: ValidateCompactionOptions = {},
-): string | null {
-  if (raw === undefined) return null;
-  if (!isPlainObject(raw)) return "compaction must be an object.";
+  opts: ValidateCompactionWriteOptions,
+): AgentCompactionConfig {
+  if (!isPlainObject(raw)) {
+    throw new CompactionConfigError("compaction must be a mapping/object.");
+  }
+  const allowed = opts.scope === "agent" ? AGENT_KEYS : SHARED_KEYS;
+  assertNoUnknownKeys(raw, allowed, "compaction");
 
-  const unknownTop = unknownKeyOf(raw, TOP_LEVEL_KEYS);
-  if (unknownTop !== null) {
-    return `compaction contains unknown key "${unknownTop}".`;
+  const out: AgentCompactionConfig = {};
+
+  if (raw.mode !== undefined) {
+    if (raw.mode !== "summarize" && raw.mode !== "discard") {
+      throw new CompactionConfigError('compaction.mode must be "summarize" or "discard".');
+    }
+    out.mode = raw.mode;
   }
 
   if (raw.max_context_length !== undefined) {
-    if (typeof raw.max_context_length !== "number" || !Number.isInteger(raw.max_context_length)) {
-      return "compaction.max_context_length must be an integer.";
-    }
-    if (options.strictSave && raw.max_context_length <= 0 && raw.max_context_length !== -1) {
-      return "compaction.max_context_length must be a positive integer or -1.";
-    }
-  }
-
-  if (raw.max_session_turns !== undefined) {
-    if (typeof raw.max_session_turns !== "number" || !Number.isInteger(raw.max_session_turns)) {
-      return "compaction.max_session_turns must be an integer.";
-    }
-    if (options.strictSave && raw.max_session_turns <= 0 && raw.max_session_turns !== -1) {
-      return "compaction.max_session_turns must be a positive integer or -1.";
+    if (raw.max_context_length === "auto") {
+      out.max_context_length = "auto";
+    } else if (
+      typeof raw.max_context_length === "number" &&
+      Number.isInteger(raw.max_context_length) &&
+      (raw.max_context_length >= 1 || raw.max_context_length === -1)
+    ) {
+      out.max_context_length = raw.max_context_length;
+    } else {
+      throw new CompactionConfigError(
+        'compaction.max_context_length must be "auto", a positive integer, or -1.',
+      );
     }
   }
 
@@ -359,503 +286,781 @@ export function validateCompactionConfig(
       typeof raw.post_turn_ratio !== "number" ||
       !Number.isFinite(raw.post_turn_ratio) ||
       raw.post_turn_ratio < 0.5 ||
-      raw.post_turn_ratio > 1.0
+      raw.post_turn_ratio >= 1.0
     ) {
-      return "compaction.post_turn_ratio must be a finite number in [0.50, 1.0].";
+      throw new CompactionConfigError(
+        "compaction.post_turn_ratio must be a finite number in [0.5, 1.0).",
+      );
     }
+    out.post_turn_ratio = raw.post_turn_ratio;
   }
 
-  if (
-    raw.max_consecutive_failures !== undefined &&
-    !isIntAtLeast(raw.max_consecutive_failures, 1)
-  ) {
-    return "compaction.max_consecutive_failures must be an integer >= 1.";
-  }
-
-  if (raw.mode !== undefined && raw.mode !== "summarize" && raw.mode !== "discard") {
-    return 'compaction.mode must be "summarize" or "discard".';
-  }
-
-  if (raw.prompt !== undefined && typeof raw.prompt !== "string") {
-    return "compaction.prompt must be a string.";
-  }
-  if (raw.max_rounds !== undefined && !isIntAtLeast(raw.max_rounds, 0)) {
-    return "compaction.max_rounds must be an integer >= 0.";
-  }
-  if (raw.reminder !== undefined && typeof raw.reminder !== "string") {
-    return "compaction.reminder must be a string.";
-  }
-  if (raw.handoff_note !== undefined && typeof raw.handoff_note !== "string") {
-    return "compaction.handoff_note must be a string.";
-  }
-
-  if (raw.pre_turn !== undefined) {
-    if (!isPlainObject(raw.pre_turn)) {
-      return "compaction.pre_turn must be an object.";
-    }
-    const keys = Object.keys(raw.pre_turn);
-    if (keys.length !== 1 || keys[0] !== "mask_observations") {
-      const bad = keys.find((k) => k !== "mask_observations");
-      return bad !== undefined
-        ? `compaction.pre_turn contains unsupported key "${bad}" (only mask_observations is permitted).`
-        : "compaction.pre_turn must configure mask_observations.";
-    }
-    const mask = raw.pre_turn.mask_observations;
-    if (!isPlainObject(mask)) {
-      return "compaction.pre_turn.mask_observations must be an object.";
-    }
-    const maskErr = validateMaskFields(
-      mask,
-      "compaction.pre_turn.mask_observations",
-      PRE_TURN_MASK_KEYS,
-    );
-    if (maskErr !== null) return maskErr;
+  if (raw.max_session_turns !== undefined) {
     if (
-      typeof mask.idle_minutes !== "number" ||
-      !Number.isFinite(mask.idle_minutes) ||
-      mask.idle_minutes < 5
+      typeof raw.max_session_turns !== "number" ||
+      !Number.isInteger(raw.max_session_turns) ||
+      (raw.max_session_turns < 1 && raw.max_session_turns !== -1)
     ) {
-      return "compaction.pre_turn.mask_observations.idle_minutes must be a finite number >= 5.";
+      throw new CompactionConfigError(
+        "compaction.max_session_turns must be a positive integer or -1.",
+      );
     }
-    if (!isIntAtLeast(mask.min_savings_tokens, 1)) {
-      return "compaction.pre_turn.mask_observations.min_savings_tokens must be an integer >= 1.";
+    out.max_session_turns = raw.max_session_turns;
+  }
+
+  if (raw.max_consecutive_failures !== undefined) {
+    if (
+      typeof raw.max_consecutive_failures !== "number" ||
+      !Number.isInteger(raw.max_consecutive_failures) ||
+      raw.max_consecutive_failures < 1
+    ) {
+      throw new CompactionConfigError(
+        "compaction.max_consecutive_failures must be an integer >= 1.",
+      );
+    }
+    out.max_consecutive_failures = raw.max_consecutive_failures;
+  }
+
+  if (raw.prune_tool_outputs !== undefined) {
+    if (typeof raw.prune_tool_outputs === "boolean") {
+      out.prune_tool_outputs = raw.prune_tool_outputs;
+    } else if (isPlainObject(raw.prune_tool_outputs)) {
+      assertNoUnknownKeys(raw.prune_tool_outputs, PRUNE_KEYS, "compaction.prune_tool_outputs");
+      const p: PruneToolOutputsObjectConfig = {};
+      if (raw.prune_tool_outputs.enabled !== undefined) {
+        if (typeof raw.prune_tool_outputs.enabled !== "boolean") {
+          throw new CompactionConfigError(
+            "compaction.prune_tool_outputs.enabled must be a boolean.",
+          );
+        }
+        p.enabled = raw.prune_tool_outputs.enabled;
+      }
+      if (raw.prune_tool_outputs.protect_recent_tokens !== undefined) {
+        const v = raw.prune_tool_outputs.protect_recent_tokens;
+        if (typeof v !== "number" || !Number.isInteger(v) || v < 0) {
+          throw new CompactionConfigError(
+            "compaction.prune_tool_outputs.protect_recent_tokens must be an integer >= 0.",
+          );
+        }
+        p.protect_recent_tokens = v;
+      }
+      if (raw.prune_tool_outputs.strip_old_images !== undefined) {
+        if (typeof raw.prune_tool_outputs.strip_old_images !== "boolean") {
+          throw new CompactionConfigError(
+            "compaction.prune_tool_outputs.strip_old_images must be a boolean.",
+          );
+        }
+        p.strip_old_images = raw.prune_tool_outputs.strip_old_images;
+      }
+      if (Object.keys(p).length > 0) out.prune_tool_outputs = p;
+    } else {
+      throw new CompactionConfigError(
+        "compaction.prune_tool_outputs must be a boolean or an object.",
+      );
     }
   }
 
-  if (raw.steps !== undefined) {
-    if (!Array.isArray(raw.steps) || raw.steps.length === 0) {
-      return "compaction.steps must be a non-empty array.";
+  if (raw.retain_tokens !== undefined) {
+    if (
+      typeof raw.retain_tokens !== "number" ||
+      !Number.isInteger(raw.retain_tokens) ||
+      raw.retain_tokens < 0
+    ) {
+      throw new CompactionConfigError("compaction.retain_tokens must be an integer >= 0.");
     }
-    const seen = new Set<CompactionStepKind>();
-    let prevStage = 0;
-    let hasDiscardFallback = false;
+    out.retain_tokens = raw.retain_tokens;
+  }
 
-    for (let i = 0; i < raw.steps.length; i++) {
-      const entry = raw.steps[i];
-      if (!isPlainObject(entry)) {
-        return `compaction.steps[${i}] must be a single-key object.`;
-      }
-      const keys = Object.keys(entry);
-      if (keys.length !== 1) {
-        return `compaction.steps[${i}] must have exactly one step key.`;
-      }
-      const kind = keys[0]! as CompactionStepKind;
-      if (!(kind in STEP_STAGE)) {
-        return `compaction.steps[${i}] has unknown step "${kind}".`;
-      }
-      if (seen.has(kind)) {
-        return `compaction.steps contains duplicate "${kind}" step.`;
-      }
-      const stage = STEP_STAGE[kind];
-      if (stage < prevStage) {
-        return `compaction.steps[${i}] ("${kind}") violates stage order.`;
-      }
-      seen.add(kind);
-      prevStage = stage;
-
-      const body = entry[kind];
-      const label = `compaction.steps[${i}].${kind}`;
-      if (!isPlainObject(body)) {
-        return `${label} must be an object.`;
-      }
-
-      if (kind === "mask_observations") {
-        const err = validateMaskFields(body, label, MASK_KEYS);
-        if (err !== null) return err;
-      } else if (kind === "keep_tail") {
-        const unknown = unknownKeyOf(body, KEEP_TAIL_KEYS);
-        if (unknown !== null) return `${label} contains unknown key "${unknown}".`;
-        if (body.turns === undefined && body.max_tokens === undefined) {
-          return `${label} requires at least one of turns or max_tokens.`;
-        }
-        if (body.turns !== undefined && !isIntAtLeast(body.turns, 1)) {
-          return `${label}.turns must be an integer >= 1.`;
-        }
-        if (body.max_tokens !== undefined && !isIntAtLeast(body.max_tokens, 1)) {
-          return `${label}.max_tokens must be an integer >= 1.`;
-        }
-      } else if (kind === "summarize") {
-        const unknown = unknownKeyOf(body, SUMMARIZE_KEYS);
-        if (unknown !== null) return `${label} contains unknown key "${unknown}".`;
-        if (body.max_rounds !== undefined && !isIntAtLeast(body.max_rounds, 0)) {
-          return `${label}.max_rounds must be an integer >= 0.`;
-        }
-        if (body.strip_analysis !== undefined && typeof body.strip_analysis !== "boolean") {
-          return `${label}.strip_analysis must be a boolean.`;
-        }
-        if (body.overflow_trim_head !== undefined && typeof body.overflow_trim_head !== "boolean") {
-          return `${label}.overflow_trim_head must be a boolean.`;
-        }
-        if (body.prompt !== undefined && typeof body.prompt !== "string") {
-          return `${label}.prompt must be a string.`;
-        }
-        if (body.reminder !== undefined && typeof body.reminder !== "string") {
-          return `${label}.reminder must be a string.`;
-        }
-        if (body.model !== undefined) {
-          if (!isPlainObject(body.model)) {
-            return `${label}.model must be an object with provider and model_id.`;
-          }
-          const unknownModel = unknownKeyOf(body.model, SUMMARIZE_MODEL_KEYS);
-          if (unknownModel !== null) {
-            return `${label}.model contains unknown key "${unknownModel}".`;
-          }
-          if (typeof body.model.provider !== "string" || body.model.provider.trim().length === 0) {
-            return `${label}.model.provider must be a non-empty string.`;
-          }
-          if (typeof body.model.model_id !== "string" || body.model.model_id.trim().length === 0) {
-            return `${label}.model.model_id must be a non-empty string.`;
-          }
-        }
-      } else if (kind === "restore_state") {
-        const unknown = unknownKeyOf(body, RESTORE_STATE_KEYS);
-        if (unknown !== null) return `${label} contains unknown key "${unknown}".`;
-        if (
-          body.recent_user_messages_tokens !== undefined &&
-          !isIntAtLeast(body.recent_user_messages_tokens, 1)
-        ) {
-          return `${label}.recent_user_messages_tokens must be an integer >= 1.`;
-        }
-        if (body.recent_files !== undefined && typeof body.recent_files !== "boolean") {
-          if (!isPlainObject(body.recent_files)) {
-            return `${label}.recent_files must be a boolean or an object.`;
-          }
-          const unknownRf = unknownKeyOf(body.recent_files, RECENT_FILES_KEYS);
-          if (unknownRf !== null) {
-            return `${label}.recent_files contains unknown key "${unknownRf}".`;
-          }
-          if (
-            body.recent_files.max_files !== undefined &&
-            !isIntAtLeast(body.recent_files.max_files, 1)
-          ) {
-            return `${label}.recent_files.max_files must be an integer >= 1.`;
-          }
-          if (
-            body.recent_files.max_tokens_per_file !== undefined &&
-            !isIntAtLeast(body.recent_files.max_tokens_per_file, 1)
-          ) {
-            return `${label}.recent_files.max_tokens_per_file must be an integer >= 1.`;
-          }
-          if (
-            body.recent_files.max_total_tokens !== undefined &&
-            !isIntAtLeast(body.recent_files.max_total_tokens, 1)
-          ) {
-            return `${label}.recent_files.max_total_tokens must be an integer >= 1.`;
-          }
-        }
-        if (body.scratchpad_files !== undefined && typeof body.scratchpad_files !== "boolean") {
-          if (!isPlainObject(body.scratchpad_files)) {
-            return `${label}.scratchpad_files must be a boolean or an object.`;
-          }
-          const unknownSp = unknownKeyOf(body.scratchpad_files, SCRATCHPAD_FILES_KEYS);
-          if (unknownSp !== null) {
-            return `${label}.scratchpad_files contains unknown key "${unknownSp}".`;
-          }
-          if (
-            body.scratchpad_files.max_plan_tokens !== undefined &&
-            !isIntAtLeast(body.scratchpad_files.max_plan_tokens, 1)
-          ) {
-            return `${label}.scratchpad_files.max_plan_tokens must be an integer >= 1.`;
-          }
-          if (
-            body.scratchpad_files.max_files !== undefined &&
-            !isIntAtLeast(body.scratchpad_files.max_files, 1)
-          ) {
-            return `${label}.scratchpad_files.max_files must be an integer >= 1.`;
-          }
-        }
-        if (
-          body.running_background_tasks !== undefined &&
-          typeof body.running_background_tasks !== "boolean"
-        ) {
-          return `${label}.running_background_tasks must be a boolean.`;
-        }
-      } else if (kind === "handoff_fallback") {
-        const unknown = unknownKeyOf(body, HANDOFF_FALLBACK_KEYS);
-        if (unknown !== null) return `${label} contains unknown key "${unknown}".`;
-        if (body.mode !== "handoff_note" && body.mode !== "discard") {
-          return `${label}.mode must be "handoff_note" or "discard".`;
-        }
-        if (body.template !== undefined && typeof body.template !== "string") {
-          return `${label}.template must be a string.`;
-        }
-        if (body.mode === "discard") {
-          if (body.template !== undefined) {
-            return `${label}.template is not supported when mode is "discard".`;
-          }
-          hasDiscardFallback = true;
-        }
-      }
+  if (raw.summarize_model !== undefined) {
+    if (!isPlainObject(raw.summarize_model)) {
+      throw new CompactionConfigError(
+        "compaction.summarize_model must be a { provider, model_id } object.",
+      );
     }
+    assertNoUnknownKeys(raw.summarize_model, MODEL_REF_KEYS, "compaction.summarize_model");
+    const provider = raw.summarize_model.provider;
+    const modelId = raw.summarize_model.model_id;
+    if (
+      typeof provider !== "string" ||
+      provider.trim() === "" ||
+      typeof modelId !== "string" ||
+      modelId.trim() === ""
+    ) {
+      throw new CompactionConfigError(
+        "compaction.summarize_model requires both non-empty string provider and model_id.",
+      );
+    }
+    out.summarize_model = { provider: provider.trim(), model_id: modelId.trim() };
+  }
 
-    if (hasDiscardFallback && raw.steps.length > 1) {
-      return 'handoff_fallback with mode "discard" must be the sole entry in compaction.steps.';
-    }
-    if (raw.mode === "discard" && !hasDiscardFallback) {
-      return 'compaction.mode "discard" conflicts with non-discard compaction.steps.';
-    }
-    if (raw.mode === "summarize" && hasDiscardFallback) {
-      return 'compaction.mode "summarize" conflicts with discard compaction.steps.';
+  if (raw.restore_state !== undefined) {
+    if (typeof raw.restore_state === "boolean") {
+      out.restore_state = raw.restore_state;
+    } else if (isPlainObject(raw.restore_state)) {
+      assertNoUnknownKeys(raw.restore_state, RESTORE_KEYS, "compaction.restore_state");
+      const r: RestoreStateObjectConfig = {};
+      for (const k of ["recent_files", "scratchpad_plan", "background_tasks"] as const) {
+        if (raw.restore_state[k] !== undefined) {
+          if (typeof raw.restore_state[k] !== "boolean") {
+            throw new CompactionConfigError(`compaction.restore_state.${k} must be a boolean.`);
+          }
+          r[k] = raw.restore_state[k] as boolean;
+        }
+      }
+      if (Object.keys(r).length > 0) out.restore_state = r;
+    } else {
+      throw new CompactionConfigError("compaction.restore_state must be a boolean or an object.");
     }
   }
 
-  return null;
+  if (opts.scope === "agent") {
+    if (raw.prompt !== undefined) {
+      if (typeof raw.prompt !== "string") {
+        throw new CompactionConfigError("compaction.prompt must be a string.");
+      }
+      out.prompt = raw.prompt;
+    }
+    if (raw.max_rounds !== undefined) {
+      if (
+        typeof raw.max_rounds !== "number" ||
+        !Number.isInteger(raw.max_rounds) ||
+        raw.max_rounds < 0
+      ) {
+        throw new CompactionConfigError("compaction.max_rounds must be an integer >= 0.");
+      }
+      out.max_rounds = raw.max_rounds;
+    }
+    if (raw.reminder !== undefined) {
+      if (typeof raw.reminder !== "string") {
+        throw new CompactionConfigError("compaction.reminder must be a string.");
+      }
+      out.reminder = raw.reminder;
+    }
+    if (raw.handoff_note !== undefined) {
+      if (typeof raw.handoff_note !== "string") {
+        throw new CompactionConfigError("compaction.handoff_note must be a string.");
+      }
+      out.handoff_note = raw.handoff_note;
+    }
+  }
+
+  return out;
 }
 
 // ---------------------------------------------------------------------------
-// Digest & compilation
+// Lenient read-time parser (runtime loaders, `show`, `--dry-run`)
 // ---------------------------------------------------------------------------
 
-function canonicalizeValue(value: unknown): string {
-  if (Array.isArray(value)) {
-    return `[${value.map((v) => canonicalizeValue(v)).join(",")}]`;
-  }
-  if (isPlainObject(value)) {
-    const entries = Object.keys(value)
-      .sort()
-      .filter((k) => value[k] !== undefined)
-      .map((k) => `${JSON.stringify(k)}:${canonicalizeValue(value[k])}`);
-    return `{${entries.join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
-
-export function computeCompactionConfigDigest(raw: CompactionConfig | undefined): string {
-  return createHash("sha256")
-    .update(canonicalizeValue(raw ?? {}), "utf8")
-    .digest("hex");
-}
-
-function compileMaskConfig(cfg: MaskObservationsConfig): CompiledMaskObservations {
-  return {
-    ...(cfg.keep_recent_calls !== undefined ? { keepRecentCalls: cfg.keep_recent_calls } : {}),
-    ...(cfg.keep_recent_tokens !== undefined ? { keepRecentTokens: cfg.keep_recent_tokens } : {}),
-    minOutputTokens: cfg.min_output_tokens ?? DEFAULT_MASK_MIN_OUTPUT_TOKENS,
-    dedupeFileReads: cfg.dedupe_file_reads ?? false,
-    stripImages: cfg.strip_images ?? false,
-  };
-}
-
-function compileRestoreRecentFiles(
-  cfg: boolean | RestoreStateRecentFilesConfig | undefined,
-): CompiledRestoreRecentFiles | undefined {
-  if (cfg === undefined || cfg === false) return undefined;
-  const opts = cfg === true ? {} : cfg;
-  return {
-    maxFiles: opts.max_files ?? DEFAULT_RESTORE_RECENT_FILES_MAX_FILES,
-    maxTokensPerFile: opts.max_tokens_per_file ?? DEFAULT_RESTORE_RECENT_FILES_MAX_TOKENS_PER_FILE,
-    maxTotalTokens: opts.max_total_tokens ?? DEFAULT_RESTORE_RECENT_FILES_MAX_TOTAL_TOKENS,
-  };
-}
-
-function compileRestoreScratchpadFiles(
-  cfg: boolean | RestoreStateScratchpadFilesConfig | undefined,
-): CompiledRestoreScratchpadFiles | undefined {
-  if (cfg === undefined || cfg === false) return undefined;
-  const opts = cfg === true ? {} : cfg;
-  return {
-    maxPlanTokens: opts.max_plan_tokens ?? DEFAULT_RESTORE_SCRATCHPAD_MAX_PLAN_TOKENS,
-    maxFiles: opts.max_files ?? DEFAULT_RESTORE_SCRATCHPAD_MAX_FILES,
-  };
-}
-
-export interface CompileCompactionOptions {
-  /** Active model's context window (tokens), used to clamp `max_context_length`. */
-  contextWindow?: number;
-  /** Optional scratchpad-substituted prompt override. */
-  renderScratchpad?: (text: string) => string;
+export interface LenientParseResult {
+  layer: AgentCompactionConfig;
+  warnings: string[];
 }
 
 /**
- * Validates and compiles a `CompactionConfig` into a normalized `CompiledCompactionPipeline`.
- * Throws {@link CompactionConfigError} when `raw` fails static validation.
+ * Leniently parses a compaction block from disk (Project `.project_config.toml` or Agent
+ * `system_config.yaml`). Never throws on unknown/deprecated keys or invalid field values:
+ * unknown keys are ignored with a surfaced warning, legacy `<= 0` integers for
+ * `max_context_length` and `max_session_turns` are preserved as disabled (`-1`), and invalid
+ * scalar types or out-of-range values are safely dropped with a warning.
  */
-export function compileCompactionPipeline(
-  raw: CompactionConfig | undefined,
-  options: CompileCompactionOptions = {},
-): CompiledCompactionPipeline {
-  const err = validateCompactionConfig(raw);
-  if (err !== null) throw new CompactionConfigError(err);
-
-  const sub = options.renderScratchpad ?? ((s: string) => s);
-  const maxContextLength = effectiveMaxContextLength(
-    raw?.max_context_length ?? DEFAULT_MAX_CONTEXT_LENGTH,
-    options.contextWindow,
-  );
-  const maxSessionTurns = raw?.max_session_turns ?? -1;
-  const maxConsecutiveFailures =
-    raw?.max_consecutive_failures ?? DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES;
-
-  let preTurnMaskObservations: CompiledPreTurnMaskObservations | undefined;
-  if (raw?.pre_turn?.mask_observations !== undefined) {
-    const m = raw.pre_turn.mask_observations;
-    preTurnMaskObservations = {
-      ...compileMaskConfig(m),
-      idleMinutes: m.idle_minutes,
-      minSavingsTokens: m.min_savings_tokens,
-    };
+export function parseCompactionPolicyLenient(
+  raw: unknown,
+  opts: { scope: "project" | "agent" },
+): LenientParseResult {
+  const warnings: string[] = [];
+  const label = opts.scope === "project" ? "[compaction]" : "agent compaction";
+  if (raw === undefined || raw === null) {
+    return { layer: {}, warnings };
+  }
+  if (!isPlainObject(raw)) {
+    warnings.push(`${label}: ignored non-object value.`);
+    return { layer: {}, warnings };
   }
 
-  const steps: CompiledCompactionStep[] = [];
-  if (raw?.steps === undefined) {
-    if (raw?.mode === "discard") {
-      steps.push({ kind: "handoff_fallback", mode: "discard" });
-    } else {
-      const prompt = sub(raw?.prompt !== undefined ? raw.prompt : DEFAULT_COMPACTION_PROMPT);
-      const maxRounds =
-        raw?.max_rounds !== undefined ? raw.max_rounds : DEFAULT_COMPACTION_MAX_ROUNDS;
-      const reminder = sub(
-        raw?.reminder !== undefined ? raw.reminder : DEFAULT_COMPACTION_REMINDER,
-      );
-      const handoffTemplate = sub(
-        raw?.handoff_note !== undefined ? raw.handoff_note : DEFAULT_COMPACTION_HANDOFF_NOTE,
-      );
-      steps.push({
-        kind: "summarize",
-        prompt,
-        maxRounds,
-        reminder,
-        stripAnalysis: false,
-        overflowTrimHead: false,
-      });
-      steps.push({
-        kind: "handoff_fallback",
-        mode: "handoff_note",
-        template: handoffTemplate,
-      });
+  const allowed = opts.scope === "agent" ? AGENT_KEYS : SHARED_KEYS;
+  for (const key of Object.keys(raw)) {
+    if (!allowed.has(key)) {
+      warnings.push(`${label}: ignored unknown key "${key}".`);
     }
-  } else {
-    let hasFallback = false;
-    for (const entry of raw.steps) {
-      if ("mask_observations" in entry) {
-        steps.push({
-          kind: "mask_observations",
-          ...compileMaskConfig(entry.mask_observations),
-        });
-      } else if ("keep_tail" in entry) {
-        const kt = entry.keep_tail;
-        steps.push({
-          kind: "keep_tail",
-          ...(kt.turns !== undefined ? { turns: kt.turns } : {}),
-          ...(kt.max_tokens !== undefined ? { maxTokens: kt.max_tokens } : {}),
-        });
-      } else if ("summarize" in entry) {
-        const s = entry.summarize;
-        const promptRaw =
-          s.prompt !== undefined
-            ? s.prompt
-            : raw.prompt !== undefined
-              ? raw.prompt
-              : DEFAULT_COMPACTION_PROMPT;
-        const reminderRaw =
-          s.reminder !== undefined
-            ? s.reminder
-            : raw.reminder !== undefined
-              ? raw.reminder
-              : DEFAULT_COMPACTION_REMINDER;
-        const maxRounds =
-          s.max_rounds !== undefined
-            ? s.max_rounds
-            : s.model !== undefined
-              ? 0
-              : raw.max_rounds !== undefined
-                ? raw.max_rounds
-                : DEFAULT_COMPACTION_MAX_ROUNDS;
-        steps.push({
-          kind: "summarize",
-          ...(s.model !== undefined
-            ? { model: { provider: s.model.provider.trim(), modelId: s.model.model_id.trim() } }
-            : {}),
-          prompt: sub(promptRaw),
-          maxRounds,
-          reminder: sub(reminderRaw),
-          stripAnalysis: s.strip_analysis ?? false,
-          overflowTrimHead: s.overflow_trim_head ?? false,
-        });
-      } else if ("restore_state" in entry) {
-        const rs = entry.restore_state;
-        const recentFiles = compileRestoreRecentFiles(rs.recent_files);
-        const scratchpadFiles = compileRestoreScratchpadFiles(rs.scratchpad_files);
-        steps.push({
-          kind: "restore_state",
-          ...(rs.recent_user_messages_tokens !== undefined
-            ? { recentUserMessagesTokens: rs.recent_user_messages_tokens }
-            : {}),
-          ...(recentFiles !== undefined ? { recentFiles } : {}),
-          ...(scratchpadFiles !== undefined ? { scratchpadFiles } : {}),
-          runningBackgroundTasks: rs.running_background_tasks ?? false,
-        });
-      } else if ("handoff_fallback" in entry) {
-        hasFallback = true;
-        const hf = entry.handoff_fallback;
-        if (hf.mode === "discard") {
-          steps.push({ kind: "handoff_fallback", mode: "discard" });
-        } else {
-          const tplRaw = hf.template !== undefined ? hf.template : raw.handoff_note;
-          steps.push({
-            kind: "handoff_fallback",
-            mode: "handoff_note",
-            ...(tplRaw !== undefined ? { template: sub(tplRaw) } : {}),
-          });
+  }
+
+  const layer: AgentCompactionConfig = {};
+
+  if (raw.mode !== undefined) {
+    if (raw.mode === "summarize" || raw.mode === "discard") {
+      layer.mode = raw.mode;
+    } else {
+      warnings.push(`${label}.mode: ignored invalid value (expected "summarize" or "discard").`);
+    }
+  }
+
+  if (raw.max_context_length !== undefined) {
+    if (raw.max_context_length === "auto") {
+      layer.max_context_length = "auto";
+    } else if (
+      typeof raw.max_context_length === "number" &&
+      Number.isFinite(raw.max_context_length) &&
+      Number.isInteger(raw.max_context_length)
+    ) {
+      // Preserve any legacy on-disk integer <= 0 as disabled (-1).
+      layer.max_context_length = raw.max_context_length <= 0 ? -1 : raw.max_context_length;
+    } else {
+      warnings.push(
+        `${label}.max_context_length: ignored invalid value (expected integer or "auto").`,
+      );
+    }
+  }
+
+  if (raw.post_turn_ratio !== undefined) {
+    if (
+      typeof raw.post_turn_ratio === "number" &&
+      Number.isFinite(raw.post_turn_ratio) &&
+      raw.post_turn_ratio >= 0.5 &&
+      raw.post_turn_ratio < 1.0
+    ) {
+      layer.post_turn_ratio = raw.post_turn_ratio;
+    } else {
+      warnings.push(
+        `${label}.post_turn_ratio: ignored out-of-range or invalid value (expected finite number in [0.5, 1.0)).`,
+      );
+    }
+  }
+
+  if (raw.max_session_turns !== undefined) {
+    if (
+      typeof raw.max_session_turns === "number" &&
+      Number.isFinite(raw.max_session_turns) &&
+      Number.isInteger(raw.max_session_turns)
+    ) {
+      layer.max_session_turns = raw.max_session_turns <= 0 ? -1 : raw.max_session_turns;
+    } else {
+      warnings.push(`${label}.max_session_turns: ignored invalid value (expected integer).`);
+    }
+  }
+
+  if (raw.max_consecutive_failures !== undefined) {
+    if (
+      typeof raw.max_consecutive_failures === "number" &&
+      Number.isInteger(raw.max_consecutive_failures) &&
+      raw.max_consecutive_failures >= 1
+    ) {
+      layer.max_consecutive_failures = raw.max_consecutive_failures;
+    } else {
+      warnings.push(
+        `${label}.max_consecutive_failures: ignored invalid value (expected integer >= 1).`,
+      );
+    }
+  }
+
+  if (raw.prune_tool_outputs !== undefined) {
+    if (typeof raw.prune_tool_outputs === "boolean") {
+      layer.prune_tool_outputs = raw.prune_tool_outputs;
+    } else if (isPlainObject(raw.prune_tool_outputs)) {
+      for (const k of Object.keys(raw.prune_tool_outputs)) {
+        if (!PRUNE_KEYS.has(k)) {
+          warnings.push(`${label}.prune_tool_outputs: ignored unknown key "${k}".`);
         }
       }
-    }
-    if (!hasFallback) {
-      steps.push({
-        kind: "handoff_fallback",
-        mode: "handoff_note",
-        ...(raw.handoff_note !== undefined ? { template: sub(raw.handoff_note) } : {}),
-      });
+      const p: PruneToolOutputsObjectConfig = {};
+      if (raw.prune_tool_outputs.enabled !== undefined) {
+        if (typeof raw.prune_tool_outputs.enabled === "boolean") {
+          p.enabled = raw.prune_tool_outputs.enabled;
+        } else {
+          warnings.push(`${label}.prune_tool_outputs.enabled: ignored non-boolean value.`);
+        }
+      }
+      if (raw.prune_tool_outputs.protect_recent_tokens !== undefined) {
+        const v = raw.prune_tool_outputs.protect_recent_tokens;
+        if (typeof v === "number" && Number.isInteger(v) && v >= 0) {
+          p.protect_recent_tokens = v;
+        } else {
+          warnings.push(
+            `${label}.prune_tool_outputs.protect_recent_tokens: ignored invalid value (expected integer >= 0).`,
+          );
+        }
+      }
+      if (raw.prune_tool_outputs.strip_old_images !== undefined) {
+        if (typeof raw.prune_tool_outputs.strip_old_images === "boolean") {
+          p.strip_old_images = raw.prune_tool_outputs.strip_old_images;
+        } else {
+          warnings.push(`${label}.prune_tool_outputs.strip_old_images: ignored non-boolean value.`);
+        }
+      }
+      if (Object.keys(p).length > 0) layer.prune_tool_outputs = p;
+    } else {
+      warnings.push(
+        `${label}.prune_tool_outputs: ignored invalid value (expected boolean or object).`,
+      );
     }
   }
 
-  const isDiscard =
-    steps.length === 1 && steps[0]!.kind === "handoff_fallback" && steps[0]!.mode === "discard";
-  const summarizeStep = steps.find((s): s is CompiledSummarizeStep => s.kind === "summarize");
-  const fallbackStep = steps.find(
-    (s): s is Extract<CompiledHandoffFallbackStep, { mode: "handoff_note" }> =>
-      s.kind === "handoff_fallback" && s.mode === "handoff_note",
+  if (raw.retain_tokens !== undefined) {
+    if (
+      typeof raw.retain_tokens === "number" &&
+      Number.isInteger(raw.retain_tokens) &&
+      raw.retain_tokens >= 0
+    ) {
+      layer.retain_tokens = raw.retain_tokens;
+    } else {
+      warnings.push(`${label}.retain_tokens: ignored invalid value (expected integer >= 0).`);
+    }
+  }
+
+  if (raw.summarize_model !== undefined) {
+    if (isPlainObject(raw.summarize_model)) {
+      for (const k of Object.keys(raw.summarize_model)) {
+        if (!MODEL_REF_KEYS.has(k)) {
+          warnings.push(`${label}.summarize_model: ignored unknown key "${k}".`);
+        }
+      }
+      const provider = raw.summarize_model.provider;
+      const modelId = raw.summarize_model.model_id;
+      if (
+        typeof provider === "string" &&
+        provider.trim() !== "" &&
+        typeof modelId === "string" &&
+        modelId.trim() !== ""
+      ) {
+        layer.summarize_model = { provider: provider.trim(), model_id: modelId.trim() };
+      } else {
+        warnings.push(
+          `${label}.summarize_model: ignored incomplete pair (requires non-empty provider and model_id).`,
+        );
+      }
+    } else {
+      warnings.push(`${label}.summarize_model: ignored non-object value.`);
+    }
+  }
+
+  if (raw.restore_state !== undefined) {
+    if (typeof raw.restore_state === "boolean") {
+      layer.restore_state = raw.restore_state;
+    } else if (isPlainObject(raw.restore_state)) {
+      for (const k of Object.keys(raw.restore_state)) {
+        if (!RESTORE_KEYS.has(k)) {
+          warnings.push(`${label}.restore_state: ignored unknown key "${k}".`);
+        }
+      }
+      const r: RestoreStateObjectConfig = {};
+      for (const k of ["recent_files", "scratchpad_plan", "background_tasks"] as const) {
+        if (raw.restore_state[k] !== undefined) {
+          if (typeof raw.restore_state[k] === "boolean") {
+            r[k] = raw.restore_state[k] as boolean;
+          } else {
+            warnings.push(`${label}.restore_state.${k}: ignored non-boolean value.`);
+          }
+        }
+      }
+      if (Object.keys(r).length > 0) layer.restore_state = r;
+    } else {
+      warnings.push(`${label}.restore_state: ignored invalid value.`);
+    }
+  }
+
+  if (opts.scope === "agent") {
+    if (raw.prompt !== undefined) {
+      if (typeof raw.prompt === "string") layer.prompt = raw.prompt;
+      else warnings.push(`${label}.prompt: ignored non-string value.`);
+    }
+    if (raw.max_rounds !== undefined) {
+      if (
+        typeof raw.max_rounds === "number" &&
+        Number.isInteger(raw.max_rounds) &&
+        raw.max_rounds >= 0
+      ) {
+        layer.max_rounds = raw.max_rounds;
+      } else {
+        warnings.push(`${label}.max_rounds: ignored invalid value (expected integer >= 0).`);
+      }
+    }
+    if (raw.reminder !== undefined) {
+      if (typeof raw.reminder === "string") layer.reminder = raw.reminder;
+      else warnings.push(`${label}.reminder: ignored non-string value.`);
+    }
+    if (raw.handoff_note !== undefined) {
+      if (typeof raw.handoff_note === "string") layer.handoff_note = raw.handoff_note;
+      else warnings.push(`${label}.handoff_note: ignored non-string value.`);
+    }
+  }
+
+  return { layer, warnings };
+}
+
+// ---------------------------------------------------------------------------
+// Boolean shorthand normalization & two-layer resolution
+// ---------------------------------------------------------------------------
+
+function normalizePruneLayer(
+  value: PruneToolOutputsConfig | undefined,
+): PruneToolOutputsObjectConfig {
+  if (value === undefined) return {};
+  if (typeof value === "boolean") return { enabled: value };
+  return value;
+}
+
+function normalizeRestoreLayer(value: RestoreStateConfig | undefined): RestoreStateObjectConfig {
+  if (value === undefined) return {};
+  if (typeof value === "boolean") {
+    return { recent_files: value, scratchpad_plan: value, background_tasks: value };
+  }
+  return value;
+}
+
+function pickField<T>(
+  agentVal: T | undefined,
+  projectVal: T | undefined,
+  defaultVal: T,
+): { value: T; provenance: CompactionProvenance } {
+  if (agentVal !== undefined) return { value: agentVal, provenance: "agent" };
+  if (projectVal !== undefined) return { value: projectVal, provenance: "project" };
+  return { value: defaultVal, provenance: "default" };
+}
+
+function substituteScratchpad(text: string, scratchpadDir?: string): string {
+  if (!scratchpadDir) return text;
+  return text.split(COMPACTION_SCRATCHPAD_PLACEHOLDER).join(scratchpadDir);
+}
+
+export interface ResolveCompactionPolicyOptions {
+  /** Raw or parsed Project `[compaction]` table (`.project_config.toml`). */
+  project?: unknown;
+  /** Raw or parsed Agent `compaction` mapping (`agent_state/system_config.yaml`). */
+  agent?: unknown;
+  /** Active model entry's `context_window` (optional). */
+  contextWindow?: unknown;
+  /** Active model entry's raw `pricing` table (optional, for PRFC-0045 tier derivation). */
+  pricing?: unknown;
+  /** Optional Session scratchpad path for substituting `{{SCRATCHPAD_DIR}}` in prompt templates. */
+  scratchpadDir?: string;
+}
+
+/**
+ * Resolves the effective two-layer compaction policy (`Agent > Project > Built-in defaults`)
+ * per field and sub-field, computing provenance, model-aware thresholds, warnings, and digest.
+ */
+export function resolveCompactionPolicy(
+  opts: ResolveCompactionPolicyOptions = {},
+): ResolvedCompactionPolicy {
+  const projParsed = parseCompactionPolicyLenient(opts.project, { scope: "project" });
+  const agentParsed = parseCompactionPolicyLenient(opts.agent, { scope: "agent" });
+  const p = projParsed.layer;
+  const a = agentParsed.layer;
+  const warnings = [...projParsed.warnings, ...agentParsed.warnings];
+
+  const modePick = pickField(a.mode, p.mode, DEFAULT_COMPACTION_MODE);
+  const maxCtxPick = pickField<CompactionMaxContextLength>(
+    a.max_context_length,
+    p.max_context_length,
+    "auto",
+  );
+  const postTurnPick = pickField<number | undefined>(
+    a.post_turn_ratio,
+    p.post_turn_ratio,
+    undefined,
+  );
+  const maxTurnsPick = pickField(
+    a.max_session_turns,
+    p.max_session_turns,
+    DEFAULT_COMPACTION_MAX_SESSION_TURNS,
+  );
+  const maxFailPick = pickField(
+    a.max_consecutive_failures,
+    p.max_consecutive_failures,
+    DEFAULT_COMPACTION_MAX_CONSECUTIVE_FAILURES,
   );
 
-  const effectivePrompt =
-    summarizeStep?.prompt ??
-    sub(raw?.prompt !== undefined ? raw.prompt : DEFAULT_COMPACTION_PROMPT);
-  const effectiveMaxRounds =
-    summarizeStep?.maxRounds ??
-    (raw?.max_rounds !== undefined ? raw.max_rounds : DEFAULT_COMPACTION_MAX_ROUNDS);
-  const effectiveReminder =
-    summarizeStep?.reminder ??
-    sub(raw?.reminder !== undefined ? raw.reminder : DEFAULT_COMPACTION_REMINDER);
-  const effectiveHandoffNote =
-    fallbackStep?.template ??
-    sub(raw?.handoff_note !== undefined ? raw.handoff_note : DEFAULT_COMPACTION_HANDOFF_NOTE);
+  const projPrune = normalizePruneLayer(p.prune_tool_outputs);
+  const agentPrune = normalizePruneLayer(a.prune_tool_outputs);
+  const pruneEnabledPick = pickField(
+    agentPrune.enabled,
+    projPrune.enabled,
+    DEFAULT_PRUNE_TOOL_OUTPUTS_ENABLED,
+  );
+  const pruneProtectPick = pickField(
+    agentPrune.protect_recent_tokens,
+    projPrune.protect_recent_tokens,
+    DEFAULT_PRUNE_PROTECT_RECENT_TOKENS,
+  );
+  const pruneStripPick = pickField(
+    agentPrune.strip_old_images,
+    projPrune.strip_old_images,
+    DEFAULT_PRUNE_STRIP_OLD_IMAGES,
+  );
 
-  const normalizedDigestSource = {
-    maxContextLength,
-    maxSessionTurns,
-    ...(raw?.post_turn_ratio !== undefined ? { postTurnRatio: raw.post_turn_ratio } : {}),
-    maxConsecutiveFailures,
-    ...(preTurnMaskObservations !== undefined ? { preTurnMaskObservations } : {}),
-    steps,
+  const retainPick = pickField(a.retain_tokens, p.retain_tokens, DEFAULT_RETAIN_TOKENS);
+  const summarizeModelPick = pickField<ModelRef | undefined>(
+    a.summarize_model,
+    p.summarize_model,
+    undefined,
+  );
+
+  const projRestore = normalizeRestoreLayer(p.restore_state);
+  const agentRestore = normalizeRestoreLayer(a.restore_state);
+  const restoreFilesPick = pickField(
+    agentRestore.recent_files,
+    projRestore.recent_files,
+    DEFAULT_RESTORE_RECENT_FILES,
+  );
+  const restorePlanPick = pickField(
+    agentRestore.scratchpad_plan,
+    projRestore.scratchpad_plan,
+    DEFAULT_RESTORE_SCRATCHPAD_PLAN,
+  );
+  const restoreTasksPick = pickField(
+    agentRestore.background_tasks,
+    projRestore.background_tasks,
+    DEFAULT_RESTORE_BACKGROUND_TASKS,
+  );
+
+  const promptPick = pickField(a.prompt, undefined, DEFAULT_COMPACTION_PROMPT);
+  const maxRoundsPick = pickField(a.max_rounds, undefined, DEFAULT_COMPACTION_MAX_ROUNDS);
+  const reminderPick = pickField(a.reminder, undefined, DEFAULT_COMPACTION_REMINDER);
+  const handoffPick = pickField(a.handoff_note, undefined, DEFAULT_COMPACTION_HANDOFF_NOTE);
+
+  const threshold = resolveCompactionThreshold(maxCtxPick.value, opts.contextWindow, opts.pricing);
+
+  const postTurnThreshold =
+    postTurnPick.value !== undefined && threshold.threshold > 0
+      ? Math.max(1, Math.floor(threshold.threshold * postTurnPick.value))
+      : undefined;
+
+  const prompt = substituteScratchpad(promptPick.value, opts.scratchpadDir);
+  const reminder = substituteScratchpad(reminderPick.value, opts.scratchpadDir);
+  const handoffNote = substituteScratchpad(handoffPick.value, opts.scratchpadDir);
+
+  const digestMaterial = {
+    mode: modePick.value,
+    maxContextLengthSetting: maxCtxPick.value,
+    threshold: threshold.threshold,
+    postTurnRatio: postTurnPick.value ?? null,
+    maxSessionTurns: maxTurnsPick.value,
+    maxConsecutiveFailures: maxFailPick.value,
+    pruneToolOutputs: {
+      enabled: pruneEnabledPick.value,
+      protectRecentTokens: pruneProtectPick.value,
+      stripOldImages: pruneStripPick.value,
+    },
+    retainTokens: retainPick.value,
+    summarizeModel: summarizeModelPick.value ?? null,
+    restoreState: {
+      recentFiles: restoreFilesPick.value,
+      scratchpadPlan: restorePlanPick.value,
+      backgroundTasks: restoreTasksPick.value,
+    },
+    prompt,
+    maxRounds: maxRoundsPick.value,
+    reminder,
+    handoffNote,
   };
+  const configDigest = createHash("sha256")
+    .update(JSON.stringify(digestMaterial), "utf8")
+    .digest("hex");
 
   return {
-    maxContextLength,
-    ...(raw?.max_context_length !== undefined
-      ? { configuredMaxContextLength: raw.max_context_length }
-      : {}),
-    maxSessionTurns,
-    ...(raw?.post_turn_ratio !== undefined ? { postTurnRatio: raw.post_turn_ratio } : {}),
-    maxConsecutiveFailures,
-    ...(preTurnMaskObservations !== undefined ? { preTurnMaskObservations } : {}),
-    mode: isDiscard ? "discard" : "summarize",
-    steps,
-    prompt: effectivePrompt,
-    maxRounds: effectiveMaxRounds,
-    reminder: effectiveReminder,
-    handoffNote: effectiveHandoffNote,
-    configDigest: createHash("sha256")
-      .update(canonicalizeValue(normalizedDigestSource), "utf8")
-      .digest("hex"),
+    mode: modePick.value,
+    maxContextLengthSetting: maxCtxPick.value,
+    threshold,
+    maxContextLength: threshold.threshold,
+    ...(postTurnPick.value !== undefined ? { postTurnRatio: postTurnPick.value } : {}),
+    ...(postTurnThreshold !== undefined ? { postTurnThreshold } : {}),
+    maxSessionTurns: maxTurnsPick.value,
+    maxConsecutiveFailures: maxFailPick.value,
+    pruneToolOutputs: {
+      enabled: pruneEnabledPick.value,
+      protectRecentTokens: pruneProtectPick.value,
+      stripOldImages: pruneStripPick.value,
+    },
+    retainTokens: retainPick.value,
+    ...(summarizeModelPick.value !== undefined ? { summarizeModel: summarizeModelPick.value } : {}),
+    restoreState: {
+      recentFiles: restoreFilesPick.value,
+      scratchpadPlan: restorePlanPick.value,
+      backgroundTasks: restoreTasksPick.value,
+    },
+    prompt,
+    maxRounds: maxRoundsPick.value,
+    reminder,
+    handoffNote,
+    provenance: {
+      mode: modePick.provenance,
+      max_context_length: maxCtxPick.provenance,
+      post_turn_ratio: postTurnPick.provenance,
+      max_session_turns: maxTurnsPick.provenance,
+      max_consecutive_failures: maxFailPick.provenance,
+      prune_tool_outputs: {
+        enabled: pruneEnabledPick.provenance,
+        protect_recent_tokens: pruneProtectPick.provenance,
+        strip_old_images: pruneStripPick.provenance,
+      },
+      retain_tokens: retainPick.provenance,
+      summarize_model: summarizeModelPick.provenance,
+      restore_state: {
+        recent_files: restoreFilesPick.provenance,
+        scratchpad_plan: restorePlanPick.provenance,
+        background_tasks: restoreTasksPick.provenance,
+      },
+      prompt: promptPick.provenance,
+      max_rounds: maxRoundsPick.provenance,
+      reminder: reminderPick.provenance,
+      handoff_note: handoffPick.provenance,
+    },
+    warnings,
+    configDigest,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Patch helper for `penguin config compaction set` & HTTP PUT endpoints
+// ---------------------------------------------------------------------------
+
+export interface CompactionPolicyPatch {
+  mode?: CompactionMode | null;
+  max_context_length?: CompactionMaxContextLength | null;
+  post_turn_ratio?: number | null;
+  max_session_turns?: number | null;
+  max_consecutive_failures?: number | null;
+  prune_tool_outputs?:
+    | boolean
+    | {
+        enabled?: boolean | null;
+        protect_recent_tokens?: number | null;
+        strip_old_images?: boolean | null;
+      }
+    | null;
+  retain_tokens?: number | null;
+  summarize_model?: ModelRef | null;
+  restore_state?:
+    | boolean
+    | {
+        recent_files?: boolean | null;
+        scratchpad_plan?: boolean | null;
+        background_tasks?: boolean | null;
+      }
+    | null;
+  prompt?: string | null;
+  max_rounds?: number | null;
+  reminder?: string | null;
+  handoff_note?: string | null;
+}
+
+/**
+ * Merges a partial patch (with `null` deleting individual fields or sub-fields) onto an existing
+ * compaction layer and validates the resulting layer strictly.
+ */
+export function applyCompactionPolicyPatch(
+  existing: unknown,
+  patch: CompactionPolicyPatch,
+  opts: ValidateCompactionWriteOptions,
+): AgentCompactionConfig {
+  if (!isPlainObject(patch)) {
+    throw new CompactionConfigError("compaction patch must be a mapping/object.");
+  }
+  const allowed = opts.scope === "agent" ? AGENT_KEYS : SHARED_KEYS;
+  assertNoUnknownKeys(patch, allowed, "compaction");
+
+  const base = parseCompactionPolicyLenient(existing, { scope: opts.scope }).layer;
+  const next: Record<string, unknown> = { ...base };
+
+  const setOrDelete = (key: string, value: unknown): void => {
+    if (value === undefined) return;
+    if (value === null) delete next[key];
+    else next[key] = value;
+  };
+
+  setOrDelete("mode", patch.mode);
+  setOrDelete("max_context_length", patch.max_context_length);
+  setOrDelete("post_turn_ratio", patch.post_turn_ratio);
+  setOrDelete("max_session_turns", patch.max_session_turns);
+  setOrDelete("max_consecutive_failures", patch.max_consecutive_failures);
+  setOrDelete("retain_tokens", patch.retain_tokens);
+  setOrDelete("summarize_model", patch.summarize_model);
+
+  if (patch.prune_tool_outputs !== undefined) {
+    if (patch.prune_tool_outputs === null) {
+      delete next.prune_tool_outputs;
+    } else if (typeof patch.prune_tool_outputs === "boolean") {
+      next.prune_tool_outputs = patch.prune_tool_outputs;
+    } else if (isPlainObject(patch.prune_tool_outputs)) {
+      assertNoUnknownKeys(patch.prune_tool_outputs, PRUNE_KEYS, "compaction.prune_tool_outputs");
+      const merged: Record<string, unknown> = { ...normalizePruneLayer(base.prune_tool_outputs) };
+      for (const [k, v] of Object.entries(patch.prune_tool_outputs)) {
+        if (v === undefined) continue;
+        if (v === null) delete merged[k];
+        else merged[k] = v;
+      }
+      if (Object.keys(merged).length === 0) delete next.prune_tool_outputs;
+      else next.prune_tool_outputs = merged;
+    } else {
+      next.prune_tool_outputs = patch.prune_tool_outputs;
+    }
+  }
+
+  if (patch.restore_state !== undefined) {
+    if (patch.restore_state === null) {
+      delete next.restore_state;
+    } else if (typeof patch.restore_state === "boolean") {
+      next.restore_state = patch.restore_state;
+    } else if (isPlainObject(patch.restore_state)) {
+      assertNoUnknownKeys(patch.restore_state, RESTORE_KEYS, "compaction.restore_state");
+      const merged: Record<string, unknown> = { ...normalizeRestoreLayer(base.restore_state) };
+      for (const [k, v] of Object.entries(patch.restore_state)) {
+        if (v === undefined) continue;
+        if (v === null) delete merged[k];
+        else merged[k] = v;
+      }
+      if (Object.keys(merged).length === 0) delete next.restore_state;
+      else next.restore_state = merged;
+    } else {
+      next.restore_state = patch.restore_state;
+    }
+  }
+
+  if (opts.scope === "agent") {
+    setOrDelete("prompt", patch.prompt);
+    setOrDelete("max_rounds", patch.max_rounds);
+    setOrDelete("reminder", patch.reminder);
+    setOrDelete("handoff_note", patch.handoff_note);
+  } else {
+    for (const extraKey of AGENT_EXTRA_KEYS) {
+      if ((patch as Record<string, unknown>)[extraKey] !== undefined) {
+        throw new CompactionConfigError(
+          `compaction.${extraKey} is only supported on Agent-level compaction overrides.`,
+        );
+      }
+    }
+  }
+
+  return validateCompactionPolicyWrite(next, opts);
+}
+
+/**
+ * Formats a YAML or TOML syntax error safely without interpolating parser source excerpts
+ * that may contain API keys or MCP credentials. Emits only the filename, a fixed syntax-error
+ * message, and numeric line/column coordinates when available.
+ */
+export function formatSafeConfigSyntaxWarning(filename: string, err: unknown): string {
+  const rec = err as {
+    linePos?: { line?: unknown; col?: unknown }[];
+    line?: unknown;
+    col?: unknown;
+    column?: unknown;
+  };
+  let line: number | undefined;
+  let col: number | undefined;
+  if (Array.isArray(rec?.linePos) && rec.linePos.length > 0) {
+    const first = rec.linePos[0];
+    if (typeof first?.line === "number" && Number.isFinite(first.line)) line = first.line;
+    if (typeof first?.col === "number" && Number.isFinite(first.col)) col = first.col;
+  } else {
+    if (typeof rec?.line === "number" && Number.isFinite(rec.line)) line = rec.line;
+    if (typeof rec?.col === "number" && Number.isFinite(rec.col)) col = rec.col;
+    else if (typeof rec?.column === "number" && Number.isFinite(rec.column)) col = rec.column;
+  }
+  const loc =
+    line !== undefined
+      ? col !== undefined
+        ? ` at line ${line}, column ${col}`
+        : ` at line ${line}`
+      : "";
+  return `Failed to parse ${filename}: syntax error${loc}.`;
 }

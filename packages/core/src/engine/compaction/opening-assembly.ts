@@ -1,5 +1,5 @@
 /**
- * Unified opening assembly, controlled envelope separation, and `handoff_fallback` rendering.
+ * Unified opening assembly, controlled envelope separation, and fallback hand-off rendering.
  */
 import {
   buildCarriedUserRequestBlock,
@@ -29,8 +29,7 @@ import {
 } from "../../state/compaction-config.js";
 import { renderRestoredStateSections } from "./restore-state.js";
 import type { RestoredStateBundle } from "./restore-state.js";
-import { serializeRetainedSliceLine } from "./slice-pointer.js";
-import type { CanonicalTurn, RetainedSliceSegment } from "./types.js";
+import type { CanonicalTurn } from "./types.js";
 
 const LAST_USER_MESSAGES = 3;
 const USER_MESSAGE_CHARS = 1500;
@@ -154,7 +153,7 @@ export interface OpeningAssemblyInput {
   outcome: OpeningOutcomeKind;
   /** Model summary text when `outcome === "summary"`. */
   summaryBody?: string;
-  /** Custom `handoff_fallback.template` (undefined uses built-in failed or zero-LLM template). */
+  /** Custom Agent `handoff_note` template (undefined uses built-in failed or zero-LLM template). */
   customHandoffTemplate?: string;
   /** Scratchpad-substituted default zero-LLM template when `outcome === "zero_llm"` and `customHandoffTemplate === undefined`. */
   defaultZeroLlmTemplate?: string;
@@ -169,14 +168,14 @@ export interface OpeningAssemblyInput {
   retainedTail: readonly CanonicalTurn[];
   /** Late-evicted turns dropped from `retainedTail` during headroom trimming that were never summarized. */
   lateEvictedTurns?: readonly CanonicalTurn[];
+  /** Character cap per item for `lateEvictedTurns` excerpts (defaults to 240). */
+  lateExcerptMaxChars?: number;
   /** Restored working-state bundle from `restore_state`. */
   restoredState: RestoredStateBundle | null;
   /** Manual `/compact <focus>` text, trimmed (`""` or `undefined` when absent). */
   focus?: string;
   /** Carried human request items to embed inside `[Carried user request]…[/Carried user request]`. */
   carriedItems?: readonly CarriedUserRequestItem[];
-  /** Serialized `RetainedSliceSegment`s for `retainedTail`. */
-  retainedSegments: readonly RetainedSliceSegment[];
   /** Closing Trace shard path, when backed by a Trace file. */
   tracePath?: string;
   /** Workspace root directory (for `recent_files` coverage checks). */
@@ -217,7 +216,11 @@ export function assembleOpeningMessage(input: OpeningAssemblyInput): AmspRecord 
   const nonCarriedBlocks: string[] = [];
   let proseAlreadyNamesTracePath = false;
 
-  if (input.outcome === "summary" && input.summaryBody !== undefined) {
+  if (
+    (input.outcome === "summary" || input.outcome === "zero_llm") &&
+    input.summaryBody !== undefined &&
+    input.summaryBody.trim() !== ""
+  ) {
     const cleanSummary = sanitizeOpeningSection(input.summaryBody.trim());
     if (cleanSummary !== "") nonCarriedBlocks.push(cleanSummary);
   } else if (input.outcome === "zero_llm" || input.outcome === "fallback_error") {
@@ -274,11 +277,9 @@ export function assembleOpeningMessage(input: OpeningAssemblyInput): AmspRecord 
     }
 
     // Sanitize envelope tags while preserving the template's own `Trace file (JSONL...):` line when no custom forgery occurred.
+    const expectedTraceLine = `Trace file (JSONL, one record per line): ${input.tracePath || NOT_RECORDED}`;
     const sanitizedLines = rendered.split("\n").map((line) => {
-      if (
-        input.tracePath !== undefined &&
-        line === `Trace file (JSONL, one record per line): ${input.tracePath}`
-      ) {
+      if (line === expectedTraceLine) {
         return line;
       }
       return sanitizeOpeningSection(line);
@@ -293,7 +294,9 @@ export function assembleOpeningMessage(input: OpeningAssemblyInput): AmspRecord 
   }
 
   if (input.lateEvictedTurns && input.lateEvictedTurns.length > 0) {
-    const excerptText = sanitizeOpeningSection(formatTurnExcerpts(input.lateEvictedTurns));
+    const excerptText = sanitizeOpeningSection(
+      formatTurnExcerpts(input.lateEvictedTurns, input.lateExcerptMaxChars),
+    );
     if (excerptText !== "") nonCarriedBlocks.push(excerptText);
   }
 
@@ -305,14 +308,7 @@ export function assembleOpeningMessage(input: OpeningAssemblyInput): AmspRecord 
   const carriedBlock = carried.length > 0 ? buildCarriedUserRequestBlock(carried) : "";
 
   const trailerLines: string[] = [];
-  if (input.retainedSegments.length > 0) {
-    trailerLines.push(serializeRetainedSliceLine(input.retainedSegments));
-  }
-  if (
-    !input.modelSwitchOrigin &&
-    input.tracePath !== undefined &&
-    (!proseAlreadyNamesTracePath || input.retainedSegments.length > 0)
-  ) {
+  if (!input.modelSwitchOrigin && input.tracePath !== undefined && !proseAlreadyNamesTracePath) {
     trailerLines.push(
       `Trace file of the compacted context (JSONL, one record per line): ${input.tracePath}`,
     );
@@ -335,8 +331,7 @@ export function assembleOpeningMessage(input: OpeningAssemblyInput): AmspRecord 
     rawRestoredSections.length === 0 &&
     (!input.lateEvictedTurns || input.lateEvictedTurns.length === 0) &&
     (!input.focus || input.focus.trim() === "") &&
-    carriedBlock === "" &&
-    input.retainedSegments.length === 0
+    carriedBlock === ""
   ) {
     const cleanSummary = sanitizeOpeningSection((input.summaryBody ?? "").trim());
     return userText(buildContextSummaryText(cleanSummary, input.tracePath), "harness");

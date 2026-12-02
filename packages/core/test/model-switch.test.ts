@@ -1128,11 +1128,12 @@ describe("in-session model switch", () => {
       });
       expectFileEndsWithUpdateOn(left, MODEL_B);
       expect(await h.files()).toEqual([`${SESSION_ID}_001.jsonl`]);
-      // A restart before B's first message lands on B, with the in-place hand-off note rebuilt
-      // from A's file (the records cannot tell this from a /compact that degraded, then a switch).
+      // PRFC-0046 commits the assembled opening (`[model_switch_from]` handoff on switch fallback)
+      // inside A's closing span before `compaction_end`, so a restart before B's first message
+      // recovers the exact handoff directly.
       const resumed = resumeTrace(left, { tracePath: oldPath });
       expect(resumed.pendingModel).toEqual(MODEL_B);
-      expect(textOf(resumed.pendingSummary!)).toMatch(/^\[context_summary\]/);
+      expect(textOf(resumed.pendingSummary!)).toBe(textOf(handoff));
       expect(textOf(resumed.pendingSummary!)).toContain(oldPath);
 
       // B's first request opens with the handoff, written once, at B's file head.

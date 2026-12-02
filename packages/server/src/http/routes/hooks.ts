@@ -49,7 +49,7 @@ import {
 } from "@prismshadow/penguin-library-http/skill-import-limits";
 
 /** The hook points a manifest lists commands for. */
-const HOOK_POINTS = ["stop", "pre_tool_use", "user_prompt"] as const;
+const HOOK_POINTS = ["stop", "pre_tool_use", "user_prompt", "compaction"] as const;
 
 /** A hook package decoded from an uploaded zip: its name and every file keyed by path relative to the package directory. */
 interface ArchiveHook {
@@ -102,6 +102,7 @@ function normalizeHookManifest(
     stop: [],
     pre_tool_use: [],
     user_prompt: [],
+    compaction: [],
   };
   let commands = 0;
   for (const point of HOOK_POINTS) {

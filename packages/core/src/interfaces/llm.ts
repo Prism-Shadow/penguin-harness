@@ -194,8 +194,8 @@ export interface LLMInterface {
   /**
    * Replaces the client's stateful conversation history (alternating user and assistant blocks,
    * starting on user and ending on assistant when non-empty). Optional: implementations without
-   * stateful history seeding omit it, in which case `keep_tail` retention and cold-cache
-   * `pre_turn` re-seeding are skipped while in-band summarization and state restoration proceed.
+   * stateful history seeding omit it, in which case `retain_tokens` retention is skipped while
+   * in-band summarization and state restoration proceed.
    */
   setHistory?(history: AmspRecord[]): void;
   /** Estimated fixed request prefix tokens (system prompt + tool schemas), when known by the client. */

@@ -33,6 +33,11 @@ import { prependPathEnv } from "../environment/tools/command/path-prepend.js";
 import { runnerLineFilter } from "../environment/tools/command/runner-lines.js";
 import type { ConfinedSpawn, SpawnConfiner } from "../interfaces/index.js";
 import type { UserPromptTrigger } from "../plugin/library.js";
+import type {
+  CompactionHook,
+  CompactionHookInput,
+  CompactionHookResult,
+} from "./compaction-hook.js";
 import type { StopHook, StopHookInput, StopHookResult } from "./stop-hook.js";
 import type { PreToolUseHook, PreToolUseHookInput, PreToolUseHookResult } from "./tool-hook.js";
 import type { UserPromptHook, UserPromptHookInput, UserPromptHookResult } from "./prompt-hook.js";
@@ -42,6 +47,36 @@ export const DEFAULT_HOOK_TIMEOUT_S = 60;
 
 /** Longest stderr tail kept in a failure reason. */
 const STDERR_TAIL = 400;
+
+/** Minimal non-secret system environment variables forwarded when `sanitizedEnv` is enabled. */
+const SANITIZED_HOOK_ENV_KEYS = [
+  "PATH",
+  "HOME",
+  "LANG",
+  "LC_ALL",
+  "LC_CTYPE",
+  "TERM",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TMPDIR",
+  "TZ",
+  "NO_COLOR",
+  "FORCE_COLOR",
+  "SystemRoot",
+  "WINDIR",
+  "COMSPEC",
+  "PATHEXT",
+] as const;
+
+function buildSanitizedHookEnv(): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = { ELECTRON_RUN_AS_NODE: "1" };
+  for (const key of SANITIZED_HOOK_ENV_KEYS) {
+    const val = process.env[key];
+    if (val !== undefined) out[key] = val;
+  }
+  return out;
+}
 
 export interface RunHookScriptOptions {
   /** Working directory of the script (defaults to its own directory). */
@@ -62,6 +97,11 @@ export interface RunHookScriptOptions {
    * unconfined. Absent = unconfined (SDK/CLI standalone use).
    */
   confine?: (argv: readonly string[]) => ConfinedSpawn;
+  /**
+   * When true (dry-run preview), spawns the hook script with an allowlisted minimal environment
+   * instead of inheriting `process.env`, preventing disclosure of server tokens or credentials.
+   */
+  sanitizedEnv?: boolean;
 }
 
 /**
@@ -91,10 +131,10 @@ export async function runHookScript(
     // spawn boots a whole Electron app (GPU process and all) instead of running the
     // script, and dies on machines where that fails. A plain Node execPath ignores it.
     // A runner's own entries (ConfinedSpawn.env) lie over that environment.
-    const env = prependPathEnv(
-      { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-      opts.pathPrepend ?? [],
-    );
+    const baseEnv = opts.sanitizedEnv
+      ? buildSanitizedHookEnv()
+      : { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
+    const env = prependPathEnv(baseEnv, opts.pathPrepend ?? []);
     const child = spawn(program, args, {
       cwd: opts.cwd ?? path.dirname(script),
       stdio: ["pipe", "pipe", "pipe"],
@@ -197,6 +237,21 @@ export function parseStopHookResult(value: unknown): StopHookResult | undefined 
       ...(typeof subagent.agent_id === "string" ? { agentId: subagent.agent_id } : {}),
     };
   }
+  if (typeof v.compact === "boolean") result.compact = v.compact;
+  if (typeof v.compact_focus === "string") result.compactFocus = v.compact_focus;
+  return result;
+}
+
+/** Narrows a script's answer to a CompactionHookResult. */
+export function parseCompactionHookResult(value: unknown): CompactionHookResult | undefined {
+  const v = objectAnswer(value);
+  if (!v) return undefined;
+  const result: CompactionHookResult = {};
+  if (v.decision === "compact" || v.decision === "skip") result.decision = v.decision;
+  if (typeof v.focus === "string") result.focus = v.focus;
+  if (typeof v.reason === "string") result.reason = v.reason;
+  const output = scalarRecord(v.output);
+  if (output) result.output = output;
   return result;
 }
 
@@ -232,6 +287,8 @@ export interface ScriptHookOptions {
   confineSpawn?: () => SpawnConfiner | null;
   /** The Session's Workspace and scratchpad, the confiner's scope; absent = the package directory stands in for the Workspace. */
   scope?: { workspaceDir: string; scratchpadDir?: string };
+  /** When true (dry-run preview), spawn the script with an allowlisted minimal environment. */
+  sanitizedEnv?: boolean;
 }
 
 /**
@@ -255,6 +312,7 @@ function scriptRunner(
       ...(opts.timeoutS !== undefined ? { timeoutS: opts.timeoutS } : {}),
       ...(signal ? { signal } : {}),
       ...(opts.pathPrepend ? { pathPrepend: opts.pathPrepend() } : {}),
+      ...(opts.sanitizedEnv ? { sanitizedEnv: true } : {}),
       ...(confiner !== null
         ? {
             confine: (argv: readonly string[]) =>
@@ -342,7 +400,48 @@ export function scriptStopHook(
     async run(input: StopHookInput): Promise<StopHookResult | undefined> {
       return parseStopHookResult(
         await run(
-          { hook: "stop", session_id: input.sessionId, trace_path: input.tracePath },
+          {
+            hook: "stop",
+            session_id: input.sessionId,
+            trace_path: input.tracePath,
+            scratchpad_dir: input.scratchpadDir,
+            context_tokens: input.contextTokens,
+            compaction_threshold: input.compactionThreshold,
+            context_window: input.contextWindow,
+            session_turns: input.sessionTurns,
+          },
+          input.signal,
+        ),
+      );
+    },
+  };
+}
+
+/** One installed compaction-hook command as a CompactionHook (PRFC-0046). */
+export function scriptCompactionHook(
+  name: string,
+  dir: string,
+  command: string,
+  opts: ScriptHookOptions = {},
+): CompactionHook {
+  const run = scriptRunner(dir, command, opts);
+  return {
+    name,
+    async run(input: CompactionHookInput): Promise<CompactionHookResult | undefined> {
+      return parseCompactionHookResult(
+        await run(
+          {
+            hook: "compaction",
+            session_id: input.sessionId,
+            trace_path: input.tracePath,
+            scratchpad_dir: input.scratchpadDir,
+            phase: input.phase,
+            context_tokens: input.contextTokens,
+            compaction_threshold: input.compactionThreshold,
+            context_window: input.contextWindow,
+            session_turns: input.sessionTurns,
+            ...(input.dryRun === true ? { dry_run: true } : {}),
+          },
           input.signal,
         ),
       );

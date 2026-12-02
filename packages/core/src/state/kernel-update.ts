@@ -117,11 +117,13 @@ export async function applyKernelUpdate(
         continue;
       }
     }
-    // Absent, or an untouched old default: write every path the tab owns from the defaults.
+    // Absent, or an untouched old default: write every path the tab owns from the defaults,
+    // explicitly deleting paths omitted by the current generation (e.g. legacy seeded `compaction`).
     for (const path of KERNEL_TABS[tab]) {
       const segments = path.split(".");
       const value = valueAtPath(defaults, segments);
       if (value !== undefined) setDeep(segments, value);
+      else doc.deleteIn(segments);
     }
     advanced.push(tab);
   }

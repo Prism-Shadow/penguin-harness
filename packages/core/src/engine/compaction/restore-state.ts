@@ -26,11 +26,18 @@ import type { ToolFs } from "../../environment/tools/fs-port.js";
 import type { EnvironmentInterface } from "../../interfaces/environment.js";
 import { modelVisiblePath } from "../../internal/model-visible-path.js";
 import { approximateTokens } from "../../llm/context-limits.js";
-import type { CompiledRestoreStateStep } from "../../state/compaction-config.js";
+import {
+  DEFAULT_RESTORE_RECENT_FILES_MAX_FILES,
+  DEFAULT_RESTORE_RECENT_FILES_MAX_TOKENS_PER_FILE,
+  DEFAULT_RESTORE_RECENT_FILES_MAX_TOTAL_TOKENS,
+  DEFAULT_RESTORE_SCRATCHPAD_MAX_FILES,
+  DEFAULT_RESTORE_SCRATCHPAD_MAX_PLAN_TOKENS,
+} from "../../state/compaction-config.js";
+import type { ResolvedRestoreState } from "../../state/compaction-config.js";
 import { parseUntruncatedReadFileWindow } from "./mask-observations.js";
 import type { CanonicalTurn, RestorationPolicy } from "./types.js";
 
-const SECRET_BASENAMES = new Set([".vault.toml", ".project_config.toml"]);
+const SECRET_BASENAMES = new Set([".vault.toml", ".project_config.toml", "agent_state"]);
 const IMAGE_EXTENSIONS = new Set([
   ".png",
   ".jpg",
@@ -67,7 +74,8 @@ function isStrictlyInsideRoot(target: string, root: string): boolean {
 
 function hasSecretBasename(filePath: string): boolean {
   for (const seg of filePath.split(/[\\/]+/)) {
-    if (SECRET_BASENAMES.has(seg.toLowerCase())) return true;
+    const low = seg.toLowerCase();
+    if (SECRET_BASENAMES.has(low) || low.startsWith(".env")) return true;
   }
   return false;
 }
@@ -311,7 +319,7 @@ async function readConfinedUtf8Slice(opts: {
     let totalBytes: number;
     try {
       const fdStat = await fh.stat();
-      if (!fdStat.isFile()) return null;
+      if (!fdStat.isFile() || fdStat.nlink !== 1) return null;
       if (protectedSet.devInos.has(`${fdStat.dev}:${fdStat.ino}`)) return null;
 
       // Re-verify parent directory chain and final path identity against the open descriptor.
@@ -331,7 +339,12 @@ async function readConfinedUtf8Slice(opts: {
       const postTarget = await fs.realpath(lexicalTarget).catch(() => null);
       if (postRoot !== canonicalRoot || postTarget !== canonicalTarget) return null;
       const pathStat = await fs.lstat(canonicalTarget);
-      if (pathStat.isSymbolicLink() || pathStat.dev !== fdStat.dev || pathStat.ino !== fdStat.ino) {
+      if (
+        pathStat.isSymbolicLink() ||
+        pathStat.nlink !== 1 ||
+        pathStat.dev !== fdStat.dev ||
+        pathStat.ino !== fdStat.ino
+      ) {
         return null;
       }
       if (process.platform === "linux") {
@@ -617,7 +630,7 @@ export function isFileSliceSuppliedByRetainedTail(
 }
 
 export interface CollectRestoreStateOptions {
-  step: CompiledRestoreStateStep;
+  config: ResolvedRestoreState;
   evictedPrefix: readonly CanonicalTurn[];
   allTurns: readonly CanonicalTurn[];
   workspaceDir: string;
@@ -625,75 +638,98 @@ export interface CollectRestoreStateOptions {
   sessionId?: string;
   env?: EnvironmentInterface;
   restorationPolicy?: RestorationPolicy;
+  /**
+   * When true (dry-run preview), uses the side-effect-free host reader instead of calling
+   * `env.fileSystem()` (which could lazily spawn a worker, create a scratchpad, or snapshot
+   * sandbox settings). Unattended-read authorization is still enforced strictly.
+   */
+  sideEffectFreeRead?: boolean;
   nowIso?: string;
 }
 
 /**
- * Executes `restore_state`, collecting bounded user messages, confined workspace file candidates,
- * confined scratchpad state, and live background task snapshots.
+ * Evaluates whether unattended disk re-reads for `restore_state` are authorized under the
+ * effective approval mode and `read_file` tool permission. Fails closed unless an affirmative
+ * `restorationPolicy.unattendedReadAllowed === true` grant is present AND (when a live
+ * `EnvironmentInterface` is attached) the effective model-filtered `read_file` tool permission
+ * allows unattended reads.
+ */
+export function isUnattendedReadAuthorized(opts: {
+  env?: EnvironmentInterface;
+  restorationPolicy?: RestorationPolicy;
+}): boolean {
+  const policy = opts.restorationPolicy;
+  if (policy?.denyAll || policy?.readDisabled || policy?.interactiveApproval) {
+    return false;
+  }
+  if (policy?.unattendedReadAllowed !== true) {
+    return false;
+  }
+  if (opts.env !== undefined && typeof opts.env.toolPermission === "function") {
+    const perm = opts.env.toolPermission("read_file");
+    if (policy.readOnlyApproval) {
+      return perm === "r";
+    }
+    return perm !== undefined;
+  }
+  return true;
+}
+
+/**
+ * Executes Stage-3 `restore_state`, collecting confined workspace file candidates,
+ * confined scratchpad plan/file state, and live background task snapshots.
  */
 export async function collectRestoreState(
   opts: CollectRestoreStateOptions,
 ): Promise<RestoredStateBundle> {
-  const { step, evictedPrefix, allTurns, workspaceDir } = opts;
+  const { config, evictedPrefix, allTurns, workspaceDir } = opts;
   const userMessages: string[] = [];
 
-  if (step.recentUserMessagesTokens !== undefined && step.recentUserMessagesTokens > 0) {
-    const allHumanPrompts: string[] = [];
-    for (const turn of evictedPrefix) {
-      for (const msg of turn.userInputs) {
-        const extracted = extractHumanUserText(msg, opts.sessionId);
-        if (extracted !== null) allHumanPrompts.push(extracted);
-      }
-    }
-    const selectedReversed: string[] = [];
-    let usedTokens = 0;
-    for (let i = allHumanPrompts.length - 1; i >= 0; i--) {
-      const text = allHumanPrompts[i]!;
-      const cost = approximateTokens(text) + 4;
-      if (selectedReversed.length > 0 && usedTokens + cost > step.recentUserMessagesTokens) {
-        break;
-      }
-      if (selectedReversed.length === 0 && cost > step.recentUserMessagesTokens) {
-        const charCap = Math.max(64, step.recentUserMessagesTokens * 3);
-        selectedReversed.push(`${text.slice(0, charCap)}…`);
-        break;
-      }
-      selectedReversed.push(text);
-      usedTokens += cost;
-    }
-    userMessages.push(...selectedReversed.reverse());
-  }
-
   const policy = opts.restorationPolicy;
-  const envAllowsRead =
-    opts.env === undefined ||
-    (typeof opts.env.toolPermission === "function"
-      ? opts.env.toolPermission("read_file") !== undefined
-      : true);
-  const fsPort = opts.env ? (opts.env.fileSystem?.() ?? null) : localFsPort;
-  const fileAccessAllowed =
-    !policy?.denyAll && !policy?.readDisabled && envAllowsRead && fsPort !== null;
+  const wantDiskReads = config.recentFiles || config.scratchpadPlan;
+  // Unattended disk re-reads run ONLY when authorized without interactive prompts
+  // (omitted under deny-all, always-ask, read-only without r-only read_file, or disabled read_file).
+  // Acquire `env.fileSystem()` ONLY after every guard passes so denied/disabled runs never
+  // create a scratchpad or persist sandbox settings, and catch capability-acquisition failures
+  // so an unavailable filesystem confiner omits disk restoration without failing compaction.
+  const fileAccessAuthorized =
+    wantDiskReads &&
+    isUnattendedReadAuthorized({
+      ...(opts.env !== undefined ? { env: opts.env } : {}),
+      ...(policy !== undefined ? { restorationPolicy: policy } : {}),
+    });
+  let fsPort: typeof localFsPort | null = null;
+  if (fileAccessAuthorized) {
+    if (opts.sideEffectFreeRead || opts.env === undefined) {
+      fsPort = localFsPort;
+    } else {
+      try {
+        fsPort = opts.env.fileSystem?.() ?? null;
+      } catch {
+        fsPort = null;
+      }
+    }
+  }
+  const fileAccessAllowed = fileAccessAuthorized && fsPort !== null;
 
   const fileCandidates: RestoredFileCandidate[] = [];
   let maxFiles = 0;
   let maxTotalFileTokens = 0;
   let scratchpad: RestoredScratchpadState | undefined;
 
-  if (
-    fileAccessAllowed &&
-    fsPort !== null &&
-    (step.recentFiles !== undefined || step.scratchpadFiles !== undefined)
-  ) {
+  if (fileAccessAllowed && fsPort !== null && wantDiskReads) {
     const [protectedSet, maskRoots] = await Promise.all([
       collectProtectedIdentities(policy?.protectedPaths ?? []),
       resolveCanonicalMaskRoots(policy?.maskPaths ?? [], workspaceDir),
     ]);
 
-    if (step.recentFiles !== undefined) {
-      maxFiles = step.recentFiles.maxFiles;
-      maxTotalFileTokens = step.recentFiles.maxTokensPerFile * step.recentFiles.maxFiles;
-      maxTotalFileTokens = Math.min(maxTotalFileTokens, step.recentFiles.maxTotalTokens);
+    if (config.recentFiles) {
+      maxFiles = DEFAULT_RESTORE_RECENT_FILES_MAX_FILES;
+      const maxTokensPerFile = DEFAULT_RESTORE_RECENT_FILES_MAX_TOKENS_PER_FILE;
+      maxTotalFileTokens = Math.min(
+        maxTokensPerFile * maxFiles,
+        DEFAULT_RESTORE_RECENT_FILES_MAX_TOTAL_TOKENS,
+      );
 
       // Collect most-recent-first unique file paths from completed read_file / edit_file / write_file calls in evictedPrefix.
       const candidateRawPaths: string[] = [];
@@ -727,7 +763,7 @@ export async function collectRestoreState(
       }
 
       const seenCanonical = new Set<string>();
-      const maxReadBytes = Math.max(4096, step.recentFiles.maxTokensPerFile * 6);
+      const maxReadBytes = Math.max(4096, maxTokensPerFile * 6);
       for (const rawPath of candidateRawPaths) {
         if (fileCandidates.length >= maxFiles * 2) break; // Extra headroom in case top entries are deduped by retainedTail
         const loaded = await readConfinedUtf8Slice({
@@ -744,7 +780,7 @@ export async function collectRestoreState(
         if (seenCanonical.has(canonKey)) continue;
         seenCanonical.add(canonKey);
 
-        const capped = capTextToTokens(loaded.text, step.recentFiles.maxTokensPerFile);
+        const capped = capTextToTokens(loaded.text, maxTokensPerFile);
         const rel = path.relative(workspaceDir, loaded.canonicalPath);
         const displayPath = modelVisiblePath(
           rel && !rel.startsWith("..") && !path.isAbsolute(rel) ? rel : loaded.canonicalPath,
@@ -759,7 +795,9 @@ export async function collectRestoreState(
       }
     }
 
-    if (step.scratchpadFiles !== undefined && opts.sessionScratchpadDir) {
+    if (config.scratchpadPlan && opts.sessionScratchpadDir) {
+      const maxPlanTokens = DEFAULT_RESTORE_SCRATCHPAD_MAX_PLAN_TOKENS;
+      const maxScratchpadFiles = DEFAULT_RESTORE_SCRATCHPAD_MAX_FILES;
       const spDir = path.resolve(opts.sessionScratchpadDir);
       let spRootSafe = false;
       if (fsPort.sandboxed) {
@@ -796,14 +834,14 @@ export async function collectRestoreState(
           fsPort,
           rootDir: spDir,
           targetPath: "PLAN.md",
-          maxBytes: Math.max(4096, step.scratchpadFiles.maxPlanTokens * 6),
+          maxBytes: Math.max(4096, maxPlanTokens * 6),
           maskRoots,
           protectedPaths: policy?.protectedPaths ?? [],
           protectedSet,
           rejectSymlinkRoot: true,
         });
         if (planSlice && planSlice.text.trim() !== "") {
-          const capped = capTextToTokens(planSlice.text, step.scratchpadFiles.maxPlanTokens);
+          const capped = capTextToTokens(planSlice.text, maxPlanTokens);
           planContent = capped.sliceText;
           planTruncated = planSlice.truncated || capped.truncated;
         }
@@ -812,21 +850,22 @@ export async function collectRestoreState(
         const canonicalSpRoot = await fsPort.realpath(path.resolve(spDir)).catch(() => null);
         if (canonicalSpRoot !== null) {
           const scanSubdir = async (relDir: string): Promise<void> => {
-            if (listing.length >= step.scratchpadFiles!.maxFiles) return;
+            if (listing.length >= maxScratchpadFiles) return;
             const fullDir = relDir ? path.join(canonicalSpRoot, relDir) : canonicalSpRoot;
             const dirLstat = await fs.lstat(fullDir).catch(() => null);
             if (!dirLstat || dirLstat.isSymbolicLink() || !dirLstat.isDirectory()) return;
             const entries = await fsPort.readdir(fullDir).catch(() => []);
             entries.sort((a, b) => a.name.localeCompare(b.name));
             for (const entry of entries) {
-              if (listing.length >= step.scratchpadFiles!.maxFiles) break;
+              if (listing.length >= maxScratchpadFiles) break;
               if (!entry.isFile || entry.isDirectory) continue;
               const relFile = relDir ? `${relDir}/${entry.name}` : entry.name;
               if (relFile === "PLAN.md" && planContent !== undefined) continue;
               if (hasSecretBasename(relFile)) continue;
               const candidatePath = path.join(fullDir, entry.name);
               const lstat = await fs.lstat(candidatePath).catch(() => null);
-              if (!lstat || lstat.isSymbolicLink() || !lstat.isFile()) continue;
+              if (!lstat || lstat.isSymbolicLink() || !lstat.isFile() || lstat.nlink !== 1)
+                continue;
               if (protectedSet.devInos.has(`${lstat.dev}:${lstat.ino}`)) continue;
               const realEntry = await fsPort.realpath(candidatePath).catch(() => null);
               if (!realEntry || !isStrictlyInsideRoot(realEntry, canonicalSpRoot)) continue;
@@ -850,7 +889,7 @@ export async function collectRestoreState(
   }
 
   let backgroundTasksSection: string | undefined;
-  if (step.runningBackgroundTasks && opts.env) {
+  if (config.backgroundTasks && opts.env) {
     const runningCmds = (opts.env.listBackgroundCommands?.() ?? []).filter((c) => c.running);
     const liveSubs = (opts.env.listBackgroundSubagents?.() ?? []).filter(
       (s) => s.running && s.subagentId !== null,

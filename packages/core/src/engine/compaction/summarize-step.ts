@@ -5,7 +5,6 @@
 import { extractSummary, summaryInTags } from "@prismshadow/amsp/markers";
 import { userText } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
-import type { CompiledSummarizeStep } from "../../state/compaction-config.js";
 import { assembleHistoryAndCarryOver, cloneCanonicalTurn } from "./canonical-turns.js";
 import { approximateCanonicalTurnTokens } from "./mask-observations.js";
 import { projectTurnsForModel } from "./wire-projection.js";
@@ -40,13 +39,13 @@ function describeTurnStart(turn: CanonicalTurn): string {
  * note, the `max_rounds === 0` direct-summary instruction, and user-supplied `focus` once.
  */
 export function buildSummarizePromptText(opts: {
-  step: CompiledSummarizeStep;
+  prompt: string;
   evictedCount: number;
   retainedTail: readonly CanonicalTurn[];
   focus?: string;
   appendZeroRoundsInstruction?: boolean;
 }): string {
-  const parts: string[] = [opts.step.prompt];
+  const parts: string[] = [opts.prompt];
 
   if (opts.retainedTail.length > 0) {
     const firstRetained = opts.retainedTail[0]!;

@@ -138,10 +138,10 @@ export async function autoStartServer(
 
 /** Resolves where to connect (see the module doc for the order); may auto-start a server. */
 export async function resolveConnection(
-  opts: { server?: string; autoStart?: boolean },
+  opts: { server?: string; root?: string; autoStart?: boolean },
   t: ClientMessages,
 ): Promise<Connection> {
-  const root = resolveRoot();
+  const root = opts.root ?? resolveRoot();
   const explicit = opts.server?.trim() || process.env.PENGUIN_API_URL?.trim() || "";
   if (explicit !== "") {
     const url = normalizeServerUrl(explicit, t);

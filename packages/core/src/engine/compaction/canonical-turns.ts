@@ -1,9 +1,12 @@
 /**
- * Canonical turn materialization over a Trace shard and the four-case history/carryOver join.
+ * Canonical turn materialization over a Trace shard, pre-open carried turn parsing,
+ * closing-span durable commit extraction, and the four-case history/carryOver join (PRFC-0046).
  *
- * Shared by live rotation, cold-cache `pre_turn`, `resumeTrace`, and context breakdown so live and
- * replayed model prefixes stay identical.
+ * Shared by live rotation, `resumeTrace`, dry-run preview, multi-shard transcript deduplication,
+ * and context breakdown so live and replayed model prefixes stay identical with zero custom
+ * slice-pointer grammars or sidecar files.
  */
+import { createHash } from "node:crypto";
 import {
   extractCarriedUserRequest,
   MARKER_TAGS,
@@ -24,20 +27,23 @@ import {
 import type {
   AmspRecord,
   CompactionBeginPayload,
+  CompactionEndPayload,
   CompactionMode,
   CompactionReason,
   CompleteModelMessage,
+  ErrorCode,
   RequestBeginPayload,
   RequestEndPayload,
   SessionMetaMessage,
   SessionUpdatePayload,
+  StopReason,
   TokenCounts,
   TokenUsagePayload,
   ToolCallPayload,
 } from "@prismshadow/amsp/records";
 import { isInterruptedToolCall } from "../../interfaces/llm.js";
 import { replaceInputImages } from "../rejected-images.js";
-import type { CanonicalTurn, TurnSource } from "./types.js";
+import type { CanonicalTurn, CompactionRuntimeState } from "./types.js";
 
 function isRequestBegin(msg: AmspRecord): msg is AmspRecord<RequestBeginPayload> {
   return isEventMessage(msg) && (msg.payload as { type?: string }).type === "request_begin";
@@ -112,15 +118,321 @@ export function isHumanReadEpochBoundary(items: readonly AmspRecord[]): boolean 
   return false;
 }
 
+function hashStr(text: string): string {
+  return createHash("sha256").update(text, "utf8").digest("hex");
+}
+
+function isStrippedImagePlaceholderText(text: string): boolean {
+  const trimmed = text.trim();
+  return (
+    trimmed.startsWith("[image stripped during compaction") ||
+    trimmed.startsWith("[image omitted") ||
+    trimmed.startsWith("[image removed") ||
+    trimmed.startsWith("[Image ") ||
+    trimmed.startsWith("[attached image ") ||
+    trimmed.startsWith("[attached ")
+  );
+}
+
+/**
+ * Stable collision-free identity key for matching a carried pre-open `model_msg` record on
+ * shard `k` against its original committed source record in an earlier shard (preserved even
+ * when `tool_call_output` text was pruned to a placeholder).
+ */
+export function carriedRecordSourceKey(msg: AmspRecord): string | null {
+  if (!isCompleteModelMessage(msg) || !isMainRecord(msg)) return null;
+  const p = msg.payload as {
+    type?: string;
+    role?: string;
+    tool_call_id?: string;
+    text?: string;
+    name?: string;
+    image_url?: string;
+    mime_type?: string;
+    data?: string;
+  };
+  if (typeof p.type !== "string" || typeof p.role !== "string") return null;
+  if (p.type === "tool_call" || p.type === "tool_call_output") {
+    return `${msg.timestamp}\0${p.type}\0${p.role}\0${p.tool_call_id ?? ""}`;
+  }
+  if (p.type === "image_url") {
+    return `${msg.timestamp}\0image_url\0${p.role}\0${hashStr(p.image_url ?? "")}`;
+  }
+  if (p.type === "inline_data") {
+    return `${msg.timestamp}\0inline_data\0${p.role}\0${p.mime_type ?? ""}\0${hashStr(p.data ?? "")}`;
+  }
+  if (typeof p.text === "string") {
+    return `${msg.timestamp}\0${p.type}\0${p.role}\0${hashStr(p.text)}`;
+  }
+  return `${msg.timestamp}\0${p.type}\0${p.role}`;
+}
+
+/**
+ * Matches pre-open carried `model_msg` records on `currentRecords` against earlier shards with
+ * occurrence multiplicity and awareness of pruned tool outputs, stripped image placeholders, and
+ * cross-model projection. Suppresses ONLY carried records with a verified earlier source match,
+ * consuming each source occurrence at most once across both exact and placeholder matches.
+ */
+export function findSuppressedCarriedRecordIndices(
+  currentRecords: readonly AmspRecord[],
+  earlierShards: readonly (readonly AmspRecord[])[],
+): Set<number> {
+  const carriedIndices = findPreOpenCarriedRecordIndices(currentRecords);
+  if (carriedIndices.size === 0 || earlierShards.length === 0) return new Set();
+
+  // Track each earlier main-session source record individually so every source occurrence is
+  // consumed at most once across exact, stripped-image placeholder, and projected-reasoning matches.
+  interface SourceOccurrence {
+    consumed: boolean;
+  }
+  const exactPools = new Map<string, SourceOccurrence[]>();
+  const imagePools = new Map<string, SourceOccurrence[]>();
+  const reasoningPools = new Map<string, SourceOccurrence[]>();
+
+  const pushPool = (map: Map<string, SourceOccurrence[]>, key: string, occ: SourceOccurrence) => {
+    let list = map.get(key);
+    if (!list) {
+      list = [];
+      map.set(key, list);
+    }
+    list.push(occ);
+  };
+  const consumeOne = (map: Map<string, SourceOccurrence[]>, key: string): boolean => {
+    const list = map.get(key);
+    if (!list) return false;
+    for (const occ of list) {
+      if (!occ.consumed) {
+        occ.consumed = true;
+        return true;
+      }
+    }
+    return false;
+  };
+
+  for (const shard of earlierShards) {
+    let inCompaction = false;
+    for (const m of shard) {
+      if (!isMainRecord(m)) continue;
+      if (isEventMessage(m)) {
+        const t = (m.payload as { type?: string }).type;
+        if (t === "compaction_begin") inCompaction = true;
+        else if (t === "compaction_end") inCompaction = false;
+        continue;
+      }
+      if (inCompaction || !isCompleteModelMessage(m)) continue;
+      const occ: SourceOccurrence = { consumed: false };
+      const key = carriedRecordSourceKey(m);
+      if (key !== null) {
+        pushPool(exactPools, key, occ);
+      }
+      const p = m.payload as { type?: string; role?: string };
+      if ((p.type === "image_url" || p.type === "inline_data") && typeof p.role === "string") {
+        pushPool(imagePools, `${m.timestamp}\0${p.role}`, occ);
+      } else if ((p.type === "reasoning" || p.type === "thought") && typeof p.role === "string") {
+        pushPool(reasoningPools, `${m.timestamp}\0${p.role}\0${p.type}`, occ);
+      }
+    }
+  }
+
+  const suppressed = new Set<number>();
+  const orderedIndices = [...carriedIndices].sort((a, b) => a - b);
+
+  // Pass 1: exact matches (including tool_call/tool_call_output, image_url/inline_data, and text).
+  for (const idx of orderedIndices) {
+    const rec = currentRecords[idx];
+    if (!rec || !isCompleteModelMessage(rec) || !isMainRecord(rec)) continue;
+    const key = carriedRecordSourceKey(rec);
+    if (key !== null && consumeOne(exactPools, key)) {
+      suppressed.add(idx);
+    }
+  }
+
+  // Pass 2: placeholder & projected matches against remaining unconsumed source occurrences.
+  for (const idx of orderedIndices) {
+    if (suppressed.has(idx)) continue;
+    const rec = currentRecords[idx];
+    if (!rec || !isCompleteModelMessage(rec) || !isMainRecord(rec)) continue;
+    const p = rec.payload as { type?: string; role?: string; text?: string };
+    if (
+      p.type === "text" &&
+      typeof p.role === "string" &&
+      typeof p.text === "string" &&
+      isStrippedImagePlaceholderText(p.text)
+    ) {
+      if (consumeOne(imagePools, `${rec.timestamp}\0${p.role}`)) {
+        suppressed.add(idx);
+        continue;
+      }
+    }
+    if ((p.type === "reasoning" || p.type === "thought") && typeof p.role === "string") {
+      if (consumeOne(reasoningPools, `${rec.timestamp}\0${p.role}\0${p.type}`)) {
+        suppressed.add(idx);
+        continue;
+      }
+    }
+  }
+  return suppressed;
+}
+
+/**
+ * Flattens canonical carried turns into the standard AMSP `model_msg` record sequence written
+ * inside `_001.jsonl`'s closing compaction span and at the head of `_002.jsonl`.
+ */
+export function flattenCarriedTurnsToRecords(turns: readonly CanonicalTurn[]): AmspRecord[] {
+  const out: AmspRecord[] = [];
+  for (const turn of turns) {
+    out.push(...turn.userInputs, ...turn.assistant, ...turn.toolOutputs);
+  }
+  return out;
+}
+
+/**
+ * Parses a sequence of standard AMSP `model_msg` records into complete carried canonical turns
+ * `(user_inputs*, assistant+, paired_tool_outputs*)` plus any trailing unmatched user inputs.
+ */
+export function parseCarriedTurnsFromRecords(
+  records: readonly AmspRecord[],
+  opts: {
+    shardFilename: string;
+    model?: { provider: string; modelId: string };
+    originVerified?: boolean;
+  },
+): { carriedTurns: CanonicalTurn[]; trailingUserInputs: AmspRecord[] } {
+  const carriedTurns: CanonicalTurn[] = [];
+  let userInputs: AmspRecord[] = [];
+  let assistant: AmspRecord[] = [];
+  let toolCallIds: string[] = [];
+  let toolOutputs = new Map<string, AmspRecord>();
+
+  const flushTurn = (): void => {
+    if (assistant.length === 0) return;
+    const orderedOutputs: AmspRecord[] = [];
+    for (const id of toolCallIds) {
+      const found = toolOutputs.get(id);
+      if (found) orderedOutputs.push(found);
+    }
+    const idx = carriedTurns.length;
+    carriedTurns.push({
+      shardFilename: opts.shardFilename,
+      ordinal: idx,
+      ...(opts.model !== undefined ? { model: { ...opts.model } } : {}),
+      ...(opts.originVerified !== undefined ? { originVerified: opts.originVerified } : {}),
+      startsNewReadEpoch: idx === 0 || isHumanReadEpochBoundary(userInputs),
+      userInputs: [...userInputs],
+      assistant: [...assistant],
+      toolOutputs: orderedOutputs,
+    });
+    userInputs = [];
+    assistant = [];
+    toolCallIds = [];
+    toolOutputs = new Map();
+  };
+
+  for (const msg of records) {
+    if (!isCompleteModelMessage(msg)) continue;
+    const role = (msg.payload as { role?: string }).role;
+    if (role === "assistant") {
+      if (assistant.length > 0 && toolOutputs.size > 0) {
+        flushTurn();
+      }
+      assistant.push(msg);
+      const tp = msg.payload as Partial<ToolCallPayload>;
+      if (tp.type === "tool_call" && typeof tp.tool_call_id === "string") {
+        toolCallIds.push(tp.tool_call_id);
+      }
+      continue;
+    }
+    if (role === "user") {
+      const outId = toolCallOutputId(msg);
+      if (outId !== null) {
+        if (assistant.length > 0 && toolCallIds.includes(outId)) {
+          toolOutputs.set(outId, msg);
+          if (toolOutputs.size === toolCallIds.length) {
+            flushTurn();
+          }
+          continue;
+        }
+        // Orphan tool_call_output outside any open carried turn: ignore.
+        continue;
+      }
+      if (assistant.length > 0) {
+        flushTurn();
+      }
+      if (!isSyntheticTurnRecord(msg)) {
+        userInputs.push(msg);
+      }
+    }
+  }
+
+  if (assistant.length > 0) {
+    flushTurn();
+  }
+
+  return { carriedTurns, trailingUserInputs: userInputs };
+}
+
+/**
+ * Extracts the exact indices of pre-open carried `model_msg` records on a shard (sitting after the
+ * shard opening and before the first `task_begin` or `request_begin`, belonging to complete carried
+ * turns) so multi-shard readers can suppress duplicates only when earlier shards carry their source.
+ */
+export function findPreOpenCarriedRecordIndices(
+  messages: readonly AmspRecord[],
+  sessionId?: string,
+): Set<number> {
+  const result = new Set<number>();
+  let checkedOpening = false;
+  const candidateEntries: { index: number; msg: AmspRecord }[] = [];
+
+  for (let i = 0; i < messages.length; i++) {
+    const msg = messages[i]!;
+    if (!isMainRecord(msg)) continue;
+    if (isSessionMeta(msg)) continue;
+    if (isEventMessage(msg)) {
+      const t = (msg.payload as { type?: string }).type;
+      if (t === "task_begin" || t === "request_begin" || t === "compaction_begin") break;
+      continue;
+    }
+    if (!isCompleteModelMessage(msg)) continue;
+    const role = (msg.payload as { role?: string }).role;
+    if (!checkedOpening && role === "user" && toolCallOutputId(msg) === null) {
+      checkedOpening = true;
+      const cand = isConversationalOpeningCandidate(msg, sessionId);
+      if (cand.isOpening) continue;
+    }
+    candidateEntries.push({ index: i, msg });
+  }
+
+  if (candidateEntries.length === 0) return result;
+  const parsed = parseCarriedTurnsFromRecords(
+    candidateEntries.map((e) => e.msg),
+    { shardFilename: "" },
+  );
+  const carriedRecords = new Set<AmspRecord>(flattenCarriedTurnsToRecords(parsed.carriedTurns));
+  for (const entry of candidateEntries) {
+    if (carriedRecords.has(entry.msg)) {
+      result.add(entry.index);
+    }
+  }
+  return result;
+}
+
 export interface ShardMaterializationOptions {
-  /** Defining source (`"local"` on the active shard, or numeric predecessor shard index). */
-  source: TurnSource;
   /** Basename of this shard (`<sid>_001.jsonl`). */
   shardFilename: string;
   /** Expected session ID when known (falls back to `session_meta.payload.session_id`). */
   sessionId?: string;
   /** Optional exclusive record index to stop replaying at (e.g. a closing `compaction_begin`). */
   stopBeforeIndex?: number;
+}
+
+export interface CommittedClosingCompaction {
+  reason: CompactionReason;
+  mode: CompactionMode;
+  openingRecord: AmspRecord | null;
+  carriedTurns: CanonicalTurn[];
+  errorCode?: ErrorCode;
+  errorMessage?: string;
 }
 
 export interface MaterializedShard {
@@ -134,15 +446,15 @@ export interface MaterializedShard {
   rawOpeningRecord: AmspRecord | null;
   /** Reversibly decoded human/user items extracted from `[Carried user request]` at shard head. */
   carriedUserInputs: AmspRecord[];
-  /** Committed tool-closed turns on this shard. */
+  /** Carried pre-open `model_msg` turns recorded at the head of this rotated shard (do NOT increment `sessionTurns`). */
+  carriedTurns: CanonicalTurn[];
+  /** Committed live tool-closed turns on this shard (outside compaction spans). */
   committedTurns: CanonicalTurn[];
+  /** All committed turns on this shard, including committed in-band compaction rounds for open-shard replay. */
+  replayTurns: CanonicalTurn[];
   /** Remaining non-`tool_call_output` user inputs after the last committed request. */
   pendingUserInputs: AmspRecord[];
-  /** Cumulative `masked_slots` persisted on non-isolated `request_begin` records in this shard. */
-  maskedSlots: string[];
-  /** Cumulative `stripped_image_slots` persisted on non-isolated `request_begin` records in this shard. */
-  strippedImageSlots: string[];
-  /** Count of committed ordinary turns (outside compaction spans). */
+  /** Count of committed live ordinary turns on this shard (`0` until a live request completes). */
   sessionTurns: number;
   /** Latest positive `token_usage.request.total` from a completed ordinary main-session request. */
   lastOrdinaryRequestTotal: number;
@@ -150,6 +462,11 @@ export interface MaterializedShard {
   sessionTokens: TokenCounts;
   /** Display messages for Web/CLI replay. */
   renderMessages: AmspRecord[];
+  /** Committed closing compaction span (`compaction_end(status: "completed")`), when this shard closed via compaction. */
+  closingCompaction?: CommittedClosingCompaction;
+  /** Derived dual circuit-breaker counters across this shard's compaction events. */
+  consecutiveSummarizeFailures: number;
+  consecutiveFatalRotations: number;
   /** Unclosed `compaction_begin` at the end of the shard, if any. */
   danglingCompaction?: {
     reason: CompactionReason;
@@ -159,8 +476,9 @@ export interface MaterializedShard {
 }
 
 /**
- * Materializes a single shard's records into canonical turns, `priorOpening`, `carriedUserInputs`,
- * open-shard `request_begin` mask slots, and pending user inputs.
+ * Materializes a single shard's records into pre-open carried turns, live committed canonical turns,
+ * `priorOpening`, `carriedUserInputs`, closing-span committed opening/carried turns, dual
+ * circuit-breaker counters, and pending user inputs.
  */
 export function materializeShard(
   messages: readonly AmspRecord[],
@@ -188,8 +506,14 @@ export function materializeShard(
   let priorOpeningTrusted = false;
   let rawOpeningRecord: AmspRecord | null = null;
   let carriedUserInputs: AmspRecord[] = [];
-  let sawFirstRequestBegin = false;
   let checkedFirstUserText = false;
+
+  // Pre-open carried records sit after `session_meta` + optional opening, BEFORE the first
+  // `task_begin`, `request_begin`, or `compaction_begin`.
+  let inPreOpenHeader = true;
+  const preOpenRecords: AmspRecord[] = [];
+  let carriedTurns: CanonicalTurn[] = [];
+  let preOpenFinalized = false;
 
   interface RawCommittedTurn {
     model?: { provider: string; modelId: string };
@@ -227,17 +551,34 @@ export function materializeShard(
 
   let inCompaction = false;
   let compactionPending: AmspRecord[] = [];
+  let closingSpanTrailingRecords: AmspRecord[] = [];
   let danglingBegin: AmspRecord<CompactionBeginPayload> | null = null;
+  let closingCompaction: CommittedClosingCompaction | undefined;
 
-  const maskedSlots: string[] = [];
-  const strippedImageSlots: string[] = [];
-  const seenMasked = new Set<string>();
-  const seenStripped = new Set<string>();
+  let consecutiveSummarizeFailures = 0;
+  let consecutiveFatalRotations = 0;
 
   let sessionTurns = 0;
   let lastOrdinaryRequestTotal = 0;
   let sessionTokens: TokenCounts = emptyTokenCounts();
   const renderMessages: AmspRecord[] = [];
+
+  const finalizePreOpen = (): void => {
+    if (preOpenFinalized) return;
+    preOpenFinalized = true;
+    inPreOpenHeader = false;
+    if (preOpenRecords.length === 0) return;
+    const parsed = parseCarriedTurnsFromRecords(preOpenRecords, {
+      shardFilename: opts.shardFilename,
+      ...(activeModel !== null ? { model: { ...activeModel } } : {}),
+      // Standalone shard carried turns carry unverified origin until verified against predecessor shards.
+      originVerified: false,
+    });
+    carriedTurns = parsed.carriedTurns;
+    if (parsed.trailingUserInputs.length > 0) {
+      pending = [...parsed.trailingUserInputs, ...pending];
+    }
+  };
 
   const dropUncommittedRound = (): void => {
     if (!currentRequestIsolated) {
@@ -273,10 +614,16 @@ export function materializeShard(
 
     if (isEventMessage(msg)) {
       const p = msg.payload;
+      if (p.type === "task_begin") {
+        finalizePreOpen();
+        continue;
+      }
       if (p.type === "session_update") {
         const u = p as SessionUpdatePayload;
         if (typeof u.provider === "string" && typeof u.model_id === "string") {
           activeModel = { provider: u.provider, modelId: u.model_id };
+          consecutiveSummarizeFailures = 0;
+          consecutiveFatalRotations = 0;
         }
         renderMessages.push(msg);
         continue;
@@ -294,18 +641,65 @@ export function materializeShard(
         continue;
       }
       if (p.type === "compaction_begin") {
+        finalizePreOpen();
         if (inRequest) dropUncommittedRound();
         lastRequestWasOrdinaryCompleted = false;
         inCompaction = true;
         compactionPending = [];
+        closingSpanTrailingRecords = [];
         danglingBegin = msg as AmspRecord<CompactionBeginPayload>;
+        const cbState = { consecutiveSummarizeFailures, consecutiveFatalRotations };
+        applyCircuitBreakerTransition(cbState, {
+          kind: "compaction_begin",
+          reason: danglingBegin.payload.reason,
+        });
+        consecutiveSummarizeFailures = cbState.consecutiveSummarizeFailures;
+        consecutiveFatalRotations = cbState.consecutiveFatalRotations;
         continue;
       }
       if (p.type === "compaction_end") {
+        const ce = p as CompactionEndPayload;
         if (inRequest) dropUncommittedRound();
         lastRequestWasOrdinaryCompleted = false;
-        // Discard any unused compaction prompt/reminder left in compactionPending.
+        const cbState = { consecutiveSummarizeFailures, consecutiveFatalRotations };
+        applyCircuitBreakerTransition(cbState, {
+          kind: "compaction_end",
+          reason: ce.reason,
+          mode: ce.mode,
+          status: ce.status,
+          ...(ce.attempt !== undefined ? { attempt: ce.attempt } : {}),
+          ...(ce.error_code !== undefined ? { errorCode: ce.error_code } : {}),
+        });
+        consecutiveSummarizeFailures = cbState.consecutiveSummarizeFailures;
+        consecutiveFatalRotations = cbState.consecutiveFatalRotations;
+        if (ce.status === "completed") {
+          // Parse durable committed opening + carried turns written right before compaction_end.
+          let openingRecord: AmspRecord | null = null;
+          let carriedSlice = closingSpanTrailingRecords;
+          if (carriedSlice.length > 0) {
+            const first = carriedSlice[0]!;
+            const cand = isConversationalOpeningCandidate(first, effectiveSessionId);
+            if (cand.isOpening && cand.trusted) {
+              openingRecord = first;
+              carriedSlice = carriedSlice.slice(1);
+            }
+          }
+          const parsedCarried = parseCarriedTurnsFromRecords(carriedSlice, {
+            shardFilename: opts.shardFilename,
+            ...(activeModel !== null ? { model: { ...activeModel } } : {}),
+            originVerified: true,
+          });
+          closingCompaction = {
+            reason: ce.reason,
+            mode: ce.mode,
+            openingRecord,
+            carriedTurns: parsedCarried.carriedTurns,
+            ...(ce.error_code !== undefined ? { errorCode: ce.error_code } : {}),
+            ...(ce.error_message !== undefined ? { errorMessage: ce.error_message } : {}),
+          };
+        }
         compactionPending = [];
+        closingSpanTrailingRecords = [];
         inCompaction = false;
         danglingBegin = null;
         continue;
@@ -318,30 +712,19 @@ export function materializeShard(
         continue;
       }
       if (isRequestBegin(msg)) {
+        finalizePreOpen();
         if (inRequest) dropUncommittedRound();
-        sawFirstRequestBegin = true;
         inRequest = true;
         currentRequestIsolated = msg.payload.isolated === true;
         currentRequestTokenTotal = 0;
         lastRequestWasOrdinaryCompleted = false;
 
-        if (!currentRequestIsolated) {
-          for (const slot of msg.payload.masked_slots ?? []) {
-            if (!seenMasked.has(slot)) {
-              seenMasked.add(slot);
-              maskedSlots.push(slot);
-            }
-          }
-          for (const slot of msg.payload.stripped_image_slots ?? []) {
-            if (!seenStripped.has(slot)) {
-              seenStripped.add(slot);
-              strippedImageSlots.push(slot);
-            }
-          }
+        if (inCompaction) {
+          // A new compaction request clears any earlier trailing candidate records.
+          closingSpanTrailingRecords = [];
         }
 
         if (currentRequestIsolated) {
-          // Isolated compaction attempt consumes only from compactionPending, leaving main `pending` untouched.
           snapshot = compactionPending;
           compactionPending = [];
         } else if (inCompaction) {
@@ -365,7 +748,6 @@ export function materializeShard(
               }
             }
           } else {
-            // Record any eligible tool_call_output carried in snapshot before filtering userInputs.
             const nonToolInputs: AmspRecord[] = [];
             for (const item of snapshot) {
               const outId = toolCallOutputId(item);
@@ -430,24 +812,50 @@ export function materializeShard(
     }
 
     if (isCompleteModelMessage(msg)) {
-      renderMessages.push(msg);
       const role = (msg.payload as { role?: string }).role;
-      if (role === "user") {
+
+      // Inside a compaction span, when not inside an active request, capture any committed
+      // opening + carried turn records written immediately before `compaction_end(completed)`.
+      if (inCompaction && !inRequest) {
         const outId = toolCallOutputId(msg);
-        if (outId !== null) {
-          if (isolatedCallIds.has(outId)) {
-            continue;
-          }
-          if (allCommittedCallIds.has(outId)) {
-            recordToolOutputForTurn(outId, msg, false);
-          }
-          if (inCompaction) compactionPending.push(msg);
-          else pending.push(msg);
+        if (outId !== null && isolatedCallIds.has(outId)) {
           continue;
         }
+        if (closingSpanTrailingRecords.length > 0) {
+          closingSpanTrailingRecords.push(msg);
+          continue;
+        }
+        if (role === "user" && outId === null) {
+          const cand = isConversationalOpeningCandidate(msg, effectiveSessionId);
+          if (cand.isOpening && cand.trusted) {
+            closingSpanTrailingRecords.push(msg);
+            continue;
+          }
+        }
+        renderMessages.push(msg);
+        if (role === "user") {
+          if (outId !== null && allCommittedCallIds.has(outId)) {
+            recordToolOutputForTurn(outId, msg, false);
+          }
+          compactionPending.push(msg);
+        }
+        continue;
+      }
 
-        // Check shard-head engine opening on the very first non-tool user message before request_begin.
-        if (!sawFirstRequestBegin && !inCompaction && !checkedFirstUserText) {
+      if (inCompaction && inRequest) {
+        if (!currentRequestIsolated) {
+          renderMessages.push(msg);
+        }
+        if (role === "assistant") {
+          outputs.push(msg);
+        }
+        continue;
+      }
+
+      renderMessages.push(msg);
+
+      if (inPreOpenHeader) {
+        if (role === "user" && toolCallOutputId(msg) === null && !checkedFirstUserText) {
           checkedFirstUserText = true;
           const cand = isConversationalOpeningCandidate(msg, effectiveSessionId);
           if (cand.isOpening) {
@@ -470,21 +878,30 @@ export function materializeShard(
             continue;
           }
         }
+        preOpenRecords.push(msg);
+        continue;
+      }
 
-        if (inCompaction) {
-          compactionPending.push(msg);
-        } else {
+      if (role === "user") {
+        const outId = toolCallOutputId(msg);
+        if (outId !== null) {
+          if (isolatedCallIds.has(outId)) continue;
+          if (allCommittedCallIds.has(outId)) {
+            recordToolOutputForTurn(outId, msg, false);
+          }
           pending.push(msg);
+          continue;
         }
+        pending.push(msg);
       } else if (inRequest) {
         outputs.push(msg);
       }
     }
   }
 
+  finalizePreOpen();
   if (inRequest) dropUncommittedRound();
 
-  // Also scan remaining `pending` for any tool_call_output answering a committed tool_call.
   const remainingUserInputs: AmspRecord[] = [];
   for (const item of pending) {
     const outId = toolCallOutputId(item);
@@ -496,36 +913,49 @@ export function materializeShard(
       remainingUserInputs.push(item);
     }
   }
+  // Pair any tool outputs that landed inside an abandoned compaction span without resending
+  // uncommitted compaction prompts/reminders as carry-over user text.
+  for (const item of compactionPending) {
+    const outId = toolCallOutputId(item);
+    if (outId !== null && allCommittedCallIds.has(outId)) {
+      recordToolOutputForTurn(outId, item, false);
+    }
+  }
 
-  // Build tool-closed canonical turns T_0, T_1, ...
-  const committedTurns: CanonicalTurn[] = rawTurns.map((raw, idx) => {
-    const userInputs =
-      idx === 0 && carriedUserInputs.length > 0
-        ? [...carriedUserInputs, ...raw.userInputs]
-        : [...raw.userInputs];
-    const toolOutputs: AmspRecord[] = raw.toolCallIds.map((callId) => {
-      const persisted = raw.toolOutputs.get(callId);
-      if (persisted !== undefined) return persisted;
-      const placeholderText = raw.abortedAfter
-        ? USER_ABORT_TOOL_PLACEHOLDER
-        : PROCESS_EXIT_TOOL_PLACEHOLDER;
-      return toolCallOutput({
-        toolCallId: callId,
-        output: placeholderText,
-        status: "aborted",
-      }) as CompleteModelMessage;
+  const buildTurns = (source: typeof rawTurns): CanonicalTurn[] =>
+    source.map((raw, idx) => {
+      const userInputs =
+        idx === 0 && carriedUserInputs.length > 0
+          ? [...carriedUserInputs, ...raw.userInputs]
+          : [...raw.userInputs];
+      const toolOutputs: AmspRecord[] = raw.toolCallIds.map((callId) => {
+        const persisted = raw.toolOutputs.get(callId);
+        if (persisted !== undefined) return persisted;
+        const placeholderText = raw.abortedAfter
+          ? USER_ABORT_TOOL_PLACEHOLDER
+          : PROCESS_EXIT_TOOL_PLACEHOLDER;
+        return toolCallOutput({
+          toolCallId: callId,
+          output: placeholderText,
+          status: "aborted",
+        }) as CompleteModelMessage;
+      });
+      return {
+        shardFilename: opts.shardFilename,
+        ordinal: idx,
+        ...(raw.model !== undefined ? { model: raw.model } : {}),
+        originVerified: true,
+        startsNewReadEpoch: idx === 0 || isHumanReadEpochBoundary(userInputs),
+        userInputs,
+        assistant: [...raw.assistant],
+        toolOutputs,
+      };
     });
-    return {
-      source: opts.source,
-      shardFilename: opts.shardFilename,
-      ordinal: idx,
-      ...(raw.model !== undefined ? { model: raw.model } : {}),
-      startsNewReadEpoch: idx === 0 || isHumanReadEpochBoundary(userInputs),
-      userInputs,
-      assistant: [...raw.assistant],
-      toolOutputs,
-    };
-  });
+
+  // Only ordinary (non-compaction) live turns belong to `committedTurns`; `replayTurns` preserves
+  // committed in-band compaction rounds too so an abandoned compaction replays cleanly.
+  const committedTurns = buildTurns(rawTurns.filter((r) => !r.inCompaction));
+  const replayTurns = buildTurns(rawTurns);
 
   return {
     meta,
@@ -533,15 +963,18 @@ export function materializeShard(
     priorOpening,
     priorOpeningTrusted,
     rawOpeningRecord,
-    carriedUserInputs: committedTurns.length === 0 ? carriedUserInputs : [],
+    carriedUserInputs: replayTurns.length === 0 ? carriedUserInputs : [],
+    carriedTurns,
     committedTurns,
+    replayTurns,
     pendingUserInputs: remainingUserInputs,
-    maskedSlots,
-    strippedImageSlots,
     sessionTurns,
     lastOrdinaryRequestTotal,
     sessionTokens,
     renderMessages,
+    ...(closingCompaction !== undefined ? { closingCompaction } : {}),
+    consecutiveSummarizeFailures,
+    consecutiveFatalRotations,
     ...(danglingBegin !== null
       ? {
           danglingCompaction: {
@@ -559,11 +992,11 @@ export function materializeShard(
 export interface AssembleHistoryOptions {
   /** Shard-head opening (`null` when empty, e.g. `discard`). */
   priorOpening: AmspRecord | null;
-  /** Carried human inputs when `localTurns.length === 0` (`[]` once `T_0` commits, since `T_0.userInputs` already leads with them). */
+  /** Carried human inputs when `localTurns.length === 0`. */
   carriedUserInputs?: readonly AmspRecord[];
-  /** Retained cross-shard canonical turns (`R >= 0`). */
+  /** Carried turns (`R >= 0`). */
   retainedTurns?: readonly CanonicalTurn[];
-  /** Local canonical turns on the active shard (`L >= 0`). */
+  /** Live canonical turns on the active shard (`L >= 0`). */
   localTurns: readonly CanonicalTurn[];
   /** Remaining non-tool user inputs / synthetic residuals pending for the next turn. */
   pendingUserInputs?: readonly AmspRecord[];
@@ -571,14 +1004,10 @@ export interface AssembleHistoryOptions {
 
 /**
  * Joins `priorOpening`, `retainedTurns` (`R`), `localTurns` (`L`), `carriedUserInputs`, and
- * `pendingUserInputs` into `(history, carryOver)` across all four `(R, L)` combinations:
- *
+ * `pendingUserInputs` into `(history, carryOver)`:
  * - Non-empty `history` ALWAYS starts on `role: "user"` and ALWAYS ends on `role: "assistant"`.
- * - Every non-final turn keeps its `toolOutputs` in `history` ahead of the next turn (inserting a
- *   `[context continued]` user bridge only if two `assistant` turns would ever touch with zero
- *   intervening `user` records).
+ * - Every non-final turn keeps its `toolOutputs` in `history` ahead of the next turn.
  * - The overall final turn's `toolOutputs` ALWAYS moves to the head of `carryOver`.
- * - Every item appears at most once across `[...history, ...carryOver]`.
  */
 export function assembleHistoryAndCarryOver(opts: AssembleHistoryOptions): {
   history: AmspRecord[];
@@ -611,7 +1040,6 @@ export function assembleHistoryAndCarryOver(opts: AssembleHistoryOptions): {
     }
     userBatch.push(...turn.userInputs);
     if (userBatch.length === 0) {
-      // Guarantee `history` starts on `user` and two `assistant` blocks never touch.
       userBatch.push(userText(CONTEXT_CONTINUED_BRIDGE, "harness"));
     }
     history.push(...userBatch, ...turn.assistant);
@@ -622,7 +1050,7 @@ export function assembleHistoryAndCarryOver(opts: AssembleHistoryOptions): {
   return { history, carryOver };
 }
 
-/** Clones a `CanonicalTurn`'s arrays so element replacement during masking/trimming never mutates caller snapshots while preserving unmodified `AmspRecord` identity. */
+/** Clones a `CanonicalTurn`'s arrays while preserving unmodified `AmspRecord` identity & timestamps. */
 export function cloneCanonicalTurn(turn: CanonicalTurn): CanonicalTurn {
   return {
     ...turn,
@@ -630,5 +1058,117 @@ export function cloneCanonicalTurn(turn: CanonicalTurn): CanonicalTurn {
     userInputs: [...turn.userInputs],
     assistant: [...turn.assistant],
     toolOutputs: [...turn.toolOutputs],
+  };
+}
+
+/**
+ * Shared dual circuit-breaker state transition used identically by live compaction execution
+ * and Trace replay (`materializeTraceShard` / `foldCircuitBreakerEvents`).
+ *
+ * - `model_switch`, `policy_change`, and `compaction_begin(reason: "manual")` reset both counters.
+ * - `compaction_end(status: "completed")` resets `consecutiveFatalRotations`. For automatic
+ *   `summarize` spans that actually attempted summarization (`(attempt ?? 0) > 0`), `errorCode`
+ *   increments `consecutiveSummarizeFailures` while a clean summary resets it. Zero-attempt
+ *   completions (ordinary refusal handoffs, zero-LLM pruning skips, circuit-broken fallbacks)
+ *   leave `consecutiveSummarizeFailures` unchanged.
+ * - `compaction_end(status: "fatal")` on automatic reasons increments `consecutiveFatalRotations`
+ *   independently.
+ */
+export function applyCircuitBreakerTransition(
+  state: Pick<
+    CompactionRuntimeState,
+    "consecutiveSummarizeFailures" | "consecutiveFatalRotations" | "lastSummarizeErrorCode"
+  >,
+  event:
+    | { kind: "model_switch" }
+    | { kind: "policy_change" }
+    | { kind: "compaction_begin"; reason: CompactionReason }
+    | {
+        kind: "compaction_end";
+        reason: CompactionReason;
+        mode: CompactionMode;
+        status: StopReason;
+        attempt?: number;
+        errorCode?: ErrorCode;
+      },
+): void {
+  if (event.kind === "model_switch" || event.kind === "policy_change") {
+    state.consecutiveSummarizeFailures = 0;
+    state.consecutiveFatalRotations = 0;
+    delete state.lastSummarizeErrorCode;
+    return;
+  }
+  if (event.kind === "compaction_begin") {
+    if (event.reason === "manual") {
+      state.consecutiveSummarizeFailures = 0;
+      state.consecutiveFatalRotations = 0;
+      delete state.lastSummarizeErrorCode;
+    }
+    return;
+  }
+  if (event.status === "completed") {
+    state.consecutiveFatalRotations = 0;
+    if (event.reason !== "manual" && event.mode === "summarize" && (event.attempt ?? 0) > 0) {
+      if (event.errorCode !== undefined) {
+        state.consecutiveSummarizeFailures += 1;
+        state.lastSummarizeErrorCode = event.errorCode;
+      } else {
+        state.consecutiveSummarizeFailures = 0;
+        delete state.lastSummarizeErrorCode;
+      }
+    }
+  } else if (event.status === "fatal" && event.reason !== "manual") {
+    state.consecutiveFatalRotations += 1;
+  }
+}
+
+/**
+ * Folds dual circuit-breaker counters (`consecutiveSummarizeFailures`,
+ * `consecutiveFatalRotations`) across an ordered list of Trace shards (oldest -> latest)
+ * so restarts preserve breaker state across rotated shards.
+ */
+export function foldCircuitBreakerEvents(shards: readonly (readonly AmspRecord[])[]): {
+  consecutiveSummarizeFailures: number;
+  consecutiveFatalRotations: number;
+} {
+  const state: Pick<
+    CompactionRuntimeState,
+    "consecutiveSummarizeFailures" | "consecutiveFatalRotations" | "lastSummarizeErrorCode"
+  > = {
+    consecutiveSummarizeFailures: 0,
+    consecutiveFatalRotations: 0,
+  };
+  for (const records of shards) {
+    for (const msg of records) {
+      if (!isMainRecord(msg) || !isEventMessage(msg)) continue;
+      const p = msg.payload as { type?: string };
+      if (p.type === "session_update") {
+        const su = p as SessionUpdatePayload;
+        if (typeof su.provider === "string" && typeof su.model_id === "string") {
+          applyCircuitBreakerTransition(state, { kind: "model_switch" });
+        }
+        continue;
+      }
+      if (p.type === "compaction_begin") {
+        const cb = p as CompactionBeginPayload;
+        applyCircuitBreakerTransition(state, { kind: "compaction_begin", reason: cb.reason });
+        continue;
+      }
+      if (p.type === "compaction_end") {
+        const ce = p as CompactionEndPayload;
+        applyCircuitBreakerTransition(state, {
+          kind: "compaction_end",
+          reason: ce.reason,
+          mode: ce.mode,
+          status: ce.status,
+          ...(ce.attempt !== undefined ? { attempt: ce.attempt } : {}),
+          ...(ce.error_code !== undefined ? { errorCode: ce.error_code } : {}),
+        });
+      }
+    }
+  }
+  return {
+    consecutiveSummarizeFailures: state.consecutiveSummarizeFailures,
+    consecutiveFatalRotations: state.consecutiveFatalRotations,
   };
 }

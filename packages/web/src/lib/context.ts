@@ -21,8 +21,8 @@
  * something a render test would catch.
  */
 import {
-  DEFAULT_MAX_CONTEXT_LENGTH,
   effectiveMaxContextLength,
+  resolveCompactionThreshold,
 } from "@prismshadow/penguin-core/context-limits";
 
 /** Default upper bound when a model has no configured context window. */
@@ -43,49 +43,40 @@ export function resolveContextWindow(x: number | string | undefined | null): num
  * This is the CONFIGURED value, not the effective one: it is what the Agent settings page edits,
  * and the only value the small-window notice below can be judged against.
  */
-export function configuredCompactionLimit(maxContextLength: number | undefined): number {
-  return maxContextLength ?? DEFAULT_MAX_CONTEXT_LENGTH;
+export function configuredCompactionLimit(
+  maxContextLength: number | "auto" | undefined,
+): number | "auto" {
+  return maxContextLength ?? "auto";
 }
 
-/**
- * Upper bound the context ring, its panel header and its bar are all drawn against: the
- * effective compaction threshold — the configured threshold capped by what the model's window
- * leaves room for — so a full ring means "compaction is about to fire".
- *
- * Falls back to the resolved window in the two cases where no threshold applies: compaction
- * switched off (`<= 0`), and a caller with no Agent config at hand (the subagent composer,
- * and the moment before the config arrives), which passes `undefined`.
- */
 export function contextFillBasis(
-  compactionLimit: number | undefined,
+  compactionLimit: number | "auto" | undefined,
   contextWindow: number | string | undefined | null,
+  resolvedThreshold?: number,
 ): number {
-  // Resolve first, then derive: core's own resolution only accepts a number, so a Trace-shaped
-  // numeric string would reach it as "unconfigured" and silently derive from 128000 instead.
   const windowTokens = resolveContextWindow(contextWindow);
+  if (typeof resolvedThreshold === "number" && Number.isFinite(resolvedThreshold)) {
+    return resolvedThreshold > 0 ? resolvedThreshold : windowTokens;
+  }
   if (compactionLimit === undefined) return windowTokens;
+  if (compactionLimit === "auto") {
+    const resolved = resolveCompactionThreshold("auto", windowTokens);
+    return resolved.threshold > 0 ? resolved.threshold : windowTokens;
+  }
   const threshold = effectiveMaxContextLength(compactionLimit, windowTokens);
   return threshold > 0 ? threshold : windowTokens;
 }
 
-/**
- * Whether the selected model cannot hold what the Agent is configured to compact at: the model
- * declares a window smaller than the Agent's configured `compaction.max_context_length`.
- *
- * Judged on the CONFIGURED threshold, never the effective one — the effective value is already
- * capped by the window, so it can never exceed it and the question would never be asked. The
- * situation is not fatal (compaction still fires at the capped point), but it means the
- * threshold the user set is not the threshold in force, and lowering it below the window is
- * what makes their number real again.
- *
- * False when the model has no configured window (nothing to compare) and when compaction is
- * off (`<= 0`), where no threshold is in force to disagree with.
- */
 export function modelWindowBelowCompactionLimit(
   modelContextWindow: number | undefined,
-  compactionLimit: number | undefined,
+  compactionLimit: number | "auto" | undefined,
 ): boolean {
-  if (modelContextWindow === undefined || compactionLimit === undefined) return false;
+  if (
+    modelContextWindow === undefined ||
+    compactionLimit === undefined ||
+    compactionLimit === "auto"
+  )
+    return false;
   return compactionLimit > 0 && modelContextWindow < compactionLimit;
 }
 

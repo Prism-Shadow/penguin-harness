@@ -1,29 +1,29 @@
-# Configurable compaction pipeline
+# Session compaction policy, triggers, and CLI dry-run
 
 - **Date:** 2026-12-02
 - **Type:** feature
-- **Scope:** `core`, `server`, `cli`, `web`, `docs`
+- **Scope:** `amsp`, `core`, `server`, `cli`, `web`, `docs`
 - **PR:** [#2029](https://github.com/Prism-Shadow/penguin-harness/pull/2029)
 - **Issue:** [#2017](https://github.com/Prism-Shadow/penguin-harness/issues/2017)
 
 [中文版](2026-12-02-configurable-compaction-pipeline.zh.md)
 
-Context compaction gained a configurable multi-stage pipeline (`compaction.steps`), cold-cache idle observation masking (`compaction.pre_turn.mask_observations`), post-turn budget triggers (`compaction.post_turn_ratio`), a consecutive-failure circuit breaker (`compaction.max_consecutive_failures`), and focused manual compaction (`/compact [focus]`), implementing the design in [#2018](https://github.com/Prism-Shadow/penguin-harness/pull/2018) while compiling existing flat `compaction` settings unchanged.
+Implemented the two-layer flat compaction policy, fixed four-stage compaction pipeline, custom compaction trigger hooks, HTTP preview and queue endpoints, and CLI management and dry-run commands designed in [#2018](https://github.com/Prism-Shadow/penguin-harness/pull/2018).
 
-## Pipeline configuration and validation
+## Two-layer policy and strict/lenient validation
 
-- Added `compileCompactionPipeline` and `validateCompactionConfig` in `@prismshadow/penguin-core` to validate monotonic 4-stage ordering (`keep_tail` / `mask_observations` before `summarize`, `restore_state`, and `handoff_fallback`), enforce `handoff_fallback.mode: "discard"` as a sole step, and reject contradictory `mode` + `steps` pairs.
-- Updated Agent configuration saving and partial `PUT` reconciliation in `@prismshadow/penguin-library-agent` to preserve `steps` and `pre_turn` across flat settings edits, support explicit `null` field removals, strip redundant pre-seeded `mode` keys when `steps` is saved, return HTTP `400` on invalid pipeline definitions, and keep the last valid compiled pipeline on live reload when a manual disk edit fails validation.
+- Added flat compaction policy support in `@prismshadow/penguin-core` across `.project_config.toml` (`[compaction]`) and `agent_state/system_config.yaml` (`compaction`) with independent per-field and sub-field precedence (`Agent override > Project default > built-in model-aware defaults`).
+- Added automatic model-aware threshold derivation (`max_context_length: "auto"`), `post_turn_ratio`, `max_session_turns`, `max_consecutive_failures`, `prune_tool_outputs`, `retain_tokens`, `summarize_model`, and `restore_state`, while omitting seeded `compaction` blocks from newly created Projects and Agents and advancing `kernel_version` to `2026-12-02` so kernel updates clear untouched legacy seeded blocks.
+- Enforced strict validation (`400` / exit `1`) on write paths (`penguin config compaction set`, `PUT /api/projects/:projectId/compaction`, Agent config `PUT`) and non-mutating lenient per-field parsing with warnings on runtime reads, `show`, and `--dry-run`.
 
-## Primitives and cold-cache masking
+## Four-stage pipeline, hooks, and durable Trace rotation
 
-- Implemented `mask_observations` with source-qualified slot tracking (`local:<k>:*` and `<shard>:<k>:*`), image stripping, content-verified `dedupe_file_reads` within uninterrupted read epochs, and `pre_turn.mask_observations` gated by `idle_minutes >= 5` and `min_savings_tokens` with durable `request_begin` writes before `setHistory`.
-- Implemented `keep_tail` over tool-closed canonical turns with zero-copy cross-shard `Retained context slice:` trailers (up to four predecessor shards), role-alternation assembly, and cross-model wire projection.
-- Extended `summarize` with optional isolated auxiliary models (`summarize.model: { provider, model_id }`) billed to the auxiliary model in `UsageRecorder` and `TraceService`, outer `[analysis]` / `<analysis>` stripping (`strip_analysis`), ephemeral isolated `overflow_trim_head` retries, and manual `/compact [focus]` up to 4,000 characters.
-- Implemented `restore_state` (`recent_user_messages_tokens`, `recent_files`, `scratchpad_files`, and `running_background_tasks`) under descriptor-verified `ToolFs` confinement honoring `denyAll`, `readDisabled`, `maskPaths`, symlink and FIFO checks, and case-insensitive / `(dev, ino)` exclusions for `.project_config.toml` and `.vault.toml`.
-- Added `handoff_fallback` with non-warning openings for zero-LLM pipelines, bijectively escaped `[Carried user request]` blocks (redacted against the Agent vault during archive export), iterative first-request headroom trimming, and the `max_consecutive_failures` circuit breaker.
+- Implemented the fixed four-stage compaction pipeline in `@prismshadow/penguin-core`: Stage 1 upfront `retain_tokens` fitting plus deterministic `prune_tool_outputs` and `read_file` deduplication (skipping Stage 2 LLM summarization on automatic pressure triggers when post-pruning projected context drops to `<= floor(0.75 * active_trigger)` and below the window ceiling); Stage 2 single-shot `summarize_model` with active-model fallback, warm-prefix model-switch preservation, and isolated head-trim retry; Stage 3 `restore_state` gated by unattended read authorization and `.project_config.toml`, `.vault.toml`, `agent_state`, `.env*`, and `maskPaths` exclusions; and Stage 4 headroom clamping with durable closing-span opening and carried-turn writes before `compaction_end(status: "completed")`.
+- Added `compaction` hook commands in `hooks.json`, extended `stop` hooks with `compact` / `compact_focus` and context metrics, added loop guards (`session_turns === 0`), subagent exclusions, and `discard`-mode Task-boundary deferral, and extended `@prismshadow/amsp` with `"compaction"` hooks, `"compact"` decisions, `"hook"` compaction reasons, and optional `provider`, `model_id`, and `isolated` fields on `request_begin`.
+- Updated `TraceService` to suppress duplicate carried pre-open turns across multi-shard views when their source records exist in an earlier shard while preserving standalone single-shard replay.
 
-## Recovery, traces, CLI and Web
+## Server API, CLI, Web, and documentation
 
-- Updated `Writer`, `resumeTrace`, `.closure.json` / `.compaction-state` sidecar checkpoints, `buildContextBreakdown`, `forkSessionTrace`, and `importTraceFile` to replay cross-shard retained slices deterministically, rewrite shard pointers on fork without mutating restored workspace file sections, and strip dangling predecessor masks on single-file import.
-- Added `Session.compact({ focus })`, `POST /api/sessions/:sessionId/compact` request-body `focus`, CLI `/compact [focus]`, Web `/compact [focus]` autocomplete and non-warning compaction banner rendering, and bilingual documentation in `packages/docs/content/`.
+- Added `GET / PUT / DELETE /api/projects/:projectId/compaction` (pure read-only `GET` with zero write-back and zero `api_key` exposure), `whenBusy: "reject" | "queue"` on `POST /api/sessions/:sessionId/compact`, and `POST /api/sessions/:sessionId/compact/preview` for zero-LLM, zero-write dry-runs with sandbox-gated `compaction` hook execution.
+- Added `penguin config compaction show | set | reset` (routing through the server API when connected and never inferring `--agent-id` from `PENGUIN_AGENT_ID`) and `penguin session compact [session_id] [--focus <text>] [--dry-run]`, plus `/compact [focus]` support in CLI chat and Web.
+- Updated Web context threshold calculations for `"auto"` thresholds and refreshed bilingual documentation in `packages/docs/content/`.

@@ -266,14 +266,12 @@ export interface RequestBeginOptions {
   provider?: string;
   modelId?: string;
   isolated?: true;
-  maskedSlots?: string[];
-  strippedImageSlots?: string[];
 }
 
 /**
  * request begin event: marks the start of one LLM Request, stamped with the effective thinking
- * level the request goes out at (omitted when none is sent), optional isolated compaction model
- * attribution, and any pre-turn observation or image mask slots committed before dispatch.
+ * level the request goes out at (omitted when none is sent) and optional isolated compaction
+ * model attribution.
  */
 export function requestBegin(
   thinkingLevel?: ThinkingLevelName,
@@ -285,12 +283,6 @@ export function requestBegin(
     ...(options.provider !== undefined ? { provider: options.provider } : {}),
     ...(options.modelId !== undefined ? { model_id: options.modelId } : {}),
     ...(options.isolated === true ? { isolated: true } : {}),
-    ...(options.maskedSlots !== undefined && options.maskedSlots.length > 0
-      ? { masked_slots: options.maskedSlots }
-      : {}),
-    ...(options.strippedImageSlots !== undefined && options.strippedImageSlots.length > 0
-      ? { stripped_image_slots: options.strippedImageSlots }
-      : {}),
   });
 }
 

@@ -6,6 +6,7 @@
  * requests, and pending/new first-request inputs.
  */
 import { extractCarriedUserRequest } from "@prismshadow/amsp/markers";
+import { userText } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import {
   approximateMessagesTokens,
@@ -17,11 +18,10 @@ import {
 } from "../../llm/context-limits.js";
 import { cloneCanonicalTurn } from "./canonical-turns.js";
 import { approximateCanonicalTurnTokens } from "./mask-observations.js";
-import { buildRetainedSliceSegments } from "./keep-tail.js";
 import { assembleOpeningMessage } from "./opening-assembly.js";
 import type { OpeningAssemblyInput } from "./opening-assembly.js";
 import type { RestoredStateBundle } from "./restore-state.js";
-import type { CanonicalTurn, RetainedSliceSegment } from "./types.js";
+import type { CanonicalTurn } from "./types.js";
 
 export interface HeadroomLimits {
   /** Target model's usable window (`Infinity` when disabled with no usable `context_window`). */
@@ -117,7 +117,8 @@ function cloneRestoredState(bundle: RestoredStateBundle | null): RestoredStateBu
 }
 
 /**
- * Estimates tokens of the single deduplicated projected first-request sequence:
+ * Estimates tokens of the single deduplicated projected first-request sequence using the same
+ * `approximateMessagesTokens` estimator as live request dispatch:
  *   `targetBaseTokens + openingWithoutCarried + retainedTail + carriedItems + newFirstRequestInputs`
  */
 export function estimateFirstRequestTotalTokens(opts: {
@@ -126,46 +127,48 @@ export function estimateFirstRequestTotalTokens(opts: {
   retainedTail: readonly CanonicalTurn[];
   extraPendingInputs: readonly AmspRecord[];
 }): number {
-  let openingTokens = 0;
-  let carriedTokens = 0;
+  const projected: AmspRecord[] = [];
   if (opts.openingMessage !== null) {
     const rawText = (opts.openingMessage.payload as { text?: string }).text ?? "";
     const { openingWithoutCarried, carriedItems } = extractCarriedUserRequest(rawText);
     if (openingWithoutCarried !== "") {
-      openingTokens = Math.ceil(openingWithoutCarried.length / 3) + 4;
+      projected.push(userText(openingWithoutCarried, "harness"));
     }
     for (const item of carriedItems) {
-      carriedTokens += Math.ceil(item.text.length / 3) + 4;
+      projected.push(userText(item.text, item.sender));
     }
   }
-  const retainedTokens = opts.retainedTail.reduce(
-    (sum, t) => sum + approximateCanonicalTurnTokens(t),
-    0,
-  );
-  const extraTokens = approximateMessagesTokens(opts.extraPendingInputs as AmspRecord[]);
-  return opts.targetBaseTokens + openingTokens + retainedTokens + carriedTokens + extraTokens;
+  for (const turn of opts.retainedTail) {
+    projected.push(...turn.userInputs, ...turn.assistant, ...turn.toolOutputs);
+  }
+  for (const extra of opts.extraPendingInputs) {
+    projected.push(extra);
+  }
+  return opts.targetBaseTokens + approximateMessagesTokens(projected);
 }
 
 export interface HeadroomTrimOptions {
   limits: HeadroomLimits;
   targetBaseTokens: number;
-  assembly: Omit<OpeningAssemblyInput, "retainedSegments" | "lateEvictedTurns">;
+  assembly: Omit<OpeningAssemblyInput, "lateEvictedTurns" | "lateExcerptMaxChars">;
   /** True when `summarize` already covered `evictedPrefix` (late-evicted turns from `retainedTail` were NOT in `summarize`). */
   summarizeRanOnEvicted: boolean;
-  sessionId: string;
-  closingShardIndex: number;
-  shardTotalTurns: ReadonlyMap<number, number>;
-  allMaskedSlots: readonly string[];
-  allStrippedImageSlots: readonly string[];
   /** Non-carried extra first-request inputs (e.g. new user message, hook context, steering). */
   extraPendingInputs?: readonly AmspRecord[];
+  /**
+   * When true (Stage 4 closure), protects the upfront-selected `retainedTail` suffix through
+   * closure: optional restoration and oversized prose/focus trim first to fit, and `retainedTail`
+   * is only evicted if the payload still exceeds `hardLimit`. Defaults to `false` (post-closure
+   * pre-Turn-1 input growth, which still trims optional restoration and prose before evicting turns
+   * and preserves bounded excerpts whenever a turn is evicted).
+   */
+  protectRetainedTail?: boolean;
 }
 
 export interface HeadroomTrimResult {
   openingMessage: AmspRecord | null;
   evictedPrefix: CanonicalTurn[];
   retainedTail: CanonicalTurn[];
-  retainedSegments: RetainedSliceSegment[];
   restoredState: RestoredStateBundle | null;
   totalTokens: number;
   minimalTotal: number;
@@ -174,10 +177,12 @@ export interface HeadroomTrimResult {
 }
 
 const MIN_OPENING_BODY_CHARS = 1600;
+const EXCERPT_CHAR_STEPS = [240, 120, 60] as const;
 
 /**
- * Runs the iterative deterministic headroom trim ladder (steps a -> f) until `totalTokens <= softLimit`
- * (and `<= hardLimit`), returning the trimmed opening, surviving `retainedTail`, and overflow flags.
+ * Runs the iterative deterministic headroom trim ladder until `totalTokens <= softLimit`
+ * (and `<= hardLimit`), protecting already-selected `retainedTail` turns ahead of prose/restoration
+ * and preserving bounded excerpts if `hardLimit` overflow genuinely forces tail eviction.
  */
 export function runIterativeHeadroomTrim(opts: HeadroomTrimOptions): HeadroomTrimResult {
   const { limits, targetBaseTokens } = opts;
@@ -186,20 +191,13 @@ export function runIterativeHeadroomTrim(opts: HeadroomTrimOptions): HeadroomTri
   let evictedPrefix = opts.assembly.evictedPrefix.map(cloneCanonicalTurn);
   let retainedTail = opts.assembly.retainedTail.map(cloneCanonicalTurn);
   const lateEvictedTurns: CanonicalTurn[] = [];
+  let lateExcerptMaxChars: number = EXCERPT_CHAR_STEPS[0];
   let restoredState = cloneRestoredState(opts.assembly.restoredState);
   let summaryBody = opts.assembly.summaryBody;
   let customHandoffTemplate = opts.assembly.customHandoffTemplate;
   let focus = opts.assembly.focus;
 
   const rebuild = () => {
-    const segments = buildRetainedSliceSegments(
-      retainedTail,
-      opts.sessionId,
-      opts.closingShardIndex,
-      opts.shardTotalTurns,
-      opts.allMaskedSlots,
-      opts.allStrippedImageSlots,
-    );
     const opening = assembleOpeningMessage({
       ...opts.assembly,
       summaryBody,
@@ -207,9 +205,9 @@ export function runIterativeHeadroomTrim(opts: HeadroomTrimOptions): HeadroomTri
       evictedPrefix,
       retainedTail,
       lateEvictedTurns,
+      lateExcerptMaxChars,
       restoredState,
       focus,
-      retainedSegments: segments,
     });
     const total = estimateFirstRequestTotalTokens({
       targetBaseTokens,
@@ -217,7 +215,7 @@ export function runIterativeHeadroomTrim(opts: HeadroomTrimOptions): HeadroomTri
       retainedTail,
       extraPendingInputs: extraInputs,
     });
-    return { opening, segments, total };
+    return { opening, total };
   };
 
   let current = rebuild();
@@ -228,7 +226,6 @@ export function runIterativeHeadroomTrim(opts: HeadroomTrimOptions): HeadroomTri
       openingMessage: current.opening,
       evictedPrefix,
       retainedTail,
-      retainedSegments: current.segments,
       restoredState,
       totalTokens: current.total,
       minimalTotal: current.total,
@@ -252,7 +249,7 @@ export function runIterativeHeadroomTrim(opts: HeadroomTrimOptions): HeadroomTri
     current = rebuild();
   }
 
-  // Step (b): drop oldest messages from `restore_state.recent_user_messages_tokens` (rechecking `{{USER_MESSAGES}}` automatically in `assembleOpeningMessage`).
+  // Step (b): drop oldest messages from `restore_state.recent_user_messages_tokens`.
   while (
     current.total > limits.softLimit &&
     restoredState !== null &&
@@ -288,51 +285,126 @@ export function runIterativeHeadroomTrim(opts: HeadroomTrimOptions): HeadroomTri
     current = rebuild();
   }
 
-  // Step (e): drop oldest canonical turns from `retained_tail`, recording bounded turn excerpts
-  // when `summarize` did not cover those late-evicted turns, re-checking `recent_files`, and re-serializing pointer.
-  while (current.total > limits.softLimit && retainedTail.length > 0) {
+  // Step (e): trim oversized `summary_body`, `customHandoffTemplate`, and `focus` BEFORE touching
+  // any upfront-selected `retainedTail` turns (so an oversized opening never displaces turns that
+  // were intentionally excluded from summarization). When `retainedTail` is non-empty, allow prose
+  // to shrink down to a small character floor (`80` chars) so dense CJK summaries cannot crowd out
+  // a protected verbatim turn by hitting a high char floor.
+  const baseFloorChars = Number.isFinite(limits.windowCeiling)
+    ? Math.min(MIN_OPENING_BODY_CHARS, Math.max(400, Math.floor(limits.windowCeiling * 0.5)))
+    : MIN_OPENING_BODY_CHARS;
+
+  const trimProseToLimit = (targetLimit: number, floorChars = baseFloorChars): void => {
+    if (current.total <= targetLimit) return;
+    if (summaryBody !== undefined && summaryBody.length > floorChars) {
+      const suffix = "\n… [summary truncated to fit context headroom]";
+      const rawSummary = summaryBody;
+      let hi = rawSummary.length;
+      let lo = Math.min(floorChars, hi);
+      // Fast proportional shrinkage first, then binary search if still over targetLimit.
+      for (let i = 0; i < 6 && current.total > targetLimit && hi > floorChars; i++) {
+        const overshoot = current.total - targetLimit;
+        // Dense CJK text can be ~1.5 tokens/char; shrink proportionally to current total.
+        const ratio = Math.max(0.1, 1 - overshoot / Math.max(1, current.total));
+        const nextLen = Math.max(
+          floorChars,
+          Math.min(hi - 1, Math.floor(Math.min(hi * ratio, hi - Math.max(32, overshoot)))),
+        );
+        if (nextLen >= hi) break;
+        hi = nextLen;
+        summaryBody = `${rawSummary.slice(0, hi)}${suffix}`;
+        current = rebuild();
+      }
+      if (current.total > targetLimit && hi > floorChars) {
+        // Check whether even `floorChars` fits; if so, binary search for the longest fitting prefix.
+        summaryBody = `${rawSummary.slice(0, floorChars)}${suffix}`;
+        current = rebuild();
+        if (current.total <= targetLimit) {
+          lo = floorChars;
+          let bestLen = floorChars;
+          for (let i = 0; i < 8 && lo <= hi; i++) {
+            const mid = Math.floor((lo + hi) / 2);
+            summaryBody = `${rawSummary.slice(0, mid)}${suffix}`;
+            current = rebuild();
+            if (current.total <= targetLimit) {
+              bestLen = mid;
+              lo = mid + 1;
+            } else {
+              hi = mid - 1;
+            }
+          }
+          summaryBody = `${rawSummary.slice(0, bestLen)}${suffix}`;
+          current = rebuild();
+        }
+      }
+    } else if (customHandoffTemplate !== undefined && customHandoffTemplate.length > floorChars) {
+      const rawTemplate = customHandoffTemplate;
+      let hi = rawTemplate.length;
+      for (let i = 0; i < 6 && current.total > targetLimit && hi > floorChars; i++) {
+        const overshoot = current.total - targetLimit;
+        const ratio = Math.max(0.1, 1 - overshoot / Math.max(1, current.total));
+        const nextLen = Math.max(
+          floorChars,
+          Math.min(hi - 1, Math.floor(Math.min(hi * ratio, hi - Math.max(32, overshoot)))),
+        );
+        if (nextLen >= hi) break;
+        hi = nextLen;
+        customHandoffTemplate = `${rawTemplate.slice(0, hi)}\n{{TRACE_PATH}}`;
+        current = rebuild();
+      }
+      if (current.total > targetLimit && hi > floorChars) {
+        customHandoffTemplate = `${rawTemplate.slice(0, floorChars)}\n{{TRACE_PATH}}`;
+        current = rebuild();
+      }
+    }
+
+    if (current.total > targetLimit && focus !== undefined && focus.length > 256) {
+      focus = `${focus.slice(0, 256)}…`;
+      current = rebuild();
+    }
+  };
+
+  // When `retainedTail` is non-empty, trim oversized opening prose toward `softLimit` first, and if
+  // prose alone still pushes past `hardLimit`, allow prose to shrink down to `80` chars before
+  // ever evicting a turn excluded from summarization.
+  if (retainedTail.length > 0) {
+    trimProseToLimit(limits.softLimit, baseFloorChars);
+    if (current.total > limits.hardLimit) {
+      trimProseToLimit(limits.hardLimit, 80);
+    }
+  } else {
+    trimProseToLimit(limits.hardLimit, baseFloorChars);
+  }
+
+  // Step (f): only if still exceeding `hardLimit` (e.g. post-closure input growth or mandatory
+  // base+input pressure), evict oldest turns from `retainedTail` and preserve bounded excerpts
+  // whenever those evicted turns were never summarized (including zero-LLM skips).
+  const tailEvictThreshold = limits.hardLimit;
+  while (current.total > tailEvictThreshold && retainedTail.length > 0) {
     const dropped = retainedTail.shift()!;
     evictedPrefix.push(dropped);
-    if (opts.summarizeRanOnEvicted) {
+    if (opts.summarizeRanOnEvicted || opts.assembly.outcome === "zero_llm") {
       lateEvictedTurns.push(dropped);
     }
     current = rebuild();
   }
-  if (current.total > limits.softLimit && lateEvictedTurns.length > 0) {
-    lateEvictedTurns.length = 0;
-    current = rebuild();
-  }
 
-  // Step (f): truncate oversized `summary_body` or custom fallback prose (preserving concise mandatory openings intact), and finally `focus` if still above `hardLimit`.
-  const minFloorChars = Number.isFinite(limits.windowCeiling)
-    ? Math.min(MIN_OPENING_BODY_CHARS, Math.max(400, Math.floor(limits.windowCeiling * 0.5)))
-    : MIN_OPENING_BODY_CHARS;
-
-  if (current.total > limits.hardLimit) {
-    if (summaryBody !== undefined && summaryBody.length > minFloorChars) {
-      const targetChars = Math.max(
-        minFloorChars,
-        summaryBody.length - Math.max(0, (current.total - limits.softLimit) * 3),
-      );
-      summaryBody = `${summaryBody.slice(0, targetChars)}\n… [summary truncated to fit context headroom]`;
-      current = rebuild();
-      if (current.total > limits.hardLimit && summaryBody.length > minFloorChars) {
-        summaryBody = `${summaryBody.slice(0, minFloorChars)}\n… [summary truncated to fit context headroom]`;
-        current = rebuild();
-      }
-    } else if (
-      customHandoffTemplate !== undefined &&
-      customHandoffTemplate.length > minFloorChars
-    ) {
-      customHandoffTemplate = `${customHandoffTemplate.slice(0, minFloorChars)}\n{{TRACE_PATH}}`;
+  // If bounded excerpts push past `hardLimit`, shrink excerpt size progressively before ever
+  // dropping them; only drop excerpts if the payload still exceeds `windowCeiling`.
+  if (current.total > limits.hardLimit && lateEvictedTurns.length > 0) {
+    for (const cap of EXCERPT_CHAR_STEPS.slice(1)) {
+      if (current.total <= limits.hardLimit) break;
+      lateExcerptMaxChars = cap;
       current = rebuild();
     }
-
-    if (current.total > limits.hardLimit && focus !== undefined && focus.length > 256) {
-      focus = `${focus.slice(0, 256)}…`;
+    if (current.total > limits.windowCeiling && lateEvictedTurns.length > 0) {
+      lateEvictedTurns.length = 0;
       current = rebuild();
     }
   }
+
+  // Final pass on prose/focus against `hardLimit` if eviction added excerpts or prose still exceeds.
+  trimProseToLimit(limits.hardLimit);
 
   const minimalTotal = current.total;
   const exceededHardLimit = Number.isFinite(limits.hardLimit) && current.total > limits.hardLimit;
@@ -343,7 +415,6 @@ export function runIterativeHeadroomTrim(opts: HeadroomTrimOptions): HeadroomTri
     openingMessage: current.opening,
     evictedPrefix,
     retainedTail,
-    retainedSegments: current.segments,
     restoredState,
     totalTokens: current.total,
     minimalTotal,

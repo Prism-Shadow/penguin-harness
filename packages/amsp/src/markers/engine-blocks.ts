@@ -275,7 +275,7 @@ const CONTROLLED_OPENING_TAG_RE = new RegExp(
 );
 
 /** Controlled trailer line prefixes reserved exclusively for the bottom trailer block. */
-const CONTROLLED_TRAILER_LINE_RE = /^([ \t]*)(Retained context slice:|Trace file\b)/gm;
+const CONTROLLED_TRAILER_LINE_RE = /^([ \t]*)(Trace file\b)/gm;
 
 /**
  * Escapes literal opening-envelope closing/opening tags and controlled trailer line prefixes inside

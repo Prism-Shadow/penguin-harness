@@ -2,7 +2,7 @@
  * Cross-model wire projection for canonical turns and pending inputs.
  *
  * When turns produced on one `(provider, modelId)` are seeded onto a different model (such as an
- * out-of-band `summarize.model` or a cross-model `keep_tail` slice), provider-opaque `fidelity`
+ * out-of-band `summarize_model` or a cross-model `retain_tokens` slice), provider-opaque `fidelity`
  * and foreign `thinking` / `inline_thinking` blocks are stripped so the target provider never
  * rejects foreign signatures, `tool_call_id`s are normalized collision-free across `tool_call` and
  * `tool_call_output` pairs, and image items are replaced with text notes when the target model
@@ -18,8 +18,11 @@ const TEXT_ONLY_IMAGE_NOTE = "[image omitted: target model does not accept image
 function sameModel(
   a: { provider: string; modelId: string } | undefined,
   b: { provider: string; modelId: string } | undefined,
+  originVerified: boolean | undefined,
 ): boolean {
-  if (!a || !b) return true;
+  if (originVerified === false) return false;
+  if (!b) return true;
+  if (!a) return false;
   return a.provider === b.provider && a.modelId === b.modelId;
 }
 
@@ -110,7 +113,12 @@ export function projectTurnsForModel(
       stripImagesForTextOnly &&
       (p.type === "image_url" || (p.type === "inline_data" && p.mime_type?.startsWith("image/")))
     ) {
-      return userText(TEXT_ONLY_IMAGE_NOTE);
+      const placeholder = userText(TEXT_ONLY_IMAGE_NOTE);
+      placeholder.timestamp = msg.timestamp;
+      if (typeof p.role === "string" && p.role !== "user") {
+        (placeholder.payload as { role: string }).role = p.role;
+      }
+      return placeholder;
     }
     if (crossModel && p.fidelity !== undefined) {
       const { fidelity: _f, ...rest } = msg.payload as unknown as Record<string, unknown>;
@@ -120,7 +128,7 @@ export function projectTurnsForModel(
   };
 
   const projectedTurns: CanonicalTurn[] = turns.map((turn) => {
-    const crossModel = !sameModel(turn.model, opts.targetModel);
+    const crossModel = !sameModel(turn.model, opts.targetModel, turn.originVerified);
     const turnIdMap = new Map<string, string>();
     const userInputs = turn.userInputs.map((m) => projectUserItem(m, crossModel, turnIdMap));
 
