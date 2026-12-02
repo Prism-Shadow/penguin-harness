@@ -49,6 +49,7 @@
     "@prismshadow/mmsp": "^0.5.12",
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-server": "workspace:*",
+    "@vscode/ripgrep": "^1.18.0",
     "commander": "^13.0.0",
     "detect-libc": "^2.1.2",
     "dotenv": "^17.0.0",
