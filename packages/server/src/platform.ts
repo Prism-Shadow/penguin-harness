@@ -198,6 +198,8 @@ import {
 } from "@prismshadow/penguin-library-project";
 import { ProjectScopeProviderBinding } from "@prismshadow/penguin-library-project/scope-provider";
 import { ScopeModule } from "@prismshadow/penguin-library-scope";
+import type { ServerDataRoot, ServerIdentity } from "@prismshadow/penguin-library-scope/server-identity";
+import { ServerDataRootProvider, ServerIdentityProvider } from "./services/server-identity.js";
 import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
 import {
   AgentState,
@@ -329,6 +331,8 @@ export class Startup {
     SystemClock,
     ConfigPaths,
     RootDataLayout,
+    ServerIdentityProvider,
+    ServerDataRootProvider,
   ],
   exports: [
     Config,
@@ -345,6 +349,8 @@ export class Startup {
     Clock,
     Paths,
     DataLayout,
+    ServerIdentity,
+    ServerDataRoot,
   ],
 })
 export class RuntimeModule {}
