@@ -263,7 +263,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     projectService: api("ProjectsModule", "ProjectLifecycle"),
     access: api("ProjectsModule", "Access"),
     projectConfigService: api("ProjectsModule", "ProjectConfigStore"),
-    modelOAuth: api("ProjectsModule", "ModelOAuth"),
+    modelOAuth: api("ModelAuthModule", "ModelOAuth"),
     agentService: api("AgentsModule", "AgentLifecycle"),
     agentConfigService: api("AgentsModule", "AgentConfig"),
     memoryService: api("AgentsModule", "Memory"),

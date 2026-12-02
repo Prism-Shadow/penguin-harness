@@ -205,7 +205,11 @@ import { ScopeModule } from "@prismshadow/penguin-library-scope";
 import { AgentRunDirsScopeParticipant } from "@prismshadow/penguin-library-agent";
 import { ServerDataRoot, ServerIdentity } from "@prismshadow/penguin-library-scope/server-identity";
 import { ServerDataRootProvider, ServerIdentityProvider } from "./services/server-identity.js";
-import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
+import {
+  ModelOAuth,
+  ModelPromotions,
+  ModelProviderAuthTokens,
+} from "@prismshadow/penguin-library-model";
 import {
   AgentState,
   Schedules,
@@ -388,10 +392,7 @@ export class IdentityModule {}
 @Module({
   children: [
     ProjectsRepo,
-    ModelPromotionsRepo,
-    ModelProviderAuthTokensRepo,
     MembersRepo,
-    AgentsRepo,
     ProjectAccess,
     ProjectNotifierProvider,
     SystemAgentAppData,
@@ -400,21 +401,13 @@ export class IdentityModule {}
     ProjectServiceProvider,
     ProjectConfigServiceProvider,
     ProjectScopeProviderBinding,
-    ModelOAuthProvider,
-    PlatformAuthProvider,
-    ModelScopeAuthProvider,
   ],
   exports: [
     Projects,
     Members,
-    AgentIndex,
     Access,
     ProjectLifecycle,
     ProjectConfigStore,
-    ModelProviderAuthTokens,
-    ModelOAuth,
-    PlatformAuth,
-    ModelScopeAuth,
     InitialProjectProvisioner,
     ProjectEvents,
     AppData,
@@ -422,6 +415,18 @@ export class IdentityModule {}
   ],
 })
 export class ProjectsModule {}
+
+@Module({
+  children: [
+    ModelPromotionsRepo,
+    ModelProviderAuthTokensRepo,
+    ModelOAuthProvider,
+    PlatformAuthProvider,
+    ModelScopeAuthProvider,
+  ],
+  exports: [ModelPromotions, ModelProviderAuthTokens, ModelOAuth, PlatformAuth, ModelScopeAuth],
+})
+export class ModelAuthModule {}
 
 @Module({
   children: [
@@ -551,6 +556,7 @@ export class TracesModule {}
   children: [
     AgentConfigServiceProvider,
     SnapshotServiceProvider,
+    AgentsRepo,
     AgentServiceProvider,
     DeletingFoldersService,
     MemoryServiceProvider,
@@ -558,7 +564,15 @@ export class TracesModule {}
     AgentRunDirsScopeParticipant,
     AgentRoutes,
   ],
-  exports: [AgentConfig, Snapshots, AgentLifecycle, Memory, DeletingFolders, AgentSkills],
+  exports: [
+    AgentIndex,
+    AgentConfig,
+    Snapshots,
+    AgentLifecycle,
+    Memory,
+    DeletingFolders,
+    AgentSkills,
+  ],
 })
 export class AgentsModule {}
 
@@ -695,6 +709,7 @@ export class PluginModulesModule {}
     PluginIndexModule,
     IdentityModule,
     ProjectsModule,
+    ModelAuthModule,
     SessionRuntimeModule,
     ObservabilityModule,
     TracesModule,

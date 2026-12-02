@@ -70,8 +70,17 @@ import {
   type TieredRates,
 } from "@prismshadow/penguin-library-trace/cost";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
-import { Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import { Component, Interface, Use } from "@prismshadow/penguin-core/kernel";
+
+/** Structural pricing lookup satisfied by ProjectConfigStore. */
+@Interface()
+export abstract class UsagePricing {
+  abstract getPricing(
+    projectId: string,
+    provider: string,
+    modelId: string,
+  ): Promise<TieredRates | undefined>;
+}
 
 /**
  * Number of most-recent rows kept in the error detail table. Also the page size the whole
@@ -123,7 +132,7 @@ function refKey(provider: string, modelId: string): string {
 export class UsageService implements UsageQueries {
   @Use() private readonly usage!: UsageStore;
   @Use() private readonly errors!: ErrorLog;
-  @Use() private readonly projectConfig!: ProjectConfigStore;
+  @Use() private readonly projectConfig!: UsagePricing;
   @Use() private readonly clock!: UsageClock;
   private lookupPricing: PricingLookup = (projectId, provider, modelId) =>
     this.projectConfig.getPricing(projectId, provider, modelId);

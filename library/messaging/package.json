@@ -197,7 +197,6 @@
     "@prismshadow/penguin-library-session": "workspace:*",
     "@prismshadow/penguin-library-setting": "workspace:*",
     "@prismshadow/penguin-library-observability": "workspace:*",
-    "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-workspace": "workspace:*",
     "@prismshadow/a2ui": "workspace:*",
     "hono": "4.13.13",

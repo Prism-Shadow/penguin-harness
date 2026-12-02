@@ -94,13 +94,16 @@ import { registerScanRoutes, type MessagingScanFlow, type ScanRouteHost } from "
 import type { MessagingBridge } from "./bridge.js";
 import type { MessagingBindings } from "./messaging.js";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
-import type { Access } from "@prismshadow/penguin-library-project";
+export interface MessagingProjectAccess {
+  requireProjectAccess(userId: string, projectId: string): unknown;
+  requireProjectOwner(userId: string, projectId: string): unknown;
+}
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface MessagingRouteDeps {
   messaging: MessagingBridge;
   messagingRepo: MessagingBindings;
-  access: Access;
+  access: MessagingProjectAccess;
   /** The contributed scan-to-connect flows, one per channel that binds by scanning a QR code. */
   scanFlows: readonly MessagingScanFlow[];
   sessionsRepo: SessionIndex;
