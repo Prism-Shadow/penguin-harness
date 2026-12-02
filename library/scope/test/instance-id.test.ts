@@ -11,7 +11,6 @@ import {
   isSelfRoutingInstanceId,
   isValidInstanceIdDate,
   parseInstanceId,
-  tryDecodeInstancePayload,
 } from "../src/instance-id.js";
 import { SERVER_ID_MAX } from "../src/server-id.js";
 
@@ -58,10 +57,10 @@ describe("instance payload (80-bit packing)", () => {
   });
 
   it("answers null in the try form for junk", () => {
-    expect(tryDecodeInstancePayload("11111111111111")).toEqual({ serverId: 0, random: 0 });
-    expect(tryDecodeInstancePayload("deadbeef")).toBeNull();
-    expect(tryDecodeInstancePayload("01111111111111")).toBeNull();
-    expect(tryDecodeInstancePayload("1111111111111")).toBeNull(); // 13 chars
+    expect(decodeInstancePayload("11111111111111")).toEqual({ serverId: 0, random: 0 });
+    expect(() => decodeInstancePayload("deadbeef")).toThrow();
+    expect(() => decodeInstancePayload("01111111111111")).toThrow();
+    expect(() => decodeInstancePayload("1111111111111")).toThrow(); // 13 chars
   });
 });
 

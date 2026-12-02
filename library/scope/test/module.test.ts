@@ -11,7 +11,6 @@ const providerDouble = (kind: string): ScopeProvider => ({
   kind,
   parse: () => null,
   resolve: async () => null,
-  authorize: async () => false,
 });
 
 const participantDouble = (): ScopeLifecycleParticipant => ({});

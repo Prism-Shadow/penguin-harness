@@ -7,9 +7,7 @@ import {
   isValidServerIdValue,
   SERVER_ID_CHARS,
   SERVER_ID_MAX,
-  tryDecodeServerId,
 } from "../src/server-id.js";
-import { BASE58_ALPHABET } from "../src/base58.js";
 
 describe("encodeServerId", () => {
   it("always answers exactly 9 characters", () => {
@@ -18,7 +16,7 @@ describe("encodeServerId", () => {
     for (const value of edges) {
       const text = encodeServerId(value);
       expect(text.length).toBe(SERVER_ID_CHARS);
-      expect([...text].every((ch) => BASE58_ALPHABET.includes(ch))).toBe(true);
+      expect(decodeServerId(text)).toBe(Number(value));
     }
   });
 
@@ -60,10 +58,10 @@ describe("decodeServerId", () => {
   });
 
   it("answers null instead of throwing in the try form", () => {
-    expect(tryDecodeServerId(encodeServerId(123456789))).toBe(123456789);
-    expect(tryDecodeServerId("zzzzzzzzz")).toBeNull();
-    expect(tryDecodeServerId("")).toBeNull();
-    expect(tryDecodeServerId("deadbeef1")).toBeNull();
+    expect(isValidServerIdText(encodeServerId(123456789))).toBe(true);
+    expect(isValidServerIdText("zzzzzzzzz")).toBe(false);
+    expect(isValidServerIdText("")).toBe(false);
+    expect(isValidServerIdText("deadbeef1")).toBe(false);
   });
 });
 

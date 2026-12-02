@@ -7,12 +7,12 @@ through) and the dual identity a resource carries inside it: the readable **Reso
 `(serverId, scopeUid, kind, resourceUid)` tuple caches, subscriptions and cross-node
 routing key by) — plus the registry module that lets `project`, `machines`, `organization`
 and whoever comes next register their dimension upward, without this package importing any
-of them. Its only dependency is `@prismshadow/penguin-core`.
+of them. Its dependencies are `@prismshadow/penguin-core` and `@scure/base`.
 
 ## What lives here
 
-- `src/base58.ts` — Base58 over the Bitcoin alphabet, and the fixed-width encode/decode
-  the two PRFC-0029 encodings build on.
+- `src/base58.ts` — a thin wrapper over `@scure/base`: the fixed-width Base58 encode/decode
+  the two PRFC-0029 encodings build on (pad to the exact width, refuse overflow).
 - `src/server-id.ts` — the 48-bit `serverId`, fixed-width 9-character Base58: encode,
   decode, validate, generate.
 - `src/instance-id.ts` — the self-routing generated ids `<kind>-YYYY-MM-DD-<14-char>`,
@@ -22,32 +22,31 @@ of them. Its only dependency is `@prismshadow/penguin-core`.
   and its parser; at most one container per kind — a repeated kind is malformed, not a
   deeper address.
 - `src/resource-ref.ts` — the `ResourceRef`, the readable address
-  `<scope>/<kind>/<id>`: format, parse, key, compare, and nothing immutable about it.
+  `<scope>/<kind>/<id>`: format, parse, compare, and nothing immutable about it.
 - `src/qid.ts` — the `Qid`, its canonical text
   `qid:<serverId9>/<scopeUid>/<kind>/<resourceUid>[@<vers>]` and parser, plus `qidFromRef`
   bridging a readable ref to the owner-minted uids. Where the ref follows a rename, the Qid
   does not.
 - `src/provider.ts` — the `ScopeProvider` contract (`kind`, `parse`, `resolve` with the
-  resolved parent prefix, `hasMembership?`, `authorize`, `resolveLayout?`), the slot's code
-  half. Membership (belonging) and capability (doing) are deliberately separate answers.
-- `src/registry.ts` — the `ScopeRegistry` interface, its slots (`ScopeRegistrySlots`:
-  `ScopeModule.providers`, `ScopeModule.lifecycle`), and the default registry; authorize
-  and membership validate every input before a provider is consulted.
+  resolved parent prefix, `resolveLayout?`), the slot's code half. Addressing alone:
+  granting capabilities belongs to the PRFC-0026 layer, not to a scope provider.
+- `src/registry.ts` — the `ScopeRegistry` interface (parse, validate, resolve, layout), its
+  slots (`ScopeRegistrySlots`: `ScopeModule.providers`, `ScopeModule.lifecycle`), and the
+  default registry.
 - `src/lifecycle.ts` — the unified cascade-deletion slot: `onScopeDeleting` /
   `onScopeDeleted` participants plus the owner-supplied `performDelete` that runs exactly
   once between the two phases — deleting in contribution order (a throw aborts before the
   owner touches anything), a failed removal skips cleanup entirely, and cleanup runs in
   reverse with failures collected.
-- `src/access.ts`, `src/layout.ts` — the narrow `ScopeAccess` capability projection
-  (PRFC-0026 / PRFC-0030) and `ScopeLayout` contracts.
+- `src/layout.ts` — the `ScopeLayout` contract.
 - `src/module.ts` — the `ScopeModule` tree node that turns slot contributions into the
   registry and lifecycle services.
 
 ## Who registers
 
 `library/project` contributes the first provider (`ProjectScopeProvider`, the `project`
-dimension: membership and declared `project.*` capabilities through the same owner/member
-check the project routes use, layout through the Project folder port). The server mounts
-`ScopeModule` beside the domain groups; a domain adds one `@Component` declaring
+dimension: parse by the repo's id rule, resolve through `Projects`, layout through the
+Project folder port). The server mounts `ScopeModule` beside the domain groups; a domain
+adds one `@Component` declaring
 `contributes: { "ScopeModule.providers": [{ id, kind }] }` with the provider bound as the
 code half.

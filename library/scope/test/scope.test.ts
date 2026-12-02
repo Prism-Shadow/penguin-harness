@@ -3,10 +3,8 @@ import {
   formatScope,
   isValidScope,
   parseScope,
-  scopeKey,
   scopeOf,
   scopesEqual,
-  tryParseScope,
   type Scope,
   type ScopeContainer,
 } from "../src/scope.js";
@@ -64,11 +62,6 @@ describe("parseScope", () => {
     expect(() => parseScope(`@${SERVER}/project/penguin//org/acme`)).toThrow(ScopeParseError);
     expect(() => parseScope(`@${SERVER}/Project/penguin`)).toThrow(ScopeParseError);
   });
-
-  it("answers null in the try form", () => {
-    expect(tryParseScope(`@${SERVER}/project/penguin`)).not.toBeNull();
-    expect(tryParseScope("project/penguin")).toBeNull();
-  });
 });
 
 describe("isValidScope", () => {
@@ -121,11 +114,11 @@ describe("isValidScope", () => {
   });
 });
 
-describe("scopeKey / scopesEqual", () => {
-  it("keys by canonical text and compares structurally", () => {
+describe("scopesEqual", () => {
+  it("compares structurally, by canonical text", () => {
     const built = scopeOf(0xa11ce, [{ kind: "project", id: "penguin" }]);
     const parsed: Scope = parseScope(`@${SERVER}/project/penguin`);
-    expect(scopeKey(built)).toBe(`@${SERVER}/project/penguin`);
+    expect(formatScope(built)).toBe(`@${SERVER}/project/penguin`);
     expect(scopesEqual(built, parsed)).toBe(true);
     expect(scopesEqual(built, scopeOf(0xa11ce))).toBe(false);
     expect(scopesEqual(built, scopeOf(0xa11ce, [{ kind: "org", id: "acme" }]))).toBe(false);

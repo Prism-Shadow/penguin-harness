@@ -12,7 +12,7 @@
  * null for it instead of throwing, because an id without the encoded owner simply does not
  * carry one.
  */
-import { decodeFixedBase58, encodeFixedBase58, isBase58Text } from "./base58.js";
+import { decodeFixedBase58, encodeFixedBase58 } from "./base58.js";
 import { SERVER_ID_BYTES, isValidServerIdValue } from "./server-id.js";
 
 /** The suffix's width in bytes: serverId (6) || random (4). */
@@ -29,36 +29,25 @@ export const INSTANCE_ID_CHARS = 14;
 /** What a generated instance may be named: lowercase letters and digits, hyphens between words, no leading digit or trailing hyphen. */
 export const INSTANCE_KIND_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z][a-z0-9]*)*$/;
 
-const KIND_SOURCE = INSTANCE_KIND_PATTERN.source.replace(/^\^|\$/g, "");
-const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
-const INSTANCE_ID_PATTERN = new RegExp(
-  `^(${KIND_SOURCE})-(\\d{4}-\\d{2}-\\d{2})-([${ALPHABET}]{${INSTANCE_ID_CHARS}})$`,
-);
-/** The legacy generated id: the same shape with the old 8-hex suffix. */
-const LEGACY_INSTANCE_ID_PATTERN = new RegExp(
-  `^(${KIND_SOURCE})-(\\d{4}-\\d{2}-\\d{2})-([0-9a-f]{8})$`,
-);
-
 const INSTANCE_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-const INSTANCE_MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+/** The legacy generated id's suffix: the old 8-hex form. */
+const LEGACY_SUFFIX_PATTERN = /^[0-9a-f]{8}$/;
 
 /**
  * Whether `date` is a real UTC calendar day written `YYYY-MM-DD`: years `0000`–`9999`, months
  * `01`–`12`, and a day that exists in that month — leap years included, so `2024-02-29` is a
  * date while `2026-02-30` is not. The one validator every instance id's date segment goes
- * through, shared by formatting, generating and parsing.
+ * through, shared by formatting, generating and parsing: build the `Date` from the parts and
+ * let the round-trip through `toISOString` reject anything the calendar rolled over.
+ * (`Date.UTC` maps years 0–99 onto 1900+, so the real year is set explicitly afterwards.)
  */
 export function isValidInstanceIdDate(date: string): boolean {
   if (typeof date !== "string") return false;
   const match = INSTANCE_DATE_PATTERN.exec(date);
   if (match === null) return false;
-  const year = Number(match[1]);
-  const month = Number(match[2]);
-  const day = Number(match[3]);
-  if (month < 1 || month > 12) return false;
-  const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-  const monthDays = month === 2 && isLeap ? 29 : INSTANCE_MONTH_DAYS[month - 1]!;
-  return day >= 1 && day <= monthDays;
+  const parsed = new Date(Date.UTC(2000, Number(match[2]) - 1, Number(match[3])));
+  parsed.setUTCFullYear(Number(match[1]));
+  return parsed.toISOString().slice(0, 10) === date;
 }
 
 /** One decoded suffix: who owns the resource, and its per-server per-day random bits. */
@@ -83,19 +72,6 @@ export interface InstanceIdOptions {
   random?: Uint8Array;
 }
 
-function formatDateUtc(date: Date): string {
-  const year = String(date.getUTCFullYear()).padStart(4, "0");
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  return `${year}-${month}-${day}`;
-}
-
-function numberFromBytes(bytes: Uint8Array): number {
-  let value = 0n;
-  for (const byte of bytes) value = (value << 8n) | BigInt(byte);
-  return Number(value);
-}
-
 function isValidRandomValue(random: number | bigint): boolean {
   if (typeof random === "number") {
     return Number.isSafeInteger(random) && random >= 0 && random < 2 ** INSTANCE_RANDOM_BITS;
@@ -115,16 +91,12 @@ export function encodeInstancePayload(serverId: number | bigint, random: number 
     throw new RangeError(`random must be a 32-bit unsigned integer, got ${random}`);
   }
   const bytes = new Uint8Array(INSTANCE_ID_BYTES);
-  let high = BigInt(serverId);
-  let low = BigInt(random);
-  for (let i = SERVER_ID_BYTES - 1; i >= 0; i--) {
-    bytes[i] = Number(high & 0xffn);
-    high >>= 8n;
-  }
-  for (let i = INSTANCE_ID_BYTES - 1; i >= SERVER_ID_BYTES; i--) {
-    bytes[i] = Number(low & 0xffn);
-    low >>= 8n;
-  }
+  const view = new DataView(bytes.buffer);
+  const high = BigInt(serverId);
+  view.setUint16(0, Number(high >> 32n), false);
+  view.setUint16(2, Number((high >> 16n) & 0xffffn), false);
+  view.setUint16(4, Number(high & 0xffffn), false);
+  view.setUint32(SERVER_ID_BYTES, Number(BigInt(random)), false);
   return encodeFixedBase58(bytes, INSTANCE_ID_CHARS);
 }
 
@@ -136,14 +108,17 @@ export function decodeInstancePayload(suffix: string): InstancePayload {
     );
   }
   const bytes = decodeFixedBase58(suffix, INSTANCE_ID_BYTES, INSTANCE_ID_CHARS);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   return {
-    serverId: numberFromBytes(bytes.subarray(0, SERVER_ID_BYTES)),
-    random: numberFromBytes(bytes.subarray(SERVER_ID_BYTES)),
+    serverId:
+      view.getUint16(0, false) * 2 ** 32 +
+      view.getUint16(2, false) * 2 ** 16 +
+      view.getUint16(4, false),
+    random: view.getUint32(SERVER_ID_BYTES, false),
   };
 }
 
-/** The non-throwing {@link decodeInstancePayload}: null for any other shape. */
-export function tryDecodeInstancePayload(suffix: string): InstancePayload | null {
+function decodeInstancePayloadOrNull(suffix: string): InstancePayload | null {
   try {
     return decodeInstancePayload(suffix);
   } catch {
@@ -158,13 +133,13 @@ export function formatInstanceId(kind: string, date: Date, suffix: string): stri
       `an instance kind must match ${INSTANCE_KIND_PATTERN.source}, got '${kind}'`,
     );
   }
-  const dateText = formatDateUtc(date);
+  const dateText = date.toISOString().slice(0, 10);
   if (!isValidInstanceIdDate(dateText)) {
     throw new TypeError(
       `an instance id's date is a UTC calendar day YYYY-MM-DD, got '${dateText}'`,
     );
   }
-  if (tryDecodeInstancePayload(suffix) === null) {
+  if (decodeInstancePayloadOrNull(suffix) === null) {
     throw new TypeError(
       `an instance payload encodes as exactly ${INSTANCE_ID_CHARS} Base58 characters under 2^${INSTANCE_ID_BITS}, got '${suffix}'`,
     );
@@ -178,37 +153,48 @@ export function generateInstanceId(
   kind: string,
   options: InstanceIdOptions = {},
 ): string {
-  let random = options.random;
-  if (random === undefined) {
-    random = new Uint8Array(INSTANCE_RANDOM_BYTES);
-    globalThis.crypto.getRandomValues(random);
-  }
+  const random = options.random ?? new Uint8Array(INSTANCE_RANDOM_BYTES);
   if (random.length !== INSTANCE_RANDOM_BYTES) {
     throw new TypeError(
       `random must be exactly ${INSTANCE_RANDOM_BYTES} bytes, got ${random.length}`,
     );
   }
+  if (options.random === undefined) globalThis.crypto.getRandomValues(random);
   return formatInstanceId(
     kind,
     options.date ?? new Date(),
-    encodeInstancePayload(serverId, numberFromBytes(random)),
+    encodeInstancePayload(
+      serverId,
+      new DataView(random.buffer, random.byteOffset, random.byteLength).getUint32(0, false),
+    ),
   );
+}
+
+/**
+ * Splits `<kind>-YYYY-MM-DD-<suffix>` from the right: the date's two hyphens fix the last
+ * four segments, and the kind — itself hyphenated — is everything before them. Null when the
+ * date segment is not a real calendar day.
+ */
+function parseInstanceParts(id: string): { kind: string; date: string; suffix: string } | null {
+  if (typeof id !== "string") return null;
+  const segments = id.split("-");
+  if (segments.length < 4) return null;
+  const suffix = segments.pop()!;
+  const day = segments.pop()!;
+  const month = segments.pop()!;
+  const year = segments.pop()!;
+  const date = `${year}-${month}-${day}`;
+  if (!isValidInstanceIdDate(date)) return null;
+  return { kind: segments.join("-"), date, suffix };
 }
 
 /** Parses a self-routing instance id; null for anything else (a legacy id, a bare suffix, any other text). */
 export function parseInstanceId(id: string): ParsedInstanceId | null {
-  const match = INSTANCE_ID_PATTERN.exec(id);
-  if (match === null) return null;
-  if (!isValidInstanceIdDate(match[2]!)) return null;
-  const payload = tryDecodeInstancePayload(match[3]!);
+  const parts = parseInstanceParts(id);
+  if (parts === null || !INSTANCE_KIND_PATTERN.test(parts.kind)) return null;
+  const payload = decodeInstancePayloadOrNull(parts.suffix);
   if (payload === null) return null;
-  return {
-    kind: match[1]!,
-    date: match[2]!,
-    suffix: match[3]!,
-    serverId: payload.serverId,
-    random: payload.random,
-  };
+  return { ...parts, ...payload };
 }
 
 /** Whether `id` carries its owner in the suffix (the self-routing form). */
@@ -222,8 +208,12 @@ export function isSelfRoutingInstanceId(id: string): boolean {
  * legacy: it is just a broken id.
  */
 export function isLegacyInstanceId(id: string): boolean {
-  const match = LEGACY_INSTANCE_ID_PATTERN.exec(id);
-  return match !== null && isValidInstanceIdDate(match[2]!);
+  const parts = parseInstanceParts(id);
+  return (
+    parts !== null &&
+    INSTANCE_KIND_PATTERN.test(parts.kind) &&
+    LEGACY_SUFFIX_PATTERN.test(parts.suffix)
+  );
 }
 
 /**
@@ -233,8 +223,8 @@ export function isLegacyInstanceId(id: string): boolean {
  */
 export function extractServerId(id: string): number | null {
   if (typeof id !== "string") return null;
-  if (id.length === INSTANCE_ID_CHARS && isBase58Text(id)) {
-    return tryDecodeInstancePayload(id)?.serverId ?? null;
+  if (id.length === INSTANCE_ID_CHARS) {
+    return decodeInstancePayloadOrNull(id)?.serverId ?? null;
   }
   return parseInstanceId(id)?.serverId ?? null;
 }

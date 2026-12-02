@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DefaultScopeRegistry, type RegisteredScopeProvider } from "../src/registry.js";
 import { scopeOf, type Scope, type ScopeContainer } from "../src/scope.js";
-import type {
-  ScopeDimensionAuthorizeRequest,
-  ScopeProvider,
-  ScopeResolutionContext,
-} from "../src/provider.js";
+import type { ScopeProvider } from "../src/provider.js";
 import type { ScopeLayout } from "../src/layout.js";
 import {
   UnknownScopeDimensionError,
@@ -14,7 +10,6 @@ import {
 } from "../src/errors.js";
 
 const SERVER = encodeServerIdOf(0xa11ce);
-const NO_CTX: ScopeResolutionContext = {};
 
 function encodeServerIdOf(value: number): string {
   // keep the test readable without importing the server-id module everywhere
@@ -26,11 +21,10 @@ function fakeProvider(overrides: Partial<ScopeProvider> & { kind: string }): Sco
   return {
     parse: (segment: string) =>
       /^[a-z]+$/.test(segment) ? { kind: overrides.kind, id: segment } : null,
-    resolve: async (container: ScopeContainer, _parentPrefix, _ctx) => ({
+    resolve: async (container: ScopeContainer, _parentPrefix) => ({
       kind: container.kind,
       id: container.id,
     }),
-    authorize: async () => true,
     ...overrides,
   };
 }
@@ -119,14 +113,8 @@ describe("parse / validate", () => {
       ],
     };
     expect(() => registry.validate(doubled)).toThrow(ScopeParseError);
-    await expect(registry.resolve(doubled, NO_CTX)).rejects.toBeInstanceOf(ScopeParseError);
-    await expect(
-      registry.authorize({ scope: doubled, capability: "x", actorId: "u" }),
-    ).rejects.toBeInstanceOf(TypeError);
-    await expect(registry.membership({ scope: doubled, actorId: "u" })).rejects.toBeInstanceOf(
-      TypeError,
-    );
-    await expect(registry.layout(doubled, NO_CTX)).rejects.toBeInstanceOf(ScopeParseError);
+    await expect(registry.resolve(doubled)).rejects.toBeInstanceOf(ScopeParseError);
+    await expect(registry.layout(doubled)).rejects.toBeInstanceOf(ScopeParseError);
   });
 });
 
@@ -137,7 +125,7 @@ describe("resolve", () => {
       { kind: "project", id: "penguin" },
       { kind: "org", id: "acme" },
     ]);
-    const resolved = await registry.resolve(scope, NO_CTX);
+    const resolved = await registry.resolve(scope);
     expect(resolved.scope).toEqual(scope);
     expect(resolved.containers).toEqual([
       { kind: "project", id: "penguin" },
@@ -167,7 +155,6 @@ describe("resolve", () => {
         { kind: "project", id: "penguin" },
         { kind: "org", id: "acme" },
       ]),
-      NO_CTX,
     );
     expect(seen).toEqual(["project parent=[]", `org parent=[{"kind":"project","id":"penguin"}]`]);
   });
@@ -179,7 +166,6 @@ describe("resolve", () => {
     });
     const resolved = await registryWith(provider).resolve(
       scopeOf(SERVER, [{ kind: "project", id: "penguin" }]),
-      NO_CTX,
     );
     expect(resolved.containers[0]).toEqual({ kind: "project", id: "penguin", title: "Penguin" });
   });
@@ -188,253 +174,15 @@ describe("resolve", () => {
     const provider = fakeProvider({ kind: "project", resolve: async () => null });
     const registry = registryWith(provider);
     await expect(
-      registry.resolve(scopeOf(SERVER, [{ kind: "project", id: "ghost" }]), NO_CTX),
+      registry.resolve(scopeOf(SERVER, [{ kind: "project", id: "ghost" }])),
     ).rejects.toBeInstanceOf(UnresolvedScopeError);
   });
 
   it("throws unknown-dimension without touching any provider", async () => {
     const registry = registryWith(fakeProvider({ kind: "project" }));
     await expect(
-      registry.resolve(scopeOf(SERVER, [{ kind: "ghost", id: "x" }]), NO_CTX),
+      registry.resolve(scopeOf(SERVER, [{ kind: "ghost", id: "x" }])),
     ).rejects.toBeInstanceOf(UnknownScopeDimensionError);
-  });
-});
-
-describe("membership", () => {
-  it("intersects the dimensions that declare hasMembership, ignoring the ones that do not", async () => {
-    const granted: Record<string, boolean> = { project: true, org: true };
-    const project = fakeProvider({
-      kind: "project",
-      hasMembership: async () => granted.project!,
-    });
-    const org = fakeProvider({ kind: "org" }); // declares no membership: takes no part
-    const registry = registryWith(project, org);
-    const scope = scopeOf(SERVER, [
-      { kind: "project", id: "penguin" },
-      { kind: "org", id: "acme" },
-    ]);
-    expect(await registry.membership({ scope, actorId: "u1" })).toBe(true);
-    granted.project = false;
-    expect(await registry.membership({ scope, actorId: "u1" })).toBe(false);
-  });
-
-  it("denies when any declaring dimension denies, and stops asking after the first", async () => {
-    let orgAsked = 0;
-    const registry = registryWith(
-      fakeProvider({ kind: "project", hasMembership: async () => false }),
-      fakeProvider({
-        kind: "org",
-        hasMembership: async () => {
-          orgAsked += 1;
-          return true;
-        },
-      }),
-    );
-    expect(
-      await registry.membership({
-        scope: scopeOf(SERVER, [
-          { kind: "project", id: "penguin" },
-          { kind: "org", id: "acme" },
-        ]),
-        actorId: "u1",
-      }),
-    ).toBe(false);
-    expect(orgAsked).toBe(0);
-  });
-
-  it("answers the bare server root as inside for everyone", async () => {
-    const registry = registryWith(fakeProvider({ kind: "project" }));
-    expect(await registry.membership({ scope: scopeOf(SERVER) })).toBe(true);
-    expect(await registry.membership({ scope: scopeOf(SERVER), actorId: undefined })).toBe(true);
-  });
-
-  it("hands the provider the acting actorId only", async () => {
-    let seenActor: string | undefined = "sentinel";
-    const registry = registryWith(
-      fakeProvider({
-        kind: "project",
-        hasMembership: async (_container, ctx) => {
-          seenActor = ctx.actorId;
-          return true;
-        },
-      }),
-    );
-    await registry.membership({ scope: scopeOf(SERVER, [{ kind: "project", id: "penguin" }]) });
-    expect(seenActor).toBeUndefined();
-    await registry.membership({
-      scope: scopeOf(SERVER, [{ kind: "project", id: "penguin" }]),
-      actorId: "u9",
-    });
-    expect(seenActor).toBe("u9");
-  });
-
-  it("validates the scope and the actorId before any provider runs (MAJOR-4)", async () => {
-    let asked = 0;
-    const registry = registryWith(
-      fakeProvider({
-        kind: "project",
-        hasMembership: async () => {
-          asked += 1;
-          return true;
-        },
-      }),
-    );
-    await expect(
-      registry.membership({
-        scope: scopeOf(SERVER, [{ kind: "ghost", id: "x" }]) as Scope,
-        actorId: "u",
-      }),
-    ).rejects.toBeInstanceOf(UnknownScopeDimensionError);
-    await expect(
-      registry.membership({
-        scope: scopeOf(SERVER, [{ kind: "project", id: "penguin" }]),
-        actorId: "",
-      }),
-    ).rejects.toBeInstanceOf(TypeError);
-    expect(asked).toBe(0);
-  });
-});
-
-describe("authorize", () => {
-  it("delegates per container and grants only when every dimension grants", async () => {
-    const grants: Record<string, boolean> = { project: true, org: true };
-    const questionOf =
-      (provider: { kind: string }) => async (req: ScopeDimensionAuthorizeRequest) => {
-        expect(req.container.kind).toBe(provider.kind);
-        return grants[provider.kind]!;
-      };
-    const registry = registryWith(
-      fakeProvider({ kind: "project", authorize: questionOf({ kind: "project" }) }),
-      fakeProvider({ kind: "org", authorize: questionOf({ kind: "org" }) }),
-    );
-    const scope = scopeOf(SERVER, [
-      { kind: "project", id: "penguin" },
-      { kind: "org", id: "acme" },
-    ]);
-    const req = { scope, capability: "session.read", actorId: "u1" };
-    expect(await registry.authorize(req)).toBe(true);
-    grants.org = false;
-    expect(await registry.authorize(req)).toBe(false);
-  });
-
-  it("denies at the first dimension that refuses", async () => {
-    let asked = 0;
-    const registry = registryWith(
-      fakeProvider({ kind: "project", authorize: async () => false }),
-      fakeProvider({
-        kind: "org",
-        authorize: async () => {
-          asked += 1;
-          return true;
-        },
-      }),
-    );
-    const answered = await registry.authorize({
-      scope: scopeOf(SERVER, [
-        { kind: "project", id: "penguin" },
-        { kind: "org", id: "acme" },
-      ]),
-      capability: "session.read",
-      actorId: "u1",
-    });
-    expect(answered).toBe(false);
-    expect(asked).toBe(0); // the outermost dimension denied; the inner one was never consulted
-  });
-
-  it("grants the bare server root, where no dimension has a say", async () => {
-    const registry = registryWith(fakeProvider({ kind: "project" }));
-    expect(
-      await registry.authorize({
-        scope: scopeOf(SERVER),
-        capability: "server.read",
-        actorId: "u1",
-      }),
-    ).toBe(true);
-  });
-
-  it("throws unknown-dimension instead of silently granting", async () => {
-    const registry = registryWith(fakeProvider({ kind: "project" }));
-    await expect(
-      registry.authorize({
-        scope: scopeOf(SERVER, [{ kind: "ghost", id: "x" }]),
-        capability: "x",
-        actorId: "u1",
-      }),
-    ).rejects.toBeInstanceOf(UnknownScopeDimensionError);
-  });
-
-  it("rejects malformed capability or actorId before invoking provider.parse() (R2 MAJOR-2)", async () => {
-    let parseCalls = 0;
-    const provider = fakeProvider({
-      kind: "project",
-      parse: (id) => {
-        parseCalls++;
-        return { kind: "project", id };
-      },
-    });
-    const registry = registryWith(provider);
-    const scope = scopeOf(SERVER, [{ kind: "project", id: "penguin" }]);
-    await expect(
-      registry.authorize({ scope, capability: "", actorId: "u" }),
-    ).rejects.toBeInstanceOf(TypeError);
-    await expect(
-      registry.authorize({ scope, capability: "project.read", actorId: "" }),
-    ).rejects.toBeInstanceOf(TypeError);
-    await expect(registry.membership({ scope, actorId: "" })).rejects.toBeInstanceOf(TypeError);
-    expect(parseCalls).toBe(0);
-
-    // Prototype getters on request objects survive forwarding to provider (R3 MINOR-2)
-    let seenCap: string | undefined;
-    let seenActor: string | undefined;
-    const reg2 = registryWith(
-      fakeProvider({
-        kind: "project",
-        authorize: async (q) => {
-          seenCap = q.capability;
-          seenActor = q.actorId;
-          return true;
-        },
-      }),
-    );
-    const protoReq = Object.create({ scope, capability: "project.read", actorId: "alice" });
-    expect(await reg2.authorize(protoReq)).toBe(true);
-    expect(seenCap).toBe("project.read");
-    expect(seenActor).toBe("alice");
-  });
-
-  it("validates scope, capability and actorId at the start, before invoking any provider (MAJOR-4)", async () => {
-    let asked = 0;
-    const registry = registryWith(
-      fakeProvider({
-        kind: "project",
-        authorize: async () => {
-          asked += 1;
-          return true;
-        },
-      }),
-    );
-    // malformed scope
-    await expect(
-      registry.authorize({
-        scope: scopeOf(SERVER, [{ kind: "ghost", id: "x" }]) as Scope,
-        capability: "x",
-        actorId: "u",
-      }),
-    ).rejects.toBeInstanceOf(UnknownScopeDimensionError);
-    // malformed capability
-    for (const capability of ["", 42 as never, undefined as never]) {
-      await expect(
-        registry.authorize({ scope: scopeOf(SERVER), capability, actorId: "u" }),
-      ).rejects.toBeInstanceOf(TypeError);
-    }
-    // malformed actorId
-    await expect(
-      registry.authorize({ scope: scopeOf(SERVER), capability: "x", actorId: "" }),
-    ).rejects.toBeInstanceOf(TypeError);
-    await expect(
-      registry.authorize({ scope: scopeOf(SERVER), capability: "x", actorId: 7 as never }),
-    ).rejects.toBeInstanceOf(TypeError);
-    expect(asked).toBe(0); // no provider ever saw a malformed question
   });
 });
 
@@ -460,7 +208,7 @@ describe("layout", () => {
         return answers[1]!;
       },
     });
-    const resolved = await registryWith(project, org).layout(innerScope, NO_CTX);
+    const resolved = await registryWith(project, org).layout(innerScope);
     expect(resolved).toEqual({ dir: "/data/orgs/acme" });
     expect(answers).toHaveLength(1);
   });
@@ -483,7 +231,7 @@ describe("layout", () => {
       },
     });
     // org's null answer continues outward, and the org provider saw the project before it
-    expect(await registryWith(project, org).layout(innerScope, NO_CTX)).toEqual({
+    expect(await registryWith(project, org).layout(innerScope)).toEqual({
       dir: "/data/projects/penguin",
     });
     expect(orgPrefix).toEqual([{ kind: "project", id: "penguin" }]);
@@ -491,8 +239,8 @@ describe("layout", () => {
 
   it("skips providers without resolveLayout and answers null when none keeps one", async () => {
     const bare = registryWith(fakeProvider({ kind: "project" }), fakeProvider({ kind: "org" }));
-    expect(await bare.layout(innerScope, NO_CTX)).toBeNull();
-    expect(await bare.layout(scopeOf(SERVER), NO_CTX)).toBeNull();
+    expect(await bare.layout(innerScope)).toBeNull();
+    expect(await bare.layout(scopeOf(SERVER))).toBeNull();
   });
 
   it("continues outward past a provider that answers null", async () => {
@@ -504,7 +252,7 @@ describe("layout", () => {
       kind: "project",
       resolveLayout: async () => ({ dir: "/data/projects/penguin" }),
     });
-    expect(await registryWith(project, org).layout(innerScope, NO_CTX)).toEqual({
+    expect(await registryWith(project, org).layout(innerScope)).toEqual({
       dir: "/data/projects/penguin",
     });
   });
@@ -512,7 +260,7 @@ describe("layout", () => {
   it("validates the scope first", async () => {
     const registry = registryWith(fakeProvider({ kind: "project" }));
     await expect(
-      registry.layout(scopeOf(SERVER, [{ kind: "ghost", id: "x" }]) as Scope, NO_CTX),
+      registry.layout(scopeOf(SERVER, [{ kind: "ghost", id: "x" }]) as Scope),
     ).rejects.toBeInstanceOf(UnknownScopeDimensionError);
   });
 });

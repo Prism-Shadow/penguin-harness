@@ -94,11 +94,6 @@ export function formatQid(qid: Qid, options: { withVers?: boolean } = {}): strin
   return withVers && qid.vers !== undefined ? `${base}@${qid.vers}` : base;
 }
 
-/** The Qid's canonical string — the key caches, subscriptions and stores key a resource by. Version included when set. */
-export function qidKey(qid: Qid): string {
-  return formatQid(qid);
-}
-
 /**
  * Parses a canonical Qid text (`qid:` followed by the serverId, scope uid, kind and resource
  * uid, optional trailing `@<vers>`). Throws {@link ScopeParseError} on any other shape.
@@ -137,15 +132,6 @@ export function parseQid(text: string): Qid {
   };
   assertValidQid(qid);
   return Object.freeze(vers === undefined ? qid : { ...qid, vers });
-}
-
-/** The non-throwing {@link parseQid}: null for any other text. */
-export function tryParseQid(text: string): Qid | null {
-  try {
-    return parseQid(text);
-  } catch {
-    return null;
-  }
 }
 
 /** Whether two Qids name the same resource at the same version. */

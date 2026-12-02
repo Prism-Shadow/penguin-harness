@@ -1,7 +1,7 @@
 {
   "name": "@prismshadow/penguin-library-scope",
   "version": "0.2.20",
-  "description": "The L1 scope domain: the Scope and Qid resource identities (PRFC-0029), the 48-bit Base58 serverId and the self-routing 80-bit instance ids, the ScopeRegistry module with the providers and lifecycle slots every domain registers itself upward through, and the ScopeAccess and ScopeLayout contracts. A library package - the server imports it; nothing here imports the server, and nothing here imports another library: L1a depends on @prismshadow/penguin-core alone.",
+  "description": "The L1 scope domain: the Scope and the dual ResourceRef/Qid resource identity (PRFC-0029), the 48-bit Base58 serverId and the self-routing 80-bit instance ids, the ScopeRegistry module with the providers and lifecycle slots every domain registers itself upward through, and the ScopeLayout contract. A library package - the server imports it; nothing here imports the server, and nothing here imports another library: L1a depends on @prismshadow/penguin-core and @scure/base alone.",
   "license": "Apache-2.0",
   "author": {
     "name": "Prism-Shadow",
@@ -60,10 +60,6 @@
       "types": "./dist/lifecycle.d.ts",
       "import": "./dist/lifecycle.js"
     },
-    "./access": {
-      "types": "./dist/access.d.ts",
-      "import": "./dist/access.js"
-    },
     "./layout": {
       "types": "./dist/layout.d.ts",
       "import": "./dist/layout.js"
@@ -79,7 +75,8 @@
     "build": "tsup"
   },
   "dependencies": {
-    "@prismshadow/penguin-core": "workspace:*"
+    "@prismshadow/penguin-core": "workspace:*",
+    "@scure/base": "^1.9.0"
   },
   "devDependencies": {
     "tsup": "^8.3.0",

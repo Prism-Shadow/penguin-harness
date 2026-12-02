@@ -7,7 +7,7 @@
  * This module is pure arithmetic over that encoding; where the stored id comes from (the data
  * root's own record) is the server assembly's decision, not this package's.
  */
-import { decodeFixedBase58, encodeFixedBase58, isBase58Text } from "./base58.js";
+import { decodeFixedBase58, encodeFixedBase58 } from "./base58.js";
 
 /** The id's width in bytes. */
 export const SERVER_ID_BYTES = 6;
@@ -32,11 +32,11 @@ export function encodeServerId(serverId: number | bigint): string {
     throw new RangeError(`serverId must be a 48-bit unsigned integer, got ${serverId}`);
   }
   const bytes = new Uint8Array(SERVER_ID_BYTES);
-  let value = BigInt(serverId);
-  for (let i = SERVER_ID_BYTES - 1; i >= 0; i--) {
-    bytes[i] = Number(value & 0xffn);
-    value >>= 8n;
-  }
+  const view = new DataView(bytes.buffer);
+  const value = BigInt(serverId);
+  view.setUint16(0, Number(value >> 32n), false);
+  view.setUint16(2, Number((value >> 16n) & 0xffffn), false);
+  view.setUint16(4, Number(value & 0xffffn), false);
   return encodeFixedBase58(bytes, SERVER_ID_CHARS);
 }
 
@@ -48,13 +48,15 @@ export function decodeServerId(text: string): number {
     );
   }
   const bytes = decodeFixedBase58(text, SERVER_ID_BYTES, SERVER_ID_CHARS);
-  let value = 0n;
-  for (const byte of bytes) value = (value << 8n) | BigInt(byte);
-  return Number(value);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return (
+    view.getUint16(0, false) * 2 ** 32 +
+    view.getUint16(2, false) * 2 ** 16 +
+    view.getUint16(4, false)
+  );
 }
 
-/** The non-throwing {@link decodeServerId}: null for any text that is not a well-formed serverId. */
-export function tryDecodeServerId(text: string): number | null {
+function decodeServerIdOrNull(text: string): number | null {
   try {
     return decodeServerId(text);
   } catch {
@@ -64,19 +66,17 @@ export function tryDecodeServerId(text: string): number | null {
 
 /** Whether `text` is a well-formed encoded serverId (9 Base58 characters carrying a 48-bit value). */
 export function isValidServerIdText(text: string): boolean {
-  return (
-    typeof text === "string" &&
-    text.length === SERVER_ID_CHARS &&
-    isBase58Text(text) &&
-    tryDecodeServerId(text) !== null
-  );
+  return typeof text === "string" && decodeServerIdOrNull(text) !== null;
 }
 
 /** Mints a random 48-bit `serverId`. A new data root takes one of these; uniqueness across a mesh comes from the 48 bits' width. */
 export function generateServerId(): number {
   const bytes = new Uint8Array(SERVER_ID_BYTES);
   globalThis.crypto.getRandomValues(bytes);
-  let value = 0n;
-  for (const byte of bytes) value = (value << 8n) | BigInt(byte);
-  return Number(value);
+  const view = new DataView(bytes.buffer);
+  return (
+    view.getUint16(0, false) * 2 ** 32 +
+    view.getUint16(2, false) * 2 ** 16 +
+    view.getUint16(4, false)
+  );
 }

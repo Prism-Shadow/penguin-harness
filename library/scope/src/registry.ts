@@ -4,26 +4,16 @@
  * knows every dimension by what registered — never by import — so `project`, `machines` and
  * `organization` register themselves upward and this package stays a leaf.
  *
- * Authorization composes the per-dimension grants as an intersection, outermost container
- * first (PRFC-0030's effective view is the intersection of its layers); a scope with no
- * containers is the bare server root, where no dimension provider has a say, so the answer
- * is granted. Membership composes the same way over the providers that declare it. Layout
- * resolution resolves the whole chain first, then asks the innermost provider that keeps a
- * layout — with the parent chain in hand, so a nested dimension can answer for itself.
+ * Layout resolution resolves the whole chain first, then asks the innermost provider that
+ * keeps a layout — with the parent chain in hand, so a nested dimension can answer for
+ * itself. Authorization is deliberately absent: addressing and granting are different jobs
+ * (PRFC-0029 vs PRFC-0026), and this registry only carries the addressing half.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import type { Slot } from "@prismshadow/penguin-core/kernel";
-import { formatScope, parseScope, isValidScope, type Scope, type ScopeContainer } from "./scope.js";
+import { formatScope, parseScope, isValidScope, type Scope } from "./scope.js";
 import { ScopeParseError, UnknownScopeDimensionError, UnresolvedScopeError } from "./errors.js";
-import type {
-  ResolvedContainer,
-  ScopeAuthorizeRequest,
-  ScopeDimensionAuthorizeRequest,
-  ScopeMembershipRequest,
-  ScopeParentPrefix,
-  ScopeProvider,
-  ScopeResolutionContext,
-} from "./provider.js";
+import type { ResolvedContainer, ScopeParentPrefix, ScopeProvider } from "./provider.js";
 import type { ScopeLayout } from "./layout.js";
 import type { ScopeLifecycleParticipant } from "./lifecycle.js";
 
@@ -68,7 +58,7 @@ export interface ResolvedScope {
   containers: ResolvedContainer[];
 }
 
-/** The scope registry: parse, validate, resolve, authorize, check membership and lay out scopes across the registered dimensions. */
+/** The scope registry: parse, validate, resolve and lay out scopes across the registered dimensions. */
 @Interface()
 export abstract class ScopeRegistry {
   /** Every registered dimension, in contribution order. */
@@ -80,18 +70,9 @@ export abstract class ScopeRegistry {
   /** Validates a scope: well-formed, and every dimension registered with the id well-formed for it. */
   abstract validate(scope: Scope): void;
   /** Resolves every container through its provider; throws on an unknown dimension or a container nothing answers for. */
-  abstract resolve(scope: Scope, ctx: ScopeResolutionContext): Promise<ResolvedScope>;
-  /**
-   * Whether the actor belongs inside the scope at all: the intersection of the dimensions
-   * that declare `hasMembership` (the ones without it take no part), and the bare server
-   * root is inside for everyone. This is the coarse question — capability grants are
-   * `authorize`'s, and membership never answers those for them.
-   */
-  abstract membership(req: ScopeMembershipRequest): Promise<boolean>;
-  /** The intersection of the dimensions' grants, outermost first; a bare server-root scope is granted. */
-  abstract authorize(req: ScopeAuthorizeRequest): Promise<boolean>;
+  abstract resolve(scope: Scope): Promise<ResolvedScope>;
   /** The scope's disk layout, from the innermost provider that keeps one; null when no dimension does. */
-  abstract layout(scope: Scope, ctx: ScopeResolutionContext): Promise<ScopeLayout | null>;
+  abstract layout(scope: Scope): Promise<ScopeLayout | null>;
 }
 
 /** The default registry: the registered providers, composed. */
@@ -142,16 +123,13 @@ export class DefaultScopeRegistry implements ScopeRegistry {
   }
 
   /** Resolves the whole chain, outermost first; each provider sees its exclusive parent prefix. */
-  private async resolveContainers(
-    scope: Scope,
-    ctx: ScopeResolutionContext,
-  ): Promise<ResolvedContainer[]> {
+  private async resolveContainers(scope: Scope): Promise<ResolvedContainer[]> {
     this.validate(scope);
     const containers: ResolvedContainer[] = [];
     for (const container of scope.containers) {
       const provider = this.providerOf(container.kind)!;
       const parentPrefix: ScopeParentPrefix = [...containers];
-      const resolved = await provider.resolve(container, parentPrefix, ctx);
+      const resolved = await provider.resolve(container, parentPrefix);
       if (resolved === null) {
         throw new UnresolvedScopeError(container);
       }
@@ -160,64 +138,19 @@ export class DefaultScopeRegistry implements ScopeRegistry {
     return containers;
   }
 
-  async resolve(scope: Scope, ctx: ScopeResolutionContext): Promise<ResolvedScope> {
-    const containers = await this.resolveContainers(scope, ctx);
+  async resolve(scope: Scope): Promise<ResolvedScope> {
+    const containers = await this.resolveContainers(scope);
     return { scope, containers };
   }
 
-  async membership(req: ScopeMembershipRequest): Promise<boolean> {
-    // Provider-free structural & scalar validation runs first so malformed inputs never reach provider code.
-    if (req === null || typeof req !== "object") {
-      throw new TypeError(`membership requires a well-formed scope`);
-    }
-    const { scope, actorId } = req;
-    if (!isValidScope(scope)) {
-      throw new TypeError(`membership requires a well-formed scope`);
-    }
-    if (actorId !== undefined && (typeof actorId !== "string" || actorId === "")) {
-      throw new TypeError(`an actorId is a non-empty string or undefined, got ${typeof actorId}`);
-    }
-    this.validate(scope);
-    for (const container of scope.containers) {
-      const provider = this.providerOf(container.kind)!;
-      if (provider.hasMembership === undefined) continue;
-      if (!(await provider.hasMembership(container, { actorId }))) return false;
-    }
-    return true;
-  }
-
-  async authorize(req: ScopeAuthorizeRequest): Promise<boolean> {
-    // Provider-free structural & scalar validation runs first so malformed inputs never reach provider code.
-    if (req === null || typeof req !== "object") {
-      throw new TypeError(`authorize requires a well-formed scope`);
-    }
-    const { scope, capability, actorId } = req;
-    if (!isValidScope(scope)) {
-      throw new TypeError(`authorize requires a well-formed scope`);
-    }
-    if (typeof capability !== "string" || capability === "") {
-      throw new TypeError(`a capability is a non-empty string, got ${JSON.stringify(capability)}`);
-    }
-    if (actorId !== undefined && (typeof actorId !== "string" || actorId === "")) {
-      throw new TypeError(`an actorId is a non-empty string or undefined, got ${typeof actorId}`);
-    }
-    this.validate(scope);
-    for (const container of scope.containers) {
-      const provider = this.providerOf(container.kind)!;
-      const question: ScopeDimensionAuthorizeRequest = { scope, capability, actorId, container };
-      if (!(await provider.authorize(question))) return false;
-    }
-    return true;
-  }
-
-  async layout(scope: Scope, ctx: ScopeResolutionContext): Promise<ScopeLayout | null> {
-    const containers = await this.resolveContainers(scope, ctx);
+  async layout(scope: Scope): Promise<ScopeLayout | null> {
+    const containers = await this.resolveContainers(scope);
     for (let i = containers.length - 1; i >= 0; i--) {
       const container = containers[i]!;
       const provider = this.providerOf(container.kind);
       if (provider?.resolveLayout === undefined) continue;
       const parentPrefix: ScopeParentPrefix = containers.slice(0, i);
-      const layout = await provider.resolveLayout(container, parentPrefix, ctx);
+      const layout = await provider.resolveLayout(container, parentPrefix);
       if (layout !== null) return layout;
     }
     return null;

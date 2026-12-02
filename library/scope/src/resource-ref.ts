@@ -25,11 +25,6 @@ export interface ResourceRef {
   id: string;
 }
 
-/** Builds a ResourceRef from its parts. */
-export function resourceRefOf(scope: Scope, kind: string, id: string): ResourceRef {
-  return { scope, kind, id };
-}
-
 /**
  * The ResourceRef's canonical text: the scope's canonical text plus one `/<kind>/<id>` pair —
  * `@<serverId9>/project/penguin/agent/coder`, the resource segment of PRFC-0030's
@@ -43,11 +38,6 @@ export function formatResourceRef(ref: ResourceRef): string {
     throw new ScopeParseError(`'${ref.id}' is not a resource id`);
   }
   return `${formatScope(ref.scope)}/${ref.kind}/${ref.id}`;
-}
-
-/** The ResourceRef's canonical string — the key readable addresses key a resource by. Same text as {@link formatResourceRef}. */
-export function resourceRefKey(ref: ResourceRef): string {
-  return formatResourceRef(ref);
 }
 
 /**
@@ -74,15 +64,6 @@ export function parseResourceRef(text: string): ResourceRef {
   }
   const scope = parseScope(segments.slice(0, segments.length - 2).join("/"));
   return { scope, kind, id };
-}
-
-/** The non-throwing {@link parseResourceRef}: null for any other text. */
-export function tryParseResourceRef(text: string): ResourceRef | null {
-  try {
-    return parseResourceRef(text);
-  } catch {
-    return null;
-  }
 }
 
 /** Whether two refs name the same resource by the same readable path (canonical text equality). */

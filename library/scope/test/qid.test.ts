@@ -1,19 +1,16 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatQid,
-  parseQid,
-  qidFromRef,
-  qidKey,
-  qidOf,
-  qidsEqual,
-  tryParseQid,
-} from "../src/qid.js";
-import { formatResourceRef, resourceRefOf } from "../src/resource-ref.js";
+import { formatQid, parseQid, qidFromRef, qidOf, qidsEqual } from "../src/qid.js";
+import { formatResourceRef, type ResourceRef } from "../src/resource-ref.js";
 import { scopeOf } from "../src/scope.js";
 import { ScopeParseError } from "../src/errors.js";
 
 const SERVER = "111111112";
 const SCOPE_UID = "scope-penguin";
+
+/** Builds a readable ref for contrast tests, in place of the removed same-shape wrapper. */
+function refOf(scope: ReturnType<typeof scopeOf>, kind: string, id: string): ResourceRef {
+  return { scope, kind, id };
+}
 
 describe("formatQid", () => {
   it("spells the tuple out behind the qid: scheme", () => {
@@ -77,21 +74,11 @@ describe("parseQid", () => {
     expect(() => parseQid("")).toThrow(ScopeParseError);
     expect(() => parseQid(42 as never)).toThrow(ScopeParseError);
   });
-
-  it("answers null in the try form", () => {
-    expect(tryParseQid(`qid:${SERVER}/${SCOPE_UID}/agent/coder`)).not.toBeNull();
-    expect(tryParseQid(`@${SERVER}/agent/coder`)).toBeNull();
-    expect(tryParseQid("agent/coder")).toBeNull();
-  });
 });
 
 describe("qidFromRef", () => {
   it("bridges the readable ref and the owner-minted uids", () => {
-    const ref = resourceRefOf(
-      scopeOf(SERVER, [{ kind: "project", id: "penguin" }]),
-      "agent",
-      "coder",
-    );
+    const ref = refOf(scopeOf(SERVER, [{ kind: "project", id: "penguin" }]), "agent", "coder");
     const qid = qidFromRef(ref, { scopeUid: SCOPE_UID, resourceUid: "agent-1234" });
     expect(qid).toEqual({
       serverId: SERVER,
@@ -105,19 +92,12 @@ describe("qidFromRef", () => {
   });
 
   it("carries the version through", () => {
-    const ref = resourceRefOf(scopeOf(SERVER), "ses", "x");
+    const ref = refOf(scopeOf(SERVER), "ses", "x");
     expect(qidFromRef(ref, { scopeUid: SCOPE_UID, resourceUid: "x", vers: 3 }).vers).toBe(3);
   });
 });
 
-describe("qidKey / qidsEqual", () => {
-  it("keys canonically with the version when set", () => {
-    expect(qidKey(qidOf(SERVER, SCOPE_UID, "ses", "42"))).toBe(`qid:${SERVER}/${SCOPE_UID}/ses/42`);
-    expect(qidKey(qidOf(SERVER, SCOPE_UID, "ses", "42", 3))).toBe(
-      `qid:${SERVER}/${SCOPE_UID}/ses/42@3`,
-    );
-  });
-
+describe("qidsEqual", () => {
   it("compares serverId, scopeUid, kind, resourceUid and version", () => {
     const base = qidOf(SERVER, SCOPE_UID, "ses", "42", 3);
     expect(qidsEqual(base, qidOf(SERVER, SCOPE_UID, "ses", "42", 3))).toBe(true);
@@ -151,7 +131,5 @@ describe("qidKey / qidsEqual", () => {
 
 /** Formats two readable refs around a rename, to contrast them with the Qids above. */
 function formatResourceRefText(slug: string): string {
-  return formatResourceRef(
-    resourceRefOf(scopeOf(SERVER, [{ kind: "project", id: slug }]), "ses", "42"),
-  );
+  return formatResourceRef(refOf(scopeOf(SERVER, [{ kind: "project", id: slug }]), "ses", "42"));
 }

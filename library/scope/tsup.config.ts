@@ -12,7 +12,6 @@ export default defineConfig({
     "src/provider.ts",
     "src/registry.ts",
     "src/lifecycle.ts",
-    "src/access.ts",
     "src/layout.ts",
     "src/errors.ts",
     "src/module.ts",

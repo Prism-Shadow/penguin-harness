@@ -13,10 +13,10 @@
  * `project` entries in one scope would resolve inconsistently, so a scope like that is
  * malformed, not a deeper address.
  */
-import { encodeServerId, isValidServerIdText, tryDecodeServerId } from "./server-id.js";
+import { encodeServerId, isValidServerIdText } from "./server-id.js";
 import { ScopeParseError } from "./errors.js";
 
-/** One container dimension: who registers the kind resolves and authorizes it. */
+/** One container dimension: who registers the kind resolves it. */
 export interface ScopeContainer {
   kind: string;
   id: string;
@@ -78,27 +78,22 @@ export function isValidScope(scope: unknown): scope is Scope {
 
 /**
  * Builds a Scope, normalizing `serverId` to its canonical encoded text: a 9-character Base58
- * string passes through, and a number or bigint is encoded. Throws on a
- * serverId this package cannot encode, or a container that is not well-formed.
+ * string passes through, and a number or bigint is encoded. Throws on a serverId this
+ * package cannot encode, or a container that is not well-formed.
  */
 export function scopeOf(
   serverId: string | number | bigint,
   containers: readonly ScopeContainer[] = [],
 ): Scope {
-  let text: string;
-  if (typeof serverId === "string") {
-    if (isValidServerIdText(serverId)) {
-      text = serverId;
-    } else {
-      const decoded = tryDecodeServerId(serverId);
-      if (decoded === null) {
-        throw new ScopeParseError(`'${serverId}' is not a serverId this package can encode`);
-      }
-      text = encodeServerId(decoded);
-    }
-  } else {
-    text = encodeServerId(serverId);
-  }
+  const text =
+    typeof serverId === "string"
+      ? (() => {
+          if (!isValidServerIdText(serverId)) {
+            throw new ScopeParseError(`'${serverId}' is not a serverId this package can encode`);
+          }
+          return serverId;
+        })()
+      : encodeServerId(serverId);
   const list = [...containers];
   const seenKinds = new Set<string>();
   for (const container of list) {
@@ -127,11 +122,6 @@ export function formatScope(scope: Scope): string {
   }
   const containers = scope.containers.map((container) => `/${container.kind}/${container.id}`);
   return `@${scope.serverId}${containers.join("")}`;
-}
-
-/** The scope's canonical string — the key caches and stores key a scope by. Same text as {@link formatScope}. */
-export function scopeKey(scope: Scope): string {
-  return formatScope(scope);
 }
 
 /** Parses a canonical scope text. Throws {@link ScopeParseError} on any other shape. */
@@ -170,15 +160,6 @@ export function parseScope(text: string): Scope {
     containers.push(container);
   }
   return { serverId, containers };
-}
-
-/** The non-throwing {@link parseScope}: null for any other text. */
-export function tryParseScope(text: string): Scope | null {
-  try {
-    return parseScope(text);
-  } catch {
-    return null;
-  }
 }
 
 /** Whether two scopes address the same server through the same containers (canonical text equality). */
