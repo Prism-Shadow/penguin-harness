@@ -675,7 +675,7 @@ async function createInner(
   // dispose and the successor's boot, so a swap never boots over stops still running.
   let stopping: Promise<void> | undefined;
   const stopStartupHooks = async (): Promise<void> => {
-    if (startupHooks === undefined) return;
+    if (startupHooks === null || startupHooks === undefined) return;
     stopping = startupHooks.stop();
     await Promise.race([
       stopping,
