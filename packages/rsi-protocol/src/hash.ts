@@ -151,7 +151,10 @@ export function computeEvaluationId(input: EvaluationIdInput): string {
   );
 }
 
-/** `hex(SHA-256("rsi-proof-v1\0" || JCS(proof without proof_sha256)))`. */
-export function computeProofSha256(proof: Omit<VerificationProof, "proof_sha256">): string {
-  return sha256Hex("rsi-proof-v1\0", canonicalize(proof));
+/** `hex(SHA-256("rsi-proof-v1\0" || JCS(proof without proof_sha256 and signature)))`. */
+export function computeProofSha256(
+  proof: Omit<VerificationProof, "proof_sha256" | "signature">,
+): string {
+  const { proof_sha256: _hash, signature: _sig, ...body } = proof as Record<string, unknown>;
+  return sha256Hex("rsi-proof-v1\0", canonicalize(body));
 }

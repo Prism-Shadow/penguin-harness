@@ -1,5 +1,5 @@
 /**
- * RSI API v1 wire types (PRFC-0028, `/api/rsi/v1`).
+ * RSI API v1 wire types (PRFC-0028, `/v1`).
  *
  * Every field and error code is `snake_case` and every time is UTC ISO 8601, because these are the
  * bytes on the wire and the bytes the digests cover. The session records are AMSP's own: this
@@ -483,6 +483,15 @@ export interface ProofOverride {
   acknowledged_regressions: string[];
 }
 
+export type ProofSignatureAlgorithm = "ed25519";
+
+export interface ProofSignature {
+  alg: ProofSignatureAlgorithm;
+  key_id: string;
+  /** Base64url (unpadded) 64-byte raw Ed25519 signature over `"rsi-proof-sig-v1\0" || proof_sha256`. */
+  value: string;
+}
+
 export interface VerificationProof {
   proof_version: "1";
   target: ProofTarget;
@@ -504,4 +513,5 @@ export interface VerificationProof {
   override: ProofOverride | null;
   candidate_hashes: Record<string, string>;
   proof_sha256: string;
+  signature?: ProofSignature;
 }

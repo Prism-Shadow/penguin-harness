@@ -23,6 +23,20 @@ export {
   type ProofVerificationContext,
   type ProofVerificationStep,
 } from "./proof.js";
+export {
+  generateProofKeyPair,
+  PROOF_KEY_ID_PATTERN,
+  PROOF_SIGNATURE_DOMAIN,
+  PROOF_SIGNATURE_VALUE_PATTERN,
+  proofSigningInput,
+  signProofDigest,
+  signVerificationProof,
+  verifyProofSignature,
+  type ProofKeyPair,
+  type ProofPrivateKeyInput,
+  type ProofPublicKeyInput,
+  type SignProofOptions,
+} from "./signature.js";
 export { DOMAIN_NAMES, filterSnapshotByVisibility } from "./visibility.js";
 export { arbitrateRevisionPush, type RevisionDecision, type StoredRevision } from "./merge.js";
 export {

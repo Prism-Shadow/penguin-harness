@@ -6,11 +6,18 @@
  */
 import { DOMAIN_STATES, HARNESS_TYPES } from "./constants.js";
 import { computeEvaluationId, computeProofSha256 } from "./hash.js";
+import {
+  PROOF_KEY_ID_PATTERN,
+  PROOF_SIGNATURE_VALUE_PATTERN,
+  verifyProofSignature,
+  type ProofPublicKeyInput,
+} from "./signature.js";
 import { DOMAIN_NAMES } from "./visibility.js";
 import type {
   ProofDataCoverage,
   ProofEvaluation,
   ProofMetrics,
+  ProofSignature,
   ProofTarget,
   VerificationProof,
 } from "./types.js";
@@ -23,6 +30,10 @@ export interface ProofVerificationContext {
   skills: readonly { name: string; bundle_sha256: string }[];
   /** The request's `base_hashes`: the on-disk digest each Skill was last pulled at, or `"absent"`. */
   base_hashes: Readonly<Record<string, string>>;
+  /** Trusted L3 Ed25519 public keys (`key_id -> public key`). Providing this verifies any attached signature and defaults `require_signature` to `true`. */
+  trusted_keys?: Readonly<Record<string, ProofPublicKeyInput>>;
+  /** Override whether an Ed25519 signature is mandatory (defaults to `trusted_keys !== undefined`). When `false`, unsigned proofs pass while signed proofs are still verified against `trusted_keys`. */
+  require_signature?: boolean;
 }
 
 export type ProofVerificationStep = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
@@ -57,15 +68,34 @@ export function verifyVerificationProof(
   if (typeof parsed === "string") return fail(1, "proof_malformed", { path: parsed });
 
   // 2. The whole block is untampered: recompute over the raw object so unknown members count too.
-  const { proof_sha256: claimed, ...unsigned } = proof;
+  const { proof_sha256: claimed, signature: _rawSig, ...unsigned } = proof;
   let recomputed: string;
   try {
-    recomputed = computeProofSha256(unsigned as Omit<VerificationProof, "proof_sha256">);
+    recomputed = computeProofSha256(
+      unsigned as Omit<VerificationProof, "proof_sha256" | "signature">,
+    );
   } catch {
     return fail(1, "proof_malformed", { path: "$" });
   }
   if (recomputed !== claimed) {
     return fail(2, "proof_sha256_mismatch", { expected: recomputed, actual: parsed.proof_sha256 });
+  }
+  const requireSig = context.require_signature ?? context.trusted_keys !== undefined;
+  if (requireSig && parsed.signature === undefined) {
+    return fail(2, "proof_signature_missing");
+  }
+  if (parsed.signature !== undefined && (requireSig || context.trusted_keys !== undefined)) {
+    const trustedKey =
+      context.trusted_keys !== undefined &&
+      Object.hasOwn(context.trusted_keys, parsed.signature.key_id)
+        ? context.trusted_keys[parsed.signature.key_id]
+        : undefined;
+    if (trustedKey === undefined) {
+      return fail(2, "proof_key_untrusted", { key_id: parsed.signature.key_id });
+    }
+    if (!verifyProofSignature(parsed.proof_sha256, parsed.signature, trustedKey)) {
+      return fail(2, "proof_signature_invalid", { key_id: parsed.signature.key_id });
+    }
   }
 
   // 3. The ruler is locked: published, and both sides measured the same Benchmark.
@@ -314,7 +344,18 @@ function readProof(raw: Record<string, unknown>): VerificationProof {
       Object.entries(hashes).map(([name, hash]) => [name, text(hash, `candidate_hashes.${name}`)]),
     ),
     proof_sha256: text(raw.proof_sha256, "proof_sha256"),
+    ...(raw.signature !== undefined ? { signature: readSignature(raw.signature) } : {}),
   };
+}
+
+function readSignature(value: unknown): ProofSignature {
+  const s = rec(value, "signature");
+  const alg = oneOf(s.alg, ["ed25519"], "signature.alg");
+  const key_id = text(s.key_id, "signature.key_id");
+  if (!PROOF_KEY_ID_PATTERN.test(key_id)) bad("signature.key_id");
+  const sigValue = text(s.value, "signature.value");
+  if (!PROOF_SIGNATURE_VALUE_PATTERN.test(sigValue)) bad("signature.value");
+  return { alg, key_id, value: sigValue };
 }
 
 function readOverride(value: unknown): NonNullable<VerificationProof["override"]> {
