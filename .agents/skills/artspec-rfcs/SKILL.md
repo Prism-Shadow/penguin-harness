@@ -69,17 +69,23 @@ Read the templates in `references/template.en.md` (and `references/template.zh.m
 
 ## Title Style Guide
 
-Name an RFC after the **durable concept or mechanism** it establishes — short noun phrase (typically 2–5 words), never a PR commit message or a stack of marketing qualifiers.
+Follow IETF RFC naming conventions: name the **durable subject** as a concise noun phrase, never a PR commit message or a stack of qualifiers.
 
+**Reference (empirical patterns across ~8,900 IETF RFCs):**
+- **Plain noun phrase (~31%)**: `HTTP Semantics` (RFC 9110), `HTTP/3` (RFC 9114), `The OAuth 2.0 Authorization Framework` (RFC 6749).
+- **Scoped / relational noun phrase (~55% combined)** — choose the preposition or colon that fits the relationship (`for` ~39%, `in` ~11%, `:` ~8%, `over` ~4%): `Uniform Resource Identifier (URI): Generic Syntax` (RFC 3986), `QUIC: A UDP-Based Multiplexed and Secure Transport` (RFC 9000), `Extensible Provisioning Protocol (EPP) Transport over QUIC` (RFC 10087).
+- **Rare / avoided in IETF**: leading verbs (`Add …` / `Implement …`, <2%) and filler `Specification` suffixes (<1% in RFC 8000+).
+
+**Harness examples:**
 - **Good (core concept):** `Tool Approval Policy`, `Session Checkpoints`, `Background Task Queue`
-- **Good (scoped mechanism — `<Mechanism> for <Concept>`):** `Workspace Grants for Tool Approval`, `Branching Replay for Session Checkpoints`
+- **Good (scoped / relational):** `Workspace Grants for Tool Approval`, `Branching Replay in Session Checkpoints`, `Tool Streaming over Local Sockets`
 - **Bad (stacked qualifiers / implementation adjectives):** `Optional Configurable Per-Session Safe Tool Approval Workflow`, `Zero-Overhead Automatic In-Memory Session Checkpointing System`
 - **Bad (PR/task phrasing or filler words):** `Add Persistent Background Task Execution Support for Agents`
 
 Rules of thumb:
-- Drop leading verbs (`Add`, `Support`, `Implement`, `Enable`) and trailing filler (`Specification`, `System`, `Support`, `Workflow`, `Mechanism`).
-- Avoid adjective piles (`Optional`, `Automatic`, `Configurable`, `Unified`, `Zero-Overhead`); if a qualifier is truly the core design axis, promote it into `<Mechanism> for <Concept>`.
-- Keep the filename slug tightly aligned with the title (e.g. `PRFC-NNNN-tool-approval-policy.md`).
+- Drop leading verbs (`Add`, `Support`, `Implement`, `Enable`) and trailing filler (`Specification`, `System`, `Support`, `Workflow`).
+- Avoid adjective piles (`Optional`, `Automatic`, `Configurable`, `Unified`, `Zero-Overhead`); if a mechanism or scope is the actual subject, state it plainly with `for` / `in` / `over` / `:`.
+- Keep the filename slug aligned with the title (e.g. `PRFC-NNNN-tool-approval-policy.md`).
 
 ## Section Writing Guide
 
