@@ -33,6 +33,8 @@ export interface ScopeLifecycleContext {
 
 /** One domain's stake in a scope's deletion. Either hook may be left off. */
 export interface ScopeLifecycleParticipant {
+  /** Runs when a new scope is created or adopted (in order). */
+  onScopeCreated?(scope: Scope): void | Promise<void>;
   /** Runs before the scope's data is removed; throwing aborts the cascade. */
   onScopeDeleting?(scope: Scope, ctx: ScopeLifecycleContext): void | Promise<void>;
   /** Runs after removal, best-effort; failures are collected in the outcome. */
@@ -76,6 +78,8 @@ export abstract class ScopeLifecycle {
    * one step that actually removes the scope's data — then the deleted phase in reverse with
    * failures collected. Never throws — the outcome carries what went wrong.
    */
+  /** Runs each participant's `onScopeCreated` hook in order after a scope is created or adopted. */
+  abstract notifyCreated(scope: Scope): Promise<void>;
   abstract deleteScope(
     scope: Scope,
     ctx: ScopeLifecycleContext,
@@ -87,6 +91,7 @@ export abstract class ScopeLifecycle {
 export interface RegisteredLifecycleParticipant {
   id: string;
   label: string;
+  order?: number;
   participant: ScopeLifecycleParticipant;
 }
 
@@ -105,6 +110,13 @@ export class DefaultScopeLifecycle implements ScopeLifecycle {
 
   participants(): ScopeLifecycleParticipantInfo[] {
     return this.entries.map(({ id, label }) => ({ id, label }));
+  }
+
+  async notifyCreated(scope: Scope): Promise<void> {
+    for (const { participant } of this.entries) {
+      if (participant.onScopeCreated === undefined) continue;
+      await participant.onScopeCreated(scope);
+    }
   }
 
   async deleteScope(

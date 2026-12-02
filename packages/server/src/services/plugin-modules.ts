@@ -6,7 +6,9 @@
  * channel lookup over the server's channel hub and the user channel key, and re-exports the
  * moved shapes for the server's own import paths.
  */
-import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import { Bind, Component, Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
+import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
+import { scopeContainerOf } from "@prismshadow/penguin-library-scope/scope";
 import type { Channels, Clock, Config, Db, Hmr, Log, Reassembly } from "../hmr/capabilities.js";
 import { userChannelKey } from "../http/user-channel.js";
 import type { PluginLibrary } from "@prismshadow/penguin-library-plugin/library-module";
@@ -63,5 +65,26 @@ export class PluginModulesServiceProvider {
     });
     pluginModules.setup();
     this.pluginModules = pluginModules;
+  }
+}
+
+/** Lists preinstalled built-in modules for a newly created or adopted Project scope. */
+@Component({
+  name: "PluginModulesScopeParticipant",
+  contributes: {
+    "ScopeModule.lifecycle": [{ id: "plugin.preinstall", label: "plugin preinstall" }],
+  },
+})
+export class PluginModulesScopeParticipant {
+  @Use() private readonly pluginModules!: PluginModules;
+  @Bind("plugin.preinstall") participant!: ScopeLifecycleParticipant;
+
+  setup() {
+    this.participant = {
+      onScopeCreated: async (scope) => {
+        const projectId = scopeContainerOf(scope, "project")?.id;
+        if (projectId !== undefined) await this.pluginModules.preinstall(projectId);
+      },
+    };
   }
 }

@@ -38,7 +38,7 @@ import {
   PROJECT_SUFFIX_PATTERN,
   SEMANTIC_ID_RULE,
 } from "@prismshadow/penguin-library-agent/ids";
-import { Component, Use, Interface } from "@prismshadow/penguin-core/kernel";
+import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type {
   ScopeDeletionReason,
   ScopeLifecycle,
@@ -46,16 +46,10 @@ import type {
 import type { ScopeRegistry } from "@prismshadow/penguin-library-scope/registry";
 import { PROJECT_SCOPE_KIND } from "./scope-provider.js";
 import type { Scope } from "@prismshadow/penguin-library-scope/scope";
-import type {
-  ProjectPaths,
-  ProjectPreinstall,
-  ProjectAppSeeds,
-  ProjectDataMigrationLedger,
-} from "./ports.js";
+import type { ProjectPaths, ProjectAppSeeds, ProjectDataMigrationLedger } from "./ports.js";
 import type { ProjectSummary } from "@prismshadow/penguin-library-session";
 
 /** Fallback timeout for waiting on runs to settle before deleting a Project. */
-const ABORT_SETTLE_TIMEOUT_MS = 5000;
 
 async function dirExists(path: string): Promise<boolean> {
   try {
@@ -78,8 +72,6 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly members!: Members;
   @Use() private readonly agents!: AgentIndex;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  /** What destroying a Project needs of the session runtime — declared at the consumer. */
-  @Use() private readonly manager!: ProjectRuns;
   /**
    * The scope domain's services, as the cascade driver and the root-scope answerer
    * (PRFC-0029): optional, so a tree built without the ScopeModule falls back to the
@@ -89,8 +81,6 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly scopeRegistry?: ScopeRegistry;
   /** The one-time migrations of a Project's files: a Project created here has nothing to migrate. */
   @Use() private readonly dataMigrations!: ProjectDataMigrationLedger;
-  /** The preinstalled built-in modules a new Project lists (PRFC-0030). */
-  @Use() private readonly pluginModules!: ProjectPreinstall;
   /** The seeds built-in plugins ship for their system apps' data, written once at creation. */
   @Use() private readonly appSeeds!: ProjectAppSeeds;
   /**
@@ -208,7 +198,7 @@ export class ProjectService implements ProjectLifecycle {
     // Made by this build, so already in the Self-Evolution Workbench's shape: the startup migration
     // never acts on it, so a removal of the workbench stands.
     this.dataMigrations.recordMigrated(projectId, createdAt);
-    await this.pluginModules.preinstall(projectId);
+    await this.notifyProjectCreated(projectId);
     // Last, with the Project in place and its preinstalled modules listed: never a reason to roll
     // it back (the app seeds).
     await this.appSeeds.seedProject(projectId);
@@ -272,7 +262,7 @@ export class ProjectService implements ProjectLifecycle {
     if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
     // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
     // the system apps' seeds of the built-in packages its table lists, where their names are free.
-    await this.pluginModules.preinstall(projectId);
+    await this.notifyProjectCreated(projectId);
     await this.appSeeds.seedProject(projectId);
   }
 
@@ -340,13 +330,6 @@ export class ProjectService implements ProjectLifecycle {
    * without them), the removal falls back to the owner's own step alone.
    */
   async destroyProject(projectId: string, reason: ScopeDeletionReason = "cascade"): Promise<void> {
-    const runnings = this.manager.abortProject(projectId);
-    if (runnings.length > 0) {
-      await Promise.race([
-        Promise.allSettled(runnings).then(() => undefined),
-        new Promise<void>((resolve) => setTimeout(resolve, ABORT_SETTLE_TIMEOUT_MS).unref?.()),
-      ]);
-    }
     const scope = this.projectScope(projectId);
     if (this.scopeLifecycle === undefined || scope === null) {
       await this.removeProjectData(projectId);
@@ -365,6 +348,14 @@ export class ProjectService implements ProjectLifecycle {
         outcome.phase === "removing" ? "project_delete_failed" : "project_delete_aborted",
         outcome.error ?? `the ${outcome.failed} step of the cascade did not complete`,
       );
+    }
+  }
+
+  /** Notifies scope-lifecycle participants that a new Project scope was created or adopted. */
+  private async notifyProjectCreated(projectId: string): Promise<void> {
+    const scope = this.projectScope(projectId);
+    if (this.scopeLifecycle !== undefined && scope !== null) {
+      await this.scopeLifecycle.notifyCreated(scope);
     }
   }
 
@@ -456,10 +447,4 @@ export class ProjectService implements ProjectLifecycle {
       });
     });
   }
-}
-
-/** What destroying a Project needs of the session runtime — declared at the consumer. */
-@Interface("@prismshadow/penguin-server#ProjectRuns")
-export abstract class ProjectRuns {
-  abstract abortProject(projectId: string): Promise<void>[];
 }

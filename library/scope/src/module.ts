@@ -55,29 +55,31 @@ export class ScopeModule {
         return { id: contribution.id, from: contribution.from, kind, provider };
       },
     );
-    const participants: RegisteredLifecycleParticipant[] = (contributions.lifecycle ?? []).map(
-      (contribution) => {
+    const participants: RegisteredLifecycleParticipant[] = (contributions.lifecycle ?? [])
+      .map((contribution, index) => {
         const label = contribution.data.label;
         if (typeof label !== "string") {
           throw new Error(
             `ScopeModule: contribution '${contribution.id}' to ScopeModule.lifecycle from ${contribution.from} must carry a string 'label'`,
           );
         }
+        const order = typeof contribution.data.order === "number" ? contribution.data.order : 100;
         return {
           id: contribution.id,
           label,
+          order,
+          index,
           participant: contribution.code as ScopeLifecycleParticipant,
         };
-      },
-    );
+      })
+      .sort((a, b) => a.order - b.order || a.index - b.index)
+      .map(({ id, label, order, participant }) => ({ id, label, order, participant }));
     // The server's own bare scope: `{ serverId }` alone, when the identity answered with a
     // usable id. A blank or malformed id answers no root scope — the consumer's "change
     // nothing" — rather than an address nothing can key on.
     const serverId = this.identity?.serverId ?? "";
     const rootScope =
-      serverId !== "" && isValidServerIdText(serverId)
-        ? { serverId, containers: [] }
-        : null;
+      serverId !== "" && isValidServerIdText(serverId) ? { serverId, containers: [] } : null;
     const rootLayout =
       rootScope !== null && this.dataRoot !== undefined ? { dir: this.dataRoot.root } : null;
     this.registry = new DefaultScopeRegistry(providers, { rootScope, rootLayout });

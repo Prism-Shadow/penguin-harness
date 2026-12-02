@@ -12,13 +12,6 @@ export abstract class ProjectPaths {
   abstract root: string;
 }
 
-/** The preinstalled built-in modules a new Project lists (PRFC-0030). The server's `PluginModules` satisfies this structurally. */
-@Interface()
-export abstract class ProjectPreinstall {
-  /** Lists the Project's preinstalled built-in modules in its own plugin table, which may re-assemble the App. */
-  abstract preinstall(projectId: string): Promise<void>;
-}
-
 /** The seeds built-in plugins ship for their system apps' data, written once at creation. The server's `AppSeeds` satisfies this structurally. */
 @Interface()
 export abstract class ProjectAppSeeds {

@@ -62,6 +62,7 @@ import {
 } from "./services/project-model-requests.js";
 import {
   CoreSessionLoaders,
+  SessionRunsScopeParticipant,
   DefaultTitleGenerators,
   SessionsModule,
   SessionEnv,
@@ -111,7 +112,7 @@ import { WorkspaceFilesService } from "@prismshadow/penguin-library-workspace/wo
 import { RevealService } from "./services/reveal-path.js";
 import { ProjectAccess } from "./services/project-access.js";
 import { ProjectNotifierProvider } from "./services/project-events.js";
-import { ProjectRuns, ProjectServiceProvider } from "./services/project-service.js";
+import { ProjectServiceProvider } from "./services/project-service.js";
 import { AuthServiceProvider, InitialProjectProvisioner } from "./auth/service.js";
 import { AdminService } from "./services/admin-service.js";
 import { Scheduler, ScheduleSessionCreator, ScheduleTaskRunner } from "./runtime/scheduler.js";
@@ -173,7 +174,10 @@ import { PluginModuleRequestsRepo } from "@prismshadow/penguin-library-setting/r
 import { PluginModulePreinstallsRepo } from "@prismshadow/penguin-library-setting/repos/plugin-module-preinstalls";
 import { ProjectDataMigrationsRepo } from "@prismshadow/penguin-library-setting/repos/project-data-migrations";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
-import { PluginModulesServiceProvider } from "./services/plugin-modules.js";
+import {
+  PluginModulesScopeParticipant,
+  PluginModulesServiceProvider,
+} from "./services/plugin-modules.js";
 import { PluginModuleRoutes } from "./http/routes/plugin-modules.js";
 import { SuggestIdRoutes } from "./http/routes/suggest-id.js";
 import { PluginMarketRoutes } from "./http/routes/plugin-market.js";
@@ -399,8 +403,6 @@ export class IdentityModule {}
     ModelOAuthProvider,
     PlatformAuthProvider,
     ModelScopeAuthProvider,
-    ProjectsRoutes,
-    ProjectAdminRoutes,
   ],
   exports: [
     Projects,
@@ -436,6 +438,7 @@ export class ProjectsModule {}
     SchedulerRoutes,
     EventsRoutes,
     HostAgentTasksProvider,
+    SessionRunsScopeParticipant,
     SessionsScopeParticipant,
   ],
   exports: [
@@ -454,7 +457,6 @@ export class ProjectsModule {}
     MessagingTaskRunner,
     OrgRuns,
     OrgSessions,
-    ProjectRuns,
     AgentTasks,
   ],
 })
@@ -673,6 +675,7 @@ export class ThemesModule {}
     PluginModuleRequestsRepo,
     PluginModulePreinstallsRepo,
     PluginModulesServiceProvider,
+    PluginModulesScopeParticipant,
     PluginModuleRoutes,
     SystemAppModule,
   ],
@@ -708,6 +711,8 @@ export class PluginModulesModule {}
     MachinesModule,
     TerminalRelay,
     SessionForwardRoutes,
+    ProjectsRoutes,
+    ProjectAdminRoutes,
     HistoryRoutes,
     HistoryLinesRoutes,
     WorkbenchesModule,

@@ -130,7 +130,10 @@ import {
   type ClassCtx,
   type Json,
   type Opaque,
+  Bind,
 } from "@prismshadow/penguin-core/kernel";
+import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
+import { scopeContainerOf } from "@prismshadow/penguin-library-scope/scope";
 import { Sandbox, SandboxModule } from "../sandbox/service.js";
 import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
 import { SANDBOX_GROUP } from "../sandbox/settings-store.js";
@@ -4702,5 +4705,36 @@ export abstract class TitleGenerators {
 export class DefaultTitleGenerators implements TitleGenerators {
   create(deps: ConstructorParameters<typeof TitleGenerator>[0]): TitleNotifier {
     return new TitleGenerator(deps);
+  }
+}
+
+const ABORT_PROJECT_SETTLE_TIMEOUT_MS = 5_000;
+
+/** Aborts active runs for a scope before any deleting-phase storage cleanup runs. */
+@Component({
+  name: "SessionRunsScopeParticipant",
+  contributes: {
+    "ScopeModule.lifecycle": [{ id: "session.runs", label: "session runs", order: 10 }],
+  },
+})
+export class SessionRunsScopeParticipant {
+  @Use() private readonly sessions!: Sessions;
+  @Bind("session.runs") participant!: ScopeLifecycleParticipant;
+
+  setup() {
+    this.participant = {
+      onScopeDeleting: async (scope) => {
+        const projectId = scopeContainerOf(scope, "project")?.id;
+        if (projectId === undefined) return;
+        const runnings = this.sessions.abortProject(projectId);
+        if (runnings.length === 0) return;
+        await Promise.race([
+          Promise.allSettled(runnings).then(() => undefined),
+          new Promise<void>((resolve) =>
+            setTimeout(resolve, ABORT_PROJECT_SETTLE_TIMEOUT_MS).unref?.(),
+          ),
+        ]);
+      },
+    };
   }
 }

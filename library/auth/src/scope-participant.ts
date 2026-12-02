@@ -19,7 +19,9 @@ import type { UserDraftsStore } from "./account-data.js";
 
 @Component({
   name: "DraftsScopeParticipant",
-  contributes: { "ScopeModule.lifecycle": [{ id: "account-data.drafts", label: "user drafts" }] },
+  contributes: {
+    "ScopeModule.lifecycle": [{ id: "account-data.drafts", label: "user drafts", order: 20 }],
+  },
 })
 export class DraftsScopeParticipant {
   @Use() private readonly drafts!: UserDraftsStore;

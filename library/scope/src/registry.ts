@@ -27,6 +27,8 @@ export interface ScopeProviderContribution {
 export interface ScopeLifecycleContribution {
   /** A display label the cascade's outcome and logs name the participant by. */
   label: string;
+  /** Optional ascending execution order (default 100; ties preserve contribution order). */
+  order?: number;
 }
 
 /**
