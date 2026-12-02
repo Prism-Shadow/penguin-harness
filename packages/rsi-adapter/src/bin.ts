@@ -9,11 +9,13 @@ import {
 } from "./config.js";
 import { openAdapterDatabase } from "./db.js";
 import { PenguinDriver } from "./drivers/penguin/driver.js";
+import { runHookShim } from "./drivers/codex/shim.js";
 import { acquireAdapterLock } from "./lock.js";
 import { pushAllSessions } from "./push/client.js";
+import { ingestSpoolFiles } from "./queue/spool.js";
 import { startRsiAdapter } from "./server.js";
 
-const USAGE = `penguin-rsi-adapter <serve|push-once|status> [options]
+const USAGE = `penguin-rsi-adapter <serve|push-once|status|hook|spool-once> [options]
 
 Options:
   --driver                   Harness driver (penguin|codex, default penguin)
@@ -31,6 +33,7 @@ Options:
   --trusted-proof-keys       JSON map or {"keys":[...]} of trusted Ed25519 proof keys
   --trusted-proof-keys-file  Path to JSON file of trusted Ed25519 proof keys
   --require-proof-signature  Require Ed25519 proof signature (true|false)
+  --hook-id                  Hook id for the "hook" shim subcommand
 `;
 
 async function main(): Promise<void> {
@@ -47,8 +50,47 @@ async function main(): Promise<void> {
     await status(flags);
     return;
   }
+  if (command === "hook") {
+    await hook(flags);
+    return;
+  }
+  if (command === "spool-once") {
+    await spoolOnce(flags);
+    return;
+  }
   process.stderr.write(USAGE);
   process.exitCode = 1;
+}
+
+/**
+ * The hook shim. It always exits 0: a broken hook must never interrupt the user's turn, and the
+ * rollout watcher is the source of truth when a wake-up is lost.
+ */
+async function hook(flags: Flags): Promise<void> {
+  const hookId = flags["hook-id"];
+  if (hookId === undefined || hookId === "") {
+    process.stderr.write("hook needs --hook-id.\n");
+    return;
+  }
+  const config = resolveConfig(optionsFrom(flags));
+  const result = await runHookShim({ hookId, stateDir: config.stateDir, stdin: process.stdin });
+  if (result.dropped !== null) {
+    process.stderr.write(
+      `hook event dropped: ${result.dropped}${result.detail ? ` (${result.detail})` : ""}\n`,
+    );
+  }
+}
+
+async function spoolOnce(flags: Flags): Promise<void> {
+  const config = resolveConfig(optionsFrom(flags));
+  const db = openAdapterDatabase(config.stateDir);
+  try {
+    process.stdout.write(
+      `${JSON.stringify(ingestSpoolFiles({ queue: db.queue, sourceId: config.sourceId, stateDir: config.stateDir }))}\n`,
+    );
+  } finally {
+    db.close();
+  }
 }
 
 async function serve(flags: Flags): Promise<void> {

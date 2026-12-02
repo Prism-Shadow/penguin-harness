@@ -8,7 +8,10 @@ import { openAdapterDatabase } from "./db.js";
 import { PenguinDriver } from "./drivers/penguin/driver.js";
 import { createAdapterApp } from "./http/app.js";
 import { controlCredential } from "./http/gate.js";
+import { ingestSpoolFiles } from "./queue/spool.js";
 import { createSkillEngine } from "./skills/engine.js";
+
+const SPOOL_INGEST_INTERVAL_MS = 1_000;
 
 export interface StartedAdapter {
   url: string;
@@ -53,12 +56,27 @@ export async function startRsiAdapter(options: AdapterOptions = {}): Promise<Sta
   try {
     await engine.reconcile();
     const listening = await listen(app, config.host, config.port);
+    // Hook wake-ups arrive as files; the daemon commits them to the spool table. Losing one costs
+    // latency, not data, because the rollout watcher replays from its cursor.
+    const spoolTimer = setInterval(() => {
+      try {
+        ingestSpoolFiles({
+          queue: db.queue,
+          sourceId: config.sourceId,
+          stateDir: config.stateDir,
+        });
+      } catch {
+        // A transient file or database error must not stop the loop.
+      }
+    }, SPOOL_INGEST_INTERVAL_MS);
+    spoolTimer.unref();
     return {
       url: `http://${config.host}:${listening.port}`,
       host: config.host,
       port: listening.port,
       app,
       close: async () => {
+        clearInterval(spoolTimer);
         await closeServer(listening.server);
         driver.close();
         db.close();
