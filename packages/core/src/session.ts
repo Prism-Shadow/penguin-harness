@@ -62,6 +62,7 @@ import type {
   ToolDetachResult,
   ToolPermission,
 } from "./interfaces/index.js";
+import { clampThinkingLevel } from "./interfaces/index.js";
 import { vetoForToolCall, withCommandPolicy } from "./internal/command-policy.js";
 import type { CommandPolicySource } from "./internal/command-policy.js";
 import { generateTitleWithLLM } from "./internal/session-title.js";
@@ -195,6 +196,14 @@ export interface SessionConfig {
    * `{ enabled: false }` opts out. Docs: /docs/configuration § "Command policy".
    */
   commandPolicy?: CommandPolicySource;
+  /** Initial creation-time thinking-level pin (`null` = explicitly suppressed, `undefined` = unpinned). */
+  initialThinkingLevel?: ThinkingLevelName | null;
+  /** Supported thinking levels of the first context's model (undefined = unconstrained raw SDK). */
+  supportedThinkingLevels?: readonly ThinkingLevelName[];
+  /** Unpinned configured preference (`Agent ?? Project`) of the first context (`null` = unset or explicitly suppressed). */
+  unpinnedThinkingLevel?: ThinkingLevelName | null;
+  /** Callback invoked when the Session's pin changes or clears (`undefined`). */
+  onPinChanged?: (level: ThinkingLevelName | undefined) => void;
 }
 
 /** `Session.run` options: the engine's per-call options. */
@@ -254,7 +263,10 @@ export interface ModelSwitchSupport {
    * what comes back is what a rotation's opener returns minus the LLM, which the first run's
    * bootstrap builds as usual.
    */
-  reassembleInitialContext(ref: ModelRef): Promise<Omit<SessionOpenedContext, "llm">>;
+  reassembleInitialContext(
+    ref: ModelRef,
+    signal?: AbortSignal,
+  ): Promise<Omit<SessionOpenedContext, "llm"> | null>;
 }
 
 /** `Session.switchModel` options: the target's paired reference, and the abort signal for the compaction request. */
@@ -396,6 +408,11 @@ export class Session {
   private readonly createBareLLM?: () => LLMInterface;
   /** The Session's thinking level — buffered here until the engine exists, engine state afterwards (see the `thinkingLevel` accessors). */
   private level?: ThinkingLevelName;
+  private supportedThinkingLevels?: readonly ThinkingLevelName[];
+  private unpinnedThinkingLevel?: ThinkingLevelName | null;
+  private readonly initialSuppressed: boolean;
+  private suppressed: boolean;
+  private readonly onPinChanged?: (level: ThinkingLevelName | undefined) => void;
   private readonly imagesDir: string;
   /** Whether the running context's model views images itself (see SessionConfig.modelHasVision); follows each context `openNextContext` opens. */
   private modelHasVision: boolean;
@@ -459,6 +476,14 @@ export class Session {
     this.modelSwitch = config.modelSwitch;
     if (config.hooks) this.adoptHooks(config.hooks);
     if (config.commandPolicy) this.commandPolicy = config.commandPolicy;
+    this.initialSuppressed = config.initialThinkingLevel === null;
+    this.suppressed = this.initialSuppressed;
+    if (typeof config.initialThinkingLevel === "string") {
+      this.level = config.initialThinkingLevel;
+    }
+    this.supportedThinkingLevels = config.supportedThinkingLevels;
+    this.unpinnedThinkingLevel = config.unpinnedThinkingLevel;
+    this.onPinChanged = config.onPinChanged;
     this.bootstrap = config.bootstrap;
     this.cancelBootstrap = config.cancelBootstrap;
     // The engine itself is built by ensureReady() on the first run, once the bootstrap has
@@ -478,12 +503,27 @@ export class Session {
                 ...opts,
                 ...(this.switchTarget ? { modelRef: this.switchTarget } : {}),
               });
-              this.adoptContext(opened.sessionMeta, modelHasVision, hooks);
+              this.adoptContext(
+                opened.sessionMeta,
+                modelHasVision,
+                hooks,
+                opened.supportedThinkingLevels,
+                opened.unpinnedThinkingLevel,
+                "supportedThinkingLevels" in opened,
+                "unpinnedThinkingLevel" in opened,
+              );
               return opened;
             },
           }
         : {}),
       ...(config.compaction ? { compaction: config.compaction } : {}),
+      ...(config.supportedThinkingLevels !== undefined
+        ? { supportedThinkingLevels: config.supportedThinkingLevels }
+        : {}),
+      ...(config.unpinnedThinkingLevel !== undefined
+        ? { unpinnedThinkingLevel: config.unpinnedThinkingLevel }
+        : {}),
+      ...(this.initialSuppressed ? { initialThinkingSuppressed: true } : {}),
       ...(config.readCompaction ? { readCompaction: config.readCompaction } : {}),
       ...(config.compactionToolGate ? { compactionToolGate: config.compactionToolGate } : {}),
       buildHandoff: (template) => this.compactionHandoff(template),
@@ -1003,10 +1043,37 @@ export class Session {
     meta: AmspRecord | undefined,
     modelHasVision: boolean | undefined,
     hooks: SessionHooks | undefined,
+    supportedThinkingLevels?: readonly ThinkingLevelName[],
+    unpinnedThinkingLevel?: ThinkingLevelName | null,
+    hasSupportedThinkingLevels = false,
+    hasUnpinnedThinkingLevel = false,
   ): void {
     if (meta) this.meta = meta as SessionMetaMessage;
     if (modelHasVision !== undefined) this.modelHasVision = modelHasVision;
     if (hooks) this.adoptHooks(hooks);
+    if (hasSupportedThinkingLevels) {
+      this.supportedThinkingLevels = supportedThinkingLevels;
+      if (supportedThinkingLevels !== undefined) {
+        this.engineDeps.supportedThinkingLevels = supportedThinkingLevels;
+      } else {
+        delete this.engineDeps.supportedThinkingLevels;
+      }
+    }
+    if (hasUnpinnedThinkingLevel) {
+      this.unpinnedThinkingLevel = unpinnedThinkingLevel;
+      if (unpinnedThinkingLevel !== undefined) {
+        this.engineDeps.unpinnedThinkingLevel = unpinnedThinkingLevel;
+      } else {
+        delete this.engineDeps.unpinnedThinkingLevel;
+      }
+    }
+  }
+
+  /** Clamps or clears any existing Session pin once a model switch has committed to the target model. */
+  private clampPinAfterSwitchCommit(): void {
+    if (this.level === undefined) return;
+    const next = clampThinkingLevel(this.level, this.supportedThinkingLevels);
+    if (next !== this.level) this.thinkingLevel = next;
   }
 
   /** Validates the configured target without creating a context or sending a request. */
@@ -1065,15 +1132,27 @@ export class Session {
         "Switching the model is not available for this Session.",
       );
     if (!this.modelSwitch) throw unavailable();
+    if (opts.signal?.aborted) return "aborted";
     await this.modelSwitch.validate(target);
+    if (opts.signal?.aborted) return "aborted";
     if (!this.engine && !this.metaWritten) {
       // Never ran: no context to close and nothing recorded — the first context is simply
       // assembled again, on the target, and the first run writes that context's meta.
-      const { hooks, modelHasVision, ...first } =
-        await this.modelSwitch.reassembleInitialContext(target);
-      this.adoptContext(first.sessionMeta, modelHasVision, hooks);
+      const reassembled = await this.modelSwitch.reassembleInitialContext(target, opts.signal);
+      if (opts.signal?.aborted || reassembled === null) return "aborted";
+      const { hooks, modelHasVision, ...first } = reassembled;
+      this.adoptContext(
+        first.sessionMeta,
+        modelHasVision,
+        hooks,
+        first.supportedThinkingLevels,
+        first.unpinnedThinkingLevel,
+        "supportedThinkingLevels" in first,
+        "unpinnedThinkingLevel" in first,
+      );
       if (first.compaction) this.engineDeps.compaction = first.compaction;
       if (first.maxTurns !== undefined) this.engineDeps.maxTurns = first.maxTurns;
+      this.clampPinAfterSwitchCommit();
       return "completed";
     }
     // A context to close needs a next one to open.
@@ -1087,6 +1166,7 @@ export class Session {
         throw err;
       },
     );
+    if (opts.signal?.aborted) return "aborted";
     // Written now, while the Trace still points at the file of the context being left.
     const handoff = this.switchHandoff(from);
     if (!(yield* this.ensureEngine(opts.signal))) return "aborted";
@@ -1101,6 +1181,7 @@ export class Session {
           )
         : yield* this.engine!.handOverContext(handoff);
       if (status === "completed") {
+        this.clampPinAfterSwitchCommit();
         // Input an aborted bootstrap left with the Session rides on like the engine's pending
         // input: its text alone, in memory (the original stays where the abort wrote it).
         this.carryOverInput = this.carryOverInput.filter(
@@ -1110,6 +1191,7 @@ export class Session {
         yield* this.sessionRecord(
           sessionUpdate({ provider: target.provider, model_id: target.model_id }),
         );
+        this.clampPinAfterSwitchCommit();
         // Streamed with the context it opens; written at that context's file head.
         if (this.engine!.opensWith(handoff)) yield handoff;
       }
@@ -1323,9 +1405,32 @@ export class Session {
   get thinkingLevel(): ThinkingLevelName | undefined {
     return this.level;
   }
-  set thinkingLevel(level: ThinkingLevelName) {
+  set thinkingLevel(level: ThinkingLevelName | undefined) {
+    this.suppressed = false;
+    delete this.engineDeps.initialThinkingSuppressed;
     this.level = level;
+    this.onPinChanged?.(level);
     this.engine?.setThinkingLevel(level);
+  }
+
+  /** Tri-state thinking pin (`null` when suppressed at creation, `undefined` when unpinned). */
+  thinkingPin(): ThinkingLevelName | null | undefined {
+    return this.level ?? (this.suppressed ? null : undefined);
+  }
+
+  /** Effective thinking level the next request on this Session resolves to (`undefined` when omitted on the wire). */
+  effectiveThinkingLevel(): ThinkingLevelName | undefined {
+    if (this.engine) return this.engine.effectiveThinkingLevel();
+    if (this.level !== undefined) {
+      return clampThinkingLevel(this.level, this.supportedThinkingLevels);
+    }
+    if (this.suppressed) return undefined;
+    if (this.unpinnedThinkingLevel !== undefined) {
+      return this.unpinnedThinkingLevel === null
+        ? undefined
+        : clampThinkingLevel(this.unpinnedThinkingLevel, this.supportedThinkingLevels);
+    }
+    return undefined;
   }
 
   /**
@@ -1439,9 +1544,22 @@ export class Session {
     return this.environment.abortBackgroundSubagentRun?.(childSessionId) ?? false;
   }
 
-  /** Host-initiated pin of one live child session's thinking level — the child's own `thinkingLevel`, applied from its next LLM request (see EnvironmentInterface.setBackgroundSubagentThinkingLevel); false when the child is not live. */
-  setBackgroundSubagentThinkingLevel(childSessionId: string, level: ThinkingLevelName): boolean {
+  /** Host-initiated pin or clear (`undefined`) of one live child session's thinking level — the child's own `thinkingLevel`, applied from its next LLM request (see EnvironmentInterface.setBackgroundSubagentThinkingLevel); false when the child is not live. */
+  setBackgroundSubagentThinkingLevel(
+    childSessionId: string,
+    level: ThinkingLevelName | undefined,
+  ): boolean {
     return this.environment.setBackgroundSubagentThinkingLevel?.(childSessionId, level) ?? false;
+  }
+
+  /** Current tri-state thinking-level pin of one live child session (`null` when suppressed at spawn, `undefined` when unpinned or unknown). */
+  backgroundSubagentThinkingLevel(childSessionId: string): ThinkingLevelName | null | undefined {
+    return this.environment.backgroundSubagentThinkingLevel?.(childSessionId);
+  }
+
+  /** Alias of `backgroundSubagentThinkingLevel`. */
+  subagentThinkingLevel(childSessionId: string): ThinkingLevelName | null | undefined {
+    return this.backgroundSubagentThinkingLevel(childSessionId);
   }
 
   /**

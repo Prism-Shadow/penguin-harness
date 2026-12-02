@@ -90,6 +90,7 @@ import type {
   LLMOutcome,
   ThinkingLevelName,
 } from "../interfaces/index.js";
+import { clampThinkingLevel } from "../interfaces/index.js";
 import { DEFAULT_MAX_TURN_ATTEMPTS, isInterruptedToolCall } from "../interfaces/llm.js";
 import { MergeQueue } from "../internal/merge-queue.js";
 
@@ -145,6 +146,10 @@ export interface OpenedContext {
   maxTurns?: number;
   /** Compaction settings of this context (thresholds, mode, Prompt). */
   compaction?: CompactionSettings;
+  /** Supported thinking levels of this context's model (undefined = unconstrained raw SDK). */
+  supportedThinkingLevels?: readonly ThinkingLevelName[];
+  /** Unpinned configured preference (`Agent ?? Project`) for this context (`null` = unset or explicitly suppressed). */
+  unpinnedThinkingLevel?: ThinkingLevelName | null;
 }
 
 /** What {@link ContextEngineDeps.openNextContext} is called with. */
@@ -278,8 +283,14 @@ export interface ContextEngineDeps {
    * `sessionTokens` itself. Context compaction is unavailable if this is not provided.
    */
   openNextContext?: (opts: OpenContextOptions) => OpenedContext | Promise<OpenedContext>;
-  /** The first context's compaction settings; only takes effect if provided together with `openNextContext`. A context `openNextContext` opens may bring its own. */
+  /**The first context's compaction settings; only takes effect if provided together with `openNextContext`. A context `openNextContext` opens may bring its own. */
   compaction?: CompactionSettings;
+  /** Supported thinking levels of the first context's model (undefined = unconstrained raw SDK). */
+  supportedThinkingLevels?: readonly ThinkingLevelName[];
+  /** Initial thinking-level suppression (`true` when `initialThinkingLevel === null`). */
+  initialThinkingSuppressed?: boolean;
+  /** Unpinned configured preference (`Agent ?? Project`) of the first context (`null` = unset). */
+  unpinnedThinkingLevel?: ThinkingLevelName | null;
   /**
    * Which tool calls a summarize compaction's tool rounds may run (see
    * CompactionSettings.maxRounds). The engine knows no tool by name: it asks this gate for each
@@ -506,7 +517,9 @@ export class ContextEngine {
    * applies. Each request — a turn and a compaction alike — goes out at the effective level
    * (`effectiveThinkingLevel`: this pin, else that default), and its `request_begin` records it.
    */
-  private thinkingLevel?: ThinkingLevelName;
+  private thinkingLevel?: ThinkingLevelName | null;
+  private supportedThinkingLevels?: readonly ThinkingLevelName[];
+  private unpinnedThinkingLevel?: ThinkingLevelName | null;
   /** Most recent token_usage's request.total, i.e. the current context usage figure. */
   private lastRequestTotal = 0;
   /** The Session-cumulative token series — engine-owned: accumulated from each token_usage's request counts and stamped onto the message before it is yielded or written (the LLM's lifetime is one context; the engine's is the Session). */
@@ -591,6 +604,9 @@ export class ContextEngine {
     this.reconnectBackoffMaxMs = deps.reconnectBackoffMaxMs ?? 30_000;
     this.compactionMaxReconnects = deps.compactionMaxReconnects ?? this.maxReconnects;
     this.compaction = deps.compaction;
+    this.supportedThinkingLevels = deps.supportedThinkingLevels;
+    this.unpinnedThinkingLevel = deps.unpinnedThinkingLevel;
+    if (deps.initialThinkingSuppressed) this.thinkingLevel = null;
     this.llm = deps.llm;
     this.contextMeta = deps.sessionMeta;
     this.contextRecords = deps.toolList ? [deps.toolList] : [];
@@ -610,18 +626,28 @@ export class ContextEngine {
     }
   }
 
-  /** Moves the Session's thinking level mid-context (see the `thinkingLevel` field); applies from the next request, turn or compaction. */
-  setThinkingLevel(level: ThinkingLevelName): void {
+  /** Moves, suppresses (`null`), or clears (`undefined`) the Session's thinking level mid-context (see the `thinkingLevel` field); applies from the next request, turn or compaction. */
+  setThinkingLevel(level: ThinkingLevelName | null | undefined): void {
     this.thinkingLevel = level;
   }
 
   /**
-   * The level the next request goes out at: the pin, else the LLM object's construction
-   * default. Resolved here, once per request, so the value written on `request_begin` is the
-   * value handed to the LLM; undefined when neither exists (no level is sent).
+   * The level the next request goes out at: single-pass selection (`Session pin -> unpinned Agent/Project -> LLM default`),
+   * clamped once against the active model's `supportedThinkingLevels` without falling back when
+   * clamping returns `undefined`. Resolved here, once per request, so the value written on
+   * `request_begin` is the value handed to the LLM.
    */
-  private effectiveThinkingLevel(): ThinkingLevelName | undefined {
-    return this.thinkingLevel ?? this.llm.defaultThinkingLevel;
+  effectiveThinkingLevel(): ThinkingLevelName | undefined {
+    if (this.thinkingLevel === null) return undefined;
+    if (this.thinkingLevel !== undefined) {
+      return clampThinkingLevel(this.thinkingLevel, this.supportedThinkingLevels);
+    }
+    if (this.unpinnedThinkingLevel !== undefined) {
+      return this.unpinnedThinkingLevel === null
+        ? undefined
+        : clampThinkingLevel(this.unpinnedThinkingLevel, this.supportedThinkingLevels);
+    }
+    return clampThinkingLevel(this.llm.defaultThinkingLevel, this.supportedThinkingLevels);
   }
 
   /**
@@ -1252,8 +1278,10 @@ export class ContextEngine {
     handoff?: AmspRecord,
     approve?: ApproveFn,
   ): AsyncGenerator<AmspRecord, StopReason> {
-    if (this.sessionTurns === 0) return yield* this.replaceContext(this.switchCarry());
-    if (!this.compaction) return handoff ? yield* this.handOverContext(handoff) : "fatal";
+    if (signal?.aborted) return "aborted";
+    if (this.sessionTurns === 0)
+      return yield* this.replaceContext(this.switchCarry(), undefined, signal);
+    if (!this.compaction) return handoff ? yield* this.handOverContext(handoff, signal) : "fatal";
     const status = yield* this.compact({ signal, mode: "summarize", approve, handoff });
     return status ?? "fatal";
   }
@@ -1263,9 +1291,13 @@ export class ContextEngine {
    * no compaction pair is written. A context with completed turns is replaced by one that opens
    * with `handoff` in the summary's place; one with none is replaced as `switchContext` does.
    */
-  async *handOverContext(handoff: AmspRecord): AsyncGenerator<AmspRecord, StopReason> {
+  async *handOverContext(
+    handoff: AmspRecord,
+    signal?: AbortSignal,
+  ): AsyncGenerator<AmspRecord, StopReason> {
+    if (signal?.aborted) return "aborted";
     const opening = this.sessionTurns > 0 ? handoff : undefined;
-    return yield* this.replaceContext(this.switchCarry(), opening);
+    return yield* this.replaceContext(this.switchCarry(), opening, signal);
   }
 
   /** A switch carries text alone: tool outputs and images stay with the context left behind. */
@@ -1282,7 +1314,9 @@ export class ContextEngine {
   private async *replaceContext(
     text: AmspRecord[],
     handoff?: AmspRecord,
+    signal?: AbortSignal,
   ): AsyncGenerator<AmspRecord, StopReason> {
+    if (signal?.aborted) return "aborted";
     yield* this.rotate(null, handoff && (() => handoff));
     this.pendingCarryOver = handoff ? [handoff, ...text] : text;
     return "completed";
@@ -1417,7 +1451,11 @@ export class ContextEngine {
         const gen = this.llm.streamGenerate({
           newMessages: input,
           ...(signal ? { signal } : {}),
-          ...(level !== undefined ? { thinkingLevel: level } : {}),
+          ...(level !== undefined
+            ? { thinkingLevel: level }
+            : this.llm.defaultThinkingLevel !== undefined
+              ? { thinkingLevel: null }
+              : {}),
         });
         for (;;) {
           const res = await gen.next();
@@ -2137,6 +2175,12 @@ export class ContextEngine {
     // next checkpoint and agrees with it; what this settles is the Session that has no
     // provider, where the rotation is still the only way compaction settings change.
     if (opened.compaction) this.compaction = opened.compaction;
+    if ("supportedThinkingLevels" in opened) {
+      this.supportedThinkingLevels = opened.supportedThinkingLevels;
+    }
+    if ("unpinnedThinkingLevel" in opened) {
+      this.unpinnedThinkingLevel = opened.unpinnedThinkingLevel;
+    }
     this.sessionTurns = 0;
     this.lastRequestTotal = 0;
     // First-run records no run has written yet describe the context this one replaces: they

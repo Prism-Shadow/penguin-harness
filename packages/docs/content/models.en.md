@@ -373,27 +373,27 @@ Both actions run on the server, as `POST /api/projects/:id/models/sync-presets` 
 
 ## Thinking levels
 
-The thinking level sets how much the model reasons before it answers. There are six levels: `none | low | medium | high | xhigh | max`. Each agent has a default, `model.thinking_level` in `system_config.yaml` (see [Agent config](/configuration#agent-config)). A new agent starts at `medium`.
+The thinking level sets how much the model reasons before it answers. There are six canonical levels: `none | low | medium | high | xhigh | max`.
 
-The pickers offer `low` and above. Many models cannot turn thinking off, but a stored `none` is still valid and still displays. Every level is labeled with the value it sends, so the label names exactly what goes on the request.
+Each model entry declares which levels it supports (`thinking_levels` in `.project_config.toml`, **Thinking levels** in the model dialog's **Details** fold, or `--thinking-levels` on `penguin config model add`). Preset models come seeded from the catalog, and custom models inherit the baseline of their resolved MMSP protocol unless customized (`[]` when the model or protocol exposes no configurable thinking). `none` is offered only on models that can turn thinking off.
 
-- `max` is the deepest tier. Each client maps it to the deepest effort its vendor accepts and falls back silently where there is no such tier, so picking it never fails. On Gemini and MiniMax M3 it lands on the same effort as `xhigh`.
-- For MiniMax M3, `none` maps directly to `reasoning.effort = "none"`.
-- For Gemini 4 Argon on Google's official client, `none` maps to `low`, and `xhigh` and `max` map to `high`. `low`, `medium` and `high` keep their values; omitting the level preserves Google's default `medium`.
-- For Gemini 4 Neon on Google's official client, `none` maps to `low` and `max` to `xhigh`. `low`, `medium`, `high` and `xhigh` keep their values.
-- DeepSeek V4 accepts `low`, `high` and `max`, and folds `medium` and `xhigh` into `high` on its side. Pick `max` for DeepSeek's deepest effort.
+A new agent leaves `model.thinking_level` unset in `system_config.yaml` (see [Agent config](/configuration#agent-config)). Each request resolves the first set preference across `Session → Agent → Project [default_chat]`, then clamps once against the active model's `thinking_levels`:
+
+- When nothing is set, `thinking_level` is omitted so the provider's own default applies.
+- When `none` is requested on a mandatory-thinking model (whose `thinking_levels` excludes `none`), `thinking_level` is omitted rather than falling back to a lower configuration tier.
+- A positive tier absent from the model's `thinking_levels` clamps to the nearest supported positive tier, breaking ties upward (so an inherited `medium` on a `low | high | max` model such as DeepSeek V4.1, GLM-5.3 or Kimi K3 lands on `high`).
 
 ### In a new chat
 
-The picker next to the model selector changes the selected agent's default right away. It applies from that agent's next conversation.
+The picker next to the model selector sets a draft-only override for the conversation you are starting, without writing back to the agent's settings. Select **Use default** to return to the configured default, and when you send the first message an explicit draft pick becomes the new Session's initial `thinkingLevel` pin.
 
 ### In a conversation
 
-The picker shows the level this conversation uses, which starts as the agent's default.
+The picker offers the active model's `thinkingLevels` (or disables itself when `thinkingLevels` is `[]`) and shows **Use default** while the conversation has a pinned level.
 
-- A level you pick is saved on the conversation and applies from the model's next request. It never changes the agent's default.
-- Changing the level mid-conversation invalidates the model's cached context, which raises cost.
-- If the conversation has history, a **Switch thinking level** dialog offers **Compact, then switch**, which is cheaper, or **Switch anyway**. Compacting first is not available while the conversation is still working.
+- A level you pick is saved on the Session (and **Use default** clears the pin). It never changes the agent's default.
+- Changing the effective level mid-conversation invalidates the model's cached context, which raises cost.
+- If the open context holds prior turns and the effective clamped level changes, a **Switch thinking level** dialog offers **Compact, then switch**, which is cheaper, or **Switch anyway**. Fresh conversations, contexts immediately following a completed compaction or model switch, and picks that resolve to the same effective level switch at once.
 
 To change an agent's default in its settings, see [Runtime tab](/agents#runtime-tab).
 

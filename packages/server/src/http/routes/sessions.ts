@@ -32,15 +32,16 @@ import path from "node:path";
 import { Hono } from "hono";
 import type { Context } from "hono";
 import {
-  THINKING_LEVEL_NAMES,
   imageUrlMessage,
+  isThinkingLevelName,
   isValidId,
   scratchpadDir,
   sessionScratchpadDir,
   stripLeadingMarkerBlocks,
   userText,
 } from "@prismshadow/penguin-core";
-import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { AmspRecord, ThinkingLevelName } from "@prismshadow/penguin-core";
+import { protocolThinkingLevels } from "@prismshadow/penguin-library-model/model-catalog/client-protocols";
 import type {
   FilesStatResponse,
   GoalResponse,
@@ -780,6 +781,9 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       );
     }
     const approvalMode = optionalEnum(body, "approvalMode", APPROVAL_MODES);
+    const hasThinkingLevel = (body as Record<string, unknown>).thinkingLevel !== undefined;
+    const rawThinkingLevel = (body as Record<string, unknown>).thinkingLevel as
+      ThinkingLevelName | undefined;
     const sandbox = parseSandboxPick(body);
     // Creating-client hint stored on the row ("cli" from the CLI; default "web"). Provenance:
     // only "org", which no request may send, is ever read back as a filter.
@@ -804,6 +808,7 @@ export function agentSessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
       ...(modelId !== undefined ? { modelId } : {}),
       ...(provider !== undefined ? { provider } : {}),
       ...(workspace !== undefined ? { workspace } : {}),
+      ...(hasThinkingLevel ? { thinkingLevel: rawThinkingLevel! } : {}),
       ...(approvalMode !== undefined ? { approvalMode } : {}),
       ...(sandbox !== undefined ? { sandbox, isAdmin: c.var.user.isAdmin } : {}),
       ...(client !== undefined ? { client } : {}),
@@ -853,7 +858,8 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     const row = resolveSession(c);
     const body = await readJson(c);
     const approvalMode = optionalEnum(body, "approvalMode", APPROVAL_MODES);
-    const thinkingLevel = optionalEnum(body, "thinkingLevel", THINKING_LEVEL_NAMES);
+    const rawThinkingLevel = (body as Record<string, unknown>).thinkingLevel;
+    const hasThinkingUpdate = rawThinkingLevel !== undefined;
     const sandbox = parseSandboxPick(body);
     const archivedRaw = (body as Record<string, unknown>).archived;
     const archived = typeof archivedRaw === "boolean" ? archivedRaw : undefined;
@@ -862,7 +868,7 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     if (
       approvalMode === undefined &&
       sandbox === undefined &&
-      thinkingLevel === undefined &&
+      !hasThinkingUpdate &&
       archived === undefined &&
       title === undefined
     ) {
@@ -871,6 +877,39 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         "no_update",
         "No updatable field provided (approvalMode / sandbox / thinkingLevel / archived / title).",
       );
+    }
+    let thinkingLevel: ThinkingLevelName | null | undefined;
+    let modelsRes: Awaited<ReturnType<typeof deps.projectConfigService.getModels>> | undefined;
+    const assertThinkingSupported = (
+      targetModel: { provider: string; modelId: string },
+      level: unknown,
+      catalog: Awaited<ReturnType<typeof deps.projectConfigService.getModels>>,
+    ): ThinkingLevelName => {
+      const modelInfo = catalog.models.find(
+        (m) => m.provider === targetModel.provider && m.modelId === targetModel.modelId,
+      );
+      const supported = modelInfo?.thinkingLevels ?? protocolThinkingLevels(targetModel.modelId);
+      if (!isThinkingLevelName(level) || !supported.includes(level)) {
+        const detail =
+          supported.length > 0
+            ? `Supported thinking levels for ${targetModel.modelId}: ${supported.join(", ")}.`
+            : `Model ${targetModel.modelId} does not expose configurable thinking levels.`;
+        throw new HttpError(
+          400,
+          "invalid_thinking_level",
+          `thinkingLevel ${JSON.stringify(level)} is not supported by model ${targetModel.modelId}. ${detail}`,
+        );
+      }
+      return level;
+    };
+    if (hasThinkingUpdate) {
+      if (rawThinkingLevel === null) {
+        thinkingLevel = null;
+      } else {
+        modelsRes = await deps.projectConfigService.getModels(row.projectId);
+        const currentTarget = deps.manager.activeModelOf(row.sessionId) ?? row;
+        thinkingLevel = assertThinkingSupported(currentTarget, rawThinkingLevel, modelsRes);
+      }
     }
     // Every check before any write: the sandbox pick's (the non-admin ceiling, what this server
     // can enforce) included, so a refused request stores nothing — not the approval-mode half
@@ -891,7 +930,17 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         "This Session is in no list (a subagent or company Session), so it cannot be archived or unarchived.",
       );
     }
-    let updated: SessionRow = { ...row };
+    const latestRow = deps.sessionsRepo.findById(row.sessionId) ?? row;
+    const liveModel = deps.manager.activeModelOf(row.sessionId) ?? latestRow;
+    if (
+      thinkingLevel !== undefined &&
+      thinkingLevel !== null &&
+      (liveModel.provider !== row.provider || liveModel.modelId !== row.modelId)
+    ) {
+      modelsRes ??= await deps.projectConfigService.getModels(latestRow.projectId);
+      thinkingLevel = assertThinkingSupported(liveModel, rawThinkingLevel, modelsRes);
+    }
+    let updated: SessionRow = { ...latestRow };
     if (title !== undefined) {
       // Manual renaming takes priority over auto-generation: TitleGenerator only ever replaces the fallback title it wrote itself, never a manual rename.
       deps.sessionsRepo.updateTitle(row.sessionId, title);
@@ -917,11 +966,20 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
     }
     if (thinkingLevel !== undefined) {
       // The row is what the loader applies at load; a runtime already loaded is assigned
-      // here. Soft-limited: core applies it from the Session's very next LLM request (the
-      // picker advises compacting first — a change invalidates the provider's cached context).
-      deps.sessionsRepo.updateThinkingLevel(row.sessionId, thinkingLevel);
-      deps.manager.setThinkingLevel(row.sessionId, thinkingLevel);
-      updated = { ...updated, thinkingLevel };
+      // here (`null` clears the pin back to unpinned inheritance). Soft-limited: core applies
+      // it from the Session's very next LLM request.
+      deps.sessionsRepo.updateThinkingLevel(
+        row.sessionId,
+        thinkingLevel,
+        thinkingLevel === null ? { inherited: true } : undefined,
+      );
+      deps.manager.setThinkingLevel(row.sessionId, thinkingLevel ?? undefined);
+      const { thinkingSuppressed: _s, ...restUpdated } = updated;
+      updated = {
+        ...restUpdated,
+        thinkingLevel,
+        ...(thinkingLevel === null ? { thinkingInherited: true } : {}),
+      };
     }
     if (archived !== undefined) {
       // Archiving clears the keep mark and unarchiving writes it: a background Session the user

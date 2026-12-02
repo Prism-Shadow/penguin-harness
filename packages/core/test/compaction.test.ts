@@ -99,7 +99,7 @@ class ScriptedLLM implements LLMInterface {
 
   async *streamGenerate(params: GenerativeModelParameters): AsyncGenerator<AmspRecord, LLMOutcome> {
     this.calls.push(params.newMessages);
-    this.levels.push(params.thinkingLevel);
+    this.levels.push(params.thinkingLevel ?? undefined);
     const next = this.responses.shift();
     if (!next) {
       return { status: "retryable", errorMessage: `${this.label}: no scripted response` };

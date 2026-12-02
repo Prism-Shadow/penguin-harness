@@ -81,6 +81,7 @@ import {
   pluginTablesToToml,
   GenerativeModel,
   canonicalClientType,
+  clampThinkingLevel,
   listEndpointModels as coreListEndpointModels,
   defaultProjectConfig,
   effectiveConnection,
@@ -89,6 +90,8 @@ import {
   listProjectDirs,
   metaMaxTokens,
   migrateProjectConfigTable,
+  normalizeThinkingLevels,
+  parseThinkingLevels,
   parseProjectConfigToml,
   parseProviderTable,
   parseToolModelTable,
@@ -97,6 +100,7 @@ import {
   providerConnectionShape,
   renderProjectConfigToml,
   resolveEntryCredential,
+  sameThinkingLevels,
   userText,
 } from "@prismshadow/penguin-core";
 import {
@@ -112,6 +116,10 @@ import {
   vendorClientType,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import {
+  effectiveThinkingLevels,
+  protocolThinkingLevels,
+} from "@prismshadow/penguin-library-model/model-catalog/client-protocols";
+import {
   clientEnvKey,
   modelEnvPreviewKey,
 } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
@@ -119,6 +127,7 @@ import {
   catalogGroupConnection,
   presetModelEntries,
   presetPromotions,
+  presetThinkingLevelsFor,
 } from "@prismshadow/penguin-library-model/model-catalog/seed";
 import { sameClientType, sameEndpoint } from "@prismshadow/penguin-core/model-connection";
 import type {
@@ -784,12 +793,20 @@ export function utilityCompletionConfig(
     },
     providerConnectionShape(provider),
   );
+  const storedThinking = parseThinkingLevels(entry.thinking_levels);
+  const supportedThinking = effectiveThinkingLevels({
+    modelId,
+    ...(clientType ? { clientType } : {}),
+    ...(credential.baseUrl ? { baseUrl: credential.baseUrl } : {}),
+    ...(storedThinking !== undefined ? { thinkingLevels: storedThinking } : {}),
+  });
+  const metaThinking = clampThinkingLevel("none", supportedThinking);
   return {
     modelId,
     ...credential,
     ...(clientType ? { clientType } : {}),
     tools: [],
-    thinkingLevel: "none",
+    ...(metaThinking !== undefined ? { thinkingLevel: metaThinking } : {}),
     maxTokens: metaMaxTokens(UTILITY_COMPLETION_BUDGET, optNum(entry.max_tokens)),
     requestTimeoutMs: UTILITY_COMPLETION_TIMEOUT_MS,
   };
@@ -1344,11 +1361,22 @@ export class ProjectConfigService implements ProjectConfigStore {
     req: ModelVisionDetectRequest,
   ): Promise<ModelVisionDetectResponse> {
     const raw = await this.readRaw(projectId);
+    const entry = asArray(raw.models).find((m) => entryMatches(m, req.provider, req.modelId)) ?? {};
     try {
       // Inside the try for the same reason as testModel: both MMSP's refusal of a keyless base
       // URL and the SDK's own missing-credential throw at construction must read as "probe
       // failed", not a 500.
       const { clientType, ...credential } = draftCredential(raw, req);
+      const storedThinking = parseThinkingLevels(entry.thinking_levels);
+      const probeThinking = clampThinkingLevel(
+        "low",
+        effectiveThinkingLevels({
+          modelId: req.modelId,
+          ...(clientType ? { clientType } : {}),
+          ...(credential.baseUrl ? { baseUrl: credential.baseUrl } : {}),
+          ...(storedThinking !== undefined ? { thinkingLevels: storedThinking } : {}),
+        }),
+      );
       const llm = new GenerativeModel({
         modelId: req.modelId,
         ...credential,
@@ -1362,7 +1390,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         tools: [],
         // The lowest real level, not "none": several reasoning endpoints reject a request
         // that disables thinking outright, and a probe must not fail on the knob it sends.
-        thinkingLevel: "low",
+        ...(probeThinking !== undefined ? { thinkingLevel: probeThinking } : {}),
         maxTokens: VISION_PROBE_MAX_TOKENS,
         requestTimeoutMs: VISION_PROBE_TIMEOUT_MS,
       });
@@ -1474,6 +1502,16 @@ export class ProjectConfigService implements ProjectConfigStore {
       // the row has none of its own — either way the row then follows its group's connection,
       // else the client's defaults, exactly as it would once saved.
       const { clientType, ...credential } = draftCredential(raw, req);
+      const storedThinking = parseThinkingLevels(entry.thinking_levels);
+      const probeThinking = clampThinkingLevel(
+        "low",
+        effectiveThinkingLevels({
+          modelId: req.modelId,
+          ...(clientType ? { clientType } : {}),
+          ...(credential.baseUrl ? { baseUrl: credential.baseUrl } : {}),
+          ...(storedThinking !== undefined ? { thinkingLevels: storedThinking } : {}),
+        }),
+      );
       const llm = new GenerativeModel({
         modelId: req.modelId,
         ...credential,
@@ -1488,7 +1526,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         tools: [],
         // The lowest real level, not "none": several reasoning endpoints reject a request
         // that disables thinking outright, and a probe must not fail on the knob it sends.
-        thinkingLevel: "low",
+        ...(probeThinking !== undefined ? { thinkingLevel: probeThinking } : {}),
         // Speed mode pairs a raised cap with a prompt that keeps generating (see
         // SPEED_PROBE_PROMPT), so the stream lasts long enough for TTFT/TPS to describe
         // decoding rather than one round trip; the plain connectivity test keeps the
@@ -1769,6 +1807,16 @@ export class ProjectConfigService implements ProjectConfigStore {
               ? { apiKeyMasked: envKeyMasked }
               : {}),
         };
+        const configuredThinkingLevels = parseThinkingLevels(m.thinking_levels);
+        const thinkingLevels = effectiveThinkingLevels({
+          modelId,
+          ...(eff.clientType !== undefined ? { clientType: eff.clientType } : {}),
+          ...(eff.baseUrl !== undefined ? { baseUrl: eff.baseUrl } : {}),
+          ...(configuredThinkingLevels !== undefined
+            ? { thinkingLevels: configuredThinkingLevels }
+            : {}),
+        });
+        const supportsThinkingOff = thinkingLevels.includes("none");
         const info: ModelInfo = {
           provider,
           modelId,
@@ -1785,6 +1833,9 @@ export class ProjectConfigService implements ProjectConfigStore {
           ...(vision !== undefined ? { vision } : {}),
           ...(maxTokens !== undefined ? { maxTokens } : {}),
           ...(fastMode !== undefined ? { fastMode } : {}),
+          thinkingLevels,
+          supportsThinkingOff,
+          ...(configuredThinkingLevels !== undefined ? { configuredThinkingLevels } : {}),
           ...(envKey ? { envKey } : {}),
           ...(envKeyMasked !== undefined ? { envKeyMasked } : {}),
           ...(pricingDto ? { pricing: pricingDto } : {}),
@@ -2011,7 +2062,8 @@ export class ProjectConfigService implements ProjectConfigStore {
       // credential; known fields are replaced wholesale per the request (omitted
       // means removed).
       const prevRef = entry.renamedFrom ?? { provider: entry.provider, modelId: entry.modelId };
-      const prev = prevModels.find((m) => entryMatches(m, prevRef.provider, prevRef.modelId)) ?? {};
+      const prevMatch = prevModels.find((m) => entryMatches(m, prevRef.provider, prevRef.modelId));
+      const prev = prevMatch ?? {};
       // An omitted promotion survives only on the row it was taken off, at the price it was
       // taken off: a renamed row is another row, and a changed price is not that price.
       promotionPlan.push({
@@ -2063,6 +2115,38 @@ export class ProjectConfigService implements ProjectConfigStore {
       if (entry.maxTokens !== undefined) next.max_tokens = entry.maxTokens;
       // Off by default: only `true` is written to disk (absent = off); omitted or false clears the annotation.
       if (entry.fastMode === true) next.fast_mode = true;
+      // Thinking capability: omitted preserves any stored declaration (normalized), null clears back to
+      // protocol-baseline inheritance, and an array (including `[]`) stores the explicit list.
+      if (entry.thinkingLevels === null) {
+        delete next.thinking_levels;
+      } else if (entry.thinkingLevels !== undefined) {
+        next.thinking_levels = normalizeThinkingLevels(entry.thinkingLevels);
+      } else if (prev.thinking_levels !== undefined) {
+        const preserved = parseThinkingLevels(prev.thinking_levels);
+        if (preserved !== undefined) next.thinking_levels = preserved;
+        else delete next.thinking_levels;
+      } else if (prevMatch === undefined) {
+        const effectiveConn = effectiveConnection(
+          {
+            provider: entry.provider,
+            modelId: entry.modelId,
+            ...(typeof next.client_type === "string" ? { clientType: next.client_type } : {}),
+            ...(typeof entry.baseUrl === "string"
+              ? { baseUrl: entry.baseUrl }
+              : entry.baseUrl !== null && typeof next.base_url === "string"
+                ? { baseUrl: next.base_url }
+                : {}),
+          },
+          providerConnectionShape(nextProviders[entry.provider]),
+        );
+        const seeded = presetThinkingLevelsFor(
+          entry.provider,
+          entry.modelId,
+          effectiveConn.clientType,
+          effectiveConn.baseUrl,
+        );
+        if (seeded !== undefined) next.thinking_levels = seeded;
+      }
       if (entry.pricing !== undefined) {
         next.pricing = {
           unit: "usd_per_mtok",
@@ -2430,6 +2514,17 @@ export class ProjectConfigService implements ProjectConfigStore {
     for (const model of catalog.models) {
       if (known.has(model.modelId)) continue;
       known.add(model.modelId);
+      const seededThinking =
+        model.thinkingLevels ?? catalogEntryFor(provider, model.modelId)?.thinkingLevels;
+      const baselineThinking = protocolThinkingLevels(
+        model.modelId,
+        model.clientType,
+        model.baseUrl,
+      );
+      const ownThinkingLevels =
+        seededThinking !== undefined && !sameThinkingLevels(seededThinking, baselineThinking)
+          ? normalizeThinkingLevels(seededThinking)
+          : undefined;
       added.push({
         provider,
         model_id: model.modelId,
@@ -2437,6 +2532,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         context_window: model.contextWindow,
         vision: model.supportsVision,
         pricing: platformPricingTable(model.pricing),
+        ...(ownThinkingLevels !== undefined ? { thinking_levels: ownThinkingLevels } : {}),
         ...(group?.client_type === undefined ||
         platformClientType === undefined ||
         !sameClientType(model.clientType, platformClientType)

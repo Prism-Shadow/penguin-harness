@@ -93,6 +93,8 @@ export async function addGroupConnection(
     maxTokens?: number;
     vision?: boolean;
     fastMode?: boolean;
+    thinkingLevels?: string;
+    clearThinkingLevels?: boolean;
     priceCacheRead?: number;
     priceCacheWrite?: number;
     priceOutput?: number;
@@ -107,6 +109,8 @@ export async function addGroupConnection(
     opts.maxTokens !== undefined ||
     opts.vision !== undefined ||
     opts.fastMode !== undefined ||
+    opts.thinkingLevels !== undefined ||
+    opts.clearThinkingLevels === true ||
     opts.priceCacheRead !== undefined ||
     opts.priceCacheWrite !== undefined ||
     opts.priceOutput !== undefined ||

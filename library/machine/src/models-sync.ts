@@ -35,6 +35,7 @@ import { answeredWhenAsked } from "./answer-reason.js";
 import { effectiveConnection, providerConnectionShape } from "@prismshadow/penguin-core";
 import { catalogEntryFor } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import { modelEnvironment } from "@prismshadow/penguin-library-model/model-catalog/env-keys";
+import { presetThinkingLevelsFor } from "@prismshadow/penguin-library-model/model-catalog/seed";
 import type { ModelEntry, ModelRef, ProviderTable } from "@prismshadow/penguin-core";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 
@@ -125,7 +126,26 @@ function refusedEntry(
 const refKey = (provider: string, modelId: string): string => `${provider}\u0000${modelId}`;
 
 /** One of ours, with its credential — the whole point of the exercise. */
-function fromLocal(entry: ModelEntry): ModelUpdateEntry {
+function fromLocal(
+  entry: ModelEntry,
+  providers: ProviderTable | undefined,
+  remoteExisting: ModelInfo | undefined,
+): ModelUpdateEntry {
+  const eff = effectiveConnection(
+    {
+      provider: entry.provider,
+      modelId: entry.model_id,
+      ...(entry.client_type !== undefined ? { clientType: entry.client_type } : {}),
+      ...(entry.base_url !== undefined ? { baseUrl: entry.base_url } : {}),
+    },
+    providerConnectionShape(providers?.[entry.provider]),
+  );
+  const needsThinkingClear =
+    entry.thinking_levels === undefined &&
+    (remoteExisting?.configuredThinkingLevels !== undefined ||
+      (remoteExisting === undefined &&
+        presetThinkingLevelsFor(entry.provider, entry.model_id, eff.clientType, eff.baseUrl) !==
+          undefined));
   return {
     provider: entry.provider,
     modelId: entry.model_id,
@@ -135,6 +155,11 @@ function fromLocal(entry: ModelEntry): ModelUpdateEntry {
     ...(entry.vision !== undefined ? { vision: entry.vision } : {}),
     ...(entry.max_tokens !== undefined ? { maxTokens: entry.max_tokens } : {}),
     ...(entry.fast_mode === true ? { fastMode: true } : {}),
+    ...(entry.thinking_levels !== undefined
+      ? { thinkingLevels: entry.thinking_levels }
+      : needsThinkingClear
+        ? { thinkingLevels: null }
+        : {}),
     ...(entry.pricing !== undefined
       ? {
           pricing: {
@@ -171,6 +196,9 @@ function fromRemote(info: ModelInfo): ModelUpdateEntry {
     ...(info.vision !== undefined ? { vision: info.vision } : {}),
     ...(info.maxTokens !== undefined ? { maxTokens: info.maxTokens } : {}),
     ...(info.fastMode === true ? { fastMode: true } : {}),
+    ...(info.configuredThinkingLevels !== undefined
+      ? { thinkingLevels: info.configuredThinkingLevels }
+      : {}),
     ...(info.pricing !== undefined ? { pricing: info.pricing } : {}),
     ...(info.credential?.baseUrl !== undefined ? { baseUrl: info.credential.baseUrl } : {}),
   };
@@ -196,8 +224,13 @@ function providerFromLocal(connection: ProviderTable[string]): ProviderConnectio
  */
 export function planModelSync(local: LocalModels, remote: ModelsResponse): ModelsUpdateRequest {
   const ours = new Set(local.models.map((entry) => refKey(entry.provider, entry.model_id)));
+  const remoteByKey = new Map(
+    remote.models.map((info) => [refKey(info.provider, info.modelId), info] as const),
+  );
   const models: ModelUpdateEntry[] = [
-    ...local.models.map(fromLocal),
+    ...local.models.map((entry) =>
+      fromLocal(entry, local.providers, remoteByKey.get(refKey(entry.provider, entry.model_id))),
+    ),
     ...remote.models
       .filter((info) => !ours.has(refKey(info.provider, info.modelId)))
       .map(fromRemote),

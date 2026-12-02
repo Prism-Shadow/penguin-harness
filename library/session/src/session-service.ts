@@ -25,7 +25,9 @@ import type { SessionSource } from "@prismshadow/amsp";
 import fs from "node:fs/promises";
 import {
   agentsDir,
+  clampThinkingLevel,
   isSessionMeta,
+  isThinkingLevelName,
   listProjectDirs,
   isSystemAgent,
   normalizeSessionSource,
@@ -422,6 +424,7 @@ export class SessionService {
       approvalMode: row.approvalMode,
       sandbox: this.sandboxView(this.sandboxOf(row)),
       ...(row.thinkingLevel ? { thinkingLevel: row.thinkingLevel } : {}),
+      ...(row.thinkingInherited ? { thinkingInherited: true } : {}),
       ...(row.title !== null ? { title: row.title } : {}),
       ...(source !== undefined ? { source } : {}),
       createdAt: row.createdAt,
@@ -822,6 +825,8 @@ export class SessionService {
     provider?: string;
     workspace?: string;
     thinkingLevel?: ThinkingLevelName;
+    /** When true, clamps `thinkingLevel` to the resolved model's capability instead of failing with 400 (used for pre-configured Agent API defaults). */
+    clampThinking?: boolean;
     approvalMode?: ApprovalMode;
     /** The composer's sandbox picks; omitted halves take the server's settings. */
     sandbox?: Partial<SessionSandbox>;
@@ -870,6 +875,44 @@ export class SessionService {
       modelId = def.model_id;
       provider = def.provider;
     }
+    let resolvedPin: ThinkingLevelName | null | undefined = args.thinkingLevel;
+    if (args.thinkingLevel !== undefined) {
+      const modelsRes = await this.deps.projectConfig.getModels?.(args.projectId);
+      const modelInfo = modelsRes?.models.find(
+        (m) => m.provider === provider && m.modelId === modelId,
+      );
+      const formatUnsupported = (
+        value: unknown,
+        supported?: readonly ThinkingLevelName[],
+      ): string => {
+        if (supported === undefined) {
+          return `thinkingLevel ${JSON.stringify(value)} is not a valid thinking level.`;
+        }
+        const detail =
+          supported.length > 0
+            ? `Supported thinking levels for ${modelId}: ${supported.join(", ")}.`
+            : `Model ${modelId} does not expose configurable thinking levels.`;
+        return `thinkingLevel ${JSON.stringify(value)} is not supported by model ${modelId}. ${detail}`;
+      };
+      if (!isThinkingLevelName(args.thinkingLevel)) {
+        throw new HttpError(
+          400,
+          "invalid_thinking_level",
+          formatUnsupported(args.thinkingLevel, modelInfo?.thinkingLevels),
+        );
+      }
+      if (modelInfo !== undefined) {
+        if (args.clampThinking === true) {
+          resolvedPin = clampThinkingLevel(args.thinkingLevel, modelInfo.thinkingLevels) ?? null;
+        } else if (!modelInfo.thinkingLevels.includes(args.thinkingLevel)) {
+          throw new HttpError(
+            400,
+            "invalid_thinking_level",
+            formatUnsupported(args.thinkingLevel, modelInfo.thinkingLevels),
+          );
+        }
+      }
+    }
     // The runtime adopted below is built on the config as of this look, so a later edit is
     // told apart from it (see noticeModelConfigEdit).
     await this.deps.manager.noticeModelConfigEdit(args.projectId);
@@ -889,7 +932,7 @@ export class SessionService {
         modelId,
         provider,
         ...(args.workspace !== undefined ? { workspaceDir: args.workspace } : {}),
-        ...(args.thinkingLevel !== undefined ? { thinkingLevel: args.thinkingLevel } : {}),
+        ...(resolvedPin !== undefined ? { thinkingLevel: resolvedPin } : {}),
         // The source is recorded in core session_meta (Trace); the index row stores none.
         ...(args.source !== undefined ? { source: args.source } : {}),
       });
@@ -920,7 +963,11 @@ export class SessionService {
       provider: session.provider,
       modelId: session.modelId,
       workspace: session.workspaceDir,
-      ...(args.thinkingLevel !== undefined ? { thinkingLevel: args.thinkingLevel } : {}),
+      ...(resolvedPin
+        ? { thinkingLevel: resolvedPin }
+        : resolvedPin === null
+          ? { thinkingSuppressed: true }
+          : {}),
       approvalMode: this.startApproval(args.approvalMode, args.client),
       sandbox,
       title: null,

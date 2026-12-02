@@ -162,7 +162,9 @@ export async function runStream(c: Context<AmspEnv>, deps: RunStreamDeps): Promi
         client: "api",
         approvalMode: settings?.approvalMode ?? "allow-all",
         ...(settings?.model ?? {}),
-        ...(settings?.thinkingLevel != null ? { thinkingLevel: settings.thinkingLevel } : {}),
+        ...(settings?.thinkingLevel != null
+          ? { thinkingLevel: settings.thinkingLevel, clampThinking: true }
+          : {}),
         ...(workspace !== undefined ? { workspace } : {}),
       });
       sessionId = created.sessionId;

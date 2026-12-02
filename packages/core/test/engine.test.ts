@@ -965,7 +965,7 @@ describe("ContextEngine live thinking level (the soft-limited runtime parameter)
     const llm: LLMInterface = {
       async *streamGenerate(params) {
         calls += 1;
-        levels.push(params.thinkingLevel);
+        levels.push(params.thinkingLevel ?? undefined);
         if (calls === 1) {
           // First attempt drops: the reconnect retry re-reads the live level.
           yield assistantText("half");
@@ -1082,7 +1082,7 @@ describe("ContextEngine records each request's effective thinking level", () => 
     const llm: LLMInterface = {
       defaultThinkingLevel: "medium",
       async *streamGenerate(params) {
-        sent.push(params.thinkingLevel);
+        sent.push(params.thinkingLevel ?? undefined);
         if (sent.length === 1) {
           yield assistantText("half");
           return { status: "retryable" };
@@ -1111,7 +1111,7 @@ describe("ContextEngine records each request's effective thinking level", () => 
     const llm: LLMInterface = {
       defaultThinkingLevel: "medium",
       async *streamGenerate(params) {
-        sent.push(params.thinkingLevel);
+        sent.push(params.thinkingLevel ?? undefined);
         yield assistantText("ok");
         return { status: "completed" };
       },

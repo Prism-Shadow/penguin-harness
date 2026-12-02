@@ -34,6 +34,7 @@ export function mountModelControl(element: HTMLElement, choose: () => void) {
 type Thinking = {
   defaultLevel: string;
   title: string;
+  resetLabel?: string;
   names: Record<string, string>;
   options: Array<{ value: string; label: string }>;
 };
@@ -41,16 +42,21 @@ type Thinking = {
 function EffortControl({
   levels,
   value,
+  pinned,
   disabled,
   pick,
 }: {
   levels: Thinking;
   value: string;
+  pinned: boolean;
   disabled: boolean;
   pick: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const name = levels.names[value] ?? value;
+  const name = value ? (levels.names[value] ?? value) : "—";
+  const options = pinned
+    ? [{ value: "", label: levels.resetLabel || "Use default" }, ...levels.options]
+    : levels.options;
   return (
     <FormPicker
       open={open}
@@ -62,8 +68,8 @@ function EffortControl({
     >
       <MenuSelectBody
         title={levels.title}
-        options={levels.options}
-        value={value}
+        options={options}
+        value={pinned ? value : ""}
         onPick={(level) => {
           setOpen(false);
           pick(level);
@@ -77,14 +83,15 @@ export function mountEffortControl(element: HTMLElement, pick: (value: string) =
   const root = createRoot(element);
   return (levels: Thinking | null, pin: string | null, disabled: boolean) => {
     root.render(
-      levels && (
+      levels && levels.options.length > 0 ? (
         <EffortControl
           levels={levels}
           value={pin || levels.defaultLevel}
+          pinned={Boolean(pin)}
           disabled={disabled}
           pick={pick}
         />
-      ),
+      ) : null,
     );
   };
 }

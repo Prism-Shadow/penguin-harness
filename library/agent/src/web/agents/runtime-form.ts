@@ -21,7 +21,7 @@ import type {
   AgentCompactionConfigDto,
   AgentConfigDto,
   AgentConfigUpdateRequest,
-  AgentModelConfigDto,
+  AgentModelConfigUpdate,
 } from "@prismshadow/penguin-server/api";
 
 /** The six number boxes, in the order the tab shows them. */
@@ -133,11 +133,14 @@ export function runtimeUpdateOf(
   const maxTurns = number("maxTurns");
   if (maxTurns !== undefined) config.maxTurns = maxTurns;
 
-  const model: AgentModelConfigDto = {};
+  const model: AgentModelConfigUpdate = {};
   const maxTokens = number("maxTokens");
   if (maxTokens !== undefined) model.maxTokens = maxTokens;
-  if (draft.thinkingLevel !== "" && draft.thinkingLevel !== baseline.thinkingLevel) {
-    model.thinkingLevel = draft.thinkingLevel as AgentModelConfigDto["thinkingLevel"];
+  if (draft.thinkingLevel !== baseline.thinkingLevel) {
+    model.thinkingLevel =
+      draft.thinkingLevel === ""
+        ? null
+        : (draft.thinkingLevel as AgentModelConfigUpdate["thinkingLevel"]);
   }
   const timeoutMs = number("timeoutMs");
   if (timeoutMs !== undefined) model.timeoutMs = timeoutMs;

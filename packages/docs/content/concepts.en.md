@@ -186,7 +186,7 @@ See [Models & Providers](/models).
 
 ### Thinking level
 
-The thinking level sets how much a model reasons before it answers: `none`, `low`, `medium`, `high`, `xhigh` or `max`. Each agent has a default level, `medium` unless you change it, and you can pick another level inside a Session.
+The thinking level sets how much a model reasons before it answers: `none`, `low`, `medium`, `high`, `xhigh` or `max`. Each model declares which tiers it supports; unconfigured Sessions use the provider's default unless an agent, Project or Session sets one.
 
 See [Models & Providers](/models).
 

@@ -508,7 +508,17 @@ export class Environment implements EnvironmentInterface {
     // Same admission rule as a spawn: never evict a running child to make room.
     if (!this.subagentSessions.makeRoom()) return "busy";
     const session = await this.subagentSessions
-      .restore({ sessionId: childSessionId, agentId }, runner, opts?.resume?.subagentId)
+      .restore(
+        {
+          sessionId: childSessionId,
+          agentId,
+          ...(opts?.resume?.thinkingLevel !== undefined
+            ? { thinkingLevel: opts.resume.thinkingLevel }
+            : {}),
+        },
+        runner,
+        opts?.resume?.subagentId,
+      )
       .catch(() => null);
     if (!session) return "gone";
     if (session.steer(messages)) return "steered";
@@ -555,9 +565,17 @@ export class Environment implements EnvironmentInterface {
     return this.subagentSessions.detachToolCall(childSessionId, toolCallId);
   }
 
-  /** Host-initiated pin of one live child session's thinking level (see EnvironmentInterface.setBackgroundSubagentThinkingLevel). */
-  setBackgroundSubagentThinkingLevel(childSessionId: string, level: ThinkingLevelName): boolean {
-    return this.subagentSessions.bySessionId(childSessionId)?.setThinkingLevel(level) ?? false;
+  /** Host-initiated pin or clear (`undefined`) of one live child session's thinking level (see EnvironmentInterface.setBackgroundSubagentThinkingLevel). */
+  setBackgroundSubagentThinkingLevel(
+    childSessionId: string,
+    level: ThinkingLevelName | undefined,
+  ): boolean {
+    return this.subagentSessions.updateThinkingLevel(childSessionId, level);
+  }
+
+  /** Current tri-state thinking-level pin of one live child session (`null` when suppressed at spawn, `undefined` when unpinned or unknown). */
+  backgroundSubagentThinkingLevel(childSessionId: string): ThinkingLevelName | null | undefined {
+    return this.subagentSessions.bySessionId(childSessionId)?.thinkingLevel;
   }
 
   /** Attaches the single subagent run-state listener (see EnvironmentInterface.setSubagentStateListener); the manager's own listener is installed at construction and fans out to it. */

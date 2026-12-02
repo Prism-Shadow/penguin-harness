@@ -6,13 +6,17 @@
 import type { Command } from "commander";
 import {
   DEFAULT_PROJECT_ID,
+  THINKING_LEVEL_NAMES,
   type ModelPricing,
   type ModelRef,
+  type ThinkingLevelName,
   addModel,
   effectiveConnection,
   formatModelRef,
   getModel,
+  isThinkingLevelName,
   loadProjectConfig,
+  normalizeThinkingLevels,
   providerConnectionShape,
   removeModel,
   setDefaultModel,
@@ -27,6 +31,7 @@ import {
   unaddableModel,
   unroutableVendorModel,
 } from "../../model-catalog/catalog.js";
+import { presetThinkingLevelsFor } from "../../model-catalog/seed.js";
 import type { Messages } from "../i18n.js";
 import { resolveProjectRoot } from "../root-option.js";
 import {
@@ -75,6 +80,8 @@ export function registerConfigModelCommand(model: Command, t: Messages): void {
     // Tri-state like --vision: --fast-mode enables it / --no-fast-mode clears it / neither keeps the existing value (defaults to off; only `true` is persisted).
     .option("--fast-mode", t.config.addFastMode)
     .option("--no-fast-mode", t.config.addNoFastMode)
+    .option("--thinking-levels <levels>", t.config.addThinkingLevels)
+    .option("--clear-thinking-levels", t.config.addClearThinkingLevels)
     .option("--price-cache-read <n>", t.config.addPriceCacheRead, parseFloatArg)
     .option("--price-cache-write <n>", t.config.addPriceCacheWrite, parseFloatArg)
     .option("--price-output <n>", t.config.addPriceOutput, parseFloatArg)
@@ -92,6 +99,28 @@ export function registerConfigModelCommand(model: Command, t: Messages): void {
       if (maxTokens !== undefined && maxTokens <= 0) {
         refuse(t, `--max-tokens must be a positive integer: got "${maxTokens}".`);
         return;
+      }
+      if (opts.thinkingLevels !== undefined && opts.clearThinkingLevels === true) {
+        refuse(t, t.providerFlagConflict("--thinking-levels", "--clear-thinking-levels"));
+        return;
+      }
+      let thinkingLevels: ThinkingLevelName[] | null | undefined;
+      if (opts.clearThinkingLevels === true) {
+        thinkingLevels = null;
+      } else if (opts.thinkingLevels !== undefined) {
+        const rawTokens = String(opts.thinkingLevels)
+          .split(",")
+          .map((s) => s.trim().toLowerCase())
+          .filter((s) => s !== "");
+        const invalid = rawTokens.find((s) => !isThinkingLevelName(s));
+        if (invalid !== undefined) {
+          refuse(
+            t,
+            `Invalid thinking level "${invalid}". Supported levels: ${THINKING_LEVEL_NAMES.join(", ")}.`,
+          );
+          return;
+        }
+        thinkingLevels = normalizeThinkingLevels(rawTokens as ThinkingLevelName[]);
       }
       const parsed = connectionPatch(opts, t);
       if ("refusal" in parsed) {
@@ -177,6 +206,17 @@ export function registerConfigModelCommand(model: Command, t: Messages): void {
       if (opts.priceCacheRead !== undefined) pricing.cache_read = opts.priceCacheRead;
       if (opts.priceCacheWrite !== undefined) pricing.cache_write = opts.priceCacheWrite;
       if (opts.priceOutput !== undefined) pricing.output = opts.priceOutput;
+      const effectiveThinkingPatch =
+        thinkingLevels !== undefined
+          ? thinkingLevels
+          : !existed
+            ? presetThinkingLevelsFor(
+                provider,
+                modelId,
+                used.clientType,
+                patch.base_url === null ? undefined : (patch.base_url ?? used.baseUrl),
+              )
+            : undefined;
       const cfg = await addModel(
         root,
         opts.projectId,
@@ -188,6 +228,9 @@ export function registerConfigModelCommand(model: Command, t: Messages): void {
           ...(clientType !== undefined ? { client_type: clientType } : {}),
           ...(opts.vision !== undefined ? { vision: opts.vision } : {}),
           ...(opts.fastMode !== undefined ? { fast_mode: opts.fastMode } : {}),
+          ...(effectiveThinkingPatch !== undefined
+            ? { thinking_levels: effectiveThinkingPatch }
+            : {}),
           ...(Object.keys(pricing).length > 0 ? { pricing } : {}),
           ...(patch.api_key !== undefined ? { api_key: patch.api_key } : {}),
           ...(patch.base_url !== undefined ? { base_url: patch.base_url } : {}),

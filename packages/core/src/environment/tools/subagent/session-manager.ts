@@ -15,6 +15,7 @@ import type {
   BackgroundSubagentInfo,
   SubagentResolver,
   SubagentRunner,
+  ThinkingLevelName,
   ToolCallListing,
   ToolDetachResult,
 } from "../../../interfaces/index.js";
@@ -227,33 +228,75 @@ export class SubagentSessionManager {
   /** Keep just the original identity after a foreground window has already finished. */
   remember(session: ManagedSubagentSession, alias?: string): string {
     const previous = this.registered.get(session.sessionId);
-    if (previous) return session.sessionId;
+    if (previous) {
+      if (session.thinkingLevel !== undefined) previous.thinkingLevel = session.thinkingLevel;
+      return session.sessionId;
+    }
     const short = session.sessionId.slice(-8);
     const prior = this.registered.get(short);
     const id =
       alias ?? (prior && prior.sessionId !== session.sessionId ? session.sessionId : short);
+    const thinkingLevel = session.thinkingLevel;
     this.registered.set(id, {
       sessionId: session.sessionId,
       ...(session.resumeAgentId !== undefined ? { agentId: session.resumeAgentId } : {}),
+      ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
     });
     return id;
   }
 
+  /** Updates the stored thinking-level clue for any remembered child matching `sessionId`. */
+  updateThinkingLevel(sessionId: string, level: ThinkingLevelName | undefined): boolean {
+    const live = this.bySessionId(sessionId);
+    const updated = live ? live.setThinkingLevel(level) : false;
+    const inFlight = this.resuming.has(sessionId);
+    if (inFlight) this.pendingPinOverrides.set(sessionId, level);
+    for (const entry of this.registered.values()) {
+      if (entry.sessionId === sessionId) {
+        entry.thinkingLevel = level ?? "inherit";
+      }
+    }
+    return updated || inFlight;
+  }
+
+  private readonly pendingPinOverrides = new Map<string, ThinkingLevelName | undefined>();
+
   /** Ever-registered index by subagent_id (see register): the resume clue for ids whose session left the registry. */
-  private readonly registered = new Map<string, { sessionId: string; agentId?: string }>();
+  private readonly registered = new Map<
+    string,
+    { sessionId: string; agentId?: string; thinkingLevel?: ThinkingLevelName | "inherit" | null }
+  >();
 
   /** The resume clue for a subagent_id no longer in the registry; undefined for ids this parent session never allocated. */
-  releasedInfo(subagentId: string): { sessionId: string; agentId?: string } | undefined {
+  releasedInfo(
+    subagentId: string,
+  ):
+    | { sessionId: string; agentId?: string; thinkingLevel?: ThinkingLevelName | "inherit" | null }
+    | undefined {
     return this.registered.get(subagentId);
   }
 
   /** Resolve a real id/suffix against this environment when there is no wider host index. */
-  localTarget(address: string): { sessionId: string; agentId?: string } | undefined {
+  localTarget(
+    address: string,
+  ):
+    | { sessionId: string; agentId?: string; thinkingLevel?: ThinkingLevelName | "inherit" | null }
+    | undefined {
     if (address.startsWith("subagent-")) return this.releasedInfo(address);
     const suffix = address;
-    const ids = new Map<string, { sessionId: string; agentId?: string }>();
+    const ids = new Map<
+      string,
+      { sessionId: string; agentId?: string; thinkingLevel?: ThinkingLevelName | "inherit" | null }
+    >();
     for (const child of this.live) {
-      if (!child.disposed) ids.set(child.sessionId, { sessionId: child.sessionId });
+      if (!child.disposed) {
+        const thinkingLevel = child.thinkingLevel;
+        ids.set(child.sessionId, {
+          sessionId: child.sessionId,
+          ...(child.resumeAgentId !== undefined ? { agentId: child.resumeAgentId } : {}),
+          ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
+        });
+      }
     }
     for (const child of this.registered.values()) ids.set(child.sessionId, child);
     if (ids.has(suffix)) return ids.get(suffix);
@@ -274,7 +317,11 @@ export class SubagentSessionManager {
 
   /** One runtime per child, even when the panel and two tool calls reach a released Session together. */
   async restore(
-    clue: { sessionId: string; agentId?: string },
+    clue: {
+      sessionId: string;
+      agentId?: string;
+      thinkingLevel?: ThinkingLevelName | "inherit" | null;
+    },
     runner: SubagentRunner,
     alias?: string,
     signal?: AbortSignal,
@@ -295,8 +342,14 @@ export class SubagentSessionManager {
         handle.sessionId !== clue.sessionId ||
         [...callers].every((caller) => caller?.aborted)
       ) {
+        this.pendingPinOverrides.delete(clue.sessionId);
         await handle.dispose();
         return null;
+      }
+      if (this.pendingPinOverrides.has(clue.sessionId)) {
+        const override = this.pendingPinOverrides.get(clue.sessionId);
+        this.pendingPinOverrides.delete(clue.sessionId);
+        handle.setThinkingLevel?.(override);
       }
       const child = new ManagedSubagentSession(
         handle,

@@ -124,6 +124,7 @@ client_type = "openai-image"
 | `vision` | boolean | `true` | Whether the model accepts image input |
 | `max_tokens` | number | The agent's `model.max_tokens` | Per-model max output Tokens; overrides the agent's `model.max_tokens` when set |
 | `fast_mode` | boolean | Off | Per-model fast mode (the provider's premium faster serving tier) |
+| `thinking_levels` | array of strings | Protocol baseline | Supported thinking levels (`none` / `low` / `medium` / `high` / `xhigh` / `max`) for this model; `[]` means no configurable thinking |
 | `pricing` | table | — | Three price buckets, `cache_read` / `cache_write` / `output`, in USD per million Tokens (`unit = "usd_per_mtok"`). Always the list price |
 | `api_key` | string | The group key, where it reaches the entry; with none, the client's own environment variable when no `base_url` resolves or it is the client's default endpoint | Inline credential, this model's own |
 | `base_url` | string | The group's; with neither, the client's default endpoint | Custom base URL, this model's own |
@@ -133,6 +134,7 @@ Field notes:
 
 - `client_type`: custom endpoints use a generic protocol client: `openai-responses`, `ant-messages`, `openai-chat`, `google-genai` (Google's generateContent) or `mmsp` (an MMSP server). The Web dialog can detect the first four protocols. Select MMSP manually. The pre-0.4.2 spelling `openai` is a deprecated alias of `openai-chat`, normalized on read. MMSP's other client types are accepted too: a vendor's official client (`openai-official`, `anthropic-official`, `google-official`, `zai-official`, `moonshot-official`, `deepseek-official`, `minimax-official`) and the remaining generic clients (`openai-chat-vllm-adapter`, `openai-embedding`). `gemini-official`, the name of `google-official` before MMSP 0.5.2, still works and is kept as written. Unset, the model id routes to the official client of the vendor family it begins with (`gpt-`, `text-embedding-`, `claude-`, `gemini-`, `glm-`, `kimi-`, `deepseek-`, `minimax-`); an id of any other family needs a `client_type`.
 - `fast_mode`: only `true` is persisted. It is offered only for models whose MMSP client can serve it, and the others reject requests that carry it. See [Models](/models#fast-mode).
+- `thinking_levels`: canonical subset of `["none", "low", "medium", "high", "xhigh", "max"]`, deduplicated in rank order; `[]` means the model exposes no configurable thinking levels. Omitted, the model inherits the baseline of its resolved MMSP protocol. See [Thinking levels](/models#thinking-levels).
 - `pricing`: the figure here is the list price. A running promotion is not written to this file: the server keeps it in `web.db` and takes it off when it computes cost. See [Prices and promotions](/models#prices-and-promotions).
 - `base_url`: a new Project stores each gateway's endpoint on its group, and a preset row stores one only where it differs from its group's (OpenCode Go's Anthropic Messages rows, custom's Atria Dawn). Nothing fills a missing one when a model is used: direct vendor rows have none and reach the vendor's default endpoint, or its `*_BASE_URL` variable.
 - `api_key`: when empty, the entry uses its group key, unless the entry's own `base_url` is on another origin than the group's (see [Group connections](#group-connections)). With neither, it uses the client's own environment variable only when no `base_url` resolves for it or the one that does is the client's default endpoint (see [Provider credential variables](#provider-credential-variables)); every other entry needs a key of its own or its group's.
@@ -206,7 +208,7 @@ The `[default_chat]` block prefills new chats in the Web App. It is managed on t
 | `agent_id` | string | — | The agent preselected for a new chat; must name an existing agent |
 | `workspace` | string | A temporary Workspace | The prefilled Workspace directory |
 | `approval_mode` | string | `allow-all` | The prefilled approval mode: `allow-all`, `deny-all`, `read-only` or `always-ask` |
-| `thinking_level` | string | — | Fallback thinking level (`low` / `medium` / `high` / `xhigh` / `max`) for agents whose config sets no `model.thinking_level` |
+| `thinking_level` | string | — | Fallback thinking level (`none` / `low` / `medium` / `high` / `xhigh` / `max`) for agents whose config sets no `model.thinking_level` |
 
 The default model is not part of this block: it stays the top-level `default_model`.
 
@@ -353,7 +355,7 @@ What the policy does buy: a destructive one-liner does not run without a person'
 | `system_prompt` | Built-in template | Required; the only template with placeholder substitution |
 | `max_turns` | `-1` | Maximum LLM turns per Task |
 | `model.max_tokens` | `32000` | Output Token ceiling per Request |
-| `model.thinking_level` | `medium` | The thinking level each model context opens at, unless the Session pins one |
+| `model.thinking_level` | — | Default thinking level for this agent when the Session sets no pin; clamped to the active model's `thinking_levels` |
 | `model.timeoutMs` | `600000` | **Idle** budget for a Request, in milliseconds |
 | `compaction.max_context_length` | `256000` | Context Token threshold that triggers compaction |
 | `compaction.max_session_turns` | `-1` | Cumulative Session turn threshold |
@@ -381,7 +383,7 @@ What the policy does buy: a destructive one-liner does not run without a person'
 - `kernel_version`: stamped at creation, when defaults are restored and at a kernel update. It is unrelated to `version` and never changed by your edits. A missing value means the config predates the mechanism, which counts as outdated.
 - `max_turns`: `-1` means unlimited; a positive integer caps the Task.
 - `model.max_tokens`: `-1` means no cap (the provider default). Each request clamps the effective value to the model's `context_window` minus the estimated input, so a small-window model is never asked for more than fits.
-- `model.thinking_level`: `none` / `low` / `medium` / `high` / `xhigh` / `max`. The level is fixed for a model context, so a change lands at the next compaction. Without this field, the Project's `[default_chat]` `thinking_level` applies, then `medium`.
+- `model.thinking_level`: `none` / `low` / `medium` / `high` / `xhigh` / `max`. Without this field, the Project's `[default_chat]` `thinking_level` applies; when neither is set, `thinking_level` is omitted so the provider's own default applies. The resolved preference clamps once against the active model's `thinking_levels`.
 - `model.timeoutMs`: the longest wait for the next upstream event, reset by every event. It is not a cap on the request's total duration. It bounds the wait to connect and receive the first event, and the gaps between events. A model that keeps its reasoning off the wire spends its whole thinking phase inside that first gap, and so does a model behind a relay that consumes the thinking stream upstream and sends nothing until the answer starts. The default leaves room for both.
 - `compaction.max_context_length`: the effective threshold is the smaller of this value and the model's `context_window` minus a reserve of an eighth of the window, at least 8192 and at most 32768 tokens, which leaves the compaction room for its own request and the summary. A small-window model therefore compacts inside its window (a 32k window at 24,576, a 200k one at 175,000), while a window of 288,768 or more fires at this number. An entry with no `context_window` assumes a 128000 window, i.e. 112,000. `0` or less turns this trigger off; a request the provider refuses as sent still hands the context off (see [When the provider refuses a request](#when-the-provider-refuses-a-request)).
 - `compaction.max_session_turns`: `-1` means unlimited.

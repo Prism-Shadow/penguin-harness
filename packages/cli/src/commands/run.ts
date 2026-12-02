@@ -34,13 +34,15 @@
 import type { Command } from "commander";
 import { Option } from "commander";
 
-import { buildInfo } from "@prismshadow/penguin-core";
+import { buildInfo, clampThinkingLevel, type ThinkingLevelName } from "@prismshadow/penguin-core";
 import { StreamRenderer, dim } from "../render.js";
 import { parseDurationMs } from "../duration.js";
 import { parseTokenBudget, UNLIMITED_BUDGET } from "../goal-command.js";
 import { resolveThinkingLevel } from "../thinking-command.js";
-import type { Messages } from "@prismshadow/penguin-server/cli";
+import type { Messages, SessionInfo } from "@prismshadow/penguin-server/cli";
+import type { ModelInfo } from "@prismshadow/penguin-server/api";
 import {
+  ApiError,
   denyActivePrompt,
   promptApproval,
   resolveApprovalMode,
@@ -59,6 +61,7 @@ import {
   createServerSession,
   getSessionInfo,
   pinThinkingLevel,
+  projectModels,
   renameSession,
   resolveWorkspace,
 } from "../server-session.js";
@@ -157,12 +160,39 @@ export function registerRunCommand(run: Command, t: Messages): void {
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
       const projectId = resolveProjectId(opts.projectId);
       const agentId = resolveAgentId(opts.agentId);
+      const modelsByProject = new Map<string, Awaited<ReturnType<typeof projectModels>>>();
+      const ensureModels = async (targetProjectId: string = projectId) => {
+        if (!modelsByProject.has(targetProjectId)) {
+          modelsByProject.set(targetProjectId, await projectModels(client, targetProjectId));
+        }
+        return modelsByProject.get(targetProjectId);
+      };
+      const findModelInfo = async (
+        provider?: string,
+        modelId?: string,
+        targetProjectId: string = projectId,
+      ): Promise<ModelInfo | undefined> => {
+        if (provider === undefined || modelId === undefined) return undefined;
+        const catalog = await ensureModels(targetProjectId);
+        return catalog?.models.find((m) => m.provider === provider && m.modelId === modelId);
+      };
 
-      let session;
-      let callerThinking: string | undefined;
+      let session: SessionInfo;
+      let callerThinking: ThinkingLevelName | undefined;
+      const createdNewSession = opts.session === undefined;
       if (opts.session !== undefined) {
         const sessionId = await resolveSessionRef(client, projectId, String(opts.session), t);
         session = await getSessionInfo(client, sessionId);
+        if (thinking !== undefined) {
+          const info = await findModelInfo(session.provider, session.modelId, session.projectId);
+          if (info !== undefined && !info.thinkingLevels.includes(thinking)) {
+            process.stderr.write(
+              `${t.error(t.thinkingUnsupported(session.modelId, thinking, info.thinkingLevels))}\n`,
+            );
+            process.exitCode = 1;
+            return;
+          }
+        }
         if (opts.approve !== undefined) {
           await client.request("PATCH", `/api/sessions/${session.sessionId}`, {
             approvalMode: mode,
@@ -174,6 +204,22 @@ export function registerRunCommand(run: Command, t: Messages): void {
         // explicit flag > caller value > the plain fallback (cwd / Project default /
         // allow-all / no level).
         const caller = await callerSessionContext(client, t);
+        const initialModels = thinking !== undefined ? await ensureModels(projectId) : undefined;
+        const targetRef = opts.modelId
+          ? { provider: String(opts.provider), modelId: String(opts.modelId) }
+          : caller
+            ? { provider: caller.provider, modelId: caller.modelId }
+            : initialModels?.defaultModel;
+        if (thinking !== undefined && targetRef !== undefined) {
+          const info = await findModelInfo(targetRef.provider, targetRef.modelId, projectId);
+          if (info !== undefined && !info.thinkingLevels.includes(thinking)) {
+            process.stderr.write(
+              `${t.error(t.thinkingUnsupported(targetRef.modelId, thinking, info.thinkingLevels))}\n`,
+            );
+            process.exitCode = 1;
+            return;
+          }
+        }
         session = await createServerSession(client, {
           projectId,
           agentId,
@@ -193,14 +239,31 @@ export function registerRunCommand(run: Command, t: Messages): void {
           source: "cli",
         });
         if (thinking === undefined && caller?.thinkingLevel !== undefined) {
-          callerThinking = caller.thinkingLevel;
+          const info = await findModelInfo(session.provider, session.modelId, session.projectId);
+          callerThinking = clampThinkingLevel(caller.thinkingLevel, info?.thinkingLevels);
         }
       }
 
       // The level is pinned on the Session, never sent with the task: core applies it from
       // the Session's next LLM request (and every context opened from then on).
       const effectiveThinking = thinking ?? callerThinking;
-      if (effectiveThinking) await pinThinkingLevel(client, session.sessionId, effectiveThinking);
+      if (effectiveThinking) {
+        try {
+          await pinThinkingLevel(client, session.sessionId, effectiveThinking);
+        } catch (err) {
+          if (
+            createdNewSession &&
+            err instanceof ApiError &&
+            err.status >= 400 &&
+            err.status < 500
+          ) {
+            await client
+              .request("DELETE", `/api/sessions/${session.sessionId}`)
+              .catch(() => undefined);
+          }
+          throw err;
+        }
+      }
       // The rename is a PATCH like the thinking pin: on a new Session it names it at
       // creation; with `--session` it renames the reused one (both branches converge
       // here, before the --background early exit, so background runs are named too).

@@ -823,6 +823,10 @@ export interface StreamModel {
    * closed the cut-short Task first.
    */
   runEnded: boolean;
+  /** Whether the open context has sent at least one model request since its start or last completed compaction/switch. */
+  hasContextRequests: boolean;
+  /** Wire `thinking_level` recorded on the open context's most recent `request_begin` (`""` when omitted, `null` when none seen). */
+  lastRequestThinkingLevel: string | null;
   nextItemId: number;
 }
 
@@ -868,6 +872,8 @@ function newModel(
     turnToolOutputs: false,
     reopenTaskAtSteering: false,
     runEnded: false,
+    hasContextRequests: false,
+    lastRequestThinkingLevel: null,
     nextItemId: 1,
   };
 }
@@ -950,10 +956,22 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
       return;
     }
     if (isPartialPayload(msg.payload)) {
+      const pt = (msg.payload as { type?: string }).type;
+      if (pt === "partial_text" || pt === "partial_thinking" || pt === "partial_tool_call") {
+        model.hasContextRequests = true;
+      }
       touchTask(model, msg.timestamp);
       handlePartial(model, msg.payload, tsMs);
       // Only complete records and events advance the history cursor.
       return;
+    }
+    const cp = msg.payload as { type?: string; role?: string };
+    if (
+      (cp.type === "text" && cp.role === "assistant") ||
+      cp.type === "thinking" ||
+      cp.type === "tool_call"
+    ) {
+      model.hasContextRequests = true;
     }
     handleComplete(
       model,
@@ -977,6 +995,10 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
     if (msg.payload.type === "session_update") {
       const next = updatedModel(msg);
       const held = model.contextModel;
+      if (!model.nested && next !== undefined) {
+        model.hasContextRequests = false;
+        model.lastRequestThinkingLevel = null;
+      }
       if (!model.nested && next !== undefined && held !== null) {
         moveContextModel(
           model,
@@ -1046,6 +1068,8 @@ function moveContextModel(
     held !== null &&
     (held.provider !== next.provider || held.modelId !== next.modelId)
   ) {
+    model.hasContextRequests = false;
+    model.lastRequestThinkingLevel = null;
     const tsMs = tsOf(timestamp);
     model.items.push({
       kind: "model_change",
@@ -2117,6 +2141,10 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       return;
     }
     case "compaction_end": {
+      if (p.status === "completed") {
+        model.hasContextRequests = false;
+        model.lastRequestThinkingLevel = null;
+      }
       // status decides whether context usage is cleared: when not completed, the original context is kept (see endCompaction).
       endCompaction(model.stats, p.status);
       // A refused request announced a resend at once and its hand-off then could not open the
@@ -2204,6 +2232,9 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       if (waiting) waiting.retrying = true;
       // Record this Request's start (for output TPS timing); compaction requests aren't timed.
       if (!model.stats.compactionActive) {
+        model.hasContextRequests = true;
+        model.lastRequestThinkingLevel =
+          typeof p.thinking_level === "string" ? p.thinking_level : "";
         model.openRequestBeginMs = tsMs ?? null;
         model.openRequestFirstItemId = model.nextItemId;
         model.replyFirstItemId = model.nextItemId;

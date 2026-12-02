@@ -109,6 +109,7 @@ import {
   routedClientType,
 } from "@prismshadow/mmsp/credentials";
 import type { ModelPricing } from "@prismshadow/penguin-core";
+import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import { sameClientType } from "@prismshadow/penguin-core/model-connection";
 
 /** Model provider info (used for web grouping/logo and the "API key blank falls back to env var" hint). */
@@ -297,6 +298,12 @@ export interface ModelCatalogEntry {
   offPeakDiscount?: OffPeakDiscount;
   /** Whether image input (vision modality) is supported. */
   supportsVision: boolean;
+  /**
+   * Supported thinking levels when this preset differs from its routed MMSP client's protocol
+   * baseline (`protocolThinkingLevels`), in canonical order (`none`, `low`, `medium`, `high`,
+   * `xhigh`, `max`). Omitted when the preset's capabilities match its protocol baseline.
+   */
+  thinkingLevels?: readonly ThinkingLevelName[];
   /** MMSP client type: required when an id cannot be auto-routed or a shared protocol must be pinned. */
   clientType?: string;
   /**
@@ -966,6 +973,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.25, 12.5, 50),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -976,6 +984,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(1, 12.5, 50),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -989,6 +998,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.01, 0.125, 0.5),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1000,6 +1010,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.2, 5, 20),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1010,6 +1021,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.5, 6.25, 25),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1020,6 +1032,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.5, 6.25, 25),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1030,6 +1043,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.5, 6.25, 25),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1043,6 +1057,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.1, 2.5, 10),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1053,6 +1068,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.2, 2.5, 10),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1069,6 +1085,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: usd(0.006, 0.3, 1.2),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
+    thinkingLevels: ["none", "low", "high", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1083,6 +1100,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: usd(0.006, 0.3, 1.2),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
+    thinkingLevels: ["none", "low", "high", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1093,6 +1111,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.0157192, 0.078596, 0.157192),
     supportsVision: false,
+    thinkingLevels: ["none", "low", "high", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1103,6 +1122,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.0168, 0.0679, 0.168),
     supportsVision: false,
+    thinkingLevels: ["none", "low", "high", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1118,6 +1138,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.007, 0.22, 0.66),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "high", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1131,6 +1152,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.022, 0.66, 1.98),
     supportsVision: false,
+    thinkingLevels: ["none", "low", "high", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1141,6 +1163,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.022, 0.66, 1.98),
     supportsVision: false,
+    thinkingLevels: ["none", "low", "high", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1166,6 +1189,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.15, 3, 15),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high", "xhigh"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1215,6 +1239,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1228,6 +1253,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.15, 1.5, 9),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1240,6 +1266,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.03, 0.3, 2.5),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1253,6 +1280,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.015, 0.15, 0.6),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1264,6 +1292,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.06, 0.3, 1.2),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1279,6 +1308,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.2, 2, 10),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "high", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1289,6 +1319,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.3, 3, 15),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "high", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1299,6 +1330,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 262144,
     pricing: usd(0.0992, 0.589, 2.48),
     supportsVision: true,
+    thinkingLevels: ["none", "medium"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1325,6 +1357,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.1, 2.5, 10),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1340,6 +1373,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(1, 12.5, 50),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1352,6 +1386,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.01, 0.125, 0.5),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1365,6 +1400,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.02, 0.25, 1.2),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1377,6 +1413,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.25, 3.125, 15),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1388,6 +1425,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.2, 2.5, 12),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1398,6 +1436,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.5, 5, 30),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1410,6 +1449,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(30, 30, 180),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1420,6 +1460,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.25, 2.5, 15),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1430,6 +1471,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 400000,
     pricing: usd(0.075, 0.75, 4.5),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1440,6 +1482,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 400000,
     pricing: usd(0.02, 0.2, 1.25),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1451,6 +1494,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(30, 30, 180),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1480,6 +1524,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.15, 0.214, 2.55),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "xhigh"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1490,6 +1535,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.25, 2.5, 6),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1500,6 +1546,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 262144,
     pricing: usd(0.05, 0.14, 1),
     supportsVision: true,
+    thinkingLevels: ["none", "medium"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1668,6 +1715,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.26, 1.4, 4.4),
     supportsVision: false,
+    thinkingLevels: ["low", "high", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1685,6 +1733,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.015, 0.075, 0.25),
     supportsVision: true,
+    thinkingLevels: ["low", "high", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -1695,6 +1744,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.1261, 0.679, 2.134),
     supportsVision: false,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
@@ -2456,6 +2506,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: cny(0.1, 1, 4),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     clientType: "ant-messages",
     baseUrl: TOKENDANCE_MESSAGES_BASE_URL,
   },
@@ -2579,6 +2630,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.075, 1.5, 7.5),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high", "xhigh"],
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2591,6 +2643,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.1, 2, 10),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high"],
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2601,6 +2654,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.075, 0.75, 3.75),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high"],
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2611,6 +2665,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.075, 0.75, 3.75),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2621,6 +2676,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.15, 1.5, 9),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2631,6 +2687,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.03, 0.3, 2.5),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2641,6 +2698,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.025, 0.25, 1.5),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2651,6 +2709,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.2, 2, 12),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high"],
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2662,6 +2721,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(0.04, 2, 8),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: true,
+    thinkingLevels: ["none", "low", "high", "max"],
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2673,6 +2733,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: cny(0.3, 9, 27),
     offPeakDiscount: DEEPSEEK_OFF_PEAK,
     supportsVision: false,
+    thinkingLevels: ["none", "low", "high", "max"],
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
   },
@@ -2682,6 +2743,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: PENGUIN_GO_PROVIDER_ID,
     // Go prices text and generated images separately. The catalog has a single output rate.
     supportsVision: true,
+    thinkingLevels: [],
     tool: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
@@ -2694,6 +2756,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     tool: true,
     contextWindow: 131072,
     supportsVision: true,
+    thinkingLevels: [],
     imagePricing: { unit: "usd_per_mtok", input: 1.5, thoughts: 7.5, output: 30 },
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
@@ -2705,6 +2768,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // The Harness estimate uses the same output rate for thinking and video.
     pricing: usd(1.5, 1.5, 12),
     supportsVision: true,
+    thinkingLevels: [],
     tool: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
@@ -2715,6 +2779,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: PENGUIN_GO_PROVIDER_ID,
     pricing: usd(0, 0.5, 9),
     supportsVision: false,
+    thinkingLevels: [],
     tool: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
@@ -2726,6 +2791,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // Go receives the billable character count in the MMSP prompt bucket.
     pricing: cny(0, 300, 0),
     supportsVision: false,
+    thinkingLevels: [],
     tool: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
@@ -2737,6 +2803,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // Go receives the billed audio seconds in the MMSP prompt bucket.
     pricing: cny(0, 216.666667, 0),
     supportsVision: false,
+    thinkingLevels: [],
     tool: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
@@ -2748,6 +2815,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // Go's MMSP relay reports one prompt unit per successful ¥0.005 search.
     pricing: cny(0, 5000, 0),
     supportsVision: false,
+    thinkingLevels: [],
     tool: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
@@ -2759,6 +2827,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // Go's MMSP relay reports one prompt unit per successful ¥0.005 fetch.
     pricing: cny(0, 5000, 0),
     supportsVision: false,
+    thinkingLevels: [],
     tool: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
@@ -2909,6 +2978,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.01, 0.125, 0.5),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     clientType: "openai-responses",
     baseUrl: OPENCODE_GO_BASE_URL,
   },
@@ -2919,6 +2989,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.02, 0.25, 1.2),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
     retired: true,
     clientType: "openai-responses",
     baseUrl: OPENCODE_GO_BASE_URL,
@@ -3121,6 +3192,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.06, 0.3, 1.2),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
     clientType: "ant-messages",
     baseUrl: OPENCODE_GO_MESSAGES_BASE_URL,
   },
@@ -3131,6 +3203,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 204800,
     pricing: usd(0.06, 0.375, 1.2),
     supportsVision: false,
+    thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
     retired: true,
     clientType: "ant-messages",
     baseUrl: OPENCODE_GO_MESSAGES_BASE_URL,
@@ -3460,6 +3533,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: MODELSCOPE_PROVIDER_ID,
     contextWindow: 1000000,
     supportsVision: true,
+    thinkingLevels: ["none", "low", "high", "max"],
     clientType: "openai-responses",
     baseUrl: MODELSCOPE_BASE_URL,
   },
@@ -3469,6 +3543,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: MODELSCOPE_PROVIDER_ID,
     contextWindow: 262144,
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "xhigh"],
     clientType: "openai-responses",
     baseUrl: MODELSCOPE_BASE_URL,
   },
@@ -3478,6 +3553,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     provider: MODELSCOPE_PROVIDER_ID,
     contextWindow: 262144,
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "xhigh"],
     clientType: "openai-responses",
     baseUrl: MODELSCOPE_BASE_URL,
   },
@@ -3500,6 +3576,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.06, 0.3, 1.2),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
   },
   // -- Google Gemini (official USD pricing). Gemini 3.7 Flash left the group on 2026-10-10:
   // Google retires the id and reroutes it to 3.8 Flash, at the same price. --
@@ -3513,6 +3590,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     tool: true,
     contextWindow: 131072,
     supportsVision: true,
+    thinkingLevels: [],
   },
   {
     // MMSP 0.5.12's registry, from aistudio.google.com/docs/pricing and
@@ -3525,6 +3603,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.15, 3, 15),
     supportsVision: true,
+    thinkingLevels: ["low", "medium", "high", "xhigh"],
   },
   {
     // ai.google.dev/gemini-api/docs/pricing#gemini-4-argon (2026-10-14): standard list
@@ -3562,6 +3641,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     pricing: usd(0.15, 1.5, 7.5),
     discount: 0.5,
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
   },
   {
     // Google's 3.5 tier list price ($1.50 / $9.00 / $0.15 cache hit), which carries no launch
@@ -3572,6 +3652,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.15, 1.5, 9),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
   },
   {
     modelId: "gemini-3.5-flash-lite",
@@ -3580,6 +3661,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.03, 0.3, 2.5),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
   },
   {
     modelId: "gemini-3.1-flash-lite",
@@ -3588,6 +3670,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.025, 0.25, 1.5),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
   },
   {
     // ≤200K input tier; >200K has official surcharge pricing (see file header comment).
@@ -3605,6 +3688,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1048576,
     pricing: usd(0.05, 0.5, 3),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high"],
   },
   // -- Anthropic (official USD pricing; cache write = 1.25 x input, the 5-minute write).
   // Re-read 2026-08-20 from platform.claude.com/docs/en/about-claude/pricing; the 5.5 / 5.1
@@ -3664,6 +3748,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.5, 6.25, 25),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     modelId: "claude-opus-4-8",
@@ -3672,6 +3757,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.5, 6.25, 25),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     modelId: "claude-opus-4-7",
@@ -3680,6 +3766,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.5, 6.25, 25),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     // $2 input / $2.50 cache write / $0.10 cache hit / $10 output. MMSP 0.5.0 listed the cache
@@ -3691,6 +3778,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.1, 2.5, 10),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     modelId: "claude-sonnet-5",
@@ -3699,6 +3787,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.2, 2.5, 10),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     modelId: "claude-sonnet-4-6",
@@ -3707,6 +3796,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.3, 3.75, 15),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "max"],
   },
   // -- OpenAI (official USD pricing) --
   {
@@ -3746,6 +3836,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.01, 0.125, 0.5),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     // The bare gpt-5.6 id routes to gpt-5.6-sol upstream and is priced as that tier, so the
@@ -3760,6 +3851,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.5, 5, 30),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     modelId: "gpt-5.6-luna",
@@ -3768,6 +3860,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.02, 0.2, 1.2),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     modelId: "gpt-5.6-terra",
@@ -3776,6 +3869,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.2, 2, 12),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     modelId: "gpt-5.5",
@@ -3784,6 +3878,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.5, 5, 30),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     // No official cache discount: cache_read uses the standard input price.
@@ -3793,6 +3888,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(30, 30, 180),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     modelId: "gpt-5.4",
@@ -3801,6 +3897,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(0.25, 2.5, 15),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     modelId: "gpt-5.4-mini",
@@ -3809,6 +3906,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 400000,
     pricing: usd(0.075, 0.75, 4.5),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     modelId: "gpt-5.4-nano",
@@ -3817,6 +3915,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 400000,
     pricing: usd(0.02, 0.2, 1.25),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     // No official cache discount: cache_read uses the standard input price.
@@ -3826,6 +3925,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1050000,
     pricing: usd(30, 30, 180),
     supportsVision: true,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   // -- Z.AI (GLM) --
   {
@@ -3865,6 +3965,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 1000000,
     pricing: usd(0.26, 1.4, 4.4),
     supportsVision: false,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     modelId: "glm-5.1",
@@ -3873,6 +3974,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 200000,
     pricing: usd(0.26, 1.4, 4.4),
     supportsVision: false,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   {
     modelId: "glm-5",
@@ -3881,6 +3983,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 200000,
     pricing: usd(0.2, 1, 3.2),
     supportsVision: false,
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
   },
   // -- Moonshot (Kimi) (official CNY pricing) --
   {
@@ -3922,6 +4025,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 262144,
     pricing: cny(1.1, 6.5, 27),
     supportsVision: true,
+    thinkingLevels: ["none", "medium"],
   },
   {
     modelId: "kimi-k2.5",
@@ -3930,6 +4034,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     contextWindow: 262144,
     pricing: cny(0.7, 4, 21),
     supportsVision: true,
+    thinkingLevels: ["none", "medium"],
   },
   // -- vLLM (self-hosted: the models MMSP's openai-chat-vllm-adapter client carries a
   // per-model thinking switch for, as published at recipes.vllm.ai — read 2026-09-03).
@@ -4071,6 +4176,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "gemini-3.1-flash-lite-image",
     displayName: "Gemini 3.1 Flash Lite Image",
     supportsVision: true,
+    thinkingLevels: [],
     tool: true,
   },
   {
@@ -4078,6 +4184,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "gemini-3.1-flash-image",
     displayName: "Gemini 3.1 Flash Image",
     supportsVision: true,
+    thinkingLevels: [],
     tool: true,
   },
   {
@@ -4085,6 +4192,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "gemini-3.8-flash-tts",
     displayName: "Gemini 3.8 Flash TTS",
     supportsVision: false,
+    thinkingLevels: [],
     tool: true,
   },
   {
@@ -4092,6 +4200,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     modelId: "gemini-3.8-flash-lite-tts",
     displayName: "Gemini 3.8 Flash Lite TTS",
     supportsVision: false,
+    thinkingLevels: [],
     tool: true,
   },
   {
@@ -4102,6 +4211,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini Omni 1.2 Flash",
     pricing: usd(1.5, 1.5, 12),
     supportsVision: true,
+    thinkingLevels: [],
     tool: true,
   },
   {

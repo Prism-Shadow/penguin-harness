@@ -31,6 +31,8 @@ const saved = (p: { provider: string; model_id: string }, patch: Partial<ModelIn
     provider: p.provider,
     modelId: p.model_id,
     isDefault: false,
+    thinkingLevels: [],
+    supportsThinkingOff: false,
     effective: { baseUrlSource: "none", clientTypeSource: "none", apiKeySource: "none" },
     ...patch,
   }) satisfies ModelInfo;

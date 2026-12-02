@@ -6,6 +6,8 @@ export { ModelCatalogSelect, modelLabel } from "./model-select";
 export { ModelPickerModal } from "./model-picker-modal";
 export {
   SELECTABLE_THINKING_LEVELS,
+  THINKING_LEVELS,
+  clampModelThinkingLevel,
   compactionTally,
   effectiveThinkingLevel,
   heldThinkingSwitch,

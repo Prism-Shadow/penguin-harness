@@ -30,6 +30,9 @@
       "@prismshadow/penguin-library-model/model-catalog/env-keys": [
         "../model/src/model-catalog/env-keys.ts"
       ],
+      "@prismshadow/penguin-library-model/model-catalog/seed": [
+        "../model/src/model-catalog/seed.ts"
+      ],
       "@prismshadow/penguin-library-project": ["../project/src/index.ts"],
       "@prismshadow/penguin-library-session": ["../session/src/index.ts"],
       "@prismshadow/penguin-library-trace": ["../trace/src/index.ts"],

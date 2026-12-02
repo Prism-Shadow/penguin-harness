@@ -357,7 +357,7 @@ describe("session-manager", () => {
 
   it("setThinkingLevel reaches a live child session through its parent's runtime", async () => {
     sessions.updateApprovalMode("session-1", "allow-all");
-    const childPins: [string, string][] = [];
+    const childPins: [string, string | undefined][] = [];
     const fake: RuntimeSession = {
       ...approvalFakeSession("session-1"),
       setBackgroundSubagentThinkingLevel: (childSessionId, level) => {

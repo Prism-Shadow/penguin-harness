@@ -4,7 +4,7 @@
  * the package defines the shapes so it never imports the server.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
-import type { ModelRef } from "@prismshadow/penguin-core";
+import type { ModelRef, ThinkingLevelName } from "@prismshadow/penguin-core";
 import type { SessionSource } from "@prismshadow/amsp";
 import type {
   ModelRefDto,
@@ -40,6 +40,14 @@ export abstract class SessionRuntimes {
 export abstract class SessionDefaultModel {
   /** The Project's current default model reference; undefined when it has none (400 `no_default_model`). */
   abstract getDefaultModelRef(projectId: string): Promise<ModelRef | undefined>;
+  /** Optional capability lookup for validating or clamping `thinkingLevel` at Session creation; satisfied structurally by `ProjectConfigStore`. */
+  abstract getModels?(projectId: string): Promise<{
+    models: ReadonlyArray<{
+      provider: string;
+      modelId: string;
+      thinkingLevels: readonly ThinkingLevelName[];
+    }>;
+  }>;
 }
 
 /**

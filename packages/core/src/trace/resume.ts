@@ -59,6 +59,7 @@ import type {
   RequestBeginPayload,
   RequestEndPayload,
   SessionMetaMessage,
+  ThinkingLevelName,
   TokenCounts,
   TokenUsagePayload,
   ToolCallPayload,
@@ -113,6 +114,11 @@ export interface ResumeResult {
   renderMessages: AmspRecord[];
   /** The file's first session_meta; null if missing (unresumable — the caller reports the error). */
   meta: SessionMetaMessage | null;
+  /**
+   * Thinking level recorded on the file's last own `request_begin` (`null` when that request
+   * omitted `thinking_level`), or `undefined` when the file contains no `request_begin`.
+   */
+  lastRequestThinkingLevel?: ThinkingLevelName | null;
   /**
    * A `compaction_begin` in this file has no matching `compaction_end`: the user quit (or the
    * process died) while the compaction ran. That compaction simply **failed** — the resume
@@ -341,6 +347,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
   const meta = (messages.find(isSessionMeta) as SessionMetaMessage | undefined) ?? null;
   const sessionTokens = lastSessionTokens(messages);
   const lastRequestTotal = lastRequestTotalOf(messages);
+  const lastThinkingLevel = lastRequestThinkingLevelOf(messages);
 
   // —— First check the file-level case: the context is closed (spec replay rule 1) — by a
   // completed compaction (its last compaction_end is `completed` and no request_begin follows),
@@ -371,6 +378,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     sessionTurns: 0, // turn count resets when a context closes
     renderMessages: [],
     meta,
+    ...(lastThinkingLevel !== undefined ? { lastRequestThinkingLevel: lastThinkingLevel } : {}),
   });
   const closing = closingCompaction(messages);
   if (closing) {
@@ -614,6 +622,7 @@ export function resumeTrace(messages: AmspRecord[], opts: ResumeTraceOptions = {
     sessionTurns,
     renderMessages,
     meta,
+    ...(lastThinkingLevel !== undefined ? { lastRequestThinkingLevel: lastThinkingLevel } : {}),
     ...(danglingBegin !== null
       ? {
           danglingCompaction: {
@@ -653,4 +662,15 @@ function lastRequestTotalOf(messages: AmspRecord[]): number {
     if (p.type === "token_usage" && p.request) return p.request.total;
   }
   return 0;
+}
+
+/** Thinking level from the file's last own `request_begin` (`null` when omitted on that request; `undefined` when no request exists). */
+function lastRequestThinkingLevelOf(messages: AmspRecord[]): ThinkingLevelName | null | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const msg = messages[i]!;
+    if ((msg.origin?.length ?? 0) > 0 || !isEventMessage(msg)) continue;
+    const p = msg.payload as Partial<RequestBeginPayload>;
+    if (p.type === "request_begin") return p.thinking_level ?? null;
+  }
+  return undefined;
 }

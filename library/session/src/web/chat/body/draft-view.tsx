@@ -64,6 +64,7 @@ import {
 import {
   AgentSelect,
   WorkspaceSelect,
+  clampModelThinkingLevel,
   defaultChatModel,
   effectiveThinkingLevel,
   sameModelRef,
@@ -83,7 +84,6 @@ import {
 import { useLocation, useNavigate } from "react-router";
 import { ComposerBanner, Notice } from "@prismshadow/penguin-ui";
 import type {
-  AgentModelConfigDto,
   AgentSummary,
   ApprovalMode,
   ChatDefaultsDto,
@@ -92,6 +92,7 @@ import type {
   SessionCreateRequest,
   SessionSandbox,
   TaskInputPart,
+  ThinkingLevelName,
 } from "@prismshadow/penguin-server/api";
 
 import { ChatInput } from "../chat-input";
@@ -272,6 +273,9 @@ export function DraftView({
    */
   const [approvalPick, setApprovalPick] = useState<ApprovalMode | null>(
     cached.approvalMode ?? null,
+  );
+  const [thinkingPick, setThinkingPick] = useState<ThinkingLevelName | null>(
+    cached.thinkingLevel ?? null,
   );
   // Only what the person picked: the rest follows the target server's sandbox settings, which
   // its chat-defaults response carries, so the button shows what the Session would start with.
@@ -506,6 +510,7 @@ export function DraftView({
         setWorkspaceMachine(null);
         // The new pin, or this server's default preset, decides from here, as on a fresh mount.
         setApprovalPick(null);
+        setThinkingPick(null);
         reloadTarget();
         // The Agent a fresh mount would now start on (the new block's default while it names
         // an Agent, then default_agent, then the first).
@@ -582,34 +587,44 @@ export function DraftView({
       cancelled = true;
     };
   }, [projectId, resolvedAgentId, workspaceMachine]);
-  const thinkingLevel =
+  useEffect(() => {
+    if (!modelInfo || thinkingPick === null) return;
+    const clamped =
+      (clampModelThinkingLevel(thinkingPick, modelInfo.thinkingLevels) as
+        ThinkingLevelName | undefined) ?? null;
+    if (clamped !== thinkingPick) setThinkingPick(clamped);
+  }, [modelInfo, thinkingPick]);
+  const configuredThinking =
     agentThinkingLevel === null || chatDefaults === null
       ? null
-      : effectiveThinkingLevel(agentThinkingLevel, chatDefaults.thinkingLevel);
-  /** Live mirror for the rollback value (a stale closure would roll back to an outdated level). */
-  const thinkingRef = useRef<string | null>(null);
-  thinkingRef.current = agentThinkingLevel;
-  const onChangeThinkingLevel = useCallback(
-    (level: string) => {
-      // "" (no override) is not persistable through the config API — the picker disables that row.
-      if (!agentId || !level) return;
-      const rollback = thinkingRef.current;
-      setAgentThinkingLevel(level); // Optimistic: the derived display follows immediately.
-      api
-        .putAgentConfig(
-          projectId,
-          agentId,
-          {
-            config: { model: { thinkingLevel: level as AgentModelConfigDto["thinkingLevel"] } },
-          },
-          workspaceMachine,
-        )
-        .catch((e: unknown) => {
-          setAgentThinkingLevel(rollback);
-          toastApiError(e);
-        });
+      : effectiveThinkingLevel(
+          agentThinkingLevel,
+          chatDefaults.thinkingLevel,
+          modelInfo?.thinkingLevels,
+        );
+  const thinkingLevel =
+    configuredThinking === null
+      ? null
+      : thinkingPick !== null
+        ? (clampModelThinkingLevel(thinkingPick, modelInfo?.thinkingLevels) ?? "")
+        : configuredThinking;
+  const onChangeThinkingLevel = useCallback((level: string) => {
+    setThinkingPick(level === "" ? null : (level as ThinkingLevelName));
+  }, []);
+  const changeModel = useCallback(
+    (next: ModelRefDto) => {
+      setModelRef(next);
+      const nextInfo = chatModels.find((m) => sameModelRef(m, next));
+      if (nextInfo !== undefined) {
+        setThinkingPick((prev) =>
+          prev === null
+            ? null
+            : ((clampModelThinkingLevel(prev, nextInfo.thinkingLevels) as
+                ThinkingLevelName | undefined) ?? null),
+        );
+      }
     },
-    [projectId, agentId, workspaceMachine],
+    [chatModels],
   );
 
   // Skills installed on the selected Agent, on the picked folder's machine (candidates for the
@@ -639,6 +654,7 @@ export function DraftView({
     const data: DraftCache = { text: textRef.current, workspace };
     // Only a pick is kept: a default written here would come back as a choice next visit.
     if (approvalPick !== null) data.approvalMode = approvalPick;
+    if (thinkingPick !== null) data.thinkingLevel = thinkingPick;
     if (Object.keys(sandboxPick).length > 0) data.sandbox = sandboxPick;
     // Saved with the path: a draft restored without its machine would create the Session
     // here, against a path that only exists somewhere else.
@@ -662,6 +678,7 @@ export function DraftView({
     workspace,
     workspaceMachine,
     approvalPick,
+    thinkingPick,
     sandboxPick,
     modelRef,
     promptHooks,
@@ -868,6 +885,12 @@ export function DraftView({
         // default preset (draft-permission.ts).
         if (sentMode !== undefined) body.approvalMode = sentMode;
         if (Object.keys(sandboxPick).length > 0) body.sandbox = sandboxPick;
+        const clampedPick =
+          thinkingPick !== null
+            ? (clampModelThinkingLevel(thinkingPick, modelInfo.thinkingLevels) as
+                ThinkingLevelName | undefined)
+            : undefined;
+        if (clampedPick !== undefined) body.thinkingLevel = clampedPick;
         body.modelId = modelInfo.modelId;
         body.provider = modelInfo.provider;
         if (workspace.trim()) body.workspace = workspace.trim();
@@ -926,6 +949,7 @@ export function DraftView({
       projectId,
       agentId,
       sentMode,
+      thinkingPick,
       sandboxPick,
       modelRef,
       modelInfo,
@@ -1017,9 +1041,13 @@ export function DraftView({
         onStop={async () => undefined}
         modelRef={modelRef}
         models={chatModels}
-        onChangeModel={setModelRef}
+        onChangeModel={changeModel}
         thinkingLevel={thinkingLevel}
         onChangeThinkingLevel={onChangeThinkingLevel}
+        {...(modelInfo?.thinkingLevels !== undefined
+          ? { supportedThinkingLevels: modelInfo.thinkingLevels }
+          : {})}
+        thinkingPinned={thinkingPick !== null}
         {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
         {...(contextWindow !== undefined ? { contextWindow } : {})}
         contextNow={0}

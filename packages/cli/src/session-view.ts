@@ -52,6 +52,8 @@ export interface SessionViewOptions {
    * the prompt makes way for it.
    */
   onBusy: () => void;
+  /** Observes every record drawn or followed on this Session. */
+  onRecord?: (record: AmspRecord) => void;
 }
 
 export class SessionView {
@@ -118,7 +120,10 @@ export class SessionView {
   /** Draws the run under way at the join and follows the Session from there. */
   start(): void {
     const renderer = this.opts.renderer();
-    for (const record of this.joinedRun) renderer.handle(record);
+    for (const record of this.joinedRun) {
+      this.opts.onRecord?.(record);
+      renderer.handle(record);
+    }
     this.joinedRun = [];
     void this.follow();
   }
@@ -190,6 +195,7 @@ export class SessionView {
           t,
           renderer: this.opts.renderer(),
           approvalPrompt,
+          ...(this.opts.onRecord ? { onRecord: this.opts.onRecord } : {}),
           ...(goal ? { goal: { out } } : {}),
         });
         this.state = "idle";

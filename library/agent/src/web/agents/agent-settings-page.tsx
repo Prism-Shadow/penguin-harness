@@ -94,6 +94,7 @@ import {
   failureNode,
   ThinkingLevelSelect,
   effectiveThinkingLevel,
+  thinkingLevelLabel,
 } from "@prismshadow/penguin-web/internal";
 import { AGENT_AVATAR_PREVIEW_PX, AgentAvatarField } from "./agent-avatar-field";
 import { normalizeRuntime, runtimeDraftOf, runtimeErrors, runtimeUpdateOf } from "./runtime-form";
@@ -970,7 +971,15 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
     );
   };
 
-  const thinkingLevel = form.draft.thinkingLevel || projectThinking;
+  const thinkingLevel =
+    form.draft.thinkingLevel !== ""
+      ? form.draft.thinkingLevel
+      : projectThinking === null
+        ? null
+        : "";
+  const thinkingEmptyLabel = projectThinking
+    ? `${S.chat.thinkingDefault} (${thinkingLevelLabel(S.chat.thinkingLevelNames, projectThinking) ?? projectThinking})`
+    : S.chat.thinkingNotSet;
   const compactionModeOptions = S.agent.compactionModeOptions.map(([value, description]) => ({
     value,
     triggerLabel: S.agent.compactionModeNames[value] ?? value,
@@ -1009,6 +1018,8 @@ function RuntimeTab({ data, onSave, projectId }: FormTabProps & { projectId: str
                 value={thinkingLevel}
                 onChange={(thinkingLevel) => form.patch({ thinkingLevel })}
                 disabled={saving}
+                defaultOption={{ value: "", label: S.chat.thinkingNotSet }}
+                emptyLabel={thinkingEmptyLabel}
                 {...(cfg.model?.thinkingLevel !== undefined
                   ? { storedLevel: cfg.model.thinkingLevel }
                   : {})}

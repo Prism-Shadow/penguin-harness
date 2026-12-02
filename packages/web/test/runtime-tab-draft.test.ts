@@ -99,12 +99,16 @@ describe("the Runtime form's rules", () => {
     expect(runtimeErrors({ ...stored, maxTurns: "60" }, stored)).toBeNull();
   });
 
-  it("sends only the keys that changed, each in its section", () => {
+  it("sends only the keys that changed, each in its section, and null when clearing thinkingLevel", () => {
     const draft = edit({ maxTurns: "80", thinkingLevel: "high", prompt: "Shorter." });
     expect(runtimeUpdateOf(draft, STORED)).toEqual({
       maxTurns: 80,
       model: { thinkingLevel: "high" },
       compaction: { prompt: "Shorter." },
+    });
+    const pinnedBaseline = { ...STORED, thinkingLevel: "medium" };
+    expect(runtimeUpdateOf({ ...pinnedBaseline, thinkingLevel: "" }, pinnedBaseline)).toEqual({
+      model: { thinkingLevel: null },
     });
   });
 });

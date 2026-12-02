@@ -63,6 +63,8 @@ const TOKENDANCE_ROW: ModelInfo = {
   modelId: "td-model",
   displayName: "TD Model",
   contextWindow: 128000,
+  thinkingLevels: [],
+  supportsThinkingOff: false,
   isDefault: false,
   effective: { baseUrlSource: "provider", clientTypeSource: "provider", apiKeySource: "none" },
 };

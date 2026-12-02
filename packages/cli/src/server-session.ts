@@ -20,7 +20,7 @@ import {
   resolveSessionRef,
   ServerClient,
 } from "@prismshadow/penguin-server/cli";
-import type { AmspRecord } from "@prismshadow/penguin-core";
+import type { AmspRecord, ThinkingLevelName } from "@prismshadow/penguin-core";
 
 import { dim } from "./render.js";
 
@@ -66,6 +66,7 @@ export interface CreateSessionArgs {
   modelId?: string;
   provider?: string;
   approvalMode?: string;
+  thinkingLevel?: ThinkingLevelName;
   /** `cli` for a Session `penguin run` creates; absent (`penguin chat`) is a person's conversation, `user`. */
   source?: "cli";
 }
@@ -84,6 +85,18 @@ export async function createServerSession(
   return res.session;
 }
 
+/** Reads the Project's model table (`GET /api/projects/:p/models`); undefined when unreachable. */
+export async function projectModels(
+  client: ServerClient,
+  projectId: string,
+): Promise<ModelsResponse | undefined> {
+  try {
+    return await client.request<ModelsResponse>("GET", `/api/projects/${enc(projectId)}/models`);
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * The Project's default model (`defaultModel` of GET models): what a Session created without a
  * model runs on. A read only — nothing is created. Null when the Project has none (a new Project
@@ -93,22 +106,15 @@ export async function projectDefaultModel(
   client: ServerClient,
   projectId: string,
 ): Promise<ModelRefDto | null | undefined> {
-  try {
-    const res = await client.request<ModelsResponse>(
-      "GET",
-      `/api/projects/${enc(projectId)}/models`,
-    );
-    return res.defaultModel ?? null;
-  } catch {
-    return undefined;
-  }
+  const res = await projectModels(client, projectId);
+  return res === undefined ? undefined : (res.defaultModel ?? null);
 }
 
-/** PATCHes the Session's thinking level: the pin core applies from the Session's next LLM request. */
+/** PATCHes or clears (`null`) the Session's thinking level: core applies it from the Session's next LLM request. */
 export async function pinThinkingLevel(
   client: ServerClient,
   sessionId: string,
-  level: string,
+  level: ThinkingLevelName | null,
 ): Promise<void> {
   await client.request("PATCH", `/api/sessions/${enc(sessionId)}`, { thinkingLevel: level });
 }

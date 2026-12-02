@@ -5,6 +5,7 @@
  * ProjectConfigStore and model services implement the reads and writes these name.
  */
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 
 // ---------------------------------------------------------------------------
 // Pricing (per-model list price and its promotion fractions)
@@ -56,6 +57,7 @@ export interface PlatformCatalogModel {
   discount?: number;
   baseUrl: string;
   clientType: "mmsp";
+  thinkingLevels?: ThinkingLevelName[];
 }
 
 /** From packages/server (services/platform-auth-types.ts): the platform's model catalog. */
@@ -139,6 +141,12 @@ export interface ModelInfo {
   envKeyMasked?: string;
   /** The row's OWN key (masked) and base URL — overrides of its group's; see `effective`. */
   credential?: CredentialInfo;
+  /** Effective canonically ordered thinking levels selectable on this model (`[]` = no configurable thinking levels). */
+  thinkingLevels: ThinkingLevelName[];
+  /** True if and only if `"none"` is present in `thinkingLevels`. */
+  supportsThinkingOff: boolean;
+  /** Present when an explicit `thinking_levels` array is stored on the TOML row (including `[]`); absent when inheriting the protocol baseline. */
+  configuredThinkingLevels?: ThinkingLevelName[];
   /** The connection the row is actually used with, and where each value comes from. */
   effective: ModelEffectiveConnection;
   isDefault: boolean;
@@ -226,6 +234,11 @@ export interface ModelUpdateEntry {
   maxTokens?: number;
   /** Per-model fast mode: only `true` is persisted; omitted or `false` clears the annotation (absent = off). */
   fastMode?: boolean;
+  /**
+   * Explicit `thinking_levels` override on the TOML row (including `[]`); `null` clears back to
+   * protocol-baseline inheritance; omitted preserves any stored `thinking_levels`.
+   */
+  thinkingLevels?: ThinkingLevelName[] | null;
   pricing?: ModelPricingDto;
   /**
    * Promotion to store for this row, a fraction in (0, 1) off `pricing`; `null` clears it. Omitted

@@ -28,6 +28,10 @@ export interface SessionRow {
    * are never inserted with one — pinning is an explicit act inside a live conversation.
    */
   thinkingLevel?: ThinkingLevelName | null;
+  /** True when creation clamped an explicit preference (e.g. `"none"` on a mandatory-thinking model) to suppression. */
+  thinkingSuppressed?: boolean;
+  /** True when the Session's pin was explicitly cleared (`PATCH { thinkingLevel: null }`), forcing unpinned inheritance on reload. */
+  thinkingInherited?: boolean;
   /** Auto-generated session title; NULL = not yet generated (frontend shows "New Conversation"). */
   title: string | null;
   /**
@@ -98,7 +102,22 @@ function parseSandbox(raw: unknown): SandboxSettings | null {
   }
 }
 
+function encodeThinkingColumn(
+  level: ThinkingLevelName | null | undefined,
+  opts?: { suppressed?: boolean; inherited?: boolean },
+): string | null {
+  if (level) return level;
+  if (opts?.suppressed) return "";
+  if (opts?.inherited) return "inherit";
+  return null;
+}
+
 function mapRow(r: Record<string, unknown>): SessionRow {
+  const rawThinking = (r.thinking_level as string | null) ?? null;
+  const thinkingLevel =
+    rawThinking !== null && rawThinking !== "" && rawThinking !== "inherit"
+      ? (rawThinking as ThinkingLevelName)
+      : null;
   return {
     sessionId: r.session_id as string,
     projectId: r.project_id as string,
@@ -107,7 +126,12 @@ function mapRow(r: Record<string, unknown>): SessionRow {
     modelId: r.model_id as string,
     workspace: r.workspace as string,
     approvalMode: r.approval_mode as ApprovalMode,
-    thinkingLevel: (r.thinking_level as ThinkingLevelName | null) ?? null,
+    thinkingLevel,
+    ...(rawThinking === ""
+      ? { thinkingSuppressed: true }
+      : rawThinking === "inherit"
+        ? { thinkingInherited: true }
+        : {}),
     title: (r.title as string | null) ?? null,
     archivedAt: (r.archived_at as string | null) ?? null,
     keptAt: (r.kept_at as string | null) ?? null,
@@ -192,7 +216,10 @@ export class SessionsRepo implements SessionIndex {
         row.createdAt,
         row.createdAt,
         row.sandbox ? JSON.stringify(row.sandbox) : null,
-        row.thinkingLevel ?? null,
+        encodeThinkingColumn(row.thinkingLevel, {
+          suppressed: row.thinkingSuppressed,
+          inherited: row.thinkingInherited,
+        }),
       );
   }
 
@@ -290,11 +317,15 @@ export class SessionsRepo implements SessionIndex {
       .run(JSON.stringify(sandbox), sessionId);
   }
 
-  /** Pin the session's thinking level (runs without one of their own then use it). */
-  updateThinkingLevel(sessionId: string, level: ThinkingLevelName): void {
+  /** Pin or clear (`null`) the session's thinking level (runs without one of their own then use or unpin it). */
+  updateThinkingLevel(
+    sessionId: string,
+    level: ThinkingLevelName | null,
+    opts?: { suppressed?: boolean; inherited?: boolean },
+  ): void {
     this.db
       .prepare("UPDATE sessions SET thinking_level = ? WHERE session_id = ?")
-      .run(level, sessionId);
+      .run(encodeThinkingColumn(level, opts), sessionId);
   }
 
   updateTitle(sessionId: string, title: string): void {
@@ -306,6 +337,21 @@ export class SessionsRepo implements SessionIndex {
     this.db
       .prepare("UPDATE sessions SET provider = ?, model_id = ? WHERE session_id = ?")
       .run(provider, modelId, sessionId);
+  }
+
+  /** Atomically updates both the current model and the clamped/cleared thinking pin in one SQLite statement. */
+  updateModelAndThinkingLevel(
+    sessionId: string,
+    provider: string,
+    modelId: string,
+    level: ThinkingLevelName | null,
+    opts?: { suppressed?: boolean; inherited?: boolean },
+  ): void {
+    this.db
+      .prepare(
+        "UPDATE sessions SET provider = ?, model_id = ?, thinking_level = ? WHERE session_id = ?",
+      )
+      .run(provider, modelId, encodeThinkingColumn(level, opts), sessionId);
   }
 
   /**

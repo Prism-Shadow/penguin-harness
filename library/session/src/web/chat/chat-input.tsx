@@ -618,6 +618,8 @@ export function ChatInput({
   onChangeThinkingLevel,
   turnThinkingLevel,
   onChangeTurnThinkingLevel,
+  supportedThinkingLevels,
+  thinkingPinned = false,
   contextWindow,
   compactionLimit,
   onChangeCompactionLimit,
@@ -797,6 +799,10 @@ export function ChatInput({
   turnThinkingLevel?: string;
   /** Session state: pins the thinking level on this session (effective from its next LLM request); also enables the editable picker. */
   onChangeTurnThinkingLevel?: (level: string) => void;
+  /** Supported thinking levels of the active model (`[]` disables the picker). */
+  supportedThinkingLevels?: readonly string[];
+  /** Whether an explicit draft or Session thinking pick is active (adds "Use default" reset option). */
+  thinkingPinned?: boolean;
   /** Model's context window (from models config; when not configured, the ring's cap falls back to 128000 via resolveContextWindow). */
   contextWindow?: number;
   /**
@@ -2840,16 +2846,22 @@ export function ChatInput({
                 {...(onChangeCompactionLimit ? { onChangeCompactionLimit } : {})}
               />
             )}
-            {/* Draft state: conversation-time thinking level (backed by Agent settings), docked left of the model selector. */}
+            {/* Draft state: conversation-time thinking level (draft-local override), docked left of the model selector. */}
             {models && onChangeModel && onChangeThinkingLevel && (
               <ThinkingLevelSelect
                 value={thinkingLevel ?? null}
                 onChange={onChangeThinkingLevel}
                 disabled={busy}
+                {...(supportedThinkingLevels !== undefined
+                  ? { supportedLevels: supportedThinkingLevels }
+                  : {})}
+                {...(thinkingPinned
+                  ? { defaultOption: { value: "", label: S.chat.thinkingResetToDefault } }
+                  : {})}
               />
             )}
             {/* Session state: the Session's pinned thinking level (editable) — displays the
-              user's pick, else the Agent config's level (auto-follow; the parent resolves
+              user's pick, else the Agent/Project default (auto-follow; the parent resolves
               it). A pick is pinned on the Session (PATCH) and applies from the next LLM
               request (soft-limited): a pick mid-chat goes through the parent's confirm
               dialog, which says the change costs the model's cached context and offers to
@@ -2860,6 +2872,12 @@ export function ChatInput({
                 onChange={onChangeTurnThinkingLevel}
                 disabled={busy}
                 direction="up"
+                {...(supportedThinkingLevels !== undefined
+                  ? { supportedLevels: supportedThinkingLevels }
+                  : {})}
+                {...(thinkingPinned
+                  ? { defaultOption: { value: "", label: S.chat.thinkingResetToDefault } }
+                  : {})}
               />
             )}
             {/* Left of the send button: the model selector. In draft state it picks the model the

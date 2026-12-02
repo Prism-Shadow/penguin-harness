@@ -22,7 +22,7 @@ import { createHash } from "node:crypto";
  * change without it moving. (The reverse — moving it with no default change — is inert rather
  * than an error: nothing is keyed by version, so there is no table to fall out of sync with.)
  */
-export const KERNEL_VERSION = "2026-11-26";
+export const KERNEL_VERSION = "2026-12-02";
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -258,14 +258,18 @@ export function isKernelOutdated(kernelVersion: string | null | undefined): bool
  * - `2026-11-25` — `# Suggested workflows` asks the agent, before coding in a git
  *   repository, to check whether it is behind its remote and stop to ask the user whether to
  *   update to the latest commit before making changes. The prompt tab moved.
- * - `2026-11-26` (current) — `# Success criteria`, `# Stop rules` and `# Tool use` refine
+ * - `2026-11-26` — `# Success criteria`, `# Stop rules` and `# Tool use` refine
  *   deliverable verification, low-cost failure narrowing, early candidate saving, unattended
  *   Debian installs, independent services and background command completion. The prompt tab moved.
+ * - `2026-12-02` (current) — `model.thinking_level` is no longer seeded in `defaultSystemConfig()`
+ *   (unconfigured Sessions leave `UniConfig.thinking_level` unset on the wire), and `run_subagent`'s
+ *   static `thinking_level` enum gained `"none"` alongside the positive tiers. The runtime and tools
+ *   tabs moved.
  */
 export const KERNEL_DEFAULT_TAB_HASHES: Readonly<Record<KernelTab, string>> = {
   prompt: "737cebfe1ff5a46dc7dd5670713285f09b10741f9f6fa4e42f90b569e41f180b",
-  runtime: "9ab165938ad24e6f4471495826c0fcf941fbf706fad1d598eefe5deee80f5045",
-  tools: "8a5bc6ee7233d992aa09448e71533234b306daa637d2018d9a5785b950d743cc",
+  runtime: "c59c3ecee0fbddd8a71dedc4c37171a9b43830be82b7b89478420f926ab6f324",
+  tools: "c8b93ee330b268af0ebfe6a0d3b2c6cea69d4291baf8a3f1fa2b481798060441",
   skills: "7e343aa692e5eaeadfc8add6bb375fb50ac33ef81ebe460490fc219b0f3d707f",
   memory: "a9614cd7bd07f576edbcfc311c32c2fa40a57807a26e069a90c3e526dac272b6",
   vault: "19bd36a6d4ab442b66583c423450602b817990a9a79bafa21c9b6137fb6b47d8",
@@ -302,6 +306,7 @@ export const KERNEL_SUPERSEDED_TAB_HASHES: KernelSupersededTabHashes = {
     "5dfea06a5e801950c24f44f5527e62435ae4facc311a6587e53aa69983ab0346", // model.timeoutMs was 300000, before the rise to 600000
     "83cffc520d74ff6b307a1371b8e770a1986436ef0632e9f5146fec1a3dc67134", // the compaction prompt before hand-off files and harness-counted rounds, no `max_rounds`
     "25fc6f157b7de4999b70efe3419eff984a7c4c1a650ecd8c140d51d7fea8788f", // dev builds only: `max_rounds` and hand-off files, before `reminder` and `handoff_note`
+    "9ab165938ad24e6f4471495826c0fcf941fbf706fad1d598eefe5deee80f5045", // `model.thinking_level` seeded to "medium", before defaulting to unset
   ],
   tools: [
     "238440586ad2e075bde04948cf8dc9876301da538aafeb8926cd9c6a5738081b", // before run_subagent's `thinking_level` (#306)
@@ -311,6 +316,7 @@ export const KERNEL_SUPERSEDED_TAB_HASHES: KernelSupersededTabHashes = {
     "c24bcf47b1377e9da4dcfb69a1f7240dcdbfff2d420df5db0a5eaec2b7d4087d", // before the image tools folded into read_file
     "a5e067fe58899be651c3c0541f587b2d5999030dc3008a39737a8fe21f5f7a23", // read_file's description named `prompt`, before the argument went text-only
     "3ee93edff7292412e9b0bbaff6cc64ee53127299450e6738fbd2e7448e148d5b", // before using the child Session ID as its address
+    "8a5bc6ee7233d992aa09448e71533234b306daa637d2018d9a5785b950d743cc", // before `"none"` joined run_subagent's `thinking_level` enum
   ],
   memory: [
     "c28acdda755552967cd0c99ba4ced407eddfa843b3dce228a965da4674676dc7", // before #397 named when a fact is worth saving

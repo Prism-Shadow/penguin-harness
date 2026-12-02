@@ -812,10 +812,11 @@ export class GenerativeModel implements LLMInterface {
    * models, so the frozen value goes out unchanged).
    */
   private requestConfig(
-    override: ThinkingLevelName | undefined,
+    override: ThinkingLevelName | null | undefined,
     newMessages: AmspRecord[],
   ): UniConfig {
-    const thinking = mapThinkingLevel(override ?? this.defaultThinkingLevel);
+    const resolved = override === null ? undefined : (override ?? this.defaultThinkingLevel);
+    const thinking = mapThinkingLevel(resolved);
     const maxTokens = this.effectiveMaxTokens(newMessages);
     let cfg = this.uniConfig;
     if (thinking !== undefined) cfg = { ...cfg, thinking_level: thinking };

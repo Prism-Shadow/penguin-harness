@@ -82,11 +82,13 @@ export function renderMainChatDialogs(scope: MainChatView) {
         onClose={() => setThinkingSwitch(null)}
       >
         <p className="text-sm text-gray-600 dark:text-gray-300">
-          {S.chat.thinkingSwitchBody(
-            thinkingLevelLabel(S.chat.thinkingLevelNames, thinkingSwitch?.level) ??
-              thinkingSwitch?.level ??
-              "",
-          )}
+          {thinkingSwitch?.level === ""
+            ? S.chat.thinkingSwitchResetBody
+            : S.chat.thinkingSwitchBody(
+                thinkingLevelLabel(S.chat.thinkingLevelNames, thinkingSwitch?.level) ??
+                  thinkingSwitch?.level ??
+                  "",
+              )}
         </p>
         {stream.taskState !== "idle" && (
           <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">

@@ -47,6 +47,13 @@ export interface AgentModelConfigDto {
   timeoutMs?: number;
 }
 
+export interface AgentModelConfigUpdate {
+  maxTokens?: number;
+  /** `null` removes `model.thinking_level` from `system_config.yaml`; omitted leaves it unchanged. */
+  thinkingLevel?: ThinkingLevelName | null;
+  timeoutMs?: number;
+}
+
 export interface AgentCompactionConfigDto {
   maxContextLength?: number;
   maxSessionTurns?: number;
@@ -184,7 +191,7 @@ export interface AgentConfigUpdateRequest {
     author?: AgentAuthor;
     systemPrompt?: string;
     maxTurns?: number;
-    model?: AgentModelConfigDto;
+    model?: AgentModelConfigUpdate;
     compaction?: AgentCompactionConfigDto;
     memory?: Partial<AgentMemoryConfigDto>;
     /** Only the writable half of the DTO — the template facts (templateHasPlaceholder / legacySectionPresent) are computed, never written. */

@@ -119,6 +119,9 @@ export function createInputSubagentTool(
                 {
                   sessionId: clue.sessionId,
                   ...(clue.agentId !== undefined ? { agentId: clue.agentId } : {}),
+                  ...(clue.thinkingLevel !== undefined
+                    ? { thinkingLevel: clue.thinkingLevel }
+                    : {}),
                 },
                 runner,
                 "alias" in clue && typeof clue.alias === "string" ? clue.alias : subagentId,

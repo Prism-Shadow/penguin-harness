@@ -97,11 +97,11 @@ export interface GenerativeModelParameters {
   newMessages: AmspRecord[];
   signal?: AbortSignal;
   /**
-   * Per-request thinking level override: applied to **this request only**; omitted falls back
-   * to the construction-time default (`GenerativeModelConfig.thinkingLevel`). The thinking
-   * level is a per-turn parameter, not a Session invariant.
+   * Per-request thinking level override: applied to **this request only**; `null` explicitly
+   * omits `thinking_level` on the wire even when the LLM has a construction-time default;
+   * `undefined` (omitted) falls back to `GenerativeModelConfig.thinkingLevel`.
    */
-  thinkingLevel?: ThinkingLevelName;
+  thinkingLevel?: ThinkingLevelName | null;
 }
 
 /**

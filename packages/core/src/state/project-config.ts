@@ -34,7 +34,11 @@ import type {
   CommandPolicyRule,
   ThinkingLevelName,
 } from "../interfaces/index.js";
-import { SUBAGENT_THINKING_LEVELS } from "../interfaces/index.js";
+import {
+  SUBAGENT_THINKING_LEVELS,
+  normalizeThinkingLevels,
+  parseThinkingLevels,
+} from "../interfaces/index.js";
 import { atomicWriteFile } from "../internal/atomic-write.js";
 import { NPM_PACKAGE_NAME } from "../plugin/package-json.js";
 import { isValidFeatureIdent } from "../plugin/table.js";
@@ -129,6 +133,12 @@ export interface ModelEntry {
    * builtin catalog.
    */
   fast_mode?: boolean;
+  /**
+   * Supported thinking levels for this model, canonically ordered (`none`, `low`, `medium`,
+   * `high`, `xhigh`, `max`). An empty array `[]` declares that the model exposes no configurable
+   * thinking levels; `undefined` leaves capability derivation to the host's protocol baseline.
+   */
+  thinking_levels?: ThinkingLevelName[];
   /** Pricing info; absent means this Model's cost isn't counted. */
   pricing?: ModelPricing;
   /**
@@ -155,13 +165,11 @@ export const CHAT_APPROVAL_MODES = ["allow-all", "deny-all", "read-only", "alway
 export type ChatApprovalMode = (typeof CHAT_APPROVAL_MODES)[number];
 
 /**
- * Thinking levels storable in `[default_chat]`: the selectable tiers only — never
- * `"none"` (the project default is a fallback for Agents without an explicit level, and
- * "no thinking" is not offered as a default; see the web picker's SELECTABLE_THINKING_LEVELS).
- * One ladder with the levels `run_subagent` takes (SUBAGENT_THINKING_LEVELS), so the two cannot
- * disagree.
+ * Thinking levels storable in `[default_chat]`: every `ThinkingLevelName`, including `"none"`,
+ * clamped against the active model's supported levels at resolution time. One ladder with
+ * `run_subagent`'s `SUBAGENT_THINKING_LEVELS`.
  */
-export type DefaultChatThinkingLevel = Exclude<ThinkingLevelName, "none">;
+export type DefaultChatThinkingLevel = ThinkingLevelName;
 export const DEFAULT_CHAT_THINKING_LEVELS: readonly DefaultChatThinkingLevel[] =
   SUBAGENT_THINKING_LEVELS;
 
@@ -314,7 +322,12 @@ function parseRefField(file: string, name: string, value: unknown): ModelRef | u
 
 /** Validates a model entry: both provider and model_id must be strings (an old-format entry is missing provider). */
 function assertModelEntry(file: string, entry: unknown): ModelEntry {
-  const m = entry as { provider?: unknown; model_id?: unknown; client_type?: unknown };
+  const m = entry as {
+    provider?: unknown;
+    model_id?: unknown;
+    client_type?: unknown;
+    thinking_levels?: unknown;
+  };
   if (
     typeof entry !== "object" ||
     entry === null ||
@@ -325,15 +338,25 @@ function assertModelEntry(file: string, entry: unknown): ModelEntry {
       `A models entry in .project_config.toml is in a legacy/invalid format (provider and model_id must be two separate fields): ${file}. ${OLD_FORMAT_HINT}`,
     );
   }
-  // Backward compatibility for configs saved before the generic Chat Completions client was
-  // renamed (MMSP 0.4.2): a stored `client_type = "openai"` is normalized to the canonical
-  // "openai-chat" on read (copied, never mutated in place — callers may hand in a cached
-  // parse), so old configs keep working and every consumer sees one spelling.
-  if (typeof m.client_type === "string") {
-    const canonical = canonicalClientType(m.client_type);
-    if (canonical !== m.client_type) {
-      return { ...(entry as ModelEntry), client_type: canonical };
+  const canonicalClient =
+    typeof m.client_type === "string" ? canonicalClientType(m.client_type) : undefined;
+  const clientChanged = canonicalClient !== undefined && canonicalClient !== m.client_type;
+  const rawThinking = m.thinking_levels;
+  const parsedThinking = rawThinking !== undefined ? parseThinkingLevels(rawThinking) : undefined;
+  const thinkingChanged =
+    rawThinking !== undefined &&
+    (parsedThinking === undefined ||
+      !Array.isArray(rawThinking) ||
+      parsedThinking.length !== rawThinking.length ||
+      parsedThinking.some((level, idx) => level !== rawThinking[idx]));
+  if (clientChanged || thinkingChanged) {
+    const copy: ModelEntry = { ...(entry as ModelEntry) };
+    if (clientChanged && canonicalClient !== undefined) copy.client_type = canonicalClient;
+    if (m.thinking_levels !== undefined) {
+      if (parsedThinking !== undefined) copy.thinking_levels = parsedThinking;
+      else delete copy.thinking_levels;
     }
+    return copy;
   }
   return entry as ModelEntry;
 }
@@ -1116,6 +1139,8 @@ export async function addModel(
     max_tokens?: number;
     /** Per-model fast mode; keeps the existing value by default. Only `true` is persisted: an explicit `false` clears the annotation (absent = off). */
     fast_mode?: boolean;
+    /** Supported thinking levels (including `[]`); `null` clears back to baseline inheritance, omitted keeps the existing value. */
+    thinking_levels?: readonly ThinkingLevelName[] | null;
     /** Price input may cover only some buckets; merged and written as a complete `ModelPricing`. */
     pricing?: Partial<ModelPricing>;
     /** The row's own key; `null` or blank clears it (with its `created_at`), omitted keeps it. */
@@ -1164,6 +1189,15 @@ export async function addModel(
   const fastMode = entry.fast_mode ?? existing?.fast_mode;
   if (fastMode === true) {
     modelEntry.fast_mode = true;
+  }
+  const thinkingLevels =
+    entry.thinking_levels === null
+      ? undefined
+      : entry.thinking_levels !== undefined
+        ? normalizeThinkingLevels(entry.thinking_levels)
+        : existing?.thinking_levels;
+  if (thinkingLevels !== undefined) {
+    modelEntry.thinking_levels = [...thinkingLevels];
   }
   // The three price buckets are merged field by field: an unspecified bucket keeps its existing
   // value (the same policy as context_window/credential); the unit is fixed to usd_per_mtok, and

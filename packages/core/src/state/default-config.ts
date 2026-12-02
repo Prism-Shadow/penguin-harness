@@ -1000,7 +1000,6 @@ export function defaultSystemConfig(): SystemConfig {
     max_turns: -1,
     model: {
       max_tokens: 32000,
-      thinking_level: "medium",
       // Idle budget between two upstream events, not a cap on how long a response may take
       // (see GenerativeModelConfig.requestTimeoutMs). It has to cover the wait for the FIRST
       // event, which is where a model that keeps its reasoning off the wire spends its whole

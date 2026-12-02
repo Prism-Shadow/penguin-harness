@@ -20,6 +20,11 @@ import type {
   ProviderConnectionUpdate,
 } from "@prismshadow/penguin-library-model";
 import { Hono } from "hono";
+import {
+  THINKING_LEVEL_NAMES,
+  isThinkingLevelName,
+  normalizeThinkingLevels,
+} from "@prismshadow/penguin-core";
 import { providerInfo } from "../../model-catalog/catalog.js";
 import type { DefaultModelResponse, ModelBalanceResponse } from "../../api/types.js";
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
@@ -226,6 +231,23 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
         throw badRequest(`models[${i}].fastMode must be a boolean.`);
       }
       entry.fastMode = m.fastMode;
+    }
+    if (m.thinkingLevels !== undefined) {
+      if (m.thinkingLevels === null) {
+        entry.thinkingLevels = null;
+      } else {
+        if (!Array.isArray(m.thinkingLevels)) {
+          throw badRequest(`models[${i}].thinkingLevels must be null or an array.`);
+        }
+        for (const item of m.thinkingLevels) {
+          if (!isThinkingLevelName(item)) {
+            throw badRequest(
+              `models[${i}].thinkingLevels must contain only ${THINKING_LEVEL_NAMES.join(", ")}.`,
+            );
+          }
+        }
+        entry.thinkingLevels = normalizeThinkingLevels(m.thinkingLevels);
+      }
     }
     if (m.pricing !== undefined) {
       const p = m.pricing as Record<string, unknown>;

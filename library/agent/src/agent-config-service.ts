@@ -39,6 +39,7 @@ import {
   isBuiltinAgent,
   isSystemAgent,
   isSystemAgentConfig,
+  isThinkingLevelName,
   VAULT_VALUE_MAX_LENGTH,
   isValidVaultKey,
   loadAgentVault,
@@ -231,9 +232,7 @@ export class AgentConfigService implements AgentConfig {
 
     const modelDto: AgentModelConfigDto = {
       ...(typeof model.max_tokens === "number" ? { maxTokens: model.max_tokens } : {}),
-      ...(typeof model.thinking_level === "string"
-        ? { thinkingLevel: model.thinking_level as ThinkingLevelName }
-        : {}),
+      ...(isThinkingLevelName(model.thinking_level) ? { thinkingLevel: model.thinking_level } : {}),
       ...(typeof model.timeoutMs === "number" ? { timeoutMs: model.timeoutMs } : {}),
     };
     const compactionDto: AgentCompactionConfigDto = {
@@ -458,10 +457,18 @@ export class AgentConfigService implements AgentConfig {
         ["model", "max_tokens"],
         optionalNumber(model, "maxTokens", { integer: true, positiveOrMinusOne: true }),
       );
-      setIfProvided(
-        ["model", "thinking_level"],
-        optionalEnum(model, "thinkingLevel", THINKING_LEVEL_NAMES),
-      );
+      if (model.thinkingLevel === null) {
+        doc.deleteIn(["model", "thinking_level"]);
+        const modelNode = doc.getIn(["model"], true);
+        if (isMap(modelNode) && modelNode.items.length === 0) {
+          doc.deleteIn(["model"]);
+        }
+      } else {
+        setIfProvided(
+          ["model", "thinking_level"],
+          optionalEnum(model, "thinkingLevel", THINKING_LEVEL_NAMES),
+        );
+      }
       setIfProvided(
         ["model", "timeoutMs"],
         optionalNumber(model, "timeoutMs", { integer: true, positiveOrMinusOne: true }),

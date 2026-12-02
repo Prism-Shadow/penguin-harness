@@ -2658,6 +2658,12 @@ export const zh = {
     restoreDefaultsBody:
       "只保留 API key，其他模型设置全部恢复为内置默认，你添加的模型和分组都会被删除。此操作不可撤销。",
     restoredDefaults: "已恢复默认模型设置",
+    thinkingLevels: "思考等级",
+    thinkingLevelsHint: "该模型可选的思考等级；未自定义时沿用协议默认配置",
+    thinkingLevelsInherited: "协议默认",
+    thinkingLevelsCustom: "自定义",
+    thinkingLevelsNoneSupported: "无（不提供可配置思考等级）",
+    thinkingLevelsReset: "恢复协议默认",
     /**
      * The header's "Create with AI" entry: the dialog's title and lead, the prompt box's
      * placeholder, the examples and the fixed instruction tail. The tail
@@ -4261,7 +4267,7 @@ export const zh = {
     chooseAgent: "选择 Agent",
     chooseModel: "选择模型",
     thinkingLevel: "思考等级",
-    /** Tier names for every surface that DISPLAYS an already-chosen level — the composer picker's trigger and tooltip, the mid-chat switch dialog and its toasts, the Project chat-defaults control and its read-only row. Chinese only, no wire value (per maintainer request): once the tier is picked, the English spelling is noise on a control this narrow, and it reads badly inside the 「…」 of the switch prose. `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
+    /** Tier names for every surface that DISPLAYS an already-chosen level — the composer picker's trigger and tooltip, the mid-chat switch dialog and its toasts, the Project chat-defaults control and its read-only row. Chinese only, no wire value (per maintainer request): once the tier is picked, the English spelling is noise on a control this narrow, and it reads badly inside the 「…」 of the switch prose. */
     thinkingLevelNames: {
       none: "无",
       low: "低",
@@ -4272,10 +4278,16 @@ export const zh = {
     } satisfies Record<ThinkingLevelName, string> as Readonly<Record<string, string>>,
     /** Dropdown-row variant of the name above: choosing is where the wire value earns its place, so a menu row annotates the Chinese name with the value the pick will send. Only the composer's own dropdown uses it — a native `<select>` renders the picked option's text on the collapsed control too, which would put the annotation straight back onto a trigger. */
     thinkingLevelMenuName: (name: string, level: string): string => `${name} (${level})`,
+    thinkingDefault: "默认",
+    thinkingResetToDefault: "跟随默认",
+    thinkingNotSet: "未设置",
+    thinkingUnsupportedModel: "当前模型不提供可配置的思考等级",
     /** Mid-chat switch guard (issue #310): confirm before a level change that costs prompt-cache hits over the existing history. Title is the dialog's accessible name only. */
     thinkingSwitchTitle: "切换思考等级",
     thinkingSwitchBody: (to: string): string =>
       `将思考等级切换为「${to}」？会话中途切换会降低提示词缓存命中率、增加成本，先压缩上下文再切换更省。`,
+    thinkingSwitchResetBody:
+      "将本会话的思考等级恢复为跟随默认？会话中途切换会降低提示词缓存命中率、增加成本，先压缩上下文再切换更省。",
     /** Shown under the body when the session isn't idle — compaction can only start on an idle session. */
     thinkingSwitchBusyHint: "会话正在运行，压缩要等空闲后才能开始。",
     /** Primary (recommended) choice: compact first, then apply the switch. */
@@ -4284,6 +4296,7 @@ export const zh = {
     /** Toast when the compaction starts: the switch is applied once it ends. */
     thinkingSwitchCompacting: "正在压缩上下文，压缩结束后切换思考等级。",
     thinkingSwitchApplied: (to: string): string => `上下文已压缩，思考等级已切换为「${to}」。`,
+    thinkingSwitchResetApplied: "上下文已压缩，思考等级已恢复为跟随默认。",
     /** Compaction ended without completing — the switch still applies, so say both. */
     thinkingSwitchCompactFailed: "压缩未成功完成，思考等级已照常切换。",
     /** In-conversation model switch (the session toolbar's model picker). Title is the confirm dialog's accessible name only. Unlike the thinking level there is no "switch anyway": a switch compacts on the current model first while that model is available; a failed compaction, or a current model that is unavailable, hands the history over by Trace path instead. */

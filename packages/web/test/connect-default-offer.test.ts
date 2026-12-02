@@ -64,6 +64,8 @@ const row = (provider: string, modelId: string, displayName: string): ModelInfo 
   modelId,
   displayName,
   contextWindow: 1000000,
+  thinkingLevels: [],
+  supportsThinkingOff: false,
   isDefault: false,
   effective: { baseUrlSource: "provider", clientTypeSource: "provider", apiKeySource: "none" },
 });

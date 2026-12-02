@@ -180,6 +180,8 @@ export interface WatchTaskOptions {
   goal?: { out: { write(text: string): unknown } };
   /** Collects main-session assistant text (complete messages) for `--json` output. */
   onAssistantText?: (text: string) => void;
+  /** Observes every streamed record as it arrives. */
+  onRecord?: (record: AmspRecord) => void;
   /**
    * `--timeout` soft-yield deadline (epoch ms): once it passes, the watch detaches
    * cleanly and reports `timedOut` — the exec_command yield-window semantics, applied to
@@ -324,6 +326,7 @@ export async function watchTask(
         opts.onAssistantText(p.text);
       }
     }
+    opts.onRecord?.(msg);
     renderer?.handle(msg);
   }
   // Settle any prompt still in flight (the run ended while a question was open).

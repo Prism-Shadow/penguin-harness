@@ -148,7 +148,12 @@ export type {
   SessionOpenContextOptions,
   SessionOpenedContext,
 } from "./session.js";
-export type { AgentAssembly, ModelRequestContext, PromptSection } from "./agent.js";
+export type {
+  AgentAssembly,
+  ModelCapabilityContext,
+  ModelRequestContext,
+  PromptSection,
+} from "./agent.js";
 // Session-title generation lives in internal/ (an assembly detail of Session.generateTitle);
 // only its narrow public surface is re-exported: the result type (part of
 // Session.generateTitle's signature) and the two cleaners, sanitizeTitle and truncateTitle,

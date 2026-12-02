@@ -24,8 +24,8 @@ Once the Session exists, its Workspace is locked; its model can still change, se
 
 Good to know:
 
-- The Project's **New chat defaults** (in **Project settings**, see [Web App](/web-app#projects-and-members)) prefill a new draft's agent, Workspace and approval mode, and the model starts as the Project's default model. The thinking level shows the agent's own level, else the Project default, else medium.
-- Switching the thinking level or the model in a draft makes it the new default: the level is written back to the selected agent's `model.thinking_level` immediately, and the model carries over to your next conversation.
+- The Project's **New chat defaults** (in **Project settings**, see [Web App](/web-app#projects-and-members)) prefill a new draft's agent, Workspace and approval mode, and the model starts as the Project's default model. The thinking level shows the agent's own level, else the Project default (clamped to the selected model), or **Default** when neither is set.
+- Switching the model in a draft carries over to your next conversation. Picking a thinking level in a draft overrides only the Session created when you send the first message, without modifying the selected agent's `model.thinking_level` (**Use default** clears the draft pick).
 - A draft keeps its selections, text and Skills per user and Project. If you select **New chat** while a draft holds typed text, that draft moves to a **Drafts** group in the sidebar.
 
 There are four approval modes. See [Tools and Approvals](/tools).
@@ -152,21 +152,21 @@ While the error line, or the "[Aborted]" line left when you press **Stop**, is t
 
 ## Change the thinking level
 
-The composer's thinking level picker offers low, medium, high, xhigh and max.
+The composer's thinking level picker offers the active model's supported tiers (chosen from `none`, `low`, `medium`, `high`, `xhigh` and `max`), or disables itself when the model exposes none.
 
-In a started conversation, the picker shows the agent's configured level (or "—" when the agent sets none) and follows it until you pick one yourself. Until then, your sends carry no level, so changes to the agent's settings keep taking effect. A level you pick is stored on the Session:
+In a started conversation, the picker shows the Session's effective level (the pinned level, else the agent or Project default clamped to the active model, or **Default** when unset) and follows the defaults until you pick one yourself. A level you pick is stored on the Session (**Use default** clears the pin):
 
 - It survives a page reload.
 - It applies to every later run of the conversation, whatever you later change in the agent's settings.
 - It is never written back to the agent's settings.
 
-Changing the level mid-conversation lowers the prompt-cache hit rate and raises cost, so a dialog asks first:
+Changing the effective level mid-conversation lowers the prompt-cache hit rate and raises cost, so a dialog asks first:
 
 - **Compact, then switch** (recommended): compacts the context like `/compact`, then applies the level. If the compaction fails, is aborted or cannot start, the level is still applied, and a notice or error says so.
 - **Switch anyway**: applies the level at once.
 - **Cancel**: keeps the current level.
 
-A compaction can only start on an idle conversation, so while a Task runs the first choice is disabled with a note, and the other two stay available. The dialog is skipped when the conversation has no messages yet, when you pick the level already shown, and right after a successful compaction.
+A compaction can only start on an idle conversation, so while a Task runs the first choice is disabled with a note, and the other two stay available. The dialog is skipped when the conversation has no messages yet, when the effective clamped level does not change, and right after a successful compaction or model switch.
 
 ## Switch the model
 

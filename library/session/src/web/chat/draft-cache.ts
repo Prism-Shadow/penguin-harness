@@ -15,10 +15,22 @@
  * succession and the key only contains the Project/Session ID, the later user would recover the
  * previous user's text, Workspace, model selection, and handoff target — a cross-account information leak.
  */
-import type { ApprovalMode, SessionSandbox } from "@prismshadow/penguin-server/api";
+import type {
+  ApprovalMode,
+  SessionSandbox,
+  ThinkingLevelName,
+} from "@prismshadow/penguin-server/api";
 import { syncedStorage } from "@prismshadow/penguin-web/internal";
 
 const APPROVAL_MODES: ApprovalMode[] = ["always-ask", "read-only", "allow-all", "deny-all"];
+const THINKING_LEVEL_VALUES: ThinkingLevelName[] = [
+  "none",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+];
 
 export interface DraftCache {
   text?: string;
@@ -32,6 +44,8 @@ export interface DraftCache {
   machineId?: string;
   /** The approval mode the person picked; never a default, which would come back as a pick. */
   approvalMode?: ApprovalMode;
+  /** The thinking level explicitly picked for this draft; never a default. */
+  thinkingLevel?: ThinkingLevelName;
   /** The draft's own permission picks; a half left out follows the server's sandbox settings. */
   sandbox?: Partial<SessionSandbox>;
   /**
@@ -148,6 +162,12 @@ export function draftFromUnknown(parsed: unknown): DraftCache {
   ) {
     out.approvalMode = o.approvalMode as ApprovalMode;
   }
+  if (
+    typeof o.thinkingLevel === "string" &&
+    THINKING_LEVEL_VALUES.includes(o.thinkingLevel as ThinkingLevelName)
+  ) {
+    out.thinkingLevel = o.thinkingLevel as ThinkingLevelName;
+  }
   if (typeof o.sandbox === "object" && o.sandbox !== null) {
     const raw = o.sandbox as Record<string, unknown>;
     const sandbox: Partial<SessionSandbox> = {};
@@ -237,7 +257,8 @@ export function clearDraftChatDefaults(
     draft.agentId !== undefined ||
     draft.workspace !== undefined ||
     draft.machineId !== undefined ||
-    draft.approvalMode !== undefined
+    draft.approvalMode !== undefined ||
+    draft.thinkingLevel !== undefined
   ) {
     saveDraft(
       key,
@@ -247,6 +268,7 @@ export function clearDraftChatDefaults(
         workspace: undefined,
         machineId: undefined,
         approvalMode: undefined,
+        thinkingLevel: undefined,
       },
       storage,
     );

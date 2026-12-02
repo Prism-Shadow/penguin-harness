@@ -12,6 +12,7 @@ import {
   withoutOrgSessions,
 } from "@prismshadow/penguin-web/internal";
 import {
+  effectiveThinkingLevel,
   hasConfiguredKey,
   noteScheduleEvent,
   sameModelRef,
@@ -233,7 +234,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   useEffect(() => {
     setAgentThinkingLevel("");
     setCompactionLimit(undefined);
-  }, [projectId, selectedAgentId]);
+  }, [projectId, selectedAgentId, selectedAgentMachine]);
   // Re-read on focus as well as on an Agent switch: the threshold is edited on another page, so
   // the value this composer holds can go stale under it. Routing to the settings page and back
   // remounts this page and refetches anyway; the focus listener covers the other tab editing the
@@ -248,18 +249,22 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
   useEffect(() => {
     if (!projectId || !selectedAgentId) return;
     let cancelled = false;
-    api
-      .getAgentConfig(projectId, selectedAgentId, null)
-      .then((res) => {
+    Promise.all([
+      api.getAgentConfig(projectId, selectedAgentId, selectedAgentMachine),
+      api.getChatDefaults(projectId, selectedAgentMachine).catch(() => null),
+    ])
+      .then(([res, defaults]) => {
         if (cancelled) return;
-        setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
+        setAgentThinkingLevel(
+          effectiveThinkingLevel(res.config.model?.thinkingLevel ?? "", defaults?.thinkingLevel),
+        );
         setCompactionLimit(configuredCompactionLimit(res.config.compaction?.maxContextLength));
       })
       .catch(() => undefined);
     return () => {
       cancelled = true;
     };
-  }, [projectId, selectedAgentId, agentConfigTick]);
+  }, [projectId, selectedAgentId, selectedAgentMachine, agentConfigTick]);
   /**
    * Commits the threshold the context panel's cutter proposed, then re-reads the Agent config
    * this page holds so the ring, the cutter and the small-window notice all move together.
@@ -277,7 +282,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
           projectId,
           selectedAgentId,
           { config: { compaction: { maxContextLength } } },
-          null,
+          selectedAgentMachine,
         );
       } catch (e) {
         toastApiError(e);
@@ -287,7 +292,7 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
       setAgentConfigTick((n) => n + 1);
       toastSuccess(S.chat.contextThresholdSaved(humanizeTokens(maxContextLength)));
     },
-    [projectId, selectedAgentId],
+    [projectId, selectedAgentId, selectedAgentMachine],
   );
 
   // The Session list is paged: a deep-linked Session (old bookmark, cross-page jump) may sit

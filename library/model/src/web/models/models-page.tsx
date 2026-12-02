@@ -80,6 +80,7 @@ import type {
   ModelVisionDetectRequest,
   ProviderConnectionDto,
   ProviderConnectionUpdate,
+  ThinkingLevelName,
 } from "@prismshadow/penguin-server/api";
 import {
   Pill,
@@ -96,6 +97,7 @@ import {
   ICONS,
   ICON_GAP,
   ICON_SIZE,
+  InfoPopover,
   Input,
   Link,
   Modal,
@@ -175,12 +177,14 @@ import {
   isAddableGroup,
   isVendorGroup,
   modelHomepageUrl,
+  protocolThinkingLevels,
   providerInfo,
   unroutableVendorModel,
   type FastModeProtocol,
   type ModelProviderBridgeAuth,
   type ModelProviderInfo,
 } from "../../model-catalog/index";
+import { THINKING_LEVELS } from "../model-picker/thinking-level";
 
 import { canonicalClientType, groupKeyReaches } from "@prismshadow/penguin-core/model-connection";
 import { protocolPathForModel } from "./protocol-path";
@@ -501,6 +505,12 @@ export interface RowState {
   clearApiKey: boolean;
   /** The row's OWN stored key (masked) and base URL; a group key is in the page's providers map. */
   credential?: CredentialInfo;
+  /**
+   * Per-model thinking capability override (`[[models]].thinking_levels`):
+   * `undefined` inherits protocol default; `null` explicitly resets a stored override back to
+   * protocol default; an array sets a custom tier list (including `[]`).
+   */
+  configuredThinkingLevels?: ThinkingLevelName[] | null;
 }
 
 /** The row's current paired reference (the config's unique key). */
@@ -725,6 +735,9 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
   if (m.envKeyMasked !== undefined) row.envKeyMasked = m.envKeyMasked;
   if (m.credential) row.credential = m.credential;
   if (m.discount !== undefined) row.discount = m.discount;
+  if (m.configuredThinkingLevels !== undefined) {
+    row.configuredThinkingLevels = [...m.configuredThinkingLevels];
+  }
   return row;
 }
 
@@ -888,6 +901,11 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
   if (row.maxTokens.trim() && Number.isFinite(mt) && mt > 0) entry.maxTokens = mt;
   // Off by default: submitted only when enabled (omitting clears the stored annotation; the server never persists false).
   if (row.fastMode) entry.fastMode = true;
+  if (row.configuredThinkingLevels === null) {
+    entry.thinkingLevels = null;
+  } else if (row.configuredThinkingLevels !== undefined) {
+    entry.thinkingLevels = THINKING_LEVELS.filter((l) => row.configuredThinkingLevels!.includes(l));
+  }
   const cr = Number(row.cacheRead.trim());
   const cwr = Number(row.cacheWrite.trim());
   const out = Number(row.output.trim());
@@ -3005,13 +3023,20 @@ const CONFIRM_BODY: Record<
 };
 
 /** A draft as a save sends it, for telling a real edit from typing the stored value back. */
-const trimmedRow = (row: RowState): RowState =>
-  Object.fromEntries(
+const trimmedRow = (row: RowState): RowState => {
+  const out = Object.fromEntries(
     Object.entries(row).map(([key, value]) => [
       key,
       typeof value === "string" ? value.trim() : value,
     ]),
   ) as unknown as RowState;
+  if (Array.isArray(out.configuredThinkingLevels)) {
+    out.configuredThinkingLevels = THINKING_LEVELS.filter((l) =>
+      out.configuredThinkingLevels!.includes(l),
+    );
+  }
+  return out;
+};
 
 function ModelDialog({
   projectId,
@@ -3178,8 +3203,38 @@ function ModelDialog({
     vision: showVision,
     fastMode: showFastMode,
   });
+  const showThinkingCapability = form.chatEligible !== false;
+  const thinkingClientType =
+    form.clientType.trim() ||
+    inherited.clientType?.trim() ||
+    (isCustomLikeGroup(form.provider) ? DEFAULT_CUSTOM_CLIENT_TYPE : "");
+  const thinkingBaseUrl = form.baseUrl.trim() || inherited.baseUrl?.trim() || undefined;
+  const inheritedThinkingLevels = protocolThinkingLevels(
+    form.modelId.trim(),
+    thinkingClientType || undefined,
+    thinkingBaseUrl,
+  );
+  const customThinking = Array.isArray(form.configuredThinkingLevels);
+  const activeThinkingLevels: readonly ThinkingLevelName[] = customThinking
+    ? form.configuredThinkingLevels!
+    : inheritedThinkingLevels;
 
   const set = (patch: Partial<RowState>) => draft.patch(patch);
+  const toggleThinkingLevel = (level: ThinkingLevelName, checked: boolean) => {
+    const nextSet = new Set<ThinkingLevelName>(activeThinkingLevels);
+    if (checked) nextSet.add(level);
+    else nextSet.delete(level);
+    set({
+      configuredThinkingLevels: THINKING_LEVELS.filter((l) => nextSet.has(l)),
+    });
+  };
+  const resetThinkingLevels = () => {
+    if (opening.configuredThinkingLevels === undefined) {
+      set({ configuredThinkingLevels: undefined });
+    } else {
+      set({ configuredThinkingLevels: null });
+    }
+  };
 
   /**
    * What a failed probe says. An entry its group cannot place fails upstream with MMSP's own
@@ -4156,93 +4211,138 @@ function ModelDialog({
     // dialog's two-up grid. `items-start` keeps both cells top-aligned when only one of them
     // grows a muted hint line. Each switch is optional, so the row itself is conditional and a
     // lone switch takes the whole width (toggleCellClass).
-    capabilities: showCapabilityRow && (
-      <div className="grid grid-cols-2 items-start gap-2">
-        {/* Vision capability: for preset models it's flagged by the built-in catalog
-            (read-only, so no cell at all); custom models toggle it here — an iOS-style
-            switch sitting inline right next to the label. Only the OFF state shows one small
-            muted line: images are then read via the configured vision proxy model. */}
-        {showVision && (
-          <div className={toggleCellClass}>
-            {/* Detect sits inline after the switch, next to the setting it fills in. Always
-                clickable, single-flight, toast-only, like protocol detection; it just costs a
-                real (tiny) completion, so it never runs on its own. `flex-wrap` lets the
-                trigger drop onto its own line inside a half-width cell. */}
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <label
-                className={`inline-flex items-center gap-2 ${canEdit ? "" : "cursor-not-allowed"}`}
-              >
-                <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-                  {S.models.vision}
-                </span>
-                <Switch
-                  checked={form.vision}
-                  disabled={!canEdit}
-                  onChange={(vision) => set({ vision })}
-                  aria-label={S.models.vision}
-                />
-              </label>
-              {canEdit && (
-                <Button
-                  variant="link"
-                  size="sm"
-                  loading={visionDetecting}
-                  onClick={() => void detectVisionFromButton()}
-                  title={S.models.detectVisionHint}
+    capabilities: (showCapabilityRow || showThinkingCapability) && (
+      <div className="space-y-3">
+        {showCapabilityRow && (
+          <div className="grid grid-cols-2 items-start gap-2">
+            {/* Vision capability: for preset models it's flagged by the built-in catalog
+                (read-only, so no cell at all); custom models toggle it here — an iOS-style
+                switch sitting inline right next to the label. Only the OFF state shows one small
+                muted line: images are then read via the configured vision proxy model. */}
+            {showVision && (
+              <div className={toggleCellClass}>
+                {/* Detect sits inline after the switch, next to the setting it fills in. Always
+                    clickable, single-flight, toast-only, like protocol detection; it just costs a
+                    real (tiny) completion, so it never runs on its own. `flex-wrap` lets the
+                    trigger drop onto its own line inside a half-width cell. */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <label
+                    className={`inline-flex items-center gap-2 ${canEdit ? "" : "cursor-not-allowed"}`}
+                  >
+                    <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
+                      {S.models.vision}
+                    </span>
+                    <Switch
+                      checked={form.vision}
+                      disabled={!canEdit}
+                      onChange={(vision) => set({ vision })}
+                      aria-label={S.models.vision}
+                    />
+                  </label>
+                  {canEdit && (
+                    <Button
+                      variant="link"
+                      size="sm"
+                      loading={visionDetecting}
+                      onClick={() => void detectVisionFromButton()}
+                      title={S.models.detectVisionHint}
+                      data-tooltip-extra
+                      className="shrink-0"
+                    >
+                      {visionDetecting ? S.models.detectingVision : S.models.detectVision}
+                    </Button>
+                  )}
+                </div>
+                {!form.vision && (
+                  <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+                    {S.models.visionOffProxyHint}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Fast mode: per-model opt-in to the provider's faster serving tier (premium
+                pricing). Offered only where MMSP's routed client actually puts the parameter on
+                the wire (fastModeProtocol). The one small muted line appears in the non-default
+                (ON) state, and the label's hover title reveals it before toggling. Enabling is
+                confirmed (premium billing), disabling is immediate. */}
+            {showFastMode && (
+              <div className={toggleCellClass}>
+                <label
+                  className={`inline-flex items-center gap-2 ${canEdit ? "" : "cursor-not-allowed"}`}
+                  data-tooltip={S.models.fastModeHint}
                   data-tooltip-extra
-                  className="shrink-0"
                 >
-                  {visionDetecting ? S.models.detectingVision : S.models.detectVision}
-                </Button>
-              )}
-            </div>
-            {!form.vision && (
-              <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                {S.models.visionOffProxyHint}
-              </p>
+                  <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
+                    {S.models.fastMode}
+                  </span>
+                  <Switch
+                    checked={form.fastMode}
+                    disabled={!canEdit}
+                    onChange={(fastMode) => {
+                      // Only the ON direction is confirmed: it is the one that starts spending
+                      // at premium rates. Turning it off costs nothing and must stay one click
+                      // — it is the documented escape from a model that rejects the parameter.
+                      if (fastMode) setConfirmingFastMode(true);
+                      else set({ fastMode: false });
+                    }}
+                    aria-label={S.models.fastMode}
+                  />
+                </label>
+                {form.fastMode && (
+                  <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
+                    {S.models.fastModeHint}
+                  </p>
+                )}
+                {/* Reachable only for a stored annotation the rule would not have offered (a
+                    hand-edited config, `--fast-mode`, or an id renamed after the fact): the
+                    switch is kept visible precisely so it can be turned off, and says why it
+                    should be. */}
+                {form.fastMode && fastProtocol === undefined && (
+                  <p className={`mt-1 text-xs ${toneInk.attention}`}>
+                    {S.models.fastModeUnsupported}
+                  </p>
+                )}
+              </div>
             )}
           </div>
         )}
-
-        {/* Fast mode: per-model opt-in to the provider's faster serving tier (premium
-            pricing). Offered only where MMSP's routed client actually puts the parameter on
-            the wire (fastModeProtocol). The one small muted line appears in the non-default
-            (ON) state, and the label's hover title reveals it before toggling. Enabling is
-            confirmed (premium billing), disabling is immediate. */}
-        {showFastMode && (
-          <div className={toggleCellClass}>
-            <label
-              className={`inline-flex items-center gap-2 ${canEdit ? "" : "cursor-not-allowed"}`}
-              data-tooltip={S.models.fastModeHint}
-              data-tooltip-extra
-            >
+        {showThinkingCapability && (
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
               <span className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-                {S.models.fastMode}
+                {S.models.thinkingLevels}
               </span>
-              <Switch
-                checked={form.fastMode}
-                disabled={!canEdit}
-                onChange={(fastMode) => {
-                  // Only the ON direction is confirmed: it is the one that starts spending
-                  // at premium rates. Turning it off costs nothing and must stay one click
-                  // — it is the documented escape from a model that rejects the parameter.
-                  if (fastMode) setConfirmingFastMode(true);
-                  else set({ fastMode: false });
-                }}
-                aria-label={S.models.fastMode}
-              />
-            </label>
-            {form.fastMode && (
+              <InfoPopover label={S.models.thinkingLevels}>
+                {S.models.thinkingLevelsHint}
+              </InfoPopover>
+              <Pill tone={customThinking ? "info" : "neutral"}>
+                {customThinking ? S.models.thinkingLevelsCustom : S.models.thinkingLevelsInherited}
+              </Pill>
+              {canEdit && customThinking && (
+                <Button variant="link" size="sm" onClick={resetThinkingLevels}>
+                  {S.models.thinkingLevelsReset}
+                </Button>
+              )}
+            </div>
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+              {THINKING_LEVELS.map((level) => (
+                <Checkbox
+                  key={level}
+                  checked={activeThinkingLevels.includes(level)}
+                  disabled={!canEdit}
+                  onChange={(checked) => toggleThinkingLevel(level, checked)}
+                  label={S.chat.thinkingLevelMenuName(
+                    S.chat.thinkingLevelNames[level] ?? level,
+                    level,
+                  )}
+                />
+              ))}
+            </div>
+            {activeThinkingLevels.length === 0 && (
               <p className="mt-1 text-xs text-gray-400 dark:text-gray-500">
-                {S.models.fastModeHint}
+                {S.models.thinkingLevelsNoneSupported}
               </p>
-            )}
-            {/* Reachable only for a stored annotation the rule would not have offered (a
-                hand-edited config, `--fast-mode`, or an id renamed after the fact): the
-                switch is kept visible precisely so it can be turned off, and says why it
-                should be. */}
-            {form.fastMode && fastProtocol === undefined && (
-              <p className={`mt-1 text-xs ${toneInk.attention}`}>{S.models.fastModeUnsupported}</p>
             )}
           </div>
         )}

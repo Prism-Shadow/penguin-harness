@@ -15,6 +15,7 @@ export function setupModelChoice({
   refreshTalk,
 }) {
   const labels = new Map();
+  const thinkingByModel = new Map();
   let defaultModel;
   let thinking = null;
   let startModel = null;
@@ -22,19 +23,47 @@ export function setupModelChoice({
   let startPicking = false;
   let railModel, newModel, railEffort, newEffort;
 
+  const thinkingFor = (model) => thinkingByModel.get(key(model) || "") ?? thinking;
+  const allowsEffort = (levels, effort) =>
+    Boolean(effort && levels?.options?.some((o) => o.value === effort));
+
+  async function loadThinkingFor(api, model) {
+    if (!api?.getChatThinkingOptions) return null;
+    const ref = model ? { provider: model.provider, modelId: model.modelId } : null;
+    const levels = await api.getChatThinkingOptions(ref);
+    thinkingByModel.set(key(ref) || "", levels);
+    if (!ref) thinking = levels;
+    return levels;
+  }
+
   function draw() {
     const deck = currentDeck();
     const fallback = defaultModel === null ? S.pickModel : S.defaultModel;
+    const railTarget =
+      deck?.waitingChoice?.target ?? deck?.pendingModel ?? deck?.model ?? defaultModel;
+    const activeRailModel = deck?.model ?? defaultModel;
+    const startTarget = startModel ?? defaultModel;
     railModel?.(
-      deck?.waitingChoice?.target ?? deck?.pendingModel ?? deck?.model ?? defaultModel,
+      railTarget,
       fallback,
       S.chooseModel,
       !deck || !!(deck.choosingModel || deck.retryingChoice),
       !!deck?.choosingModel,
     );
-    newModel?.(startModel ?? defaultModel, fallback, S.chooseModel, startPicking, startPicking);
-    railEffort?.(thinking, deck?.draftEffort ?? deck?.effort, !deck || !!deck.choosingModel);
-    newEffort?.(thinking, startEffort, startPicking);
+    newModel?.(startTarget, fallback, S.chooseModel, startPicking, startPicking);
+    railEffort?.(
+      thinkingFor(activeRailModel),
+      deck?.draftEffort ?? deck?.effort,
+      !deck ||
+        !!(
+          deck.choosingModel ||
+          deck.savingChoice ||
+          deck.waitingChoice ||
+          deck.pendingModel ||
+          deck.retryingChoice
+        ),
+    );
+    newEffort?.(thinkingFor(startTarget), startEffort, startPicking);
     $("send").disabled = !!(deck?.savingChoice || deck?.waitingChoice || deck?.retryingChoice);
     $("rail-reset").disabled = !!deck?.savingChoice;
   }
@@ -121,6 +150,10 @@ export function setupModelChoice({
       return { provider: ref.provider, modelId: ref.modelId, label: labels.get(k) };
     }
     const [model, pending] = await Promise.all([named(session), named(session.pendingModel)]);
+    const activeRef = pending ?? model;
+    if (activeRef && !thinkingByModel.has(key(activeRef))) {
+      await loadThinkingFor(api, activeRef).catch(() => null);
+    }
     if (currentDeck() !== deck || currentTalk().sessionId !== id || deck.choiceRead !== revision)
       return;
     const previous = deck.pendingModel;
@@ -151,7 +184,7 @@ export function setupModelChoice({
     draw();
   }
 
-  async function choose(start, level = null) {
+  async function choose(start, level = undefined) {
     const deck = currentDeck();
     if (start ? startPicking : !deck || deck.choosingModel || deck.retryingChoice) return;
     if (start) startPicking = true;
@@ -164,7 +197,7 @@ export function setupModelChoice({
         return;
       }
       let choice = null;
-      if (level === null) {
+      if (level === undefined) {
         choice = await api.chooseChatModel(
           start
             ? (startModel ?? defaultModel)
@@ -174,15 +207,22 @@ export function setupModelChoice({
         labels.set(key(choice), label(choice));
       }
       if (start) {
-        if (choice) startModel = choice;
-        else startEffort = level;
+        if (choice) {
+          startModel = choice;
+          const nextLevels = await loadThinkingFor(api, choice).catch(() => null);
+          if (startEffort && nextLevels && !allowsEffort(nextLevels, startEffort)) {
+            startEffort = null;
+          }
+        } else {
+          startEffort = level || null;
+        }
         return;
       }
       if (currentDeck() !== deck) return;
       const talk = currentTalk();
       const initialId = talk.sessionId;
-      if (level !== null && !initialId && defaultModel === null && !deck.model) {
-        deck.draftEffort = level;
+      if (level !== undefined && !initialId && defaultModel === null && !deck.model) {
+        deck.draftEffort = level || null;
         return;
       }
       // The first task can already be running when its acknowledgement has not reached the
@@ -203,6 +243,8 @@ export function setupModelChoice({
         await refreshTalk();
         return;
       }
+      const activeLevels = thinkingFor(session);
+      const nextEffective = level === "" ? activeLevels?.defaultLevel : level;
       if (
         session.hasTrace ||
         session.status !== "idle" ||
@@ -210,16 +252,24 @@ export function setupModelChoice({
       ) {
         const copy = choice
           ? key(choice) !== key(session) && S.modelCost(label(choice))
-          : (session.thinkingLevel ?? thinking?.defaultLevel) !== level && S.effortCost;
-        if (copy && !(await confirm(choice ? S.chooseModel : thinking.title, copy))) return;
+          : (session.thinkingLevel ?? activeLevels?.defaultLevel) !== nextEffective && S.effortCost;
+        if (copy && !(await confirm(choice ? S.chooseModel : activeLevels.title, copy))) return;
       }
       if (!stillHere()) return;
       deck.savingChoice = true;
       draw();
-      if (level !== null) await setEffort(api, id, level);
-      else await switchModel(api, deck, id, choice, true);
+      if (level !== undefined) await setEffort(api, id, level || null);
+      else {
+        await loadThinkingFor(api, choice).catch(() => null);
+        await switchModel(api, deck, id, choice, true);
+      }
       if (deck.draftEffort) {
-        await setEffort(api, id, deck.draftEffort);
+        const targetLevels = await loadThinkingFor(api, choice ?? deck.model ?? session).catch(
+          () => null,
+        );
+        if (!targetLevels || allowsEffort(targetLevels, deck.draftEffort)) {
+          await setEffort(api, id, deck.draftEffort);
+        }
         deck.draftEffort = null;
       }
       await refreshTalk();
@@ -237,7 +287,7 @@ export function setupModelChoice({
         deck.savingChoice = false;
       }
       draw();
-      if (level === null)
+      if (level === undefined)
         requestAnimationFrame(() => {
           if (start || currentDeck() === deck)
             $(start ? "start-model" : "chat-model")
@@ -249,8 +299,13 @@ export function setupModelChoice({
 
   async function prepareStart(deck) {
     if (startEffort === null) return;
-    const id = await ensureSession(deck, startModel);
     const api = await loadSdk();
+    const levels = await loadThinkingFor(api, startModel ?? defaultModel).catch(() => null);
+    if (levels && !allowsEffort(levels, startEffort)) {
+      startEffort = null;
+      return;
+    }
+    const id = await ensureSession(deck, startModel);
     await setEffort(api, id, startEffort);
   }
 
@@ -266,13 +321,13 @@ export function setupModelChoice({
           ?.getChatModel?.()
           .then((model) => {
             defaultModel = model;
+            if (model && thinking) thinkingByModel.set(key(model), thinking);
             draw();
           })
           .catch(() => {});
-        void api
-          ?.getChatThinkingOptions?.()
+        void loadThinkingFor(api, null)
           .then((levels) => {
-            thinking = levels;
+            if (defaultModel) thinkingByModel.set(key(defaultModel), levels);
             draw();
           })
           .catch((error) => notice(S.choiceFailed(error.message)));

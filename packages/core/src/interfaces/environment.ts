@@ -138,8 +138,10 @@ export interface SubagentHandle {
    * handle without it simply reports "not steerable".
    */
   steer?(messages: AmspRecord[]): boolean;
-  /** Pins the child Session's thinking level (`Session.thinkingLevel`: applied from its next LLM request) — a host panel's pick on a live child. Optional, like `steer`. */
-  setThinkingLevel?(level: ThinkingLevelName): void;
+  /** Pins or clears (`undefined`) the child Session's thinking level (`Session.thinkingLevel`: applied from its next LLM request) — a host panel's pick on a live child. Optional, like `steer`. */
+  setThinkingLevel?(level: ThinkingLevelName | undefined): void;
+  /** Current tri-state thinking-level pin of the child Session (`null` when suppressed at spawn, `undefined` when unpinned). Optional. */
+  thinkingLevel?(): ThinkingLevelName | null | undefined;
   /** Executing tool calls of the child Session (or a nested child when `targetSessionId` is given). Optional. */
   listToolCalls?(targetSessionId?: string): ToolCallListing[];
   /** Background command processes owned by the child Session (or a nested child when `targetSessionId` is given). Optional. */
@@ -170,20 +172,11 @@ export const THINKING_LEVEL_NAMES: readonly ThinkingLevelName[] = [
 
 /**
  * Thinking levels the model may request for a spawned child Session (`run_subagent`'s
- * `thinking_level` argument): the selectable tiers only — never `"none"`, mirroring the
- * user-facing pickers (many models cannot disable thinking; see the web picker's
- * SELECTABLE_THINKING_LEVELS and project-config's DEFAULT_CHAT_THINKING_LEVELS). Omitting the
- * argument inherits the parent Session's effective level, so a parent genuinely running
- * without a level still passes that down. The element type keeps `"none"` out at compile time.
- * This is the one selectable ladder: project-config's DEFAULT_CHAT_THINKING_LEVELS is this list.
+ * `thinking_level` argument): every `ThinkingLevelName`, including `"none"`, kept static across
+ * the context so capability or pin changes never alter the cached tool schema. Clamped against
+ * the child model's supported levels at spawn time.
  */
-export const SUBAGENT_THINKING_LEVELS: readonly Exclude<ThinkingLevelName, "none">[] = [
-  "low",
-  "medium",
-  "high",
-  "xhigh",
-  "max",
-];
+export const SUBAGENT_THINKING_LEVELS: readonly ThinkingLevelName[] = THINKING_LEVEL_NAMES;
 
 /**
  * Child Agent runner: injected into the `run_subagent` tool so it can
@@ -225,7 +218,11 @@ export interface SubagentRunner {
    * self-spawn's child). A missing or unrecoverable session is expressed by throwing.
    * Optional — a runner without it simply leaves revival unavailable.
    */
-  resume?(input: { agentId?: string; sessionId: string }): Promise<SubagentHandle>;
+  resume?(input: {
+    agentId?: string;
+    sessionId: string;
+    thinkingLevel?: ThinkingLevelName | "inherit" | null;
+  }): Promise<SubagentHandle>;
 }
 
 /**
@@ -527,6 +524,7 @@ export type SubagentResolver = (handle: string) => Promise<{
   sessionId: string;
   agentId: string | null;
   alias: string;
+  thinkingLevel?: ThinkingLevelName | "inherit" | null;
   hosted?: HostedSubagentAccess;
 } | null>;
 
@@ -540,7 +538,11 @@ export interface SubagentMessageOptions {
    * re-managed, and the text starts its next round. `agentId` names the Agent that owns the
    * child session (the host reads it from its session registry).
    */
-  resume?: { agentId: string; subagentId?: string };
+  resume?: {
+    agentId: string;
+    subagentId?: string;
+    thinkingLevel?: ThinkingLevelName | "inherit" | null;
+  };
 }
 
 /**
@@ -617,12 +619,17 @@ export interface EnvironmentInterface {
    */
   abortBackgroundSubagentRun?(childSessionId: string): boolean;
   /**
-   * Host-initiated pin of one live child session's thinking level (the child-session
-   * equivalent of assigning `Session.thinkingLevel`: applied from the child's next LLM
-   * request). False when the child is not live — a released child is revived through the
+   * Host-initiated pin or clear (`undefined`) of one live child session's thinking level (the
+   * child-session equivalent of assigning `Session.thinkingLevel`: applied from the child's next
+   * LLM request). False when the child is not live — a released child is revived through the
    * host's loader, which restores the pin it stores. Optional.
    */
-  setBackgroundSubagentThinkingLevel?(childSessionId: string, level: ThinkingLevelName): boolean;
+  setBackgroundSubagentThinkingLevel?(
+    childSessionId: string,
+    level: ThinkingLevelName | undefined,
+  ): boolean;
+  /** Current tri-state thinking-level pin of one live child session (`null` when suppressed at spawn, `undefined` when unpinned or unknown). Optional. */
+  backgroundSubagentThinkingLevel?(childSessionId: string): ThinkingLevelName | null | undefined;
   /**
    * Attaches the single listener for subagent run-state changes (a round starting or
    * settling on any live child). The host re-reads `listBackgroundSubagents` on each ping —

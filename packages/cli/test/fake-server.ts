@@ -227,6 +227,8 @@ export class FakeServer {
   projects: Array<Json> = [
     { projectId: "default_project", name: "Default", role: "owner", ownerUserId: "admin" },
   ];
+  /** Optional model rows returned by `GET /api/projects/:id/models`. */
+  models: Array<Json> = [];
   /** The signed-in user behind the API token: what GET /api/me reports and whom a body-less write is attributed to. */
   userId = "admin";
   /** Messages a task emits between running and idle (default: one assistant echo). */
@@ -2008,7 +2010,7 @@ export class FakeServer {
     if (m && method === "GET") {
       return this.json({
         ...(this.defaultModel !== null ? { defaultModel: this.defaultModel } : {}),
-        models: [],
+        models: this.models,
       });
     }
 
@@ -2075,6 +2077,7 @@ export class FakeServer {
           ...(typeof body?.modelId === "string" ? { modelId: body.modelId } : {}),
           ...(typeof body?.provider === "string" ? { provider: body.provider } : {}),
           ...(typeof body?.approvalMode === "string" ? { approvalMode: body.approvalMode } : {}),
+          ...(typeof body?.thinkingLevel === "string" ? { thinkingLevel: body.thinkingLevel } : {}),
           // The server's listing rule: a Session `penguin run` opens is archived until someone
           // keeps it, so `session ls` shows it only with -a.
           ...(body?.source === "cli" ? { archived: true } : {}),
@@ -2223,7 +2226,9 @@ export class FakeServer {
       }
       if (rest === "" && method === "PATCH") {
         session.patches.push(body ?? {});
-        if (typeof body?.thinkingLevel === "string") session.thinkingLevel = body.thinkingLevel;
+        if (body?.thinkingLevel === null) delete session.thinkingLevel;
+        else if (typeof body?.thinkingLevel === "string")
+          session.thinkingLevel = body.thinkingLevel;
         if (typeof body?.approvalMode === "string") session.approvalMode = body.approvalMode;
         if (typeof body?.title === "string") session.title = body.title;
         return this.json({ session: this.sessionInfo(session) });

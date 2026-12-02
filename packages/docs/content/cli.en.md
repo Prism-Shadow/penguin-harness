@@ -52,7 +52,7 @@ penguin run -m <message> [options]
 | `--model-id <id>` | Upstream id of the model to use. Requires `--provider`. | The Project's default model |
 | `--provider <group>` | Provider group of the model. Required with `--model-id`. | — |
 | `--approve <mode>` | Approval mode; see [Approval modes (--approve)](#approval-modes---approve). With `--session`, it PATCHes the Session's sticky mode. | `allow-all` |
-| `--thinking <level>` | Pins the Session's thinking level (`low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent config |
+| `--thinking <level>` | Pins the Session's thinking level (within the target model's `thinkingLevels`, from `none` / `low` / `medium` / `high` / `xhigh` / `max`) before the Task. It applies from the Session's next LLM request. | The Session's pinned level, else the agent/Project config |
 | `--session <sessionId>` | Reuses an existing Session (full id or unique fragment) instead of creating one. Cannot be combined with `--workspace` or the model pair. | — |
 | `--title <title>` | Names the Session (a manual rename; the auto-generated title never overwrites it). With `--session` it renames the reused Session instead. The title follows the rules of [penguin session rename](#penguin-session-rename). | — |
 | `--background` | POSTs the Task and exits immediately, printing the session id (`{"sessionId"}` under `--json`). The Task keeps running on the server; follow it with `penguin session log -f`. | — |
@@ -108,8 +108,8 @@ On a terminal, the REPL marks its prompts with OSC 133 semantic prompt sequences
 | `/goal[:<budget>] <objective>` | Runs goal mode on the objective. The optional budget is a token budget, such as `/goal:500k`. Ctrl-C aborts the whole goal. See [Goal mode](/goal-mode). |
 | `/compact` | Compacts the current context now. |
 | `/clear` | Starts a fresh blank Session in place, on the same Workspace and model; your next message creates it. The old Session stays on the server and can be resumed with `--resume`. |
-| `/thinking` | Shows this Session's thinking level: the level pinned by `--thinking` or `/thinking`, else the agent's configured level. |
-| `/thinking <level>` | Pins the Session's thinking level (`low` / `medium` / `high` / `xhigh` / `max`); before the first message, the Session is created pinned to it. The level is never written back to the agent config. |
+| `/thinking` | Shows this Session's thinking level and the active model's supported tiers. |
+| `/thinking <level>` | Pins the Session's thinking level to one of the active model's supported tiers (`default` or `unset` clears the pin); before the first message, the Session is created with that pin. Never written back to the agent config. |
 | `/switch-model` | Shows this Session's current model. |
 | `/switch-model <provider> <model_id>` | Switches this Session's model in place. The context is summarized on the current model first, even when the agent's compaction mode is `discard`, and the conversation continues on the new model. When the current model is unavailable or the compaction fails, the new model gets the path of the conversation's Trace file instead of a summary, and a line names that file; a compaction you interrupt keeps the current model. A Session that has not run yet switches without compacting, and before the first message the Session is created on the target. The target must be in the Project's model config (`penguin config model list`); the two arguments are whitespace-separated, and a model id may contain `/`. |
 | `/verbose` | Switches between collapsed and full tool output. |
@@ -743,6 +743,7 @@ penguin config model add --provider vllm --base-url http://10.0.0.5:8000/v1 --cl
 | `--max-tokens <n>` | Maximum output tokens for this model, a positive integer. When set, it overrides the agent's `model.max_tokens`; lower it for small-context models. | The agent's `model.max_tokens` |
 | `--vision` / `--no-vision` | Marks image input as supported or unsupported. | Keeps the current value |
 | `--fast-mode` / `--no-fast-mode` | Turns fast mode (faster output at premium pricing) on or off. | Off; omitting both keeps the current value |
+| `--thinking-levels <list>` / `--clear-thinking-levels` | Sets or removes the model's supported thinking levels (comma-separated from `none,low,medium,high,xhigh,max`, or `off` for `[]`; clearing restores the protocol default). | Protocol default; omitting both keeps the current value |
 | `--price-cache-read <n>` | Cache-read price, in USD per million tokens. | — |
 | `--price-cache-write <n>` | Cache-write price, in USD per million tokens. | — |
 | `--price-output <n>` | Output price, in USD per million tokens. | — |
@@ -758,7 +759,7 @@ penguin config model add --provider vllm --base-url http://10.0.0.5:8000/v1 --cl
 
 Without `--model-id`:
 
-- The flags that describe one model — `--context-window`, `--max-tokens`, `--vision`, `--fast-mode`, the `--price-*` flags and `--set-default` — are refused, and nothing is written. So is a call that names no connection field.
+- The flags that describe one model — `--context-window`, `--max-tokens`, `--vision`, `--fast-mode`, `--thinking-levels`, `--clear-thinking-levels`, the `--price-*` flags and `--set-default` — are refused, and nothing is written. So is a call that names no connection field.
 - Any group but `penguin-go` takes a protocol: a model's own `client_type` wins over its group's, so the OpenCode Go models keep theirs.
 - The group key reaches only the models that go to the group's endpoint: those with no base URL of their own, or one on the group's origin (scheme, host and port).
 - The command reports how many of the group's models a changed field passes by, because they set their own value or the key does not reach them, and notes a user-defined group that has no models yet.

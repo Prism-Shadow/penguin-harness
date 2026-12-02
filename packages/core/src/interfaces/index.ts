@@ -26,4 +26,5 @@
 export type * from "./shared.js";
 export * from "./llm.js";
 export * from "./environment.js";
+export * from "./thinking.js";
 export * from "./history-elision.js";

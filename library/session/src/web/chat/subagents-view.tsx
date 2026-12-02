@@ -35,6 +35,7 @@ import {
   ApiError,
   S,
   abortSubagent,
+  api,
   machineForSession,
   messageSubagent,
   noteSessionSeen,
@@ -45,6 +46,10 @@ import {
   useProject,
   useSessions,
 } from "@prismshadow/penguin-web/internal";
+import {
+  effectiveThinkingLevel,
+  sessionThinkingLevel,
+} from "@prismshadow/penguin-web/internal-hub";
 import type {
   ComposerReference,
   NestedSessionMeta,
@@ -498,26 +503,77 @@ function SubagentComposer({
   // over what is typed, as the conversation's own box does.
   const cover = useListedAwayCover(projectId, machineForSession(sessionId));
 
-  // The level pinned on the child Session from this panel ("" = untouched, the child runs at
-  // its own level): mirrors the main composer's per-session pick, scoped to this child —
-  // written through PATCH on the child; core applies it from the child's next LLM request.
+  const modelRef = meta ? { provider: meta.provider, modelId: meta.modelId } : null;
+  const childModelInfo = modelRef
+    ? models.find((m) => m.provider === modelRef.provider && m.modelId === modelRef.modelId)
+    : undefined;
+  const contextWindow = childModelInfo?.contextWindow;
+  const supportedThinkingLevels = childModelInfo?.thinkingLevels;
+  const childMachine = machineForSession(sessionId);
+
+  // The level pinned on the child Session from this panel ("" = unpinned): initialized from the
+  // child Session's stored DB pin on mount so reopening the composer shows any spawn-time or
+  // prior PATCH pin and offers "Use default" to clear it. Clearing to "" switches the display
+  // fallback to the child Agent's own unpinned config chain rather than stale spawnThinkingLevel.
   const [turnLevel, setTurnLevel] = useState("");
+  const [clearedToInherit, setClearedToInherit] = useState(false);
+  const [childUnpinnedLevel, setChildUnpinnedLevel] = useState("");
+  const touchedRef = useRef(false);
+
+  useEffect(() => {
+    touchedRef.current = false;
+    setTurnLevel("");
+    setClearedToInherit(false);
+    let cancelled = false;
+    api
+      .getSession(childSessionId, childMachine)
+      .then((res) => {
+        if (cancelled || touchedRef.current) return;
+        const stored = res.session.thinkingLevel ?? "";
+        setTurnLevel(stored);
+        setClearedToInherit(Boolean(res.session.thinkingInherited));
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [childSessionId, childMachine, fallbackThinkingLevel, supportedThinkingLevels]);
+
+  useEffect(() => {
+    const childAgentId = meta?.agentId ?? null;
+    if (!projectId || !childAgentId) {
+      setChildUnpinnedLevel("");
+      return;
+    }
+    let cancelled = false;
+    Promise.all([
+      api.getAgentConfig(projectId, childAgentId, childMachine),
+      api.getChatDefaults(projectId, childMachine).catch(() => null),
+    ])
+      .then(([res, defaults]) => {
+        if (cancelled) return;
+        setChildUnpinnedLevel(
+          effectiveThinkingLevel(res.config.model?.thinkingLevel ?? "", defaults?.thinkingLevel),
+        );
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, meta?.agentId, childMachine]);
+
   const pinChildLevel = (level: string): void => {
+    touchedRef.current = true;
     setTurnLevel(level);
+    setClearedToInherit(level === "");
     void patchSession(
       childSessionId,
       {
-        thinkingLevel: level as SessionPatchRequest["thinkingLevel"],
+        thinkingLevel: level === "" ? null : (level as SessionPatchRequest["thinkingLevel"]),
       },
-      machineForSession(sessionId),
+      childMachine,
     ).catch((err: unknown) => toastApiError(err));
   };
-
-  const modelRef = meta ? { provider: meta.provider, modelId: meta.modelId } : null;
-  const contextWindow = modelRef
-    ? models.find((m) => m.provider === modelRef.provider && m.modelId === modelRef.modelId)
-        ?.contextWindow
-    : undefined;
 
   const send = (text: string) => messageSubagent(sessionId, childSessionId, text);
   const sendFailure = (err: unknown): void => {
@@ -578,7 +634,13 @@ function SubagentComposer({
           // Display: the user's pick for this child, else what the child actually runs at
           // (spawn-pinned level, else the parent's effective level it inherited). A pick is
           // PATCHed onto the child Session and applies from its next LLM request.
-          turnThinkingLevel={turnLevel || fallbackThinkingLevel}
+          turnThinkingLevel={sessionThinkingLevel(
+            turnLevel,
+            clearedToInherit ? childUnpinnedLevel : fallbackThinkingLevel,
+            supportedThinkingLevels,
+          )}
+          {...(supportedThinkingLevels !== undefined ? { supportedThinkingLevels } : {})}
+          thinkingPinned={Boolean(turnLevel)}
           onChangeTurnThinkingLevel={pinChildLevel}
           {...(contextWindow !== undefined ? { contextWindow } : {})}
           contextNow={contextNow}

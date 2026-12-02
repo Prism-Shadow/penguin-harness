@@ -324,11 +324,8 @@ describe("run_subagent tool (foreground)", () => {
     expect(seen[0]?.provider).toBeUndefined();
   });
 
-  it("rejects a thinking_level outside the selectable tiers, and never spawns", async () => {
-    // A typo must fail loudly: silently inheriting a level the caller did not ask for would
-    // defeat the override. "none" is deliberately not offered (mirroring the pickers — many
-    // models cannot disable thinking), so it is rejected like any other unknown value.
-    for (const thinking_level of ["hgih", "none", "", 3]) {
+  it("rejects a thinking_level outside the canonical tiers, and forwards 'none' when requested", async () => {
+    for (const thinking_level of ["hgih", "", 3]) {
       const spawned: unknown[] = [];
       const runner = runnerOf(
         async function* () {},
@@ -341,9 +338,25 @@ describe("run_subagent tool (foreground)", () => {
       );
       expect(result?.status).toBe("fatal");
       expect(ownDeltas(out)).toContain("invalid `thinking_level`");
-      expect(ownDeltas(out)).toContain("low / medium / high / xhigh / max");
+      expect(ownDeltas(out)).toContain("none / low / medium / high / xhigh / max");
       expect(spawned).toHaveLength(0);
     }
+
+    const seen: Array<{ thinkingLevel?: string }> = [];
+    const runner = runnerOf(
+      async function* () {
+        yield withOrigin(partialText("delta", "ok"), HOP);
+      },
+      (input) => seen.push(input),
+    );
+    const { services } = makeServices(runner);
+    const tool = createSubagentTool(DEF, services);
+    const { result } = await collectWithReturn(
+      tool.execute({ prompt: "x", thinking_level: "none" }, CTX),
+    );
+    expect(result?.status).toBe("completed");
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.thinkingLevel).toBe("none");
   });
 
   it("forwards NO thinking level when the argument is omitted or null (the runner inherits)", async () => {
@@ -773,13 +786,13 @@ describe("subagent steering and per-run abort", () => {
     inputs: AmspRecord[][];
     steers: AmspRecord[][];
     /** Levels pinned on the child through the handle, in order. */
-    pins: string[];
+    pins: Array<string | undefined>;
     release: () => void;
   } {
     const prompts: string[] = [];
     const inputs: AmspRecord[][] = [];
     const steers: AmspRecord[][] = [];
-    const pins: string[] = [];
+    const pins: Array<string | undefined> = [];
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
     const runner: SubagentRunner = {

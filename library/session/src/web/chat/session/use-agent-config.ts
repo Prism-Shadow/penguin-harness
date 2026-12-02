@@ -12,6 +12,7 @@ import {
   humanizeTokens,
   toastApiError,
 } from "@prismshadow/penguin-web/internal";
+import { effectiveThinkingLevel } from "@prismshadow/penguin-web/internal-hub";
 
 /**
  * The machine the selected Session's Agent lives on (null: this server). A Session on a
@@ -75,11 +76,15 @@ export function useAgentConfig(
   useEffect(() => {
     if (!projectId || !selectedAgentId) return;
     let cancelled = false;
-    api
-      .getAgentConfig(projectId, selectedAgentId, selectedAgentMachine)
-      .then((res) => {
+    Promise.all([
+      api.getAgentConfig(projectId, selectedAgentId, selectedAgentMachine),
+      api.getChatDefaults(projectId, selectedAgentMachine).catch(() => null),
+    ])
+      .then(([res, defaults]) => {
         if (cancelled) return;
-        setAgentThinkingLevel(res.config.model?.thinkingLevel ?? "");
+        setAgentThinkingLevel(
+          effectiveThinkingLevel(res.config.model?.thinkingLevel ?? "", defaults?.thinkingLevel),
+        );
         setCompactionLimit(configuredCompactionLimit(res.config.compaction?.maxContextLength));
       })
       .catch(() => undefined);

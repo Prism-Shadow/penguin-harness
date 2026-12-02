@@ -31,6 +31,8 @@ const model: ModelInfo = {
   provider: "custom",
   modelId: "api-model",
   displayName: "API test model",
+  thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
+  supportsThinkingOff: true,
   credential: { apiKeyMasked: "***" },
   isDefault: false,
   effective: { apiKeySource: "model", baseUrlSource: "none", clientTypeSource: "none" },
@@ -107,7 +109,7 @@ describe("API Session settings", () => {
         (el) => el.textContent === en.common.reset && !el.disabled,
       )!,
     );
-    expect(thinking().textContent).toContain("medium");
+    expect(thinking().textContent).toContain(en.chat.thinkingDefault);
     await click(button(en.chat.workspace));
     await click(button(en.chat.workspaceClear));
     expect(
@@ -119,7 +121,7 @@ describe("API Session settings", () => {
   });
 
   it.each([
-    [undefined, undefined, "medium"],
+    [undefined, undefined, en.chat.thinkingDefault],
     [undefined, "low", "low"],
     ["xhigh", "low", "xhigh"],
     ["none", "low", "none"],
@@ -153,7 +155,7 @@ describe("API Session settings", () => {
     server.refuseNext(400, "bad_request", "Cannot save this choice.");
     await click(thinking());
     await click(button("high"));
-    expect(thinking().textContent).toContain("medium");
+    expect(thinking().textContent).toContain(en.chat.thinkingDefault);
     expect(document.body.textContent).toContain("Cannot save this choice.");
     expect(hasUnsaved()).toBe(false);
   });

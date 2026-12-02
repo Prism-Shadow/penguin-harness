@@ -276,7 +276,7 @@ Web App 的子 Agent 面板用**与主对话相同的输入框**（子 Agent 变
   agent_id?: string;       // the child Agent; defaults to the current Agent
   model_id?: string;       // the child Session's model, paired with provider; omit both to inherit the parent Session's model
   provider?: string;       // the provider group model_id belongs to; required whenever model_id is given
-  thinking_level?: string; // "low" | "medium" | "high" | "xhigh" | "max"; omit to inherit the parent Session's level
+  thinking_level?: string; // "none" | "low" | "medium" | "high" | "xhigh" | "max"; omit to inherit the parent Session's level
   yield_time_ms?: number;  // foreground wait; default 300000
   run_in_background?: boolean; // true = return subagent_id immediately; completion arrives as a user message
   description: string;     // required while call_description is on

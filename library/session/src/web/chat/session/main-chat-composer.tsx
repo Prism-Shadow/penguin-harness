@@ -92,7 +92,7 @@ export function useMainChatComposer(scope: ReturnType<typeof useMainChatSends>) 
       if (!selected) return;
       void api
         .patchSession(selected.sessionId, {
-          thinkingLevel: level as SessionPatchRequest["thinkingLevel"],
+          thinkingLevel: level === "" ? null : (level as SessionPatchRequest["thinkingLevel"]),
         })
         .then((res) => replace(res.session))
         .catch((e: unknown) => {

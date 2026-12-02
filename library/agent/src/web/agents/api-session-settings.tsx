@@ -22,6 +22,7 @@ import {
   toneInk,
   failureNode,
   ModelCatalogSelect,
+  clampModelThinkingLevel,
   effectiveThinkingLevel,
   ThinkingLevelSelect,
 } from "@prismshadow/penguin-web/internal";
@@ -175,6 +176,24 @@ export function ApiSessionSettings({
   });
   const value = { ...settings, ...write.value };
   const locked = disabled || write.busy;
+  const effectiveModelRef = value.model ?? models?.defaultModel ?? null;
+  const selectedApiModel = effectiveModelRef
+    ? models?.models.find(
+        (m) => m.provider === effectiveModelRef.provider && m.modelId === effectiveModelRef.modelId,
+      )
+    : undefined;
+  const supportedThinkingLevels =
+    models === null
+      ? undefined
+      : effectiveModelRef !== null
+        ? (selectedApiModel?.thinkingLevels ?? [])
+        : undefined;
+  const shownThinking =
+    value.thinkingLevel !== null
+      ? (clampModelThinkingLevel(value.thinkingLevel, supportedThinkingLevels) ?? "")
+      : defaultThinking === null
+        ? null
+        : (clampModelThinkingLevel(defaultThinking, supportedThinkingLevels) ?? "");
   return (
     <RuledSection title={S.agent.apiSessionSettings} info={S.agent.apiSessionSettingsHint}>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -205,9 +224,14 @@ export function ApiSessionSettings({
           <FieldLabel>{S.chat.thinkingLevel}</FieldLabel>
           <ThinkingLevelSelect
             variant="form"
-            value={value.thinkingLevel ?? defaultThinking}
-            disabled={locked}
-            {...(settings.thinkingLevel !== null ? { storedLevel: settings.thinkingLevel } : {})}
+            value={shownThinking}
+            disabled={locked || models === null}
+            {...(supportedThinkingLevels !== undefined
+              ? { supportedLevels: supportedThinkingLevels }
+              : {})}
+            {...(settings.thinkingLevel !== null && supportedThinkingLevels === undefined
+              ? { storedLevel: settings.thinkingLevel }
+              : {})}
             onChange={(level) =>
               void write.set({
                 thinkingLevel: level as NonNullable<AgentApiSettings["thinkingLevel"]>,

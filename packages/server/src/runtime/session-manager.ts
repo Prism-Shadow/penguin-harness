@@ -68,7 +68,9 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {
+  clampThinkingLevel,
   createAgent,
+  effectiveConnection,
   findLatestTraceFile,
   getModel,
   isHookContinue,
@@ -78,10 +80,15 @@ import {
   normalizeSessionSource,
   parseInPlaceModelSwitch,
   parseUserSteeringText,
+  providerConnectionShape,
   tracesDir,
   updatedModel,
   userText,
 } from "@prismshadow/penguin-core";
+import {
+  effectiveThinkingLevels,
+  protocolThinkingLevels,
+} from "@prismshadow/penguin-library-model/model-catalog/client-protocols";
 import type {
   ApproveFn,
   BackgroundCommandInfo,
@@ -313,6 +320,11 @@ export function createCoreSessionLoader(
     assembly?: AgentAssembly;
   } = {},
 ): SessionLoader {
+  const defaultAssembly: AgentAssembly = {
+    resolveModelThinkingLevels: ({ modelId, clientType, baseUrl }) =>
+      protocolThinkingLevels(modelId, clientType, baseUrl),
+    ...opts.assembly,
+  };
   return {
     async load(row: SessionRow, loadOpts = {}): Promise<RuntimeSession> {
       const { switchTo } = loadOpts;
@@ -324,7 +336,7 @@ export function createCoreSessionLoader(
         ...(opts.controlEnv ? { controlEnv: opts.controlEnv } : {}),
         ...(opts.pathPrepend ? { pathPrepend: opts.pathPrepend } : {}),
         ...(opts.confineSpawn ? { confineSpawn: opts.confineSpawn } : {}),
-        ...(opts.assembly ? { assembly: opts.assembly } : {}),
+        assembly: defaultAssembly,
       });
       const located = await findLatestTraceFile(
         tracesDir(root, row.projectId, row.agentId),
@@ -337,13 +349,57 @@ export function createCoreSessionLoader(
         // config / Trace missing session_meta, etc.) are converged to 409, preserving
         // the original message rather than bubbling up as 500.
         try {
+          const resumePin: ThinkingLevelName | "inherit" | null | undefined = row.thinkingLevel
+            ? row.thinkingLevel
+            : row.thinkingSuppressed
+              ? null
+              : row.thinkingInherited
+                ? "inherit"
+                : undefined;
           const session = await agent.resumeSession({
             sessionId: row.sessionId,
             ...(switchTo ? { allowUnreachableModel: true } : {}),
+            ...(resumePin !== undefined ? { thinkingLevel: resumePin } : {}),
           });
+          if (isSessionMeta(session.metaMessage)) {
+            sources?.set(row.sessionId, normalizeSessionSource(session.metaMessage.payload.source));
+          }
           // The row's stored level — the knob position the user last chose — restored onto
-          // the runtime as a plain assignment: it rides the resumed Session's requests.
-          if (row.thinkingLevel) session.thinkingLevel = row.thinkingLevel;
+          // the runtime as a plain assignment: it rides the resumed Session's requests. If a
+          // Trace `session_update` committed a model switch before the DB row wrote its update,
+          // clamp the outgoing pin against the committed target model.
+          if (row.thinkingLevel) {
+            if (session.provider !== row.provider || session.modelId !== row.modelId) {
+              const resumedEntry = getModel(agent.projectConfig, {
+                provider: session.provider,
+                model_id: session.modelId,
+              });
+              if (resumedEntry) {
+                const eff = effectiveConnection(
+                  {
+                    provider: resumedEntry.provider,
+                    modelId: resumedEntry.model_id,
+                    ...(resumedEntry.client_type ? { clientType: resumedEntry.client_type } : {}),
+                    ...(resumedEntry.base_url ? { baseUrl: resumedEntry.base_url } : {}),
+                  },
+                  providerConnectionShape(agent.projectConfig.providers?.[resumedEntry.provider]),
+                );
+                const resumedSupported = effectiveThinkingLevels({
+                  modelId: resumedEntry.model_id,
+                  ...(eff.clientType ? { clientType: eff.clientType } : {}),
+                  ...(eff.baseUrl ? { baseUrl: eff.baseUrl } : {}),
+                  ...(resumedEntry.thinking_levels !== undefined
+                    ? { thinkingLevels: resumedEntry.thinking_levels }
+                    : {}),
+                });
+                session.thinkingLevel = clampThinkingLevel(row.thinkingLevel, resumedSupported);
+              } else {
+                session.thinkingLevel = row.thinkingLevel;
+              }
+            } else {
+              session.thinkingLevel = row.thinkingLevel;
+            }
+          }
           return session;
         } catch (err) {
           // The credential key was deleted after the Session was created: only caught
@@ -380,10 +436,11 @@ export function createCoreSessionLoader(
       // A switch rebuilds it on the target: the model the row names could not be loaded, and a
       // Session that never ran has no context on it to close.
       const model = switchTo ?? { provider: row.provider, modelId: row.modelId };
-      if (
-        switchTo &&
-        !getModel(agent.projectConfig, { provider: switchTo.provider, model_id: switchTo.modelId })
-      ) {
+      const targetEntry = getModel(agent.projectConfig, {
+        provider: model.provider,
+        model_id: model.modelId,
+      });
+      if (switchTo && !targetEntry) {
         throw switchRefusal(
           new ModelSwitchRefusedError(
             "model_not_configured",
@@ -391,6 +448,28 @@ export function createCoreSessionLoader(
           ),
           switchTo,
         );
+      }
+      let rebuiltThinkingLevel: ThinkingLevelName | null | undefined =
+        row.thinkingLevel ?? (row.thinkingSuppressed ? null : undefined);
+      if (switchTo && typeof rebuiltThinkingLevel === "string" && targetEntry) {
+        const eff = effectiveConnection(
+          {
+            provider: targetEntry.provider,
+            modelId: targetEntry.model_id,
+            ...(targetEntry.client_type ? { clientType: targetEntry.client_type } : {}),
+            ...(targetEntry.base_url ? { baseUrl: targetEntry.base_url } : {}),
+          },
+          providerConnectionShape(agent.projectConfig.providers?.[targetEntry.provider]),
+        );
+        const targetSupported = effectiveThinkingLevels({
+          modelId: targetEntry.model_id,
+          ...(eff.clientType ? { clientType: eff.clientType } : {}),
+          ...(eff.baseUrl ? { baseUrl: eff.baseUrl } : {}),
+          ...(targetEntry.thinking_levels !== undefined
+            ? { thinkingLevels: targetEntry.thinking_levels }
+            : {}),
+        });
+        rebuiltThinkingLevel = clampThinkingLevel(rebuiltThinkingLevel, targetSupported);
       }
       try {
         return await agent.createSession({
@@ -401,7 +480,7 @@ export function createCoreSessionLoader(
           // The rebuilt Session records that source in its fresh session_meta (an unknown one
           // is core's default, `user`), and starts its first context at the row's pinned level.
           ...(knownSource !== undefined ? { source: knownSource } : {}),
-          ...(row.thinkingLevel ? { thinkingLevel: row.thinkingLevel } : {}),
+          ...(rebuiltThinkingLevel !== undefined ? { thinkingLevel: rebuiltThinkingLevel } : {}),
         });
       } catch (err) {
         if (switchTo && isMissingCredential(err)) {
@@ -930,7 +1009,13 @@ export class SessionManager {
     const entry = await this.withLock(sessionId, () => this.ensureEntry(sessionId));
     entry.lastActivityMs = Date.now();
     const parent = this.deps.sessions.findById(sessionId);
-    let resume: { agentId: string; subagentId?: string } | undefined;
+    let resume:
+      | {
+          agentId: string;
+          subagentId?: string;
+          thinkingLevel?: ThinkingLevelName | "inherit" | null;
+        }
+      | undefined;
     const managed = this.childOwner(entry, childSessionId);
     if (managed && this.entryStatusOf(childSessionId) === "idle")
       return (await managed.sendToBackgroundSubagent?.(childSessionId, messages)) ?? "gone";
@@ -947,8 +1032,23 @@ export class SessionManager {
     ) {
       const owned = await this.deps.traces?.ownedSubagents(parent);
       const child = owned?.find((row) => row.sessionId === childSessionId);
-      if (child?.agentId)
-        resume = { agentId: child.agentId, ...(child.alias ? { subagentId: child.alias } : {}) };
+      if (child?.agentId) {
+        const childRow = this.deps.sessions.findById(childSessionId);
+        const childPin: ThinkingLevelName | "inherit" | null | undefined = childRow
+          ? childRow.thinkingLevel
+            ? childRow.thinkingLevel
+            : childRow.thinkingSuppressed
+              ? null
+              : childRow.thinkingInherited
+                ? "inherit"
+                : undefined
+          : undefined;
+        resume = {
+          agentId: child.agentId,
+          ...(child.alias ? { subagentId: child.alias } : {}),
+          ...(childPin !== undefined ? { thinkingLevel: childPin } : {}),
+        };
+      }
     }
     return (
       (await entry.session.sendToBackgroundSubagent?.(childSessionId, messages, {
@@ -966,7 +1066,14 @@ export class SessionManager {
    * (mid-context — the UI advises compacting first, since the change invalidates the
    * provider's cached context). No-op when nothing is loaded.
    */
-  setThinkingLevel(sessionId: string, level: ThinkingLevelName): void {
+  /** Live model of an already-loaded runtime entry (including a switch target committed before the DB row updates). */
+  activeModelOf(sessionId: string): { provider: string; modelId: string } | undefined {
+    const entry = this.entries.get(sessionId);
+    if (!entry) return undefined;
+    return runtimeModelOf(entry.session) ?? { provider: entry.provider, modelId: entry.modelId };
+  }
+
+  setThinkingLevel(sessionId: string, level: ThinkingLevelName | undefined): void {
     const session = this.entries.get(sessionId)?.session;
     if (session) {
       session.thinkingLevel = level;
@@ -974,6 +1081,9 @@ export class SessionManager {
     }
     for (const entry of this.entries.values()) {
       if (entry.session.setBackgroundSubagentThinkingLevel?.(sessionId, level)) return;
+      for (const old of entry.retired?.keys() ?? []) {
+        if (old.setBackgroundSubagentThinkingLevel?.(sessionId, level)) return;
+      }
     }
   }
 
@@ -1203,13 +1313,23 @@ export class SessionManager {
       if (matching.length > 1)
         throw new Error("Ambiguous Session suffix. Supply more characters or the full Session ID.");
       const child = matching[0];
-      return child
-        ? {
-            sessionId: child.sessionId,
-            agentId: child.agentId,
-            alias: child.alias ?? child.sessionId,
-          }
-        : null;
+      if (!child) return null;
+      const childRow = this.deps.sessions.findById(child.sessionId);
+      const childPin: ThinkingLevelName | "inherit" | null | undefined = childRow
+        ? childRow.thinkingLevel
+          ? childRow.thinkingLevel
+          : childRow.thinkingSuppressed
+            ? null
+            : childRow.thinkingInherited
+              ? "inherit"
+              : undefined
+        : undefined;
+      return {
+        sessionId: child.sessionId,
+        agentId: child.agentId,
+        alias: child.alias ?? child.sessionId,
+        ...(childPin !== undefined ? { thinkingLevel: childPin } : {}),
+      };
     }
     const direct = this.deps.sessions.findById(suffix);
     const rows = direct
@@ -1241,10 +1361,18 @@ export class SessionManager {
       (await this.deps.traces?.ownedSubagents(caller))?.some(
         (child) => child.sessionId === target.sessionId,
       );
+    const targetPin: ThinkingLevelName | "inherit" | null | undefined = target.thinkingLevel
+      ? target.thinkingLevel
+      : target.thinkingSuppressed
+        ? null
+        : target.thinkingInherited
+          ? "inherit"
+          : undefined;
     const result = {
       sessionId: target.sessionId,
       agentId: target.agentId,
       alias: target.sessionId.slice(-8),
+      ...(targetPin !== undefined ? { thinkingLevel: targetPin } : {}),
     };
     if (
       (!local || local === callerEntry?.session) &&
@@ -2168,6 +2296,10 @@ export class SessionManager {
     }
     entry.lastActivityMs = Date.now();
     if (!first.done) return { sessionId: entry.sessionId, switched: false };
+    if (first.value !== "completed") {
+      dropUnmoved();
+      return { sessionId: entry.sessionId, switched: false };
+    }
     this.syncEntryModel(entry);
     return { sessionId: entry.sessionId, switched: true };
   }
@@ -2204,7 +2336,41 @@ export class SessionManager {
     delete entry.stranded;
     const ctx = { projectId: entry.projectId, agentId: entry.agentId, sessionId: entry.sessionId };
     try {
-      this.deps.sessions.updateModel(entry.sessionId, model.provider, model.modelId);
+      const hasPin =
+        "thinkingLevel" in entry.session || typeof entry.session.thinkingPin === "function";
+      const pinState =
+        typeof entry.session.thinkingPin === "function"
+          ? entry.session.thinkingPin()
+          : "thinkingLevel" in entry.session
+            ? entry.session.thinkingLevel
+            : undefined;
+      const level = typeof pinState === "string" ? pinState : null;
+      const meta = entry.session.metaMessage;
+      const isSubagent =
+        this.deps.sources.get(entry.sessionId) === "subagent" ||
+        (meta !== undefined &&
+          isSessionMeta(meta) &&
+          normalizeSessionSource(meta.payload.source) === "subagent");
+      const pinOpts =
+        pinState === null
+          ? { suppressed: true }
+          : pinState === undefined && isSubagent
+            ? { inherited: true }
+            : undefined;
+      if (hasPin && this.deps.sessions.updateModelAndThinkingLevel) {
+        this.deps.sessions.updateModelAndThinkingLevel(
+          entry.sessionId,
+          model.provider,
+          model.modelId,
+          level,
+          pinOpts,
+        );
+      } else {
+        this.deps.sessions.updateModel(entry.sessionId, model.provider, model.modelId);
+        if (hasPin) {
+          this.deps.sessions.updateThinkingLevel(entry.sessionId, level, pinOpts);
+        }
+      }
     } catch (err) {
       this.log(
         `[session] model bookkeeping failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -3000,7 +3166,13 @@ export class SessionManager {
     // A thinking-level PATCH that landed during the (awaited) load updated the row but found
     // no entry to assign, and the loader applied the snapshot's level: re-read the pin.
     const pin = current.thinkingLevel;
-    if (pin && pin !== row.thinkingLevel) session.thinkingLevel = pin;
+    if (
+      pin !== row.thinkingLevel ||
+      Boolean(current.thinkingSuppressed) !== Boolean(row.thinkingSuppressed) ||
+      Boolean(current.thinkingInherited) !== Boolean(row.thinkingInherited)
+    ) {
+      session.thinkingLevel = pin ?? undefined;
+    }
     let currentId = row.sessionId;
     if (session.sessionId !== row.sessionId) {
       // A loader that answers another session_id (the production loader keeps the row's,
@@ -3407,6 +3579,7 @@ export class SessionManager {
     // leaves the marker blank (read as web): the child was spawned by this server's run, not
     // opened through the CLI, whatever opened its parent.
     const parentClient = this.deps.sessions.findById(entry.sessionId)?.client;
+    const childThinking = entry.session.backgroundSubagentThinkingLevel?.(childSid);
     this.deps.sessions.insertOrIgnore({
       sessionId: childSid,
       projectId: entry.projectId,
@@ -3414,6 +3587,11 @@ export class SessionManager {
       provider: p.provider,
       modelId: p.model_id,
       workspace: p.workspace,
+      ...(childThinking
+        ? { thinkingLevel: childThinking }
+        : childThinking === null
+          ? { thinkingSuppressed: true }
+          : {}),
       // A subagent's approvals are inherited from the parent Session; the index row is
       // inserted with defaults (matches the convention for Sessions discovered by the CLI).
       approvalMode: "allow-all",
@@ -4378,6 +4556,7 @@ export abstract class SessionServiceIface {
     provider?: string;
     workspace?: string;
     thinkingLevel?: ThinkingLevelName;
+    clampThinking?: boolean;
     approvalMode?: ApprovalMode;
     /** The composer's sandbox picks; omitted halves take the server's settings. */
     sandbox?: Partial<SessionSandbox>;
@@ -4486,6 +4665,8 @@ export class SessionsModule {
     const modelScopeAuth = this.modelScopeAuth;
 
     const assembly: AgentAssembly = {
+      resolveModelThinkingLevels: ({ modelId, clientType, baseUrl }) =>
+        protocolThinkingLevels(modelId, clientType, baseUrl),
       // ModelScope's group key is an access token the bridge refreshes, so each request reads
       // it fresh. A model with a key of its own keeps that key (undefined = the credential
       // the client was built with stands); the rest use the group key, refreshed first, and a

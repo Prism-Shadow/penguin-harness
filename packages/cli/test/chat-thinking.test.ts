@@ -88,31 +88,65 @@ describe("chat /thinking (the Session's pinned thinking level, applied per model
     expect(out).toContain(t.thinkingCurrent(t.chatThinkingConfigured()));
   });
 
-  it("/thinking <level> pins the Session (a PATCH) and tasks carry no level; invalid values change nothing", async () => {
+  it("/thinking <level> pins the Session (a PATCH), /thinking default unpins, and tasks carry no level; invalid values change nothing", async () => {
     const out = await driveChat([
       "/thinking",
       "first",
       "/thinking high",
       "second",
-      "/thinking none",
+      "/thinking turbo",
       "third",
+      "/thinking",
+      "/thinking default",
       "/thinking",
       "/exit",
     ]);
     expect(out).toContain(t.thinkingSet("high"));
     // Once pinned, the display shows the Session's level.
     expect(out).toContain(t.thinkingCurrent("high"));
-    // "none" is not selectable (mirrors the web picker): error + the pin stays "high".
-    expect(out).toContain(t.error(t.thinkingInvalid("none")));
+    // Unknown values fail fast and leave the pin intact.
+    expect(out).toContain(t.error(t.thinkingInvalid("turbo")));
     const session = [...server.sessions.values()][0]!;
     expect(session.tasks.map((b) => (b.input as Array<{ text: string }>)[0]!.text)).toEqual([
       "first",
       "second",
       "third",
     ]);
-    expect(pinnedLevels(0)).toEqual(["high"]);
-    expect(session.thinkingLevel).toBe("high");
+    expect(session.patches).toEqual([{ thinkingLevel: "high" }, { thinkingLevel: null }]);
+    expect(session.thinkingLevel).toBeUndefined();
     expect(anyTaskCarriesLevel(0)).toBe(false);
+  });
+
+  it("enforces the active model's thinkingLevels and suppresses /compact warnings before any turn runs", async () => {
+    server.models = [
+      {
+        provider: server.defaultModel!.provider,
+        modelId: server.defaultModel!.modelId,
+        thinkingLevels: ["low", "medium", "high"],
+      },
+    ];
+    const out = await driveChat([
+      "/thinking xhigh",
+      "/thinking none",
+      "/thinking high",
+      "go",
+      "/exit",
+    ]);
+    expect(out).toContain(
+      t.error(
+        t.thinkingUnsupported(server.defaultModel!.modelId, "xhigh", ["low", "medium", "high"]),
+      ),
+    );
+    expect(out).toContain(
+      t.error(
+        t.thinkingUnsupported(server.defaultModel!.modelId, "none", ["low", "medium", "high"]),
+      ),
+    );
+    // Before the first message, setting a valid level prints the immediate notice (no /compact warning).
+    expect(out).toContain(t.thinkingHeld("high"));
+    expect(out).not.toContain(t.thinkingSet("high"));
+    const session = [...server.sessions.values()][0]!;
+    expect(session.thinkingLevel).toBe("high");
   });
 
   it("--thinking pins the Session (a PATCH — sticky across tasks); tasks carry no level", async () => {

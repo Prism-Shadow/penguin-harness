@@ -7,12 +7,24 @@
  */
 import type { ModelEntry, ModelRef, ProviderTable } from "@prismshadow/penguin-core";
 import {
+  type ThinkingLevelName,
+  normalizeThinkingLevels,
+  sameThinkingLevels,
+} from "@prismshadow/penguin-core/interfaces";
+import {
   canonicalClientType,
   sameClientType,
   sameEndpoint,
 } from "@prismshadow/penguin-core/model-connection";
-import { MODEL_CATALOG, MODEL_PROVIDERS, providerClientType, providerInfo } from "./catalog.js";
+import {
+  MODEL_CATALOG,
+  MODEL_PROVIDERS,
+  catalogEntryFor,
+  providerClientType,
+  providerInfo,
+} from "./catalog.js";
 import type { ModelCatalogEntry } from "./catalog.js";
+import { protocolThinkingLevels } from "./client-protocols.js";
 
 /**
  * The value every one of `values` holds, by `same`, or undefined when one lacks it, two
@@ -145,6 +157,11 @@ function catalogModelEntry(
     baseUrl !== undefined && (groupBaseUrl === undefined || !sameEndpoint(baseUrl, groupBaseUrl))
       ? baseUrl
       : undefined;
+  const baselineThinking = protocolThinkingLevels(m.modelId, clientType, baseUrl);
+  const ownThinkingLevels =
+    m.thinkingLevels !== undefined && !sameThinkingLevels(m.thinkingLevels, baselineThinking)
+      ? normalizeThinkingLevels(m.thinkingLevels)
+      : undefined;
   return {
     provider: m.provider,
     model_id: m.modelId,
@@ -155,8 +172,40 @@ function catalogModelEntry(
     // explicitly persist false (drives read_file's hand-off of images to the vision model and input
     // image hand-off, see project-config.ts).
     ...(m.supportsVision ? {} : { vision: false }),
+    ...(ownThinkingLevels !== undefined ? { thinking_levels: ownThinkingLevels } : {}),
     ...(ownBaseUrl !== undefined ? { base_url: ownBaseUrl } : {}),
   };
+}
+
+/**
+ * Thinking capability list to persist when seeding or re-adding a built-in catalog preset without an
+ * explicit `thinkingLevels` override: returns the normalized catalog list when it differs from the
+ * effective protocol baseline, or `undefined` when inheritance already matches (or the pair is not a
+ * catalog preset with declared `thinkingLevels`).
+ */
+export function presetThinkingLevelsFor(
+  provider: string,
+  modelId: string,
+  clientType?: string,
+  baseUrl?: string,
+): ThinkingLevelName[] | undefined {
+  const m = catalogEntryFor(provider, modelId);
+  if (m?.thinkingLevels === undefined) return undefined;
+  const catalogClientType = canonicalClientType(m.clientType ?? providerClientType(provider));
+  const callerClientType = canonicalClientType(clientType);
+  if (
+    callerClientType !== undefined &&
+    catalogClientType !== undefined &&
+    !sameClientType(callerClientType, catalogClientType)
+  ) {
+    return undefined;
+  }
+  const effClientType = callerClientType ?? catalogClientType;
+  const effBaseUrl = baseUrl ?? m.baseUrl ?? providerInfo(provider)?.gatewayBaseUrl;
+  const baseline = protocolThinkingLevels(modelId, effClientType, effBaseUrl);
+  return sameThinkingLevels(m.thinkingLevels, baseline)
+    ? undefined
+    : normalizeThinkingLevels(m.thinkingLevels);
 }
 
 /**

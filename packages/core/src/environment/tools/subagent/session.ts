@@ -216,11 +216,17 @@ export class ManagedSubagentSession {
     return true;
   }
 
-  /** Pins the child's thinking level (see SubagentHandle.setThinkingLevel); false when the session is dead or the handle predates the pin. */
-  setThinkingLevel(level: ThinkingLevelName): boolean {
+  /** Pins or clears (`undefined`) the child's thinking level (see SubagentHandle.setThinkingLevel); false when the session is dead or the handle predates the pin. */
+  setThinkingLevel(level: ThinkingLevelName | undefined): boolean {
     if (this.killed || !this.handle.setThinkingLevel) return false;
     this.handle.setThinkingLevel(level);
     return true;
+  }
+
+  /** Current tri-state thinking-level pin of the child Session (`null` when suppressed at spawn, `undefined` when unpinned). */
+  get thinkingLevel(): ThinkingLevelName | null | undefined {
+    if (this.killed) return undefined;
+    return this.handle.thinkingLevel?.();
   }
 
   /** Executing tool calls of this child Session (or a nested child when `targetSessionId` is given). */

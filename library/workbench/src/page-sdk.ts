@@ -81,9 +81,9 @@ export function getChatModel(current = null) {
   return askChatModel("get", current);
 }
 
-/** This Agent's effective thinking level and the localized choices offered in chat. */
-export function getChatThinkingOptions() {
-  return askChatModel("thinking", null);
+/** This Agent's effective thinking level and the localized choices offered for the given model (or the Project default). */
+export function getChatThinkingOptions(current = null) {
+  return askChatModel("thinking", current);
 }
 
 /** Opens this Project's native Models page. The provider configuration stays in the host. */

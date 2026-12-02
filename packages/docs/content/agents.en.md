@@ -224,7 +224,7 @@ The switches and prompts for the vault, Skills, memory and scheduled tasks secti
 | --- | --- |
 | `max_turns` | The most turns one Task may take; `-1` means unlimited |
 | `model.max_tokens` | The output token limit per request |
-| `model.thinking_level` | `low`, `medium`, `high`, `xhigh` or `max`. A new agent uses `medium`. `xhigh` and `max` behave like the tier below them on some models. An agent that stored the old `none` tier keeps it, but it is no longer offered |
+| `model.thinking_level` | `none`, `low`, `medium`, `high`, `xhigh` or `max`. Unset on a new agent, so it follows `[default_chat]` or the provider default; clamped to the active model's supported tiers |
 | `model.timeoutMs` | How long to wait between events from the model provider, in milliseconds; not a limit on the whole request |
 | `max_context_length` | The context size that triggers compaction |
 | `max_session_turns` | The number of turns that triggers compaction |

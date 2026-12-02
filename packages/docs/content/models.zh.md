@@ -372,27 +372,27 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 
 ## 思考等级
 
-思考等级决定模型在回答前思考多少。共有六级：`none | low | medium | high | xhigh | max`。每个 Agent 都有默认等级，即 `system_config.yaml` 里的 `model.thinking_level`（参见 [Agent 配置](/configuration#agent-配置)）。新建 Agent 的默认等级是 `medium`。
+思考等级决定模型在回答前思考多少，共有六档标准值：`none | low | medium | high | xhigh | max`。
 
-等级选择器只提供 `low` 及以上。很多模型无法关闭思考，但已保存的 `none` 依然有效，也依然会显示。每个等级都标注它实际发送的值，标签上写的就是请求里发的内容。
+每条模型配置都声明自己支持的档位（`.project_config.toml` 里的 `thinking_levels`、模型弹窗**详细配置**折叠区里的**思考等级**，或 `penguin config model add` 的 `--thinking-levels`）。预置模型按内置目录写入，自定义模型未专门设置时继承其解析出的 MMSP 协议默认档位（不支持配置思考的模型或协议为 `[]`）。只有支持关闭思考的模型才会提供 `none`。
 
-- `max` 是最深的档位。各客户端会把它映射到供应商支持的最深推理档位，没有这个档位时静默回退，所以选它不会失败。在 Gemini 和 MiniMax M3 上，它的档位和 `xhigh` 相同。
-- 对 MiniMax M3，`none` 直接映射为 `reasoning.effort = "none"`。
-- 在 Google 官方客户端上，Gemini 4 Argon 的 `none` 映射为 `low`，`xhigh` 和 `max` 映射为 `high`。`low`、`medium` 和 `high` 保持原值；省略档位时保留 Google 默认的 `medium`。
-- 在 Google 官方客户端上，Gemini 4 Neon 的 `none` 映射为 `low`，`max` 映射为 `xhigh`。`low`、`medium`、`high` 和 `xhigh` 保持原值。
-- DeepSeek V4 接受 `low`、`high` 和 `max`，`medium` 和 `xhigh` 会在它那边归并为 `high`。要 DeepSeek 最深的推理，请选 `max`。
+新建 Agent 在 `system_config.yaml` 里不预置 `model.thinking_level`（参见 [Agent 配置](/configuration#agent-配置)）。每次请求按 `Session → Agent → Project [default_chat]` 取第一个已设置的偏好，再按当前模型的 `thinking_levels` 做一次收敛：
+
+- 三层都未设置时省略 `thinking_level`，沿用供应商自己的默认行为。
+- 在必须思考的模型（`thinking_levels` 不含 `none`）上请求 `none` 时省略 `thinking_level`，不会回退到更低层的配置。
+- 请求的正向档位不在模型的 `thinking_levels` 中时，收敛到距离最近的正向档位，距离相等时取更高一档（例如继承的 `medium` 在支持 `low | high | max` 的 DeepSeek V4.1、GLM-5.3 或 Kimi K3 上收敛为 `high`）。
 
 ### 在新对话中
 
-模型选择器旁边的等级选择器，会立即修改所选 Agent 的默认等级，从它的下一个对话开始生效。
+模型选择器旁边的等级选择器只修改当前草稿的覆盖项，不会写回所选 Agent 的设置。选择**跟随默认**可恢复为配置默认值；发送第一条消息创建 Session 时，显式选定的草稿等级会作为新 Session 的初始 `thinkingLevel` 固定值发出。
 
 ### 在对话中
 
-选择器显示当前对话使用的等级，初始值是 Agent 的默认等级。
+选择器只列出当前模型的 `thinkingLevels`（`thinkingLevels` 为 `[]` 时禁用），对话已固定等级时还会提供**跟随默认**。
 
-- 你选的等级会保存在这个对话上，从模型的下一次请求开始生效，从不改动 Agent 的默认等级。
-- 对话中途改等级，会让模型的缓存上下文失效，成本随之升高。
-- 如果对话已有历史记录，会弹出**切换思考等级**弹窗，提供**压缩后切换**（更便宜）或**仍要切换**两个选项。对话还在运行时，无法先压缩。
+- 你选的等级保存在当前 Session 上（选**跟随默认**则清除固定值），从不改动 Agent 的默认等级。
+- 对话中途改变实际生效的思考等级，会让模型的缓存上下文失效，成本随之升高。
+- 如果当前打开的上下文已有历史轮次、且收敛后的实际等级发生变化，会弹出**切换思考等级**弹窗，提供**压缩后切换**（更便宜）或**仍要切换**两个选项。尚无消息的新对话、刚完成压缩或模型切换的新上下文，以及收敛后实际等级不变的选择都会直接生效。
 
 要在 Agent 设置里修改默认等级，参见[运行参数标签页](/agents#运行参数标签页)。
 

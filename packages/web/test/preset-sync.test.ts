@@ -31,6 +31,8 @@ const ANSWER: PresetSyncResponse = {
       provider: "deepseek",
       modelId: "deepseek-flash",
       isDefault: true,
+      thinkingLevels: [],
+      supportsThinkingOff: false,
       effective: { baseUrlSource: "none", clientTypeSource: "none", apiKeySource: "none" },
     },
   ],

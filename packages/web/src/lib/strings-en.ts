@@ -2509,6 +2509,13 @@ export const en: Strings = {
     restoreDefaultsBody:
       "Only API keys are kept. Every other model setting returns to the built-in defaults, and the models and groups you added are deleted. This cannot be undone.",
     restoredDefaults: "Model settings restored to defaults",
+    thinkingLevels: "Thinking levels",
+    thinkingLevelsHint:
+      "Selectable reasoning effort tiers for this model; follows the protocol default unless customized",
+    thinkingLevelsInherited: "Protocol default",
+    thinkingLevelsCustom: "Custom",
+    thinkingLevelsNoneSupported: "None (no configurable thinking)",
+    thinkingLevelsReset: "Reset to protocol default",
     aiAddTitle: "Add a model group with AI",
     aiAddIntro:
       "Hand the agent a model listing page or a description of the service, and it adds the models as one group with penguin config commands. For an OpenAI-compatible endpoint that lists its own models, Add group → Import models is faster.",
@@ -4093,7 +4100,7 @@ export const en: Strings = {
     chooseAgent: "Choose agent",
     chooseModel: "Choose model",
     thinkingLevel: "Thinking level",
-    /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). `none` exists purely to display a stored legacy value — it is never offered as a choice (many models cannot disable thinking). */
+    /** Tier names for the thinking-level controls: the wire value itself, so the label names the value actually sent (per maintainer request). */
     thinkingLevelNames: {
       none: "none",
       low: "low",
@@ -4104,15 +4111,22 @@ export const en: Strings = {
     } satisfies Record<ThinkingLevelName, string>,
     /** English has no trigger/menu split to make: the name above already IS the wire value, so a menu row annotating it would only repeat itself. Taking just the name (the second parameter is dropped) is how this locale says "same text on every surface". */
     thinkingLevelMenuName: (name: string): string => name,
+    thinkingDefault: "Default",
+    thinkingResetToDefault: "Use default",
+    thinkingNotSet: "Not set",
+    thinkingUnsupportedModel: "This model does not expose configurable thinking levels",
     thinkingSwitchTitle: "Switch thinking level",
     thinkingSwitchBody: (to: string): string =>
       `Switch the thinking level to "${to}"? Switching mid-conversation lowers the prompt-cache hit rate and raises cost; compacting the context first is cheaper.`,
+    thinkingSwitchResetBody:
+      "Reset this conversation's thinking level to follow the default? Switching mid-conversation lowers the prompt-cache hit rate and raises cost; compacting the context first is cheaper.",
     thinkingSwitchBusyHint: "This conversation is still working — compaction has to wait for it.",
     thinkingSwitchCompactFirst: "Compact, then switch",
     thinkingSwitchConfirm: "Switch anyway",
     thinkingSwitchCompacting: "Compacting the context — the thinking level switches when it ends.",
     thinkingSwitchApplied: (to: string): string =>
       `Context compacted; thinking level switched to "${to}".`,
+    thinkingSwitchResetApplied: "Context compacted; thinking level reset to follow the default.",
     thinkingSwitchCompactFailed:
       "The compaction did not finish; the thinking level was switched anyway.",
     modelSwitchInSessionTitle: "Switch model",

@@ -125,6 +125,11 @@ import type {
   ToolDefinition,
   VisionDescriberService,
 } from "./interfaces/index.js";
+import {
+  clampThinkingLevel,
+  normalizeThinkingLevels,
+  resolveThinkingPreference,
+} from "./interfaces/index.js";
 
 /**
  * Maximum subagent spawn depth. Currently capped at 1 level (a subagent cannot spawn
@@ -201,6 +206,22 @@ export interface AgentAssembly {
    * rotate short-lived credentials here; core neither knows nor interprets the provider.
    */
   resolveModelApiKey?(context: ModelRequestContext): Promise<string | undefined>;
+  /**
+   * Resolves protocol-baseline thinking levels when a `[[models]]` row stores no explicit
+   * `thinking_levels`. Core remains vendor-neutral; when omitted or returning `undefined`,
+   * core leaves thinking preferences unconstrained.
+   */
+  resolveModelThinkingLevels?(
+    context: ModelCapabilityContext,
+  ): readonly ThinkingLevelName[] | undefined;
+}
+
+export interface ModelCapabilityContext {
+  projectId: string;
+  provider: string;
+  modelId: string;
+  clientType?: string;
+  baseUrl?: string;
 }
 
 export interface ModelRequestContext {
@@ -241,9 +262,8 @@ export interface CreateSessionOptions {
    * Thinking level for this Session — a tri-state:
    * - a `ThinkingLevelName` pins the level;
    * - `undefined` (omitted) falls back to the config chain: the Agent's explicit
-   *   `model.thinking_level` > the Project's `default_chat.thinking_level` > the built-in
-   *   `"medium"` (see `configuredThinkingLevel`), read again for every model context the
-   *   Session opens;
+   *   `model.thinking_level` > the Project's `default_chat.thinking_level` (else omitted; see
+   *   `configuredThinkingLevel`), read again for every model context the Session opens;
    * - `null` means "no thinking level": the config fallback is suppressed entirely
    *   (nothing goes into the LLM config).
    * Subagent spawning passes the parent Session's effective level (its level, or `null`
@@ -252,6 +272,8 @@ export interface CreateSessionOptions {
    * own config.
    */
   thinkingLevel?: ThinkingLevelName | null;
+  /** Optional listener invoked whenever the Session's thinking-level pin is changed or cleared. */
+  onPinChanged?: (level: ThinkingLevelName | undefined) => void;
   /**
    * Explicit credentials; if unspecified, falls back to the credentials in the Project config,
    * then to what MMSP's routed client does with no key: it reads its vendor's `*_API_KEY` for
@@ -295,6 +317,13 @@ export interface ResumeSessionOptions {
    * and a Session that is run on it instead ends every request `fatal` with that reason.
    */
   allowUnreachableModel?: boolean;
+  /**
+   * Optional thinking-level pin to restore at resume (`null` suppresses Agent/Project config
+   * fallback; `"inherit"` forces unpinned config-chain inheritance even for a subagent).
+   */
+  thinkingLevel?: ThinkingLevelName | "inherit" | null;
+  /** Optional listener invoked whenever the Session's thinking-level pin is changed or cleared. */
+  onPinChanged?: (level: ThinkingLevelName | undefined) => void;
 }
 
 /**
@@ -360,6 +389,8 @@ interface SessionRuntime {
   createBareLLM: () => GenerativeModel;
   /** The child-session runner the run_subagent tool uses; sessionHooks' subagent spawner shares it. */
   subagentRunner: SubagentRunner;
+  setSession: (session: Session) => void;
+  onPinChanged: (level: ThinkingLevelName | undefined) => void;
 }
 
 /**
@@ -375,8 +406,12 @@ interface AssembledContext {
   toolConfig: ToolConfig;
   /** The Project's command policy as read when this context opened (`[command_policy]` of `.project_config.toml`) — Project-owned rather than Agent State, rotated on the same strict-tier schedule. */
   commandPolicy: CommandPolicyConfig | undefined;
-  /** The context's effective thinking level: the Session's pin, or the config default read now. */
+  /** The context's effective thinking level: the Session's pin, or the config default read now, clamped to `supportedThinkingLevels`. */
   thinkingLevel: ThinkingLevelName | undefined;
+  /** Supported thinking levels of `modelEntry` (`undefined` when neither the row nor the host declares capabilities). */
+  supportedThinkingLevels: readonly ThinkingLevelName[] | undefined;
+  /** Unpinned configured preference (`Agent ?? Project`, or `null` when unset or suppressed). */
+  unpinnedThinkingLevel: ThinkingLevelName | null;
   maxTokens: number | undefined;
   requestTimeoutMs: number | undefined;
   /** `system_config.max_turns`; the engine treats absent as unlimited (-1). */
@@ -546,24 +581,41 @@ export class Agent {
   /**
    * A Session's default thinking level when no explicit per-session level is given — the
    * resolution chain (the single rule, keep both sites on it): the Agent's explicit
-   * `model.thinking_level` > the Project's `default_chat.thinking_level` > the built-in
-   * `"medium"` (the documented Agent default). Read against the Agent State and the Project
-   * config a context is assembled from, so the default follows both files into each new
-   * context. Mirrored by
-   * the web draft picker's DISPLAY (web features/chat/thinking-level.ts
-   * `effectiveThinkingLevel`): the picker shows this effective value, and a pick writes
-   * through to the AGENT config — the project default is only ever a fallback, never
-   * overwritten from there.
+   * `model.thinking_level` > the Project's `default_chat.thinking_level` (else `undefined`,
+   * omitting `thinkingLevel` so the model's upstream default applies). Read against the Agent
+   * State and the Project config a context is assembled from, so the default follows both files
+   * into each new context.
    */
   private configuredThinkingLevel(
     state: AgentState,
     projectConfig: ProjectConfig,
-  ): ThinkingLevelName {
-    return (
-      state.systemConfig.model?.thinking_level ??
-      projectConfig.default_chat?.thinking_level ??
-      "medium"
-    );
+  ): ThinkingLevelName | undefined {
+    return state.systemConfig.model?.thinking_level ?? projectConfig.default_chat?.thinking_level;
+  }
+
+  /**
+   * Supported thinking levels for `entry`: explicit `thinking_levels` on the TOML row is
+   * authoritative (including `[]`); otherwise consults the host's `resolveModelThinkingLevels`
+   * assembly hook (`undefined` when neither is present).
+   */
+  private resolveSupportedThinkingLevels(
+    entry: ModelEntry,
+    projectConfig: ProjectConfig,
+    override: { apiKey?: string; baseUrl?: string } = {},
+  ): readonly ThinkingLevelName[] | undefined {
+    if (entry.thinking_levels !== undefined) {
+      return normalizeThinkingLevels(entry.thinking_levels);
+    }
+    if (!this.assembly?.resolveModelThinkingLevels) return undefined;
+    const { clientType, baseUrl } = entryCredential(entry, projectConfig, override);
+    const resolved = this.assembly.resolveModelThinkingLevels({
+      projectId: this.state.projectId,
+      provider: entry.provider,
+      modelId: entry.model_id,
+      ...(clientType !== undefined ? { clientType } : {}),
+      ...(baseUrl !== undefined ? { baseUrl } : {}),
+    });
+    return resolved !== undefined ? normalizeThinkingLevels(resolved) : undefined;
   }
 
   /**
@@ -675,9 +727,19 @@ export class Agent {
     // "medium", see configuredThinkingLevel). A per-request parameter, not part of the
     // prefix: this is only the base the Session's live pin overrides; `session_meta` does not
     // record it (each request's `request_begin` records the level it went out at).
-    const pin = spec.thinkingLevel;
-    const thinkingLevel =
-      pin === null ? undefined : (pin ?? this.configuredThinkingLevel(state, projectConfig));
+    const supportedThinkingLevels = this.resolveSupportedThinkingLevels(
+      modelEntry,
+      projectConfig,
+      sameModelRef(modelEntry, spec.creationRef) ? spec.credentialOverride : {},
+    );
+    const configuredPreference = this.configuredThinkingLevel(state, projectConfig);
+    const unpinnedThinkingLevel: ThinkingLevelName | null = configuredPreference ?? null;
+    const thinkingLevel = resolveThinkingPreference({
+      sessionPin: spec.thinkingLevel,
+      agentLevel: state.systemConfig.model?.thinking_level,
+      projectLevel: projectConfig.default_chat?.thinking_level,
+      supported: supportedThinkingLevels,
+    });
 
     // Compaction config: this context's baseline. It is no longer the last word — the engine
     // re-reads the section at every compaction checkpoint through `compactionReader` — but a
@@ -710,6 +772,8 @@ export class Agent {
       toolConfig,
       commandPolicy,
       thinkingLevel,
+      supportedThinkingLevels,
+      unpinnedThinkingLevel,
       // Configured output cap: the entry's per-model annotation wins over the Agent's
       // system_config value; unset inherits the Agent value. This is a ceiling, not the
       // literal wire value: GenerativeModel clamps each request's effective cap to what the
@@ -824,7 +888,20 @@ export class Agent {
       sessionId,
     });
 
-    return this.newSession(spec, context, rt, trace);
+    return this.newSession(
+      spec,
+      context,
+      rt,
+      trace,
+      opts.onPinChanged
+        ? {
+            onPinChanged: (level) => {
+              rt.onPinChanged(level);
+              opts.onPinChanged!(level);
+            },
+          }
+        : {},
+    );
   }
 
   /**
@@ -950,14 +1027,23 @@ export class Agent {
     // resumed subagent / scheduled / CLI Session stays what it was); the on-disk value is
     // untrusted and is narrowed (a Trace from before the source was required reads as
     // `user`, the retired `benchmark` as `cli`, junk as `user`).
+    const source = normalizeSessionSource(meta.source);
+    const resumePin: ThinkingLevelName | null | undefined =
+      opts.thinkingLevel === "inherit"
+        ? undefined
+        : opts.thinkingLevel !== undefined
+          ? opts.thinkingLevel
+          : source === "subagent"
+            ? (resumed.lastRequestThinkingLevel ?? null)
+            : undefined;
     const spec: SessionSpec = {
       sessionId,
       workspaceDir,
       creationRef: ref,
       credentialOverride: { apiKey: opts.apiKey, baseUrl: opts.baseUrl },
-      thinkingLevel: undefined,
+      thinkingLevel: resumePin,
       subagentDepth: 0,
-      source: normalizeSessionSource(meta.source),
+      source,
     };
     // The context follows the Trace. A closed context (a completed compaction, or a switch
     // whose session_update is pending) is opened here for the first time — nothing was produced under any configuration yet — so it is
@@ -1064,6 +1150,14 @@ export class Agent {
         fromCompaction: resumed.contextClosed || (located.index > 1 && resumed.sessionTurns === 0),
       },
       resumedHistory: resumed.renderMessages,
+      ...(opts.onPinChanged
+        ? {
+            onPinChanged: (level) => {
+              rt.onPinChanged(level);
+              opts.onPinChanged!(level);
+            },
+          }
+        : {}),
     });
     return session;
   }
@@ -1130,7 +1224,7 @@ export class Agent {
   ): Session {
     const { root, projectId, agentId } = this.state;
     const scratchpad = sessionScratchpadDir(root, projectId, agentId, spec.sessionId);
-    return new Session({
+    const session = new Session({
       meta: context.meta,
       bootstrap: rt.bootstrap,
       cancelBootstrap: () => rt.environment.cancelMcpConnect(),
@@ -1157,8 +1251,16 @@ export class Agent {
       // set, on. Tool permissions need no seam of their own: Session.toolPermission
       // answers from the Environment's toolset, which each rotation re-equips.
       commandPolicy: rt.commandPolicy,
+      ...(spec.thinkingLevel !== undefined ? { initialThinkingLevel: spec.thinkingLevel } : {}),
+      ...(context.supportedThinkingLevels !== undefined
+        ? { supportedThinkingLevels: context.supportedThinkingLevels }
+        : {}),
+      unpinnedThinkingLevel: context.unpinnedThinkingLevel,
+      onPinChanged: rt.onPinChanged,
       ...extras,
     });
+    rt.setSession(session);
+    return session;
   }
 
   /** Id of the most recent Session under the current Agent (determined by the timestamp in session_id); returns null if there is no Session. */
@@ -1182,6 +1284,29 @@ export class Agent {
     // opened (or a never-run Session's model switch re-assembled, see `modelSwitch` below). Its
     // model entry is the model the Session is on.
     let current = initial;
+    let parentSession: Session | undefined;
+    const setSession = (session: Session): void => {
+      parentSession = session;
+    };
+    const onPinChanged = (level: ThinkingLevelName | undefined): void => {
+      if (spec.thinkingLevel === undefined) return;
+      if (level === undefined) {
+        spec.thinkingLevel = undefined;
+        current = {
+          ...current,
+          thinkingLevel:
+            current.unpinnedThinkingLevel === null
+              ? undefined
+              : clampThinkingLevel(current.unpinnedThinkingLevel, current.supportedThinkingLevels),
+        };
+      } else {
+        spec.thinkingLevel = level;
+        current = {
+          ...current,
+          thinkingLevel: clampThinkingLevel(level, current.supportedThinkingLevels),
+        };
+      }
+    };
     // The host's per-request credential resolver for one entry (see
     // AgentAssembly.resolveModelApiKey), when the host supplies one.
     const apiKeyResolverFor = (entry: ModelEntry): Pick<GenerativeModelConfig, "resolveApiKey"> =>
@@ -1275,29 +1400,40 @@ export class Agent {
                 ...(modelId !== undefined ? { modelId } : {}),
                 ...(provider !== undefined ? { provider } : {}),
               };
-        // An explicit spawn-time level (run_subagent's `thinking_level`) pins the child;
-        // otherwise the parent Session's creation-time level, else the base its running
-        // context opened with, is passed down as a tri-state: `null` when the parent has
-        // none, so the child never falls back to its own Agent config (which would apply on
-        // a cross-agent spawn). A mid-session `Session.thinkingLevel` assignment is engine
-        // state and is not inherited — the spawn argument exists for explicit control.
-        const parentLevel =
-          spec.thinkingLevel === undefined ? current.thinkingLevel : spec.thinkingLevel;
+        // Resolve explicit `thinking_level` argument, else the parent Session's active effective
+        // level, and clamp once against the child model's supported thinking levels (`null` when
+        // clamping yields `undefined`, so the child suppresses its own Agent/Project fallback).
+        const parentLevel = parentSession
+          ? parentSession.effectiveThinkingLevel()
+          : current.thinkingLevel;
+        const requestedLevel = spawnThinkingLevel ?? parentLevel;
+        const childEntry =
+          childModel.modelId !== undefined && childModel.provider !== undefined
+            ? getModel(childAgent.projectConfig, {
+                provider: childModel.provider,
+                model_id: childModel.modelId,
+              })
+            : undefined;
+        const childSupported = childEntry
+          ? childAgent.resolveSupportedThinkingLevels(childEntry, childAgent.projectConfig)
+          : undefined;
+        const childPin: ThinkingLevelName | null =
+          clampThinkingLevel(requestedLevel, childSupported) ?? null;
         const childSession = await childAgent.createSession({
           workspaceDir,
           ...childModel,
-          thinkingLevel: spawnThinkingLevel ?? parentLevel ?? null,
+          thinkingLevel: childPin,
           subagentDepth: subagentDepth + 1,
           source: "subagent",
         });
-        return subagentHandleFor(childSession);
+        return subagentHandleFor(childSession, false, childPin);
       },
       // Revival: a RELEASED child session resumes with its own history, model and Workspace
       // (resumeSession semantics) — reached by the panel and by input_subagent on a released
       // id alike. The owning Agent comes from the caller's record (the host's session
       // registry, or the spawn-time tombstone); omitted or self-owned reuses the parent
       // Agent instance.
-      async resume({ agentId, sessionId }) {
+      async resume({ agentId, sessionId, thinkingLevel }) {
         if (agentId !== undefined) assertValidId("agent_id", agentId);
         const childAgent =
           agentId === undefined || agentId === parentAgentId
@@ -1312,8 +1448,15 @@ export class Agent {
                 ...(parentAgent.confineSpawn ? { confineSpawn: parentAgent.confineSpawn } : {}),
                 ...(parentAgent.assembly ? { assembly: parentAgent.assembly } : {}),
               });
-        const childSession = await childAgent.resumeSession({ sessionId });
-        return subagentHandleFor(childSession, true);
+        const childSession = await childAgent.resumeSession({
+          sessionId,
+          ...(thinkingLevel !== undefined ? { thinkingLevel } : {}),
+        });
+        return subagentHandleFor(
+          childSession,
+          true,
+          thinkingLevel === "inherit" ? undefined : thinkingLevel,
+        );
       },
     };
 
@@ -1328,9 +1471,15 @@ export class Agent {
      * it skips re-sending session_meta to avoid recording a duplicate subagent pointer in a
      * later Task.
      */
-    function subagentHandleFor(childSession: Session, resumed = false): SubagentHandle {
+    function subagentHandleFor(
+      childSession: Session,
+      resumed = false,
+      initialPin?: ThinkingLevelName | null,
+    ): SubagentHandle {
       const hop: MessageOrigin = childSession.sessionId;
       let metaSent = resumed;
+      let currentPin: ThinkingLevelName | null | undefined =
+        childSession.thinkingLevel ?? (initialPin === null ? null : undefined);
       return {
         sessionId: hop,
         // One-shot upfront meta for background launches (see SubagentHandle.takeMeta):
@@ -1402,7 +1551,11 @@ export class Agent {
           return childSession.steer(messages);
         },
         setThinkingLevel(level) {
+          currentPin = level;
           childSession.thinkingLevel = level;
+        },
+        thinkingLevel() {
+          return childSession.thinkingLevel ?? currentPin;
         },
         listToolCalls(targetSessionId) {
           return targetSessionId && targetSessionId !== childSession.sessionId
@@ -1458,13 +1611,17 @@ export class Agent {
         // Resolved on each call rather than once here: the same credential rule as the
         // session model (a keyless entry pointed away from its vendor is refused), and a
         // refusal is a failed read_file, not a failed Session.
-        createLLM: () =>
-          new GenerativeModel({
+        createLLM: () => {
+          const metaThinking = clampThinkingLevel(
+            "none",
+            this.resolveSupportedThinkingLevels(visionEntry, this.projectConfig, {}),
+          );
+          return new GenerativeModel({
             modelId: visionEntry.model_id,
             ...entryCredential(visionEntry, this.projectConfig, {}),
             ...apiKeyResolverFor(visionEntry),
             tools: [],
-            thinkingLevel: "none",
+            ...(metaThinking !== undefined ? { thinkingLevel: metaThinking } : {}),
             // The describing budget, tightened by the vision entry's own pinned cap when smaller.
             maxTokens: metaMaxTokens(2048, visionEntry.max_tokens),
             // Same window derivation as ordinary requests (a formality here: the meta
@@ -1474,7 +1631,8 @@ export class Agent {
               : {}),
             sessionId,
             requestTimeoutMs: 60_000,
-          }),
+          });
+        },
       };
     };
     const visionDescriber = visionDescriberFor(initial.modelEntry);
@@ -1603,6 +1761,8 @@ export class Agent {
       sessionMeta: sessionMeta(context.meta),
       maxTurns: context.maxTurns ?? -1,
       compaction: context.compaction,
+      supportedThinkingLevels: context.supportedThinkingLevels,
+      unpinnedThinkingLevel: context.unpinnedThinkingLevel,
       modelHasVision: context.modelEntry.vision !== false,
       hooks: this.sessionHooks(subagentRunner, context.hookPackages, spec),
     });
@@ -1658,12 +1818,20 @@ export class Agent {
     // Bare LLM for one-off out-of-band requests (meta requests like generateTitle): the
     // running context's Model/credentials (or the given entry's), no tools, no system prompt,
     // thinking disabled, a small output cap, and an independent timeout.
-    const createBareLLM = (entry: ModelEntry = current.modelEntry): GenerativeModel =>
-      new GenerativeModel({
+    const createBareLLM = (entry: ModelEntry = current.modelEntry): GenerativeModel => {
+      const metaThinking = clampThinkingLevel(
+        "none",
+        this.resolveSupportedThinkingLevels(
+          entry,
+          this.projectConfig,
+          sameModelRef(entry, spec.creationRef) ? spec.credentialOverride : {},
+        ),
+      );
+      return new GenerativeModel({
         modelId: entry.model_id,
         ...credentialsFor(entry),
         tools: [],
-        thinkingLevel: "none",
+        ...(metaThinking !== undefined ? { thinkingLevel: metaThinking } : {}),
         // The meta budget, tightened by the entry's pinned per-model cap when smaller.
         maxTokens: metaMaxTokens(300, entry.max_tokens),
         // Same window derivation as ordinary requests (a formality here: the meta budget
@@ -1672,6 +1840,7 @@ export class Agent {
         sessionId,
         requestTimeoutMs: 30_000,
       });
+    };
 
     // Credential validation stays at Session-creation time even though the session LLM is
     // built lazily now: provider SDKs throw at **client construction** when a credential
@@ -1705,8 +1874,9 @@ export class Agent {
           );
         }
       },
-      reassembleInitialContext: async (ref) => {
+      reassembleInitialContext: async (ref, signal) => {
         const next = await this.assembleContext(spec, await switchTargetEntry(ref));
+        if (signal?.aborted) return null;
         equip(next);
         current = next;
         return contextFacts(next);
@@ -1723,6 +1893,8 @@ export class Agent {
 
       createBareLLM,
       subagentRunner,
+      setSession,
+      onPinChanged,
     };
   }
 

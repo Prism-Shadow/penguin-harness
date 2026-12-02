@@ -61,6 +61,7 @@ import type {
 // server uses.
 import {
   catalogEntryFor,
+  effectiveThinkingLevels,
   PENGUIN_GO_PROVIDER_ID,
   presetModelEntries,
   presetPromotions,
@@ -657,6 +658,17 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
   const rows: Array<Omit<ModelInfo, "effective">> = presetModelEntries().map((entry) => {
     const catalog = catalogEntryFor(entry.provider, entry.model_id);
     const discount = promotions.get(`${entry.provider}\0${entry.model_id}`);
+    const groupConn = providers[entry.provider];
+    const thinkingLevels = effectiveThinkingLevels({
+      modelId: entry.model_id,
+      ...((entry.client_type ?? groupConn?.clientType)
+        ? { clientType: entry.client_type ?? groupConn?.clientType }
+        : {}),
+      ...((entry.base_url ?? groupConn?.baseUrl)
+        ? { baseUrl: entry.base_url ?? groupConn?.baseUrl }
+        : {}),
+      ...(entry.thinking_levels !== undefined ? { thinkingLevels: entry.thinking_levels } : {}),
+    });
     return {
       provider: entry.provider,
       modelId: entry.model_id,
@@ -665,6 +677,11 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       ...(entry.client_type !== undefined ? { clientType: entry.client_type } : {}),
       ...(entry.base_url !== undefined ? { credential: { baseUrl: entry.base_url } } : {}),
       ...(entry.vision === false ? { vision: false } : {}),
+      thinkingLevels,
+      supportsThinkingOff: thinkingLevels.includes("none"),
+      ...(entry.thinking_levels !== undefined
+        ? { configuredThinkingLevels: entry.thinking_levels }
+        : {}),
       ...(entry.pricing
         ? {
             pricing: {
@@ -687,6 +704,8 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     contextWindow: 131_072,
     clientType: "openai-chat",
     vision: false,
+    thinkingLevels: [],
+    supportsThinkingOff: false,
     maxTokens: 8_192,
     credential: { baseUrl: "http://127.0.0.1:8000/v1", createdAt: iso(ago(3)) },
     isDefault: false,

@@ -186,7 +186,7 @@ Agent 的版本是 `system_config.yaml` 里的一个数字，每保留一次优�
 
 ### 思考等级
 
-思考等级决定模型在回答前推理多少，可选 `none`、`low`、`medium`、`high`、`xhigh` 或 `max`。每个 Agent 都有默认等级，没改过就是 `medium`；在 Session 里也可以换成其他等级。
+思考等级决定模型在回答前推理多少，可选 `none`、`low`、`medium`、`high`、`xhigh` 或 `max`。每个模型声明自己支持的档位；未配置的 Session 沿用供应商默认行为，也可以在 Agent、Project 或 Session 上指定等级。
 
 见[模型与 Provider](/models)。
 

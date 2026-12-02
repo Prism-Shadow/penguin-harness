@@ -144,12 +144,16 @@ describe("project chat defaults", () => {
     expect(await (await owner.get(url)).json()).toEqual({ ...{}, ...SERVED });
   });
 
-  it("rejects invalid enum values with 400 — including thinkingLevel 'none'", async () => {
+  it("accepts thinkingLevel 'none' and rejects invalid enum values with 400", async () => {
     expect((await owner.put(url, { approvalMode: "yolo" })).status).toBe(400);
-    // "none" is a valid per-turn wire value but never a project default.
-    expect((await owner.put(url, { thinkingLevel: "none" })).status).toBe(400);
+    expect((await owner.put(url, { thinkingLevel: "turbo" })).status).toBe(400);
     expect((await owner.put(url, { thinkingLevel: 3 })).status).toBe(400);
     expect(await (await owner.get(url)).json()).toEqual({ ...{}, ...SERVED });
+
+    const noneRes = await owner.put(url, { thinkingLevel: "none" });
+    expect(noneRes.status).toBe(200);
+    expect(await noneRes.json()).toEqual({ thinkingLevel: "none" });
+    expect((await owner.put(url, SERVED)).status).toBe(200);
   });
 
   it("keeps models, credentials and the name — the write is read-modify-write", async () => {

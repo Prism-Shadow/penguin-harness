@@ -47,7 +47,12 @@ import type {
   ThinkingLevelName,
   ToolCallPayload,
 } from "@prismshadow/penguin-core";
-import { buildInfo } from "@prismshadow/penguin-core";
+import {
+  buildInfo,
+  clampThinkingLevel,
+  isThinkingLevelName,
+  updatedModel,
+} from "@prismshadow/penguin-core";
 
 import type { SessionInfo, Messages } from "@prismshadow/penguin-server/cli";
 import {
@@ -63,11 +68,15 @@ import {
   listAgentSessions,
   terminalInput,
 } from "@prismshadow/penguin-server/cli";
-import type { TaskCreateResponse } from "@prismshadow/penguin-server/api";
+import type { ModelInfo, TaskCreateResponse } from "@prismshadow/penguin-server/api";
 import { StreamRenderer, dim, renderHistory } from "../render.js";
 import { composerModeCommand } from "../composer-mode-command.js";
 import { parseGoalCommand } from "../goal-command.js";
-import { parseThinkingCommand, resolveThinkingLevel } from "../thinking-command.js";
+import {
+  contextHasPriorHistory,
+  parseThinkingCommand,
+  resolveThinkingLevel,
+} from "../thinking-command.js";
 import {
   formatModelLabel,
   parseSwitchModelCommand,
@@ -82,7 +91,7 @@ import {
   createServerSession,
   getSessionInfo,
   pinThinkingLevel,
-  projectDefaultModel,
+  projectModels,
   resolveWorkspace,
 } from "../server-session.js";
 import { SessionView, type SessionViewOptions } from "../session-view.js";
@@ -182,6 +191,22 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       const client = new ServerClient(await resolveConnection({ server: opts.server }, t), t);
       const projectId = resolveProjectId(opts.projectId);
       const agentId = resolveAgentId(opts.agentId);
+      const modelsByProject = new Map<string, Awaited<ReturnType<typeof projectModels>>>();
+      const ensureModels = async (targetProjectId: string = projectId) => {
+        if (!modelsByProject.has(targetProjectId)) {
+          modelsByProject.set(targetProjectId, await projectModels(client, targetProjectId));
+        }
+        return modelsByProject.get(targetProjectId);
+      };
+      const findModelInfo = async (
+        provider?: string,
+        modelId?: string,
+        targetProjectId: string = session?.projectId ?? projectId,
+      ): Promise<ModelInfo | undefined> => {
+        if (provider === undefined || modelId === undefined) return undefined;
+        const catalog = await ensureModels(targetProjectId);
+        return catalog?.models.find((m) => m.provider === provider && m.modelId === modelId);
+      };
 
       // --resume reuses an existing Session (its own workspace and model). A new chat has
       // none until the first message (see the module doc): `pending` holds what it will be
@@ -208,31 +233,55 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           return;
         }
         let resumed = await getSessionInfo(client, sessionId);
+        if (flagThinking) {
+          const info = await findModelInfo(resumed.provider, resumed.modelId, resumed.projectId);
+          if (info !== undefined && !info.thinkingLevels.includes(flagThinking)) {
+            process.stderr.write(
+              `${t.error(t.thinkingUnsupported(resumed.modelId, flagThinking, info.thinkingLevels))}\n`,
+            );
+            process.exitCode = 1;
+            return;
+          }
+        }
         if (opts.approve !== undefined) {
           await client.request("PATCH", `/api/sessions/${resumed.sessionId}`, {
             approvalMode: mode,
           });
         }
-        // The thinking level is pinned on the Session (PATCH) and core applies it from the
-        // next LLM request — the soft-limited parameter: a mid-context change is allowed,
-        // and the /thinking reply advises compacting first since it costs the provider's
-        // cached context. `--thinking` under `--resume` pins the existing Session the same
-        // way; `/thinking <level>` re-pins.
         if (flagThinking) {
           await pinThinkingLevel(client, resumed.sessionId, flagThinking);
           resumed = { ...resumed, thinkingLevel: flagThinking };
         }
         session = resumed;
       } else {
-        // Inside a harness agent, unspecified fields default to the CALLING session's
-        // values — the run_subagent inheritance, applied to the CLI surface. Per field:
-        // explicit flag > caller value > the plain fallback. `--thinking` (with no flag, the
-        // caller's level) pins the Session once created (sticky server-side: it rides every
-        // later request of this Session; a subagent it spawns inherits the level its
-        // parent's context opened with, not the pin — run_subagent's own argument sets a
-        // child's level).
         const caller = await callerSessionContext(client, t);
-        const thinking = flagThinking ?? caller?.thinkingLevel;
+        const needModelsNow = flagThinking !== undefined || caller?.thinkingLevel !== undefined;
+        const initialCatalog = needModelsNow ? await ensureModels() : undefined;
+        const modelPair = opts.modelId
+          ? { modelId: String(opts.modelId), provider: String(opts.provider) }
+          : caller
+            ? { modelId: caller.modelId, provider: caller.provider }
+            : initialCatalog?.defaultModel
+              ? {
+                  modelId: initialCatalog.defaultModel.modelId,
+                  provider: initialCatalog.defaultModel.provider,
+                }
+              : undefined;
+        const targetInfo =
+          needModelsNow && modelPair
+            ? await findModelInfo(modelPair.provider, modelPair.modelId)
+            : undefined;
+        if (flagThinking !== undefined && targetInfo !== undefined) {
+          if (!targetInfo.thinkingLevels.includes(flagThinking)) {
+            process.stderr.write(
+              `${t.error(t.thinkingUnsupported(targetInfo.modelId, flagThinking, targetInfo.thinkingLevels))}\n`,
+            );
+            process.exitCode = 1;
+            return;
+          }
+        }
+        const thinking =
+          flagThinking ?? clampThinkingLevel(caller?.thinkingLevel, targetInfo?.thinkingLevels);
         pending = {
           workspace: resolveWorkspace(opts.workspace, caller?.workspace),
           ...(opts.modelId
@@ -251,10 +300,22 @@ export function registerChatCommand(chat: Command, t: Messages): void {
 
       // A new chat that names no model gets the Project's default: read, not created, for the
       // banner and a bare /switch-model.
+      const defaultCatalog =
+        pending !== null && pending.modelId === undefined ? await ensureModels() : undefined;
       const projectDefault =
         pending !== null && pending.modelId === undefined
-          ? await projectDefaultModel(client, projectId)
+          ? defaultCatalog === undefined
+            ? undefined
+            : (defaultCatalog.defaultModel ?? null)
           : undefined;
+      const activeModelInfo = async (): Promise<ModelInfo | undefined> => {
+        if (session !== null) return findModelInfo(session.provider, session.modelId);
+        if (pending?.modelId !== undefined && pending.provider !== undefined) {
+          return findModelInfo(pending.provider, pending.modelId);
+        }
+        if (projectDefault) return findModelInfo(projectDefault.provider, projectDefault.modelId);
+        return undefined;
+      };
       /** What stands for the Project's default when it is not a model: none, or unread. */
       const noModelLabel = (): string =>
         projectDefault === null ? t.chatNoDefaultModel() : t.chatProjectDefaultModel();
@@ -288,6 +349,65 @@ export function registerChatCommand(chat: Command, t: Messages): void {
        */
       const composerModes = new Set<string>();
       let view: SessionView | null = null;
+      let contextHasTurns = false;
+      let lastContextThinkingLevel: ThinkingLevelName | null | undefined;
+      let externalSwitchPending = false;
+      let runSawRequest = false;
+      let runSawAbort = false;
+      let runCompactionOutcome: string | null = null;
+      const observeRecord = (record: AmspRecord): void => {
+        if (record.origin && record.origin.length > 0) return;
+        const switchedModel = updatedModel(record);
+        if (switchedModel !== undefined) {
+          contextHasTurns = false;
+          lastContextThinkingLevel = undefined;
+          externalSwitchPending = true;
+          if (session !== null) {
+            modelsByProject.delete(session.projectId);
+            session = {
+              ...session,
+              provider: switchedModel.provider,
+              modelId: switchedModel.model_id,
+            };
+          }
+          return;
+        }
+        const payload = record.payload as {
+          type?: string;
+          status?: string;
+          role?: string;
+          thinking_level?: unknown;
+        };
+        if (record.type === "event_msg" && payload.type === "compaction_end") {
+          runCompactionOutcome = payload.status ?? "unknown";
+          if (payload.status === "completed") {
+            contextHasTurns = false;
+            lastContextThinkingLevel = undefined;
+          }
+          return;
+        }
+        if (record.type === "event_msg" && payload.type === "abort") {
+          runSawAbort = true;
+          return;
+        }
+        if (record.type === "event_msg" && payload.type === "request_begin") {
+          runSawRequest = true;
+          contextHasTurns = true;
+          lastContextThinkingLevel = isThinkingLevelName(payload.thinking_level)
+            ? payload.thinking_level
+            : null;
+          return;
+        }
+        if (
+          record.type === "model_msg" &&
+          ((payload.type === "text" && payload.role !== "user") ||
+            payload.type === "thinking" ||
+            payload.type === "tool_call")
+        ) {
+          runSawRequest = true;
+          contextHasTurns = true;
+        }
+      };
       const viewOptions = (sessionId: string): SessionViewOptions => ({
         client,
         sessionId,
@@ -296,6 +416,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         approvalPrompt: (tc) => interactivePrompt(tc),
         out,
         onBusy: () => onBusy(),
+        onRecord: observeRecord,
       });
 
       out.write(
@@ -317,6 +438,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
       if (opts.resume !== undefined && session !== null) {
         const { view: joinedView, joined } = await SessionView.join(viewOptions(session.sessionId));
         view = joinedView;
+        for (const msg of joined.messages) observeRecord(msg);
+        contextHasTurns = contextHasPriorHistory(joined.messages);
         out.write(`${t.resumedBanner(session.sessionId, joined.count)}\n`);
         renderHistory(joined.messages, out, t, { collapseToolOutput: !verbose });
         if (joined.running) {
@@ -847,6 +970,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
         // Rebuilt under a new id: the chat follows that Session from here.
         if (now.sessionId !== previous.sessionId) await viewOn(now);
         if (now.provider !== previous.provider || now.modelId !== previous.modelId) {
+          contextHasTurns = false;
+          lastContextThinkingLevel = undefined;
           out.write(
             `${t.switchModelDone(
               formatModelLabel(previous.provider, previous.modelId),
@@ -864,6 +989,7 @@ export function registerChatCommand(chat: Command, t: Messages): void {
        */
       const ensureSession = async (): Promise<SessionInfo> => {
         let current = session;
+        let justCreated: PendingSession | null = null;
         if (current === null) {
           const held: PendingSession = pending ?? { workspace: process.cwd() };
           current = await createServerSession(client, {
@@ -878,10 +1004,28 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           session = current;
           pending = null;
           pinAfterCreate = held.thinkingLevel ?? null;
+          justCreated = held;
         }
         if (pinAfterCreate !== null) {
           const level = pinAfterCreate;
-          await pinThinkingLevel(client, current.sessionId, level);
+          try {
+            await pinThinkingLevel(client, current.sessionId, level);
+          } catch (err) {
+            if (
+              justCreated !== null &&
+              err instanceof ApiError &&
+              err.status >= 400 &&
+              err.status < 500
+            ) {
+              await client
+                .request("DELETE", `/api/sessions/${current.sessionId}`)
+                .catch(() => undefined);
+              session = null;
+              pending = justCreated;
+              pinAfterCreate = null;
+            }
+            throw err;
+          }
           current = { ...current, thinkingLevel: level };
           session = current;
           pinAfterCreate = null;
@@ -951,19 +1095,88 @@ export function registerChatCommand(chat: Command, t: Messages): void {
           // created with.
           if (text === "/thinking" || text.startsWith("/thinking ")) {
             const parsed = parseThinkingCommand(text);
+            if (parsed.ok && session !== null && externalSwitchPending) {
+              externalSwitchPending = false;
+              modelsByProject.delete(session.projectId);
+              session = await getSessionInfo(client, session.sessionId).catch(() => session);
+            }
+            const info = parsed.ok ? await activeModelInfo() : undefined;
+            const resolveWarnCompact = async (
+              prevPin: ThinkingLevelName | undefined,
+              nextPin: ThinkingLevelName | undefined,
+            ): Promise<boolean> => {
+              if (!contextHasTurns || session === null) return false;
+              try {
+                const pid = encodeURIComponent(session.projectId);
+                const aid = encodeURIComponent(session.agentId);
+                const [agentRes, defaultsRes] = await Promise.all([
+                  client.request<{ config?: { model?: { thinkingLevel?: unknown } } }>(
+                    "GET",
+                    `/api/projects/${pid}/agents/${aid}/config`,
+                  ),
+                  client
+                    .request<{ thinkingLevel?: unknown }>(
+                      "GET",
+                      `/api/projects/${pid}/chat-defaults`,
+                    )
+                    .catch(() => ({ thinkingLevel: undefined })),
+                ]);
+                const agentLevel = agentRes.config?.model?.thinkingLevel;
+                const projLevel = defaultsRes.thinkingLevel;
+                const unpinned = isThinkingLevelName(agentLevel)
+                  ? agentLevel
+                  : isThinkingLevelName(projLevel)
+                    ? projLevel
+                    : undefined;
+                const prevEff =
+                  lastContextThinkingLevel !== undefined
+                    ? (lastContextThinkingLevel ?? undefined)
+                    : clampThinkingLevel(prevPin ?? unpinned, info?.thinkingLevels);
+                const nextEff = clampThinkingLevel(nextPin ?? unpinned, info?.thinkingLevels);
+                return prevEff !== nextEff;
+              } catch {
+                return prevPin !== nextPin;
+              }
+            };
             if (!parsed.ok) {
               out.write(`${t.error(t.thinkingInvalid(parsed.value))}\n`);
             } else if (parsed.level === null) {
-              out.write(`${t.thinkingCurrent(sessionThinkingLevel())}\n`);
+              out.write(`${t.thinkingCurrent(sessionThinkingLevel(), info?.thinkingLevels)}\n`);
+            } else if (parsed.level === "default") {
+              if (session === null) {
+                if (pending !== null) delete pending.thinkingLevel;
+                pinAfterCreate = null;
+                out.write(`${t.thinkingHeldCleared()}\n`);
+              } else {
+                try {
+                  const prevPin = session.thinkingLevel;
+                  await pinThinkingLevel(client, session.sessionId, null);
+                  const { thinkingLevel: _dropped, ...rest } = session;
+                  session = rest;
+                  pinAfterCreate = null;
+                  const warnCompact = await resolveWarnCompact(prevPin, undefined);
+                  out.write(`${t.thinkingCleared(warnCompact)}\n`);
+                } catch (err) {
+                  out.write(`${t.error(err instanceof Error ? err.message : String(err))}\n`);
+                }
+              }
+            } else if (info !== undefined && !info.thinkingLevels.includes(parsed.level)) {
+              out.write(
+                `${t.error(t.thinkingUnsupported(info.modelId, parsed.level, info.thinkingLevels))}\n`,
+              );
             } else if (session === null) {
               if (pending !== null) pending.thinkingLevel = parsed.level;
               out.write(`${t.thinkingHeld(parsed.level)}\n`);
             } else {
               try {
+                const prevPin = session.thinkingLevel;
                 await pinThinkingLevel(client, session.sessionId, parsed.level);
                 session = { ...session, thinkingLevel: parsed.level };
                 pinAfterCreate = null;
-                out.write(`${t.thinkingSet(parsed.level)}\n`);
+                const warnCompact = await resolveWarnCompact(prevPin, parsed.level);
+                out.write(
+                  `${warnCompact ? t.thinkingSet(parsed.level) : t.thinkingSetImmediate(parsed.level)}\n`,
+                );
               } catch (err) {
                 out.write(`${t.error(err instanceof Error ? err.message : String(err))}\n`);
               }
@@ -987,6 +1200,20 @@ export function registerChatCommand(chat: Command, t: Messages): void {
               if (pending !== null) {
                 pending.provider = parsed.target.provider;
                 pending.modelId = parsed.target.modelId;
+                if (pending.thinkingLevel !== undefined) {
+                  const targetInfo = await findModelInfo(
+                    parsed.target.provider,
+                    parsed.target.modelId,
+                  );
+                  if (targetInfo !== undefined) {
+                    const clamped = clampThinkingLevel(
+                      pending.thinkingLevel,
+                      targetInfo.thinkingLevels,
+                    );
+                    if (clamped !== undefined) pending.thinkingLevel = clamped;
+                    else delete pending.thinkingLevel;
+                  }
+                }
               }
               out.write(
                 `${t.switchModelHeld(formatModelLabel(parsed.target.provider, parsed.target.modelId))}\n`,
@@ -1027,6 +1254,8 @@ export function registerChatCommand(chat: Command, t: Messages): void {
             view = null;
             renderer = newRenderer();
             resumable = false;
+            contextHasTurns = false;
+            lastContextThinkingLevel = undefined;
             out.write(`${t.clearDone()}\n`);
             continue;
           }
@@ -1046,9 +1275,13 @@ export function registerChatCommand(chat: Command, t: Messages): void {
               // line of feedback. endCompact settles the renderer's counters afterwards.
               const startedAt = Date.now();
               const sessionId = live().sessionId;
+              runCompactionOutcome = null;
               try {
                 await runTurn(() => client.request("POST", `/api/sessions/${sessionId}/compact`));
                 resumable = true;
+                if (runCompactionOutcome === null || runCompactionOutcome === "completed") {
+                  contextHasTurns = false;
+                }
               } catch (err) {
                 if (err instanceof ApiError && err.status === 409) {
                   out.write(`${t.compactNothing()}\n`);
@@ -1074,6 +1307,9 @@ export function registerChatCommand(chat: Command, t: Messages): void {
                   failed = true;
                 } else {
                   resumable = true;
+                  runSawRequest = false;
+                  runSawAbort = false;
+                  runCompactionOutcome = null;
                   // The goal's echo is its objective, which the typed /goal line holds.
                   renderer.expectInput(parsed.objective);
                   await runTurn(
@@ -1084,6 +1320,9 @@ export function registerChatCommand(chat: Command, t: Messages): void {
                       }),
                     { goal: true },
                   );
+                  if ((runSawRequest || !runSawAbort) && runCompactionOutcome !== "completed") {
+                    contextHasTurns = true;
+                  }
                 }
               }
             } else {
@@ -1106,7 +1345,13 @@ export function registerChatCommand(chat: Command, t: Messages): void {
                 failed = true;
               } else {
                 resumable = true;
+                runSawRequest = false;
+                runSawAbort = false;
+                runCompactionOutcome = null;
                 await runTurn(() => postMessage(text, [...composerModes]));
+                if ((runSawRequest || !runSawAbort) && runCompactionOutcome !== "completed") {
+                  contextHasTurns = true;
+                }
               }
             }
           } catch (err) {

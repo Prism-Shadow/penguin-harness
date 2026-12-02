@@ -22,6 +22,8 @@ const saved = (provider: string, modelId: string): ModelInfo => ({
   provider,
   modelId,
   isDefault: false,
+  thinkingLevels: [],
+  supportsThinkingOff: false,
   effective: { baseUrlSource: "none", clientTypeSource: "none", apiKeySource: "none" },
 });
 

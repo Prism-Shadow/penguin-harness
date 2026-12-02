@@ -1,8 +1,15 @@
 import { useCallback, useEffect } from "react";
 import type { ModelRefDto } from "@prismshadow/penguin-server/api";
 import { toastError, toastInfo, toastSuccess } from "@prismshadow/penguin-ui";
-import { S, api, onPluginConfigSaved, toastApiError } from "@prismshadow/penguin-web/internal";
 import {
+  S,
+  api,
+  machineForSession,
+  onPluginConfigSaved,
+  toastApiError,
+} from "@prismshadow/penguin-web/internal";
+import {
+  clampModelThinkingLevel,
   compactionTally,
   heldThinkingSwitch,
   modelLabel,
@@ -84,11 +91,32 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
   // authoritative here.
   const onPickTurnThinkingLevel = useCallback(
     (level: string) => {
+      const activeModelInfo = selected
+        ? models?.models.find((x) => sameModelRef(x, selected))
+        : undefined;
+      const supported = activeModelInfo?.thinkingLevels;
+      const nextEffective = level === "" ? agentThinkingLevel : level;
+      const tailHasReset = stream.model.items.some(
+        (it) =>
+          it.kind === "model_change" ||
+          (it.kind === "compaction" && !it.running && it.status === "completed"),
+      );
+      const prefixHasRequests = stream.prefixItems.some(
+        (it) => it.kind === "assistant_text" || it.kind === "thinking" || it.kind === "tool_call",
+      );
+      const hasContextRequests =
+        stream.model.hasContextRequests || (!tailHasReset && prefixHasRequests);
+      const currentWireLevel =
+        stream.model.hasContextRequests && stream.model.lastRequestThinkingLevel !== null
+          ? stream.model.lastRequestThinkingLevel
+          : sessionThinkingLevel(turnThinkingLevel, agentThinkingLevel, supported);
       if (
         needsThinkingSwitchConfirm(
           stream.model.items,
-          sessionThinkingLevel(turnThinkingLevel, agentThinkingLevel),
-          level,
+          currentWireLevel,
+          nextEffective,
+          supported,
+          hasContextRequests,
         )
       ) {
         setThinkingSwitch({ phase: "ask", level });
@@ -96,7 +124,15 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
         applyTurnThinkingLevel(level);
       }
     },
-    [stream.model, turnThinkingLevel, agentThinkingLevel, applyTurnThinkingLevel],
+    [
+      selected,
+      models,
+      stream.model,
+      stream.prefixItems,
+      turnThinkingLevel,
+      agentThinkingLevel,
+      applyTurnThinkingLevel,
+    ],
   );
 
   // Dialog choice 1 (recommended): compact first, then switch. The compaction is only
@@ -139,9 +175,11 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     applyTurnThinkingLevel(next.level);
     if (next.notice === "compacted") {
       toastSuccess(
-        S.chat.thinkingSwitchApplied(
-          thinkingLevelLabel(S.chat.thinkingLevelNames, next.level) ?? next.level,
-        ),
+        next.level === ""
+          ? S.chat.thinkingSwitchResetApplied
+          : S.chat.thinkingSwitchApplied(
+              thinkingLevelLabel(S.chat.thinkingLevelNames, next.level) ?? next.level,
+            ),
       );
     } else if (next.notice === "compaction-failed") {
       toastError(S.chat.thinkingSwitchCompactFailed);
@@ -240,10 +278,27 @@ export function useMainChatControls(scope: ReturnType<typeof useMainChatComposer
     const running = stream.model.contextModel;
     if (!selected || running === null || stream.loading) return;
     if (!sessionRowStale(running, selected)) return;
-    applySessionRow({ ...selected, provider: running.provider, modelId: running.modelId });
+    const targetSupported = models?.models.find((m) => sameModelRef(m, running))?.thinkingLevels;
+    const clampedPin =
+      selected.thinkingLevel !== undefined
+        ? clampModelThinkingLevel(selected.thinkingLevel, targetSupported)
+        : undefined;
+    const { thinkingLevel: _oldPin, ...restSelected } = selected;
+    applySessionRow({
+      ...restSelected,
+      provider: running.provider,
+      modelId: running.modelId,
+      ...(clampedPin !== undefined
+        ? { thinkingLevel: clampedPin as NonNullable<typeof selected.thinkingLevel> }
+        : {}),
+    });
+    void api
+      .getSession(selected.sessionId, machineForSession(selected.sessionId))
+      .then((res) => applySessionRow(res.session))
+      .catch(() => undefined);
     // `version` is the model's change signal.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stream.version, stream.model, stream.loading, selected, applySessionRow]);
+  }, [stream.version, stream.model, stream.loading, selected, models, applySessionRow]);
   return {
     ...scope,
     selectedId,

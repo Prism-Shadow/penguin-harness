@@ -64,8 +64,10 @@ import {
 import { S } from "../src/lib/strings";
 
 /** A saved model as GET /models sends it; the effective connection is irrelevant to these rules. */
-const dto = (m: Omit<ModelInfo, "effective" | "isDefault">): ModelInfo => ({
+const dto = (m: Partial<ModelInfo> & Pick<ModelInfo, "provider" | "modelId">): ModelInfo => ({
   isDefault: false,
+  thinkingLevels: [],
+  supportsThinkingOff: false,
   effective: { baseUrlSource: "none", clientTypeSource: "none", apiKeySource: "none" },
   ...m,
 });

@@ -97,6 +97,8 @@ const PROJECT: ProjectSummary = {
 const model = (m: Partial<ModelInfo> & Pick<ModelInfo, "provider" | "modelId">): ModelInfo => ({
   effective: { baseUrlSource: "model", clientTypeSource: "model", apiKeySource: "none" },
   isDefault: false,
+  thinkingLevels: [],
+  supportsThinkingOff: false,
   ...m,
 });
 

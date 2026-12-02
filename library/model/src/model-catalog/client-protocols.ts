@@ -1,13 +1,18 @@
 /**
- * What the UI needs to know about MMSP's clients: which client an entry reaches (MMSP's own
- * routedClientType, passed through), the path that client appends to its base URL, and the
- * protocol that carries fast mode on it. MMSP's credentials module answers the routing; the
- * catalog keeps no copy of it and adds only what MMSP exports nothing for (CLIENT_PROTOCOLS).
+ * What the UI and host layer need to know about MMSP's clients: which client an entry reaches
+ * (MMSP's own routedClientType, passed through), the path that client appends to its base URL,
+ * the protocol that carries fast mode on it, and the baseline thinking levels that client can
+ * express on the wire when per-model metadata is absent. MMSP's credentials module answers the
+ * routing; the catalog keeps no copy of it and adds only what MMSP exports nothing for
+ * (CLIENT_PROTOCOLS).
  *
- * A leaf: it imports MMSP's browser-safe credentials module and nothing of the catalog, so the
- * catalog, the environment-key previews and the browser may all read it.
+ * A leaf: it imports MMSP's browser-safe credentials module and core's browser-safe interfaces,
+ * and nothing of the catalog, so the catalog, the environment-key previews and the browser may
+ * all read it.
  */
 import { routedClientType } from "@prismshadow/mmsp/credentials";
+import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
+import { normalizeThinkingLevels } from "@prismshadow/penguin-core/interfaces";
 
 // MMSP's routing, passed through for browser code that reads the catalog: which client an entry
 // reaches (its pinned client type, else its id's family), or null where nothing routes.
@@ -23,39 +28,160 @@ export { routedClientType } from "@prismshadow/mmsp/credentials";
 export type FastModeProtocol = "openai" | "anthropic";
 
 /**
- * What the UI shows about each MMSP client, which MMSP exports nothing for: the path it appends
- * to its base URL (the models page's endpoint hint) and the protocol that carries `fast_mode`
- * (absent = the client rejects it, or the harness cannot tell what it does with it). Keyed by
- * the canonical client type MMSP's routedClientType returns; the catalog test holds it to the
- * client types MMSP's credentials module knows.
+ * vLLM chat-template profiles mirrored from MMSP's `openai-chat-vllm-adapter` `MODEL_THINKING_PROFILES`
+ * (substring-matched on lowercased `modelId` in this exact order). Boolean-only `enable_thinking`
+ * templates expose `["none", "medium"]`; `reasoning_effort` templates expose their distinct effort
+ * tiers alongside `"none"`; unmatched custom IDs expose `[]` unless overridden on the row.
+ */
+const VLLM_THINKING_PROFILES: ReadonlyArray<readonly [string, readonly ThinkingLevelName[]]> = [
+  ["qwen3.8-flash-next", ["none", "low", "medium", "xhigh"]],
+  ["qwen3.8-27b", ["none", "low", "medium", "xhigh"]],
+  ["qwen3.6-35b-a3b", ["none", "medium"]],
+  ["qwen3.5-0.8b", ["none", "medium"]],
+  ["qwen3.5-9b", ["none", "medium"]],
+  ["deepseek-v4-flash-vision-exp", ["none", "low", "high", "max"]],
+  ["deepseek-v4-pro", ["none", "high", "max"]],
+  ["deepseek-v4-flash", ["none", "high", "max"]],
+];
+
+/**
+ * What the UI and host layer know about each MMSP client, which MMSP exports nothing for: the path
+ * it appends to its base URL (the models page's endpoint hint), the protocol that carries
+ * `fast_mode` (absent = the client rejects it, or the harness cannot tell what it does with it),
+ * and the protocol baseline thinking levels when no explicit `thinking_levels` is stored on the
+ * model entry. Keyed by the canonical client type MMSP's routedClientType returns; the catalog test
+ * holds it to the client types MMSP's credentials module knows.
  */
 export const CLIENT_PROTOCOLS: Readonly<
-  Record<string, { path: string; fastMode?: FastModeProtocol }>
+  Record<
+    string,
+    {
+      path: string;
+      fastMode?: FastModeProtocol;
+      thinkingLevels: readonly ThinkingLevelName[];
+    }
+  >
 > = {
-  "openai-official": { path: "/responses", fastMode: "openai" },
-  "anthropic-official": { path: "/v1/messages", fastMode: "anthropic" },
-  "google-official": { path: "/v1beta/interactions", fastMode: "openai" },
-  "zai-official": { path: "/chat/completions" },
-  "moonshot-official": { path: "/chat/completions" },
-  "deepseek-official": { path: "/responses" },
-  "minimax-official": { path: "/responses", fastMode: "openai" },
-  "openai-responses": { path: "/responses", fastMode: "openai" },
-  "openai-chat": { path: "/chat/completions", fastMode: "openai" },
-  "openai-chat-vllm-adapter": { path: "/chat/completions", fastMode: "openai" },
-  "openai-embedding": { path: "/embeddings" },
-  "openai-image": { path: "/images/generations" },
-  "openai-speech": { path: "/audio/speech" },
-  "openai-transcription": { path: "/audio/transcriptions" },
-  "deepseek-webtool": { path: "/v1/tools" },
-  "deepseek-speech": { path: "/v1/tools/tts" },
-  "deepseek-transcription": { path: "/v1/tools/asr" },
-  "jina-webtool": { path: "/" },
-  "ant-messages": { path: "/v1/messages", fastMode: "anthropic" },
-  "google-genai": { path: "/v1beta/models" },
+  "openai-official": {
+    path: "/responses",
+    fastMode: "openai",
+    thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
+  },
+  "anthropic-official": {
+    path: "/v1/messages",
+    fastMode: "anthropic",
+    thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
+  },
+  "google-official": {
+    path: "/v1beta/interactions",
+    fastMode: "openai",
+    thinkingLevels: ["low", "medium", "high"],
+  },
+  "zai-official": {
+    path: "/chat/completions",
+    thinkingLevels: ["low", "high", "max"],
+  },
+  "moonshot-official": {
+    path: "/chat/completions",
+    thinkingLevels: ["none", "low", "high", "max"],
+  },
+  "deepseek-official": {
+    path: "/responses",
+    thinkingLevels: ["none", "low", "high", "max"],
+  },
+  "minimax-official": {
+    path: "/responses",
+    fastMode: "openai",
+    thinkingLevels: ["low", "medium", "high", "xhigh", "max"],
+  },
+  "openai-responses": {
+    path: "/responses",
+    fastMode: "openai",
+    thinkingLevels: ["low", "medium", "high"],
+  },
+  "openai-chat": { path: "/chat/completions", fastMode: "openai", thinkingLevels: [] },
+  "openai-chat-vllm-adapter": {
+    path: "/chat/completions",
+    fastMode: "openai",
+    thinkingLevels: [],
+  },
+  "openai-embedding": { path: "/embeddings", thinkingLevels: [] },
+  "openai-image": { path: "/images/generations", thinkingLevels: [] },
+  "openai-speech": { path: "/audio/speech", thinkingLevels: [] },
+  "openai-transcription": { path: "/audio/transcriptions", thinkingLevels: [] },
+  "deepseek-webtool": { path: "/v1/tools", thinkingLevels: [] },
+  "deepseek-speech": { path: "/v1/tools/tts", thinkingLevels: [] },
+  "deepseek-transcription": { path: "/v1/tools/asr", thinkingLevels: [] },
+  "jina-webtool": { path: "/", thinkingLevels: [] },
+  "ant-messages": {
+    path: "/v1/messages",
+    fastMode: "anthropic",
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
+  },
+  "google-genai": {
+    path: "/v1beta/models",
+    thinkingLevels: ["low", "medium", "high"],
+  },
   // An MMSP server: the client posts to {base}/stream. It forwards `fast_mode` to the server,
-  // whose upstream client decides, so the harness offers no toggle it cannot vouch for.
-  mmsp: { path: "/stream" },
+  // whose upstream client decides, so the harness offers no toggle it cannot vouch for; `UniConfig`
+  // forwards all thinking tiers verbatim unless a row pins its upstream model's subset.
+  mmsp: {
+    path: "/stream",
+    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
+  },
 };
+
+function isMistralHost(baseUrl?: string): boolean {
+  if (!baseUrl) return false;
+  try {
+    const host = new URL(baseUrl).hostname.toLowerCase();
+    return host === "mistral.ai" || host.endsWith(".mistral.ai");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Protocol-baseline thinking levels for a model entry when no explicit `thinking_levels` array is
+ * stored on disk, derived from MMSP's routed client type (and, on `openai-chat-vllm-adapter`, its
+ * matched chat-template profile, or Mistral's host plugin on `openai-chat`).
+ */
+export function protocolThinkingLevels(
+  modelId: string,
+  clientType?: string,
+  baseUrl?: string,
+): ThinkingLevelName[] {
+  const envClient = typeof process !== "undefined" ? process.env?.CLIENT_TYPE : undefined;
+  const named = clientType?.trim() ? clientType : envClient?.trim() ? envClient : null;
+  const routed = routedClientType(modelId, named);
+  if (routed === null) return [];
+  const lower = modelId.trim().toLowerCase();
+  if (routed === "openai-chat-vllm-adapter") {
+    const matched = VLLM_THINKING_PROFILES.find(([pattern]) => lower.includes(pattern));
+    return matched ? [...matched[1]] : [];
+  }
+  if (routed === "openai-chat" && isMistralHost(baseUrl) && lower.includes("magistral")) {
+    return ["low", "high", "xhigh", "max"];
+  }
+  const levels = CLIENT_PROTOCOLS[routed]?.thinkingLevels;
+  return levels ? [...levels] : [];
+}
+
+/**
+ * Effective canonically ordered thinking levels for a model row: explicit `thinkingLevels` when
+ * stored on the row (including `[]`), otherwise the row's resolved `protocolThinkingLevels`.
+ */
+export function effectiveThinkingLevels(entry: {
+  modelId: string;
+  clientType?: string;
+  baseUrl?: string;
+  thinkingLevels?: readonly ThinkingLevelName[];
+}): ThinkingLevelName[] {
+  if (entry.thinkingLevels !== undefined) {
+    return normalizeThinkingLevels(entry.thinkingLevels);
+  }
+  return protocolThinkingLevels(entry.modelId, entry.clientType, entry.baseUrl);
+}
 
 /**
  * Whether a model can carry fast mode at all, and on which protocol - `undefined` means no.

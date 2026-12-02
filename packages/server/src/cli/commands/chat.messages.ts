@@ -5,8 +5,6 @@ package). Field names and shapes are unchanged; the host's table spreads this fi
 
 import { DEFAULT_CHAT_THINKING_LEVELS } from "@prismshadow/penguin-core";
 
-const LEVEL_CHOICES = DEFAULT_CHAT_THINKING_LEVELS.join("|");
-
 export interface ChatText {
   chat: {
     desc: string;
@@ -54,14 +52,23 @@ export interface ChatText {
   /** `/goal` usage error (missing objective / malformed command). */
   goalUsage(): string;
 
-  /** `/thinking` with no argument: the level this Session is pinned to (by `--thinking` or `/thinking`), else the Agent's configured level. */
-  thinkingCurrent(level: string): string;
+  /** `/thinking` with no argument: the level this Session is pinned to (by `--thinking` or `/thinking`), else the configured/provider default. */
+  thinkingCurrent(level: string, supported?: readonly string[]): string;
 
-  /** `/thinking <level>` accepted: the Session is pinned to it, effective from the next request; the reply advises compacting first — a mid-context change invalidates the provider's cached context (never written to the Agent config). */
+  /** `/thinking <level>` accepted on a context with prior requests: advises compacting first — a mid-context change invalidates the provider's cached context (never written to the Agent config). */
   thinkingSet(level: string): string;
+
+  /** `/thinking <level>` accepted when no prior cached context is affected (zero-turn context or unchanged effective level). */
+  thinkingSetImmediate(level: string): string;
+
+  /** `/thinking default` or `/thinking unset`: clears the Session pin back to unpinned inheritance. */
+  thinkingCleared(hasPriorTurns?: boolean): string;
 
   /** `/thinking <level>` before the first message: the Session created then is pinned to it. */
   thinkingHeld(level: string): string;
+
+  /** `/thinking default` before the first message: clears any pending pin. */
+  thinkingHeldCleared(): string;
 
   /** Bare `/switch-model`: the Session's current model (a formatted label) plus the usage; a switch compacts first. */
   switchModelCurrent(model: string): string;
@@ -110,7 +117,7 @@ export const chatEn: ChatText = {
       "Show full tool output (by default long tool outputs are collapsed to their first and last lines; /verbose toggles it mid-chat)",
   },
 
-  chatThinkingConfigured: () => "agent default",
+  chatThinkingConfigured: () => "default",
 
   chatHints: () =>
     "Type a message to start a conversation; end a line with \\; typing while a task runs steers the agent; /goal runs a goal to completion; /compact to compact the context; /clear to start a fresh session; /thinking changes the thinking level; /switch-model <provider> <model_id> switches the model (compacting the context first); /verbose toggles full tool output; /exit to quit; and Ctrl-C interrupts the current conversation.",
@@ -141,14 +148,27 @@ export const chatEn: ChatText = {
 
   goalUsage: () => "Usage: /goal[:<budget>] <objective>  (e.g. /goal:500k fix all failing tests)",
 
-  thinkingCurrent: (level) =>
-    `[thinking] level: ${level} (this Session's) — change with /thinking <${LEVEL_CHOICES}>`,
+  thinkingCurrent: (level, supported) =>
+    supported !== undefined && supported.length === 0
+      ? `[thinking] level: ${level} — this model does not expose configurable thinking levels`
+      : `[thinking] level: ${level} (this Session's) — change with /thinking <${(supported ?? DEFAULT_CHAT_THINKING_LEVELS).join("|")}|default>`,
 
   thinkingSet: (level) =>
     `[thinking] level pinned to ${level} for this Session, effective from the next request — changing it invalidates the model's cached context, so /compact first is recommended (the Agent config is unchanged)`,
 
+  thinkingSetImmediate: (level) =>
+    `[thinking] level pinned to ${level} for this Session (the Agent config is unchanged)`,
+
+  thinkingCleared: (hasPriorTurns) =>
+    hasPriorTurns
+      ? "[thinking] Session pin cleared (following configured/provider default from the next request — /compact first is recommended if the effective level changed)"
+      : "[thinking] Session pin cleared (following configured/provider default)",
+
   thinkingHeld: (level) =>
     `[thinking] the new conversation will be pinned to ${level} (the Agent config is unchanged)`,
+
+  thinkingHeldCleared: () =>
+    "[thinking] the new conversation will follow the configured/provider default",
 
   switchModelCurrent: (model) =>
     `[model switch] current model: ${model} — switch with /switch-model <provider> <model_id> (the context is compacted on the current model first)`,
@@ -192,7 +212,7 @@ export const chatZh: ChatText = {
     verbose: "显示完整工具输出（缺省折叠过长的工具输出、只保留首尾数行；/verbose 可随时切换）",
   },
 
-  chatThinkingConfigured: () => "Agent 配置值",
+  chatThinkingConfigured: () => "默认",
 
   chatHints: () =>
     "输入消息发起对话；行尾 \\ 续行；运行中输入可插话引导；/goal 以目标模式运行至完成；/compact 压缩上下文；/clear 开启全新会话；/thinking 调整思考等级；/switch-model <provider> <model_id> 切换模型（先压缩上下文）；/verbose 切换完整工具输出；/exit 退出；Ctrl-C 中断对话。",
@@ -221,13 +241,24 @@ export const chatZh: ChatText = {
 
   goalUsage: () => "用法：/goal[:<预算>] <目标>（例如 /goal:500k 修复所有失败的测试）",
 
-  thinkingCurrent: (level) =>
-    `[思考] 当前等级：${level}（本 Session）——用 /thinking <${LEVEL_CHOICES}> 修改`,
+  thinkingCurrent: (level, supported) =>
+    supported !== undefined && supported.length === 0
+      ? `[思考] 当前等级：${level}——当前模型不提供可配置的思考等级`
+      : `[思考] 当前等级：${level}（本 Session）——用 /thinking <${(supported ?? DEFAULT_CHAT_THINKING_LEVELS).join("|")}|default> 修改`,
 
   thinkingSet: (level) =>
     `[思考] 本 Session 的等级已钉为 ${level}，下一轮请求起生效——更换思考等级会使模型缓存失效，建议先 /compact 压缩上下文（不改动 Agent 配置）`,
 
+  thinkingSetImmediate: (level) => `[思考] 本 Session 的等级已钉为 ${level}（不改动 Agent 配置）`,
+
+  thinkingCleared: (hasPriorTurns) =>
+    hasPriorTurns
+      ? "[思考] 已清除本 Session 的固定等级（下一轮起沿用默认配置——若生效等级变化，建议先 /compact 压缩上下文）"
+      : "[思考] 已清除本 Session 的固定等级（沿用默认配置）",
+
   thinkingHeld: (level) => `[思考] 新对话的等级将钉为 ${level}（不改动 Agent 配置）`,
+
+  thinkingHeldCleared: () => "[思考] 新对话将沿用默认配置",
 
   switchModelCurrent: (model) =>
     `[切换模型] 当前模型：${model}——用 /switch-model <provider> <model_id> 切换（会先用当前模型压缩上下文）`,

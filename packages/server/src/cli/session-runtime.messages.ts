@@ -66,6 +66,9 @@ export interface SessionRuntimeText {
   /** Invalid `--thinking` / `/thinking` value (lists the selectable levels). */
   thinkingInvalid(value: string): string;
 
+  /** `--thinking` or `/thinking` requested a level outside the active model's capability. */
+  thinkingUnsupported(model: string, value: string, supported: readonly string[]): string;
+
   /** 409 `task_in_progress` / `compacting`: the Session is busy (possibly driven from another surface). */
   switchModelBusy(): string;
 
@@ -112,6 +115,11 @@ export const sessionruntimeEn: SessionRuntimeText = {
 
   thinkingInvalid: (value) => `Invalid thinking level "${value}". Use ${EN_LEVELS}.`,
 
+  thinkingUnsupported: (model, value, supported) =>
+    supported.length > 0
+      ? `Thinking level "${value}" is not supported by ${model}. Supported levels: ${supported.join(", ")}.`
+      : `Model ${model} does not expose configurable thinking levels.`,
+
   switchModelBusy: () =>
     "[model switch] the Session is busy (a task or a compaction is running); switch once it finishes",
 
@@ -157,6 +165,11 @@ export const sessionruntimeZh: SessionRuntimeText = {
     `无效的 token 预算 "${value}"：应为正数，可带 k/m 后缀（500k、2m）。`,
 
   thinkingInvalid: (value) => `无效的思考等级 "${value}"。请使用 ${ZH_LEVELS}。`,
+
+  thinkingUnsupported: (model, value, supported) =>
+    supported.length > 0
+      ? `模型 ${model} 不支持思考等级 "${value}"。可用等级：${supported.join("、")}。`
+      : `模型 ${model} 不提供可配置的思考等级。`,
 
   switchModelBusy: () => "[切换模型] 会话正忙（任务或压缩进行中），请待其结束后再切换",
 

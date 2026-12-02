@@ -25,44 +25,81 @@
  * differs between the two — an English name already is its wire value.
  */
 
-/** All stored/wire levels, for display lookup (mirrors core's ThinkingLevelName). */
+/** All stored/wire levels, in canonical rank order (mirrors core's ThinkingLevelName). */
 export const THINKING_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
 
-/**
- * The levels the picker offers, in menu order: "none" is deliberately excluded (many models
- * don't support disabling thinking) — it can still be displayed (a stored legacy value) but
- * never picked. "max" carries no such caveat: MMSP maps every level onto the closest effort
- * the model supports and degrades silently where there is no such tier, so it is offered
- * like any other tier.
- */
-export const SELECTABLE_THINKING_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
+const POSITIVE_THINKING_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 /**
- * Effective thinking level for the draft picker's DISPLAY — the SAME chain core resolves
- * when a Session is created (core/src/agent.ts `configuredThinkingLevel`, the single rule):
- * the Agent's explicit `model.thinking_level` > the Project's `default_chat.thinking_level`
- * > the built-in "medium". Keep the two sites in sync. `agentLevel` is the raw agent-config
- * value ("" = no explicit override); `projectDefault` is `default_chat.thinking_level`
- * (undefined when the Project sets none). The picker shows this effective value; picking
- * still writes through to the AGENT config only — the project default is a fallback, never
- * overwritten by the picker.
+ * Model-agnostic settings surfaces (Project defaults, Agent runtime settings, org employee
+ * dialog, workbench bridge) offer all canonical thinking levels including "none". Model-bound
+ * composers filter against `ModelInfo.thinkingLevels`.
+ */
+export const SELECTABLE_THINKING_LEVELS = THINKING_LEVELS;
+
+/**
+ * Clamps a requested thinking level against a model's `supported` tier list (mirrors core's
+ * `clampThinkingLevel`):
+ * - `""` / `null` / `undefined` / unknown -> `undefined` (follow provider default).
+ * - `supported === undefined` -> `requested` (unconstrained / model-agnostic context).
+ * - `supported.length === 0` -> `undefined` (model exposes no configurable thinking).
+ * - `"none"` -> `"none"` when `supported` includes `"none"`, else `undefined` (mandatory
+ *   thinking: omit on wire rather than forcing a positive tier).
+ * - Positive tier -> exact match if supported, else nearest positive tier in `supported`
+ *   (ties broken upward; never clamps to `"none"`).
+ */
+export function clampModelThinkingLevel(
+  requested: string | null | undefined,
+  supported?: readonly string[],
+): string | undefined {
+  if (!requested || !(THINKING_LEVELS as readonly string[]).includes(requested)) return undefined;
+  if (supported === undefined) return requested;
+  if (supported.length === 0) return undefined;
+  if (requested === "none") {
+    return supported.includes("none") ? "none" : undefined;
+  }
+  const positives = POSITIVE_THINKING_LEVELS.filter((level) => supported.includes(level));
+  if (positives.length === 0) return undefined;
+  if ((positives as readonly string[]).includes(requested)) return requested;
+  const targetRank = (POSITIVE_THINKING_LEVELS as readonly string[]).indexOf(requested);
+  let best: string = positives[0]!;
+  let bestRank = (POSITIVE_THINKING_LEVELS as readonly string[]).indexOf(best);
+  let bestDist = Math.abs(bestRank - targetRank);
+  for (let i = 1; i < positives.length; i++) {
+    const candidate = positives[i]!;
+    const rank = (POSITIVE_THINKING_LEVELS as readonly string[]).indexOf(candidate);
+    const dist = Math.abs(rank - targetRank);
+    if (dist < bestDist || (dist === bestDist && rank > bestRank)) {
+      best = candidate;
+      bestRank = rank;
+      bestDist = dist;
+    }
+  }
+  return best;
+}
+
+/**
+ * Effective thinking level for the draft picker's DISPLAY — the SAME single-pass chain core
+ * resolves when a Session is created: the Agent's explicit `model.thinking_level` > the
+ * Project's `default_chat.thinking_level` > `""` (provider default), clamped ONCE against
+ * `supportedLevels` when supplied. When `"none"` clamps to `undefined` on a mandatory-thinking
+ * model, it yields `""` without falling back to lower tiers.
  */
 export function effectiveThinkingLevel(
   agentLevel: string,
   projectDefault: string | undefined,
+  supportedLevels?: readonly string[],
 ): string {
-  return agentLevel || (projectDefault ?? "medium");
+  const raw = agentLevel || (projectDefault ?? "");
+  return clampModelThinkingLevel(raw, supportedLevels) ?? "";
 }
 
 /**
  * Plain display label for a level from the localized name table (S.chat.thinkingLevelNames) —
  * the variant for surfaces that show a level already chosen, so it carries no wire-value
  * annotation; a dropdown row wraps this through `S.chat.thinkingLevelMenuName` instead.
- * Covers every stored level including "none" (so a legacy value displays sanely instead
- * of being rewritten or hidden). Returns null for anything else — including "" (an Agent
- * without an explicit override) and session_meta's "default" — so callers can render a
- * placeholder on the trigger and hide the session read-only tag instead of showing a raw
- * internal value.
+ * Covers every stored level including "none". Returns null for anything else — including ""
+ * (unset / provider default) and session_meta's "default".
  */
 export function thinkingLevelLabel(
   names: Readonly<Record<string, string>>,
@@ -74,16 +111,17 @@ export function thinkingLevelLabel(
 }
 
 /**
- * The level the ACTIVE-SESSION picker displays, and the one its sends carry.
- *
- * `pinned` is the Session's own stored level (`SessionInfo.thinkingLevel`, written by the
- * picker through PATCH — durable, so it survives a reload and a second tab); "" = never
- * pinned, and the picker then auto-follows `agentLevel`, the Agent config's level, exactly
- * as a brand-new session does. A pin wins from then on: later Agent-config edits no longer
- * move a session whose level the user chose explicitly.
+ * The level the ACTIVE-SESSION picker displays: single-pass `pinned || agentLevel` (where
+ * `agentLevel` is already the unclamped `Agent || Project` preference), clamped ONCE against
+ * `supportedLevels` when supplied.
  */
-export function sessionThinkingLevel(pinned: string, agentLevel: string): string {
-  return pinned || agentLevel;
+export function sessionThinkingLevel(
+  pinned: string,
+  agentLevel: string,
+  supportedLevels?: readonly string[],
+): string {
+  const raw = pinned || agentLevel;
+  return clampModelThinkingLevel(raw, supportedLevels) ?? "";
 }
 
 /**
@@ -137,7 +175,11 @@ export function trailingCompaction(items: ReadonlyArray<ThinkingSwitchItem>): {
  *   model switch: the context that switch opened has not been sent yet (see
  *   `trailingCompaction` for what counts).
  */
-export function prefixCacheAtRisk(items: ReadonlyArray<ThinkingSwitchItem>): boolean {
+export function prefixCacheAtRisk(
+  items: ReadonlyArray<ThinkingSwitchItem>,
+  hasContextRequests?: boolean,
+): boolean {
+  if (hasContextRequests === false) return false;
   const { compacted, before } = trailingCompaction(items);
   // Nothing but (at most) housekeeping rows: no billable history to protect.
   return before > 0 && !compacted;
@@ -159,9 +201,14 @@ export function needsThinkingSwitchConfirm(
   items: ReadonlyArray<ThinkingSwitchItem>,
   currentLevel: string,
   nextLevel: string,
+  supportedLevels?: readonly string[],
+  hasContextRequests?: boolean,
 ): boolean {
-  if (currentLevel !== "" && nextLevel === currentLevel) return false;
-  return prefixCacheAtRisk(items);
+  if (supportedLevels !== undefined && supportedLevels.length === 0) return false;
+  const curEff = clampModelThinkingLevel(currentLevel, supportedLevels) ?? "";
+  const nextEff = clampModelThinkingLevel(nextLevel, supportedLevels) ?? "";
+  if (curEff === nextEff) return false;
+  return prefixCacheAtRisk(items, hasContextRequests);
 }
 
 /**

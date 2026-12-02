@@ -2031,7 +2031,7 @@ describe("default_chat (new-chat defaults block)", () => {
     expect((await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID)).default_chat).toEqual(block);
   });
 
-  it("loads tolerantly: an invalid value drops that key, never the load", async () => {
+  it("loads tolerantly: an invalid value drops that key, never the load (while 'none' is accepted)", async () => {
     const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(
@@ -2041,12 +2041,17 @@ describe("default_chat (new-chat defaults block)", () => {
         'agent_id = "default_agent"',
         "workspace = 3", // wrong type -> dropped
         'approval_mode = "yolo"', // unknown enum -> dropped
-        'thinking_level = "none"', // "none" is never a project default -> dropped
+        'thinking_level = "turbo"', // unknown enum -> dropped
       ].join("\n") + "\n",
       "utf8",
     );
     const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
     expect(loaded.default_chat).toEqual({ agent_id: "default_agent" });
+
+    await fs.writeFile(file, '[default_chat]\nthinking_level = "none"\n', "utf8");
+    expect((await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID)).default_chat).toEqual({
+      thinking_level: "none",
+    });
   });
 
   it("drops the block entirely when it is not a table or nothing valid remains", async () => {

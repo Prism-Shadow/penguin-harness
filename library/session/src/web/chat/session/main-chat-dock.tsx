@@ -1,5 +1,5 @@
 import { agentSettingsPath as agentPagePath } from "@prismshadow/penguin-web/internal";
-import { sessionThinkingLevel } from "@prismshadow/penguin-web/internal-hub";
+import { sameModelRef, sessionThinkingLevel } from "@prismshadow/penguin-web/internal-hub";
 import { useCallback } from "react";
 
 import { useDockMount, closedDockView, dockViews } from "../../dock";
@@ -84,7 +84,11 @@ export function useMainChatDock(scope: ReturnType<typeof useMainChatActions>) {
     models,
     onChangePermission,
     modeSaving,
-    parentThinkingLevel: sessionThinkingLevel(turnThinkingLevel, agentThinkingLevel),
+    parentThinkingLevel: sessionThinkingLevel(
+      turnThinkingLevel,
+      agentThinkingLevel,
+      selected ? models?.models.find((m) => sameModelRef(m, selected))?.thinkingLevels : undefined,
+    ),
     fileOpenRequest,
     settledTurnSignal,
     addComposerReference,

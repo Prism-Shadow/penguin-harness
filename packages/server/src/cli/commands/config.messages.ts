@@ -23,6 +23,8 @@ export interface ConfigText {
     addNoVision: string;
     addFastMode: string;
     addNoFastMode: string;
+    addThinkingLevels: string;
+    addClearThinkingLevels: string;
     fastModeUnsupported: (ref: string) => string;
     addPriceCacheRead: string;
     addPriceCacheWrite: string;
@@ -167,6 +169,10 @@ export const configEn: ConfigText = {
     addFastMode:
       "Enable fast mode: faster output at premium pricing (models without a fast tier reject requests carrying it)",
     addNoFastMode: "Disable fast mode (the default); omit both to keep current",
+    addThinkingLevels:
+      "Comma-separated supported thinking levels (none, low, medium, high, xhigh, max), or empty string for none configurable",
+    addClearThinkingLevels:
+      "Remove the stored thinking_levels list so the model inherits its protocol baseline",
     fastModeUnsupported: (ref: string): string =>
       `Warning: ${ref} cannot serve fast mode — MMSP's client for it rejects the parameter, so its requests will fail. Re-run with --no-fast-mode to turn it off.`,
     addPriceCacheRead: "Price per 1M tokens: cache read (USD)",
@@ -323,6 +329,9 @@ export const configZh: ConfigText = {
     addNoVision: "标注该模型不支持图片输入；两者都不给则保留原值",
     addFastMode: "开启快速模式：输出更快、按溢价计费（不支持 fast 档位的模型会拒绝请求）",
     addNoFastMode: "关闭快速模式（缺省即关闭）；两者都不给则保留原值",
+    addThinkingLevels:
+      "支持的思考等级列表（逗号分隔：none、low、medium、high、xhigh、max；传空字符串表示不提供可配置的思考等级）",
+    addClearThinkingLevels: "清除已存的 thinking_levels 列表，恢复沿用协议基线",
     fastModeUnsupported: (ref: string): string =>
       `警告：${ref} 不支持快速模式——MMSP 为它选用的 client 会拒绝该参数，其请求都会失败。请用 --no-fast-mode 重新执行以关闭。`,
     addPriceCacheRead: "每百万 token 价格：缓存命中（USD）",

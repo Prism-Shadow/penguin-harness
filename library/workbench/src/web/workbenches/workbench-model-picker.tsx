@@ -21,6 +21,7 @@ type Request = { id: string; op: "choose" | "get"; current: ModelRefDto | null }
 type ThinkingOptions = {
   defaultLevel: string;
   title: string;
+  resetLabel?: string;
   names: Readonly<Record<string, string>>;
   options: Array<{ value: string; label: string }>;
 };
@@ -115,22 +116,30 @@ export function WorkbenchModelPicker({
       if (data.type !== CHAT_MODEL_MESSAGE) return;
       if (data.op === "thinking") {
         const id = data.id;
+        const current = modelRefOf(data.current);
         answer(id, { accepted: true });
         void Promise.all([
           api.getAgentConfig(projectId, agentId, machineId),
-          api.getChatDefaults(projectId, machineId),
+          api.getChatDefaults(projectId, machineId).catch(() => ({ thinkingLevel: undefined })),
+          catalog(false),
         ]).then(
-          ([agent, defaults]) => {
+          ([agent, defaults, models]) => {
+            const ref = current ?? models.defaultModel;
+            const row = ref ? models.models.find((model) => sameModelRef(model, ref)) : undefined;
+            const supported = row?.thinkingLevels ?? [];
+            const allowed = SELECTABLE_THINKING_LEVELS.filter((value) => supported.includes(value));
             const names = S.chat.thinkingLevelNames;
             answer(id, {
               thinking: {
                 defaultLevel: effectiveThinkingLevel(
                   agent.config.model?.thinkingLevel ?? "",
                   defaults.thinkingLevel,
+                  supported,
                 ),
                 title: S.chat.thinkingLevel,
+                resetLabel: S.chat.thinkingResetToDefault,
                 names,
-                options: SELECTABLE_THINKING_LEVELS.map((value) => ({
+                options: allowed.map((value) => ({
                   value,
                   label: S.chat.thinkingLevelMenuName(names[value] ?? value, value),
                 })),

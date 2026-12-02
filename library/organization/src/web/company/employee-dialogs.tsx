@@ -22,7 +22,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 
 import type {
-  AgentModelConfigDto,
+  AgentModelConfigUpdate,
   OrgEmployeeItem,
   OrgHireRequest,
   PluginItem,
@@ -495,9 +495,9 @@ interface ThinkingLevelReading {
 const levelName = (level: string): string =>
   thinkingLevelLabel(S.chat.thinkingLevelNames, level) ?? level;
 
-/** Where the menu starts for a level in effect: that level, or the default tier for one the menu does not offer ("none"). */
-const menuLevel = (effective: string): string =>
-  (SELECTABLE_THINKING_LEVELS as readonly string[]).includes(effective) ? effective : "medium";
+/** Where the menu starts for an Agent's own stored level ("" = unset). */
+const menuLevel = (own: string): string =>
+  own === "" || (SELECTABLE_THINKING_LEVELS as readonly string[]).includes(own) ? own : "";
 
 /** The single-field edit's typing: what its close asks about. */
 const EMPLOYEE_EDIT_SCOPE = "employee-edit";
@@ -536,7 +536,7 @@ export function EmployeeEditDialog({
       : edit === "thinkingLevel"
         ? levels === null
           ? ""
-          : menuLevel(levels.effective)
+          : menuLevel(levels.own)
         : (employee.reportsTo ?? managers[0]?.agentId ?? "");
   const [value, setValue] = useState(opening);
   const [busy, setBusy] = useState(false);
@@ -571,7 +571,7 @@ export function EmployeeEditDialog({
           effective,
           pinned: thinkingLevelLabel(S.chat.thinkingLevelNames, pin) === null ? "" : pin,
         });
-        setValue(menuLevel(effective));
+        setValue(menuLevel(own));
       },
       (e: unknown) => {
         if (cancelled) return;
@@ -615,7 +615,14 @@ export function EmployeeEditDialog({
         await api.putAgentConfig(
           projectId,
           employee.agentId,
-          { config: { model: { thinkingLevel: value as AgentModelConfigDto["thinkingLevel"] } } },
+          {
+            config: {
+              model: {
+                thinkingLevel:
+                  value === "" ? null : (value as AgentModelConfigUpdate["thinkingLevel"]),
+              },
+            },
+          },
           null,
         );
         toastSuccess(S.common.saved);
@@ -725,7 +732,11 @@ export function EmployeeEditDialog({
                 levels === null
                   ? "…"
                   : levels.own === ""
-                    ? S.company.chart.thinkingLevelDefault(levelName(levels.effective))
+                    ? S.company.chart.thinkingLevelDefault(
+                        levels.effective === ""
+                          ? S.chat.thinkingDefault
+                          : levelName(levels.effective),
+                      )
                     : levelName(levels.own)
               }
             />
@@ -741,6 +752,7 @@ export function EmployeeEditDialog({
                 disabled={levels === null}
                 onChange={(e) => setValue(e.target.value)}
               >
+                <option value="">{S.chat.thinkingNotSet}</option>
                 {SELECTABLE_THINKING_LEVELS.map((level) => (
                   <option key={level} value={level}>
                     {levelName(level)}

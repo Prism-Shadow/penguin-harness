@@ -158,9 +158,17 @@ export function createMainChatView(
       {...(models?.defaultModel !== undefined ? { defaultModel: models.defaultModel } : {})}
       onSwitchModel={onSwitchModel}
       onPickSessionModel={onPickSessionModel}
-      // Display value: the level pinned on this Session, else the Agent config's level
-      // (auto-follow while unpinned; the send path uses the raw pin — see onSend).
-      turnThinkingLevel={sessionThinkingLevel(turnThinkingLevel, agentThinkingLevel)}
+      // Display value: the level pinned on this Session, else the Agent/Project default
+      // (clamped once against the active model's thinkingLevels).
+      turnThinkingLevel={sessionThinkingLevel(
+        turnThinkingLevel,
+        agentThinkingLevel,
+        modelInfo?.thinkingLevels,
+      )}
+      {...(modelInfo?.thinkingLevels !== undefined
+        ? { supportedThinkingLevels: modelInfo.thinkingLevels }
+        : {})}
+      thinkingPinned={Boolean(turnThinkingLevel)}
       // Guarded: a mid-chat change stages behind the prefix-cache confirm dialog (issue #310).
       onChangeTurnThinkingLevel={onPickTurnThinkingLevel}
       {...(contextWindow !== undefined ? { contextWindow } : {})}

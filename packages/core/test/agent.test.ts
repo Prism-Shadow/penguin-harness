@@ -344,6 +344,7 @@ describe("Agent.createSession model reference ((provider, model_id) pair)", () =
       workspaceDir: ws,
       modelId: "claude-sonnet-4-6",
       provider: "anthropic",
+      thinkingLevel: "medium",
     });
     try {
       expect(vendor.provider).toBe("anthropic");
@@ -397,12 +398,21 @@ describe("Agent.createSession thinking level (explicit option wins over the Agen
       .deps.llm.defaultThinkingLevel;
   };
 
-  it("falls back to the Agent config for the llm default", async () => {
+  it("falls back to the Agent config for the llm default, and stays undefined when unset", async () => {
     const agent = await createAgent();
-    // The seeded Agent config pins thinking_level "medium" — the only source when no option is given.
-    expect(agent.state.systemConfig.model?.thinking_level).toBe("medium");
+    // Freshly seeded Agents omit model.thinking_level so unconfigured Sessions stay unset.
+    expect(agent.state.systemConfig.model?.thinking_level).toBeUndefined();
     const ws = path.join(tmpRoot, "ws-thinking-default");
     await fs.mkdir(ws, { recursive: true });
+    const unconfigured = await agent.createSession({ workspaceDir: ws });
+    try {
+      expect(await defaultLevelOf(unconfigured)).toBeUndefined();
+    } finally {
+      unconfigured.dispose();
+    }
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...(cfg.model ?? {}), thinking_level: "medium" };
+    });
     const session = await agent.createSession({ workspaceDir: ws });
     try {
       expect(await defaultLevelOf(session)).toBe("medium");
@@ -446,34 +456,37 @@ describe("Agent.createSession thinking level (explicit option wins over the Agen
     }
   });
 
-  it("Agent explicit level wins over the project default; built-in medium is the last resort", async () => {
+  it("Agent explicit level wins over the project default; unset when neither is configured", async () => {
     const cfg = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
     cfg.default_chat = { thinking_level: "low" };
     await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, cfg);
     const agent = await createAgent();
+    await patchSystemConfig((c) => {
+      c.model = { ...(c.model ?? {}), thinking_level: "medium" };
+    });
     const ws = path.join(tmpRoot, "ws-thinking-chain");
     await fs.mkdir(ws, { recursive: true });
-    // The seeded config's explicit "medium" beats the project's "low".
+    // Explicit Agent "medium" beats the project's "low".
     const explicit = await agent.createSession({ workspaceDir: ws });
     try {
       expect(await defaultLevelOf(explicit)).toBe("medium");
     } finally {
       explicit.dispose();
     }
-    // No explicit level and no project default -> the built-in "medium". Both halves of
+    // No explicit level and no project default -> undefined (omitted on wire). Both halves of
     // the chain are read from disk when a context opens, so the SAME Agent object sees the
     // Project config edited underneath it.
     const noDefault = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
     delete noDefault.default_chat;
     await saveProjectConfig(tmpRoot, DEFAULT_PROJECT_ID, noDefault);
-    await patchSystemConfig((cfg) => {
-      delete cfg.model?.thinking_level;
+    await patchSystemConfig((c) => {
+      delete c.model?.thinking_level;
     });
-    const builtin = await agent.createSession({ workspaceDir: ws });
+    const unconfigured = await agent.createSession({ workspaceDir: ws });
     try {
-      expect(await defaultLevelOf(builtin)).toBe("medium");
+      expect(await defaultLevelOf(unconfigured)).toBeUndefined();
     } finally {
-      builtin.dispose();
+      unconfigured.dispose();
     }
   });
 });
@@ -575,6 +588,7 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       workspaceDir: ws,
       modelId: "claude-sonnet-4-6",
       provider: "anthropic",
+      thinkingLevel: "medium",
     });
     const runner = lastSpawnedRunner();
     try {
@@ -672,9 +686,13 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
   });
 
   it("makes a cross-agent child follow the parent session, not its own Agent config", async () => {
-    // Seed the second Agent first (spawn verifies its system_config exists); its own seeded
-    // config (thinking "medium") and the Project default model must both lose to the parent.
+    // Seed the second Agent first (spawn verifies its system_config exists) and give it its own
+    // thinking_level ("medium") which must lose to the parent's "xhigh".
     await createAgent({ agentId: "helper_agent" });
+    const helperCfgPath = systemConfigPath(tmpRoot, DEFAULT_PROJECT_ID, "helper_agent");
+    const helperCfg = parseYaml(await fs.readFile(helperCfgPath, "utf8")) as SystemConfig;
+    helperCfg.model = { ...(helperCfg.model ?? {}), thinking_level: "medium" };
+    await fs.writeFile(helperCfgPath, stringifyYaml(helperCfg), "utf8");
     const agent = await createAgent();
     await patchSystemConfig((cfg) => {
       cfg.model = { ...(cfg.model ?? {}), thinking_level: "xhigh" };
@@ -766,6 +784,7 @@ describe("run_subagent spawning follows the PARENT session (never the Project de
       workspaceDir: ws,
       modelId: "claude-sonnet-4-6",
       provider: "anthropic",
+      thinkingLevel: "medium",
     });
     const runner = lastSpawnedRunner();
     const handle = await runner.spawn({});
@@ -1304,11 +1323,19 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
     const levelOf = (session: { metaMessage: AmspRecord }) =>
       (session.metaMessage.payload as { thinking_level?: string }).thinking_level;
 
-    // The seeded config pins "medium"; a `null` pin (a subagent whose parent has none) runs
-    // without a level. Neither is recorded: the level is a per-request parameter.
+    // Unconfigured agents leave thinkingLevel undefined (provider default); an explicit Agent
+    // config sets the LLM base, and a `null` pin (a subagent whose parent has none) suppresses
+    // even that config default. None of them is recorded in `session_meta`.
+    const unconfigured = await agent.createSession({ workspaceDir: ws });
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...(cfg.model ?? {}), thinking_level: "medium" };
+    });
     const configured = await agent.createSession({ workspaceDir: ws });
     const unlevelled = await agent.createSession({ workspaceDir: ws, thinkingLevel: null });
     try {
+      await bootstrapped(unconfigured);
+      expect(lastBuilt()!.thinkingLevel).toBeUndefined();
+      expect(levelOf(unconfigured)).toBeUndefined();
       await bootstrapped(configured);
       expect(lastBuilt()!.thinkingLevel).toBe("medium");
       expect(levelOf(configured)).toBeUndefined();
@@ -1316,6 +1343,7 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
       expect(lastBuilt()!.thinkingLevel).toBeUndefined();
       expect(levelOf(unlevelled)).toBeUndefined();
     } finally {
+      unconfigured.dispose();
       configured.dispose();
       unlevelled.dispose();
     }
@@ -1361,6 +1389,9 @@ describe("Agent model contexts are assembled from the Agent State on disk, at ev
 
   it("thinkingLevel is plain engine state: an assignment rides requests while contexts keep their config base", async () => {
     const agent = await createAgent();
+    await patchSystemConfig((cfg) => {
+      cfg.model = { ...(cfg.model ?? {}), thinking_level: "medium" };
+    });
     const ws = path.join(tmpRoot, "ws-thinking-pin");
     await fs.mkdir(ws, { recursive: true });
     const levelOf = (session: { metaMessage: AmspRecord }) =>

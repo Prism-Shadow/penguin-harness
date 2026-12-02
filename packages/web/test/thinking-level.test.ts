@@ -16,6 +16,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  clampModelThinkingLevel,
   compactionSettledSince,
   compactionTally,
   effectiveThinkingLevel,
@@ -51,15 +52,38 @@ describe("thinkingLevelLabel", () => {
   });
 });
 
-describe("effectiveThinkingLevel (draft picker display — mirrors core agent.ts)", () => {
-  it("resolves Agent explicit > project default_chat > built-in medium, the same chain core applies", () => {
-    // Agent's explicit level always wins — including over a set project default.
+describe("clampModelThinkingLevel (mirrors core clampThinkingLevel)", () => {
+  it("keeps unset/unknown levels as undefined and leaves unconstrained contexts untouched", () => {
+    expect(clampModelThinkingLevel("", ["low", "high"])).toBeUndefined();
+    expect(clampModelThinkingLevel(null, ["low", "high"])).toBeUndefined();
+    expect(clampModelThinkingLevel("ultra", ["low", "high"])).toBeUndefined();
+    expect(clampModelThinkingLevel("xhigh", undefined)).toBe("xhigh");
+  });
+
+  it("omits thinking on non-reasoning models ([]), and omits 'none' on mandatory-thinking models", () => {
+    expect(clampModelThinkingLevel("high", [])).toBeUndefined();
+    expect(clampModelThinkingLevel("none", ["low", "medium", "high"])).toBeUndefined();
+    expect(clampModelThinkingLevel("none", ["none", "low", "medium", "high"])).toBe("none");
+  });
+
+  it("clamps positive tiers to the nearest positive tier, breaking ties upward and never landing on 'none'", () => {
+    expect(clampModelThinkingLevel("low", ["none", "high"])).toBe("high");
+    expect(clampModelThinkingLevel("medium", ["low", "high", "max"])).toBe("high");
+    expect(clampModelThinkingLevel("xhigh", ["low", "high", "max"])).toBe("max");
+    expect(clampModelThinkingLevel("max", ["none", "low", "medium", "high"])).toBe("high");
+  });
+});
+
+describe("effectiveThinkingLevel (draft picker display — mirrors core single-pass resolution)", () => {
+  it("resolves Agent explicit > project default_chat > unset (''), clamping once against model capabilities", () => {
     expect(effectiveThinkingLevel("high", "low")).toBe("high");
-    expect(effectiveThinkingLevel("none", "low")).toBe("none"); // a stored legacy "none" is explicit too
-    // No explicit agent level ("") -> the project default.
+    expect(effectiveThinkingLevel("none", "low")).toBe("none");
     expect(effectiveThinkingLevel("", "low")).toBe("low");
-    // Neither -> the built-in "medium" (the documented Agent default).
-    expect(effectiveThinkingLevel("", undefined)).toBe("medium");
+    expect(effectiveThinkingLevel("", undefined)).toBe("");
+    // Single-pass: Agent 'none' on a mandatory-thinking model yields '' (provider default),
+    // never falling back to the Project's 'high'.
+    expect(effectiveThinkingLevel("none", "high", ["low", "medium", "high"])).toBe("");
+    expect(effectiveThinkingLevel("", "medium", ["low", "high", "max"])).toBe("high");
   });
 });
 
@@ -125,6 +149,15 @@ describe("prefixCacheAtRisk (issue #310 — provider prefix cache over the exist
     expect(prefixCacheAtRisk([user, reply, stats, compactionDone, connect])).toBe(false);
     expect(prefixCacheAtRisk([user, reply, connect])).toBe(true);
   });
+
+  it("an aborted bootstrap before any model request leaves hasContextRequests false — safe to switch", () => {
+    const connectAborted: ThinkingSwitchItem = { kind: "mcp_connect", running: false };
+    const abort: ThinkingSwitchItem = { kind: "abort" };
+    expect(prefixCacheAtRisk([user, connectAborted, abort], false)).toBe(false);
+    expect(
+      needsThinkingSwitchConfirm([user, connectAborted, abort], "medium", "high", undefined, false),
+    ).toBe(false);
+  });
 });
 
 describe("needsThinkingSwitchConfirm (mid-chat switch guard for the session picker)", () => {
@@ -149,6 +182,14 @@ describe("needsThinkingSwitchConfirm (mid-chat switch guard for the session pick
 
   it("no dialog right after a successful compaction (the advised flow: /compact, then switch)", () => {
     expect(needsThinkingSwitchConfirm([...history, compactionDone], "medium", "high")).toBe(false);
+  });
+
+  it("never warns on non-reasoning models ([]), or when the clamped effective tier does not change", () => {
+    expect(needsThinkingSwitchConfirm(history, "", "high", [])).toBe(false);
+    expect(needsThinkingSwitchConfirm(history, "xhigh", "max", ["low", "medium", "high"])).toBe(
+      false,
+    );
+    expect(needsThinkingSwitchConfirm(history, "none", "", ["low", "medium", "high"])).toBe(false);
   });
 });
 
