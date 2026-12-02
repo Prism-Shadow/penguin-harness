@@ -151,23 +151,27 @@ export function WebUiStateTreeProvider(props: WebUiStateTreeProviderProps) {
   useLayoutEffect(() => {
     existingRef.current = existing;
   }, [existing]);
-  const disposeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pendingDisposal = useRef<{
+    store: WebUiStateTreeStore;
+    timer: ReturnType<typeof setTimeout>;
+  } | null>(null);
   useEffect(() => {
     if (existing !== undefined) {
       // If the caller handed our previously owned store back as the supplied prop, cancel any
-      // pending disposal and relinquish ownership without disposing it.
+      // pending disposal for it and relinquish ownership without disposing it.
       if (existing === lazy.current) {
-        if (disposeTimer.current !== null) {
-          clearTimeout(disposeTimer.current);
-          disposeTimer.current = null;
+        if (pendingDisposal.current?.store === existing) {
+          clearTimeout(pendingDisposal.current.timer);
+          pendingDisposal.current = null;
         }
         lazy.current = null;
       }
       return;
     }
-    if (disposeTimer.current !== null) {
-      clearTimeout(disposeTimer.current);
-      disposeTimer.current = null;
+    // Only cancel a pending disposal if StrictMode is replaying mount for the exact same owned store.
+    if (pendingDisposal.current !== null && pendingDisposal.current.store === lazy.current) {
+      clearTimeout(pendingDisposal.current.timer);
+      pendingDisposal.current = null;
     }
     return () => {
       const owned = lazy.current;
@@ -175,11 +179,21 @@ export function WebUiStateTreeProvider(props: WebUiStateTreeProviderProps) {
         if (existingRef.current === owned) lazy.current = null;
         return;
       }
-      disposeTimer.current = setTimeout(() => {
-        disposeTimer.current = null;
+      // Switching to a different supplied store immediately relinquishes lazy.current so a
+      // subsequent render removing the store prop creates a fresh store instead of grabbing the
+      // dying one, while StrictMode unmount (existingRef.current === undefined) keeps lazy.current
+      // intact until the timer fires or the replayed mount cancels it.
+      if (existingRef.current !== undefined) {
+        lazy.current = null;
+      }
+      const timer = setTimeout(() => {
+        if (pendingDisposal.current?.timer === timer) {
+          pendingDisposal.current = null;
+        }
         if (lazy.current === owned) lazy.current = null;
         owned.dispose();
       }, 0);
+      pendingDisposal.current = { store: owned, timer };
     };
   }, [existing]);
 

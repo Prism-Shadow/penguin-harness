@@ -857,6 +857,7 @@ describe("R4 deferred view-transition sync & same-store handoff", () => {
       const router = createBrowserRouter([{ path: "/chat/:id", element: h(SimpleChat) }], {
         window,
       });
+      let unmounted = false;
       const mounted = await mount(
         h(
           WebUiStateTreeProvider,
@@ -886,11 +887,13 @@ describe("R4 deferred view-transition sync & same-store handoff", () => {
         // Now unmount the bridge before callback C fires (simulating a locale remount over the
         // surviving store): invoking stale callback C after unmount must NOT write to store.
         await mounted.unmount();
+        unmounted = true;
         await run(() => {
           void callbacks[1]!();
         });
         expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
       } finally {
+        if (!unmounted) await mounted.unmount();
         for (const r of finishResolvers) r();
         router.dispose();
       }
@@ -922,5 +925,232 @@ describe("R4 deferred view-transition sync & same-store handoff", () => {
       owned.setScopeResource("chat/keep", "q1", { status: "ready", data: 123 }, { token: token! }),
     ).toBe(true);
     owned.dispose();
+  });
+
+  it("R6 MAJOR-1 & MAJOR-2: unrelated document.startViewTransition cannot steal pending router VT and superseded VT B cannot commit over non-VT C", async () => {
+    const store = createWebUiStateTree();
+    const callbacks: Array<() => Promise<void> | void> = [];
+    const finishResolvers: Array<() => void> = [];
+    const origVt = document.startViewTransition;
+    const stubVt = ((cb?: ViewTransitionUpdateCallback | StartViewTransitionOptions) => {
+      const fn = typeof cb === "function" ? cb : cb?.update;
+      if (fn) callbacks.push(fn);
+      let resolveFinished!: () => void;
+      const finished = new Promise<void>((r) => {
+        resolveFinished = r;
+      });
+      finishResolvers.push(resolveFinished);
+      const resolved = Promise.resolve();
+      return {
+        finished,
+        ready: resolved,
+        updateCallbackDone: resolved,
+        skipTransition: () => {
+          resolveFinished();
+        },
+        types: new Set<string>(),
+      } as unknown as ViewTransition;
+    }) as Document["startViewTransition"];
+    document.startViewTransition = stubVt;
+
+    function SimpleChat() {
+      const { id } = useParams();
+      const scope = useActiveScope();
+      return h("div", { id: "vt-r6", "data-param": id, "data-scope": scope });
+    }
+
+    try {
+      window.history.replaceState(null, "", "/chat/A");
+      const router = createBrowserRouter([{ path: "/chat/:id", element: h(SimpleChat) }], {
+        window,
+      });
+      const mounted = await mount(
+        h(
+          WebUiStateTreeProvider,
+          { store },
+          h(
+            WebUiRouterNavigationBridge,
+            { router },
+            h(RouterProvider, { router, useTransitions: false }),
+          ),
+        ),
+      );
+      try {
+        // Global document.startViewTransition must NOT be mutated by the bridge.
+        expect(document.startViewTransition).toBe(stubVt);
+
+        // Start a VT navigation to B, and trigger an unrelated document.startViewTransition call.
+        await run(async () => {
+          await router.navigate("/chat/B", { viewTransition: true });
+        });
+        let unrelatedRan = false;
+        document.startViewTransition(() => {
+          unrelatedRan = true;
+        });
+        expect(callbacks.length).toBe(2);
+        // Running the unrelated callback must NOT sync store to chat/B.
+        await run(() => {
+          void callbacks[1]!();
+        });
+        expect(unrelatedRan).toBe(true);
+        expect(store.getState().global.navigation.activeScopeKey).toBe("chat/A");
+
+        // Now interrupt VT B with a non-VT navigation to C: C commits immediately.
+        await run(async () => {
+          await router.navigate("/chat/C");
+        });
+        expect(store.getState().global.navigation.activeScopeKey).toBe("chat/C");
+        expect(document.getElementById("vt-r6")?.dataset.param).toBe("C");
+
+        // Invoking stale VT B callback afterwards must NEITHER overwrite store NOR commit route B.
+        await run(() => {
+          void callbacks[0]!();
+        });
+        expect(store.getState().global.navigation.activeScopeKey).toBe("chat/C");
+        expect(document.getElementById("vt-r6")?.dataset.param).toBe("C");
+      } finally {
+        await mounted.unmount();
+        for (const r of finishResolvers) r();
+        router.dispose();
+      }
+    } finally {
+      document.startViewTransition = origVt;
+      window.history.replaceState(null, "", "/");
+      store.dispose();
+    }
+  });
+
+  it("R6 MAJOR-3: a throwing store subscriber does not block non-VT or VT route commits", async () => {
+    const store = createWebUiStateTree();
+    const callbacks: Array<() => Promise<void> | void> = [];
+    const finishResolvers: Array<() => void> = [];
+    const origVt = document.startViewTransition;
+    const origQueueMicrotask = globalThis.queueMicrotask;
+    const reportedErrors: unknown[] = [];
+
+    document.startViewTransition = ((
+      cb?: ViewTransitionUpdateCallback | StartViewTransitionOptions,
+    ) => {
+      const fn = typeof cb === "function" ? cb : cb?.update;
+      if (fn) callbacks.push(fn);
+      let resolveFinished!: () => void;
+      const finished = new Promise<void>((r) => {
+        resolveFinished = r;
+      });
+      finishResolvers.push(resolveFinished);
+      const resolved = Promise.resolve();
+      return {
+        finished,
+        ready: resolved,
+        updateCallbackDone: resolved,
+        skipTransition: () => {
+          resolveFinished();
+        },
+        types: new Set<string>(),
+      } as unknown as ViewTransition;
+    }) as Document["startViewTransition"];
+
+    globalThis.queueMicrotask = (fn: VoidFunction) => {
+      origQueueMicrotask(() => {
+        try {
+          fn();
+        } catch (err) {
+          reportedErrors.push(err);
+        }
+      });
+    };
+
+    function SimpleChat() {
+      const { id } = useParams();
+      const scope = useActiveScope();
+      return h("div", { id: "vt-err", "data-param": id, "data-scope": scope });
+    }
+
+    let shouldThrow = false;
+    const unsub = store.subscribe(() => {
+      if (shouldThrow) throw new Error("boom-subscriber");
+    });
+
+    try {
+      window.history.replaceState(null, "", "/chat/A");
+      const router = createBrowserRouter([{ path: "/chat/:id", element: h(SimpleChat) }], {
+        window,
+      });
+      const mounted = await mount(
+        h(
+          WebUiStateTreeProvider,
+          { store },
+          h(
+            WebUiRouterNavigationBridge,
+            { router },
+            h(RouterProvider, { router, useTransitions: false }),
+          ),
+        ),
+      );
+      try {
+        shouldThrow = true;
+        // Non-VT navigation still renders /chat/B even though store subscriber threw.
+        await run(async () => {
+          await router.navigate("/chat/B");
+        });
+        await new Promise((r) => setTimeout(r, 0));
+        expect(document.getElementById("vt-err")?.dataset.param).toBe("B");
+        expect(reportedErrors.length).toBe(1);
+
+        // VT navigation callback still resolves and renders /chat/C even though store subscriber threw.
+        await run(async () => {
+          await router.navigate("/chat/C", { viewTransition: true });
+        });
+        expect(callbacks.length).toBe(1);
+        let vtDone: Promise<void> | void = undefined;
+        await run(() => {
+          vtDone = callbacks[0]!();
+        });
+        await vtDone;
+        await new Promise((r) => setTimeout(r, 0));
+        expect(document.getElementById("vt-err")?.dataset.param).toBe("C");
+        expect(reportedErrors.length).toBe(2);
+      } finally {
+        unsub();
+        await mounted.unmount();
+        for (const r of finishResolvers) r();
+        router.dispose();
+      }
+    } finally {
+      globalThis.queueMicrotask = origQueueMicrotask;
+      document.startViewTransition = origVt;
+      window.history.replaceState(null, "", "/");
+      store.dispose();
+    }
+  });
+
+  it("R6 MINOR-1: switching from owned store to a different supplied store and back allocates a fresh store and disposes the old one", async () => {
+    const seen: Array<ReturnType<typeof createWebUiStateTree>> = [];
+    const external = createWebUiStateTree();
+    function Grab() {
+      seen.push(useStateTree());
+      return null;
+    }
+    try {
+      const { rerender } = await mount(h(WebUiStateTreeProvider, null, h(Grab)));
+      const firstOwned = seen.at(-1)!;
+      firstOwned.ensureScope("chat/old");
+
+      // Switch to a different supplied store, then immediately back to owned before setTimeout(0) fires.
+      await rerender(h(WebUiStateTreeProvider, { store: external }, h(Grab)));
+      await rerender(h(WebUiStateTreeProvider, null, h(Grab)));
+      const secondOwned = seen.at(-1)!;
+
+      expect(secondOwned).not.toBe(firstOwned);
+      expect(secondOwned).not.toBe(external);
+
+      await new Promise((r) => setTimeout(r, 20));
+      // The first owned store was disposed, while the new owned store remains live.
+      expect(firstOwned.beginScopeResourceWrite("chat/old", "q1")).toBeNull();
+      secondOwned.ensureScope("chat/new");
+      expect(secondOwned.beginScopeResourceWrite("chat/new", "q1")).not.toBeNull();
+    } finally {
+      external.dispose();
+    }
   });
 });

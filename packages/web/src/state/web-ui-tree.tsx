@@ -13,7 +13,18 @@
  * provisional on purpose: it names the page family and the instance the URL opened, and PR-W2
  * owns the real scope grammar once the tree carries the Project and Machines state.
  */
-import { useEffect, useLayoutEffect, useMemo } from "react";
+import {
+  Children,
+  cloneElement,
+  isValidElement,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type MutableRefObject,
+  type ReactElement,
+  type ReactNode,
+} from "react";
 import { useLocation } from "react-router";
 import {
   useStateTree,
@@ -156,95 +167,193 @@ function RouterInitialSync({ router }: { router: NavigationRouter }): null {
   return null;
 }
 
-function RouterTransitionSub({ router }: { router: NavigationRouter }): null {
+type StartViewTransitionHook = (
+  realStartVt: Document["startViewTransition"],
+  cbOrOpts?: ViewTransitionUpdateCallback | StartViewTransitionOptions,
+) => ViewTransition;
+
+/**
+ * Wraps only `router.window.document.startViewTransition` on a thin router proxy handed to
+ * `<RouterProvider>` so global `document.startViewTransition` is never mutated and unrelated
+ * view transitions elsewhere in the page can never intercept router navigation state.
+ */
+function createBridgedRouter(
+  router: NavigationRouter,
+  vtHookRef: MutableRefObject<StartViewTransitionHook | null>,
+): NavigationRouter {
+  const realWindow = router.window;
+  if (realWindow == null) return router;
+  const docProxy = new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        const realDoc = realWindow.document;
+        if (prop === "startViewTransition") {
+          const realStartVt = realDoc.startViewTransition;
+          if (typeof realStartVt !== "function") return realStartVt;
+          const boundStartVt = realStartVt.bind(realDoc);
+          return (cbOrOpts?: ViewTransitionUpdateCallback | StartViewTransitionOptions) => {
+            const hook = vtHookRef.current;
+            return hook !== null ? hook(boundStartVt, cbOrOpts) : boundStartVt(cbOrOpts);
+          };
+        }
+        const value = Reflect.get(realDoc, prop, realDoc);
+        return typeof value === "function" ? value.bind(realDoc) : value;
+      },
+      set(_target, prop, value) {
+        return Reflect.set(realWindow.document, prop, value, realWindow.document);
+      },
+      has(_target, prop) {
+        return prop in realWindow.document;
+      },
+    },
+  ) as Document;
+  const windowProxy = new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (prop === "document") return docProxy;
+        const value = Reflect.get(realWindow, prop, realWindow);
+        return typeof value === "function" ? value.bind(realWindow) : value;
+      },
+      set(_target, prop, value) {
+        return Reflect.set(realWindow, prop, value, realWindow);
+      },
+      has(_target, prop) {
+        return prop in realWindow;
+      },
+    },
+  ) as Window;
+  return new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (prop === "window") return windowProxy;
+        const value = Reflect.get(router, prop, router);
+        return typeof value === "function" ? value.bind(router) : value;
+      },
+      set(_target, prop, value) {
+        return Reflect.set(router, prop, value, router);
+      },
+      has(_target, prop) {
+        return prop in router;
+      },
+    },
+  ) as NavigationRouter;
+}
+
+function injectBridgedRouter(
+  node: ReactNode,
+  rawRouter: NavigationRouter,
+  bridgedRouter: NavigationRouter,
+): ReactNode {
+  if (rawRouter === bridgedRouter) return node;
+  return Children.map(node, (child) => {
+    if (!isValidElement(child)) return child;
+    const props = child.props as { router?: unknown; children?: ReactNode };
+    if (props.router === rawRouter) {
+      return cloneElement(child as ReactElement<{ router: NavigationRouter }>, {
+        router: bridgedRouter,
+      });
+    }
+    if (props.children !== undefined) {
+      const nextChildren = injectBridgedRouter(props.children, rawRouter, bridgedRouter);
+      if (nextChildren !== props.children) {
+        return cloneElement(
+          child as ReactElement<{ children?: ReactNode }>,
+          undefined,
+          nextChildren,
+        );
+      }
+    }
+    return child;
+  });
+}
+
+function RouterTransitionSub({
+  router,
+  vtHookRef,
+}: {
+  router: NavigationRouter;
+  vtHookRef: MutableRefObject<StartViewTransitionHook | null>;
+}): null {
   const store = useStateTree();
   useLayoutEffect(() => {
     let disposed = false;
     let pendingVtPathname: string | null = null;
+    let pendingVtToken = 0;
     let activeVtToken = 0;
-    const doc = router.window?.document ?? (typeof document !== "undefined" ? document : undefined);
-    const origStartVt = doc?.startViewTransition;
-    if (doc !== undefined && typeof origStartVt === "function") {
-      const boundStartVt = origStartVt.bind(doc);
-      doc.startViewTransition = ((
-        cbOrOpts?: ViewTransitionUpdateCallback | StartViewTransitionOptions,
-      ) => {
-        // Snapshot the pathname and sequence token for THIS specific view transition so an
-        // overlapping/interrupted transition cannot hijack an earlier callback, an unrelated
-        // non-router startViewTransition leaves pending router state untouched, and unmount
-        // invalidates all deferred callbacks already handed to the browser.
-        const capturedPathname = pendingVtPathname;
-        pendingVtPathname = null;
-        const token = capturedPathname !== null ? ++activeVtToken : -1;
-        const wrapUpdate =
-          <T,>(updateFn: () => T): (() => T) =>
-          () => {
-            if (disposed || capturedPathname === null || token !== activeVtToken) {
-              return updateFn();
-            }
-            let syncError: unknown;
-            let hasSyncError = false;
-            try {
-              store.setNavigation(navigationFromPathname(capturedPathname));
-            } catch (err) {
-              syncError = err;
-              hasSyncError = true;
-            }
-            const result = updateFn();
-            if (hasSyncError) throw syncError;
-            return result;
-          };
-        if (typeof cbOrOpts === "function") {
-          return boundStartVt(wrapUpdate(cbOrOpts));
-        }
-        if (cbOrOpts !== undefined && typeof cbOrOpts.update === "function") {
-          return boundStartVt({
-            ...cbOrOpts,
-            update: wrapUpdate(cbOrOpts.update),
-          });
-        }
-        if (!disposed && capturedPathname !== null && token === activeVtToken) {
-          let syncError: unknown;
-          let hasSyncError = false;
-          try {
-            store.setNavigation(navigationFromPathname(capturedPathname));
-          } catch (err) {
-            syncError = err;
-            hasSyncError = true;
+
+    // Report subscriber exceptions asynchronously so a throwing store listener neither aborts
+    // React Router's subscriber fan-out nor rejects native ViewTransition.finished.
+    const syncStoreSafely = (pathname: string): void => {
+      try {
+        store.setNavigation(navigationFromPathname(pathname));
+      } catch (err) {
+        queueMicrotask(() => {
+          throw err;
+        });
+      }
+    };
+
+    vtHookRef.current = (boundStartVt, cbOrOpts) => {
+      // Snapshot the pathname and sequence token issued by router.subscribe for THIS router view
+      // transition. If a later navigation or unmount superseded it before this callback runs,
+      // skip both the store write and React Router's stale state update so an older route can
+      // never commit over a newer navigation.
+      const capturedPathname = pendingVtPathname;
+      const capturedToken = pendingVtToken;
+      pendingVtPathname = null;
+      const wrapUpdate =
+        (updateFn: ViewTransitionUpdateCallback): ViewTransitionUpdateCallback =>
+        () => {
+          if (disposed || capturedPathname === null || capturedToken !== activeVtToken) {
+            return;
           }
-          const result = boundStartVt(cbOrOpts);
-          if (hasSyncError) throw syncError;
-          return result;
-        }
-        return boundStartVt(cbOrOpts);
-      }) as Document["startViewTransition"];
-    }
+          syncStoreSafely(capturedPathname);
+          return updateFn();
+        };
+      if (typeof cbOrOpts === "function") {
+        return boundStartVt(wrapUpdate(cbOrOpts));
+      }
+      if (cbOrOpts !== undefined && typeof cbOrOpts.update === "function") {
+        return boundStartVt({
+          ...cbOrOpts,
+          update: wrapUpdate(cbOrOpts.update),
+        });
+      }
+      if (!disposed && capturedPathname !== null && capturedToken === activeVtToken) {
+        syncStoreSafely(capturedPathname);
+      }
+      return boundStartVt(cbOrOpts);
+    };
+
     const unsubscribe = router.subscribe((state, opts) => {
-      if (
+      const hasRouterVt =
         opts?.viewTransitionOpts != null &&
-        doc !== undefined &&
-        typeof origStartVt === "function"
-      ) {
+        router.window?.document != null &&
+        typeof router.window.document.startViewTransition === "function";
+      if (hasRouterVt) {
         // React Router defers applying the new route until startViewTransition's callback runs;
-        // hold the navigation update until that exact callback so outgoing routes never tear.
+        // invalidate any earlier in-flight VT immediately and hold this pathname until its callback.
+        activeVtToken += 1;
+        pendingVtToken = activeVtToken;
         pendingVtPathname = state.location.pathname;
         return;
       }
       pendingVtPathname = null;
       activeVtToken += 1;
-      store.setNavigation(navigationFromPathname(state.location.pathname));
+      syncStoreSafely(state.location.pathname);
     });
     store.setNavigation(navigationFromPathname(router.state.location.pathname));
     return () => {
       disposed = true;
       activeVtToken += 1;
       pendingVtPathname = null;
+      vtHookRef.current = null;
       unsubscribe();
-      if (doc !== undefined && origStartVt !== undefined) {
-        doc.startViewTransition = origStartVt;
-      }
     };
-  }, [store, router]);
+  }, [store, router, vtHookRef]);
   return null;
 }
 
@@ -253,13 +362,19 @@ export function WebUiRouterNavigationBridge({
   children,
 }: {
   router: NavigationRouter;
-  children?: React.ReactNode;
+  children?: ReactNode;
 }) {
+  const vtHookRef = useRef<StartViewTransitionHook | null>(null);
+  const bridgedRouter = useMemo(() => createBridgedRouter(router, vtHookRef), [router]);
+  const bridgedChildren = useMemo(
+    () => injectBridgedRouter(children, router, bridgedRouter),
+    [children, router, bridgedRouter],
+  );
   return (
     <>
       <RouterInitialSync router={router} />
-      {children}
-      <RouterTransitionSub router={router} />
+      {bridgedChildren}
+      <RouterTransitionSub router={router} vtHookRef={vtHookRef} />
     </>
   );
 }
