@@ -19,7 +19,7 @@ import {
 } from "@prismshadow/penguin-library-scope/server-identity";
 import type { Paths } from "../hmr/capabilities.js";
 
-@Component({ name: "ServerIdentityImpl", key: "@prismshadow/penguin-library-scope#ServerIdentity" })
+@Component({ name: "ServerIdentityImpl", key: "@prismshadow/penguin-server#ServerIdentity" })
 export class ServerIdentityProvider implements ServerIdentity {
   @Use() private readonly paths!: Paths;
   /** Empty until setup; empty means "identity unknown" to every consumer. */
@@ -30,7 +30,7 @@ export class ServerIdentityProvider implements ServerIdentity {
   }
 }
 
-@Component({ name: "ServerDataRootImpl", key: "@prismshadow/penguin-library-scope#ServerDataRoot" })
+@Component({ name: "ServerDataRootImpl", key: "@prismshadow/penguin-server#ServerDataRoot" })
 export class ServerDataRootProvider implements ServerDataRoot {
   @Use() private readonly paths!: Paths;
   root = "";
