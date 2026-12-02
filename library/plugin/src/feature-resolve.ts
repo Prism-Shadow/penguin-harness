@@ -6,8 +6,9 @@
  *   integrity-pinned `ifaces.json` files from authorized index/mirror origins and evaluates
  *   `when` expressions statically using built-in host partitions (`target`, `os`, `arch`, `libc`).
  * - **Monotone additive feature union**: additive features cannot be negated in `when` guards
- *   (negative platform predicates like `!os:win32` remain allowed), and version constraints
- *   narrow order-independently.
+ *   (negative platform predicates like `!os:win32` remain allowed). Exact `=v` pins are for
+ *   single-owner backing packages, while shared dependencies use lower bounds (`>=v`, `>v`) that
+ *   resolve to the highest compatible release; any version conflict or cycle fails immediately.
  * - **Keywords are display-only**: `filterMarketEntries` hides `internal` and non-host `target:*`
  *   entries from catalog browsing by default without restricting installation or direct lookup.
  */
@@ -207,8 +208,7 @@ function satisfiesDepConstraint(
 }
 
 /**
- * Checks whether a set of `=v` / `>=v` / `>v` constraints has a non-empty mathematical
- * intersection:
+ * Checks whether a set of `=v` / `>=v` / `>v` constraints has a non-empty intersection:
  * - Multiple distinct `=v` pins conflict.
  * - An exact `=v` pin that fails any `>=w` or `>w` lower bound conflicts.
  * - Pure `>=` / `>` lower bounds are always mutually compatible.
@@ -237,24 +237,17 @@ function normalizeConstraints(
   return [...byKey.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, c]) => c);
 }
 
-const MAX_SEARCH_STEPS = 4096;
-/** Sentinel requester for caller-supplied root constraints (cannot collide with any npm package name, including `"root"`). */
-const CALLER_REQUESTER = "<root>";
-
-/** Collects all installable candidate `(entry, channel)` pairs for `name` satisfying `constraints`, highest SemVer first. */
-function collectCandidateChannels(
+/** Picks the highest-SemVer installable `(entry, channel)` matching `constraints`. */
+function pickEntryAndChannel(
   entries: readonly IndexDocumentEntry[],
   name: string,
   constraints: readonly ParsedDepVersionConstraint[],
   mirrors: readonly PluginProxyRule[] | undefined,
-): {
-  candidates: Array<{ entry: IndexDocumentEntry; channel: IndexChannel }>;
-  emptyError: FeatureResolveError | null;
-} {
-  const byName = entries.filter((e) => e.name === name);
-  const pool = byName
+): { entry: IndexDocumentEntry; channel: IndexChannel } {
+  const pool = entries
     .filter(
       (e) =>
+        e.name === name &&
         isValidDepPackageSpecifier(`${e.name}@${e.version}`) &&
         constraints.every((c) => satisfiesDepConstraint(e.version, c)),
     )
@@ -264,20 +257,14 @@ function collectCandidateChannels(
       ? `${name} (${normalizeConstraints(constraints).map(formatDepConstraint).join(", ")})`
       : name;
   if (pool.length === 0) {
-    return {
-      candidates: [],
-      emptyError: new FeatureResolveError(`plugin ${label} was not found in the plugin index`),
-    };
+    throw new FeatureResolveError(`plugin ${label} was not found in the plugin index`);
   }
   const rewrite =
     mirrors !== undefined && mirrors.length > 0
       ? (u: string) => pluginProxyMirrors(u, mirrors)
       : undefined;
-  const candidates: Array<{ entry: IndexDocumentEntry; channel: IndexChannel }> = [];
-  const seenVersions = new Set<string>();
   let lastFault: string | null = null;
   for (const entry of pool) {
-    if (seenVersions.has(entry.version)) continue;
     const picked = indexChannelOf(entry);
     if (picked.channel === null) {
       lastFault = picked.fault;
@@ -294,18 +281,11 @@ function collectCandidateChannels(
         channel = { ...channel, mirrors: [...(channel.mirrors ?? []), ...extra] };
       }
     }
-    seenVersions.add(entry.version);
-    candidates.push({ entry, channel });
+    return { entry, channel };
   }
-  if (candidates.length === 0) {
-    return {
-      candidates: [],
-      emptyError: new FeatureResolveError(
-        lastFault ?? `plugin ${label} has no installable release channel in the plugin index`,
-      ),
-    };
-  }
-  return { candidates, emptyError: null };
+  throw new FeatureResolveError(
+    lastFault ?? `plugin ${label} has no installable release channel in the plugin index`,
+  );
 }
 
 /**
@@ -336,24 +316,20 @@ export async function resolvePluginInstallPlan(
     }
   }
 
-  interface AssignedEntry {
+  interface ResolvedNode {
+    name: string;
+    version: string;
     entry: IndexDocumentEntry;
     channel: IndexChannel;
     table: PluginTable | null;
+    activeFeatures: Set<string>;
+    requiredBy: Set<string>;
+    dependencies: Set<string>;
   }
 
-  interface EvaluatedDep {
-    name: string;
-    constraint: ParsedDepVersionConstraint;
-    features: readonly string[];
-  }
-
-  const tableCache = new Map<string, PluginTable | null>();
   const loadTable = async (entry: IndexDocumentEntry): Promise<PluginTable | null> => {
     const cacheKey = `${entry.name}@${entry.version}`;
-    if (tableCache.has(cacheKey)) return tableCache.get(cacheKey)!;
     if (entry.ifaces === undefined && entry.ifacesIntegrity === undefined) {
-      tableCache.set(cacheKey, null);
       return null;
     }
     if (entry.ifaces === undefined || entry.ifacesIntegrity === undefined) {
@@ -381,553 +357,280 @@ export async function resolvePluginInstallPlan(
       ...(options.maxIfacesBytes !== undefined ? { maxBytes: options.maxIfacesBytes } : {}),
     });
     const text = Buffer.from(bytes).toString("utf8");
-    let parsed: PluginTable;
     try {
-      parsed = parsePluginIfaceTable(text, `${cacheKey} ifaces.json`);
+      return parsePluginIfaceTable(text, `${cacheKey} ifaces.json`);
     } catch (err) {
       throw new FeatureResolveError(
         `${cacheKey}: invalid ifaces.json: ${err instanceof Error ? err.message : String(err)}`,
       );
     }
-    tableCache.set(cacheKey, parsed);
-    return parsed;
   };
 
-  const depsEvalCache = new Map<
-    string,
-    { ok: true; deps: EvaluatedDep[] } | { ok: false; error: FeatureResolveError }
-  >();
-  const evalNodeDeps = async (
-    entry: IndexDocumentEntry,
-    table: PluginTable | null,
-    activeFeatures: ReadonlySet<string>,
-  ): Promise<{ ok: true; deps: EvaluatedDep[] } | { ok: false; error: FeatureResolveError }> => {
-    const featKey = [...activeFeatures].sort().join(",");
-    const cacheKey = `${entry.name}@${entry.version}#${featKey}`;
-    const cached = depsEvalCache.get(cacheKey);
-    if (cached !== undefined) return cached;
+  const nodes = new Map<string, ResolvedNode>();
+  const constraints = new Map<string, Map<string, Set<string>>>();
+  const worklist: string[] = [];
+  const queued = new Set<string>();
+  const enqueue = (name: string) => {
+    if (!queued.has(name)) {
+      queued.add(name);
+      worklist.push(name);
+    }
+  };
+
+  const recordConstraint = (
+    pkg: string,
+    constraint: ParsedDepVersionConstraint,
+    requester: string,
+  ) => {
+    const raw = formatDepConstraint(constraint);
+    let byConstraint = constraints.get(pkg);
+    if (byConstraint === undefined) {
+      byConstraint = new Map();
+      constraints.set(pkg, byConstraint);
+    }
+    let reqs = byConstraint.get(raw);
+    if (reqs === undefined) {
+      reqs = new Set();
+      byConstraint.set(raw, reqs);
+    }
+    reqs.add(requester);
+  };
+
+  const formatConflict = (pkg: string, selectedVersion?: string): string => {
+    const byConstraint = constraints.get(pkg);
+    const parts = byConstraint
+      ? [...byConstraint.entries()].map(
+          ([v, reqs]) => `${v} (required by ${[...reqs].sort().join(", ")})`,
+        )
+      : [];
+    const detail =
+      selectedVersion !== undefined
+        ? `=${selectedVersion} (selected) vs ${parts.join(" vs ")}`
+        : parts.join(" vs ");
+    return `conflicting versions for ${pkg}: ${detail}`;
+  };
+
+  const createNode = async (
+    name: string,
+    effectiveConstraints: readonly ParsedDepVersionConstraint[],
+    requestedFeatures: readonly string[],
+  ): Promise<ResolvedNode> => {
+    const { entry, channel } = pickEntryAndChannel(
+      options.entries,
+      name,
+      effectiveConstraints,
+      options.mirrors,
+    );
+    const table = await loadTable(entry);
+    const declaredAdditive = new Set(
+      Object.entries(table?.features ?? {})
+        .filter(([, meta]) => meta.kind === "additive")
+        .map(([feat]) => feat),
+    );
+    const activeFeatures = new Set<string>();
+    for (const feat of requestedFeatures) {
+      if (!declaredAdditive.has(feat)) {
+        throw new FeatureResolveError(
+          `${entry.name}@${entry.version} does not declare additive feature '${feat}'`,
+        );
+      }
+      activeFeatures.add(feat);
+    }
+    for (const [feat, meta] of Object.entries(table?.features ?? {})) {
+      if (meta.kind === "additive" && meta.default === true) activeFeatures.add(feat);
+    }
+    const node: ResolvedNode = {
+      name: entry.name,
+      version: entry.version,
+      entry,
+      channel,
+      table,
+      activeFeatures,
+      requiredBy: new Set(),
+      dependencies: new Set(),
+    };
+    nodes.set(name, node);
+    enqueue(name);
+    return node;
+  };
+
+  const rootConstraints: ParsedDepVersionConstraint[] =
+    rootVersion !== undefined ? [{ op: "=", version: rootVersion }] : [];
+  const rootNode = await createNode(rootName, rootConstraints, requestedRootFeatures);
+
+  while (worklist.length > 0) {
+    if (Date.now() > deadline) {
+      throw new FeatureResolveError("plugin install plan resolution exceeded its time budget");
+    }
+    const currentName = worklist.shift()!;
+    queued.delete(currentName);
+    const node = nodes.get(currentName)!;
 
     const declaredConfig = new Set<string>();
-    const guardEnabled = new Set<string>(activeFeatures);
-    for (const [feat, meta] of Object.entries(table?.features ?? {})) {
+    const guardEnabled = new Set<string>(node.activeFeatures);
+    for (const [feat, meta] of Object.entries(node.table?.features ?? {})) {
       if (meta.kind === "config") {
         declaredConfig.add(feat);
         if (meta.default === true) guardEnabled.add(feat);
       }
     }
-    const matchedDeps: EvaluatedDep[] = [];
-    for (const dep of table?.deps ?? []) {
+
+    // Evaluate active deps and group by target package so multiple edges from the same package
+    // are checked together before selecting the target version.
+    const grouped = new Map<
+      string,
+      { constraints: ParsedDepVersionConstraint[]; features: Set<string> }
+    >();
+    for (const dep of node.table?.deps ?? []) {
       let matched = true;
       if (dep.when !== undefined) {
-        try {
-          const ast = parseFeatureExpr(dep.when);
-          assertNoNegatedAdditive(
-            ast,
-            `${entry.name}@${entry.version} dep ${dep.package}`,
-            declaredConfig,
-          );
-          matched = await evaluateFeatureExpr(ast, {
-            enabledFeatures: guardEnabled,
-            checkPartition: (ns, value) => partitionEvaluator.checkPartition(ns, value),
-          });
-        } catch (err) {
-          if (err instanceof FeatureResolveError) {
-            const fail = { ok: false as const, error: err };
-            depsEvalCache.set(cacheKey, fail);
-            return fail;
-          }
-          throw err;
-        }
+        const ast = parseFeatureExpr(dep.when);
+        assertNoNegatedAdditive(
+          ast,
+          `${node.name}@${node.version} dep ${dep.package}`,
+          declaredConfig,
+        );
+        matched = await evaluateFeatureExpr(ast, {
+          enabledFeatures: guardEnabled,
+          checkPartition: (ns, value) => partitionEvaluator.checkPartition(ns, value),
+        });
       }
       if (!matched) continue;
       if (!isValidDepPackageName(dep.package)) {
-        const fail = {
-          ok: false as const,
-          error: new FeatureResolveError(
-            `${entry.name}@${entry.version}: invalid dep package name ${JSON.stringify(dep.package)}`,
-          ),
-        };
-        depsEvalCache.set(cacheKey, fail);
-        return fail;
+        throw new FeatureResolveError(
+          `${node.name}@${node.version}: invalid dep package name ${JSON.stringify(dep.package)}`,
+        );
       }
       const parsedConstraint = parseDepVersionConstraint(dep.version);
       if (parsedConstraint === null) {
-        const fail = {
-          ok: false as const,
-          error: new FeatureResolveError(
-            `${entry.name}@${entry.version}: dep ${dep.package} has invalid version constraint ${JSON.stringify(dep.version)}`,
-          ),
-        };
-        depsEvalCache.set(cacheKey, fail);
-        return fail;
-      }
-      matchedDeps.push({
-        name: dep.package,
-        constraint: parsedConstraint,
-        features: dep.features ?? [],
-      });
-    }
-    const ok = { ok: true as const, deps: matchedDeps };
-    depsEvalCache.set(cacheKey, ok);
-    return ok;
-  };
-
-  interface SolvedState {
-    status: "solved";
-    assigned: ReadonlyMap<string, AssignedEntry>;
-    order: string[];
-    activeFeatures: Map<string, Set<string>>;
-    requiredBy: Map<string, Set<string>>;
-    dependencies: Map<string, Set<string>>;
-  }
-
-  interface ConflictState {
-    status: "conflict";
-    error: FeatureResolveError;
-    conflictSet: Set<string>;
-  }
-
-  interface BranchState {
-    status: "branch";
-    pkg: string;
-    candidates: Array<{ entry: IndexDocumentEntry; channel: IndexChannel }>;
-    requesters: Set<string>;
-  }
-
-  /**
-   * Monotonically propagates additive features, active dependency edges, constraints, and cycle
-   * checks across a partial assignment `assigned`, then either returns a complete acyclic plan,
-   * a sound conflict set for conflict-directed backjumping, or the most-constrained unassigned
-   * package (MRV, tie-broken alphabetically by package name) to branch on next.
-   */
-  const evaluateState = async (
-    assigned: ReadonlyMap<string, AssignedEntry>,
-  ): Promise<SolvedState | ConflictState | BranchState> => {
-    const activeFeatures = new Map<string, Set<string>>();
-    const requiredBy = new Map<string, Set<string>>();
-    const dependencies = new Map<string, Set<string>>();
-    const constraints = new Map<string, Map<string, Set<string>>>();
-    const featureRequesters = new Map<string, Set<string>>();
-    const reachable = new Set<string>();
-    const worklist: string[] = [];
-    const queued = new Set<string>();
-
-    const enqueue = (name: string) => {
-      if (!queued.has(name)) {
-        queued.add(name);
-        worklist.push(name);
-      }
-    };
-
-    const addToSetMap = (map: Map<string, Set<string>>, key: string, value: string) => {
-      let set = map.get(key);
-      if (set === undefined) {
-        set = new Set();
-        map.set(key, set);
-      }
-      set.add(value);
-    };
-
-    const recordConstraint = (
-      pkg: string,
-      constraint: ParsedDepVersionConstraint,
-      requester: string,
-    ) => {
-      const raw = formatDepConstraint(constraint);
-      let byConstraint = constraints.get(pkg);
-      if (byConstraint === undefined) {
-        byConstraint = new Map();
-        constraints.set(pkg, byConstraint);
-      }
-      let reqs = byConstraint.get(raw);
-      if (reqs === undefined) {
-        reqs = new Set();
-        byConstraint.set(raw, reqs);
-      }
-      reqs.add(requester);
-    };
-
-    const withFeatureCauses = (seeds: Iterable<string>): Set<string> => {
-      const out = new Set<string>();
-      const queue: string[] = [];
-      for (const s of seeds) {
-        if (s === CALLER_REQUESTER || out.has(s)) continue;
-        out.add(s);
-        queue.push(s);
-      }
-      while (queue.length > 0) {
-        const cur = queue.shift()!;
-        for (const req of featureRequesters.get(cur) ?? []) {
-          if (req === CALLER_REQUESTER || out.has(req)) continue;
-          out.add(req);
-          queue.push(req);
-        }
-      }
-      return out;
-    };
-
-    const formatRequester = (r: string): string => (r === CALLER_REQUESTER ? "root" : r);
-
-    const initAssignedNode = (name: string): AssignedEntry => {
-      const a = assigned.get(name)!;
-      if (!activeFeatures.has(name)) {
-        const defaults = new Set<string>();
-        for (const [feat, meta] of Object.entries(a.table?.features ?? {})) {
-          if (meta.kind === "additive" && meta.default === true) defaults.add(feat);
-        }
-        activeFeatures.set(name, defaults);
-      }
-      if (!dependencies.has(name)) dependencies.set(name, new Set());
-      if (!requiredBy.has(name)) requiredBy.set(name, new Set());
-      return a;
-    };
-
-    const rootAssigned = initAssignedNode(rootName);
-    if (rootVersion !== undefined) {
-      recordConstraint(rootName, { op: "=", version: rootVersion }, CALLER_REQUESTER);
-    }
-    const rootDeclaredAdditive = new Set(
-      Object.entries(rootAssigned.table?.features ?? {})
-        .filter(([, meta]) => meta.kind === "additive")
-        .map(([feat]) => feat),
-    );
-    for (const feat of requestedRootFeatures) {
-      if (!rootDeclaredAdditive.has(feat)) {
-        return {
-          status: "conflict",
-          error: new FeatureResolveError(
-            `${rootAssigned.entry.name}@${rootAssigned.entry.version} does not declare additive feature '${feat}'`,
-          ),
-          conflictSet: new Set([rootName]),
-        };
-      }
-      activeFeatures.get(rootName)!.add(feat);
-    }
-    reachable.add(rootName);
-    enqueue(rootName);
-
-    while (worklist.length > 0) {
-      if (Date.now() > deadline) {
-        throw new FeatureResolveError("plugin install plan resolution exceeded its time budget");
-      }
-      const currentName = worklist.shift()!;
-      queued.delete(currentName);
-      const current = assigned.get(currentName)!;
-      const evalResult = await evalNodeDeps(
-        current.entry,
-        current.table,
-        activeFeatures.get(currentName)!,
-      );
-      if (!evalResult.ok) {
-        return {
-          status: "conflict",
-          error: evalResult.error,
-          conflictSet: withFeatureCauses([currentName]),
-        };
-      }
-      for (const dep of evalResult.deps) {
-        addToSetMap(dependencies, currentName, dep.name);
-        addToSetMap(requiredBy, dep.name, currentName);
-        if (dep.name !== rootName) {
-          recordConstraint(dep.name, dep.constraint, currentName);
-        }
-        if (dep.features.length > 0) {
-          addToSetMap(featureRequesters, dep.name, currentName);
-        }
-        if (assigned.has(dep.name)) {
-          const target = initAssignedNode(dep.name);
-          const declaredAdditive = new Set(
-            Object.entries(target.table?.features ?? {})
-              .filter(([, meta]) => meta.kind === "additive")
-              .map(([feat]) => feat),
-          );
-          let changed = !reachable.has(dep.name);
-          reachable.add(dep.name);
-          const targetActive = activeFeatures.get(dep.name)!;
-          for (const feat of dep.features) {
-            if (!declaredAdditive.has(feat)) {
-              return {
-                status: "conflict",
-                error: new FeatureResolveError(
-                  `${target.entry.name}@${target.entry.version} does not declare additive feature '${feat}'`,
-                ),
-                conflictSet: withFeatureCauses([dep.name, currentName]),
-              };
-            }
-            if (!targetActive.has(feat)) {
-              targetActive.add(feat);
-              changed = true;
-            }
-          }
-          if (changed) enqueue(dep.name);
-        }
-      }
-    }
-
-    // 1. Deterministic iterative post-order DFS over reachable assigned nodes: detects cycles
-    //    immediately and produces the dependencies-first topological order when solved.
-    const order: string[] = [];
-    const dfsState = new Map<string, "visiting" | "done">();
-    const frames: Array<{ name: string; deps: string[]; index: number }> = [
-      {
-        name: rootName,
-        deps: [...(dependencies.get(rootName) ?? [])].filter((d) => reachable.has(d)).sort(),
-        index: 0,
-      },
-    ];
-    dfsState.set(rootName, "visiting");
-    while (frames.length > 0) {
-      const top = frames[frames.length - 1]!;
-      if (top.index < top.deps.length) {
-        const next = top.deps[top.index++]!;
-        const st = dfsState.get(next);
-        if (st === "done") continue;
-        if (st === "visiting") {
-          const start = frames.findIndex((f) => f.name === next);
-          const cycleNodes = frames.slice(start).map((f) => f.name);
-          const chain = [...cycleNodes, next].join(" -> ");
-          return {
-            status: "conflict",
-            error: new FeatureResolveError(`cyclic plugin dependency detected: ${chain}`),
-            conflictSet: withFeatureCauses(cycleNodes),
-          };
-        }
-        dfsState.set(next, "visiting");
-        frames.push({
-          name: next,
-          deps: [...(dependencies.get(next) ?? [])].filter((d) => reachable.has(d)).sort(),
-          index: 0,
-        });
-      } else {
-        frames.pop();
-        dfsState.set(top.name, "done");
-        order.push(top.name);
-      }
-    }
-
-    // 2. Verify all discovered version constraints are mutually compatible and satisfied by every
-    //    already-assigned package version (checked in deterministic package-name order).
-    for (const pkg of [...constraints.keys()].sort()) {
-      const constraintMap = constraints.get(pkg)!;
-      const parsedEntries = [...constraintMap.entries()].map(([raw, reqs]) => ({
-        raw,
-        parsed: parseDepVersionConstraint(raw)!,
-        reqs,
-      }));
-      const allReqs = new Set<string>();
-      for (const e of parsedEntries) {
-        for (const r of e.reqs) allReqs.add(r);
-      }
-      if (!areConstraintsCompatible(parsedEntries.map((e) => e.parsed))) {
-        const detail = [...constraintMap.entries()]
-          .map(
-            ([v, reqs]) => `${v} (required by ${[...reqs].map(formatRequester).sort().join(", ")})`,
-          )
-          .join(" vs ");
-        return {
-          status: "conflict",
-          error: new FeatureResolveError(`conflicting versions for ${pkg}: ${detail}`),
-          conflictSet: withFeatureCauses(allReqs),
-        };
-      }
-      const assignedNode = assigned.get(pkg);
-      if (
-        assignedNode !== undefined &&
-        !parsedEntries.every((e) => satisfiesDepConstraint(assignedNode.entry.version, e.parsed))
-      ) {
-        const parts = [...constraintMap.entries()].map(
-          ([v, reqs]) => `${v} (required by ${[...reqs].map(formatRequester).sort().join(", ")})`,
+        throw new FeatureResolveError(
+          `${node.name}@${node.version}: dep ${dep.package} has invalid version constraint ${JSON.stringify(dep.version)}`,
         );
-        const detail = `=${assignedNode.entry.version} (selected) vs ${parts.join(" vs ")}`;
-        return {
-          status: "conflict",
-          error: new FeatureResolveError(`conflicting versions for ${pkg}: ${detail}`),
-          conflictSet: withFeatureCauses([pkg, ...allReqs]),
-        };
       }
-    }
-
-    // 3. Collect unassigned required packages and select the most constrained (MRV, alphabetical
-    //    tie-break) so unit propagation runs before branching and expansion is sibling-order
-    //    invariant.
-    const unassigned = [...requiredBy.keys()].filter((pkg) => !assigned.has(pkg)).sort();
-    if (unassigned.length === 0) {
-      return {
-        status: "solved",
-        assigned,
-        order,
-        activeFeatures,
-        requiredBy,
-        dependencies,
-      };
-    }
-
-    let best: BranchState | null = null;
-    for (const pkg of unassigned) {
-      const constraintMap = constraints.get(pkg);
-      const parsedList =
-        constraintMap !== undefined
-          ? normalizeConstraints(
-              [...constraintMap.keys()].map((raw) => parseDepVersionConstraint(raw)!),
-            )
-          : [];
-      const { candidates, emptyError } = collectCandidateChannels(
-        options.entries,
-        pkg,
-        parsedList,
-        options.mirrors,
-      );
-      const reqSeeds = new Set<string>(requiredBy.get(pkg) ?? []);
-      if (constraintMap !== undefined) {
-        for (const reqs of constraintMap.values()) {
-          for (const r of reqs) reqSeeds.add(r);
-        }
+      let entry = grouped.get(dep.package);
+      if (entry === undefined) {
+        entry = { constraints: [], features: new Set() };
+        grouped.set(dep.package, entry);
       }
-      for (const r of featureRequesters.get(pkg) ?? []) reqSeeds.add(r);
-      const requesters = withFeatureCauses(reqSeeds);
-      if (candidates.length === 0) {
-        return {
-          status: "conflict",
-          error:
-            emptyError ??
-            new FeatureResolveError(`plugin ${pkg} was not found in the plugin index`),
-          conflictSet: requesters,
-        };
-      }
-      if (best === null || candidates.length < best.candidates.length) {
-        best = { status: "branch", pkg, candidates, requesters };
-      }
-    }
-    return best!;
-  };
-
-  let searchSteps = 0;
-  let firstFailure: FeatureResolveError | null = null;
-  const recordFailure = (err: FeatureResolveError) => {
-    if (firstFailure === null) firstFailure = err;
-  };
-  const consumeSearchStep = () => {
-    if (Date.now() > deadline) {
-      throw new FeatureResolveError("plugin install plan resolution exceeded its time budget");
-    }
-    searchSteps += 1;
-    if (searchSteps > MAX_SEARCH_STEPS) {
-      throw new FeatureResolveError("plugin install plan resolution exceeded its search budget");
-    }
-  };
-
-  const search = async (
-    assigned: ReadonlyMap<string, AssignedEntry>,
-  ): Promise<SolvedState | { status: "conflict"; conflictSet: Set<string> }> => {
-    consumeSearchStep();
-
-    const state = await evaluateState(assigned);
-    if (state.status === "solved") return state;
-    if (state.status === "conflict") {
-      recordFailure(state.error);
-      return { status: "conflict", conflictSet: state.conflictSet };
+      entry.constraints.push(parsedConstraint);
+      for (const feat of dep.features ?? []) entry.features.add(feat);
     }
 
-    const combinedConflicts = new Set<string>();
-    for (const cand of state.candidates) {
-      let table: PluginTable | null;
-      try {
-        table = await loadTable(cand.entry);
-      } catch (err) {
-        if (err instanceof FeatureResolveError) {
-          consumeSearchStep();
-          recordFailure(err);
-          combinedConflicts.add(state.pkg);
-          continue;
-        }
-        throw err;
-      }
-      const nextAssigned = new Map(assigned);
-      nextAssigned.set(state.pkg, { entry: cand.entry, channel: cand.channel, table });
-      const sub = await search(nextAssigned);
-      if (sub.status === "solved") return sub;
-      if (!sub.conflictSet.has(state.pkg)) {
-        return sub;
-      }
-      for (const c of sub.conflictSet) combinedConflicts.add(c);
-    }
+    // Visit exact `=v` pins before lower-bound deps, alphabetically within each group.
+    const orderedTargets = [...grouped.entries()].sort(([aName, a], [bName, b]) => {
+      const aExact = a.constraints.some((c) => c.op === "=") ? 0 : 1;
+      const bExact = b.constraints.some((c) => c.op === "=") ? 0 : 1;
+      return aExact !== bExact ? aExact - bExact : aName.localeCompare(bName);
+    });
 
-    combinedConflicts.delete(state.pkg);
-    for (const r of state.requesters) combinedConflicts.add(r);
-    return { status: "conflict", conflictSet: combinedConflicts };
-  };
-
-  const rootConstraints: ParsedDepVersionConstraint[] =
-    rootVersion !== undefined ? [{ op: "=", version: rootVersion }] : [];
-  const { candidates: rootCandidates, emptyError: rootEmptyError } = collectCandidateChannels(
-    options.entries,
-    rootName,
-    rootConstraints,
-    options.mirrors,
-  );
-  if (rootCandidates.length === 0) {
-    throw (
-      rootEmptyError ??
-      new FeatureResolveError(`plugin ${rootName} was not found in the plugin index`)
-    );
-  }
-
-  let solved: SolvedState | null = null;
-  for (const rootCand of rootCandidates) {
-    let table: PluginTable | null;
-    try {
-      table = await loadTable(rootCand.entry);
-    } catch (err) {
-      if (err instanceof FeatureResolveError) {
-        consumeSearchStep();
-        recordFailure(err);
+    for (const [depPkg, spec] of orderedTargets) {
+      node.dependencies.add(depPkg);
+      if (depPkg === rootName) {
+        // Defer to the final DFS cycle check so cycles through root report a clear cycle chain.
+        rootNode.requiredBy.add(currentName);
         continue;
       }
-      throw err;
-    }
-    const res = await search(
-      new Map([[rootName, { entry: rootCand.entry, channel: rootCand.channel, table }]]),
-    );
-    if (res.status === "solved") {
-      solved = res;
-      break;
+
+      for (const c of spec.constraints) recordConstraint(depPkg, c, currentName);
+      const allConstraints = normalizeConstraints(
+        [...constraints.get(depPkg)!.keys()].map((raw) => parseDepVersionConstraint(raw)!),
+      );
+      if (!areConstraintsCompatible(allConstraints)) {
+        throw new FeatureResolveError(formatConflict(depPkg));
+      }
+
+      const existing = nodes.get(depPkg);
+      if (existing === undefined) {
+        const child = await createNode(depPkg, allConstraints, [...spec.features]);
+        child.requiredBy.add(currentName);
+      } else {
+        existing.requiredBy.add(currentName);
+        if (!allConstraints.every((c) => satisfiesDepConstraint(existing.version, c))) {
+          if (allConstraints.some((c) => c.op === "=")) {
+            throw new FeatureResolveError(formatConflict(depPkg, existing.version));
+          }
+          // All constraints are lower bounds (`>=v`/`>v`) and the already-selected highest version
+          // does not satisfy the new bound — delegate to pickEntryAndChannel for the exact error.
+          pickEntryAndChannel(options.entries, depPkg, allConstraints, options.mirrors);
+          throw new FeatureResolveError(formatConflict(depPkg, existing.version));
+        }
+        const declaredAdditive = new Set(
+          Object.entries(existing.table?.features ?? {})
+            .filter(([, meta]) => meta.kind === "additive")
+            .map(([feat]) => feat),
+        );
+        for (const feat of spec.features) {
+          if (!declaredAdditive.has(feat)) {
+            throw new FeatureResolveError(
+              `${existing.name}@${existing.version} does not declare additive feature '${feat}'`,
+            );
+          }
+          if (!existing.activeFeatures.has(feat)) {
+            existing.activeFeatures.add(feat);
+            enqueue(depPkg);
+          }
+        }
+      }
     }
   }
 
   if (Date.now() > deadline) {
     throw new FeatureResolveError("plugin install plan resolution exceeded its time budget");
   }
-  if (solved === null) {
-    throw firstFailure ?? new FeatureResolveError(`plugin ${rootName} could not be resolved`);
+
+  // Iterative post-order topological sort (dependencies-first) + cycle guard.
+  const order: string[] = [];
+  const state = new Map<string, "visiting" | "done">();
+  const frames: Array<{ name: string; deps: string[]; index: number }> = [
+    { name: rootNode.name, deps: [...rootNode.dependencies].sort(), index: 0 },
+  ];
+  state.set(rootNode.name, "visiting");
+  while (frames.length > 0) {
+    const top = frames[frames.length - 1]!;
+    if (top.index < top.deps.length) {
+      const next = top.deps[top.index++]!;
+      const st = state.get(next);
+      if (st === "done") continue;
+      if (st === "visiting") {
+        const start = frames.findIndex((f) => f.name === next);
+        const chain = [...frames.slice(start).map((f) => f.name), next].join(" -> ");
+        throw new FeatureResolveError(`cyclic plugin dependency detected: ${chain}`);
+      }
+      state.set(next, "visiting");
+      frames.push({ name: next, deps: [...nodes.get(next)!.dependencies].sort(), index: 0 });
+    } else {
+      frames.pop();
+      state.set(top.name, "done");
+      order.push(top.name);
+    }
   }
 
-  const rootEntry = solved.assigned.get(rootName)!.entry;
-  const items: InstallPlanItem[] = solved.order.map((name) => {
-    const node = solved.assigned.get(name)!;
+  const items: InstallPlanItem[] = order.map((name) => {
+    const node = nodes.get(name)!;
     const declaresModules =
       node.table !== null &&
       node.table.plugin.modules.length + node.table.plugin.replaces.length > 0;
     return {
-      name: node.entry.name,
-      version: node.entry.version,
+      name: node.name,
+      version: node.version,
       entry: node.entry,
       channel: node.channel,
       ...(node.entry.ifacesIntegrity !== undefined
         ? { ifacesIntegrity: node.entry.ifacesIntegrity }
         : {}),
       table: node.table,
-      activeFeatures: [...(solved.activeFeatures.get(name) ?? [])].sort(),
-      isRoot: name === rootName,
-      requiredBy: [...(solved.requiredBy.get(name) ?? [])].sort(),
-      dependencies: [...(solved.dependencies.get(name) ?? [])].sort(),
+      activeFeatures: [...node.activeFeatures].sort(),
+      isRoot: node.name === rootNode.name,
+      requiredBy: [...node.requiredBy].sort(),
+      dependencies: [...node.dependencies].sort(),
       declaresModules,
     };
   });
 
   return {
     root: {
-      name: rootEntry.name,
-      version: rootEntry.version,
+      name: rootNode.name,
+      version: rootNode.version,
       requestedFeatures: requestedRootFeatures,
     },
     hostTargetTriple,

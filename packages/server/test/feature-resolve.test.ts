@@ -404,9 +404,9 @@ describe("resolvePluginInstallPlan", () => {
       }),
     ).rejects.toThrow(/cyclic plugin dependency detected: @acme\/a -> @acme\/b -> @acme\/a/);
 
-    // 2. Order-independent version narrowing + multi-path feature union + exact topo order:
-    //    root -> @acme/b (>=1.0.0: picks 2.0.0 first) AND root -> @acme/c -> @acme/b (=1.0.0)[extra]
-    //    @acme/b@1.0.0 with `extra` -> @acme/d (=1.0.0)
+    // 2. Shared lower-bound deps + multi-path feature union + exact topo order:
+    //    root -> @acme/b (>=1.0.0) AND root -> @acme/c (=1.0.0) -> @acme/b (>=1.5.0)[extra]
+    //    @acme/b@2.0.0 with `extra` -> @acme/d (=1.0.0)
     const rootIfaces = utf8(
       JSON.stringify({
         ifaces: {},
@@ -425,7 +425,7 @@ describe("resolvePluginInstallPlan", () => {
         types: {},
         modules: {},
         plugin: { modules: [], replaces: [] },
-        deps: [{ package: "@acme/b", version: "=1.0.0", features: ["extra"] }],
+        deps: [{ package: "@acme/b", version: ">=1.5.0", features: ["extra"] }],
       }),
     );
     const b1Ifaces = utf8(
@@ -435,7 +435,6 @@ describe("resolvePluginInstallPlan", () => {
         modules: {},
         plugin: { modules: [], replaces: [] },
         features: { extra: { kind: "additive" } },
-        deps: [{ package: "@acme/d", version: "=1.0.0", when: "extra" }],
       }),
     );
     const b2Ifaces = utf8(
@@ -445,6 +444,7 @@ describe("resolvePluginInstallPlan", () => {
         modules: {},
         plugin: { modules: [], replaces: [] },
         features: { extra: { kind: "additive" } },
+        deps: [{ package: "@acme/d", version: "=1.0.0", when: "extra" }],
       }),
     );
     const dagRoutes = new Map([
@@ -469,23 +469,13 @@ describe("resolvePluginInstallPlan", () => {
     });
     expect(plan.items.map((i) => `${i.name}@${i.version}`)).toEqual([
       "@acme/d@1.0.0",
-      "@acme/b@1.0.0",
+      "@acme/b@2.0.0",
       "@acme/c@1.0.0",
       "@acme/root@1.0.0",
     ]);
 
-    // 3. Constraint retraction & deferred missing-feature error on provisional version:
-    //    @acme/a@2.0.0 (provisional) pins @acme/b@1.0.0 and lacks `featx`, while @acme/c pins
-    //    @acme/a@1.0.0[featx] and @acme/b@2.0.0. Both traversal orders must converge identically.
-    const a2Spurious = utf8(
-      JSON.stringify({
-        ifaces: {},
-        types: {},
-        modules: {},
-        plugin: { modules: [], replaces: [] },
-        deps: [{ package: "@acme/b", version: "=1.0.0" }],
-      }),
-    );
+    // 3. Missing indexBaseUrls fails closed even for absolute ifaces URLs, and legacy non-SemVer
+    //    or non-canonical sha512 rows do not mask a valid release.
     const a1Valid = utf8(
       JSON.stringify({
         ifaces: {},
@@ -495,68 +485,6 @@ describe("resolvePluginInstallPlan", () => {
         features: { featx: { kind: "additive" } },
       }),
     );
-    const cRetract = utf8(
-      JSON.stringify({
-        ifaces: {},
-        types: {},
-        modules: {},
-        plugin: { modules: [], replaces: [] },
-        deps: [
-          { package: "@acme/a", version: "=1.0.0", features: ["featx"] },
-          { package: "@acme/b", version: "=2.0.0" },
-        ],
-      }),
-    );
-    for (const order of [
-      [
-        { package: "@acme/a", version: ">=1.0.0", features: ["featx"] },
-        { package: "@acme/c", version: "=1.0.0" },
-      ],
-      [
-        { package: "@acme/c", version: "=1.0.0" },
-        { package: "@acme/a", version: ">=1.0.0", features: ["featx"] },
-      ],
-    ]) {
-      const rIfaces = utf8(
-        JSON.stringify({
-          ifaces: {},
-          types: {},
-          modules: {},
-          plugin: { modules: [], replaces: [] },
-          deps: order,
-        }),
-      );
-      const retractRoutes = new Map([
-        [`${INDEX_ORIGIN}/@acme/r/1.0.0/ifaces.json`, () => new Response(rIfaces)],
-        [`${INDEX_ORIGIN}/@acme/a/1.0.0/ifaces.json`, () => new Response(a1Valid)],
-        [`${INDEX_ORIGIN}/@acme/a/2.0.0/ifaces.json`, () => new Response(a2Spurious)],
-        [`${INDEX_ORIGIN}/@acme/c/1.0.0/ifaces.json`, () => new Response(cRetract)],
-      ]);
-      const converged = await resolvePluginInstallPlan({
-        specifier: "@acme/r@1.0.0",
-        entries: [
-          mkEntry("@acme/r", "1.0.0", rIfaces),
-          mkEntry("@acme/a", "1.0.0", a1Valid),
-          mkEntry("@acme/a", "2.0.0", a2Spurious),
-          mkEntry("@acme/b", "1.0.0"),
-          mkEntry("@acme/b", "2.0.0"),
-          mkEntry("@acme/c", "1.0.0", cRetract),
-        ],
-        indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-        fetchImpl: fakeFetch(
-          (call) => retractRoutes.get(call.url)?.() ?? new Response("not found", { status: 404 }),
-        ).fetch,
-      });
-      expect(converged.items.map((i) => `${i.name}@${i.version}`)).toEqual([
-        "@acme/a@1.0.0",
-        "@acme/b@2.0.0",
-        "@acme/c@1.0.0",
-        "@acme/r@1.0.0",
-      ]);
-    }
-
-    // 4. Missing indexBaseUrls fails closed even for absolute ifaces URLs, and legacy non-SemVer
-    //    or non-canonical sha512 rows do not mask a valid release.
     await expect(
       resolvePluginInstallPlan({
         specifier: "@acme/a@1.0.0",
@@ -858,7 +786,7 @@ describe("vetPluginDirectory", () => {
     });
   });
 
-  it("retains contested pins across unrelated restarts and honors default-enabled config guards", async () => {
+  it("enforces version constraints (=v, >=v, >v), default-enabled config guards, and archive rules", async () => {
     const assets = new Map<string, Uint8Array>();
     const add = (
       name: string,
@@ -897,141 +825,36 @@ describe("vetPluginDirectory", () => {
       };
     };
 
-    // Root -> C (>=1.0.0, tries C@2 which requests B=2.0.0) AND Root -> B=1.0.0 (which pins C=1.0.0)
-    // Restarting to narrow C to 1.0.0 must retain B@1.0.0 and converge cleanly to B@1 + C@1.
-    // Root also has config feature `cpu` (default: true) guarding `@acme/cpu-rt`.
-    const entries: IndexDocumentEntry[] = [
+    const opFetch = fakeFetch((call) => {
+      const body = assets.get(call.url);
+      return body === undefined ? new Response("not found", { status: 404 }) : new Response(body);
+    }).fetch;
+
+    // Default-enabled config feature `cpu` (default: true) + disabled `gpu` guard `cpu && !gpu`.
+    const configEntries: IndexDocumentEntry[] = [
       add("@acme/root", "1.0.0", {
         features: { cpu: { kind: "config", default: true }, gpu: { kind: "config" } },
         deps: [
-          { package: "@acme/c", version: ">=1.0.0" },
-          { package: "@acme/b", version: "=1.0.0" },
+          { package: "@acme/backing", version: "=1.0.0" },
           { package: "@acme/cpu-rt", version: ">=1.0.0", when: "cpu && !gpu" },
         ],
       }),
-      add("@acme/b", "1.0.0", { deps: [{ package: "@acme/c", version: "=1.0.0" }] }),
-      add("@acme/b", "2.0.0", {}),
-      add("@acme/c", "1.0.0", {}),
-      add("@acme/c", "2.0.0", { deps: [{ package: "@acme/b", version: "=2.0.0" }] }),
+      add("@acme/backing", "1.0.0", {}),
+      add("@acme/backing", "2.0.0", {}),
       add("@acme/cpu-rt", "1.0.0", {}),
     ];
-
-    const plan = await resolvePluginInstallPlan({
+    const configPlan = await resolvePluginInstallPlan({
       specifier: "@acme/root@1.0.0",
-      entries,
+      entries: configEntries,
       indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
       hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-      fetchImpl: fakeFetch((call) => {
-        const body = assets.get(call.url);
-        return body === undefined ? new Response("not found", { status: 404 }) : new Response(body);
-      }).fetch,
+      fetchImpl: opFetch,
     });
-
-    expect(plan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
-      "@acme/b@1.0.0",
-      "@acme/c@1.0.0",
+    expect(configPlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
+      "@acme/backing@1.0.0",
       "@acme/cpu-rt@1.0.0",
       "@acme/root@1.0.0",
     ]);
-
-    // Provisional cycle (a@2 -> b@2 -> a@2, a@2 -> c) rescued by non-cycle pin (c -> a@1 -> b@1)
-    // must converge identically in EVERY sibling permutation.
-    for (const order of [
-      [
-        { package: "@acme/pa", version: ">=1.0.0" },
-        { package: "@acme/pb", version: ">=1.0.0" },
-        { package: "@acme/pc", version: ">=1.0.0" },
-      ],
-      [
-        { package: "@acme/pb", version: ">=1.0.0" },
-        { package: "@acme/pa", version: ">=1.0.0" },
-        { package: "@acme/pc", version: ">=1.0.0" },
-      ],
-      [
-        { package: "@acme/pc", version: ">=1.0.0" },
-        { package: "@acme/pb", version: ">=1.0.0" },
-        { package: "@acme/pa", version: ">=1.0.0" },
-      ],
-    ]) {
-      const cycleEntries: IndexDocumentEntry[] = [
-        add("@acme/proot", "1.0.0", { deps: order }),
-        add("@acme/pa", "2.0.0", {
-          deps: [
-            { package: "@acme/pb", version: ">=1.0.0" },
-            { package: "@acme/pc", version: ">=1.0.0" },
-          ],
-        }),
-        add("@acme/pb", "2.0.0", { deps: [{ package: "@acme/pa", version: "=2.0.0" }] }),
-        add("@acme/pc", "1.0.0", { deps: [{ package: "@acme/pa", version: "=1.0.0" }] }),
-        add("@acme/pa", "1.0.0", { deps: [{ package: "@acme/pb", version: "=1.0.0" }] }),
-        add("@acme/pb", "1.0.0", {}),
-      ];
-      const rescued = await resolvePluginInstallPlan({
-        specifier: "@acme/proot@1.0.0",
-        entries: cycleEntries,
-        indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-        fetchImpl: fakeFetch((call) => {
-          const body = assets.get(call.url);
-          return body === undefined
-            ? new Response("not found", { status: 404 })
-            : new Response(body);
-        }).fetch,
-      });
-      expect(rescued.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
-        "@acme/pa@1.0.0",
-        "@acme/pb@1.0.0",
-        "@acme/pc@1.0.0",
-        "@acme/proot@1.0.0",
-      ]);
-    }
-
-    // Additive feature request arriving through a provisional cycle (`A -> B@2 -> C -> A[fast]`
-    // where `fast` pins `B@1`) merges features and resolves identically in both `[A, C]` and `[C, A]`.
-    for (const order of [
-      [
-        { package: "@acme/fa", version: ">=1.0.0" },
-        { package: "@acme/fc", version: ">=1.0.0" },
-      ],
-      [
-        { package: "@acme/fc", version: ">=1.0.0" },
-        { package: "@acme/fa", version: ">=1.0.0" },
-      ],
-    ]) {
-      const featCycleEntries: IndexDocumentEntry[] = [
-        add("@acme/froot", "1.0.0", { deps: order }),
-        add("@acme/fa", "1.0.0", {
-          features: { fast: { kind: "additive" } },
-          deps: [
-            { package: "@acme/fb", version: ">=1.0.0" },
-            { package: "@acme/fb", version: "=1.0.0", when: "fast" },
-          ],
-        }),
-        add("@acme/fb", "2.0.0", { deps: [{ package: "@acme/fc", version: ">=1.0.0" }] }),
-        add("@acme/fb", "1.0.0", {}),
-        add("@acme/fc", "1.0.0", {
-          deps: [{ package: "@acme/fa", version: ">=1.0.0", features: ["fast"] }],
-        }),
-      ];
-      const resolved = await resolvePluginInstallPlan({
-        specifier: "@acme/froot@1.0.0",
-        entries: featCycleEntries,
-        indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-        fetchImpl: fakeFetch((call) => {
-          const body = assets.get(call.url);
-          return body === undefined
-            ? new Response("not found", { status: 404 })
-            : new Response(body);
-        }).fetch,
-      });
-      expect(resolved.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
-        "@acme/fa@1.0.0",
-        "@acme/fb@1.0.0",
-        "@acme/fc@1.0.0",
-        "@acme/froot@1.0.0",
-      ]);
-    }
 
     // Subpath-only `exports` (e.g. `{ "./driver": "./dist/driver.js" }`) on a library-only Skills
     // package does not count as a missing root runtime entry.
@@ -1071,42 +894,20 @@ describe("vetPluginDirectory", () => {
       modules: false,
     });
 
-    // Provisional `a@3` whose transitive dep requests `a=2.0.0` must not block narrowing to `a=1.0.0`
-    // requested independently by `root -> facade -> a=1.0.0`.
-    const indepEntries: IndexDocumentEntry[] = [
-      add("@acme/iroot", "1.0.0", { deps: [{ package: "@acme/ifacade", version: ">=1.0.0" }] }),
-      add("@acme/ifacade", "1.0.0", { deps: [{ package: "@acme/ia", version: "=1.0.0" }] }),
-      add("@acme/ia", "3.0.0", { deps: [{ package: "@acme/id", version: ">=1.0.0" }] }),
-      add("@acme/id", "1.0.0", { deps: [{ package: "@acme/ia", version: "=2.0.0" }] }),
-      add("@acme/ia", "2.0.0", {}),
-      add("@acme/ia", "1.0.0", {}),
-    ];
-    const indepPlan = await resolvePluginInstallPlan({
-      specifier: "@acme/iroot@1.0.0",
-      entries: indepEntries,
-      indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-      hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-      fetchImpl: fakeFetch((call) => {
-        const body = assets.get(call.url);
-        return body === undefined ? new Response("not found", { status: 404 }) : new Response(body);
-      }).fetch,
-    });
-    expect(indepPlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
-      "@acme/ia@1.0.0",
-      "@acme/ifacade@1.0.0",
-      "@acme/iroot@1.0.0",
-    ]);
-
-    // Strict version constraint operators (=v, >=v, >v): compatible combinations narrow cleanly
-    // while incompatible combinations (=1.0.0 vs >1.0.0, =1.0.0 vs >=2.0.0) fail with conflicts.
+    // Strict version constraint operators (=v, >=v, >v): shared lower bounds resolve to the
+    // highest release, exact `=v` pins resolve to the pinned release, and any conflicting or
+    // unsatisfiable combination fails immediately.
     const opEntries: IndexDocumentEntry[] = [
       add("@acme/op-ok", "1.0.0", {
         deps: [
           { package: "@acme/shared", version: ">1.0.0" },
           { package: "@acme/helper", version: ">=1.0.0" },
+          { package: "@acme/internal-bin", version: "=1.5.0" },
         ],
       }),
-      add("@acme/helper", "1.0.0", { deps: [{ package: "@acme/shared", version: "=1.5.0" }] }),
+      add("@acme/helper", "1.0.0", { deps: [{ package: "@acme/shared", version: ">=1.5.0" }] }),
+      add("@acme/internal-bin", "1.5.0", {}),
+      add("@acme/internal-bin", "2.0.0", {}),
       add("@acme/op-bad-gt", "1.0.0", {
         deps: [
           { package: "@acme/shared", version: ">1.0.0" },
@@ -1119,18 +920,28 @@ describe("vetPluginDirectory", () => {
           { package: "@acme/pin1", version: "=1.0.0" },
         ],
       }),
+      add("@acme/op-bad-two-pins", "1.0.0", {
+        deps: [
+          { package: "@acme/pin1", version: "=1.0.0" },
+          { package: "@acme/pin2", version: "=1.0.0" },
+        ],
+      }),
       add("@acme/pin1", "1.0.0", { deps: [{ package: "@acme/shared", version: "=1.0.0" }] }),
+      add("@acme/pin2", "1.0.0", { deps: [{ package: "@acme/shared", version: "=2.0.0" }] }),
       add("@acme/op-unsat", "1.0.0", {
         deps: [{ package: "@acme/shared", version: ">2.0.0" }],
       }),
+      add("@acme/op-unsat-transitive", "1.0.0", {
+        deps: [
+          { package: "@acme/shared", version: ">=1.0.0" },
+          { package: "@acme/needs-v3", version: "=1.0.0" },
+        ],
+      }),
+      add("@acme/needs-v3", "1.0.0", { deps: [{ package: "@acme/shared", version: ">2.0.0" }] }),
       add("@acme/shared", "1.0.0", {}),
       add("@acme/shared", "1.5.0", {}),
       add("@acme/shared", "2.0.0", {}),
     ];
-    const opFetch = fakeFetch((call) => {
-      const body = assets.get(call.url);
-      return body === undefined ? new Response("not found", { status: 404 }) : new Response(body);
-    }).fetch;
 
     const okOpPlan = await resolvePluginInstallPlan({
       specifier: "@acme/op-ok@1.0.0",
@@ -1141,227 +952,38 @@ describe("vetPluginDirectory", () => {
     });
     expect(okOpPlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
       "@acme/helper@1.0.0",
+      "@acme/internal-bin@1.5.0",
       "@acme/op-ok@1.0.0",
-      "@acme/shared@1.5.0",
+      "@acme/shared@2.0.0",
     ]);
 
-    await expect(
-      resolvePluginInstallPlan({
-        specifier: "@acme/op-bad-gt@1.0.0",
-        entries: opEntries,
-        indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-        fetchImpl: opFetch,
-      }),
-    ).rejects.toThrow(/conflicting versions for @acme\/shared/);
-
-    await expect(
-      resolvePluginInstallPlan({
-        specifier: "@acme/op-bad-gte@1.0.0",
-        entries: opEntries,
-        indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-        fetchImpl: opFetch,
-      }),
-    ).rejects.toThrow(/conflicting versions for @acme\/shared/);
-
-    await expect(
-      resolvePluginInstallPlan({
-        specifier: "@acme/op-unsat@1.0.0",
-        entries: opEntries,
-        indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-        fetchImpl: opFetch,
-      }),
-    ).rejects.toThrow(/was not found in the plugin index/);
-
-    // Provisional `a@2.0.0` emitting an unsatisfiable `b>2.0.0` while `b@2.0.0` pins `a=1.0.0`
-    // must converge cleanly to `a@1.0.0 + b@2.0.0` without oscillating.
-    const noOscEntries: IndexDocumentEntry[] = [
-      add("@acme/osc-root", "1.0.0", {
-        deps: [
-          { package: "@acme/osc-a", version: ">=1.0.0" },
-          { package: "@acme/osc-b", version: ">=1.0.0" },
-        ],
-      }),
-      add("@acme/osc-a", "2.0.0", { deps: [{ package: "@acme/osc-b", version: ">2.0.0" }] }),
-      add("@acme/osc-a", "1.0.0", {}),
-      add("@acme/osc-b", "2.0.0", { deps: [{ package: "@acme/osc-a", version: "=1.0.0" }] }),
-    ];
-    const noOscPlan = await resolvePluginInstallPlan({
-      specifier: "@acme/osc-root@1.0.0",
-      entries: noOscEntries,
-      indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-      hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-      fetchImpl: opFetch,
-    });
-    expect(noOscPlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
-      "@acme/osc-a@1.0.0",
-      "@acme/osc-b@2.0.0",
-      "@acme/osc-root@1.0.0",
-    ]);
-
-    // Symmetric mutual downgrade (a@2 -> b=1, b@2 -> a=1, a@1 -> {}, b@1 -> {}) must converge
-    // deterministically to a valid acyclic plan regardless of sibling order.
-    for (const order of [
-      [
-        { package: "@acme/sym-a", version: ">=1.0.0" },
-        { package: "@acme/sym-b", version: ">=1.0.0" },
-      ],
-      [
-        { package: "@acme/sym-b", version: ">=1.0.0" },
-        { package: "@acme/sym-a", version: ">=1.0.0" },
-      ],
+    for (const badRoot of [
+      "@acme/op-bad-gt@1.0.0",
+      "@acme/op-bad-gte@1.0.0",
+      "@acme/op-bad-two-pins@1.0.0",
     ]) {
-      const symEntries: IndexDocumentEntry[] = [
-        add("@acme/sym-root", "1.0.0", { deps: order }),
-        add("@acme/sym-a", "2.0.0", { deps: [{ package: "@acme/sym-b", version: "=1.0.0" }] }),
-        add("@acme/sym-a", "1.0.0", {}),
-        add("@acme/sym-b", "2.0.0", { deps: [{ package: "@acme/sym-a", version: "=1.0.0" }] }),
-        add("@acme/sym-b", "1.0.0", {}),
-      ];
-      const symPlan = await resolvePluginInstallPlan({
-        specifier: "@acme/sym-root@1.0.0",
-        entries: symEntries,
-        indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-        fetchImpl: opFetch,
-      });
-      expect(symPlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
-        "@acme/sym-a@2.0.0",
-        "@acme/sym-b@1.0.0",
-        "@acme/sym-root@1.0.0",
-      ]);
+      await expect(
+        resolvePluginInstallPlan({
+          specifier: badRoot,
+          entries: opEntries,
+          indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
+          hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
+          fetchImpl: opFetch,
+        }),
+      ).rejects.toThrow(/conflicting versions for @acme\/shared/);
     }
 
-    // Stable sibling pins A=1 while doomed provisional A@2 pins B=1 (where B@1 <-> C@1 is cyclic):
-    // A's provisional pin on B must be dropped so the plan converges cleanly to A@1 + B@2.
-    const doomedCycleEntries: IndexDocumentEntry[] = [
-      add("@acme/dc-root", "1.0.0", {
-        deps: [
-          { package: "@acme/dc-a", version: ">=1.0.0" },
-          { package: "@acme/dc-b", version: ">=1.0.0" },
-          { package: "@acme/dc-s", version: "=1.0.0" },
-        ],
-      }),
-      add("@acme/dc-s", "1.0.0", { deps: [{ package: "@acme/dc-a", version: "=1.0.0" }] }),
-      add("@acme/dc-a", "2.0.0", { deps: [{ package: "@acme/dc-b", version: "=1.0.0" }] }),
-      add("@acme/dc-a", "1.0.0", {}),
-      add("@acme/dc-b", "2.0.0", {}),
-      add("@acme/dc-b", "1.0.0", { deps: [{ package: "@acme/dc-c", version: "=1.0.0" }] }),
-      add("@acme/dc-c", "1.0.0", { deps: [{ package: "@acme/dc-b", version: "=1.0.0" }] }),
-    ];
-    const doomedCyclePlan = await resolvePluginInstallPlan({
-      specifier: "@acme/dc-root@1.0.0",
-      entries: doomedCycleEntries,
-      indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-      hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-      fetchImpl: opFetch,
-    });
-    expect(doomedCyclePlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
-      "@acme/dc-a@1.0.0",
-      "@acme/dc-b@2.0.0",
-      "@acme/dc-root@1.0.0",
-      "@acme/dc-s@1.0.0",
-    ]);
-
-    // Diamond backtracking with doomed provisional A@2 -> B=1, S -> A=1, A@1 -> C=1, B@2 -> C=2,
-    // C@1 -> B=1 (both with single-version S and multi-version S, across sibling orders) must
-    // converge to A@1 + B@1 + C@1 + S without getting stranded on a false C conflict.
-    for (const order of [
-      [
-        { package: "@acme/db-a", version: ">=1.0.0" },
-        { package: "@acme/db-b", version: ">=1.0.0" },
-        { package: "@acme/db-s", version: ">=1.0.0" },
-      ],
-      [
-        { package: "@acme/db-b", version: ">=1.0.0" },
-        { package: "@acme/db-s", version: ">=1.0.0" },
-        { package: "@acme/db-a", version: ">=1.0.0" },
-      ],
-    ]) {
-      const diamondEntries: IndexDocumentEntry[] = [
-        add("@acme/db-root", "1.0.0", { deps: order }),
-        add("@acme/db-s", "2.0.0", { deps: [{ package: "@acme/db-a", version: "=1.0.0" }] }),
-        add("@acme/db-s", "1.0.0", { deps: [{ package: "@acme/db-a", version: "=1.0.0" }] }),
-        add("@acme/db-a", "2.0.0", { deps: [{ package: "@acme/db-b", version: "=1.0.0" }] }),
-        add("@acme/db-a", "1.0.0", { deps: [{ package: "@acme/db-c", version: "=1.0.0" }] }),
-        add("@acme/db-b", "2.0.0", { deps: [{ package: "@acme/db-c", version: "=2.0.0" }] }),
-        add("@acme/db-b", "1.0.0", {}),
-        add("@acme/db-c", "2.0.0", {}),
-        add("@acme/db-c", "1.0.0", { deps: [{ package: "@acme/db-b", version: "=1.0.0" }] }),
-      ];
-      const diamondPlan = await resolvePluginInstallPlan({
-        specifier: "@acme/db-root@1.0.0",
-        entries: diamondEntries,
-        indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-        fetchImpl: opFetch,
-      });
-      expect(diamondPlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
-        "@acme/db-a@1.0.0",
-        "@acme/db-b@1.0.0",
-        "@acme/db-c@1.0.0",
-        "@acme/db-root@1.0.0",
-        "@acme/db-s@2.0.0",
-      ]);
+    for (const unsatRoot of ["@acme/op-unsat@1.0.0", "@acme/op-unsat-transitive@1.0.0"]) {
+      await expect(
+        resolvePluginInstallPlan({
+          specifier: unsatRoot,
+          entries: opEntries,
+          indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
+          hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
+          fetchImpl: opFetch,
+        }),
+      ).rejects.toThrow(/was not found in the plugin index/);
     }
-
-    // Conflict-directed backjumping skips unrelated multi-version siblings instead of hitting
-    // exponential chronological backtracking when an independent branch has an unsatisfiable conflict.
-    const cbjDeps: Array<{ package: string; version: string }> = [];
-    const cbjEntries: IndexDocumentEntry[] = [];
-    for (let i = 0; i < 14; i++) {
-      const pkg = `@acme/cbj-a${String(i).padStart(2, "0")}`;
-      cbjDeps.push({ package: pkg, version: ">=1.0.0" });
-      cbjEntries.push(add(pkg, "2.0.0", {}), add(pkg, "1.0.0", {}));
-    }
-    cbjDeps.push({ package: "@acme/cbj-z", version: ">=1.0.0" });
-    cbjEntries.push(
-      add("@acme/cbj-root", "1.0.0", { deps: cbjDeps }),
-      add("@acme/cbj-z", "2.0.0", {
-        deps: [
-          { package: "@acme/cbj-leaf", version: "=1.0.0" },
-          { package: "@acme/cbj-leaf", version: "=2.0.0" },
-        ],
-      }),
-      add("@acme/cbj-z", "1.0.0", {
-        deps: [
-          { package: "@acme/cbj-leaf", version: "=1.0.0" },
-          { package: "@acme/cbj-leaf", version: "=2.0.0" },
-        ],
-      }),
-      add("@acme/cbj-leaf", "1.0.0", {}),
-      add("@acme/cbj-leaf", "2.0.0", {}),
-    );
-    await expect(
-      resolvePluginInstallPlan({
-        specifier: "@acme/cbj-root@1.0.0",
-        entries: cbjEntries,
-        indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-        hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-        fetchImpl: opFetch,
-      }),
-    ).rejects.toThrow(/conflicting versions for @acme\/cbj-leaf/);
-
-    // A real package literally named `root` must not collide with the caller requester sentinel
-    // when backtracking across candidate versions.
-    const literalRootEntries: IndexDocumentEntry[] = [
-      add("@acme/uses-root", "1.0.0", { deps: [{ package: "root", version: ">=1.0.0" }] }),
-      add("root", "2.0.0", { deps: [{ package: "@acme/does-not-exist", version: "=1.0.0" }] }),
-      add("root", "1.0.0", {}),
-    ];
-    const literalRootPlan = await resolvePluginInstallPlan({
-      specifier: "@acme/uses-root@1.0.0",
-      entries: literalRootEntries,
-      indexBaseUrls: [`${INDEX_ORIGIN}/index.json`],
-      hostEnv: { platform: "linux", arch: "x64", libc: "gnu" },
-      fetchImpl: opFetch,
-    });
-    expect(literalRootPlan.items.map((n) => `${n.name}@${n.version}`).sort()).toEqual([
-      "@acme/uses-root@1.0.0",
-      "root@1.0.0",
-    ]);
 
     // ZIP with `.npmignore` re-including a default-ignored `*.orig` file must pass without
     // double-packing rejection.
