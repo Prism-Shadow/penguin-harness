@@ -512,6 +512,45 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     ensureFrontendLibraryScan();
     return frontendDirectSeedsByImporter.get(ownerDir) ?? new Map();
   };
+  const tsupEntriesCache = new Map();
+  /**
+   * Named build entries from `tsup.config.{ts,mts,mjs,js}` in both HEAD and base (for example
+   * `"ticket-id": "src/organization/ticket-id.ts"` in `packages/server/tsup.config.ts`), mapped
+   * from entry name to the set of source paths declared across both trees.
+   */
+  const tsupNamedEntries = (ownerPath, ownerDir) => {
+    const key = ownerDir ?? ownerPath;
+    if (!tsupEntriesCache.has(key)) {
+      const map = new Map();
+      const record = (text) => {
+        if (!text) return;
+        for (const match of text.matchAll(
+          /(?:["']([A-Za-z0-9._/-]+)["']|([A-Za-z_$][A-Za-z0-9_$]*))\s*:\s*["'](src\/[^"']+)["']/g,
+        )) {
+          const entryName = match[1] ?? match[2];
+          const srcPath = match[3];
+          if (!entryName || !srcPath) continue;
+          if (!map.has(entryName)) map.set(entryName, new Set());
+          map.get(entryName).add(srcPath);
+        }
+      };
+      for (const cfg of [
+        "tsup.config.ts",
+        "tsup.config.mts",
+        "tsup.config.mjs",
+        "tsup.config.js",
+      ]) {
+        try {
+          record(readFileSync(join(ownerPath, cfg), "utf8"));
+        } catch {}
+        if (ownerDir) {
+          record(show(base, `${ownerDir}/${cfg}`));
+        }
+      }
+      tsupEntriesCache.set(key, map);
+    }
+    return tsupEntriesCache.get(key);
+  };
   /** A manifest `exports` entry resolved to the source file it ships, when one exists. */
   const exportSources = (ownerPath, target, ownerDir = null) => {
     if (typeof target !== "string") {
@@ -519,7 +558,10 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     }
     if (typeof target !== "string") return [];
     const stripped = target.replace(/^\.\//, "").replace(/^dist\//, "src/");
+    const entryName = stripped.replace(/^src\//, "").replace(/\.(?:[cm]?js|d\.[cm]?ts)$/, "");
+    const tsupMatches = [...(tsupNamedEntries(ownerPath, ownerDir).get(entryName) ?? [])];
     const candidates = [
+      ...tsupMatches,
       stripped,
       ...MODULE_EXTENSIONS.filter((e) => e !== "css" && e !== "scss" && e !== "json").map((e) =>
         stripped.replace(/\.js$/, `.${e}`),
@@ -527,12 +569,14 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       ...["ts", "tsx", "js"].map((e) => `${stripped.replace(/\.js$/, "")}/index.${e}`),
     ];
     const found = new Set();
-    const onDisk = candidates.find((c) => isFile(join(ownerPath, c)));
-    if (onDisk) found.add(onDisk);
+    for (const c of candidates) {
+      if (isFile(join(ownerPath, c))) found.add(c);
+    }
     if (ownerDir) {
       const atBase = baseTreeFiles(ownerDir);
-      const fromBase = candidates.find((c) => atBase.has(`${ownerDir}/${c}`));
-      if (fromBase) found.add(fromBase);
+      for (const c of candidates) {
+        if (atBase.has(`${ownerDir}/${c}`)) found.add(c);
+      }
     }
     return [...found];
   };

@@ -871,7 +871,11 @@ describe("affected CI", { concurrency: false }, () => {
     sessPkg2.exports = { ...(sessPkg2.exports ?? {}), "./ticket-id": "./dist/ticket-id.js" };
     write("library/session/package.json", JSON.stringify(sessPkg2));
     write(
-      "packages/server/src/ticket-id.ts",
+      "packages/server/tsup.config.ts",
+      `export default { entry: { index: "src/index.ts", "ticket-id": "src/organization/ticket-id.ts" } };\n`,
+    );
+    write(
+      "packages/server/src/organization/ticket-id.ts",
       `export { parseTicketId } from "${name("session")}/ticket-id";\n`,
     );
     const srvPkg = JSON.parse(readFileSync(join(cwd, "packages/server/package.json"), "utf8"));
@@ -903,6 +907,21 @@ describe("affected CI", { concurrency: false }, () => {
       true,
       "transitive server subpath re-export must run browser-smoke",
     );
+    // Deleting the server bridge file itself (while editing the library leaf) still preserves Web coverage via base tree.
+    git("reset", "--hard", "--quiet", bridgeBase);
+    rmSync(join(cwd, "packages/server/src/organization/ticket-id.ts"));
+    write(
+      "library/session/src/ticket-id.ts",
+      "export const parseTicketId = (s: string) => s.toLowerCase();\n",
+    );
+    commit();
+    const deletedBridgePlan = planCI({ cwd, base: bridgeBase, event: "pull_request" });
+    assert.equal(deletedBridgePlan.full, false);
+    assert.ok(
+      deletedBridgePlan.packages.includes(name("web")),
+      "deleted tsup bridge must still select Web via base tree",
+    );
+    assert.equal(deletedBridgePlan.e2e, true, "deleted tsup bridge must still run browser-smoke");
 
     // R6 MAJOR-3: plugin workbench UI files compiled by ui-gallery must select ui-gallery.
     git("reset", "--hard", "--quiet", base);
