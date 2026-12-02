@@ -35,10 +35,8 @@ type ManifestRow = {
 };
 
 /** The generated manifests, as this test reads them. */
-const manifests = (table as unknown as IfaceTable).modules as ManifestTable as Record<
-  string,
-  ManifestRow
->;
+const manifestTable = (table as unknown as { modules: ManifestTable }).modules;
+const manifests = manifestTable as unknown as Record<string, ManifestRow>;
 
 /** The platform root's children: the groups this test counts. */
 const GROUPS = [...(manifests[PlatformModule.name]?.children ?? [])];
@@ -195,7 +193,7 @@ describe("the DI graph's cycles", () => {
     // The ratchet reads the generated table; the kernel's own cycle rejection runs where
     // the tree boots. This asserts the table still describes the declared tree, so a
     // drifted generator cannot make the ratchet measure a phantom graph.
-    const def = moduleDefOf(PlatformModule, { manifests });
+    const def = moduleDefOf(PlatformModule, { manifests: manifestTable });
     expect(def.manifest.name).toBe("PlatformModule");
   });
 });

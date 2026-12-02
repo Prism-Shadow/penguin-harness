@@ -566,6 +566,11 @@ async function bootTestApp(
       undefined,
       plugins,
     );
+    if (overrides.machines !== undefined) {
+      // Replacing MachinesModule with a test double bypasses its setup() registration on
+      // StartupHooks; mirror its fire-and-forget reconnect sweep for tests booting over a double.
+      void overrides.machines.start().catch(() => {});
+    }
     if (assetsDir !== undefined) {
       (flattenForTests(boot).hmr as { assetsDir(): string | null }).assetsDir = () => assetsDir;
     }
