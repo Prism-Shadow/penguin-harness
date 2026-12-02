@@ -55,3 +55,4 @@ export {
   validateHookInstallRequest,
   validateHookUninstallRequest,
 } from "./hooks.js";
+export { EVAL_LIMITS, validateEvalRunRequest } from "./eval.js";

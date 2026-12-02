@@ -224,6 +224,56 @@ export interface HookUninstallResponse {
 }
 
 // ---------------------------------------------------------------------------
+// Eval
+// ---------------------------------------------------------------------------
+
+export type EvalStatus = "completed" | "failed" | "timeout";
+
+export type EvalJobState = "queued" | "running" | "completed" | "failed" | "timeout";
+
+/** One file the evaluation left in its workspace, measured and hashed. */
+export interface EvalArtifact {
+  rel_path: string;
+  bytes: number;
+  sha256: string;
+}
+
+export interface EvalRunRequest {
+  case_id: string;
+  prompt: string;
+  workspace_files?: SkillBundleFile[];
+  candidate_skills?: SkillBundle[];
+  /** Seconds; defaults to 600 and is capped at 1800. */
+  timeout_s?: number;
+  /** true returns `{ job_id, state: "queued" }` instead of waiting. */
+  async?: boolean;
+}
+
+export interface EvalRunResult {
+  status: EvalStatus;
+  session_id: string;
+  duration_ms: number;
+  cost_usd?: number;
+  artifacts: EvalArtifact[];
+  /** The applied candidate Skill name → its bundle digest. */
+  candidate_hashes: Record<string, string>;
+}
+
+export interface EvalJobAccepted {
+  job_id: string;
+  state: "queued";
+}
+
+export interface EvalJob {
+  job_id: string;
+  state: EvalJobState;
+  created_at: string;
+  updated_at: string;
+  result?: EvalRunResult;
+  error?: { code: RsiErrorCode; message: string };
+}
+
+// ---------------------------------------------------------------------------
 // Snapshots
 // ---------------------------------------------------------------------------
 
