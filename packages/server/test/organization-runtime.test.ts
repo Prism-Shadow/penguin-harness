@@ -267,7 +267,7 @@ describe("organization runtime", () => {
       },
       messagingChannel: () => null,
       errors: { record: (e) => void errors.push(e) },
-      notifyProject: (_p, event) => void events.push(event),
+      notifyProject: (_p, event) => void events.push(event as ServerEvent),
       companyModeEnabled: () => companyMode,
       now: () => nowMs,
       log: (line: string) => logs.push(line),

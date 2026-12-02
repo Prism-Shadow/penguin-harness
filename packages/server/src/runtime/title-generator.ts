@@ -24,7 +24,7 @@ import { emptyTokenCounts, tokenUsage } from "@prismshadow/penguin-core";
 import { fallbackTitle } from "@prismshadow/penguin-library-trace/titles";
 
 export { fallbackTitle } from "@prismshadow/penguin-library-trace/titles";
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
+import type { ServerEvent } from "../api/types.js";
 import type { ChannelHub } from "./channel.js";
 import type { ErrorSink } from "./error-recorder.js";
 import type { RuntimeSession } from "./session-manager.js";

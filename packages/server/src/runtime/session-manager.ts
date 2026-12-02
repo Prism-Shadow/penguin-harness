@@ -55,7 +55,6 @@ import type {
 } from "@prismshadow/penguin-library-session";
 import type {
   Access,
-  ServerEvent,
   ProjectConfigStore,
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
@@ -157,7 +156,12 @@ import { agentNoProxy } from "../net/proxy.js";
 import type { SandboxService } from "../sandbox/service.js";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
-import type { SessionCategory, SessionCategoryCounts, SessionInfo } from "../api/types.js";
+import type {
+  ServerEvent,
+  SessionCategory,
+  SessionCategoryCounts,
+  SessionInfo,
+} from "../api/types.js";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
 import type { AuthState, Channels, Clock, Config, Log } from "../hmr/capabilities.js";
 import type {

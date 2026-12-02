@@ -29,13 +29,8 @@
  * listing, watcher event or request loads it. The markers are dot entries the watcher ignores,
  * so a switch takes effect through setEnabled / setAgentEnabled, which unload or load at once.
  */
-import type { AppCenterUnavailable } from "../api/types.js";
-import type {
-  ServerEvent,
-  AgentIndex,
-  Members,
-  Projects,
-} from "@prismshadow/penguin-library-project";
+import type { AppCenterUnavailable, ServerEvent } from "../api/types.js";
+import type { AgentIndex, Members, Projects } from "@prismshadow/penguin-library-project";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";

@@ -1106,3 +1106,7 @@ export abstract class Traces {
     sessions: readonly ImportedSession[],
   ): Promise<{ imported: number; skipped: string[] }>;
 }
+
+export interface SessionTracesResponse {
+  files: TraceFileInfo[];
+}

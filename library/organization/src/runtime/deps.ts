@@ -10,7 +10,7 @@ import type {
   SessionIndex,
 } from "@prismshadow/penguin-library-session";
 import type {
-  ServerEvent,
+  ProjectEvent,
   Members,
   ProjectConfigStore,
   Projects,
@@ -208,7 +208,7 @@ export interface OrgDeps {
   messagingChannel: (sessionId: string) => MessagingChannel | null;
   errors: ErrorSink;
   /** Company-mode notifications go to the Project's owner and members (app.ts binds the user channels). */
-  notifyProject: (projectId: string, event: ServerEvent) => void;
+  notifyProject: (projectId: string, event: ProjectEvent) => void;
   /** The admin master switch, read per pass so a change applies without a restart. */
   companyModeEnabled: () => boolean;
   now?: () => number;

@@ -30,8 +30,8 @@ import {
   usePushedPluginLibrary,
   type PluginTables,
 } from "@prismshadow/penguin-core";
-import type { ServerEvent } from "@prismshadow/penguin-library-project";
 import type {
+  ServerEvent,
   AgentPluginsInstallResponse,
   InstalledPluginsResponse,
   PluginModuleRequestsResponse,

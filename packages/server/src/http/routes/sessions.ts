@@ -21,7 +21,6 @@ import type {
   SessionOrigins,
 } from "@prismshadow/penguin-library-session";
 import type {
-  ServerEvent,
   Access,
   ProjectConfigStore,
   ProjectEvents,
@@ -57,6 +56,7 @@ import type {
   SessionsBatchResponse,
   SubagentMessageResponse,
   RetryNowResponse,
+  ServerEvent,
   TaskCreateResponse,
 } from "../../api/types.js";
 import { compactionThresholdFor } from "../../services/context-breakdown.js";

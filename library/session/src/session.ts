@@ -321,10 +321,8 @@ export interface SessionBackgroundTasks {
  * definition lives with the session contract (SessionInfo and the runtime port name it); the
  * agent API domain re-exports it unchanged.
  */
-export interface ModelRefDto {
-  provider: string;
-  modelId: string;
-}
+import type { ModelRefDto } from "@prismshadow/penguin-core/interfaces";
+export type { ModelRefDto };
 
 /**
  * The chat channels a Session can be bound to. The definition lives with the session contract

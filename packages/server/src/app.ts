@@ -13,7 +13,8 @@
  * version rather than with this build. Swap semantics for anything the platform holds that
  * is not parked is a HARD STOP: approvals deny, runs abort, the scheduler dies with its App.
  */
-import type { ServerEvent, Access } from "@prismshadow/penguin-library-project";
+import type { Access } from "@prismshadow/penguin-library-project";
+import type { ServerEvent } from "./api/types.js";
 import { createHash } from "node:crypto";
 import zlib from "node:zlib";
 import fs from "node:fs";

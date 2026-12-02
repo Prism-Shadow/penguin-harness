@@ -226,7 +226,7 @@ export async function makeOrgHarness(opts: {
       acceptsNew: isNewSemanticId,
     },
     errors: { record: (e) => void errors.push(e) },
-    notifyProject: (_p, event) => void events.push(event),
+    notifyProject: (_p, event) => void events.push(event as ServerEvent),
     companyModeEnabled: () => flags.companyMode,
     now: () => clock.nowMs,
     log: () => {},
