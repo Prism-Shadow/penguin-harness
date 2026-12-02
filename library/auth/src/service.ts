@@ -162,35 +162,65 @@ export class AuthService implements Auth, AuthVerifier {
   /**
    * Startup seeding (idempotent): creates the built-in admin and runs every contributed
    * first-admin step (the initial Project's provisioning among them) when the users table is
-   * empty; if a step fails, the user row is rolled back and the server retries on next startup.
+   * empty. A step that fails leaves its own effects rolled back (the Project row goes with
+   * the failure, provisionInitialProject), the user row is removed, and the server retries
+   * on the next startup — the delete happens LAST and any failure it itself hits is attached
+   * to the original error instead of replacing it.
+   *
+   * A step may re-assemble the App mid-loop (the fresh root's first Project lists its
+   * preinstalled modules, hmr/platform.ts): that disposes the tree this service belongs to
+   * and builds its successor. The repos are the shared database either way, so the loop
+   * finishes against the same rows; the guard only keeps two seeds from interleaving when
+   * the re-assembled App's own boot reaches this method again.
    */
+  private seeding = false;
   async seedAdmin(): Promise<void> {
-    if (this.users.count() > 0) return;
-    const password = this.seedAdminPassword ?? generateInitialAdminPassword();
-    // A pinned override must meet the same policy as every other password — rejected before
-    // any insert, so a configuration typo cannot create a trivially weak privileged account.
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      throw new Error(
-        `PENGUIN_SEED_ADMIN_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters.`,
-      );
-    }
-    const user: UserRow = {
-      userId: ADMIN_USER_ID,
-      passwordHash: await this.hasher.hash(password),
-      isAdmin: true,
-      passwordIsInitial: true,
-      displayName: null,
-      avatar: null,
-      createdAt: this.clock.now().toISOString(),
-    };
-    this.users.insert(user);
+    if (this.seeding) return;
+    this.seeding = true;
     try {
-      for (const hook of this.firstAdminHooks) {
-        await hook.onFirstAdminCreated(user, true);
+      if (this.users.count() > 0) return;
+      const password = this.seedAdminPassword ?? generateInitialAdminPassword();
+      // A pinned override must meet the same policy as every other password — rejected before
+      // any insert, so a configuration typo cannot create a trivially weak privileged account.
+      if (password.length < MIN_PASSWORD_LENGTH) {
+        throw new Error(
+          `PENGUIN_SEED_ADMIN_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters.`,
+        );
       }
-    } catch (err) {
-      this.users.delete(user.userId);
-      throw err;
+      const user: UserRow = {
+        userId: ADMIN_USER_ID,
+        passwordHash: await this.hasher.hash(password),
+        isAdmin: true,
+        passwordIsInitial: true,
+        displayName: null,
+        avatar: null,
+        createdAt: this.clock.now().toISOString(),
+      };
+      this.users.insert(user);
+      try {
+        for (const hook of this.firstAdminHooks) {
+          await hook.onFirstAdminCreated(user, true);
+        }
+      } catch (err) {
+        // The seeded user is removed so the next startup retries the whole seed — but the
+        // failure that got us here is the one that matters: a step that left a row
+        // referencing this user (its own rollback is what keeps that from happening,
+        // services/project-service.ts) would make the delete fail with a foreign-key error,
+        // and surfacing THAT instead would mask the hook's diagnosis. The delete's failure
+        // rides along, named for what it is; the original error stays the thrown one.
+        try {
+          this.users.delete(user.userId);
+        } catch (rollbackErr) {
+          console.error(
+            `[auth] seeding rollback: the seeded user row could not be removed ` +
+              `(${rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr)}); ` +
+              "the next startup cannot re-seed until it is gone",
+          );
+        }
+        throw err;
+      }
+    } finally {
+      this.seeding = false;
     }
   }
 

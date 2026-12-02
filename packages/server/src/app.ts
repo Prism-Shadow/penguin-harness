@@ -414,9 +414,19 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   const settings = current(() => boot.tree.api<Settings>("SettingsModule", "Settings"));
   const access = current(() => boot.tree.api<Access>("ProjectsModule", "Access"));
   const authService = current(() => boot.tree.api<Auth>("IdentityModule", "Auth"));
-  const http = current(() =>
-    boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("HttpCoreModule", "Http"),
-  );
+  // The HTTP surface's group was renamed (ApiModule → HttpCoreModule, the split into thin
+  // domain modules). A generation on either side of the rename answers: the current name
+  // first, the old one for a generation restored from a push that predates it — an
+  // installed runtime reads this generation through the platform's ApiModule alias the
+  // same way. The whole two-step resolves inside the fallback `try`, so a tree mid-swap
+  // keeps the last surface resolved, as every other node here does.
+  const http = current(() => {
+    try {
+      return boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("HttpCoreModule", "Http");
+    } catch {
+      return boot.tree.api<Partial<Pick<Http, "ownOrigin">>>("ApiModule", "Http");
+    }
+  });
   const ownOrigin = (path: string): boolean => {
     const surface = http();
     return typeof surface.ownOrigin === "function"
@@ -520,6 +530,9 @@ export function createApp(boot: ServerBoot): Hono<AppEnv> {
   app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
   let capped: { size: number; mw: MiddlewareHandler } | null = null;
   app.use("/api/*", (c, next) => {
+    // The liveness probe carries no body and must answer even while the settings store is
+    // broken — deriving the cap reads it, so the probe skips the cap entirely.
+    if (c.req.method === "GET" && c.req.path === "/api/health") return next();
     // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
     const size = isAgentImport(c.req.method, c.req.path)
       ? MAX_PACKAGE_BYTES

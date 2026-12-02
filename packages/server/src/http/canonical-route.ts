@@ -9,14 +9,21 @@
  * as metadata — "typed" says the resource's answers carry a JSON validator
  * (library/http/json-validators.ts), "raw" says the handler's body passes through as it
  * is — so a reader of the mounted surface can tell what it may negotiate, without
- * requesting anything.
+ * requesting anything; {@link canonicalResourcesOf} reads the descriptors back.
  *
- * Handlers read which scope and resource a request names off the URL: `scope` is the
- * segment after `/api/scope/`, `res` the segment after `/res/`, and any tail under them
- * stays visible to Hono's own matching (`c.req.path`).
+ * The resource name is part of the route, not a wildcard the handler shrugs at: every
+ * spec mounted for a method and sub-path is registered under that one mount, and the
+ * request's resource must be one of them — a name no spec registered is a 404, whatever
+ * else shares the sub-path. Two modules serving different resources at the same method
+ * and sub-path therefore coexist instead of one registration overwriting the other.
+ *
+ * Handlers read which scope a request names off the URL: `scope` is the segment after
+ * `/api/scope/`, and any tail under the resource stays visible to Hono's own matching
+ * (`c.req.path`).
  */
 import type { Context, Hono } from "hono";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
+import { HttpError } from "./errors.js";
 
 /** How a canonical resource's answers are read. */
 export type CanonicalCodec = "typed" | "raw";
@@ -54,27 +61,100 @@ export interface CanonicalResourceHandlers {
 /** The canonical prefix every scope-resource route mounts under. */
 export const CANONICAL_RESOURCE_ROOT = "/api/scope/:scope/res/:res";
 
+/** One registered canonical resource, as a reader of the mounted surface sees it. */
+export interface CanonicalResourceDescriptor {
+  scope: string;
+  resource: string;
+  codec: CanonicalCodec;
+  /** The sub-path the handlers answer, "" for the resource root. */
+  path: string;
+}
+
 /** The canonical path a spec mounts: the root, plus the spec's sub-path. */
 export function canonicalResourcePath(spec: CanonicalResourceSpec): string {
   return `${CANONICAL_RESOURCE_ROOT}${spec.path ?? ""}`;
 }
 
 /**
+ * Per mounted app: one dispatch entry per method and sub-path, keyed by the resource each
+ * contributing spec registered, plus the descriptors in mount order. A re-mount for a
+ * method and sub-path that already has one extends its dispatch table — the Hono route
+ * itself is added once, so mounting never stacks handlers.
+ */
+interface CanonicalMounts {
+  dispatches: Map<string, Map<string, { spec: CanonicalResourceSpec; handler: CanonicalResourceHandler }>>;
+  descriptors: CanonicalResourceDescriptor[];
+}
+
+const mountsOf = new WeakMap<Hono<AppEnv>, CanonicalMounts>();
+
+/** The methods a canonical resource route may answer, as the HTTP verbs. */
+const METHODS = ["get", "post", "put", "delete"] as const;
+
+/**
+ * Every canonical resource mounted on `app`, in mount order — the specs' scope, resource,
+ * codec and sub-path. Inspectable so a reader of the surface can tell what the canonical
+ * shape reaches and what each answer's codec is, without requesting anything.
+ */
+export function canonicalResourcesOf(app: Hono<AppEnv>): CanonicalResourceDescriptor[] {
+  return [...(mountsOf.get(app)?.descriptors ?? [])];
+}
+
+/**
  * Mounts handlers for a canonical resource route on the app: one mount per method the
  * handlers give, under `/api/scope/:scope/res/:res` plus the spec's sub-path. Additive —
- * the routes the app already serves (a module's legacy prefixes among them) are untouched.
+ * the routes the app already serves (a module's legacy prefixes among them) are untouched,
+ * and a resource another spec registered at the same method and sub-path keeps answering:
+ * the request's resource name picks its handler, and a name nothing registered is a 404.
  */
 export function mountCanonicalResourceRoute(
   app: Hono<AppEnv>,
   spec: CanonicalResourceSpec,
   handlers: CanonicalResourceHandlers,
 ): void {
+  const subPath = spec.path ?? "";
+  const mounts = mountsOf.get(app) ?? { dispatches: new Map(), descriptors: [] };
+  if (!mountsOf.has(app)) mountsOf.set(app, mounts);
   const path = canonicalResourcePath(spec);
-  for (const method of ["get", "post", "put", "delete"] as const) {
+  for (const method of METHODS) {
     const handler = handlers[method];
     if (handler === undefined) continue;
-    app.on(method.toUpperCase(), path, (c) =>
-      handler(c, { scope: c.req.param("scope") ?? "", res: c.req.param("res") ?? "" }),
-    );
+    const key = `${method} ${subPath}`;
+    let dispatch = mounts.dispatches.get(key);
+    if (dispatch === undefined) {
+      dispatch = new Map();
+      mounts.dispatches.set(key, dispatch);
+      // Registered once per method and sub-path; later specs join the dispatch table the
+      // closure reads, so a second mount is an extension, not a handler that shadows the
+      // first (Hono keeps every handler a path was given, in order).
+      app.on(method.toUpperCase(), path, (c) => serveCanonical(c, dispatch!));
+    }
+    dispatch.set(spec.resource, { spec, handler });
+    mounts.descriptors.push({
+      scope: spec.scope,
+      resource: spec.resource,
+      codec: spec.codec,
+      path: subPath,
+    });
   }
+}
+
+/** Serves one canonical request: the registered handler for the resource it names. */
+async function serveCanonical(
+  c: Context<AppEnv>,
+  dispatch: Map<
+    string,
+    { spec: CanonicalResourceSpec; handler: CanonicalResourceHandler }
+  >,
+): Promise<Response> {
+  const scope = c.req.param("scope") ?? "";
+  const res = c.req.param("res") ?? "";
+  const entry = dispatch.get(res);
+  if (entry === undefined) {
+    // The wildcard matches every resource name; only the ones specs registered serve
+    // anything. The answer is the App's own 404 shape, not a decline: the canonical
+    // prefix is a mounted route, and "no such resource" is its own answer.
+    throw new HttpError(404, "not_found", `No canonical resource named "${res}".`);
+  }
+  return entry.handler(c, { scope, res });
 }

@@ -72,6 +72,7 @@ import {
   GlobalFetch,
   UpdateCheckService,
   VersionRoutes,
+  VersionUpdateRoutes,
   UpdateCheck,
 } from "./services/update-check-service.js";
 import { UpdateJobService, UpdateJob } from "./services/update-job.js";
@@ -240,6 +241,7 @@ import { MessagingBindings } from "@prismshadow/penguin-library-messaging";
 import { OrgCache } from "@prismshadow/penguin-library-organization";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule } from "./http/app.js";
+import { ApiModuleCompat } from "./http/api-module-compat.js";
 import { HealthRoutes } from "./http/routes/health.js";
 import { WebModule, WebShell } from "./http/routes/contributions.js";
 import { AgentApiModule } from "./amsp/module.js";
@@ -591,10 +593,17 @@ export class CompanyModule {}
  * HttpModule.accessProbe).
  */
 @Module({
-  children: [HttpModule, HmrRoutes, HealthRoutes, HandshakeRoutes, VersionRoutes],
+  children: [HttpModule, HmrRoutes, HealthRoutes, HandshakeRoutes],
   exports: [Http],
 })
 export class HttpCoreModule {}
+
+/**
+ * The `ApiModule` name the split left behind (http/api-module-compat.ts): an installed
+ * runtime still reads the HTTP surface under it.
+ */
+@Module({ children: [ApiModuleCompat] })
+export class ApiModuleAliasModule {}
 
 /**
  * The web shell: the pages and their contributions, the installs and host commands, the
@@ -626,6 +635,7 @@ export class WebShellModule {}
     GlobalFetch,
     UpdateCheckService,
     UpdateJobService,
+    VersionUpdateRoutes,
     DesktopRoutes,
     DesktopUpdateRoutes,
     DesktopTrayRoutes,
@@ -724,6 +734,7 @@ export class PluginModulesModule {}
     MessagingHubModule,
     CompanyModule,
     HttpCoreModule,
+    ApiModuleAliasModule,
     WebShellModule,
     DesktopBridgeModule,
     PluginMarketModule,

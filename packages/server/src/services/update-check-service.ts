@@ -28,7 +28,7 @@ import { Bind, Component, Interface, Use } from "@prismshadow/penguin-core/kerne
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Hono } from "hono";
 import type { ClassCtx, Opaque } from "@prismshadow/penguin-core/kernel";
-import { versionRoutes } from "../http/routes/version.js";
+import { coreVersionRoutes, versionUpdateRoutes } from "../http/routes/version.js";
 import type { Clock, Config } from "../hmr/capabilities.js";
 import { processRestart } from "./process-restart.js";
 import type { UpdateJob } from "./update-job.js";
@@ -162,6 +162,12 @@ export abstract class UpdateCheck {
   abstract check(force?: boolean): Promise<UpdateCheckResponse>;
 }
 
+/**
+ * The core's half of /api/version: the running release identity alone. Lives in the HTTP
+ * core (src/platform.ts) so it needs nothing of the desktop bridge or the plugin market;
+ * everything that reads the update job, the update check or the harness history is
+ * VersionUpdateRoutes, mounted by the desktop bridge.
+ */
 @Component({
   contributes: {
     "HttpModule.routes": [
@@ -176,12 +182,37 @@ export abstract class UpdateCheck {
 })
 export class VersionRoutes {
   @Use() private readonly config!: Config;
+  @Bind("VersionModule.routes") routes!: Hono<AppEnv>;
+  setup() {
+    this.routes = coreVersionRoutes({ config: this.config });
+  }
+}
+
+/**
+ * The desktop bridge's half of the same prefix: the update-check reminder, the admin
+ * self-update with its restart, and the version history. Mounted beside the bridge's
+ * other update plumbing (src/platform.ts); the core boots without it.
+ */
+@Component({
+  contributes: {
+    "HttpModule.routes": [
+      {
+        id: "VersionUpdateModule.routes",
+        prefix: "/api/version",
+        auth: "user",
+        order: 21,
+      },
+    ],
+  },
+})
+export class VersionUpdateRoutes {
+  @Use() private readonly config!: Config;
   @Use() private readonly updateCheck!: UpdateCheck;
   @Use() private readonly updateJob!: UpdateJob;
   @Use() private readonly history!: HarnessHistoryIface;
-  @Bind("VersionModule.routes") routes!: Hono<AppEnv>;
+  @Bind("VersionUpdateModule.routes") routes!: Hono<AppEnv>;
   setup() {
-    this.routes = versionRoutes({
+    this.routes = versionUpdateRoutes({
       config: this.config,
       updateCheck: this.updateCheck,
       updateJob: this.updateJob,

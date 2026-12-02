@@ -83,8 +83,18 @@ export function platformUpgradeDeps(
       const platform = await hmr.ensure();
       const tree = typeof platform.api.business === "function" ? platform.api.business() : null;
       if (tree === null) return null;
+      // The HTTP surface's group was renamed (ApiModule → HttpCoreModule, the split into
+      // thin domain modules). Either side of the rename serves the socket: the current
+      // name first, the old one for a generation restored from a push that predates it
+      // (an installed runtime does the same two-step in reverse, through the platform's
+      // ApiModule compatibility alias).
       try {
         return tree.api<UpgradeSurface>("HttpCoreModule", "Http");
+      } catch {
+        // No HttpCoreModule on this generation.
+      }
+      try {
+        return tree.api<UpgradeSurface>("ApiModule", "Http");
       } catch {
         return null;
       }

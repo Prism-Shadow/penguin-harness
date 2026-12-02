@@ -304,6 +304,47 @@ describe("the HTTP core's error sink", () => {
     );
     expect(res.status).toBe(500);
   });
+
+  it("answers the handler's error, not the sink's failure, when the sink is broken", async () => {
+    const app = assemble([], {
+      contributions: {
+        routes: [throwingGroup(failing)],
+        errorSink: [
+          {
+            id: "test.errorSink",
+            from: "test",
+            data: {},
+            code: {
+              record: () => {
+                throw new Error("the sink is broken");
+              },
+            } satisfies HttpErrorSink,
+          },
+        ],
+        // The probe runs inside the same guarded block as the sink: a broken probe (throwing
+        // during attribution) must not take over the response either.
+        accessProbe: [
+          {
+            id: "test.accessProbe",
+            from: "test",
+            data: {},
+            code: {
+              canAccess: () => {
+                throw new Error("the probe is broken");
+              },
+            },
+          },
+        ],
+      },
+    });
+
+    // The handler's plain Error answers 500 (handleError); a sink or probe failure inside
+    // onError must never replace it with something else, nor leave the response unsettled.
+    const res = await app.fetch("/api/broken/p1", TOKEN);
+    expect(res.status).toBe(500);
+    const body = (await res.json()) as { error: { message: string } };
+    expect(body.error.message).toBe("broken group");
+  });
 });
 
 describe("the health route", () => {
@@ -312,6 +353,41 @@ describe("the health route", () => {
     const res = await app.request("http://localhost/");
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
+  });
+
+  it("answers through the assembled core, whose body cap reads the settings store first", async () => {
+    // The cap middleware derives the limit from the settings store per request; the probe
+    // must not depend on that read being healthy.
+    const app = assemble([
+      { id: "health", prefix: "/api/health", auth: "none", order: 4, only: "/" },
+    ]);
+    const res = await app.fetch("/api/health");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ group: "health", user: "anonymous" });
+  });
+
+  it("still answers when the settings store is broken", async () => {
+    // The liveness probe is the one endpoint that must work while the server is unhealthy —
+    // here, with the store the cap middleware derives its limit from throwing.
+    const http = wire(HttpModule, {
+      config: { trustProxy: false },
+      log: { line: () => {} },
+      auth: verifierStub({ apiTokens: [], cookies: [] }),
+      settings: {
+        getAttachmentLimitsMb: () => {
+          throw new Error("the settings store is broken");
+        },
+      },
+      userFinder: { findById: () => null },
+    });
+    http.setup({
+      contributions: {
+        routes: [group({ id: "health", prefix: "/api/health", auth: "none", order: 4, only: "/" })],
+      },
+    } as unknown as ClassCtx);
+
+    const res = http.http.fetch(new Request("http://localhost/api/health"));
+    await expect(res).resolves.toMatchObject({ status: 200 });
   });
 });
 

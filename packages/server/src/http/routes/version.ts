@@ -13,6 +13,12 @@
  *                                      (services/update-job.ts owns the run)
  *   POST /api/version/restart       -> admin only: restart into the installed release
  *
+ * Two groups serve one prefix, split so the HTTP core stays independent of the desktop
+ * bridge and the plugin market (both mount update plumbing the core must not require):
+ * the core's answer is the release identity alone (coreVersionRoutes), everything that
+ * reads the update job, the update check or the harness history is the second group
+ * (versionUpdateRoutes), mounted by the desktop bridge.
+ *
  * The restart is the supervisor's job: `penguin server|web` runs this process as a child and
  * relaunches it when it exits with core's SERVER_RESTART_EXIT_CODE, which is how the
  * platform's own restart control leaves after the graceful shutdown
@@ -41,8 +47,13 @@ import type { UpdateCheck } from "../../services/update-check-service.js";
 import type { UpdateJob } from "../../services/update-job.js";
 import type { RestartControl } from "../../services/process-restart.js";
 
-/** What this route group reaches — bound by its module (src/modules). */
-export interface VersionRouteDeps {
+/** What the core's version answer reaches — bound by its module (src/platform.ts). */
+export interface CoreVersionRouteDeps {
+  config: ServerConfig;
+}
+
+/** What the update half of the prefix reaches — bound by the desktop bridge's module. */
+export interface VersionUpdateRouteDeps {
   config: ServerConfig;
   updateCheck: UpdateCheck;
   /** The admin self-update run in the background (`penguin update --yes`), with its progress for the update modal. */
@@ -64,12 +75,20 @@ function requireAdmin(c: Context<AppEnv>): void {
   }
 }
 
-export function versionRoutes(deps: VersionRouteDeps): Hono<AppEnv> {
+/** The running release identity — the core's own answer, needing nothing beyond the config. */
+export function coreVersionRoutes(deps: CoreVersionRouteDeps): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
   app.get("/", async (c) => {
     return c.json((await versionReport(deps.config.root)) satisfies VersionResponse);
   });
+
+  return app;
+}
+
+/** The update-check reminder, the self-update job and its restart, the version history. */
+export function versionUpdateRoutes(deps: VersionUpdateRouteDeps): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
 
   /** The versions that have booted on this root, newest first, with the runtime's current commit. */
   app.get("/history", async (c) => {

@@ -266,18 +266,34 @@ export class ProjectService implements ProjectLifecycle {
     // models at all; a default_project already configured via the CLI is left
     // as-is).
     const seeded = await this.projectConfig.ensurePresetModels(projectId);
-    this.projects.insert({
-      projectId,
-      ownerUserId: user.userId,
-      createdAt: new Date().toISOString(),
-    });
-    // Presets written just now bring their promotions, once the row they reference exists; a
-    // Project that kept its own models keeps its own pricing.
-    if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
-    // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then gets
-    // the system apps' seeds of the built-in packages its table lists, where their names are free.
-    await this.pluginModules.preinstall(projectId);
-    await this.appSeeds.seedProject(projectId);
+    // The seed's re-run (an earlier attempt failed after this row landed, and the auth
+    // service re-runs its hooks on the next start) finds the row in place and goes on —
+    // every step below is idempotent, this insert is the one that would throw.
+    if (this.projects.findById(projectId) === null) {
+      this.projects.insert({
+        projectId,
+        ownerUserId: user.userId,
+        createdAt: new Date().toISOString(),
+      });
+    }
+    try {
+      // Presets written just now bring their promotions, once the row they reference exists; a
+      // Project that kept its own models keeps its own pricing.
+      if (seeded) await this.projectConfig.seedPresetPromotions(projectId);
+      // Adopted, it is a new Project here: it lists the preinstalled modules (PRFC-0030), then
+      // gets the system apps' seeds of the built-in packages its table lists, where their names
+      // are free.
+      await this.pluginModules.preinstall(projectId);
+      await this.appSeeds.seedProject(projectId);
+    } catch (err) {
+      // The row references the seeded user (owner_user_id), and the seed's rollback removes
+      // that row when a first-admin step fails: an orphaned Project row here would turn the
+      // user delete into a foreign-key error that masks this failure and leaves the seed
+      // half-done for good. The row goes; the directory stays — an adopted one is the CLI's,
+      // and a created one is re-adopted by the next start.
+      this.projects.delete(projectId);
+      throw err;
+    }
   }
 
   /**

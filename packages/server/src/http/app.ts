@@ -218,13 +218,19 @@ export class HttpModule {
     const app = new Hono<AppEnv>();
     app.onError((err, c) => {
       if (sink !== undefined) {
-        const projectId =
-          probe !== undefined ? attributedProjectId(c, { access: probe }) : undefined;
-        sink.record({
-          source: "http",
-          err,
-          ...(projectId !== undefined ? { ctx: { projectId } } : {}),
-        });
+        // A broken sink or probe must not take over the response: the caller is owed the
+        // error the handler threw, recorded or not.
+        try {
+          const projectId =
+            probe !== undefined ? attributedProjectId(c, { access: probe }) : undefined;
+          sink.record({
+            source: "http",
+            err,
+            ...(projectId !== undefined ? { ctx: { projectId } } : {}),
+          });
+        } catch {
+          // The failure is the sink's own; the response below stands.
+        }
       }
       return handleError(err, c);
     });
@@ -250,6 +256,9 @@ export class HttpModule {
     app.use(`${AMSP_PREFIX}/*`, amspAllowOrigin);
     let capped: { size: number; mw: MiddlewareHandler } | null = null;
     app.use("/api/*", (c, next) => {
+      // The liveness probe carries no body and must answer even while the settings store is
+      // broken — deriving the cap reads it, so the probe skips the cap entirely.
+      if (c.req.method === "GET" && c.req.path === "/api/health") return next();
       // An Agent package is uploaded raw, under the package cap rather than the attachment budget.
       const size = isAgentImport(c.req.method, c.req.path)
         ? MAX_PACKAGE_BYTES
