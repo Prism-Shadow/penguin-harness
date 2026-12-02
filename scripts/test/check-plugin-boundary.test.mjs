@@ -1025,7 +1025,8 @@ describe("R5 fixes (initializer-free for-var no-clobber & constructor/accessor f
           "    var res = ctx.resources;",
           "    class Helper {",
           "      constructor() { var res = { claim() {} }; res.claim(); }",
-          "      get x() { var res = { claim() {} }; return res; }",
+          "      get x() { var res = { claim() {} }; res.claim(); return res; }",
+          "      set x(_v: any) { for (var res; false; ) {} res = { claim() {} }; res.claim(); }",
           "    }",
           "    void Helper;",
           "    res.claim('outer');",
@@ -1034,11 +1035,13 @@ describe("R5 fixes (initializer-free for-var no-clobber & constructor/accessor f
         ].join("\n"),
       );
       const violations = scanFile(file, "plugins/demo", dir);
+      const claimViolations = violations.filter((v) => v.rule === "no-direct-resources-claim");
       assert.equal(
-        violations.filter((v) => v.rule === "no-direct-resources-claim").length,
+        claimViolations.length,
         1,
-        "only the outer res.claim must be flagged, not the nested constructor/getter locals",
+        "only the outer res.claim must be flagged, not nested constructor/getter/setter locals",
       );
+      assert.equal(claimViolations[0].line, 10, "flagged call must be the outer setup line 10");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

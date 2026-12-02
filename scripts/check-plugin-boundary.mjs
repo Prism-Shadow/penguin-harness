@@ -456,32 +456,34 @@ function resourcesClaimCallsOf(setup) {
     }
     return BINDING.OPAQUE;
   };
-  const declare = (text, kind, hoisted = false) => {
+  const declare = (text, kind, hoisted = false, preserveExisting = false) => {
     if (text === undefined) return;
     if (hoisted) {
       for (let i = scopes.length - 1; i >= 0; i -= 1) {
         if (scopes[i].isFn) {
+          if (preserveExisting && scopes[i].map.has(text)) return;
           scopes[i].map.set(text, kind);
           return;
         }
       }
     }
+    if (preserveExisting && scopes[scopes.length - 1].map.has(text)) return;
     scopes[scopes.length - 1].map.set(text, kind);
   };
-  const declarePattern = (name, kind, hoisted = false) => {
+  const declarePattern = (name, kind, hoisted = false, preserveExisting = false) => {
     if (ts.isIdentifier(name)) {
-      declare(name.text, kind, hoisted);
+      declare(name.text, kind, hoisted, preserveExisting);
     } else if (ts.isObjectBindingPattern(name)) {
       // Destructuring a context yields its `resources` property; destructuring a resources
       // object yields its bare `claim`. Any other property stays opaque.
       for (const element of name.elements) {
         const prop = bindingPropertyOf(element);
         if (kind === BINDING.CONTEXT && prop === "resources") {
-          declarePattern(element.name, BINDING.RESOURCES, hoisted);
+          declarePattern(element.name, BINDING.RESOURCES, hoisted, preserveExisting);
         } else if (kind === BINDING.RESOURCES && prop === "claim") {
-          declarePattern(element.name, BINDING.CLAIM, hoisted);
+          declarePattern(element.name, BINDING.CLAIM, hoisted, preserveExisting);
         } else {
-          declarePattern(element.name, BINDING.OPAQUE, hoisted);
+          declarePattern(element.name, BINDING.OPAQUE, hoisted, preserveExisting);
         }
       }
     }
@@ -535,13 +537,14 @@ function resourcesClaimCallsOf(setup) {
         // In a plain `for (var x; ...)` with no initializer, JS leaves an existing binding
         // in the enclosing function scope untouched; for-in / for-of assigns on every step, and
         // `let`/`const` always creates a fresh lexical binding inside the loop.
-        if (hoisted && ts.isForStatement(node) && d.initializer === undefined) continue;
+        const preserveExisting = hoisted && ts.isForStatement(node) && d.initializer === undefined;
         declarePattern(
           d.name,
           d.initializer !== undefined
             ? bindingKindOfExpression(d.initializer, lookup)
             : BINDING.OPAQUE,
           hoisted,
+          preserveExisting,
         );
       }
     }
