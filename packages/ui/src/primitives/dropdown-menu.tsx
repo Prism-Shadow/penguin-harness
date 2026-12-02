@@ -113,13 +113,19 @@ interface TriggerChildProps {
   "aria-expanded"?: AriaAttributes["aria-expanded"];
 }
 
-const INTERACTIVE_TAGS = new Set(["button", "a", "input", "summary"]);
+const INTERACTIVE_TAGS = new Set(["button", "a", "summary"]);
 const KNOWN_BUTTON_COMPONENTS = new Set<unknown>([Button, IconButton, InlineIconButton]);
+
+function isButtonInputElement(el: ReactElement<TriggerChildProps>): boolean {
+  if (el.type !== "input") return false;
+  const inputType = (el.props as { type?: string }).type;
+  return inputType === "button" || inputType === "submit" || inputType === "reset";
+}
 
 function isKnownInteractiveElement(el: ReactElement<TriggerChildProps>, asChild: boolean): boolean {
   if (asChild || KNOWN_BUTTON_COMPONENTS.has(el.type)) return true;
   if (typeof el.type === "string") {
-    return INTERACTIVE_TAGS.has(el.type) || el.props.role === "button";
+    return INTERACTIVE_TAGS.has(el.type) || isButtonInputElement(el) || el.props.role === "button";
   }
   return false;
 }
@@ -141,6 +147,7 @@ function hasInteractiveOrComponentDescendant(nodes: ReactNode): boolean {
     const role = (child.props as { role?: string }).role;
     if (
       INTERACTIVE_TAGS.has(child.type) ||
+      child.type === "input" ||
       child.type === "select" ||
       child.type === "textarea" ||
       role === "button"
@@ -223,20 +230,46 @@ export function DropdownMenu({
     const triggerItems = flattenChildren(rawTriggerChildren);
 
     if (isControlled) {
-      // Controlled callers already own when `open` changes (for example via their own button
-      // `onClick` or textarea input state in `ChannelComposer`), so never inject `onClick`.
-      // Only annotate a single interactive/component trigger when rendering a `role="menu"` surface.
-      if (isMenuSurface && triggerItems.length === 1 && isValidElement(triggerItems[0])) {
+      if (triggerItems.length === 1 && isValidElement(triggerItems[0])) {
         const triggerEl = triggerItems[0] as ReactElement<TriggerChildProps>;
-        if (
-          typeof triggerEl.type !== "string" ||
-          isKnownInteractiveElement(triggerEl, triggerAsChild)
-        ) {
-          const injected = ariaMenuAttrs(triggerEl.props, true, open);
-          if (Object.keys(injected).length > 0) {
-            triggerNode = cloneElement(triggerEl, injected);
-          }
+        const childProps = triggerEl.props;
+        const isInteractiveTrigger = isKnownInteractiveElement(triggerEl, triggerAsChild);
+        const injected: Partial<TriggerChildProps> = {};
+
+        // Wire toggle `onClick` when the single child is a known button/interactive trigger
+        // (or explicit `asChild`) without its own `onClick`. Non-button anchor wrappers (such as
+        // `WallpaperSurface` around `ChannelComposer`'s textarea) have `isInteractiveTrigger === false`,
+        // and callers that supply their own `onClick` keep full control without double-toggling.
+        if (isInteractiveTrigger && childProps.onClick === undefined) {
+          injected.onClick = (e: ReactMouseEvent<HTMLElement>) => {
+            if (!e.defaultPrevented) {
+              setOpen(!open);
+            }
+          };
         }
+        if (
+          isInteractiveTrigger ||
+          (isMenuSurface && typeof triggerEl.type !== "string" && childProps.onClick !== undefined)
+        ) {
+          Object.assign(injected, ariaMenuAttrs(childProps, isMenuSurface, open));
+        }
+        if (Object.keys(injected).length > 0) {
+          triggerNode = cloneElement(triggerEl, injected);
+        }
+      } else if (
+        triggerItems.length > 0 &&
+        !hasInteractiveOrComponentDescendant(rawTriggerChildren)
+      ) {
+        triggerNode = (
+          <button
+            type="button"
+            {...(isMenuSurface ? { "aria-haspopup": "menu" as const } : {})}
+            aria-expanded={open}
+            onClick={() => setOpen(!open)}
+          >
+            {rawTriggerChildren}
+          </button>
+        );
       }
     } else if (
       triggerItems.length === 1 &&

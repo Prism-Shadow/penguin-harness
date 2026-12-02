@@ -98,7 +98,7 @@ import {
   SearchIcon,
   Trash2Icon,
 } from "../src/primitives/lucide-icons";
-import { fire, mount, pressEscape, unmountAll } from "./helpers/dom";
+import { fire, mount, pressEscape, type, unmountAll } from "./helpers/dom";
 
 const pressKey = (target: EventTarget, key: string) =>
   fire(target, new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
@@ -1141,5 +1141,104 @@ describe("Dialog, AlertDialog, ReportDialog, and DropdownMenu DOM parity & guard
       ),
     );
     expect(normalizeIds(document.body.innerHTML)).toBe(modalHtml);
+  });
+
+  it("opens and closes controlled DropdownMenu when Button trigger omits explicit onClick, without double-toggling explicit onClick or toggling text inputs", async () => {
+    // 1. Controlled <DropdownMenu open={open} onOpenChange={setOpen}> with <Button> and NO onClick
+    function ControlledImplicitToggle() {
+      const [open, setOpen] = useState(false);
+      return h(
+        DropdownMenu,
+        { open, onOpenChange: setOpen },
+        h(DropdownMenuTrigger, null, h(Button, { "aria-label": "ctrl-btn" }, "Actions")),
+        h(DropdownMenuContent, null, h(DropdownMenuItem, { onSelect: () => {} }, "Rename")),
+      );
+    }
+    await mount(h(ControlledImplicitToggle));
+    const btn = document.querySelector<HTMLButtonElement>('[aria-label="ctrl-btn"]')!;
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await fire(btn, new MouseEvent("click", { bubbles: true }));
+    expect(btn.getAttribute("aria-expanded")).toBe("true");
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    await fire(btn, new MouseEvent("click", { bubbles: true }));
+    expect(btn.getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    await unmountAll();
+
+    // 2. Controlled <Button onClick={() => setOpen(v => !v)}> must NOT double-toggle
+    function ControlledExplicitToggle() {
+      const [open, setOpen] = useState(false);
+      return h(
+        DropdownMenu,
+        { open, onOpenChange: setOpen },
+        h(
+          DropdownMenuTrigger,
+          null,
+          h(Button, { "aria-label": "explicit-btn", onClick: () => setOpen((v) => !v) }, "Options"),
+        ),
+        h(DropdownMenuContent, null, h(DropdownMenuItem, { onSelect: () => {} }, "Delete")),
+      );
+    }
+    await mount(h(ControlledExplicitToggle));
+    const explicitBtn = document.querySelector<HTMLButtonElement>('[aria-label="explicit-btn"]')!;
+    await fire(explicitBtn, new MouseEvent("click", { bubbles: true }));
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    await unmountAll();
+
+    // 3. Controlled <input type="text"> anchor must NOT dismiss on click
+    const onOpenChange = vi.fn();
+    await mount(
+      h(
+        DropdownMenu,
+        { open: true, onOpenChange },
+        h(DropdownMenuTrigger, null, h("input", { "data-testid": "text-anchor", type: "text" })),
+        h(DropdownMenuContent, { bare: true }, h("div", { role: "listbox" }, "Suggestions")),
+      ),
+    );
+    await fire(
+      document.querySelector('[data-testid="text-anchor"]')!,
+      new MouseEvent("click", { bubbles: true }),
+    );
+    expect(onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("scopes sibling mapped arrays with overlapping keys in flattenChildren (CardHeader and Alert)", async () => {
+    function DraftField({ name }: { name: string }) {
+      const [v, set] = useState("");
+      return h("input", {
+        name,
+        value: v,
+        onChange: (e: { target: { value: string } }) => set(e.target.value),
+      });
+    }
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      for (const kind of ["CardHeader", "Alert"] as const) {
+        const host = kind === "CardHeader" ? CardHeader : Alert;
+        function View({ left }: { left: string[] }) {
+          const group = (side: string, ids: string[]) =>
+            ids.map((id) =>
+              kind === "Alert"
+                ? h(AlertDescription, { key: id }, h(DraftField, { name: side + id }))
+                : h(DraftField, { key: id, name: side + id }),
+            );
+          return h(host, null, group("left-", left), group("right-", ["a", "b"]));
+        }
+        const root = await mount(h(View, { left: ["a", "b"] }));
+        const rightA = document.querySelector<HTMLInputElement>('[name="right-a"]')!;
+        await type(rightA, "unsaved draft");
+
+        await root.rerender(h(View, { left: ["b", "a"] }));
+        const fields = [...document.querySelectorAll<HTMLInputElement>("input")];
+        expect(fields).toHaveLength(4);
+        expect(fields.map((f) => f.name)).toEqual(["left-b", "left-a", "right-a", "right-b"]);
+        expect(fields.filter((f) => f.value !== "").map((f) => f.name)).toEqual(["right-a"]);
+        await unmountAll();
+      }
+      expect(errorSpy).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

@@ -8,19 +8,24 @@ function isIterableNode(node: ReactNode): node is Iterable<ReactNode> {
 }
 
 /**
- * Recursively flattens `React.Fragment` wrappers while preserving render order and composing
- * parent `Fragment` keys into flattened elements (`${prefix}:${childKey}`), while preserving the
- * original `child.key` of direct keyed children so reordering keyed fragments or slots retains
- * component state.
+ * Recursively flattens `React.Fragment` wrappers while preserving render order, scoping nested
+ * array/iterable slots by their enclosing child position, and composing parent `Fragment` keys into
+ * flattened elements (`${prefix}:${childKey}`), while preserving the original `child.key` of direct
+ * keyed children so reordering keyed fragments, mapped groups, or slots retains component state.
  */
 export function flattenChildren(children: ReactNode): ReactNode[] {
   const out: ReactNode[] = [];
-  const walk = (node: ReactNode, prefix: string | null, index: number) => {
+  const walk = (node: ReactNode, prefix: string | null, index: number, isChildrenProp: boolean) => {
     if (node === null || node === undefined || typeof node === "boolean") return;
     if (isIterableNode(node)) {
+      const iterPrefix = isChildrenProp
+        ? prefix
+        : prefix !== null
+          ? `${prefix}/.${index}`
+          : `.${index}`;
       let idx = 0;
       for (const item of node) {
-        walk(item, prefix, idx);
+        walk(item, iterPrefix, idx, false);
         idx += 1;
       }
       return;
@@ -29,7 +34,7 @@ export function flattenChildren(children: ReactNode): ReactNode[] {
       if (node.type === Fragment) {
         const fragToken = node.key !== null ? `$${String(node.key)}` : `.${index}`;
         const nextPrefix = prefix !== null ? `${prefix}/${fragToken}` : fragToken;
-        walk((node as ReactElement<{ children?: ReactNode }>).props.children, nextPrefix, 0);
+        walk((node as ReactElement<{ children?: ReactNode }>).props.children, nextPrefix, 0, true);
         return;
       }
       if (prefix !== null) {
@@ -42,7 +47,7 @@ export function flattenChildren(children: ReactNode): ReactNode[] {
     }
     out.push(node);
   };
-  walk(children, null, 0);
+  walk(children, null, 0, true);
   return out;
 }
 
