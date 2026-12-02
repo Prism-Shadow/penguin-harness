@@ -14,7 +14,7 @@ commands a script uses, one process each, for the two steps that grow with a wor
 a commit, and reading a version's files back. Nothing is downloaded and nothing is kept; the
 host's Git finds its own exec path, and the plugin sets no `GIT_EXEC_PATH` for it. Where there
 is no `git` on the `PATH`, or it does not run,
-this engine says so and the harness falls back: to the agent-state-dugite plugin's engine when
+this engine says so and the harness falls back: to the agent-state-gix plugin's engine when
 that plugin is installed (it fetches a build of its own), else to the built-in engine.
 
 ## Install

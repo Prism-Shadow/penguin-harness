@@ -93,7 +93,7 @@
     "@larksuiteoapi/node-sdk": "^1.73.0",
     "@penguinharness/agent-company": "workspace:*",
     "@penguinharness/agent-development": "workspace:*",
-    "@penguinharness/agent-state-git": "workspace:*",
+    "@penguinharness/agent-state-gix": "workspace:*",
     "@penguinharness/browser-automation": "workspace:*",
     "@penguinharness/computer-use": "workspace:*",
     "@penguinharness/data-analysis": "workspace:*",

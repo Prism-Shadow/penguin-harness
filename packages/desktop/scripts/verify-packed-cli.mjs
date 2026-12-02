@@ -254,21 +254,42 @@ for (const app of dirs) {
   }
   ran += 1;
   console.log(`[verify-packed-cli] ${app}: penguin --version -> ${printed}`);
-  // Exercise the native engine from the server's installed prefix, with no PATH Git or network.
-  const gitPlugin = path.join(app, "plugins/node_modules/@penguinharness/agent-state-git");
-  // A macOS app carries Git for its own architecture alone (build/mac-native-git.cjs), so the
-  // other architecture's app, whose launcher Rosetta may still have run, has none for this Node.
-  const hostGit = path.join(gitPlugin, "dist/native", `${process.platform}-${process.arch}`);
-  if (process.platform === "darwin" && !fs.existsSync(hostGit)) {
-    console.log(`[verify-packed-cli] ${app}: built for another architecture, native Git not run.`);
+  // Verify the builtin gitoxide facade plugin is present in the packed app prefix, and exercise
+  // its native backing package offline when staged for this host's target.
+  const gixPlugin = path.join(app, "plugins/node_modules/@penguinharness/agent-state-gix");
+  if (!fs.existsSync(path.join(gixPlugin, "package.json"))) {
+    problems.push(`${app}: builtin @penguinharness/agent-state-gix plugin is missing.`);
     continue;
   }
-  const gitSmoke = spawnSync(
+  const gixMod = await import(pathToFileURL(path.join(gixPlugin, "dist/index.js")).href);
+  const hostTriple = gixMod.hostTargetTriple();
+  const backingPkg = hostTriple ? gixMod.TARGET_PACKAGES[hostTriple] : undefined;
+  const backingDir = backingPkg
+    ? path.join(app, "plugins/node_modules", ...backingPkg.split("/"))
+    : null;
+  if (!backingDir || !fs.existsSync(path.join(backingDir, "index.node"))) {
+    const requireFeatured =
+      process.env.PENGUIN_REQUIRE_FEATURED_PLUGINS === "1" ||
+      process.env.PENGUIN_REQUIRE_FEATURED_PLUGINS === "true";
+    if (requireFeatured && !(process.platform === "darwin" && path.basename(dir).includes("mac"))) {
+      problems.push(
+        `${app}: required featured plugin backing package ${backingPkg ?? hostTriple} is missing.`,
+      );
+    } else {
+      console.log(
+        `[verify-packed-cli] ${app}: @penguinharness/agent-state-gix facade present (backing ${backingPkg ?? "n/a"} not staged for this runner).`,
+      );
+    }
+    continue;
+  }
+  const gixSmoke = spawnSync(
     process.execPath,
-    [path.resolve(pkgDir, "../../plugins/agent-state-git/test/packed.mjs"), gitPlugin],
+    [path.resolve(pkgDir, "../../plugins/agent-state-gix/test/packed.mjs"), gixPlugin],
     { stdio: "inherit" },
   );
-  if (gitSmoke.status !== 0) problems.push(`${app}: native Git failed to save and read a version.`);
+  if (gixSmoke.status !== 0) {
+    problems.push(`${app}: native gitoxide plugin failed to save and read a version.`);
+  }
 }
 
 if (ran === 0 && problems.length === 0) {

@@ -5,12 +5,27 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const manifestPath = path.join(root, "native", "Cargo.toml");
-const extraArgs = process.argv.slice(2);
+
+const rawArgs = process.argv.slice(2);
+let cargoCmd = "build";
+let outFile = path.join(root, "native", "index.node");
+const extraArgs = [];
+
+for (let i = 0; i < rawArgs.length; i += 1) {
+  const arg = rawArgs[i];
+  if (arg === "--cargo" && i + 1 < rawArgs.length) {
+    cargoCmd = rawArgs[++i];
+  } else if (arg === "--out" && i + 1 < rawArgs.length) {
+    outFile = path.resolve(rawArgs[++i]);
+  } else {
+    extraArgs.push(arg);
+  }
+}
 
 // Run Cargo with JSON artifact reporting so we ALWAYS stage the exact `cdylib` built by this
-// invocation regardless of `CARGO_TARGET_DIR`, `--target`, or platform naming (R6 Minor #30).
+// invocation regardless of `CARGO_TARGET_DIR`, `--target`, or platform naming.
 const cargoArgs = [
-  "build",
+  cargoCmd,
   "--release",
   "--manifest-path",
   manifestPath,
@@ -57,6 +72,6 @@ if (!builtLib || !fs.existsSync(builtLib)) {
   );
 }
 
-const dst = path.join(root, "native", "index.node");
-fs.copyFileSync(builtLib, dst);
-console.log(`Staged ${builtLib} -> ${path.relative(root, dst)}`);
+fs.mkdirSync(path.dirname(outFile), { recursive: true });
+fs.copyFileSync(builtLib, outFile);
+console.log(`Staged ${builtLib} -> ${path.relative(root, outFile) || outFile}`);

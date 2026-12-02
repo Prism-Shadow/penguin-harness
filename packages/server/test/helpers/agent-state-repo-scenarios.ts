@@ -1,7 +1,7 @@
 /**
  * The Agent State repository's behaviour, as one suite any engine can be run through: the
  * server's own test runs it with this host's native-Git engine (workbench-repo.test.ts), and an
- * engine plugin runs it with its own (plugins/agent-state-git). Whatever an engine writes has
+ * engine plugin runs it with its own (plugins/agent-state-gix). Whatever an engine writes has
  * to read back, list and restore exactly; that the engines write the same bytes as each other
  * is pinned engine against engine in the agent-state-gix plugin's interchange suite.
  *

@@ -54,7 +54,7 @@ export interface AgentStateCommit {
 }
 
 export interface AgentStateEngine {
-  /** What log lines call it, e.g. `git 2.56.1 (dugite)`. */
+  /** What log lines call it, e.g. `gix 0.72.0 (gitoxide)` or `git 2.45.0 (cli plumbing)`. */
   readonly name: string;
   /** Writes the commit's objects, then moves the branch from `parent` to it; the commit id (full hex). */
   commit(commit: AgentStateCommit): Promise<string>;

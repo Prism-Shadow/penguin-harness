@@ -896,7 +896,7 @@ describe("editing a workbench", { timeout: 30_000 }, () => {
     expect(created.status, await created.text()).toBe(201);
     existingPlugins = await t.deps.projectConfigService.getPluginTables(PROJECT);
     const tables = [existingPlugins.all, ...Object.values(existingPlugins.machines)];
-    expect(tables.every((table) => !("@penguinharness/agent-state-git" in table))).toBe(true);
+    expect(tables.every((table) => !("@penguinharness/agent-state-gix" in table))).toBe(true);
     // Agents created after this cold boot inherit the existing Project's history configuration.
     t = await restartTestApp(t, { log });
     owner = apiClient(t.app, cookie);

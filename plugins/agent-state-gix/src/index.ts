@@ -1,14 +1,15 @@
 /**
  * @penguinharness/agent-state-gix — gitoxide for the Agent State repository.
  *
- * It compiles against `@prismshadow/penguin-core/plugin` alone and contributes one engine to
- * the server's `AgentStateHistoryModule.engines` slot.
- *
  * Contributes `gixGitEngine` (implementing the unified `GitEngine` / `GitRepo` contract in
  * `./git-engine.ts`): HEAD resolution, tree listing, history walks, tree extraction, and atomic
  * CAS commits all run in native code through gitoxide, in-process — no Git process and no
  * packaged Git to ship. Its commits are the same bytes the real-Git engines write, so the
  * repository never notices which one wrote.
+ *
+ * Under PRFC-0027, this package is the pure-JS facade: its per-target native `.node` addon is
+ * declared via `PluginLibraryModule.deps` (`byFeature: ["target"]`) so desktop builds and the
+ * plugin installer select only the host platform's backing package.
  */
 import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { GitEngineSource, Plugin } from "@prismshadow/penguin-core/plugin";
@@ -16,7 +17,7 @@ import { openGixGitEngine } from "./git-engine.js";
 
 export { gixEngine, openGixEngine } from "./engine.js";
 export { gixGitEngine, openGixGitEngine } from "./git-engine.js";
-export { loadNative } from "./binary.js";
+export { hostTargetTriple, loadNative, TARGET_PACKAGES, tryLoadNative } from "./binary.js";
 
 @Component({
   contributes: {
@@ -33,6 +34,47 @@ export { loadNative } from "./binary.js";
         icon: "icon.svg",
         preinstall: true,
         preinstallExistingProjects: false,
+      },
+    ],
+    // PRFC-0027 conditional native backing packages, resolved statically per host target.
+    "PluginLibraryModule.deps": [
+      {
+        id: "agent-state-gix.deps",
+        byFeature: ["target"],
+        deps: [
+          {
+            package: "@penguinharness/agent-state-gix-linux-x64-gnu",
+            when: "target:x86_64-unknown-linux-gnu",
+          },
+          {
+            package: "@penguinharness/agent-state-gix-linux-arm64-gnu",
+            when: "target:aarch64-unknown-linux-gnu",
+          },
+          {
+            package: "@penguinharness/agent-state-gix-linux-x64-musl",
+            when: "target:x86_64-unknown-linux-musl",
+          },
+          {
+            package: "@penguinharness/agent-state-gix-linux-arm64-musl",
+            when: "target:aarch64-unknown-linux-musl",
+          },
+          {
+            package: "@penguinharness/agent-state-gix-darwin-arm64",
+            when: "target:aarch64-apple-darwin",
+          },
+          {
+            package: "@penguinharness/agent-state-gix-darwin-x64",
+            when: "target:x86_64-apple-darwin",
+          },
+          {
+            package: "@penguinharness/agent-state-gix-win32-x64-msvc",
+            when: "target:x86_64-pc-windows-msvc",
+          },
+          {
+            package: "@penguinharness/agent-state-gix-win32-arm64-msvc",
+            when: "target:aarch64-pc-windows-msvc",
+          },
+        ],
       },
     ],
     // The engine; its id also names its directory under the data root's `cache/`.

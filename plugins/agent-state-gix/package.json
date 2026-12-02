@@ -1,7 +1,6 @@
 {
   "name": "@penguinharness/agent-state-gix",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "description": "gitoxide for PenguinHarness Agent State history: full GitEngine / GitRepo in-process, in native code, no Git process.",
   "keywords": [
@@ -36,19 +35,22 @@
   },
   "files": [
     "dist",
-    "native/index.node",
     "README.md",
     "icon.svg",
-    "ifaces.json"
+    "ifaces.json",
+    "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "build:native": "node scripts/stage-native.mjs",
+    "pack:target": "node scripts/pack-target.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "build": "node ../../scripts/gen-ifaces.mjs --project tsconfig.json --out ifaces.json && tsup"
   },
   "devDependencies": {
-    "@penguinharness/agent-state-git": "workspace:*",
     "@penguinharness/agent-state-gitcl": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
     "tsup": "^8.3.0",

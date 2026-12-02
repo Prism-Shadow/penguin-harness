@@ -10,7 +10,7 @@ export default defineConfig({
     // The plugin contract: types only, so a plugin package compiles against the SDK
     // without depending on whatever embeds it.
     "src/plugin/index.ts",
-    // Shared pure-plumbing Git CLI engine bundled by gitcl and dugite plugins.
+    // Shared pure-plumbing Git CLI engine bundled by agent-state-gitcl.
     "src/plugin/git-cli.ts",
     // Display metadata shared by the server library and the browser marketplace.
     "src/plugin/category-manifest.ts",

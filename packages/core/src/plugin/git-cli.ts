@@ -1,6 +1,6 @@
 /**
  * Shared pure-plumbing `GitEngine` / `GitRepo` over any Git CLI executable (system `git` or
- * packaged `dugite`).
+ * host `git` CLI).
  *
  * Uses zero `git worktree` and zero temporary index files, isolates host/system `.gitconfig` and
  * ambient `GIT_*` env vars, reuses one persistent `git cat-file --batch` worker per opened

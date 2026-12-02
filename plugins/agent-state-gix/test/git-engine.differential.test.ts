@@ -80,7 +80,14 @@ async function expectGitErrorCode(promise: Promise<unknown>, code: string): Prom
   expect((caught as GitError).code, (caught as Error)?.message).toBe(code);
 }
 
+const mustRunGix = (process.env.PENGUIN_MUST_RUN ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .includes("agent-state-gix");
 const native = tryLoadNative();
+if (native === null && mustRunGix) {
+  throw new Error("PENGUIN_MUST_RUN requires agent-state-gix, but native addon failed to load");
+}
 
 describe("agent-state-gix module exports", () => {
   it("exports gixGitEngine", () => {

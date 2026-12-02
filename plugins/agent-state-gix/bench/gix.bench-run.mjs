@@ -2,7 +2,7 @@
  * The engines' performance on this host: the two steps the harness hands an engine (a commit of
  * a folder, a version's files read back), at the folder sizes that decide the preference table.
  *
- * Three writers: gitoxide in-process (./dist), the dugite plugin's engine (one fast-import per
+ * Two writers: gitoxide in-process (./dist) and the gitcl pipeline (pure host git,
  * commit, one cat-file --batch per read), and the gitcl pipeline (the ⑨ branch's ordinary-git
  * flow — a throwaway worktree, add -A, commit, update-ref — over the host's git; its reads are
  * the same one cat-file --batch). Numbers are the median of the runs, whole operations timed
@@ -17,7 +17,6 @@ import path from "node:path";
 import { spawn, spawnSync } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import { gixEngine, loadNative } from "../dist/index.js";
-import { openGitEngine } from "@penguinharness/agent-state-git";
 
 const GIT = "git";
 const SIZES = [1, 10, 100, 500];
@@ -195,19 +194,6 @@ try {
       root,
     ),
   );
-  const dugite = await openGitEngine({ cacheDir: path.join(root, "cache"), log: () => {} });
-  if (dugite !== null) {
-    results.push(
-      await benchEngine(
-        "dugite-fast-import",
-        (c) => dugite.commit(c),
-        (g, o) => dugite.readObjects(g, o),
-        root,
-      ),
-    );
-  } else {
-    console.log("dugite: not available on this host, skipped");
-  }
   results.push(
     await benchEngine(
       "gitcl-pipeline",

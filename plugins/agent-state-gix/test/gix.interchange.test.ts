@@ -1,8 +1,8 @@
 /**
  * The interchange gate: the same input is the same commit under gitoxide and under real Git.
  *
- * The real-Git side of each check runs the host's git binary with the stream the dugite plugin's
- * engine feeds it (`importStream`) — the pipeline the gate already proved byte-equal to the
+ * The real-Git side of each check runs the host's git binary with a standard fast-import stream
+ * (`importStream`) — the pipeline the gate already proved byte-equal to the
  * built-in engine. If gitoxide answers the same commit id for the same input, both sides wrote
  * the same bytes: trees, order, identity lines, message whole. Reading back is checked the same
  * way, against `git cat-file`, and `git fsck` arbitrates the repository's health after every
@@ -13,8 +13,53 @@ import fs from "node:fs/promises";
 import fss from "node:fs";
 import path from "node:path";
 import { describe, expect, beforeAll, afterAll, it } from "vitest";
-import { importStream } from "@penguinharness/agent-state-git";
-import type { AgentStateCommit } from "@prismshadow/penguin-core/plugin";
+import type { AgentStateCommit, AgentStateIdentity } from "@prismshadow/penguin-core/plugin";
+
+const LF = Buffer.from("\n");
+
+function quotePath(rel: string): string {
+  let out = '"';
+  for (const byte of Buffer.from(rel, "utf8")) {
+    if (byte === 0x22) out += '\\"';
+    else if (byte === 0x5c) out += "\\\\";
+    else if (byte < 0x20 || byte === 0x7f) out += `\\${byte.toString(8).padStart(3, "0")}`;
+    else out += String.fromCharCode(byte);
+  }
+  return Buffer.from(`${out}"`, "latin1").toString("utf8");
+}
+
+function zoneOf(offset: number): string {
+  const abs = Math.abs(offset);
+  const hh = String(Math.floor(abs / 60)).padStart(2, "0");
+  const mm = String(abs % 60).padStart(2, "0");
+  return `${offset < 0 ? "-" : "+"}${hh}${mm}`;
+}
+
+const ident = (who: AgentStateIdentity, when: AgentStateCommit["when"]) =>
+  `${who.name} <${who.email}> ${when.seconds} ${zoneOf(when.offset)}`;
+
+function importStream(c: AgentStateCommit): Buffer {
+  const parts: Buffer[] = [];
+  const line = (text: string) => parts.push(Buffer.from(`${text}\n`, "utf8"));
+  const data = (body: Uint8Array) => {
+    line(`data ${body.byteLength}`);
+    parts.push(Buffer.from(body.buffer, body.byteOffset, body.byteLength), LF);
+  };
+  line(`commit ${c.ref}`);
+  line(`author ${ident(c.author, c.when)}`);
+  line(`committer ${ident(c.committer, c.when)}`);
+  data(Buffer.from(c.message, "utf8"));
+  if (c.parent !== null) {
+    line(`from ${c.parent}`);
+    line(`D ${quotePath(c.rel)}`);
+  }
+  for (const file of c.files ?? []) {
+    line(`M 100644 inline ${quotePath(`${c.rel}/${file.rel}`)}`);
+    data(file.body);
+  }
+  line("done");
+  return Buffer.concat(parts);
+}
 import { gixEngine } from "../src/engine.js";
 import { tryLoadNative } from "../src/binary.js";
 
@@ -137,7 +182,14 @@ const dir = async (): Promise<AgentStateCommit> => {
   } as const;
 };
 
+const mustRunGix = (process.env.PENGUIN_MUST_RUN ?? "")
+  .split(",")
+  .map((s) => s.trim())
+  .includes("agent-state-gix");
 const native = tryLoadNative();
+if (native === null && mustRunGix) {
+  throw new Error("PENGUIN_MUST_RUN requires agent-state-gix, but native addon failed to load");
+}
 
 describe("agent-state-gix legacy engine export", () => {
   it("exports gixEngine", () => {

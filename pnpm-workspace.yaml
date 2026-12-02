@@ -89,8 +89,6 @@ allowBuilds:
   # compile and the prebuilt binding loads fine without it. Deliberately skipped, like
   # electron-winstaller.
   koffi: false
-  # The Agent State plugin stages dugite's pinned binaries when packing its own tarball.
-  dugite: false
   # node-pty compiles its native pty binding (node-gyp) on install; without this the
   # terminal server has no pty and every session fails to spawn.
   node-pty: true
