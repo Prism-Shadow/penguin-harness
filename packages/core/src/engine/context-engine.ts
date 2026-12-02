@@ -47,6 +47,7 @@ import {
 } from "@prismshadow/amsp/records";
 import { hasInputImages, replaceInputImages } from "./rejected-images.js";
 import { buildCompactionHandoff } from "./compaction-carry.js";
+import { compactionGateScratchpad } from "../internal/compaction-tool-gate.js";
 import {
   buildContextSummaryText,
   buildTurnAbortedBlock,
@@ -1590,6 +1591,7 @@ export class ContextEngine {
     approve: ApproveFn,
     signal: AbortSignal | undefined,
     hooked: PreToolUseOutcome | null = null,
+    compaction?: { writableRoot?: string },
   ): Promise<void> {
     const toolCallId = tc.payload.tool_call_id;
     let decision: ApprovalDecision;
@@ -1609,7 +1611,7 @@ export class ContextEngine {
     await this.write(decisionMsg);
     if (decision === "allow") {
       queue.addProducer();
-      void this.executeOne(tc, queue, outputs, signal, approve).finally(() => {
+      void this.executeOne(tc, queue, outputs, signal, approve, compaction).finally(() => {
         queue.removeProducer();
       });
       return;
@@ -1649,6 +1651,7 @@ export class ContextEngine {
     toolOutputs: AmspRecord[],
     signal?: AbortSignal,
     approve?: ApproveFn,
+    compaction?: { writableRoot?: string },
   ): Promise<void> {
     let completed = false;
     try {
@@ -1658,6 +1661,14 @@ export class ContextEngine {
         // Pass through the parent approval callback: run_subagent uses this so the child
         // Session inherits the parent Agent's approval mode.
         ...(approve ? { approve } : {}),
+        ...(compaction
+          ? {
+              compaction: true,
+              ...(compaction.writableRoot !== undefined
+                ? { writableRoot: compaction.writableRoot }
+                : {}),
+            }
+          : {}),
       })) {
         queue.push(out);
         // Nested-session messages carrying an origin: forwarded to the frontend as a stream;
@@ -2025,7 +2036,16 @@ export class ContextEngine {
           if (signal?.aborted) break;
           const refusal = compactionRefusal(tc, gate);
           if (refusal === null) {
-            await this.decideAndRun(tc, queue, outputs, approve, signal);
+            const writableRoot = compactionGateScratchpad(gate);
+            await this.decideAndRun(
+              tc,
+              queue,
+              outputs,
+              approve,
+              signal,
+              null,
+              writableRoot !== undefined ? { writableRoot } : {},
+            );
             continue;
           }
           const out = toolCallOutput({

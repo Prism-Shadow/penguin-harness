@@ -357,6 +357,12 @@ export interface EnvironmentConfig {
    * standalone use).
    */
   confineSpawn?: () => SpawnConfiner | null;
+  /**
+   * Known secret/policy store paths (e.g. `<project>/.project_config.toml` and
+   * `<agent>/agent_state/.vault.toml`) whose canonical targets and `(dev, ino)` identities
+   * the file tools also refuse when addressed via an alternate name.
+   */
+  protectedPaths?: readonly string[];
 }
 
 /**
@@ -431,6 +437,10 @@ export interface ToolExecutionRequest {
   signal?: AbortSignal;
   /** The parent Agent's approval callback; forwarded to tools that need to derive a child Session (run_subagent), implementing approval inheritance. */
   approve?: ApproveFn;
+  /** True when the call is dispatched from a compaction tool round (restricts writes to the Session scratchpad). */
+  compaction?: boolean;
+  /** Explicit writable root bound by a compaction gate when `sessionScratchpadDir` is not set on Environment. */
+  writableRoot?: string;
 }
 
 /**

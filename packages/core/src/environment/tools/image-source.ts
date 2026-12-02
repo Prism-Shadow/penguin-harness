@@ -15,7 +15,7 @@
  */
 import path from "node:path";
 import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
-import type { FsPort } from "./fs-port.js";
+import type { FsFileIdentity, FsPort } from "./fs-port.js";
 
 /**
  * Image size upper bound (bytes): errors out above this. Taken as the common denominator of
@@ -110,14 +110,38 @@ export function isHttpUrl(source: string): boolean {
 export async function looksLikeImageFile(
   filePath: string,
   fs: FsPort = localFsPort,
+  opts?: {
+    declaredPath?: string;
+    noFollow?: boolean;
+    expectedRealPath?: string;
+    expectedIdentity?: FsFileIdentity;
+    forbiddenIdentities?: readonly FsFileIdentity[];
+    signal?: AbortSignal;
+  },
 ): Promise<boolean> {
+  const extSource = opts?.declaredPath ?? filePath;
   let head: Buffer;
   try {
-    head = await fs.readRange(filePath, 0, SNIFF_BYTES);
-  } catch {
-    return imageMimeFromExt(filePath) !== null;
+    head = await fs.readRange(filePath, 0, SNIFF_BYTES, {
+      ...(opts?.noFollow ? { noFollow: true } : {}),
+      ...(opts?.expectedRealPath !== undefined ? { expectedRealPath: opts.expectedRealPath } : {}),
+      ...(opts?.expectedIdentity !== undefined ? { expectedIdentity: opts.expectedIdentity } : {}),
+      ...(opts?.forbiddenIdentities && opts.forbiddenIdentities.length > 0
+        ? { forbiddenIdentities: opts.forbiddenIdentities }
+        : {}),
+      ...(opts?.signal ? { signal: opts.signal } : {}),
+    });
+  } catch (err) {
+    if (
+      opts?.signal?.aborted ||
+      (err as { name?: unknown } | null)?.name === "AbortError" ||
+      errorCode(err) === "ELOOP"
+    ) {
+      throw err;
+    }
+    return imageMimeFromExt(extSource) !== null;
   }
-  return sniffImageMime(head) !== null || imageMimeFromExt(filePath) !== null;
+  return sniffImageMime(head) !== null || imageMimeFromExt(extSource) !== null;
 }
 
 /** Byte count -> human-readable size (B / kB / MB, one decimal place). */
@@ -163,6 +187,10 @@ export async function loadImage(
   /** The file system (and network) to work through — the Session's sandboxed helper when confined (see fs-port.ts). */
   fs: FsPort = localFsPort,
   sandboxed = false,
+  /** Pre-verified physical/expanded target path; when supplied, opened with `noFollow: true`. */
+  verifiedTarget?: string,
+  forbiddenIdentities?: readonly FsFileIdentity[],
+  expectedIdentity?: FsFileIdentity,
 ): Promise<LoadImageResult> {
   if (signal?.aborted) return { ok: false, reason: "aborted" };
 
@@ -210,9 +238,15 @@ export async function loadImage(
   } else {
     // Local-path branch: relative paths are resolved against Workspace; stat first to check the
     // size before reading, to avoid reading an oversized file into memory in one go.
-    const filePath = path.resolve(workspaceDir, source);
+    const filePath = verifiedTarget ?? path.resolve(workspaceDir, source);
+    const readOpts = {
+      ...(verifiedTarget !== undefined ? { noFollow: true, expectedRealPath: verifiedTarget } : {}),
+      ...(expectedIdentity !== undefined ? { expectedIdentity } : {}),
+      ...(forbiddenIdentities && forbiddenIdentities.length > 0 ? { forbiddenIdentities } : {}),
+      ...(signal ? { signal } : {}),
+    };
     try {
-      const st = await fs.stat(filePath);
+      const st = await fs.stat(filePath, readOpts);
       // Explicitly reject non-file paths such as directories: readFile's EISDIR error isn't
       // model-friendly.
       if (!st.isFile) {
@@ -225,16 +259,18 @@ export async function loadImage(
       if (st.size > MAX_IMAGE_BYTES) {
         return { ok: false, reason: "failed", message: OVERSIZE_MESSAGE(st.size) };
       }
-      bytes = await fs.readFile(filePath);
+      bytes = await fs.readFile(filePath, readOpts);
     } catch (err) {
-      if (signal?.aborted) return { ok: false, reason: "aborted" };
+      if (signal?.aborted || (err as { name?: string } | null)?.name === "AbortError") {
+        return { ok: false, reason: "aborted" };
+      }
       return {
         ok: false,
         reason: "failed",
         message: `Failed to read image "${source}": ${describeFsError(err, sandboxed)}`,
       };
     }
-    declared = imageMimeFromExt(filePath);
+    declared = imageMimeFromExt(source) ?? imageMimeFromExt(filePath);
   }
 
   if (signal?.aborted) return { ok: false, reason: "aborted" };

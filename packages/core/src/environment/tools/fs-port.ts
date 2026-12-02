@@ -12,8 +12,18 @@
  * instead of file handles, a fetch that answers with the body already read. Errors keep
  * their `code` (ENOENT, EISDIR, EROFS…) on both sides, since the tools diagnose from it.
  */
-import path from "node:path";
-import { mkdir, open, readdir, readFile, readlink, realpath, stat } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import {
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  readlink,
+  realpath,
+  stat,
+  type FileHandle,
+} from "node:fs/promises";
 import { atomicWriteFile } from "../../internal/atomic-write.js";
 
 export interface FsStat {
@@ -22,6 +32,9 @@ export interface FsStat {
   size: number;
   /** The permission bits, for an overwrite that keeps them. */
   mode: number;
+  dev?: number;
+  ino?: number;
+  nlink?: number;
 }
 
 export interface FsDirent {
@@ -38,23 +51,71 @@ export interface FsFetchResult {
   bytes: Buffer;
 }
 
+export interface FsFileIdentity {
+  dev: number;
+  ino: number;
+}
+
+export interface FsReadOptions {
+  /** Refuse a symbolic link standing at `target` itself with `ELOOP` (links were already expanded). */
+  noFollow?: boolean;
+  /**
+   * Canonical realpath verified before opening. When set, the opened descriptor's `(dev, ino)`
+   * and post-open `realpath(target)` must still match, closing a parent-directory swap race.
+   */
+  expectedRealPath?: string;
+  /**
+   * `(dev, ino)` identity of `target` captured during authorization; if the entry is replaced
+   * before `open` / `stat` (e.g. swapped for a hard link to a protected store), fail closed.
+   */
+  expectedIdentity?: FsFileIdentity;
+  /**
+   * File identities `(dev, ino)` of known protected stores; if the opened descriptor matches
+   * any of them (e.g. a hard link planted after resolution), the read fails closed.
+   */
+  forbiddenIdentities?: readonly FsFileIdentity[];
+  signal?: AbortSignal;
+}
+
+export interface FsWriteAtomicOptions {
+  mode?: number;
+  followSymlinks?: boolean;
+  expectedParentRealPath?: string;
+  verifiedAncestorRealPath?: string;
+  verifiedAncestorIdentity?: FsFileIdentity;
+  missingParentSegments?: readonly string[];
+  onStageReady?: () => Promise<void> | void;
+  signal?: AbortSignal;
+}
+
 export interface FsPort {
-  stat(target: string): Promise<FsStat>;
+  stat(target: string, opts?: FsReadOptions): Promise<FsStat>;
   /** The whole file; the caller has checked the size. */
-  readFile(target: string): Promise<Buffer>;
+  readFile(target: string, opts?: FsReadOptions): Promise<Buffer>;
   /** Up to `length` bytes from `position`; fewer at the end of the file, none past it. */
-  readRange(target: string, position: number, length: number): Promise<Buffer>;
-  readdir(target: string): Promise<FsDirent[]>;
-  realpath(target: string): Promise<string>;
-  readlink(target: string): Promise<string>;
-  /** Creates the directory and its missing parents. */
-  mkdir(target: string): Promise<void>;
-  /** Writes atomically (temp file + rename); `followSymlinks` lands the content where a link points (see atomic-write.ts). */
-  writeFileAtomic(
+  readRange(
     target: string,
-    content: Buffer,
-    opts: { mode?: number; followSymlinks?: boolean },
-  ): Promise<void>;
+    position: number,
+    length: number,
+    opts?: FsReadOptions,
+  ): Promise<Buffer>;
+  readdir(target: string, signal?: AbortSignal): Promise<FsDirent[]>;
+  realpath(target: string, signal?: AbortSignal): Promise<string>;
+  readlink(target: string, signal?: AbortSignal): Promise<string>;
+  /**
+   * Optional single-call scan for a secret store / stage in `workspaceRoot` matching `(dev, ino)`.
+   * Returning `undefined` delegates to the caller's `readdir` walk.
+   */
+  findHardlinkedSecretStore?(
+    workspaceRoot: string,
+    dev: number,
+    ino: number,
+    signal?: AbortSignal,
+  ): Promise<string | null | undefined>;
+  /** Creates the directory and its missing parents. */
+  mkdir(target: string, signal?: AbortSignal): Promise<void>;
+  /** Writes atomically (temp file + rename); `followSymlinks` lands the content where a link points (see atomic-write.ts). */
+  writeFileAtomic(target: string, content: Buffer, opts: FsWriteAtomicOptions): Promise<void>;
   /** Downloads `url` whole; `maxBytes` caps the body, a declared or actual size beyond it rejects with code `ETOOBIG`. */
   fetch(url: string, opts: { maxBytes: number; signal?: AbortSignal }): Promise<FsFetchResult>;
 }
@@ -64,33 +125,191 @@ export interface ToolFs extends FsPort {
   readonly sandboxed: boolean;
 }
 
+const HAS_O_NOFOLLOW = "O_NOFOLLOW" in fsConstants && fsConstants.O_NOFOLLOW !== 0;
+
+function abortError(): Error {
+  return Object.assign(new Error("The operation was aborted"), { name: "AbortError" });
+}
+
+async function withSignal<T>(work: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (signal === undefined) return work();
+  if (signal.aborted) throw abortError();
+  let onAbort: () => void = () => undefined;
+  try {
+    const out = await Promise.race([
+      work(),
+      new Promise<never>((_resolve, reject) => {
+        onAbort = () => reject(abortError());
+        signal.addEventListener("abort", onAbort, { once: true });
+      }),
+    ]);
+    if (signal.aborted) throw abortError();
+    return out;
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
+function eloopAt(target: string): Error & { code: string } {
+  return Object.assign(new Error(`Too many levels of symbolic links: "${target}"`), {
+    code: "ELOOP",
+  });
+}
+
+function matchesForbiddenIdentity(
+  dev: number,
+  ino: number,
+  forbidden?: readonly FsFileIdentity[],
+): boolean {
+  if (!forbidden || forbidden.length === 0) return false;
+  if (dev === 0 && ino === 0) return false;
+  return forbidden.some((id) => id.dev === dev && id.ino === ino);
+}
+
+function mismatchesExpectedIdentity(
+  dev: number | undefined,
+  ino: number | undefined,
+  expected?: FsFileIdentity,
+): boolean {
+  if (!expected) return false;
+  if (expected.dev === 0 && expected.ino === 0) return true;
+  if (typeof dev !== "number" || typeof ino !== "number") return true;
+  if (dev === 0 && ino === 0) return true;
+  return dev !== expected.dev || ino !== expected.ino;
+}
+
+async function openForRead(target: string, opts?: FsReadOptions): Promise<FileHandle> {
+  const noFollow = opts?.noFollow === true;
+  const expectedRealPath = opts?.expectedRealPath;
+  const expectedIdentity = opts?.expectedIdentity;
+  const forbidden = opts?.forbiddenIdentities;
+  const hasForbidden = forbidden !== undefined && forbidden.length > 0;
+  if (
+    !noFollow &&
+    expectedRealPath === undefined &&
+    expectedIdentity === undefined &&
+    !hasForbidden
+  ) {
+    return open(target, "r");
+  }
+
+  const before = !HAS_O_NOFOLLOW && noFollow ? await lstat(target) : null;
+  if (before?.isSymbolicLink()) throw eloopAt(target);
+
+  const fd =
+    HAS_O_NOFOLLOW && noFollow
+      ? await open(target, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW)
+      : await open(target, "r");
+  try {
+    const needStat =
+      before !== null ||
+      expectedRealPath !== undefined ||
+      expectedIdentity !== undefined ||
+      hasForbidden;
+    const fdStat = needStat ? await fd.stat() : null;
+    if (before !== null && fdStat !== null) {
+      if (before.dev !== fdStat.dev || before.ino !== fdStat.ino) throw eloopAt(target);
+    }
+    if (fdStat !== null && mismatchesExpectedIdentity(fdStat.dev, fdStat.ino, expectedIdentity)) {
+      throw eloopAt(target);
+    }
+    if (fdStat !== null && matchesForbiddenIdentity(fdStat.dev, fdStat.ino, forbidden)) {
+      throw eloopAt(target);
+    }
+    if (expectedRealPath !== undefined && fdStat !== null) {
+      const postReal = await realpath(target);
+      const postStat = await lstat(postReal);
+      if (
+        postReal !== expectedRealPath ||
+        postStat.isSymbolicLink() ||
+        postStat.dev !== fdStat.dev ||
+        postStat.ino !== fdStat.ino
+      ) {
+        throw eloopAt(target);
+      }
+    }
+    return fd;
+  } catch (err) {
+    await fd.close().catch(() => undefined);
+    throw err;
+  }
+}
+
 /** The port over this process's own file system: what an unconfined Session works through. */
 export const localFsPort: ToolFs = {
   sandboxed: false,
-  async stat(target) {
-    const st = await stat(target);
-    return { isFile: st.isFile(), isDirectory: st.isDirectory(), size: st.size, mode: st.mode };
+  async stat(target, opts) {
+    return withSignal(async () => {
+      const st = opts?.noFollow ? await lstat(target) : await stat(target);
+      if (opts?.noFollow && st.isSymbolicLink()) throw eloopAt(target);
+      if (mismatchesExpectedIdentity(st.dev, st.ino, opts?.expectedIdentity)) {
+        throw eloopAt(target);
+      }
+      if (matchesForbiddenIdentity(st.dev, st.ino, opts?.forbiddenIdentities)) {
+        throw eloopAt(target);
+      }
+      if (opts?.expectedRealPath !== undefined) {
+        const postReal = await realpath(target);
+        if (postReal !== opts.expectedRealPath) throw eloopAt(target);
+      }
+      return {
+        isFile: st.isFile(),
+        isDirectory: st.isDirectory(),
+        size: st.size,
+        mode: st.mode,
+        dev: st.dev,
+        ino: st.ino,
+        nlink: st.nlink,
+      };
+    }, opts?.signal);
   },
-  readFile: (target) => readFile(target),
-  async readRange(target, position, length) {
-    const fd = await open(target, "r");
-    try {
-      const buf = Buffer.alloc(length);
-      const { bytesRead } = await fd.read(buf, 0, length, position);
-      return buf.subarray(0, bytesRead);
-    } finally {
-      await fd.close();
-    }
+  async readFile(target, opts) {
+    return withSignal(async () => {
+      const hasForbidden = (opts?.forbiddenIdentities?.length ?? 0) > 0;
+      if (
+        !opts?.noFollow &&
+        opts?.expectedRealPath === undefined &&
+        opts?.expectedIdentity === undefined &&
+        !hasForbidden
+      ) {
+        return readFile(target, opts?.signal ? { signal: opts.signal } : {});
+      }
+      const fd = await openForRead(target, opts);
+      try {
+        return await fd.readFile(opts?.signal ? { signal: opts.signal } : {});
+      } finally {
+        await fd.close();
+      }
+    }, opts?.signal);
   },
-  async readdir(target) {
-    const entries = await readdir(target, { withFileTypes: true });
-    return entries.map((e) => ({ name: e.name, isFile: e.isFile(), isDirectory: e.isDirectory() }));
+  async readRange(target, position, length, opts) {
+    return withSignal(async () => {
+      const fd = await openForRead(target, opts);
+      try {
+        const buf = Buffer.alloc(length);
+        const { bytesRead } = await fd.read(buf, 0, length, position);
+        return buf.subarray(0, bytesRead);
+      } finally {
+        await fd.close();
+      }
+    }, opts?.signal);
   },
-  realpath: (target) => realpath(target),
-  readlink: (target) => readlink(target),
-  async mkdir(target) {
-    await mkdir(target, { recursive: true });
+  async readdir(target, signal) {
+    return withSignal(async () => {
+      const entries = await readdir(target, { withFileTypes: true });
+      return entries.map((e) => ({
+        name: e.name,
+        isFile: e.isFile(),
+        isDirectory: e.isDirectory(),
+      }));
+    }, signal);
   },
+  realpath: (target, signal) => withSignal(() => realpath(target), signal),
+  readlink: (target, signal) => withSignal(() => readlink(target), signal),
+  mkdir: (target, signal) =>
+    withSignal(async () => {
+      await mkdir(target, { recursive: true });
+    }, signal),
   writeFileAtomic: (target, content, opts) => atomicWriteFile(target, content, opts),
   async fetch(url, opts) {
     const res = await fetch(url, opts.signal ? { signal: opts.signal } : {});
@@ -116,13 +335,20 @@ export function lazyToolFs(resolve: () => ToolFs): ToolFs {
     get sandboxed() {
       return get().sandboxed;
     },
-    stat: (target) => get().stat(target),
-    readFile: (target) => get().readFile(target),
-    readRange: (target, position, length) => get().readRange(target, position, length),
-    readdir: (target) => get().readdir(target),
-    realpath: (target) => get().realpath(target),
-    readlink: (target) => get().readlink(target),
-    mkdir: (target) => get().mkdir(target),
+    stat: (target, opts) => get().stat(target, opts),
+    readFile: (target, opts) => get().readFile(target, opts),
+    readRange: (target, position, length, opts) => get().readRange(target, position, length, opts),
+    readdir: (target, signal) => get().readdir(target, signal),
+    realpath: (target, signal) => get().realpath(target, signal),
+    readlink: (target, signal) => get().readlink(target, signal),
+    findHardlinkedSecretStore: (workspaceRoot, dev, ino, signal) => {
+      const p = get();
+      if (p.findHardlinkedSecretStore) {
+        return p.findHardlinkedSecretStore(workspaceRoot, dev, ino, signal);
+      }
+      return Promise.resolve(undefined);
+    },
+    mkdir: (target, signal) => get().mkdir(target, signal),
     writeFileAtomic: (target, content, opts) => get().writeFileAtomic(target, content, opts),
     fetch: (url, opts) => get().fetch(url, opts),
   };
@@ -155,21 +381,3 @@ export function describeFsError(err: unknown, sandboxed: boolean): string {
   }
   return message;
 }
-
-/** The path the write aimed at `target` lands on: the end of its symlink chain, through the port. */
-export async function resolveWriteTargetThrough(fs: FsPort, target: string): Promise<string> {
-  let current = target;
-  for (let hop = 0; hop < MAX_SYMLINK_HOPS; hop += 1) {
-    let link: string;
-    try {
-      link = await fs.readlink(current);
-    } catch {
-      return current;
-    }
-    current = path.resolve(path.dirname(current), link);
-  }
-  return current;
-}
-
-/** Symlink hops followed before a chain is called a loop (mirrors atomic-write.ts). */
-const MAX_SYMLINK_HOPS = 40;

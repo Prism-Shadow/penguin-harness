@@ -27,11 +27,24 @@
  * the interruption note is appended by Environment.
  * Docs: /docs/tools § "File tools".
  */
-import path from "node:path";
-import { fileLockKey, withFileLock } from "../../internal/file-lock.js";
-import { describeFsError, localFsPort, resolveWriteTargetThrough } from "./fs-port.js";
-import type { FsPort } from "./fs-port.js";
+import { fileLockKey, normalizeLockBucket, withFileLock } from "../../internal/file-lock.js";
+import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
+import type { ToolFs } from "./fs-port.js";
 import { buildLineDiffHunks, renderHunk } from "./diff.js";
+import {
+  COMPACTION_SCRATCHPAD_REFUSAL,
+  ensureVerifiedAncestorIdentity,
+  isAbortError,
+  isCheckedPathInsideRoot,
+  lexicalSecretStoreHit,
+  matchesAuthorizedParent,
+  resolveCheckedPath,
+  resolveInitialLockTarget,
+  secretStoreRefusal,
+  verifyWriteParentRealPath,
+  withPinnedParentAnchor,
+  type CheckedPathOutcome,
+} from "./secret-store.js";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolDefinitionConfig } from "../../interfaces/index.js";
@@ -53,6 +66,9 @@ const NOTE_RESERVE = 120;
 /** Fallback output budget when the definition carries no maxOutputLength (mirrors the default config entry). */
 const DEFAULT_OUTPUT_BUDGET = 16000;
 
+/** Max lock-key re-acquisitions if an external process retargets a symlink while queued. */
+const MAX_RELOCK_ATTEMPTS = 3;
+
 /** Counts content lines the way `cat -n` numbers them: a trailing newline ends the last line instead of adding an empty one. */
 function countLines(content: string): number {
   if (content === "") return 0;
@@ -64,58 +80,250 @@ function countLines(content: string): number {
 type WriteOutcome =
   | { kind: "fatal"; text: string }
   | { kind: "aborted" }
+  | { kind: "relock"; nextKey: string }
   | { kind: "ok"; existed: boolean; previous: string | null };
 
-/**
- * The locked half of one write: decide created-vs-overwrote, read the previous content back
- * for the diff, create the parent directory and write the content atomically. It returns an
- * outcome instead of yielding because it runs while the file's mutex is held — the diff is
- * rendered afterwards, against the content that was actually replaced.
- */
+type AuthorizedOutcome =
+  | { kind: "fatal"; text: string }
+  | { kind: "relock"; nextKey: string }
+  | { kind: "checked"; checked: Extract<CheckedPathOutcome, { kind: "ok" }> };
+
+interface PinnedParentAnchor {
+  current: Extract<CheckedPathOutcome, { kind: "ok" }> | null;
+}
+
+async function resolveAndAuthorizeWrite(params: {
+  workspaceDir: string;
+  filePath: string;
+  heldLockKey: string;
+  pinnedParentAnchor: PinnedParentAnchor;
+  writableRoot?: string;
+  protectedPaths?: readonly string[];
+  fs: ToolFs;
+  signal?: AbortSignal;
+}): Promise<AuthorizedOutcome> {
+  const {
+    workspaceDir,
+    filePath,
+    heldLockKey,
+    pinnedParentAnchor,
+    writableRoot,
+    protectedPaths,
+    fs,
+    signal,
+  } = params;
+  const res = await resolveCheckedPath(workspaceDir, filePath, fs, signal, protectedPaths);
+  if (res.kind === "secret") {
+    return { kind: "fatal", text: secretStoreRefusal("write", filePath, res.store) };
+  }
+  if (
+    writableRoot !== undefined &&
+    !(await isCheckedPathInsideRoot(res, writableRoot, fs, signal))
+  ) {
+    return { kind: "fatal", text: COMPACTION_SCRATCHPAD_REFUSAL };
+  }
+  if (
+    pinnedParentAnchor.current !== null &&
+    !(await matchesAuthorizedParent(res, pinnedParentAnchor.current, fs, signal))
+  ) {
+    throw Object.assign(new Error(`Too many levels of symbolic links: "${res.targetPath}"`), {
+      code: "ELOOP",
+    });
+  }
+  const liveKey = normalizeLockBucket(
+    await fileLockKey(res.targetPath, (target) => fs.realpath(target, signal)),
+  );
+  if (liveKey !== heldLockKey) return { kind: "relock", nextKey: liveKey };
+  const anchoredRes = await ensureVerifiedAncestorIdentity(res, fs, signal);
+  pinnedParentAnchor.current ??= anchoredRes;
+  const effectiveChecked = withPinnedParentAnchor(anchoredRes, pinnedParentAnchor.current);
+  return { kind: "checked", checked: effectiveChecked };
+}
+
 async function applyWrite(params: {
-  resolved: string;
+  workspaceDir: string;
   filePath: string;
   content: string;
-  /** The file system to work through (see fs-port.ts), and whether it is the sandboxed helper. */
-  fs: FsPort;
+  heldLockKey: string;
+  pinnedParentAnchor: PinnedParentAnchor;
+  writableRoot?: string;
+  protectedPaths?: readonly string[];
+  fs: ToolFs;
   sandboxed: boolean;
   signal?: AbortSignal;
 }): Promise<WriteOutcome> {
-  const { resolved, filePath, content, fs, sandboxed, signal } = params;
-  // Determine created-vs-overwrote before writing; also reject directories up front
-  // (writeFile's raw EISDIR is not model-friendly).
+  const {
+    workspaceDir,
+    filePath,
+    content,
+    heldLockKey,
+    pinnedParentAnchor,
+    writableRoot,
+    protectedPaths,
+    fs,
+    sandboxed,
+    signal,
+  } = params;
+  let checked: Extract<CheckedPathOutcome, { kind: "ok" }>;
+  try {
+    const auth = await resolveAndAuthorizeWrite({
+      workspaceDir,
+      filePath,
+      heldLockKey,
+      pinnedParentAnchor,
+      ...(writableRoot !== undefined ? { writableRoot } : {}),
+      ...(protectedPaths ? { protectedPaths } : {}),
+      fs,
+      ...(signal ? { signal } : {}),
+    });
+    if (auth.kind !== "checked") return auth;
+    checked = auth.checked;
+  } catch (err) {
+    if (signal?.aborted || isAbortError(err)) return { kind: "aborted" };
+    return {
+      kind: "fatal",
+      text: `Failed to write "${filePath}": ${describeFsError(err, sandboxed)}`,
+    };
+  }
+  if (signal?.aborted) return { kind: "aborted" };
+
   let existed = false;
   let fileMode: number | undefined;
-  let previous: string | null = null; // Previous content, for the overwrite diff
+  let previous: string | null = null;
   try {
-    const st = await fs.stat(resolved);
+    let st = await fs.stat(checked.targetPath, {
+      noFollow: true,
+      ...(checked.existingRealPath !== null ? { expectedRealPath: checked.existingRealPath } : {}),
+      ...(checked.existingIdentity !== null ? { expectedIdentity: checked.existingIdentity } : {}),
+      ...(checked.forbiddenIdentities.length > 0
+        ? { forbiddenIdentities: checked.forbiddenIdentities }
+        : {}),
+      ...(signal ? { signal } : {}),
+    });
+    if (checked.existingRealPath === null) {
+      // A file appeared between initial resolution and `stat`: require that its parent directory
+      // kept both the pathname and `(dev, ino)` authorized by `pinnedParentAnchor`, surviving
+      // across both this revalidation and any subsequent lock retry.
+      const anchor = pinnedParentAnchor.current ?? checked;
+      pinnedParentAnchor.current = anchor;
+      const rechecked = await resolveCheckedPath(
+        workspaceDir,
+        filePath,
+        fs,
+        signal,
+        protectedPaths,
+      );
+      if (rechecked.kind === "secret") {
+        return { kind: "fatal", text: secretStoreRefusal("write", filePath, rechecked.store) };
+      }
+      if (
+        writableRoot !== undefined &&
+        !(await isCheckedPathInsideRoot(rechecked, writableRoot, fs, signal))
+      ) {
+        return { kind: "fatal", text: COMPACTION_SCRATCHPAD_REFUSAL };
+      }
+      const recheckedRealPath = rechecked.existingRealPath;
+      if (
+        recheckedRealPath === null ||
+        !(await matchesAuthorizedParent(rechecked, anchor, fs, signal))
+      ) {
+        throw Object.assign(
+          new Error(`Too many levels of symbolic links: "${rechecked.targetPath}"`),
+          { code: "ELOOP" },
+        );
+      }
+      const liveKey = normalizeLockBucket(
+        await fileLockKey(rechecked.targetPath, (target) => fs.realpath(target, signal)),
+      );
+      if (liveKey !== heldLockKey) return { kind: "relock", nextKey: liveKey };
+      checked = withPinnedParentAnchor(rechecked, anchor);
+      st = await fs.stat(checked.targetPath, {
+        noFollow: true,
+        expectedRealPath: recheckedRealPath,
+        ...(checked.existingIdentity !== null
+          ? { expectedIdentity: checked.existingIdentity }
+          : {}),
+        ...(checked.forbiddenIdentities.length > 0
+          ? { forbiddenIdentities: checked.forbiddenIdentities }
+          : {}),
+        ...(signal ? { signal } : {}),
+      });
+    }
     if (st.isDirectory) {
       return { kind: "fatal", text: `Cannot write "${filePath}": it is a directory.` };
     }
     existed = true;
-    fileMode = st.mode & 0o777; // Preserved across the atomic temp-file + rename write
-    // Read the old content back for the diff — bounded: a huge or unreadable/binary
-    // previous file simply gets no diff (never a failure).
+    fileMode = st.mode & 0o777;
     if (st.size <= DIFF_SOURCE_CAP_BYTES) {
-      const bytes = await fs.readFile(resolved);
-      if (!bytes.includes(0)) previous = bytes.toString("utf8");
+      try {
+        const bytes = await fs.readFile(checked.targetPath, {
+          noFollow: true,
+          ...(checked.existingRealPath !== null
+            ? { expectedRealPath: checked.existingRealPath }
+            : {}),
+          ...(checked.existingIdentity !== null
+            ? { expectedIdentity: checked.existingIdentity }
+            : {}),
+          ...(checked.forbiddenIdentities.length > 0
+            ? { forbiddenIdentities: checked.forbiddenIdentities }
+            : {}),
+          ...(signal ? { signal } : {}),
+        });
+        if (!bytes.includes(0)) previous = bytes.toString("utf8");
+      } catch (readErr) {
+        if (signal?.aborted || isAbortError(readErr) || errorCode(readErr) === "ELOOP") {
+          throw readErr;
+        }
+        // An existing write-only file (`0o200`) cannot be read back for the optional diff;
+        // the overwrite still proceeds without a diff.
+      }
     }
-  } catch {
-    // Missing file (or unstatable path): proceed to create; real write errors surface below.
+  } catch (err) {
+    if (signal?.aborted || isAbortError(err)) return { kind: "aborted" };
+    if (errorCode(err) !== "ENOENT") {
+      return {
+        kind: "fatal",
+        text: `Failed to write "${filePath}": ${describeFsError(err, sandboxed)}`,
+      };
+    }
   }
   if (signal?.aborted) return { kind: "aborted" };
 
   try {
-    // The parent to create is the one holding the file that will actually be written:
-    // through a symlink that is the target's directory, not the link's (a link pointing
-    // into a directory that does not exist yet is created the way `>` would).
-    await fs.mkdir(path.dirname(await resolveWriteTargetThrough(fs, resolved)));
-    await fs.writeFileAtomic(resolved, Buffer.from(content, "utf8"), {
+    if (checked.verifiedAncestorRealPath === null) {
+      throw Object.assign(new Error(`Too many levels of symbolic links: "${checked.targetPath}"`), {
+        code: "ELOOP",
+      });
+    }
+    const verifiedParent =
+      checked.missingParentSegments.length === 0 || existed
+        ? await verifyWriteParentRealPath(checked, fs, signal)
+        : null;
+    const verifiedAncestorRealPath =
+      verifiedParent !== null
+        ? verifiedParent.verifiedAncestorRealPath
+        : checked.verifiedAncestorRealPath;
+    const verifiedAncestorIdentity =
+      verifiedParent !== null
+        ? verifiedParent.verifiedAncestorIdentity
+        : checked.verifiedAncestorIdentity;
+    const missingParentSegments =
+      verifiedParent !== null
+        ? verifiedParent.missingParentSegments
+        : checked.missingParentSegments;
+    await fs.writeFileAtomic(checked.targetPath, Buffer.from(content, "utf8"), {
       ...(fileMode !== undefined ? { mode: fileMode } : {}),
-      followSymlinks: true,
+      followSymlinks: false,
+      ...(verifiedParent !== null
+        ? { expectedParentRealPath: verifiedParent.expectedParentRealPath }
+        : {}),
+      verifiedAncestorRealPath,
+      ...(verifiedAncestorIdentity !== null ? { verifiedAncestorIdentity } : {}),
+      missingParentSegments,
+      ...(signal ? { signal } : {}),
     });
   } catch (err) {
-    if (signal?.aborted) return { kind: "aborted" };
+    if (signal?.aborted || isAbortError(err)) return { kind: "aborted" };
     return {
       kind: "fatal",
       text: `Failed to write "${filePath}": ${describeFsError(err, sandboxed)}`,
@@ -150,8 +358,6 @@ export function createWriteFileTool(definition: ToolDefinitionConfig): BuiltinTo
         );
         return { status: "fatal" };
       }
-      // An empty string is valid content (creates an empty file); only a missing/non-string
-      // value is an argument error.
       const content = args["content"];
       if (typeof content !== "string") {
         yield delta(
@@ -160,30 +366,65 @@ export function createWriteFileTool(definition: ToolDefinitionConfig): BuiltinTo
         return { status: "fatal" };
       }
 
-      const resolved = path.resolve(ctx.workspaceDir, filePath);
-      // Every file-system effect goes through the Session's port: its sandboxed helper
-      // when the Session is confined, this process otherwise (see fs-port.ts).
+      // Refuse literal secret-store paths on the raw input before touching `ctx.fs` /
+      // `fs.sandboxed`, so neither `..` normalization nor a lazy confined port can run first.
+      const lexicalHit = lexicalSecretStoreHit(ctx.workspaceDir, filePath);
+      if (lexicalHit !== null) {
+        yield delta(secretStoreRefusal("write", filePath, lexicalHit));
+        return { status: "fatal" };
+      }
       const fs = ctx.fs ?? localFsPort;
       const { sandboxed } = fs;
-      // One file, one writer at a time: the previous content this call reads back and the
-      // content it writes are a single critical section, so a concurrent edit of the same
-      // file is applied either before this write or on top of it.
-      const key = await fileLockKey(resolved);
-      const outcome = await withFileLock(
-        key,
-        () => applyWrite({ resolved, filePath, content, fs, sandboxed, signal }),
-        signal,
-      ).catch((err: unknown): WriteOutcome => {
-        // Interrupted while queued behind another writer on the same file — the same
-        // `aborted` the write itself reports, reached one step earlier.
-        if (signal?.aborted || (err as { name?: string } | null)?.name === "AbortError") {
-          return { kind: "aborted" };
-        }
-        throw err;
-      });
+
+      let key: string;
+      try {
+        const initialTarget = await resolveInitialLockTarget(
+          ctx.workspaceDir,
+          filePath,
+          fs,
+          signal,
+        );
+        key = normalizeLockBucket(
+          await fileLockKey(initialTarget, (target) => fs.realpath(target, signal)),
+        );
+      } catch (err) {
+        if (signal?.aborted || isAbortError(err)) return { status: "aborted" };
+        yield delta(`Failed to write "${filePath}": ${describeFsError(err, sandboxed)}`);
+        return { status: "fatal" };
+      }
+
+      const pinnedParentAnchor: PinnedParentAnchor = { current: null };
+      let outcome: WriteOutcome = { kind: "aborted" };
+      for (let attempt = 0; attempt <= MAX_RELOCK_ATTEMPTS; attempt += 1) {
+        outcome = await withFileLock(
+          key,
+          () =>
+            applyWrite({
+              workspaceDir: ctx.workspaceDir,
+              filePath,
+              content,
+              heldLockKey: key,
+              pinnedParentAnchor,
+              ...(ctx.writableRoot !== undefined ? { writableRoot: ctx.writableRoot } : {}),
+              ...(ctx.protectedPaths ? { protectedPaths: ctx.protectedPaths } : {}),
+              fs,
+              sandboxed,
+              ...(signal ? { signal } : {}),
+            }),
+          signal,
+        ).catch((err: unknown): WriteOutcome => {
+          if (signal?.aborted || isAbortError(err)) return { kind: "aborted" };
+          throw err;
+        });
+        if (outcome.kind !== "relock") break;
+        key = outcome.nextKey;
+      }
+
       if (outcome.kind === "aborted") return { status: "aborted" };
-      if (outcome.kind === "fatal") {
-        yield delta(outcome.text);
+      if (outcome.kind === "fatal" || outcome.kind === "relock") {
+        yield delta(
+          outcome.kind === "fatal" ? outcome.text : `Failed to write "${filePath}": target moved.`,
+        );
         return { status: "fatal" };
       }
       const { existed, previous } = outcome;
@@ -193,9 +434,6 @@ export function createWriteFileTool(definition: ToolDefinitionConfig): BuiltinTo
       const out: string[] = [
         `${existed ? "Overwrote" : "Created"} "${filePath}" (${lines} line${lines === 1 ? "" : "s"}, ${bytes} byte${bytes === 1 ? "" : "s"}).`,
       ];
-      // Overwrites show what changed, Claude Code style: a small unified diff inline, a
-      // one-line +X/−Y summary otherwise. Self-budgeted below the tool's output cap so
-      // the leading summary line always survives Environment's front-keep truncation.
       if (existed && previous !== null) {
         const diff = buildLineDiffHunks(previous, content);
         if (diff.kind === "identical") {

@@ -48,10 +48,8 @@
  * Docs: /docs/tools § "File tools".
  */
 import { modelVisiblePath } from "../../internal/model-visible-path.js";
-import path from "node:path";
-import { realpath } from "node:fs/promises";
 import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
-import type { FsPort } from "./fs-port.js";
+import type { FsFileIdentity, FsPort } from "./fs-port.js";
 import { imageUrlMessage, partialToolCallOutput, userText } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type {
@@ -63,6 +61,15 @@ import type {
 } from "../../interfaces/index.js";
 import { formatSize, isHttpUrl, loadImage, looksLikeImageFile } from "./image-source.js";
 import { missingPathHint } from "./path-hint.js";
+import {
+  errorDiagnosticTarget,
+  isAbortError,
+  lexicalSecretStoreHit,
+  matchesAuthorizedParent,
+  resolveCheckedPath,
+  resolveDiagnosticPath,
+  secretStoreRefusal,
+} from "./secret-store.js";
 import { describeArgumentError } from "./tool-arguments.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
 
@@ -102,36 +109,6 @@ const NO_VISION_MODEL_MESSAGE =
   "No vision model is configured for this project. The current model does not accept " +
   "images; ask the user to pick a vision model in the model settings (vision_model) " +
   "to enable image reading.";
-
-/**
- * Secret stores the system prompt bans the model from reading; read_file refuses them by
- * basename regardless of directory. The tool needs its own guard because `permission: "r"`
- * makes it auto-approved under read-only approval (the shell tool stays rw-gated).
- */
-const SECRET_BASENAMES = new Set([".vault.toml", ".project_config.toml"]);
-
-/**
- * The secret-store name a path hits, or null. Checks the LOWERCASED basename of both the
- * lexical path and its realpath: a case-insensitive filesystem (macOS/Windows) opens
- * ".VAULT.TOML" as .vault.toml, and a symlink's own name says nothing about what it
- * dereferences to — either would slip past a plain case-sensitive basename check. On a
- * case-sensitive filesystem the lowercase compare can refuse a differently-cased sibling
- * that is NOT the secret store; for a guard, that false positive is the right trade.
- */
-async function secretStoreHit(resolved: string): Promise<string | null> {
-  let target = resolved;
-  try {
-    target = await realpath(resolved);
-  } catch {
-    // Missing file / permission error: the lexical name is still checked below, and the
-    // read path reports the real error afterwards.
-  }
-  for (const name of [path.basename(resolved), path.basename(target)]) {
-    const lower = name.toLowerCase();
-    if (SECRET_BASENAMES.has(lower)) return lower;
-  }
-  return null;
-}
 
 /** Renders one `cat -n` style line: 6-column right-aligned line number, tab, content. */
 export function numberedLine(lineNo: number, content: string): string {
@@ -187,6 +164,9 @@ async function scanWindow(
   limit: number,
   fs: FsPort,
   signal?: AbortSignal,
+  expectedRealPath?: string,
+  forbiddenIdentities?: readonly FsFileIdentity[],
+  expectedIdentity?: FsFileIdentity,
 ): Promise<ScanOutcome> {
   const end = offset + limit - 1;
   const out: ScanOutcome = {
@@ -241,7 +221,13 @@ async function scanWindow(
     }
     // One chunk per round trip through the port: a confined Session reads through its
     // sandboxed helper, so the loop asks for a range rather than holding a descriptor.
-    const chunk = await fs.readRange(filePath, scanned, toRead);
+    const chunk = await fs.readRange(filePath, scanned, toRead, {
+      noFollow: true,
+      ...(expectedRealPath !== undefined ? { expectedRealPath } : {}),
+      ...(expectedIdentity !== undefined ? { expectedIdentity } : {}),
+      ...(forbiddenIdentities && forbiddenIdentities.length > 0 ? { forbiddenIdentities } : {}),
+      ...(signal ? { signal } : {}),
+    });
     const bytesRead = chunk.length;
     if (bytesRead === 0) {
       // EOF: a final line without a trailing newline still counts.
@@ -299,6 +285,9 @@ async function* readImageSource(
   ctx: ToolExecutionContext,
   describer: VisionDescriberService | undefined,
   delta: (output: string) => AmspRecord,
+  verifiedTarget?: string,
+  forbiddenIdentities?: readonly FsFileIdentity[],
+  expectedIdentity?: FsFileIdentity,
 ): AsyncGenerator<AmspRecord, ToolResult | void> {
   const { signal } = ctx;
   let proxy: ConfiguredDescriber | null = null;
@@ -313,7 +302,16 @@ async function* readImageSource(
   }
 
   const fs = ctx.fs ?? localFsPort;
-  const res = await loadImage(source, ctx.workspaceDir, signal, fs, fs.sandboxed);
+  const res = await loadImage(
+    source,
+    ctx.workspaceDir,
+    signal,
+    fs,
+    fs.sandboxed,
+    verifiedTarget,
+    forbiddenIdentities,
+    expectedIdentity,
+  );
   if (!res.ok) {
     if (res.reason === "aborted") return { status: "aborted" };
     yield delta(res.message);
@@ -437,27 +435,91 @@ export function createReadFileTool(
         return yield* readImageSource(filePath, args, ctx, describer, delta);
       }
 
-      const resolved = path.resolve(ctx.workspaceDir, filePath);
+      // Refuse literal secret-store paths on the raw input before touching `ctx.fs` /
+      // `fs.sandboxed`, so neither `..` normalization nor a lazy confined port can run first.
+      const lexicalHit = lexicalSecretStoreHit(ctx.workspaceDir, filePath);
+      if (lexicalHit !== null) {
+        yield delta(secretStoreRefusal("read", filePath, lexicalHit));
+        return { status: "fatal" };
+      }
+      let diagnosticPath = resolveDiagnosticPath(ctx.workspaceDir, filePath);
       // Every file-system effect goes through the Session's port: its sandboxed helper
       // when the Session is confined, this process otherwise (see fs-port.ts).
       const fs = ctx.fs ?? localFsPort;
       const { sandboxed } = fs;
-      // Secret stores are refused by name: read_file is auto-approved under read-only
-      // approval, so it needs its own guard (aligned with the system prompt's ban).
-      // secretStoreHit resolves symlinks and compares case-insensitively — the lexical
-      // basename alone is bypassable via ".VAULT.TOML" (case-insensitive filesystems) or
-      // a symlink pointing at the store.
-      const secretHit = await secretStoreHit(resolved);
-      if (secretHit !== null) {
-        yield delta(
-          `Refusing to read "${filePath}": ${secretHit} holds the user's secrets and must never enter the conversation.`,
-        );
-        return { status: "fatal" };
-      }
-
+      let targetPath: string;
+      let existingRealPath: string;
+      let existingIdentity: FsFileIdentity | undefined;
+      let forbiddenIdentities: FsFileIdentity[];
       let size: number;
       try {
-        const st = await fs.stat(resolved);
+        let checked = await resolveCheckedPath(
+          ctx.workspaceDir,
+          filePath,
+          fs,
+          signal,
+          ctx.protectedPaths,
+        );
+        if (checked.kind === "secret") {
+          yield delta(secretStoreRefusal("read", filePath, checked.store));
+          return { status: "fatal" };
+        }
+        diagnosticPath = checked.diagnosticPath;
+        let st = await fs.stat(checked.targetPath, {
+          noFollow: true,
+          ...(checked.existingRealPath !== null
+            ? { expectedRealPath: checked.existingRealPath }
+            : {}),
+          ...(checked.existingIdentity !== null
+            ? { expectedIdentity: checked.existingIdentity }
+            : {}),
+          ...(checked.forbiddenIdentities.length > 0
+            ? { forbiddenIdentities: checked.forbiddenIdentities }
+            : {}),
+          ...(signal ? { signal } : {}),
+        });
+        if (checked.existingRealPath === null) {
+          // A file appeared between initial resolution and `stat`: revalidate its canonical
+          // realpath and protected-store identity, and require that its parent directory kept
+          // both the pathname and `(dev, ino)` authorized by the initial lookup.
+          const initialChecked = checked;
+          checked = await resolveCheckedPath(
+            ctx.workspaceDir,
+            filePath,
+            fs,
+            signal,
+            ctx.protectedPaths,
+          );
+          if (checked.kind === "secret") {
+            yield delta(secretStoreRefusal("read", filePath, checked.store));
+            return { status: "fatal" };
+          }
+          diagnosticPath = checked.diagnosticPath;
+          if (
+            checked.existingRealPath === null ||
+            !(await matchesAuthorizedParent(checked, initialChecked, fs, signal))
+          ) {
+            throw Object.assign(
+              new Error(`Too many levels of symbolic links: "${checked.targetPath}"`),
+              { code: "ELOOP" },
+            );
+          }
+          st = await fs.stat(checked.targetPath, {
+            noFollow: true,
+            expectedRealPath: checked.existingRealPath,
+            ...(checked.existingIdentity !== null
+              ? { expectedIdentity: checked.existingIdentity }
+              : {}),
+            ...(checked.forbiddenIdentities.length > 0
+              ? { forbiddenIdentities: checked.forbiddenIdentities }
+              : {}),
+            ...(signal ? { signal } : {}),
+          });
+        }
+        targetPath = checked.targetPath;
+        existingRealPath = checked.existingRealPath;
+        existingIdentity = checked.existingIdentity ?? undefined;
+        forbiddenIdentities = checked.forbiddenIdentities;
         if (st.isDirectory) {
           yield delta(
             `Cannot read "${filePath}": it is a directory. Pass the path of a file inside it.`,
@@ -466,12 +528,12 @@ export function createReadFileTool(
         }
         size = st.size;
       } catch (err) {
-        if (signal?.aborted) return { status: "aborted" };
+        if (signal?.aborted || isAbortError(err)) return { status: "aborted" };
         const code = errorCode(err);
         // ENOTDIR is the same mistake seen one segment later (a file used as a directory),
         // so it gets the same diagnosis instead of a raw errno message.
         if (code === "ENOENT" || code === "ENOTDIR") {
-          const hint = await missingPathHint(resolved, fs);
+          const hint = await missingPathHint(errorDiagnosticTarget(err) ?? diagnosticPath, fs);
           yield delta(
             `File not found: "${filePath}". Absolute paths are supported; relative paths resolve against the workspace (${modelVisiblePath(ctx.workspaceDir)}).${hint}`,
           );
@@ -487,15 +549,48 @@ export function createReadFileTool(
       }
 
       // Images take the image branch whatever offset/limit say; everything else is text.
-      if (await looksLikeImageFile(resolved, fs)) {
-        return yield* readImageSource(filePath, args, ctx, describer, delta);
+      try {
+        if (
+          await looksLikeImageFile(targetPath, fs, {
+            declaredPath: filePath,
+            noFollow: true,
+            expectedRealPath: existingRealPath,
+            ...(existingIdentity !== undefined ? { expectedIdentity: existingIdentity } : {}),
+            ...(forbiddenIdentities.length > 0 ? { forbiddenIdentities } : {}),
+            ...(signal ? { signal } : {}),
+          })
+        ) {
+          return yield* readImageSource(
+            filePath,
+            args,
+            ctx,
+            describer,
+            delta,
+            existingRealPath,
+            forbiddenIdentities,
+            existingIdentity,
+          );
+        }
+      } catch (err) {
+        if (signal?.aborted || isAbortError(err)) return { status: "aborted" };
+        yield delta(`Failed to read "${filePath}": ${describeFsError(err, sandboxed)}`);
+        return { status: "fatal" };
       }
 
       let scan: ScanOutcome;
       try {
-        scan = await scanWindow(resolved, offset, limit, fs, signal);
+        scan = await scanWindow(
+          targetPath,
+          offset,
+          limit,
+          fs,
+          signal,
+          existingRealPath,
+          forbiddenIdentities,
+          existingIdentity,
+        );
       } catch (err) {
-        if (signal?.aborted) return { status: "aborted" };
+        if (signal?.aborted || isAbortError(err)) return { status: "aborted" };
         yield delta(`Failed to read "${filePath}": ${describeFsError(err, sandboxed)}`);
         return { status: "fatal" };
       }

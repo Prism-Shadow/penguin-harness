@@ -23,16 +23,31 @@
  * Environment.
  * Docs: /docs/tools § "File tools".
  */
-import path from "node:path";
 import { partialToolCallOutput } from "@prismshadow/amsp/records";
 import type { AmspRecord } from "@prismshadow/amsp/records";
 import type { ToolDefinitionConfig } from "../../interfaces/index.js";
 import type { BuiltinTool, ToolExecutionContext, ToolResult } from "./types.js";
-import { fileLockKey, withFileLock } from "../../internal/file-lock.js";
+import { fileLockKey, normalizeLockBucket, withFileLock } from "../../internal/file-lock.js";
 import { describeFsError, errorCode, localFsPort } from "./fs-port.js";
-import type { FsPort } from "./fs-port.js";
+import type { ToolFs } from "./fs-port.js";
 import { buildReplacementHunks, renderHunk } from "./diff.js";
 import { missingPathHint } from "./path-hint.js";
+import {
+  COMPACTION_SCRATCHPAD_REFUSAL,
+  ensureVerifiedAncestorIdentity,
+  errorDiagnosticTarget,
+  isAbortError,
+  isCheckedPathInsideRoot,
+  lexicalSecretStoreHit,
+  matchesAuthorizedParent,
+  resolveCheckedPath,
+  resolveDiagnosticPath,
+  resolveInitialLockTarget,
+  secretStoreRefusal,
+  verifyWriteParentRealPath,
+  withPinnedParentAnchor,
+  type CheckedPathOutcome,
+} from "./secret-store.js";
 import { describeArgumentError } from "./tool-arguments.js";
 
 /** Tool name constant (used only within this tool module, never exposed to Environment). */
@@ -46,6 +61,9 @@ const NOTE_RESERVE = 120;
 
 /** Fallback output budget when the definition carries no maxOutputLength (mirrors the default config entry). */
 const DEFAULT_OUTPUT_BUDGET = 16000;
+
+/** Max lock-key re-acquisitions if an external process retargets a symlink while queued. */
+const MAX_RELOCK_ATTEMPTS = 3;
 
 /** Counts non-overlapping occurrences of `needle` in `haystack` (needle is non-empty here). */
 function countOccurrences(haystack: string, needle: string): number {
@@ -62,42 +80,197 @@ function countOccurrences(haystack: string, needle: string): number {
 type EditOutcome =
   | { kind: "fatal"; text: string }
   | { kind: "aborted" }
+  | { kind: "relock"; nextKey: string }
   | { kind: "ok"; content: string; replaced: number };
 
-/**
- * The locked half of one edit: stat, read, match `old_string`, write the result back
- * atomically. It returns an outcome instead of yielding because it runs while the file's
- * mutex is held — the deltas go out afterwards, rendered from `content`, the bytes as this
- * call found them (which, queued behind another edit of the same file, already include it).
- */
+type AuthorizedEditOutcome =
+  | { kind: "fatal"; text: string }
+  | { kind: "relock"; nextKey: string }
+  | { kind: "checked"; checked: Extract<CheckedPathOutcome, { kind: "ok" }> };
+
+interface PinnedParentAnchor {
+  current: Extract<CheckedPathOutcome, { kind: "ok" }> | null;
+}
+
+async function resolveAndAuthorizeEdit(params: {
+  workspaceDir: string;
+  filePath: string;
+  heldLockKey: string;
+  pinnedParentAnchor: PinnedParentAnchor;
+  writableRoot?: string;
+  protectedPaths?: readonly string[];
+  fs: ToolFs;
+  signal?: AbortSignal;
+}): Promise<AuthorizedEditOutcome> {
+  const {
+    workspaceDir,
+    filePath,
+    heldLockKey,
+    pinnedParentAnchor,
+    writableRoot,
+    protectedPaths,
+    fs,
+    signal,
+  } = params;
+  const res = await resolveCheckedPath(workspaceDir, filePath, fs, signal, protectedPaths);
+  if (res.kind === "secret") {
+    return { kind: "fatal", text: secretStoreRefusal("edit", filePath, res.store) };
+  }
+  if (
+    writableRoot !== undefined &&
+    !(await isCheckedPathInsideRoot(res, writableRoot, fs, signal))
+  ) {
+    return { kind: "fatal", text: COMPACTION_SCRATCHPAD_REFUSAL };
+  }
+  if (
+    pinnedParentAnchor.current !== null &&
+    !(await matchesAuthorizedParent(res, pinnedParentAnchor.current, fs, signal))
+  ) {
+    throw Object.assign(new Error(`Too many levels of symbolic links: "${res.targetPath}"`), {
+      code: "ELOOP",
+    });
+  }
+  const liveKey = normalizeLockBucket(
+    await fileLockKey(res.targetPath, (target) => fs.realpath(target, signal)),
+  );
+  if (liveKey !== heldLockKey) return { kind: "relock", nextKey: liveKey };
+  const anchoredRes = await ensureVerifiedAncestorIdentity(res, fs, signal);
+  pinnedParentAnchor.current ??= anchoredRes;
+  const effectiveChecked = withPinnedParentAnchor(anchoredRes, pinnedParentAnchor.current);
+  return { kind: "checked", checked: effectiveChecked };
+}
+
 async function applyEdit(params: {
-  resolved: string;
+  workspaceDir: string;
+  diagnosticPath: string;
   filePath: string;
   oldString: string;
   newString: string;
   replaceAll: boolean;
-  /** The file system to work through (see fs-port.ts), and whether it is the sandboxed helper. */
-  fs: FsPort;
+  heldLockKey: string;
+  pinnedParentAnchor: PinnedParentAnchor;
+  writableRoot?: string;
+  protectedPaths?: readonly string[];
+  fs: ToolFs;
   sandboxed: boolean;
   signal?: AbortSignal;
 }): Promise<EditOutcome> {
-  const { resolved, filePath, oldString, newString, replaceAll, fs, sandboxed, signal } = params;
+  const {
+    workspaceDir,
+    filePath,
+    oldString,
+    newString,
+    replaceAll,
+    heldLockKey,
+    pinnedParentAnchor,
+    writableRoot,
+    protectedPaths,
+    fs,
+    sandboxed,
+    signal,
+  } = params;
+  let diagnosticPath = params.diagnosticPath;
+  let checked: Extract<CheckedPathOutcome, { kind: "ok" }>;
   let content: string;
   let fileMode: number | undefined;
   try {
-    const st = await fs.stat(resolved);
+    const auth = await resolveAndAuthorizeEdit({
+      workspaceDir,
+      filePath,
+      heldLockKey,
+      pinnedParentAnchor,
+      ...(writableRoot !== undefined ? { writableRoot } : {}),
+      ...(protectedPaths ? { protectedPaths } : {}),
+      fs,
+      ...(signal ? { signal } : {}),
+    });
+    if (auth.kind !== "checked") return auth;
+    checked = auth.checked;
+    diagnosticPath = checked.diagnosticPath;
+
+    let st = await fs.stat(checked.targetPath, {
+      noFollow: true,
+      ...(checked.existingRealPath !== null ? { expectedRealPath: checked.existingRealPath } : {}),
+      ...(checked.existingIdentity !== null ? { expectedIdentity: checked.existingIdentity } : {}),
+      ...(checked.forbiddenIdentities.length > 0
+        ? { forbiddenIdentities: checked.forbiddenIdentities }
+        : {}),
+      ...(signal ? { signal } : {}),
+    });
+    if (checked.existingRealPath === null) {
+      // A file appeared between initial resolution and `stat`: require that its parent directory
+      // kept both the pathname and `(dev, ino)` authorized by `pinnedParentAnchor`, surviving
+      // across both this revalidation and any subsequent lock retry.
+      const anchor = pinnedParentAnchor.current ?? checked;
+      pinnedParentAnchor.current = anchor;
+      const rechecked = await resolveCheckedPath(
+        workspaceDir,
+        filePath,
+        fs,
+        signal,
+        protectedPaths,
+      );
+      if (rechecked.kind === "secret") {
+        return { kind: "fatal", text: secretStoreRefusal("edit", filePath, rechecked.store) };
+      }
+      diagnosticPath = rechecked.diagnosticPath;
+      if (
+        writableRoot !== undefined &&
+        !(await isCheckedPathInsideRoot(rechecked, writableRoot, fs, signal))
+      ) {
+        return { kind: "fatal", text: COMPACTION_SCRATCHPAD_REFUSAL };
+      }
+      const recheckedRealPath = rechecked.existingRealPath;
+      if (
+        recheckedRealPath === null ||
+        !(await matchesAuthorizedParent(rechecked, anchor, fs, signal))
+      ) {
+        throw Object.assign(
+          new Error(`Too many levels of symbolic links: "${rechecked.targetPath}"`),
+          { code: "ELOOP" },
+        );
+      }
+      const liveKey = normalizeLockBucket(
+        await fileLockKey(rechecked.targetPath, (target) => fs.realpath(target, signal)),
+      );
+      if (liveKey !== heldLockKey) return { kind: "relock", nextKey: liveKey };
+      checked = withPinnedParentAnchor(rechecked, anchor);
+      st = await fs.stat(checked.targetPath, {
+        noFollow: true,
+        expectedRealPath: recheckedRealPath,
+        ...(checked.existingIdentity !== null
+          ? { expectedIdentity: checked.existingIdentity }
+          : {}),
+        ...(checked.forbiddenIdentities.length > 0
+          ? { forbiddenIdentities: checked.forbiddenIdentities }
+          : {}),
+        ...(signal ? { signal } : {}),
+      });
+    }
     if (st.isDirectory) {
       return { kind: "fatal", text: `Cannot edit "${filePath}": it is a directory.` };
     }
     fileMode = st.mode & 0o777;
-    content = (await fs.readFile(resolved)).toString("utf8");
+    content = (
+      await fs.readFile(checked.targetPath, {
+        noFollow: true,
+        ...(checked.existingRealPath !== null
+          ? { expectedRealPath: checked.existingRealPath }
+          : {}),
+        ...(checked.existingIdentity !== null
+          ? { expectedIdentity: checked.existingIdentity }
+          : {}),
+        ...(checked.forbiddenIdentities.length > 0
+          ? { forbiddenIdentities: checked.forbiddenIdentities }
+          : {}),
+        ...(signal ? { signal } : {}),
+      })
+    ).toString("utf8");
   } catch (err) {
-    if (signal?.aborted) return { kind: "aborted" };
+    if (signal?.aborted || isAbortError(err)) return { kind: "aborted" };
     const code = errorCode(err);
-    // ENOTDIR is the same mistake seen one segment later (a file used as a directory),
-    // so it gets the same diagnosis instead of a raw errno message.
     if (code === "ENOENT" || code === "ENOTDIR") {
-      const hint = await missingPathHint(resolved, fs);
+      const hint = await missingPathHint(errorDiagnosticTarget(err) ?? diagnosticPath, fs);
       return {
         kind: "fatal",
         text: `File not found: "${filePath}". edit_file only edits existing files — check the path (absolute paths are supported), or use write_file to create it.${hint}`,
@@ -112,8 +285,6 @@ async function applyEdit(params: {
 
   const occurrences = countOccurrences(content, oldString);
   if (occurrences === 0) {
-    // A CRLF file is the classic silent mismatch: text copied from read_file's display
-    // has bare \n while the file has \r\n — say so explicitly.
     const crlfHint = content.includes("\r\n")
       ? " Note: the file uses CRLF (\\r\\n) line endings — a multi-line old_string must include the \\r characters."
       : "";
@@ -134,12 +305,25 @@ async function applyEdit(params: {
     ? content.split(oldString).join(newString)
     : content.slice(0, replaceStart) + newString + content.slice(replaceStart + oldString.length);
   try {
-    await fs.writeFileAtomic(resolved, Buffer.from(newContent, "utf8"), {
+    if (checked.verifiedAncestorRealPath === null) {
+      throw Object.assign(new Error(`Too many levels of symbolic links: "${checked.targetPath}"`), {
+        code: "ELOOP",
+      });
+    }
+    const verifiedParent = await verifyWriteParentRealPath(checked, fs, signal);
+    await fs.writeFileAtomic(checked.targetPath, Buffer.from(newContent, "utf8"), {
       ...(fileMode !== undefined ? { mode: fileMode } : {}),
-      followSymlinks: true,
+      followSymlinks: false,
+      expectedParentRealPath: verifiedParent.expectedParentRealPath,
+      verifiedAncestorRealPath: verifiedParent.verifiedAncestorRealPath,
+      ...(verifiedParent.verifiedAncestorIdentity !== null
+        ? { verifiedAncestorIdentity: verifiedParent.verifiedAncestorIdentity }
+        : {}),
+      missingParentSegments: verifiedParent.missingParentSegments,
+      ...(signal ? { signal } : {}),
     });
   } catch (err) {
-    if (signal?.aborted) return { kind: "aborted" };
+    if (signal?.aborted || isAbortError(err)) return { kind: "aborted" };
     return {
       kind: "fatal",
       text: `Failed to write "${filePath}": ${describeFsError(err, sandboxed)}`,
@@ -209,47 +393,73 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
       }
       const replaceAll = args["replace_all"] === true;
 
-      const resolved = path.resolve(ctx.workspaceDir, filePath);
-      // Every file-system effect goes through the Session's port: its sandboxed helper
-      // when the Session is confined, this process otherwise (see fs-port.ts).
+      // Refuse literal secret-store paths on the raw input before touching `ctx.fs` /
+      // `fs.sandboxed`, so neither `..` normalization nor a lazy confined port can run first.
+      const lexicalHit = lexicalSecretStoreHit(ctx.workspaceDir, filePath);
+      if (lexicalHit !== null) {
+        yield delta(secretStoreRefusal("edit", filePath, lexicalHit));
+        return { status: "fatal" };
+      }
+      const diagnosticPath = resolveDiagnosticPath(ctx.workspaceDir, filePath);
       const fs = ctx.fs ?? localFsPort;
       const { sandboxed } = fs;
-      // One file, one writer at a time: the read and the write that follows it are a single
-      // critical section, so a concurrent edit lands entirely before or entirely after this
-      // one instead of being overwritten by it.
-      const key = await fileLockKey(resolved);
-      const outcome = await withFileLock(
-        key,
-        () =>
-          applyEdit({
-            resolved,
-            filePath,
-            oldString,
-            newString,
-            replaceAll,
-            fs,
-            sandboxed,
-            signal,
-          }),
-        signal,
-      ).catch((err: unknown): EditOutcome => {
-        // Interrupted while queued behind another writer on the same file — the same
-        // `aborted` the read and the write report, reached one step earlier.
-        if (signal?.aborted || (err as { name?: string } | null)?.name === "AbortError") {
-          return { kind: "aborted" };
-        }
-        throw err;
-      });
+
+      let key: string;
+      try {
+        const initialTarget = await resolveInitialLockTarget(
+          ctx.workspaceDir,
+          filePath,
+          fs,
+          signal,
+        );
+        key = normalizeLockBucket(
+          await fileLockKey(initialTarget, (target) => fs.realpath(target, signal)),
+        );
+      } catch (err) {
+        if (signal?.aborted || isAbortError(err)) return { status: "aborted" };
+        yield delta(`Failed to read "${filePath}": ${describeFsError(err, sandboxed)}`);
+        return { status: "fatal" };
+      }
+
+      const pinnedParentAnchor: PinnedParentAnchor = { current: null };
+      let outcome: EditOutcome = { kind: "aborted" };
+      for (let attempt = 0; attempt <= MAX_RELOCK_ATTEMPTS; attempt += 1) {
+        outcome = await withFileLock(
+          key,
+          () =>
+            applyEdit({
+              workspaceDir: ctx.workspaceDir,
+              diagnosticPath,
+              filePath,
+              oldString,
+              newString,
+              replaceAll,
+              heldLockKey: key,
+              pinnedParentAnchor,
+              ...(ctx.writableRoot !== undefined ? { writableRoot: ctx.writableRoot } : {}),
+              ...(ctx.protectedPaths ? { protectedPaths: ctx.protectedPaths } : {}),
+              fs,
+              sandboxed,
+              ...(signal ? { signal } : {}),
+            }),
+          signal,
+        ).catch((err: unknown): EditOutcome => {
+          if (signal?.aborted || isAbortError(err)) return { kind: "aborted" };
+          throw err;
+        });
+        if (outcome.kind !== "relock") break;
+        key = outcome.nextKey;
+      }
+
       if (outcome.kind === "aborted") return { status: "aborted" };
-      if (outcome.kind === "fatal") {
-        yield delta(outcome.text);
+      if (outcome.kind === "fatal" || outcome.kind === "relock") {
+        yield delta(
+          outcome.kind === "fatal" ? outcome.text : `Failed to write "${filePath}": target moved.`,
+        );
         return { status: "fatal" };
       }
       const { content, replaced } = outcome;
 
-      // Git-style unified diff of the changed regions, self-budgeted below the tool's
-      // output cap so the leading summary line (and the elision note) always survive
-      // Environment's front-keep truncation.
       const { hunks } = buildReplacementHunks(
         content,
         oldString,

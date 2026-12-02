@@ -10,6 +10,9 @@
  * - On Windows the comparison takes either separator and ignores case.
  */
 import { describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm, symlink } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { toolCall } from "@prismshadow/amsp/records";
 import {
   COMPACTION_TOOL_REFUSAL,
@@ -50,13 +53,91 @@ describe("the compaction tool gate", () => {
     expect(gate(tc)).toEqual({ allow: false, reason: COMPACTION_TOOL_REFUSAL });
   });
 
-  it("on Windows takes either separator and ignores case", () => {
-    const win = compactionToolGate("C:\\Users\\u\\penguin\\scratchpad\\s1", "win32");
+  it("on Windows takes either separator, handles Unicode leaf names, and keeps WSL UNC paths case-sensitive", () => {
+    const existingWinAnchor = process.platform === "win32" ? tmpdir() : "C:\\Users\\u";
+    const winPad = `${existingWinAnchor}\\penguin\\scratchpad\\s1`;
+    const flippedAnchor =
+      existingWinAnchor === existingWinAnchor.toLowerCase()
+        ? existingWinAnchor.toUpperCase()
+        : existingWinAnchor.toLowerCase();
+    const win = compactionToolGate(winPad, "win32");
     expect(
-      win(call("write_file", { file_path: "c:/users/U/penguin/scratchpad/s1/handoff/a.md" })),
+      win(
+        call("write_file", {
+          file_path: `${flippedAnchor.replaceAll("\\", "/")}/penguin/scratchpad/s1/handoff/İ.txt`,
+        }),
+      ),
+    ).toEqual({ allow: true });
+    if (process.platform === "win32") {
+      expect(
+        win(
+          call("write_file", {
+            file_path: `${existingWinAnchor}\\penguin\\SCRATCHPAD\\s1\\handoff\\a.md`,
+          }),
+        ),
+      ).toEqual({ allow: false, reason: COMPACTION_TOOL_REFUSAL });
+    }
+    expect(
+      win(call("write_file", { file_path: `${existingWinAnchor}\\penguin\\scratchpad\\s2\\a.md` })),
+    ).toEqual({ allow: false, reason: COMPACTION_TOOL_REFUSAL });
+
+    const wslGate = compactionToolGate(
+      "\\\\wsl.localhost\\penguin-sandbox\\data\\Scratch\\s1",
+      "win32",
+    );
+    expect(
+      wslGate(
+        call("write_file", {
+          file_path: "\\\\wsl.localhost\\penguin-sandbox\\data\\Scratch\\s1\\handoff\\a.md",
+        }),
+      ),
     ).toEqual({ allow: true });
     expect(
-      win(call("write_file", { file_path: "C:\\Users\\u\\penguin\\scratchpad\\s2\\a.md" })),
+      wslGate(
+        call("write_file", {
+          file_path: "\\\\wsl.localhost\\penguin-sandbox\\data\\scratch\\s1\\handoff\\a.md",
+        }),
+      ),
     ).toEqual({ allow: false, reason: COMPACTION_TOOL_REFUSAL });
+  });
+
+  it("refuses writes that escape the scratchpad through a symlinked directory or `symlink_dir/..`", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "penguin-compaction-gate-"));
+    try {
+      const wsSub = path.join(root, "workspace", "sub");
+      const realPad = path.join(root, "scratchpad", "s1");
+      await mkdir(wsSub, { recursive: true });
+      await mkdir(realPad, { recursive: true });
+      await symlink(wsSub, path.join(realPad, "linked"));
+
+      const liveGate = compactionToolGate(realPad);
+      expect(
+        liveGate(
+          call("write_file", {
+            file_path: `${realPad}/linked/../README.md`,
+            content: "escaped\n",
+          }),
+        ),
+      ).toEqual({ allow: false, reason: COMPACTION_TOOL_REFUSAL });
+      expect(
+        liveGate(
+          call("edit_file", {
+            file_path: path.join(realPad, "linked", "README.md"),
+            old_string: "a",
+            new_string: "b",
+          }),
+        ),
+      ).toEqual({ allow: false, reason: COMPACTION_TOOL_REFUSAL });
+      expect(
+        liveGate(
+          call("write_file", {
+            file_path: path.join(realPad, "handoff", "plan.md"),
+            content: "inside\n",
+          }),
+        ),
+      ).toEqual({ allow: true });
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
   });
 });

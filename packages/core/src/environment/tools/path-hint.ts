@@ -40,8 +40,9 @@ function rankEntries(entries: FsDirent[], missing: string): string[] {
  * nearest-named entries — or that the "ancestor" is a file (the ENOTDIR case).
  */
 export async function missingPathHint(resolved: string, fs: FsPort): Promise<string> {
-  let ancestor = path.dirname(resolved);
-  let missing = path.basename(resolved);
+  const ops = /^(?:\\\\|[A-Za-z]:)/.test(resolved) ? path.win32 : path.posix;
+  let ancestor = ops.dirname(resolved);
+  let missing = ops.basename(resolved);
   for (;;) {
     try {
       const st = await fs.stat(ancestor);
@@ -52,9 +53,9 @@ export async function missingPathHint(resolved: string, fs: FsPort): Promise<str
     } catch {
       // Any stat failure (missing, unreadable) keeps the walk going: report the deepest
       // ancestor that is *visibly* there. dirname is a fixpoint at the filesystem root.
-      const parent = path.dirname(ancestor);
+      const parent = ops.dirname(ancestor);
       if (parent === ancestor) return "";
-      missing = path.basename(ancestor);
+      missing = ops.basename(ancestor);
       ancestor = parent;
     }
   }

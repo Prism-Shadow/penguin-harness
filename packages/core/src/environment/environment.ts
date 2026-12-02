@@ -56,6 +56,10 @@ import { BUILTIN_TOOL_FACTORIES } from "./tools/registry.js";
 import { SandboxedFsHost, fsWorkerArgv } from "./tools/fs-worker.js";
 import { lazyToolFs, localFsPort } from "./tools/fs-port.js";
 import type { ToolFs } from "./tools/fs-port.js";
+import { EDIT_FILE_NAME } from "./tools/edit-file.js";
+import { READ_FILE_NAME } from "./tools/read-file.js";
+import { COMPACTION_SCRATCHPAD_REFUSAL } from "./tools/secret-store.js";
+import { WRITE_FILE_NAME } from "./tools/write-file.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
@@ -200,6 +204,8 @@ export class Environment implements EnvironmentInterface {
   private readonly services: EnvironmentServices;
   /** The Session's scratchpad, writable beside the Workspace under a workspace-write policy. */
   private readonly sessionScratchpadDir: string | null;
+  /** Known secret/policy store paths to guard by identity as well as basename. */
+  private readonly protectedPaths: readonly string[];
   /** The Session's confiner getter (see EnvironmentConfig.confineSpawn), for the stdio MCP servers and the file helper this Environment starts; commands take it through their session manager. */
   private readonly confineSpawn: (() => SpawnConfiner | null) | undefined;
   /** The file tools' sandboxed helper (see tools/fs-worker.ts): started at the first confined file operation, kept for the Session, restarted when the confiner's answer changes. */
@@ -228,6 +234,7 @@ export class Environment implements EnvironmentInterface {
         : {}),
     });
     this.sessionScratchpadDir = config.sessionScratchpadDir ?? null;
+    this.protectedPaths = config.protectedPaths ?? [];
     this.confineSpawn = config.confineSpawn;
     this.subagentSessions = new SubagentSessionManager();
     // Background-task liveness fans in from both registries and from the subagent run-state
@@ -721,6 +728,26 @@ export class Environment implements EnvironmentInterface {
     // uniformly emits stop + the full message.
     yield partialToolCallOutput({ eventType: "start", toolCallId });
 
+    const hasConflictingCompactionRoot =
+      request.compaction === true &&
+      Boolean(this.sessionScratchpadDir) &&
+      request.writableRoot !== undefined &&
+      path.resolve(this.sessionScratchpadDir!) !== path.resolve(request.writableRoot);
+    const writableRoot =
+      request.compaction === true
+        ? (this.sessionScratchpadDir ?? request.writableRoot)
+        : request.writableRoot;
+    if (
+      request.compaction === true &&
+      name !== READ_FILE_NAME &&
+      (hasConflictingCompactionRoot ||
+        (name !== WRITE_FILE_NAME && name !== EDIT_FILE_NAME) ||
+        writableRoot === undefined)
+    ) {
+      yield* emitFailure(toolCallId, `[tool error] ${COMPACTION_SCRATCHPAD_REFUSAL}`);
+      return;
+    }
+
     // Builtin lookup first; an MCP-prefixed name resolves through the provider (which
     // connects on demand — resolution failures fall through to the unknown-tool reply).
     const tool = this.tools.get(name) ?? (await this.mcp?.resolveTool(name));
@@ -817,6 +844,8 @@ export class Environment implements EnvironmentInterface {
         const entry = this.inFlight.get(toolCallId);
         if (entry) entry.subagentSessionId = subagentSessionId;
       },
+      ...(writableRoot !== undefined ? { writableRoot } : {}),
+      ...(this.protectedPaths.length > 0 ? { protectedPaths: this.protectedPaths } : {}),
       // Pass through the parent's approve callback (run_subagent uses it so the child Session
       // inherits the parent's approval mode; other tools ignore it).
       ...(request.approve ? { approve: request.approve } : {}),

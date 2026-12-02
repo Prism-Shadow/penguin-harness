@@ -50,25 +50,48 @@ const chains = new Map<string, LockChain>();
  * (a link cycle) still keys on the real directory holding it. The worst case is a key nothing
  * else shares, which is exactly the unserialized behaviour that preceded the lock.
  */
-export async function fileLockKey(resolvedPath: string): Promise<string> {
+function pathOpsFor(targetPath: string): typeof path.posix | typeof path.win32 {
+  return /^(?:\\\\|[A-Za-z]:)/.test(targetPath) ? path.win32 : path.posix;
+}
+
+function rethrowIfAborted(err: unknown): void {
+  if ((err as { name?: unknown } | null)?.name === "AbortError") throw err;
+}
+
+export async function fileLockKey(
+  resolvedPath: string,
+  resolveRealpath: (target: string) => Promise<string> = realpath,
+): Promise<string> {
   try {
-    return await realpath(resolvedPath);
-  } catch {
+    return await resolveRealpath(resolvedPath);
+  } catch (err) {
+    rethrowIfAborted(err);
     // Nothing there yet (ENOENT/ENOTDIR), or a path that cannot be resolved at all.
   }
-  const below = [path.basename(resolvedPath)];
-  let ancestor = path.dirname(resolvedPath);
+  const inOps = pathOpsFor(resolvedPath);
+  const below = [inOps.basename(resolvedPath)];
+  let ancestor = inOps.dirname(resolvedPath);
   for (;;) {
     try {
-      return path.join(await realpath(ancestor), ...below);
-    } catch {
-      const parent = path.dirname(ancestor);
+      const realAncestor = await resolveRealpath(ancestor);
+      return pathOpsFor(realAncestor).join(realAncestor, ...below);
+    } catch (err) {
+      rethrowIfAborted(err);
+      const parent = inOps.dirname(ancestor);
       // dirname is a fixpoint at the root, where there is nothing left to fold onto.
-      if (parent === ancestor) return path.resolve(resolvedPath);
-      below.unshift(path.basename(ancestor));
+      if (parent === ancestor) return inOps.resolve(resolvedPath);
+      below.unshift(inOps.basename(ancestor));
       ancestor = parent;
     }
   }
+}
+
+/**
+ * Folds case on platforms whose default volumes are case-insensitive (macOS/Windows) so two
+ * case spellings of a file that does not exist yet still serialize on one in-memory mutex.
+ */
+export function normalizeLockBucket(key: string): string {
+  return process.platform === "darwin" || process.platform === "win32" ? key.toLowerCase() : key;
 }
 
 /** The rejection a queued caller gets when its signal fires before its turn arrives. */

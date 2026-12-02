@@ -50,6 +50,16 @@ export interface ToolExecutionContext {
    * `input_subagent`) so `Environment.listToolCalls()` can link the call to its subagent session.
    */
   onSubagentSession?: (sessionId: string) => void;
+  /**
+   * When set (e.g. during a compaction tool round), `write_file` and `edit_file` must
+   * resolve strictly inside this directory through `fs` before mutating disk.
+   */
+  writableRoot?: string;
+  /**
+   * Known secret/policy store paths whose canonical paths and `(dev, ino)` identities must
+   * be refused even when accessed through a hard link or backing-file name.
+   */
+  protectedPaths?: readonly string[];
 }
 
 /**
