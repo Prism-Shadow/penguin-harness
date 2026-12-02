@@ -15,7 +15,7 @@
 | M0 | PRFC-0028 规范定稿（独立进程 + `/v1` + 对称 L2 + Ed25519 `VerificationProof` 签名） | `rfcs/PRFC-0028-rsi-api.md` 与 `.zh.md`，分支 `docs/prfc-0028-rsi-api` | PR [#1978](https://github.com/Prism-Shadow/penguin-harness/pull/1978) OPEN；待补入 Ed25519 签名校验步骤与 M0 外部 AMCP 样例映射后评审 |
 | M1 | `packages/rsi-protocol`、独立 L3 `packages/rsi-server`（`:7373`）、独立 L2 `packages/rsi-adapter`（`:7374` + Penguin 驱动） | 分支 `feat/rsi-api`（`c092c6a1f` 等，设计见 `rsi-api-standalone-design.md`） | **已落地**：`packages/server`、`library/db`、`library/project` 相对 `upstream/main` 零侵入；Ed25519 签发/验签、`skills.rollback` intent 对账与 `trusted_proof_keys` 门禁已补齐（281 项协议测试全绿），待拆为 `PR-R1/R2/R3` 提交评审 |
 | M1 展示页 | `/rsi-api` 协议展示页 | 分支 `feat/rsi-api-landing` | PR [#1979](https://github.com/Prism-Shadow/penguin-harness/pull/1979) OPEN；`95baec322` 已同步 `/v1` 与 `:7373`/`:7374`，待对齐协议字段后评审合并 |
-| M2 | Codex CLI `0.172.0` 驱动（并入 `packages/rsi-adapter`，吸收 `universal-evolution-protocol#3`） | `packages/rsi-adapter`（队列 + app-server + hooks + Docker/bwrap `eval.run` + 异步 job） | **M2-PR1/PR2/PR3 已落地**：持久队列、rollout 增量游标、capture/deliver、app-server 读取与 19 类 ThreadItem 归一化（46 项包测试全绿）；hooks 三操作（备份 + intent + 原子替换 + 四态探测）、`shim → spool → 入库` 通道与 `install-hooks`/`uninstall-hooks` CLI（累计 108 项包测试全绿，真机 codex-cli 0.173.0 端到端验证）；M2-PR4 隔离 `eval.run`/异步 job 待开工 |
+| M2 | Codex CLI `0.173.0` 驱动（并入 `packages/rsi-adapter`，吸收 `universal-evolution-protocol#3`） | `packages/rsi-adapter`（队列 + app-server + hooks + Docker `eval.run` + 异步 job） | **M2-PR1–PR4 代码已落地**：持久队列、rollout 增量游标、capture/deliver、app-server 读取与 19 类 ThreadItem 归一化；hooks 三操作 + `shim → spool → 入库` + CLI；隔离 eval cell（Docker 后端、超时清树、artifact 回执）、异步 job（`202 + job_id`）、codex 驱动与 `serve` 装配（135 项包测试全绿，真机 codex-cli 0.173.0 完成 install/serve/eval 501 冒烟）。**6 场景真机签收被环境阻塞**：本机 Docker 守护进程未运行、WSL 启动失败，`scripts/verify-codex-loop.ts` 已可复现逐场景 skip 原因 |
 | M3 | L3 企业控制底座（HTTPS/SSRF/加密凭据/作用域 `console` token/GC/Ed25519 Proof）+ 四阶段实验编排（`/console/v1/*` + SSE）+ 独立工作台插件（`penguin-harness-apps#48` 演进） | `packages/rsi-server` + `penguin-harness-apps`（`plugins/rsi-experiment-workbench`）+ 可选主仓小 PR `PR-H1` | **M3-PR1/M3-PR2 已落地**：AdapterClient HTTPS/SSRF、AES-256-GCM 凭据、作用域 `console` token、审计与 TTL GC、Ed25519 Proof 签发、官方 Benchmark + `.rsi/` sidecar、四阶段编排与 SSE（52 项包测试全绿）；M3-PR3 待 `#48` 演进，`PR-H1` 未做 |
 
 M0 里有一项不是任务、是缺输入：PRFC-0028 把外部 AMCP 样例到 `AmspRecord` 的映射标为 M0 阻塞输入，仓库内没有样例，所以在拿到样例前 M2 的 AMCP 部分无法收口（见 PRFC-0028 第 359 行附近的未决项）。
@@ -24,7 +24,7 @@ M0 里有一项不是任务、是缺输入：PRFC-0028 把外部 AMCP 样例到 
 
 1. **上游没有写权限。** fork 对 `Prism-Shadow/penguin-harness` 只有 pull，规范/展示页/运行时 PR 的合并都只能等上游审核。
 2. **PR 栈拆包。** M1 独立进程重构与签名/对账加固已在 `feat/rsi-api` 工作区落地并恢复主仓零改动，待按 `PR-R1`（`rsi-protocol` + Ed25519）、`PR-R2`（`rsi-server`）、`PR-R3`（`rsi-adapter` + 备份目录迁至 `<stateDir>` + rollback 对账）拆分推送，避免超大单 PR 阻塞评审。
-3. **M2/M3 剩余执行项。** M2-PR1/PR2/PR3 与 M3-PR1/PR2 已落地；待将 UEP #3 的 Docker/async eval 迁入 `packages/rsi-adapter`（M2-PR4）、把 hooks/shim 挂到 codex 驱动并接入 capture 唤醒（随 M2-PR4 一并完成），并将 `penguin-harness-apps#48` 改造为直连 L3 `/console/v1/*`（M3-PR3）。
+3. **M2/M3 剩余执行项。** M2-PR1–PR4 与 M3-PR1/PR2 代码已落地；M2 剩余为真机 6 场景签收（需可用 Docker 与 provider 凭据，当前环境阻塞）与 spool 唤醒 capture（M2 非阻塞项）；M3-PR3 待将 `penguin-harness-apps#48` 改造为直连 L3 `/console/v1/*`。
 4. **AMCP 样例没有来源。** 见上节，M2 的 AMCP 映射等外部输入。
 
 ## 文档索引

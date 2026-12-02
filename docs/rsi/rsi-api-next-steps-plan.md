@@ -111,7 +111,8 @@ trunk (upstream/main)
 - **单点变更**：
   1. 迁移 UEP PR #3 的隔离执行单元（Docker / Bubblewrap / 受限环境白名单、超时进程树清零、artifact 回执与异步 `eval/jobs/:job_id` 恢复），与 `packages/rsi-adapter` 现有 `SkillEngine` 对接。
   2. 提供独立验真脚本跑通 PRFC-0028 首轮 6 大验证场景。
-- **验证门禁**：超时无残留子进程、不触碰真实 `~/.codex`、真实 `codex-cli 0.172.0` 6 场景闭环（含 Ed25519 Proof 门禁写回与回滚）全绿。
+- **状态**：代码与合同测试已落地——`eval.ts`（Docker cell、超时清树、artifact 回执）、`eval-runner.ts`（同步/异步 job、重启对账）、`driver.ts` + `setup.ts`（能力位按隔离探测声明）、`scripts/verify-codex-loop.ts`（逐场景前置检查）。真机基线调整为本机 npm 最新版 **codex-cli 0.173.0**。
+- **验证门禁**：超时无残留子进程、不触碰真实 `~/.codex`、真实 `codex-cli 0.173.0` 6 场景闭环（含 Ed25519 Proof 门禁写回与回滚）全绿。**环境阻塞**：本机 Docker 守护进程未运行、WSL 启动失败，6 场景真机签收待可用 Docker 与 provider 凭据后执行。
 
 ---
 
