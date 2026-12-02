@@ -43,6 +43,7 @@ import type { ErrorLog } from "@prismshadow/penguin-library-observability";
 import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Access } from "@prismshadow/penguin-library-project";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
 import { deleteAgentEverywhere } from "../../services/agent-deletion.js";
@@ -51,6 +52,7 @@ import { migrateEmployeeAuthors } from "../../services/agent-author-migration.js
 /** What this route group reaches — bound by its module (src/modules). */
 export interface AgentsRouteDeps {
   agentApi: AgentApi;
+  scopeNodes: ScopeNodes;
   agentConfigService: AgentConfig;
   agentService: AgentLifecycle;
   errorsRepo: ErrorLog;
@@ -83,7 +85,8 @@ export function agentsRoutes(deps: AgentsRouteDeps): Hono<AppEnv> {
     await migrateEmployeeAuthors(deps.agentConfigService, projectId, Object.keys(employments));
     const items = await deps.agentService.listAgents(projectId);
     // One query for the whole list: which Agents have their API switch on (this server's web.db).
-    const apiEnabled = new Set(deps.agentApi.enabledAgents(projectId));
+    const scopeId = deps.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
+    const apiEnabled = new Set(scopeId === undefined ? [] : deps.agentApi.enabledAgents(scopeId));
     const agents: AgentSummary[] = await Promise.all(
       items.map(async (item) => {
         const stats = await deps.sessionService.sessionStats(
@@ -170,7 +173,17 @@ export function agentsRoutes(deps: AgentsRouteDeps): Hono<AppEnv> {
     const agentId = requireValidId(c, "agentId");
     // Deletion is a Project-level management operation: owner only.
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
-    const deletion = await deleteAgentEverywhere(deps, projectId, agentId);
+    const deletion = await deleteAgentEverywhere(
+      {
+        ...deps,
+        deleteAgentApi: (p, a) => {
+          const id = deps.scopeNodes.walk([{ kind: "project", id: p }])?.id;
+          if (id !== undefined) deps.agentApi.deleteByAgent(id, a);
+        },
+      },
+      projectId,
+      agentId,
+    );
     return c.json({ deletion } satisfies AgentDeleteResponse, 202);
   });
 

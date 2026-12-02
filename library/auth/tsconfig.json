@@ -2,57 +2,23 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "paths": {
-      "@prismshadow/penguin-library-cli/server-lock": [
-        "../cli/src/server-lock.ts"
-      ],
-      "@prismshadow/penguin-library-db": [
-        "../db/src/index.ts"
-      ],
-      "@prismshadow/penguin-library-db/database": [
-        "../db/src/database.ts"
-      ],
-      "@prismshadow/penguin-library-db/migrations": [
-        "../db/src/migrations/index.ts"
-      ],
-      "@prismshadow/penguin-library-db/migrations/runner": [
-        "../db/src/migrations/runner.ts"
-      ],
-      "@prismshadow/penguin-library-db/schema": [
-        "../db/src/schema.ts"
-      ],
-      "@prismshadow/penguin-library-http": [
-        "../http/src/index.ts"
-      ],
-      "@prismshadow/penguin-library-http/app-env": [
-        "../http/src/app-env.ts"
-      ],
-      "@prismshadow/penguin-library-http/errors": [
-        "../http/src/errors.ts"
-      ],
-      "@prismshadow/penguin-library-http/media-type": [
-        "../http/src/media-type.ts"
-      ],
-      "@prismshadow/penguin-library-http/public-origin": [
-        "../http/src/public-origin.ts"
-      ],
-      "@prismshadow/penguin-library-scope": [
-        "../scope/src/index.ts"
-      ],
-      "@prismshadow/penguin-library-scope/lifecycle": [
-        "../scope/src/lifecycle.ts"
-      ],
-      "@prismshadow/penguin-library-scope/scope": [
-        "../scope/src/scope.ts"
-      ],
-      "@prismshadow/penguin-library-scope/server-identity": [
-        "../scope/src/server-identity.ts"
-      ],
-      "@prismshadow/penguin-library-http/event-stream": [
-        "../http/src/event-stream.ts"
-      ]
+      "@prismshadow/penguin-library-cli/server-lock": ["../cli/src/server-lock.ts"],
+      "@prismshadow/penguin-library-db": ["../db/src/index.ts"],
+      "@prismshadow/penguin-library-db/database": ["../db/src/database.ts"],
+      "@prismshadow/penguin-library-db/migrations": ["../db/src/migrations/index.ts"],
+      "@prismshadow/penguin-library-db/migrations/runner": ["../db/src/migrations/runner.ts"],
+      "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],
+      "@prismshadow/penguin-library-http": ["../http/src/index.ts"],
+      "@prismshadow/penguin-library-http/app-env": ["../http/src/app-env.ts"],
+      "@prismshadow/penguin-library-http/errors": ["../http/src/errors.ts"],
+      "@prismshadow/penguin-library-http/media-type": ["../http/src/media-type.ts"],
+      "@prismshadow/penguin-library-http/public-origin": ["../http/src/public-origin.ts"],
+      "@prismshadow/penguin-library-scope": ["../scope/src/index.ts"],
+      "@prismshadow/penguin-library-scope/lifecycle": ["../scope/src/lifecycle.ts"],
+      "@prismshadow/penguin-library-scope/scope": ["../scope/src/scope.ts"],
+      "@prismshadow/penguin-library-scope/server-identity": ["../scope/src/server-identity.ts"],
+      "@prismshadow/penguin-library-http/event-stream": ["../http/src/event-stream.ts"]
     }
   },
-  "include": [
-    "src"
-  ]
+  "include": ["src"]
 }

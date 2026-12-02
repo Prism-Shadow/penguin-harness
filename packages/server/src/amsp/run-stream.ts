@@ -118,7 +118,7 @@ function isMainRecord(evt: ChannelEvent): boolean {
 }
 
 export async function runStream(c: Context<AmspEnv>, deps: RunStreamDeps): Promise<Response> {
-  const { projectId, agentId, keyId } = c.var.amsp;
+  const { scopeId, projectId, agentId, keyId } = c.var.amsp;
   const body = await readJson(c);
   const sessionField = body.session_id;
   if (
@@ -131,7 +131,7 @@ export async function runStream(c: Context<AmspEnv>, deps: RunStreamDeps): Promi
     body.input,
     toAttachmentLimits(deps.settings.getAttachmentLimitsMb()).totalBytes,
   );
-  const settings = deps.agentApi.get(projectId, agentId);
+  const settings = deps.agentApi.get(scopeId, agentId);
   const limit = settings?.maxConcurrentRuns ?? DEFAULT_API_CONCURRENT_RUNS;
   let sessionId: string | undefined;
   if (sessionField !== undefined) {

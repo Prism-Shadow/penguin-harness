@@ -59,7 +59,7 @@ function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
     traceIndex: { removeAgent: () => {} },
     schedulesRepo: rows,
     errorsRepo: rows,
-    agentApi: rows,
+    deleteAgentApi: () => rows.deleteByAgent(),
   };
   return { deps, moved, deleting };
 }

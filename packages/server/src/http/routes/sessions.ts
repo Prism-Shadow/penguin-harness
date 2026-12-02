@@ -178,6 +178,7 @@ import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
 import type { OrgService } from "../../runtime/organization/service.js";
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";
@@ -1944,6 +1945,7 @@ export class SessionApiRoutes {
   @Use() private readonly auth!: Auth;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly orgService!: OrgService;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
@@ -2046,6 +2048,7 @@ export class SessionApiRoutes {
     });
     this.agentsRoutes = agentsRoutes({
       agentApi: this.agentApi,
+      scopeNodes: this.scopeNodes,
       agentConfigService,
       agentService: this.agents,
       errorsRepo: this.errorsRepo,

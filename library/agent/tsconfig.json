@@ -26,7 +26,6 @@
         "../model/src/model-catalog/catalog.ts"
       ],
       "@prismshadow/penguin-library-observability": ["../observability/src/index.ts"],
-      "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
       "@prismshadow/penguin-library-workbench": ["../workbench/src/index.ts"],
       "@prismshadow/penguin-library-trace": ["../trace/src/index.ts"],
       "@prismshadow/penguin-library-trace/cost": ["../trace/src/cost.ts"],
