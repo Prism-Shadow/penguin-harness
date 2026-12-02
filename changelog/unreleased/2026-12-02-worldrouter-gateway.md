@@ -3,6 +3,7 @@
 - **Date:** 2026-12-02
 - **Type:** feature
 - **Scope:** `model-catalog`, `ui`, `docs`
+- **PR:** [#2023](https://github.com/Prism-Shadow/penguin-harness/pull/2023)
 
 [中文版](2026-12-02-worldrouter-gateway.zh.md)
 
