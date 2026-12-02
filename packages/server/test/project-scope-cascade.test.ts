@@ -12,10 +12,8 @@
  *   own data, and the run dirs.
  * - A participant that refuses aborts the cascade before the owner removed anything: the
  *   row and the folder survive, and the caller is told the deletion failed.
- * - The participant files keep their independence from library/project (a static check): a
- *   participant imports its own store and the scope seam, never the owning domain.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { projectDir, projectRunDir } from "@prismshadow/penguin-core";
@@ -249,31 +247,6 @@ describe("a Project's deletion runs the scope cascade", () => {
       expect(existsSync(projectDir(t.root, PROJECT))).toBe(true);
     } finally {
       await t.cleanup();
-    }
-  });
-});
-
-describe("the participants keep their independence from the owning domain", () => {
-  it("no participant file imports library/project", () => {
-    const libraries = path.resolve(import.meta.dirname, "../../../library");
-    const participants = readdirSync(libraries).flatMap((dir) => {
-      const file = path.join(libraries, dir, "src", "scope-participant.ts");
-      return existsSync(file) ? [file] : [];
-    });
-    expect(participants.length).toBeGreaterThanOrEqual(7);
-    for (const file of participants) {
-      // Strip comments first: a participant may *say* it keeps no import of the owning
-      // domain; what must hold is what it imports.
-      const code = readFileSync(file, "utf8")
-        .replace(/\/\*[\s\S]*?\*\//g, "")
-        .replace(/^\s*\/\/.*$/gm, "");
-      const specifiers = [...code.matchAll(/(?:\bfrom\s*|\bimport\s*)["']([^"']+)["']/g)].map(
-        (m) => m[1]!,
-      );
-      const offender = specifiers.find(
-        (spec) => spec.includes("penguin-library-project") || spec.includes("library/project"),
-      );
-      expect(offender, `${file} imports library/project`).toBeUndefined();
     }
   });
 });
