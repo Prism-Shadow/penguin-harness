@@ -28,10 +28,10 @@ Read `artspec.config.json` at the repository root first to learn this repository
 2. **Filename, numbering & labels**:
    - Name files `<PREFIX>-NNNN-<kebab-slug>.md` (and `<PREFIX>-NNNN-<kebab-slug>.<lang>.md` for every secondary language in `languages`).
    - Run `pnpm --filter @prismshadow/penguin-landing exec artspec allocate-rfc` to allocate the **first unused 4-digit number** across landed files and **OPEN** `request-for-comments` PRs (**CLOSED** unmerged PRs are excluded and their numbers are reusable).
-   - **Collision resolution**: if two open PRs pick the same RFC number, the **smaller PR number wins**. Re-run `pnpm --filter @prismshadow/penguin-landing exec artspec allocate-rfc --fix` on the losing PR branch to renumber its files, internal references, and `taxonomy.json` to the next unused number.
+   - **Collision resolution**: if two open PRs pick the same RFC number, the **smaller PR number wins**. Re-run `pnpm --filter @prismshadow/penguin-landing exec artspec allocate-rfc --fix` on the losing PR branch to renumber its files and internal references to the next unused number.
    - **Mutually-exclusive PR labels**: `request-for-comments` marks PRs introducing a **new** RFC; `rfc-revision` marks PRs **revising** existing landed RFC(s). They are never applied to the same PR.
 3. **Immutable static header — NEVER write PR links or revisions by hand**:
-   - Keep only timeless metadata at the top: `Feature Name`, `Start Date`, optional `Category` (required when `<rfcs.dir>/taxonomy.json` exists and the RFC is not listed there — set to a valid group path or parent RFC such as `Modules & Plugins` or `PRFC-0003`), and optional `Related` RFC links.
+   - Keep only timeless metadata at the top: `Feature Name`, `Start Date`, `Category` (required — declare `- Category:` directly in the RFC's own header as a group path from `rfcs/taxonomy.json` or another RFC's number such as `PRFC-0003`; never add individual RFC IDs to `rfcs/taxonomy.json`), and optional `Related` RFC links.
    - **Forbidden in headers**: `RFC PR`, `PRFC PR`, `Implementation PR`, `Updated by`, `Rev`, `修订`, or provenance blockquotes. CI rejects them.
    - The site computes **Version** (highest SemVer under `## Changes`), **Latest PR** and per-version release PRs (all PRs labeled `request-for-comments` or `rfc-revision` touching the RFC file), and **Updated** date automatically.
 4. **Optional `## Invariants`** (or localized heading configured in `rfcs.headings`):

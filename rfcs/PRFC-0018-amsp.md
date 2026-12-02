@@ -4,6 +4,7 @@
 
 - Feature Name: `amsp`
 - Start Date: 2026-10-07
+- Category: Harness / Agent
 - Related: PRFC-0001 "Module" (a route group is a contribution); the streaming protocol of MMSP (agenthub)
 
 ## Summary

@@ -4,6 +4,7 @@
 
 - Feature Name: `agent_workbench`
 - Start Date: 2026-10-14
+- Category: PRFC-0014
 - Status note (2026-11-03): app folders moved into the Agent State (`agent_state/workbenches/<id>/`), their versions are commits of the Agent State's git repository, and the settings page imports and exports zips ([#1442](https://github.com/Prism-Shadow/penguin-harness/pull/1442)–[#1445](https://github.com/Prism-Shadow/penguin-harness/pull/1445)). The body below keeps its earlier shape for those parts; the design repository's copy carries the full text.
 - Status note (2026-11-04): an app can declare `penguin.appCenter` in its manifest to have a shortcut in the Project's App Center, and the settings page's switch rewrites its `show`; see "App Center" below. The "Names and boundaries" table gains an "App Center" row and the route table gains `PATCH /:id/app-center`; the rest of the body keeps its earlier shape.
 - Status note (2026-11-09): the App Center becomes a personal home screen. A shortcut carries its build state (`build`), and a load that starts sends `workbench_building`; the icon is served as an image by `GET /:id/app-center/icon`, its format told by its bytes; the viewer's order and folders are kept in their account (`ui_prefs.appCenterLayouts`, written through `PUT /api/projects/:projectId/app-center/layout`); see "App Center" below. The route table gains the icon route.

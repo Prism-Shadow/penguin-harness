@@ -4,6 +4,7 @@
 
 - Feature Name: `rsi_toolkits`
 - Start Date: 2026-10-10
+- Category: Harness / Agent
 - Related: 02 "TAX-020", 04 "MVP-005", 05 "Plugin library", "Benchmark evaluation and optimization"
 
 ## Summary

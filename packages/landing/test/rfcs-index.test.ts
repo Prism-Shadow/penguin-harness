@@ -453,7 +453,11 @@ describe("buildRfcIndex", () => {
   });
 
   it("places PRFC-0027 under Modules & Plugins -> PRFC-0003 and rejects uncategorized RFCs in strict mode", () => {
-    const entries = buildRfcIndex({ "PRFC-0003-plugin.md": landedPlugin }, [
+    const categorizedPlugin = landedPlugin.replace(
+      "- Start Date: 2026-09-02",
+      "- Start Date: 2026-09-02\n- Category: Modules & Plugins",
+    );
+    const entries = buildRfcIndex({ "PRFC-0003-plugin.md": categorizedPlugin }, [
       record({
         number: 1957,
         status: "open",

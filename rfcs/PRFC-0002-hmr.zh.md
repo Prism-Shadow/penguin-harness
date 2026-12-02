@@ -4,6 +4,7 @@
 
 - Feature Name: `hmr`
 - Start Date: 2026-09-08
+- Category: Harness / Runtime
 
 ## Summary
 [summary]: #summary
