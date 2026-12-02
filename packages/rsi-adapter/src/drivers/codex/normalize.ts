@@ -112,19 +112,13 @@ function resolveCallId(item: Record<string, unknown>): string | undefined {
 
 // Output items must reference their call explicitly; their own item id is not a call id.
 function resolveOutputCallId(item: Record<string, unknown>): string | undefined {
-  return (
-    nonEmptyStr(item.call_id) ??
-    nonEmptyStr(item.callId) ??
-    nonEmptyStr(item.tool_call_id)
-  );
+  return nonEmptyStr(item.call_id) ?? nonEmptyStr(item.callId) ?? nonEmptyStr(item.tool_call_id);
 }
 
 function isAllowedImageUrl(url: string): boolean {
   const lower = url.toLowerCase();
   return (
-    lower.startsWith("https://") ||
-    lower.startsWith("http://") ||
-    lower.startsWith("data:image/")
+    lower.startsWith("https://") || lower.startsWith("http://") || lower.startsWith("data:image/")
   );
 }
 
@@ -216,7 +210,12 @@ class NormalizerContext {
     private readonly options: NormalizeOptions,
   ) {}
 
-  omit(turnId: string | null, itemId: string | null, itemType: string, reason: OmissionReason): void {
+  omit(
+    turnId: string | null,
+    itemId: string | null,
+    itemType: string,
+    reason: OmissionReason,
+  ): void {
     if (reason === "missing_call_id") {
       this.hasExplicitMissingCallId = true;
     }
@@ -254,7 +253,11 @@ class NormalizerContext {
         ...prev,
         source_id: sourceId,
         readable: crossSource ? false : prev.readable,
-        ...(crossSource ? { reason: "cross_source" } : prev.reason !== undefined ? { reason: prev.reason } : {}),
+        ...(crossSource
+          ? { reason: "cross_source" }
+          : prev.reason !== undefined
+            ? { reason: prev.reason }
+            : {}),
       });
     }
     if (!this.emittedChildIds.has(childId)) {
@@ -410,10 +413,7 @@ export function backfillRolloutTokenCounts(
 ): NormalizedCodexSession {
   const existingSigs = new Set<string>();
   for (const rec of normalized.records) {
-    if (
-      rec.type === "event_msg" &&
-      (rec.payload as { type?: unknown }).type === "token_usage"
-    ) {
+    if (rec.type === "event_msg" && (rec.payload as { type?: unknown }).type === "token_usage") {
       const p = rec.payload as { session?: unknown; request?: unknown };
       existingSigs.add(JSON.stringify({ totalCounts: p.session, lastCounts: p.request }));
     }
@@ -421,10 +421,7 @@ export function backfillRolloutTokenCounts(
   const helperCtx = new NormalizerContext(normalized.sessionId, {});
   const extraRecords: AmspRecord[] = [];
   for (const entry of rolloutEntries) {
-    if (
-      entry.type === "event_msg" &&
-      nonEmptyStr(entry.payload.type) === "token_count"
-    ) {
+    if (entry.type === "event_msg" && nonEmptyStr(entry.payload.type) === "token_count") {
       const ts = normalizeSourceTimestamp(entry.timestamp, EPOCH_ZERO_ISO);
       const before = helperCtx.records.length;
       helperCtx.emitTokenCount(entry.payload.info ?? entry.payload, ts, null);
@@ -449,9 +446,7 @@ export function backfillRolloutTokenCounts(
   };
 }
 
-function collectStructuredMessageCounts(
-  entries: readonly RolloutRawEntry[],
-): Map<string, number> {
+function collectStructuredMessageCounts(entries: readonly RolloutRawEntry[]): Map<string, number> {
   const counts = new Map<string, number>();
   const bump = (role: string, text: string): void => {
     const key = `${role}\0${text}`;
@@ -527,7 +522,10 @@ export function normalizeRolloutEntries(
       metaCwd = nonEmptyStr(entry.payload.cwd) ?? metaCwd;
       metaTs = normalizeSourceTimestamp(entry.payload.timestamp ?? entry.timestamp, EPOCH_ZERO_ISO);
     } else if (entry.type === "turn_context") {
-      if (metaModel === (options.modelId ?? "codex") && nonEmptyStr(entry.payload.model) !== undefined) {
+      if (
+        metaModel === (options.modelId ?? "codex") &&
+        nonEmptyStr(entry.payload.model) !== undefined
+      ) {
         metaModel = nonEmptyStr(entry.payload.model)!;
       }
       if (metaCwd === "" && nonEmptyStr(entry.payload.cwd) !== undefined) {
@@ -682,10 +680,12 @@ function normalizeThreadItem(
         if (pType === "image" || pType === "input_image" || pType === "image_url") {
           const url = nonEmptyStr(part.url) ?? nonEmptyStr(part.image_url);
           const data = nonEmptyStr(part.data);
-          const mimeType =
-            nonEmptyStr(part.mimeType) ?? nonEmptyStr(part.mime_type) ?? "image/png";
+          const mimeType = nonEmptyStr(part.mimeType) ?? nonEmptyStr(part.mime_type) ?? "image/png";
           if (url !== undefined && isAllowedImageUrl(url)) {
-            if (url.toLowerCase().startsWith("data:") && Buffer.byteLength(url, "utf8") > MAX_GENERATED_IMAGE_BYTES) {
+            if (
+              url.toLowerCase().startsWith("data:") &&
+              Buffer.byteLength(url, "utf8") > MAX_GENERATED_IMAGE_BYTES
+            ) {
               ctx.omit(turnId, itemId, itemType, "oversized_image");
             } else {
               ctx.records.push(stamp(imageUrlMessage(url), ts));
@@ -742,15 +742,12 @@ function normalizeThreadItem(
     case "functionCallOutput": {
       const callId = resolveOutputCallId(item);
       const hasOutput = hasValue(item.output) || hasValue(item.error);
-      const hasStatus =
-        hasValue(item.status) || hasValue(item.exitCode) || hasValue(item.success);
+      const hasStatus = hasValue(item.status) || hasValue(item.exitCode) || hasValue(item.success);
       if (callId === undefined || !hasOutput || !hasStatus) {
         ctx.omit(turnId, itemId, itemType, "missing_call_id");
         return;
       }
-      const outText = hasValue(item.error)
-        ? safeSerialize(item.error)
-        : safeSerialize(item.output);
+      const outText = hasValue(item.error) ? safeSerialize(item.error) : safeSerialize(item.output);
       const status =
         item.success === false || hasValue(item.error)
           ? "fatal"
@@ -832,9 +829,7 @@ function normalizeThreadItem(
         String(item.status ?? "completed") !== "inProgress"
       ) {
         const out = hasValue(item.error) ? safeSerialize(item.error) : safeSerialize(item.result);
-        const status = hasValue(item.error)
-          ? "fatal"
-          : mapToolStatus(item.status ?? "completed");
+        const status = hasValue(item.error) ? "fatal" : mapToolStatus(item.status ?? "completed");
         ctx.emitToolOutputOnce(callId, out, status, ts);
       }
       return;
@@ -868,7 +863,9 @@ function normalizeThreadItem(
         JSON.stringify({
           ...(hasValue(item.action) ? { action: item.action } : {}),
           ...(hasValue(item.prompt) ? { prompt: item.prompt } : {}),
-          ...(hasValue(item.receiverThreadIds) ? { receiverThreadIds: item.receiverThreadIds } : {}),
+          ...(hasValue(item.receiverThreadIds)
+            ? { receiverThreadIds: item.receiverThreadIds }
+            : {}),
         }),
         callId,
         ts,
@@ -944,11 +941,7 @@ function normalizeThreadItem(
         callId,
         ts,
       );
-      if (
-        hasValue(item.results) &&
-        hasValue(item.status) &&
-        String(item.status) !== "inProgress"
-      ) {
+      if (hasValue(item.results) && hasValue(item.status) && String(item.status) !== "inProgress") {
         ctx.emitToolOutputOnce(callId, safeSerialize(item.results), mapToolStatus(item.status), ts);
       }
       return;
@@ -958,11 +951,7 @@ function normalizeThreadItem(
       const callId = itemId ?? `imgview-${ctx.records.length}`;
       const source = nonEmptyStr(item.source) ?? nonEmptyStr(item.path) ?? "unknown";
       ctx.emitToolCall("image_view", JSON.stringify({ source }), callId, ts);
-      if (
-        hasValue(item.result) &&
-        hasValue(item.status) &&
-        String(item.status) !== "inProgress"
-      ) {
+      if (hasValue(item.result) && hasValue(item.status) && String(item.status) !== "inProgress") {
         ctx.emitToolOutputOnce(callId, safeSerialize(item.result), mapToolStatus(item.status), ts);
       }
       return;

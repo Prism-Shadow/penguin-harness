@@ -19,7 +19,7 @@ import {
   type SpawnOptions,
 } from "node:child_process";
 import { statSync } from "node:fs";
-import path from "node:path";
+import path, { type PlatformPath } from "node:path";
 
 export interface CodexExecutablePlan {
   /** The program to spawn: the executable itself, `node`, or `cmd.exe`. */
@@ -94,14 +94,18 @@ export function findCodexExecutable(
  * at `<prefix>/node_modules/.bin/codex.cmd` the script is at `<prefix>/node_modules/@openai/...`;
  * from one beside `<prefix>/node_modules` it is `<prefix>/node_modules/@openai/...` too.
  */
-function npmCodexSource(shimPath: string, exists: (file: string) => boolean): string | undefined {
-  const script = path.join("@openai", "codex", "bin", "codex.js");
-  const shimDir = path.dirname(shimPath);
+function npmCodexSource(
+  shimPath: string,
+  exists: (file: string) => boolean,
+  p: PlatformPath,
+): string | undefined {
+  const script = p.join("@openai", "codex", "bin", "codex.js");
+  const shimDir = p.dirname(shimPath);
   const candidates =
-    path.basename(shimDir).toLowerCase() === ".bin"
-      ? [path.join(shimDir, "..", script), path.join(shimDir, "..", "..", script)]
-      : [path.join(shimDir, "node_modules", script)];
-  return candidates.map(path.normalize).find((candidate) => exists(candidate));
+    p.basename(shimDir).toLowerCase() === ".bin"
+      ? [p.join(shimDir, "..", script), p.join(shimDir, "..", "..", script)]
+      : [p.join(shimDir, "node_modules", script)];
+  return candidates.map(p.normalize).find((candidate) => exists(candidate));
 }
 
 /**
@@ -110,8 +114,12 @@ function npmCodexSource(shimPath: string, exists: (file: string) => boolean): st
  * extensionless path is rewritten to that sibling; an extensionless file with no sibling is
  * kept as a native binary.
  */
-function windowsLauncher(candidate: string, exists: (file: string) => boolean): string | undefined {
-  const extension = path.extname(candidate).toLowerCase();
+function windowsLauncher(
+  candidate: string,
+  exists: (file: string) => boolean,
+  p: PlatformPath,
+): string | undefined {
+  const extension = p.extname(candidate).toLowerCase();
   if (extension === ".exe" || extension === ".cmd" || extension === ".bat") return candidate;
   if (extension !== "") return undefined;
   for (const suffix of [".cmd", ".bat", ".exe"]) {
@@ -132,11 +140,14 @@ export function resolveCodexCommand(
   const platform = options.platform ?? process.platform;
   const env = options.env ?? process.env;
   const exists = options.exists ?? defaultExists;
-  const candidate = platform === "win32" ? windowsLauncher(executable, exists) : executable;
+  // The path module follows the target platform, not the host: a Windows executable string must
+  // be parsed with Windows rules even when the decision is made (and tested) on POSIX.
+  const p = platform === "win32" ? path.win32 : path.posix;
+  const candidate = platform === "win32" ? windowsLauncher(executable, exists, p) : executable;
   if (candidate === undefined) {
     // `where codex` found only the extensionless POSIX wrapper, with no Windows launcher beside
     // it: a name is still executable if it resolves on the PATH now, so keep it only then.
-    if (path.extname(executable) === "" && !path.isAbsolute(executable)) {
+    if (p.extname(executable) === "" && !p.isAbsolute(executable)) {
       return { command: executable, argsPrefix: [], batch: false };
     }
     throw new Error(
@@ -146,10 +157,10 @@ export function resolveCodexCommand(
   if (!exists(candidate)) {
     throw new Error(`The codex executable ${candidate} does not exist.`);
   }
-  const extension = path.extname(candidate).toLowerCase();
+  const extension = p.extname(candidate).toLowerCase();
   const batch = platform === "win32" && (extension === ".cmd" || extension === ".bat");
   if (!batch) return { command: candidate, argsPrefix: [], batch: false };
-  const source = npmCodexSource(candidate, exists);
+  const source = npmCodexSource(candidate, exists, p);
   if (source !== undefined) {
     return {
       command: options.nodeExecutable ?? process.execPath,

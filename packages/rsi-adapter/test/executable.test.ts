@@ -117,16 +117,20 @@ describe("resolveCodexCommand", () => {
     expect(plan).toMatchObject({ command: "C:\\tools\\codex.exe", argsPrefix: [], batch: false });
   });
 
-  it("runs the npm shim's own codex.js with the current Node when it exists", () => {
-    const { shim, source } = npmLayout(scratch());
-    const plan = resolveFor(shim, {}, "win32");
-    expect(plan).toMatchObject({
-      command: process.execPath,
-      argsPrefix: [source],
-      batch: false,
-      source,
-    });
-  });
+  // The npm layout is built on the real filesystem, so it only means anything on Windows.
+  it.skipIf(!isWindows)(
+    "runs the npm shim's own codex.js with the current Node when it exists",
+    () => {
+      const { shim, source } = npmLayout(scratch());
+      const plan = resolveFor(shim, {}, "win32");
+      expect(plan).toMatchObject({
+        command: process.execPath,
+        argsPrefix: [source],
+        batch: false,
+        source,
+      });
+    },
+  );
 
   it("falls back to cmd.exe for a Windows .cmd with no sibling script", () => {
     const shim = path.join("C:\\Users\\Jane Doe\\AppData\\Roaming\\npm", "codex.cmd");
@@ -145,9 +149,9 @@ describe("resolveCodexCommand", () => {
 
   it("rewrites the extensionless npm wrapper that `where codex` returns to its .cmd sibling", () => {
     const dir = "C:\\Users\\Jane Doe\\AppData\\Roaming\\npm";
-    const wrapper = path.normalize(`${dir}\\codex`);
-    const shim = path.normalize(`${dir}\\codex.cmd`);
-    const source = path.join(dir, "node_modules", "@openai", "codex", "bin", "codex.js");
+    const wrapper = path.win32.normalize(`${dir}\\codex`);
+    const shim = path.win32.normalize(`${dir}\\codex.cmd`);
+    const source = path.win32.join(dir, "node_modules", "@openai", "codex", "bin", "codex.js");
     const plan = resolveFor(
       wrapper,
       { exists: (file) => file === shim || file === source, env: {} },

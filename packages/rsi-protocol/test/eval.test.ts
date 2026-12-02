@@ -105,7 +105,9 @@ describe("eval request rejections", () => {
     refusal(() =>
       validateEvalRunRequest({
         ...base,
-        workspace_files: [{ rel_path: "a.ts", encoding: "utf8", content: "x".repeat(5 * 1024 * 1024 + 1) }],
+        workspace_files: [
+          { rel_path: "a.ts", encoding: "utf8", content: "x".repeat(5 * 1024 * 1024 + 1) },
+        ],
       }),
     );
     refusal(() =>
