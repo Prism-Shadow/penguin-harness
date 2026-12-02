@@ -29,7 +29,14 @@ function rawAccount(
   settled: boolean,
   error: MachinesAccount["error"],
 ): MachinesAccount {
-  return { state, settled, error, refresh: async () => {}, accept: () => {} };
+  return {
+    state,
+    settled,
+    listRead: settled,
+    error,
+    refresh: async () => {},
+    accept: () => {},
+  };
 }
 
 /** The projection, as the servers seam holds it for the same answer. */
@@ -47,7 +54,7 @@ export function publishFleet(
   settled: boolean,
   error: ServersAccount["error"] = null,
 ): void {
-  publishMachinesAccount(rawAccount(state, settled, error));
+  publishMachinesAccount(rawAccount(state, settled, error), TEST_FLEET_SCOPE);
   publishServersAccount(fleetAccount(state, settled, error), TEST_FLEET_SCOPE);
 }
 
