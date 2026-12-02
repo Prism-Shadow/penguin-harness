@@ -65,7 +65,7 @@ When `languages` includes more than one locale (e.g. `["en", "zh"]`):
 
 ## Templates
 
-Read the templates in `references/template.en.md` (and `references/template.zh.md` for Chinese pairs) before drafting a new RFC.
+Read `rfcs/TEMPLATE.md` (mirrored in `references/template.en.md` and `references/template.zh.md`) before drafting a new RFC. Keep the English `##` headings in `.zh.md` counterparts so bilingual pairing stays aligned.
 
 ## Title Style Guide
 
@@ -76,16 +76,21 @@ Name the durable subject as a concise noun phrase following IETF RFC conventions
 
 ## Section Writing Guide
 
-Keep sections focused, scannable, and anchored in durable design rather than implementation snapshots:
+Follow `rfcs/TEMPLATE.md` section-for-section; keep every section anchored in durable design rather than implementation snapshots:
 
-| Section (EN / ZH) | What to write | What to avoid |
+| Section | What to write | What to avoid |
 | --- | --- | --- |
-| `## Summary` / `## 摘要` | One short paragraph (2–4 sentences) stating the concept/contract defined and the outcome established. | PR history, storytelling, or bulleted task lists. |
-| `## Motivation` / `## 动机` | The durable architectural tension: what is ambiguous or broken in the harness today and why it matters. | One-off bug reports, schedules, or "we want to ship X next sprint". |
-| `## Specification` / `## 规范` *(or domain subsections)* | Vocabulary, boundaries, responsibilities, lifecycle semantics, and failure contracts that survive rewrites. | Full `interface`/schema dumps, file paths, code permalinks, or rollout phases. |
-| `## Invariants` / `## 不变量` *(optional)* | Permanent properties (`### <Name>` + `> ...`) that hold across rewrites, plus what breaks if violated. | Restating normal feature behavior; omit the section when none apply. |
-| `## Drawbacks & Alternatives` / `## 权衡与备选方案` | Key costs/limits and 1–3 rejected alternatives with why they were ruled out. | Hand-waving trade-offs or writing "None". |
-| `## Changes` / `## 变更记录` *(mandatory)* | SemVer `### vX.Y.Z` headings starting at `### v1.0.0`, 1–3 concise spec-change bullets per version. | Commit-by-commit logs or multiple new SemVer entries in one PR. |
+| `## Summary` | One short paragraph (2–4 sentences) stating the concept/contract defined and its outcome. | PR history, storytelling, or task checklists. |
+| `## Motivation` | Why the current harness boundary is ambiguous or broken and what use cases require this design. | One-off bug reports, schedules, or sprint plans. |
+| `## Guide-level explanation` | Teach the feature as if already shipped: mental model, named concepts, and concrete examples. | Internal implementation details or file paths. |
+| `## Reference-level explanation` | Durable contracts, interaction with sibling RFCs, lifecycle semantics, and corner cases. | Full `interface`/schema dumps, code permalinks, or rollout phases. |
+| `## Invariants` *(optional)* | Permanent properties (`### <Name>` + `> ...`) that survive rewrites, plus what breaks if violated. | Restating ordinary behavior; omit when none apply. |
+| `## Drawbacks` | Honest costs, complexity, or limitations of adopting this design. | Writing "None" or hiding real trade-offs. |
+| `## Rationale and alternatives` | Why this design fits best, 1–3 rejected alternatives, and the cost of doing nothing. | Re-explaining the whole spec instead of comparing choices. |
+| `## Prior art` | Relevant lessons (good and bad) from other systems, standards, or papers. | Unrelated name-dropping without takeaways. |
+| `## Unresolved questions` | Open questions to settle before merge or stabilization, plus explicit non-goals. | Turning this into a backlog or implementation task list. |
+| `## Future possibilities` | Natural follow-up extensions that stay out of scope for this RFC. | Commitments or release roadmaps. |
+| `## Changes` *(mandatory)* | SemVer `### vX.Y.Z` headings starting at `### v1.0.0`, 1–3 concise spec-change bullets per version. | Commit logs or multiple new SemVer entries in one PR. |
 
 Never add planning sections such as `## Implementation Plan`, `## Rollout`, `## Milestones`, or `## Task Checklist`.
 
