@@ -22,6 +22,7 @@ export {
   useStateTreeSelector,
   useTransport,
   useViewDraft,
+  WebUiNavigationOverrideProvider,
   WebUiStateTreeProvider,
 } from "./react";
 export type { NavigationSource, WebUiStateTreeProviderProps } from "./react";

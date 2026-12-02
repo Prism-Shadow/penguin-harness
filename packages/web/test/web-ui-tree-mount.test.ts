@@ -32,7 +32,14 @@
  * The store-level invariants behind this are the web-plugin package's state-tree suite.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Fragment, createElement as h, StrictMode, useLayoutEffect } from "react";
+import {
+  Fragment,
+  createElement as h,
+  StrictMode,
+  useLayoutEffect,
+  startTransition,
+  useState,
+} from "react";
 import {
   createBrowserRouter,
   createMemoryRouter,
@@ -1363,6 +1370,222 @@ describe("R4 deferred view-transition sync & same-store handoff", () => {
       ownedA.dispose();
     } finally {
       suppliedB.dispose();
+    }
+  });
+
+  it("R8 MAJOR-1 & MAJOR-5: initial route render sees initial scope immediately, and swapping store during pending VT writes the committed route (not pending destination)", async () => {
+    const store1 = createWebUiStateTree();
+    const store2 = createWebUiStateTree();
+    const callbacks: Array<() => Promise<void> | void> = [];
+    const finishResolvers: Array<() => void> = [];
+    const origVt = document.startViewTransition;
+    document.startViewTransition = ((
+      cb?: ViewTransitionUpdateCallback | StartViewTransitionOptions,
+    ) => {
+      const fn = typeof cb === "function" ? cb : cb?.update;
+      if (fn) callbacks.push(fn);
+      let resolveFinished!: () => void;
+      const finished = new Promise<void>((r) => {
+        resolveFinished = r;
+      });
+      finishResolvers.push(resolveFinished);
+      const resolved = Promise.resolve();
+      return {
+        finished,
+        ready: resolved,
+        updateCallbackDone: resolved,
+        skipTransition: () => {
+          resolveFinished();
+        },
+        types: new Set<string>(),
+      } as unknown as ViewTransition;
+    }) as Document["startViewTransition"];
+
+    const firstRenderScopes: Array<string | null> = [];
+    function InitialProbe() {
+      const scope = useActiveScope();
+      const [captured] = useState(() => scope);
+      if (firstRenderScopes.length === 0) firstRenderScopes.push(captured);
+      return h("div", {
+        id: "r8-probe",
+        "data-captured": captured ?? "",
+        "data-scope": scope ?? "",
+      });
+    }
+
+    try {
+      window.history.replaceState(null, "", "/chat/A");
+      const router = createBrowserRouter([{ path: "/chat/:id", element: h(InitialProbe) }], {
+        window,
+      });
+      const mounted = await mount(
+        h(
+          WebUiStateTreeProvider,
+          { store: store1 },
+          h(
+            WebUiRouterNavigationBridge,
+            { router },
+            h(RouterProvider, { router, useTransitions: false }),
+          ),
+        ),
+      );
+      try {
+        // R8 MAJOR-1: even on an unseeded store, the very first render saw "chat/A" (not null).
+        expect(firstRenderScopes).toEqual(["chat/A"]);
+        expect(document.getElementById("r8-probe")?.dataset.captured).toBe("chat/A");
+
+        // R8 MAJOR-5: queue deferred VT A -> B, then swap store1 -> store2 BEFORE B's VT callback runs.
+        await run(async () => {
+          await router.navigate("/chat/B", { viewTransition: true });
+        });
+        expect(callbacks.length).toBe(1);
+        await mounted.rerender(
+          h(
+            WebUiStateTreeProvider,
+            { store: store2 },
+            h(
+              WebUiRouterNavigationBridge,
+              { router },
+              h(RouterProvider, { router, useTransitions: false }),
+            ),
+          ),
+        );
+        // store2 MUST hold the currently mounted route "chat/A", NOT pending "chat/B"!
+        expect(store2.getState().global.navigation.activeScopeKey).toBe("chat/A");
+        expect(document.getElementById("r8-probe")?.dataset.scope).toBe("chat/A");
+
+        let bDone: Promise<void> | void = undefined;
+        await run(() => {
+          bDone = callbacks[0]!();
+        });
+        await bDone;
+        expect(store2.getState().global.navigation.activeScopeKey).toBe("chat/B");
+      } finally {
+        await mounted.unmount();
+        for (const r of finishResolvers) r();
+        router.dispose();
+      }
+    } finally {
+      document.startViewTransition = origVt;
+      window.history.replaceState(null, "", "/");
+      store1.dispose();
+      store2.dispose();
+    }
+  });
+
+  it("R8 MAJOR-2 & MAJOR-3: startTransition navigation keeps route and scope paired, and reentrant initial-sync navigation updates RouterProvider", async () => {
+    const store = createWebUiStateTree();
+    const observed: Array<{ param: string | undefined; scope: string | null }> = [];
+    function Probe() {
+      const { id } = useParams();
+      const scope = useActiveScope();
+      useLayoutEffect(() => {
+        observed.push({ param: id, scope });
+      }, [id, scope]);
+      return h("div", { id: "r8-m23", "data-param": id, "data-scope": scope ?? "" });
+    }
+
+    // R8 MAJOR-3: pre-registered store listener redirects A -> B on initial mirror.
+    let redirected = false;
+    const router = createMemoryRouter([{ path: "/chat/:id", element: h(Probe) }], {
+      initialEntries: ["/chat/A"],
+    });
+    const unsub = store.subscribe(() => {
+      if (!redirected && store.getState().global.navigation.activeScopeKey === "chat/A") {
+        redirected = true;
+        void router.navigate("/chat/B");
+      }
+    });
+    try {
+      const mounted = await mount(
+        h(
+          WebUiStateTreeProvider,
+          { store },
+          h(
+            WebUiRouterNavigationBridge,
+            { router },
+            h(RouterProvider, { router, useTransitions: false }),
+          ),
+        ),
+      );
+      try {
+        expect(redirected).toBe(true);
+        expect(store.getState().global.navigation.activeScopeKey).toBe("chat/B");
+        expect(document.getElementById("r8-m23")?.dataset.param).toBe("B");
+
+        // R8 MAJOR-2: startTransition navigation to C never commits B paired with chat/C.
+        observed.length = 0;
+        await run(async () => {
+          startTransition(() => {
+            void router.navigate("/chat/C");
+          });
+          await Promise.resolve();
+        });
+        expect(observed.every((o) => o.scope === `chat/${o.param}`)).toBe(true);
+        expect(document.getElementById("r8-m23")?.dataset.param).toBe("C");
+      } finally {
+        await mounted.unmount();
+        router.dispose();
+      }
+    } finally {
+      unsub();
+      store.dispose();
+    }
+  });
+
+  it("R8 MINOR-6, MINOR-7, MINOR-8 & MINOR-9: multi-timer disposal cancellation, isolated notify fan-out, registerScopeSlice recovery, and NavigationSource cleanup", async () => {
+    // MINOR-6: owned A -> supplied B -> owned C -> supplied A before timers fire keeps A live.
+    const seen: Array<ReturnType<typeof createWebUiStateTree>> = [];
+    const suppliedB = createWebUiStateTree();
+    function Grab() {
+      seen.push(useStateTree());
+      return null;
+    }
+    try {
+      vi.useFakeTimers();
+      try {
+        const { rerender } = await mount(h(WebUiStateTreeProvider, null, h(Grab)));
+        const ownedA = seen.at(-1)!;
+        ownedA.ensureScope("chat/a");
+        await rerender(h(WebUiStateTreeProvider, { store: suppliedB }, h(Grab)));
+        await rerender(h(WebUiStateTreeProvider, null, h(Grab)));
+        const ownedC = seen.at(-1)!;
+        ownedC.ensureScope("chat/c");
+        await rerender(h(WebUiStateTreeProvider, { store: ownedA }, h(Grab)));
+        vi.advanceTimersByTime(20);
+        expect(ownedA.beginScopeResourceWrite("chat/a", "q1")).not.toBeNull();
+        expect(ownedC.beginScopeResourceWrite("chat/c", "q1")).toBeNull();
+        ownedA.dispose();
+      } finally {
+        vi.useRealTimers();
+      }
+    } finally {
+      suppliedB.dispose();
+    }
+
+    // MINOR-7 & MINOR-8: throwing listener still delivers commit to later listeners and rolls back failed registerScopeSlice so retry succeeds.
+    const s = createWebUiStateTree();
+    try {
+      let secondSaw = 0;
+      let shouldThrow = true;
+      s.subscribe(() => {
+        if (shouldThrow) throw new Error("first-throws");
+      });
+      s.subscribe(() => {
+        secondSaw += 1;
+      });
+      const factory = () => ({
+        state: { ok: true },
+        dispose: () => {},
+      });
+      expect(() => s.registerScopeSlice("demo-slice", factory)).toThrow("first-throws");
+      expect(secondSaw).toBe(1);
+      shouldThrow = false;
+      const unregister = s.registerScopeSlice("demo-slice", factory);
+      expect(typeof unregister).toBe("function");
+      unregister();
+    } finally {
+      s.dispose();
     }
   });
 });

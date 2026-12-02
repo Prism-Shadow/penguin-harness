@@ -315,15 +315,35 @@ export function createWebUiStateTree(
   const notify = (): void => {
     // Selector subscriptions first: their listeners are what React schedules a re-render with,
     // and by the time they run the tree has already been swapped, so a read inside a listener
-    // sees the committed state.
+    // sees the committed state. Deliver to EVERY subscriber before rethrowing the first error so
+    // one throwing listener never skips remaining subscribers.
+    let firstError: unknown;
+    let hasError = false;
     for (const sub of [...selectorSubs]) {
-      const value = sub.select(tree);
-      if (!sub.last.has || !sub.isEqual(sub.last.value, value)) {
-        sub.last = { has: true, value };
-        sub.listener(value);
+      try {
+        const value = sub.select(tree);
+        if (!sub.last.has || !sub.isEqual(sub.last.value, value)) {
+          sub.last = { has: true, value };
+          sub.listener(value);
+        }
+      } catch (err) {
+        if (!hasError) {
+          firstError = err;
+          hasError = true;
+        }
       }
     }
-    for (const listener of [...listeners]) listener();
+    for (const listener of [...listeners]) {
+      try {
+        listener();
+      } catch (err) {
+        if (!hasError) {
+          firstError = err;
+          hasError = true;
+        }
+      }
+    }
+    if (hasError) throw firstError;
   };
 
   const commit = (next: WebUiStateTree): void => {
@@ -713,7 +733,15 @@ export function createWebUiStateTree(
       sliceFactories.set(pluginId, factory);
       sliceFactoryTokens.set(pluginId, token);
       registryEpoch += 1;
-      notify();
+      try {
+        notify();
+      } catch (err) {
+        if (sliceFactoryTokens.get(pluginId) === token) {
+          sliceFactories.delete(pluginId);
+          sliceFactoryTokens.delete(pluginId);
+        }
+        throw err;
+      }
       return () => {
         if (sliceFactoryTokens.get(pluginId) === token) unregisterScopeSlice(pluginId);
       };

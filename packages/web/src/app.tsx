@@ -20,7 +20,7 @@
  * In the desktop shell's window the window's own buttons sit beside the router too
  * (`WindowChrome`), so every page has them and no crashed route can take them away.
  */
-import { useEffect, type ComponentType } from "react";
+import { useEffect, useState, type ComponentType } from "react";
 
 import {
   ClipboardWriterProvider,
@@ -36,7 +36,7 @@ import { LocaleProvider, LocaleScope } from "./state/locale";
 import { ThemeProvider } from "./state/theme";
 import { BackgroundProvider } from "./state/background";
 import { AuthProvider } from "./state/auth";
-import { WebUiIdentityBridge } from "./state/web-ui-tree";
+import { navigationFromPathname, WebUiIdentityBridge } from "./state/web-ui-tree";
 import type { AppRouterProps } from "./web-app/router";
 import { UnsavedPrompt } from "./lib/unsaved/unsaved-prompt";
 import { RescuePalette } from "./rescue/palette";
@@ -73,8 +73,13 @@ export function App({
       window.removeEventListener("drop", guardWindowDrop);
     };
   }, []);
+  const [initialNavigation] = useState(() =>
+    navigationFromPathname(
+      initialPath ?? (typeof window !== "undefined" ? window.location.pathname : "/"),
+    ),
+  );
   return (
-    <WebUiStateTreeProvider>
+    <WebUiStateTreeProvider initialNavigation={initialNavigation}>
       <ClipboardWriterProvider write={writeClipboard}>
         <CodeHighlighterProvider highlight={highlightCode}>
           <LocaleProvider>

@@ -41,6 +41,26 @@ import type {
 } from "./types";
 
 const StateTreeContext = createContext<WebUiStateTreeStore | null>(null);
+const NavigationOverrideContext = createContext<NavigationState | null>(null);
+
+/**
+ * Provides a React-priority navigation snapshot synchronized with the router's committed render
+ * (including inside `React.startTransition` and deferred view transitions) so hooks below read the
+ * exact navigation paired with the rendered route.
+ */
+export function WebUiNavigationOverrideProvider({
+  navigation,
+  children,
+}: {
+  navigation: NavigationState | null;
+  children?: ReactNode;
+}) {
+  return (
+    <NavigationOverrideContext.Provider value={navigation}>
+      {children}
+    </NavigationOverrideContext.Provider>
+  );
+}
 
 /** Where the URL comes from, as the host app reports it: what to read, and when it moved. */
 export interface NavigationSource {
@@ -130,7 +150,12 @@ function NavigationSourceBridge({
 }): null {
   useLayoutEffect(() => {
     const unsubscribe = source.subscribe(() => mirrorNavigation(store, source));
-    mirrorNavigation(store, source);
+    try {
+      mirrorNavigation(store, source);
+    } catch (err) {
+      unsubscribe();
+      throw err;
+    }
     return unsubscribe;
   }, [store, source]);
   return null;
@@ -151,49 +176,45 @@ export function WebUiStateTreeProvider(props: WebUiStateTreeProviderProps) {
   useLayoutEffect(() => {
     existingRef.current = existing;
   }, [existing]);
-  const pendingDisposal = useRef<{
-    store: WebUiStateTreeStore;
-    timer: ReturnType<typeof setTimeout>;
-  } | null>(null);
+  const pendingDisposals = useRef(new Map<WebUiStateTreeStore, ReturnType<typeof setTimeout>>());
   useEffect(() => {
-    if (existing !== undefined) {
-      // Cancel any pending disposal targeting the actively supplied store, even if lazy.current was
-      // already cleared by an intermediate switch (owned A -> supplied B -> supplied A).
-      if (pendingDisposal.current?.store === existing) {
-        clearTimeout(pendingDisposal.current.timer);
-        pendingDisposal.current = null;
+    const cancelDisposal = (target: WebUiStateTreeStore | null) => {
+      if (target === null) return;
+      const timer = pendingDisposals.current.get(target);
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        pendingDisposals.current.delete(target);
       }
+    };
+    if (existing !== undefined) {
+      // Cancel any pending disposal targeting the actively supplied store across arbitrary
+      // owned A -> supplied B -> owned C -> supplied A switches.
+      cancelDisposal(existing);
       if (existing === lazy.current) {
         lazy.current = null;
       }
       return;
     }
-    // Only cancel a pending disposal if StrictMode is replaying mount for the exact same owned store.
-    if (pendingDisposal.current !== null && pendingDisposal.current.store === lazy.current) {
-      clearTimeout(pendingDisposal.current.timer);
-      pendingDisposal.current = null;
-    }
+    // StrictMode mount replay for the exact same owned store cancels its pending disposal.
+    cancelDisposal(lazy.current);
     return () => {
       const owned = lazy.current;
       if (owned === null || existingRef.current === owned) {
         if (existingRef.current === owned) lazy.current = null;
         return;
       }
-      // Switching to a different supplied store immediately relinquishes lazy.current so a
-      // subsequent render removing the store prop creates a fresh store instead of grabbing the
-      // dying one, while StrictMode unmount (existingRef.current === undefined) keeps lazy.current
-      // intact until the timer fires or the replayed mount cancels it.
       if (existingRef.current !== undefined) {
         lazy.current = null;
       }
+      cancelDisposal(owned);
       const timer = setTimeout(() => {
-        if (pendingDisposal.current?.timer === timer) {
-          pendingDisposal.current = null;
+        if (pendingDisposals.current.get(owned) === timer) {
+          pendingDisposals.current.delete(owned);
         }
         if (lazy.current === owned) lazy.current = null;
         owned.dispose();
       }, 0);
-      pendingDisposal.current = { store: owned, timer };
+      pendingDisposals.current.set(owned, timer);
     };
   }, [existing]);
 
@@ -241,8 +262,10 @@ export function useStateTreeSelector<T>(
   isEqual: (a: T, b: T) => boolean = Object.is,
 ): T {
   const store = useStateTree();
+  const navOverride = useContext(NavigationOverrideContext);
   const cache = useRef<{
     snapshot: WebUiStateTree;
+    navOverride: NavigationState | null;
     select: (state: WebUiStateTree) => T;
     isEqual: (a: T, b: T) => boolean;
     value: T;
@@ -254,26 +277,31 @@ export function useStateTreeSelector<T>(
       if (
         cached !== null &&
         cached.snapshot === snapshot &&
+        cached.navOverride === navOverride &&
         cached.select === select &&
         cached.isEqual === isEqual
       ) {
         return cached.value;
       }
-      const next = select(snapshot);
-      if (cached !== null && cached.isEqual === isEqual && isEqual(cached.value, next)) {
-        // Equal under this equality — across snapshots, and across a selector whose closure
-        // moved: the previous reference stands.
-        cache.current = { snapshot, select, isEqual, value: cached.value };
+      const effective =
+        navOverride === null || snapshot.global.navigation === navOverride
+          ? snapshot
+          : {
+              ...snapshot,
+              global: { ...snapshot.global, navigation: navOverride },
+            };
+      const next = select(effective);
+      if (cached !== null && isEqual(cached.value, next)) {
+        cache.current = { snapshot, navOverride, select, isEqual, value: cached.value };
         return cached.value;
       }
-      cache.current = { snapshot, select, isEqual, value: next };
+      cache.current = { snapshot, navOverride, select, isEqual, value: next };
       return next;
     };
-    return (): T => read(store.getState());
-  }, [store, select, isEqual]);
+    return () => read(store.getState());
+  }, [store, navOverride, select, isEqual]);
 
   const subscribe = useStoreSubscription();
-
   return useSyncExternalStore(subscribe, getSelection, getSelection);
 }
 

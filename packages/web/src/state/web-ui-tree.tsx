@@ -21,6 +21,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type MutableRefObject,
   type ReactElement,
   type ReactNode,
@@ -28,6 +29,7 @@ import {
 import { useLocation } from "react-router";
 import {
   useStateTree,
+  WebUiNavigationOverrideProvider,
   type ActorState,
   type HostCapabilitiesState,
   type NavigationState,
@@ -159,83 +161,91 @@ export interface NavigationRouter {
  *   `router.subscribe` runs synchronously BEFORE React renders the next route, so `useActiveScope()`
  *   and other navigation hooks already reflect the new route during render and layout effects.
  */
-/**
- * Report subscriber exceptions asynchronously so a throwing store listener neither aborts
- * React Router's subscriber fan-out, rejects native ViewTransition.finished, nor breaks mount
- * cleanup registration.
- */
-function syncStoreSafely(store: ReturnType<typeof useStateTree>, pathname: string): void {
-  try {
-    store.setNavigation(navigationFromPathname(pathname));
-  } catch (err) {
-    queueMicrotask(() => {
-      throw err;
-    });
-  }
-}
+type RouterListener = (
+  state: { readonly location: { readonly pathname: string } },
+  opts?: { readonly viewTransitionOpts?: unknown },
+) => void;
 
 type StartViewTransitionHook = (
   realStartVt: Document["startViewTransition"],
   cbOrOpts?: ViewTransitionUpdateCallback | StartViewTransitionOptions,
 ) => ViewTransition;
 
+interface BridgeHooks {
+  onSubscribe: (rrListener: RouterListener) => () => void;
+  onStartViewTransition: StartViewTransitionHook;
+}
+
 /**
- * Wraps only `router.window.document.startViewTransition` on a thin router proxy handed to
- * `<RouterProvider>` so global `document.startViewTransition` is never mutated and unrelated
- * view transitions elsewhere in the page can never intercept router navigation state.
+ * Proxies `router.subscribe` and `router.window.document.startViewTransition` on a thin router
+ * handle passed exclusively to `<RouterProvider>`:
+ * - Global `document.startViewTransition` is never mutated, so unrelated page transitions cannot
+ *   intercept router navigation state.
+ * - There is only ONE `router.subscribe` registration (React Router's own), eliminating competing
+ *   subscriber races during initial mount and reentrant navigations.
  */
 function createBridgedRouter(
   router: NavigationRouter,
-  vtHookRef: MutableRefObject<StartViewTransitionHook | null>,
+  hooksRef: MutableRefObject<BridgeHooks | null>,
 ): NavigationRouter {
   const realWindow = router.window;
-  if (realWindow == null) return router;
-  const docProxy = new Proxy(
-    {},
-    {
-      get(_target, prop) {
-        const realDoc = realWindow.document;
-        if (prop === "startViewTransition") {
-          const realStartVt = realDoc.startViewTransition;
-          if (typeof realStartVt !== "function") return realStartVt;
-          const boundStartVt = realStartVt.bind(realDoc);
-          return (cbOrOpts?: ViewTransitionUpdateCallback | StartViewTransitionOptions) => {
-            const hook = vtHookRef.current;
-            return hook !== null ? hook(boundStartVt, cbOrOpts) : boundStartVt(cbOrOpts);
-          };
-        }
-        const value = Reflect.get(realDoc, prop, realDoc);
-        return typeof value === "function" ? value.bind(realDoc) : value;
+  let windowProxy: Window | undefined;
+  if (realWindow != null) {
+    const docProxy = new Proxy(
+      {},
+      {
+        get(_target, prop) {
+          const realDoc = realWindow.document;
+          if (prop === "startViewTransition") {
+            const realStartVt = realDoc.startViewTransition;
+            if (typeof realStartVt !== "function") return realStartVt;
+            const boundStartVt = realStartVt.bind(realDoc);
+            return (cbOrOpts?: ViewTransitionUpdateCallback | StartViewTransitionOptions) => {
+              const hooks = hooksRef.current;
+              return hooks !== null
+                ? hooks.onStartViewTransition(boundStartVt, cbOrOpts)
+                : boundStartVt(cbOrOpts);
+            };
+          }
+          const value = Reflect.get(realDoc, prop, realDoc);
+          return typeof value === "function" ? value.bind(realDoc) : value;
+        },
+        set(_target, prop, value) {
+          return Reflect.set(realWindow.document, prop, value, realWindow.document);
+        },
+        has(_target, prop) {
+          return prop in realWindow.document;
+        },
       },
-      set(_target, prop, value) {
-        return Reflect.set(realWindow.document, prop, value, realWindow.document);
+    ) as Document;
+    windowProxy = new Proxy(
+      {},
+      {
+        get(_target, prop) {
+          if (prop === "document") return docProxy;
+          const value = Reflect.get(realWindow, prop, realWindow);
+          return typeof value === "function" ? value.bind(realWindow) : value;
+        },
+        set(_target, prop, value) {
+          return Reflect.set(realWindow, prop, value, realWindow);
+        },
+        has(_target, prop) {
+          return prop in realWindow;
+        },
       },
-      has(_target, prop) {
-        return prop in realWindow.document;
-      },
-    },
-  ) as Document;
-  const windowProxy = new Proxy(
-    {},
-    {
-      get(_target, prop) {
-        if (prop === "document") return docProxy;
-        const value = Reflect.get(realWindow, prop, realWindow);
-        return typeof value === "function" ? value.bind(realWindow) : value;
-      },
-      set(_target, prop, value) {
-        return Reflect.set(realWindow, prop, value, realWindow);
-      },
-      has(_target, prop) {
-        return prop in realWindow;
-      },
-    },
-  ) as Window;
+    ) as Window;
+  }
   return new Proxy(
     {},
     {
       get(_target, prop) {
-        if (prop === "window") return windowProxy;
+        if (prop === "window" && windowProxy !== undefined) return windowProxy;
+        if (prop === "subscribe") {
+          return (listener: RouterListener) => {
+            const hooks = hooksRef.current;
+            return hooks !== null ? hooks.onSubscribe(listener) : router.subscribe(listener);
+          };
+        }
         const value = Reflect.get(router, prop, router);
         return typeof value === "function" ? value.bind(router) : value;
       },
@@ -254,7 +264,6 @@ function injectBridgedRouter(
   rawRouter: NavigationRouter,
   bridgedRouter: NavigationRouter,
 ): ReactNode {
-  if (rawRouter === bridgedRouter) return node;
   return Children.map(node, (child) => {
     if (!isValidElement(child)) return child;
     const props = child.props as { router?: unknown; children?: ReactNode };
@@ -278,53 +287,115 @@ function injectBridgedRouter(
 }
 
 /**
- * Mounted as the FIRST sibling ahead of `<RouterProvider>` so:
- * 1. Its layout effect syncs the initial pathname before route children layout effects run.
- * 2. Its `router.subscribe` listener registers BEFORE `<RouterProvider>`'s listener, so both
- *    non-VT navigations and synchronous `flushSync: true` view transitions record their token
- *    before React Router renders or invokes `startViewTransition`.
- * 3. Transition lifetime is keyed strictly on `router`, not `store`, so swapping the supplied
- *    store while a view transition is in flight never drops a valid pending route commit.
+ * Mirrors the committed router navigation into the external store in commit phase, mounted as
+ * the first sibling ahead of `<RouterProvider>` so route children's layout effects observe the
+ * updated store (including active-scope LRU protection), while never running early during
+ * `React.startTransition` or deferred view transitions and always copying the committed route
+ * (never a pending VT destination) when `store` is replaced.
  */
-function RouterBridgeEffect({
+function RouterCommittedMirror({ navigation }: { navigation: NavigationState }): null {
+  const store = useStateTree();
+  useLayoutEffect(() => {
+    try {
+      store.setNavigation(navigation);
+    } catch (err) {
+      queueMicrotask(() => {
+        throw err;
+      });
+    }
+  }, [store, navigation]);
+  return null;
+}
+
+export function WebUiRouterNavigationBridge({
   router,
-  vtHookRef,
+  children,
 }: {
   router: NavigationRouter;
-  vtHookRef: MutableRefObject<StartViewTransitionHook | null>;
-}): null {
-  const store = useStateTree();
-  const storeRef = useRef(store);
-  useLayoutEffect(() => {
-    storeRef.current = store;
-    syncStoreSafely(store, router.state.location.pathname);
-  }, [store, router]);
+  children?: ReactNode;
+}) {
+  const [committedNav, setCommittedNav] = useState<NavigationState>(() =>
+    navigationFromPathname(router.state.location.pathname),
+  );
+  const lastRouterRef = useRef(router);
+  const committedPathnameRef = useRef(committedNav.pathname);
+  if (lastRouterRef.current !== router) {
+    lastRouterRef.current = router;
+    const nextNav = navigationFromPathname(router.state.location.pathname);
+    committedPathnameRef.current = nextNav.pathname;
+    setCommittedNav(nextNav);
+  }
+  const hooksRef = useRef<BridgeHooks | null>(null);
+  const vtStateRef = useRef({
+    disposed: false,
+    hasSubscribedOnce: false,
+    activeVtToken: 0,
+    pendingVtToken: 0,
+    pendingVtPathname: null as string | null,
+  });
 
-  useLayoutEffect(() => {
-    let disposed = false;
-    let pendingVtPathname: string | null = null;
-    let pendingVtToken = 0;
-    let activeVtToken = 0;
-
-    vtHookRef.current = (boundStartVt, cbOrOpts) => {
-      // Snapshot the pathname and sequence token issued by router.subscribe for THIS router view
-      // transition. If a later navigation, re-entrant subscriber navigation, or unmount supersedes
-      // it before updateFn runs, skip both the store write and React Router's stale state update.
-      const capturedPathname = pendingVtPathname;
-      const capturedToken = pendingVtToken;
-      pendingVtPathname = null;
+  // Update the synchronous hook handlers for this router instance.
+  hooksRef.current = {
+    onSubscribe(rrListener) {
+      const vt = vtStateRef.current;
+      vt.disposed = false;
+      const unsubscribe = router.subscribe((state, opts) => {
+        const hasRouterVt =
+          opts?.viewTransitionOpts != null &&
+          router.window?.document != null &&
+          typeof router.window.document.startViewTransition === "function";
+        if (hasRouterVt) {
+          vt.activeVtToken += 1;
+          vt.pendingVtToken = vt.activeVtToken;
+          vt.pendingVtPathname = state.location.pathname;
+          rrListener(state, opts);
+          return;
+        }
+        vt.pendingVtPathname = null;
+        vt.activeVtToken += 1;
+        const nextPathname = state.location.pathname;
+        committedPathnameRef.current = nextPathname;
+        // Shares the exact React priority (urgent or startTransition) with rrListener's setState!
+        setCommittedNav(navigationFromPathname(nextPathname));
+        rrListener(state, opts);
+      });
+      // Catch up ONLY on the first RouterProvider subscribe if a pre-registered store listener
+      // navigated synchronously during initial RouterCommittedMirror sync (never on re-subscribes
+      // while a deferred view transition is pending!).
+      const isInitialSub = !vt.hasSubscribedOnce;
+      vt.hasSubscribedOnce = true;
+      if (isInitialSub && router.state.location.pathname !== committedPathnameRef.current) {
+        const catchupPathname = router.state.location.pathname;
+        committedPathnameRef.current = catchupPathname;
+        setCommittedNav(navigationFromPathname(catchupPathname));
+        (
+          rrListener as (
+            state: { readonly location: { readonly pathname: string } },
+            opts: { readonly deletedFetchers: readonly string[]; readonly flushSync: boolean },
+          ) => void
+        )(router.state, { deletedFetchers: [], flushSync: false });
+      }
+      return () => {
+        unsubscribe();
+      };
+    },
+    onStartViewTransition(boundStartVt, cbOrOpts) {
+      const vt = vtStateRef.current;
+      const capturedPathname = vt.pendingVtPathname;
+      const capturedToken = vt.pendingVtToken;
+      vt.pendingVtPathname = null;
+      const commitVtNav = () => {
+        if (vt.disposed || capturedPathname === null || capturedToken !== vt.activeVtToken) {
+          return false;
+        }
+        committedPathnameRef.current = capturedPathname;
+        setCommittedNav(navigationFromPathname(capturedPathname));
+        return true;
+      };
       const wrapUpdate =
         (updateFn: ViewTransitionUpdateCallback): ViewTransitionUpdateCallback =>
         () => {
-          if (disposed || capturedPathname === null || capturedToken !== activeVtToken) {
-            return;
-          }
-          syncStoreSafely(storeRef.current, capturedPathname);
-          // Re-check after notifying store listeners: a subscriber may have triggered a synchronous
-          // navigation that invalidated this transition before updateFn runs.
-          if (disposed || capturedToken !== activeVtToken) {
-            return;
-          }
+          if (!commitVtNav()) return;
           return updateFn();
         };
       if (typeof cbOrOpts === "function") {
@@ -336,55 +407,31 @@ function RouterBridgeEffect({
           update: wrapUpdate(cbOrOpts.update),
         });
       }
-      if (!disposed && capturedPathname !== null && capturedToken === activeVtToken) {
-        syncStoreSafely(storeRef.current, capturedPathname);
-      }
+      commitVtNav();
       return boundStartVt(cbOrOpts);
-    };
+    },
+  };
 
-    const unsubscribe = router.subscribe((state, opts) => {
-      const hasRouterVt =
-        opts?.viewTransitionOpts != null &&
-        router.window?.document != null &&
-        typeof router.window.document.startViewTransition === "function";
-      if (hasRouterVt) {
-        activeVtToken += 1;
-        pendingVtToken = activeVtToken;
-        pendingVtPathname = state.location.pathname;
-        return;
-      }
-      pendingVtPathname = null;
-      activeVtToken += 1;
-      syncStoreSafely(storeRef.current, state.location.pathname);
-    });
+  useLayoutEffect(() => {
+    const vt = vtStateRef.current;
+    vt.disposed = false;
     return () => {
-      disposed = true;
-      activeVtToken += 1;
-      pendingVtPathname = null;
-      vtHookRef.current = null;
-      unsubscribe();
+      vt.hasSubscribedOnce = false;
+      vt.disposed = true;
+      vt.activeVtToken += 1;
+      vt.pendingVtPathname = null;
     };
-  }, [router, vtHookRef]);
-  return null;
-}
+  }, [router]);
 
-export function WebUiRouterNavigationBridge({
-  router,
-  children,
-}: {
-  router: NavigationRouter;
-  children?: ReactNode;
-}) {
-  const vtHookRef = useRef<StartViewTransitionHook | null>(null);
-  const bridgedRouter = useMemo(() => createBridgedRouter(router, vtHookRef), [router]);
+  const bridgedRouter = useMemo(() => createBridgedRouter(router, hooksRef), [router]);
   const bridgedChildren = useMemo(
     () => injectBridgedRouter(children, router, bridgedRouter),
     [children, router, bridgedRouter],
   );
   return (
-    <>
-      <RouterBridgeEffect router={router} vtHookRef={vtHookRef} />
+    <WebUiNavigationOverrideProvider navigation={committedNav}>
+      <RouterCommittedMirror navigation={committedNav} />
       {bridgedChildren}
-    </>
+    </WebUiNavigationOverrideProvider>
   );
 }
