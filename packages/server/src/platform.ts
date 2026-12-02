@@ -198,16 +198,8 @@ import {
 } from "@prismshadow/penguin-library-project";
 import { ProjectScopeProviderBinding } from "@prismshadow/penguin-library-project/scope-provider";
 import { ScopeModule } from "@prismshadow/penguin-library-scope";
-import { DraftsScopeParticipant } from "@prismshadow/penguin-library-auth/scope-participant";
-import { SessionsScopeParticipant } from "@prismshadow/penguin-library-session/scope-participant";
-import { ObservabilityScopeParticipant } from "@prismshadow/penguin-library-observability/scope-participant";
-import { TraceIndexScopeParticipant } from "@prismshadow/penguin-library-trace/scope-participant";
-import { AgentRunDirsScopeParticipant } from "@prismshadow/penguin-library-agent/scope-participant";
-import { OrgCacheScopeParticipant } from "@prismshadow/penguin-library-organization/scope-participant";
-import {
-  ServerDataRoot,
-  ServerIdentity,
-} from "@prismshadow/penguin-library-scope/server-identity";
+import { AgentRunDirsScopeParticipant } from "@prismshadow/penguin-library-agent";
+import { ServerDataRoot, ServerIdentity } from "@prismshadow/penguin-library-scope/server-identity";
 import { ServerDataRootProvider, ServerIdentityProvider } from "./services/server-identity.js";
 import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-library-model";
 import {
@@ -217,6 +209,7 @@ import {
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
+  SessionsScopeParticipant,
 } from "@prismshadow/penguin-library-session";
 import { Workbenches } from "./mechanisms/workbenches.js";
 import { WorkbenchService } from "./workbenches/service.js";
@@ -229,8 +222,14 @@ import {
   UsageQueries,
   UsageRecording,
   UsageStore,
+  ObservabilityScopeParticipant,
 } from "@prismshadow/penguin-library-observability";
-import { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
+import {
+  TraceIndex,
+  TraceIndexScopeParticipant,
+  TraceIndexStore,
+  Traces,
+} from "@prismshadow/penguin-library-trace";
 import { AgentConfig, AgentLifecycle, Memory, Snapshots } from "./mechanisms/agents.js";
 import { FileReveal, WorkspaceFiles } from "./mechanisms/workspace.js";
 import { Settings, UiPrefsStore } from "@prismshadow/penguin-library-setting";
@@ -241,9 +240,10 @@ import {
   Users,
   BackgroundImageStore,
   UserDraftsStore,
+  DraftsScopeParticipant,
 } from "@prismshadow/penguin-library-auth";
 import { MessagingBindings } from "@prismshadow/penguin-library-messaging";
-import { OrgCache } from "@prismshadow/penguin-library-organization";
+import { OrgCache, OrgCacheScopeParticipant } from "@prismshadow/penguin-library-organization";
 import { PreviewModule, PreviewTokens } from "./http/routes/preview.js";
 import { Http, HttpModule } from "./http/app.js";
 import { WebModule, WebShell } from "./http/routes/contributions.js";

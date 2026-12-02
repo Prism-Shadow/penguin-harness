@@ -46,10 +46,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./scope-participant": {
-      "types": "./dist/scope-participant.d.ts",
-      "import": "./dist/scope-participant.js"
-    },
     "./contract": {
       "types": "./dist/contract.d.ts",
       "import": "./dist/contract.js"

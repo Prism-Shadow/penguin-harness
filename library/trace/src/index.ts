@@ -30,3 +30,4 @@ export {
 } from "./cost.js";
 export type { PricingLookup } from "./cost.js";
 export { formatLocalDate } from "./dates.js";
+export { TraceIndexScopeParticipant } from "./scope-participant.js";

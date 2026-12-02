@@ -3,7 +3,6 @@ import { defineConfig } from "tsup";
 export default defineConfig({
   entry: [
     "src/agent-avatar.ts",
-    "src/scope-participant.ts",
     "src/agent-config-service.ts",
     "src/agent-service.ts",
     "src/agent-author-migration.ts",

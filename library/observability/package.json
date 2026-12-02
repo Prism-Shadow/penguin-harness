@@ -26,10 +26,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./scope-participant": {
-      "types": "./dist/scope-participant.d.ts",
-      "import": "./dist/scope-participant.js"
-    },
     "./observability": {
       "types": "./dist/observability.d.ts",
       "import": "./dist/observability.js"

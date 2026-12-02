@@ -20,8 +20,10 @@ import { projectDir, projectRunDir } from "@prismshadow/penguin-core";
 import { readStoredServerId } from "@prismshadow/penguin-library-scope/server-identity";
 import type { Scope } from "@prismshadow/penguin-library-scope/scope";
 import type { ScopeLifecycleContext } from "@prismshadow/penguin-library-scope/lifecycle";
-import { ObservabilityScopeParticipant } from "@prismshadow/penguin-library-observability/scope-participant";
-import type { UsageStore } from "@prismshadow/penguin-library-observability";
+import {
+  ObservabilityScopeParticipant,
+  type UsageStore,
+} from "@prismshadow/penguin-library-observability";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";

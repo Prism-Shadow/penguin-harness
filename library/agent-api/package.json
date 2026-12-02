@@ -24,10 +24,6 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./scope-participant": {
-      "types": "./dist/scope-participant.d.ts",
-      "import": "./dist/scope-participant.js"
-    },
     "./agent-api-repo": {
       "types": "./dist/agent-api-repo.d.ts",
       "import": "./dist/agent-api-repo.js"

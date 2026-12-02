@@ -28,10 +28,6 @@
       "types": "./dist/account-data.d.ts",
       "import": "./dist/account-data.js"
     },
-    "./scope-participant": {
-      "types": "./dist/scope-participant.d.ts",
-      "import": "./dist/scope-participant.js"
-    },
     "./auth": {
       "types": "./dist/auth.d.ts",
       "import": "./dist/auth.js"

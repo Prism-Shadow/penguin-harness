@@ -8,7 +8,6 @@ export default defineConfig({
     "src/repos/sessions.ts",
     "src/session-title.ts",
     "src/session.ts",
-    "src/scope-participant.ts",
     "src/access.ts",
     "src/resources.ts",
     "src/schedule-file.ts",

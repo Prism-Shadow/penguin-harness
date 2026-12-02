@@ -5,7 +5,6 @@ export default defineConfig({
     "src/index.ts",
     "src/observability.ts",
     "src/usage-service.ts",
-    "src/scope-participant.ts",
     "src/dates.ts",
     "src/repos/errors.ts",
     "src/repos/index.ts",
