@@ -94,101 +94,63 @@ export interface NativeRepo {
 export interface Native {
   engineVersion(): string;
   openRepo(gitdir: string): Promise<NativeRepo>;
-  commit(input: {
-    gitdir: string;
-    refName: string;
-    parent?: string;
-    rel: string;
-    files?: Array<{ rel: string; body: Uint8Array }>;
-    message: string;
-    author: NativeIdentityInput;
-    committer: NativeIdentityInput;
-  }): Promise<string>;
-  readObjects(gitdir: string, oids: string[]): Promise<Array<Uint8Array | null>>;
 }
+
+const TARGET_MAP: Readonly<Record<string, string>> = {
+  "darwin:arm64": "aarch64-apple-darwin",
+  "darwin:x64": "x86_64-apple-darwin",
+  "win32:x64": "x86_64-pc-windows-msvc",
+  "win32:arm64": "aarch64-pc-windows-msvc",
+  "linux:x64:gnu": "x86_64-unknown-linux-gnu",
+  "linux:arm64:gnu": "aarch64-unknown-linux-gnu",
+  "linux:x64:musl": "x86_64-unknown-linux-musl",
+  "linux:arm64:musl": "aarch64-unknown-linux-musl",
+};
 
 function isLinuxMusl(): boolean {
   if (process.platform !== "linux") return false;
-  try {
-    const report = process.report?.getReport?.() as
-      { header?: { glibcVersionRuntime?: string } } | undefined;
-    if (report?.header?.glibcVersionRuntime) return false;
-  } catch {
-    // Fall through to filesystem probe.
-  }
-  try {
-    const entries = fs.readdirSync("/lib");
-    if (entries.some((e) => e.startsWith("ld-musl-"))) return true;
-  } catch {
-    // Ignore when /lib is unreadable.
-  }
-  return false;
+  const report = process.report?.getReport?.() as
+    { header?: { glibcVersionRuntime?: string } } | undefined;
+  return !report?.header?.glibcVersionRuntime;
 }
 
-/** Best-effort canonical target triple for the running Node host. */
+/** Canonical PRFC-0027 target triple for the running Node host. */
 export function hostTargetTriple(
   platform: string = process.platform,
   arch: string = process.arch,
   musl: boolean = platform === "linux" ? isLinuxMusl() : false,
 ): string | null {
-  if (platform === "darwin") {
-    if (arch === "arm64") return "aarch64-apple-darwin";
-    if (arch === "x64") return "x86_64-apple-darwin";
-    return null;
-  }
-  if (platform === "win32") {
-    if (arch === "x64") return "x86_64-pc-windows-msvc";
-    if (arch === "arm64") return "aarch64-pc-windows-msvc";
-    return null;
-  }
-  if (platform === "linux") {
-    const abi = musl ? "musl" : "gnu";
-    if (arch === "x64") return `x86_64-unknown-linux-${abi}`;
-    if (arch === "arm64") return `aarch64-unknown-linux-${abi}`;
-    return null;
-  }
-  return null;
+  const key =
+    platform === "linux" ? `${platform}:${arch}:${musl ? "musl" : "gnu"}` : `${platform}:${arch}`;
+  return TARGET_MAP[key] ?? null;
 }
 
 const localAddonPath = path.join(root, "native", "index.node");
 
-function resolveBackingPackagePath(pkgName: string): string | null {
-  try {
-    return require.resolve(pkgName);
-  } catch {
-    return null;
-  }
-}
-
-export function loadNative(): Native {
+function resolveNativePath(): { resolved: string | null; backingPkg: string | undefined } {
   const triple = hostTargetTriple();
   const backingPkg = triple !== null ? TARGET_PACKAGES[triple] : undefined;
   if (backingPkg !== undefined) {
-    const resolved = resolveBackingPackagePath(backingPkg);
-    if (resolved !== null) {
-      return require(resolved) as Native;
+    try {
+      return { resolved: require.resolve(backingPkg), backingPkg };
+    } catch {
+      // Fall back to local source-build addon.
     }
   }
-  if (fs.existsSync(localAddonPath)) {
-    return require(localAddonPath) as Native;
-  }
-  const detail = backingPkg
-    ? `neither ${backingPkg} nor ${localAddonPath} is installed`
-    : `unsupported target (${process.platform}-${process.arch}) and ${localAddonPath} is absent`;
-  throw new Error(detail);
+  return { resolved: fs.existsSync(localAddonPath) ? localAddonPath : null, backingPkg };
 }
 
 export function tryLoadNative(): Native | null {
-  const triple = hostTargetTriple();
-  const backingPkg = triple !== null ? TARGET_PACKAGES[triple] : undefined;
-  if (backingPkg !== undefined) {
-    const resolved = resolveBackingPackagePath(backingPkg);
-    if (resolved !== null) {
-      return require(resolved) as Native;
-    }
-  }
-  if (fs.existsSync(localAddonPath)) {
-    return require(localAddonPath) as Native;
-  }
-  return null;
+  const { resolved } = resolveNativePath();
+  return resolved !== null ? (require(resolved) as Native) : null;
+}
+
+export function loadNative(): Native {
+  const { resolved, backingPkg } = resolveNativePath();
+  if (resolved !== null) return require(resolved) as Native;
+  throw new Error(
+    backingPkg
+      ? `neither ${backingPkg} nor ${localAddonPath} is installed`
+      : `unsupported target (${process.platform}-${process.arch}) and ${localAddonPath} is absent`,
+  );
 }

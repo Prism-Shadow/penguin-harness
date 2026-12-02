@@ -100,21 +100,21 @@ jobs:
       - name: Build native addon (${{ matrix.target }})
         shell: bash
         run: |
-          node plugins/agent-state-gix/scripts/stage-native.mjs             --cargo "${{ matrix.cargo_cmd }}"             --target "${{ matrix.cargo_target }}"             --out "plugins/agent-state-gix/native/index.node"
+          node plugins/agent-state-gix/scripts/stage-native.mjs --cargo "${{ matrix.cargo_cmd }}" --target "${{ matrix.cargo_target }}" --out "plugins/agent-state-gix/native/index.node"
 
       - name: Pack PRFC-0027 backing package (${{ matrix.target }})
         shell: bash
         run: |
           mkdir -p "${{ runner.temp }}/gix-target"
-          node plugins/agent-state-gix/scripts/pack-target.mjs             --target "${{ matrix.target }}"             --binary "plugins/agent-state-gix/native/index.node"             --out "${{ runner.temp }}/gix-target"             --pack
+          node plugins/agent-state-gix/scripts/pack-target.mjs --target "${{ matrix.target }}" --binary "plugins/agent-state-gix/native/index.node" --out "${{ runner.temp }}/gix-target" --pack
 
       - name: Verify Linux native addon loads on glibc 2.28
         if: matrix.cargo_cmd == 'zigbuild'
         shell: bash
         run: |
-          node scripts/check-native-glibc.mjs             --expect 'index.node'             "${{ runner.temp }}/gix-target"/*.tgz
+          node scripts/check-native-glibc.mjs --expect 'index.node' "${{ runner.temp }}/gix-target"/*.tgz
 
-      - name: Build facade and verify offline packed install + differential suite
+      - name: Build facade and verify offline packed install + test suite
         if: matrix.run_suite
         shell: bash
         env:
@@ -126,8 +126,8 @@ jobs:
           mkdir -p "${{ runner.temp }}/gix-smoke"
           pnpm --dir plugins/agent-state-gix pack --pack-destination "${{ runner.temp }}/gix-smoke"
           mkdir -p "${{ runner.temp }}/gix-offline"
-          npm install --prefix "${{ runner.temp }}/gix-offline" --offline --ignore-scripts --no-audit --no-fund             "${{ runner.temp }}/gix-smoke"/*.tgz "${{ runner.temp }}/gix-target"/*.tgz
-          node plugins/agent-state-gix/test/packed.mjs             "${{ runner.temp }}/gix-offline/node_modules/@penguinharness/agent-state-gix"
+          npm install --prefix "${{ runner.temp }}/gix-offline" --offline --ignore-scripts --no-audit --no-fund "${{ runner.temp }}/gix-smoke"/*.tgz "${{ runner.temp }}/gix-target"/*.tgz
+          node plugins/agent-state-gix/test/packed.mjs "${{ runner.temp }}/gix-offline/node_modules/@penguinharness/agent-state-gix"
           pnpm --filter @penguinharness/agent-state-gix test
 
       - uses: actions/upload-artifact@v4

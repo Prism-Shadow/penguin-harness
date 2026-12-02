@@ -15,7 +15,6 @@ import { Bind, Component } from "@prismshadow/penguin-core/plugin";
 import type { GitEngineSource, Plugin } from "@prismshadow/penguin-core/plugin";
 import { openGixGitEngine } from "./git-engine.js";
 
-export { gixEngine, openGixEngine } from "./engine.js";
 export { gixGitEngine, openGixGitEngine } from "./git-engine.js";
 export { hostTargetTriple, loadNative, TARGET_PACKAGES, tryLoadNative } from "./binary.js";
 

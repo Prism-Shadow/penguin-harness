@@ -5,8 +5,7 @@
  * main thread and operate directly on the filesystem for bulk reads and writes — native engines
  * stream disk-backed commits directly into the ODB and write extracted blobs directly to disk in
  * native code (zero file body bytes cross the JS heap; `gix-odb` decodes one blob at a time in
- * native memory), while CLI engines stream in bounded chunks through a persistent batch worker
- * without buffering whole files in memory.
+ * native memory), while CLI engines delegate directly to the host `git` binary.
  *
  * Every engine writes the exact same bytes (raw file bytes, verbatim commit message, explicit
  * `100644`/`100755` modes, standard tree sorting, empty-subtree pruning, no host `.gitconfig`
