@@ -3,6 +3,7 @@
 - **Date:** 2026-12-01
 - **Type:** fix
 - **Scope:** `server`
+- **PR:** [#1994](https://github.com/Prism-Shadow/penguin-harness/pull/1994)
 
 [中文版](2026-12-01-themes-pack-error-bad-request.zh.md)
 
