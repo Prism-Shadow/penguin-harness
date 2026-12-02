@@ -39,11 +39,8 @@ import {
   SEMANTIC_ID_RULE,
 } from "@prismshadow/penguin-library-agent/ids";
 import { Component, Use, Interface } from "@prismshadow/penguin-core/kernel";
-import type {
-  ScopeDeletionReason,
-  ScopeLifecycle,
-  ScopeRegistry,
-} from "@prismshadow/penguin-library-scope/lifecycle";
+import type { ScopeDeletionReason, ScopeLifecycle } from "@prismshadow/penguin-library-scope/lifecycle";
+import type { ScopeRegistry } from "@prismshadow/penguin-library-scope/registry";
 import { PROJECT_SCOPE_KIND } from "./scope-provider.js";
 import type { Scope } from "@prismshadow/penguin-library-scope/scope";
 import type {
