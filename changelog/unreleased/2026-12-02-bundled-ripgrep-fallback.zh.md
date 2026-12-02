@@ -3,6 +3,7 @@
 - **Date:** 2026-12-02
 - **Type:** feature
 - **Scope:** `core`, `cli`, `server`, `web`, `desktop`, `sandbox-wsl`
+- **PR:** [#2038](https://github.com/Prism-Shadow/penguin-harness/pull/2038)
 - **Issue:** [#2036](https://github.com/Prism-Shadow/penguin-harness/issues/2036)
 
 [English](2026-12-02-bundled-ripgrep-fallback.md)
