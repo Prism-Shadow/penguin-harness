@@ -236,12 +236,13 @@ export async function generateTitleWithLLM(
       const r = msg.payload.request;
       usage = usage
         ? {
+            input: (usage.input ?? 0) + (r.input ?? 0),
             cache_read: usage.cache_read + r.cache_read,
             cache_write: usage.cache_write + r.cache_write,
             output: usage.output + r.output,
             total: usage.total + r.total,
           }
-        : { ...r };
+        : { ...r, input: r.input ?? 0 };
     }
   }
   return { title: sanitizeTitle(dropRestatedLabel(collected)), usage };

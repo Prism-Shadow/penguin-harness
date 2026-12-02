@@ -29,7 +29,7 @@ The answer:
 ```jsonc
 {
   "at": "2026-11-23T15:31:02.114Z",   // when the server assembled it
-  "tokens": { "cacheRead": …, "cacheWrite": …, "output": …, "total": …, "requests": …, "cost": 0.42 },
+  "tokens": { "input": …, "cacheRead": …, "cacheWrite": …, "output": …, "total": …, "requests": …, "cost": 0.42 },
   "pages": [
     {
       "pageId": "page-2026-11-23-15-01-04-9f3c1a2b",  // the id the page's Sessions record
@@ -57,7 +57,7 @@ The answer:
 ## Reading it
 
 - **Only what runs.** A page with no Session yet is not in the tree, and a Session opened by something other than a page (a person's chat, a schedule, the CLI) is in no page — it is not this tree's.
-- **Tokens are the page's Sessions'**, summed over every model each ran: `total` is what the provider counted, `cacheRead` and `cacheWrite` the prompt cache, `output` the answer. Tool requests are counted apart by the Cost Center, not here.
+- **Tokens are the page's Sessions'**, summed over every model each ran: `total` is what the provider counted, `input` the uncached prompt input, `cacheRead` and `cacheWrite` the prompt cache, `output` the answer. Tool requests are counted apart by the Cost Center, not here.
 - **`cost` is the account's own price** for those Sessions; `null` means a model they ran has no price, so the number would be a lower bound — say so rather than quoting it.
 - **`cpu` and `memory` are the moment's**, taken as two samples of `/proc` a fraction of a second apart when the answer was assembled: `cpu` is a share of ONE core, so `100` is one core busy and `null` means the process could not be measured (it exited, or this server is not on Linux). `memory` is the resident set in bytes, `null` for the same reasons.
 - **`status`** is the Session's own: `running` and `compacting` mean it is working, `idle` that it is not.

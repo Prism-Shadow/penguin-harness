@@ -29,7 +29,12 @@ import { elementsOf, readMarkup, seenText } from "./helpers/markup";
 import type { MarkupElement } from "./helpers/markup";
 
 /** 21.4M Tokens, 97% of the input read from the cache. */
-const USAGE: UsageParts = { cacheRead: 20_700_000, cacheWrite: 600_000, output: 100_000 };
+const USAGE: UsageParts = {
+  input: 200_000,
+  cacheRead: 20_700_000,
+  cacheWrite: 400_000,
+  output: 100_000,
+};
 
 /** A settled session: 440m56s elapsed, with the model API and tool time measured inside it. */
 function ranSession(api: { llmMs: number; toolMs: number }) {
@@ -56,7 +61,7 @@ function list(opts: {
           : {
               text: "$3.20",
               uncosted: false,
-              parts: { cacheRead: 1.2, cacheWrite: 1.5, output: 0.5 },
+              parts: { input: 0.5, cacheRead: 1.2, cacheWrite: 1.0, output: 0.5 },
             },
       currency: "USD",
       elapsed: createElement(SessionElapsed, source),
@@ -110,7 +115,7 @@ describe("the details card's statistics", () => {
 });
 
 describe("the token breakdown", () => {
-  it("names the three parts with each one's Tokens and share of the total", () => {
+  it("names the four parts with each one's Tokens and share of the total", () => {
     const html = renderToStaticMarkup(createElement(TokenPartsRows, { parts: USAGE }));
     const cells = elementsOf(readMarkup(html))
       .filter((e) => e.tag === "dt" || e.tag === "dd")
@@ -120,9 +125,12 @@ describe("the token breakdown", () => {
       S.chat.usagePartCacheRead,
       "20.7M",
       "(97%)",
+      S.chat.usagePartInput,
+      "200k",
+      "(1%)",
       S.chat.usagePartCacheWrite,
-      "600k",
-      "(3%)",
+      "400k",
+      "(2%)",
       S.chat.usagePartOutput,
       "100k",
       "(0%)",

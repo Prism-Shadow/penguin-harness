@@ -54,6 +54,7 @@ export {
   trailingCompaction,
 } from "@prismshadow/penguin-library-model/web";
 export {
+  attemptPricing,
   defaultChatModel,
   hasConfiguredKey,
   sameModelRef,

@@ -36,9 +36,21 @@ export function listPriceRow(entry: ScheduledEntry) {
   return {
     provider: entry.provider,
     modelId: entry.modelId,
+    input: String(entry.pricing.input ?? entry.pricing.cache_write ?? 0),
     cacheRead: String(entry.pricing.cache_read),
-    cacheWrite: String(entry.pricing.cache_write),
+    cacheWrite: entry.pricing.cache_write !== undefined ? String(entry.pricing.cache_write) : "",
     output: String(entry.pricing.output),
+    ...(entry.pricing.tiers !== undefined
+      ? {
+          tiers: entry.pricing.tiers.map((t) => ({
+            abovePromptTokens: String(t.above_prompt_tokens),
+            input: String(t.input),
+            cacheRead: String(t.cache_read),
+            cacheWrite: t.cache_write !== undefined ? String(t.cache_write) : "",
+            output: String(t.output),
+          })),
+        }
+      : {}),
   };
 }
 

@@ -9,6 +9,7 @@ import type { ChartPaint } from "./marks";
 const ROLE_SERIES = {
   ref: "ref",
   cacheRead: "cache-read",
+  input: "input",
   cacheWrite: "cache-write",
   output: "output",
 } as const;

@@ -47,6 +47,7 @@ export function useSessionUsage({
   // Session Token buckets from the last usage fetch (the popover's tokens-line breakdown):
   // server-recorded values — they can trail the live chip mid-run and reconcile on idle.
   const [usageBuckets, setUsageBuckets] = useState<{
+    input: number;
     cacheRead: number;
     cacheWrite: number;
     output: number;
@@ -136,7 +137,14 @@ export function useSessionUsage({
         const row = res.groups.find((g) => g.key === selected.sessionId);
         applyUsageFetch(costHoldRef.current, selected.sessionId, row ?? null);
         setUsageBuckets(
-          row ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output } : null,
+          row
+            ? {
+                input: row.input,
+                cacheRead: row.cacheRead,
+                cacheWrite: row.cacheWrite,
+                output: row.output,
+              }
+            : null,
         );
         bumpUsageStamp((n) => n + 1);
       })

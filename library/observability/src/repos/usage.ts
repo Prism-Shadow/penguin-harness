@@ -20,6 +20,8 @@ export interface UsageRecordInsert {
   provider: string;
   /** Upstream model id (pairs with provider). */
   modelId: string;
+  /** Plain uncached prompt tokens; defaults to 0 for legacy callers. */
+  input?: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;
@@ -54,6 +56,7 @@ export interface UsageFilter {
 export interface UsageModelSums {
   provider: string;
   modelId: string;
+  input: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;
@@ -74,6 +77,11 @@ export interface UsageModelSums {
    * when someone opens the page, which would move a finished week's cost twice a day.
    */
   peak: boolean;
+  /**
+   * Matched prompt-length surcharge threshold (`above_prompt_tokens`) evaluated per individual
+   * row's `input + cache_read + cache_write`, or `0` for the base tier.
+   */
+  promptTier: number;
 }
 
 /** A time-based price to split an aggregation by: which references carry it, and when it is peak. */
@@ -85,6 +93,14 @@ export interface PeakTier {
   peakDays: readonly number[];
   /** `[startHour, endHour)` in the schedule's own local hours. */
   peakHours: readonly (readonly [number, number])[];
+}
+
+/** Prompt-length surcharge thresholds (`above_prompt_tokens`) for one `(provider, modelId)` pair. */
+export interface PromptTier {
+  provider: string;
+  modelId: string;
+  /** Strictly increasing positive integer thresholds. */
+  thresholds: readonly number[];
 }
 
 /** Raw Token sums by group key x Model. */
@@ -184,10 +200,44 @@ function peakExpr(tiers: readonly PeakTier[]): { sql: string; params: Record<str
   return { sql: `CASE ${branches.join(" ")} ELSE 1 END`, params };
 }
 
+/**
+ * Evaluates each row's matched `above_prompt_tokens` threshold (`0` for the base tier) against
+ * that single request's total prompt volume `(input + cache_read + cache_write)` BEFORE SQL sums
+ * tokens across rows (PRFC-0041). Returns `'0'` with no parameters when no tiered models exist.
+ */
+function promptTierExpr(promptTiers: readonly PromptTier[]): {
+  sql: string;
+  params: Record<string, string>;
+} {
+  if (promptTiers.length === 0) return { sql: "0", params: {} };
+  const params: Record<string, string> = {};
+  const branches: string[] = [];
+  promptTiers.forEach((entry, idx) => {
+    const valid = entry.thresholds.filter((t) => Number.isInteger(t) && t > 0);
+    if (valid.length === 0) return;
+    const pKey = `pt${idx}p`;
+    const mKey = `pt${idx}m`;
+    params[pKey] = entry.provider;
+    params[mKey] = entry.modelId;
+    // Walk descending in SQL CASE so the highest strictly-exceeded threshold matches first.
+    const desc = [...valid].sort((a, b) => b - a);
+    const whens = desc.map(
+      (threshold) =>
+        `WHEN (COALESCE(input, 0) + cache_read + cache_write) > ${threshold} THEN ${threshold}`,
+    );
+    branches.push(
+      `WHEN (provider = :${pKey} AND model_id = :${mKey}) THEN (CASE ${whens.join(" ")} ELSE 0 END)`,
+    );
+  });
+  if (branches.length === 0) return { sql: "0", params: {} };
+  return { sql: `CASE ${branches.join(" ")} ELSE 0 END`, params };
+}
+
 /** The split every aggregation groups by besides its own keys (see UsageModelSums.tool). */
 const TOOL_EXPR = "(purpose IS NOT NULL)";
 
-const SUM_COLUMNS = `COALESCE(SUM(cache_read), 0) AS cache_read,
+const SUM_COLUMNS = `COALESCE(SUM(input), 0) AS input,
+                COALESCE(SUM(cache_read), 0) AS cache_read,
                 COALESCE(SUM(cache_write), 0) AS cache_write,
                 COALESCE(SUM(output), 0) AS output,
                 COALESCE(SUM(total), 0) AS total,
@@ -198,6 +248,8 @@ function toSums(r: Record<string, unknown>): UsageModelSums {
     provider: r.provider as string,
     modelId: r.model_id as string,
     peak: r.peak !== 0,
+    promptTier: (r.prompt_tier as number | undefined) ?? 0,
+    input: (r.input as number | undefined) ?? 0,
     cacheRead: r.cache_read as number,
     cacheWrite: r.cache_write as number,
     output: r.output as number,
@@ -216,8 +268,8 @@ export class UsageRepo implements UsageStore {
       .prepare(
         `INSERT INTO usage_records
            (ts, date, project_id, agent_id, session_id, origin_session_id, provider, model_id,
-            cache_read, cache_write, output, total, status, purpose)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            input, cache_read, cache_write, output, total, status, purpose)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         r.ts,
@@ -228,6 +280,7 @@ export class UsageRepo implements UsageStore {
         r.originSessionId,
         r.provider,
         r.modelId,
+        r.input ?? 0,
         r.cacheRead,
         r.cacheWrite,
         r.output,
@@ -295,16 +348,18 @@ export class UsageRepo implements UsageStore {
     projectId: string,
     f: UsageFilter = {},
     tiers: readonly PeakTier[] = [],
+    promptTiers: readonly PromptTier[] = [],
   ): UsageModelSums[] {
     const { where, params } = this.conds(projectId, f);
     const peak = peakExpr(tiers);
+    const pt = promptTierExpr(promptTiers);
     const rows = this.db
       .prepare(
-        `SELECT provider, model_id, ${peak.sql} AS peak, ${TOOL_EXPR} AS tool, ${SUM_COLUMNS}
+        `SELECT provider, model_id, ${peak.sql} AS peak, ${pt.sql} AS prompt_tier, ${TOOL_EXPR} AS tool, ${SUM_COLUMNS}
          FROM usage_records WHERE ${where}
-         GROUP BY provider, model_id, peak, tool`,
+         GROUP BY provider, model_id, peak, prompt_tier, tool`,
       )
-      .all({ ...params, ...peak.params });
+      .all({ ...params, ...peak.params, ...pt.params });
     return rows.map(toSums);
   }
 
@@ -314,18 +369,20 @@ export class UsageRepo implements UsageStore {
     groupBy: UsageGroupBy,
     f: UsageFilter = {},
     tiers: readonly PeakTier[] = [],
+    promptTiers: readonly PromptTier[] = [],
   ): UsageGroupModelSums[] {
     const col = GROUP_COLUMNS[groupBy];
     const { where, params } = this.conds(projectId, f);
     const peak = peakExpr(tiers);
+    const pt = promptTierExpr(promptTiers);
     const rows = this.db
       .prepare(
-        `SELECT ${col} AS key, provider, model_id, ${peak.sql} AS peak, ${TOOL_EXPR} AS tool,
+        `SELECT ${col} AS key, provider, model_id, ${peak.sql} AS peak, ${pt.sql} AS prompt_tier, ${TOOL_EXPR} AS tool,
                 ${SUM_COLUMNS}
          FROM usage_records WHERE ${where}
-         GROUP BY ${col}, provider, model_id, peak, tool`,
+         GROUP BY ${col}, provider, model_id, peak, prompt_tier, tool`,
       )
-      .all({ ...params, ...peak.params });
+      .all({ ...params, ...peak.params, ...pt.params });
     return rows.map((r) => ({ key: r.key as string, ...toSums(r) }));
   }
 
@@ -340,20 +397,22 @@ export class UsageRepo implements UsageStore {
     granularity: UsageSeriesGranularity,
     f: UsageFilter = {},
     tiers: readonly PeakTier[] = [],
+    promptTiers: readonly PromptTier[] = [],
   ): UsageSeriesModelSums[] {
     const expr = BUCKET_EXPRS[granularity];
     const { where, params } = this.conds(projectId, f);
     const peak = peakExpr(tiers);
+    const pt = promptTierExpr(promptTiers);
     const rows = this.db
       .prepare(
-        `SELECT ${expr} AS key, provider, model_id, ${peak.sql} AS peak, ${TOOL_EXPR} AS tool,
+        `SELECT ${expr} AS key, provider, model_id, ${peak.sql} AS peak, ${pt.sql} AS prompt_tier, ${TOOL_EXPR} AS tool,
                 ${SUM_COLUMNS},
                 COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
                 COALESCE(SUM(CASE WHEN status <> 'aborted' THEN 1 ELSE 0 END), 0) AS denominator
          FROM usage_records WHERE ${where}
-         GROUP BY key, provider, model_id, peak, tool`,
+         GROUP BY key, provider, model_id, peak, prompt_tier, tool`,
       )
-      .all({ ...params, ...peak.params });
+      .all({ ...params, ...peak.params, ...pt.params });
     return rows.map((r) => ({
       key: r.key as string,
       ...toSums(r),
@@ -370,16 +429,18 @@ export class UsageRepo implements UsageStore {
     projectId: string,
     f: UsageFilter = {},
     tiers: readonly PeakTier[] = [],
+    promptTiers: readonly PromptTier[] = [],
   ): UsageToolModelSums[] {
     const { where, params } = this.conds(projectId, f);
     const peak = peakExpr(tiers);
+    const pt = promptTierExpr(promptTiers);
     const rows = this.db
       .prepare(
-        `SELECT purpose, provider, model_id, ${peak.sql} AS peak, 1 AS tool, ${SUM_COLUMNS}
+        `SELECT purpose, provider, model_id, ${peak.sql} AS peak, ${pt.sql} AS prompt_tier, 1 AS tool, ${SUM_COLUMNS}
          FROM usage_records WHERE ${where} AND purpose IS NOT NULL
-         GROUP BY purpose, provider, model_id, peak`,
+         GROUP BY purpose, provider, model_id, peak, prompt_tier`,
       )
-      .all({ ...params, ...peak.params });
+      .all({ ...params, ...peak.params, ...pt.params });
     return rows.map((r) => ({ purpose: r.purpose as string, ...toSums(r) }));
   }
 

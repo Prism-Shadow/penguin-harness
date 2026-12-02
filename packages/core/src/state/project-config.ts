@@ -41,7 +41,19 @@ import { isValidFeatureIdent } from "../plugin/table.js";
 import { DEFAULT_COMMAND_POLICY_RULES } from "./command-policy-defaults.js";
 import { canonicalClientType, sameClientType } from "./client-type.js";
 import { groupKeyReaches, sameEndpoint } from "./model-connection.js";
+import { cloneModelPricing, parseModelPricing } from "./model-pricing.js";
+import type { ModelPricing, ModelPricingTier } from "./model-pricing.js";
 import { projectConfigPath } from "./paths.js";
+
+export {
+  cloneModelPricing,
+  isZeroModelPricing,
+  parseModelPricing,
+  resolveModelPricingRates,
+  roundPricingRate,
+  scalePricingRates,
+} from "./model-pricing.js";
+export type { ModelPricing, ModelPricingTier, ResolvedPricingRates } from "./model-pricing.js";
 
 /** Model reference: a `(provider, model_id)` pair (never string-concatenated anywhere). */
 export interface ModelRef {
@@ -56,18 +68,6 @@ export interface ModelRef {
  */
 export function formatModelRef(ref: ModelRef): string {
   return `(provider=${ref.provider}, model_id=${ref.model_id})`;
-}
-
-/**
- * Pricing for a single Model: three price buckets, in USD per million tokens.
- * Docs: /docs/configuration § "Project config".
- */
-export interface ModelPricing {
-  /** Pricing unit tag; currently only `usd_per_mtok` (USD per million tokens). */
-  unit: "usd_per_mtok";
-  cache_read: number;
-  cache_write: number;
-  output: number;
 }
 
 /**
@@ -312,9 +312,14 @@ function parseRefField(file: string, name: string, value: unknown): ModelRef | u
   return { provider: ref.provider, model_id: ref.model_id };
 }
 
-/** Validates a model entry: both provider and model_id must be strings (an old-format entry is missing provider). */
+/** Validates a model entry: both provider and model_id must be strings, and any present `pricing` must be valid. */
 function assertModelEntry(file: string, entry: unknown): ModelEntry {
-  const m = entry as { provider?: unknown; model_id?: unknown; client_type?: unknown };
+  const m = entry as {
+    provider?: unknown;
+    model_id?: unknown;
+    client_type?: unknown;
+    pricing?: unknown;
+  };
   if (
     typeof entry !== "object" ||
     entry === null ||
@@ -325,15 +330,22 @@ function assertModelEntry(file: string, entry: unknown): ModelEntry {
       `A models entry in .project_config.toml is in a legacy/invalid format (provider and model_id must be two separate fields): ${file}. ${OLD_FORMAT_HINT}`,
     );
   }
+  const where = `${formatModelRef({ provider: m.provider, model_id: m.model_id })} in ${file}`;
+  const normalizedPricing =
+    m.pricing !== undefined ? parseModelPricing(where, m.pricing) : undefined;
   // Backward compatibility for configs saved before the generic Chat Completions client was
   // renamed (MMSP 0.4.2): a stored `client_type = "openai"` is normalized to the canonical
   // "openai-chat" on read (copied, never mutated in place — callers may hand in a cached
   // parse), so old configs keep working and every consumer sees one spelling.
-  if (typeof m.client_type === "string") {
-    const canonical = canonicalClientType(m.client_type);
-    if (canonical !== m.client_type) {
-      return { ...(entry as ModelEntry), client_type: canonical };
-    }
+  const canonical =
+    typeof m.client_type === "string" ? canonicalClientType(m.client_type) : undefined;
+  const clientTypeChanged = canonical !== undefined && canonical !== m.client_type;
+  if (clientTypeChanged || normalizedPricing !== undefined) {
+    return {
+      ...(entry as ModelEntry),
+      ...(clientTypeChanged ? { client_type: canonical } : {}),
+      ...(normalizedPricing !== undefined ? { pricing: normalizedPricing } : {}),
+    };
   }
   return entry as ModelEntry;
 }
@@ -1116,8 +1128,15 @@ export async function addModel(
     max_tokens?: number;
     /** Per-model fast mode; keeps the existing value by default. Only `true` is persisted: an explicit `false` clears the annotation (absent = off). */
     fast_mode?: boolean;
-    /** Price input may cover only some buckets; merged and written as a complete `ModelPricing`. */
-    pricing?: Partial<ModelPricing>;
+    /**
+     * Price buckets and optional tiers, merged field by field on top of any existing `pricing`.
+     * Passing `null` for `cache_write` or `tiers` clears that optional field; omitting a field
+     * keeps the existing value (preserving omitted `cache_write` so it keeps inheriting `input`).
+     */
+    pricing?: Partial<Omit<ModelPricing, "cache_write" | "tiers">> & {
+      cache_write?: number | null;
+      tiers?: ModelPricingTier[] | null;
+    };
     /** The row's own key; `null` or blank clears it (with its `created_at`), omitted keeps it. */
     api_key?: string | null;
     /** The row's own endpoint; `null` or blank clears it, omitted keeps it. */
@@ -1165,24 +1184,52 @@ export async function addModel(
   if (fastMode === true) {
     modelEntry.fast_mode = true;
   }
-  // The three price buckets are merged field by field: an unspecified bucket keeps its existing
-  // value (the same policy as context_window/credential); the unit is fixed to usd_per_mtok, and
-  // the complete pricing is written as long as any bucket is present.
-  const mergedPricing: Partial<ModelPricing> = {
-    ...existing?.pricing,
-    ...entry.pricing,
-  };
-  if (
-    mergedPricing.cache_read !== undefined ||
-    mergedPricing.cache_write !== undefined ||
-    mergedPricing.output !== undefined
-  ) {
-    modelEntry.pricing = {
-      unit: "usd_per_mtok",
-      cache_read: mergedPricing.cache_read ?? 0,
-      cache_write: mergedPricing.cache_write ?? 0,
-      output: mergedPricing.output ?? 0,
-    };
+  // Price buckets and optional tiers are merged field by field: an unspecified field keeps its
+  // existing value, including whether `cache_write` was omitted (so editing `input` later keeps
+  // an omitted `cache_write` inheriting the new `input`). Legacy callers passing three-bucket
+  // partial fields without `input` keep legacy three-bucket normalization.
+  if (entry.pricing === undefined) {
+    if (existing?.pricing !== undefined) {
+      modelEntry.pricing = cloneModelPricing(existing.pricing);
+    }
+  } else {
+    const prev = existing?.pricing;
+    const nextInput = entry.pricing.input !== undefined ? entry.pricing.input : prev?.input;
+    const nextCacheRead =
+      entry.pricing.cache_read !== undefined ? entry.pricing.cache_read : prev?.cache_read;
+    const nextCacheWrite =
+      entry.pricing.cache_write === null
+        ? undefined
+        : entry.pricing.cache_write !== undefined
+          ? entry.pricing.cache_write
+          : prev?.cache_write;
+    const nextOutput = entry.pricing.output !== undefined ? entry.pricing.output : prev?.output;
+    const nextTiers =
+      entry.pricing.tiers === null
+        ? undefined
+        : entry.pricing.tiers !== undefined
+          ? entry.pricing.tiers
+          : prev?.tiers;
+    if (
+      nextInput !== undefined ||
+      nextCacheRead !== undefined ||
+      nextCacheWrite !== undefined ||
+      nextOutput !== undefined ||
+      nextTiers !== undefined
+    ) {
+      const candidate: Record<string, unknown> = {
+        unit: "usd_per_mtok",
+        ...(nextInput !== undefined ? { input: nextInput } : {}),
+        ...(nextCacheRead !== undefined ? { cache_read: nextCacheRead } : {}),
+        ...(nextCacheWrite !== undefined ? { cache_write: nextCacheWrite } : {}),
+        ...(nextOutput !== undefined ? { output: nextOutput } : {}),
+        ...(nextTiers !== undefined ? { tiers: nextTiers } : {}),
+      };
+      modelEntry.pricing = parseModelPricing(
+        formatModelRef({ provider, model_id: entry.model_id }),
+        candidate,
+      );
+    }
   }
   // Inline credential entry: fields not provided keep their existing value, cleared ones go.
   const apiKey = ownField(entry.api_key, existing?.api_key);

@@ -427,6 +427,21 @@ interface DetectOutcome {
 }
 
 /** Local edit state for one model row (string-typed for form use; parsed uniformly on save). */
+export interface PricingTierState {
+  abovePromptTokens: string;
+  input: string;
+  cacheRead: string;
+  cacheWrite: string;
+  output: string;
+  /** Original USD strings for each bucket, kept per row so editing a threshold or deleting an earlier tier never loses 6-decimal USD precision. */
+  initial?: {
+    input: string;
+    cacheRead: string;
+    cacheWrite: string;
+    output: string;
+  };
+}
+
 export interface RowState {
   /** False for a tool model (GET /models): an image, speech or web model, never a chat candidate. */
   chatEligible?: boolean;
@@ -481,9 +496,11 @@ export interface RowState {
    */
   clientType: string;
   /** Price buckets in USD per million tokens: the list price, any promotion kept in `discount`. */
+  input: string;
   cacheRead: string;
   cacheWrite: string;
   output: string;
+  tiers?: PricingTierState[];
   /**
    * The running promotion the server reports for this row: a fraction off the list price above
    * (0.5 = half price), stored outside the config file and applied when usage is priced. Absent
@@ -545,10 +562,26 @@ export function nextPointers(args: {
 /** Fields in the config dialog that can be highlighted red on error (keys match RowState field names, so they can be cleared per edit action). */
 type FieldErrors = Partial<
   Record<
-    "modelId" | "baseUrl" | "contextWindow" | "maxTokens" | "cacheRead" | "cacheWrite" | "output",
+    | "modelId"
+    | "baseUrl"
+    | "contextWindow"
+    | "maxTokens"
+    | "input"
+    | "cacheRead"
+    | "cacheWrite"
+    | "output"
+    | "tiers",
     string
   >
 >;
+
+interface TierRowErrors {
+  abovePromptTokens?: string;
+  input?: string;
+  cacheRead?: string;
+  cacheWrite?: string;
+  output?: string;
+}
 
 /**
  * Preset model (present in the built-in catalog): id and vision annotation are read-only,
@@ -650,8 +683,8 @@ function useHourTick(): number {
     const schedule = (): void => {
       const now = new Date();
       const next = new Date(now);
-      next.setMinutes(0, 0, 0);
-      next.setHours(next.getHours() + 1);
+      const nextHalfHour = now.getMinutes() < 30 ? 30 : 60;
+      next.setMinutes(nextHalfHour, 0, 0);
       timer = setTimeout(() => {
         setTick((n) => n + 1);
         schedule();
@@ -712,9 +745,21 @@ export function toRow(m: ModelsResponse["models"][number]): RowState {
     maxTokens: m.maxTokens !== undefined ? String(m.maxTokens) : "",
     fastMode: m.fastMode === true,
     clientType: m.clientType ?? "",
+    input: m.pricing ? String(m.pricing.input ?? m.pricing.cacheWrite ?? 0) : "",
     cacheRead: m.pricing ? String(m.pricing.cacheRead) : "",
-    cacheWrite: m.pricing ? String(m.pricing.cacheWrite) : "",
+    cacheWrite: m.pricing && m.pricing.cacheWrite !== undefined ? String(m.pricing.cacheWrite) : "",
     output: m.pricing ? String(m.pricing.output) : "",
+    ...(m.pricing?.tiers && m.pricing.tiers.length > 0
+      ? {
+          tiers: m.pricing.tiers.map((t) => ({
+            abovePromptTokens: String(t.abovePromptTokens),
+            input: String(t.input),
+            cacheRead: String(t.cacheRead),
+            cacheWrite: t.cacheWrite !== undefined ? String(t.cacheWrite) : "",
+            output: String(t.output),
+          })),
+        }
+      : {}),
     baseUrl: m.credential?.baseUrl ?? "",
     originalBaseUrl: m.credential?.baseUrl ?? "",
     apiKeyInput: "",
@@ -888,18 +933,62 @@ export function rowToEntry(row: RowState, group?: ProviderConnectionDto): ModelU
   if (row.maxTokens.trim() && Number.isFinite(mt) && mt > 0) entry.maxTokens = mt;
   // Off by default: submitted only when enabled (omitting clears the stored annotation; the server never persists false).
   if (row.fastMode) entry.fastMode = true;
-  const cr = Number(row.cacheRead.trim());
-  const cwr = Number(row.cacheWrite.trim());
-  const out = Number(row.output.trim());
+  const inpTrim = (row.input ?? "").trim() || row.cacheWrite.trim();
+  const crTrim = row.cacheRead.trim();
+  const cwrTrim = row.cacheWrite.trim();
+  const outTrim = row.output.trim();
+  const inp = Number(inpTrim);
+  const cr = Number(crTrim);
+  const cwr = cwrTrim !== "" ? Number(cwrTrim) : undefined;
+  const out = Number(outTrim);
   if (
-    row.cacheRead.trim() &&
-    row.cacheWrite.trim() &&
-    row.output.trim() &&
+    inpTrim !== "" &&
+    crTrim !== "" &&
+    outTrim !== "" &&
+    Number.isFinite(inp) &&
     Number.isFinite(cr) &&
-    Number.isFinite(cwr) &&
+    (cwr === undefined || Number.isFinite(cwr)) &&
     Number.isFinite(out)
   ) {
-    entry.pricing = { cacheRead: cr, cacheWrite: cwr, output: out };
+    const tiers =
+      row.tiers && row.tiers.length > 0
+        ? row.tiers
+            .map((t) => {
+              const th = Number(t.abovePromptTokens.trim());
+              const ti = Number(t.input.trim());
+              const tcr = Number(t.cacheRead.trim());
+              const tcwr = t.cacheWrite.trim() !== "" ? Number(t.cacheWrite.trim()) : undefined;
+              const tout = Number(t.output.trim());
+              if (
+                !Number.isInteger(th) ||
+                th <= 0 ||
+                !t.input.trim() ||
+                !t.cacheRead.trim() ||
+                !t.output.trim() ||
+                !Number.isFinite(ti) ||
+                !Number.isFinite(tcr) ||
+                (tcwr !== undefined && !Number.isFinite(tcwr)) ||
+                !Number.isFinite(tout)
+              ) {
+                return null;
+              }
+              return {
+                abovePromptTokens: th,
+                input: ti,
+                cacheRead: tcr,
+                ...(tcwr !== undefined ? { cacheWrite: tcwr } : {}),
+                output: tout,
+              };
+            })
+            .filter((t): t is NonNullable<typeof t> => t !== null)
+        : undefined;
+    entry.pricing = {
+      input: inp,
+      cacheRead: cr,
+      ...(cwr !== undefined ? { cacheWrite: cwr } : {}),
+      output: out,
+      ...(tiers && tiers.length > 0 ? { tiers } : {}),
+    };
   }
   // The promotion is never sent: the server keeps the stored one unless this entry renames
   // the row or changes its price.
@@ -2758,7 +2847,7 @@ export function ModelCard({
   );
   /** Where an inherited key comes from (the group, or the environment), as the key's hover note. */
   const keyNote = keyStatusNote(row, group);
-  const priced = row.cacheRead || row.cacheWrite || row.output;
+  const priced = row.input || row.cacheRead || row.cacheWrite || row.output;
   /**
    * What is taken off this row's list price right now: its running promotion, its live
    * off-peak tier, or both. `discountedPrice` returns nothing for a row with neither — no
@@ -2774,11 +2863,26 @@ export function ModelCard({
   // price, so they differ whenever a discount applies.
   const shownPrice = discount
     ? {
+        input: String(discount.billed.input ?? discount.billed.cacheWrite ?? 0),
         cacheRead: String(discount.billed.cacheRead),
-        cacheWrite: String(discount.billed.cacheWrite),
+        cacheWrite:
+          discount.billed.cacheWrite !== undefined ? String(discount.billed.cacheWrite) : "",
         output: String(discount.billed.output),
+        tiers: discount.billed.tiers?.map((t) => ({
+          abovePromptTokens: String(t.abovePromptTokens),
+          input: String(t.input),
+          cacheRead: String(t.cacheRead),
+          cacheWrite: t.cacheWrite !== undefined ? String(t.cacheWrite) : "",
+          output: String(t.output),
+        })),
       }
-    : { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output };
+    : {
+        input: row.input || row.cacheWrite,
+        cacheRead: row.cacheRead,
+        cacheWrite: row.cacheWrite,
+        output: row.output,
+        tiers: row.tiers,
+      };
   /**
    * Every standing mark this row carries (model-tags.ts, shared with the model picker's rows),
    * in one horizontal row of its own.
@@ -2798,17 +2902,40 @@ export function ModelCard({
     discount,
   });
 
-  const priceLine = (a: string, b: string, c: string): string =>
-    `${displayPrice(a, currency)} / ${displayPrice(b, currency)} / ${displayPrice(c, currency)}`;
+  const formatRates = (inp: string, cr: string, cw: string, out: string): string => {
+    const parts = [inp, cr];
+    if (cw.trim() !== "" && Number(cw) !== Number(inp)) parts.push(cw);
+    parts.push(out);
+    return parts.map((v) => displayPrice(v, currency)).join(" / ");
+  };
+  const tierSummary =
+    shownPrice.tiers && shownPrice.tiers.length > 0
+      ? (() => {
+          const first = humanizeTokens(Number(shownPrice.tiers[0]!.abovePromptTokens));
+          const extra = shownPrice.tiers.length - 1;
+          const label = extra > 0 ? ` · >${first} +${extra}` : ` · >${first}`;
+          const tooltip = shownPrice.tiers
+            .map(
+              (t) =>
+                `>${Number(t.abovePromptTokens).toLocaleString("en-US")}: ${formatRates(t.input, t.cacheRead, t.cacheWrite, t.output)}`,
+            )
+            .join("\n");
+          return { label, tooltip };
+        })()
+      : null;
   const meta: ReactNode[] = [
     row.contextWindow ? humanizeTokens(Number(row.contextWindow)) : null,
-    // Three prices (cache read / cache write / output); units are explained in the config dialog, not repeated on the card.
-    // One price, the one being billed right now. What the row would cost without the promotion
-    // answers no question a reader of this list is asking, and spending the meta line's width
-    // on it pushes out the figures that do.
+    // Billed rates (input / cache read [/ cache write when distinct] / output, plus a compact
+    // long-context tier mark when tiers exist); units are explained in the config dialog.
     priced ? (
-      <span data-slot="price">
-        {priceLine(shownPrice.cacheRead, shownPrice.cacheWrite, shownPrice.output)}
+      <span data-slot="price" {...(tierSummary ? { "data-tooltip": tierSummary.tooltip } : {})}>
+        {formatRates(
+          shownPrice.input,
+          shownPrice.cacheRead,
+          shownPrice.cacheWrite,
+          shownPrice.output,
+        )}
+        {tierSummary?.label ?? ""}
       </span>
     ) : null,
     // Key status (see keyStatusText): the mask of the key the model is used with — its own, its
@@ -3005,13 +3132,24 @@ const CONFIRM_BODY: Record<
 };
 
 /** A draft as a save sends it, for telling a real edit from typing the stored value back. */
-const trimmedRow = (row: RowState): RowState =>
-  Object.fromEntries(
-    Object.entries(row).map(([key, value]) => [
-      key,
-      typeof value === "string" ? value.trim() : value,
-    ]),
+const trimmedRow = (row: RowState): RowState => {
+  const normalizedTiers =
+    row.tiers && row.tiers.length > 0
+      ? row.tiers.map((t) => ({
+          abovePromptTokens: t.abovePromptTokens.trim(),
+          input: t.input.trim(),
+          cacheRead: t.cacheRead.trim(),
+          cacheWrite: t.cacheWrite.trim(),
+          output: t.output.trim(),
+        }))
+      : undefined;
+  const base = Object.fromEntries(
+    Object.entries(row)
+      .filter(([key]) => key !== "tiers")
+      .map(([key, value]) => [key, typeof value === "string" ? value.trim() : value]),
   ) as unknown as RowState;
+  return normalizedTiers ? { ...base, tiers: normalizedTiers } : base;
+};
 
 function ModelDialog({
   projectId,
@@ -3061,9 +3199,27 @@ function ModelDialog({
     if (row) {
       return {
         ...row,
+        input: usdToInput(row.input, currency),
         cacheRead: usdToInput(row.cacheRead, currency),
         cacheWrite: usdToInput(row.cacheWrite, currency),
         output: usdToInput(row.output, currency),
+        ...(row.tiers && row.tiers.length > 0
+          ? {
+              tiers: row.tiers.map((t) => ({
+                abovePromptTokens: t.abovePromptTokens,
+                input: usdToInput(t.input, currency),
+                cacheRead: usdToInput(t.cacheRead, currency),
+                cacheWrite: usdToInput(t.cacheWrite, currency),
+                output: usdToInput(t.output, currency),
+                initial: {
+                  input: t.input,
+                  cacheRead: t.cacheRead,
+                  cacheWrite: t.cacheWrite,
+                  output: t.output,
+                },
+              })),
+            }
+          : {}),
         // Opened from a card's "move to custom group": the same edit the dialog's own button
         // makes, applied before the form is first painted so the user arrives at the protocol
         // control instead of having to find the move again in here.
@@ -3102,6 +3258,7 @@ function ModelDialog({
       maxTokens: "",
       fastMode: false,
       clientType: "",
+      input: "",
       cacheRead: "",
       cacheWrite: "",
       output: "",
@@ -3113,6 +3270,15 @@ function ModelDialog({
   });
   const draft = useFormDraft(opening, { normalize: trimmedRow });
   const form = draft.draft;
+  /**
+   * Progressive disclosure for optional `Cache write` pricing: revealed automatically when a
+   * model stores an explicit cache-write rate (or tier cache-write rate), or when enabled by the user.
+   */
+  const [showCacheWrite, setShowCacheWrite] = useState(
+    () =>
+      opening.cacheWrite.trim() !== "" ||
+      (opening.tiers ?? []).some((t) => t.cacheWrite.trim() !== ""),
+  );
   /**
    * The Details fold (model-dialog-details.tsx): closed whenever the dialog opens, never
    * remembered. A wrong field inside it opens it.
@@ -3493,7 +3659,7 @@ function ModelDialog({
    * What is wrong with the draft, per field — read live, since Save waits until nothing is.
    * Each error sits below its input, which turns red: closer to the error site than a banner.
    */
-  const fieldErrors = ((): FieldErrors => {
+  const validation = ((): { errs: FieldErrors; tierRowErrs: TierRowErrors[] } => {
     const modelId = form.modelId.trim();
     const ref: ModelRefDto = { provider: form.provider, modelId };
     const errs: FieldErrors = {};
@@ -3504,19 +3670,59 @@ function ModelDialog({
     }
     if (baseUrlRequired && !form.baseUrl.trim()) errs.baseUrl = S.models.baseUrlRequired;
 
-    // Under PUT full-table replace semantics, omitting pricing means deleting it: all three
-    // prices must be either all empty or all filled, to avoid a partial entry silently
-    // clearing already-configured pricing (context window likewise must be a valid number, to prevent silent loss).
+    // Under PUT full-table replace semantics, omitting pricing means deleting it: the three
+    // primary prices (input, cacheRead, output) must be either all empty or all filled. Optional
+    // cacheWrite and prompt-length tiers also require all three primary prices to be filled.
     const priceFields = [
+      ["input", form.input.trim()],
       ["cacheRead", form.cacheRead.trim()],
-      ["cacheWrite", form.cacheWrite.trim()],
       ["output", form.output.trim()],
     ] as const;
+    const cwVal = form.cacheWrite.trim();
+    const hasTiers = (form.tiers?.length ?? 0) > 0;
     const filled = priceFields.filter(([, v]) => v !== "").length;
+    const needsBasePricing = filled > 0 || cwVal !== "" || hasTiers;
     for (const [key, v] of priceFields) {
-      // Partial fill: highlight the missing fields red (the filled-in ones are fine).
-      if (v === "" && filled > 0) errs[key] = S.models.pricingAllOrNone;
-      else if (v !== "" && !Number.isFinite(Number(v))) errs[key] = S.models.pricingInvalid;
+      if (v === "" && needsBasePricing) errs[key] = S.models.pricingAllOrNone;
+      else if (v !== "" && (!Number.isFinite(Number(v)) || Number(v) < 0)) {
+        errs[key] = S.models.pricingInvalid;
+      }
+    }
+    if (cwVal !== "" && (!Number.isFinite(Number(cwVal)) || Number(cwVal) < 0)) {
+      errs.cacheWrite = S.models.pricingInvalid;
+    }
+    const tierRowErrs: TierRowErrors[] = [];
+    if (form.tiers && form.tiers.length > 0) {
+      let prevThreshold = 0;
+      for (const tier of form.tiers) {
+        const te: TierRowErrors = {};
+        const thStr = tier.abovePromptTokens.trim();
+        const th = Number(thStr);
+        if (!thStr || !Number.isInteger(th) || th <= 0) {
+          te.abovePromptTokens = S.models.tierThresholdInvalid;
+        } else if (th <= prevThreshold) {
+          te.abovePromptTokens = S.models.tierThresholdOrder;
+        } else {
+          prevThreshold = th;
+        }
+        for (const [tk, tv] of [
+          ["input", tier.input.trim()],
+          ["cacheRead", tier.cacheRead.trim()],
+          ["output", tier.output.trim()],
+        ] as const) {
+          if (tv === "") te[tk] = S.common.requiredField;
+          else if (!Number.isFinite(Number(tv)) || Number(tv) < 0) te[tk] = S.models.pricingInvalid;
+        }
+        const tcw = tier.cacheWrite.trim();
+        if (tcw !== "" && (!Number.isFinite(Number(tcw)) || Number(tcw) < 0)) {
+          te.cacheWrite = S.models.pricingInvalid;
+        }
+        if (Object.keys(te).length > 0) {
+          errs.tiers =
+            te.abovePromptTokens ?? te.input ?? te.cacheRead ?? te.cacheWrite ?? te.output;
+        }
+        tierRowErrs.push(te);
+      }
     }
     const contextWindow = form.contextWindow.trim();
     if (contextWindow && !Number.isFinite(Number(contextWindow))) {
@@ -3530,8 +3736,9 @@ function ModelDialog({
     ) {
       errs.maxTokens = S.models.maxTokensInvalid;
     }
-    return errs;
+    return { errs, tierRowErrs };
   })();
+  const { errs: fieldErrors, tierRowErrs } = validation;
   const valid = Object.keys(fieldErrors).length === 0;
   /**
    * Whether the dialog holds a change to save: an edit, or the move to the custom group it was
@@ -3562,16 +3769,42 @@ function ModelDialog({
     if (!valid) return null;
     const modelId = form.modelId.trim();
     const contextWindow = form.contextWindow.trim();
+    const input = priceToSubmit(form.input, row?.input, currency);
     const cacheRead = priceToSubmit(form.cacheRead, row?.cacheRead, currency);
     const cacheWrite = priceToSubmit(form.cacheWrite, row?.cacheWrite, currency);
     const output = priceToSubmit(form.output, row?.output, currency);
+    const tiers =
+      form.tiers && form.tiers.length > 0
+        ? form.tiers.map((t) => ({
+            abovePromptTokens: t.abovePromptTokens.trim(),
+            input: priceToSubmit(t.input, t.initial?.input, currency),
+            cacheRead: priceToSubmit(t.cacheRead, t.initial?.cacheRead, currency),
+            cacheWrite: priceToSubmit(t.cacheWrite, t.initial?.cacheWrite, currency),
+            output: priceToSubmit(t.output, t.initial?.output, currency),
+          }))
+        : undefined;
+    const origTiers = row?.tiers ?? [];
+    const nextTiers = tiers ?? [];
+    const effCw = (cw: string, inp: string) => (cw.trim() !== "" ? cw : inp);
+    const tiersChanged =
+      origTiers.length !== nextTiers.length ||
+      origTiers.some(
+        (ot, i) =>
+          ot.abovePromptTokens !== nextTiers[i]!.abovePromptTokens ||
+          ot.input !== nextTiers[i]!.input ||
+          ot.cacheRead !== nextTiers[i]!.cacheRead ||
+          effCw(ot.cacheWrite, ot.input) !== effCw(nextTiers[i]!.cacheWrite, nextTiers[i]!.input) ||
+          ot.output !== nextTiers[i]!.output,
+      );
     // The server cancels the promotion of a row saved with a new price or identity, so the row
     // drops it too: the card would otherwise keep showing it until the save lands.
     const cancelsPromotion =
       row !== null &&
-      (cacheRead !== row.cacheRead ||
-        cacheWrite !== row.cacheWrite ||
+      (input !== row.input ||
+        cacheRead !== row.cacheRead ||
+        effCw(cacheWrite, input) !== effCw(row.cacheWrite, row.input) ||
         output !== row.output ||
+        tiersChanged ||
         form.provider !== row.provider ||
         modelId !== row.modelId);
     return {
@@ -3581,9 +3814,11 @@ function ModelDialog({
         // Custom models with an empty context window fall back to the default value (preset models left empty just mean "unknown", not auto-filled).
         contextWindow:
           !preset && !contextWindow ? String(CUSTOM_CONTEXT_DEFAULT) : form.contextWindow,
+        input,
         cacheRead,
         cacheWrite,
         output,
+        tiers,
         ...(cancelsPromotion ? { discount: undefined } : {}),
       },
       cancelsPromotion,
@@ -4115,18 +4350,16 @@ function ModelDialog({
         />
       </div>
     ),
-    // Pricing: three fields side by side with self-contained labels (… price) — no standalone
-    // section heading; currency and unit (/M tok) are shown inside the input. Errors land right
-    // under the offending field. The fields hold the list price, not the promotional price the
-    // card prints: the promotion is stored apart and taken off when usage is priced, which the
-    // line under them says, since typing a different price cancels it.
+    // Pricing: three primary fields (Input, Cache read, Output) side by side, with optional
+    // Cache write and Long-context tiers progressively revealed when configured or enabled by the
+    // user. Currency and unit (/M tok) live inside each input; errors land right under the field.
     pricing: (
-      <div className="space-y-1">
+      <div className="space-y-2">
         <div className="grid grid-cols-3 items-start gap-2">
           {(
             [
+              ["input", S.models.priceInput, form.input],
               ["cacheRead", S.models.priceCacheRead, form.cacheRead],
-              ["cacheWrite", S.models.priceCacheWrite, form.cacheWrite],
               ["output", S.models.priceOutput, form.output],
             ] as Array<[keyof FieldErrors & keyof RowState, string, string]>
           ).map(([key, label, value]) => (
@@ -4145,6 +4378,157 @@ function ModelDialog({
             />
           ))}
         </div>
+        {(showCacheWrite || form.cacheWrite.trim() !== "") && (
+          <div className="grid grid-cols-3 items-start gap-2">
+            <Input
+              label={S.models.priceCacheWrite}
+              size="sm"
+              value={form.cacheWrite}
+              inputMode="decimal"
+              disabled={!canEdit}
+              error={shownErrors.cacheWrite}
+              onChange={(e) => set({ cacheWrite: decimalOnly(e.target.value) })}
+              className="text-right font-mono"
+              affix={{ leading: CURRENCY_SYMBOL[currency], trailing: S.models.priceUnitShort }}
+              placeholder={S.models.priceCacheWriteInheritHint}
+            />
+          </div>
+        )}
+        {form.tiers && form.tiers.length > 0 && (
+          <div className="space-y-2 rounded-md border border-line p-2">
+            <div className="text-xs font-medium text-fg-muted">{S.models.pricingTiersLabel}</div>
+            {form.tiers.map((tier, idx) => {
+              const rowErr = changed ? (tierRowErrs[idx] ?? {}) : {};
+              const updateTier = (patch: Partial<PricingTierState>) => {
+                const next = [...(form.tiers ?? [])];
+                next[idx] = { ...next[idx]!, ...patch };
+                set({ tiers: next });
+              };
+              const removeTier = () => {
+                const next = (form.tiers ?? []).filter((_, i) => i !== idx);
+                set({ tiers: next.length > 0 ? next : undefined });
+              };
+              const tierCwShown = showCacheWrite || tier.cacheWrite.trim() !== "";
+              return (
+                <div
+                  key={idx}
+                  className="space-y-1.5 border-t border-line-muted pt-2 first:border-t-0 first:pt-0"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <Input
+                        label={S.models.tierAboveTokens}
+                        size="sm"
+                        value={tier.abovePromptTokens}
+                        inputMode="numeric"
+                        disabled={!canEdit}
+                        error={rowErr.abovePromptTokens}
+                        onChange={(e) =>
+                          updateTier({ abovePromptTokens: digitsOnly(e.target.value) })
+                        }
+                        className="font-mono"
+                        affix={{ leading: ">", trailing: S.models.tokenUnit }}
+                      />
+                    </div>
+                    {canEdit && (
+                      <div className="pt-5">
+                        <Button variant="ghost" size="sm" onClick={removeTier}>
+                          {S.common.delete}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                  <div
+                    className={`grid items-start gap-2 ${tierCwShown ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}
+                  >
+                    <Input
+                      label={S.models.priceInput}
+                      size="sm"
+                      value={tier.input}
+                      inputMode="decimal"
+                      disabled={!canEdit}
+                      error={rowErr.input}
+                      onChange={(e) => updateTier({ input: decimalOnly(e.target.value) })}
+                      className="text-right font-mono"
+                      affix={{
+                        leading: CURRENCY_SYMBOL[currency],
+                        trailing: S.models.priceUnitShort,
+                      }}
+                    />
+                    <Input
+                      label={S.models.priceCacheRead}
+                      size="sm"
+                      value={tier.cacheRead}
+                      inputMode="decimal"
+                      disabled={!canEdit}
+                      error={rowErr.cacheRead}
+                      onChange={(e) => updateTier({ cacheRead: decimalOnly(e.target.value) })}
+                      className="text-right font-mono"
+                      affix={{
+                        leading: CURRENCY_SYMBOL[currency],
+                        trailing: S.models.priceUnitShort,
+                      }}
+                    />
+                    {tierCwShown && (
+                      <Input
+                        label={S.models.priceCacheWrite}
+                        size="sm"
+                        value={tier.cacheWrite}
+                        inputMode="decimal"
+                        disabled={!canEdit}
+                        error={rowErr.cacheWrite}
+                        onChange={(e) => updateTier({ cacheWrite: decimalOnly(e.target.value) })}
+                        className="text-right font-mono"
+                        affix={{
+                          leading: CURRENCY_SYMBOL[currency],
+                          trailing: S.models.priceUnitShort,
+                        }}
+                        placeholder={S.models.priceCacheWriteInheritHint}
+                      />
+                    )}
+                    <Input
+                      label={S.models.priceOutput}
+                      size="sm"
+                      value={tier.output}
+                      inputMode="decimal"
+                      disabled={!canEdit}
+                      error={rowErr.output}
+                      onChange={(e) => updateTier({ output: decimalOnly(e.target.value) })}
+                      className="text-right font-mono"
+                      affix={{
+                        leading: CURRENCY_SYMBOL[currency],
+                        trailing: S.models.priceUnitShort,
+                      }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+        {canEdit && (
+          <div className="flex flex-wrap items-center gap-2">
+            {!showCacheWrite && form.cacheWrite.trim() === "" && (
+              <Button variant="ghost" size="sm" onClick={() => setShowCacheWrite(true)}>
+                {S.models.addCacheWritePrice}
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                set({
+                  tiers: [
+                    ...(form.tiers ?? []),
+                    { abovePromptTokens: "", input: "", cacheRead: "", cacheWrite: "", output: "" },
+                  ],
+                })
+              }
+            >
+              {S.models.addPricingTier}
+            </Button>
+          </div>
+        )}
         {promotion !== undefined && (
           <p className="text-xs text-gray-500 dark:text-gray-400">
             {S.models.promotionPriceHint(Math.round(promotion * 100))}

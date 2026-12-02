@@ -991,7 +991,7 @@ export function pushMessage(model: StreamModel, msg: AmspRecord, nowMs: number =
     // cut-short one — the same point a Prompt opens its own (see StreamModel.runEnded).
     if (startsRetryRun(model, msg)) startTask(model, msg.timestamp, nowMs);
     touchTask(model, msg.timestamp);
-    handleEvent(model, msg.payload as EventPayload, tsMs, nowMs);
+    handleEvent(model, msg.payload as EventPayload, tsMs, nowMs, msg.timestamp);
     advanceLastTs(model, msg.timestamp);
     return;
   }
@@ -1990,7 +1990,13 @@ function createToolCard(
 // Events
 // ---------------------------------------------------------------------------
 
-function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?: number): void {
+function handleEvent(
+  model: StreamModel,
+  p: EventPayload,
+  tsMs?: number,
+  nowMs?: number,
+  rawTs?: string,
+): void {
   switch (p.type) {
     case "hook": {
       // The event names the child before any of the child's records arrive.
@@ -2031,7 +2037,17 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       return;
     }
     case "token_usage":
-      trackMainUsage(model.stats, p);
+      trackMainUsage(model.stats, p, {
+        ...(model.contextModel
+          ? {
+              model: {
+                provider: model.contextModel.provider,
+                modelId: model.contextModel.modelId,
+              },
+            }
+          : {}),
+        ...(rawTs !== undefined ? { timestamp: rawTs } : {}),
+      });
       return;
     case "mcp_connect_begin": {
       model.items.push({
@@ -2534,11 +2550,29 @@ function findLastWaitingReconnect(model: StreamModel): ReconnectItem | null {
 // origin nested routing
 // ---------------------------------------------------------------------------
 
+function nestedContextModel(
+  root: StreamModel,
+  origin: readonly string[],
+): { provider: string; modelId: string } | undefined {
+  let cur: StreamModel | undefined = root;
+  for (const hop of origin) {
+    cur = cur.subagents.get(hop);
+    if (!cur) return undefined;
+  }
+  return cur.contextModel
+    ? { provider: cur.contextModel.provider, modelId: cur.contextModel.modelId }
+    : undefined;
+}
+
 function routeNested(model: StreamModel, msg: AmspRecord, nowMs: number): void {
   const head = msg.origin![0]!;
   // Sub-session token_usage: the request delta counts toward this level's stats (at any depth, same convention as the CLI).
   if (isEventMessage(msg) && msg.payload.type === "token_usage") {
-    trackSubagentUsage(model.stats, msg.payload as TokenUsagePayload);
+    const childModel = nestedContextModel(model, msg.origin!);
+    trackSubagentUsage(model.stats, msg.payload as TokenUsagePayload, {
+      ...(childModel ? { model: childModel } : {}),
+      timestamp: msg.timestamp,
+    });
   }
   touchTask(model, msg.timestamp);
 

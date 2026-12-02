@@ -206,6 +206,7 @@ export function financeSeries(
 ): UsageSeriesPoint[] {
   return daily.map((d) => ({
     bucket: d.date,
+    input: 0,
     cacheRead: 0,
     cacheWrite: 0,
     output: 0,

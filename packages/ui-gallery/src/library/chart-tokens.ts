@@ -17,6 +17,7 @@ export const CHART_PALETTE_TOKENS = [
   "--ui-chart-8",
   "--ui-chart-ref",
   "--ui-chart-cache-read",
+  "--ui-chart-input",
   "--ui-chart-cache-write",
   "--ui-chart-output",
   "--ui-chart-grid",

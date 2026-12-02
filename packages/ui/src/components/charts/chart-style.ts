@@ -28,6 +28,7 @@ export interface ChartStyle {
   ref: string;
   /** The token kinds' own colours (the stacked Token bars and the context donut). */
   cacheRead: string;
+  input: string;
   cacheWrite: string;
   output: string;
   /** The share of its band a bar takes, 0–1. */
@@ -59,6 +60,7 @@ export const DEFAULT_CHART_STYLE: ChartStyle = {
   series: [1, 2, 3, 4, 5, 6, 7, 8].map((slot) => `var(--ui-chart-${slot})`),
   ref: "var(--ui-chart-ref)",
   cacheRead: "var(--ui-chart-cache-read)",
+  input: "var(--ui-chart-input)",
   cacheWrite: "var(--ui-chart-cache-write)",
   output: "var(--ui-chart-output)",
   barFill: 0.6,
@@ -95,6 +97,7 @@ export function readChartStyle(read: (name: string) => string): ChartStyle {
     series: d.series.map((fallback, i) => colourOf(read(`--ui-chart-${i + 1}`), fallback)),
     ref: colourOf(read("--ui-chart-ref"), d.ref),
     cacheRead: colourOf(read("--ui-chart-cache-read"), d.cacheRead),
+    input: colourOf(read("--ui-chart-input"), d.input),
     cacheWrite: colourOf(read("--ui-chart-cache-write"), d.cacheWrite),
     output: colourOf(read("--ui-chart-output"), d.output),
     barFill: Math.min(1, Math.max(0.05, numberOf(read("--ui-chart-bar-fill"), d.barFill))),

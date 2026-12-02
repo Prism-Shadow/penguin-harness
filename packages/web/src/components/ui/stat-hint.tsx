@@ -64,16 +64,18 @@ export function HintRows({
 }
 
 /**
- * A total's three usage buckets — cached input (`cacheRead`), uncached input (`cacheWrite`) and
- * output — in the unit of the total they break down: Tokens, or a cost's dollars (`CostParts`).
+ * A total's four usage buckets — cached input (`cacheRead`), uncached input (`input`),
+ * cache creation (`cacheWrite`) and output — in the unit of the total they break down:
+ * Tokens, or a cost's dollars (`CostParts`).
  */
 export interface UsageParts {
+  input?: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;
 }
 
-/** The three parts as rows, in the one order and under the one set of names every breakdown uses. */
+/** The four parts as rows, in the one order and under the one set of names every breakdown uses. */
 function UsagePartsRows({
   parts,
   format,
@@ -81,11 +83,13 @@ function UsagePartsRows({
   parts: UsageParts;
   format: (amount: number) => string;
 }) {
+  const input = parts.input ?? 0;
   return (
     <HintRows
-      total={parts.cacheRead + parts.cacheWrite + parts.output}
+      total={input + parts.cacheRead + parts.cacheWrite + parts.output}
       rows={[
         [S.chat.usagePartCacheRead, format(parts.cacheRead), parts.cacheRead],
+        [S.chat.usagePartInput, format(input), input],
         [S.chat.usagePartCacheWrite, format(parts.cacheWrite), parts.cacheWrite],
         [S.chat.usagePartOutput, format(parts.output), parts.output],
       ]}

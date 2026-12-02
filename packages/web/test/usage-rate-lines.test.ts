@@ -51,6 +51,7 @@ function point(i: number, over: Partial<UsageSeriesPoint> = {}): UsageSeriesPoin
     requests: 2,
     completed: 2,
     denominator: 2,
+    input: 0,
     cacheRead: 30,
     cacheWrite: 10,
     output: 20,

@@ -106,7 +106,14 @@ function timed(start: string, epoch: string, script: readonly Script[], firstSeq
   });
 }
 
-const counts = (cache_read: number, cache_write: number, output: number, total: number) => ({
+const counts = (
+  input: number,
+  cache_read: number,
+  cache_write: number,
+  output: number,
+  total: number,
+) => ({
+  input,
   cache_read,
   cache_write,
   output,
@@ -115,6 +122,7 @@ const counts = (cache_read: number, cache_write: number, output: number, total: 
 
 const add = (a: TokenCounts, b: TokenCounts): TokenCounts =>
   counts(
+    (a.input ?? 0) + (b.input ?? 0),
     a.cache_read + b.cache_read,
     a.cache_write + b.cache_write,
     a.output + b.output,
@@ -129,9 +137,9 @@ const CALL_ID = "call_7f3a2c";
 const DATE_ARGUMENTS = '{"cmd":"date"}';
 
 /** Per-Request usage of the first run, and of the reply that continues it. */
-const REQUEST_1 = counts(0, 2816, 146, 3092);
-const REQUEST_2 = counts(2816, 162, 31, 3139);
-const REQUEST_3 = counts(2978, 52, 18, 3178);
+const REQUEST_1 = counts(130, 0, 2816, 146, 3092);
+const REQUEST_2 = counts(130, 2816, 162, 31, 3139);
+const REQUEST_3 = counts(130, 2978, 52, 18, 3178);
 
 /** A run stream's first line: the heartbeat, sent at once. */
 const ping: Script = [0, { control: { kind: "ping" } }];
@@ -435,9 +443,9 @@ const CHECK_THINKING = [
 ] as const;
 const RELEASE_THINKING = [[500, "0.2.15 here. Now the latest release on GitHub."]] as const;
 const VERDICT = [[700, "The server runs 0.2.15; the latest release is v0.2.16."]] as const;
-const CHART_REQUEST_1 = counts(0, 3104, 182, 3286);
-const CHART_REQUEST_2 = counts(3104, 214, 64, 3382);
-const CHART_REQUEST_3 = counts(3318, 96, 27, 3441);
+const CHART_REQUEST_1 = counts(120, 0, 2984, 182, 3286);
+const CHART_REQUEST_2 = counts(120, 3104, 94, 64, 3382);
+const CHART_REQUEST_3 = counts(96, 3318, 0, 27, 3441);
 
 /**
  * The chart's run: "Is the server on the latest release?" The model thinks and reads the server's

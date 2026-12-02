@@ -24,13 +24,14 @@ export type PricingLookup = (
   modelId: string,
 ) => Promise<TieredRates | undefined>;
 
-/** The "model price" formula: the three buckets at the given rates (USD per million Tokens), in USD. */
+/** The "model price" formula: the four buckets at the given rates (USD per million Tokens), in USD. */
 export function requestCostUsd(
-  counts: { cacheRead: number; cacheWrite: number; output: number },
+  counts: { input?: number; cacheRead: number; cacheWrite: number; output: number },
   rates: PricingRates,
 ): number {
   return (
-    (counts.cacheRead * rates.cacheRead +
+    ((counts.input ?? 0) * rates.input +
+      counts.cacheRead * rates.cacheRead +
       counts.cacheWrite * rates.cacheWrite +
       counts.output * rates.output) /
     1e6
@@ -38,17 +39,23 @@ export function requestCostUsd(
 }
 
 /** A cost split with nothing in any bucket: where a running sum of splits starts. */
-export const ZERO_COST_PARTS: CostParts = { cacheRead: 0, cacheWrite: 0, output: 0 };
+export const ZERO_COST_PARTS: CostParts = {
+  input: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  output: 0,
+};
 
 /**
  * {@link requestCostUsd} kept bucket by bucket: each bucket's Tokens at its own rate, in USD.
  * Given the rates a cost was priced at, the parts add up to that cost.
  */
 export function requestCostParts(
-  counts: { cacheRead: number; cacheWrite: number; output: number },
+  counts: { input?: number; cacheRead: number; cacheWrite: number; output: number },
   rates: PricingRates,
 ): CostParts {
   return {
+    input: ((counts.input ?? 0) * rates.input) / 1e6,
     cacheRead: (counts.cacheRead * rates.cacheRead) / 1e6,
     cacheWrite: (counts.cacheWrite * rates.cacheWrite) / 1e6,
     output: (counts.output * rates.output) / 1e6,
@@ -58,6 +65,7 @@ export function requestCostParts(
 /** Two cost splits added bucket by bucket. */
 export function sumCostParts(a: CostParts, b: CostParts): CostParts {
   return {
+    input: a.input + b.input,
     cacheRead: a.cacheRead + b.cacheRead,
     cacheWrite: a.cacheWrite + b.cacheWrite,
     output: a.output + b.output,
@@ -65,22 +73,39 @@ export function sumCostParts(a: CostParts, b: CostParts): CostParts {
 }
 
 /**
- * The rates one usage record is billed at, decided from the record's own timestamp: the
- * off-peak tier when the reference carries a catalog schedule and `at` falls outside its peak
- * windows, the peak tier otherwise. For a reference with no schedule, or whose stored price is
- * no longer the catalog's, the two tiers are the same figure (see project-config-service's
- * `tieredRates`), so the decision changes nothing there. `peakExpr` in the usage repo is this
- * rule written in SQL for the aggregations; the two must agree record for record, which is why
- * an unreadable timestamp — which the repo never stores — takes the peak tier rather than
- * inventing a discount.
+ * Selects the prompt-length tier (`promptTokens > tier.abovePromptTokens`, last ascending match,
+ * else base rates) for one attempt or SQL prompt-tier group.
+ */
+export function selectPromptTier(
+  tiered: TieredRates,
+  promptTokens: number,
+): { peak: PricingRates; offPeak: PricingRates } {
+  let matched: { peak: PricingRates; offPeak: PricingRates } = tiered;
+  if (tiered.tiers !== undefined) {
+    for (const tier of tiered.tiers) {
+      if (promptTokens > tier.abovePromptTokens) {
+        matched = tier;
+      }
+    }
+  }
+  return matched;
+}
+
+/**
+ * The rates one usage record is billed at, decided from the record's own prompt volume
+ * (`promptTokens = input + cacheRead + cacheWrite`) and timestamp: first selects the matching
+ * prompt-length surcharge tier, then takes the off-peak tier when the reference carries a catalog
+ * schedule and `at` falls outside its peak windows, or the peak tier otherwise.
  */
 export function ratesAt(
   tiered: TieredRates,
   provider: string,
   modelId: string,
   at: Date,
+  promptTokens = 0,
 ): PricingRates {
+  const matched = selectPromptTier(tiered, promptTokens);
   const schedule = catalogEntryFor(provider, modelId)?.offPeakDiscount;
-  if (schedule === undefined || Number.isNaN(at.getTime())) return tiered.peak;
-  return offPeakAt(schedule, at) ? tiered.offPeak : tiered.peak;
+  if (schedule === undefined || Number.isNaN(at.getTime())) return matched.peak;
+  return offPeakAt(schedule, at) ? matched.offPeak : matched.peak;
 }

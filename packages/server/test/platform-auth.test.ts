@@ -383,6 +383,7 @@ describe("Penguin Go key authorization routes", () => {
     // Existing presets receive the platform's list price and promotion too.
     const heldGemini = penguinGoModels.find((model) => model.modelId === "gemini-3.8-flash");
     expect(heldGemini?.pricing).toEqual({
+      input: 1.25,
       cacheRead: 0,
       cacheWrite: 1.25,
       output: 10,
@@ -612,7 +613,13 @@ describe("Penguin Go key authorization routes", () => {
     const expectedRow = (expected.models as Array<Record<string, unknown>>).find(
       (m) => m.provider === "penguin-go" && m.model_id === "gemini-3.8-flash",
     )!;
-    expectedRow.pricing = { unit: "usd_per_mtok", cache_read: 0.2, cache_write: 2, output: 8 };
+    expectedRow.pricing = {
+      unit: "usd_per_mtok",
+      input: 2,
+      cache_read: 0.2,
+      cache_write: 2,
+      output: 8,
+    };
     expect(after).toEqual(expected);
     expect(result.models.filter((m) => m.provider !== "penguin-go")).toEqual(
       before.models.filter((m) => m.provider !== "penguin-go"),
@@ -649,17 +656,17 @@ describe("Penguin Go key authorization routes", () => {
     const restored = await sync();
     expect(restored).toMatchObject({ added: 1, updated: 2 });
     expect(restored.models.find(ref)).toMatchObject({
-      pricing: { cacheRead: 0.1, cacheWrite: 2, output: 10 },
+      pricing: { input: 2, cacheRead: 0.1, output: 10 },
       discount: 0.5,
     });
     expect(
       (await t.deps.projectConfigService.getPricing(projectId, "penguin-go", argon.modelId))?.peak,
-    ).toMatchObject({ cacheRead: 0.05, cacheWrite: 1, output: 5 });
+    ).toMatchObject({ input: 1, cacheRead: 0.05, cacheWrite: 1, output: 5 });
     const persisted = await t.deps.projectConfigService.readRaw(projectId);
     const stored = (persisted.models as Array<Record<string, unknown>>).find(
       (m) => m.provider === "penguin-go" && m.model_id === argon.modelId,
     )!;
-    expect(stored).toMatchObject({ pricing: { cache_read: 0.1, cache_write: 2, output: 10 } });
+    expect(stored).toMatchObject({ pricing: { input: 2, cache_read: 0.1, output: 10 } });
     expect(stored).not.toHaveProperty("discount");
     expect(await sync()).toMatchObject({ added: 0, updated: 0 });
   });

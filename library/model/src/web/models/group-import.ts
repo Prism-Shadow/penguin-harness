@@ -64,6 +64,7 @@ function importedRow(provider: string, modelId: string): RowState {
     maxTokens: "",
     fastMode: false,
     clientType: "",
+    input: "",
     cacheRead: "",
     cacheWrite: "",
     output: "",

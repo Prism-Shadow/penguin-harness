@@ -44,6 +44,9 @@ import type {
   ModelEffectiveConnection,
   ModelInfo,
   ModelPricingDto,
+  ModelPricingInputDto,
+  ModelPricingTierDto,
+  PromptTierRates,
   EndpointModelListRequest,
   EndpointModelListResponse,
   ModelProtocolDetectRequest,
@@ -120,7 +123,13 @@ import {
   presetModelEntries,
   presetPromotions,
 } from "@prismshadow/penguin-library-model/model-catalog/seed";
-import { sameClientType, sameEndpoint } from "@prismshadow/penguin-core/model-connection";
+import {
+  parseModelPricing,
+  resolveModelPricingRates,
+  roundPricingRate,
+  sameClientType,
+  sameEndpoint,
+} from "@prismshadow/penguin-core/model-connection";
 import type {
   PluginTables,
   CommandPolicyRule,
@@ -180,87 +189,224 @@ function optNum(v: unknown): number | undefined {
 function platformPricingTable(pricing: PlatformCatalogPricing): RawTable {
   return {
     unit: pricing.unit,
+    input: pricing.input,
     cache_read: pricing.cacheRead,
-    cache_write: pricing.cacheWrite,
+    ...(pricing.cacheWrite !== undefined ? { cache_write: pricing.cacheWrite } : {}),
     output: pricing.output,
+    ...(pricing.tiers !== undefined && pricing.tiers.length > 0
+      ? {
+          tiers: pricing.tiers.map((t) => ({
+            above_prompt_tokens: t.abovePromptTokens,
+            input: t.input,
+            cache_read: t.cacheRead,
+            ...(t.cacheWrite !== undefined ? { cache_write: t.cacheWrite } : {}),
+            output: t.output,
+          })),
+        }
+      : {}),
   };
 }
 
 function platformPricingMatches(value: unknown, pricing: PlatformCatalogPricing): boolean {
   const stored = asTable(value);
+  if (stored.unit !== pricing.unit) return false;
+  const dto = pricingDtoOf(stored);
+  if (dto === undefined) return false;
+  const dtoCw = dto.cacheWrite ?? dto.input;
+  const remoteCw = pricing.cacheWrite ?? pricing.input;
+  if (
+    dto.input !== pricing.input ||
+    dto.cacheRead !== pricing.cacheRead ||
+    dtoCw !== remoteCw ||
+    dto.output !== pricing.output
+  ) {
+    return false;
+  }
+  const storedTiers = dto.tiers ?? [];
+  const remoteTiers = pricing.tiers ?? [];
   return (
-    stored.unit === pricing.unit &&
-    stored.cache_read === pricing.cacheRead &&
-    stored.cache_write === pricing.cacheWrite &&
-    stored.output === pricing.output
+    storedTiers.length === remoteTiers.length &&
+    storedTiers.every((st, i) => {
+      const rt = remoteTiers[i]!;
+      return (
+        st.abovePromptTokens === rt.abovePromptTokens &&
+        st.input === rt.input &&
+        st.cacheRead === rt.cacheRead &&
+        (st.cacheWrite ?? st.input) === (rt.cacheWrite ?? rt.input) &&
+        st.output === rt.output
+      );
+    })
   );
 }
 
 /**
- * A stored `pricing` table as the three buckets, or undefined when it holds none: one present
- * bucket is a price, and a missing one reads as 0.
+ * A stored `pricing` table as `ModelPricingDto`, or undefined when it holds none:
+ * - On four-bucket entries (`input` present), `cacheWrite` stays omitted when `cache_write` was
+ *   omitted on disk so `GET -> PUT` round-trips preserve `input` inheritance.
+ * - On legacy three-bucket entries (`input` absent), `input` resolves to `cache_write ?? 0` and
+ *   `cacheWrite` carries `cache_write ?? 0` (preserving single-field `output`-only configs).
  */
 function pricingDtoOf(value: unknown): ModelPricingDto | undefined {
-  const pricing = asTable(value);
-  const cacheRead = optNum(pricing.cache_read);
-  const cacheWrite = optNum(pricing.cache_write);
-  const output = optNum(pricing.output);
-  if (cacheRead === undefined && cacheWrite === undefined && output === undefined) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined;
+  let parsed: ReturnType<typeof parseModelPricing>;
+  try {
+    const raw = asTable(value);
+    parsed = parseModelPricing("model", {
+      unit: raw.unit ?? "usd_per_mtok",
+      ...(raw.input !== undefined ? { input: raw.input } : {}),
+      ...(raw.cache_read !== undefined ? { cache_read: raw.cache_read } : {}),
+      ...(raw.cache_write !== undefined ? { cache_write: raw.cache_write } : {}),
+      ...(raw.output !== undefined ? { output: raw.output } : {}),
+      ...(raw.tiers !== undefined ? { tiers: raw.tiers } : {}),
+    });
+  } catch {
     return undefined;
   }
-  return { cacheRead: cacheRead ?? 0, cacheWrite: cacheWrite ?? 0, output: output ?? 0 };
-}
-
-/** The same three numbers, or both absent. */
-function samePricing(a: ModelPricingDto | undefined, b: ModelPricingDto | undefined): boolean {
-  if (a === undefined || b === undefined) return a === b;
-  return a.cacheRead === b.cacheRead && a.cacheWrite === b.cacheWrite && a.output === b.output;
-}
-
-/** A promotion's fraction off every bucket, rounded to six decimals the way `tieredRates` rounds. */
-function promotedRates(rates: PricingRates, discount: number): PricingRates {
-  const off = (v: number): number => Math.round(v * (1 - discount) * 1e6) / 1e6;
+  if (parsed === undefined) return undefined;
+  if (parsed.input !== undefined) {
+    return {
+      input: parsed.input,
+      cacheRead: parsed.cache_read,
+      ...(parsed.cache_write !== undefined ? { cacheWrite: parsed.cache_write } : {}),
+      output: parsed.output,
+      ...(parsed.tiers !== undefined && parsed.tiers.length > 0
+        ? {
+            tiers: parsed.tiers.map((t) => ({
+              abovePromptTokens: t.above_prompt_tokens,
+              input: t.input,
+              cacheRead: t.cache_read,
+              ...(t.cache_write !== undefined ? { cacheWrite: t.cache_write } : {}),
+              output: t.output,
+            })),
+          }
+        : {}),
+    };
+  }
+  const legacyCw = parsed.cache_write;
   return {
-    cacheRead: off(rates.cacheRead),
-    cacheWrite: off(rates.cacheWrite),
-    output: off(rates.output),
+    input: legacyCw ?? 0,
+    cacheRead: parsed.cache_read,
+    ...(legacyCw !== undefined ? { cacheWrite: legacyCw } : {}),
+    output: parsed.output,
+  };
+}
+
+/** Whether a request's pricing DTO and a stored pricing DTO represent the same rates and tiers. */
+function samePricing(a: ModelPricingInputDto | undefined, b: ModelPricingDto | undefined): boolean {
+  if (a === undefined || b === undefined) return a === b;
+  const aInput = a.input ?? a.cacheWrite ?? 0;
+  const aCw = a.cacheWrite ?? aInput;
+  const bCw = b.cacheWrite ?? b.input;
+  if (aInput !== b.input || a.cacheRead !== b.cacheRead || aCw !== bCw || a.output !== b.output) {
+    return false;
+  }
+  const aTiers = a.tiers ?? [];
+  const bTiers = b.tiers ?? [];
+  return (
+    aTiers.length === bTiers.length &&
+    aTiers.every((at, i) => {
+      const bt = bTiers[i]!;
+      return (
+        at.abovePromptTokens === bt.abovePromptTokens &&
+        at.input === bt.input &&
+        at.cacheRead === bt.cacheRead &&
+        (at.cacheWrite ?? at.input) === (bt.cacheWrite ?? bt.input) &&
+        at.output === bt.output
+      );
+    })
+  );
+}
+
+/** Scales a four-bucket rate object by `kept`, rounded once to six decimals. */
+function scalePricingRatesDto(rates: PricingRates, kept: number): PricingRates {
+  if (kept === 1) return rates;
+  return {
+    input: roundPricingRate(rates.input * kept),
+    cacheRead: roundPricingRate(rates.cacheRead * kept),
+    cacheWrite: roundPricingRate(rates.cacheWrite * kept),
+    output: roundPricingRate(rates.output * kept),
   };
 }
 
 /**
- * Both tiers of a price read from a Project's config.
- *
- * A scheduled row stores its PEAK price — the one number that is true whatever hour it is
- * written — and the reduced rate is derived here. Both are returned rather than one of them
- * chosen, because the caller prices a RANGE: a week that straddles a boundary holds Tokens of
- * both kinds, and each is billed at the rate it actually ran at. Choosing here would mean
- * pricing a finished week at whichever tier happened to be in force when someone opened the
- * page, which moves a settled number twice a day.
- *
- * The two tiers differ only while the stored price is still exactly the catalog's peak: once
- * the user has typed their own number, nothing here knows whether it is a peak rate, and
- * halving it would invent a discount. The models page's badge bails on the same condition, so
- * the card and the bill always agree about what this row costs.
+ * Resolves peak, off-peak, and prompt-length tier rates for a stored `ModelPricingDto` and
+ * optional promotion `discount`:
+ * - A scheduled off-peak discount applies ONLY while the stored base AND prompt-length tier rates
+ *   still match the built-in catalog's peak list rates.
+ * - Promotion `discount` and `offPeakDiscount` multiply into a single `kept` factor and round to
+ *   6 decimals once (`Math.round(v * kept * 1e6) / 1e6`), matching `effectivePricing` in `catalog.ts`.
  */
-function tieredRates(provider: string, modelId: string, rates: PricingRates): TieredRates {
+function buildTieredRates(
+  provider: string,
+  modelId: string,
+  dto: ModelPricingDto,
+  discount?: number,
+): TieredRates {
   const entry = catalogEntryFor(provider, modelId);
   const schedule = entry?.offPeakDiscount;
-  if (schedule === undefined || entry?.pricing === undefined)
-    return { peak: rates, offPeak: rates };
-  const peak = entry.pricing;
-  const untouched =
-    rates.cacheRead === peak.cache_read &&
-    rates.cacheWrite === peak.cache_write &&
-    rates.output === peak.output;
-  if (!untouched) return { peak: rates, offPeak: rates };
-  const off = (v: number): number => Math.round(v * (1 - schedule.rate) * 1e6) / 1e6;
+  let offPeakRate = 0;
+  if (schedule !== undefined && entry?.pricing !== undefined) {
+    const catBase = resolveModelPricingRates(entry.pricing, 0);
+    const dtoCw = dto.cacheWrite ?? dto.input;
+    const baseMatches =
+      dto.input === catBase.input &&
+      dto.cacheRead === catBase.cache_read &&
+      dtoCw === catBase.cache_write &&
+      dto.output === catBase.output;
+    const catTiers = entry.pricing.tiers ?? [];
+    const dtoTiers = dto.tiers ?? [];
+    const tiersMatch =
+      dtoTiers.length === catTiers.length &&
+      dtoTiers.every((dt, i) => {
+        const ct = catTiers[i]!;
+        return (
+          dt.abovePromptTokens === ct.above_prompt_tokens &&
+          dt.input === ct.input &&
+          dt.cacheRead === ct.cache_read &&
+          (dt.cacheWrite ?? dt.input) === (ct.cache_write ?? ct.input) &&
+          dt.output === ct.output
+        );
+      });
+    if (baseMatches && tiersMatch) {
+      offPeakRate = schedule.rate;
+    }
+  }
+  const promoKept = 1 - (discount ?? 0);
+  const peakKept = promoKept;
+  const offPeakKept = (1 - offPeakRate) * promoKept;
+
+  const baseRaw: PricingRates = {
+    input: dto.input,
+    cacheRead: dto.cacheRead,
+    cacheWrite: dto.cacheWrite ?? dto.input,
+    output: dto.output,
+  };
+  const peak = scalePricingRatesDto(baseRaw, peakKept);
+  const offPeak = offPeakRate > 0 ? scalePricingRatesDto(baseRaw, offPeakKept) : peak;
+
+  let tiers: PromptTierRates[] | undefined;
+  if (dto.tiers !== undefined && dto.tiers.length > 0) {
+    tiers = dto.tiers.map((t) => {
+      const raw: PricingRates = {
+        input: t.input,
+        cacheRead: t.cacheRead,
+        cacheWrite: t.cacheWrite ?? t.input,
+        output: t.output,
+      };
+      const tPeak = scalePricingRatesDto(raw, peakKept);
+      const tOffPeak = offPeakRate > 0 ? scalePricingRatesDto(raw, offPeakKept) : tPeak;
+      return {
+        abovePromptTokens: t.abovePromptTokens,
+        peak: tPeak,
+        offPeak: tOffPeak,
+      };
+    });
+  }
+
   return {
-    peak: rates,
-    offPeak: {
-      cacheRead: off(rates.cacheRead),
-      cacheWrite: off(rates.cacheWrite),
-      output: off(rates.output),
-    },
+    peak,
+    offPeak,
+    ...(tiers !== undefined ? { tiers } : {}),
   };
 }
 
@@ -1295,17 +1441,13 @@ export class ProjectConfigService implements ProjectConfigStore {
   ): Promise<TieredRates | undefined> {
     const raw = await this.readRaw(projectId);
     const entry = asArray(raw.models).find((m) => entryMatches(m, provider, modelId));
-    const rates = pricingDtoOf(
+    const dto = pricingDtoOf(
       entry === undefined ? retainedCatalogPricing(provider, modelId) : entry.pricing,
     );
-    if (rates === undefined) return undefined;
-    const tiered = tieredRates(provider, modelId, rates);
-    const discount = this.promotions?.get(projectId, provider, modelId);
-    if (discount === undefined) return tiered;
-    return {
-      peak: promotedRates(tiered.peak, discount),
-      offPeak: promotedRates(tiered.offPeak, discount),
-    };
+    if (dto === undefined) return undefined;
+    const discount =
+      entry !== undefined ? this.promotions?.get(projectId, provider, modelId) : undefined;
+    return buildTieredRates(provider, modelId, dto, discount);
   }
 
   /**
@@ -2014,6 +2156,19 @@ export class ProjectConfigService implements ProjectConfigStore {
       const prev = prevModels.find((m) => entryMatches(m, prevRef.provider, prevRef.modelId)) ?? {};
       // An omitted promotion survives only on the row it was taken off, at the price it was
       // taken off: a renamed row is another row, and a changed price is not that price.
+      // When a legacy 3-bucket client (`pricing.input === undefined`) submits a whole-table PUT
+      // without changing the 3 fields it knows (`cacheRead`, `cacheWrite`, `output`), preserve the
+      // stored 4-bucket `input` and `tiers` so unrelated legacy edits never strip modern pricing.
+      const prevPricingDto = pricingDtoOf(prev.pricing);
+      const preserveModernFromLegacyPut =
+        entry.pricing !== undefined &&
+        entry.pricing.input === undefined &&
+        entry.pricing.tiers === undefined &&
+        prevPricingDto !== undefined &&
+        asTable(prev.pricing).input !== undefined &&
+        entry.pricing.cacheRead === prevPricingDto.cacheRead &&
+        (entry.pricing.cacheWrite ?? 0) === (prevPricingDto.cacheWrite ?? prevPricingDto.input) &&
+        entry.pricing.output === prevPricingDto.output;
       promotionPlan.push({
         provider: entry.provider,
         modelId: entry.modelId,
@@ -2021,7 +2176,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         keep:
           entry.discount === undefined &&
           renamedFrom === undefined &&
-          samePricing(entry.pricing, pricingDtoOf(prev.pricing)),
+          (preserveModernFromLegacyPut || samePricing(entry.pricing, prevPricingDto)),
       });
       const next: RawTable = { ...prev, provider: entry.provider, model_id: entry.modelId };
       delete next.context_window;
@@ -2063,13 +2218,36 @@ export class ProjectConfigService implements ProjectConfigStore {
       if (entry.maxTokens !== undefined) next.max_tokens = entry.maxTokens;
       // Off by default: only `true` is written to disk (absent = off); omitted or false clears the annotation.
       if (entry.fastMode === true) next.fast_mode = true;
-      if (entry.pricing !== undefined) {
-        next.pricing = {
-          unit: "usd_per_mtok",
-          cache_read: entry.pricing.cacheRead,
-          cache_write: entry.pricing.cacheWrite,
-          output: entry.pricing.output,
-        };
+      if (preserveModernFromLegacyPut) {
+        next.pricing = structuredClone(prev.pricing);
+      } else if (entry.pricing !== undefined) {
+        const p = entry.pricing;
+        let normalizedPricing: RawTable | undefined;
+        try {
+          normalizedPricing = parseModelPricing(showRef(entry.provider, entry.modelId), {
+            unit: "usd_per_mtok",
+            ...(p.input !== undefined ? { input: p.input } : {}),
+            cache_read: p.cacheRead,
+            ...(p.cacheWrite !== undefined ? { cache_write: p.cacheWrite } : {}),
+            output: p.output,
+            ...(p.tiers !== undefined
+              ? {
+                  tiers: p.tiers.map((t) => ({
+                    above_prompt_tokens: t.abovePromptTokens,
+                    input: t.input,
+                    cache_read: t.cacheRead,
+                    ...(t.cacheWrite !== undefined ? { cache_write: t.cacheWrite } : {}),
+                    output: t.output,
+                  })),
+                }
+              : {}),
+          }) as unknown as RawTable;
+        } catch (err) {
+          throw badRequest((err as Error).message);
+        }
+        if (normalizedPricing !== undefined) {
+          next.pricing = normalizedPricing;
+        }
       }
       // The row's own credential — an override of its group's — added/removed on top of the
       // old value per the request (migrates automatically with the base entry when the key

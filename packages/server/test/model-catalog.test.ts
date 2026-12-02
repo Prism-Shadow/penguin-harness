@@ -20,8 +20,10 @@ import {
   userText,
   canonicalClientType,
   effectiveConnection,
+  isZeroModelPricing,
   providerConnectionShape,
   resolveEntryCredential,
+  resolveModelPricingRates,
   sameEndpoint,
 } from "@prismshadow/penguin-core";
 import type { ModelEntry, ProviderConnection, ProviderTable } from "@prismshadow/penguin-core";
@@ -527,14 +529,16 @@ describe("model-catalog", () => {
           expect(UNPRICED_TOOLS.has(m.modelId), ref).toBe(true);
           continue;
         }
-        const { cache_read, cache_write, output } = m.pricing;
-        expect(cache_read, ref).toBeLessThanOrEqual(cache_write);
-        for (const rate of [cache_read, cache_write, output]) {
+        expect(m.pricing.input, ref).toBeDefined();
+        const { input, cache_read, cache_write, output } = resolveModelPricingRates(m.pricing, 0);
+        expect(cache_read, ref).toBeLessThanOrEqual(input);
+        expect(input, ref).toBeLessThanOrEqual(cache_write);
+        for (const rate of [input, cache_read, cache_write, output]) {
           if (rate === 0) continue;
           expect(rate, ref).toBeGreaterThanOrEqual(MIN_RATE_USD_PER_MTOK);
           expect(rate, ref).toBeLessThanOrEqual(MAX_RATE_USD_PER_MTOK);
         }
-        expect(Math.max(cache_write, output), ref).toBeGreaterThan(0);
+        expect(Math.max(input, cache_write, output), ref).toBeGreaterThan(0);
         continue;
       }
       if (m.pricing === undefined) {
@@ -554,24 +558,52 @@ describe("model-catalog", () => {
         // recorded at $0 until the vendor prices it; TokenDance's dots-3-note-preview is the
         // one free row of its group.
         expect(m.pricing, m.modelId).toBeDefined();
-        expect([m.pricing!.cache_read, m.pricing!.cache_write, m.pricing!.output]).toEqual([
-          0, 0, 0,
-        ]);
+        expect(isZeroModelPricing(m.pricing!), m.modelId).toBe(true);
+        expect([
+          m.pricing!.input,
+          m.pricing!.cache_read,
+          m.pricing!.cache_write ?? 0,
+          m.pricing!.output,
+        ]).toEqual([0, 0, 0, 0]);
       } else {
         const ref = `${m.provider}/${m.modelId}`;
         expect(m.pricing, ref).toBeDefined();
         expect(m.pricing!.unit, ref).toBe("usd_per_mtok");
-        const { cache_read, cache_write, output } = m.pricing!;
-        // A cache hit never bills above a cache write, nor a write above the output: an
-        // argument-order slip in a row's buckets (a seller's list is rarely in the catalog's
-        // cache-read / cache-write / output order) fails here.
-        expect(cache_read, ref).toBeLessThanOrEqual(cache_write);
+        expect(m.pricing!.input, ref).toBeDefined();
+        const { input, cache_read, cache_write, output } = resolveModelPricingRates(m.pricing!, 0);
+        // A cache hit never bills above uncached input, uncached input never above a cache write,
+        // nor a write above the output: an argument-order slip in a row's buckets fails here.
+        expect(cache_read, ref).toBeLessThanOrEqual(input);
+        expect(input, ref).toBeLessThanOrEqual(cache_write);
         expect(cache_write, ref).toBeLessThanOrEqual(output);
         // Every billed bucket is a plausible USD-per-million-token rate: a per-token figure left
         // unconverted, or a slipped digit, falls outside the band.
-        for (const rate of [cache_read, cache_write, output]) {
+        for (const rate of [input, cache_read, cache_write, output]) {
           expect(rate, ref).toBeGreaterThanOrEqual(MIN_RATE_USD_PER_MTOK);
           expect(rate, ref).toBeLessThanOrEqual(MAX_RATE_USD_PER_MTOK);
+        }
+        if (m.pricing!.tiers !== undefined) {
+          expect(m.pricing!.tiers.length, ref).toBeGreaterThan(0);
+          let prevThreshold = 0;
+          for (const tier of m.pricing!.tiers) {
+            expect(Number.isInteger(tier.above_prompt_tokens), ref).toBe(true);
+            expect(tier.above_prompt_tokens, ref).toBeGreaterThan(prevThreshold);
+            expect(tier.above_prompt_tokens, ref).toBeLessThan(m.contextWindow!);
+            prevThreshold = tier.above_prompt_tokens;
+            const resolvedTier = resolveModelPricingRates(m.pricing!, tier.above_prompt_tokens + 1);
+            expect(resolvedTier.cache_read, ref).toBeLessThanOrEqual(resolvedTier.input);
+            expect(resolvedTier.input, ref).toBeLessThanOrEqual(resolvedTier.cache_write);
+            expect(resolvedTier.cache_write, ref).toBeLessThanOrEqual(resolvedTier.output);
+            for (const rate of [
+              resolvedTier.input,
+              resolvedTier.cache_read,
+              resolvedTier.cache_write,
+              resolvedTier.output,
+            ]) {
+              expect(rate, ref).toBeGreaterThanOrEqual(MIN_RATE_USD_PER_MTOK);
+              expect(rate, ref).toBeLessThanOrEqual(MAX_RATE_USD_PER_MTOK);
+            }
+          }
         }
       }
       // A context window is a whole number of tokens no model of the catalog's generation is
@@ -615,9 +647,10 @@ describe("model-catalog", () => {
       expect(m.clientType, m.modelId).toBe("openai-chat-vllm-adapter");
       // Nobody bills per token: the user runs the server. Zero is a real rate here, not a
       // missing one — see the pricing test.
-      expect([m.pricing?.cache_read, m.pricing?.cache_write, m.pricing?.output], m.modelId).toEqual(
-        [0, 0, 0],
-      );
+      expect([m.pricing?.input, m.pricing?.cache_read, m.pricing?.output], m.modelId).toEqual([
+        0, 0, 0,
+      ]);
+      expect(m.pricing?.cache_write, m.modelId).toBeUndefined();
       expect(m.pricing!.unit, m.modelId).toBe("usd_per_mtok");
       // Chat Completions on the wire, but vLLM's own credentials: the client never reads
       // OPENAI_*.
@@ -653,10 +686,10 @@ describe("model-catalog", () => {
     for (const e of preset) {
       const effective = storedConnection(e);
       expect(effective.clientType, e.model_id).toBe("openai-chat-vllm-adapter");
-      expect(
-        [e.pricing?.cache_read, e.pricing?.cache_write, e.pricing?.output],
-        e.model_id,
-      ).toEqual([0, 0, 0]);
+      expect([e.pricing?.input, e.pricing?.cache_read, e.pricing?.output], e.model_id).toEqual([
+        0, 0, 0,
+      ]);
+      expect(e.pricing?.cache_write, e.model_id).toBeUndefined();
       expect(effective.baseUrl, e.model_id).toBe("http://127.0.0.1:8000/v1");
       expect([e.client_type, e.base_url], e.model_id).toEqual([undefined, undefined]);
     }
@@ -843,12 +876,71 @@ describe("model-catalog", () => {
     for (const m of MODEL_CATALOG.filter(
       (row) => row.offPeakDiscount === undefined && row.pricing,
     )) {
-      const billed = effectivePricing(m)!;
-      for (const k of ["cache_read", "cache_write", "output"] as const) {
+      const base = resolveModelPricingRates(m.pricing!, 0);
+      const billed = resolveModelPricingRates(effectivePricing(m)!, 0);
+      for (const k of ["input", "cache_read", "cache_write", "output"] as const) {
         expect(billed[k], `${m.provider}/${m.modelId} ${k}`).toBeCloseTo(
-          m.pricing![k] * (1 - (m.discount ?? 0)),
+          base[k] * (1 - (m.discount ?? 0)),
           5,
         );
+      }
+      for (const tier of m.pricing!.tiers ?? []) {
+        const tierBase = resolveModelPricingRates(m.pricing!, tier.above_prompt_tokens + 1);
+        const tierBilled = resolveModelPricingRates(
+          effectivePricing(m)!,
+          tier.above_prompt_tokens + 1,
+        );
+        for (const k of ["input", "cache_read", "cache_write", "output"] as const) {
+          expect(tierBilled[k], `${m.provider}/${m.modelId} tier ${k}`).toBeCloseTo(
+            tierBase[k] * (1 - (m.discount ?? 0)),
+            5,
+          );
+        }
+      }
+    }
+  });
+
+  it("separates explicit cache-write surcharges from implicit-caching vendors and declares long-context prompt tiers", () => {
+    // Explicit cache-creation rows carry a distinct cache_write rate above input; implicit
+    // caching vendors omit cache_write so uncached and cache-creation tokens share input.
+    const sonnet = catalogEntryFor("anthropic", "claude-sonnet-4-6")!;
+    expect(sonnet.pricing).toEqual({
+      unit: "usd_per_mtok",
+      input: 3,
+      cache_read: 0.3,
+      cache_write: 3.75,
+      output: 15,
+    });
+    const gpt61Sol = catalogEntryFor("openai", "gpt-6.1-sol")!;
+    expect(gpt61Sol.pricing).toEqual({
+      unit: "usd_per_mtok",
+      input: 2,
+      cache_read: 0.1,
+      cache_write: 2.5,
+      output: 10,
+      tiers: [
+        { above_prompt_tokens: 272_000, input: 4, cache_read: 0.2, cache_write: 5, output: 15 },
+      ],
+    });
+    const gpt54 = catalogEntryFor("openai", "gpt-5.4")!;
+    expect(gpt54.pricing).toEqual({
+      unit: "usd_per_mtok",
+      input: 2.5,
+      cache_read: 0.25,
+      output: 15,
+      tiers: [{ above_prompt_tokens: 272_000, input: 5, cache_read: 0.5, output: 22.5 }],
+    });
+    const geminiPro = catalogEntryFor("google", "gemini-3.1-pro-preview")!;
+    expect(geminiPro.pricing).toEqual({
+      unit: "usd_per_mtok",
+      input: 2,
+      cache_read: 0.2,
+      output: 12,
+      tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 18 }],
+    });
+    for (const provider of ["google", "deepseek", "xai", "moonshot", "zhipu", "vllm"]) {
+      for (const m of MODEL_CATALOG.filter((row) => row.provider === provider && row.pricing)) {
+        expect(m.pricing!.cache_write, `${provider}/${m.modelId}`).toBeUndefined();
       }
     }
   });
@@ -1314,16 +1406,32 @@ describe("off-peak schedules", () => {
         rows.map(ref),
       );
       for (const m of rows) {
-        const atPeak = effectivePricing(m, peak)!;
-        const atOff = effectivePricing(m, offPeak)!;
-        for (const k of ["cache_read", "cache_write", "output"] as const) {
+        const base = resolveModelPricingRates(m.pricing!, 0);
+        const atPeak = resolveModelPricingRates(effectivePricing(m, peak)!, 0);
+        const atOff = resolveModelPricingRates(effectivePricing(m, offPeak)!, 0);
+        for (const k of ["input", "cache_read", "cache_write", "output"] as const) {
           // A seller's promotion on top of the schedule comes off both tiers alike. Compared at
           // 1e-5: both sides round to six decimals independently.
-          expect(atPeak[k], `${ref(m)} ${k}`).toBeCloseTo(
-            m.pricing![k] * (1 - (m.discount ?? 0)),
-            5,
-          );
+          expect(atPeak[k], `${ref(m)} ${k}`).toBeCloseTo(base[k] * (1 - (m.discount ?? 0)), 5);
           expect(atOff[k] * 2, `${ref(m)} ${k}`).toBeCloseTo(atPeak[k], 5);
+        }
+        for (const tier of m.pricing!.tiers ?? []) {
+          const tierBase = resolveModelPricingRates(m.pricing!, tier.above_prompt_tokens + 1);
+          const tierPeak = resolveModelPricingRates(
+            effectivePricing(m, peak)!,
+            tier.above_prompt_tokens + 1,
+          );
+          const tierOff = resolveModelPricingRates(
+            effectivePricing(m, offPeak)!,
+            tier.above_prompt_tokens + 1,
+          );
+          for (const k of ["input", "cache_read", "cache_write", "output"] as const) {
+            expect(tierPeak[k], `${ref(m)} tier ${k}`).toBeCloseTo(
+              tierBase[k] * (1 - (m.discount ?? 0)),
+              5,
+            );
+            expect(tierOff[k] * 2, `${ref(m)} tier ${k}`).toBeCloseTo(tierPeak[k], 5);
+          }
         }
       }
     }
@@ -1421,9 +1529,10 @@ describe("off-peak schedules", () => {
   it("effectivePricing halves every bucket off-peak and leaves them at peak", () => {
     const m = MODEL_CATALOG.find((x) => x.offPeakDiscount === S && x.discount === undefined)!;
     expect(effectivePricing(m, beijing("2026-08-31T10:00"))).toEqual(m.pricing);
-    const off = effectivePricing(m, beijing("2026-08-31T20:00"))!;
-    for (const k of ["cache_read", "cache_write", "output"] as const) {
-      expect(off[k], k).toBeCloseTo(m.pricing![k] / 2, 5);
+    const base = resolveModelPricingRates(m.pricing!, 0);
+    const off = resolveModelPricingRates(effectivePricing(m, beijing("2026-08-31T20:00"))!, 0);
+    for (const k of ["input", "cache_read", "cache_write", "output"] as const) {
+      expect(off[k], k).toBeCloseTo(base[k] / 2, 5);
     }
   });
   it("every schedule is written in Beijing time, the one zone the badge's tooltip names", () => {

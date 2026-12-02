@@ -124,7 +124,7 @@ client_type = "openai-image"
 | `vision` | boolean | `true` | Whether the model accepts image input |
 | `max_tokens` | number | The agent's `model.max_tokens` | Per-model max output Tokens; overrides the agent's `model.max_tokens` when set |
 | `fast_mode` | boolean | Off | Per-model fast mode (the provider's premium faster serving tier) |
-| `pricing` | table | — | Three price buckets, `cache_read` / `cache_write` / `output`, in USD per million Tokens (`unit = "usd_per_mtok"`). Always the list price |
+| `pricing` | table | — | Four price buckets (`input`, `cache_read`, optional `cache_write`, `output`) and optional `tiers` (`above_prompt_tokens`) in USD per million Tokens (`unit = "usd_per_mtok"`). Always the list price |
 | `api_key` | string | The group key, where it reaches the entry; with none, the client's own environment variable when no `base_url` resolves or it is the client's default endpoint | Inline credential, this model's own |
 | `base_url` | string | The group's; with neither, the client's default endpoint | Custom base URL, this model's own |
 | `created_at` | string | — | When `api_key` was written (ISO 8601); a display field maintained by the interface layer |
@@ -157,8 +157,8 @@ context_window = 1000000
 
 [models.pricing]
 unit = "usd_per_mtok"
+input = 0.285714
 cache_read = 0.005714
-cache_write = 0.285714
 output = 1.142857
 
 [[models]]
@@ -169,7 +169,7 @@ vision = false
 api_key = "sk-or-..."
 ```
 
-The deepseek row stores no key and uses the group's; the openrouter row reaches the proxy set on its group with its group's protocol and a key of its own. `pricing.unit` is currently always `usd_per_mtok` (USD per million Tokens). The three buckets map onto the three counters of `token_usage`.
+The deepseek row stores no key and uses the group's; the openrouter row reaches the proxy set on its group with its group's protocol and a key of its own. `pricing.unit` is currently always `usd_per_mtok` (USD per million Tokens). The four buckets map onto `token_usage` (`input`, `cache_read`, `cache_write`, `output`); omitting `cache_write` bills cache creation at `input`, and optional `tiers = [{ above_prompt_tokens = …, input = …, cache_read = …, output = … }]` steps up rates per request when prompt Tokens exceed a threshold. Legacy three-bucket tables without `input` continue to load unchanged.
 
 Edit this file with the CLI (`penguin config model …`) or on the Web App's Models page.
 

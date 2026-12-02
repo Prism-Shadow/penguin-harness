@@ -45,16 +45,26 @@ export const MODEL_DIALOG_SLOTS: readonly ModelDialogSlot[] = [
 
 /** A field the dialog validates, in the order the dialog shows them. */
 export type ModelDialogField =
-  "modelId" | "baseUrl" | "contextWindow" | "maxTokens" | "cacheRead" | "cacheWrite" | "output";
+  | "modelId"
+  | "baseUrl"
+  | "contextWindow"
+  | "maxTokens"
+  | "input"
+  | "cacheRead"
+  | "cacheWrite"
+  | "output"
+  | "tiers";
 
 const FIELD_ORDER: readonly ModelDialogField[] = [
   "modelId",
   "baseUrl",
   "contextWindow",
   "maxTokens",
+  "input",
   "cacheRead",
   "cacheWrite",
   "output",
+  "tiers",
 ];
 
 /** Where each validated field sits; the model id is an identity field, never folded. */
@@ -63,9 +73,11 @@ const FIELD_SLOT: Readonly<Record<ModelDialogField, ModelDialogSlot | null>> = {
   baseUrl: "baseUrl",
   contextWindow: "limits",
   maxTokens: "limits",
+  input: "pricing",
   cacheRead: "pricing",
   cacheWrite: "pricing",
   output: "pricing",
+  tiers: "pricing",
 };
 
 /** The blocks inside the fold: the add dialog folds the connection and the test as well. */

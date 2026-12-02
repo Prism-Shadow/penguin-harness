@@ -650,7 +650,14 @@ export function useMainChatLifecycle(scope: ReturnType<typeof useMainChatTranscr
         const row = res.groups.find((g) => g.key === selected.sessionId);
         applyUsageFetch(costHoldRef.current, selected.sessionId, row ?? null);
         setUsageBuckets(
-          row ? { cacheRead: row.cacheRead, cacheWrite: row.cacheWrite, output: row.output } : null,
+          row
+            ? {
+                input: row.input,
+                cacheRead: row.cacheRead,
+                cacheWrite: row.cacheWrite,
+                output: row.output,
+              }
+            : null,
         );
         setUsageCostParts(row?.costParts ?? null);
         bumpUsageStamp((n) => n + 1);

@@ -358,6 +358,7 @@ export interface UsageDay {
   sessionId: string;
   provider: string;
   modelId: string;
+  input: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;
@@ -668,9 +669,23 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       ...(entry.pricing
         ? {
             pricing: {
+              input: entry.pricing.input ?? entry.pricing.cache_write ?? 0,
               cacheRead: entry.pricing.cache_read,
-              cacheWrite: entry.pricing.cache_write,
+              ...(entry.pricing.cache_write !== undefined
+                ? { cacheWrite: entry.pricing.cache_write }
+                : {}),
               output: entry.pricing.output,
+              ...(entry.pricing.tiers
+                ? {
+                    tiers: entry.pricing.tiers.map((t) => ({
+                      abovePromptTokens: t.above_prompt_tokens,
+                      input: t.input,
+                      cacheRead: t.cache_read,
+                      ...(t.cache_write !== undefined ? { cacheWrite: t.cache_write } : {}),
+                      output: t.output,
+                    })),
+                  }
+                : {}),
             },
           }
         : {}),
@@ -2072,8 +2087,9 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
     const busy = day % 7 !== 0 && day % 7 !== 6;
     const scale = busy ? 1 : 0.25;
     const docsRequests = Math.round((6 + rnd() * 14) * scale);
+    const input = Math.round(docsRequests * (1_200 + rnd() * 900));
     const cacheRead = Math.round(docsRequests * (18_000 + rnd() * 9_000));
-    const cacheWrite = Math.round(docsRequests * (2_000 + rnd() * 1_500));
+    const cacheWrite = Math.round(docsRequests * (1_200 + rnd() * 900));
     const output = Math.round(docsRequests * (900 + rnd() * 700));
     const failed = rnd() < 0.15 ? 1 : 0;
     const aborted = rnd() < 0.1 ? 1 : 0;
@@ -2083,6 +2099,7 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
       sessionId: day === 0 ? IDS.sessions.done : IDS.sessions.older[day % 4]!,
       provider: DEFAULT_MODEL.provider,
       modelId: DEFAULT_MODEL.modelId,
+      input,
       cacheRead,
       cacheWrite,
       output,
@@ -2099,8 +2116,9 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         sessionId: IDS.sessions.notes[day % 2]!,
         provider: "anthropic",
         modelId: "claude-sonnet-5",
+        input: Math.round(notesRequests * (600 + rnd() * 400)),
         cacheRead: Math.round(notesRequests * (12_000 + rnd() * 6_000)),
-        cacheWrite: Math.round(notesRequests * (1_500 + rnd() * 900)),
+        cacheWrite: Math.round(notesRequests * (1_200 + rnd() * 700)),
         output: Math.round(notesRequests * (1_400 + rnd() * 900)),
         requests: notesRequests,
         completed: notesRequests,
@@ -2117,8 +2135,9 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         sessionId: IDS.sessions.older[day % 4]!,
         provider: "openai",
         modelId: "gpt-image-2.5-flare",
+        input: images * 120,
         cacheRead: 0,
-        cacheWrite: images * 120,
+        cacheWrite: 0,
         output: images * 4_200,
         requests: images,
         completed: images,
@@ -2134,8 +2153,9 @@ export function buildFixtures(lang: Lang, now: number, embedded = false): DemoFi
         sessionId: day === 0 ? IDS.sessions.done : IDS.sessions.older[day % 4]!,
         provider: "deepseek",
         modelId: "deepseek-search",
+        input: searches * 1_000,
         cacheRead: 0,
-        cacheWrite: searches * 1_000,
+        cacheWrite: 0,
         output: 0,
         requests: searches,
         completed: searches,
@@ -2349,6 +2369,7 @@ export function amspTryStream(body: unknown, run: { lang: Lang; now: number }): 
   let clock = now;
   const at = (stepMs: number) => new Date((clock += stepMs)).toISOString();
   const usage = (output: number, total: number, cacheRead: number) => ({
+    input: Math.max(0, total - cacheRead - output),
     cache_read: cacheRead,
     cache_write: 0,
     output,

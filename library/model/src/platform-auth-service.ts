@@ -12,7 +12,7 @@ import { userAgent } from "@prismshadow/penguin-core";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import { PENGUIN_GO_PROVIDER_ID } from "./model-catalog/catalog.js";
 import { HttpError } from "@prismshadow/penguin-library-http";
-import type { DefaultModelOffer } from "./model.js";
+import type { DefaultModelOffer, ModelPricingTierDto } from "./model.js";
 import {
   PLATFORM_CLIENT_ID,
   type PlatformCatalogPricing,
@@ -113,16 +113,75 @@ function platformPrice(value: unknown, label: string): number {
   return value;
 }
 
+function platformPricingTiers(value: unknown, label: string): ModelPricingTierDto[] | undefined {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) {
+    throw new Error(`The platform returned invalid ${label} pricing tiers.`);
+  }
+  let prevThreshold = 0;
+  const tiers: ModelPricingTierDto[] = [];
+  for (let i = 0; i < value.length; i++) {
+    const raw = asRecord(value[i]);
+    const threshold = raw.abovePromptTokens ?? raw.above_prompt_tokens;
+    if (
+      typeof threshold !== "number" ||
+      !Number.isInteger(threshold) ||
+      threshold <= prevThreshold
+    ) {
+      throw new Error(`The platform returned invalid ${label} pricing tier threshold.`);
+    }
+    prevThreshold = threshold;
+    const rawCacheWrite = raw.cacheWrite !== undefined ? raw.cacheWrite : raw.cache_write;
+    tiers.push({
+      abovePromptTokens: threshold,
+      input: platformPrice(raw.input, `${label} tier ${i} input`),
+      cacheRead: platformPrice(
+        raw.cacheRead !== undefined ? raw.cacheRead : raw.cache_read,
+        `${label} tier ${i} cache read`,
+      ),
+      ...(rawCacheWrite !== undefined
+        ? { cacheWrite: platformPrice(rawCacheWrite, `${label} tier ${i} cache write`) }
+        : {}),
+      output: platformPrice(raw.output, `${label} tier ${i} output`),
+    });
+  }
+  return tiers.length > 0 ? tiers : undefined;
+}
+
 function platformPricing(value: unknown, label: string): PlatformCatalogPricing {
   const pricing = asRecord(value);
   if (pricing.unit !== "usd_per_mtok") {
     throw new Error(`The platform returned an unsupported ${label} pricing unit.`);
   }
+  const cacheRead = platformPrice(pricing.cacheRead, `${label} cache read`);
+  const output = platformPrice(pricing.output, `${label} output`);
+  const tiers = platformPricingTiers(pricing.tiers, label);
+  if (pricing.input !== undefined) {
+    const input = platformPrice(pricing.input, `${label} input`);
+    const cacheWrite =
+      pricing.cacheWrite !== undefined
+        ? platformPrice(pricing.cacheWrite, `${label} cache write`)
+        : undefined;
+    return {
+      unit: "usd_per_mtok",
+      input,
+      cacheRead,
+      ...(cacheWrite !== undefined ? { cacheWrite } : {}),
+      output,
+      ...(tiers !== undefined ? { tiers } : {}),
+    };
+  }
+  if (pricing.tiers !== undefined) {
+    throw new Error(`The platform returned ${label} pricing tiers without a base input price.`);
+  }
+  // Legacy three-bucket platform payload (`input` omitted): `cacheWrite` carried the uncached input rate.
+  const cacheWrite = platformPrice(pricing.cacheWrite, `${label} cache write`);
   return {
     unit: "usd_per_mtok",
-    cacheRead: platformPrice(pricing.cacheRead, `${label} cache read`),
-    cacheWrite: platformPrice(pricing.cacheWrite, `${label} cache write`),
-    output: platformPrice(pricing.output, `${label} output`),
+    input: cacheWrite,
+    cacheRead,
+    cacheWrite,
+    output,
   };
 }
 
@@ -150,12 +209,34 @@ function platformPromotion(
   }
   const discount = model.discount;
   const listPricing = platformPricing(model.listPricing, "list");
-  const close = (actual: number, list: number): boolean =>
-    Math.abs(actual - list * (1 - discount)) <= 1e-9 * Math.max(1, Math.abs(actual));
+  const close = (actual: number, list: number): boolean => {
+    const exact = list * (1 - discount);
+    const rounded6 = Math.round(exact * 1e6) / 1e6;
+    const tol = 1e-9 * Math.max(1, Math.abs(actual));
+    return Math.abs(actual - exact) <= tol || Math.abs(actual - rounded6) <= tol;
+  };
+  const billedCw = billed.cacheWrite ?? billed.input;
+  const listCw = listPricing.cacheWrite ?? listPricing.input;
+  const billedTiers = billed.tiers ?? [];
+  const listTiers = listPricing.tiers ?? [];
+  const tiersMatch =
+    billedTiers.length === listTiers.length &&
+    billedTiers.every((bt, idx) => {
+      const lt = listTiers[idx]!;
+      return (
+        bt.abovePromptTokens === lt.abovePromptTokens &&
+        close(bt.input, lt.input) &&
+        close(bt.cacheRead, lt.cacheRead) &&
+        close(bt.cacheWrite ?? bt.input, lt.cacheWrite ?? lt.input) &&
+        close(bt.output, lt.output)
+      );
+    });
   if (
+    !close(billed.input, listPricing.input) ||
     !close(billed.cacheRead, listPricing.cacheRead) ||
-    !close(billed.cacheWrite, listPricing.cacheWrite) ||
-    !close(billed.output, listPricing.output)
+    !close(billedCw, listCw) ||
+    !close(billed.output, listPricing.output) ||
+    !tiersMatch
   ) {
     throw new Error("The platform returned inconsistent discount metadata.");
   }

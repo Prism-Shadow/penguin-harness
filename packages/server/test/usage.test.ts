@@ -283,7 +283,7 @@ describe("usage-service (cost computed on the fly)", () => {
     const errors = wire(ErrorsRepo, { db: db });
     service = (now: Date) =>
       wire(UsageService, { usage: repo, errors, lookupPricing: lookup, clock: { now: () => now } });
-    pricing = { m1: { cacheRead: 0.3, cacheWrite: 3.75, output: 15 } };
+    pricing = { m1: { input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15 } };
   });
   afterEach(() => db.close());
 
@@ -317,10 +317,10 @@ describe("usage-service (cost computed on the fly)", () => {
     const REF = { provider: "deepseek", modelId: "deepseek-flash" };
     insert("2026-08-31", { ...REF, ts: "2026-08-31T01:30:00.000Z" });
     insert("2026-08-31", { ...REF, ts: "2026-08-31T12:00:00.000Z" });
-    pricing["deepseek-flash"] = { cacheRead: 1, cacheWrite: 2, output: 4 };
+    pricing["deepseek-flash"] = { input: 2, cacheRead: 1, cacheWrite: 2, output: 4 };
     const tiered = async () => ({
-      peak: { cacheRead: 1, cacheWrite: 2, output: 4 },
-      offPeak: { cacheRead: 0.5, cacheWrite: 1, output: 2 },
+      peak: { input: 2, cacheRead: 1, cacheWrite: 2, output: 4 },
+      offPeak: { input: 1, cacheRead: 0.5, cacheWrite: 1, output: 2 },
     });
     // One row's Tokens are cacheRead 10 / cacheWrite 1 / output 5, so the peak record costs
     // (10*1 + 1*2 + 5*4)/1e6 and the off-peak one exactly half of that.
@@ -352,8 +352,8 @@ describe("usage-service (cost computed on the fly)", () => {
       usage: repo,
       errors: wire(ErrorsRepo, { db: db }),
       lookupPricing: async () => ({
-        peak: { cacheRead: 1, cacheWrite: 2, output: 4 },
-        offPeak: { cacheRead: 0.5, cacheWrite: 1, output: 2 },
+        peak: { input: 2, cacheRead: 1, cacheWrite: 2, output: 4 },
+        offPeak: { input: 1, cacheRead: 0.5, cacheWrite: 1, output: 2 },
       }),
       clock: { now: () => new Date("2026-09-05T12:00:00Z") },
     });
@@ -391,7 +391,7 @@ describe("usage-service (cost computed on the fly)", () => {
     expect(before.summary.total.cost).toBeNull();
     expect(before.summary.total.hasUncosted).toBe(true);
 
-    pricing["m-late"] = { cacheRead: 1, cacheWrite: 1, output: 1 };
+    pricing["m-late"] = { input: 1, cacheRead: 1, cacheWrite: 1, output: 1 };
     const after = await svc.query("p1", { groupBy: "date" });
     expect(after.summary.total.cost).toBeCloseTo((10 + 1 + 5) / 1e6, 12);
     expect(after.summary.total.hasUncosted).toBe(false);
@@ -399,7 +399,7 @@ describe("usage-service (cost computed on the fly)", () => {
 
   it("group aggregation: date sorted descending; agent/model/session dimensions with agentId drill-down; folded across Models", async () => {
     const now = new Date("2026-07-06T10:00:00");
-    pricing.m2 = { cacheRead: 1, cacheWrite: 1, output: 1 };
+    pricing.m2 = { input: 1, cacheRead: 1, cacheWrite: 1, output: 1 };
     insert("2026-07-05", { agentId: "a1", sessionId: "s1", modelId: "m1" });
     insert("2026-07-06", { agentId: "a2", sessionId: "s2", modelId: "m2", total: 300 });
     insert("2026-07-06", { agentId: "a2", sessionId: "s3", modelId: "m1" });
@@ -425,7 +425,7 @@ describe("usage-service (cost computed on the fly)", () => {
 
   it("pricing is looked up for every reference the response prices, and only those", async () => {
     const now = new Date("2026-07-06T10:00:00");
-    pricing["m-old"] = { cacheRead: 1, cacheWrite: 1, output: 1 };
+    pricing["m-old"] = { input: 1, cacheRead: 1, cacheWrite: 1, output: 1 };
     insert("2026-07-06", { modelId: "m1" });
     // Inside the last 30 days but outside the requested range: no surviving aggregate
     // covers it, so it must not be priced — and must not perturb the ones that are.
@@ -446,6 +446,89 @@ describe("usage-service (cost computed on the fly)", () => {
     expect(res.summary.today.cost).toBeCloseTo(ROW_COST, 12);
     expect(res.groups[0]!.cost).toBeCloseTo(ROW_COST, 12);
     expect(res.series[0]!.cost).toBeCloseTo(ROW_COST, 12);
+  });
+
+  it("evaluates prompt-length tiers per individual attempt before summing, distinguishing ten 30k turns from one 250k turn and honoring exact T vs T+1 boundaries", async () => {
+    const SONNET = { provider: "anthropic", modelId: "claude-sonnet-4-6" };
+    const tieredLookup = async () => ({
+      peak: { input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15 },
+      offPeak: { input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15 },
+      tiers: [
+        {
+          abovePromptTokens: 200_000,
+          peak: { input: 6, cacheRead: 0.6, cacheWrite: 7.5, output: 22.5 },
+          offPeak: { input: 6, cacheRead: 0.6, cacheWrite: 7.5, output: 22.5 },
+        },
+      ],
+    });
+    const svc = wire(UsageService, {
+      usage: repo,
+      errors: wire(ErrorsRepo, { db: db }),
+      lookupPricing: tieredLookup,
+      clock: { now: () => new Date("2026-07-06T12:00:00Z") },
+    });
+
+    // Session s-short: 10 turns of 30k prompt tokens each (300k cumulative, every attempt <= 200k).
+    for (let i = 0; i < 10; i++) {
+      insert("2026-07-06", {
+        ...SONNET,
+        sessionId: "s-short",
+        input: 10_000,
+        cacheRead: 15_000,
+        cacheWrite: 5_000,
+        output: 1_000,
+        total: 31_000,
+      });
+    }
+    // Session s-long: 1 turn of 250k prompt tokens (> 200k -> tier rates).
+    insert("2026-07-06", {
+      ...SONNET,
+      sessionId: "s-long",
+      input: 50_000,
+      cacheRead: 150_000,
+      cacheWrite: 50_000,
+      output: 2_000,
+      total: 252_000,
+    });
+    // Exact boundary sessions: 200,000 stays on base tier; 200,001 selects tier 1.
+    insert("2026-07-06", {
+      ...SONNET,
+      sessionId: "s-boundary-base",
+      input: 50_000,
+      cacheRead: 100_000,
+      cacheWrite: 50_000,
+      output: 1_000,
+      total: 201_000,
+    });
+    insert("2026-07-06", {
+      ...SONNET,
+      sessionId: "s-boundary-tier",
+      input: 50_001,
+      cacheRead: 100_000,
+      cacheWrite: 50_000,
+      output: 1_000,
+      total: 201_001,
+    });
+
+    const bySession = await svc.query("p1", {
+      groupBy: "session",
+      from: "2026-07-06",
+      to: "2026-07-06",
+    });
+    const costOf = (sid: string) => bySession.groups.find((g) => g.key === sid)?.cost;
+    const expectedShort = 10 * ((10_000 * 3 + 15_000 * 0.3 + 5_000 * 3.75 + 1_000 * 15) / 1e6);
+    const expectedLong = (50_000 * 6 + 150_000 * 0.6 + 50_000 * 7.5 + 2_000 * 22.5) / 1e6;
+    const expectedBoundaryBase = (50_000 * 3 + 100_000 * 0.3 + 50_000 * 3.75 + 1_000 * 15) / 1e6;
+    const expectedBoundaryTier = (50_001 * 6 + 100_000 * 0.6 + 50_000 * 7.5 + 1_000 * 22.5) / 1e6;
+
+    expect(costOf("s-short")).toBeCloseTo(expectedShort, 10);
+    expect(costOf("s-long")).toBeCloseTo(expectedLong, 10);
+    expect(costOf("s-boundary-base")).toBeCloseTo(expectedBoundaryBase, 10);
+    expect(costOf("s-boundary-tier")).toBeCloseTo(expectedBoundaryTier, 10);
+    expect(bySession.summary.today.cost).toBeCloseTo(
+      expectedShort + expectedLong + expectedBoundaryBase + expectedBoundaryTier,
+      10,
+    );
   });
 
   it("from/to filter the groups", async () => {
@@ -532,8 +615,8 @@ describe("usage-service: tool requests in the Cost Center", () => {
   let db: DatabaseSync;
   let repo: UsageRepo;
   let svc: UsageService;
-  const CHAT = { cacheRead: 1, cacheWrite: 2, output: 4 };
-  const IMAGE = { cacheRead: 0, cacheWrite: 5, output: 30 };
+  const CHAT = { input: 2, cacheRead: 1, cacheWrite: 2, output: 4 };
+  const IMAGE = { input: 5, cacheRead: 0, cacheWrite: 5, output: 30 };
   const pricing: Record<string, PricingRates> = { chat: CHAT, image: IMAGE, search: CHAT };
   const DAY = "2026-07-06";
 
@@ -761,7 +844,7 @@ describe("usage-service series (zero-filled time-series buckets)", () => {
     const errors = wire(ErrorsRepo, { db: db });
     service = (now: Date) =>
       wire(UsageService, { usage: repo, errors, lookupPricing: lookup, clock: { now: () => now } });
-    pricing = { m1: { cacheRead: 0.3, cacheWrite: 3.75, output: 15 } };
+    pricing = { m1: { input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15 } };
   });
   afterEach(() => db.close());
 

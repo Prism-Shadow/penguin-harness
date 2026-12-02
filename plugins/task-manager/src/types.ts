@@ -49,6 +49,7 @@ export interface TaskProcessInfo extends TaskProcessUsage {
 
 /** The Tokens of nothing: a level that never ran. */
 export const NO_TOKENS: TaskTokens = {
+  input: 0,
   cacheRead: 0,
   cacheWrite: 0,
   output: 0,
@@ -59,6 +60,7 @@ export const NO_TOKENS: TaskTokens = {
 
 /** What one Session of the tree costs: its Turns' Tokens, summed over every model it ran. */
 export interface TaskTokens {
+  input: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;

@@ -140,7 +140,7 @@ describe("initialGroupId / entryRow: the opening focus", () => {
 
 describe("pickerRowTags: a row's marks", () => {
   const keys = (tags: { key: string }[]) => tags.map((t) => t.key);
-  const priced = { cacheRead: 0.3, cacheWrite: 3.75, output: 15 };
+  const priced = { input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15 };
 
   it("follows the model card's order: default, vision, fast, then the discount", () => {
     const m = {
@@ -162,7 +162,7 @@ describe("pickerRowTags: a row's marks", () => {
   });
 
   it("marks zero-cost rows free, and leaves unpriced ones unmarked", () => {
-    const free = { cacheRead: 0, cacheWrite: 0, output: 0 };
+    const free = { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 };
     const row = { provider: "custom", modelId: "a", vision: false };
     expect(keys(pickerRowTags({ ...row, pricing: free }, null))).toEqual(["free"]);
     expect(keys(pickerRowTags({ ...row, pricing: priced }, null))).toEqual([]);

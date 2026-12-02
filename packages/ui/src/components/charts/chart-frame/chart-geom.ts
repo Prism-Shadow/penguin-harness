@@ -26,8 +26,8 @@ export const PAD_R = 8;
 export const PAD_T = 10;
 export const PAD_B = 22;
 
-/** The daily Token chart's three buckets (bottom-to-top stacking order is output → cacheWrite → cacheRead). */
-export type TokenBucketKey = "cacheRead" | "cacheWrite" | "output";
+/** The daily Token chart's four buckets (bottom-to-top stacking order is output → cacheWrite → input → cacheRead). */
+export type TokenBucketKey = "input" | "cacheRead" | "cacheWrite" | "output";
 
 /** Right padding for charts that carry a right-hand percentage axis (the Token chart's cache-hit-rate overlay): room for a "100%" tick label. */
 export const PAD_R_AXIS = 34;
@@ -291,16 +291,16 @@ export function stackSegments(geom: ChartGeom, values: readonly number[]): Stack
   });
 }
 
-/** Stacking order: bottom-to-top output → cacheWrite → cacheRead (the Token kinds' own shades, darkest at the bottom). */
-const STACK_ORDER: readonly TokenBucketKey[] = ["output", "cacheWrite", "cacheRead"];
+/** Stacking order: bottom-to-top output → cacheWrite → input → cacheRead (the Token kinds' own shades, darkest at the bottom). */
+const STACK_ORDER: readonly TokenBucketKey[] = ["output", "cacheWrite", "input", "cacheRead"];
 
-/** A Token bar's three-segment stack (see stackSegments), keyed by bucket so the caller can look up color and label. */
+/** A Token bar's four-segment stack (see stackSegments), keyed by bucket so the caller can look up color and label. */
 export function barSegments(
   geom: ChartGeom,
-  p: { cacheRead: number; cacheWrite: number; output: number },
+  p: { input?: number; cacheRead: number; cacheWrite: number; output: number },
 ): BarSegment[] {
   return stackSegments(
     geom,
-    STACK_ORDER.map((key) => p[key]),
+    STACK_ORDER.map((key) => p[key] ?? 0),
   ).map((seg) => ({ ...seg, key: STACK_ORDER[seg.index]! }));
 }

@@ -2681,7 +2681,12 @@ describe("output TPS (request event pair timing)", () => {
     notifyTaskIdle(m);
     const stats = items(m).find((i) => i.kind === "task_stats") as TaskStatsItem;
     expect(stats.stats!.outputTps).toBe(300); // 900 / 3s
-    expect(stats.stats!.tokensByBucket).toEqual({ cacheRead: 0, cacheWrite: 0, output: 900 });
+    expect(stats.stats!.tokensByBucket).toEqual({
+      input: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      output: 900,
+    });
   });
 
   it("multiple request rounds in one Task accumulate duration; TPS is null without request pairs", () => {

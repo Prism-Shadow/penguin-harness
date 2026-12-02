@@ -133,11 +133,11 @@ export function compactionBadgeLabel(st: TraceTaskStats | undefined): string | n
 }
 
 /**
- * The three Token buckets (token_usage.request), zeroed. No `total` field: usage is always shown
- * broken down, and the total = input (cacheRead + cacheWrite) + output — there's no second
+ * The four Token buckets (token_usage.request), zeroed. No `total` field: usage is always shown
+ * broken down, and the total = input (input + cacheRead + cacheWrite) + output — there's no second
  * convention.
  */
-const zeroBuckets = (): Buckets => ({ cacheRead: 0, cacheWrite: 0, output: 0 });
+const zeroBuckets = (): Buckets => ({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0 });
 
 /** A round's timeline as the analysis gives it: everything a round draws without reading events. */
 interface TaskTimeline {
@@ -662,6 +662,7 @@ export function TraceFileBody({
       // scope** (including compaction rounds): every global figure is the sum
       // across rounds, and they must add up.
       for (const t of analysis.tasks) {
+        g.buckets.input = (g.buckets.input ?? 0) + (t.tokens.input ?? 0);
         g.buckets.cacheRead += t.tokens.cacheRead;
         g.buckets.cacheWrite += t.tokens.cacheWrite;
         g.buckets.output += t.tokens.output;

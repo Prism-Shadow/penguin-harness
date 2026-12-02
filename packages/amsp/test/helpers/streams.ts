@@ -28,6 +28,7 @@ export const model = (payload: Record<string, unknown>, origin?: string[]) =>
   rec("model_msg", payload, origin);
 
 export const counts = (output: number, total: number, cacheRead = 0): TokenCounts => ({
+  input: 0,
   cache_read: cacheRead,
   cache_write: 0,
   output,

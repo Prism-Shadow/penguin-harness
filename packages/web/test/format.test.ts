@@ -161,9 +161,19 @@ describe("cacheHitRate (shared by the Trace summaries and the Cost center's cach
     expect(formatPercent(cacheHitRate(999, 1))).toBe("100%"); // 99.9 rounds to 100% at whole-percent precision
   });
 
-  it("denominator 0 (no cache activity) yields null: the bubble omits the line, formatPercent shows —", () => {
+  it("denominator 0 (no prompt activity) yields null: the bubble omits the line, formatPercent shows —", () => {
     expect(cacheHitRate(0, 0)).toBeNull();
+    expect(cacheHitRate(0, 0, 0)).toBeNull();
     expect(formatPercent(cacheHitRate(0, 0))).toBe("—");
+  });
+
+  it("includes plain uncached input in the prompt denominator so zero-write cached turns never report 100%", () => {
+    // 800 cache hits + 200 plain uncached input + 0 cache writes = 80% hit rate, not 100%.
+    expect(cacheHitRate(800, 0, 200)).toBe(0.8);
+    expect(formatPercent(cacheHitRate(800, 0, 200))).toBe("80%");
+    // Uncached-only prompt with 0 cache reads and 0 cache writes = 0% hit rate, not null.
+    expect(cacheHitRate(0, 0, 500)).toBe(0);
+    expect(formatPercent(cacheHitRate(0, 0, 500))).toBe("0%");
   });
 });
 

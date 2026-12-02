@@ -1240,6 +1240,7 @@ export const en: GalleryStrings = {
         "--ui-chart-8": "slot 8 · spare",
         "--ui-chart-ref": "reference line",
         "--ui-chart-cache-read": "cache read",
+        "--ui-chart-input": "input",
         "--ui-chart-cache-write": "cache write",
         "--ui-chart-output": "output",
         "--ui-chart-grid": "grid",
@@ -1256,9 +1257,10 @@ export const en: GalleryStrings = {
       },
       donut: "Token donut",
       donutHint:
-        "Cache reads, cache writes and output; the ring's remainder warns as usage nears the limit.",
+        "Cache reads, uncached input, cache writes and output; the ring's remainder warns as usage nears the limit.",
       donutLabels: {
         usage: "Context usage",
+        input: "Input",
         cacheRead: "Cache read",
         cacheWrite: "Cache write",
         output: "Output",

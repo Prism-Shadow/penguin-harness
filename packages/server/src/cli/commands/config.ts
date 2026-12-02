@@ -2,7 +2,7 @@
  * `penguin config` — manages a Project's models, its groups' connections, the default model,
  * Agent-level vault environment variables, and UI language.
  *
- *   penguin config model add --provider <group> --model-id <upstream id> [--api-key <key> | --clear-api-key] [--base-url <url> | --clear-base-url] [--client-type <type> | --clear-client-type] [--context-window <n>] [--max-tokens <n>] [--vision | --no-vision] [--fast-mode | --no-fast-mode] [--price-cache-read <n>] [--price-cache-write <n>] [--price-output <n>] [--set-default] [--project-id <id>] [--root <dir>]
+ *   penguin config model add --provider <group> --model-id <upstream id> [--api-key <key> | --clear-api-key] [--base-url <url> | --clear-base-url] [--client-type <type> | --clear-client-type] [--context-window <n>] [--max-tokens <n>] [--vision | --no-vision] [--fast-mode | --no-fast-mode] [--price-input <n>] [--price-cache-read <n>] [--price-cache-write <n>] [--price-output <n>] [--set-default] [--project-id <id>] [--root <dir>]
  *   penguin config model add --provider <group> [--api-key <key> | --clear-api-key] [--base-url <url> | --clear-base-url] [--client-type <type> | --clear-client-type] [--project-id <id>] [--root <dir>]
  *   penguin config model default --provider <group> --model-id <upstream id> [--project-id <id>] [--root <dir>]
  *   penguin config model vision --provider <group> --model-id <upstream id> [--project-id <id>] [--root <dir>]

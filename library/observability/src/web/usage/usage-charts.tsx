@@ -83,6 +83,7 @@ export function Empty({ text }: { text?: string }) {
 
 /** Bucket name copy: S is a runtime live binding (switching language remounts the whole tree), so it must be read at render time and never cached at module scope. */
 function bucketLabel(key: TokenBucketKey): string {
+  if (key === "input") return S.usage.colInput;
   if (key === "cacheRead") return S.usage.colCacheRead;
   if (key === "cacheWrite") return S.usage.colCacheWrite;
   return S.usage.colOutput;
@@ -443,7 +444,7 @@ export function TokenBarChart({
   const [ref, width] = useChartWidth();
   if (series.length === 0 || series.every((p) => p.total === 0)) return <Empty />;
 
-  const sums = series.map((p) => p.cacheRead + p.cacheWrite + p.output);
+  const sums = series.map((p) => (p.input ?? 0) + p.cacheRead + p.cacheWrite + p.output);
   const max = Math.max(1, ...sums);
   const geom = makeGeom(series.length, max, width, PAD_R_AXIS);
   const rateGeom = makeRangeGeom(series.length, 0, 100, width, PAD_R_AXIS);
@@ -495,11 +496,11 @@ export function TokenBarChart({
             return (
               <>
                 <p className="text-gray-400">{bucketFullLabel(granularity, p.bucket)}</p>
-                {(["cacheRead", "cacheWrite", "output"] as const).map((k) =>
+                {(["cacheRead", "input", "cacheWrite", "output"] as const).map((k) =>
                   bubbleRow(
                     <ChartSwatch paint={tokenPaint(k)} />,
                     bucketLabel(k),
-                    humanizeTokens(p[k]),
+                    humanizeTokens(p[k] ?? 0),
                     key === k,
                   ),
                 )}
@@ -606,9 +607,10 @@ export function TokenLegend({
   });
   const items: LegendItem[] = [
     bucket("cacheRead", S.usage.colCacheRead),
+    bucket("input", S.usage.colInput),
     bucket("cacheWrite", S.usage.colCacheWrite),
     bucket("output", S.usage.colOutput),
-    // The curve's item wears a line-shaped swatch: it is a line on its own axis, not a fourth
+    // The curve's item wears a line-shaped swatch: it is a line on its own axis, not a fifth
     // stack segment.
     { key: "hitRate", label: S.usage.legendHitRate, paint: HIT_RATE_PAINT, shape: "dash" },
   ];

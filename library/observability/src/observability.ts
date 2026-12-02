@@ -21,6 +21,7 @@ import type {
   UsageSeriesModelSums,
   UsageToolModelSums,
   PeakTier,
+  PromptTier,
 } from "./repos/usage.js";
 import type {
   AbortPayload,
@@ -286,6 +287,7 @@ export interface UsageGroupRow {
   key: string;
   /** Provider group when groupBy=model (rows are broken down by (provider, modelId); unset for other dimensions). */
   provider?: string;
+  input: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;
@@ -303,7 +305,8 @@ export interface UsageGroupRow {
 
 export interface UsageSeriesPoint {
   bucket: string;
-  /** The Token buckets (`cacheRead` … `total`) are chat turns' only; requests and cost count tool requests too. */
+  /** The Token buckets (`input` … `total`) are chat turns' only; requests and cost count tool requests too. */
+  input: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;
@@ -375,23 +378,27 @@ export abstract class UsageStore {
     projectId: string,
     f?: UsageFilter,
     tiers?: readonly PeakTier[],
+    promptTiers?: readonly PromptTier[],
   ): UsageModelSums[];
   abstract groupsByModel(
     projectId: string,
     groupBy: UsageGroupBy,
     f?: UsageFilter,
     tiers?: readonly PeakTier[],
+    promptTiers?: readonly PromptTier[],
   ): UsageGroupModelSums[];
   abstract seriesByModel(
     projectId: string,
     granularity: UsageSeriesGranularity,
     f?: UsageFilter,
     tiers?: readonly PeakTier[],
+    promptTiers?: readonly PromptTier[],
   ): UsageSeriesModelSums[];
   abstract toolsByModel(
     projectId: string,
     f?: UsageFilter,
     tiers?: readonly PeakTier[],
+    promptTiers?: readonly PromptTier[],
   ): UsageToolModelSums[];
   abstract agentSeries(
     projectId: string,

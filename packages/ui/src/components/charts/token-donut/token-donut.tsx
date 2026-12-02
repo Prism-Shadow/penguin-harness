@@ -28,12 +28,14 @@ import { ChartArc } from "../marks/marks";
 export interface TokenDonutLabels {
   /** What the ratio is ("Context usage"). */
   usage: string;
+  input?: string;
   cacheRead: string;
   cacheWrite: string;
   output: string;
 }
 
 export function TokenDonut({
+  input = 0,
   cacheRead,
   cacheWrite,
   output,
@@ -43,6 +45,7 @@ export function TokenDonut({
   format = String,
   hint = true,
 }: {
+  input?: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;
@@ -56,7 +59,7 @@ export function TokenDonut({
   /** Whether the ring names itself and shows its figures on hover; false inside a control that does both. */
   hint?: boolean;
 }) {
-  const total = cacheRead + cacheWrite + output;
+  const total = input + cacheRead + cacheWrite + output;
   const strokeWidth = Math.max(2, Math.round(size * 0.16));
   const center = size / 2;
   const r = (size - strokeWidth) / 2;
@@ -75,6 +78,9 @@ export function TokenDonut({
         : "text-line-emphasis";
   const segs = [
     { key: "cacheRead", value: cacheRead, role: "cacheRead" as const, label: labels.cacheRead },
+    ...(labels.input !== undefined || input > 0
+      ? [{ key: "input", value: input, role: "input" as const, label: labels.input ?? "Input" }]
+      : []),
     { key: "cacheWrite", value: cacheWrite, role: "cacheWrite" as const, label: labels.cacheWrite },
     { key: "output", value: output, role: "output" as const, label: labels.output },
   ];

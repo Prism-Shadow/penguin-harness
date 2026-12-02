@@ -94,16 +94,18 @@ describe("builders", () => {
     ).toBe(false);
   });
 
-  it("adds token counts", () => {
+  it("adds token counts and normalizes omitted input on legacy records", () => {
     const a = { cache_read: 1, cache_write: 2, output: 3, total: 6 };
-    const b = { cache_read: 10, cache_write: 20, output: 30, total: 60 };
+    const b = { input: 5, cache_read: 10, cache_write: 20, output: 30, total: 65 };
     expect(addTokenCounts(a, b)).toEqual({
+      input: 5,
       cache_read: 11,
       cache_write: 22,
       output: 33,
-      total: 66,
+      total: 71,
     });
     expect(emptyTokenCounts()).toEqual({
+      input: 0,
       cache_read: 0,
       cache_write: 0,
       output: 0,

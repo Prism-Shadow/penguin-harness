@@ -31,6 +31,7 @@ export type ThinkingLevel = "none" | "low" | "medium" | "high" | "xhigh" | "max"
 export type Role = "user" | "assistant";
 
 export interface TokenCounts {
+  input?: number;
   cache_read: number;
   cache_write: number;
   output: number;

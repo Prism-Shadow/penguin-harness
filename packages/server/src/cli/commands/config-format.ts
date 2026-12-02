@@ -6,10 +6,12 @@
 import {
   effectiveConnection,
   providerConnectionShape,
+  resolveModelPricingRates,
   type ProviderConnection,
   type ConnectionSource,
   type EffectiveConnection,
   type ModelEntry,
+  type ModelPricing,
   type ProjectConfig,
 } from "@prismshadow/penguin-core";
 
@@ -35,6 +37,14 @@ function alignColumns<K extends string>(
 /** ` (provider)` after a value the row takes from its group's `[providers.<id>]`; nothing otherwise. */
 function sourceMark(source: ConnectionSource): string {
   return source === "provider" ? " (provider)" : "";
+}
+
+function formatPricingCell(pricing: ModelPricing | undefined): string {
+  if (pricing === undefined) return "";
+  const base = resolveModelPricingRates(pricing, 0);
+  const tierSuffix =
+    pricing.tiers !== undefined && pricing.tiers.length > 0 ? `+${pricing.tiers.length}t` : "";
+  return `price=${base.input}/${base.cache_read}/${base.cache_write}/${base.output}${tierSuffix}`;
 }
 
 /**
@@ -102,9 +112,7 @@ export function formatModelRows(
       client_type: effective.clientType
         ? `client_type=${effective.clientType}${sourceMark(effective.clientTypeSource)}`
         : "",
-      pricing: entry.pricing
-        ? `price=${entry.pricing.cache_read}/${entry.pricing.cache_write}/${entry.pricing.output}`
-        : "",
+      pricing: formatPricingCell(entry.pricing),
       api_key: `api_key=${displayedKey(entry, effective, cfg.providers?.[entry.provider], env)}`,
       base_url: effective.baseUrl
         ? `base_url=${effective.baseUrl}${sourceMark(effective.baseUrlSource)}`

@@ -358,6 +358,7 @@ interface TokenUsagePayload {
 }
 
 interface TokenCounts {
+  input?: number;             // plain uncached prompt tokens (absent on pre-0.2.18 Traces)
   cache_read: number;
   cache_write: number;
   output: number;

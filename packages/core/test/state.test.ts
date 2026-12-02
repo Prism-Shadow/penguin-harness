@@ -44,6 +44,7 @@ import {
   resetSystemConfigToDefaults,
   getModel,
   isValidVaultKey,
+  isZeroModelPricing,
   loadAgentState,
   loadProjectConfig,
   memoryDir,
@@ -55,6 +56,7 @@ import {
   removeVaultEntry,
   renderProjectConfigToml,
   resolveEntryCredential,
+  resolveModelPricingRates,
   resolveModelRef,
   resolveRoot,
   saveProjectConfig,
@@ -1377,6 +1379,137 @@ describe("project-config round trip", () => {
       cache_write: 3.75,
       output: 20,
     });
+  });
+
+  it("persists 4-bucket pricing with optional cache_write and prompt-length tiers, keeping omitted cache_write inherited from input across partial upserts", async () => {
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "openai",
+      model_id: "gpt-5.4",
+      pricing: {
+        input: 2.5,
+        cache_read: 0.25,
+        output: 15,
+        tiers: [{ above_prompt_tokens: 272_000, input: 5, cache_read: 0.5, output: 22.5 }],
+      },
+    });
+    // Partial upsert of `input` alone keeps `cache_write` omitted so it inherits the new `input` = 3,
+    // and preserves existing `tiers`.
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "openai",
+      model_id: "gpt-5.4",
+      pricing: { input: 3 },
+    });
+    const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    const stored = getModel(loaded, { provider: "openai", model_id: "gpt-5.4" })?.pricing;
+    expect(stored).toEqual({
+      unit: "usd_per_mtok",
+      input: 3,
+      cache_read: 0.25,
+      output: 15,
+      tiers: [{ above_prompt_tokens: 272_000, input: 5, cache_read: 0.5, output: 22.5 }],
+    });
+    expect(resolveModelPricingRates(stored!, 272_000)).toEqual({
+      input: 3,
+      cache_read: 0.25,
+      cache_write: 3,
+      output: 15,
+    });
+    expect(resolveModelPricingRates(stored!, 272_001)).toEqual({
+      input: 5,
+      cache_read: 0.5,
+      cache_write: 5,
+      output: 22.5,
+    });
+  });
+
+  it("normalizes legacy 3-bucket and single-field output-only TOML pricing at read time, and rejects unordered tiers", async () => {
+    const file = projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(
+      file,
+      [
+        "[[models]]",
+        'provider = "custom"',
+        'model_id = "legacy-three"',
+        "[models.pricing]",
+        'unit = "usd_per_mtok"',
+        "cache_read = 0.3",
+        "cache_write = 3.75",
+        "output = 15",
+        "",
+        "[[models]]",
+        'provider = "custom"',
+        'model_id = "output-only"',
+        "[models.pricing]",
+        'unit = "usd_per_mtok"',
+        "output = 12",
+      ].join("\n"),
+      "utf8",
+    );
+    const loaded = await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID);
+    const three = getModel(loaded, { provider: "custom", model_id: "legacy-three" })!.pricing!;
+    const outOnly = getModel(loaded, { provider: "custom", model_id: "output-only" })!.pricing!;
+    expect(resolveModelPricingRates(three, 10_000)).toEqual({
+      input: 3.75,
+      cache_read: 0.3,
+      cache_write: 3.75,
+      output: 15,
+    });
+    expect(resolveModelPricingRates(outOnly, 10_000)).toEqual({
+      input: 0,
+      cache_read: 0,
+      cache_write: 0,
+      output: 12,
+    });
+    // Adding `input` onto a legacy `output`-only entry inherits `cache_write` from the new `input`.
+    await addModel(tmpRoot, DEFAULT_PROJECT_ID, {
+      provider: "custom",
+      model_id: "output-only",
+      pricing: { input: 2 },
+    });
+    const upgradedOutOnly = getModel(await loadProjectConfig(tmpRoot, DEFAULT_PROJECT_ID), {
+      provider: "custom",
+      model_id: "output-only",
+    })!.pricing!;
+    expect(resolveModelPricingRates(upgradedOutOnly, 10_000)).toEqual({
+      input: 2,
+      cache_read: 0,
+      cache_write: 2,
+      output: 12,
+    });
+
+    // Free detection checks every tier, not just the base rates.
+    expect(
+      isZeroModelPricing({
+        unit: "usd_per_mtok",
+        input: 0,
+        cache_read: 0,
+        output: 0,
+        tiers: [{ above_prompt_tokens: 100_000, input: 1, cache_read: 0.1, output: 2 }],
+      }),
+    ).toBe(false);
+
+    // Non-ascending or non-integer tier thresholds are rejected cleanly.
+    expect(() =>
+      projectConfigFromTable(file, {
+        models: [
+          {
+            provider: "custom",
+            model_id: "bad-tiers",
+            pricing: {
+              unit: "usd_per_mtok",
+              input: 1,
+              cache_read: 0.1,
+              output: 2,
+              tiers: [
+                { above_prompt_tokens: 200_000, input: 2, cache_read: 0.2, output: 4 },
+                { above_prompt_tokens: 128_000, input: 3, cache_read: 0.3, output: 6 },
+              ],
+            },
+          },
+        ],
+      }),
+    ).toThrow(/strictly increasing/);
   });
 
   it("setDefaultModel updates and persists a pair reference", async () => {

@@ -334,8 +334,8 @@ describe("models preset & catalog enrichment", () => {
     const promoted = catalogEntryFor("tokendance", "glm-5.3-flash")!;
     expect(pick(body, "tokendance", "glm-5.3-flash")).toMatchObject({
       pricing: {
+        input: promoted.pricing!.input!,
         cacheRead: promoted.pricing!.cache_read,
-        cacheWrite: promoted.pricing!.cache_write,
         output: promoted.pricing!.output,
       },
       discount: promoted.discount,
@@ -348,8 +348,8 @@ describe("models preset & catalog enrichment", () => {
     // An undiscounted row is preset at its list price, unchanged, and reports no discount.
     const plain = catalogEntryFor("tokendance", "hy4-preview")!;
     expect(pick(body, "tokendance", "hy4-preview").pricing).toEqual({
+      input: plain.pricing!.input!,
       cacheRead: plain.pricing!.cache_read,
-      cacheWrite: plain.pricing!.cache_write,
       output: plain.pricing!.output,
     });
     expect(pick(body, "tokendance", "hy4-preview")).not.toHaveProperty("discount");
@@ -895,7 +895,7 @@ describe("models preset & catalog enrichment", () => {
     // the file, not the catalog, so a $0 free-tier row keeps costing 0 rather than going
     // "unknown".
     expect(orphan.contextWindow).toBe(262144);
-    expect(orphan.pricing).toEqual({ cacheRead: 0, cacheWrite: 0, output: 0 });
+    expect(orphan.pricing).toEqual({ input: 0, cacheRead: 0, cacheWrite: 0, output: 0 });
     expect(orphan.vision).toBe(false);
     expect(orphan.clientType).toBe("openai-chat");
     // It still carries the gateway's endpoint, so it gets no environment fallback.
@@ -1442,11 +1442,15 @@ describe("model-reference rekeying and the connectivity test", () => {
         ? {
             pricing:
               m.provider === "deepseek" && m.modelId === "deepseek-flash"
-                ? { cacheRead: 1, cacheWrite: 2, output: 3 }
+                ? { input: 2, cacheRead: 1, cacheWrite: 2, output: 3 }
                 : {
+                    input: m.pricing.input,
                     cacheRead: m.pricing.cacheRead,
-                    cacheWrite: m.pricing.cacheWrite,
+                    ...(m.pricing.cacheWrite !== undefined
+                      ? { cacheWrite: m.pricing.cacheWrite }
+                      : {}),
                     output: m.pricing.output,
+                    ...(m.pricing.tiers !== undefined ? { tiers: m.pricing.tiers } : {}),
                   },
           }
         : {}),
@@ -1455,7 +1459,7 @@ describe("model-reference rekeying and the connectivity test", () => {
     const svc = wire(ProjectConfigService, { paths: { root: t.root } });
     // Nothing here knows whether 3 is a peak rate, so halving it would invent a discount: the
     // two tiers collapse to the typed number and the split costs a row and changes nothing.
-    const typed = { cacheRead: 1, cacheWrite: 2, output: 3 };
+    const typed = { input: 2, cacheRead: 1, cacheWrite: 2, output: 3 };
     expect(await svc.getPricing(projectId, "deepseek", "deepseek-flash")).toEqual({
       peak: typed,
       offPeak: typed,
@@ -1468,8 +1472,9 @@ describe("model-reference rekeying and the connectivity test", () => {
     // Seeded with the Project: TokenDance's glm-5.3-flash is on 10% off.
     const list = catalogEntryFor("tokendance", "glm-5.3-flash")!.pricing!;
     const promoted = {
+      input: off(list.input!, 0.1),
       cacheRead: off(list.cache_read, 0.1),
-      cacheWrite: off(list.cache_write, 0.1),
+      cacheWrite: off(list.cache_write ?? list.input!, 0.1),
       output: off(list.output, 0.1),
     };
     expect(await svc.getPricing(projectId, "tokendance", "glm-5.3-flash")).toEqual({
@@ -1486,8 +1491,8 @@ describe("model-reference rekeying and the connectivity test", () => {
           provider: "deepseek",
           modelId: "deepseek-v4-flash",
           pricing: {
+            input: peak.input!,
             cacheRead: peak.cache_read,
-            cacheWrite: peak.cache_write,
             output: peak.output,
           },
           discount: 0.2,
@@ -2484,6 +2489,7 @@ describe("preset sync: add new models / restore defaults", () => {
     // The table is the presets again — no retired row among them — and nothing else moved.
     expect(body.models.map(pairKey).sort()).toEqual([...catalogPairs].sort());
     expect(pick(body, "deepseek", "deepseek-flash").pricing).toEqual({
+      input: 2,
       cacheRead: 1,
       cacheWrite: 2,
       output: 3,
@@ -2538,8 +2544,11 @@ describe("preset sync: add new models / restore defaults", () => {
     const added = pick(body, "tokendance", "deepseek-v4.1-flash");
     // Stored at its peak list price, with the seller's promotion beside it.
     expect(added.pricing).toEqual({
+      input: scheduled.pricing!.input!,
       cacheRead: scheduled.pricing!.cache_read,
-      cacheWrite: scheduled.pricing!.cache_write,
+      ...(scheduled.pricing!.cache_write !== undefined
+        ? { cacheWrite: scheduled.pricing!.cache_write }
+        : {}),
       output: scheduled.pricing!.output,
     });
     expect(added.discount).toBe(scheduled.discount);
@@ -3133,5 +3142,132 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
     expect(typeof getBody.updatedAt).toBe("string");
     // Reads don't bump it: still the PUT's write time (same file mtime).
     expect(Date.parse(getBody.updatedAt!)).toBeGreaterThanOrEqual(Date.parse(putBody.updatedAt!));
+  });
+
+  it("PUT/GET pricing round-trips 4-bucket rates, omitted cacheWrite inheritance, prompt-length tiers, and legacy 3-bucket payloads", async () => {
+    const modelsUrl = `/api/projects/${projectId}/models`;
+    const put = await api.put(modelsUrl, {
+      models: [
+        {
+          provider: "custom",
+          modelId: "implicit-tiered",
+          clientType: "openai-chat",
+          pricing: {
+            input: 2.5,
+            cacheRead: 0.25,
+            output: 15,
+            tiers: [{ abovePromptTokens: 272_000, input: 5, cacheRead: 0.5, output: 22.5 }],
+          },
+        },
+        {
+          provider: "custom",
+          modelId: "legacy-client",
+          clientType: "ant-messages",
+          pricing: { cacheRead: 0.3, cacheWrite: 3.75, output: 15 },
+        },
+      ],
+    });
+    expect(put.status).toBe(200);
+    const body = (await put.json()) as ModelsResponse;
+    // Omitted cacheWrite stays omitted across GET so saving again preserves input inheritance.
+    expect(pick(body, "custom", "implicit-tiered").pricing).toEqual({
+      input: 2.5,
+      cacheRead: 0.25,
+      output: 15,
+      tiers: [{ abovePromptTokens: 272_000, input: 5, cacheRead: 0.5, output: 22.5 }],
+    });
+    // Legacy 3-bucket PUT normalizes input to cacheWrite on write.
+    expect(pick(body, "custom", "legacy-client").pricing).toEqual({
+      input: 3.75,
+      cacheRead: 0.3,
+      cacheWrite: 3.75,
+      output: 15,
+    });
+
+    // Non-ascending tier thresholds are rejected with 400 before writing.
+    const bad = await api.put(modelsUrl, {
+      models: [
+        {
+          provider: "custom",
+          modelId: "bad-tiers",
+          clientType: "openai-chat",
+          pricing: {
+            input: 1,
+            cacheRead: 0.1,
+            output: 2,
+            tiers: [
+              { abovePromptTokens: 200_000, input: 2, cacheRead: 0.2, output: 4 },
+              { abovePromptTokens: 200_000, input: 3, cacheRead: 0.3, output: 6 },
+            ],
+          },
+        },
+      ],
+    });
+    expect(bad.status).toBe(400);
+
+    // Editing a scheduled model's prompt-length tiers disables automatic off-peak halving, while
+    // an explicit promotion discount still scales both base and tier rates.
+    const qwen = catalogEntryFor("qwen-pay-as-you-go", "qwen3.7-plus")!.pricing!;
+    const edited = await api.put(modelsUrl, {
+      models: [
+        {
+          provider: "qwen-pay-as-you-go",
+          modelId: "qwen3.7-plus",
+          pricing: {
+            input: qwen.input!,
+            cacheRead: qwen.cache_read,
+            cacheWrite: qwen.cache_write,
+            output: qwen.output,
+            tiers: [
+              { abovePromptTokens: 256_000, input: 1, cacheRead: 0.2, cacheWrite: 1.25, output: 5 },
+            ],
+          },
+          discount: 0.2,
+        },
+      ],
+    });
+    expect(edited.status).toBe(200);
+    const rates = (await t.deps.projectConfigService.getPricing(
+      projectId,
+      "qwen-pay-as-you-go",
+      "qwen3.7-plus",
+    ))!;
+    expect(rates.peak).toEqual(rates.offPeak);
+    expect(rates.tiers).toEqual([
+      {
+        abovePromptTokens: 256_000,
+        peak: { input: 0.8, cacheRead: 0.16, cacheWrite: 1, output: 4 },
+        offPeak: { input: 0.8, cacheRead: 0.16, cacheWrite: 1, output: 4 },
+      },
+    ]);
+
+    // A legacy 3-bucket whole-table PUT that edits displayName without changing the 3 legacy price
+    // fields preserves stored 4-bucket `input`, `tiers`, and promotion discount.
+    const legacyPut = await api.put(modelsUrl, {
+      models: [
+        {
+          provider: "qwen-pay-as-you-go",
+          modelId: "qwen3.7-plus",
+          displayName: "Qwen 3.7 Plus Custom Label",
+          pricing: {
+            cacheRead: qwen.cache_read,
+            cacheWrite: qwen.cache_write ?? qwen.input!,
+            output: qwen.output,
+          },
+        },
+      ],
+    });
+    expect(legacyPut.status).toBe(200);
+    const preserved = pick(
+      (await legacyPut.json()) as ModelsResponse,
+      "qwen-pay-as-you-go",
+      "qwen3.7-plus",
+    );
+    expect(preserved.displayName).toBe("Qwen 3.7 Plus Custom Label");
+    expect(preserved.discount).toBe(0.2);
+    expect(preserved.pricing?.input).toBe(qwen.input);
+    expect(preserved.pricing?.tiers).toEqual([
+      { abovePromptTokens: 256_000, input: 1, cacheRead: 0.2, cacheWrite: 1.25, output: 5 },
+    ]);
   });
 });

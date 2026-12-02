@@ -401,17 +401,18 @@ function Outcome({ state }: { state: ReplayState }) {
 
 /** The input-side counts in gray, the output in the one accent, each scaled to the largest. */
 const BARS: { field: keyof Omit<TokenCounts, "total">; tone: string }[] = [
+  { field: "input", tone: "bg-gray-400 dark:bg-gray-500" },
   { field: "cache_read", tone: "bg-gray-400 dark:bg-gray-500" },
   { field: "cache_write", tone: "bg-gray-400 dark:bg-gray-500" },
   { field: "output", tone: "bg-brand-500" },
 ];
 
 function UsageBars({ usage }: { usage: TokenCounts }) {
-  const largest = Math.max(1, ...BARS.map((bar) => usage[bar.field]));
+  const largest = Math.max(1, ...BARS.map((bar) => usage[bar.field] ?? 0));
   return (
     <div className="mt-1.5 space-y-0.5 font-mono text-xs">
       {BARS.map((bar) => {
-        const value = usage[bar.field];
+        const value = usage[bar.field] ?? 0;
         // A count too small for its share of the bar still shows.
         const width = value === 0 ? 0 : Math.max(1.5, (100 * value) / largest);
         return (

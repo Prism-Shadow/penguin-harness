@@ -4,8 +4,12 @@
  * dock's panels. Rebuilt every render, as the stream it reads mutates in place.
  */
 import type { ModelRefDto, SessionInfo } from "@prismshadow/penguin-server/api";
-import { api, bucketCostUsd } from "@prismshadow/penguin-web/internal";
-import type { BucketPricing, MemoryLocateTarget } from "@prismshadow/penguin-web/internal";
+import { api, bucketCostUsd, taskCostUsd } from "@prismshadow/penguin-web/internal";
+import type {
+  AttemptPricingLookup,
+  BucketPricing,
+  MemoryLocateTarget,
+} from "@prismshadow/penguin-web/internal";
 
 import { openPanel } from "../../dock";
 import type { StreamRenderContext } from "../message-stream";
@@ -18,6 +22,8 @@ export interface StreamContextDeps {
   onSendToBackground: NonNullable<StreamRenderContext["onSendToBackground"]>;
   /** A Model's current pricing, promotion applied; undefined when it has none. */
   pricingOf: (ref: ModelRefDto | null) => BucketPricing | undefined;
+  /** Per-attempt pricing lookup over model, promptTokens, and timestamp. */
+  lookupAttemptPricing?: AttemptPricingLookup;
   /** The Session's own Model's pricing. */
   modelPricing: BucketPricing | undefined;
   onStop: () => Promise<void>;
@@ -38,6 +44,7 @@ export function streamRenderContext({
   onApprove,
   onSendToBackground,
   pricingOf,
+  lookupAttemptPricing,
   modelPricing,
   onStop,
   openWorkspaceFile,
@@ -59,7 +66,9 @@ export function streamRenderContext({
     // "finished running" during compaction before flipping back to "running".
     taskRunning: stream.taskState !== "idle",
     taskCost: (stats, model) =>
-      bucketCostUsd(stats.tokensByBucket, model ? pricingOf(model) : modelPricing),
+      stats.attempts && stats.attempts.length > 0 && lookupAttemptPricing
+        ? taskCostUsd(stats.attempts, model ?? selected, lookupAttemptPricing)
+        : bucketCostUsd(stats.tokensByBucket, model ? pricingOf(model) : modelPricing),
     // Reconnect countdown controls (live waiting state only): retry-now skips the
     // remaining backoff server-side (benign no-op on timing races), give-up is the
     // ordinary session abort — the engine's abort-during-backoff path ends the turn.

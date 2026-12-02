@@ -55,7 +55,13 @@ const isMain = (rec: AmspRecord): boolean => rec.origin === undefined || rec.ori
 
 const payloadType = (rec: AmspRecord): string => (rec.payload as { type?: string }).type ?? "";
 
-const zero = (): TokenCounts => ({ cache_read: 0, cache_write: 0, output: 0, total: 0 });
+const zero = (): TokenCounts => ({
+  input: 0,
+  cache_read: 0,
+  cache_write: 0,
+  output: 0,
+  total: 0,
+});
 
 function errorOf(p: { error_code?: string; error_message?: string }): AmspError | undefined {
   if (p.error_code === undefined && p.error_message === undefined) return undefined;
@@ -106,13 +112,16 @@ export class RunCollector {
       if (p.request) {
         const u = this.#usage;
         this.#usage = {
+          input: (u.input ?? 0) + (p.request.input ?? 0),
           cache_read: u.cache_read + p.request.cache_read,
           cache_write: u.cache_write + p.request.cache_write,
           output: u.output + p.request.output,
           total: u.total + p.request.total,
         };
       }
-      if (isMain(rec) && p.session) this.#sessionUsage = { ...p.session };
+      if (isMain(rec) && p.session) {
+        this.#sessionUsage = { ...p.session, input: p.session.input ?? 0 };
+      }
       return;
     }
     if (!isMain(rec)) return;

@@ -1525,7 +1525,7 @@ export class TraceService implements Traces {
           messageTo: -1,
           startTs: "",
           endTs: "",
-          tokens: { cacheRead: 0, cacheWrite: 0, output: 0 },
+          tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
           // A priced file states a cost for every turn, a turn with no Request included: the
           // card then reads $0 rather than "no price", which is what an absent field means.
           ...(pricing !== null ? { cost: 0 } : {}),
@@ -1823,7 +1823,13 @@ export class TraceService implements Traces {
           }
         } else if (p.type === "token_usage") {
           const request = p.request as
-            | { total?: number; cache_read?: number; cache_write?: number; output?: number }
+            | {
+                total?: number;
+                input?: number;
+                cache_read?: number;
+                cache_write?: number;
+                output?: number;
+              }
             | undefined;
           const session = p.session as { total?: number } | undefined;
           usageTrend.push({
@@ -1840,23 +1846,27 @@ export class TraceService implements Traces {
             // turn), so a user turn's TPS isn't polluted by it, while the
             // compaction turn can still accurately report "how fast the summary
             // was generated".
-            t.tokens.cacheRead += request?.cache_read ?? 0;
-            t.tokens.cacheWrite += request?.cache_write ?? 0;
-            t.tokens.output += request?.output ?? 0;
+            const counts = {
+              input: request?.input ?? 0,
+              cacheRead: request?.cache_read ?? 0,
+              cacheWrite: request?.cache_write ?? 0,
+              output: request?.output ?? 0,
+            };
+            t.tokens.input += counts.input;
+            t.tokens.cacheRead += counts.cacheRead;
+            t.tokens.cacheWrite += counts.cacheWrite;
+            t.tokens.output += counts.output;
             if (pricing !== null) {
-              // Priced per Request, at the tier this Request's own timestamp fell in — the
-              // rule the cost center applies to the usage row this same event produced, so
-              // the two figures for one request are the same figure.
-              const counts = {
-                cacheRead: request?.cache_read ?? 0,
-                cacheWrite: request?.cache_write ?? 0,
-                output: request?.output ?? 0,
-              };
+              // Priced per Request attempt against its own prompt volume and timestamp — the same
+              // rule the cost center applies to the usage row this event produced, so the two
+              // figures for one request are identical.
+              const promptTokens = counts.input + counts.cacheRead + counts.cacheWrite;
               const rates = ratesAt(
                 pricing.rates,
                 pricing.provider,
                 pricing.modelId,
                 new Date(msg.timestamp),
+                promptTokens,
               );
               t.cost = (t.cost ?? 0) + requestCostUsd(counts, rates);
               costParts = sumCostParts(costParts, requestCostParts(counts, rates));
@@ -1869,11 +1879,7 @@ export class TraceService implements Traces {
               // non-compaction Request = the context footprint at the end of this
               // turn. Accumulating would be wrong: each Request's input carries
               // the entire history afresh (see TraceTaskStats).
-              t.context = {
-                cacheRead: request?.cache_read ?? 0,
-                cacheWrite: request?.cache_write ?? 0,
-                output: request?.output ?? 0,
-              };
+              t.context = { ...counts };
             }
           }
         }

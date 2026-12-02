@@ -287,17 +287,34 @@ describe("mergeRecordsToUniMessage", () => {
 });
 
 describe("usageToTokenCounts", () => {
-  it("maps cached→cache_read, prompt→cache_write, thoughts+response→output", () => {
+  it("maps prompt→input, cached→cache_read, cache_write→cache_write, thoughts+response→output", () => {
+    const usage: Parameters<typeof usageToTokenCounts>[0] = {
+      cached_tokens: 5,
+      prompt_tokens: 10,
+      cache_write_tokens: 4,
+      thoughts_tokens: 3,
+      response_tokens: 7,
+    };
+    expect(usageToTokenCounts(usage)).toEqual({
+      input: 10,
+      cache_read: 5,
+      cache_write: 4,
+      output: 10,
+      total: 29,
+    });
+  });
+
+  it("maps omitted cache_write_tokens to 0 while keeping plain prompt_tokens in input", () => {
     const usage: UsageMetadata = {
       cached_tokens: 5,
       prompt_tokens: 10,
       thoughts_tokens: 3,
       response_tokens: 7,
     };
-    // cache_read = 5; cache_write = 10 (non-cached input); output = 3 + 7 = 10; total = 25.
     expect(usageToTokenCounts(usage)).toEqual({
+      input: 10,
       cache_read: 5,
-      cache_write: 10,
+      cache_write: 0,
       output: 10,
       total: 25,
     });
@@ -311,6 +328,7 @@ describe("usageToTokenCounts", () => {
       response_tokens: null,
     };
     expect(usageToTokenCounts(usage)).toEqual({
+      input: 0,
       cache_read: 0,
       cache_write: 0,
       output: 0,

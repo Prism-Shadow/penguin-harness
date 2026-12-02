@@ -53,6 +53,7 @@ import type {
   UsageAgentBucketCount,
   UsageFilter,
   PeakTier,
+  PromptTier,
 } from "./repos/usage.js";
 import {
   enumerateBuckets,
@@ -64,6 +65,7 @@ import {
   ratesAt,
   requestCostUsd,
   requestCostParts,
+  selectPromptTier,
   sumCostParts,
   ZERO_COST_PARTS,
   type PricingLookup,
@@ -104,14 +106,24 @@ export {
  * reader could have seen.
  */
 
-/** Cost formula: sum of the three buckets at the tier these Tokens ran in, USD per million. */
+function tierForSums(sums: UsageModelSums, tiered: TieredRates) {
+  if (sums.promptTier <= 0) return tiered;
+  return (
+    tiered.tiers?.find((t) => t.abovePromptTokens === sums.promptTier) ??
+    selectPromptTier(tiered, sums.promptTier + 1)
+  );
+}
+
+/** Cost formula: sum of the four buckets at the prompt-length and peak/off-peak tier these Tokens ran in, USD per million. */
 function costOf(sums: UsageModelSums, tiered: TieredRates): number {
-  return requestCostUsd(sums, sums.peak ? tiered.peak : tiered.offPeak);
+  const tier = tierForSums(sums, tiered);
+  return requestCostUsd(sums, sums.peak ? tier.peak : tier.offPeak);
 }
 
 /** {@link costOf} split by bucket, at the same tier. */
 function costPartsOf(sums: UsageModelSums, tiered: TieredRates): CostParts {
-  return requestCostParts(sums, sums.peak ? tiered.peak : tiered.offPeak);
+  const tier = tierForSums(sums, tiered);
+  return requestCostParts(sums, sums.peak ? tier.peak : tier.offPeak);
 }
 
 /** In-process Map key for a paired reference (\0-separated, the same style as session-manager's agentKey; never persisted). */
@@ -146,6 +158,41 @@ export class UsageService implements UsageQueries {
   }
 
   /**
+   * Resolves pricing ONLY for the `(provider, modelId)` pairs present in `rows`, and extracts any
+   * prompt-length `PromptTier[]` rules so callers re-run SQL splitting only when a referenced model
+   * actually declares `tiers`.
+   */
+  private async resolveRatesForRows(
+    projectId: string,
+    rows: ReadonlyArray<{ provider: string; modelId: string }>,
+    existingRates?: Map<string, TieredRates | undefined>,
+    existingPromptTiers?: PromptTier[],
+  ): Promise<{
+    rates: Map<string, TieredRates | undefined>;
+    promptTiers: PromptTier[];
+    addedPromptTiers: boolean;
+  }> {
+    const rates = existingRates ?? new Map<string, TieredRates | undefined>();
+    const promptTiers = existingPromptTiers ? [...existingPromptTiers] : [];
+    let addedPromptTiers = false;
+    for (const r of rows) {
+      const key = refKey(r.provider, r.modelId);
+      if (rates.has(key)) continue;
+      const tiered = await this.lookupPricing(projectId, r.provider, r.modelId);
+      rates.set(key, tiered);
+      if (tiered?.tiers && tiered.tiers.length > 0) {
+        promptTiers.push({
+          provider: r.provider,
+          modelId: r.modelId,
+          thresholds: tiered.tiers.map((t) => t.abovePromptTokens),
+        });
+        addedPromptTiers = true;
+      }
+    }
+    return { rates, promptTiers, addedPromptTiers };
+  }
+
+  /**
    * Period cost per session, for company mode's attribution by the sessions an organization
    * owns: sums by paired reference priced at the current rates (each half at the tier its own
    * records ran in). `unpriced` says some usage ran on a model without pricing, so the numbers
@@ -159,26 +206,34 @@ export class UsageService implements UsageQueries {
   ): Promise<{ bySession: Map<string, number>; unpriced: boolean }> {
     const bySession = new Map<string, number>();
     if (sessionIds.length === 0) return { bySession, unpriced: false };
-    const rows = this.usage.groupsByModel(
-      projectId,
-      "session",
-      { sessionIds, fromTs, toTs },
-      this.tiers(),
-    );
-    const rates = new Map<string, TieredRates | undefined>();
+    const tiers = this.tiers();
+    let rows = this.usage.groupsByModel(projectId, "session", { sessionIds, fromTs, toTs }, tiers);
+    let { rates, promptTiers } = await this.resolveRatesForRows(projectId, rows);
+    while (promptTiers.length > 0) {
+      rows = this.usage.groupsByModel(
+        projectId,
+        "session",
+        { sessionIds, fromTs, toTs },
+        tiers,
+        promptTiers,
+      );
+      const next = await this.resolveRatesForRows(projectId, rows, rates, promptTiers);
+      rates = next.rates;
+      promptTiers = next.promptTiers;
+      if (!next.addedPromptTiers) break;
+    }
     let unpriced = false;
+    const unpricedSessions = new Set<string>();
     for (const r of rows) {
-      const key = refKey(r.provider, r.modelId);
-      if (!rates.has(key)) {
-        rates.set(key, await this.lookupPricing(projectId, r.provider, r.modelId));
-      }
-      const rate = rates.get(key);
+      const rate = rates.get(refKey(r.provider, r.modelId));
       if (!rate) {
         unpriced = true;
+        unpricedSessions.add(r.key);
         continue;
       }
       bySession.set(r.key, (bySession.get(r.key) ?? 0) + costOf(r, rate));
     }
+    for (const sid of unpricedSessions) bySession.delete(sid);
     return { bySession, unpriced };
   }
 
@@ -190,20 +245,25 @@ export class UsageService implements UsageQueries {
     toTs: string,
   ): Promise<Array<{ date: string; cost: number }>> {
     if (sessionIds.length === 0) return [];
-    const rows = this.usage.seriesByModel(
-      projectId,
-      "day",
-      { sessionIds, fromTs, toTs },
-      this.tiers(),
-    );
-    const rates = new Map<string, TieredRates | undefined>();
+    const tiers = this.tiers();
+    let rows = this.usage.seriesByModel(projectId, "day", { sessionIds, fromTs, toTs }, tiers);
+    let { rates, promptTiers } = await this.resolveRatesForRows(projectId, rows);
+    while (promptTiers.length > 0) {
+      rows = this.usage.seriesByModel(
+        projectId,
+        "day",
+        { sessionIds, fromTs, toTs },
+        tiers,
+        promptTiers,
+      );
+      const next = await this.resolveRatesForRows(projectId, rows, rates, promptTiers);
+      rates = next.rates;
+      promptTiers = next.promptTiers;
+      if (!next.addedPromptTiers) break;
+    }
     const byDate = new Map<string, number>();
     for (const r of rows) {
-      const key = refKey(r.provider, r.modelId);
-      if (!rates.has(key)) {
-        rates.set(key, await this.lookupPricing(projectId, r.provider, r.modelId));
-      }
-      const rate = rates.get(key);
+      const rate = rates.get(refKey(r.provider, r.modelId));
       if (!rate) continue;
       byDate.set(r.key, (byDate.get(r.key) ?? 0) + costOf(r, rate));
     }
@@ -233,24 +293,6 @@ export class UsageService implements UsageQueries {
       ...(q.fromTs !== undefined ? { fromTs: q.fromTs } : {}),
       ...(q.toTs !== undefined ? { toTs: q.toTs } : {}),
     };
-    const tiers = this.tiers();
-    const todayRows = this.usage.bucketByModel(projectId, win(today, today), tiers);
-    const last7dRows = this.usage.bucketByModel(
-      projectId,
-      win(localDateMinusDays(this.clock.now(), 6)),
-      tiers,
-    );
-    const totalRows = this.usage.bucketByModel(projectId, { ...win(q.from, q.to), ...ts }, tiers);
-    // An Agent or a Session row is that Agent's or Session's: a tool request with no Session
-    // counts toward the Project's totals alone.
-    const perSession = q.groupBy === "agent" || q.groupBy === "session";
-    const groupRows = this.usage.groupsByModel(
-      projectId,
-      q.groupBy,
-      { ...win(q.from, q.to), ...ts, ...(perSession ? { withSession: true } : {}) },
-      tiers,
-    );
-    const toolRows = this.usage.toolsByModel(projectId, { ...win(q.from, q.to), ...ts }, tiers);
     // Time series at the requested precision, zero-filled over the requested
     // range, defaulting to the last 30 days when no range is given.
     const granularity = q.granularity ?? "day";
@@ -278,12 +320,63 @@ export class UsageService implements UsageQueries {
         "Date range too wide for this granularity; narrow the range or coarsen the granularity.",
       );
     }
-    const seriesRows = this.usage.seriesByModel(
-      projectId,
-      granularity,
-      { ...win(seriesFrom, seriesTo), ...ts },
-      tiers,
-    );
+    const tiers = this.tiers();
+    // An Agent or a Session row is that Agent's or Session's: a tool request with no Session
+    // counts toward the Project's totals alone.
+    const perSession = q.groupBy === "agent" || q.groupBy === "session";
+    const runAggregates = (promptTiers: readonly PromptTier[] = []) => ({
+      todayRows: this.usage.bucketByModel(projectId, win(today, today), tiers, promptTiers),
+      last7dRows: this.usage.bucketByModel(
+        projectId,
+        win(localDateMinusDays(this.clock.now(), 6)),
+        tiers,
+        promptTiers,
+      ),
+      totalRows: this.usage.bucketByModel(
+        projectId,
+        { ...win(q.from, q.to), ...ts },
+        tiers,
+        promptTiers,
+      ),
+      groupRows: this.usage.groupsByModel(
+        projectId,
+        q.groupBy,
+        { ...win(q.from, q.to), ...ts, ...(perSession ? { withSession: true } : {}) },
+        tiers,
+        promptTiers,
+      ),
+      toolRows: this.usage.toolsByModel(
+        projectId,
+        { ...win(q.from, q.to), ...ts },
+        tiers,
+        promptTiers,
+      ),
+      seriesRows: this.usage.seriesByModel(
+        projectId,
+        granularity,
+        { ...win(seriesFrom, seriesTo), ...ts },
+        tiers,
+        promptTiers,
+      ),
+    });
+    const allRowsOf = (s: ReturnType<typeof runAggregates>) => [
+      ...s.todayRows,
+      ...s.last7dRows,
+      ...s.totalRows,
+      ...s.groupRows,
+      ...s.seriesRows,
+      ...s.toolRows,
+    ];
+    let snap = runAggregates();
+    let { rates, promptTiers } = await this.resolveRatesForRows(projectId, allRowsOf(snap));
+    while (promptTiers.length > 0) {
+      snap = runAggregates(promptTiers);
+      const next = await this.resolveRatesForRows(projectId, allRowsOf(snap), rates, promptTiers);
+      rates = next.rates;
+      promptTiers = next.promptTiers;
+      if (!next.addedPromptTiers) break;
+    }
+    const { todayRows, last7dRows, totalRows, groupRows, toolRows, seriesRows } = snap;
     // Per-Agent and per-Model series: each drops its own dimension's filter (its
     // chart draws that dimension's whole breakdown) but honors the other
     // dimension plus the selected range.
@@ -323,9 +416,7 @@ export class UsageService implements UsageQueries {
       ...(q.includeGlobalErrors === true ? { includeGlobal: true } : {}),
     };
 
-    // Each paired reference that occurs is looked up for its current price only once.
-    const rates = new Map<string, TieredRates | undefined>();
-    const allRefs = new Map<string, { provider: string; modelId: string }>();
+    // Defensive fallback if any row references a pair outside distinctModels.
     for (const r of [
       ...todayRows,
       ...last7dRows,
@@ -334,10 +425,10 @@ export class UsageService implements UsageQueries {
       ...seriesRows,
       ...toolRows,
     ]) {
-      allRefs.set(refKey(r.provider, r.modelId), { provider: r.provider, modelId: r.modelId });
-    }
-    for (const [key, ref] of allRefs) {
-      rates.set(key, await this.lookupPricing(projectId, ref.provider, ref.modelId));
+      const key = refKey(r.provider, r.modelId);
+      if (!rates.has(key)) {
+        rates.set(key, await this.lookupPricing(projectId, r.provider, r.modelId));
+      }
     }
 
     return {
@@ -514,6 +605,7 @@ export class UsageService implements UsageQueries {
       const acc: UsageGroupRow = byKey.get(keyOf(r)) ?? {
         key: r.key,
         ...(groupBy === "model" ? { provider: r.provider } : {}),
+        input: 0,
         cacheRead: 0,
         cacheWrite: 0,
         output: 0,
@@ -522,10 +614,13 @@ export class UsageService implements UsageQueries {
         cost: null as number | null,
         hasUncosted: false,
       };
-      acc.cacheRead += r.cacheRead;
-      acc.cacheWrite += r.cacheWrite;
-      acc.output += r.output;
-      acc.total += r.total;
+      if (!r.tool) {
+        acc.input += r.input;
+        acc.cacheRead += r.cacheRead;
+        acc.cacheWrite += r.cacheWrite;
+        acc.output += r.output;
+        acc.total += r.total;
+      }
       acc.requests += r.requests;
       const rate = rates.get(refKey(r.provider, r.modelId));
       if (rate) {
@@ -562,6 +657,7 @@ export class UsageService implements UsageQueries {
         bucket,
         {
           bucket,
+          input: 0,
           cacheRead: 0,
           cacheWrite: 0,
           output: 0,
@@ -578,6 +674,7 @@ export class UsageService implements UsageQueries {
       if (!acc) continue;
       // The Token trend is chat turns': a tool request adds its request and its cost only.
       if (!r.tool) {
+        acc.input += r.input;
         acc.cacheRead += r.cacheRead;
         acc.cacheWrite += r.cacheWrite;
         acc.output += r.output;

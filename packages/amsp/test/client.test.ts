@@ -363,6 +363,51 @@ describe("a run", () => {
     expect(result.sessionUsage).toEqual(counts(8, 80));
     expect(result.requests).toBe(2);
   });
+
+  it("folds four-bucket uncached input alongside legacy three-bucket token_usage records", async () => {
+    const fake = createFetchFake();
+    const child = ["child-1"];
+    fake.stream(
+      "POST",
+      RUNS,
+      runBody([
+        taskBegin(),
+        userText("go"),
+        requestBegin(),
+        assistantText("First."),
+        usage(
+          { input: 120, cache_read: 400, cache_write: 80, output: 30, total: 630 },
+          { input: 120, cache_read: 400, cache_write: 80, output: 30, total: 630 },
+        ),
+        requestEnd(),
+        requestBegin(child),
+        assistantText("child", child),
+        // Legacy three-bucket payload (no `input` field): treated as input = 0.
+        usage(
+          { cache_read: 50, cache_write: 10, output: 5, total: 65 },
+          { cache_read: 50, cache_write: 10, output: 5, total: 65 },
+          child,
+        ),
+        requestEnd("completed", {}, child),
+        taskEnd(),
+      ]),
+    );
+    const result = await clientOf(fake).run({ input: "go", sessionId: SID });
+    expect(result.usage).toEqual({
+      input: 120,
+      cache_read: 450,
+      cache_write: 90,
+      output: 35,
+      total: 695,
+    });
+    expect(result.sessionUsage).toEqual({
+      input: 120,
+      cache_read: 400,
+      cache_write: 80,
+      output: 30,
+      total: 630,
+    });
+  });
 });
 
 describe("a run that fails", () => {

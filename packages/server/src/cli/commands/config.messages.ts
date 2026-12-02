@@ -24,6 +24,7 @@ export interface ConfigText {
     addFastMode: string;
     addNoFastMode: string;
     fastModeUnsupported: (ref: string) => string;
+    addPriceInput: string;
     addPriceCacheRead: string;
     addPriceCacheWrite: string;
     addPriceOutput: string;
@@ -169,8 +170,9 @@ export const configEn: ConfigText = {
     addNoFastMode: "Disable fast mode (the default); omit both to keep current",
     fastModeUnsupported: (ref: string): string =>
       `Warning: ${ref} cannot serve fast mode — MMSP's client for it rejects the parameter, so its requests will fail. Re-run with --no-fast-mode to turn it off.`,
+    addPriceInput: "Price per 1M tokens: uncached input (USD)",
     addPriceCacheRead: "Price per 1M tokens: cache read (USD)",
-    addPriceCacheWrite: "Price per 1M tokens: cache write (USD)",
+    addPriceCacheWrite: "Price per 1M tokens: cache write (USD; defaults to input when omitted)",
     addPriceOutput: "Price per 1M tokens: output (USD)",
     addSetDefault: "Also set as the Project default model",
     defaultDesc: "Set the Project default model",
@@ -325,8 +327,9 @@ export const configZh: ConfigText = {
     addNoFastMode: "关闭快速模式（缺省即关闭）；两者都不给则保留原值",
     fastModeUnsupported: (ref: string): string =>
       `警告：${ref} 不支持快速模式——MMSP 为它选用的 client 会拒绝该参数，其请求都会失败。请用 --no-fast-mode 重新执行以关闭。`,
-    addPriceCacheRead: "每百万 token 价格：缓存命中（USD）",
-    addPriceCacheWrite: "每百万 token 价格：缓存未命中（USD）",
+    addPriceInput: "每百万 token 价格：未缓存输入（USD）",
+    addPriceCacheRead: "每百万 token 价格：缓存读取（USD）",
+    addPriceCacheWrite: "每百万 token 价格：缓存写入（USD；省略时继承输入价格）",
     addPriceOutput: "每百万 token 价格：输出（USD）",
     addSetDefault: "同时设为该 Project 的默认模型",
     defaultDesc: "设置 Project 的默认模型",

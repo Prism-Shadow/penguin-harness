@@ -78,6 +78,7 @@ export function openDatabase(dbPath: string): DatabaseSync {
   // message, recorded in the release's backward-compatibility entry.
   ensureColumn(db, "messaging_bindings", "render_markdown", "INTEGER NOT NULL DEFAULT 1");
   ensureColumn(db, "messaging_bindings", "last_inbound_message_id", "TEXT");
+  ensureColumn(db, "usage_records", "input", "INTEGER NOT NULL DEFAULT 0");
   // Superseded by idx_usage_session_ts (session_id, ts), which SCHEMA_SQL just created on
   // this database: the old index is a strict prefix of it, so every query it served is
   // served identically. Dropping is safe — an index is derived, never data.

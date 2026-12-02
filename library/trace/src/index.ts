@@ -26,6 +26,7 @@ export {
   ZERO_COST_PARTS,
   requestCostParts,
   sumCostParts,
+  selectPromptTier,
   ratesAt,
 } from "./cost.js";
 export type { PricingLookup } from "./cost.js";

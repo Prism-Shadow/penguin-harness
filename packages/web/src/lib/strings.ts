@@ -2574,6 +2574,7 @@ export const zh = {
     apiTryStatus: "状态",
     apiTryRequests: "Request",
     apiTryTokens: "Token（输出 / 合计）",
+    apiTryInput: "未缓存输入",
     apiTryCacheRead: "缓存读",
     apiTryCacheWrite: "缓存写",
     apiTryElapsed: "用时",
@@ -2851,9 +2852,17 @@ export const zh = {
     testing: "测试中…",
     testOk: (ms: number): string => `连通正常（${ms} ms）`,
     testFailed: (msg: string): string => `连通失败：${msg}`,
+    priceInput: "输入价格",
     priceCacheRead: "缓存命中价格",
-    priceCacheWrite: "缓存未命中价格",
+    priceCacheWrite: "缓存写入价格",
     priceOutput: "输出价格",
+    priceCacheWriteInheritHint: "留空同输入价格",
+    addCacheWritePrice: "＋ 缓存写入价格",
+    pricingTiersLabel: "长上下文阶梯价格",
+    addPricingTier: "＋ 长上下文阶梯",
+    tierAboveTokens: "超过输入 Token",
+    tierThresholdInvalid: "须为正整数",
+    tierThresholdOrder: "须大于上一档阈值",
     /** The price fields' placeholder: a model with no prices is left out of every cost (the three are filled together or not at all). */
     priceBlankHint: "留空则不计算费用",
     /** Line under the model dialog's price fields on a row with a running promotion: the fields hold the list price, and changing it cancels the promotion. */
@@ -4835,9 +4844,10 @@ export const zh = {
      */
     statApiTime: "模型 API 时间",
     statToolTime: "工具 wall time",
-    /** The three usage parts behind the "?" beside a token or cost total; they sum to that total. */
+    /** The four usage parts behind the "?" beside a token or cost total; they sum to that total. */
+    usagePartInput: "未缓存输入",
     usagePartCacheRead: "缓存输入",
-    usagePartCacheWrite: "未缓存输入",
+    usagePartCacheWrite: "缓存写入",
     usagePartOutput: "输出",
     statInput: "输入 tokens",
     statCached: "已缓存",
@@ -5972,8 +5982,9 @@ export const zh = {
     toolColumn: "工具",
     /** The range picker's name: it has no visible title in the header's row of filters. */
     rangeDates: "起止日期",
+    colInput: "未缓存输入",
     colCacheRead: "缓存命中",
-    colCacheWrite: "缓存未命中",
+    colCacheWrite: "缓存写入",
     colOutput: "输出",
     uncostedNote: "* 只计入配置了价格的模型成本",
     filterAllAgents: "全部 Agent",

@@ -121,15 +121,19 @@ export interface ProjectModelRequestEnd {
 /** A value shaped as MMSP's usage, counts non-negative integers or null; null otherwise. */
 function usageOf(value: unknown): UsageMetadata | null {
   if (value === null || typeof value !== "object") return null;
-  const v = value as Partial<Record<keyof UsageMetadata, unknown>>;
+  const v = value as Partial<Record<keyof UsageMetadata, unknown>> & {
+    cache_write_tokens?: unknown;
+  };
   // null for an absent count, undefined for one that is not a count at all.
   const field = (n: unknown): number | null | undefined => {
     if (n === undefined || n === null) return null;
     return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : undefined;
   };
+  const cacheWrite = field(v.cache_write_tokens);
   const usage = {
     cached_tokens: field(v.cached_tokens),
     prompt_tokens: field(v.prompt_tokens),
+    ...(v.cache_write_tokens !== undefined ? { cache_write_tokens: cacheWrite } : {}),
     thoughts_tokens: field(v.thoughts_tokens),
     response_tokens: field(v.response_tokens),
   };

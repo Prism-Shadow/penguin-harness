@@ -43,7 +43,7 @@ export interface SessionDetailsProps {
   machineName: string | null;
   hs: HeaderStats;
   /** Session Token buckets from the last usage fetch: server-recorded, they can trail the live chip mid-run. */
-  usageBuckets: { cacheRead: number; cacheWrite: number; output: number } | null;
+  usageBuckets: { input?: number; cacheRead: number; cacheWrite: number; output: number } | null;
   /** The background-process section. */
   children: ReactNode;
 }
@@ -59,7 +59,9 @@ export function SessionDetails({
   // Cache hit rate over the recorded input buckets (cacheRead = hits, cacheWrite =
   // uncached input) — the details card's tokens-line parenthetical. Null until a usage
   // row with any input has applied, so a fresh session shows no "0%" out of thin air.
-  const recordedInput = usageBuckets ? usageBuckets.cacheRead + usageBuckets.cacheWrite : 0;
+  const recordedInput = usageBuckets
+    ? (usageBuckets.input ?? 0) + usageBuckets.cacheRead + usageBuckets.cacheWrite
+    : 0;
   const cacheHitRate =
     usageBuckets && recordedInput > 0
       ? `${Math.round((100 * usageBuckets.cacheRead) / recordedInput)}%`

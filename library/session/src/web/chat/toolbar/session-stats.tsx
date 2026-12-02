@@ -14,8 +14,10 @@ import {
   humanizeTokens,
   liveSessionElapsedMs,
   sessionElapsedBreakdown,
+  taskCostUsd,
 } from "@prismshadow/penguin-web/internal";
 import type {
+  AttemptPricingLookup,
   BucketPricing,
   Currency,
   StreamModel,
@@ -98,6 +100,7 @@ export interface LiveStatsSession {
   costHoldRef: { current: CostStatHold };
   /** The Session's own Model's pricing, undefined when it has none. */
   modelPricing: BucketPricing | undefined;
+  lookupAttemptPricing?: AttemptPricingLookup;
   currency: Currency;
 }
 
@@ -111,6 +114,7 @@ export function liveHeaderStats({
   selected,
   costHoldRef,
   modelPricing,
+  lookupAttemptPricing,
   currency,
 }: LiveStatsSession): HeaderStats {
   // Header statistics (chip row + info dropdown), live while a Task runs; recomputed every
@@ -118,14 +122,17 @@ export function liveHeaderStats({
   // advances its per-session hold with this render's observation (idempotent per observation,
   // so a replayed render converges — see header-stats.ts).
   const liveTaskUsd = stream.model.taskOpen
-    ? bucketCostUsd(
-        {
-          cacheRead: stream.model.stats.taskCacheRead,
-          cacheWrite: stream.model.stats.taskCacheWrite,
-          output: stream.model.stats.taskOutput,
-        },
-        modelPricing,
-      )
+    ? stream.model.stats.taskAttempts.length > 0 && lookupAttemptPricing
+      ? taskCostUsd(stream.model.stats.taskAttempts, selected, lookupAttemptPricing)
+      : bucketCostUsd(
+          {
+            input: stream.model.stats.taskInput,
+            cacheRead: stream.model.stats.taskCacheRead,
+            cacheWrite: stream.model.stats.taskCacheWrite,
+            output: stream.model.stats.taskOutput,
+          },
+          modelPricing,
+        )
     : null;
   return headerStats(
     stream.model,

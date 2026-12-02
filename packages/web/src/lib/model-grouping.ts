@@ -17,6 +17,11 @@
  * order. Storage stays out of this module: the caller loads the array and passes it in.
  */
 import {
+  resolveModelPricingRates,
+  roundPricingRate,
+  type ModelPricingTier,
+} from "@prismshadow/penguin-core/model-connection";
+import {
   MODEL_PROVIDERS,
   catalogEntryFor,
   offPeakAt,
@@ -192,30 +197,55 @@ export function hasConfiguredKey(m: ModelCredentialRowLike): boolean {
 
 /**
  * Free model detection (drives the light-yellow "Free" badge on the model card and in the
- * chat model picker): the entry carries explicit pricing and all three buckets are 0 — covers the
- * catalog's :free variants and the openrouter/free router — while unpriced models (no pricing
- * at all, costs merely unknown) stay unbadged. Accepts the DTO's numeric pricing buckets or
- * the model page's string-typed edit fields ("" = unpriced).
+ * chat model picker): the entry carries explicit pricing and every effective bucket across its base
+ * rates and any prompt-length tiers is 0 — covers the catalog's :free variants and the
+ * openrouter/free router — while unpriced models (no pricing at all, costs merely unknown) stay
+ * unbadged. Accepts the DTO's numeric pricing buckets or the model page's string-typed edit fields
+ * ("" = unpriced).
  */
-export function isFreeModel(
-  pricing:
-    | { cacheRead: number | string; cacheWrite: number | string; output: number | string }
-    | undefined,
-): boolean {
+export function isFreeModel(pricing: PricingBucketsLike | undefined): boolean {
   if (!pricing) return false;
-  return [pricing.cacheRead, pricing.cacheWrite, pricing.output].every((b) =>
-    typeof b === "string" ? b.trim() !== "" && Number(b) === 0 : b === 0,
-  );
+  const isZero = (v: number | string | undefined): boolean => bucketValue(v) === 0;
+  const isBlankOrZero = (v: number | string | undefined): boolean =>
+    v === undefined || (typeof v === "string" && v.trim() === "") || bucketValue(v) === 0;
+  if (pricing.input !== undefined) {
+    if (!isZero(pricing.input) || !isZero(pricing.cacheRead) || !isZero(pricing.output)) {
+      return false;
+    }
+    if (!isBlankOrZero(pricing.cacheWrite)) return false;
+  } else {
+    if (!isZero(pricing.cacheRead) || !isZero(pricing.cacheWrite) || !isZero(pricing.output)) {
+      return false;
+    }
+  }
+  if (pricing.tiers !== undefined && pricing.tiers.length > 0) {
+    return pricing.tiers.every(
+      (t) =>
+        isZero(t.input) && isZero(t.cacheRead) && isZero(t.output) && isBlankOrZero(t.cacheWrite),
+    );
+  }
+  return true;
 }
 
-/**
- * The three price buckets as the page carries them: the DTO's numbers, or the model page's
- * string-typed edit fields ("" = unpriced) — the same pair of shapes isFreeModel accepts.
- */
-export interface PricingBucketsLike {
+/** One prompt-length tier in either numeric DTO shape or string-typed edit-form shape. */
+export interface PricingTierLike {
+  abovePromptTokens?: number | string;
+  input?: number | string;
   cacheRead?: number | string;
   cacheWrite?: number | string;
   output?: number | string;
+}
+
+/**
+ * The four price buckets (and optional prompt-length tiers) as the page carries them: the DTO's
+ * numbers, or the model page's string-typed edit fields ("" = unpriced).
+ */
+export interface PricingBucketsLike {
+  input?: number | string;
+  cacheRead?: number | string;
+  cacheWrite?: number | string;
+  output?: number | string;
+  tiers?: readonly PricingTierLike[];
 }
 
 /** The discount decoration for one model card, and the price it makes the row cost right now. */
@@ -255,11 +285,26 @@ export function peakWindows(schedule: OffPeakDiscount): PeakWindows {
   };
 }
 
-/** The three price buckets in USD per million tokens, in the numeric shape the DTO carries. */
-export interface BucketPrices {
+/** One prompt-length rate tier in USD per million tokens. */
+export interface BucketPriceTier {
+  abovePromptTokens: number;
+  input: number;
   cacheRead: number;
-  cacheWrite: number;
+  cacheWrite?: number;
   output: number;
+}
+
+/**
+ * The four price buckets (and optional prompt-length tiers) in USD per million tokens, in the
+ * numeric shape the DTO carries. `input` is optional only for legacy three-bucket call sites;
+ * `cacheWrite` is optional when cache creation inherits `input`.
+ */
+export interface BucketPrices {
+  input?: number;
+  cacheRead: number;
+  cacheWrite?: number;
+  output: number;
+  tiers?: readonly BucketPriceTier[];
 }
 
 /** One bucket as a finite number, or undefined for an unpriced ("" / absent) field. */
@@ -268,6 +313,10 @@ function bucketValue(v: number | string | undefined): number | undefined {
   if (v === undefined || v.trim() === "") return undefined;
   const n = Number(v);
   return Number.isFinite(n) ? n : undefined;
+}
+
+function isBlankBucket(v: number | string | undefined): boolean {
+  return v === undefined || (typeof v === "string" && v.trim() === "");
 }
 
 /**
@@ -280,10 +329,10 @@ export function fractionOff(value: number | undefined): number | undefined {
 }
 
 /**
- * A price as the row's running promotion bills it: every bucket less `discount`, or `pricing`
- * itself when there is no promotion. Stored prices are list prices, so anything estimating what
- * usage costs from them has to take off the promotion the server takes off when it records that
- * cost. A time-of-day tier is not applied here.
+ * A price as the row's running promotion bills it: every bucket and tier less `discount`, or
+ * `pricing` itself when there is no promotion. Stored prices are list prices, so anything
+ * estimating what usage costs from them has to take off the promotion the server takes off when it
+ * records that cost. A time-of-day tier is not applied here.
  */
 export function promotedPricing(
   pricing: BucketPrices | undefined,
@@ -291,10 +340,45 @@ export function promotedPricing(
 ): BucketPrices | undefined {
   const promotion = fractionOff(discount);
   if (pricing === undefined || promotion === undefined) return pricing;
+  const scale = (v: number): number => roundPricingRate(v * (1 - promotion));
   return {
-    cacheRead: pricing.cacheRead * (1 - promotion),
-    cacheWrite: pricing.cacheWrite * (1 - promotion),
-    output: pricing.output * (1 - promotion),
+    ...(pricing.input !== undefined ? { input: scale(pricing.input) } : {}),
+    cacheRead: scale(pricing.cacheRead),
+    ...(pricing.cacheWrite !== undefined ? { cacheWrite: scale(pricing.cacheWrite) } : {}),
+    output: scale(pricing.output),
+    ...(pricing.tiers !== undefined
+      ? {
+          tiers: pricing.tiers.map((t) => ({
+            abovePromptTokens: t.abovePromptTokens,
+            input: scale(t.input),
+            cacheRead: scale(t.cacheRead),
+            ...(t.cacheWrite !== undefined ? { cacheWrite: scale(t.cacheWrite) } : {}),
+            output: scale(t.output),
+          })),
+        }
+      : {}),
+  };
+}
+
+function retainedBucketPrices(provider: string, modelId: string): BucketPrices | undefined {
+  const kept = retainedCatalogPricing(provider, modelId);
+  if (!kept) return undefined;
+  return {
+    input: kept.input ?? kept.cache_write ?? 0,
+    cacheRead: kept.cache_read,
+    ...(kept.cache_write !== undefined ? { cacheWrite: kept.cache_write } : {}),
+    output: kept.output,
+    ...(kept.tiers
+      ? {
+          tiers: kept.tiers.map((t: ModelPricingTier) => ({
+            abovePromptTokens: t.above_prompt_tokens,
+            input: t.input,
+            cacheRead: t.cache_read,
+            ...(t.cache_write !== undefined ? { cacheWrite: t.cache_write } : {}),
+            output: t.output,
+          })),
+        }
+      : {}),
   };
 }
 
@@ -312,8 +396,166 @@ export function turnPricing(
   if (rows === undefined || !ref) return undefined;
   const row = rows.find((m) => sameModelRef(m, ref));
   if (row !== undefined) return promotedPricing(row.pricing, row.discount);
-  const kept = retainedCatalogPricing(ref.provider, ref.modelId);
-  return kept && { cacheRead: kept.cache_read, cacheWrite: kept.cache_write, output: kept.output };
+  return retainedBucketPrices(ref.provider, ref.modelId);
+}
+
+/** Parses `PricingBucketsLike` into numeric base + tier list rates, or undefined when incomplete/invalid. */
+function parseRowPricing(row: PricingBucketsLike):
+  | {
+      hasInput: boolean;
+      input: number;
+      cacheRead: number;
+      cacheWrite: number | undefined;
+      output: number;
+      tiers: BucketPriceTier[] | undefined;
+    }
+  | undefined {
+  const hasInput = row.input !== undefined && !isBlankBucket(row.input);
+  const input = hasInput ? bucketValue(row.input) : bucketValue(row.cacheWrite);
+  const cacheRead = bucketValue(row.cacheRead);
+  const hasCw = !isBlankBucket(row.cacheWrite);
+  const cacheWrite = hasCw ? bucketValue(row.cacheWrite) : undefined;
+  const output = bucketValue(row.output);
+  if (input === undefined || cacheRead === undefined || output === undefined) return undefined;
+  if (hasCw && cacheWrite === undefined) return undefined;
+  if (
+    !hasInput &&
+    row.input !== undefined &&
+    typeof row.input === "string" &&
+    row.input.trim() === "" &&
+    !hasCw
+  ) {
+    return undefined;
+  }
+  let tiers: BucketPriceTier[] | undefined;
+  if (row.tiers !== undefined && row.tiers.length > 0) {
+    tiers = [];
+    for (const raw of row.tiers) {
+      const threshold = bucketValue(raw.abovePromptTokens);
+      const tInput = bucketValue(raw.input);
+      const tCacheRead = bucketValue(raw.cacheRead);
+      const tHasCw = !isBlankBucket(raw.cacheWrite);
+      const tCacheWrite = tHasCw ? bucketValue(raw.cacheWrite) : undefined;
+      const tOutput = bucketValue(raw.output);
+      if (
+        threshold === undefined ||
+        !Number.isInteger(threshold) ||
+        threshold <= 0 ||
+        tInput === undefined ||
+        tCacheRead === undefined ||
+        tOutput === undefined ||
+        (tHasCw && tCacheWrite === undefined)
+      ) {
+        return undefined;
+      }
+      tiers.push({
+        abovePromptTokens: threshold,
+        input: tInput,
+        cacheRead: tCacheRead,
+        ...(tCacheWrite !== undefined ? { cacheWrite: tCacheWrite } : {}),
+        output: tOutput,
+      });
+    }
+  }
+  return { hasInput, input, cacheRead, cacheWrite, output, tiers };
+}
+
+function matchesCatalogPeak(
+  parsed: NonNullable<ReturnType<typeof parseRowPricing>>,
+  provider: string,
+  modelId: string,
+): OffPeakDiscount | undefined {
+  const entry = catalogEntryFor(provider, modelId);
+  const schedule = entry?.offPeakDiscount;
+  const peak = entry?.pricing;
+  if (schedule === undefined || peak === undefined) return undefined;
+  const catBase = resolveModelPricingRates(peak, 0);
+  const effCw = parsed.cacheWrite ?? parsed.input;
+  if (
+    parsed.input !== catBase.input ||
+    parsed.cacheRead !== catBase.cache_read ||
+    effCw !== catBase.cache_write ||
+    parsed.output !== catBase.output
+  ) {
+    return undefined;
+  }
+  const catTiers = peak.tiers ?? [];
+  const rowTiers = parsed.tiers ?? [];
+  if (
+    rowTiers.length !== catTiers.length ||
+    !rowTiers.every((rt, i) => {
+      const ct = catTiers[i]!;
+      return (
+        rt.abovePromptTokens === ct.above_prompt_tokens &&
+        rt.input === ct.input &&
+        rt.cacheRead === ct.cache_read &&
+        (rt.cacheWrite ?? rt.input) === (ct.cache_write ?? ct.input) &&
+        rt.output === ct.output
+      );
+    })
+  ) {
+    return undefined;
+  }
+  return schedule;
+}
+
+/**
+ * Resolves effective four-bucket USD/MTok rates for one metered LLM attempt on `ref` at
+ * `promptTokens` and `timestamp`, applying:
+ * 1. Ascending `abovePromptTokens` tier selection (`promptTokens > abovePromptTokens`).
+ * 2. Active model promotion `discount` AND (when stored base + tier list rates match the catalog's
+ *    peak rates) any scheduled off-peak discount at `timestamp`, rounded once to 6 decimals.
+ */
+export function attemptPricing(
+  rows: ReadonlyArray<ModelRefValue & { pricing?: BucketPrices; discount?: number }> | undefined,
+  ref: ModelRefValue | null | undefined,
+  promptTokens: number,
+  timestamp?: string,
+): { input: number; cacheRead: number; cacheWrite: number; output: number } | undefined {
+  if (rows === undefined || !ref) return undefined;
+  const row = rows.find((m) => sameModelRef(m, ref));
+  const rawPricing = row ? row.pricing : retainedBucketPrices(ref.provider, ref.modelId);
+  if (!rawPricing) return undefined;
+  const parsed = parseRowPricing(rawPricing);
+  if (!parsed) return undefined;
+
+  let selInput = parsed.input;
+  let selCacheRead = parsed.cacheRead;
+  let selCacheWrite = parsed.cacheWrite ?? parsed.input;
+  let selOutput = parsed.output;
+  if (parsed.tiers) {
+    for (const t of parsed.tiers) {
+      if (promptTokens > t.abovePromptTokens) {
+        selInput = t.input;
+        selCacheRead = t.cacheRead;
+        selCacheWrite = t.cacheWrite ?? t.input;
+        selOutput = t.output;
+      }
+    }
+  }
+
+  const promotion = fractionOff(row?.discount) ?? 0;
+  const schedule = matchesCatalogPeak(parsed, ref.provider, ref.modelId);
+  const tsMs = timestamp ? Date.parse(timestamp) : Number.NaN;
+  const offPeakRate =
+    schedule !== undefined && Number.isFinite(tsMs) && offPeakAt(schedule, new Date(tsMs))
+      ? (fractionOff(schedule.rate) ?? 0)
+      : 0;
+  const kept = (1 - promotion) * (1 - offPeakRate);
+  if (kept === 1) {
+    return {
+      input: selInput,
+      cacheRead: selCacheRead,
+      cacheWrite: selCacheWrite,
+      output: selOutput,
+    };
+  }
+  return {
+    input: roundPricingRate(selInput * kept),
+    cacheRead: roundPricingRate(selCacheRead * kept),
+    cacheWrite: roundPricingRate(selCacheWrite * kept),
+    output: roundPricingRate(selOutput * kept),
+  };
 }
 
 /**
@@ -327,9 +569,10 @@ export function turnPricing(
  *   it is the server's job, so it is taken as given here.
  * - An **off-peak tier** comes from the catalog entry's schedule. It changes twice a day, so
  *   nothing stores it: the reduction is applied here, against `now`, and inside the peak windows
- *   the row is simply at list price. It applies only while the stored price is still exactly the
- *   catalog's peak price. Prices are editable, and a hand-typed number has nothing to do with the
- *   seller's peak price — halving it would invent a saving the user is not getting.
+ *   the row is simply at list price. It applies only while the stored base and tier prices are
+ *   still exactly the catalog's peak prices. Prices are editable, and a hand-typed number has
+ *   nothing to do with the seller's peak price — halving it would invent a saving the user is not
+ *   getting.
  *
  * When both apply, the two reductions multiply.
  */
@@ -337,29 +580,33 @@ export function discountedPrice(
   row: ModelRowLike & PricingBucketsLike,
   now: Date = new Date(),
 ): DiscountedPrice | undefined {
-  const cacheRead = bucketValue(row.cacheRead);
-  const cacheWrite = bucketValue(row.cacheWrite);
-  const output = bucketValue(row.output);
-  // An unpriced row has no price to take anything off.
-  if (cacheRead === undefined || cacheWrite === undefined || output === undefined) return undefined;
+  const parsed = parseRowPricing(row);
+  if (!parsed) return undefined;
   const promotion = fractionOff(row.discount) ?? 0;
-  const entry = catalogEntryFor(row.provider, row.modelId);
-  const schedule = entry?.offPeakDiscount;
-  const peak = entry?.pricing;
+  const schedule = matchesCatalogPeak(parsed, row.provider, row.modelId);
   const tier =
-    schedule !== undefined &&
-    peak !== undefined &&
-    cacheRead === peak.cache_read &&
-    cacheWrite === peak.cache_write &&
-    output === peak.output &&
-    offPeakAt(schedule, now)
-      ? (fractionOff(schedule.rate) ?? 0)
-      : 0;
+    schedule !== undefined && offPeakAt(schedule, now) ? (fractionOff(schedule.rate) ?? 0) : 0;
   if (promotion === 0 && tier === 0) return undefined;
-  const off = (v: number): number => Math.round(v * (1 - promotion) * (1 - tier) * 1e6) / 1e6;
+  const off = (v: number): number => roundPricingRate(v * (1 - promotion) * (1 - tier));
   return {
     percent: Math.round((promotion + tier - promotion * tier) * 100),
-    billed: { cacheRead: off(cacheRead), cacheWrite: off(cacheWrite), output: off(output) },
+    billed: {
+      ...(parsed.hasInput ? { input: off(parsed.input) } : {}),
+      cacheRead: off(parsed.cacheRead),
+      ...(parsed.cacheWrite !== undefined ? { cacheWrite: off(parsed.cacheWrite) } : {}),
+      output: off(parsed.output),
+      ...(parsed.tiers !== undefined
+        ? {
+            tiers: parsed.tiers.map((t) => ({
+              abovePromptTokens: t.abovePromptTokens,
+              input: off(t.input),
+              cacheRead: off(t.cacheRead),
+              ...(t.cacheWrite !== undefined ? { cacheWrite: off(t.cacheWrite) } : {}),
+              output: off(t.output),
+            })),
+          }
+        : {}),
+    },
     ...(schedule !== undefined && tier > 0 && promotion === 0
       ? { peak: peakWindows(schedule) }
       : {}),
@@ -376,11 +623,17 @@ export function billedPrice(
   row: ModelRowLike & PricingBucketsLike,
   now: Date = new Date(),
 ): BucketPrices | undefined {
-  const cacheRead = bucketValue(row.cacheRead);
-  const cacheWrite = bucketValue(row.cacheWrite);
-  const output = bucketValue(row.output);
-  if (cacheRead === undefined || cacheWrite === undefined || output === undefined) return undefined;
-  return discountedPrice(row, now)?.billed ?? { cacheRead, cacheWrite, output };
+  const parsed = parseRowPricing(row);
+  if (!parsed) return undefined;
+  return (
+    discountedPrice(row, now)?.billed ?? {
+      ...(parsed.hasInput ? { input: parsed.input } : {}),
+      cacheRead: parsed.cacheRead,
+      ...(parsed.cacheWrite !== undefined ? { cacheWrite: parsed.cacheWrite } : {}),
+      output: parsed.output,
+      ...(parsed.tiers !== undefined ? { tiers: parsed.tiers } : {}),
+    }
+  );
 }
 
 export interface VisibleChatModelsOptions {

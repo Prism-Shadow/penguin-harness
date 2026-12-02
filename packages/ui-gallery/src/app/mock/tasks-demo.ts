@@ -26,7 +26,8 @@ function tokens(
   output: number,
   cost: number | null,
 ): TaskTokens {
-  return { total, requests, cacheRead, cacheWrite: 0, output, cost };
+  const input = Math.max(0, total - cacheRead - output);
+  return { total, requests, input, cacheRead, cacheWrite: 0, output, cost };
 }
 
 /** A tool call of the Session's engine, as the demo shows it. */
@@ -153,6 +154,7 @@ export function taskTree(store: DemoStore, now: Date = new Date()): TaskTreeResp
   const sumTokens = (sessions: readonly TaskSessionInfo[]): TaskTokens => ({
     total: sessions.reduce((sum, s) => sum + s.tokens.total, 0),
     requests: sessions.reduce((sum, s) => sum + s.tokens.requests, 0),
+    input: sessions.reduce((sum, s) => sum + s.tokens.input, 0),
     cacheRead: sessions.reduce((sum, s) => sum + s.tokens.cacheRead, 0),
     cacheWrite: 0,
     output: sessions.reduce((sum, s) => sum + s.tokens.output, 0),

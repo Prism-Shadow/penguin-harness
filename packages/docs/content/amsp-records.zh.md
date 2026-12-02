@@ -358,6 +358,7 @@ interface TokenUsagePayload {
 }
 
 interface TokenCounts {
+  input?: number;             // 普通未缓存输入 Token（0.2.18 之前的旧 Trace 无此项）
   cache_read: number;
   cache_write: number;
   output: number;

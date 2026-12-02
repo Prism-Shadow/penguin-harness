@@ -7,34 +7,68 @@
 import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
 
 // ---------------------------------------------------------------------------
-// Pricing (per-model list price and its promotion fractions)
+// Pricing (per-model list price, prompt-length tiers, and promotion fractions)
 // ---------------------------------------------------------------------------
 
 export interface PricingRates {
+  input: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;
 }
 
-/** Peak/off-peak pricing. */
+/** One prompt-length surcharge tier resolved to peak and off-peak four-bucket rates. */
+export interface PromptTierRates {
+  abovePromptTokens: number;
+  peak: PricingRates;
+  offPeak: PricingRates;
+}
+
+/** Peak/off-peak pricing, plus optional ascending prompt-length surcharge tiers. */
 export interface TieredRates {
   peak: PricingRates;
   offPeak: PricingRates;
+  tiers?: PromptTierRates[];
+}
+
+export interface ModelPricingTierDto {
+  abovePromptTokens: number;
+  input: number;
+  cacheRead: number;
+  cacheWrite?: number;
+  output: number;
 }
 
 /** From packages/server (services/platform-auth-types.ts): the pricing unit row. */
 export interface PlatformCatalogPricing {
   unit: "usd_per_mtok";
+  input: number;
   cacheRead: number;
-  cacheWrite: number;
+  cacheWrite?: number;
   output: number;
+  tiers?: ModelPricingTierDto[];
 }
 
-/** One model's stored price (from .project_config.toml's `[models.<id>]`). */
+/** One model's stored price as returned by `GET /api/projects/:p/models`. */
 export interface ModelPricingDto {
+  input: number;
   cacheRead: number;
-  cacheWrite: number;
+  cacheWrite?: number;
   output: number;
+  tiers?: ModelPricingTierDto[];
+}
+
+/**
+ * Pricing accepted by `PUT /api/projects/:p/models`: `input` is explicit on all four-bucket and
+ * tiered writes, and optional only so legacy three-bucket callers sending
+ * `{ cacheRead, cacheWrite, output }` keep working (`input` resolves to `cacheWrite` when omitted).
+ */
+export interface ModelPricingInputDto {
+  input?: number;
+  cacheRead: number;
+  cacheWrite?: number;
+  output: number;
+  tiers?: ModelPricingTierDto[];
 }
 
 // ---------------------------------------------------------------------------
@@ -226,7 +260,7 @@ export interface ModelUpdateEntry {
   maxTokens?: number;
   /** Per-model fast mode: only `true` is persisted; omitted or `false` clears the annotation (absent = off). */
   fastMode?: boolean;
-  pricing?: ModelPricingDto;
+  pricing?: ModelPricingInputDto;
   /**
    * Promotion to store for this row, a fraction in (0, 1) off `pricing`; `null` clears it. Omitted
    * keeps the stored promotion — unless this entry renames the row or changes its pricing, which

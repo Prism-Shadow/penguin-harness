@@ -41,63 +41,24 @@
  * Docs: packages/docs/content/models.{zh,en}.md (site path /docs/models) documents the
  * provider groups and credential resolution described here.
  *
- * Three-bucket pricing convention (USD per million tokens, matching usageToTokenCounts'
- * token-to-bucket mapping):
+ * Four-bucket and prompt-tier pricing convention (USD per million tokens, matching
+ * usageToTokenCounts' token-to-bucket mapping, PRFC-0041):
+ * - input: plain uncached prompt price;
  * - cache_read: the vendor's "cache hit" price;
- * - cache_write: the vendor's "cache write" price (e.g. Anthropic uses 1.25 x input); vendors
- *   without a separate cache-write fee use the standard input price;
- * - output: output price (thinking + reply).
- * OpenAI charges extra for >272K input, Gemini 3.1 Pro for >200K input, MiniMax M3 doubles
- * every rate above 512K input, and Claude Haiku 5.5 quintuples every rate above 100K; this
- * catalog records their base tier (the cost center uses a single rate, so long-context usage
- * will be underestimated).
+ * - cache_write: optional "cache write" surcharge price (e.g. Anthropic and OpenAI GPT-6* list
+ *   1.25 x input); omitted when the vendor charges no separate cache-write fee, so effective
+ *   cache_write inherits input;
+ * - output: output price (thinking + reply);
+ * - tiers: ascending `above_prompt_tokens` rate overrides for models whose seller bills a higher
+ *   whole-request rate above a prompt-length threshold (OpenAI >272K, Gemini 3.1 Pro >200K,
+ *   Claude Haiku 5.5 >100K, MiniMax M3 >512K, Qwen Plus >256K, Grok 4.6/4.7 >200K).
  *
  * Scope: excludes deepseek-chat / deepseek-reasoner legacy aliases (deprecated 2026-07-24),
- * glm-5v-turbo (MMSP's Z.AI client forwards images
- * only for glm-5.3-flash, so a vision model cannot do the one thing it exists for), the
- * OpenRouter z-ai/glm-5.1 and SiliconFlow Pro/zai-org/GLM-5.1 gateway listings
- * (delisted 2026-08-06; the Z.AI direct glm-5.1 remains), the OpenRouter
- * inclusionai/ling-3.0-flash:free listing (delisted from OpenRouter, removed 2026-08-18),
- * embedding models and Bedrock. Direct-vendor ids are
- * auto-routed by MMSP and leave client_type unset; gateway groups (OpenRouter,
- * Fireworks AI, SiliconFlow, JellyToken, Atlas Cloud, Runcrate, TokenDance, OpenCode Go, Qwen
- * Pay-As-You-Go and Qwen Token Plan) can't be auto-routed, so every gateway row **always
- * pins an explicit client_type** and names its preset base URL. ModelScope's rows pin one
- * protocol too (see below).
- * These are reference values, never runtime fallbacks: a new Project's file receives them
- * once — a group's shared endpoint and protocol in its `[providers.<id>]` table
- * (presetProviderTable), a row's own only where it differs from its group's
- * (catalogModelEntry) — as do "Add new models" and "Restore defaults"; from then on the file
- * alone says where a request goes (effectiveConnection reads no catalog).
- * Six groups pin at GROUP level as well (ModelProviderInfo.clientType, read
- * through providerClientType), so that a model the user adds there speaks the same protocol
- * as the presets: vLLM, whose added models inherit the local server's address its table is
- * seeded with, and OpenRouter, TokenDance, SiliconFlow, Atlas Cloud and Runcrate, whose inherit
- * the gateway's — see each group's own block comment.
- * That pin is load-bearing, not decoration: MMSP's AutoLLMClient routes an unpinned id by
- * the family its spelling begins with and never looks at base_url (MMSP's routedClientType), so
- * an unpinned gateway id would be placed by its own spelling — `deepseek-ai/DeepSeek-V4` would
- * reach DeepSeek's official client aimed at a gateway, and `openai/gpt-5.6-sol` would throw
- * outright (no known family begins with "openai/"). Gateway protocols are pinned:
- * - `openai-responses` for OpenRouter chat and hand-added models, with `openai-image`
- *   pinned on its dedicated image endpoint;
- * - `openai-chat` for the other OpenAI-compatible gateway rows (the generic Chat Completions
- *   client — the bare "openai" spelling is a deprecated upstream alias, see
- *   canonicalClientType);
- * - `openai-chat-vllm-adapter` for the vLLM group, which is Chat Completions on the wire
- *   but maps the thinking level onto the served model's own chat template
- *   (VLLM_CLIENT_TYPE);
- * - `ant-messages` for the OpenCode Go rows its endpoint table serves on the Anthropic
- *   Messages API;
- * - `google-official` (Interactions) for OpenCode Go's Gemini row. The group pins row by row across four
- *   protocols; its other rows use `openai-chat` and `openai-responses` — see its block comment.
- * ModelScope's rows all pin `openai-responses`: ModelScope serves every preset through its
- * OpenAI Responses endpoint, and the explicit pin keeps a Qwen or DeepSeek id from auto-routing
- * to a vendor client with a different request shape.
- *
- * App attribution (the headers that name PenguinHarness to the gateways that read one) is not
- * here: it is keyed on the endpoint host, not on a provider group, and is a module of core's
- * own (`llm/app-attribution.ts`), whose headers GenerativeModel attaches to every request.
+ * glm-5v-turbo (MMSP's Z.AI client forwards images only for glm-5.3-flash), the delisted
+ * OpenRouter z-ai/glm-5.1, SiliconFlow Pro/zai-org/GLM-5.1 and OpenRouter
+ * inclusionai/ling-3.0-flash:free listings, embedding models and Bedrock. Direct-vendor ids are
+ * auto-routed by MMSP and leave client_type unset; gateway groups pin an explicit `client_type`
+ * and preset base URL (seeded once into `[providers.<id>]` / `[[models]]`).
  *
  * This file imports no Node built-ins: core's types, core's browser-safe connection subpath and
  * MMSP's credentials module (`@prismshadow/mmsp/credentials`, which imports nothing) only, so it
@@ -108,8 +69,8 @@ import {
   OFFICIAL_CLIENT_TYPES,
   routedClientType,
 } from "@prismshadow/mmsp/credentials";
-import type { ModelPricing } from "@prismshadow/penguin-core";
-import { sameClientType } from "@prismshadow/penguin-core/model-connection";
+import type { ModelPricing, ModelPricingTier } from "@prismshadow/penguin-core";
+import { roundPricingRate, sameClientType } from "@prismshadow/penguin-core/model-connection";
 
 /** Model provider info (used for web grouping/logo and the "API key blank falls back to env var" hint). */
 /**
@@ -708,19 +669,67 @@ export const MODEL_PROVIDERS: ModelProviderInfo[] = [
   },
 ];
 
-/** Three-bucket price literal (unit fixed to usd_per_mtok). */
 /**
  * Converts official CNY pricing to USD for storage (prices are always persisted in USD). The
  * conversion rate matches the web display's 7:1 convention, so switching the UI to CNY shows
  * exactly the vendor's official CNY price.
  */
-function cny(cacheRead: number, cacheWrite: number, output: number): ModelPricing {
-  const r = (v: number): number => Math.round((v / 7) * 1e6) / 1e6;
-  return usd(r(cacheRead), r(cacheWrite), r(output));
+function cny(cacheRead: number, input: number, output: number): ModelPricing {
+  const r = (v: number): number => roundPricingRate(v / 7);
+  return usd(r(cacheRead), r(input), r(output));
 }
 
-function usd(cacheRead: number, cacheWrite: number, output: number): ModelPricing {
-  return { unit: "usd_per_mtok", cache_read: cacheRead, cache_write: cacheWrite, output };
+/**
+ * Standard implicit-caching USD price literal: `cache_write` is omitted so effective `cache_write`
+ * inherits `input`. Rows with a separate cache-write surcharge or prompt-length `tiers` use
+ * `usdPricing` / `cnyPricing` instead.
+ */
+function usd(cacheRead: number, input: number, output: number): ModelPricing {
+  return { unit: "usd_per_mtok", input, cache_read: cacheRead, output };
+}
+
+function usdPricing(spec: {
+  input: number;
+  cacheRead: number;
+  cacheWrite?: number;
+  output: number;
+  tiers?: ModelPricingTier[];
+}): ModelPricing {
+  return {
+    unit: "usd_per_mtok",
+    input: spec.input,
+    cache_read: spec.cacheRead,
+    ...(spec.cacheWrite !== undefined ? { cache_write: spec.cacheWrite } : {}),
+    output: spec.output,
+    ...(spec.tiers !== undefined ? { tiers: spec.tiers } : {}),
+  };
+}
+
+function cnyPricing(spec: {
+  input: number;
+  cacheRead: number;
+  cacheWrite?: number;
+  output: number;
+  tiers?: ModelPricingTier[];
+}): ModelPricing {
+  const r = (v: number): number => roundPricingRate(v / 7);
+  return usdPricing({
+    input: r(spec.input),
+    cacheRead: r(spec.cacheRead),
+    ...(spec.cacheWrite !== undefined ? { cacheWrite: r(spec.cacheWrite) } : {}),
+    output: r(spec.output),
+    ...(spec.tiers !== undefined
+      ? {
+          tiers: spec.tiers.map((t) => ({
+            above_prompt_tokens: t.above_prompt_tokens,
+            input: r(t.input),
+            cache_read: r(t.cache_read),
+            ...(t.cache_write !== undefined ? { cache_write: r(t.cache_write) } : {}),
+            output: r(t.output),
+          })),
+        }
+      : {}),
+  });
 }
 
 /**
@@ -833,12 +842,24 @@ export function effectivePricing(
       : 0;
   const kept = (1 - tier) * (1 - (entry.discount ?? 0));
   if (kept === 1) return pricing;
-  const off = (v: number): number => Math.round(v * kept * 1e6) / 1e6;
+  const off = (v: number): number => roundPricingRate(v * kept);
   return {
     unit: pricing.unit,
+    ...(pricing.input !== undefined ? { input: off(pricing.input) } : {}),
     cache_read: off(pricing.cache_read),
-    cache_write: off(pricing.cache_write),
+    ...(pricing.cache_write !== undefined ? { cache_write: off(pricing.cache_write) } : {}),
     output: off(pricing.output),
+    ...(pricing.tiers !== undefined
+      ? {
+          tiers: pricing.tiers.map((t) => ({
+            above_prompt_tokens: t.above_prompt_tokens,
+            input: off(t.input),
+            cache_read: off(t.cache_read),
+            ...(t.cache_write !== undefined ? { cache_write: off(t.cache_write) } : {}),
+            output: off(t.output),
+          })),
+        }
+      : {}),
   };
 }
 
@@ -964,7 +985,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Fable 5.1",
     provider: "openrouter",
     contextWindow: 1000000,
-    pricing: usd(0.25, 12.5, 50),
+    pricing: usdPricing({ input: 10, cacheRead: 0.25, cacheWrite: 12.5, output: 50 }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -974,20 +995,34 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Fable 5",
     provider: "openrouter",
     contextWindow: 1000000,
-    pricing: usd(1, 12.5, 50),
+    pricing: usdPricing({ input: 10, cacheRead: 1, cacheWrite: 12.5, output: 50 }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
     // $0.10 input / $0.125 cache write / $0.01 cache read / $0.50 output for prompts up to
-    // 100,000 tokens; the listing's `overrides` bill every rate 5x from 100,000 prompt tokens,
-    // Anthropic's own tiering. The base tier is recorded, as for the other tiered rows.
+    // 100,000 tokens; the listing's `overrides` bill every rate 5x above 100,000 prompt tokens,
+    // Anthropic's own tiering.
     modelId: "anthropic/claude-haiku-5.5",
     displayName: "Claude Haiku 5.5",
     provider: "openrouter",
     contextWindow: 1000000,
-    pricing: usd(0.01, 0.125, 0.5),
+    pricing: usdPricing({
+      input: 0.1,
+      cacheRead: 0.01,
+      cacheWrite: 0.125,
+      output: 0.5,
+      tiers: [
+        {
+          above_prompt_tokens: 100_000,
+          input: 0.5,
+          cache_read: 0.05,
+          cache_write: 0.625,
+          output: 2.5,
+        },
+      ],
+    }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -998,7 +1033,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Opus 5.5",
     provider: "openrouter",
     contextWindow: 1000000,
-    pricing: usd(0.2, 5, 20),
+    pricing: usdPricing({ input: 4, cacheRead: 0.2, cacheWrite: 5, output: 20 }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1008,7 +1043,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Opus 5",
     provider: "openrouter",
     contextWindow: 1000000,
-    pricing: usd(0.5, 6.25, 25),
+    pricing: usdPricing({ input: 5, cacheRead: 0.5, cacheWrite: 6.25, output: 25 }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1018,7 +1053,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Opus 4.8",
     provider: "openrouter",
     contextWindow: 1000000,
-    pricing: usd(0.5, 6.25, 25),
+    pricing: usdPricing({ input: 5, cacheRead: 0.5, cacheWrite: 6.25, output: 25 }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1028,7 +1063,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Opus 4.7",
     provider: "openrouter",
     contextWindow: 1000000,
-    pricing: usd(0.5, 6.25, 25),
+    pricing: usdPricing({ input: 5, cacheRead: 0.5, cacheWrite: 6.25, output: 25 }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1041,7 +1076,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Sonnet 5.5",
     provider: "openrouter",
     contextWindow: 1000000,
-    pricing: usd(0.1, 2.5, 10),
+    pricing: usdPricing({ input: 2, cacheRead: 0.1, cacheWrite: 2.5, output: 10 }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1051,7 +1086,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Sonnet 5",
     provider: "openrouter",
     contextWindow: 1000000,
-    pricing: usd(0.2, 2.5, 10),
+    pricing: usdPricing({ input: 2, cacheRead: 0.2, cacheWrite: 2.5, output: 10 }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1257,12 +1292,16 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // No official separate cache price published: cache_read uses the standard input price (no discount assumed).
     modelId: "minimax/minimax-m3",
     displayName: "MiniMax M3",
     provider: "openrouter",
     contextWindow: 1048576,
-    pricing: usd(0.06, 0.3, 1.2),
+    pricing: usdPricing({
+      input: 0.3,
+      cacheRead: 0.06,
+      output: 1.2,
+      tiers: [{ above_prompt_tokens: 512_000, input: 0.6, cache_read: 0.12, output: 2.4 }],
+    }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1316,14 +1355,21 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // windows are OpenRouter's published 1,050,000 / 400,000, matching the direct rows.
   {
     // Read 2026-10-10: the default endpoint is OpenAI's own, at $2 input / $0.10 cached input
-    // / $2.50 cache write / $10 output with `discount: 0`, OpenAI's list. The listing's
-    // `overrides` from 272,000 prompt tokens (2x prompt and cache, 1.5x completion) are the
-    // long-context tier, which is not recorded, as on the direct row.
+    // / $2.50 cache write / $10 output with `discount: 0`, OpenAI's list, and `overrides` above
+    // 272,000 prompt tokens (2x prompt and cache, 1.5x completion).
     modelId: "openai/gpt-6.1-sol",
     displayName: "GPT-6.1 Sol",
     provider: "openrouter",
     contextWindow: 1050000,
-    pricing: usd(0.1, 2.5, 10),
+    pricing: usdPricing({
+      input: 2,
+      cacheRead: 0.1,
+      cacheWrite: 2.5,
+      output: 10,
+      tiers: [
+        { above_prompt_tokens: 272_000, input: 4, cache_read: 0.2, cache_write: 5, output: 15 },
+      ],
+    }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1331,62 +1377,82 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   {
     // Read 2026-09-09 from the models API and the per-model endpoints API: the default
     // endpoint is OpenAI's own, listed at $10 input / $1 cached input / $12.5 cache write /
-    // $50 output with `discount: 0`, so the list price is what OpenRouter bills. The
-    // endpoints API also publishes `overrides` above 272,000 prompt tokens (2x prompt and
-    // cache, 1.5x completion); as on the direct row, only the base tier is recorded.
+    // $50 output with `discount: 0`, and `overrides` above 272,000 prompt tokens (2x prompt and
+    // cache, 1.5x completion).
     modelId: "openai/gpt-6-astra",
     displayName: "GPT-6 Astra",
     provider: "openrouter",
     contextWindow: 1050000,
-    pricing: usd(1, 12.5, 50),
+    pricing: usdPricing({
+      input: 10,
+      cacheRead: 1,
+      cacheWrite: 12.5,
+      output: 50,
+      tiers: [
+        { above_prompt_tokens: 272_000, input: 20, cache_read: 2, cache_write: 25, output: 75 },
+      ],
+    }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // https://developers.openai.com/api/docs/models/gpt-6-luna (2026-10-14).
-    // Base tier: above 272K input, input/cache rates double and output is 1.5x.
+    // https://developers.openai.com/api/docs/models/gpt-6-luna (2026-10-14): above 272K prompt
+    // tokens, input/cache rates double and output is 1.5x.
     modelId: "openai/gpt-6-luna",
     displayName: "GPT-6 Luna",
     provider: "openrouter",
     contextWindow: 1050000,
-    pricing: usd(0.01, 0.125, 0.5),
+    pricing: usdPricing({
+      input: 0.1,
+      cacheRead: 0.01,
+      cacheWrite: 0.125,
+      output: 0.5,
+      tiers: [
+        {
+          above_prompt_tokens: 272_000,
+          input: 0.2,
+          cache_read: 0.02,
+          cache_write: 0.25,
+          output: 0.75,
+        },
+      ],
+    }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
     // The 50% promotion this row used to store has ended: OpenRouter now bills the full
-    // $0.20/$1.20 rate (endpoints API `discount: 0`), so the stored rates doubled on the
-    // 2026-08-18 re-read.
+    // $0.20/$1.20 rate (endpoints API `discount: 0`), with $0.25 cache write.
     modelId: "openai/gpt-5.6-luna",
     displayName: "GPT-5.6 Luna",
     provider: "openrouter",
     contextWindow: 1050000,
-    pricing: usd(0.02, 0.25, 1.2),
+    pricing: usdPricing({ input: 0.2, cacheRead: 0.02, cacheWrite: 0.25, output: 1.2 }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
     // Running a `discount: 0.5` promotion as of 2026-08-18, so OpenRouter bills half the
-    // $0.50/$6.25/$30 list price — restore the list rates when the promotion ends.
+    // $5/$0.50/$6.25/$30 list price — restore the list rates when the promotion ends.
     modelId: "openai/gpt-5.6-sol",
     displayName: "GPT-5.6 Sol",
     provider: "openrouter",
     contextWindow: 1050000,
-    pricing: usd(0.25, 3.125, 15),
+    pricing: usdPricing({ input: 2.5, cacheRead: 0.25, cacheWrite: 3.125, output: 15 }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // Same lapsed promotion as the luna row: now billed at the full $2/$12 rate.
+    // Same lapsed promotion as the luna row: now billed at the full $2/$12 rate with $2.50 cache write.
     modelId: "openai/gpt-5.6-terra",
     displayName: "GPT-5.6 Terra",
     provider: "openrouter",
     contextWindow: 1050000,
-    pricing: usd(0.2, 2.5, 12),
+    pricing: usdPricing({ input: 2, cacheRead: 0.2, cacheWrite: 2.5, output: 12 }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1403,12 +1469,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   {
     // No published cache discount (the Pro tiers bill cached input at the standard rate), so
-    // cache_read carries the input price — same convention as the direct gpt-5.5-pro row.
+    // cache_read carries the input price; above 272K prompt tokens input doubles and output is 1.5x.
     modelId: "openai/gpt-5.5-pro",
     displayName: "GPT-5.5 Pro",
     provider: "openrouter",
     contextWindow: 1050000,
-    pricing: usd(30, 30, 180),
+    pricing: usdPricing({
+      input: 30,
+      cacheRead: 30,
+      output: 180,
+      tiers: [{ above_prompt_tokens: 272_000, input: 60, cache_read: 60, output: 270 }],
+    }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1418,7 +1489,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GPT-5.4",
     provider: "openrouter",
     contextWindow: 1050000,
-    pricing: usd(0.25, 2.5, 15),
+    pricing: usdPricing({
+      input: 2.5,
+      cacheRead: 0.25,
+      output: 15,
+      tiers: [{ above_prompt_tokens: 272_000, input: 5, cache_read: 0.5, output: 22.5 }],
+    }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1444,12 +1520,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
-    // No published cache discount, as with gpt-5.5-pro above.
+    // No published cache discount, as with gpt-5.5-pro above; >272K surcharge matches OpenAI's list.
     modelId: "openai/gpt-5.4-pro",
     displayName: "GPT-5.4 Pro",
     provider: "openrouter",
     contextWindow: 1050000,
-    pricing: usd(30, 30, 180),
+    pricing: usdPricing({
+      input: 30,
+      cacheRead: 30,
+      output: 180,
+      tiers: [{ above_prompt_tokens: 272_000, input: 60, cache_read: 60, output: 270 }],
+    }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1488,7 +1569,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.8 Max",
     provider: "openrouter",
     contextWindow: 1000000,
-    pricing: usd(0.25, 2.5, 6),
+    pricing: usdPricing({ input: 2, cacheRead: 0.25, cacheWrite: 2.5, output: 6 }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -1590,25 +1671,34 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   },
   {
     // Grok 4.7 keeps Grok 4.6's $2 input / $6 output / $0.50 cache hit and its 500,000 window,
-    // with image input. The listing's `overrides` double every rate from 200,000 prompt tokens;
-    // the base tier is recorded.
+    // with image input; the listing's `overrides` double every rate above 200,000 prompt tokens.
     modelId: "x-ai/grok-4.7",
     displayName: "Grok 4.7",
     provider: "openrouter",
     contextWindow: 500000,
-    pricing: usd(0.5, 2, 6),
+    pricing: usdPricing({
+      input: 2,
+      cacheRead: 0.5,
+      output: 6,
+      tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 1, output: 12 }],
+    }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
   },
   {
     // xAI's Grok 4.6 (OpenRouter listing dated 2026-08-12): same $2/$6 input/output rates as
-    // Grok 4.5 with a raised $0.50 cache-hit price.
+    // Grok 4.5 with a raised $0.50 cache-hit price, doubling above 200,000 prompt tokens.
     modelId: "x-ai/grok-4.6",
     displayName: "Grok 4.6",
     provider: "openrouter",
     contextWindow: 500000,
-    pricing: usd(0.5, 2, 6),
+    pricing: usdPricing({
+      input: 2,
+      cacheRead: 0.5,
+      output: 6,
+      tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 1, output: 12 }],
+    }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENROUTER_BASE_URL,
@@ -2649,7 +2739,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Gemini 3.1 Pro (Preview)",
     provider: PENGUIN_GO_PROVIDER_ID,
     contextWindow: 1048576,
-    pricing: usd(0.2, 2, 12),
+    pricing: usdPricing({
+      input: 2,
+      cacheRead: 0.2,
+      output: 12,
+      tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 18 }],
+    }),
     supportsVision: true,
     clientType: "mmsp",
     baseUrl: PENGUIN_GO_BASE_URL,
@@ -2768,8 +2863,9 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
   // generation per tier; a Flash model does not replace Code, Pro, Plus or Max.
   // Prices measure subscription allowance consumed, not the monthly fee. Cache writes use
   // the input price when no write premium is published. GPT Luna (>272K), Haiku (>100K),
-  // Grok (>200K) and Qwen Plus (>256K) store the base tier. DeepSeek stores its peak rates
-  // and DEEPSEEK_OFF_PEAK schedule. Allowance multipliers are not price discounts.
+  // Grok (>200K), MiniMax M3 (>512K) and Qwen Plus (>256K) record their prompt-length tiers.
+  // DeepSeek stores its peak rates and DEEPSEEK_OFF_PEAK schedule. Allowance multipliers are
+  // not price discounts.
   // Superseded rows remain retired for saved Projects and historical off-peak pricing;
   // removal follows ModelCatalogEntry.retired and the backward-compatibility changelog.
   {
@@ -2788,7 +2884,21 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Haiku 5.5",
     provider: "opencode-go",
     contextWindow: 1000000,
-    pricing: usd(0.01, 0.125, 0.5),
+    pricing: usdPricing({
+      input: 0.1,
+      cacheRead: 0.01,
+      cacheWrite: 0.125,
+      output: 0.5,
+      tiers: [
+        {
+          above_prompt_tokens: 100_000,
+          input: 0.5,
+          cache_read: 0.05,
+          cache_write: 0.625,
+          output: 2.5,
+        },
+      ],
+    }),
     supportsVision: true,
     clientType: "ant-messages",
     baseUrl: OPENCODE_GO_MESSAGES_BASE_URL,
@@ -2907,7 +3017,21 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GPT-6 Luna",
     provider: "opencode-go",
     contextWindow: 1050000,
-    pricing: usd(0.01, 0.125, 0.5),
+    pricing: usdPricing({
+      input: 0.1,
+      cacheRead: 0.01,
+      cacheWrite: 0.125,
+      output: 0.5,
+      tiers: [
+        {
+          above_prompt_tokens: 272_000,
+          input: 0.2,
+          cache_read: 0.02,
+          cache_write: 0.25,
+          output: 0.75,
+        },
+      ],
+    }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENCODE_GO_BASE_URL,
@@ -2917,7 +3041,21 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GPT-5.6 Luna",
     provider: "opencode-go",
     contextWindow: 1050000,
-    pricing: usd(0.02, 0.25, 1.2),
+    pricing: usdPricing({
+      input: 0.2,
+      cacheRead: 0.02,
+      cacheWrite: 0.25,
+      output: 1.2,
+      tiers: [
+        {
+          above_prompt_tokens: 272_000,
+          input: 0.4,
+          cache_read: 0.04,
+          cache_write: 0.5,
+          output: 1.8,
+        },
+      ],
+    }),
     supportsVision: true,
     retired: true,
     clientType: "openai-responses",
@@ -2928,7 +3066,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Grok 4.7",
     provider: "opencode-go",
     contextWindow: 500000,
-    pricing: usd(0.5, 2, 6),
+    pricing: usdPricing({
+      input: 2,
+      cacheRead: 0.5,
+      output: 6,
+      tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 1, output: 12 }],
+    }),
     supportsVision: true,
     clientType: "openai-responses",
     baseUrl: OPENCODE_GO_BASE_URL,
@@ -2938,7 +3081,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Grok 4.6",
     provider: "opencode-go",
     contextWindow: 500000,
-    pricing: usd(0.5, 2, 6),
+    pricing: usdPricing({
+      input: 2,
+      cacheRead: 0.5,
+      output: 6,
+      tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 1, output: 12 }],
+    }),
     supportsVision: true,
     retired: true,
     clientType: "openai-responses",
@@ -3119,7 +3267,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "MiniMax M3",
     provider: "opencode-go",
     contextWindow: 1000000,
-    pricing: usd(0.06, 0.3, 1.2),
+    pricing: usdPricing({
+      input: 0.3,
+      cacheRead: 0.06,
+      output: 1.2,
+      tiers: [{ above_prompt_tokens: 512_000, input: 0.6, cache_read: 0.12, output: 2.4 }],
+    }),
     supportsVision: true,
     clientType: "ant-messages",
     baseUrl: OPENCODE_GO_MESSAGES_BASE_URL,
@@ -3129,7 +3282,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "MiniMax M2.7",
     provider: "opencode-go",
     contextWindow: 204800,
-    pricing: usd(0.06, 0.375, 1.2),
+    pricing: usdPricing({ input: 0.3, cacheRead: 0.06, cacheWrite: 0.375, output: 1.2 }),
     supportsVision: false,
     retired: true,
     clientType: "ant-messages",
@@ -3171,7 +3324,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.8 Flash",
     provider: "opencode-go",
     contextWindow: 1000000,
-    pricing: usd(0.016, 0.2, 0.47),
+    pricing: usdPricing({ input: 0.15, cacheRead: 0.016, cacheWrite: 0.2, output: 0.47 }),
     supportsVision: true,
     clientType: "ant-messages",
     baseUrl: OPENCODE_GO_MESSAGES_BASE_URL,
@@ -3181,7 +3334,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.8 Max",
     provider: "opencode-go",
     contextWindow: 1000000,
-    pricing: usd(0.25, 2.5, 6),
+    pricing: usdPricing({ input: 2, cacheRead: 0.25, cacheWrite: 2.5, output: 6 }),
     supportsVision: true,
     retired: true,
     clientType: "ant-messages",
@@ -3192,7 +3345,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.7 Max",
     provider: "opencode-go",
     contextWindow: 1000000,
-    pricing: usd(0.5, 3.125, 7.5),
+    pricing: usdPricing({ input: 2.5, cacheRead: 0.5, cacheWrite: 3.125, output: 7.5 }),
     supportsVision: false,
     retired: true,
     clientType: "ant-messages",
@@ -3203,7 +3356,21 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.7 Plus",
     provider: "opencode-go",
     contextWindow: 1000000,
-    pricing: usd(0.04, 0.5, 1.6),
+    pricing: usdPricing({
+      input: 0.4,
+      cacheRead: 0.04,
+      cacheWrite: 0.5,
+      output: 1.6,
+      tiers: [
+        {
+          above_prompt_tokens: 256_000,
+          input: 1.2,
+          cache_read: 0.12,
+          cache_write: 1.5,
+          output: 4.8,
+        },
+      ],
+    }),
     supportsVision: true,
     clientType: "ant-messages",
     baseUrl: OPENCODE_GO_MESSAGES_BASE_URL,
@@ -3213,7 +3380,15 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.6 Plus",
     provider: "opencode-go",
     contextWindow: 1000000,
-    pricing: usd(0.05, 0.625, 3),
+    pricing: usdPricing({
+      input: 0.5,
+      cacheRead: 0.05,
+      cacheWrite: 0.625,
+      output: 3,
+      tiers: [
+        { above_prompt_tokens: 256_000, input: 2, cache_read: 0.2, cache_write: 2.5, output: 12 },
+      ],
+    }),
     supportsVision: true,
     retired: true,
     clientType: "ant-messages",
@@ -3343,7 +3518,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.7 Plus",
     provider: "qwen-token-plan",
     contextWindow: 1000000,
-    pricing: cny(0.4, 2, 8),
+    pricing: cnyPricing({
+      input: 2,
+      cacheRead: 0.4,
+      output: 8,
+      tiers: [{ above_prompt_tokens: 256_000, input: 6, cache_read: 1.2, output: 24 }],
+    }),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: QWEN_TOKEN_PLAN_BASE_URL,
@@ -3419,7 +3599,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Qwen 3.7 Plus",
     provider: "qwen-pay-as-you-go",
     contextWindow: 1000000,
-    pricing: cny(0.4, 2, 8),
+    pricing: cnyPricing({
+      input: 2,
+      cacheRead: 0.4,
+      output: 8,
+      tiers: [{ above_prompt_tokens: 256_000, input: 6, cache_read: 1.2, output: 24 }],
+    }),
     supportsVision: true,
     clientType: "openai-chat",
     baseUrl: QWEN_PAYG_BASE_URL,
@@ -3498,7 +3683,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "MiniMax M3",
     provider: "minimax",
     contextWindow: 1000000,
-    pricing: usd(0.06, 0.3, 1.2),
+    pricing: usdPricing({
+      input: 0.3,
+      cacheRead: 0.06,
+      output: 1.2,
+      tiers: [{ above_prompt_tokens: 512_000, input: 0.6, cache_read: 0.12, output: 2.4 }],
+    }),
     supportsVision: true,
   },
   // -- Google Gemini (official USD pricing). Gemini 3.7 Flash left the group on 2026-10-10:
@@ -3590,12 +3780,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
-    // ≤200K input tier; >200K has official surcharge pricing (see file header comment).
+    // ≤200K prompt tier ($2 / $0.20 / $12); >200K pays $4 input, $0.40 cache read, $18 output.
     modelId: "gemini-3.1-pro-preview",
     displayName: "Gemini 3.1 Pro (Preview)",
     provider: "google",
     contextWindow: 1048576,
-    pricing: usd(0.2, 2, 12),
+    pricing: usdPricing({
+      input: 2,
+      cacheRead: 0.2,
+      output: 12,
+      tiers: [{ above_prompt_tokens: 200_000, input: 4, cache_read: 0.4, output: 18 }],
+    }),
     supportsVision: true,
   },
   {
@@ -3623,7 +3818,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Fable 5.1",
     provider: "anthropic",
     contextWindow: 1000000,
-    pricing: usd(0.25, 12.5, 50),
+    pricing: usdPricing({ input: 10, cacheRead: 0.25, cacheWrite: 12.5, output: 50 }),
     supportsVision: true,
   },
   {
@@ -3631,21 +3826,35 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Fable 5",
     provider: "anthropic",
     contextWindow: 1000000,
-    pricing: usd(1, 12.5, 50),
+    pricing: usdPricing({ input: 10, cacheRead: 1, cacheWrite: 12.5, output: 50 }),
     supportsVision: true,
   },
   {
     // $0.10 input / $0.125 cache write / $0.01 cache hit / $0.50 output for a prompt of up to
     // 100,000 tokens, counting cache reads and writes; a longer prompt pays 5x on every rate,
-    // for the whole request. The base tier is recorded. MMSP 0.5.2 is the first release whose
-    // official Anthropic client knows the model: it runs `none` thinking at low effort, refuses
-    // a forced tool choice, which Haiku 5.5 answers without thinking, and refuses fast mode,
-    // which Haiku 5.5 rejects (fastModeProtocol offers no toggle for it either).
+    // for the whole request. MMSP 0.5.2 is the first release whose official Anthropic client
+    // knows the model: it runs `none` thinking at low effort, refuses a forced tool choice,
+    // which Haiku 5.5 answers without thinking, and refuses fast mode, which Haiku 5.5 rejects
+    // (fastModeProtocol offers no toggle for it either).
     modelId: "claude-haiku-5-5",
     displayName: "Claude Haiku 5.5",
     provider: "anthropic",
     contextWindow: 1000000,
-    pricing: usd(0.01, 0.125, 0.5),
+    pricing: usdPricing({
+      input: 0.1,
+      cacheRead: 0.01,
+      cacheWrite: 0.125,
+      output: 0.5,
+      tiers: [
+        {
+          above_prompt_tokens: 100_000,
+          input: 0.5,
+          cache_read: 0.05,
+          cache_write: 0.625,
+          output: 2.5,
+        },
+      ],
+    }),
     supportsVision: true,
   },
   {
@@ -3654,7 +3863,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Opus 5.5",
     provider: "anthropic",
     contextWindow: 1000000,
-    pricing: usd(0.2, 5, 20),
+    pricing: usdPricing({ input: 4, cacheRead: 0.2, cacheWrite: 5, output: 20 }),
     supportsVision: true,
   },
   {
@@ -3662,7 +3871,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Opus 5",
     provider: "anthropic",
     contextWindow: 1000000,
-    pricing: usd(0.5, 6.25, 25),
+    pricing: usdPricing({ input: 5, cacheRead: 0.5, cacheWrite: 6.25, output: 25 }),
     supportsVision: true,
   },
   {
@@ -3670,7 +3879,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Opus 4.8",
     provider: "anthropic",
     contextWindow: 1000000,
-    pricing: usd(0.5, 6.25, 25),
+    pricing: usdPricing({ input: 5, cacheRead: 0.5, cacheWrite: 6.25, output: 25 }),
     supportsVision: true,
   },
   {
@@ -3678,7 +3887,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Opus 4.7",
     provider: "anthropic",
     contextWindow: 1000000,
-    pricing: usd(0.5, 6.25, 25),
+    pricing: usdPricing({ input: 5, cacheRead: 0.5, cacheWrite: 6.25, output: 25 }),
     supportsVision: true,
   },
   {
@@ -3689,7 +3898,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Sonnet 5.5",
     provider: "anthropic",
     contextWindow: 1000000,
-    pricing: usd(0.1, 2.5, 10),
+    pricing: usdPricing({ input: 2, cacheRead: 0.1, cacheWrite: 2.5, output: 10 }),
     supportsVision: true,
   },
   {
@@ -3697,7 +3906,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Sonnet 5",
     provider: "anthropic",
     contextWindow: 1000000,
-    pricing: usd(0.2, 2.5, 10),
+    pricing: usdPricing({ input: 2, cacheRead: 0.2, cacheWrite: 2.5, output: 10 }),
     supportsVision: true,
   },
   {
@@ -3705,7 +3914,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "Claude Sonnet 4.6",
     provider: "anthropic",
     contextWindow: 1000000,
-    pricing: usd(0.3, 3.75, 15),
+    pricing: usdPricing({ input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15 }),
     supportsVision: true,
   },
   // -- OpenAI (official USD pricing) --
@@ -3713,38 +3922,64 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     // OpenAI's list price per MMSP 0.5.2's registry and the model page it carries
     // (llmsdk_docs/gpt6/docs/gpt-6.1-sol.md, read 2026-10-10): $2 input / $0.10 cached input
     // (5% of input) / $2.50 cache write / $10 output, over a 1,050,000-token window with text
-    // and image input. As on gpt-6-astra below, cache_write carries the published cache-write
-    // price; a prompt above 272K tokens pays 2x input and cache and 1.5x output for the whole
-    // request, a tier this row does not record.
+    // and image input; a prompt above 272K tokens pays 2x input and cache and 1.5x output for
+    // the whole request.
     modelId: "gpt-6.1-sol",
     displayName: "GPT-6.1 Sol",
     provider: "openai",
     contextWindow: 1050000,
-    pricing: usd(0.1, 2.5, 10),
+    pricing: usdPricing({
+      input: 2,
+      cacheRead: 0.1,
+      cacheWrite: 2.5,
+      output: 10,
+      tiers: [
+        { above_prompt_tokens: 272_000, input: 4, cache_read: 0.2, cache_write: 5, output: 15 },
+      ],
+    }),
     supportsVision: true,
   },
   {
     // OpenAI's list price (developers.openai.com/api/docs/models/gpt-6-astra, read
-    // 2026-09-09) is $10 input / $1 cached input / $12.5 cache write / $50 output. Per the
-    // bucket convention at the top of this file, cache_write carries the published
-    // cache-write price of 12.5; the $10 rate applies only to input that is not written to
-    // cache, a split the three buckets do not express. Every rate doubles above 272K input
-    // tokens (output 1.5x) — the base tier is what this row records, as the header says.
+    // 2026-09-09) is $10 input / $1 cached input / $12.5 cache write / $50 output; above 272K
+    // prompt tokens input and cache rates double and output is 1.5x.
     modelId: "gpt-6-astra",
     displayName: "GPT-6 Astra",
     provider: "openai",
     contextWindow: 1050000,
-    pricing: usd(1, 12.5, 50),
+    pricing: usdPricing({
+      input: 10,
+      cacheRead: 1,
+      cacheWrite: 12.5,
+      output: 50,
+      tiers: [
+        { above_prompt_tokens: 272_000, input: 20, cache_read: 2, cache_write: 25, output: 75 },
+      ],
+    }),
     supportsVision: true,
   },
   {
-    // https://developers.openai.com/api/docs/models/gpt-6-luna (2026-10-14).
-    // Base tier: above 272K input, input/cache rates double and output is 1.5x.
+    // https://developers.openai.com/api/docs/models/gpt-6-luna (2026-10-14): above 272K prompt
+    // tokens, input/cache rates double and output is 1.5x.
     modelId: "gpt-6-luna",
     displayName: "GPT-6 Luna",
     provider: "openai",
     contextWindow: 1050000,
-    pricing: usd(0.01, 0.125, 0.5),
+    pricing: usdPricing({
+      input: 0.1,
+      cacheRead: 0.01,
+      cacheWrite: 0.125,
+      output: 0.5,
+      tiers: [
+        {
+          above_prompt_tokens: 272_000,
+          input: 0.2,
+          cache_read: 0.02,
+          cache_write: 0.25,
+          output: 0.75,
+        },
+      ],
+    }),
     supportsVision: true,
   },
   {
@@ -3758,7 +3993,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GPT-5.6 Sol",
     provider: "openai",
     contextWindow: 1050000,
-    pricing: usd(0.5, 5, 30),
+    pricing: usdPricing({ input: 5, cacheRead: 0.5, cacheWrite: 6.25, output: 30 }),
     supportsVision: true,
   },
   {
@@ -3766,7 +4001,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GPT-5.6 Luna",
     provider: "openai",
     contextWindow: 1050000,
-    pricing: usd(0.02, 0.2, 1.2),
+    pricing: usdPricing({ input: 0.2, cacheRead: 0.02, cacheWrite: 0.25, output: 1.2 }),
     supportsVision: true,
   },
   {
@@ -3774,7 +4009,7 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GPT-5.6 Terra",
     provider: "openai",
     contextWindow: 1050000,
-    pricing: usd(0.2, 2, 12),
+    pricing: usdPricing({ input: 2, cacheRead: 0.2, cacheWrite: 2.5, output: 12 }),
     supportsVision: true,
   },
   {
@@ -3786,12 +4021,18 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
-    // No official cache discount: cache_read uses the standard input price.
+    // No official cache discount: cache_read uses the standard input price; above 272K prompt
+    // tokens input doubles and output is 1.5x.
     modelId: "gpt-5.5-pro",
     displayName: "GPT-5.5 Pro",
     provider: "openai",
     contextWindow: 1050000,
-    pricing: usd(30, 30, 180),
+    pricing: usdPricing({
+      input: 30,
+      cacheRead: 30,
+      output: 180,
+      tiers: [{ above_prompt_tokens: 272_000, input: 60, cache_read: 60, output: 270 }],
+    }),
     supportsVision: true,
   },
   {
@@ -3799,7 +4040,12 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     displayName: "GPT-5.4",
     provider: "openai",
     contextWindow: 1050000,
-    pricing: usd(0.25, 2.5, 15),
+    pricing: usdPricing({
+      input: 2.5,
+      cacheRead: 0.25,
+      output: 15,
+      tiers: [{ above_prompt_tokens: 272_000, input: 5, cache_read: 0.5, output: 22.5 }],
+    }),
     supportsVision: true,
   },
   {
@@ -3819,12 +4065,17 @@ export const MODEL_CATALOG: ModelCatalogEntry[] = [
     supportsVision: true,
   },
   {
-    // No official cache discount: cache_read uses the standard input price.
+    // No official cache discount: cache_read uses the standard input price; >272K surcharge matches gpt-5.5-pro.
     modelId: "gpt-5.4-pro",
     displayName: "GPT-5.4 Pro",
     provider: "openai",
     contextWindow: 1050000,
-    pricing: usd(30, 30, 180),
+    pricing: usdPricing({
+      input: 30,
+      cacheRead: 30,
+      output: 180,
+      tiers: [{ above_prompt_tokens: 272_000, input: 60, cache_read: 60, output: 270 }],
+    }),
     supportsVision: true,
   },
   // -- Z.AI (GLM) --

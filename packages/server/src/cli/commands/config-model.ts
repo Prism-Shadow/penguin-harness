@@ -47,9 +47,13 @@ function parseIntArg(value: string): number {
 }
 
 function parseFloatArg(value: string): number {
-  const n = Number.parseFloat(value);
-  if (Number.isNaN(n)) {
-    throw new Error(`Invalid number: ${value}`);
+  const trimmed = value.trim();
+  if (!/^(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(trimmed)) {
+    throw new Error(`Invalid non-negative number: ${value}`);
+  }
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n < 0) {
+    throw new Error(`Invalid non-negative number: ${value}`);
   }
   return n;
 }
@@ -75,6 +79,7 @@ export function registerConfigModelCommand(model: Command, t: Messages): void {
     // Tri-state like --vision: --fast-mode enables it / --no-fast-mode clears it / neither keeps the existing value (defaults to off; only `true` is persisted).
     .option("--fast-mode", t.config.addFastMode)
     .option("--no-fast-mode", t.config.addNoFastMode)
+    .option("--price-input <n>", t.config.addPriceInput, parseFloatArg)
     .option("--price-cache-read <n>", t.config.addPriceCacheRead, parseFloatArg)
     .option("--price-cache-write <n>", t.config.addPriceCacheWrite, parseFloatArg)
     .option("--price-output <n>", t.config.addPriceOutput, parseFloatArg)
@@ -174,6 +179,7 @@ export function registerConfigModelCommand(model: Command, t: Messages): void {
       }
       // Only collect explicitly given price fields, letting addModel merge them with the existing pricing per-field.
       const pricing: Partial<ModelPricing> = {};
+      if (opts.priceInput !== undefined) pricing.input = opts.priceInput;
       if (opts.priceCacheRead !== undefined) pricing.cache_read = opts.priceCacheRead;
       if (opts.priceCacheWrite !== undefined) pricing.cache_write = opts.priceCacheWrite;
       if (opts.priceOutput !== undefined) pricing.output = opts.priceOutput;

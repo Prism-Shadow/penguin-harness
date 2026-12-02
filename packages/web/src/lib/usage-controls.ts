@@ -168,10 +168,10 @@ export function rateSeries(
   return counts.denominator.map((d, i) => (d > 0 ? ((counts.completed[i] ?? 0) / d) * 100 : null));
 }
 
-/** Per-bucket cache hit rate in percent, null where the bucket had no cache traffic at all — the same "no rate here" as a success rate with an empty denominator. */
+/** Per-bucket cache hit rate in percent, null where the bucket had no prompt traffic at all — the same "no rate here" as a success rate with an empty denominator. */
 export function hitRateValues(series: readonly UsageSeriesPoint[]): (number | null)[] {
   return series.map((p) => {
-    const rate = cacheHitRate(p.cacheRead, p.cacheWrite);
+    const rate = cacheHitRate(p.cacheRead, p.cacheWrite, p.input ?? 0);
     return rate === null ? null : rate * 100;
   });
 }

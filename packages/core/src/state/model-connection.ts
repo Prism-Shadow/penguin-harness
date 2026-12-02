@@ -19,8 +19,18 @@
 import { canonicalClientType } from "./client-type.js";
 import type { ModelEntry, ProviderConnection } from "./project-config.js";
 
-// How a stored client type is spelled and compared travels with this browser-safe subpath.
+// How a stored client type is spelled and compared travels with this browser-safe subpath,
+// as do pure four-bucket and prompt-tier pricing helpers.
 export { canonicalClientType, sameClientType } from "./client-type.js";
+export {
+  cloneModelPricing,
+  isZeroModelPricing,
+  parseModelPricing,
+  resolveModelPricingRates,
+  roundPricingRate,
+  scalePricingRates,
+} from "./model-pricing.js";
+export type { ModelPricing, ModelPricingTier, ResolvedPricingRates } from "./model-pricing.js";
 
 /**
  * Endpoint equality: scheme and host compared case-insensitively (with the port), the path

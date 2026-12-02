@@ -314,6 +314,7 @@ describe("2026-09-23-machines-columns → current: 2026-10-04-browser-extensions
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-02-usage-records-input",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -382,6 +383,7 @@ describe("a sessions table from before the sidebar mark: 2026-10-12-sessions-kep
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-02-usage-records-input",
       ]);
       expect(db.prepare("SELECT session_id, kept_at FROM sessions").all()).toEqual([
         { session_id: "s1", kept_at: null },
@@ -444,6 +446,7 @@ describe("an agent_api table from before the session settings: 2026-10-14-agent-
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-02-usage-records-input",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -509,6 +512,7 @@ describe("an agent_api table from before the concurrency limit: 2026-10-14-agent
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-02-usage-records-input",
       ]);
       expect(db.prepare("SELECT * FROM agent_api").get()).toMatchObject({
         enabled: 1,
@@ -562,6 +566,7 @@ describe("a machines table from before the adoption times: 2026-10-16-machines-a
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-02-usage-records-input",
       ]);
       expect(db.prepare("SELECT address, adopted_at FROM machines").all()).toEqual([
         { address: "ssh:nas", adopted_at: null },
@@ -612,6 +617,7 @@ describe("a database from before the account's drafts: 2026-10-26-user-drafts", 
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-02-usage-records-input",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -679,6 +685,7 @@ describe("a usage table from before the purpose column: 2026-11-19-usage-records
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-02-usage-records-input",
       ]);
       expect(db.prepare("SELECT session_id, purpose FROM usage_records").all()).toEqual([
         { session_id: "s1", purpose: null },
@@ -722,6 +729,7 @@ describe("a database from before the module requests: 2026-11-19-plugin-module-r
         "2026-11-19-plugin-module-requests",
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-02-usage-records-input",
       ]);
       db.exec("PRAGMA foreign_keys = ON");
       db.exec(
@@ -776,6 +784,7 @@ describe("a database from before the preinstall record: 2026-11-19-plugin-module
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-11-19-plugin-module-preinstalls",
         "2026-11-26-project-data-migrations",
+        "2026-12-02-usage-records-input",
       ]);
       const record = db.prepare(
         "INSERT OR IGNORE INTO plugin_module_preinstalls (package, project_id, listed_at) VALUES (?, ?, ?)",
@@ -826,6 +835,7 @@ describe("a database from before the project data migrations record: 2026-11-26-
     try {
       expect(migrate(db, { swapPath: true }).applied).toEqual([
         "2026-11-26-project-data-migrations",
+        "2026-12-02-usage-records-input",
       ]);
       const begin = db.prepare(
         "INSERT OR IGNORE INTO project_data_migrations (name, project_id, begun_at) VALUES (?, ?, ?)",
@@ -860,6 +870,68 @@ describe("a database from before the project data migrations record: 2026-11-26-
       expect(hasTable(db, "project_data_migrations")).toBe(false);
       migrate(db);
       expect(shape(db)).toBe(after);
+    } finally {
+      db.close();
+    }
+  });
+});
+
+// Given a usage table from before plain uncached input tokens were recorded beside cache reads
+// and cache writes, the upgrade adds `input` with a 0 default on the swap path, leaving every
+// existing row's counts intact, and down keeps the column and the counts recorded since.
+describe("a usage table from before the input column: 2026-12-02-usage-records-input", () => {
+  /** A root through 2026-11-26-project-data-migrations whose usage_records table has no `input` column. */
+  function openPreInput(): DatabaseSync {
+    const db = openFresh();
+    db.exec("ALTER TABLE usage_records DROP COLUMN input");
+    stampThrough(db, "2026-11-26-project-data-migrations");
+    return db;
+  }
+
+  const insertLegacyUsage = (db: DatabaseSync) =>
+    db.exec(
+      "INSERT INTO usage_records (ts, date, project_id, agent_id, session_id, provider, model_id," +
+        " cache_read, cache_write, output, total)" +
+        " VALUES ('2026-12-02T00:00:00.000Z', '2026-12-02', 'p1', 'coder', 's1', 'anthropic', 'claude-sonnet-4-6', 100, 20, 30, 150)",
+    );
+
+  it("adds the column while a pushed platform boots, defaulting existing rows to 0", () => {
+    const db = openPreInput();
+    try {
+      insertLegacyUsage(db);
+      expect(migrate(db, { swapPath: true }).applied).toEqual(["2026-12-02-usage-records-input"]);
+      expect(
+        db
+          .prepare(
+            "SELECT session_id, input, cache_read, cache_write, output, total FROM usage_records",
+          )
+          .all(),
+      ).toEqual([
+        {
+          session_id: "s1",
+          input: 0,
+          cache_read: 100,
+          cache_write: 20,
+          output: 30,
+          total: 150,
+        },
+      ]);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("down keeps the column and the uncached input counts recorded in it", () => {
+    const db = openPreInput();
+    try {
+      insertLegacyUsage(db);
+      migrate(db);
+      db.exec("UPDATE usage_records SET input = 50, total = 200");
+      rollbackTo(db, "2026-11-26-project-data-migrations");
+      expect(db.prepare("SELECT input, total FROM usage_records").get()).toEqual({
+        input: 50,
+        total: 200,
+      });
     } finally {
       db.close();
     }

@@ -19,6 +19,7 @@ import {
   formatTaskStats,
   liveSessionElapsedMs,
   resetTaskCounters,
+  taskCostUsd,
   trackMainUsage,
   trackSubagentUsage,
 } from "../src/lib/amsp/task-stats";
@@ -59,7 +60,8 @@ describe("TaskStatsTracker", () => {
       tokensDelta: 1000,
       elapsedMs: 2300,
       elapsedDeltaMs: 2300,
-      tokensByBucket: { cacheRead: 0, cacheWrite: 0, output: 0 },
+      tokensByBucket: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
+      attempts: [{ input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }],
       outputTps: null,
     });
 
@@ -73,7 +75,8 @@ describe("TaskStatsTracker", () => {
       tokensDelta: 800,
       elapsedMs: 3300,
       elapsedDeltaMs: 1000,
-      tokensByBucket: { cacheRead: 0, cacheWrite: 0, output: 0 },
+      tokensByBucket: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
+      attempts: [{ input: 0, cacheRead: 0, cacheWrite: 0, output: 0 }],
       outputTps: null,
     });
   });
@@ -88,11 +91,11 @@ describe("TaskStatsTracker", () => {
     trackMainUsage(t, buckets(100, 10, 5, 200));
     trackSubagentUsage(t, buckets(50, 0, 3, 60));
     const s1 = endTask(t, 100);
-    expect(s1?.tokensByBucket).toEqual({ cacheRead: 150, cacheWrite: 10, output: 8 });
+    expect(s1?.tokensByBucket).toEqual({ input: 0, cacheRead: 150, cacheWrite: 10, output: 8 });
     // Next Task accumulates from zero.
     trackMainUsage(t, buckets(20, 2, 1, 40));
     const s2 = endTask(t, 100);
-    expect(s2?.tokensByBucket).toEqual({ cacheRead: 20, cacheWrite: 2, output: 1 });
+    expect(s2?.tokensByBucket).toEqual({ input: 0, cacheRead: 20, cacheWrite: 2, output: 1 });
   });
 
   it("output TPS = this Task's main-session output ÷ LLM seconds", () => {
@@ -150,7 +153,7 @@ describe("TaskStatsTracker", () => {
     addLlmDuration(t, 4000); // LLM wall clock for the two normal requests (compaction request excluded)
     const s = endTask(t, 100);
     expect(s?.tokensDelta).toBe(1040); // 300 + 540 (compaction) + 200
-    expect(s?.tokensByBucket).toEqual({ cacheRead: 200, cacheWrite: 500, output: 340 }); // includes compaction
+    expect(s?.tokensByBucket).toEqual({ input: 0, cacheRead: 200, cacheWrite: 500, output: 340 }); // includes compaction
     // The TPS numerator only counts normal-request output (100 + 200 = 300, compaction's 40 excluded): 300 / 4s = 75 tok/s.
     expect(s?.outputTps).toBe(75);
   });
@@ -258,6 +261,88 @@ describe("bucketCostUsd", () => {
     const s = endTask(t, 100);
     expect(live).not.toBeNull();
     expect(live).toBe(bucketCostUsd(s!.tokensByBucket, pricing));
+  });
+
+  it("taskCostUsd prices each attempt at its own prompt-length tier and child subagent model", () => {
+    const t = createTaskStatsTracker();
+    // Main attempt 1: 180k prompt (<= 200k -> base tier)
+    trackMainUsage(
+      t,
+      {
+        type: "token_usage",
+        session: {
+          input: 30_000,
+          cache_read: 150_000,
+          cache_write: 0,
+          output: 1_000,
+          total: 181_000,
+        },
+        request: {
+          input: 30_000,
+          cache_read: 150_000,
+          cache_write: 0,
+          output: 1_000,
+          total: 181_000,
+        },
+      },
+      { timestamp: "2026-07-08T10:00:01.000Z" },
+    );
+    // Main attempt 2: 220k prompt (> 200k -> tier 1)
+    trackMainUsage(
+      t,
+      {
+        type: "token_usage",
+        session: {
+          input: 50_000,
+          cache_read: 350_000,
+          cache_write: 0,
+          output: 3_000,
+          total: 403_000,
+        },
+        request: {
+          input: 20_000,
+          cache_read: 200_000,
+          cache_write: 0,
+          output: 2_000,
+          total: 222_000,
+        },
+      },
+      { timestamp: "2026-07-08T10:00:05.000Z" },
+    );
+    // Subagent attempt on Haiku
+    trackSubagentUsage(
+      t,
+      {
+        type: "token_usage",
+        session: { input: 10_000, cache_read: 0, cache_write: 5_000, output: 500, total: 15_500 },
+        request: { input: 10_000, cache_read: 0, cache_write: 5_000, output: 500, total: 15_500 },
+      },
+      {
+        model: { provider: "anthropic", modelId: "claude-haiku-4-5" },
+        timestamp: "2026-07-08T10:00:06.000Z",
+      },
+    );
+
+    const mainRef = { provider: "anthropic", modelId: "claude-sonnet-4-6" };
+    const resolve = (
+      ref: { provider: string; modelId: string } | null | undefined,
+      promptTokens: number,
+    ) => {
+      if (!ref) return undefined;
+      if (ref.modelId === "claude-haiku-4-5") {
+        return { input: 1, cacheRead: 0.1, cacheWrite: 1.25, output: 5 };
+      }
+      return promptTokens > 200_000
+        ? { input: 6, cacheRead: 0.6, cacheWrite: 7.5, output: 22.5 }
+        : { input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15 };
+    };
+
+    const settled = endTask(t, 1000)!;
+    const expected =
+      (30_000 * 3 + 150_000 * 0.3 + 1_000 * 15) / 1e6 +
+      (20_000 * 6 + 200_000 * 0.6 + 2_000 * 22.5) / 1e6 +
+      (10_000 * 1 + 5_000 * 1.25 + 500 * 5) / 1e6;
+    expect(taskCostUsd(settled.attempts!, mainRef, resolve)).toBeCloseTo(expected, 12);
   });
 });
 

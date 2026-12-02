@@ -600,6 +600,60 @@ describe("penguin config model add/list (--root plus provider / model_id stored 
     expect((await entryOf())?.max_tokens).toBe(8000);
   });
 
+  it("--price-input, --price-cache-read, --price-cache-write, and --price-output persist 4-bucket pricing and merge per field", async () => {
+    const entryOf = async () => {
+      const parsed = parseToml(
+        await fs.readFile(projectConfigPath(tmpRoot, DEFAULT_PROJECT_ID), "utf8"),
+      ) as { models: Array<Record<string, unknown>> };
+      return parsed.models.find((m) => m.provider === "custom" && m.model_id === "priced-1");
+    };
+    const add = await runModel([
+      "add",
+      "--model-id",
+      "priced-1",
+      "--provider",
+      "custom",
+      "--base-url",
+      "http://127.0.0.1:8000/v1",
+      "--price-input",
+      "3",
+      "--price-cache-read",
+      "0.3",
+      "--price-output",
+      "15",
+      "--root",
+      tmpRoot,
+    ]);
+    expect(add.code).toBe(0);
+    expect((await entryOf())?.pricing).toEqual({
+      unit: "usd_per_mtok",
+      input: 3,
+      cache_read: 0.3,
+      output: 15,
+    });
+
+    // Adding --price-cache-write merges with existing pricing without clobbering input/cache_read/output.
+    const update = await runModel([
+      "add",
+      "--model-id",
+      "priced-1",
+      "--provider",
+      "custom",
+      "--price-cache-write",
+      "3.75",
+      "--root",
+      tmpRoot,
+    ]);
+    expect(update.code).toBe(0);
+    expect((await entryOf())?.pricing).toEqual({
+      unit: "usd_per_mtok",
+      input: 3,
+      cache_read: 0.3,
+      cache_write: 3.75,
+      output: 15,
+    });
+  });
+
   it("--fast-mode round-trips as fast_mode=true; --no-fast-mode clears it; neither keeps current", async () => {
     const entryOf = async () => {
       const parsed = parseToml(

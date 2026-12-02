@@ -743,8 +743,9 @@ penguin config model add --provider vllm --base-url http://10.0.0.5:8000/v1 --cl
 | `--max-tokens <n>` | Maximum output tokens for this model, a positive integer. When set, it overrides the agent's `model.max_tokens`; lower it for small-context models. | The agent's `model.max_tokens` |
 | `--vision` / `--no-vision` | Marks image input as supported or unsupported. | Keeps the current value |
 | `--fast-mode` / `--no-fast-mode` | Turns fast mode (faster output at premium pricing) on or off. | Off; omitting both keeps the current value |
+| `--price-input <n>` | Uncached input price, in USD per million tokens. | — |
 | `--price-cache-read <n>` | Cache-read price, in USD per million tokens. | — |
-| `--price-cache-write <n>` | Cache-write price, in USD per million tokens. | — |
+| `--price-cache-write <n>` | Cache-write price, in USD per million tokens (inherits `--price-input` when omitted). | — |
 | `--price-output <n>` | Output price, in USD per million tokens. | — |
 | `--set-default` | Also sets the entry as the Project's default model. | — |
 

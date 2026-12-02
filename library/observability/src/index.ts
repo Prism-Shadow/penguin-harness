@@ -26,6 +26,7 @@ export type {
   ErrorSink,
 } from "./observability.js";
 export type { UsageClock } from "./observability.js";
+export type { PromptTier } from "./repos/usage.js";
 export type {
   UsageGroupBy,
   UsageQuery,

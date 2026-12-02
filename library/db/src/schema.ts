@@ -106,6 +106,7 @@ CREATE TABLE IF NOT EXISTS usage_records (
   origin_session_id TEXT,                     -- immediate source child Session (last of the origin chain); NULL=main session
   provider          TEXT NOT NULL,            -- provider group: paired with model_id as the attribution key; always GROUP BY provider, model_id
   model_id          TEXT NOT NULL,            -- upstream model id (paired with provider; same model_id across providers aggregates separately)
+  input             INTEGER NOT NULL DEFAULT 0, -- plain uncached prompt tokens (0 on pre-PRFC-0041 three-bucket rows)
   cache_read        INTEGER NOT NULL,
   cache_write       INTEGER NOT NULL,
   output            INTEGER NOT NULL,

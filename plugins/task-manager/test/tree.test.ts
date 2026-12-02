@@ -128,8 +128,24 @@ describe("buildTree", () => {
           // `elsewhere` belongs to nobody the caller can see.
         ],
         tokens: [
-          { sessionId: "s-1", cacheRead: 0, cacheWrite: 0, output: 10, total: 10, requests: 1 },
-          { sessionId: "s-2", cacheRead: 0, cacheWrite: 0, output: 20, total: 20, requests: 1 },
+          {
+            sessionId: "s-1",
+            input: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            output: 10,
+            total: 10,
+            requests: 1,
+          },
+          {
+            sessionId: "s-2",
+            input: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            output: 20,
+            total: 20,
+            requests: 1,
+          },
         ],
         costs: new Map([
           ["s-1", 0.5],
@@ -141,6 +157,7 @@ describe("buildTree", () => {
     expect(tree.users[0]!.sessions.map((s) => s.sessionId)).toEqual(["s-2"]);
     expect(tree.users[0]!.tokens.total).toBe(30);
     expect(tree.tokens).toEqual({
+      input: 0,
       cacheRead: 0,
       cacheWrite: 0,
       output: 30,
@@ -179,15 +196,40 @@ describe("buildTree", () => {
         pages: [page("page-a")],
         sessions: [session("s-1", "page-a"), session("s-2", "page-a")],
         tokens: [
-          { sessionId: "s-1", cacheRead: 10, cacheWrite: 2, output: 30, total: 42, requests: 1 },
-          { sessionId: "s-1", cacheRead: 5, cacheWrite: 0, output: 13, total: 18, requests: 2 },
-          { sessionId: "s-2", cacheRead: 0, cacheWrite: 0, output: 20, total: 20, requests: 1 },
+          {
+            sessionId: "s-1",
+            input: 0,
+            cacheRead: 10,
+            cacheWrite: 2,
+            output: 30,
+            total: 42,
+            requests: 1,
+          },
+          {
+            sessionId: "s-1",
+            input: 0,
+            cacheRead: 5,
+            cacheWrite: 0,
+            output: 13,
+            total: 18,
+            requests: 2,
+          },
+          {
+            sessionId: "s-2",
+            input: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            output: 20,
+            total: 20,
+            requests: 1,
+          },
         ],
         costs: new Map([["s-1", 0.5]]),
       }),
     );
     const [first, second] = tree.users[0]!.apps[0]!.sessions;
     expect(first!.tokens).toEqual({
+      input: 0,
       cacheRead: 15,
       cacheWrite: 2,
       output: 43,
@@ -421,11 +463,41 @@ describe("buildTree", () => {
 describe("tokensBySession", () => {
   it("sums the rows of one Session and keeps the others apart", () => {
     const sums = tokensBySession([
-      { sessionId: "s-1", cacheRead: 1, cacheWrite: 2, output: 3, total: 6, requests: 1 },
-      { sessionId: "s-2", cacheRead: 0, cacheWrite: 0, output: 4, total: 4, requests: 1 },
-      { sessionId: "s-1", cacheRead: 10, cacheWrite: 0, output: 0, total: 10, requests: 2 },
+      {
+        sessionId: "s-1",
+        input: 4,
+        cacheRead: 1,
+        cacheWrite: 2,
+        output: 3,
+        total: 10,
+        requests: 1,
+      },
+      {
+        sessionId: "s-2",
+        input: 0,
+        cacheRead: 0,
+        cacheWrite: 0,
+        output: 4,
+        total: 4,
+        requests: 1,
+      },
+      {
+        sessionId: "s-1",
+        input: 2,
+        cacheRead: 10,
+        cacheWrite: 0,
+        output: 0,
+        total: 12,
+        requests: 2,
+      },
     ]);
-    expect(sums.get("s-1")).toMatchObject({ cacheRead: 11, cacheWrite: 2, output: 3, total: 16 });
+    expect(sums.get("s-1")).toMatchObject({
+      input: 6,
+      cacheRead: 11,
+      cacheWrite: 2,
+      output: 3,
+      total: 22,
+    });
     expect(sums.get("s-2")).toMatchObject({ total: 4, requests: 1 });
   });
 });

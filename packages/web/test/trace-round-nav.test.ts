@@ -49,7 +49,7 @@ function round(k: number): TraceTaskStats {
     messageTo: (k + 1) * PER_ROUND - 1,
     startTs: iso(k * 60_000),
     endTs: iso(k * 60_000 + 5_000),
-    tokens: { cacheRead: 900, cacheWrite: 100, output: 50 },
+    tokens: { input: 0, cacheRead: 900, cacheWrite: 100, output: 50 },
     llmMs: 4_000,
     toolMs: 0,
     prompt: `Question ${k + 1}`,

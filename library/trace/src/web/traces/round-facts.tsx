@@ -19,18 +19,20 @@ import {
   STAT_ICONS,
   type Currency,
 } from "@prismshadow/penguin-web/internal";
-/** The three Token buckets a round's figures are drawn from (token_usage.request, summed). */
+/** The four Token buckets a round's figures are drawn from (token_usage.request, summed). */
 export interface Buckets {
+  input?: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;
 }
 
-/** A round's input = cache hit (cacheRead) + cache miss (cacheWrite). */
-export const inputOf = (b: Buckets): number => b.cacheRead + b.cacheWrite;
+/** A round's prompt input = uncached input + cache hit (cacheRead) + cache write (cacheWrite). */
+export const inputOf = (b: Buckets): number => (b.input ?? 0) + b.cacheRead + b.cacheWrite;
 
 /** Cache hit rate of the input: the shared formula (lib/format.ts); input 0 → null, shown as `—`. */
-export const hitRateOf = (b: Buckets): number | null => cacheHitRate(b.cacheRead, b.cacheWrite);
+export const hitRateOf = (b: Buckets): number | null =>
+  cacheHitRate(b.cacheRead, b.cacheWrite, b.input ?? 0);
 
 /**
  * A round's duration: from its first request_begin to its last message, both from the server. A

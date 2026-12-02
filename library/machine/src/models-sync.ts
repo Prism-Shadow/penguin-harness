@@ -138,9 +138,21 @@ function fromLocal(entry: ModelEntry): ModelUpdateEntry {
     ...(entry.pricing !== undefined
       ? {
           pricing: {
+            ...(entry.pricing.input !== undefined ? { input: entry.pricing.input } : {}),
             cacheRead: entry.pricing.cache_read,
-            cacheWrite: entry.pricing.cache_write,
+            cacheWrite: entry.pricing.cache_write ?? entry.pricing.input ?? 0,
             output: entry.pricing.output,
+            ...(entry.pricing.tiers !== undefined && entry.pricing.tiers.length > 0
+              ? {
+                  tiers: entry.pricing.tiers.map((t) => ({
+                    abovePromptTokens: t.above_prompt_tokens,
+                    input: t.input,
+                    cacheRead: t.cache_read,
+                    ...(t.cache_write !== undefined ? { cacheWrite: t.cache_write } : {}),
+                    output: t.output,
+                  })),
+                }
+              : {}),
           },
         }
       : {}),
@@ -171,7 +183,14 @@ function fromRemote(info: ModelInfo): ModelUpdateEntry {
     ...(info.vision !== undefined ? { vision: info.vision } : {}),
     ...(info.maxTokens !== undefined ? { maxTokens: info.maxTokens } : {}),
     ...(info.fastMode === true ? { fastMode: true } : {}),
-    ...(info.pricing !== undefined ? { pricing: info.pricing } : {}),
+    ...(info.pricing !== undefined
+      ? {
+          pricing: {
+            ...info.pricing,
+            cacheWrite: info.pricing.cacheWrite ?? info.pricing.input,
+          },
+        }
+      : {}),
     ...(info.credential?.baseUrl !== undefined ? { baseUrl: info.credential.baseUrl } : {}),
   };
 }

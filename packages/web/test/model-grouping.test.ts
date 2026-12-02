@@ -21,6 +21,7 @@ import {
   providerInfo,
 } from "@prismshadow/penguin-server/model-catalog";
 import {
+  attemptPricing,
   discountedPrice,
   groupModelRows,
   hasConfiguredKey,
@@ -356,6 +357,16 @@ describe("isFreeModel", () => {
     // Partially filled pricing never counts as free.
     expect(isFreeModel({ cacheRead: "0", cacheWrite: "", output: "0" })).toBe(false);
     expect(isFreeModel({ cacheRead: "0", cacheWrite: "0", output: "3" })).toBe(false);
+    // 4-bucket free with omitted cacheWrite, vs non-zero long-context tier:
+    expect(isFreeModel({ input: "0", cacheRead: "0", cacheWrite: "", output: "0" })).toBe(true);
+    expect(
+      isFreeModel({
+        input: 0,
+        cacheRead: 0,
+        output: 0,
+        tiers: [{ abovePromptTokens: 128_000, input: 1, cacheRead: 0.1, output: 2 }],
+      }),
+    ).toBe(false);
   });
 });
 describe("discountedPrice", () => {
@@ -368,9 +379,21 @@ describe("discountedPrice", () => {
     return {
       provider,
       modelId,
+      input: String(pricing.input ?? pricing.cache_write ?? 0),
       cacheRead: String(pricing.cache_read),
-      cacheWrite: String(pricing.cache_write),
+      cacheWrite: pricing.cache_write !== undefined ? String(pricing.cache_write) : "",
       output: String(pricing.output),
+      ...(pricing.tiers !== undefined
+        ? {
+            tiers: pricing.tiers.map((t) => ({
+              abovePromptTokens: String(t.above_prompt_tokens),
+              input: String(t.input),
+              cacheRead: String(t.cache_read),
+              cacheWrite: t.cache_write !== undefined ? String(t.cache_write) : "",
+              output: String(t.output),
+            })),
+          }
+        : {}),
     };
   };
 
@@ -420,8 +443,9 @@ describe("discountedPrice", () => {
     expect(
       discountedPrice({
         ...row,
+        input: String(effective.input ?? effective.cache_write ?? 0),
         cacheRead: String(effective.cache_read),
-        cacheWrite: String(effective.cache_write),
+        cacheWrite: effective.cache_write !== undefined ? String(effective.cache_write) : "",
         output: String(effective.output),
       }),
     ).toBeUndefined();
@@ -583,8 +607,9 @@ describe("turnPricing", () => {
   it("keeps the catalog price for a former default the table no longer has, and nothing for another model", () => {
     const list = formerDefault.pricing!;
     expect(turnPricing([], ref)).toEqual({
+      input: list.input ?? list.cache_write ?? 0,
       cacheRead: list.cache_read,
-      cacheWrite: list.cache_write,
+      ...(list.cache_write !== undefined ? { cacheWrite: list.cache_write } : {}),
       output: list.output,
     });
     expect(turnPricing([], { provider: "custom", modelId: "mine" })).toBeUndefined();
@@ -599,5 +624,50 @@ describe("promotedPricing", () => {
     expect(promotedPricing(list, undefined)).toBe(list);
     expect(promotedPricing(list, 1)).toBe(list);
     expect(promotedPricing(undefined, 0.25)).toBeUndefined();
+  });
+});
+
+describe("attemptPricing", () => {
+  it("selects the highest tier with promptTokens > abovePromptTokens, inherits omitted cacheWrite from input, and combines promotion + off-peak", () => {
+    const gpt54 = catalogEntryFor("openai", "gpt-5.4")!;
+    const gptRef = { provider: gpt54.provider, modelId: gpt54.modelId };
+    const deepseek = catalogEntryFor("deepseek", "deepseek-flash")!;
+    const dsRef = { provider: deepseek.provider, modelId: deepseek.modelId };
+    const rows = [
+      {
+        ...gptRef,
+        discount: 0.2,
+        pricing: {
+          input: gpt54.pricing!.input!,
+          cacheRead: gpt54.pricing!.cache_read,
+          output: gpt54.pricing!.output,
+          tiers: gpt54.pricing!.tiers!.map((t) => ({
+            abovePromptTokens: t.above_prompt_tokens,
+            input: t.input,
+            cacheRead: t.cache_read,
+            output: t.output,
+          })),
+        },
+      },
+      {
+        ...dsRef,
+        discount: 0.2,
+        pricing: {
+          input: deepseek.pricing!.input!,
+          cacheRead: deepseek.pricing!.cache_read,
+          output: deepseek.pricing!.output,
+        },
+      },
+    ];
+    // 272,000 stays on base rates; 272,001 selects the >272k tier, inheriting omitted cacheWrite from input.
+    const basePromoted = attemptPricing(rows, gptRef, 272_000)!;
+    const tierPromoted = attemptPricing(rows, gptRef, 272_001)!;
+    expect(basePromoted).toEqual({ input: 2, cacheRead: 0.2, cacheWrite: 2, output: 12 });
+    expect(tierPromoted).toEqual({ input: 4, cacheRead: 0.4, cacheWrite: 4, output: 18 });
+
+    // 2026-08-31T15:00:00Z = 23:00 Beijing (off-peak, 50% off), multiplied with 20% promotion.
+    const dsOff = attemptPricing(rows, dsRef, 10_000, "2026-08-31T15:00:00.000Z")!;
+    expect(dsOff.input).toBeCloseTo(deepseek.pricing!.input! * 0.8 * 0.5, 5);
+    expect(dsOff.output).toBeCloseTo(deepseek.pricing!.output * 0.8 * 0.5, 5);
   });
 });

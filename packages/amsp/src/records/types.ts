@@ -18,12 +18,14 @@
  * lives in `session_meta`; a context's boundaries in the compaction pair and the file split)
  * and that readers cannot derive it. The PR description says why the existing records could
  * not carry it. The rule itself is stated in the architecture spec's message-format section.
- * Three stated exceptions, all asked for by the owner: `request_begin.thinking_level` (each
+ * Four stated exceptions, all asked for by the owner: `request_begin.thinking_level` (each
  * request's effective level — `session_meta` deliberately omits the level and it can change
  * mid-context, so no existing record carries it), the `task_begin` / `task_end` pair
- * (where a Task starts and whether it reached its end — see TaskBeginPayload), and
+ * (where a Task starts and whether it reached its end — see TaskBeginPayload),
  * `session_update` (the model a completed switch left for the next context, which no record
- * names until that context's file opens — see SessionUpdatePayload).
+ * names until that context's file opens — see SessionUpdatePayload), and `TokenCounts.input`
+ * (uncached prompt tokens that were not written to cache, which three buckets cannot separate
+ * from surcharged `cache_write` tokens — see PRFC-0041).
  *
  * These types are the Trace's vocabulary and AMSP's alike: every Trace line is an AMSP
  * record as it stands. They live in this package, which has no dependency and runs in browsers,
@@ -105,8 +107,15 @@ export type MessageOrigin = string;
  */
 export type ApprovalDecision = "allow" | "deny" | "forbidden";
 
-/** Token counts (input/output/cache/total). */
+/**
+ * Token counts across the four billing buckets plus their sum (`total`).
+ *
+ * `input` holds plain uncached prompt tokens that were not written to cache. Optional only so
+ * existing three-bucket Trace records on disk remain valid without rewriting: readers treat an
+ * omitted `input` as `0`, and total prompt volume per request is `(input ?? 0) + cache_read + cache_write`.
+ */
 export interface TokenCounts {
+  input?: number;
   cache_read: number;
   cache_write: number;
   output: number;

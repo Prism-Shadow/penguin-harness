@@ -7,11 +7,13 @@ import {
   createStreamModel,
   finalizeHistory,
   pushMessage,
+  taskCostUsd,
   toastApiError,
   toastFailure,
   toldFailure,
+  type AttemptPricingLookup,
 } from "@prismshadow/penguin-web/internal";
-import { sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub";
+import { attemptPricing, sameModelRef, turnPricing } from "@prismshadow/penguin-web/internal-hub";
 
 import type { StreamRenderContext } from "../message-stream";
 import type { ForkTarget } from "../task-stats-line";
@@ -111,6 +113,8 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
   // does on the recorded cost. A Task is priced on the model it ran on when its row names one
   // (a Session can switch models between Tasks), else on the Session's own.
   const pricingOf = (ref: ModelRefDto | null) => turnPricing(models?.models, ref);
+  const lookupAttemptPricing: AttemptPricingLookup = (ref, promptTokens, timestamp) =>
+    attemptPricing(models?.models, ref, promptTokens, timestamp);
   const modelPricing = pricingOf(activeModelRef);
   const ctx: StreamRenderContext = {
     pendingApprovals: stream.pendingApprovals,
@@ -123,7 +127,9 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     // "finished running" during compaction before flipping back to "running".
     taskRunning: stream.taskState !== "idle",
     taskCost: (stats, model) =>
-      bucketCostUsd(stats.tokensByBucket, model ? pricingOf(model) : modelPricing),
+      stats.attempts && stats.attempts.length > 0
+        ? taskCostUsd(stats.attempts, model ?? activeModelRef, lookupAttemptPricing)
+        : bucketCostUsd(stats.tokensByBucket, model ? pricingOf(model) : modelPricing),
     // Reconnect countdown controls (live waiting state only): retry-now skips the
     // remaining backoff server-side (benign no-op on timing races), give-up is the
     // ordinary session abort — the engine's abort-during-backoff path ends the turn.
@@ -176,6 +182,7 @@ export function useMainChatActions(scope: ReturnType<typeof useMainChatControls>
     newChat,
     onFork,
     pricingOf,
+    lookupAttemptPricing,
     modelPricing,
     ctx,
     anySubagentPending,

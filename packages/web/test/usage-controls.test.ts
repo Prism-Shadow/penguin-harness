@@ -37,6 +37,7 @@ import { SERIES_COLORS } from "../src/lib/category-colors";
 
 const point = (over: Partial<UsageSeriesPoint>): UsageSeriesPoint => ({
   bucket: "2026-08-20",
+  input: 0,
   cacheRead: 0,
   cacheWrite: 0,
   output: 0,
@@ -258,14 +259,16 @@ describe("rate values", () => {
     expect(rateSeries({ completed: [0], denominator: [3] })).toEqual([0]);
   });
 
-  it("cache hit rate is percent of read/(read+write); a bucket with no cache traffic has no rate either", () => {
+  it("cache hit rate is percent of read/(input+read+write); a bucket with no prompt traffic has no rate either", () => {
     expect(
       hitRateValues([
         point({ cacheRead: 3, cacheWrite: 1 }),
+        point({ input: 1, cacheRead: 3, cacheWrite: 0 }),
+        point({ input: 5, cacheRead: 0, cacheWrite: 0 }),
         point({}),
         point({ cacheRead: 0, cacheWrite: 5 }),
       ]),
-    ).toEqual([75, null, 0]);
+    ).toEqual([75, 75, 0, null, 0]);
   });
 
   it("a rate line joins neighbouring rates, keeps a lone rate at either end, and breaks where there is nothing to rate", () => {

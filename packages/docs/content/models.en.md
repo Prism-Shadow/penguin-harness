@@ -31,10 +31,10 @@ Each model card shows the model's display name, tags, context window, prices, ke
 | **Vision** | The model accepts images |
 | **Proxy vision** | The model reads images for models without vision |
 | **Fast** | Fast mode is on |
-| **Free** | All three prices are 0 |
+| **Free** | All base and long-context tier prices are 0 |
 | **N% off** | A promotion or an off-peak rate currently applies; see [Prices and promotions](#prices-and-promotions) |
 
-Prices are shown per million Tokens, in the order cache read / cache write / output. The currency is the one chosen under **Currency** in the settings: **USD $** or **CNY ¥**, converted at a fixed rate of 7.
+Prices are shown per million Tokens, in the order input / cache read / output (with cache write inserted after cache read when it differs from input, plus a compact `>Nk` mark when long-context tiers are configured). The currency is the one chosen under **Currency** in the settings: **USD $** or **CNY ¥**, converted at a fixed rate of 7.
 
 Select a card to open **Model settings**. It links to the provider's model list (**Get model IDs**), to the model's own page (**Model page**) and, like the group settings dialog, to the provider's key console (**Manage keys**).
 
@@ -112,7 +112,7 @@ All of the group's models, their API keys and the group's settings are removed. 
    - The protocol, picked from the suffix of the base URL field or found with **Detect**; see [Detect a custom model's protocol](#detect-a-custom-models-protocol).
    - **Context window**: the model's context window in Tokens. For a model that is not in the built-in catalog, an empty field saves as 1000000.
    - **Max output tokens**: the most output Tokens per request. Leave it empty to use the agent's setting; lower it for models with a small context.
-   - **Cache read price**, **Cache write price**, and **Output price**: per million Tokens, in the display currency; they are stored in USD. Fill in all three or none; with none, the model's usage is not costed.
+   - **Input price**, **Cache read price**, and **Output price**: per million Tokens, in the display currency; they are stored in USD. Fill in all three or none; with none, the model's usage is not costed. Optional **Cache write price** (inherited from input within each tier when omitted) and **Add long-context tier** overrides can be revealed below the base fields.
    - **Vision support**, if the model accepts images, or **Detect**; see [Detect vision support](#detect-vision-support). New models in **Custom** and in groups you created start with vision off; models you add to **vLLM** start with it on.
    - **Fast mode**; see [Fast mode](#fast-mode).
    - **Test connection**; see [Test a connection](#test-a-connection).
@@ -595,9 +595,9 @@ Gemini 4 Neon is preset in Google as `gemini-4-neon` and in OpenRouter as `googl
 
 ### Prices and promotions
 
-- **Three price buckets.** Each model records `cache_read`, `cache_write` and `output` prices in USD per million Tokens. The cost center bills usage against them.
-- **Rows with no price.** The pricing block can be absent altogether, which records "nobody has looked this vendor's price up" rather than "free": such a row shows no price badge on the **Models** page, and the cost center reports its usage as uncosted. ModelScope's preset rows are the catalog's only ones — ModelScope bills for api-inference, but its model pages are client-rendered and carry no read-able rate. Three zeros would be worse than absent: they would read as the free tier and badge a billed gateway "Free".
-- **Base tier only.** Where a vendor's prices step up with input size, the catalog records the base tier. MiniMax M3 records MiniMax's standard pay-as-you-go tier at 512K input tokens or below; above that, every rate doubles, and the priority tier is 1.5x, so long-context and priority usage is underestimated. OpenAI (above 272K), Gemini 3.1 Pro (above 200K) and Claude Haiku 5.5 (above 100K, where every rate is 5x) follow the same convention.
+- **Four price buckets and context tiers.** Each model records `input` (plain uncached prompt input), `cache_read` (cache hits), optional `cache_write` (billed cache creation, defaulting to `input` when omitted), and `output` prices in USD per million Tokens, plus optional `tiers` (`above_prompt_tokens`) for prompt-length surcharges. The cost center bills each request against the tier matching its prompt size.
+- **Rows with no price.** The pricing block can be absent altogether, which records "nobody has looked this vendor's price up" rather than "free": such a row shows no price badge on the **Models** page, and the cost center reports its usage as uncosted. ModelScope's preset rows are the catalog's only ones — ModelScope bills for api-inference, but its model pages are client-rendered and carry no read-able rate. Zeros across every bucket would be worse than absent: they would read as the free tier and badge a billed gateway "Free".
+- **Long-context tiers.** Where a vendor's prices step up once a single request's prompt exceeds a token threshold, the catalog records `tiers` alongside the base rates: Claude Haiku 5.5 above 100K (5x), Gemini 3.1 Pro and Grok 4.6/4.7 above 200K, Qwen 3.7 Plus and Qwen 3.8 Max above 256K, OpenAI's 1.05M-window GPT-5.4 / GPT-6.1 Sol line-up above 272K, and MiniMax M3 above 512K (2x). Priority / fast-mode multipliers are not yet modeled separately, so priority-tier usage is still priced at standard rates.
 - **DeepSeek off-peak.** The direct DeepSeek rows record the official peak prices and declare DeepSeek's off-peak schedule: outside Beijing time 9:00–12:00 and 14:00–18:00 on weekdays, every bucket is halved. The **Models** page shows a `50% off` tag during those hours, and the cost center bills at that rate.
   - Twelve resold rows follow the same schedule because their sellers pass DeepSeek's windows through: TokenDance's `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813`, OpenRouter's `deepseek/deepseek-v4.1-flash` and `deepseek/deepseek-v4.1-flash-1017`, Penguin Go's `deepseek-flash` and `deepseek-v4-pro`, and OpenCode Go's `deepseek-v4.1-flash`, `deepseek-v4-flash`, `deepseek-v4-flash-vision-exp` and `deepseek-v4-pro`.
   - TokenDance also takes 20% off those four at peak, and off-peak too on `deepseek-v4.1-flash` and `deepseek-v4.1-flash-1017`. Those rows declare the 20% as a promotion beside their schedule, so their cards show `20% off` at peak and `60% off` off-peak, and the cost center bills what TokenDance bills. On `deepseek-v4-flash-0731` and `deepseek-v4-pro-0813` the 20% applies at peak only, which a promotion beside the schedule cannot express, so their peak hours are priced at the list rate, 25% above what TokenDance bills.
@@ -633,7 +633,7 @@ Each `ModelEntry` has these fields:
 | `display_name` | Display name |
 | `vision` | Whether image input is supported, default true |
 | `fast_mode` | Optional fast mode (off by default): opts the model's Session requests into the provider's faster serving tier at premium pricing. Only `true` is ever persisted — omitting the field on a Web full-table save clears it. Models without a fast tier reject requests carrying it (see [Fast mode](#fast-mode)) |
-| `pricing` | Three price buckets (unit `usd_per_mtok`, USD per million tokens): `cache_read` / `cache_write` / `output` |
+| `pricing` | Four price buckets (unit `usd_per_mtok`, USD per million tokens): `input` / `cache_read` / optional `cache_write` (inherits `input` when omitted) / `output`, plus optional `tiers` (`above_prompt_tokens`) |
 | `api_key` / `base_url` | The model's own key and endpoint, both optional; when blank, the model uses its group's (the key only when it reaches the model's endpoint), then its client's environment variables: the key with no base URL or the client's default endpoint, the base URL with none (see [Set API keys](#set-api-keys)) |
 
 The file also holds `default_model`, optionally `vision_model`, the proxy vision model, and each group's settings in `[providers.<group>]` (see [Group settings](#group-settings) and [Project config](/configuration#project-config)). A new Project's file already holds the settings of every built-in group the catalog gives an endpoint or protocol. File shape (illustrative):

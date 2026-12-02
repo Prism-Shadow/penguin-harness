@@ -12,6 +12,7 @@ import { jsonResponse, stubFetch } from "../fixtures/fetch.js";
 
 function bucket(overrides: Partial<UsageResponse["summary"]["today"]> = {}) {
   return {
+    input: 0,
     cacheRead: 0,
     cacheWrite: 0,
     output: 0,

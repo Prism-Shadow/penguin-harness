@@ -144,6 +144,7 @@
   --ui-chart-8: oklch(64.6% 0.222 41.116); /* orange-600 */
   --ui-chart-ref: var(--ui-chart-2);
   --ui-chart-cache-read: #7dd3fc;
+  --ui-chart-input: #38bdf8;
   --ui-chart-cache-write: #0ea5e9;
   --ui-chart-output: #0369a1;
   --ui-chart-grid: var(--color-gray-200);

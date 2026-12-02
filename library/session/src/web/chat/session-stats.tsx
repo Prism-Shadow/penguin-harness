@@ -111,9 +111,12 @@ export function SessionStatsList({
   /** What the elapsed total's "?" opens, or null for no "?" (sessionElapsedSplit). */
   elapsedSplit: ReactNode | null;
 }) {
-  const hitRate = usage !== null ? cacheHitRate(usage.cacheRead, usage.cacheWrite) : null;
+  const hitRate =
+    usage !== null ? cacheHitRate(usage.cacheRead, usage.cacheWrite, usage.input ?? 0) : null;
   const tokenParts =
-    usage !== null && usage.cacheRead + usage.cacheWrite + usage.output > 0 ? usage : null;
+    usage !== null && (usage.input ?? 0) + usage.cacheRead + usage.cacheWrite + usage.output > 0
+      ? usage
+      : null;
   // Each bullet stays inline content (no flex), which is what keeps its marker.
   return (
     <ul className="list-inside list-disc space-y-1 font-mono text-xs">

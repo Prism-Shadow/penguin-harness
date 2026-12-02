@@ -214,15 +214,20 @@ function notFound(what: string): never {
 }
 
 /** The cost of a Token bucket at the demo's default rates (USD per million). */
-function costOf(day: Pick<UsageDay, "cacheRead" | "cacheWrite" | "output" | "provider">): number {
+function costOf(
+  day: Pick<UsageDay, "input" | "cacheRead" | "cacheWrite" | "output" | "provider">,
+): number {
   const rate =
     day.provider === "anthropic"
-      ? { cacheRead: 0.2, cacheWrite: 2.5, output: 10 }
+      ? { input: 2, cacheRead: 0.2, cacheWrite: 2.5, output: 10 }
       : day.provider === "openai"
-        ? { cacheRead: 1.25, cacheWrite: 5, output: 30 }
-        : { cacheRead: 0.0057, cacheWrite: 0.2857, output: 1.1429 };
+        ? { input: 5, cacheRead: 1.25, cacheWrite: 5, output: 30 }
+        : { input: 0.2857, cacheRead: 0.0057, cacheWrite: 0.2857, output: 1.1429 };
   return (
-    (day.cacheRead * rate.cacheRead + day.cacheWrite * rate.cacheWrite + day.output * rate.output) /
+    (day.input * rate.input +
+      day.cacheRead * rate.cacheRead +
+      day.cacheWrite * rate.cacheWrite +
+      day.output * rate.output) /
     1_000_000
   );
 }
@@ -1821,7 +1826,7 @@ function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
         messageTo: i,
         startTs: "",
         endTs: message.timestamp,
-        tokens: { cacheRead: 0, cacheWrite: 0, output: 0 },
+        tokens: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
         llmMs: 0,
         toolMs: 0,
         ...(prompt !== undefined ? { prompt } : {}),
@@ -1899,6 +1904,7 @@ function analyze(history: readonly AmspRecord[]): TraceAnalysisResponse {
       });
       if (task) {
         task.tokens = {
+          input: p.request.input ?? 0,
           cacheRead: p.request.cache_read,
           cacheWrite: p.request.cache_write,
           output: p.request.output,
@@ -2022,7 +2028,7 @@ function filterUsage(store: DemoStore, query: URLSearchParams, withModel: boolea
 
 /** A day's Tokens as the Token figures count them: a tool request's are not (see UsageDay.purpose). */
 const chatTokens = (d: UsageDay): number =>
-  d.purpose === undefined ? d.cacheRead + d.cacheWrite + d.output : 0;
+  d.purpose === undefined ? d.input + d.cacheRead + d.cacheWrite + d.output : 0;
 
 const bucket = (day: UsageDay[]): UsageResponse["summary"]["today"] => {
   const tools = day.filter((d) => d.purpose !== undefined);
@@ -2093,7 +2099,7 @@ router
         tokens: 0,
         requests: 0,
       };
-      entry.tokens += day.cacheRead + day.cacheWrite + day.output;
+      entry.tokens += day.input + day.cacheRead + day.cacheWrite + day.output;
       entry.requests += day.requests;
       totals.set(key, entry);
     }
@@ -2119,6 +2125,7 @@ router
       const row = groups.get(key) ?? {
         key,
         ...(groupBy === "model" ? { provider: d.provider } : {}),
+        input: 0,
         cacheRead: 0,
         cacheWrite: 0,
         output: 0,
@@ -2127,10 +2134,11 @@ router
         cost: 0,
         hasUncosted: false,
       };
+      row.input += d.input;
       row.cacheRead += d.cacheRead;
       row.cacheWrite += d.cacheWrite;
       row.output += d.output;
-      row.total += d.cacheRead + d.cacheWrite + d.output;
+      row.total += d.input + d.cacheRead + d.cacheWrite + d.output;
       row.requests += d.requests;
       row.cost = (row.cost ?? 0) + costOf(d);
       groups.set(key, row);
@@ -2142,6 +2150,7 @@ router
       if (!buckets.has(key)) {
         buckets.set(key, {
           bucket: key,
+          input: 0,
           cacheRead: 0,
           cacheWrite: 0,
           output: 0,
@@ -2161,10 +2170,11 @@ router
       const key = bucketKey(d.date, granularity);
       const point = buckets.get(key)!;
       if (d.purpose === undefined) {
+        point.input += d.input;
         point.cacheRead += d.cacheRead;
         point.cacheWrite += d.cacheWrite;
         point.output += d.output;
-        point.total += d.cacheRead + d.cacheWrite + d.output;
+        point.total += d.input + d.cacheRead + d.cacheWrite + d.output;
       }
       point.cost = (point.cost ?? 0) + costOf(d);
       point.requests += d.requests;

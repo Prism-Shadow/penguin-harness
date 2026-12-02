@@ -35,37 +35,104 @@
 import type { TokenUsagePayload } from "@prismshadow/amsp";
 import { computeTps, formatTps, humanizeTokens } from "../format";
 
-/** Token three buckets (cached input / uncached input / output). */
+/** Token four buckets (uncached input / cache read / cache write / output). */
 export interface TokenBucketCounts {
+  input: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;
 }
 
-/** Three pricing buckets in USD per million tokens (mirrors the server's ModelPricingDto shape). */
-export interface BucketPricing {
+/** One prompt-length rate tier in USD per million tokens. */
+export interface BucketPricingTier {
+  abovePromptTokens: number;
+  input: number;
   cacheRead: number;
-  cacheWrite: number;
+  cacheWrite?: number;
   output: number;
 }
 
 /**
- * Converts a three-bucket Token count to USD at per-million-token pricing; null when no pricing
- * is configured (uncosted — callers omit the figure rather than fabricating a $0). Shared by the
- * per-reply stats row's turn cost and the header's live session cost, so the two conversions can
- * never drift apart.
+ * Four pricing buckets (and optional prompt-length tiers) in USD per million tokens (mirrors the
+ * server's ModelPricingDto shape, while tolerating omitted `input` on legacy three-bucket callers
+ * and omitted `cacheWrite` when cache creation inherits `input`).
+ */
+export interface BucketPricing {
+  input?: number;
+  cacheRead: number;
+  cacheWrite?: number;
+  output: number;
+  tiers?: readonly BucketPricingTier[];
+}
+
+/** One metered LLM attempt inside a Task, tagged with its own model and timestamp for per-attempt pricing. */
+export interface TaskAttemptUsage extends TokenBucketCounts {
+  model?: { provider: string; modelId: string };
+  timestamp?: string;
+}
+
+export type AttemptPricingLookup = (
+  model: { provider: string; modelId: string } | null | undefined,
+  promptTokens: number,
+  timestamp?: string,
+) => BucketPricing | null | undefined;
+
+/**
+ * Converts a single attempt's (or single-attempt turn's) Token counts to USD at per-million-token
+ * pricing; null when no pricing is configured (uncosted — callers omit the figure rather than
+ * fabricating a $0). Evaluates `pricing.tiers` against `promptTokens = input + cacheRead + cacheWrite`
+ * when present.
  */
 export function bucketCostUsd(
-  buckets: TokenBucketCounts,
+  buckets: { input?: number; cacheRead: number; cacheWrite: number; output: number },
   pricing: BucketPricing | null | undefined,
 ): number | null {
   if (!pricing) return null;
+  const inputTokens = buckets.input ?? 0;
+  const promptTokens = inputTokens + buckets.cacheRead + buckets.cacheWrite;
+  let rateInput = pricing.input ?? pricing.cacheWrite ?? 0;
+  let rateCacheRead = pricing.cacheRead;
+  let rateCacheWrite = pricing.cacheWrite ?? rateInput;
+  let rateOutput = pricing.output;
+  if (pricing.tiers) {
+    for (const tier of pricing.tiers) {
+      if (promptTokens > tier.abovePromptTokens) {
+        rateInput = tier.input;
+        rateCacheRead = tier.cacheRead;
+        rateCacheWrite = tier.cacheWrite ?? tier.input;
+        rateOutput = tier.output;
+      }
+    }
+  }
   return (
-    (buckets.cacheRead * pricing.cacheRead +
-      buckets.cacheWrite * pricing.cacheWrite +
-      buckets.output * pricing.output) /
+    (inputTokens * rateInput +
+      buckets.cacheRead * rateCacheRead +
+      buckets.cacheWrite * rateCacheWrite +
+      buckets.output * rateOutput) /
     1e6
   );
+}
+
+/**
+ * Prices a Task's metered attempts individually against each attempt's own `(provider, modelId)`,
+ * `promptTokens`, and `timestamp` before summing USD across main-session, committed compaction,
+ * and subagent attempts. Returns `null` when no attempt could be priced.
+ */
+export function taskCostUsd(
+  attempts: readonly TaskAttemptUsage[],
+  fallbackModel: { provider: string; modelId: string } | null | undefined,
+  lookupPricing: AttemptPricingLookup,
+): number | null {
+  if (attempts.length === 0) return null;
+  let total = 0;
+  for (const attempt of attempts) {
+    const promptTokens = attempt.input + attempt.cacheRead + attempt.cacheWrite;
+    const pricing = lookupPricing(attempt.model ?? fallbackModel, promptTokens, attempt.timestamp);
+    const usd = bucketCostUsd(attempt, pricing);
+    if (usd === null) return null;
+    total += usd;
+  }
+  return total;
 }
 
 /** Stats tracker: Session-level cumulative counts that persist across Tasks + this-Task delta counts. */
@@ -88,9 +155,12 @@ export interface TaskStatsTracker {
   /** This Task's cumulative parent + subagent Request total (the stats row's Token delta). */
   taskTokens: number;
   /** This Task's cumulative parent + subagent Request bucketed usage (for real-time cost calc of this round). */
+  taskInput: number;
   taskCacheRead: number;
   taskCacheWrite: number;
   taskOutput: number;
+  /** Individual metered attempts in this Task (main, committed compaction, and subagent), for per-attempt tier/model pricing. */
+  taskAttempts: TaskAttemptUsage[];
   /** This Task's main-session Request output-token cumulative (main session only, for output TPS; consistent with the Trace page's per-round basis). */
   taskMainOutput: number;
   /** This Task's main-session LLM generation duration cumulative (ms, request_begin↔request_end wall clock; compaction requests excluded). */
@@ -113,9 +183,11 @@ export interface TaskStatsTracker {
    * toward the context basis or TPS (consistent with compaction being its own round).
    */
   pendingCompactionTokens: number;
+  pendingCompactionInput: number;
   pendingCompactionCacheRead: number;
   pendingCompactionCacheWrite: number;
   pendingCompactionOutput: number;
+  pendingCompactionAttempts: TaskAttemptUsage[];
   /** Whether token_usage occurred during this Task (if not, no stats row is produced). */
   hasUsage: boolean;
   /** Session total elapsed time (sum of each Task's elapsed time, ms). */
@@ -145,16 +217,20 @@ export function createTaskStatsTracker(): TaskStatsTracker {
     sessionTotal: 0,
     subagentTotal: 0,
     taskTokens: 0,
+    taskInput: 0,
     taskCacheRead: 0,
     taskCacheWrite: 0,
     taskOutput: 0,
+    taskAttempts: [],
     taskMainOutput: 0,
     taskLlmMs: 0,
     taskToolIntervals: [],
     pendingCompactionTokens: 0,
+    pendingCompactionInput: 0,
     pendingCompactionCacheRead: 0,
     pendingCompactionCacheWrite: 0,
     pendingCompactionOutput: 0,
+    pendingCompactionAttempts: [],
     hasUsage: false,
     sessionElapsedMs: 0,
     sessionLlmMs: 0,
@@ -231,15 +307,37 @@ export function seedPriorStats(
   t.contextAtLastStats = prior.contextTokens;
 }
 
+export interface TrackAttemptMeta {
+  model?: { provider: string; modelId: string };
+  timestamp?: string;
+}
+
+function toAttemptUsage(p: TokenUsagePayload, meta?: TrackAttemptMeta): TaskAttemptUsage {
+  return {
+    input: p.request.input ?? 0,
+    cacheRead: p.request.cache_read,
+    cacheWrite: p.request.cache_write,
+    output: p.request.output,
+    ...(meta?.model ? { model: meta.model } : {}),
+    ...(meta?.timestamp ? { timestamp: meta.timestamp } : {}),
+  };
+}
+
 /** This Task's bucketed accumulation (shared by main + subagent sessions; for real-time cost calc). */
-function addBuckets(t: TaskStatsTracker, p: TokenUsagePayload): void {
+function addBuckets(t: TaskStatsTracker, p: TokenUsagePayload, meta?: TrackAttemptMeta): void {
+  t.taskInput += p.request.input ?? 0;
   t.taskCacheRead += p.request.cache_read;
   t.taskCacheWrite += p.request.cache_write;
   t.taskOutput += p.request.output;
+  t.taskAttempts.push(toAttemptUsage(p, meta));
 }
 
 /** Main-session token_usage: normal requests count toward this Task; compaction requests are held pending (attribution undetermined, see pendingCompactionTokens). */
-export function trackMainUsage(t: TaskStatsTracker, p: TokenUsagePayload): void {
+export function trackMainUsage(
+  t: TaskStatsTracker,
+  p: TokenUsagePayload,
+  meta?: TrackAttemptMeta,
+): void {
   // The session cumulative always tracks the provider's session.total (including compaction, so
   // nothing is missed at the session level; total session cost is reconciled separately
   // server-side from the session total, unaffected by this).
@@ -250,13 +348,15 @@ export function trackMainUsage(t: TaskStatsTracker, p: TokenUsagePayload): void 
     // Doesn't update the context basis (post-compaction occupancy comes from the next normal
     // request) or count toward TPS (compaction is not a user request).
     t.pendingCompactionTokens += p.request.total;
+    t.pendingCompactionInput += p.request.input ?? 0;
     t.pendingCompactionCacheRead += p.request.cache_read;
     t.pendingCompactionCacheWrite += p.request.cache_write;
     t.pendingCompactionOutput += p.request.output;
+    t.pendingCompactionAttempts.push(toAttemptUsage(p, meta));
     return;
   }
   t.taskTokens += p.request.total;
-  addBuckets(t, p);
+  addBuckets(t, p, meta);
   t.contextNow = p.request.total; // Current context occupancy = total from the most recent normal request
   t.contextStale = false; // New occupancy measured, ring resumes showing a real value
   t.taskMainOutput += p.request.output; // Output TPS numerator (normal requests only)
@@ -271,11 +371,13 @@ export function trackMainUsage(t: TaskStatsTracker, p: TokenUsagePayload): void 
  * user-requested generation) or the context basis.
  */
 export function commitPendingCompaction(t: TaskStatsTracker): void {
-  if (t.pendingCompactionTokens === 0) return;
+  if (t.pendingCompactionTokens === 0 && t.pendingCompactionAttempts.length === 0) return;
   t.taskTokens += t.pendingCompactionTokens;
+  t.taskInput += t.pendingCompactionInput;
   t.taskCacheRead += t.pendingCompactionCacheRead;
   t.taskCacheWrite += t.pendingCompactionCacheWrite;
   t.taskOutput += t.pendingCompactionOutput;
+  t.taskAttempts.push(...t.pendingCompactionAttempts);
   t.hasUsage = true;
   clearPendingCompaction(t);
 }
@@ -283,9 +385,11 @@ export function commitPendingCompaction(t: TaskStatsTracker): void {
 /** Discards pending compaction usage (compaction **after round end**: no further Request in this round follows, so it doesn't belong to this round). */
 function clearPendingCompaction(t: TaskStatsTracker): void {
   t.pendingCompactionTokens = 0;
+  t.pendingCompactionInput = 0;
   t.pendingCompactionCacheRead = 0;
   t.pendingCompactionCacheWrite = 0;
   t.pendingCompactionOutput = 0;
+  t.pendingCompactionAttempts = [];
 }
 
 /**
@@ -298,9 +402,13 @@ export function addLlmDuration(t: TaskStatsTracker, ms: number): void {
 }
 
 /** Subagent (with origin) token_usage: request delta counts toward this Task and the Session-level subagent cumulative. */
-export function trackSubagentUsage(t: TaskStatsTracker, p: TokenUsagePayload): void {
+export function trackSubagentUsage(
+  t: TaskStatsTracker,
+  p: TokenUsagePayload,
+  meta?: TrackAttemptMeta,
+): void {
   t.taskTokens += p.request.total;
-  addBuckets(t, p);
+  addBuckets(t, p, meta);
   t.subagentTotal += p.request.total;
   t.hasUsage = true;
 }
@@ -339,9 +447,11 @@ export function endCompaction(t: TaskStatsTracker, status?: string): void {
  */
 export function resetTaskCounters(t: TaskStatsTracker): void {
   t.taskTokens = 0;
+  t.taskInput = 0;
   t.taskCacheRead = 0;
   t.taskCacheWrite = 0;
   t.taskOutput = 0;
+  t.taskAttempts = [];
   t.taskMainOutput = 0;
   t.taskLlmMs = 0;
   // Dropped, not folded into the session cumulative — the same treatment sessionElapsedMs gets
@@ -362,8 +472,10 @@ export interface TaskStats {
   tokensDelta: number;
   elapsedMs: number;
   elapsedDeltaMs: number;
-  /** This Task's bucketed usage (the stats row's input/cached/output, also the basis for this round's cost calc; 0 when there's no token_usage). */
+  /** This Task's bucketed usage (the stats row's input/cached/output, also the basis for single-attempt fallback cost calc; 0 when there's no token_usage). */
   tokensByBucket: TokenBucketCounts;
+  /** Individual metered attempts in this Task, for per-attempt tier and subagent-model pricing. */
+  attempts?: TaskAttemptUsage[];
   /** This Task's output TPS = main-session output tokens ÷ LLM generation seconds; null when there's no LLM timing. */
   outputTps: number | null;
 }
@@ -388,6 +500,7 @@ export function endTask(t: TaskStatsTracker, elapsedMs: number): TaskStats | nul
   clearPendingCompaction(t);
   if (!t.hasUsage) {
     t.taskTokens = 0;
+    t.taskAttempts = [];
     return null;
   }
   const stats: TaskStats = {
@@ -398,17 +511,21 @@ export function endTask(t: TaskStatsTracker, elapsedMs: number): TaskStats | nul
     elapsedMs: t.sessionElapsedMs,
     elapsedDeltaMs: elapsedMs,
     tokensByBucket: {
+      input: t.taskInput,
       cacheRead: t.taskCacheRead,
       cacheWrite: t.taskCacheWrite,
       output: t.taskOutput,
     },
+    attempts: t.taskAttempts,
     outputTps: computeTps(t.taskMainOutput, taskLlmMs),
   };
   t.contextAtLastStats = t.contextNow;
   t.taskTokens = 0;
+  t.taskInput = 0;
   t.taskCacheRead = 0;
   t.taskCacheWrite = 0;
   t.taskOutput = 0;
+  t.taskAttempts = [];
   t.taskMainOutput = 0;
   t.hasUsage = false;
   t.compactionActive = false;
@@ -488,10 +605,15 @@ export interface TaskStatsLabels {
  * parenthesis wrappers) come from the caller's active locale dictionary, so the copied text keeps
  * per-locale typography — ASCII `(…)` in English, fullwidth `（…）` in Chinese.
  */
-export function formatTaskStats(s: TaskStats, labels: TaskStatsLabels): string {
+export function formatTaskStats(
+  s: Omit<TaskStats, "tokensByBucket"> & {
+    tokensByBucket: { input?: number; cacheRead: number; cacheWrite: number; output: number };
+  },
+  labels: TaskStatsLabels,
+): string {
   const b = s.tokensByBucket;
   return (
-    `[${labels.stats}] ${labels.input} ${humanizeTokens(b.cacheRead + b.cacheWrite)}${labels.parenOpen}${labels.cached} ${humanizeTokens(b.cacheRead)}${labels.parenClose}` +
+    `[${labels.stats}] ${labels.input} ${humanizeTokens((b.input ?? 0) + b.cacheRead + b.cacheWrite)}${labels.parenOpen}${labels.cached} ${humanizeTokens(b.cacheRead)}${labels.parenClose}` +
     ` · ${labels.output} ${humanizeTokens(b.output)}` +
     ` · ${formatTps(s.outputTps)}`
   );

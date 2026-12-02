@@ -77,7 +77,13 @@ describe("session-title", () => {
       { userText: "explain @theme", assistantText: "sure thing." },
     );
     expect(result.title).toBe("Tailwind theme setup");
-    expect(result.usage).toEqual({ cache_read: 1, cache_write: 2, output: 3, total: 6 });
+    expect(result.usage).toEqual({
+      input: 0,
+      cache_read: 1,
+      cache_write: 2,
+      output: 3,
+      total: 6,
+    });
     expect(seen[0]).toBe(buildTitlePrompt("explain @theme", "sure thing."));
     expect(seen[0]).toContain("never translate it");
   });

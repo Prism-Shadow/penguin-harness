@@ -33,7 +33,7 @@ export type ChartPaint =
   /** Palette slot `series` (0-based; cycles past the last). */
   | { series: number }
   /** A named colour: the reference line, or one of the Token kinds. */
-  | { role: "ref" | "cacheRead" | "cacheWrite" | "output" }
+  | { role: "ref" | "cacheRead" | "input" | "cacheWrite" | "output" }
   /**
    * A Tailwind text class; the mark paints with currentColor. `swatch` is the same colour as a
    * background class, for its legend swatch.

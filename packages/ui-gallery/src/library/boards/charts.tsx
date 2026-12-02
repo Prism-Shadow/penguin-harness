@@ -58,14 +58,16 @@ function daySeries(): UsageSeriesPoint[] {
     const requests = Math.round(cost * 40) + 3;
     const output = Math.round(cost * 30_000);
     const cached = index !== NO_CACHE_DAY;
+    const input = Math.round(output * 0.4);
     const cacheRead = cached ? output * 6 : 0;
-    const cacheWrite = cached ? Math.round(output * 0.8) : 0;
+    const cacheWrite = cached ? Math.round(output * 0.6) : 0;
     return {
       bucket: date.toISOString().slice(0, 10),
+      input,
       cacheRead,
       cacheWrite,
       output,
-      total: cacheRead + cacheWrite + output,
+      total: input + cacheRead + cacheWrite + output,
       cost,
       requests,
       completed: requests - (index % 5 === 0 ? 1 : 0),
@@ -105,10 +107,10 @@ const FLAT = [0, 0, 0, 0, 0, 0, 0];
 
 /** Usage well under, near and at the limit, then the first again at a larger size. */
 const DONUTS = [
-  { cacheRead: 42_000, cacheWrite: 6_000, output: 9_000, size: 44 },
-  { cacheRead: 120_000, cacheWrite: 14_000, output: 31_000, size: 44 },
-  { cacheRead: 150_000, cacheWrite: 20_000, output: 26_000, size: 44 },
-  { cacheRead: 42_000, cacheWrite: 6_000, output: 9_000, size: 64 },
+  { input: 4_000, cacheRead: 42_000, cacheWrite: 6_000, output: 9_000, size: 44 },
+  { input: 10_000, cacheRead: 112_000, cacheWrite: 14_000, output: 31_000, size: 44 },
+  { input: 12_000, cacheRead: 140_000, cacheWrite: 20_000, output: 26_000, size: 44 },
+  { input: 4_000, cacheRead: 42_000, cacheWrite: 6_000, output: 9_000, size: 64 },
 ];
 
 /** Spend against a budget under, near and over it, each in the tone the finance page gives it. */
@@ -220,13 +222,13 @@ export function ChartsBoard() {
   const entities = useMemo(() => agentCounts(SERIES, t.agents), [t.agents]);
   const kinds = useMemo<LegendItem[]>(
     () => [
-      ...(["cacheRead", "cacheWrite", "output"] as const).map((role) => ({
+      ...(["cacheRead", "input", "cacheWrite", "output"] as const).map((role) => ({
         key: role,
-        label: t.donutLabels[role],
+        label: t.donutLabels[role] ?? role,
         paint: { role },
         shape: "chip" as const,
       })),
-      // A line on its own axis, not a fourth kind: its item names the shape and stays still.
+      // A line on its own axis, not a fifth kind: its item names the shape and stays still.
       {
         key: "hitRate",
         label: t.legendHitRate,

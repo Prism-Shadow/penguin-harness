@@ -220,27 +220,29 @@ export function mergeRecordsToUniMessage(messages: AmspRecord[]): UniMessage {
 /**
  * Converts MMSP `UsageMetadata` into PenguinHarness `TokenCounts`.
  *
- * Conversion rules (MMSP UsageMetadata → the records' TokenCounts, null treated as 0):
+ * Conversion rules (MMSP UsageMetadata → the records' TokenCounts, null/omitted treated as 0):
+ *   - `input       = prompt_tokens` (uncached input tokens not billed as cache creation);
  *   - `cache_read  = cached_tokens` (input tokens served from cache hits);
- *   - `cache_write = prompt_tokens` (input tokens on a cache miss);
- *   - `output     = thoughts_tokens + response_tokens`;
- *   - `total      = cache_read + cache_write + output`.
- * That is, `input = cache_read + cache_write = cached_tokens + prompt_tokens`,
- * and `total = input + output` (consistent with SKILL.md's input/output accounting).
+ *   - `cache_write = cache_write_tokens` (input tokens written into cache when reported separately; 0 otherwise);
+ *   - `output      = thoughts_tokens + response_tokens`;
+ *   - `total       = input + cache_read + cache_write + output`.
+ * Total prompt volume per request is `input + cache_read + cache_write`.
  */
-export function usageToTokenCounts(usage: UsageMetadata): TokenCounts {
-  const cached = usage.cached_tokens ?? 0;
-  const prompt = usage.prompt_tokens ?? 0;
+export function usageToTokenCounts(
+  usage: UsageMetadata & { cache_write_tokens?: number | null },
+): TokenCounts {
+  const input = usage.prompt_tokens ?? 0;
+  const cacheRead = usage.cached_tokens ?? 0;
+  const cacheWrite = usage.cache_write_tokens ?? 0;
   const thoughts = usage.thoughts_tokens ?? 0;
   const response = usage.response_tokens ?? 0;
-  const cacheRead = cached;
-  const cacheWrite = prompt;
   const output = thoughts + response;
   return {
+    input,
     cache_read: cacheRead,
     cache_write: cacheWrite,
     output,
-    total: cacheRead + cacheWrite + output,
+    total: input + cacheRead + cacheWrite + output,
   };
 }
 

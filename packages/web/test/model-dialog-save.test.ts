@@ -107,7 +107,7 @@ const ATLAS = model({
   displayName: "Atlas",
   contextWindow: 128000,
   clientType: "openai-chat",
-  pricing: { cacheRead: 0.1, cacheWrite: 0.2, output: 1 },
+  pricing: { input: 0.2, cacheRead: 0.1, cacheWrite: 0.2, output: 1 },
   discount: 0.5,
   credential: { baseUrl: "https://atlas.example/v1" },
 });
@@ -194,17 +194,29 @@ function modelsServer(
           const before = table.models.find(
             (m) => m.provider === entry.provider && m.modelId === entry.modelId,
           );
+          const normalizedPricing =
+            entry.pricing !== undefined
+              ? {
+                  input: entry.pricing.input ?? entry.pricing.cacheWrite ?? 0,
+                  cacheRead: entry.pricing.cacheRead,
+                  ...(entry.pricing.cacheWrite !== undefined
+                    ? { cacheWrite: entry.pricing.cacheWrite }
+                    : {}),
+                  output: entry.pricing.output,
+                  ...(entry.pricing.tiers !== undefined ? { tiers: entry.pricing.tiers } : {}),
+                }
+              : undefined;
           const keepsPromotion =
             before?.discount !== undefined &&
             entry.renamedFrom === undefined &&
-            JSON.stringify(entry.pricing) === JSON.stringify(before.pricing);
+            JSON.stringify(normalizedPricing) === JSON.stringify(before.pricing);
           return model({
             provider: entry.provider,
             modelId: entry.modelId,
             ...(entry.displayName !== undefined ? { displayName: entry.displayName } : {}),
             ...(entry.contextWindow !== undefined ? { contextWindow: entry.contextWindow } : {}),
             ...(entry.clientType !== undefined ? { clientType: entry.clientType } : {}),
-            ...(entry.pricing !== undefined ? { pricing: entry.pricing } : {}),
+            ...(normalizedPricing !== undefined ? { pricing: normalizedPricing } : {}),
             ...(keepsPromotion ? { discount: before.discount } : {}),
             ...(typeof entry.baseUrl === "string"
               ? { credential: { baseUrl: entry.baseUrl } }
@@ -445,6 +457,7 @@ describe("the model config dialog", () => {
     await click(button(en.common.save));
     await waitFor(() => server.puts.length === 1);
     expect(server.puts[0]!.models[0]!.pricing).toEqual({
+      input: 0.2,
       cacheRead: 0.1,
       cacheWrite: 0.2,
       output: 1,
@@ -472,13 +485,67 @@ describe("the model config dialog", () => {
     await openModelsPage();
     await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
     await click(button(en.models.details));
-    for (const label of [
-      en.models.priceCacheRead,
-      en.models.priceCacheWrite,
-      en.models.priceOutput,
-    ]) {
+    for (const label of [en.models.priceInput, en.models.priceCacheRead, en.models.priceOutput]) {
       expect(field(label).getAttribute("placeholder")).toBe(en.models.priceBlankHint);
     }
+  });
+
+  it("progressively discloses optional cache write and long-context tiers, validates ascending thresholds, and saves 4-bucket tiered pricing", async () => {
+    const server = await openModelsPage();
+    await click(button(`${en.models.addToGroup} ${providerInfo("custom")!.label}`));
+    await type(field(en.models.modelId), "tiered-pro");
+    await type(field(en.models.baseUrl), "https://tiered.example/v1");
+    await click(button(en.models.details));
+
+    // Cache write is hidden by default until revealed.
+    expect(hasButton(en.models.addCacheWritePrice)).toBe(true);
+    await type(field(en.models.priceInput), "3");
+    await type(field(en.models.priceCacheRead), "0.3");
+    await type(field(en.models.priceOutput), "15");
+    await click(button(en.models.addCacheWritePrice));
+    await type(field(en.models.priceCacheWrite), "3.75");
+
+    // Add two long-context tiers; an unordered second threshold blocks Add with inline feedback.
+    await click(button(en.models.addPricingTier));
+    await click(button(en.models.addPricingTier));
+    const inputsByLabel = (label: string) =>
+      [...document.querySelectorAll<HTMLInputElement>('[role="dialog"] input')].filter(
+        (f) =>
+          f.getAttribute("aria-label") === label ||
+          [...(f.labels ?? [])].some((l) => l.textContent?.includes(label)),
+      );
+    const thresholds = inputsByLabel(en.models.tierAboveTokens);
+    const tierInputs = inputsByLabel(en.models.priceInput);
+    const tierReads = inputsByLabel(en.models.priceCacheRead);
+    const tierOutputs = inputsByLabel(en.models.priceOutput);
+    await type(thresholds[0]!, "200000");
+    await type(tierInputs[1]!, "6");
+    await type(tierReads[1]!, "0.6");
+    await type(tierOutputs[1]!, "22.5");
+
+    await type(thresholds[1]!, "128000");
+    await type(tierInputs[2]!, "9");
+    await type(tierReads[2]!, "0.9");
+    await type(tierOutputs[2]!, "30");
+    expect(document.body.textContent).toContain(en.models.tierThresholdOrder);
+    expect(button(en.models.addAction).disabled).toBe(true);
+
+    // Fix the second threshold so thresholds ascend strictly -> Add succeeds and persists tiers.
+    await type(thresholds[1]!, "500000");
+    expect(button(en.models.addAction).disabled).toBe(false);
+    await click(button(en.models.addAction));
+    await waitFor(() => server.puts.length === 1);
+    const saved = server.puts[0]!.models.find((m) => m.modelId === "tiered-pro")!;
+    expect(saved.pricing).toEqual({
+      input: 3,
+      cacheRead: 0.3,
+      cacheWrite: 3.75,
+      output: 15,
+      tiers: [
+        { abovePromptTokens: 200_000, input: 6, cacheRead: 0.6, output: 22.5 },
+        { abovePromptTokens: 500_000, input: 9, cacheRead: 0.9, output: 30 },
+      ],
+    });
   });
 
   it("asks for a key where the variable the model's client reads is not set", async () => {

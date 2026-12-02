@@ -83,6 +83,7 @@ export interface ProcessSeed {
 /** One usage row's Tokens, by the Session it belongs to (an aggregated `@prismshadow/mmsp` sum). */
 export interface UsageSeed {
   sessionId: string;
+  input: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;
@@ -123,6 +124,7 @@ function sumTokens(sum: Sum, counted: number): TaskTokens {
 /** Two Token totals, added field by field; a cost stays null unless both sides have one. */
 export function addTokens(a: TaskTokens, b: TaskTokens): TaskTokens {
   return {
+    input: a.input + b.input,
     cacheRead: a.cacheRead + b.cacheRead,
     cacheWrite: a.cacheWrite + b.cacheWrite,
     output: a.output + b.output,
@@ -138,6 +140,7 @@ export function tokensBySession(rows: readonly UsageSeed[]): Map<string, TaskTok
   for (const row of rows) {
     const current = out.get(row.sessionId) ?? NO_TOKENS;
     out.set(row.sessionId, {
+      input: current.input + row.input,
       cacheRead: current.cacheRead + row.cacheRead,
       cacheWrite: current.cacheWrite + row.cacheWrite,
       output: current.output + row.output,

@@ -5,6 +5,7 @@ import {
   refusalHandoff,
   sessionActivity,
   sessionBackgroundTasks,
+  taskCostUsd,
 } from "@prismshadow/penguin-web/internal";
 import { sameModelRef, sessionThinkingLevel } from "@prismshadow/penguin-web/internal-hub";
 
@@ -70,6 +71,7 @@ export function createMainChatView(
     onCompact,
     onPickTurnThinkingLevel,
     onPickSessionModel,
+    lookupAttemptPricing,
     modelPricing,
     setFailureShown,
     offlineHistory,
@@ -80,14 +82,17 @@ export function createMainChatView(
   // advances its per-session hold with this render's observation (idempotent per observation,
   // so a replayed render converges — see header-stats.ts).
   const liveTaskUsd = stream.model.taskOpen
-    ? bucketCostUsd(
-        {
-          cacheRead: stream.model.stats.taskCacheRead,
-          cacheWrite: stream.model.stats.taskCacheWrite,
-          output: stream.model.stats.taskOutput,
-        },
-        modelPricing,
-      )
+    ? stream.model.stats.taskAttempts.length > 0
+      ? taskCostUsd(stream.model.stats.taskAttempts, activeModelRef, lookupAttemptPricing)
+      : bucketCostUsd(
+          {
+            input: stream.model.stats.taskInput,
+            cacheRead: stream.model.stats.taskCacheRead,
+            cacheWrite: stream.model.stats.taskCacheWrite,
+            output: stream.model.stats.taskOutput,
+          },
+          modelPricing,
+        )
     : null;
   const hs = headerStats(
     stream.model,
@@ -104,10 +109,12 @@ export function createMainChatView(
       currency,
     }),
   );
-  // Cache hit rate over the recorded input buckets (cacheRead = hits, cacheWrite =
-  // uncached input) — the details card's tokens-line parenthetical. Null until a usage
+  // Cache hit rate over the recorded input buckets (cacheRead = hits, input + cacheWrite =
+  // misses) — the details card's tokens-line parenthetical. Null until a usage
   // row with any input has applied, so a fresh session shows no "0%" out of thin air.
-  const recordedInput = usageBuckets ? usageBuckets.cacheRead + usageBuckets.cacheWrite : 0;
+  const recordedInput = usageBuckets
+    ? (usageBuckets.input ?? 0) + usageBuckets.cacheRead + usageBuckets.cacheWrite
+    : 0;
   const cacheHitRate =
     usageBuckets && recordedInput > 0
       ? `${Math.round((100 * usageBuckets.cacheRead) / recordedInput)}%`

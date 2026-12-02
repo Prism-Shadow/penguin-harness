@@ -631,6 +631,7 @@ export type HistoryStreamEvent =
  * category counts, window stats). */
 
 export interface CostParts {
+  input: number;
   cacheRead: number;
   cacheWrite: number;
   output: number;
@@ -712,22 +713,22 @@ export interface TraceTaskStats {
   startTs: string;
   endTs: string;
   /**
-   * Context usage at the end of this Task = the three-bucket Token snapshot of the last
+   * Context usage at the end of this Task = the four-bucket Token snapshot of the last
    * **non-compaction** Request (same convention as the Chat page's `contextNow`). Note this
    * must not be the sum of this Task's Requests — each Request's input carries the full
    * history again, so summing double-counts the context, and a few rounds of tool calls
    * would blow past the context window. A pure-compaction Task (no non-compaction Request)
    * has no value here.
    */
-  context?: { cacheRead: number; cacheWrite: number; output: number };
+  context?: { input: number; cacheRead: number; cacheWrite: number; output: number };
   /**
-   * This turn's **cumulative** usage (the sum of the three buckets over every Request in this
+   * This turn's **cumulative** usage (the sum of the four buckets over every Request in this
    * Task), for Token stats and cost conversion. Two different figures from `context`: that one
    * is a snapshot (how much is occupied right now), this one is a ledger (how much this turn
    * spent in total). Includes compaction requests — compaction tokens are real money spent and
    * must be counted; consistent with the Chat page's tokensByBucket.
    */
-  tokens: { cacheRead: number; cacheWrite: number; output: number };
+  tokens: { input: number; cacheRead: number; cacheWrite: number; output: number };
   /**
    * This turn's cost in USD: each Request's three buckets at the Project's current rates for
    * the file's model, at the tier that Request's own timestamp fell in — the rule and the

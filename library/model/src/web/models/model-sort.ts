@@ -49,9 +49,9 @@ export function blendedPrice(
   now: Date = new Date(),
 ): number | undefined {
   const billed = billedPrice(row, now);
-  return billed === undefined
-    ? undefined
-    : billed.cacheRead * 0.85 + billed.cacheWrite * 0.1 + billed.output * 0.05;
+  if (billed === undefined) return undefined;
+  const uncached = billed.input ?? billed.cacheWrite ?? 0;
+  return billed.cacheRead * 0.85 + uncached * 0.1 + billed.output * 0.05;
 }
 
 /** What a row is called on its card: its display name, or its model id when it has none. */

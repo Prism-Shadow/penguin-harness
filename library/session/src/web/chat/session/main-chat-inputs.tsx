@@ -71,6 +71,7 @@ export function useMainChatInputs() {
   // Session Token buckets from the last usage fetch (the popover's tokens-line breakdown):
   // server-recorded values — they can trail the live chip mid-run and reconcile on idle.
   const [usageBuckets, setUsageBuckets] = useState<{
+    input: number;
     cacheRead: number;
     cacheWrite: number;
     output: number;

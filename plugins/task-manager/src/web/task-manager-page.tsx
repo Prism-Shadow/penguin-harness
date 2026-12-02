@@ -90,6 +90,7 @@ interface Loaded {
 /** Sums the Token totals of a slice of Sessions (used for a user's direct-sessions group). */
 function sumSessionTokens(sessions: readonly TaskSessionInfo[]): TaskTokens {
   return {
+    input: sessions.reduce((n, s) => n + (s.tokens.input ?? 0), 0),
     cacheRead: sessions.reduce((n, s) => n + s.tokens.cacheRead, 0),
     cacheWrite: sessions.reduce((n, s) => n + s.tokens.cacheWrite, 0),
     output: sessions.reduce((n, s) => n + s.tokens.output, 0),

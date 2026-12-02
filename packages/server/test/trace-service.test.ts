@@ -272,8 +272,8 @@ describe("trace-service", () => {
     const lookup: PricingLookup = async (projectId, provider, modelId) => {
       lookups.push(`${projectId}/${provider}/${modelId}`);
       return {
-        peak: { cacheRead: 1, cacheWrite: 2, output: 4 },
-        offPeak: { cacheRead: 0.5, cacheWrite: 1, output: 2 },
+        peak: { input: 2, cacheRead: 1, cacheWrite: 2, output: 4 },
+        offPeak: { input: 1, cacheRead: 0.5, cacheWrite: 1, output: 2 },
       };
     };
     const priced = makeTraceHarness(root, { lookupPricing: lookup });
@@ -353,8 +353,8 @@ describe("trace-service", () => {
         // A second tier the schedule gate must never reach for an unscheduled reference.
         return modelId === "m1"
           ? {
-              peak: { cacheRead: 1, cacheWrite: 1, output: 1 },
-              offPeak: { cacheRead: 0, cacheWrite: 0, output: 0 },
+              peak: { input: 1, cacheRead: 1, cacheWrite: 1, output: 1 },
+              offPeak: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0 },
             }
           : undefined;
       },
@@ -397,6 +397,115 @@ describe("trace-service", () => {
     expect(plain.tasks.every((t) => t.cost === undefined)).toBe(true);
   });
 
+  it("evaluates prompt-length tiers per Request attempt inside a multi-attempt turn and agrees with the Cost Center across all four buckets", async () => {
+    const REF = { provider: "anthropic", model_id: "claude-sonnet-4-6" };
+    const lookup: PricingLookup = async () => ({
+      peak: { input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15 },
+      offPeak: { input: 3, cacheRead: 0.3, cacheWrite: 3.75, output: 15 },
+      tiers: [
+        {
+          abovePromptTokens: 200_000,
+          peak: { input: 6, cacheRead: 0.6, cacheWrite: 7.5, output: 22.5 },
+          offPeak: { input: 6, cacheRead: 0.6, cacheWrite: 7.5, output: 22.5 },
+        },
+      ],
+    });
+    const priced = makeTraceHarness(root, { lookupPricing: lookup });
+    const req1: TokenCounts = {
+      input: 30_000,
+      cache_read: 150_000,
+      cache_write: 10_000,
+      output: 1_000,
+      total: 191_000,
+    }; // 190k prompt <= 200k -> base tier
+    const req2: TokenCounts = {
+      input: 20_000,
+      cache_read: 190_000,
+      cache_write: 5_000,
+      output: 2_000,
+      total: 217_000,
+    }; // 215k prompt > 200k -> tier 1
+    const sum: TokenCounts = {
+      input: 50_000,
+      cache_read: 340_000,
+      cache_write: 15_000,
+      output: 3_000,
+      total: 408_000,
+    };
+    try {
+      await writeTraceFile(root, P, A, "2026-07-08", S, 1, [
+        sessionMeta(metaPayload(REF)),
+        at("2026-07-08T10:00:00.000Z", userText("refactor")),
+        at("2026-07-08T10:00:01.000Z", requestBegin()),
+        at(
+          "2026-07-08T10:00:02.000Z",
+          toolCall({ name: "read_file", arguments: "{}", toolCallId: "tc-1" }),
+        ),
+        at("2026-07-08T10:00:03.000Z", requestEnd("completed")),
+        at("2026-07-08T10:00:03.100Z", tokenUsage(req1, req1)),
+        at(
+          "2026-07-08T10:00:04.000Z",
+          toolCallOutput({ output: "content", toolCallId: "tc-1", status: "completed" }),
+        ),
+        at("2026-07-08T10:00:05.000Z", requestBegin()),
+        at("2026-07-08T10:00:06.000Z", assistantText("done")),
+        at("2026-07-08T10:00:07.000Z", requestEnd("completed")),
+        at("2026-07-08T10:00:07.100Z", tokenUsage(sum, req2)),
+      ]);
+      const a = await priced.service.analyze(P, A, S, 1);
+      const cost1 = (30_000 * 3 + 150_000 * 0.3 + 10_000 * 3.75 + 1_000 * 15) / 1e6;
+      const cost2 = (20_000 * 6 + 190_000 * 0.6 + 5_000 * 7.5 + 2_000 * 22.5) / 1e6;
+      expect(a.tasks).toHaveLength(1);
+      expect(a.tasks[0]!.cost).toBeCloseTo(cost1 + cost2, 12);
+      expect(a.cost).toBeCloseTo(cost1 + cost2, 12);
+      expect(a.costParts).toEqual({
+        input: (30_000 * 3 + 20_000 * 6) / 1e6,
+        cacheRead: (150_000 * 0.3 + 190_000 * 0.6) / 1e6,
+        cacheWrite: (10_000 * 3.75 + 5_000 * 7.5) / 1e6,
+        output: (1_000 * 15 + 2_000 * 22.5) / 1e6,
+      });
+
+      const db = openDatabase(":memory:");
+      try {
+        const rows = wire(UsageRepo, { db });
+        for (const [ts, u] of [
+          ["2026-07-08T10:00:03.100Z", req1],
+          ["2026-07-08T10:00:07.100Z", req2],
+        ] as const) {
+          rows.insert({
+            ts,
+            date: "2026-07-08",
+            projectId: P,
+            agentId: A,
+            sessionId: S,
+            originSessionId: null,
+            provider: REF.provider,
+            modelId: REF.model_id,
+            input: u.input,
+            cacheRead: u.cache_read,
+            cacheWrite: u.cache_write,
+            output: u.output,
+            total: u.total,
+          });
+        }
+        const center = wire(UsageService, {
+          usage: rows,
+          errors: wire(ErrorsRepo, { db }),
+          lookupPricing: lookup,
+          clock: { now: () => new Date() },
+        });
+        const res = await center.query(P, { groupBy: "session" });
+        const row = res.groups.find((g) => g.key === S)!;
+        expect(row.cost).toBeCloseTo(a.cost!, 12);
+        expect(row.costParts).toEqual(a.costParts);
+      } finally {
+        db.close();
+      }
+    } finally {
+      priced.close();
+    }
+  });
+
   it("the Task context snapshot takes the turn's last Request, not a sum across its Requests", async () => {
     // Two Requests within one Task (a tool call triggers another round): each
     // input **re-carries the entire history**, so 60k → 65k is the context
@@ -428,13 +537,13 @@ describe("trace-service", () => {
     expect(a.tasks).toHaveLength(1);
     const t = a.tasks[0]!;
     // Snapshot = the last Request (58k/4k/3k = 65k), not the sum of both (108k/12k/5k = 125k).
-    expect(t.context).toEqual({ cacheRead: 58_000, cacheWrite: 4_000, output: 3_000 });
+    expect(t.context).toEqual({ input: 0, cacheRead: 58_000, cacheWrite: 4_000, output: 3_000 });
     // The running total (used for Token/cost, with output doubling as the TPS
-    // numerator) IS summed: the three-bucket sum across both Requests. It and the
+    // numerator) IS summed: the four-bucket sum across both Requests. It and the
     // snapshot above are two different measures — the frontend used to feed the
     // running total into the ring as if it were the snapshot, which is how "two
     // rounds of 60k/65k" ended up displaying as 125k.
-    expect(t.tokens).toEqual({ cacheRead: 108_000, cacheWrite: 12_000, output: 5_000 });
+    expect(t.tokens).toEqual({ input: 0, cacheRead: 108_000, cacheWrite: 12_000, output: 5_000 });
     expect(t.llmMs).toBe(2000 + 2000);
   });
 
@@ -648,7 +757,7 @@ describe("trace-service", () => {
 
     // User turn: TPS counts only its own Request — none of the compaction's 3k output or 10s of generation time bleeds in.
     const t = a.tasks[0]!;
-    expect(t.context).toEqual({ cacheRead: 20_000, cacheWrite: 9_000, output: 1_000 });
+    expect(t.context).toEqual({ input: 0, cacheRead: 20_000, cacheWrite: 9_000, output: 1_000 });
     expect(t.tokens.output).toBe(1_000);
     expect(t.llmMs).toBe(2_000);
 
@@ -660,7 +769,7 @@ describe("trace-service", () => {
     expect(ct.context).toBeUndefined();
     // The running total is still recorded (output also serves as the compaction
     // turn's own TPS numerator): compaction's tokens are genuinely paid for, so the cost must not be dropped.
-    expect(ct.tokens).toEqual({ cacheRead: 29_000, cacheWrite: 0, output: 3_000 });
+    expect(ct.tokens).toEqual({ input: 0, cacheRead: 29_000, cacheWrite: 0, output: 3_000 });
 
     // The compaction turn is flagged (the UI shows a "compaction" badge); its
     // duration is measured from its request_begin (10:00:05) to compaction_end (10:00:16).

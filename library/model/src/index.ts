@@ -15,9 +15,12 @@
  */
 export type {
   PricingRates,
+  PromptTierRates,
   TieredRates,
+  ModelPricingTierDto,
   PlatformCatalogPricing,
   ModelPricingDto,
+  ModelPricingInputDto,
   PlatformCatalogModel,
   PlatformModelCatalog,
   PlatformModelApplyResult,

@@ -35,10 +35,35 @@ describe("formatModelRows", () => {
     const lines = formatModelRows(cfg);
     expect(lines).toHaveLength(2);
     expect(lines[0]).toMatch(/^\* anthropic\s+claude-sonnet-4-6\s+vision=Y/);
-    expect(lines[0]).toContain("price=0.3/3.75/15");
+    expect(lines[0]).toContain("price=3.75/0.3/3.75/15");
     // The request column was removed; no <provider>/<id> concatenation appears anymore.
     expect(lines[0]).not.toContain("request=");
     expect(lines[0]).not.toContain("anthropic/claude-sonnet-4-6");
+  });
+
+  it("formats 4-bucket pricing as input/cache_read/cache_write/output and inherits omitted cache_write from input", () => {
+    const lines = formatModelRows({
+      models: [
+        {
+          provider: "anthropic",
+          model_id: "claude-sonnet-4-6",
+          pricing: {
+            unit: "usd_per_mtok",
+            input: 3,
+            cache_read: 0.3,
+            cache_write: 3.75,
+            output: 15,
+          },
+        },
+        {
+          provider: "openai",
+          model_id: "gpt-5.4",
+          pricing: { unit: "usd_per_mtok", input: 2.5, cache_read: 0.25, output: 15 },
+        },
+      ],
+    });
+    expect(lines[0]).toContain("price=3/0.3/3.75/15");
+    expect(lines[1]).toContain("price=2.5/0.25/2.5/15");
   });
 
   it("vision follows the entry's annotation (explicit false shown as -); inline api_key displayed masked", () => {

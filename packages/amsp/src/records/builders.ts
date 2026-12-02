@@ -346,7 +346,7 @@ export function subagentEvent(sessionId: string): AmspRecord<SubagentPayload> {
 }
 
 export function emptyTokenCounts(): TokenCounts {
-  return { cache_read: 0, cache_write: 0, output: 0, total: 0 };
+  return { input: 0, cache_read: 0, cache_write: 0, output: 0, total: 0 };
 }
 
 export function tokenUsage(
@@ -385,6 +385,7 @@ export function mcpConnectEnd(args: {
 /** Adds two sets of Token counts together, used to maintain cumulative Session usage. */
 export function addTokenCounts(a: TokenCounts, b: TokenCounts): TokenCounts {
   return {
+    input: (a.input ?? 0) + (b.input ?? 0),
     cache_read: a.cache_read + b.cache_read,
     cache_write: a.cache_write + b.cache_write,
     output: a.output + b.output,

@@ -47,7 +47,15 @@ const row = (
   modelId: string,
   [cacheRead, cacheWrite, output]: [string, string, string],
   extra: Partial<Row> = {},
-): Row => ({ provider: "openrouter", modelId, cacheRead, cacheWrite, output, ...extra });
+): Row => ({
+  provider: "openrouter",
+  modelId,
+  input: cacheWrite,
+  cacheRead,
+  cacheWrite,
+  output,
+  ...extra,
+});
 
 const NOW = new Date("2026-10-10T12:00:00Z");
 const ids = (rows: readonly Row[]): string[] => rows.map((r) => r.modelId);
@@ -184,7 +192,7 @@ describe("sorting a group's models", () => {
       "rival",
       [
         String(pricing.cache_read * between),
-        String(pricing.cache_write * between),
+        String((pricing.input ?? pricing.cache_write ?? 0) * between),
         String(pricing.output * between),
       ],
       { provider: entry.provider },

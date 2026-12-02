@@ -215,12 +215,13 @@ function Charts() {
       <div className="gf-stacked">
         <span className="gf-caption">{S.foundations.tokenSeries}</span>
         <span className="gf-stacked-bar">
-          <span style={{ flexGrow: 62, background: "var(--ui-chart-cache-read)" }} />
-          <span style={{ flexGrow: 14, background: "var(--ui-chart-cache-write)" }} />
+          <span style={{ flexGrow: 52, background: "var(--ui-chart-cache-read)" }} />
+          <span style={{ flexGrow: 12, background: "var(--ui-chart-input)" }} />
+          <span style={{ flexGrow: 12, background: "var(--ui-chart-cache-write)" }} />
           <span style={{ flexGrow: 24, background: "var(--ui-chart-output)" }} />
         </span>
         <span className="gf-legend gf-caption">
-          {(["cache-read", "cache-write", "output"] as const).map((series) => (
+          {(["cache-read", "input", "cache-write", "output"] as const).map((series) => (
             <span key={series}>
               <span className="gf-swatch" style={{ background: `var(--ui-chart-${series})` }} />
               {series}

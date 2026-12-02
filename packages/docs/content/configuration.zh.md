@@ -125,7 +125,7 @@ client_type = "openai-image"
 | `vision` | 布尔 | `true` | 模型是否接受图像输入 |
 | `max_tokens` | 数字 | Agent 的 `model.max_tokens` | 单个模型的最大输出 Token；设置后覆盖 Agent 的 `model.max_tokens` |
 | `fast_mode` | 布尔 | 关闭 | 单个模型的快速模式（供应商收取溢价的快速服务档位） |
-| `pricing` | 表 | — | 三档价格 `cache_read` / `cache_write` / `output`，以美元每百万 Token 计价（`unit = "usd_per_mtok"`）。这里记的始终是牌价 |
+| `pricing` | 表 | — | 四档价格（`input`、`cache_read`、可选的 `cache_write`、`output`）与可选的长上下文阶梯 `tiers`（`above_prompt_tokens`），以美元每百万 Token 计价（`unit = "usd_per_mtok"`）。这里记的始终是牌价 |
 | `api_key` | 字符串 | 分组密钥（以能借给该条目为限）；没有时，若解析不出 `base_url` 或解析出的是客户端缺省端点，为客户端自己的环境变量 | 该模型自己的内联凭证 |
 | `base_url` | 字符串 | 分组的；两者都没有时为客户端的缺省端点 | 该模型自己的 base URL |
 | `created_at` | 字符串 | — | `api_key` 的写入时间（ISO 8601）；由界面层维护的展示字段 |
@@ -158,8 +158,8 @@ context_window = 1000000
 
 [models.pricing]
 unit = "usd_per_mtok"
+input = 0.285714
 cache_read = 0.005714
-cache_write = 0.285714
 output = 1.142857
 
 [[models]]
@@ -170,7 +170,7 @@ vision = false
 api_key = "sk-or-..."
 ```
 
-deepseek 条目不存 key，使用分组密钥；openrouter 条目发往其分组设置的代理，使用分组的协议和自己的 key。`pricing.unit` 目前始终是 `usd_per_mtok`（美元每百万 Token）。三档价格对应 `token_usage` 的三个计数器。
+deepseek 条目不存 key，使用分组密钥；openrouter 条目发往其分组设置的代理，使用分组的协议和自己的 key。`pricing.unit` 目前始终是 `usd_per_mtok`（美元每百万 Token）。四档价格对应 `token_usage` 的四个计数器（`input`、`cache_read`、`cache_write`、`output`）：省略 `cache_write` 时缓存写入按 `input` 计费，可选的 `tiers = [{ above_prompt_tokens = …, input = …, cache_read = …, output = … }]` 在单次请求输入 Token 超过阈值时整笔切换费率。不带 `input` 的旧版三档配置仍可直接读取。
 
 通过 CLI（`penguin config model …`）或 Web App 的「模型库」页面编辑这个文件。
 

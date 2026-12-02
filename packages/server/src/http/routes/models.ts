@@ -10,6 +10,7 @@
  */
 import type { ServerEvent, Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type {
+  ModelPricingTierDto,
   ModelUpdateEntry,
   EndpointModelListRequest,
   ModelProtocolDetectRequest,
@@ -232,16 +233,75 @@ function parseModelsUpdate(body: Record<string, unknown>): ModelsUpdateRequest {
       if (p === null || typeof p !== "object" || Array.isArray(p)) {
         throw badRequest(`models[${i}].pricing must be an object.`);
       }
-      for (const key of ["cacheRead", "cacheWrite", "output"] as const) {
-        const v = p[key];
+      const optPrice = (obj: Record<string, unknown>, key: string, prefix: string) => {
+        const v = obj[key];
+        if (v === undefined) return undefined;
         if (typeof v !== "number" || !Number.isFinite(v) || v < 0) {
-          throw badRequest(`models[${i}].pricing.${key} must be a non-negative number.`);
+          throw badRequest(`${prefix}.${key} must be a non-negative number.`);
+        }
+        return v;
+      };
+      const reqPrice = (obj: Record<string, unknown>, key: string, prefix: string) => {
+        const v = optPrice(obj, key, prefix);
+        if (v === undefined) {
+          throw badRequest(`${prefix}.${key} must be a non-negative number.`);
+        }
+        return v;
+      };
+      const pLabel = `models[${i}].pricing`;
+      const input = optPrice(p, "input", pLabel);
+      const cacheRead = reqPrice(p, "cacheRead", pLabel);
+      const cacheWrite = optPrice(p, "cacheWrite", pLabel);
+      const output = reqPrice(p, "output", pLabel);
+      if (input === undefined && cacheWrite === undefined) {
+        throw badRequest(`${pLabel}.input must be a non-negative number.`);
+      }
+      let tiers: ModelPricingTierDto[] | undefined;
+      if (p.tiers !== undefined) {
+        if (!Array.isArray(p.tiers)) {
+          throw badRequest(`${pLabel}.tiers must be an array.`);
+        }
+        if (input === undefined) {
+          throw badRequest(`${pLabel}.input is required when tiers are declared.`);
+        }
+        let prevThreshold = 0;
+        const parsedTiers: ModelPricingTierDto[] = [];
+        for (let ti = 0; ti < p.tiers.length; ti++) {
+          const rawTier = p.tiers[ti] as Record<string, unknown>;
+          const tLabel = `${pLabel}.tiers[${ti}]`;
+          if (rawTier === null || typeof rawTier !== "object" || Array.isArray(rawTier)) {
+            throw badRequest(`${tLabel} must be an object.`);
+          }
+          const threshold = rawTier.abovePromptTokens;
+          if (typeof threshold !== "number" || !Number.isInteger(threshold) || threshold <= 0) {
+            throw badRequest(`${tLabel}.abovePromptTokens must be a positive integer.`);
+          }
+          if (threshold <= prevThreshold) {
+            throw badRequest(`${tLabel}.abovePromptTokens must be strictly increasing.`);
+          }
+          prevThreshold = threshold;
+          const tInput = reqPrice(rawTier, "input", tLabel);
+          const tCacheRead = reqPrice(rawTier, "cacheRead", tLabel);
+          const tCacheWrite = optPrice(rawTier, "cacheWrite", tLabel);
+          const tOutput = reqPrice(rawTier, "output", tLabel);
+          parsedTiers.push({
+            abovePromptTokens: threshold,
+            input: tInput,
+            cacheRead: tCacheRead,
+            ...(tCacheWrite !== undefined ? { cacheWrite: tCacheWrite } : {}),
+            output: tOutput,
+          });
+        }
+        if (parsedTiers.length > 0) {
+          tiers = parsedTiers;
         }
       }
       entry.pricing = {
-        cacheRead: p.cacheRead as number,
-        cacheWrite: p.cacheWrite as number,
-        output: p.output as number,
+        ...(input !== undefined ? { input } : {}),
+        cacheRead,
+        ...(cacheWrite !== undefined ? { cacheWrite } : {}),
+        output,
+        ...(tiers !== undefined ? { tiers } : {}),
       };
     }
     // The promotion stored for this row (null clears it); the service checks the range.

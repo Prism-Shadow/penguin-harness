@@ -144,6 +144,7 @@
   --ui-chart-8: #bd7d52;
   --ui-chart-ref: var(--ui-fg-muted);
   --ui-chart-cache-read: #b9cfe8;
+  --ui-chart-input: #9cb9dd;
   --ui-chart-cache-write: #7fa3d2;
   --ui-chart-output: #4d6f9e;
   --ui-chart-grid: #eef0f1;
@@ -477,6 +478,7 @@
   --ui-chart-7: #82b5b0;
   --ui-chart-8: #d3a281;
   --ui-chart-cache-read: #c5d8ee;
+  --ui-chart-input: #aac5e5;
   --ui-chart-cache-write: #8fb1dc;
   --ui-chart-output: #6a8fc0;
   --ui-chart-bar-opacity: 0.78;

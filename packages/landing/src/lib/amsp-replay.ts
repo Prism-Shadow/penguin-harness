@@ -72,9 +72,10 @@ export interface ReplayState {
   done: boolean;
 }
 
-const ZERO: TokenCounts = { cache_read: 0, cache_write: 0, output: 0, total: 0 };
+const ZERO: TokenCounts = { input: 0, cache_read: 0, cache_write: 0, output: 0, total: 0 };
 
 const sum = (a: TokenCounts, b: TokenCounts): TokenCounts => ({
+  input: (a.input ?? 0) + (b.input ?? 0),
   cache_read: a.cache_read + b.cache_read,
   cache_write: a.cache_write + b.cache_write,
   output: a.output + b.output,

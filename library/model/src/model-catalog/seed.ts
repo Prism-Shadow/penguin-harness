@@ -8,6 +8,7 @@
 import type { ModelEntry, ModelRef, ProviderTable } from "@prismshadow/penguin-core";
 import {
   canonicalClientType,
+  cloneModelPricing,
   sameClientType,
   sameEndpoint,
 } from "@prismshadow/penguin-core/model-connection";
@@ -150,7 +151,7 @@ function catalogModelEntry(
     model_id: m.modelId,
     ...(m.contextWindow !== undefined ? { context_window: m.contextWindow } : {}),
     ...(ownClientType !== undefined ? { client_type: ownClientType } : {}),
-    ...(m.pricing ? { pricing: { ...m.pricing } } : {}),
+    ...(m.pricing ? { pricing: cloneModelPricing(m.pricing) } : {}),
     // ModelEntry.vision defaults to supported: only models that don't support images
     // explicitly persist false (drives read_file's hand-off of images to the vision model and input
     // image hand-off, see project-config.ts).

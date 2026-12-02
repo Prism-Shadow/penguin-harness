@@ -273,7 +273,7 @@ export const TOKEN_GROUPS = [
     // 5 emerald, 6 fuchsia, 7 teal, 8 orange in Primer's hues, each theme picking its own hue
     // for the role — and the usage charts take entity series from 1–4 in order, the Trace
     // timeline its phases from 1, 3, 2, 4 and 5. `ref` is a reference line (a hit-rate or
-    // success-rate curve); the three token-kind blues stay their own. The geometry is what a
+    // success-rate curve); the four token-kind blues stay their own. The geometry is what a
     // chart draws with, read once per theme through the app's chart-style hook: the share of
     // its band a bar fills (0–1), a bar's top radius, the series stroke, the point radius, how
     // a line joins its points (`linear` | `smooth` | `step`), the fill under a line (0–1), and a
@@ -291,6 +291,7 @@ export const TOKEN_GROUPS = [
       "--ui-chart-8",
       "--ui-chart-ref",
       "--ui-chart-cache-read",
+      "--ui-chart-input",
       "--ui-chart-cache-write",
       "--ui-chart-output",
       "--ui-chart-grid",

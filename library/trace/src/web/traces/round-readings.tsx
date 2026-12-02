@@ -56,18 +56,22 @@ export function roundReadingRows(
   ctx: Buckets | null | undefined,
   contextMax: number,
 ): RoundReadings {
+  const uncachedInput = tokens.input ?? 0;
   const rows: ReadingRow[] = [
     { label: S.chat.statInput, value: humanizeTokens(inputOf(tokens)) },
     {
       label: S.traces.cacheHit,
       value: `${humanizeTokens(tokens.cacheRead)} · ${formatPercent(hitRateOf(tokens))}`,
     },
-    { label: S.traces.cacheMiss, value: humanizeTokens(tokens.cacheWrite) },
+    { label: S.traces.cacheMiss, value: humanizeTokens(uncachedInput + tokens.cacheWrite) },
+    ...(uncachedInput > 0 && tokens.cacheWrite > 0
+      ? [{ label: S.chat.usagePartCacheWrite, value: humanizeTokens(tokens.cacheWrite) }]
+      : []),
     { label: S.chat.statOutput, value: humanizeTokens(tokens.output) },
     { label: S.chat.statTps, value: formatTps(computeTps(tokens.output, llmMs)) },
   ];
   if (ctx === null || ctx === undefined) return { rows, usage: null };
-  const used = ctx.cacheRead + ctx.cacheWrite + ctx.output;
+  const used = (ctx.input ?? 0) + ctx.cacheRead + ctx.cacheWrite + ctx.output;
   const usage = contextMax > 0 ? used / contextMax : null;
   rows.push({
     label: S.chat.contextUsage,
@@ -120,6 +124,7 @@ export function ContextRingButton({
       >
         {ctx ? (
           <TokenDonut
+            input={ctx.input ?? 0}
             cacheRead={ctx.cacheRead}
             cacheWrite={ctx.cacheWrite}
             output={ctx.output}
@@ -127,6 +132,7 @@ export function ContextRingButton({
             size={18}
             labels={{
               usage: S.chat.contextUsage,
+              input: S.usage.colInput,
               cacheRead: S.usage.colCacheRead,
               cacheWrite: S.usage.colCacheWrite,
               output: S.usage.colOutput,

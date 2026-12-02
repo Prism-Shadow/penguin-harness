@@ -266,13 +266,13 @@ describe("Penguin Go stored projects", () => {
       ...original.models[0],
       client_type: "mmsp",
       base_url: deliveredBase,
-      pricing: { unit: "usd_per_mtok", cache_read: 0.1, cache_write: 1, output: 3 },
+      pricing: { unit: "usd_per_mtok", input: 1, cache_read: 0.1, cache_write: 1, output: 3 },
     });
     expect(rows[1]).toEqual({
       ...original.models[1],
       client_type: "mmsp",
       base_url: deliveredBase,
-      pricing: { unit: "usd_per_mtok", cache_read: 0.1, cache_write: 1, output: 3 },
+      pricing: { unit: "usd_per_mtok", input: 1, cache_read: 0.1, cache_write: 1, output: 3 },
     });
     expect(rows.slice(2)).toEqual(original.models.slice(2));
     expect(raw.default_model).toEqual(original.default_model);
@@ -534,7 +534,7 @@ describe("Penguin Go MMSP HTTP transport", () => {
     expect(result.messages.map((m) => m.payload)).toContainEqual(
       expect.objectContaining({
         type: "token_usage",
-        request: { cache_read: 10, cache_write: 20, output: 10, total: 40 },
+        request: { input: 20, cache_read: 10, cache_write: 0, output: 10, total: 40 },
       }),
     );
   });

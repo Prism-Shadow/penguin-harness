@@ -639,7 +639,9 @@ function lastSessionTokens(messages: AmspRecord[]): TokenCounts {
     const msg = messages[i]!;
     if (!isEventMessage(msg)) continue;
     const p = msg.payload as Partial<TokenUsagePayload>;
-    if (p.type === "token_usage" && p.session) return p.session;
+    if (p.type === "token_usage" && p.session) {
+      return { ...p.session, input: p.session.input ?? 0 };
+    }
   }
   return emptyTokenCounts();
 }

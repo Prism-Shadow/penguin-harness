@@ -99,6 +99,7 @@
   --ui-chart-8: #cc5624;
   --ui-chart-ref: var(--ui-fg-muted);
   --ui-chart-cache-read: #89bce8;
+  --ui-chart-input: #61a2de;
   --ui-chart-cache-write: #3888d4;
   --ui-chart-output: #1f5591;
   --ui-chart-grid: #e8dac4;
@@ -353,6 +354,7 @@
   --ui-chart-7: #6ec9bc;
   --ui-chart-8: #f29d6d;
   --ui-chart-cache-read: #abd0f2;
+  --ui-chart-input: #8cbdec;
   --ui-chart-cache-write: #6caae6;
   --ui-chart-output: #3e7ec2;
   --ui-chart-grid: #352f29;

@@ -74,7 +74,13 @@ export class UsageRecorder implements UsageRecording {
     if (!isEventMessage(msg)) return;
     const payload = msg.payload as {
       type?: string;
-      request?: { cache_read: number; cache_write: number; output: number; total: number };
+      request?: {
+        input?: number;
+        cache_read: number;
+        cache_write: number;
+        output: number;
+        total: number;
+      };
       status?: string;
       error_code?: string;
     };
@@ -129,6 +135,7 @@ export class UsageRecorder implements UsageRecording {
       const r = payload.request;
       this.usage.insert({
         ...base,
+        input: r.input ?? 0,
         cacheRead: r.cache_read,
         cacheWrite: r.cache_write,
         output: r.output,
@@ -154,6 +161,7 @@ export class UsageRecorder implements UsageRecording {
     ) {
       this.usage.insert({
         ...base,
+        input: 0,
         cacheRead: 0,
         cacheWrite: 0,
         output: 0,

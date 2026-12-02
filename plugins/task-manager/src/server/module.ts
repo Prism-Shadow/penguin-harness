@@ -259,10 +259,11 @@ export class TaskManagerModule {
             })
             .map((row): UsageSeed => ({
               sessionId: row.key,
-              cacheRead: row.cacheRead,
-              cacheWrite: row.cacheWrite,
-              output: row.output,
-              total: row.total,
+              input: row.tool ? 0 : row.input,
+              cacheRead: row.tool ? 0 : row.cacheRead,
+              cacheWrite: row.tool ? 0 : row.cacheWrite,
+              output: row.tool ? 0 : row.output,
+              total: row.tool ? 0 : row.total,
               requests: row.requests,
             }));
         },

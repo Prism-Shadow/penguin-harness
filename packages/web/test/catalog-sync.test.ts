@@ -65,7 +65,7 @@ describe("catalogDelta", () => {
             contextWindow: 1234,
             vision: false,
             clientType: "openai-chat",
-            pricing: { cacheRead: 9, cacheWrite: 9, output: 9 },
+            pricing: { input: 9, cacheRead: 9, cacheWrite: 9, output: 9 },
           })
         : m,
     );

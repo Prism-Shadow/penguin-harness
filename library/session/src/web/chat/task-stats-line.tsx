@@ -90,7 +90,7 @@ export function TaskStatsLine({
 
   // This turn's usage (not a context snapshot): input = this Task's cached + uncached input.
   const b = stats?.tokensByBucket;
-  const input = b ? b.cacheRead + b.cacheWrite : 0;
+  const input = b ? (b.input ?? 0) + b.cacheRead + b.cacheWrite : 0;
 
   // Computed at click time (CopyButton takes a getter): the reply text, or the formatted
   // stats line when there's no reply body.

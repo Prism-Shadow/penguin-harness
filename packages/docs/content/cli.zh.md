@@ -743,8 +743,9 @@ penguin config model add --provider vllm --base-url http://10.0.0.5:8000/v1 --cl
 | `--max-tokens <n>` | 这个模型的最大输出 Token 数，必须是正整数。设置后会覆盖 Agent 的 `model.max_tokens`；小上下文模型应调低此值。 | Agent 的 `model.max_tokens` |
 | `--vision` / `--no-vision` | 标记是否支持图片输入。 | 保持当前值 |
 | `--fast-mode` / `--no-fast-mode` | 开启或关闭快速模式（输出更快，价格更高）。 | 关闭；两个都不写则保持当前值 |
+| `--price-input <n>` | 普通未缓存输入价格，单位为美元每百万 Token。 | — |
 | `--price-cache-read <n>` | 缓存读取价格，单位为美元每百万 Token。 | — |
-| `--price-cache-write <n>` | 缓存写入价格，单位为美元每百万 Token。 | — |
+| `--price-cache-write <n>` | 缓存写入价格，单位为美元每百万 Token（省略时沿用 `--price-input`）。 | — |
 | `--price-output <n>` | 输出价格，单位为美元每百万 Token。 | — |
 | `--set-default` | 同时把这条条目设为 Project 的默认模型。 | — |
 

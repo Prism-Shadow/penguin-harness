@@ -56,8 +56,13 @@ const asEvent = (seconds: number, payload: EventPayload): AmspRecord => ({
   payload,
 });
 
-const counts = (cache_read: number, cache_write: number, output: number, total: number) =>
-  ({ cache_read, cache_write, output, total }) satisfies TokenCounts;
+const counts = (
+  input: number,
+  cache_read: number,
+  cache_write: number,
+  output: number,
+  total: number,
+) => ({ input, cache_read, cache_write, output, total }) satisfies TokenCounts;
 
 const META: SessionMetaPayload = {
   session_id: SESSION,
@@ -358,18 +363,20 @@ export const RECORD_DOCS: { [Id in DocId]: RecordDoc<Id> } = {
     "token_usage",
     asEvent(14, {
       type: "token_usage",
-      session: counts(2816, 2978, 177, 6231),
-      request: counts(2816, 162, 31, 3139),
+      session: counts(260, 2816, 2978, 177, 6231),
+      request: counts(130, 2816, 162, 31, 3139),
     }),
     [
       type("token_usage"),
       { path: "session", type: "TokenCounts", required: true },
+      { path: "session.input", type: "number", required: false },
       ...COUNTS.map((field) => ({
         path: `session.${field}` as const,
         type: "number",
         required: true,
       })),
       { path: "request", type: "TokenCounts", required: true },
+      { path: "request.input", type: "number", required: false },
       ...COUNTS.map((field) => ({
         path: `request.${field}` as const,
         type: "number",

@@ -46,7 +46,7 @@ Four charts show the selected range as time series:
 | --- | --- |
 | **Requests & success rate by agent** | Each bucket's requests as one stacked bar, a segment per agent, on the left axis. Each agent's success rate is its own dashed line on a right-hand 0–100% axis, drawn above the bars. |
 | **Requests & success rate by model** | The same, per model. |
-| **Token trend** | Three-segment stacked bars, with a dashed cache-hit-rate line in front. |
+| **Token trend** | Four-segment stacked bars (uncached input, cache read, cache write, and output), with a dashed cache-hit-rate line in front. |
 | **Cost trend** | A line with points over a filled area. |
 
 The two requests charts name the four busiest agents or models. The rest fold into one neutral series whose label says how many it holds, such as "Other (3)"; a single leftover keeps its own name.
@@ -60,7 +60,7 @@ Every chart responds to the pointer the same way:
 
 ## Gaps in the charts
 
-A dash in the hover table means there is no rate for that bucket: no requests, every request aborted, or no cache traffic. A bucket in which nothing at all was recorded is left out of every chart, and a break mark shows the skip.
+A dash in the hover table means there is no rate for that bucket: no requests, every request aborted, or zero prompt Tokens (`0%` means prompt Tokens were sent with zero cache hits). A bucket in which nothing at all was recorded is left out of every chart, and a break mark shows the skip.
 
 ## Review and clear server errors
 

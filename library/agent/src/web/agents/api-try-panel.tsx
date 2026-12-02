@@ -483,6 +483,9 @@ export function ApiTryView(p: ApiTryViewProps) {
                 <Stat
                   label={S.agent.apiTryTokens}
                 >{`${run.usage.output} / ${run.usage.total}`}</Stat>
+                {(run.usage.input ?? 0) > 0 && (
+                  <Stat label={S.agent.apiTryInput}>{String(run.usage.input)}</Stat>
+                )}
                 {run.usage.cache_read > 0 && (
                   <Stat label={S.agent.apiTryCacheRead}>{String(run.usage.cache_read)}</Stat>
                 )}

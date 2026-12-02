@@ -59,7 +59,7 @@ const PER_ROUND = 11;
 const iso = (ms: number): string => new Date(Date.UTC(2026, 9, 1) + ms).toISOString();
 
 /** A round's tokens: 32k input of which 30k cache hits, 1.2k output — figures no other text on the page spells. */
-const TOKENS = { cacheRead: 30_000, cacheWrite: 2_000, output: 1_234 };
+const TOKENS = { input: 0, cacheRead: 30_000, cacheWrite: 2_000, output: 1_234 };
 
 function round(k: number): TraceTaskStats {
   return {
@@ -393,7 +393,7 @@ describe("an open round's body", () => {
 
 describe("the global summary", () => {
   it('gives the cost and the elapsed time a "?" each, and no round row one', () => {
-    const costParts = { cacheRead: 0.1, cacheWrite: 0.12, output: 0.2 };
+    const costParts = { input: 0, cacheRead: 0.1, cacheWrite: 0.12, output: 0.2 };
     const html = render({ analysis: analysisOf(3, { cost: 0.42, costParts }), expanded: [] });
 
     expect(html).toContain(DEFAULT_UI_STRINGS.moreInfoAbout(S.common.cost));

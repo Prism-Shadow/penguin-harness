@@ -205,6 +205,7 @@ function UsageTable({ p }: { p: Record<string, unknown> }) {
   const row = (label: string, r: Record<string, number>) => (
     <tr>
       <td className="pr-3 text-gray-400">{label}</td>
+      <td className="pr-3 text-right font-mono">{humanizeTokens(r.input ?? 0)}</td>
       <td className="pr-3 text-right font-mono">{humanizeTokens(r.cache_read ?? 0)}</td>
       <td className="pr-3 text-right font-mono">{humanizeTokens(r.cache_write ?? 0)}</td>
       <td className="pr-3 text-right font-mono">{humanizeTokens(r.output ?? 0)}</td>
@@ -216,6 +217,7 @@ function UsageTable({ p }: { p: Record<string, unknown> }) {
       <thead>
         <tr className="text-gray-400">
           <th />
+          <th className="pr-3 text-right font-normal">input</th>
           <th className="pr-3 text-right font-normal">cacheRead</th>
           <th className="pr-3 text-right font-normal">cacheWrite</th>
           <th className="pr-3 text-right font-normal">output</th>
