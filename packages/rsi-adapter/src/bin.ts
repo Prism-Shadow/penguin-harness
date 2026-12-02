@@ -11,8 +11,7 @@ import {
 } from "./config.js";
 import { openAdapterDatabase, type AdapterDatabase } from "./db.js";
 import { PenguinDriver } from "./drivers/penguin/driver.js";
-import { CodexAppServerClient } from "./drivers/codex/app-server.js";
-import { createCodexHooks, shimHandlerCommand } from "./drivers/codex/hooks.js";
+import { createCodexStack } from "./drivers/codex/setup.js";
 import { runHookShim } from "./drivers/codex/shim.js";
 import { acquireAdapterLock } from "./lock.js";
 import { pushAllSessions } from "./push/client.js";
@@ -91,34 +90,12 @@ function hookTargets(flags: Flags): { id: string; event: "Stop" | "SessionEnd" }
   return [{ id: hookId, event: event as "Stop" | "SessionEnd" }];
 }
 
-/** A Codex hook manager that can also ask a short-lived app-server for live trust state. */
+/** The hook manager for the CLI; no isolation probe, because the CLI never runs a cell. */
 function codexHooksFor(config: AdapterConfig, db: AdapterDatabase) {
-  return createCodexHooks({
-    db,
-    sourceId: config.sourceId,
-    stateDir: config.stateDir,
-    codexHome: config.codexHome,
-    buildHandler: (hookId) =>
-      shimHandlerCommand({
-        nodePath: process.execPath,
-        adapterPath: process.argv[1] ?? "penguin-rsi-adapter",
-        stateDir: config.stateDir,
-        hookId,
-        ...(config.profile !== undefined ? { profile: config.profile } : {}),
-      }),
-    appServer: async () => {
-      const client = new CodexAppServerClient({
-        env: { ...process.env, CODEX_HOME: config.codexHome },
-      });
-      try {
-        await client.initialize();
-        return client;
-      } catch {
-        await client.close().catch(() => undefined);
-        return null;
-      }
-    },
-  });
+  return createCodexStack(config, db, {
+    adapterPath: process.argv[1] ?? "penguin-rsi-adapter",
+    isolation: { docker: false, bubblewrap: false, backend: null },
+  }).hooks;
 }
 
 async function installHooks(flags: Flags): Promise<void> {

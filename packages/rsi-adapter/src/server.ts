@@ -6,6 +6,8 @@ import type { Hono } from "hono";
 import { resolveConfig, type AdapterOptions } from "./config.js";
 import { openAdapterDatabase } from "./db.js";
 import { PenguinDriver } from "./drivers/penguin/driver.js";
+import { createCodexStack } from "./drivers/codex/setup.js";
+import type { HarnessDriver } from "./drivers/types.js";
 import { createAdapterApp } from "./http/app.js";
 import { controlCredential } from "./http/gate.js";
 import { ingestSpoolFiles } from "./queue/spool.js";
@@ -24,16 +26,28 @@ export interface StartedAdapter {
 export async function startRsiAdapter(options: AdapterOptions = {}): Promise<StartedAdapter> {
   const config = resolveConfig(options);
   const db = openAdapterDatabase(config.stateDir);
-  const driver = new PenguinDriver({
-    penguinDataDir: config.penguinDataDir,
-    sourceId: config.sourceId,
-    projectId: config.projectId,
-    agentId: config.agentId,
-    harnessVersion: config.harnessVersion,
-    visibility: config.visibility,
-    serverUrl: config.penguinServerUrl,
-    statusOverlay: config.statusOverlay,
-  });
+  let driver: HarnessDriver;
+  if (config.driver === "codex") {
+    const stack = createCodexStack(config, db);
+    // A job this process never finished cannot resume; report it instead of leaving it running.
+    stack.evalRunner.recover();
+    driver = stack.driver;
+  } else {
+    driver = new PenguinDriver({
+      penguinDataDir: config.penguinDataDir,
+      sourceId: config.sourceId,
+      projectId: config.projectId,
+      agentId: config.agentId,
+      harnessVersion: config.harnessVersion,
+      visibility: config.visibility,
+      serverUrl: config.penguinServerUrl,
+      statusOverlay: config.statusOverlay,
+    });
+  }
+  const closeDriver = (): void => {
+    const closable = driver as HarnessDriver & { close?: () => void };
+    closable.close?.();
+  };
   const engine = createSkillEngine({
     db,
     sourceId: config.sourceId,
@@ -78,12 +92,12 @@ export async function startRsiAdapter(options: AdapterOptions = {}): Promise<Sta
       close: async () => {
         clearInterval(spoolTimer);
         await closeServer(listening.server);
-        driver.close();
+        closeDriver();
         db.close();
       },
     };
   } catch (error) {
-    driver.close();
+    closeDriver();
     db.close();
     throw error;
   }
