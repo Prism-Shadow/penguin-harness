@@ -65,6 +65,7 @@ export function RfcDocPage() {
         ? {
             enRaw: entry.en.raw,
             zhRaw: entry.zh.raw,
+            titleEn: entry.title,
             titleZh: entry.titleZh,
           }
         : undefined,
