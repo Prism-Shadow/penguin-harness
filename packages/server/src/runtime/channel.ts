@@ -17,17 +17,31 @@
  *     still safe (seq is monotonic).
  *
  * This module only handles event numbering / buffering / dispatch, not HTTP — SSE
- * output is adapted at the routing layer.
+ * output is adapted at the routing layer. The envelope it carries is the wire shape
+ * (`ChannelEnvelope`), not any domain's event type: the hub stays decoupled from the
+ * business event vocabulary.
  * Docs: /docs/server-api § "Delivery Guarantees".
  */
 import { randomUUID } from "node:crypto";
 
-/** The channel event shape moved to @prismshadow/penguin-library-session (the AgentState
- * closed shape reaches it); re-exported here for the existing import paths. */
-export type { ChannelEvent };
-import type { ChannelEvent } from "@prismshadow/penguin-library-session";
+/**
+ * The envelope every channel carries, as the hub (this file) reads it: an opaque id, the
+ * serialized payload, and the optional SSE event name — the wire shape, not a business
+ * vocabulary. The session domain's `ChannelEvent` is this shape; the hub's numbering,
+ * buffering, replay and dispatch are the same for any payload a domain publishes, so the
+ * mechanism names no business type. A domain that wants its events typed reads them over
+ * `ChannelEnvelope`'s members (`e.data`, `e.event`).
+ */
+export interface ChannelEnvelope {
+  /** `<epoch>-<seq>`, unique per channel generation. */
+  id: string;
+  /** SSE event name; omitted (a record) means no `event:` line. */
+  event?: string;
+  /** The payload, already serialized (JSON, or a string published as-is). */
+  data: string;
+}
 
-export type ChannelListener = (evt: ChannelEvent) => void;
+export type ChannelListener = (evt: ChannelEnvelope) => void;
 
 export interface ChannelOptions {
   maxBufferCount?: number;
@@ -44,9 +58,14 @@ const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
 /** Buffered entry: seq is stored separately so hit checks never need to parse the string id. */
 interface BufferedEvent {
   seq: number;
-  evt: ChannelEvent;
+  evt: ChannelEnvelope;
 }
 
+/**
+ * One keyed channel: the mechanism below is envelope-agnostic — it numbers events,
+ * serializes payloads, buffers and dispatches the wire shape, and never learns a domain's
+ * event vocabulary.
+ */
 export class Channel {
   /** Channel epoch: generated at instance creation, prefixed onto event ids (necessarily changes after recycle/recreate or restart). */
   readonly epoch: string = randomUUID().slice(0, 8);
@@ -82,7 +101,7 @@ export class Channel {
   }
 
   /** Broadcast an event: number it, buffer it (evicting the oldest), notify all subscribers. */
-  publish(data: unknown, event?: string): ChannelEvent {
+  publish(data: unknown, event?: string): ChannelEnvelope {
     const entry = this.makeEvent(data, event);
     this.buffer.push(entry);
     this.bufferBytes += entry.evt.data.length;
@@ -99,7 +118,7 @@ export class Channel {
   }
 
   /** Unicast an event to a single subscriber: consumes a seq but doesn't buffer or broadcast (used for replay at subscribe time). */
-  sendTo(listener: ChannelListener, data: unknown, event?: string): ChannelEvent {
+  sendTo(listener: ChannelListener, data: unknown, event?: string): ChannelEnvelope {
     const entry = this.makeEvent(data, event);
     listener(entry.evt);
     return entry.evt;
@@ -121,7 +140,7 @@ export class Channel {
    * indeed assigned by this channel) and returns the buffered events after it; otherwise
    * miss (the caller should send `resync_required` first).
    */
-  replayAfter(lastEventId: string): { hit: boolean; events: ChannelEvent[] } {
+  replayAfter(lastEventId: string): { hit: boolean; events: ChannelEnvelope[] } {
     const sep = lastEventId.lastIndexOf("-");
     if (sep <= 0) return { hit: false, events: [] };
     const epoch = lastEventId.slice(0, sep);
@@ -138,7 +157,7 @@ export class Channel {
     this.lastActivityMs = Date.now();
     const serialized = typeof data === "string" ? data : JSON.stringify(data);
     const seq = this.nextSeq++;
-    const evt: ChannelEvent = { id: `${this.epoch}-${seq}`, data: serialized };
+    const evt: ChannelEnvelope = { id: `${this.epoch}-${seq}`, data: serialized };
     if (event !== undefined) evt.event = event;
     return { seq, evt };
   }
@@ -161,7 +180,8 @@ export interface ChannelHubOptions {
 /**
  * Channel collection: lazily created by key (Session id or `user:<user_id>`);
  * a channel whose Session is idle and has had no subscribers for over 30 minutes is
- * reclaimed, releasing its buffer as well.
+ * reclaimed, releasing its buffer as well. Every channel carries the same wire envelope,
+ * like the channel itself.
  */
 export class ChannelHub {
   private readonly channels = new Map<string, Channel>();

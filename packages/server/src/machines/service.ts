@@ -38,9 +38,29 @@ import { deployPacker, findCheckout } from "@prismshadow/penguin-library-machine
 import { shippedImage } from "@prismshadow/penguin-library-machine/install-server";
 import { readPushedBuild, writePushedBuild } from "../hmr/pushed-build.js";
 import type { Channels, Db, Hmr, Paths, ResourceGroups } from "../hmr/capabilities.js";
+import type { StartupHooks } from "../runtime/startup-hooks.js";
+import type { PluginMachineId } from "@prismshadow/penguin-library-plugin/ports";
+import type { Errors } from "@prismshadow/penguin-library-observability";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { streamRevocation } from "../http/sse.js";
 import { userChannelKey } from "../http/routes/events.js";
+
+/**
+ * Acyclic leaf module exposing this server's persisted machine identity (`PluginMachineId`)
+ * backed solely by `Db` (`MachinesRepo`), so `PluginModulesService` can read `ownId()` without
+ * depending on `MachinesModule` (which depends on `Auth`, forming a boot cycle through
+ * `AuthService -> ProjectService -> PluginModulesService -> MachinesModule -> AuthService`).
+ */
+@Module({ name: "MachineIdentityModule" })
+export class MachineIdentityModule {
+  @Use() private readonly db!: Db;
+  @Provide() machineId!: PluginMachineId;
+
+  setup() {
+    const repo = new MachinesRepo(this.db as unknown as DatabaseSync);
+    this.machineId = { ownId: () => repo.ownId() };
+  }
+}
 
 @Module({
   contributes: {
@@ -72,6 +92,9 @@ export class MachinesModule {
   @Use() private readonly resourceGroups!: ResourceGroups;
   @Use() private readonly liveStreams!: LiveStreams;
   @Use() private readonly auth!: Auth;
+  /** The App's startup slot: the reconnect sweep is registered there (see setup). */
+  @Use() private readonly startupHooks!: StartupHooks;
+  @Use() private readonly errors!: Errors;
   /** The Trace analysis the hub computes over its copy of a machine's file (history-routes.ts). */
   @Use() private readonly traces?: Traces;
   /** This server's Projects: an analysis is priced here only for a Project it has config for. */
@@ -186,6 +209,23 @@ export class MachinesModule {
     );
     // A Session deleted on its machine takes the hub's copy of it along (history-routes.ts).
     const untap = events.tap((machineId, data) => history.hear(machineId, data));
+    // Machines, in one sweep over the App's startup slot (the boot runs it once
+    // the whole tree is up): a push here is a push everywhere, so this App booting hands the
+    // same build on to any machine still carrying a different one, and then re-holds every
+    // connection the record says was held — the generation before closed what it opened on
+    // its way out. Without this, every push and every restart leaves each machine
+    // disconnected until someone connects it by hand. Fire-and-forget: a host that is slow
+    // to answer must not hold up the App that serves everything else.
+    const serviceForStartup = machines;
+    this.startupHooks.onStart(
+      "machines.reconnect",
+      () => {
+        void serviceForStartup.start().catch((err: unknown) => {
+          this.errors.record({ source: "process", err, code: "machines_reconnect_failed" });
+        });
+      },
+      { priority: 600 },
+    );
     // Every transient ssh session THIS generation opened closes with it, and every held one is
     // left for the successor, whose start() re-holds each one the record says was held.
     effect(() => {

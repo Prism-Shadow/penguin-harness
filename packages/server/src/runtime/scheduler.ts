@@ -62,6 +62,7 @@ import type {
   SessionIndex,
 } from "@prismshadow/penguin-library-session";
 import type { Errors } from "@prismshadow/penguin-library-observability";
+import type { StartupHooks } from "./startup-hooks.js";
 
 // The display status of a registered task lives in the session library (schedules restack);
 // this re-export keeps the server's own import paths stable.
@@ -181,6 +182,8 @@ export class Scheduler implements Scheduling {
   @Use() private readonly errors!: Errors;
   @Use() private readonly channels!: Channels;
   @Use() private readonly clock!: Clock;
+  /** The App's startup slot: the first reconcile pass is registered there (see setup). */
+  @Use() private readonly startupHooks!: StartupHooks;
   /** Who a scheduled run acts for: the schedule's creator. Absent where a test wires the scheduler by hand. */
   @Use() private readonly drivers?: SessionDrivers;
   private now(): number {
@@ -188,6 +191,20 @@ export class Scheduler implements Scheduling {
   }
 
   setup({ effect }: ClassCtx): void {
+    // Startup: startup reconciliation (missed, don't backfill) + periodic scan, over the
+    // App's startup slot — the boot runs it once the whole tree is up. Not on
+    // the boot path: a pass can fire a missed slot, and a fire can reach the network (a
+    // model's credential refresh) before it is queued — the port is announced and local
+    // pages are served without waiting on it.
+    this.startupHooks.onStart(
+      "schedules.start",
+      () => {
+        void this.start().catch((err: unknown) => {
+          this.errors.record({ source: "process", err, code: "scheduler_start_failed" });
+        });
+      },
+      { priority: 200 },
+    );
     // Only active while this App is; the successor's start() reconciles missed fires.
     effect(() => this.stop());
   }

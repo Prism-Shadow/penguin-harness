@@ -16,7 +16,7 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "../src/runtime/channel.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import { TitleGenerator, fallbackTitle } from "../src/runtime/title-generator.js";
 import type { UsageContext } from "@prismshadow/penguin-library-observability";
 import { waitFor } from "./helpers.js";

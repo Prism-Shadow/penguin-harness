@@ -80,7 +80,7 @@ import { HttpError } from "../src/http/errors.js";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ChannelHub } from "../src/runtime/channel.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import type { ErrorSink } from "../src/runtime/error-recorder.js";
 import { SessionManager, FOLLOW_UP_QUEUE_LIMIT } from "../src/runtime/session-manager.js";
 import type { RuntimeSession, SessionLoader } from "../src/runtime/session-manager.js";

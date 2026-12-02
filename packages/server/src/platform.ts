@@ -1,4 +1,4 @@
-import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
+import { Module, moduleDefOf } from "@prismshadow/penguin-core/kernel";
 import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
 import type { HmrCapabilities, ReassemblyChange } from "./hmr/capabilities.js";
@@ -30,6 +30,7 @@ import {
   Proxy,
   ResourceGroups,
 } from "./hmr/capabilities.js";
+import { StartupHooksProvider, StartupHooks } from "./runtime/startup-hooks.js";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
@@ -130,7 +131,7 @@ import { SandboxModule } from "./sandbox/service.js";
 import { SandboxSettings } from "./sandbox/settings-store.js";
 import { SandboxSettingsStatus } from "./sandbox/settings-status.js";
 import { SchedulerRoutes } from "./http/routes/schedules.js";
-import { Machines, MachinesModule } from "./machines/service.js";
+import { MachineIdentityModule, MachinesModule } from "./machines/service.js";
 import { OrganizationModule, OrgScheduler, OrgService } from "./runtime/organization/service.js";
 import { OrgRoutes } from "./http/routes/organizations.js";
 import { OrgRuns, OrgSessions } from "@prismshadow/penguin-library-organization/runtime/deps";
@@ -240,70 +241,12 @@ import { AgentApiModule } from "./amsp/module.js";
  * The platform's module tree: the root module and its children, in one place.
  *
  * The root provides nothing and requires nothing itself; it exists so the children have a
- * scope to see each other in, and its create() — which runs LAST, after every child — does
- * the App-wide steps that need the whole tree up (the trace
- * adoption sweep, the machine sweeps). Everything else a module used to reach through
- * `AppDeps` it now names in its manifest.
+ * scope to see each other in. Everything else a module used to reach through `AppDeps` it
+ * now names in its manifest. The App-wide startup is not a module at all: every domain and
+ * plugin module registers its first pass on the `StartupHooks` slot while the tree is
+ * created, and the boot runs the slot explicitly once the whole tree is up — after the
+ * plugin modules mounted (hmr/platform.ts), with nothing hanging on a node's position.
  */
-
-/**
- * The App-wide steps that need the whole business tree up, as a component of its own:
- * requiring what it sweeps puts it after those nodes in dependency order, and typed by
- * their classes — nothing reaches into a sibling by name.
- */
-@Component()
-export class Startup {
-  @Use() private readonly scheduler!: Scheduling;
-  @Use() private readonly orgScheduler!: OrgScheduler;
-  @Use() private readonly sessionService!: SessionServiceIface;
-  @Use() private readonly machines!: Machines;
-  @Use() private readonly errors!: Errors;
-  @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly agents!: AgentLifecycle;
-
-  async setup() {
-    // Every Project's config through the server's read path once, before anything opens one:
-    // its one-time migrations (core's, and the server's own that need the catalog) write back
-    // there, and a Session the schedulers resume reads its file with core's loader, which runs
-    // only core's. A failure must not block the boot; each file is read again, and written
-    // back, at its next read through the server. Goes with the migrations at 0.3.0.
-    await this.projectConfig.migrateStoredConfigs().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "config_migration_failed" });
-    });
-    // Schedule scheduler: startup reconciliation (missed, don't backfill) + periodic scan; and
-    // company mode's scheduler, with the same lifetime and the same startup rule (reconcile
-    // once, no backfill), only active while this App is. Neither first pass is on the boot
-    // path: a pass can fire a missed slot, and a fire can reach the network (a model's
-    // credential refresh) before it is queued — the port is announced and local pages are
-    // served without waiting on it. Each pass still runs, here, as the platform comes up.
-    void this.scheduler.start().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "scheduler_start_failed" });
-    });
-    void this.orgScheduler.start().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "org_scheduler_start_failed" });
-    });
-    // Startup adoption sweep: fold Trace-only Sessions into the index. Fire-and-forget —
-    // a broken trace shard must not block the boot.
-    void this.sessionService.adoptUnmanagedTraceSessions().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "trace_adoption_failed" });
-    });
-    // Deleted Agents whose files a stopped process had not finished removing: removed now, in
-    // the background, the way the delete itself removes them.
-    void this.agents.resumeDeletions().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "agent_purge_failed" });
-    });
-    // Machines, in one sweep (machines/service.ts start()): a push here is a push everywhere,
-    // so this App booting hands the same build on to any machine still carrying a different
-    // one, and then re-holds every connection the record says was held — the generation
-    // before closed what it opened on its way out. Without this, every push and every
-    // restart leaves each machine disconnected until someone connects it by hand.
-    // Fire-and-forget for the same reason as the adoption sweep: a host that is slow to
-    // answer must not hold up the App that serves everything else.
-    void this.machines.start().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "machines_reconnect_failed" });
-    });
-  }
-}
 
 /**
  * The tree, grouped by mechanism. Each group is a @Module whose `exports` are the
@@ -327,6 +270,7 @@ export class Startup {
     SystemClock,
     ConfigPaths,
     RootDataLayout,
+    StartupHooksProvider,
   ],
   exports: [
     Config,
@@ -343,6 +287,7 @@ export class Startup {
     Clock,
     Paths,
     DataLayout,
+    StartupHooks,
   ],
 })
 export class RuntimeModule {}
@@ -668,11 +613,12 @@ export class PluginModulesModule {}
     CompanyModule,
     ApiModule,
     PluginLibraryModule,
+    MachineIdentityModule,
+    MachinesModule,
     PluginModulesModule,
     SandboxModule,
     SandboxSettingsModule,
     TerminalModule,
-    MachinesModule,
     TerminalRelay,
     SessionForwardRoutes,
     HistoryRoutes,
@@ -681,15 +627,15 @@ export class PluginModulesModule {}
     ModelToolsModule,
     ThemesModule,
     AgentApiModule,
-    Startup,
   ],
 })
 export class PlatformModule {}
 
 /**
  * The platform tree as the booter takes it: the runtime nodes pre-built over the claimed
- * capabilities, the claim's replacements standing in for the nodes a test names, and
- * plugin modules appended under the root.
+ * capabilities, the claim's replacements standing in for the nodes a test names, and the
+ * plugin modules appended under the root. The `StartupHooks` slot is not a node here: the
+ * boot runs it once the whole tree — plugins mounted — is up (hmr/platform.ts).
  */
 export function platformDef(
   caps: HmrCapabilities,
@@ -730,7 +676,7 @@ export function platformDef(
   return moduleDefOf(PlatformModule, {
     manifests: table.modules as ManifestTable,
     instances,
-    extra: plugins,
+    extra: [...plugins],
     replace,
   });
 }

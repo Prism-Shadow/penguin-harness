@@ -68,6 +68,7 @@ import type { SessionManager } from "../runtime/session-manager.js";
 import { terminalRoutes } from "@prismshadow/penguin-library-terminal/routes";
 import type { Identity } from "@prismshadow/penguin-library-terminal/identity";
 import { platformDef } from "../platform.js";
+import type { StartupHooks } from "../runtime/startup-hooks.js";
 import { SandboxModule } from "../sandbox/service.js";
 import ifaceTable from "../ifaces.json" with { type: "json" };
 import { declined, seamHttp } from "./hono-seam.js";
@@ -146,13 +147,20 @@ export interface PlatformApi extends Park {
    * "current App" pointer in the registry would be a duplicate channel.
    */
   business(): ModuleTree | null;
-  /** Process-exit graceful drain (manager ≤5s wrap-up, workbench park); no-op without business. */
+  /**
+   * Process-exit graceful drain, in the order the App comes down: the startup hooks' stops
+   * settle first (a hook closes what its start opened), then the manager's ≤5s wrap-up;
+   * no-op without business.
+   */
   shutdown(): Promise<void>;
   /**
-   * The asynchronous tail of this App's dispose — set by the dispose effect, awaited by
-   * the KERNEL between dispose and the successor's boot (see core kernel/upgrade.ts), so
-   * a new App never races the old one's aborted work. Undefined until disposed.
+   * The asynchronous tail of this App's dispose — the startup hooks' stops, whose call
+   * precedes the tree's teardown in the dispose effect — awaited by the KERNEL between
+   * dispose and the successor's boot (see core kernel/upgrade.ts), so a new App never
+   * races the old one's stops. Undefined until disposed.
    */
+  /** Optional pre-dispose hook awaited by kernel upgrade() before synchronous tree teardown. */
+  beforeDispose?(): Promise<void> | undefined;
   drained(): Promise<void> | undefined;
 }
 
@@ -585,6 +593,14 @@ async function createInner(
     business = tree;
     terminals = tree.api<TerminalManager>("TerminalModule", "terminals");
   }
+  // THE APP-WIDE STARTUP, once the whole tree is up: every domain and every dynamic plugin
+  // module registered its first pass on the slot while the tree was created; the boot runs
+  // them here — after the plugins mounted, so a plugin's hooks are in the run, and a late
+  // plugin that fails the boot does so before any hook has started anything. A failing
+  // pass is logged and left to its own callback; the boot itself is done.
+  const startupHooks: StartupHooks | null =
+    business === null ? null : tree.api<StartupHooks>("RuntimeModule", "StartupHooks");
+  await startupHooks?.run();
   // Said in the three places someone looks: the log, the error record an admin sees in every
   // Project's Cost Center (a bare kernel has none), and — through the host — the plugin's own
   // row on the installed-plugins page. One record per plugin: the code carries the specifier,
@@ -652,16 +668,27 @@ async function createInner(
   // A module with state of its own (sandbox settings, workbench refs, ssh tunnels, an
   // in-flight job) belongs in the right list here — the list is the contract, not a
   // description of today's modules.
-  // The tree's dispose runs every module's effects in reverse creation order. It leaves
-  // no asynchronous tail any more — the one it had was waiting for aborted runs to end, and
-  // a swap aborts none — so api.drained(), which the KERNEL awaits between dispose and the
-  // successor's boot (kernel/upgrade.ts), has nothing to report.
+  // The tree's dispose runs every module's effects in reverse creation order. The one
+  // asynchronous tail it has is the startup hooks' stops: stop() is CALLED here, before
+  // the teardown starts (idempotent — a shutdown that already stopped them is handed back
+  // the same promise), and `drained` below awaits it — which the KERNEL does between
+  // dispose and the successor's boot, so a swap never boots over stops still running.
+  let stopping: Promise<void> | undefined;
+  const stopStartupHooks = async (): Promise<void> => {
+    if (startupHooks === null || startupHooks === undefined) return;
+    stopping = startupHooks.stop();
+    await Promise.race([
+      stopping,
+      new Promise<void>((resolve) => setTimeout(resolve, DRAIN_GRACE_MS).unref?.()),
+    ]);
+  };
   ctx.effect(() => {
     // Held machine sessions are DELIVERED, not suspended: the machines module's own dispose
     // effect closes only its transient sessions and leaves the held ones in the registry.
     // Nothing is stopped here: whether the runs go on is the SUCCESSOR's call, made once it
     // is built (see the commit below), so a boot that fails re-adopts a state nobody touched.
     manager?.detach();
+    stopping = startupHooks?.stop();
     tree.dispose();
     if (business === null) terminals.quiesce();
   });
@@ -747,12 +774,16 @@ async function createInner(
       bindTerminalStream(ws, ref, url, log);
     },
     business: () => business,
-    // Process exit wants the manager's graceful ≤5s drain, which a synchronous dispose
-    // effect cannot await — exposed for index.ts's shutdown to call before disposing.
+    // Process exit wants the startup hooks' stops and the manager's graceful ≤5s drain —
+    // both awaited HERE, in the order the App comes down: a hook closes what its start
+    // opened before the sessions wrap up, the sessions drain before the disposal that
+    // follows, and the disposal calls stop() again, which is a no-op by then.
+    beforeDispose: stopStartupHooks,
     shutdown: async () => {
+      await stopStartupHooks();
       if (manager !== null) await manager.shutdown(DRAIN_GRACE_MS);
     },
-    drained: () => undefined,
+    drained: () => stopping,
   };
 }
 

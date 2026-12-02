@@ -33,8 +33,6 @@
  * host claimed per call — so the generation that started a request may finish it after `ensure`
  * re-assembled the App.
  */
-import type { DatabaseSync } from "node:sqlite";
-import type { Db } from "@prismshadow/penguin-library-db";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import {
   effectivePluginTable,
@@ -42,7 +40,6 @@ import {
   type PluginTables,
 } from "@prismshadow/penguin-core";
 import type { Users } from "@prismshadow/penguin-library-auth";
-import { MachinesRepo } from "@prismshadow/penguin-library-machine/machine";
 import type {
   Members,
   ProjectConfigStore,
@@ -67,6 +64,7 @@ import type {
   PluginClock,
   PluginHmr,
   PluginLog,
+  PluginMachineId,
   PluginProcessConfig,
   PluginReassembly,
 } from "./ports.js";
@@ -112,7 +110,7 @@ export class PluginModulesService implements PluginModules {
   @Use() private readonly hmr!: PluginHmr;
   @Use() private readonly reassembly!: PluginReassembly;
   @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly db!: Db;
+  @Use() private readonly machineIdSource!: PluginMachineId;
   @Use() private readonly library!: PluginLibrary;
   @Use() private readonly ledger!: PluginModuleRequests;
   /** Which Projects each preinstalled module was handled for (PRFC-0030). */
@@ -127,7 +125,7 @@ export class PluginModulesService implements PluginModules {
   private tables!: PluginTableEdits;
 
   setup() {
-    this.machineId = new MachinesRepo(this.db as unknown as DatabaseSync).ownId();
+    this.machineId = this.machineIdSource.ownId();
     const reassembly = this.reassembly;
     this.tables = pluginTableEdits({
       machineId: this.machineId,

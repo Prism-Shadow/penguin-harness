@@ -8,6 +8,7 @@ import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 import type { Channels, Clock, Config, Log } from "../../hmr/capabilities.js";
 import type { ChannelHub } from "../channel.js";
+import type { StartupHooks } from "../startup-hooks.js";
 import { userChannelKey } from "../../http/routes/events.js";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
@@ -43,7 +44,7 @@ import { OrganizationScheduler } from "@prismshadow/penguin-library-organization
  * Company mode's runtime, assembled over the same narrow seams the schedule scheduler
  * uses: the session manager for run state and task start, SessionService for sessions,
  * AgentService and AgentConfigService for hiring, UsageService for spend. The scheduler
- * is started by the platform's Startup component (one reconcile pass, no backfill) and
+ * is started by the boot (one reconcile pass, no backfill) and
  * stopped with this App, like every other timer in the tree.
  */
 @Module()
@@ -67,6 +68,8 @@ export class OrganizationModule {
   @Use() private readonly settings!: Settings;
   @Use() private readonly messagingRepo!: MessagingBindings;
   @Use() private readonly pluginModules!: PluginModules;
+  /** The App's startup slot: the scheduler's first reconcile pass is registered there (see setup). */
+  @Use() private readonly startupHooks!: StartupHooks;
   @Provide() orgService!: OrgService;
   @Provide() orgScheduler!: OrgScheduler;
   setup({ effect }: ClassCtx) {
@@ -166,6 +169,20 @@ export class OrganizationModule {
       );
     });
     effect(() => unsubscribe());
+    // Startup: company mode's scheduler, with the scheduler's lifetime and the same startup
+    // rule (reconcile once, no backfill), over the App's startup slot — the boot runs
+    // it once the whole tree is up. Not on the boot path: a pass can fire a
+    // missed slot, and a fire can reach the network (a model's credential refresh) before it
+    // is queued — the port is announced and local pages are served without waiting on it.
+    this.startupHooks.onStart(
+      "company.scheduler-start",
+      () => {
+        void orgScheduler.start().catch((err: unknown) => {
+          this.errors.record({ source: "process", err, code: "org_scheduler_start_failed" });
+        });
+      },
+      { priority: 300 },
+    );
     // Only active while this App is; the successor's start() reconciles from the files.
     effect(() => orgScheduler.stop());
   }

@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { Channel, ChannelHub } from "../src/runtime/channel.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 
 /** A valid epoch prefix guaranteed to differ from ch.epoch (for building a cross-epoch Last-Event-ID). */
 function foreignEpoch(ch: Channel): string {

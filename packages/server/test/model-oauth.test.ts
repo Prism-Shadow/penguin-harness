@@ -41,7 +41,7 @@ import type {
   ModelsResponse,
   ProjectCreateResponse,
 } from "../src/api/types.js";
-import type { ChannelEvent } from "../src/runtime/channel.js";
+import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 import { HttpError } from "../src/http/errors.js";
 import {
   buildAuthorizeUrl,

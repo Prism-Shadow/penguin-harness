@@ -418,6 +418,78 @@ function migrateContext(def: ModuleDef, doc: Json | undefined): Json {
   return self;
 }
 
+/**
+ * Where an exported alias actually comes from: the child declaring the interface (else
+ * the one child whose provision satisfies it), followed through nested exports. A
+ * module's exports are a scope's outward face, not a gate — a consumer waits for the
+ * child, never for the whole group, which is what keeps two groups that need one
+ * another's children from being a cycle.
+ */
+function exportTargetOf(
+  module: string,
+  alias: string,
+  byName: Map<string, Flat>,
+  provides: Record<string, Record<string, IfaceDecl>>,
+  ifaces: TableLike,
+): { module: string; alias: string } {
+  const n = byName.get(module);
+  if (n === undefined || !(n.def.manifest.exports ?? []).includes(alias)) return { module, alias };
+  const wanted = provides[module]![alias]!;
+  const found: Array<{ module: string; alias: string }> = [];
+  for (const exact of [true, false]) {
+    for (const child of n.childrenDefs) {
+      const name = child.manifest.name;
+      for (const [cAlias, decl] of Object.entries(provides[name] ?? {})) {
+        if (exact ? decl === wanted : satisfiesQuick(decl, wanted, ifaces)) {
+          found.push({ module: name, alias: cAlias });
+          break;
+        }
+      }
+    }
+    if (found.length > 0) break;
+  }
+  if (found.length !== 1) {
+    throw new ModuleBootError(
+      `${module}: exports '${alias}' but ${found.length === 0 ? "no child provides it" : `${found.map((f) => f.module).join(", ")} all do`}`,
+    );
+  }
+  return exportTargetOf(found[0]!.module, found[0]!.alias, byName, provides, ifaces);
+}
+
+/**
+ * The boot's resolved wiring, read-only: module name → requirement alias → the module and
+ * provide alias it wires to, followed through the exports to the child that provides —
+ * the graph the boot orders creation by. The same check and the same resolution the boot
+ * runs ({@link checkTree}, then the wiring, then the export chain), with no module code
+ * executed: a tree the boot would refuse throws here, a tree it accepts comes back as
+ * data. For tooling that audits the graph; the boot itself is the only writer.
+ */
+export function resolvedWiring(
+  root: ModuleDef,
+  opts: { ifaces: TableLike; published?: Published },
+): Record<string, Record<string, { from: string; alias: string }>> {
+  const { nodes, tree } = flatten(root);
+  const { problems, provides } = checkTree(tree, opts.ifaces, opts.published ?? {});
+  if (problems.length > 0) {
+    throw new ModuleBootError(
+      `module tree rejected:\n${problems.map((p) => `  - ${describeProblem(p)}`).join("\n")}`,
+      problems,
+    );
+  }
+  const byName = new Map(nodes.map((n) => [n.def.manifest.name, n]));
+  const out: Record<string, Record<string, { from: string; alias: string }>> = {};
+  for (const n of nodes) {
+    const wires = wiring(n.def.manifest, provides, opts.ifaces, n.ancestors);
+    const resolved: Record<string, { from: string; alias: string }> = {};
+    for (const [alias, w] of Object.entries(wires)) {
+      const t = exportTargetOf(w.from, w.alias, byName, provides, opts.ifaces);
+      resolved[alias] = { from: t.module, alias: t.alias };
+    }
+    out[n.def.manifest.name] = resolved;
+  }
+  return out;
+}
+
 export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Promise<ModuleTree> {
   const { nodes, tree } = flatten(root);
   // The manifest's `children` is the declared shape; the defs are what boots. They must
@@ -449,39 +521,6 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
   for (const n of nodes)
     wires.set(n.def.manifest.name, wiring(n.def.manifest, provides, opts.ifaces, n.ancestors));
 
-  /**
-   * Where an exported alias actually comes from: the child declaring the interface (else
-   * the one child whose provision satisfies it), followed through nested exports. A
-   * module's exports are a scope's outward face, not a gate — a consumer waits for the
-   * child, never for the whole group, which is what keeps two groups that need one
-   * another's children from being a cycle.
-   */
-  const exportTarget = (module: string, alias: string): { module: string; alias: string } => {
-    const n = byName.get(module);
-    if (n === undefined || !(n.def.manifest.exports ?? []).includes(alias))
-      return { module, alias };
-    const wanted = provides[module]![alias]!;
-    const found: Array<{ module: string; alias: string }> = [];
-    for (const exact of [true, false]) {
-      for (const child of n.childrenDefs) {
-        const name = child.manifest.name;
-        for (const [cAlias, decl] of Object.entries(provides[name] ?? {})) {
-          if (exact ? decl === wanted : satisfiesQuick(decl, wanted, opts.ifaces)) {
-            found.push({ module: name, alias: cAlias });
-            break;
-          }
-        }
-      }
-      if (found.length > 0) break;
-    }
-    if (found.length !== 1) {
-      throw new ModuleBootError(
-        `${module}: exports '${alias}' but ${found.length === 0 ? "no child provides it" : `${found.map((f) => f.module).join(", ")} all do`}`,
-      );
-    }
-    return exportTarget(found[0]!.module, found[0]!.alias);
-  };
-
   // Edges: a module comes after what it requires (resolved through exports to the node
   // that provides it), after what contributes code to it, and after its children.
   const after = new Map<string, Set<string>>();
@@ -489,7 +528,8 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
   for (const n of nodes) {
     const name = n.def.manifest.name;
     for (const w of Object.values(wires.get(name)!)) {
-      if (byName.has(w.from)) after.get(name)!.add(exportTarget(w.from, w.alias).module);
+      if (byName.has(w.from))
+        after.get(name)!.add(exportTargetOf(w.from, w.alias, byName, provides, opts.ifaces).module);
     }
     for (const slotKey of Object.keys(n.def.manifest.contributes)) {
       const split = splitSlotKey(slotKey)!;
@@ -556,7 +596,7 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
       const mf = n.def.manifest;
       const use: Record<string, unknown> = {};
       for (const [alias, w] of Object.entries(wires.get(mf.name)!)) {
-        const t = exportTarget(w.from, w.alias);
+        const t = exportTargetOf(w.from, w.alias, byName, provides, opts.ifaces);
         use[alias] = apiOf(t.module, t.alias);
       }
       const contributions: Record<string, Contributed[]> = {};
@@ -605,7 +645,7 @@ export async function bootModules(root: ModuleDef, opts: BootModulesOptions): Pr
       // Exports: the alias is forwarded from the child that declares the interface — else
       // from the one child whose provision satisfies it — so the subtree offers it as one.
       for (const alias of mf.exports ?? []) {
-        const t = exportTarget(mf.name, alias);
+        const t = exportTargetOf(mf.name, alias, byName, provides, opts.ifaces);
         inst.api[alias] = apiOf(t.module, t.alias);
       }
       const validate = () => {
