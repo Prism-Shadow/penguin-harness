@@ -1111,4 +1111,70 @@ describe("R7 fixes (assignment aliases & standalone initializer-free var shadow)
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  const scanDemo = (lines) => {
+    const dir = mkdtempSync(join(tmpdir(), "boundary-r8-"));
+    try {
+      const file = join(dir, "plugins", "demo", "src", "index.ts");
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, lines.join("\n"));
+      return scanFile(file, "plugins/demo", dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("R8 MAJOR-1: deferred function assignments do not erase enclosing resource aliases", () => {
+    const violations = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    let res = ctx.resources;",
+      "    const clear = () => { res = {}; };",
+      "    void clear;",
+      '    res.claim("x");',
+      "  }",
+      "}",
+    ]);
+    assert.ok(violations.some((v) => v.rule === "no-direct-resources-claim"));
+  });
+
+  it("R8 MAJOR-2: assignment inspects RHS with pre-assignment bindings before updating LHS", () => {
+    const violations = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    let res = ctx.resources;",
+      '    res = res.claim("x");',
+      "  }",
+      "}",
+    ]);
+    assert.ok(violations.some((v) => v.rule === "no-direct-resources-claim"));
+  });
+
+  it("R8 MAJOR-3: catch parameter shadows only inside catch without clobbering outer alias", () => {
+    const violations = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    const res = ctx.resources;",
+      "    try { throw new Error(); } catch (res) { void res; }",
+      '    res.claim("x");',
+      "  }",
+      "}",
+    ]);
+    assert.ok(violations.some((v) => v.rule === "no-direct-resources-claim"));
+  });
+
+  it("R8 MINOR-1: array-destructured shadows do not trigger false positives", () => {
+    const violations = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    const res = ctx.resources;",
+      "    {",
+      "      const [res] = [{ claim() {} }];",
+      "      res.claim();",
+      "    }",
+      "  }",
+      "}",
+    ]);
+    assert.equal(violations.length, 0);
+  });
 });

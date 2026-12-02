@@ -486,6 +486,12 @@ function resourcesClaimCallsOf(setup) {
           declarePattern(element.name, BINDING.OPAQUE, hoisted, preserveExisting);
         }
       }
+    } else if (ts.isArrayBindingPattern(name)) {
+      for (const element of name.elements) {
+        if (ts.isBindingElement(element)) {
+          declarePattern(element.name, BINDING.OPAQUE, hoisted, preserveExisting);
+        }
+      }
     }
   };
   if (ts.isIdentifier(param)) {
@@ -513,6 +519,7 @@ function resourcesClaimCallsOf(setup) {
   const isScopeBoundary = (node) =>
     ts.isBlock(node) ||
     isFunctionBoundary(node) ||
+    ts.isCatchClause(node) ||
     ts.isForStatement(node) ||
     ts.isForInStatement(node) ||
     ts.isForOfStatement(node);
@@ -552,12 +559,25 @@ function resourcesClaimCallsOf(setup) {
     if (pushed && node !== setup && isFunctionBoundary(node)) {
       for (const p of node.parameters) declarePattern(p.name, BINDING.OPAQUE);
     }
-    const assignName = (text, kind) => {
+    const currentFnFloor = () => {
       for (let i = scopes.length - 1; i >= 0; i -= 1) {
+        if (scopes[i].isFn) return i;
+      }
+      return 0;
+    };
+    const assignName = (text, kind) => {
+      const fnFloor = currentFnFloor();
+      for (let i = scopes.length - 1; i >= fnFloor; i -= 1) {
         if (scopes[i].map.has(text)) {
           scopes[i].map.set(text, kind);
           return;
         }
+      }
+      // Inside a nested/deferred function, isolate assignments to outer bindings in the nested
+      // function's own scope so an uncalled helper cannot erase enclosing aliases after leaving it.
+      if (fnFloor > 0) {
+        scopes[fnFloor].map.set(text, kind);
+        return;
       }
       declare(text, kind, true);
     };
@@ -585,14 +605,25 @@ function resourcesClaimCallsOf(setup) {
                   ? BINDING.CLAIM
                   : BINDING.OPAQUE;
             assignTarget(prop.initializer, next);
+          } else if (ts.isSpreadAssignment(prop)) {
+            assignTarget(prop.expression, BINDING.OPAQUE);
           }
+        }
+      } else if (ts.isArrayLiteralExpression(lhs)) {
+        for (const el of lhs.elements) {
+          if (ts.isSpreadElement(el)) assignTarget(el.expression, BINDING.OPAQUE);
+          else if (!ts.isOmittedExpression(el)) assignTarget(el, BINDING.OPAQUE);
         }
       }
     };
     if (ts.isVariableDeclaration(node)) {
       const hoisted = node.parent !== undefined && isVarDeclarationList(node.parent);
       if (node.initializer !== undefined) {
-        declarePattern(node.name, bindingKindOfExpression(node.initializer, lookup), hoisted);
+        const initKind = bindingKindOfExpression(node.initializer, lookup);
+        visit(node.initializer);
+        declarePattern(node.name, initKind, hoisted);
+        if (pushed) scopes.pop();
+        return;
       } else {
         // Standalone initializer-free `var res;` / `let res;` introduces a local shadow when
         // absent in the target scope without clobbering an existing same-function `var`.
@@ -600,7 +631,14 @@ function resourcesClaimCallsOf(setup) {
       }
     }
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      assignTarget(node.left, bindingKindOfExpression(node.right, lookup));
+      // Inspect LHS sub-expressions and RHS with pre-assignment bindings before mutating LHS
+      // (so `res = res.claim("x")` still catches the direct claim on the RHS).
+      const rhsKind = bindingKindOfExpression(node.right, lookup);
+      visit(node.left);
+      visit(node.right);
+      assignTarget(node.left, rhsKind);
+      if (pushed) scopes.pop();
+      return;
     }
     if (ts.isCallExpression(node)) {
       const callee = node.expression;
