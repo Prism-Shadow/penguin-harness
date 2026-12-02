@@ -15,6 +15,7 @@ import {
   spawnCodex,
   type CodexExecutablePlan,
 } from "./executable.js";
+import { killProcessTree } from "./process-tree.js";
 
 export const DEFAULT_APP_SERVER_RPC_TIMEOUT_MS = 15_000;
 export const DEFAULT_SOFT_READ_THRESHOLD_BYTES = 4 * 1024 * 1024;
@@ -69,36 +70,6 @@ interface PendingRpc {
   reject: (reason: unknown) => void;
   timer: ReturnType<typeof setTimeout>;
   method: string;
-}
-
-async function killProcessTree(child: ChildProcessWithoutNullStreams): Promise<void> {
-  const pid = child.pid;
-  if (pid === undefined || child.killed) return;
-  if (process.platform === "win32") {
-    await new Promise<void>((resolve) => {
-      try {
-        const killer = spawn("taskkill", ["/T", "/F", "/PID", String(pid)], {
-          stdio: "ignore",
-          windowsHide: true,
-        });
-        killer.on("error", () => resolve());
-        killer.on("close", () => resolve());
-      } catch {
-        resolve();
-      }
-    });
-  } else {
-    try {
-      process.kill(-pid, "SIGKILL");
-    } catch {
-      // Process group may already be gone; fall through to direct kill.
-    }
-  }
-  try {
-    child.kill("SIGKILL");
-  } catch {
-    // Process already exited.
-  }
 }
 
 export class CodexAppServerClient {
