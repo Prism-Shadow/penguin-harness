@@ -5,7 +5,6 @@
  */
 import { describe, expect, it } from "vitest";
 import { Channel, ChannelHub } from "../src/runtime/channel.js";
-import type { ChannelEnvelope } from "../src/runtime/channel.js";
 import type { ChannelEvent } from "@prismshadow/penguin-library-session";
 
 /** A valid epoch prefix guaranteed to differ from ch.epoch (for building a cross-epoch Last-Event-ID). */
@@ -148,24 +147,6 @@ describe("channel", () => {
     active.clear();
     hub.sweep(now + 20_000);
     expect(hub.peek("busy")).toBeUndefined();
-    hub.dispose();
-  });
-
-  it("the envelope is the hub's own wire shape, typed over any domain's narrowing of it", () => {
-    // A domain's typed envelope: the mechanism stays envelope-agnostic (runtime/channel.ts
-    // names no business type), the specialization only narrows what listeners read back.
-    interface TypedEvent extends ChannelEnvelope {
-      readonly event: string;
-    }
-    const hub = new ChannelHub<TypedEvent>();
-    const ch = hub.get("typed");
-    const seen: string[] = [];
-    ch.subscribe((e) => seen.push(e.event));
-    ch.publish({ a: 1 }, "server_event");
-    expect(seen).toEqual(["server_event"]);
-    const replay = ch.replayAfter(`${ch.epoch}-0`);
-    expect(replay.hit).toBe(true);
-    expect(replay.events[0]!.event).toBe("server_event");
     hub.dispose();
   });
 });

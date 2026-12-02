@@ -1,5 +1,5 @@
 import { Component, Module, moduleDefOf, Use } from "@prismshadow/penguin-core/kernel";
-import type { ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
+import type { ClassCtx, ManifestTable, ModuleClass, ModuleDef } from "@prismshadow/penguin-core/kernel";
 import table from "./ifaces.json" with { type: "json" };
 import type { HmrCapabilities, ReassemblyChange } from "./hmr/capabilities.js";
 import {
@@ -201,6 +201,7 @@ import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-librar
 import {
   AgentState,
   Schedules,
+  Scheduling,
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
@@ -240,24 +241,31 @@ import { AgentApiModule } from "./amsp/module.js";
  * The platform's module tree: the root module and its children, in one place.
  *
  * The root provides nothing and requires nothing itself; it exists so the children have a
- * scope to see each other in, and its create() — which runs LAST, after every child — does
- * the App-wide steps that need the whole tree up (the trace
- * adoption sweep, the machine sweeps). Everything else a module used to reach through
- * `AppDeps` it now names in its manifest.
+ * scope to see each other in. Everything else a module used to reach through `AppDeps` it
+ * now names in its manifest. The App-wide startup is NOT a child of the root: the steps run
+ * from the `Startup` step, which `platformDef` appends after the plugin modules — the last
+ * thing the boot creates.
  */
 
 /**
  * The App-wide steps that need the whole business tree up: each domain contributes its own
- * first pass to the `StartupHooks` slot (runtime/startup-hooks.ts), and this component —
- * created last, after every child — runs them. It names no business domain: the only
- * capability it requires is the runtime's own slot, so a new domain hooks the boot without
- * this file ever naming it.
+ * first pass to the `StartupHooks` slot (runtime/startup-hooks.ts), and this step runs them.
+ * It names no business domain: the only capability it requires is the runtime's own slot, so
+ * a new domain hooks the boot without this file ever naming it.
+ *
+ * The step is the LAST node the boot creates — `platformDef` appends it after the plugin
+ * modules under the root — so a plugin's own hooks are registered by the time they run, and
+ * a late plugin that fails the boot does so before any hook has started anything. Its
+ * dispose is drained first on the way down (reverse creation order), so the hooks' stops
+ * run before any consumer is torn down.
  */
 @Component()
 export class Startup {
   @Use() private readonly startupHooks!: StartupHooks;
 
-  async setup() {
+  async setup({ effect }: ClassCtx) {
+    // Stop before teardown: this step is created last, so its dispose runs first.
+    effect(() => this.startupHooks.stop());
     await this.startupHooks.run();
   }
 }
@@ -384,6 +392,7 @@ export class ProjectsModule {}
     SessionDrivers,
     AgentState,
     Schedules,
+    Scheduling,
     Sessions,
     SessionServiceIface,
     SessionEnv,
@@ -640,15 +649,16 @@ export class PluginModulesModule {}
     ModelToolsModule,
     ThemesModule,
     AgentApiModule,
-    Startup,
   ],
 })
 export class PlatformModule {}
 
 /**
  * The platform tree as the booter takes it: the runtime nodes pre-built over the claimed
- * capabilities, the claim's replacements standing in for the nodes a test names, and
- * plugin modules appended under the root.
+ * capabilities, the claim's replacements standing in for the nodes a test names, and the
+ * plugin modules appended under the root — with the `Startup` step after them, the LAST
+ * node the boot creates, so its hooks run (and its dispose stops them) around the whole
+ * assembled tree.
  */
 export function platformDef(
   caps: HmrCapabilities,
@@ -689,7 +699,7 @@ export function platformDef(
   return moduleDefOf(PlatformModule, {
     manifests: table.modules as ManifestTable,
     instances,
-    extra: plugins,
+    extra: [...plugins, moduleDefOf(Startup, { manifests: table.modules as ManifestTable })],
     replace,
   });
 }

@@ -44,11 +44,13 @@ export class ProjectConfigServiceProvider {
     const service = this.ProjectConfigService;
     this.startupHooks.onStart(
       "projects.config-migration",
-      () => {
-        void service.migrateStoredConfigs().catch((err: unknown) => {
+      // The caught promise IS the hook's start: `blocking` makes the boot wait for the
+      // migration to settle, and a failure is recorded here, never thrown — each file is
+      // read again, and written back, at its next read through the server.
+      () =>
+        service.migrateStoredConfigs().catch((err: unknown) => {
           this.errors.record({ source: "process", err, code: "config_migration_failed" });
-        });
-      },
+        }),
       { priority: 100, blocking: true },
     );
   }

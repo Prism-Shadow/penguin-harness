@@ -4,24 +4,27 @@
  *
  * A hook is a named pair of callbacks — `start`, run as the App comes up, and `stop`, run
  * when it goes down. A domain registers its hooks from its own module setup, through the
- * `StartupHooks` capability this file provides; the platform's `Startup` component (the last
- * node of the tree) calls `run()` once everything is created, and the slot itself stops the
- * hooks when the tree is disposed. `Startup` therefore requires only this capability and has
- * no direct `@Use()` dependency on any business domain.
+ * `StartupHooks` capability this file provides; the platform's `Startup` step — the LAST node
+ * the boot creates, after the plugin modules appended under the root (see platform.ts) —
+ * calls `run()` once everything is created, and its own dispose, which the kernel drains
+ * FIRST on the way down, stops the hooks before any consumer is torn down. `Startup`
+ * therefore requires only this capability and has no direct `@Use()` dependency on any
+ * business domain.
  *
  * Ordering: every hook carries a priority (lower runs first; ties keep registration order)
  * and an optional `blocking` flag — the boot waits for a blocking hook's start to settle
  * before the next one runs, while the rest are fire-and-forget exactly like the calls they
- * replaced. Stop hooks always run in the reverse of the start order, once; the slot runs
- * them from its own dispose effect, which is synchronous, so a stop that returns a promise
- * has it drained in the background.
+ * replaced. Stop hooks always run in the reverse of the start order, once — and only for
+ * hooks the run actually reached: a boot that failed before a hook's first pass never
+ * started it, and a stop that raced a still-running run closes what has started only. The
+ * slot runs the stops from the `Startup` step's dispose, which is synchronous, so a stop
+ * that returns a promise has it drained in the background.
  *
  * A start failure must not block the boot: the slot catches it and logs one line naming the
  * hook. A domain that wants the failure on the error dashboard records it itself, inside
  * its own callback, the way the migrated hooks do.
  */
 import { Interface, Module, Provide } from "@prismshadow/penguin-core/kernel";
-import type { ClassCtx } from "@prismshadow/penguin-core/kernel";
 
 /** How a hook is placed in the run order and whether the boot waits for it. */
 export interface StartupHookOptions {
@@ -38,6 +41,8 @@ export interface StartupHook {
   stop?: () => unknown;
   priority: number;
   blocking: boolean;
+  /** Whether the run has reached this hook: its start fired, or it had none — the only hooks a stop stops. */
+  started: boolean;
 }
 
 /** The App's startup lifecycle, as every domain reads it. */
@@ -67,11 +72,11 @@ export class StartupHooksProvider implements StartupHooks {
   private ran = false;
   private stopped = false;
 
-  setup({ effect }: ClassCtx) {
+  setup() {
     this.startupHooks = this;
-    // The App's dispose stops the hooks in reverse; run-once, so a manual stop afterwards
-    // changes nothing.
-    effect(() => this.stop());
+    // The hooks are stopped by the platform's `Startup` step (platform.ts), whose dispose
+    // the kernel drains before any consumer's — an effect on this provider would run last,
+    // created as it is before every domain that registers on the slot.
   }
 
   onStart(name: string, start: () => unknown, opts?: StartupHookOptions): void {
@@ -98,13 +103,21 @@ export class StartupHooksProvider implements StartupHooks {
     if (this.ran) return;
     this.ran = true;
     for (const hook of this.order()) {
+      // A stop that raced the run closes what has started only: past this line the hook
+      // never did, and its stop must not run either.
+      if (this.stopped) return;
+      hook.started = true;
       if (hook.start === undefined) continue;
       // Fire-and-forget like the calls this slot replaced: a slow or broken pass must not
       // hold up the boot. Only a blocking hook is waited for.
       const settle = Promise.resolve()
         .then(hook.start)
         .catch((err: unknown) => this.logFailure(hook.name, err));
-      if (hook.blocking) await settle;
+      if (hook.blocking) {
+        await settle;
+        // The wait is where a concurrent stop lands: past it, the run stops dispatching.
+        if (this.stopped) return;
+      }
     }
   }
 
@@ -114,7 +127,9 @@ export class StartupHooksProvider implements StartupHooks {
     const order = this.order();
     for (let i = order.length - 1; i >= 0; i--) {
       const hook = order[i]!;
-      if (hook.stop === undefined) continue;
+      // Only what started stops: a hook the run never reached has nothing to close — a
+      // boot that failed before its first pass never started one.
+      if (!hook.started || hook.stop === undefined) continue;
       try {
         const result = hook.stop();
         // A stop that returned a promise is drained in the background: the kernel's dispose
@@ -145,6 +160,7 @@ export class StartupHooksProvider implements StartupHooks {
       name,
       priority: opts?.priority ?? 1000,
       blocking: opts?.blocking === true,
+      started: false,
       ...(callbacks.start !== undefined ? { start: callbacks.start } : {}),
       ...(callbacks.stop !== undefined ? { stop: callbacks.stop } : {}),
     };

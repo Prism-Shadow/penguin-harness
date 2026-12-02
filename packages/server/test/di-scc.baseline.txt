@@ -1,6 +1,5 @@
-// The server's DI graph's cycles (di-scc.test.ts), one line per cycle: the strongly
-// connected component's members, sorted, joined by ` <-> ` — every group on the cycle
-// reaches every other.
+// The server's DI graph's cycles (di-scc.test.ts), one line per resolved cyclic directed
+// edge: `A -> B` — A requires B, and both sit in one strongly connected component, so each
+// reaches the other.
 //
-// This list only shrinks: never add a line; delete each line whose cycle your change removes.
-AgentApiModule <-> AgentsModule <-> CompanyModule <-> IdentityModule <-> MachinesModule <-> MessagingHubModule <-> ModelToolsModule <-> ObservabilityModule <-> PluginModulesModule <-> ProjectsModule <-> SessionRuntimeModule <-> TracesModule <-> WorkbenchesModule <-> WorkspaceModule
+// This list only shrinks: never add a line; delete each line whose edge your change retires.

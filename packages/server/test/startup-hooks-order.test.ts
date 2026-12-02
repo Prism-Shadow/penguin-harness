@@ -6,22 +6,25 @@
  *   domains' priorities reproduce the old `Startup` step's call order exactly.
  * - A blocking hook settles before the next one runs; the rest are fire-and-forget.
  * - A failing start never breaks the run: the slot logs and moves on.
- * - Stop hooks run once, in reverse start order, when the tree is disposed.
+ * - Stop hooks run once, in reverse start order — and only for hooks the run reached: a
+ *   boot that failed before a hook's first pass never started it, and a stop that raced a
+ *   still-running run closes what has started only.
  */
 import { describe, expect, it, vi } from "vitest";
 import {
   bootModules,
   moduleDefOf,
+  parseManifest,
   wire,
   Component,
   Module,
-  Provide,
   Use,
 } from "@prismshadow/penguin-core/kernel";
 import type {
+  ClassCtx,
   IfaceDecl,
-  Manifest,
   ManifestTable,
+  ModuleDef,
   Resources,
 } from "@prismshadow/penguin-core/kernel";
 import { Startup } from "../src/platform.js";
@@ -95,6 +98,43 @@ describe("StartupHooks order", () => {
     expect(start).toHaveBeenCalledOnce();
   });
 
+  it("a stop that lands mid-run leaves the hooks it never reached unstopped", async () => {
+    const slot = new StartupHooksProvider();
+    const events: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    slot.onStart(
+      "blocking",
+      () => {
+        events.push("blocking-started");
+        return gate;
+      },
+      { priority: 100, blocking: true },
+    );
+    slot.onStart("later", () => events.push("later-started"), { priority: 200 });
+    slot.onStop("later", () => events.push("later-stopped"));
+    const run = slot.run();
+    // The blocking hook started and hangs; the stop closes what has started only.
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+    expect(events).toEqual(["blocking-started"]);
+    slot.stop();
+    release();
+    await run;
+    // "later" was never dispatched: its start never ran, and neither did its stop.
+    expect(events).toEqual(["blocking-started"]);
+  });
+
+  it("a run that never happened stops nothing: a failed boot started no hook", () => {
+    const slot = new StartupHooksProvider();
+    const stops: string[] = [];
+    slot.onStart("a", () => undefined, { priority: 100 });
+    slot.onStop("a", () => stops.push("a"));
+    slot.stop();
+    expect(stops).toEqual([]);
+  });
+
   it("onStop registered under a started name joins that hook; stop runs in reverse", async () => {
     const slot = new StartupHooksProvider();
     const stops: string[] = [];
@@ -108,7 +148,7 @@ describe("StartupHooks order", () => {
     expect(stops).toEqual(["second", "first"]);
   });
 
-  it("a stop that throws is logged and the remaining stops still run", () => {
+  it("a stop that throws is logged and the remaining stops still run", async () => {
     const slot = new StartupHooksProvider();
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const stops: string[] = [];
@@ -118,6 +158,7 @@ describe("StartupHooks order", () => {
     slot.onStop("b", () => {
       throw new Error("stop exploded");
     });
+    await slot.run();
     slot.stop();
     expect(stops).toEqual(["a"]);
     expect(log).toHaveBeenCalledWith(expect.stringContaining("'b' failed: stop exploded"));
@@ -128,9 +169,10 @@ describe("StartupHooks order", () => {
 // ───────────────────────── the slot in a booted tree ─────────────────────────
 
 /**
- * The slot's provider node as a tree child boots it, plus two domains that register on it
- * and the platform's last step that runs it — the class form over a hand-written table,
- * the same shape the generator produces for the real tree.
+ * The slot's provider node as a tree child boots it, plus two domains that register on it,
+ * a PLUGIN module appended after the declared children (the way `platformDef` appends the
+ * plugins), and the platform's `Startup` step as the LAST node the boot creates — the class
+ * form over a hand-written table, the same shape the generator produces for the real tree.
  *
  * The provider's manifest declares no requirement: if the class carried a stale `@Use`
  * field, `moduleDefOf` would reject the table before anything boots.
@@ -146,21 +188,13 @@ const HOOKS_IFACE: IfaceDecl = {
   slots: {},
 };
 
-const selfComponent = (name: string): Manifest => ({
-  name,
-  requires: {},
-  provides: { [name]: name },
-  contributes: {},
-  children: [],
-});
-
 const MANIFESTS: ManifestTable = {
   HookTree: {
     name: "HookTree",
     requires: {},
     provides: {},
     contributes: {},
-    children: ["StartupHooksProvider", "DomainA", "DomainB", "BootStep"],
+    children: ["StartupHooksProvider", "DomainA", "DomainB"],
   },
   StartupHooksProvider: {
     name: "StartupHooksProvider",
@@ -183,10 +217,10 @@ const MANIFESTS: ManifestTable = {
     contributes: {},
     children: [],
   },
-  BootStep: {
-    name: "BootStep",
+  StartupStep: {
+    name: "StartupStep",
     requires: { startupHooks: { iface: "test#StartupHooks" } },
-    provides: { BootStep: "BootStep" },
+    provides: { StartupStep: "StartupStep" },
     contributes: {},
     children: [],
   },
@@ -195,54 +229,91 @@ const MANIFESTS: ManifestTable = {
 const IFACES = {
   "DomainA#DomainA": { name: "DomainA", methods: {}, slots: {} },
   "DomainB#DomainB": { name: "DomainB", methods: {}, slots: {} },
-  "BootStep#BootStep": { name: "BootStep", methods: {}, slots: {} },
+  "StartupStep#StartupStep": { name: "StartupStep", methods: {}, slots: {} },
   "test#StartupHooks": HOOKS_IFACE,
 };
 
-/** A domain node that registers a hook: the way the six migrated domains hook the boot. */
+/** Hooks fire and stops run into these, in call order; each domain's own teardown lands here too. */
 const startOrder: string[] = [];
-const stopOrder: string[] = [];
+const down: string[] = [];
+
+/** A domain node that registers a hook: the way the six migrated domains hook the boot. */
 @Component()
 class DomainA {
   @Use() private readonly startupHooks!: StartupHooks;
-  setup() {
+  setup({ effect }: ClassCtx) {
     this.startupHooks.onStart("domain-a", () => startOrder.push("a"), { priority: 100 });
-    this.startupHooks.onStop("domain-a", () => stopOrder.push("a"));
+    this.startupHooks.onStop("domain-a", () => down.push("stop:a"));
+    effect(() => down.push("teardown:a"));
   }
 }
 @Component()
 class DomainB {
   @Use() private readonly startupHooks!: StartupHooks;
-  setup() {
+  setup({ effect }: ClassCtx) {
     this.startupHooks.onStart("domain-b", () => startOrder.push("b"), { priority: 200 });
-    this.startupHooks.onStop("domain-b", () => stopOrder.push("b"));
+    this.startupHooks.onStop("domain-b", () => down.push("stop:b"));
+    effect(() => down.push("teardown:b"));
   }
 }
+
 /** The platform's Startup step: the tree's last node runs what the domains registered. */
 @Component()
-class BootStep {
+class StartupStep {
   @Use() private readonly startupHooks!: StartupHooks;
-  async setup() {
+  async setup({ effect }: ClassCtx) {
+    effect(() => this.startupHooks.stop());
     await this.startupHooks.run();
   }
 }
 
-@Module({ children: [StartupHooksProvider, DomainA, DomainB, BootStep] })
+/** A plugin module, appended under the root the way `platformDef` appends the plugins: it registers its hooks from its own create. */
+const pluginDef: ModuleDef = {
+  manifest: parseManifest({
+    name: "PluginModule",
+    requires: { startupHooks: { iface: "test#StartupHooks" } },
+    provides: {},
+    contributes: {},
+    children: [],
+  }),
+  create: (ctx) => {
+    const hooks = (ctx.use as { startupHooks: StartupHooks }).startupHooks;
+    hooks.onStart("plugin", () => startOrder.push("plugin"), { priority: 300 });
+    hooks.onStop("plugin", () => down.push("stop:plugin"));
+    ctx.effect(() => down.push("teardown:plugin"));
+    return { api: {} };
+  },
+};
+
+@Module({ children: [StartupHooksProvider, DomainA, DomainB] })
 class HookTree {}
 
 describe("the StartupHooks tree", () => {
-  it("boots: the domains' hooks run at the last step; dispose stops them in reverse", async () => {
+  it("boots: the plugin's hooks run with the domains' at the last step; dispose stops them before teardown", async () => {
     startOrder.length = 0;
-    stopOrder.length = 0;
-    const tree = await bootModules(moduleDefOf(HookTree, { manifests: MANIFESTS }), {
-      ifaces: IFACES,
-      resources: noResources,
-    });
-    // DomainA and DomainB registered during their create; BootStep ran the hooks after.
-    expect(startOrder).toEqual(["a", "b"]);
+    down.length = 0;
+    const tree = await bootModules(
+      moduleDefOf(HookTree, {
+        manifests: MANIFESTS,
+        extra: [pluginDef, moduleDefOf(StartupStep, { manifests: MANIFESTS })],
+      }),
+      { ifaces: IFACES, resources: noResources },
+    );
+    // The domains registered during their create; the plugin — appended after the declared
+    // children, the way the platform appends its plugins — registered during its own; the
+    // step, the LAST node the boot creates, ran all of them in priority order.
+    expect(startOrder).toEqual(["a", "b", "plugin"]);
     tree.dispose();
-    // The slot's own dispose effect runs the stop hooks once, in reverse start order.
-    expect(stopOrder).toEqual(["b", "a"]);
+    // The step's dispose is drained FIRST (created last): every stop precedes every
+    // consumer's own teardown — the plugin's included — each in reverse start order, once.
+    expect(down).toEqual([
+      "stop:plugin",
+      "stop:b",
+      "stop:a",
+      "teardown:plugin",
+      "teardown:b",
+      "teardown:a",
+    ]);
   });
 });
 
@@ -252,7 +323,14 @@ describe("the platform's Startup step", () => {
     const started: string[] = [];
     slot.onStart("hook", () => started.push("hook"));
     const step = wire(Startup, { startupHooks: slot as StartupHooks });
-    await step.setup();
+    const disposers: Array<() => void> = [];
+    await step.setup({ contributions: {}, resources: noResources, effect: (d) => disposers.push(d) });
     expect(started).toEqual(["hook"]);
+    // The step registered the slot's stop as its own dispose effect: the stops run before
+    // any consumer is torn down.
+    expect(disposers).toHaveLength(1);
+    slot.onStop("hook", () => started.push("stopped"));
+    disposers[0]!();
+    expect(started).toEqual(["hook", "stopped"]);
   });
 });

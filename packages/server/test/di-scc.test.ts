@@ -5,9 +5,16 @@
  * other's creation order. The kernel orders the creation by the same graph and would reject
  * a true deadlock, but a cycle is not one: each side reads the others only after all are
  * created, so it boots and then never goes away. This test is where the cycles are counted,
- * so they can only fall: a change that adds one (a new `@Use()` pointing back at a group
- * that already needs this one, on a path home) fails here, and removing one deletes its
- * line in `di-scc.baseline.txt`.
+ * so they can only fall: it baselines the RESOLVED CYCLIC DIRECTED EDGES — an edge whose
+ * source and target sit in one strongly connected component — so any edge added inside an
+ * existing cycle fails here, while removing an edge or splitting a cycle never manufactures
+ * an addition (the line it retires is deleted, see di-scc.baseline.txt).
+ *
+ * Every requirement is resolved the way the boot resolves it (kernel/check.ts): the module
+ * `from` names, or — for a requirement that names none — the one visible module that
+ * satisfies the required interface, a provider declaring the very interface winning over
+ * one that merely has the shape. A requirement the boot would refuse is a broken tree, not
+ * a skipped edge: unresolved or ambiguous, this test says so.
  *
  * The graph is read off the generated interface table (src/ifaces.json, which `pnpm test`
  * and `pnpm typecheck` regenerate before the suite runs): one node per child of the
@@ -18,8 +25,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { moduleDefOf } from "@prismshadow/penguin-core/kernel";
-import type { IfaceTable, ManifestTable } from "@prismshadow/penguin-core/kernel";
+import { moduleDefOf, satisfies } from "@prismshadow/penguin-core/kernel";
+import type { IfaceDecl, ManifestTable, TableLike } from "@prismshadow/penguin-core/kernel";
 import { PlatformModule } from "../src/platform.js";
 import table from "../src/ifaces.json" with { type: "json" };
 
@@ -34,12 +41,20 @@ type ManifestRow = {
   exports?: string[];
 };
 
-/** The generated manifests, as this test reads them. */
-const manifestTable = (table as unknown as { modules: ManifestTable }).modules;
+/** The generated table, as this test reads it: manifests, interface declarations, types. */
+const generated = table as unknown as {
+  modules: ManifestTable;
+  ifaces: Record<string, IfaceDecl>;
+  types: TableLike["types"];
+};
+const manifestTable = generated.modules;
 const manifests = manifestTable as unknown as Record<string, ManifestRow>;
+/** The generated interface declarations, for resolving requirements the boot would resolve. */
+const IFACES: TableLike = { ifaces: generated.ifaces ?? {}, types: generated.types ?? {} };
 
 /** The platform root's children: the groups this test counts. */
 const GROUPS = [...(manifests[PlatformModule.name]?.children ?? [])];
+const ROOT = PlatformModule.name;
 
 /** The group `node` belongs to: its nearest ancestor in the group list (`null` for the root's own providers, which need no group). */
 function ownerOf(node: string): string | null {
@@ -47,7 +62,7 @@ function ownerOf(node: string): string | null {
   while (cur !== null && !GROUPS.includes(cur)) {
     cur = parentOf(cur);
   }
-  return cur === "PlatformModule" ? null : cur;
+  return cur === ROOT ? null : cur;
 }
 
 function parentOf(node: string): string | null {
@@ -56,6 +71,32 @@ function parentOf(node: string): string | null {
   }
   return null;
 }
+
+/**
+ * Where each node sits, as kernel/check.ts locates it: the modules it sees (its siblings,
+ * its parent, and each ancestor's siblings — never another subtree's internals) and the
+ * modules above it, which nothing may wire to.
+ */
+const LOCATED: Map<string, { visible: Set<string>; ancestors: Set<string> }> = (() => {
+  const out = new Map<string, { visible: Set<string>; ancestors: Set<string> }>([
+    [ROOT, { visible: new Set<string>(), ancestors: new Set<string>() }],
+  ]);
+  const walk = (node: string, inherited: readonly string[], above: readonly string[]): void => {
+    const siblings = (manifests[node]?.children ?? []).filter(
+      (c) => c !== "*" && manifests[c] !== undefined,
+    );
+    const aboveWithNode = [...above, node];
+    for (const child of siblings) {
+      out.set(child, {
+        visible: new Set([...inherited, node, ...siblings]),
+        ancestors: new Set(aboveWithNode),
+      });
+      walk(child, [...inherited, node, ...siblings], aboveWithNode);
+    }
+  };
+  walk(ROOT, [], []);
+  return out;
+})();
 
 /** Whose provide an exported alias really is: followed through the exports to the child that declares it. */
 function resolveExport(module: string, alias: string): string {
@@ -78,6 +119,72 @@ function resolveExport(module: string, alias: string): string {
   }
 }
 
+/**
+ * Whose provide a requirement is, as the boot resolves it (kernel/check.ts): the module
+ * `from` names, or — for a requirement that names none — the one requirable module that
+ * satisfies the required interface, a provider declaring the very interface winning over
+ * one that merely has the shape. Returns the providing module and the alias it provides
+ * the interface under; the caller resolves the exports the rest of the way to a group.
+ */
+function resolveRequirement(
+  node: string,
+  alias: string,
+  req: { iface: string; from?: string },
+): { module: string; alias: string } {
+  if (req.from !== undefined) {
+    if (manifests[req.from] === undefined) {
+      throw new Error(
+        `${node}: requirement '${alias}' wires to '${req.from}', which has no manifest`,
+      );
+    }
+    return { module: req.from, alias };
+  }
+  const required = IFACES.ifaces[req.iface];
+  if (required === undefined) {
+    throw new Error(
+      `${node}: requirement '${alias}' names '${req.iface}', which the generated table does not carry`,
+    );
+  }
+  const seen = LOCATED.get(node);
+  if (seen === undefined) {
+    throw new Error(`${node}: no module of the platform tree — the ratchet cannot place it`);
+  }
+  const requirable = (from: string): boolean =>
+    seen.visible.has(from) && !seen.ancestors.has(from);
+  // Exact first (the boot's rule): a provider declaring the very interface wins, so the
+  // structural scan only runs when nothing declares it.
+  const declared: Array<{ module: string; alias: string }> = [];
+  for (const from of seen.visible) {
+    if (from === node || !requirable(from)) continue;
+    for (const [pAlias, ref] of Object.entries(manifests[from]?.provides ?? {})) {
+      if (ref === req.iface) declared.push({ module: from, alias: pAlias });
+    }
+  }
+  if (declared.length === 1) return declared[0]!;
+  if (declared.length > 1) {
+    throw new Error(
+      `${node}: requirement '${alias}' (${req.iface}) is ambiguous — ${declared.map((d) => d.module).join(", ")} all declare it; the boot would refuse it`,
+    );
+  }
+  const matches: Array<{ module: string; alias: string }> = [];
+  for (const from of seen.visible) {
+    if (from === node || !requirable(from)) continue;
+    for (const [pAlias, ref] of Object.entries(manifests[from]?.provides ?? {})) {
+      const decl = IFACES.ifaces[ref];
+      if (decl === undefined) continue;
+      if (satisfies(decl, required, IFACES).length === 0) {
+        matches.push({ module: from, alias: pAlias });
+      }
+    }
+  }
+  if (matches.length !== 1) {
+    throw new Error(
+      `${node}: requirement '${alias}' (${req.iface}) resolves to ${matches.length} modules (${matches.map((m) => m.module).join(", ")}) — the boot would refuse it`,
+    );
+  }
+  return matches[0]!;
+}
+
 /** Group → groups it depends on: every requirement of its own node and its descendants, resolved to the owner group of the providing child. */
 function groupEdges(): Map<string, Set<string>> {
   const edges = new Map<string, Set<string>>(GROUPS.map((g) => [g, new Set<string>()]));
@@ -91,9 +198,8 @@ function groupEdges(): Map<string, Set<string>> {
       const m = manifests[node];
       if (m === undefined) continue;
       for (const [alias, req] of Object.entries(m.requires ?? {})) {
-        const from = req.from;
-        if (from === undefined || manifests[from] === undefined) continue;
-        const provider = resolveExport(from, alias);
+        const resolved = resolveRequirement(node, alias, req);
+        const provider = resolveExport(resolved.module, resolved.alias);
         const owner = ownerOf(provider);
         if (owner !== null && owner !== group) edges.get(group)!.add(owner);
       }
@@ -142,19 +248,28 @@ function sccsOver(edges: Map<string, Set<string>>): string[][] {
   return out;
 }
 
-/** The baseline's cycle components, each as its member list, sorted, joined by ` <-> `. */
-function baselineComponents(): Set<string> {
+/** Every resolved edge whose source and target sit in one SCC: one `A -> B` line per edge. */
+function cyclicEdges(edges: Map<string, Set<string>>): Set<string> {
+  const sccOf = new Map<string, number>();
+  sccsOver(edges).forEach((component, at) => {
+    for (const member of component) sccOf.set(member, at);
+  });
+  const out = new Set<string>();
+  for (const [from, tos] of edges) {
+    for (const to of tos) {
+      const at = sccOf.get(from);
+      if (at !== undefined && at === sccOf.get(to)) out.add(`${from} -> ${to}`);
+    }
+  }
+  return out;
+}
+
+/** The baseline's cyclic edges, one `A -> B` line per resolved directed edge. */
+function baselineEdges(): Set<string> {
   return readFileSync(BASELINE, "utf8")
     .split("\n")
     .filter((line) => line.trim() !== "" && !line.trim().startsWith("//"))
-    .map((line) =>
-      line
-        .split("<->")
-        .map((s) => s.trim())
-        .sort()
-        .join(" <-> "),
-    )
-    .reduce((set, line) => set.add(line), new Set<string>());
+    .reduce((set, line) => set.add(line.trim()), new Set<string>());
 }
 
 describe("the DI graph's cycles", () => {
@@ -171,21 +286,17 @@ describe("the DI graph's cycles", () => {
         "src/ifaces.json is missing: run `pnpm gen:ifaces` (test and typecheck regenerate it)",
       );
     }
-    const edges = groupEdges();
-    const components = sccsOver(edges)
-      .filter((c) => c.length > 1)
-      .map((c) => c.slice().sort().join(" <-> "))
-      .sort();
-    const baseline = baselineComponents();
-    const added = components.filter((c) => !baseline.has(c));
-    const stale = [...baseline].filter((c) => !components.includes(c)).sort();
+    const edges = cyclicEdges(groupEdges());
+    const baseline = baselineEdges();
+    const added = [...edges].filter((edge) => !baseline.has(edge)).sort();
+    const stale = [...baseline].filter((edge) => !edges.has(edge)).sort();
     expect(
       added,
-      `new DI cycles (fix them; the baseline only shrinks — see di-scc.baseline.txt): ${added.join(" | ")}`,
+      `new cyclic DI edges (fix them; the baseline only shrinks — see di-scc.baseline.txt): ${added.join(" | ")}`,
     ).toEqual([]);
     expect(
       stale,
-      `baseline lines whose cycle no longer exists — delete them: ${stale.join(" | ")}`,
+      `baseline lines whose edge is no longer cyclic — delete them: ${stale.join(" | ")}`,
     ).toEqual([]);
   });
 
@@ -194,6 +305,6 @@ describe("the DI graph's cycles", () => {
     // the tree boots. This asserts the table still describes the declared tree, so a
     // drifted generator cannot make the ratchet measure a phantom graph.
     const def = moduleDefOf(PlatformModule, { manifests: manifestTable });
-    expect(def.manifest.name).toBe("PlatformModule");
+    expect(def.manifest.name).toBe(ROOT);
   });
 });

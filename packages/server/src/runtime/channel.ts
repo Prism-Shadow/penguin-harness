@@ -29,8 +29,8 @@ import { randomUUID } from "node:crypto";
  * serialized payload, and the optional SSE event name — the wire shape, not a business
  * vocabulary. The session domain's `ChannelEvent` is this shape; the hub's numbering,
  * buffering, replay and dispatch are the same for any payload a domain publishes, so the
- * mechanism names no business type. A domain that wants its events typed subscribes over
- * `ChannelEnvelope`'s members (`e.data`, `e.event`) or specializes the classes below.
+ * mechanism names no business type. A domain that wants its events typed reads them over
+ * `ChannelEnvelope`'s members (`e.data`, `e.event`).
  */
 export interface ChannelEnvelope {
   /** `<epoch>-<seq>`, unique per channel generation. */
@@ -41,7 +41,7 @@ export interface ChannelEnvelope {
   data: string;
 }
 
-export type ChannelListener<E extends ChannelEnvelope = ChannelEnvelope> = (evt: E) => void;
+export type ChannelListener = (evt: ChannelEnvelope) => void;
 
 export interface ChannelOptions {
   maxBufferCount?: number;
@@ -56,26 +56,25 @@ const DEFAULT_MAX_COUNT = 10_000;
 const DEFAULT_MAX_BYTES = 8 * 1024 * 1024;
 
 /** Buffered entry: seq is stored separately so hit checks never need to parse the string id. */
-interface BufferedEvent<E extends ChannelEnvelope> {
+interface BufferedEvent {
   seq: number;
-  evt: E;
+  evt: ChannelEnvelope;
 }
 
 /**
- * One keyed channel, generic over the envelope its subscribers read (`ChannelEnvelope` by
- * default): the mechanism below is envelope-agnostic — only the constructor of the events
- * (makeEvent) touches the shape, so a domain may narrow what its listeners receive without
- * this file learning its type.
+ * One keyed channel: the mechanism below is envelope-agnostic — it numbers events,
+ * serializes payloads, buffers and dispatches the wire shape, and never learns a domain's
+ * event vocabulary.
  */
-export class Channel<E extends ChannelEnvelope = ChannelEnvelope> {
+export class Channel {
   /** Channel epoch: generated at instance creation, prefixed onto event ids (necessarily changes after recycle/recreate or restart). */
   readonly epoch: string = randomUUID().slice(0, 8);
   private nextSeq = 1;
-  private buffer: BufferedEvent<E>[] = [];
+  private buffer: BufferedEvent[] = [];
   private bufferBytes = 0;
   /** Max seq among evicted events (0 means never evicted): lower bound for hit checks. */
   private lastEvictedSeq = 0;
-  private readonly listeners = new Set<ChannelListener<E>>();
+  private readonly listeners = new Set<ChannelListener>();
   private readonly maxCount: number;
   private readonly maxBytes: number;
   /** Timestamp of last activity (publish/subscription change), used for idle-reclaim checks. */
@@ -102,7 +101,7 @@ export class Channel<E extends ChannelEnvelope = ChannelEnvelope> {
   }
 
   /** Broadcast an event: number it, buffer it (evicting the oldest), notify all subscribers. */
-  publish(data: unknown, event?: string): E {
+  publish(data: unknown, event?: string): ChannelEnvelope {
     const entry = this.makeEvent(data, event);
     this.buffer.push(entry);
     this.bufferBytes += entry.evt.data.length;
@@ -119,13 +118,13 @@ export class Channel<E extends ChannelEnvelope = ChannelEnvelope> {
   }
 
   /** Unicast an event to a single subscriber: consumes a seq but doesn't buffer or broadcast (used for replay at subscribe time). */
-  sendTo(listener: ChannelListener<E>, data: unknown, event?: string): E {
+  sendTo(listener: ChannelListener, data: unknown, event?: string): ChannelEnvelope {
     const entry = this.makeEvent(data, event);
     listener(entry.evt);
     return entry.evt;
   }
 
-  subscribe(listener: ChannelListener<E>): () => void {
+  subscribe(listener: ChannelListener): () => void {
     this.listeners.add(listener);
     this.lastActivityMs = Date.now();
     return () => {
@@ -141,7 +140,7 @@ export class Channel<E extends ChannelEnvelope = ChannelEnvelope> {
    * indeed assigned by this channel) and returns the buffered events after it; otherwise
    * miss (the caller should send `resync_required` first).
    */
-  replayAfter(lastEventId: string): { hit: boolean; events: E[] } {
+  replayAfter(lastEventId: string): { hit: boolean; events: ChannelEnvelope[] } {
     const sep = lastEventId.lastIndexOf("-");
     if (sep <= 0) return { hit: false, events: [] };
     const epoch = lastEventId.slice(0, sep);
@@ -154,13 +153,13 @@ export class Channel<E extends ChannelEnvelope = ChannelEnvelope> {
     return { hit: true, events: this.buffer.filter((e) => e.seq > seq).map((e) => e.evt) };
   }
 
-  private makeEvent(data: unknown, event?: string): BufferedEvent<E> {
+  private makeEvent(data: unknown, event?: string): BufferedEvent {
     this.lastActivityMs = Date.now();
     const serialized = typeof data === "string" ? data : JSON.stringify(data);
     const seq = this.nextSeq++;
     const evt: ChannelEnvelope = { id: `${this.epoch}-${seq}`, data: serialized };
     if (event !== undefined) evt.event = event;
-    return { seq, evt: evt as E };
+    return { seq, evt };
   }
 }
 
@@ -181,11 +180,11 @@ export interface ChannelHubOptions {
 /**
  * Channel collection: lazily created by key (Session id or `user:<user_id>`);
  * a channel whose Session is idle and has had no subscribers for over 30 minutes is
- * reclaimed, releasing its buffer as well. Generic over the envelope, like the channel:
- * a hub of typed envelopes hands back channels of that envelope.
+ * reclaimed, releasing its buffer as well. Every channel carries the same wire envelope,
+ * like the channel itself.
  */
-export class ChannelHub<E extends ChannelEnvelope = ChannelEnvelope> {
-  private readonly channels = new Map<string, Channel<E>>();
+export class ChannelHub {
+  private readonly channels = new Map<string, Channel>();
   private readonly timer: NodeJS.Timeout;
   private readonly idleMs: number;
   private isActive: (key: string) => boolean;
@@ -209,16 +208,16 @@ export class ChannelHub<E extends ChannelEnvelope = ChannelEnvelope> {
     this.isActive = probe;
   }
 
-  get(key: string): Channel<E> {
+  get(key: string): Channel {
     let ch = this.channels.get(key);
     if (!ch) {
-      ch = new Channel<E>();
+      ch = new Channel();
       this.channels.set(key, ch);
     }
     return ch;
   }
 
-  peek(key: string): Channel<E> | undefined {
+  peek(key: string): Channel | undefined {
     return this.channels.get(key);
   }
 

@@ -48,6 +48,7 @@ import type { OrgCacheRepo } from "@prismshadow/penguin-library-organization/org
 import type { SessionManager, SessionLoader } from "../src/runtime/session-manager.js";
 import type { ErrorRecorder } from "../src/runtime/error-recorder.js";
 import type { MachinesService } from "../src/machines/service.js";
+import type { StartupHooks } from "../src/runtime/startup-hooks.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { TraceIndexRepo } from "@prismshadow/penguin-library-trace/repos/trace-index";
 import { SessionSources } from "../src/runtime/session-sources.js";
@@ -478,15 +479,31 @@ export function replacementsFor(
     const history = wired?.history;
     // Closed with the App, as the module's own generation closes it (test cleanup).
     if (wired !== null && root !== undefined) replacedHistorySyncs.set(root, wired.sync);
-    out.push([
-      MachinesModule,
-      {
-        machines,
-        routes: machinesRoutes({ machines, access: accessDouble(), events }),
-        serverProxyRoutes: machinesServerProxyRoutes(machines, { sockets, events, history }),
-        sessionForward: machineSessionForward(machines, { sockets, events, history }),
-      },
-    ]);
+    // The supplied instance stands in for the module's own: the tree keeps the fields it
+    // carries and fills the rest, so this setup mirrors the one thing the module's setup
+    // does that a plain double would otherwise lose — registering the fire-and-forget
+    // reconnect sweep on the startup slot, exactly as machines/service.ts registers it
+    // (the tree fills the module's private `startupHooks` field before setup runs). It
+    // runs on every generation the instance boots in — a fresh boot, a re-assembly, a
+    // restore — the way the real module's registration does.
+    const machinesNode = {
+      machines,
+      routes: machinesRoutes({ machines, access: accessDouble(), events }),
+      serverProxyRoutes: machinesServerProxyRoutes(machines, { sockets, events, history }),
+      sessionForward: machineSessionForward(machines, { sockets, events, history }),
+    };
+    (machinesNode as { setup?: () => void }).setup = function (
+      this: { startupHooks?: StartupHooks },
+    ) {
+      this.startupHooks?.onStart(
+        "machines.reconnect",
+        () => {
+          void machines.start().catch(() => {});
+        },
+        { priority: 600 },
+      );
+    };
+    out.push([MachinesModule, machinesNode]);
   }
   return out;
 }
@@ -566,11 +583,6 @@ async function bootTestApp(
       undefined,
       plugins,
     );
-    if (overrides.machines !== undefined) {
-      // Replacing MachinesModule with a test double bypasses its setup() registration on
-      // StartupHooks; mirror its fire-and-forget reconnect sweep for tests booting over a double.
-      void overrides.machines.start().catch(() => {});
-    }
     if (assetsDir !== undefined) {
       (flattenForTests(boot).hmr as { assetsDir(): string | null }).assetsDir = () => assetsDir;
     }
