@@ -1225,4 +1225,83 @@ describe("R7 fixes (assignment aliases & standalone initializer-free var shadow)
     ]);
     assert.ok(violations.some((v) => v.rule === "no-direct-resources-claim"));
   });
+
+  it("R10 MAJOR-1: nested function clearing then assigning ctx.resources propagates to outer binding, and deferred kind change never erases RESOURCES", () => {
+    const v1 = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    let res: any;",
+      "    (() => { res = undefined; res = ctx.resources; })();",
+      '    res?.claim("x");',
+      "  }",
+      "}",
+    ]);
+    assert.ok(v1.some((v) => v.rule === "no-direct-resources-claim"));
+    const v2 = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    let res: any = ctx.resources;",
+      "    const fn = () => { res = ctx; };",
+      "    void fn;",
+      '    res.claim("x");',
+      "  }",
+      "}",
+    ]);
+    assert.ok(v2.some((v) => v.rule === "no-direct-resources-claim"));
+  });
+
+  it("R10 MAJOR-2: clearing in one switch case or if-branch does not hide a claim in a sibling branch", () => {
+    const v1 = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    let res: any = ctx.resources;",
+      '    switch (Math.random() > 0.5 ? "a" : "b") {',
+      '      case "skip": res = undefined; break;',
+      '      case "read": res?.claim("x"); break;',
+      "    }",
+      "  }",
+      "}",
+    ]);
+    assert.ok(v1.some((v) => v.rule === "no-direct-resources-claim"));
+  });
+
+  it("R10 MINOR-1, MINOR-2 & MINOR-3: array swap captures RHS before writes, predeclared case lexicals shadow closures, and type assertions unwrap", () => {
+    const v1 = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    let res: any = ctx.resources;",
+      "    let saved: any;",
+      "    [res, saved] = [undefined, res];",
+      '    saved.claim("x");',
+      "  }",
+      "}",
+    ]);
+    assert.ok(v1.some((v) => v.rule === "no-direct-resources-claim"));
+
+    const v2 = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    const res = ctx.resources;",
+      "    switch (1) {",
+      "      case 1:",
+      '        const run = () => res.claim("x");',
+      "        const res = { claim() {} };",
+      "        run();",
+      "        break;",
+      "    }",
+      "  }",
+      "}",
+    ]);
+    assert.equal(v2.length, 0);
+
+    const v3 = scanDemo([
+      "export class DemoModule {",
+      "  setup(ctx: any) {",
+      "    const res = ctx.resources as { claim(k: string): void };",
+      '    res.claim("x");',
+      "  }",
+      "}",
+    ]);
+    assert.ok(v3.some((v) => v.rule === "no-direct-resources-claim"));
+  });
 });

@@ -399,136 +399,166 @@ function isRuntimeSourceFile(absPath, repoRoot = REPO_ROOT) {
  * a binding the tracking deliberately knows nothing about (an unrelated destructured field,
  * a nested function's own parameter), which must never match.
  */
-const BINDING = { CONTEXT: "context", RESOURCES: "resources", CLAIM: "claim", OPAQUE: "opaque" };
+/**
+ * Monotonic bitmask of what a binding in `setup(ctx)` may hold at runtime:
+ * - `CONTEXT` (1): the `setup(ctx)` parameter itself
+ * - `RESOURCES` (2): `ctx.resources` (or an alias)
+ * - `CLAIM` (4): `ctx.resources.claim` (or an alias)
+ * Joining (`|`) across branches and nested functions ensures a deferred closure or mutually
+ * exclusive branch can never erase an outer tracked alias, while a synchronous IIFE or branch
+ * assigning `ctx.resources` still propagates outward.
+ */
+const BINDING = {
+  OPAQUE: 0,
+  CONTEXT: 1,
+  RESOURCES: 2,
+  CLAIM: 4,
+};
 
-/** The property a binding element destructures: `{ resources }` and `{ resources: r }` → `resources`. */
+function unwrapExpr(expr) {
+  let cur = expr;
+  while (
+    ts.isParenthesizedExpression(cur) ||
+    ts.isAsExpression(cur) ||
+    ts.isTypeAssertionExpression(cur) ||
+    ts.isNonNullExpression(cur) ||
+    ts.isSatisfiesExpression(cur)
+  ) {
+    cur = cur.expression;
+  }
+  return cur;
+}
+
 function bindingPropertyOf(element) {
   const prop = element.propertyName;
   if (prop === undefined) return ts.isIdentifier(element.name) ? element.name.text : undefined;
   return ts.isIdentifier(prop) || ts.isStringLiteral(prop) ? prop.text : undefined;
 }
 
-/**
- * What an expression is known to hold, read against the current scope chain: a tracked
- * identifier as it stands, `X.resources` on a context binding, or `X.claim` on a resources
- * binding. Everything else — `cache`, a helper call, a computed member — is opaque.
- */
 function bindingKindOfExpression(expr, lookup) {
-  if (ts.isIdentifier(expr)) return lookup(expr.text);
+  const e = unwrapExpr(expr);
+  if (ts.isIdentifier(e)) return lookup(e.text);
   let name = null;
   let receiver = null;
-  if (ts.isPropertyAccessExpression(expr)) {
-    name = expr.name.text;
-    receiver = expr.expression;
-  } else if (ts.isElementAccessExpression(expr) && ts.isStringLiteral(expr.argumentExpression)) {
-    name = expr.argumentExpression.text;
-    receiver = expr.expression;
+  if (ts.isPropertyAccessExpression(e)) {
+    name = e.name.text;
+    receiver = e.expression;
+  } else if (ts.isElementAccessExpression(e) && ts.isStringLiteral(e.argumentExpression)) {
+    name = e.argumentExpression.text;
+    receiver = e.expression;
   }
-  if (name === null || !ts.isIdentifier(receiver)) return BINDING.OPAQUE;
-  const receiverKind = lookup(receiver.text);
-  if (receiverKind === BINDING.CONTEXT && name === "resources") return BINDING.RESOURCES;
-  if (receiverKind === BINDING.RESOURCES && name === "claim") return BINDING.CLAIM;
-  return BINDING.OPAQUE;
+  if (name === null || receiver === null) return BINDING.OPAQUE;
+  const receiverMask = bindingKindOfExpression(receiver, lookup);
+  let out = BINDING.OPAQUE;
+  if ((receiverMask & BINDING.CONTEXT) !== 0 && name === "resources") out |= BINDING.RESOURCES;
+  if ((receiverMask & BINDING.RESOURCES) !== 0 && name === "claim") out |= BINDING.CLAIM;
+  return out;
 }
 
-/**
- * The `resources.claim(...)` calls inside one setup method's body, each with its position and
- * the receiver text to report. What the DI handed over is followed through three kinds of
- * binding, scope-honestly (a block, a loop, or a nested function binds its own names):
- *   - the context binding: the parameter itself (`setup(ctx)` → `ctx.resources.claim(...)`);
- *   - resources bindings: `setup({ resources })` or `setup({ resources: res })` — an
- *     unrelated field such as `setup({ cache })` is opaque — and `const { resources } = ctx`,
- *     `const r = ctx.resources`, or an alias of any of these;
- *   - claim bindings: `const { claim } = ctx.resources` (or from a resources alias), whose
- *     calls `claim(...)` are reported as directly as `resources.claim(...)`.
- */
+function collectLexicalNames(pattern, out) {
+  if (ts.isIdentifier(pattern)) {
+    out.add(pattern.text);
+  } else if (ts.isObjectBindingPattern(pattern) || ts.isArrayBindingPattern(pattern)) {
+    for (const el of pattern.elements) {
+      if (ts.isBindingElement(el)) collectLexicalNames(el.name, out);
+    }
+  }
+}
+
+function predeclareBlockLexicals(statements, declareLocal) {
+  for (const stmt of statements) {
+    if (ts.isVariableStatement(stmt)) {
+      const flags = stmt.declarationList.flags;
+      if ((flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) !== 0) {
+        const names = new Set();
+        for (const d of stmt.declarationList.declarations) collectLexicalNames(d.name, names);
+        for (const n of names) declareLocal(n);
+      }
+    } else if (
+      (ts.isFunctionDeclaration(stmt) || ts.isClassDeclaration(stmt)) &&
+      stmt.name !== undefined
+    ) {
+      declareLocal(stmt.name.text);
+    }
+  }
+}
+
 function resourcesClaimCallsOf(setup) {
   const calls = [];
   const param = setup.parameters[0]?.name;
   if (param === undefined) return calls;
-  // A scope chain: index 0 holds the setup parameter, every block, loop or nested function
-  // pushes.
-  const scopes = [{ map: new Map(), isFn: true }];
+
+  // Each scope frame tracks its binding bitmasks (`map`) separately from names truly declared in
+  // that frame (`locals`), so a nested function's temporary shadow of an outer variable is never
+  // mistaken for a local declaration on a subsequent assignment.
+  const scopes = [{ map: new Map(), locals: new Set(), isFn: true }];
   const lookup = (text) => {
     for (let i = scopes.length - 1; i >= 0; i -= 1) {
-      const kind = scopes[i].map.get(text);
-      if (kind !== undefined) return kind;
+      const mask = scopes[i].map.get(text);
+      if (mask !== undefined) return mask;
     }
     return BINDING.OPAQUE;
   };
-  const declare = (text, kind, hoisted = false, preserveExisting = false) => {
+  const declare = (text, mask, hoisted = false, preserveExisting = false) => {
     if (text === undefined) return;
     if (hoisted) {
       for (let i = scopes.length - 1; i >= 0; i -= 1) {
         if (scopes[i].isFn) {
+          scopes[i].locals.add(text);
           if (preserveExisting && scopes[i].map.has(text)) return;
-          scopes[i].map.set(text, kind);
+          scopes[i].map.set(text, mask);
           return;
         }
       }
     }
-    if (preserveExisting && scopes[scopes.length - 1].map.has(text)) return;
-    scopes[scopes.length - 1].map.set(text, kind);
-  };
-  const unwrapExpr = (e) => {
-    let cur = e;
-    while (
-      ts.isParenthesizedExpression(cur) ||
-      ts.isAsExpression(cur) ||
-      ts.isTypeAssertionExpression(cur) ||
-      ts.isNonNullExpression(cur) ||
-      ts.isSatisfiesExpression(cur)
-    ) {
-      cur = cur.expression;
-    }
-    return cur;
+    const top = scopes[scopes.length - 1];
+    top.locals.add(text);
+    if (preserveExisting && top.map.has(text)) return;
+    top.map.set(text, mask);
   };
   const declarePattern = (
     name,
-    kind,
+    mask,
     hoisted = false,
     preserveExisting = false,
     initExpr = null,
   ) => {
     if (ts.isIdentifier(name)) {
-      declare(name.text, kind, hoisted, preserveExisting);
+      declare(name.text, mask, hoisted, preserveExisting);
     } else if (ts.isObjectBindingPattern(name)) {
-      // Destructuring a context yields its `resources` property; destructuring a resources
-      // object yields its bare `claim`. Any other property stays opaque.
       for (const element of name.elements) {
         const prop = bindingPropertyOf(element);
-        if (kind === BINDING.CONTEXT && prop === "resources") {
-          declarePattern(element.name, BINDING.RESOURCES, hoisted, preserveExisting);
-        } else if (kind === BINDING.RESOURCES && prop === "claim") {
-          declarePattern(element.name, BINDING.CLAIM, hoisted, preserveExisting);
-        } else {
-          declarePattern(element.name, BINDING.OPAQUE, hoisted, preserveExisting);
-        }
+        let next = BINDING.OPAQUE;
+        if ((mask & BINDING.CONTEXT) !== 0 && prop === "resources") next |= BINDING.RESOURCES;
+        if ((mask & BINDING.RESOURCES) !== 0 && prop === "claim") next |= BINDING.CLAIM;
+        declarePattern(element.name, next, hoisted, preserveExisting);
       }
     } else if (ts.isArrayBindingPattern(name)) {
       const unwrapped = initExpr !== null ? unwrapExpr(initExpr) : null;
       const arrEls =
         unwrapped !== null && ts.isArrayLiteralExpression(unwrapped) ? unwrapped.elements : null;
-      name.elements.forEach((element, idx) => {
-        if (ts.isBindingElement(element)) {
-          const elExpr =
-            arrEls !== null && element.dotDotDotToken === undefined && idx < arrEls.length
-              ? arrEls[idx]
-              : null;
-          const elKind =
-            elExpr !== null && !ts.isOmittedExpression(elExpr) && !ts.isSpreadElement(elExpr)
-              ? bindingKindOfExpression(elExpr, lookup)
-              : BINDING.OPAQUE;
-          declarePattern(element.name, elKind, hoisted, preserveExisting, elExpr);
-        }
+      const resolved = name.elements.map((element, idx) => {
+        if (!ts.isBindingElement(element)) return null;
+        const elExpr =
+          arrEls !== null && element.dotDotDotToken === undefined && idx < arrEls.length
+            ? arrEls[idx]
+            : null;
+        const elMask =
+          elExpr !== null && !ts.isOmittedExpression(elExpr) && !ts.isSpreadElement(elExpr)
+            ? bindingKindOfExpression(elExpr, lookup)
+            : BINDING.OPAQUE;
+        return { name: element.name, elMask, elExpr };
       });
+      for (const item of resolved) {
+        if (item !== null) {
+          declarePattern(item.name, item.elMask, hoisted, preserveExisting, item.elExpr);
+        }
+      }
     }
   };
   if (ts.isIdentifier(param)) {
     declare(param.text, BINDING.CONTEXT);
   } else if (ts.isObjectBindingPattern(param)) {
-    // Only the `resources` property is the DI handover; `setup({ cache })` binds a name the
-    // tracking keeps opaque, so `cache.claim(...)` is nobody's violation.
     for (const element of param.elements) {
       declarePattern(
         element.name,
@@ -559,12 +589,145 @@ function resourcesClaimCallsOf(setup) {
     ts.isVariableDeclarationList(list) &&
     (list.flags & (ts.NodeFlags.Let | ts.NodeFlags.Const)) === 0;
 
+  const snapshotScopes = () => scopes.map((s) => new Map(s.map));
+  const restoreScopes = (snap) => {
+    for (let i = 0; i < snap.length && i < scopes.length; i += 1) {
+      scopes[i].map = new Map(snap[i]);
+    }
+  };
+  const joinInto = (acc) => {
+    for (let i = 0; i < acc.length && i < scopes.length; i += 1) {
+      for (const [k, v] of scopes[i].map.entries()) {
+        if (v !== BINDING.OPAQUE) {
+          acc[i].set(k, (acc[i].get(k) ?? BINDING.OPAQUE) | v);
+        }
+      }
+    }
+  };
+
+  const currentFnFloor = () => {
+    for (let i = scopes.length - 1; i >= 0; i -= 1) {
+      if (scopes[i].isFn) return i;
+    }
+    return 0;
+  };
+
+  const assignName = (text, mask) => {
+    const fnFloor = currentFnFloor();
+    for (let i = scopes.length - 1; i >= fnFloor; i -= 1) {
+      if (scopes[i].locals.has(text)) {
+        scopes[i].map.set(text, mask);
+        return;
+      }
+    }
+    if (fnFloor > 0) {
+      scopes[fnFloor].map.set(text, mask);
+      if (mask !== BINDING.OPAQUE) {
+        for (let i = fnFloor - 1; i >= 0; i -= 1) {
+          if (scopes[i].locals.has(text)) {
+            scopes[i].map.set(text, (scopes[i].map.get(text) ?? BINDING.OPAQUE) | mask);
+            return;
+          }
+        }
+      }
+      return;
+    }
+    for (let i = scopes.length - 1; i >= 0; i -= 1) {
+      if (scopes[i].locals.has(text)) {
+        scopes[i].map.set(text, mask);
+        return;
+      }
+    }
+    declare(text, mask, true);
+  };
+
+  const assignTarget = (lhs, mask, rhsExpr = null) => {
+    const target = unwrapExpr(lhs);
+    if (ts.isIdentifier(target)) {
+      assignName(target.text, mask);
+    } else if (ts.isObjectLiteralExpression(target)) {
+      const writes = [];
+      for (const prop of target.properties) {
+        if (ts.isShorthandPropertyAssignment(prop)) {
+          const propName = prop.name.text;
+          let next = BINDING.OPAQUE;
+          if ((mask & BINDING.CONTEXT) !== 0 && propName === "resources") next |= BINDING.RESOURCES;
+          if ((mask & BINDING.RESOURCES) !== 0 && propName === "claim") next |= BINDING.CLAIM;
+          writes.push(() => assignName(prop.name.text, next));
+        } else if (ts.isPropertyAssignment(prop)) {
+          const propName =
+            ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null;
+          let next = BINDING.OPAQUE;
+          if ((mask & BINDING.CONTEXT) !== 0 && propName === "resources") next |= BINDING.RESOURCES;
+          if ((mask & BINDING.RESOURCES) !== 0 && propName === "claim") next |= BINDING.CLAIM;
+          writes.push(() => assignTarget(prop.initializer, next));
+        } else if (ts.isSpreadAssignment(prop)) {
+          writes.push(() => assignTarget(prop.expression, BINDING.OPAQUE));
+        }
+      }
+      for (const w of writes) w();
+    } else if (ts.isArrayLiteralExpression(target)) {
+      const unwrapped = rhsExpr !== null ? unwrapExpr(rhsExpr) : null;
+      const arrEls =
+        unwrapped !== null && ts.isArrayLiteralExpression(unwrapped) ? unwrapped.elements : null;
+      const resolved = target.elements.map((el, idx) => {
+        if (ts.isSpreadElement(el))
+          return { el: el.expression, elMask: BINDING.OPAQUE, elExpr: null };
+        if (ts.isOmittedExpression(el)) return null;
+        const elExpr = arrEls !== null && idx < arrEls.length ? arrEls[idx] : null;
+        const elMask =
+          elExpr !== null && !ts.isOmittedExpression(elExpr) && !ts.isSpreadElement(elExpr)
+            ? bindingKindOfExpression(elExpr, lookup)
+            : BINDING.OPAQUE;
+        return { el, elMask, elExpr };
+      });
+      for (const item of resolved) {
+        if (item !== null) assignTarget(item.el, item.elMask, item.elExpr);
+      }
+    }
+  };
+
   const visit = (node) => {
+    if (ts.isIfStatement(node)) {
+      visit(node.expression);
+      const before = snapshotScopes();
+      const joined = snapshotScopes();
+      visit(node.thenStatement);
+      joinInto(joined);
+      restoreScopes(before);
+      if (node.elseStatement !== undefined) {
+        visit(node.elseStatement);
+        joinInto(joined);
+      }
+      restoreScopes(joined);
+      return;
+    }
+
     const pushed = isScopeBoundary(node);
-    if (pushed) scopes.push({ map: new Map(), isFn: isFunctionBoundary(node) });
-    // A loop's own lexical scope: its `let`/`const` bindings live for the loop only, while
-    // `var` declarations hoist to the nearest enclosing function scope so a loop-header
-    // `for (var r = ctx.resources; ...)` remains tracked after the loop exits.
+    if (pushed) scopes.push({ map: new Map(), locals: new Set(), isFn: isFunctionBoundary(node) });
+
+    if (ts.isBlock(node)) {
+      predeclareBlockLexicals(node.statements, (name) =>
+        declare(name, BINDING.OPAQUE, false, true),
+      );
+    } else if (ts.isCaseBlock(node)) {
+      for (const clause of node.clauses) {
+        predeclareBlockLexicals(clause.statements, (name) =>
+          declare(name, BINDING.OPAQUE, false, true),
+        );
+      }
+      const before = snapshotScopes();
+      const joined = snapshotScopes();
+      for (const clause of node.clauses) {
+        restoreScopes(before);
+        visit(clause);
+        joinInto(joined);
+      }
+      restoreScopes(joined);
+      scopes.pop();
+      return;
+    }
+
     if (ts.isForStatement(node) || ts.isForInStatement(node) || ts.isForOfStatement(node)) {
       const list =
         node.initializer !== undefined && ts.isVariableDeclarationList(node.initializer)
@@ -572,9 +735,6 @@ function resourcesClaimCallsOf(setup) {
           : undefined;
       const hoisted = list !== undefined && isVarDeclarationList(list);
       for (const d of list?.declarations ?? []) {
-        // In a plain `for (var x; ...)` with no initializer, JS leaves an existing binding
-        // in the enclosing function scope untouched; for-in / for-of assigns on every step, and
-        // `let`/`const` always creates a fresh lexical binding inside the loop.
         const preserveExisting = hoisted && ts.isForStatement(node) && d.initializer === undefined;
         declarePattern(
           d.name,
@@ -583,120 +743,38 @@ function resourcesClaimCallsOf(setup) {
             : BINDING.OPAQUE,
           hoisted,
           preserveExisting,
+          d.initializer ?? null,
         );
       }
     }
-    // A nested function's parameters name new things, not the DI handover.
     if (pushed && node !== setup && isFunctionBoundary(node)) {
       for (const p of node.parameters) declarePattern(p.name, BINDING.OPAQUE);
     }
-    const currentFnFloor = () => {
-      for (let i = scopes.length - 1; i >= 0; i -= 1) {
-        if (scopes[i].isFn) return i;
-      }
-      return 0;
-    };
-    const assignName = (text, kind) => {
-      const fnFloor = currentFnFloor();
-      for (let i = scopes.length - 1; i >= fnFloor; i -= 1) {
-        if (scopes[i].map.has(text)) {
-          scopes[i].map.set(text, kind);
-          return;
-        }
-      }
-      if (fnFloor > 0) {
-        // Soundness lattice across nested functions: if a nested function (e.g. an IIFE) assigns a
-        // tracked DI binding to an outer variable, propagate the tracked taint to the enclosing
-        // binding so claims after it are still caught; if it assigns OPAQUE, isolate it inside the
-        // nested function so an uncalled helper cannot erase an enclosing tracked alias.
-        if (kind !== BINDING.OPAQUE) {
-          for (let i = fnFloor - 1; i >= 0; i -= 1) {
-            if (scopes[i].map.has(text)) {
-              scopes[i].map.set(text, kind);
-              return;
-            }
-          }
-        }
-        scopes[fnFloor].map.set(text, kind);
-        return;
-      }
-      declare(text, kind, true);
-    };
-    const assignTarget = (lhs, kind, rhsExpr = null) => {
-      if (ts.isIdentifier(lhs)) {
-        assignName(lhs.text, kind);
-      } else if (ts.isObjectLiteralExpression(lhs)) {
-        for (const prop of lhs.properties) {
-          if (ts.isShorthandPropertyAssignment(prop)) {
-            const propName = prop.name.text;
-            const next =
-              kind === BINDING.CONTEXT && propName === "resources"
-                ? BINDING.RESOURCES
-                : kind === BINDING.RESOURCES && propName === "claim"
-                  ? BINDING.CLAIM
-                  : BINDING.OPAQUE;
-            assignName(prop.name.text, next);
-          } else if (ts.isPropertyAssignment(prop)) {
-            const propName =
-              ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null;
-            const next =
-              kind === BINDING.CONTEXT && propName === "resources"
-                ? BINDING.RESOURCES
-                : kind === BINDING.RESOURCES && propName === "claim"
-                  ? BINDING.CLAIM
-                  : BINDING.OPAQUE;
-            assignTarget(prop.initializer, next);
-          } else if (ts.isSpreadAssignment(prop)) {
-            assignTarget(prop.expression, BINDING.OPAQUE);
-          }
-        }
-      } else if (ts.isArrayLiteralExpression(lhs)) {
-        const unwrapped = rhsExpr !== null ? unwrapExpr(rhsExpr) : null;
-        const arrEls =
-          unwrapped !== null && ts.isArrayLiteralExpression(unwrapped) ? unwrapped.elements : null;
-        lhs.elements.forEach((el, idx) => {
-          if (ts.isSpreadElement(el)) {
-            assignTarget(el.expression, BINDING.OPAQUE);
-          } else if (!ts.isOmittedExpression(el)) {
-            const elExpr = arrEls !== null && idx < arrEls.length ? arrEls[idx] : null;
-            const elKind =
-              elExpr !== null && !ts.isOmittedExpression(elExpr) && !ts.isSpreadElement(elExpr)
-                ? bindingKindOfExpression(elExpr, lookup)
-                : BINDING.OPAQUE;
-            assignTarget(el, elKind, elExpr);
-          }
-        });
-      }
-    };
     if (ts.isVariableDeclaration(node)) {
       const hoisted = node.parent !== undefined && isVarDeclarationList(node.parent);
       if (node.initializer !== undefined) {
-        const initKind = bindingKindOfExpression(node.initializer, lookup);
+        const initMask = bindingKindOfExpression(node.initializer, lookup);
         visit(node.initializer);
-        declarePattern(node.name, initKind, hoisted, false, node.initializer);
+        declarePattern(node.name, initMask, hoisted, false, node.initializer);
         if (pushed) scopes.pop();
         return;
       } else {
-        // Standalone initializer-free `var res;` / `let res;` introduces a local shadow when
-        // absent in the target scope without clobbering an existing same-function `var`.
         declarePattern(node.name, BINDING.OPAQUE, hoisted, hoisted);
       }
     }
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
-      // Inspect LHS sub-expressions and RHS with pre-assignment bindings before mutating LHS
-      // (so `res = res.claim("x")` still catches the direct claim on the RHS).
-      const rhsKind = bindingKindOfExpression(node.right, lookup);
+      const rhsMask = bindingKindOfExpression(node.right, lookup);
       visit(node.left);
       visit(node.right);
-      assignTarget(node.left, rhsKind, node.right);
+      assignTarget(node.left, rhsMask, node.right);
       if (pushed) scopes.pop();
       return;
     }
     if (ts.isCallExpression(node)) {
-      const callee = node.expression;
+      const callee = unwrapExpr(node.expression);
       let label = null;
       if (ts.isIdentifier(callee)) {
-        if (lookup(callee.text) === BINDING.CLAIM) label = `${callee.text}()`;
+        if ((lookup(callee.text) & BINDING.CLAIM) !== 0) label = `${callee.text}()`;
       } else {
         let name = null;
         let receiver = null;
@@ -713,7 +791,7 @@ function resourcesClaimCallsOf(setup) {
         if (
           name === "claim" &&
           receiver !== null &&
-          bindingKindOfExpression(receiver, lookup) === BINDING.RESOURCES
+          (bindingKindOfExpression(receiver, lookup) & BINDING.RESOURCES) !== 0
         ) {
           label = `${receiver.getText()}.claim`;
         }
