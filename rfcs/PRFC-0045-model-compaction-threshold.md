@@ -1,8 +1,8 @@
-# PRFC-0045 Per-Model Automatic Compaction Threshold
+# PRFC-0045 Session Compaction Threshold
 
 [中文版](PRFC-0045-model-compaction-threshold.zh.md)
 
-- Feature Name: `model-compaction-threshold`
+- Feature Name: `session-compaction-threshold`
 - Start Date: 2026-12-01
 - Related: [PRFC-0041](./PRFC-0041-tiered-cache-pricing.md) "Cache-Write and Tiered Model Pricing" ([Prism-Shadow/penguin-harness#1981](https://github.com/Prism-Shadow/penguin-harness/pull/1981))
 

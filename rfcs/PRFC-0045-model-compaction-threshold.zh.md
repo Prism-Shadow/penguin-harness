@@ -1,8 +1,8 @@
-# PRFC-0045 按模型自动推导的压缩阈值
+# PRFC-0045 会话压缩阈值
 
 [English](PRFC-0045-model-compaction-threshold.md)
 
-- Feature Name: `model-compaction-threshold`
+- Feature Name: `session-compaction-threshold`
 - Start Date: 2026-12-01
 - 相关：[PRFC-0041](./PRFC-0041-tiered-cache-pricing.zh.md)「缓存写入与阶梯上下文模型计费」（[Prism-Shadow/penguin-harness#1981](https://github.com/Prism-Shadow/penguin-harness/pull/1981)）
 
