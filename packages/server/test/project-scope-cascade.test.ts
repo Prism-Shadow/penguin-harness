@@ -68,22 +68,20 @@ async function seedAll(t: TestApp, owner: Client, userId: string): Promise<void>
     defHash: "h",
     creatorUserId: userId,
   });
-  t.deps.tree
-    .api<UsageStore>("ObservabilityModule", "UsageStore")
-    .insert({
-      ts: AT,
-      date: "2026-01-01",
-      projectId: PROJECT,
-      agentId: AGENT,
-      sessionId: SESSION,
-      originSessionId: null,
-      provider: "anthropic",
-      modelId: "claude-sonnet-4-6",
-      cacheRead: 0,
-      cacheWrite: 0,
-      output: 5,
-      total: 5,
-    });
+  t.deps.tree.api<UsageStore>("ObservabilityModule", "UsageStore").insert({
+    ts: AT,
+    date: "2026-01-01",
+    projectId: PROJECT,
+    agentId: AGENT,
+    sessionId: SESSION,
+    originSessionId: null,
+    provider: "anthropic",
+    modelId: "claude-sonnet-4-6",
+    cacheRead: 0,
+    cacheWrite: 0,
+    output: 5,
+    total: 5,
+  });
   t.deps.errorsRepo.insert({
     ts: AT,
     date: "2026-01-01",
@@ -96,20 +94,18 @@ async function seedAll(t: TestApp, owner: Client, userId: string): Promise<void>
     status: null,
     message: "seeded error",
   });
-  t.deps.tree
-    .api<TraceIndexRepo>("TracesModule", "TraceIndexStore")
-    .upsertSession({
-      sessionId: SESSION,
-      projectId: PROJECT,
-      agentId: AGENT,
-      source: "user",
-      workspace: "tmp",
-      title: null,
-      provider: null,
-      modelId: null,
-      firstTs: AT,
-      metaRead: true,
-    });
+  t.deps.tree.api<TraceIndexRepo>("TracesModule", "TraceIndexStore").upsertSession({
+    sessionId: SESSION,
+    projectId: PROJECT,
+    agentId: AGENT,
+    source: "user",
+    workspace: "tmp",
+    title: null,
+    provider: null,
+    modelId: null,
+    firstTs: AT,
+    metaRead: true,
+  });
   t.deps.orgCacheRepo.syncDeskSessions(PROJECT, "org-1", [
     { sessionId: SESSION, agentId: AGENT, current: true },
   ]);
@@ -135,9 +131,9 @@ async function seedAll(t: TestApp, owner: Client, userId: string): Promise<void>
 }
 
 function countRows(t: TestApp, table: string): number {
-  const row = t.deps.db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE project_id = ?`).get(
-    PROJECT,
-  ) as { n: number };
+  const row = t.deps.db
+    .prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE project_id = ?`)
+    .get(PROJECT) as { n: number };
   return row.n;
 }
 
@@ -182,9 +178,9 @@ describe("a Project's deletion runs the scope cascade", () => {
       expect(t.deps.sessionsRepo.listByProject(PROJECT)).toEqual([]);
       expect(countRows(t, "trace_sessions")).toBe(0);
       expect(t.deps.orgCacheRepo.deskSessions(PROJECT, "org-1")).toEqual([]);
-      expect(t.deps.tree.api<AgentApi>("AgentApiModule", "AgentApi").listKeys(PROJECT, AGENT)).toEqual(
-        [],
-      );
+      expect(
+        t.deps.tree.api<AgentApi>("AgentApiModule", "AgentApi").listKeys(PROJECT, AGENT),
+      ).toEqual([]);
       // The owner removed its own data through the registry's layout answer.
       expect(t.deps.projectService.accessibleProjectIds(user.userId)).not.toContain(PROJECT);
       expect(existsSync(projectDir(t.root, PROJECT))).toBe(false);
@@ -209,9 +205,9 @@ describe("a Project's deletion runs the scope cascade", () => {
       expect(countRows(t, "error_records")).toBe(0);
       expect(countRows(t, "trace_sessions")).toBe(0);
       expect(t.deps.orgCacheRepo.deskSessions(PROJECT, "org-1")).toEqual([]);
-      expect(t.deps.tree.api<AgentApi>("AgentApiModule", "AgentApi").listKeys(PROJECT, AGENT)).toEqual(
-        [],
-      );
+      expect(
+        t.deps.tree.api<AgentApi>("AgentApiModule", "AgentApi").listKeys(PROJECT, AGENT),
+      ).toEqual([]);
       const drafts = Object.keys(
         ((await (await owner.get("/api/me/drafts")).json()) as { drafts: object }).drafts,
       );

@@ -296,9 +296,9 @@ describe("the bare server root", () => {
       ],
       { rootScope: scopeOf(SERVER), rootLayout: { dir: "/data" } },
     );
-    expect(
-      await registry.layout(scopeOf(SERVER, [{ kind: "project", id: "penguin" }])),
-    ).toEqual({ dir: "/data/projects/penguin" });
+    expect(await registry.layout(scopeOf(SERVER, [{ kind: "project", id: "penguin" }]))).toEqual({
+      dir: "/data/projects/penguin",
+    });
   });
 
   it("validates an unregistered dimension on a bare-rooted chain the same as any scope", async () => {
