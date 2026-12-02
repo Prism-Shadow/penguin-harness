@@ -122,7 +122,7 @@ jobs:
         run: |
           pnpm --filter @penguinharness/agent-state-gix... build
           pnpm --filter @penguinharness/agent-state-gitcl build
-          pnpm --filter @prismshadow/penguin-library-workbench build
+          pnpm --filter @prismshadow/penguin-library-workbench... build
           mkdir -p "${{ runner.temp }}/gix-smoke"
           pnpm --dir plugins/agent-state-gix pack --pack-destination "${{ runner.temp }}/gix-smoke"
           mkdir -p "${{ runner.temp }}/gix-offline"
