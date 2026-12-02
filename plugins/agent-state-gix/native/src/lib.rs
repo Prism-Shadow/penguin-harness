@@ -26,7 +26,7 @@ fn decode_base64(input: &str) -> Result<Vec<u8>> {
     if bytes.is_empty() {
         return Ok(Vec::new());
     }
-    if bytes.len() % 4 != 0 {
+    if !bytes.len().is_multiple_of(4) {
         return Err(git_err("INVALID_PATH", "invalid base64 length"));
     }
     let val = |b: u8| -> Option<u8> {
@@ -41,7 +41,7 @@ fn decode_base64(input: &str) -> Result<Vec<u8>> {
     };
     let pad = bytes.iter().rev().take(2).take_while(|&&b| b == b'=').count();
     let mut out = Vec::with_capacity((bytes.len() / 4) * 3 - pad);
-    for (idx, chunk) in bytes.chunks_exact(4).enumerate() {
+    for (idx, chunk) in bytes.as_chunks::<4>().0.iter().enumerate() {
         let is_last = (idx + 1) * 4 == bytes.len();
         let a = val(chunk[0]).ok_or_else(|| git_err("INVALID_PATH", "invalid base64 byte"))?;
         let b = val(chunk[1]).ok_or_else(|| git_err("INVALID_PATH", "invalid base64 byte"))?;
@@ -506,7 +506,7 @@ pub struct NativeHeadInfo {
 
 fn parse_symref(line: &str) -> Option<&str> {
     let rest = line.strip_prefix("ref:")?;
-    let target = rest.trim_start_matches(|c| c == ' ' || c == '\t');
+    let target = rest.trim_start_matches([' ', '\t']);
     if rest.len() == target.len() || target.is_empty() {
         None
     } else {
@@ -518,7 +518,7 @@ fn resolve_head_sync(repo: &gix::Repository) -> Result<NativeHeadInfo> {
     let gitdir = repo.git_dir();
     let head_raw = fs::read_to_string(gitdir.join("HEAD"))
         .map_err(|e| git_err("INVALID_REF", format!("cannot read HEAD in {}: {e}", gitdir.display())))?;
-    let head_line = head_raw.trim_end_matches(|c| c == '\r' || c == '\n');
+    let head_line = head_raw.trim_end_matches(['\r', '\n']);
     let mut ref_name = parse_symref(head_line)
         .ok_or_else(|| git_err("INVALID_REF", format!("{} has a detached or unreadable HEAD", gitdir.display())))?
         .to_string();
@@ -1040,7 +1040,7 @@ fn prepare_commit_sync(
     };
 
     let removing_only = matches!(input.change_kind.as_str(), "replace" | "patch")
-        && input.files.as_ref().map_or(true, |f| f.is_empty());
+        && input.files.as_ref().is_none_or(|f| f.is_empty());
     let allow_replace_terminal_file = input.change_kind == "replace" && !removing_only;
     let prefix_exists = if parent.is_some() {
         check_prefix_ancestors(

@@ -29,6 +29,13 @@ const engine = mod.openGixGitEngine({
 const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "agent-state-gix-packed-"));
 try {
   const gitdir = path.join(tmp, "agent_state.git");
+  await fs.mkdir(path.join(gitdir, "objects"), { recursive: true });
+  await fs.mkdir(path.join(gitdir, "refs", "heads"), { recursive: true });
+  await fs.writeFile(path.join(gitdir, "HEAD"), "ref: refs/heads/main\n");
+  await fs.writeFile(
+    path.join(gitdir, "config"),
+    "[core]\n\trepositoryformatversion = 0\n\tfilemode = false\n\tbare = true\n",
+  );
   const repo = await engine.open(gitdir);
   try {
     const who = {
