@@ -345,7 +345,7 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
       const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-gitcl-idx-"));
       try {
         const idxEnv = { GIT_INDEX_FILE: path.join(tmpDir, "index") };
-        await inBare(["read-tree", treeOid], { extraEnv: idxEnv });
+        await inBare(["-c", "core.protectNTFS=false", "read-tree", treeOid], { extraEnv: idxEnv });
         const checkoutArgs = [
           "-c",
           "core.bare=false",
@@ -403,7 +403,9 @@ function openCliRepo(git: CliGitProgram, gitdir: string): GitRepo {
           inBare(["-c", "core.bare=false", "--work-tree", stageDir, ...args], { extraEnv: idxEnv });
 
         if (input.parent !== null) {
-          await inBare(["read-tree", input.parent], { extraEnv: idxEnv });
+          await inBare(["-c", "core.protectNTFS=false", "read-tree", input.parent], {
+            extraEnv: idxEnv,
+          });
         } else if (filesToWrite.length === 0) {
           await inBare(["read-tree", "--empty"], { extraEnv: idxEnv });
         }
