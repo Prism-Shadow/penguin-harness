@@ -862,6 +862,48 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(crossPlan.packages.includes(name("web")), "cross-library web import must select Web");
     assert.equal(crossPlan.e2e, true, "cross-library web import must keep browser-smoke");
 
+    // R7 MAJOR-1: library file reached by Web transitively via a server browser-safe subpath
+    // re-export (e.g. packages/web -> @prismshadow/penguin-server/ticket-id -> library/organization/src/ticket-id.ts)
+    // must select Web, ui-gallery, and browser-smoke.
+    git("reset", "--hard", "--quiet", base);
+    write("library/session/src/ticket-id.ts", "export const parseTicketId = (s: string) => s;\n");
+    const sessPkg2 = JSON.parse(readFileSync(join(cwd, "library/session/package.json"), "utf8"));
+    sessPkg2.exports = { ...(sessPkg2.exports ?? {}), "./ticket-id": "./dist/ticket-id.js" };
+    write("library/session/package.json", JSON.stringify(sessPkg2));
+    write(
+      "packages/server/src/ticket-id.ts",
+      `export { parseTicketId } from "${name("session")}/ticket-id";\n`,
+    );
+    const srvPkg = JSON.parse(readFileSync(join(cwd, "packages/server/package.json"), "utf8"));
+    srvPkg.exports = { ...(srvPkg.exports ?? {}), "./ticket-id": "./dist/ticket-id.js" };
+    write("packages/server/package.json", JSON.stringify(srvPkg));
+    write(
+      "packages/web/src/ticket-bridge.ts",
+      `export { parseTicketId } from "${name("server")}/ticket-id";\n`,
+    );
+    commit();
+    const bridgeBase = git("rev-parse", "HEAD");
+    write(
+      "library/session/src/ticket-id.ts",
+      "export const parseTicketId = (s: string) => s.trim();\n",
+    );
+    commit();
+    const bridgePlan = planCI({ cwd, base: bridgeBase, event: "pull_request" });
+    assert.equal(bridgePlan.full, false);
+    assert.ok(
+      bridgePlan.packages.includes(name("web")),
+      "transitive server subpath re-export must select Web",
+    );
+    assert.ok(
+      bridgePlan.packages.includes(name("ui-gallery")),
+      "transitive server subpath re-export must select ui-gallery",
+    );
+    assert.equal(
+      bridgePlan.e2e,
+      true,
+      "transitive server subpath re-export must run browser-smoke",
+    );
+
     // R6 MAJOR-3: plugin workbench UI files compiled by ui-gallery must select ui-gallery.
     git("reset", "--hard", "--quiet", base);
     const wbUi = changed("plugins/catalog-only/workbenches/slides/ui/model-control.tsx", {

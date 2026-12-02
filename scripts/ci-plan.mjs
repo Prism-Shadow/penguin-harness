@@ -352,9 +352,37 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
       if (!byImporter.has(pkgName)) byImporter.set(pkgName, new Set());
       byImporter.get(pkgName).add(target);
     };
-    const recordImports = (pkgName, fileDirAbs, text) => {
+    // BFS queue of [frontendImporterPkgName, currentOwnerPkg | null, absFilePath, explicitText | null]
+    // Follows both direct relative imports into library/* and transitive workspace subpath
+    // re-exports (e.g. packages/web -> @prismshadow/penguin-server/ticket-id ->
+    // @prismshadow/penguin-library-organization/ticket-id -> library/organization/src/ticket-id.ts).
+    const queue = [];
+    const seen = new Set();
+    const enqueue = (pkgName, ownerPkg, absPath, explicitText = null) => {
+      const key = `${pkgName}::${absPath}::${explicitText === null ? "head" : "base"}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      queue.push([pkgName, ownerPkg, absPath, explicitText]);
+    };
+    const resolveSubpathSources = (targetPkg, subpath) => {
+      let headManifest = {};
+      try {
+        headManifest = JSON.parse(readFileSync(join(targetPkg.path, "package.json"), "utf8"));
+      } catch {}
+      const out = new Set();
+      for (const exportsMap of [
+        headManifest.exports ?? {},
+        manifestExports(show(base, `${targetPkg.dir}/package.json`) ?? ""),
+      ]) {
+        const exp = exportsMap[subpath];
+        if (!exp) continue;
+        for (const src of exportSources(targetPkg.path, exp, targetPkg.dir)) out.add(src);
+      }
+      return [...out];
+    };
+    const recordImports = (pkgName, currentOwner, fileDirAbs, text) => {
       if (!text) return;
-      const mayHaveRelative = text.includes("library/");
+      const mayHaveRelative = text.includes(".");
       const mayHaveSubpath = text.includes(prefix);
       if (!mayHaveRelative && !mayHaveSubpath) return;
       for (const pattern of IMPORT_SPECS) {
@@ -362,23 +390,46 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
           const spec = match[1];
           if (!spec) continue;
           if (spec.startsWith(".")) {
-            if (!mayHaveRelative) continue;
             const resolved = relative(cwd, resolve(fileDirAbs, spec)).replaceAll("\\", "/");
-            if (!resolved.startsWith("library/")) continue;
-            const parts = resolved.split("/");
-            if (parts.length < 3) continue;
-            const libDir = `${parts[0]}/${parts[1]}`;
-            const relInside = parts.slice(2).join("/");
-            for (const target of resolveModuleFiles(join(cwd, libDir), relInside, libDir)) {
-              addDirectSeed(libDir, pkgName, target);
+            if (resolved.startsWith("library/")) {
+              const parts = resolved.split("/");
+              if (parts.length < 3) continue;
+              const libDir = `${parts[0]}/${parts[1]}`;
+              const relInside = parts.slice(2).join("/");
+              for (const target of resolveModuleFiles(join(cwd, libDir), relInside, libDir)) {
+                addDirectSeed(libDir, pkgName, target);
+              }
+            } else if (
+              currentOwner &&
+              !currentOwner.dir.startsWith("library/") &&
+              !WEB_SIDE.has(currentOwner.name)
+            ) {
+              // Follow local relative imports inside a transitive workspace re-export bridge
+              // (for example packages/server/src/organization/ticket-id.ts importing a sibling).
+              const relInside = relative(currentOwner.path, resolve(fileDirAbs, spec)).replaceAll(
+                "\\",
+                "/",
+              );
+              if (!relInside.startsWith("..")) {
+                for (const target of resolveModuleFiles(
+                  currentOwner.path,
+                  relInside,
+                  currentOwner.dir,
+                )) {
+                  const fullTarget = join(currentOwner.path, target);
+                  enqueue(pkgName, currentOwner, fullTarget, null);
+                  if (filesSet.has(`${currentOwner.dir}/${target}`) || !isFile(fullTarget)) {
+                    const atBase = show(base, `${currentOwner.dir}/${target}`);
+                    if (atBase !== null) enqueue(pkgName, currentOwner, fullTarget, atBase);
+                  }
+                }
+              }
             }
           } else if (mayHaveSubpath && spec.startsWith(prefix)) {
-            // Cross-library or frontend subpath import into a library package (for example
-            // library/sandbox/src/web importing @prismshadow/penguin-library-setting/resource-limits).
             const slash = spec.indexOf("/", prefix.length);
             const targetPkgName = slash >= 0 ? spec.slice(0, slash) : spec;
             const targetPkg = byName.get(targetPkgName);
-            if (!targetPkg || !targetPkg.dir.startsWith("library/")) continue;
+            if (!targetPkg) continue;
             const subpath = slash >= 0 ? `./${spec.slice(slash + 1)}` : ".";
             if (
               subpath === "./web" ||
@@ -387,41 +438,44 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
             ) {
               continue;
             }
-            let headManifest = {};
-            try {
-              headManifest = JSON.parse(readFileSync(join(targetPkg.path, "package.json"), "utf8"));
-            } catch {}
-            for (const exportsMap of [
-              headManifest.exports ?? {},
-              manifestExports(show(base, `${targetPkg.dir}/package.json`) ?? ""),
-            ]) {
-              const exp = exportsMap[subpath];
-              if (!exp) continue;
-              for (const src of exportSources(targetPkg.path, exp, targetPkg.dir)) {
+            if (targetPkg.dir.startsWith("library/")) {
+              for (const src of resolveSubpathSources(targetPkg, subpath)) {
                 addDirectSeed(targetPkg.dir, pkgName, src);
+              }
+            } else if (!WEB_SIDE.has(targetPkg.name) && subpath !== ".") {
+              // Browser-safe non-root subpath of another workspace package (e.g.
+              // @prismshadow/penguin-server/ticket-id or /api): follow its re-exports to
+              // discover any library/* modules it pulls into the frontend.
+              for (const src of resolveSubpathSources(targetPkg, subpath)) {
+                const fullTarget = join(targetPkg.path, src);
+                enqueue(pkgName, targetPkg, fullTarget, null);
+                if (filesSet.has(`${targetPkg.dir}/${src}`) || !isFile(fullTarget)) {
+                  const atBase = show(base, `${targetPkg.dir}/${src}`);
+                  if (atBase !== null) enqueue(pkgName, targetPkg, fullTarget, atBase);
+                }
               }
             }
           }
         }
       }
     };
-    const scanEntries = [];
     for (const pkgName of WEB_SIDE) {
       const pkg = byName.get(pkgName);
       if (!pkg) continue;
       for (const f of filesUnder(join(pkg.path, "src"), "src")) {
-        scanEntries.push([pkgName, join(pkg.path, f)]);
+        enqueue(pkgName, pkg, join(pkg.path, f), null);
       }
       for (const cfg of ["vite.config.ts", "vite.config.mts", "vitest.config.ts"]) {
         const full = join(pkg.path, cfg);
-        if (isFile(full)) scanEntries.push([pkgName, full]);
+        if (isFile(full)) enqueue(pkgName, pkg, full, null);
       }
       // Preserve base-tree edges when a frontend file was edited or deleted in this diff.
       for (const changedFile of files) {
-        if (!changedFile.startsWith(`${pkg.dir}/`)) continue;
+        if (!changedFile.startsWith(`${pkg.dir}/`) && !changedFile.startsWith(`${pkg.dir}/vite`))
+          continue;
         const atBase = show(base, changedFile);
         if (atBase !== null) {
-          recordImports(pkgName, dirname(join(cwd, changedFile)), atBase);
+          enqueue(pkgName, pkg, join(cwd, changedFile), atBase);
         }
       }
     }
@@ -431,24 +485,27 @@ export function planCI({ cwd = process.cwd(), base, full = false, event = "push"
     for (const libPkg of projects) {
       if (!libPkg.dir.startsWith("library/")) continue;
       for (const f of filesUnder(join(libPkg.path, "src/web"), "src/web")) {
-        scanEntries.push([`${prefix}web`, join(libPkg.path, f)]);
+        enqueue(`${prefix}web`, libPkg, join(libPkg.path, f), null);
       }
       for (const changedFile of files) {
         if (!changedFile.startsWith(`${libPkg.dir}/src/web/`)) continue;
         const atBase = show(base, changedFile);
         if (atBase !== null) {
-          recordImports(`${prefix}web`, dirname(join(cwd, changedFile)), atBase);
+          enqueue(`${prefix}web`, libPkg, join(cwd, changedFile), atBase);
         }
       }
     }
-    for (const [pkgName, full] of scanEntries) {
-      let text;
-      try {
-        text = readFileSync(full, "utf8");
-      } catch {
-        continue;
+    while (queue.length > 0) {
+      const [pkgName, currentOwner, full, explicitText] = queue.pop();
+      let text = explicitText;
+      if (text === null) {
+        try {
+          text = readFileSync(full, "utf8");
+        } catch {
+          continue;
+        }
       }
-      recordImports(pkgName, dirname(full), text);
+      recordImports(pkgName, currentOwner, dirname(full), text);
     }
   };
   const directWebSeedsByImporter = (ownerDir) => {
