@@ -27,7 +27,7 @@
    (只读 web.db + JSONL + skills/)             (app-server / rollout)
             v                                       v
   [rsi-adapter --harness penguin]    [rsi-adapter --harness codex]   <-- L2 来源机进程 (默认 127.0.0.1:7374)
-  ~/.penguin/rsi-adapter/<profile>/  ~/.penguin/rsi-adapter/<profile>/   独占本地队列与 3 张 Skill 写回账本表
+  ~/.penguin/rsi-adapter/            ~/.penguin/rsi-adapter/<profile>/   独占本地队列与 3 张 Skill 写回账本表
             |                                       |
             +-------------------+-------------------+
                                 |
@@ -37,8 +37,9 @@
                    [rsi-server (默认 127.0.0.1:7373)]                <-- L3 独立平台进程
                    ~/.penguin/rsi-server/rsi.db + blobs/                 独占 5 张平台表与快照正文
                                 ^
-                                |  本机 HTTP /admin/v1/* (admin Bearer)
-              [RSI Workbench Node 后端 / CLI / 后续 Web 客户端]
+                                |  /admin/v1/* (admin Bearer, CLI/运维)
+                                |  /console/v1/* (作用域 console Bearer, 独立实验工作台)
+              [独立插件 rsi-experiment-workbench / CLI]
 ```
 
 四个包各自只承担单一职责。
@@ -72,7 +73,7 @@ PRAGMA busy_timeout = 5000;
 PRAGMA foreign_keys = ON;
 ```
 
-每个数据库自带极简 `schema_migrations(name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)` 迁移表，每步迁移在事务内提交。
+每个数据库自带极简 `schema_migrations(name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)` 迁移表（当前 M1 逐条执行 DDL，后续硬化需按步包进显式事务）。
 
 ### 3.3 8 张表按状态所有者物理拆分
 
@@ -90,7 +91,7 @@ PRAGMA foreign_keys = ON;
 
 快照正文按内容寻址存放在 `~/.penguin/rsi-server/blobs/<content_sha256>.json`。由于只有 `rsi-server` 单进程写 `rsi.db` 与 `blobs/`（由 `~/.penguin/rsi-server/server.lock` 独占保护），`RsiBlobStore` 的 `DIGEST_LOCKS` 锁与事务提交在进程内完全自洽，彻底消除跨进程写锁隐患。
 
-#### L2 `state.db`（3 张 Skill 写回表 + 离线队列，位于 `~/.penguin/rsi-adapter/<profile>/state.db`）
+#### L2 `state.db`（3 张 Skill 写回表 + 离线队列，位于 `~/.penguin/rsi-adapter/state.db`，M2 可按 `<profile>` 隔离）
 
 | 表名 | 主键 | 用途 |
 | --- | --- | --- |
@@ -147,7 +148,7 @@ packages/rsi-server/
 
 #### 平台管理端（`/admin/v1`）
 
-鉴权统一校验 `Authorization: Bearer <admin_token>`（常量时间比对）。启动时若未传入 `RSI_ADMIN_TOKEN`，进程自动在 `<dataDir>/admin-token` 生成 32 字节随机令牌并设权限 `0600`（Windows 限制当前用户 ACL），每次重启复用同一持久化令牌文件（也可通过命令行轮换）。
+鉴权统一校验 `Authorization: Bearer <admin_token>`（常量时间比对）。启动时若未传入 `RSI_ADMIN_TOKEN`，进程自动在 `<dataDir>/admin-token` 生成 32 字节随机令牌并设权限 `0600`（Windows 限制当前用户 ACL），每次重启复用同一持久化令牌文件（命令行轮换作为后续运维硬化项）。
 
 | 方法与路径 | 职责 | 相对原 `admin-routes.ts` 的变化 |
 | --- | --- | --- |
@@ -185,9 +186,9 @@ packages/rsi-adapter/
   tsconfig.json
   tsup.config.ts
   src/
-    bin.ts              # CLI 入口: init / serve / push-once / status / doctor
-    config.ts           # config.toml 与凭据文件读写 (source_id, harness, l3_url, control token hashes, ingest token)
-    db.ts               # node:sqlite 打开 <stateDir>/<profile>/state.db (3 张 Skill 表 + 修订记录)
+    bin.ts              # CLI 入口: M1 提供 serve / push-once / status (M2 补 init / doctor)
+    config.ts           # M1 解析环境变量与 CLI 参数; M2 补 config.toml 与凭据文件读写
+    db.ts               # node:sqlite 打开 <stateDir>/state.db (3 张 Skill 表 + 修订记录; M2 可按 <profile> 隔离)
     skills/
       store.ts          # skill_epochs / skill_push_receipts / skill_backups 读写
       engine.ts         # 通用五步原子写回、staging/backup swap、文件锁、回滚与重启对账
@@ -207,7 +208,7 @@ packages/rsi-adapter/
     skill-engine.test.ts
     penguin-driver.test.ts
     http-routes.test.ts
-    e2e-loop.test.ts    # 真实拉起 rsi-server + rsi-adapter(--harness penguin) 验证完整闭环
+    # e2e-loop.test.ts  # 计划于 M2/PR-R3 补齐真实拉起 rsi-server + rsi-adapter 的完整闭环测试
 ```
 
 ### 5.3 A 方案核心验证结论（Penguin 驱动为何走直读磁盘而非纯 HTTP）
@@ -235,15 +236,18 @@ packages/rsi-adapter/
 - `GET /v1/info` 的 `capabilities` 由当前激活的 `HarnessDriver` 与本地配置共同计算（Penguin 驱动恒定声明 `hooks.install: false`、`hooks.events: []`、`eval.run: false`），保证声明与路由行为严格一致。
 - 调用未声明能力（如 Penguin 驱动下的 `/v1/hooks*` 与 `/v1/eval/run`）在通过 `control` 鉴权与 scope 校验后统一返回 `501 unsupported_capability`；未知路径返回 `404`。
 
-## 6. M3 工作台（`@penguinharness/rsi-workbench`）零侵入对接
+## 6. M3 工作台零侵入对接与企业安全边界（2026-12-02 修订）
 
-调研确认 `@penguinharness/rsi-workbench`（`0.2.1`）当前仅读写本地工作台数据文件，未接入任何 RSI 路由。
+> 修订说明：原设计拟让内置 `@penguinharness/rsi-workbench` 的 Node 处理函数直读 `~/.penguin/rsi-server/admin-token` 调 `/admin/v1/*`。经安全复核，**该方案已废除**——Penguin 中已安装的工作台副本位于 Agent 可写目录 `agent_state/workbenches/`，且 handler 以非沙箱 Node 代码运行在主服务进程内，把全局 `admin-token` 交给工作台等价于向被测 Agent 暴露跨 Project 根凭据。详细融合规范见 [M2/M3 企业级融合规范](rsi-api-m3-fusion-spec.md)。
 
-后续 M3 对接时，不需要往 `packages/server` 加任何代理路由。
+M3 对接确立以下零侵入边界：
 
-- `packages/server/src/workbenches/harness-types.ts:91-93` 明确支持工作台的 Node 端处理函数 `WorkbenchMain.handle` 直接 `fetch("http://127.0.0.1:<port>")`。
-- 工作台前端 iframe 继续只访问相对路径 `../api/*`（规避浏览器跨机访问 `127.0.0.1` 失败以及 `workbenches/routes.ts:132-135` 剥离 `Authorization` 头的问题）。
-- 工作台 Node 端从 `~/.penguin/rsi-server/admin-token`（或配置项）读取 L3 Admin Bearer Token，向 `http://127.0.0.1:7373/admin/v1/*` 发起请求，完成来源管理、已入库会话浏览、Benchmark pin 冻结与 `VerificationProof` 签发。
+1. **独立 App Center 插件形态。** 以 `Prism-Shadow/penguin-harness-apps#48`（`@penguinharness/rsi-experiment-workbench`）演进为独立可选插件，不改动内置 `@penguinharness/rsi-workbench`（`workbenches/benchmark`），也不向 `packages/server` 新增 RSI 代理路由。
+2. **实验编排器下沉至 `packages/rsi-server`（L3）。** 四阶段实验状态机（基准、诊断、候选生成、盲测）、官方 Benchmark + `.rsi/` sidecar 管理、Ed25519 `VerificationProof` 签发与 SSE 运行事件流直接落地在 L3，提供受控的 `/console/v1/*` 端点；`packages/server/src/workbenches/harness-types.ts` 原生支持工作台 Node 侧 `fetch` 与 `WorkbenchResponse.stream`（SSE）透传。
+3. **作用域 `console` token 与传输隔离（方案 C）。**
+   - L3 在 `rsi_tokens` 新增 `role = "console"`，强制绑定 `(project_id, agent_id?)` 与细粒度 scopes（`experiment:read`、`experiment:run`、`skills:deploy_approved`、`skills:rollback`，默认不授予 `skills:override` 与 `tokens:manage`）。
+   - 工作台安装实例独立配置 `{ l3_url, console_token }`（或同机 `host.socketPath()`），缺配置直接 fail closed（503），非 loopback 地址强制 `https://`；前端 iframe 仍只访问相对路径 `../api/*`。
+   - 另行以独立小 PR（`PR-H1`）为 `WorkbenchRequest` 增加可选 `caller?: { userId, role, via }`，合入后工作台自动叠加 `human + owner` 前置拦截与审计 `actor` 记录，但 RSI 栈本身不依赖主仓改动即可保证核心安全边界。
 
 ## 7. 减法清单与 PR 拆分路线
 
@@ -267,14 +271,17 @@ packages/rsi-adapter/
 
 ```text
 upstream/main
-├── PR #1978 (docs/prfc-0028-rsi-api)   更新为独立进程 + /v1 路由 + 对称 L2 Adapter 规范
+├── PR #1978 (docs/prfc-0028-rsi-api)   独立进程 + /v1 路由 + Ed25519 VerificationProof 签名修订
 ├── PR #1979 (feat/rsi-api-landing)     同步改用 /v1、区分 L3 :7373 与 L2 :7374，并修复 5 处字段漂移
+├── PR-H1 (独立可选主仓 PR)              为 WorkbenchRequest 补可选 caller?: { userId, role, via }
 └── 运行时拆分（替代 22.9k 行的单个 PR #1985）
-    ├── PR-R1: packages/rsi-protocol（纯协议库 + 252 项单测，无服务端依赖）
-    │   ├── PR-R2: packages/rsi-server（L3 独立进程 + rsi.db 5 表 + blobs + /v1/traces/push + /admin/v1/*）
-    │   └── PR-R3: packages/rsi-adapter（L2 独立进程 + 3 表 Skill 账本 + Penguin 驱动 + 端到端闭环验证脚本）
-    │       └── M2 栈: 在 packages/rsi-adapter 内直接增加 codex 驱动（队列、app-server、hooks、eval.run）
-    │           └── M3 栈: L3 出站客户端、TTL GC、Benchmark pin、Proof 签发与 rsi-workbench Node 侧对接
+    ├── PR-R1: packages/rsi-protocol（纯协议库 + Ed25519 Proof 签发/验签 + 标准测试向量）
+    │   ├── PR-R2: packages/rsi-server（L3 独立进程 + rsi.db + blobs + /v1/traces/push + /admin/v1/*）
+    │   └── PR-R3: packages/rsi-adapter（L2 独立进程 + Skill 账本迁移至 stateDir + Penguin 驱动 + rollback 对账）
+    │       └── M2 栈: 在 packages/rsi-adapter 内新增 codex 驱动（吸收 UEP #3 Docker/eval.run/async job + 队列/app-server/hooks）
+    │           └── M3-PR1: L3 企业控制底座（AdapterClient HTTPS/SSRF + 加密 control token + console token + 审计日志 + TTL GC）
+    │               └── M3-PR2: L3 Ed25519 Proof 签发 + 官方 Benchmark/.rsi/ sidecar + 4 阶段实验编排 + /console/v1/* + SSE
+    │                   └── M3-PR3: 独立插件 @penguinharness/rsi-experiment-workbench（PR #48 接入 L3，补灰/黑盒与仅推模式）
 ```
 
 ## 8. 验收标准（实施阶段门禁）
@@ -282,7 +289,7 @@ upstream/main
 设计获批并开始实施后，所有改动须同时满足以下五项硬门禁。
 
 1. **零侵入检查。** `git diff upstream/main -- packages/server library/db library/project` 输出为空。
-2. **协议测试。** `pnpm --filter @prismshadow/rsi-protocol test` 全部通过（4 组 SHA-256 标准测试向量不变，因哈希域前缀不含 HTTP 路径）。
+2. **协议测试。** `pnpm --filter @prismshadow/rsi-protocol test` 全部通过（既有 PRFC-0028 标准测试向量不变，因哈希域前缀不含 HTTP 路径）。
 3. **L3 独立服务验证。** `pnpm --filter @prismshadow/rsi-server test` 全绿；空目录启动 `penguin-rsi-server serve` 能自动创建 `rsi.db`、`blobs/`、`server.lock` 与 `admin-token`，响应 `/healthz`、`/admin/v1/*` 与 `/v1/traces/push`。
 4. **L2 Penguin Adapter 验证。** `pnpm --filter @prismshadow/rsi-adapter test` 全绿；对真实临时 Penguin 数据目录跑通 `traces.list`、`traces.pull`、`traces.push -> L3`、`skills.pull`、带合法 `VerificationProof` 的 `skills.push`、断电重启后幂等重放与 `skills.rollback` 逐字节恢复。
 5. **跨平台工程门禁。** `pnpm format:check`、`pnpm lint`、`pnpm typecheck` 与 frozen-lockfile 安装全部通过，且 PR #1978 通过 `artspec check-rfcs`。

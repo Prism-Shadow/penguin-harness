@@ -1,55 +1,50 @@
 # RSI API 开发进度
 
-> 最后更新：2026-12-01（独立进程重构设计定稿）。改这张表的人顺手改这一行。
+> 最后更新：2026-12-02（锁定独立 App 插件形态 + L3 实验编排 + Ed25519 Proof + 企业安全边界）。改这张表的人顺手改这一行。
 
-这份文件只记状态和分工，不重复设计细节；细节看同目录下的计划、调研与验证文档。
+这份文件只记状态和分工，不重复设计细节；细节看同目录下的计划、规范与验证文档。
 
 ## 为什么计划文档在实现仓里
 
-这些文档原先放在 gitignored 的 `design/`，只有本机能看；设计仓 `penguin-harness-design` 用当前 token
-访问返回 404（私有或已迁移），协作方拿不到。为了让协作方 clone 下来就能读，2026-12-01 搬到
-`docs/rsi/`，和实现一起放在 `feat/rsi-api` 分支上。仓库原有规范是独立验证文档不进实现仓 diff，这个位置是有意为
-协作打破它的结果：随 #1985 的 diff 一起评审，需要时单独说明。
+这些文档原先放在 gitignored 的 `design/`，只有本机能看；设计仓 `penguin-harness-design` 用当前 token 访问返回 404（私有或已迁移），协作方拿不到。为了让协作方 clone 下来就能读，搬到 `docs/rsi/`，和实现一起放在 `feat/rsi-api` 分支上，随评审一并推进，需要时单独说明。
 
 ## 里程碑
 
-| 里程碑 | 范围 | 载体 | 状态（2026-12-01） |
+| 里程碑 | 范围 | 载体 | 状态（2026-12-02） |
 | --- | --- | --- | --- |
-| M0 | PRFC-0028 规范定稿（已修订为独立进程 + `/v1` 路由 + 对称 L2 Adapter） | `rfcs/PRFC-0028-rsi-api.md` 与 `.zh.md`，分支 `docs/prfc-0028-rsi-api` | PR [#1978](https://github.com/Prism-Shadow/penguin-harness/pull/1978) OPEN，已按独立进程方向修订草案，待评审 |
-| M1 | 协议核心、独立 L3 进程 `packages/rsi-server`、独立 L2 进程 `packages/rsi-adapter`（Penguin 驱动） | 分支 `feat/rsi-api`（设计稿见 `rsi-api-standalone-design.md`） | 架构调整方案已落盘，待评审确认后将现有 PR [#1985](https://github.com/Prism-Shadow/penguin-harness/pull/1985) 剥离 `packages/server` 并拆分为独立进程 PR 栈 |
-| M1 展示页 | `/rsi-api` 协议展示页 | 分支 `feat/rsi-api-landing` | PR [#1979](https://github.com/Prism-Shadow/penguin-harness/pull/1979) OPEN，待同步更新为独立进程端口（`:7373` / `:7374`）与 `/v1` 路由 |
-| M2 | Codex CLI `0.172.0` 驱动（并入 `packages/rsi-adapter`） | 仅计划，代码未开工 | `rsi-api-next-steps-plan.md` 阶段 B（架构已对齐独立 Adapter 包） |
-| M3 | Benchmark 冻结 pin、`VerificationProof` 签发、Workbench Node 侧直连 `:7373` 联调 | 仅计划，代码未开工 | `rsi-api-next-steps-plan.md` 阶段 C |
+| M0 | PRFC-0028 规范定稿（独立进程 + `/v1` + 对称 L2 + Ed25519 `VerificationProof` 签名） | `rfcs/PRFC-0028-rsi-api.md` 与 `.zh.md`，分支 `docs/prfc-0028-rsi-api` | PR [#1978](https://github.com/Prism-Shadow/penguin-harness/pull/1978) OPEN；待补入 Ed25519 签名校验步骤与 M0 外部 AMCP 样例映射后评审 |
+| M1 | `packages/rsi-protocol`、独立 L3 `packages/rsi-server`（`:7373`）、独立 L2 `packages/rsi-adapter`（`:7374` + Penguin 驱动） | 分支 `feat/rsi-api`（`c092c6a1f` 等，设计见 `rsi-api-standalone-design.md`） | **已落地**：`packages/server`、`library/db`、`library/project` 相对 `upstream/main` 零侵入；Ed25519 签发/验签、`skills.rollback` intent 对账与 `trusted_proof_keys` 门禁已补齐（281 项协议测试全绿），待拆为 `PR-R1/R2/R3` 提交评审 |
+| M1 展示页 | `/rsi-api` 协议展示页 | 分支 `feat/rsi-api-landing` | PR [#1979](https://github.com/Prism-Shadow/penguin-harness/pull/1979) OPEN；`95baec322` 已同步 `/v1` 与 `:7373`/`:7374`，待对齐协议字段后评审合并 |
+| M2 | Codex CLI `0.172.0` 驱动（并入 `packages/rsi-adapter`，吸收 `universal-evolution-protocol#3`） | `packages/rsi-adapter`（队列 + app-server + hooks + Docker/bwrap `eval.run` + 异步 job） | **M2-PR1/M2-PR2 已落地**：持久队列、rollout 增量游标、capture/deliver、app-server 读取与 19 类 ThreadItem 归一化（46 项包测试全绿）；M2-PR3 hooks/shim 与 M2-PR4 隔离 `eval.run`/异步 job 待开工 |
+| M3 | L3 企业控制底座（HTTPS/SSRF/加密凭据/作用域 `console` token/GC/Ed25519 Proof）+ 四阶段实验编排（`/console/v1/*` + SSE）+ 独立工作台插件（`penguin-harness-apps#48` 演进） | `packages/rsi-server` + `penguin-harness-apps`（`plugins/rsi-experiment-workbench`）+ 可选主仓小 PR `PR-H1` | **M3-PR1/M3-PR2 已落地**：AdapterClient HTTPS/SSRF、AES-256-GCM 凭据、作用域 `console` token、审计与 TTL GC、Ed25519 Proof 签发、官方 Benchmark + `.rsi/` sidecar、四阶段编排与 SSE（52 项包测试全绿）；M3-PR3 待 `#48` 演进，`PR-H1` 未做 |
 
-M0 里有一项不是任务、是缺输入：PRFC-0028 把外部 AMCP 样例到 `AmspRecord` 的映射标为 M0 阻塞输入，
-仓库内没有样例，所以在拿到样例前 M2 的 AMCP 部分无法收口（见 PRFC-0028 第 359 行附近的未决项）。
+M0 里有一项不是任务、是缺输入：PRFC-0028 把外部 AMCP 样例到 `AmspRecord` 的映射标为 M0 阻塞输入，仓库内没有样例，所以在拿到样例前 M2 的 AMCP 部分无法收口（见 PRFC-0028 第 359 行附近的未决项）。
 
 ## 当前卡点
 
-1. **架构方向已决定改为独立进程（待设计评审后动手重构）。** 团队决定不再将 RSI API 做进 Penguin 服务端（`packages/server`）与 `web.db`，改按 `rsi-api-standalone-design.md` 拆为独立 L3 进程 `packages/rsi-server`（`:7373`）与独立 L2 进程 `packages/rsi-adapter`（`:7374`，内置 Penguin 驱动，M2 直接加 Codex 驱动），路由前缀改为 `/v1/*`。原 `#1985` 中的服务端侵入改动将在重构阶段全部撤回。
-2. **上游没有写权限。** fork 对 `Prism-Shadow/penguin-harness` 只有 pull，三个 PR 的合并都只能等上游。
-3. **#1985 需拆分为独立小 PR。** 按 `rsi-api-standalone-design.md` §7.2 拆为 `packages/rsi-protocol`、`packages/rsi-server`、`packages/rsi-adapter` 三个聚焦 PR，避免单 PR 22.9k 行难以评审。
+1. **上游没有写权限。** fork 对 `Prism-Shadow/penguin-harness` 只有 pull，规范/展示页/运行时 PR 的合并都只能等上游审核。
+2. **PR 栈拆包。** M1 独立进程重构与签名/对账加固已在 `feat/rsi-api` 工作区落地并恢复主仓零改动，待按 `PR-R1`（`rsi-protocol` + Ed25519）、`PR-R2`（`rsi-server`）、`PR-R3`（`rsi-adapter` + 备份目录迁至 `<stateDir>` + rollback 对账）拆分推送，避免超大单 PR 阻塞评审。
+3. **M2/M3 剩余执行项。** M2-PR1/PR2 与 M3-PR1/PR2 已落地；待将 UEP #3 的 Docker/async eval 迁入 `packages/rsi-adapter`（M2-PR4）、补 M2-PR3 hooks/shim，并将 `penguin-harness-apps#48` 改造为直连 L3 `/console/v1/*`（M3-PR3）。
 4. **AMCP 样例没有来源。** 见上节，M2 的 AMCP 映射等外部输入。
 
 ## 文档索引
 
 | 文件 | 内容 |
 | --- | --- |
-| `rsi-api-standalone-design.md` | **最新架构设计**：独立 L3 进程 `packages/rsi-server`、独立 L2 进程 `packages/rsi-adapter`（A 方案 Penguin 驱动）、`/v1` 路由、存储拆分、减法清单与 PR 拆分 |
-| `rsi-api-implementation-plan.md` | 早期内嵌 server 版的实现笔记（保留作历史对照；进程与路由落点以 `rsi-api-standalone-design.md` 为准） |
-| `rsi-api-m1-verification.md` | M1 已实现范围、未实现的 4 个接口、提交栈、测试结果、Codex 六阶段闭环实测 |
+| `rsi-api-standalone-design.md` | **M1 已落地架构设计**：独立 L3 `packages/rsi-server`、独立 L2 `packages/rsi-adapter`、`/v1` 路由、存储拆分与 §6 安全修订 |
+| `rsi-api-m3-fusion-spec.md` | **M2/M3 企业级融合规范（最新）**：融合 PR #48 与 UEP PR #3 的边界、Ed25519 Proof 签名、方案 C 授权（`console` token + `PR-H1`）、跨机安全与 `/console/v1/*` 契约 |
+| `rsi-api-implementation-plan.md` | 早期内嵌 server 版的实现笔记（仅作历史对照；进程与路由落点以 `rsi-api-standalone-design.md` 与 `rsi-api-m3-fusion-spec.md` 为准） |
+| `rsi-api-m1-verification.md` | 早期内嵌 M1 验证记录（历史对照；当前代码结构已由 `c092c6a1f` 迁移为独立进程包） |
 | `rsi-api-m2-research.md` | M2 前置调研：Codex CLI 实测结论、推荐架构、风险、实施切分 |
-| `rsi-api-m2-proposal.md` | M2 实施工单：包与入口、快照口径、交付语义、归一化金样、控制接口 |
+| `rsi-api-m2-proposal.md` | M2 实施工单：持久队列、快照口径、交付语义、归一化金样、控制接口（具体包路径统一并入 `packages/rsi-adapter`） |
 | `rsi-api-m2-spike-report.md` | M2 Phase 0 三个 spike 的实测数据 |
-| `rsi-api-next-steps-plan.md` | 13 个 PR 的执行顺序、依赖图、人工评审门禁、待拍板项 |
+| `rsi-api-next-steps-plan.md` | 当前可执行的分阶段 PR 栈、依赖图、门禁与已拍板/待拍板项 |
 | `rsi-m2-bench.py` | 大 rollout 读取阈值压测脚本 |
 
 ## 协作约定
 
 - 分支名 `feat/<topic>`、`fix/<topic>`、`docs/<topic>`，PR 的 base 指 `main`，squash 合并。
-- 集成分支是 fork 上的 `feat/rsi-api`：只有它的 owner 直接推，其他人从它切分支后 PR 回它（跨 fork
-  到 fork 分支是支持的），合入后由 owner 统一推上游。
-- 环境：Node ≥ 24、pnpm 11.18.0，`pnpm install`；`pnpm dev` 开 http://localhost:7365，数据根
-  `~/.penguin/dev-data`，不要指向 `~/.penguin/data`（那里是真实 Agent 与密钥）。
-- 提交前跑 `pnpm lint`、`pnpm typecheck`，加上改动包相关的 `pnpm test`；文案与 changelog 按仓库既有约定。
+- 集成分支是 fork 上的 `feat/rsi-api`：只有它的 owner 直接推，其他人从它切分支后 PR 回它（跨 fork 到 fork 分支是支持的），合入后由 owner 统一推上游。
+- 环境：Node ≥ 24、pnpm 11.18.0，`pnpm install`；`pnpm dev` 开 `http://localhost:7365`，数据根 `~/.penguin/dev-data`，不要指向 `~/.penguin/data`（那里是真实 Agent 与密钥）。
+- 提交前跑 `pnpm lint`、`pnpm typecheck`，加上改动包相关的 `pnpm test`；涉及主仓零侵入约束时确认 `git diff upstream/main -- packages/server library/db library/project` 为空；文案与 changelog 按仓库既有约定。
 - 进度表谁改谁负责：动里程碑或卡点，就在同一个 PR 里更新上表与日期。
