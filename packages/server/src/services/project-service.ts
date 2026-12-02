@@ -6,13 +6,11 @@
  * and ports by hand and re-exports the moved shapes for the server's own import paths.
  */
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
-import { provisionProjectAgents } from "@prismshadow/penguin-core";
 import type { Paths } from "../hmr/capabilities.js";
 import type { AppSeeds } from "./app-seeds.js";
 import { recordMigrated } from "./rsi-workbench-migration.js";
 import type {
   Access,
-  AgentIndex,
   Members,
   ProjectConfigStore,
   ProjectLifecycle,
@@ -34,7 +32,6 @@ export class ProjectServiceProvider {
   @Use() private readonly users!: Users;
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
-  @Use() private readonly agents!: AgentIndex;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   /** The scope domain: the cascade driver and the root-scope answerer (PRFC-0029). */
   @Use() private readonly scopeLifecycle!: ScopeLifecycle;
@@ -53,7 +50,6 @@ export class ProjectServiceProvider {
       users: this.users,
       projects: this.projects,
       members: this.members,
-      agents: this.agents,
       projectConfig: this.projectConfig,
       scopeLifecycle: this.scopeLifecycle,
       scopeRegistry: this.scopeRegistry,
@@ -62,7 +58,6 @@ export class ProjectServiceProvider {
           recordMigrated(this.dataMigrations, projectId, at),
       },
       appSeeds: this.appSeeds,
-      provisionAgents: provisionProjectAgents,
     });
     this.ProjectLifecycle = this.ProjectService;
   }

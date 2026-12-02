@@ -13,7 +13,6 @@
 import type {
   ProjectRole,
   Access,
-  AgentIndex,
   Members,
   ProjectConfigStore,
   ProjectLifecycle,
@@ -70,7 +69,6 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly users!: Users;
   @Use() private readonly projects!: Projects;
   @Use() private readonly members!: Members;
-  @Use() private readonly agents!: AgentIndex;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   /**
    * The scope domain's services, as the cascade driver and the root-scope answerer
@@ -83,15 +81,6 @@ export class ProjectService implements ProjectLifecycle {
   @Use() private readonly dataMigrations!: ProjectDataMigrationLedger;
   /** The seeds built-in plugins ship for their system apps' data, written once at creation. */
   @Use() private readonly appSeeds!: ProjectAppSeeds;
-  /**
-   * The Project preset writer, injected by the assembly: the host's core instance owns the
-   * plugin library host a hot-pushed platform configures — a library-bundled core would
-   * preset from its own unconfigured defaults (`No plugin library`).
-   */
-  private readonly provisionAgents!: (opts: {
-    root: string;
-    projectId: string;
-  }) => Promise<string[]>;
 
   // Access control lives in ProjectAccess (access.ts); these delegate so
   // in-package callers keep one entry point.
@@ -187,7 +176,6 @@ export class ProjectService implements ProjectLifecycle {
       // The presets' promotions live in web.db, keyed to the row inserted above (and removed
       // with it by the rollback below).
       await this.projectConfig.seedPresetPromotions(projectId);
-      await this.provisionProjectDefaults(projectId);
     } catch (err) {
       this.projects.delete(projectId);
       await fs
@@ -241,9 +229,7 @@ export class ProjectService implements ProjectLifecycle {
     }
     const projectId = DEFAULT_PROJECT_ID;
     const adopted = await dirExists(projectDir(this.root, projectId));
-    // Initialize the built-in Agent (loaded without overwriting if it already exists); this also
-    // ensures the directory exists.
-    await this.provisionProjectDefaults(projectId);
+    await fs.mkdir(projectDir(this.root, projectId), { recursive: true });
     // A directory made just now is in the Self-Evolution Workbench's shape; an adopted one may be
     // older, and the startup migration looks at it.
     if (!adopted) this.dataMigrations.recordMigrated(projectId, new Date().toISOString());
@@ -374,7 +360,6 @@ export class ProjectService implements ProjectLifecycle {
    */
   private async removeProjectData(projectId: string, dir?: string): Promise<void> {
     this.projects.delete(projectId);
-    this.agents.deleteByProject(projectId);
     await fs.rm(dir ?? projectDir(this.root, projectId), { recursive: true, force: true });
   }
 
@@ -427,24 +412,5 @@ export class ProjectService implements ProjectLifecycle {
       throw new HttpError(404, "member_not_found", `This Project has no member: ${targetUserId}.`);
     }
     this.members.delete(projectId, targetUserId);
-  }
-
-  /**
-   * The Project's built-in Agent; existing directories are adopted, never overwritten. The
-   * built-in Agent (the sole one, default_agent) is initialized if its directory is empty,
-   * otherwise loaded, and indexed: createdAt increments by 1ms in preset order, so built-in
-   * Agents stably sort first; other Agents backfilled by directory scanning are sorted by
-   * their own createdAt and are outside the scope of this guarantee.
-   */
-  private async provisionProjectDefaults(projectId: string): Promise<void> {
-    const agentIds = await this.provisionAgents({ root: this.root, projectId });
-    const base = Date.now();
-    agentIds.forEach((agentId, i) => {
-      this.agents.insertOrIgnore({
-        projectId,
-        agentId,
-        createdAt: new Date(base + i).toISOString(),
-      });
-    });
   }
 }

@@ -65,7 +65,6 @@
       "@prismshadow/penguin-library-scope/scope": ["../scope/src/scope.ts"],
       "@prismshadow/penguin-library-scope/server-identity": ["../scope/src/server-identity.ts"],
       "@prismshadow/penguin-library-messaging/mask": ["../messaging/src/mask.ts"],
-      "@prismshadow/penguin-library-agent/workbench-dirs": ["../agent/src/workbench-dirs.ts"],
       "@prismshadow/penguin-library-observability": ["../observability/src/index.ts"],
       "@prismshadow/penguin-library-session/mtime-gate": ["../session/src/mtime-gate.ts"],
       "@prismshadow/penguin-library-organization": ["../organization/src/index.ts"],

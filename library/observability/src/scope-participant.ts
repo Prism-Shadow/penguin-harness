@@ -1,12 +1,4 @@
-/**
- * The observability domain's stake in a scope's deletion (PRFC-0029's lifecycle slot):
- * the usage rows and recorded errors are the domain's own data, so the cleanup moves here
- * — the owner drives the cascade through ScopeLifecycle without naming any holder.
- *
- * The participant runs in the deleting phase, before the owner removes the scope's own
- * data. Nothing here grants or checks access (PRFC-0026): whoever drove the cascade has
- * already established the right to delete.
- */
+/** Deletes usage and error records belonging to a deleting Project scope. */
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
 import { scopeContainerOf } from "@prismshadow/penguin-library-scope/scope";
