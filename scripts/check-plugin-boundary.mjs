@@ -433,10 +433,23 @@ function unwrapExpr(expr) {
   return cur;
 }
 
+function staticStringOf(expr) {
+  const e = unwrapExpr(expr);
+  if (ts.isStringLiteral(e) || ts.isNoSubstitutionTemplateLiteral(e)) return e.text;
+  return null;
+}
+
+function staticPropertyNameOf(prop) {
+  if (ts.isIdentifier(prop)) return prop.text;
+  if (ts.isStringLiteral(prop) || ts.isNoSubstitutionTemplateLiteral(prop)) return prop.text;
+  if (ts.isComputedPropertyName(prop)) return staticStringOf(prop.expression) ?? undefined;
+  return undefined;
+}
+
 function bindingPropertyOf(element) {
   const prop = element.propertyName;
   if (prop === undefined) return ts.isIdentifier(element.name) ? element.name.text : undefined;
-  return ts.isIdentifier(prop) || ts.isStringLiteral(prop) ? prop.text : undefined;
+  return staticPropertyNameOf(prop);
 }
 
 function collectPatternNames(pattern, out) {
@@ -456,11 +469,13 @@ const isFunctionBoundary = (node) =>
   ts.isMethodDeclaration(node) ||
   ts.isConstructorDeclaration(node) ||
   ts.isGetAccessorDeclaration(node) ||
-  ts.isSetAccessorDeclaration(node);
+  ts.isSetAccessorDeclaration(node) ||
+  ts.isClassStaticBlockDeclaration(node);
 
 const isScopeBoundary = (node) =>
   ts.isBlock(node) ||
   isFunctionBoundary(node) ||
+  ts.isClassExpression(node) ||
   ts.isCatchClause(node) ||
   ts.isCaseBlock(node) ||
   ts.isForStatement(node) ||
@@ -525,8 +540,14 @@ function resourcesClaimCallsOf(setup) {
     if (isScopeBoundary(node)) {
       cur = makeScope(scope, isFunctionBoundary(node));
       scopeOfNode.set(node, cur);
+      if (ts.isClassExpression(node) && node.name !== undefined) {
+        declareIn(cur, node.name.text, false);
+      }
       if (node !== setup && isFunctionBoundary(node)) {
-        for (const p of node.parameters) {
+        if (ts.isFunctionExpression(node) && node.name !== undefined) {
+          declareIn(cur, node.name.text, false);
+        }
+        for (const p of node.parameters ?? []) {
           const names = [];
           collectPatternNames(p.name, names);
           for (const n of names) declareIn(cur, n, false);
@@ -548,6 +569,12 @@ function resourcesClaimCallsOf(setup) {
     }
     ts.forEachChild(node, (child) => buildScopes(child, cur));
   };
+  for (const p of setup.parameters) {
+    const names = [];
+    collectPatternNames(p.name, names);
+    for (const n of names) declareIn(rootScope, n, false);
+    if (p.initializer !== undefined) buildScopes(p.initializer, rootScope);
+  }
   buildScopes(setup.body, rootScope);
 
   // Helper to compute the may-alias bitmask of an expression in a lexical scope.
@@ -569,15 +596,38 @@ function resourcesClaimCallsOf(setup) {
       return maskOfExpr(e.left, scope) | maskOfExpr(e.right, scope);
     }
     if (ts.isBinaryExpression(e) && ASSIGN_TOKENS.has(e.operatorToken.kind)) {
+      if (
+        e.operatorToken.kind === ts.SyntaxKind.BarBarEqualsToken ||
+        e.operatorToken.kind === ts.SyntaxKind.QuestionQuestionEqualsToken
+      ) {
+        return maskOfExpr(e.left, scope) | maskOfExpr(e.right, scope);
+      }
       return maskOfExpr(e.right, scope);
+    }
+    if (ts.isObjectLiteralExpression(e)) {
+      // Object spread `{ ...ctx }` copies own `resources` unless explicitly overridden later.
+      let spreadMask = BINDING.OPAQUE;
+      for (const prop of e.properties) {
+        if (ts.isSpreadAssignment(prop)) {
+          if ((maskOfExpr(prop.expression, scope) & BINDING.CONTEXT) !== 0) {
+            spreadMask |= BINDING.CONTEXT;
+          }
+        } else if (
+          (ts.isPropertyAssignment(prop) || ts.isShorthandPropertyAssignment(prop)) &&
+          staticPropertyNameOf(prop.name) === "resources"
+        ) {
+          spreadMask = BINDING.OPAQUE;
+        }
+      }
+      return spreadMask;
     }
     let propName = null;
     let receiver = null;
     if (ts.isPropertyAccessExpression(e)) {
       propName = e.name.text;
       receiver = e.expression;
-    } else if (ts.isElementAccessExpression(e) && ts.isStringLiteral(e.argumentExpression)) {
-      propName = e.argumentExpression.text;
+    } else if (ts.isElementAccessExpression(e)) {
+      propName = staticStringOf(e.argumentExpression);
       receiver = e.expression;
     }
     if (propName !== null && receiver !== null) {
@@ -614,7 +664,8 @@ function resourcesClaimCallsOf(setup) {
           resourcesExtracted = true;
         }
         if ((mask & BINDING.RESOURCES) !== 0 && prop === "claim") next |= BINDING.CLAIM;
-        joinPattern(el.name, next, scope);
+        if (el.initializer !== undefined) next |= maskOfExpr(el.initializer, scope);
+        joinPattern(el.name, next, scope, el.initializer ?? null);
       }
       for (const el of pattern.elements) {
         if (el.dotDotDotToken !== undefined) {
@@ -636,17 +687,27 @@ function resourcesClaimCallsOf(setup) {
           arrEls !== null && el.dotDotDotToken === undefined && idx < arrEls.length
             ? arrEls[idx]
             : null;
-        const elMask =
+        let elMask =
           elExpr !== null && !ts.isOmittedExpression(elExpr) && !ts.isSpreadElement(elExpr)
             ? maskOfExpr(elExpr, scope)
             : BINDING.OPAQUE;
-        joinPattern(el.name, elMask, scope, elExpr);
+        if (el.initializer !== undefined) elMask |= maskOfExpr(el.initializer, scope);
+        joinPattern(el.name, elMask, scope, elExpr ?? el.initializer ?? null);
       });
     }
   };
 
   const joinTarget = (lhs, mask, scope, rhsExpr = null) => {
     const target = unwrapExpr(lhs);
+    if (ts.isBinaryExpression(target) && target.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      joinTarget(
+        target.left,
+        mask | maskOfExpr(target.right, scope),
+        scope,
+        rhsExpr ?? target.right,
+      );
+      return;
+    }
     if (ts.isIdentifier(target)) {
       joinId(resolveIn(scope, target.text), mask);
     } else if (ts.isObjectLiteralExpression(target)) {
@@ -662,8 +723,7 @@ function resourcesClaimCallsOf(setup) {
           if ((mask & BINDING.RESOURCES) !== 0 && pName === "claim") next |= BINDING.CLAIM;
           joinId(resolveIn(scope, pName), next);
         } else if (ts.isPropertyAssignment(prop)) {
-          const pName =
-            ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : null;
+          const pName = staticPropertyNameOf(prop.name) ?? null;
           let next = BINDING.OPAQUE;
           if ((mask & BINDING.CONTEXT) !== 0 && pName === "resources") {
             next |= BINDING.RESOURCES;
@@ -708,7 +768,9 @@ function resourcesClaimCallsOf(setup) {
   // Phase 2: monotonic fixed-point propagation over the setup AST.
   const propagate = (node, scope) => {
     const cur = scopeOfNode.get(node) ?? scope;
-    if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
+    if (ts.isParameter(node) && node.initializer !== undefined) {
+      joinPattern(node.name, maskOfExpr(node.initializer, cur), cur, node.initializer);
+    } else if (ts.isVariableDeclaration(node) && node.initializer !== undefined) {
       joinPattern(node.name, maskOfExpr(node.initializer, cur), cur, node.initializer);
     } else if (ts.isBinaryExpression(node) && ASSIGN_TOKENS.has(node.operatorToken.kind)) {
       joinTarget(node.left, maskOfExpr(node.right, cur), cur, node.right);
@@ -733,6 +795,7 @@ function resourcesClaimCallsOf(setup) {
 
   do {
     changed = false;
+    for (const p of setup.parameters) propagate(p, rootScope);
     propagate(setup.body, rootScope);
   } while (changed);
 
@@ -751,11 +814,8 @@ function resourcesClaimCallsOf(setup) {
         if (ts.isPropertyAccessExpression(callee)) {
           name = callee.name.text;
           receiver = callee.expression;
-        } else if (
-          ts.isElementAccessExpression(callee) &&
-          ts.isStringLiteral(callee.argumentExpression)
-        ) {
-          name = callee.argumentExpression.text;
+        } else if (ts.isElementAccessExpression(callee)) {
+          name = staticStringOf(callee.argumentExpression);
           receiver = callee.expression;
         }
         if (
@@ -770,6 +830,9 @@ function resourcesClaimCallsOf(setup) {
     }
     ts.forEachChild(node, (child) => collectCalls(child, cur));
   };
+  for (const p of setup.parameters) {
+    if (p.initializer !== undefined) collectCalls(p.initializer, rootScope);
+  }
   collectCalls(setup.body, rootScope);
   return calls;
 }

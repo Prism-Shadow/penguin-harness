@@ -1370,4 +1370,57 @@ describe("R7 fixes (assignment aliases & standalone initializer-free var shadow)
       );
     }
   });
+
+  it("R12 MAJOR-1 & MAJOR-2: logical assignment results, parameter defaults, pattern defaults, setup parameter defaults, object spread, and static computed keys", () => {
+    const mustFlag = [
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        "  let resources: any = ctx.resources;",
+        "  const alias = (resources ||= { claim: () => undefined });",
+        '  alias.claim("id");',
+        "} }",
+      ],
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        '  const run = (r = ctx.resources) => r.claim("id");',
+        "  run();",
+        "} }",
+      ],
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        "  const [r = ctx.resources] = [undefined];",
+        '  r.claim("id");',
+        "} }",
+      ],
+      ['export class DemoModule { setup(ctx: any, _x = ctx.resources.claim("id")) { void _x; } }'],
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        '  const copy = { ...ctx }; copy.resources.claim("id");',
+        "} }",
+      ],
+      ["export class DemoModule { setup(ctx: any) {", '  ctx[`resources`].claim("id");', "} }"],
+      [
+        "export class DemoModule { setup(ctx: any) {",
+        '  const { ["resources"]: r } = ctx; r.claim("id");',
+        "} }",
+      ],
+    ];
+    for (const lines of mustFlag) {
+      const v = scanDemo(lines);
+      assert.ok(
+        v.some((x) => x.rule === "no-direct-resources-claim"),
+        `expected violation for:\n${lines.join("\n")}`,
+      );
+    }
+
+    // Named class expression self-name shadow must NOT false-positive.
+    const safe = scanDemo([
+      "export class DemoModule { setup(ctx: any) {",
+      "  const res = ctx.resources;",
+      "  const C = class res { static claim() {} static run() { res.claim(); } };",
+      "  void C;",
+      "} }",
+    ]);
+    assert.equal(safe.length, 0);
+  });
 });
