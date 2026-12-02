@@ -30,6 +30,7 @@ import {
   Proxy,
   ResourceGroups,
 } from "./hmr/capabilities.js";
+import { StartupHooksProvider, StartupHooks } from "./runtime/startup-hooks.js";
 import { ScryptHasher, PasswordHasher } from "@prismshadow/penguin-library-auth/password";
 import { LiveStreamRegistry, LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import { Messaging, MessagingTaskRunner } from "@prismshadow/penguin-library-messaging/bridge";
@@ -130,7 +131,7 @@ import { SandboxModule } from "./sandbox/service.js";
 import { SandboxSettings } from "./sandbox/settings-store.js";
 import { SandboxSettingsStatus } from "./sandbox/settings-status.js";
 import { SchedulerRoutes } from "./http/routes/schedules.js";
-import { Machines, MachinesModule } from "./machines/service.js";
+import { MachinesModule } from "./machines/service.js";
 import { OrganizationModule, OrgScheduler, OrgService } from "./runtime/organization/service.js";
 import { OrgRoutes } from "./http/routes/organizations.js";
 import { OrgRuns, OrgSessions } from "@prismshadow/penguin-library-organization/runtime/deps";
@@ -200,7 +201,6 @@ import { ModelOAuth, ModelProviderAuthTokens } from "@prismshadow/penguin-librar
 import {
   AgentState,
   Schedules,
-  Scheduling,
   SessionDrivers,
   SessionIndex,
   SessionOrigins,
@@ -247,61 +247,18 @@ import { AgentApiModule } from "./amsp/module.js";
  */
 
 /**
- * The App-wide steps that need the whole business tree up, as a component of its own:
- * requiring what it sweeps puts it after those nodes in dependency order, and typed by
- * their classes — nothing reaches into a sibling by name.
+ * The App-wide steps that need the whole business tree up: each domain contributes its own
+ * first pass to the `StartupHooks` slot (runtime/startup-hooks.ts), and this component —
+ * created last, after every child — runs them. It names no business domain: the only
+ * capability it requires is the runtime's own slot, so a new domain hooks the boot without
+ * this file ever naming it.
  */
 @Component()
 export class Startup {
-  @Use() private readonly scheduler!: Scheduling;
-  @Use() private readonly orgScheduler!: OrgScheduler;
-  @Use() private readonly sessionService!: SessionServiceIface;
-  @Use() private readonly machines!: Machines;
-  @Use() private readonly errors!: Errors;
-  @Use() private readonly projectConfig!: ProjectConfigStore;
-  @Use() private readonly agents!: AgentLifecycle;
+  @Use() private readonly startupHooks!: StartupHooks;
 
   async setup() {
-    // Every Project's config through the server's read path once, before anything opens one:
-    // its one-time migrations (core's, and the server's own that need the catalog) write back
-    // there, and a Session the schedulers resume reads its file with core's loader, which runs
-    // only core's. A failure must not block the boot; each file is read again, and written
-    // back, at its next read through the server. Goes with the migrations at 0.3.0.
-    await this.projectConfig.migrateStoredConfigs().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "config_migration_failed" });
-    });
-    // Schedule scheduler: startup reconciliation (missed, don't backfill) + periodic scan; and
-    // company mode's scheduler, with the same lifetime and the same startup rule (reconcile
-    // once, no backfill), only active while this App is. Neither first pass is on the boot
-    // path: a pass can fire a missed slot, and a fire can reach the network (a model's
-    // credential refresh) before it is queued — the port is announced and local pages are
-    // served without waiting on it. Each pass still runs, here, as the platform comes up.
-    void this.scheduler.start().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "scheduler_start_failed" });
-    });
-    void this.orgScheduler.start().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "org_scheduler_start_failed" });
-    });
-    // Startup adoption sweep: fold Trace-only Sessions into the index. Fire-and-forget —
-    // a broken trace shard must not block the boot.
-    void this.sessionService.adoptUnmanagedTraceSessions().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "trace_adoption_failed" });
-    });
-    // Deleted Agents whose files a stopped process had not finished removing: removed now, in
-    // the background, the way the delete itself removes them.
-    void this.agents.resumeDeletions().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "agent_purge_failed" });
-    });
-    // Machines, in one sweep (machines/service.ts start()): a push here is a push everywhere,
-    // so this App booting hands the same build on to any machine still carrying a different
-    // one, and then re-holds every connection the record says was held — the generation
-    // before closed what it opened on its way out. Without this, every push and every
-    // restart leaves each machine disconnected until someone connects it by hand.
-    // Fire-and-forget for the same reason as the adoption sweep: a host that is slow to
-    // answer must not hold up the App that serves everything else.
-    void this.machines.start().catch((err: unknown) => {
-      this.errors.record({ source: "process", err, code: "machines_reconnect_failed" });
-    });
+    await this.startupHooks.run();
   }
 }
 
@@ -327,6 +284,7 @@ export class Startup {
     SystemClock,
     ConfigPaths,
     RootDataLayout,
+    StartupHooksProvider,
   ],
   exports: [
     Config,
@@ -343,6 +301,7 @@ export class Startup {
     Clock,
     Paths,
     DataLayout,
+    StartupHooks,
   ],
 })
 export class RuntimeModule {}
@@ -425,7 +384,6 @@ export class ProjectsModule {}
     SessionDrivers,
     AgentState,
     Schedules,
-    Scheduling,
     Sessions,
     SessionServiceIface,
     SessionEnv,
@@ -668,11 +626,11 @@ export class PluginModulesModule {}
     CompanyModule,
     ApiModule,
     PluginLibraryModule,
+    MachinesModule,
     PluginModulesModule,
     SandboxModule,
     SandboxSettingsModule,
     TerminalModule,
-    MachinesModule,
     TerminalRelay,
     SessionForwardRoutes,
     HistoryRoutes,

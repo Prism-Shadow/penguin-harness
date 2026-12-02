@@ -58,6 +58,12 @@ export abstract class PluginClock {
   abstract now(): Date;
 }
 
+/** This server's machine identity (the server's `MachinesRepo` satisfies it structurally): the id minted on the data root's first boot, stable ever after. `plugin-modules` writes its own `[plugins.<machineId>]` table with it — the server owns where the id lives, the plugin domain only reads it through this face. */
+@Interface()
+export abstract class PluginMachineId {
+  abstract ownId(): string;
+}
+
 /**
  * The server's own platform facts the plugin loader reads: where a pushed bundle's assets are
  * unpacked (the server's `unpackedAssetsDir`), and the platform's own interface table

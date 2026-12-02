@@ -34,7 +34,12 @@ import type {
   AmspRecord,
   PartialModelPayload,
 } from "@prismshadow/penguin-core";
-import type { ChannelEvent } from "./channel.js";
+import type {
+  ChannelEvent,
+  LiveTail,
+  LiveRun,
+  RunStart,
+} from "@prismshadow/penguin-library-session";
 
 type PartialKind = PartialModelPayload["type"];
 
@@ -114,7 +119,6 @@ interface RunLog {
 /** The live fragment log and its shapes moved to @prismshadow/penguin-library-session
  * (the AgentState closed shape reaches them); re-exported here for the existing import paths. */
 export type { LiveTail, LiveRun, RunStart };
-import type { LiveTail, LiveRun, RunStart } from "@prismshadow/penguin-library-session";
 
 /**
  * The digest a record's envelope (its JSON) is compared by: a run's user inputs can carry

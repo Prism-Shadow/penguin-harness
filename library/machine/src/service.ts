@@ -892,6 +892,11 @@ export class MachinesService {
     return { refused };
   }
 
+  /** This machine's own id: minted by the repo on the data root's first boot, stable ever after. */
+  ownId(): string {
+    return this.#machineId;
+  }
+
   /** Drops a machine from a Project. The program stays installed; only the membership goes. */
   release(projectId: string, address: string): void {
     this.#setMember(projectId, address, false);
@@ -3873,6 +3878,14 @@ export abstract class Machines {
       why: MachineUseRefusal;
     }[];
   };
+
+  /**
+   * This machine's own id, minted on the data root's first boot and stable ever after —
+   * the id every stored reference to this machine points at, here and on the machines it
+   * reaches. Face for the other domains (the plugin-modules service writes its own
+   * `[plugins.<machineId>]` table with it); the repo stays this package's.
+   */
+  abstract ownId(): string;
 }
 
 /**
