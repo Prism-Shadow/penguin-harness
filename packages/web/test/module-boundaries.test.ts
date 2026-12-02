@@ -21,7 +21,7 @@
  * deletes its line in the same change.
  */
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
-import { dirname, isAbsolute, join, posix, relative, sep } from "node:path";
+import { dirname, join, posix, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
@@ -278,17 +278,29 @@ const ROOTS: readonly Root[] = [
 
 /**
  * Whether `candidate` (a native path) lies within the scanned root `dir`: containment goes by
- * the native relative path, not by a string prefix — a prefix with `/` misses Windows' `\`, and
- * one without a separator would let a sibling directory (`web`, `web-plugin`) match.
+ * path segments, not by a string prefix — a prefix without a trailing separator would let a
+ * sibling directory (`web`, `web-plugin`) match. Both separators are accepted: the roots come
+ * from `fileURLToPath`, whose shape is the running platform's, and the alias tests feed
+ * Windows-style paths in on any platform.
  */
 function withinRoot(dir: string, candidate: string): boolean {
-  const rel = relative(dir, candidate);
-  return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+  const root = normalizePath(dir);
+  const inner = normalizePath(candidate);
+  const prefix = root.endsWith("/") ? root : `${root}/`;
+  return inner !== root && inner.startsWith(prefix);
 }
 
 /** The root-relative path as the findings and the baseline name it: always `/`-separated. */
 function reportedRel(dir: string, candidate: string): string {
-  return relative(dir, candidate).split(sep).join("/");
+  const root = normalizePath(dir);
+  const prefix = root.endsWith("/") ? root : `${root}/`;
+  const inner = normalizePath(candidate);
+  return inner.startsWith(prefix) ? inner.slice(prefix.length) : inner;
+}
+
+/** Folds both path separators onto `/`; nothing else about the path is touched. */
+function normalizePath(p: string): string {
+  return p.split(/[/\\]/).join("/");
 }
 
 /** Answers whether `dir`/`rel` names a file (native paths; `rel` is `/`-separated). */

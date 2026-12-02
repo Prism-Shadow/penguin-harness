@@ -214,6 +214,11 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
   const projectId = currentProject?.projectId ?? null;
   /** The Project and the account the list is read for: another account's answer is not shown. */
   const scope = admin && projectId !== null ? catalogScope(projectId, user.userId) : null;
+  /** The store scope the provider publishes under: the reader-side mask of the same identity. */
+  const fleetScope = useMemo<FleetScope>(
+    () => ({ userId: user?.userId ?? null, projectId }),
+    [user?.userId, projectId],
+  );
   const [state, setState] = useState<MachinesResponse | null>(null);
   const [settled, setSettled] = useState(false);
   /** The latest fleet read answered with the list itself (see {@link MachinesAccount.listRead}). */
@@ -317,8 +322,8 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
   // under another scope sees nothing of it (useMachines). The provider's unmount clears it, so a
   // late re-mount starts from nothing rather than from a reading whose scope is gone.
   useEffect(() => {
-    publishMachinesAccount(raw, { userId, projectId });
-  }, [raw, userId, projectId]);
+    publishMachinesAccount(raw, fleetScope);
+  }, [raw, fleetScope]);
   useEffect(() => () => clearMachinesAccount(), []);
 
   // The projection into the app's servers store: every other surface sees this reading from now
@@ -334,10 +339,9 @@ export function MachinesProvider({ children }: { children: ReactNode }) {
     [raw],
   );
   useEffect(() => {
-    const fleetScope: FleetScope = { userId, projectId };
     publishServersAccount(projection, fleetScope);
     return () => discardServersAccount(fleetScope);
-  }, [projection, userId, projectId]);
+  }, [projection, fleetScope]);
 
   // The machines aggregate (one stream for every connected machine, per Project): each machine's
   // word routed as that machine's into the session list, and re-published wrapped for the
