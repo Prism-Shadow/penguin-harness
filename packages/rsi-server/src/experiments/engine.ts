@@ -196,6 +196,14 @@ function toScoreboardCases(caseScores: SideEvalOutput["case_scores"]) {
   }));
 }
 
+function caseRunsOf(
+  side: SideEvalOutput,
+  expectedCaseIds: readonly string[],
+): Record<string, number> {
+  const actual = new Map(side.case_scores.map((entry) => [entry.case_id, entry.runs.length]));
+  return Object.fromEntries(expectedCaseIds.map((caseId) => [caseId, actual.get(caseId) ?? 0]));
+}
+
 function coverageWarningsOf(source: RsiSourceRow, coverage?: ProofDataCoverage): string[] {
   const warnings: string[] = [];
   if (!source.connectionModes.includes("pull")) {
@@ -527,6 +535,8 @@ export class ExperimentEngine {
     const source = this.assertSourceOwned(auth, row.sourceId);
     const benchmark = await this.loadCurrentBenchmark(row);
     const state = this.stateOf(row);
+    const split = state.split ?? benchmark.split;
+    const holdoutIds = benchmark.case_ids.filter((caseId) => split.holdout.includes(caseId));
     const roundState = state.rounds[String(round)];
     if (roundState === undefined || roundState.candidate_bundle === undefined) {
       throw new ConsoleError(409, "round_not_ready", "This round has no candidate bundle yet.");
@@ -598,6 +608,7 @@ export class ExperimentEngine {
             metrics: roundState.holdout_baseline.metrics,
             runs_per_case: row.runsPerCase,
             data_coverage: roundState.holdout_baseline.data_coverage,
+            case_runs: caseRunsOf(roundState.holdout_baseline, holdoutIds),
           },
           candidate: {
             time: this.deps.now().toISOString(),
@@ -606,6 +617,7 @@ export class ExperimentEngine {
             metrics: roundState.holdout_candidate.metrics,
             runs_per_case: row.runsPerCase,
             data_coverage: roundState.holdout_candidate.data_coverage,
+            case_runs: caseRunsOf(roundState.holdout_candidate, holdoutIds),
           },
           case_scores: roundState.case_comparisons,
           gate_policy: row.gatePolicy,
@@ -1109,6 +1121,22 @@ export class ExperimentEngine {
     roundState.holdout_baseline = baseOut;
     roundState.holdout_candidate = candOut;
 
+    const holdoutIds = holdoutCases.map((c) => c.case_id);
+    const expectedIds = new Set(holdoutIds);
+    const baseIds = new Set(baseOut.case_scores.map((c) => c.case_id));
+    const candIds = new Set(candOut.case_scores.map((c) => c.case_id));
+    if (
+      baseIds.size !== candIds.size ||
+      [...baseIds].some((id) => !candIds.has(id)) ||
+      [...baseIds, ...candIds].some((id) => !expectedIds.has(id))
+    ) {
+      throw new ConsoleError(
+        409,
+        "stage_precondition_failed",
+        "Baseline and candidate evaluated different holdout case sets.",
+      );
+    }
+
     const candMap = new Map(candOut.case_scores.map((c) => [c.case_id, c.score]));
     const comparisons: CaseScoreComparison[] = baseOut.case_scores.map((b) => ({
       case_id: b.case_id,
@@ -1157,6 +1185,7 @@ export class ExperimentEngine {
           metrics: baseOut.metrics,
           runs_per_case: exp.runsPerCase,
           data_coverage: baseOut.data_coverage,
+          case_runs: caseRunsOf(baseOut, holdoutIds),
         },
         candidate: {
           time: nowIso,
@@ -1165,6 +1194,7 @@ export class ExperimentEngine {
           metrics: candOut.metrics,
           runs_per_case: exp.runsPerCase,
           data_coverage: candOut.data_coverage,
+          case_runs: caseRunsOf(candOut, holdoutIds),
         },
         case_scores: comparisons,
         gate_policy: exp.gatePolicy,

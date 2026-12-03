@@ -32,6 +32,8 @@ export interface SideEvaluationInput {
   metrics: ProofMetrics;
   runs_per_case: number;
   data_coverage: ProofDataCoverage;
+  /** Actual runs captured per case; every compared case must appear here. */
+  case_runs: Readonly<Record<string, number>>;
 }
 
 export interface IssueProofInput {
@@ -121,6 +123,7 @@ function buildSide(benchmarkSha: string, side: SideEvaluationInput): ProofEvalua
 function validateCoverageAndSymmetry(
   baseline: SideEvaluationInput,
   candidate: SideEvaluationInput,
+  caseIds: readonly string[],
 ): string[] {
   const reasons: string[] = [];
   for (const [label, side] of [
@@ -141,9 +144,29 @@ function validateCoverageAndSymmetry(
       }
     }
     if (side.runs_per_case < 2) reasons.push(`${label}:runs_per_case_below_two`);
+    for (const caseId of caseIds) {
+      const runs = side.case_runs[caseId];
+      if (runs === undefined) {
+        reasons.push(`${label}:case_runs_missing:${caseId}`);
+      } else if (runs !== side.runs_per_case) {
+        reasons.push(`${label}:case_runs_mismatch:${caseId}`);
+      }
+    }
   }
   if (baseline.data_coverage.sessions !== candidate.data_coverage.sessions) {
     reasons.push("sessions_asymmetric");
+  }
+  for (const domain of DOMAIN_NAMES) {
+    const baselineCounts = baseline.data_coverage.domains[domain];
+    const candidateCounts = candidate.data_coverage.domains[domain];
+    if (
+      baselineCounts.available !== candidateCounts.available ||
+      baselineCounts.partial !== candidateCounts.partial ||
+      baselineCounts.unavailable !== candidateCounts.unavailable ||
+      baselineCounts.unknown !== candidateCounts.unknown
+    ) {
+      reasons.push(`coverage_asymmetric:${domain}`);
+    }
   }
   if (baseline.runs_per_case !== candidate.runs_per_case) {
     reasons.push("runs_per_case_asymmetric");
@@ -194,6 +217,10 @@ export function issueVerificationProof(
   );
 
   const reasons: string[] = [];
+  const caseIds = input.case_scores.map((entry) => entry.case_id);
+  if (new Set(caseIds).size !== caseIds.length) {
+    reasons.push("case_scores_duplicate");
+  }
   if (input.benchmark_status !== "published") {
     reasons.push(`benchmark_not_published:${input.benchmark_status}`);
   }
@@ -203,8 +230,15 @@ export function issueVerificationProof(
   if ((input.baseline.bundle_sha256 ?? "absent") !== input.base_hash) {
     reasons.push("baseline_bundle_mismatch");
   }
+  if (
+    [input.runtime.provider, input.runtime.model_id, input.runtime.thinking].some(
+      (value) => value.trim() === "",
+    )
+  ) {
+    reasons.push("runtime_incomplete");
+  }
 
-  const coverageReasons = validateCoverageAndSymmetry(input.baseline, input.candidate);
+  const coverageReasons = validateCoverageAndSymmetry(input.baseline, input.candidate, caseIds);
   reasons.push(...coverageReasons);
 
   if (regressions.length > 0) {
@@ -227,7 +261,9 @@ export function issueVerificationProof(
       (r) =>
         r.startsWith("benchmark_not_published") ||
         r === "candidate_bundle_mismatch" ||
-        r === "baseline_bundle_mismatch",
+        r === "baseline_bundle_mismatch" ||
+        r === "runtime_incomplete" ||
+        r === "case_scores_duplicate",
     );
     if (hardBlockers.length > 0) {
       return {

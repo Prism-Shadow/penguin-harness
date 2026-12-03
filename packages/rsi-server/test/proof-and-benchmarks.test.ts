@@ -104,6 +104,7 @@ describe("ProofKeyStore and VerificationProof issuer", () => {
         },
         runs_per_case: 2,
         data_coverage: fullCoverage(2),
+        case_runs: { "CASE-001": 2, "CASE-002": 2 },
       },
       candidate: {
         time: NOW.toISOString(),
@@ -117,6 +118,7 @@ describe("ProofKeyStore and VerificationProof issuer", () => {
         },
         runs_per_case: 2,
         data_coverage: fullCoverage(2),
+        case_runs: { "CASE-001": 2, "CASE-002": 2 },
       },
       case_scores: [
         { case_id: "CASE-001", baseline_score: 60, candidate_score: 85 },
@@ -158,6 +160,77 @@ describe("ProofKeyStore and VerificationProof issuer", () => {
         keyStore,
       ),
     ).toMatchObject({ ok: false });
+
+    // A side that actually ran fewer times than runs_per_case is refused.
+    expect(
+      issueVerificationProof(
+        {
+          ...baseInput,
+          baseline: {
+            ...baseInput.baseline,
+            case_runs: { "CASE-001": 1, "CASE-002": 2 },
+          },
+        },
+        keyStore,
+      ),
+    ).toMatchObject({
+      ok: false,
+      reasons: expect.arrayContaining(["baseline:case_runs_mismatch:CASE-001"]),
+    });
+
+    // Coverage/run gate reasons remain overrideable.
+    const mismatchOverride = issueVerificationProof(
+      {
+        ...baseInput,
+        baseline: {
+          ...baseInput.baseline,
+          case_runs: { "CASE-001": 1, "CASE-002": 2 },
+        },
+        override: {
+          approved_by: "owner-1",
+          approved_at: NOW.toISOString(),
+          reason: "Accepted missing run",
+          acknowledged_regressions: [],
+        },
+      },
+      keyStore,
+    );
+    expect(mismatchOverride.ok).toBe(true);
+
+    // Per-domain coverage asymmetry is refused even when session totals match.
+    const asymCoverage = fullCoverage(2);
+    asymCoverage.domains.skill_usage = {
+      available: 1,
+      partial: 1,
+      unavailable: 0,
+      unknown: 0,
+    };
+    expect(
+      issueVerificationProof(
+        {
+          ...baseInput,
+          candidate: { ...baseInput.candidate, data_coverage: asymCoverage },
+        },
+        keyStore,
+      ),
+    ).toMatchObject({
+      ok: false,
+      reasons: expect.arrayContaining(["coverage_asymmetric:skill_usage"]),
+    });
+
+    // Incomplete runtime metadata cannot be approved.
+    expect(
+      issueVerificationProof(
+        {
+          ...baseInput,
+          runtime: { provider: "", model_id: "test-model", thinking: "medium" },
+        },
+        keyStore,
+      ),
+    ).toMatchObject({
+      ok: false,
+      reasons: expect.arrayContaining(["runtime_incomplete"]),
+    });
 
     // Partial messages domain refused for automatic approval
     const partialCov = fullCoverage(2);
