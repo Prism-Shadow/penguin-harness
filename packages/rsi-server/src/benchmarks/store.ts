@@ -222,12 +222,11 @@ export class BenchmarkStore {
             "Each file encoding must be utf8 or base64.",
           );
         }
-        assertNoExecutableEvaluator(f.rel_path);
+        const relPath = assertSafeRelPath(f.rel_path);
+        assertNoExecutableEvaluator(relPath);
         const bytes =
-          f.encoding === "base64"
-            ? Buffer.from(f.content, "base64")
-            : Buffer.from(f.content, "utf8");
-        decodedFiles.push({ rel_path: f.rel_path, bytes });
+          f.encoding === "base64" ? decodeStrictBase64(f.content) : Buffer.from(f.content, "utf8");
+        decodedFiles.push({ rel_path: relPath, bytes });
       }
     } else {
       throw new BenchmarkError(
@@ -518,6 +517,32 @@ export class BenchmarkStore {
     if (!fs.existsSync(sbPath)) return [];
     return parseScoreboardYaml(await readFile(sbPath, "utf8"));
   }
+}
+
+function assertSafeRelPath(value: unknown): string {
+  if (typeof value !== "string" || value === "") {
+    throw new BenchmarkError(
+      400,
+      "invalid_request",
+      "Each file rel_path must be a non-empty string.",
+    );
+  }
+  if (value.startsWith("/") || value.includes("\\") || value.includes(":")) {
+    throw new BenchmarkError(400, "invalid_request", `Invalid file path ${JSON.stringify(value)}.`);
+  }
+  const segments = value.split("/");
+  if (segments.some((segment) => segment === "" || segment === "." || segment === "..")) {
+    throw new BenchmarkError(400, "invalid_request", `Invalid file path ${JSON.stringify(value)}.`);
+  }
+  return value;
+}
+
+function decodeStrictBase64(value: string): Buffer {
+  const bytes = Buffer.from(value, "base64");
+  if (bytes.toString("base64") !== value) {
+    throw new BenchmarkError(400, "invalid_request", "File content is not valid base64.");
+  }
+  return bytes;
 }
 
 async function listCaseIds(benchDir: string): Promise<string[]> {

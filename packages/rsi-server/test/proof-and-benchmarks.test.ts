@@ -361,6 +361,38 @@ describe("official BenchmarkStore and PR #48 converter", () => {
         "p1",
         {
           format: "official",
+          benchmark_id: "bad-path",
+          files: [{ rel_path: "../escape", content: "x" }],
+        },
+        now,
+        () => false,
+      ),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+
+    await expect(
+      store.importBenchmark(
+        "p1",
+        {
+          format: "official",
+          benchmark_id: "bad-base64",
+          files: [
+            {
+              rel_path: "benchmark_config.toml",
+              encoding: "base64",
+              content: "***",
+            },
+          ],
+        },
+        now,
+        () => false,
+      ),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+
+    await expect(
+      store.importBenchmark(
+        "p1",
+        {
+          format: "official",
           benchmark_id: "too-many",
           files: Array.from({ length: 501 }, (_, index) => ({
             rel_path: `CASE-${index}/statement/README.md`,
