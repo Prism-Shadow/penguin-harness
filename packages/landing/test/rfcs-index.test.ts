@@ -466,6 +466,7 @@ describe("buildRfcIndex", () => {
             id: "PRFC-0027-plugin-features",
             number: "PRFC-0027",
             title: "PRFC-0027 Plugin Features",
+            category: "PRFC-0003",
           },
         ],
       }),

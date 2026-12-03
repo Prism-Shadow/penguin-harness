@@ -189,41 +189,12 @@ export const RFC_TREE_SPEC: readonly RfcTreeSpec[] = [
   },
 ];
 
-/**
- * Fallback categories ONLY for historical pre-`Category` open RFC PRs until they add `- Category:`
- * in their own headers.
- */
-const LEGACY_OPEN_RFC_CATEGORIES: Readonly<Record<string, string>> = {
-  "PRFC-0004": "PRFC-0003",
-  "PRFC-0008": "Harness / Observability",
-  "PRFC-0010": "PRFC-0001",
-  "PRFC-0011": "Harness / Runtime",
-  "PRFC-0012": "PRFC-0003",
-  "PRFC-0016": "Harness / Agent",
-  "PRFC-0017": "Harness / Agent",
-  "PRFC-0025": "PRFC-0001",
-  "PRFC-0026": "Harness / Runtime",
-  "PRFC-0027": "PRFC-0003",
-  "PRFC-0028": "PRFC-0019",
-  "PRFC-0029": "Harness / Runtime",
-  "PRFC-0030": "Harness / Runtime",
-  "PRFC-0031": "Harness / Runtime",
-  "PRFC-0040": "Harness / Agent",
-  "PRFC-0041": "Harness / Agent",
-  "PRFC-0042": "Harness / Agent",
-  "PRFC-0043": "Harness / Agent",
-  "PRFC-0044": "Harness / Agent",
-  "PRFC-0045": "Harness / Agent",
-  "PRFC-0046": "Harness / Agent",
-  "PRFC-0047": "Harness / Agent",
-};
-
 const RFC_SLUG_ALIASES: Readonly<Record<string, string>> = {
   "PRFC-0024-cli-resolution": "PRFC-0024-cli-modules",
 };
 
 export function findUncategorizedRfcs(entries: readonly RfcEntry[] = rfcEntries): RfcEntry[] {
-  return artspecFindUncategorizedRfcs(entries, RFC_TREE_SPEC, LEGACY_OPEN_RFC_CATEGORIES, {
+  return artspecFindUncategorizedRfcs(entries, RFC_TREE_SPEC, undefined, {
     allowDynamicGroups: true,
   });
 }
@@ -236,7 +207,6 @@ export function buildRfcTree(
     fallbackGroupKey: "uncategorized",
     fallbackGroupLabel: "Uncategorized",
     disallowUncategorized: options?.disallowUncategorized,
-    fallbackCategories: LEGACY_OPEN_RFC_CATEGORIES,
     allowDynamicGroups: true,
   });
 }
