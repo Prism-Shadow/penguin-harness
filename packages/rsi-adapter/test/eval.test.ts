@@ -5,8 +5,10 @@
  *   bubblewrap is a diagnostic only, and there is no host fallback.
  * - The Docker plan is read-only, capability-free, bounded and mounts only the run's own roots.
  * - Given a working CLI that writes a file and reports `thread.started`, a run returns the
- *   session id, the artifact digest and the candidate Skill hashes, archives the raw JSONL, and
- *   deletes the workspace and the credential copy.
+ *   session id, the final agent message, the artifact digest and the candidate Skill hashes,
+ *   archives the raw JSONL, and deletes the workspace and the credential copy.
+ * - Given the final message arrives as `event_msg`, it is still returned; given no agent message,
+ *   `final_output` is omitted.
  * - Given a non-zero exit the status is failed; given no thread at all it throws
  *   `source_unavailable` instead of inventing an id.
  * - Given a deadline it kills the process tree, reports timeout, and still archives what it saw.
@@ -152,7 +154,7 @@ describe("docker plan", () => {
 });
 
 describe("a run", () => {
-  it("returns the session, artifacts and candidate hashes, then deletes the cell", async () => {
+  it("returns the session, final output, artifacts and candidate hashes, then deletes the cell", async () => {
     const stateDir = scratch();
     const bundle = {
       name: "review-helper",
@@ -180,6 +182,7 @@ describe("a run", () => {
     expect(result).toMatchObject({
       status: "completed",
       session_id: "thr_mock",
+      final_output: "mock final answer",
       candidate_hashes: { "review-helper": bundle.content_sha256 },
     });
     expect(result.duration_ms).toBeGreaterThanOrEqual(0);
@@ -195,6 +198,26 @@ describe("a run", () => {
     expect(existsSync(path.join(root, "home"))).toBe(false);
   });
 
+  it("extracts an event_msg final answer", async () => {
+    const result = await runEvaluation({
+      stateDir: scratch(),
+      request: request(),
+      backend: fixtureBackend("event-msg"),
+      newRunId: () => "run-event",
+    });
+    expect(result.final_output).toBe("event final answer");
+  });
+
+  it("omits final_output when the harness emits no agent message", async () => {
+    const result = await runEvaluation({
+      stateDir: scratch(),
+      request: request(),
+      backend: fixtureBackend("no-output"),
+      newRunId: () => "run-no-output",
+    });
+    expect(result.final_output).toBeUndefined();
+  });
+
   it("reports failed on a non-zero exit", async () => {
     const result = await runEvaluation({
       stateDir: scratch(),
@@ -204,6 +227,7 @@ describe("a run", () => {
     });
     expect(result.status).toBe("failed");
     expect(result.session_id).toBe("thr_mock");
+    expect(result.final_output).toBeUndefined();
   });
 
   it("refuses to invent a session id when no thread started", async () => {

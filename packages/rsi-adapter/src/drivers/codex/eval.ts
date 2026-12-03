@@ -295,6 +295,39 @@ function parseThreadId(stdout: string): string | null {
   return null;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function parseFinalOutput(stdout: string): string | null {
+  let output: string | null = null;
+  for (const line of stdout.split(/\r?\n/)) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!isRecord(parsed)) continue;
+    if (parsed.type === "item.completed") {
+      const item = parsed.item;
+      if (isRecord(item) && item.type === "agent_message" && typeof item.text === "string") {
+        output = item.text;
+      }
+    } else if (parsed.type === "event_msg") {
+      const payload = parsed.payload;
+      if (
+        isRecord(payload) &&
+        payload.type === "agent_message" &&
+        typeof payload.message === "string"
+      ) {
+        output = payload.message;
+      }
+    }
+  }
+  return output;
+}
+
 function waitForClose(child: ReturnType<typeof spawn>, ms: number): Promise<void> {
   return new Promise((resolve) => {
     if (child.exitCode !== null || child.signalCode !== null) {
@@ -435,6 +468,7 @@ export async function runEvaluation(input: RunEvaluationInput): Promise<EvalRunR
 
     const durationMs = Math.max(0, Math.round(clock() - started));
     const threadId = parseThreadId(stdout);
+    const finalOutput = parseFinalOutput(stdout);
     const artifacts = collectArtifacts(paths.work);
     writeFileSync(path.join(paths.archive, `${runId}.jsonl`), stdout, { mode: 0o600 });
     if (stderr !== "")
@@ -456,6 +490,7 @@ export async function runEvaluation(input: RunEvaluationInput): Promise<EvalRunR
       session_id: threadId,
       duration_ms: durationMs,
       artifacts,
+      ...(status === "completed" && finalOutput !== null ? { final_output: finalOutput } : {}),
       candidate_hashes: candidateHashes,
     };
     writeFileSync(
