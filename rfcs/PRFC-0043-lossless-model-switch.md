@@ -4,6 +4,7 @@
 
 - Feature Name: `session-model-switching`
 - Start Date: 2026-11-30
+- Category: Harness / Agent
 - Related: [PRFC-0018](./PRFC-0018-amsp.md) "AMSP and Agent API", [PRFC-0040](./PRFC-0040-model-thinking-capabilities.md) "Model Thinking Capabilities", [PRFC-0045](./PRFC-0045-model-compaction-threshold.md) "Session Compaction Threshold"
 
 ## Summary
