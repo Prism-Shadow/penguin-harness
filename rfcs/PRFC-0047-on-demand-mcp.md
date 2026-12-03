@@ -4,6 +4,7 @@
 
 - Feature Name: `on-demand-mcp`
 - Start Date: 2026-12-02
+- Category: Harness / Agent
 - Related: [PRFC-0009](./PRFC-0009-sandbox.md) "Agent Sandbox", [PRFC-0015](./PRFC-0015-agent-state.md) "Agent State", [PRFC-0018](./PRFC-0018-amsp.md) "AMSP and Agent API", [PRFC-0022](./PRFC-0022-rfc-invariant.md) "RFC Invariant", [PRFC-0024](./PRFC-0024-cli-modules.md) "CLI Modules", [PRFC-0044](./PRFC-0044-codemode.md) "Session tool orchestration with CodeMode"
 
 ## Summary
