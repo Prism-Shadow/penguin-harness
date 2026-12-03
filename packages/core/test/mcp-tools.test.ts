@@ -976,24 +976,29 @@ describe("Session first-run bootstrap events", () => {
     }
   });
 
-  it("refreshes the CodeMode catalog after a cancelled MCP discovery reconnects", async () => {
+  it("keeps MCP tools direct-only in the CodeMode catalog after a cancelled discovery reconnects", async () => {
     const env = new Environment({
       workspaceDir: tmpdir(),
-      toolConfig: { customTools: [createCodemodeToolDefinition([])], mcpServers: [fixtureEntry()] },
+      toolConfig: {
+        customTools: [
+          { name: "read_file", description: "Read a file." },
+          createCodemodeToolDefinition([]),
+        ],
+        mcpServers: [fixtureEntry()],
+      },
     });
     try {
-      expect(env.listCodemodeCatalog().ALL_TOOLS).toEqual([]);
+      expect(env.listCodemodeCatalog().ALL_TOOLS.map((tool) => tool.name)).toEqual(["read_file"]);
       const first = env.listTools();
       env.cancelMcpConnect();
       await expect(first).rejects.toThrow(/cancelled/);
       const directTools = await env.listTools();
       const catalog = await env.ensureCodemodeCatalog();
-      const expected = directTools
-        .filter((tool) => tool.name !== "codemode")
-        .map((tool) => tool.name)
-        .sort();
-      expect(expected.length).toBeGreaterThan(0);
-      expect(catalog.ALL_TOOLS.map((tool) => tool.name).sort()).toEqual(expected);
+      const mcpNames = directTools
+        .filter((tool) => tool.name.startsWith("mcp__"))
+        .map((tool) => tool.name);
+      expect(mcpNames.length).toBeGreaterThan(0);
+      expect(catalog.ALL_TOOLS.map((tool) => tool.name)).toEqual(["read_file"]);
     } finally {
       await env.dispose();
     }
