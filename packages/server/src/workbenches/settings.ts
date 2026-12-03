@@ -1,28 +1,37 @@
 /**
- * Agent State Git engine settings (`PluginConfigProvider.groups` + `PluginConfigPage.status`):
- * lets administrators inspect which Git engine currently records Workbench versions and switch
- * between in-process gitoxide (`agent-state-gix`, default) and host Git CLI (`agent-state-gitcl`)
- * from the Settings dialog without editing `.project_config.toml` by hand.
+ * Server-global setting for the Agent State Git engine (`agent_state.git`).
+ *
+ * Stored in `PluginConfig` under the `"agent-state-history"` group, drawn in Settings -> General
+ * (`agent-state-engine-row.tsx`). Defaults to `"auto"`, which prefers in-process gitoxide
+ * (`agent-state-gix`) when available and falls back to any other ready engine (such as
+ * `agent-state-gitcl`). Selecting a built-in engine whose plugin is not yet enabled enables it
+ * automatically on save.
  */
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
-import type { PluginConfigNotice } from "../api/types.js";
 import { PluginConfig } from "@prismshadow/penguin-library-plugin/config";
 import type { SettingsGroupStatus } from "@prismshadow/penguin-library-plugin/config-page";
 import { PluginModules } from "@prismshadow/penguin-library-plugin/mechanisms";
-import { AgentStateEngines, AgentStateHistoryModule } from "./engines.js";
+import type { PluginConfigNotice } from "@prismshadow/penguin-library-plugin/types";
+import { AgentStateEngines, AgentStateHistoryModule, DEFAULT_PREFERRED_ENGINE } from "./engines.js";
 
-/** Settings group id for Agent State Git engine selection. */
 export const AGENT_STATE_HISTORY_GROUP = "agent-state-history";
 
+/** Known built-in engine plugin packages keyed by engine contribution name. */
 const ENGINE_PACKAGES: Readonly<Record<string, string>> = {
   "agent-state-gix": "@penguinharness/agent-state-gix",
   "agent-state-gitcl": "@penguinharness/agent-state-gitcl",
 };
 
-/** Normalizes the stored `engine` value into an engine contribution name, or `null` for auto. */
-export function preferredEngineOf(value: unknown): string | null {
-  if (value === "agent-state-gix" || value === "agent-state-gitcl") return value;
-  return null;
+function preferredEngineOf(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (trimmed === "" || trimmed === "auto") return null;
+  return trimmed;
+}
+
+/** Strips trailing backend tags like " (gitoxide)" or " (cli plumbing)" to report version only. */
+function cleanEngineVersion(label: string): string {
+  return label.replace(/\s*\([^)]*\)\s*$/, "").trim();
 }
 
 @Component({
@@ -48,21 +57,9 @@ export function preferredEngineOf(value: unknown): string | null {
               "用于读写 agent_state.git 的优先 Git 引擎。两个引擎写入完全字节兼容的 Git 仓库，可随时自由切换。",
             default: "auto",
             options: [
-              {
-                value: "auto",
-                title: "Auto (default: gitoxide)",
-                titleZh: "自动（默认优先 gitoxide）",
-              },
-              {
-                value: "agent-state-gix",
-                title: "gitoxide (in-process)",
-                titleZh: "gitoxide 进程内引擎（agent-state-gix）",
-              },
-              {
-                value: "agent-state-gitcl",
-                title: "Git CLI (host git)",
-                titleZh: "本机 Git 命令行（agent-state-gitcl）",
-              },
+              { value: "auto", title: "Auto", titleZh: "自动" },
+              { value: "agent-state-gix", title: "gitoxide", titleZh: "gitoxide" },
+              { value: "agent-state-gitcl", title: "Git CLI", titleZh: "本机 Git 命令行" },
             ],
           },
         },
@@ -76,7 +73,7 @@ export class AgentStateHistorySettings {
 
   setup(): void {
     const apply = (values: Record<string, unknown>): void => {
-      this.engines.setPreferred?.(preferredEngineOf(values.engine));
+      this.engines.setPreferred(preferredEngineOf(values.engine));
     };
     apply(this.pluginConfig.get(AGENT_STATE_HISTORY_GROUP));
     this.pluginConfig.watch(AGENT_STATE_HISTORY_GROUP, apply);
@@ -94,36 +91,33 @@ export class AgentStateHistorySettingsStatus {
   @Bind("agent-state-history.status") status!: SettingsGroupStatus;
 
   setup(): void {
-    let enabledJustNow: string | null = null;
     this.status = {
+      derive: (values) => {
+        const st = this.engines.status();
+        const versions: Record<string, string> = {};
+        for (const r of st.ready) {
+          const v = cleanEngineVersion(r.label);
+          if (v !== "") versions[r.name] = v;
+        }
+        const autoEngine = st.ready.find((r) => r.name === DEFAULT_PREFERRED_ENGINE) ?? st.ready[0];
+        if (autoEngine !== undefined) {
+          const v = cleanEngineVersion(autoEngine.label);
+          if (v !== "") versions.auto = v;
+        }
+        return { ...values, versions };
+      },
       notices: (stored): PluginConfigNotice[] => {
         const notices: PluginConfigNotice[] = [];
         const desired = preferredEngineOf(stored.engine);
-        const st = this.engines.status?.();
-        if (st === undefined) return notices;
-
-        if (enabledJustNow !== null && enabledJustNow === desired) {
-          const pkg = ENGINE_PACKAGES[desired] ?? desired;
-          notices.push({
-            tone: "muted",
-            text: `Enabled ${pkg}. Active engine switched to ${desired}.`,
-            textZh: `已自动启用 ${pkg}，当前引擎已切换为 ${desired}。`,
-          });
-          return notices;
-        }
+        const st = this.engines.status();
 
         if (st.active !== null) {
           if (desired !== null && st.active.name !== desired) {
+            const activeVersion = cleanEngineVersion(st.active.label);
             notices.push({
               tone: "attention",
-              text: `Selected ${desired} is not ready on this server; currently falling back to ${st.active.label}.`,
-              textZh: `所选引擎 ${desired} 尚未就绪，当前回退使用 ${st.active.label}。`,
-            });
-          } else {
-            notices.push({
-              tone: "muted",
-              text: `Active engine: ${st.active.label}.`,
-              textZh: `当前生效引擎：${st.active.label}。`,
+              text: `Selected ${desired} is not ready on this server; falling back to ${activeVersion}.`,
+              textZh: `所选引擎 ${desired} 尚未就绪，当前回退使用 ${activeVersion}。`,
             });
           }
         } else {
@@ -145,18 +139,14 @@ export class AgentStateHistorySettingsStatus {
         return notices;
       },
       saved: async (): Promise<void> => {
-        enabledJustNow = null;
-        const st = this.engines.status?.();
-        const desired = st?.preferred ?? null;
+        const st = this.engines.status();
+        const desired = st.preferred;
         if (desired === null) return;
-        const loaded =
-          st !== undefined &&
-          (st.ready.some((r) => r.name === desired) || st.pending.includes(desired));
+        const loaded = st.ready.some((r) => r.name === desired) || st.pending.includes(desired);
         if (loaded) return;
         const pkg = ENGINE_PACKAGES[desired];
         if (pkg === undefined) return;
-        const enabled = await this.pluginModules.enableBuiltinPackage?.(pkg);
-        if (enabled === true) enabledJustNow = desired;
+        await this.pluginModules.enableBuiltinPackage(pkg);
       },
     };
   }

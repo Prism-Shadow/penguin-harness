@@ -4,8 +4,8 @@
  *
  * Backed by the host's `agent-state-history` plugin-config group, so the server remains the
  * single source of truth for labels, options, persistence, auto-enabling the selected built-in
- * engine package, and the live active-engine status shown as the row's hint. Applies immediately
- * on change, matching the rest of General settings.
+ * engine package, and the live engine version reported inside the dropdown options. Applies
+ * immediately on change, matching the rest of General settings.
  */
 import { useEffect, useState } from "react";
 import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
@@ -20,6 +20,27 @@ function pickLocalized(zh: boolean, en: string | undefined, zhText: string | und
 
 function findEntry(entries: readonly PluginConfigEntry[]): PluginConfigEntry | null {
   return entries.find((e) => e.name === AGENT_STATE_HISTORY_GROUP) ?? null;
+}
+
+function versionsOf(entry: PluginConfigEntry): Record<string, string> {
+  const raw = entry.values.versions;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (typeof v === "string" && v !== "") out[k] = v;
+  }
+  return out;
+}
+
+function optionLabel(
+  value: string,
+  baseTitle: string,
+  version: string | undefined,
+  zh: boolean,
+): string {
+  if (version === undefined || version === "") return baseTitle;
+  if (value === "auto") return zh ? `${baseTitle}（${version}）` : `${baseTitle} (${version})`;
+  return version;
 }
 
 export function AgentStateEngineRow() {
@@ -59,6 +80,7 @@ export function AgentStateEngineRow() {
   const options = prop?.type === "enum" ? prop.options : undefined;
   if (options === undefined || options.length === 0) return null;
 
+  const versions = versionsOf(entry);
   const label = pickLocalized(zh, entry.configuration.title, entry.configuration.titleZh);
   const info = pickLocalized(
     zh,
@@ -85,7 +107,7 @@ export function AgentStateEngineRow() {
       .then(async (res) => {
         let updated = findEntry(res.plugins);
         // When switching auto-enables a built-in engine package, the server re-assembles the
-        // module tree during the PUT; a quick re-read picks up the newly active engine label.
+        // module tree during the PUT; a quick re-read picks up the newly active engine version.
         if (next !== "auto") {
           try {
             const refreshed = await api.adminGetPluginConfig(null);
@@ -111,7 +133,7 @@ export function AgentStateEngineRow() {
 
   return (
     <PrefRow label={label} hint={hint} info={info !== "" ? info : undefined}>
-      <div className="w-60 min-w-44">
+      <div className="w-56 min-w-44">
         <Select
           size="sm"
           value={selected}
@@ -119,11 +141,14 @@ export function AgentStateEngineRow() {
           onChange={(e) => onChange(e.target.value)}
           aria-label={label}
         >
-          {options.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {pickLocalized(zh, opt.title ?? opt.value, opt.titleZh)}
-            </option>
-          ))}
+          {options.map((opt) => {
+            const base = pickLocalized(zh, opt.title ?? opt.value, opt.titleZh);
+            return (
+              <option key={opt.value} value={opt.value}>
+                {optionLabel(opt.value, base, versions[opt.value], zh)}
+              </option>
+            );
+          })}
         </Select>
       </div>
     </PrefRow>
