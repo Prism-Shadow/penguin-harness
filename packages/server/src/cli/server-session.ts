@@ -5,7 +5,7 @@
  * callers do not change.
  */
 import type { SessionInfo, SessionResponse } from "../api/types.js";
-import type { ServerClient } from "./client.js";
+import type { ServerClient } from "@prismshadow/penguin-library-cli/client";
 
 const enc = encodeURIComponent;
 

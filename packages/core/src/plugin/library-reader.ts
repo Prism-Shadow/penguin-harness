@@ -144,6 +144,8 @@ export interface LibraryPlugin {
   mcpServers: PluginMcpServer[];
   /** The demo the Plugins page's quick start pre-fills (the card's `quickStart`, optional). */
   quickStart?: QuickStart;
+  /** The workbench the Plugins page opens after installing on an Agent (the card's `onboarding`, optional). */
+  onboarding?: string;
   /**
    * Whether the package also ships server modules (./kinds.ts): a hybrid plugin, whose install on
    * an Agent also asks for its modules to run on the Agent's server (PRFC-0031).
@@ -441,6 +443,13 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
       quickStart = known.length > 0 ? { ...rest, skills: known } : rest;
     }
   }
+  let onboarding = card.onboarding;
+  if (onboarding !== undefined && !workbenches.some((w) => w.name === onboarding)) {
+    warnings.push(
+      `the card's onboarding names a workbench the package does not ship (${onboarding}); ignored`,
+    );
+    onboarding = undefined;
+  }
   if (warnings.length > 0) {
     if (strict) throw new Error(`${dir}: ${warnings.join("; ")}`);
     for (const warning of warnings) warnOnce(`[plugins] ${root.packageName}: ${warning}`);
@@ -478,6 +487,7 @@ function readPluginDir(name: string, root: LibraryRoot): LibraryPlugin {
     ...(workbenches.length > 0 ? { workbenches } : {}),
     mcpServers,
     ...(quickStart !== undefined ? { quickStart } : {}),
+    ...(onboarding !== undefined ? { onboarding } : {}),
     // From the table already read and the entry's existence: no extra read of any Skill.
     modules: shipsServerModules(dir, table),
   };
@@ -521,9 +531,23 @@ export function loadLibraryPlugins(): LibraryPlugin[] {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The plugins default_agent installs at initialization: every library plugin except those whose card sets `preinstall: false`. */
+/** Library plugins left out of default_agent's preinstalled set (see {@link usePreinstallExclusions}). */
+let preinstallExclusions: ReadonlySet<string> = new Set();
+
+/**
+ * Leaves the named library plugins out of what default_agent installs at initialization
+ * (loadPreinstalledPlugins), whatever their cards say. An empty list, the default, follows the
+ * cards. It is for an embedder that ships a package without seeding it on every new Project.
+ */
+export function usePreinstallExclusions(names: readonly string[]): void {
+  preinstallExclusions = new Set(names);
+}
+
+/** The plugins default_agent installs at initialization: every library plugin except those whose card sets `preinstall: false` and those an embedder excluded. */
 export function loadPreinstalledPlugins(): LibraryPlugin[] {
-  return loadLibraryPlugins().filter((plugin) => plugin.preinstall);
+  return loadLibraryPlugins().filter(
+    (plugin) => plugin.preinstall && !preinstallExclusions.has(plugin.name),
+  );
 }
 
 /** The plugins every new Agent gets at creation: those whose card sets `defaultInstall: true`. */

@@ -4,10 +4,10 @@ import { createElement as h, useEffect } from "react";
 import { afterEach, expect, it } from "vitest";
 import type { WorkbenchInfo } from "@prismshadow/penguin-server/api";
 import * as api from "../src/api/endpoints";
-import { AppCenterPage } from "../src/features/app-center/app-center-page";
+import { AppCenterPage } from "@prismshadow/penguin-library-workbench/web/app-center/app-center-page";
 import { WorkspaceWindows, pageAction } from "./helpers/workspace-windows";
-import { detachDockPage, isTabShown } from "../src/features/dock";
-import { useAppDockDrop } from "../src/features/page-workspace/app-dock-drop";
+import { detachDockPage, isTabShown } from "@prismshadow/penguin-library-session/web";
+import { useAppDockDrop } from "@prismshadow/penguin-library-workspace/web/page-workspace/app-dock-drop";
 import { PAGE_DRAG_TYPE } from "../src/lib/page-layout";
 import { usePageWorkspace } from "../src/lib/page-workspace-context";
 import { dockPageKey, sessionAppPair } from "../src/lib/session-app-dock";
@@ -21,7 +21,7 @@ import { WORKBENCH_UPDATED_EVENT } from "../src/lib/workbench-tabs";
 import { useProject } from "../src/state/project";
 import { SYSTEM_APP_PAGES } from "./helpers/system-app-pages";
 import { ThemeProvider } from "../src/state/theme";
-import { CompanyProvider } from "../src/features/company/company-state";
+import { CompanyProvider } from "@prismshadow/penguin-library-organization/web/company/company-state";
 import { sidebarDeps } from "../src/web-app/sidebar/deps";
 import { Sidebar } from "../src/web-app/sidebar/sidebar";
 import {
@@ -158,9 +158,7 @@ async function open(
     at: options.at ?? HERE,
     pages: SYSTEM_APP_PAGES,
     extra: [
-      ...SYSTEM_APP_PAGES.filter(
-        (p) => p.app || p.key === "benchmark" || p.key === "benchmark-detail",
-      ).map((p) => ({
+      ...SYSTEM_APP_PAGES.filter((p) => p.app).map((p) => ({
         path: p.path,
         element: h("p", null, p.key),
       })),
@@ -458,8 +456,6 @@ it("lists each opened native app once in Apps and restores its last address", as
       group()?.querySelector(`[data-app-row="system_agent/${name}"]`)?.getAttribute("aria-current"),
     ).toBe("page");
   }
-  await run(() => router.navigate("/benchmark/sample?agentId=helper"));
-  expect(row("system_agent/benchmark")).toBeNull();
   await run(() => router.navigate("/plugins?tab=installed"));
   const app = "system_agent/plugins";
   expect(group()?.querySelectorAll(`[data-app-row="${app}"]`)).toHaveLength(1);

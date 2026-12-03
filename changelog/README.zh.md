@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+由 [ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 统一管理——撰写或审阅条目时请使用内置的 [`artspec-changelog`](../.agents/skills/artspec-changelog/SKILL.md) Skill（以及 [`.agents/skills/penguin-harness-dev/reference/changelog.md`](../.agents/skills/penguin-harness-dev/reference/changelog.md)）。
+
 发布历史分两层：
 
 1. [`../CHANGELOG.md`](../CHANGELOG.md)——每个版本一行，链接到它的目录。

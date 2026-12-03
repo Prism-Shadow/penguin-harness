@@ -11,7 +11,7 @@ import type {
   SandboxProviderSource,
 } from "@prismshadow/penguin-core/plugin";
 import type { PluginConfigEntry, PluginConfigResponse } from "../src/api/types.js";
-import { PluginHost } from "../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import { SandboxService } from "../src/sandbox/index.js";
 import { enforcementNotice } from "../src/sandbox/settings-status.js";
 import { apiClient, createTestApp, loginAdmin } from "./helpers.js";

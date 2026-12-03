@@ -21,10 +21,10 @@ import path from "node:path";
 import xterm from "@xterm/headless";
 import { createTestApp, loginAdmin, apiClient, makeTempRoot, removeTempRoot } from "./helpers.js";
 import { TerminalManager, MAX_TERMINALS_PER_USER } from "../src/terminal/manager.js";
-import { expandHomePath } from "../src/terminal/session.js";
-import { repairSpawnHelpers } from "../src/terminal/spawn-helper.js";
-import { TerminalInputModeTracker } from "../src/terminal/input-mode.js";
-import { TerminalOutputCoalescer } from "../src/terminal/output-coalescer.js";
+import { expandHomePath } from "@prismshadow/penguin-library-terminal/session";
+import { repairSpawnHelpers } from "@prismshadow/penguin-library-terminal/spawn-helper";
+import { TerminalInputModeTracker } from "@prismshadow/penguin-library-terminal/input-mode";
+import { TerminalOutputCoalescer } from "@prismshadow/penguin-library-terminal/output-coalescer";
 import {
   MAX_COALESCE_WINDOW_MS,
   MAX_HIGH_WATER_BYTES,
@@ -33,16 +33,19 @@ import {
   RoundTripEstimator,
   SocketDrainMeter,
   coalesceWindowFor,
-} from "../src/terminal/link-quality.js";
-import { applyTerminalSize, releaseTerminalSize } from "../src/terminal/size-ownership.js";
-import { captureLines, renderRestoreAnsi } from "../src/terminal/snapshot.js";
-import { resolveKeys } from "../src/terminal/routes.js";
+} from "@prismshadow/penguin-library-terminal/link-quality";
+import {
+  applyTerminalSize,
+  releaseTerminalSize,
+} from "@prismshadow/penguin-library-terminal/size-ownership";
+import { captureLines, renderRestoreAnsi } from "@prismshadow/penguin-library-terminal/snapshot";
+import { resolveKeys } from "@prismshadow/penguin-library-terminal/routes";
 import {
   TerminalStreamOpcode,
   decodeTerminalFrame,
   encodeTerminalFrame,
   parseResizePayload,
-} from "../src/terminal/frames.js";
+} from "@prismshadow/penguin-library-terminal/frames";
 
 const { Terminal } = xterm;
 

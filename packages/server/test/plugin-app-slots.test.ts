@@ -21,7 +21,7 @@ import { parseManifest } from "@prismshadow/penguin-core/kernel";
 import type { ModuleDef } from "@prismshadow/penguin-core/kernel";
 import type { UtilityCompletion } from "@prismshadow/penguin-library-project";
 import type { ContributionsResponse, SemanticIdSuggestResponse } from "../src/api/types.js";
-import { PluginHost } from "../src/plugin/host.js";
+import { PluginHost } from "@prismshadow/penguin-library-plugin/host";
 import type { SemanticIdKindSource } from "../src/services/semantic-id-kinds.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

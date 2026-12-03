@@ -28,6 +28,8 @@ export interface OpenRequest {
   /** The tab whose popup (or "Open link in new tab") this is. */
   openerTabId?: number;
   sessionId?: string;
+  /** The machine `sessionId` lives on, for a page a machine's Session owns (through its channel). */
+  machineId?: string;
   partition?: string;
   /** The page size the tab starts with: its opener's. */
   viewport?: BuiltinBrowserViewport;
@@ -57,6 +59,8 @@ export class TabRegistry {
   private readonly partitions = new Map<number, string>();
   private readonly owners = new Map<number, string>();
   private readonly viewports = new Map<number, BuiltinBrowserViewport>();
+  /** For a page a machine's Session owns: that machine (its Session is in `owners`). */
+  private readonly machines = new Map<number, string>();
   private readonly activeBySession = new Map<string, number>();
   /** A tab activated before the shell reported it. */
   private pendingActive: number | null = null;
@@ -81,6 +85,17 @@ export class TabRegistry {
     return this.list(sessionId).at(-1)?.id ?? null;
   }
 
+  /**
+   * The Session that owns a tab from now on: one a hub names (on a machine), or a machine's
+   * Session a page was opened for (on the hub; `machineId` names that machine).
+   */
+  own(id: number, sessionId: string, machineId?: string): void {
+    this.owners.set(id, sessionId);
+    if (machineId !== undefined) this.machines.set(id, machineId);
+    const tab = this.tabs.get(id);
+    if (tab !== undefined) this.tabs.set(id, this.owned(tab));
+  }
+
   /** Transfer existing pages and pending popups without recreating their guests. */
   adoptSession(fromSessionId: string, sessionId: string): void {
     if (fromSessionId === sessionId) return;
@@ -101,12 +116,14 @@ export class TabRegistry {
 
   private owned(tab: BuiltinBrowserTab): BuiltinBrowserTab {
     const sessionId = this.owners.get(tab.id);
+    const machineId = this.machines.get(tab.id);
     const partition = this.partitions.get(tab.id);
     const viewport = this.viewports.get(tab.id);
     const { viewport: _reported, ...reported } = tab;
     return {
       ...reported,
       ...(sessionId === undefined ? {} : { sessionId }),
+      ...(machineId === undefined ? {} : { machineId }),
       ...(partition === undefined ? {} : { partition }),
       ...(viewport === undefined ? {} : { viewport }),
     };
@@ -294,6 +311,7 @@ export class TabRegistry {
     activate: boolean;
     openerTabId?: number;
     sessionId?: string;
+    machineId?: string;
     partition?: string;
     viewport?: BuiltinBrowserViewport;
   }): OpenRequest {
@@ -304,6 +322,7 @@ export class TabRegistry {
       activate: opts.activate,
       ...(opts.openerTabId !== undefined ? { openerTabId: opts.openerTabId } : {}),
       ...(opts.sessionId !== undefined ? { sessionId: opts.sessionId } : {}),
+      ...(opts.machineId !== undefined ? { machineId: opts.machineId } : {}),
       ...(opts.partition !== undefined ? { partition: opts.partition } : {}),
       ...(opts.viewport !== undefined ? { viewport: opts.viewport } : {}),
       createdAt: this.now(),
@@ -330,6 +349,7 @@ export class TabRegistry {
     if (state.viewport !== undefined) this.viewports.set(tabId, state.viewport);
     if (state.sessionId !== undefined) {
       this.owners.set(tabId, state.sessionId);
+      if (state.machineId !== undefined) this.machines.set(tabId, state.machineId);
       if (state.activate) this.rememberActive(tabId);
     }
     const tab = this.tabs.get(tabId);
@@ -404,6 +424,7 @@ export class TabRegistry {
     if (owner !== undefined && this.activeBySession.get(owner) === id)
       this.activeBySession.delete(owner);
     this.owners.delete(id);
+    this.machines.delete(id);
     this.partitions.delete(id);
     this.viewports.delete(id);
   }

@@ -109,7 +109,7 @@ export const en: GalleryStrings = {
       title: "Chat · self-evolution round",
       description:
         "The General Agent improves the docs Agent with the Default RSI Toolkit: it reads the Reference score and the weakest case's Trace, snapshots the Agent State and edits it, evaluates every case through parallel evaluator subagents, and keeps the new version because it scores higher.",
-      how: "Sidebar › General Agent › “Improve Docs Expert on Docs QA v1”. A round starts from Evaluation Center › a Benchmark › Use › Optimize.",
+      how: "Sidebar › General Agent › “Improve Docs Expert on Docs QA v1”. A round starts from App Center › Self-Evolution Workbench › a Benchmark › Use › Optimize › Start.",
     },
     "chat-new": {
       title: "New chat",
@@ -164,17 +164,23 @@ export const en: GalleryStrings = {
         "Thirty days of usage: Tokens, cost, requests and success rate, grouped by date, Agent, model or Session, with the error panel.",
       how: "Sidebar › Cost center.",
     },
-    benchmark: {
-      title: "Evaluation center",
+    tasks: {
+      title: "Task Manager",
       description:
-        "The Benchmark list: published and draft status, case counts, and the score trend across evaluations.",
-      how: "Sidebar › Evaluation center.",
+        "The tree of what runs right now: one section per page, a card per Session it opened, and under each Session its processes with CPU and memory — beside the Token totals of the page and of the whole tree.",
+      how: "App Center › Task Manager.",
+    },
+    benchmark: {
+      title: "Self-Evolution Workbench",
+      description:
+        "The default Agent's workbench, open in the app window: its Benchmark list, with published and draft status, case counts, and the score trend across evaluations.",
+      how: "App Center › Self-Evolution Workbench.",
     },
     "benchmark-detail": {
       title: "Benchmark detail",
       description:
-        "One Benchmark: the score curve, each evaluation's case scores, and the cases' statement and rubric files.",
-      how: "Evaluation center › any Benchmark.",
+        "One Benchmark in the Self-Evolution Workbench: the score curve, each evaluation's case scores, the cases' statement and rubric files, and the tasks started from it.",
+      how: "App Center › Self-Evolution Workbench › any Benchmark.",
     },
     settings: {
       title: "Settings",
@@ -2080,6 +2086,24 @@ export const en: GalleryStrings = {
       appsRestore: "Restore",
       appsMinimize: "Minimize",
       appsSettings: "View in agent settings",
+      launch: "Launch tiles",
+      launchHint:
+        "What things are opened with: the app's icon over its name, two lines at most, shared by the dock's start page and the App Center. The grid takes its columns from its own width and fills its rows as evenly as it can; a short bottom dock sets icon and name side by side in rows. The arrow keys move the focus across the grid, and Enter opens.",
+      launchDock: "The right dock's start page",
+      launchBand: "The bottom dock's start page",
+      launchLabel: "Start page",
+      launchNames: {
+        appCenter: "App Center",
+        agents: "Agents panel",
+        terminal: "Terminal",
+        files: "Files",
+        memory: "Memory",
+        trace: "Trajectories",
+        remote: "Remote control",
+        schedules: "Scheduled tasks",
+        browser: "Browser",
+      },
+      launchShortcut: "Ctrl+`",
     },
     data: {
       reviewList: {

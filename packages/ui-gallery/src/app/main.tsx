@@ -29,9 +29,10 @@ import "./app.css";
 import { DEMO_TAKEN_OVER, parseFrameParams } from "./frame";
 import { installGuestFrame } from "./guest-frame";
 import { installFetchShim } from "./mock/fetch-shim";
-import { setTerminalStreamOpener } from "../../../web/src/features/terminal/terminal-stream";
+import { setTerminalStreamOpener } from "../../../../library/terminal/src/web/terminal-stream";
 import { openDemoTerminal } from "./mock/terminal";
 import { getStore } from "./mock/store";
+import { IDS } from "./mock/ids";
 import { isDemoLink } from "./mock/remote-machine";
 import { rsiPrompt } from "./mock/rsi-transcript";
 import { installEvolutionAutoplay } from "./evolution-autoplay";
@@ -122,7 +123,12 @@ void bootWeb().then((Root) => {
 if (params.autoplay === "evolution") {
   const dispose = installEvolutionAutoplay(
     window,
-    rsiPrompt(params.lang),
+    {
+      prompt: rsiPrompt(params.lang),
+      lang: params.lang,
+      benchmarkTitle:
+        store.f.benchmarks.find((b) => b.id === IDS.benchmarks.docs)?.title ?? IDS.benchmarks.docs,
+    },
     store.evolutionPlayback,
     () => store.clearEvolutionRounds(),
     params.freshProject === true,

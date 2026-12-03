@@ -147,7 +147,7 @@ export const zh = {
       title: "对话 · 自进化一轮",
       description:
         "通用智能体用默认 RSI 工具包优化文档专家：读取 Reference 分数和失分最多的用例的 Trace，给 Agent State 做快照后修改，由并行的评测子智能体逐题评测，新版本分数更高，于是保留。",
-      how: "侧栏 › 通用智能体 › 「在文档问答 v1 上优化文档专家」。从评估中心 › 某个 Benchmark › 使用 › 优化 开始一轮。",
+      how: "侧栏 › 通用智能体 › 「在文档问答 v1 上优化文档专家」。从应用中心 › 自进化工作台 › 某个 Benchmark › 使用 › 优化 › 开始 发起一轮。",
     },
     "chat-new": {
       title: "新对话",
@@ -197,15 +197,23 @@ export const zh = {
         "三十天的用量：Token、花费、请求数与成功率，按日期、智能体、模型或会话分组，附错误面板。",
       how: "侧栏 › 成本中心。",
     },
+    tasks: {
+      title: "任务管理器",
+      description:
+        "正在运行的任务树：每个页面一节，页面开出的每个会话一张卡片，会话下是它启动的进程及其 CPU 与内存占用；旁边是页面与整棵树的 Token 总开销。",
+      how: "应用中心 › 任务管理器。",
+    },
     benchmark: {
-      title: "评估中心",
-      description: "评估任务列表：已发布与草稿状态、用例数、历次评估的分数走势。",
-      how: "侧栏 › 评估中心。",
+      title: "自进化工作台",
+      description:
+        "默认 Agent 的工作台，在应用窗口中打开：它的 Benchmark 列表，已发布与草稿状态、用例数、历次评估的分数走势。",
+      how: "应用中心 › 自进化工作台。",
     },
     "benchmark-detail": {
-      title: "评估详情",
-      description: "一个评估任务：分数曲线、每轮评估的用例得分、用例的题面与评分标准文件。",
-      how: "评估中心 › 任意一个评估任务。",
+      title: "Benchmark 详情",
+      description:
+        "自进化工作台里的一个 Benchmark：分数曲线、每轮评估的用例得分、用例的题面与评分标准文件，以及从这里发起的任务。",
+      how: "应用中心 › 自进化工作台 › 任意一个 Benchmark。",
     },
     settings: {
       title: "设置",
@@ -2031,6 +2039,24 @@ export const zh = {
       appsRestore: "恢复",
       appsMinimize: "最小化",
       appsSettings: "在 Agent 设置中查看",
+      launch: "启动图块",
+      launchHint:
+        "打开东西用的图块：应用图标在上、名称在下，最多两行，停靠栏的启动页与应用中心同用这一种。列数按网格自身的宽度取，每行尽量一样多；矮的底部停靠栏改为图标与名称并排的行。方向键按网格移动焦点，Enter 打开。",
+      launchDock: "右侧停靠栏的启动页",
+      launchBand: "底部停靠栏的启动页",
+      launchLabel: "启动页",
+      launchNames: {
+        appCenter: "应用中心",
+        agents: "智能体面板",
+        terminal: "命令行终端",
+        files: "文件浏览",
+        memory: "记忆",
+        trace: "轨迹观测",
+        remote: "远程控制",
+        schedules: "定时任务",
+        browser: "浏览器",
+      },
+      launchShortcut: "Ctrl+`",
     },
     data: {
       reviewList: {

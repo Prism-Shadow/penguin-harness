@@ -2,13 +2,8 @@
 
 [English](PRFC-0009-sandbox.md)
 
-> **来源**：设计仓 [penguin-harness-design](https://github.com/Prism-Shadow/penguin-harness-design) 的 `rfcs/PRFC-0009-sandbox.md`——落地于默认分支 `main`（提交 [`ac673a24`](https://github.com/Prism-Shadow/penguin-harness-design/commit/ac673a245eec78d6afca35e260dce28b2a3ab3ac)）。
-> **修订**：v1.0.0（迁入主仓）；本面的约定见 [README.zh.md](README.zh.md)，逐版本改动记在文末 `## Changes`。
-
 - Feature Name: `sandbox`
 - Start Date: 2026-10-04
-- PRFC PR: [Prism-Shadow/penguin-harness-design#263](https://github.com/Prism-Shadow/penguin-harness-design/pull/263)
-- Implementation PR: [Prism-Shadow/penguin-harness#354](https://github.com/Prism-Shadow/penguin-harness/pull/354)（接口与后端插件）、[Prism-Shadow/penguin-harness#769](https://github.com/Prism-Shadow/penguin-harness/pull/769)（设置分组与每 Session 快照）、[Prism-Shadow/penguin-harness#893](https://github.com/Prism-Shadow/penguin-harness/pull/893)（四类执行者）、[Prism-Shadow/penguin-harness#972](https://github.com/Prism-Shadow/penguin-harness/pull/972)（Windows 会话 shell）、[Prism-Shadow/penguin-harness#975](https://github.com/Prism-Shadow/penguin-harness/pull/975)（开关与预设）、[Prism-Shadow/penguin-harness#978](https://github.com/Prism-Shadow/penguin-harness/pull/978)（Landlock 地板与按维度路由）
 
 ## Summary
 [summary]: #summary

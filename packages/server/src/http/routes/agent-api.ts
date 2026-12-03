@@ -20,18 +20,18 @@ import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-
 import type { ModelRefDto, AgentApi } from "@prismshadow/penguin-library-agent-api";
 import { Hono } from "hono";
 import { THINKING_LEVEL_NAMES, resolveModelRef } from "@prismshadow/penguin-core";
-import { assertWorkspaceAllowed } from "../../services/workspace-guard.js";
+import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
 import type { Context } from "hono";
 import type {
   AgentApiKeyCreateResponse,
   AgentApiKeyInfo,
   AgentApiResponse,
 } from "../../api/types.js";
-import { requireHuman } from "../../auth/middleware.js";
-import type { AppEnv } from "../../auth/middleware.js";
+import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
+import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { mintAgentApiKey } from "../../amsp/keys.js";
-import { refuseSystemAgentSessions } from "../../services/system-agent.js";
-import { HttpError } from "../errors.js";
+import { refuseSystemAgentSessions } from "@prismshadow/penguin-library-agent/system-agent";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   badRequest,
   optionalString,
