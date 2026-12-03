@@ -730,15 +730,13 @@ export class RsiRepo {
     ).map(experimentRunOf);
   }
 
-  /** Marks every run still queued/running as failed; used to recover after a server restart. */
-  failInterruptedExperimentRuns(at: string, code: string, message: string): number {
-    return this.run(
-      `UPDATE rsi_experiment_runs
-          SET status = 'failed', error_json = ?, updated_at = ?
-        WHERE status IN ('queued', 'running')`,
-      JSON.stringify({ code, message }),
-      at,
-    );
+  /** Runs left queued/running by a previous process; used to recover after a restart. */
+  listInterruptedExperimentRuns(): RsiExperimentRunRow[] {
+    return this.all(
+      `SELECT * FROM rsi_experiment_runs
+        WHERE status IN ('queued', 'running')
+        ORDER BY created_at, run_id`,
+    ).map(experimentRunOf);
   }
 
   /** Drops every source and project-scoped console token of the project, naming unused blobs. */

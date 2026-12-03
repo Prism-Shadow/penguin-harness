@@ -1,3 +1,11 @@
+/**
+ * Server boot, experiment recovery, and CLI:
+ * - startRsiServer serves healthz and traces.push on a real port and releases the lock on close.
+ * - Given stale queued/running runs, boot fails each run, marks its experiment and active stage
+ *   failed, appends a terminal run.failed event, and SSE replay ends there while completed runs
+ *   stay untouched.
+ * - The CLI prints a stable admin token and reports lock status.
+ */
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -141,12 +149,12 @@ describe("experiment run recovery on start", () => {
         createdAt: at,
         updatedAt: at,
       });
-      const run = (runId: string, status: string): RsiExperimentRunRow => ({
+      const run = (runId: string, status: string, stage = "auto"): RsiExperimentRunRow => ({
         runId,
         expId: "exp-stale",
         projectId: "p1",
         round: 1,
-        stage: "auto",
+        stage,
         status,
         events: [],
         result: null,
@@ -156,6 +164,7 @@ describe("experiment run recovery on start", () => {
       });
       repo.upsertExperimentRun(run("run-stale-queued", "queued"));
       repo.upsertExperimentRun(run("run-stale-running", "running"));
+      repo.upsertExperimentRun(run("run-stale-stage", "running", "diagnose_eval"));
       repo.upsertExperimentRun(run("run-stale-completed", "completed"));
     } finally {
       seeded.close();
@@ -171,11 +180,16 @@ describe("experiment run recovery on start", () => {
       const check = openRsiDatabase(path.join(dataDir, "rsi.db"));
       try {
         const repo = new RsiRepo(check);
-        for (const runId of ["run-stale-queued", "run-stale-running"]) {
+        for (const runId of ["run-stale-queued", "run-stale-running", "run-stale-stage"]) {
           const recovered = repo.getExperimentRun(runId);
           expect(recovered?.status).toBe("failed");
           expect(recovered?.error).toMatchObject({ code: "server_restarted" });
+          expect(recovered?.events.at(-1)).toMatchObject({
+            event: "run.failed",
+            data: expect.objectContaining({ code: "server_restarted" }),
+          });
         }
+        expect(repo.getExperiment("exp-stale")?.status).toBe("failed");
         expect(repo.getExperimentRun("run-stale-completed")).toMatchObject({
           status: "completed",
           error: null,
@@ -215,8 +229,28 @@ describe("experiment run recovery on start", () => {
         headers: { authorization: `Bearer ${token}` },
       });
       expect(ovRes.status).toBe(200);
-      const ovJson = (await ovRes.json()) as { experiment: { active_run: unknown } };
+      const ovJson = (await ovRes.json()) as {
+        experiment: {
+          active_run: unknown;
+          status: string;
+          rounds: Array<{
+            round: number;
+            status: string;
+            stages: Record<string, { status: string }>;
+          }>;
+        };
+      };
       expect(ovJson.experiment.active_run).toBeNull();
+      expect(ovJson.experiment.status).toBe("failed");
+      const round = ovJson.experiment.rounds.find((r) => r.round === 1);
+      expect(round?.status).toBe("failed");
+      expect(round?.stages.diagnose_eval?.status).toBe("failed");
+
+      const eventRes = await started.app.request("/console/v1/runs/run-stale-queued/events", {
+        headers: { authorization: `Bearer ${token}` },
+      });
+      expect(eventRes.status).toBe(200);
+      expect(await eventRes.text()).toContain("event: run.failed");
     } finally {
       await started.close();
     }

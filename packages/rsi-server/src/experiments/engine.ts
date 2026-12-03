@@ -133,7 +133,7 @@ const VALID_STAGES: readonly ExperimentStage[] = [
   "auto",
 ];
 
-const AUTO_STAGE_ORDER: readonly StageSlotName[] = [
+export const AUTO_STAGE_ORDER: readonly StageSlotName[] = [
   "diagnose_eval",
   "diagnose",
   "propose",

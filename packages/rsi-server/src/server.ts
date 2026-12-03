@@ -9,6 +9,7 @@ import { resolveConfig, type RsiServerOptions } from "./config.js";
 import { openRsiDatabase, type SqliteDatabase } from "./db.js";
 import { ExperimentEngine, type ExperimentDrivers } from "./experiments/engine.js";
 import { RunEventBus } from "./experiments/events.js";
+import { recoverInterruptedRuns } from "./experiments/recovery.js";
 import { createRsiApp } from "./http/app.js";
 import {
   acquireServerLock,
@@ -95,7 +96,8 @@ export async function startRsiServer(opts: StartRsiServerOptions = {}): Promise<
     const benchmarks = new BenchmarkStore(config.dataDir);
     eventBus = new RunEventBus();
     const repo = new RsiRepo(db);
-    repo.failInterruptedExperimentRuns(
+    recoverInterruptedRuns(
+      repo,
       now().toISOString(),
       "server_restarted",
       "Experiment run was interrupted because the server restarted while it was queued or running.",
