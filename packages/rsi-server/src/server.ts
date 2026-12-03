@@ -72,6 +72,7 @@ function listen(server: ListeningServer): Promise<void> {
 export async function startRsiServer(opts: StartRsiServerOptions = {}): Promise<RunningRsiServer> {
   const config = resolveConfig(opts);
   mkdirSync(config.dataDir, { recursive: true });
+  mkdirSync(path.join(config.dataDir, "blobs"), { recursive: true });
   acquireServerLock(config.dataDir, { host: config.host, port: config.port });
   let db: SqliteDatabase | undefined;
   let http: ListeningServer | undefined;
