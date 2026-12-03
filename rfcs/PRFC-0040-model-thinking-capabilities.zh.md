@@ -315,6 +315,12 @@ Trace 与内部会话记录中的 `request_begin` 已能保存传给 LLM 客户�
 
 草稿选择与 Agent 设置解耦后，修改了以往在草稿输入框切换档位会顺带保存新 Agent 默认值的行为。
 
+既有的 `.project_config.toml` 早于 `thinking_levels`，若直接套用按需开启的 `[]` 默认值，原本会思考的模型会静默失去思考。
+
+因此服务端读取时做一次性回填，让这些行保持原有行为：仍走目录路由的内置预设写入目录声明的档位；未收录或被改到其他端点的行，若其客户端以往会发送思考档位，则写入以往提供的档位（通用对话客户端为全部五个正向档位，指向自定义 `base_url` 的官方客户端为该客户端自身的档位集合）；`openai-chat` 与非对话行保持 `[]`。
+
+回填后文件带上标记，之后新增或清空的行保持按需开启的默认值；代价是以往会拒绝 `xhigh` 或 `max` 的中转站仍会拒绝，直到所有者收窄 `thinking_levels`。
+
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
@@ -357,10 +363,6 @@ Trace 与内部会话记录中的 `request_begin` 已能保存传给 LLM 客户�
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
-
-- 既有 Project 存有早于 `thinking_levels` 保存的 `.project_config.toml` 文件，既有 Agent 的 `system_config.yaml` 在执行**更新内核**或手动清空前也带有预置的 `thinking_level: "medium"`。
-
-  `.project_config.toml` 中未曾改动过的早于 PRFC-0040 的预设模型行是一次性按匹配的内置目录条目回填（且绝不在显式清空回协议基线继承后复活目录档位），还是统一按协议基线推导直至恢复默认，将在实现评审中遵循仓库向后兼容规则定稿。
 
 - 在模型设置页中，`thinking_levels` 应直接展示在模型行上，还是收纳进高级配置区域？
 

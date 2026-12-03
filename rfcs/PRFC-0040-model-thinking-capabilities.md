@@ -315,6 +315,12 @@ If a manually configured or opted-in endpoint rejects a thinking parameter at ru
 
 Separating draft picks from Agent settings changes the earlier behavior where changing the draft picker also saved a new Agent default.
 
+Existing `.project_config.toml` files predate `thinking_levels`, so the opt-in `[]` default would silently drop thinking from models that had it.
+
+A one-time backfill on the server's read keeps each such row's earlier behavior instead: a catalog preset still on its catalog route receives the catalog's levels, and an uncataloged or redirected row whose client used to send a thinking level receives the tiers it was offered before (all five positive tiers on generic chat clients, the client's own set on an official client at a custom `base_url`), while `openai-chat` and non-chat rows stay `[]`.
+
+The file is stamped once migrated, so a row added or cleared afterwards keeps the opt-in default; the cost is that relays which rejected `xhigh` or `max` before still do until their owner narrows `thinking_levels`.
+
 ## Rationale and alternatives
 [rationale-and-alternatives]: #rationale-and-alternatives
 
@@ -357,10 +363,6 @@ Multi-provider coding tools such as `pi`, Cursor, Zed Assistant, and OpenRouter'
 
 ## Unresolved questions
 [unresolved-questions]: #unresolved-questions
-
-- Existing Projects carry `.project_config.toml` files saved before `thinking_levels` existed, and existing Agents carry seeded `thinking_level: "medium"` values in `system_config.yaml` until **Update kernel** or manual clearing removes them.
-
-  Whether untouched pre-PRFC-0040 preset rows in `.project_config.toml` are backfilled once from matching built-in catalog entries (without ever resurrecting catalog tiers after an explicit clear to protocol baseline inheritance) or rely on protocol baselines until restored will follow repository backward-compatibility rules during implementation review.
 
 - On the models settings page, should `thinking_levels` appear directly on each model row or inside an advanced configuration section?
 
