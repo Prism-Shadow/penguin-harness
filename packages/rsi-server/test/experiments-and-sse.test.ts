@@ -4,6 +4,8 @@
  * - Given an imported official Benchmark and bidirectional Source, POST /stages/auto/run returns
  *   202 + run_id, streams SSE events through run.completed, locks split (409 on subsequent PATCH),
  *   and serves lightweight overview with ETag / 304 without embedding full AMSP records.
+ * - Given an experiment whose active run appears, GET /experiments/:id returns a new ETag and only
+ *   then answers 304 for the new validator.
  * - Given an experiment referencing a Benchmark, re-importing the same id is refused with 409
  *   benchmark_in_use while an unreferenced Benchmark may be overwritten.
  * - Given a Benchmark changed on disk after experiment creation, stage runs, deploy, and
@@ -865,6 +867,74 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
     );
     expect(events.at(-1)?.event).toBe("run.failed");
     expect(events.at(-1)?.data).toMatchObject({ code: "benchmark_drift" });
+  });
+
+  it("recomputes the overview ETag when an active run appears", async () => {
+    const fake = fakeExperimentDrivers();
+    let releaseEvaluation!: () => void;
+    const evaluationGate = new Promise<void>((resolve) => {
+      releaseEvaluation = resolve;
+    });
+    let enteredEvaluation!: () => void;
+    const evaluationStarted = new Promise<void>((resolve) => {
+      enteredEvaluation = resolve;
+    });
+    let blockFirstEvaluation = true;
+
+    const { stack, con } = await openGuardStack({
+      async evaluateSide(ctx) {
+        if (blockFirstEvaluation) {
+          blockFirstEvaluation = false;
+          enteredEvaluation();
+          await evaluationGate;
+        }
+        return fake.evaluateSide(ctx);
+      },
+    });
+    expect((await importGuardBenchmark(stack, con)).status).toBe(201);
+    const expId = await createGuardExperiment(stack, con);
+
+    const first = await stack.app.request(`/console/v1/experiments/${expId}`, {
+      headers: bearer(con),
+    });
+    expect(first.status).toBe(200);
+    const firstEtag = first.headers.get("etag")!;
+    const firstBody = (await first.json()) as { experiment: { etag: string } };
+    expect(firstBody.experiment.etag).toBe(firstEtag);
+
+    const runRes = await stack.app.request(
+      `/console/v1/experiments/${expId}/rounds/1/stages/auto/run`,
+      { method: "POST", headers: bearer(con) },
+    );
+    expect(runRes.status).toBe(202);
+    const { run_id: runId } = (await runRes.json()) as { run_id: string };
+    await evaluationStarted;
+
+    const second = await stack.app.request(`/console/v1/experiments/${expId}`, {
+      headers: { ...bearer(con), "if-none-match": firstEtag },
+    });
+    expect(second.status).toBe(200);
+    const secondEtag = second.headers.get("etag")!;
+    expect(secondEtag).not.toBe(firstEtag);
+    const secondBody = (await second.json()) as { experiment: { etag: string } };
+    expect(secondBody.experiment.etag).toBe(secondEtag);
+
+    releaseEvaluation();
+    await readSse(
+      await stack.app.request(`/console/v1/runs/${runId}/events`, { headers: bearer(con) }),
+    );
+
+    const third = await stack.app.request(`/console/v1/experiments/${expId}`, {
+      headers: { ...bearer(con), "if-none-match": secondEtag },
+    });
+    expect(third.status).toBe(200);
+    const thirdEtag = third.headers.get("etag")!;
+    expect(thirdEtag).not.toBe(secondEtag);
+
+    const fourth = await stack.app.request(`/console/v1/experiments/${expId}`, {
+      headers: { ...bearer(con), "if-none-match": thirdEtag },
+    });
+    expect(fourth.status).toBe(304);
   });
 
   it("serializes experiment operations per experiment: concurrent stage run and next-round are refused", async () => {

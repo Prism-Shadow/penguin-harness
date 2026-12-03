@@ -348,7 +348,6 @@ export class ExperimentEngine {
       skill_name: row.skillName,
       current_round: row.currentRound,
       status: row.status,
-      etag: row.etag,
       updated_at: row.updatedAt,
     }));
   }
@@ -362,7 +361,7 @@ export class ExperimentEngine {
     const split = await this.deps.benchmarks.readSplit(row.projectId, row.benchmarkId);
     const runs = this.deps.repo.listExperimentRuns(row.expId);
     const overview = this.buildOverview(row, source, split, runs);
-    return { etag: row.etag, overview };
+    return { etag: computeEtag(overview), overview };
   }
 
   async updateSplit(
