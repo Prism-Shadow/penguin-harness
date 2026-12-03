@@ -1,6 +1,7 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { assertOwnerOnly, restrictOwnerOnly, writeOwnerOnlyFile } from "./secure-file.js";
 
 const MASTER_KEY_NAME = "master.key";
 const ENVELOPE_PREFIX = "v1:";
@@ -62,12 +63,7 @@ export function loadOrCreateMasterKey(dataDir: string, envMasterKey?: string): B
   const key = randomBytes(KEY_BYTES);
   const encoded = key.toString("base64url");
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `${encoded}\n`, { mode: 0o600 });
-  try {
-    fs.chmodSync(tmp, 0o600);
-  } catch {
-    // Windows may ignore POSIX mode bits; file remains owner-written.
-  }
+  writeOwnerOnlyFile(tmp, `${encoded}\n`);
   try {
     fs.renameSync(tmp, file);
   } catch (err) {
@@ -76,11 +72,7 @@ export function loadOrCreateMasterKey(dataDir: string, envMasterKey?: string): B
     if (raced !== null) return parseMasterKey(raced, file);
     throw err;
   }
-  try {
-    fs.chmodSync(file, 0o600);
-  } catch {
-    // Best-effort on Windows.
-  }
+  restrictOwnerOnly(file);
   return key;
 }
 
@@ -146,6 +138,8 @@ function decodeCanonicalBase64Url(value: string, exactBytes?: number): Buffer | 
 
 function readKeyFile(file: string): string | null {
   try {
+    if (!fs.existsSync(file)) return null;
+    assertOwnerOnly(file);
     const text = fs.readFileSync(file, "utf8").trim();
     return text === "" ? null : text;
   } catch (err) {

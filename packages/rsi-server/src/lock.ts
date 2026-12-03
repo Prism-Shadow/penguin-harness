@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { assertOwnerOnly, restrictOwnerOnly, writeOwnerOnlyFile } from "./service/secure-file.js";
 
 export interface ServerLock {
   pid: number;
@@ -127,12 +128,7 @@ export function loadOrCreateAdminToken(dataDir: string, envToken?: string): stri
   if (existing !== null) return existing;
   const token = randomBytes(32).toString("base64url");
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `${token}\n`, { mode: 0o600 });
-  try {
-    fs.chmodSync(tmp, 0o600);
-  } catch {
-    // Windows may reject the mode bit; the file is still owner-written.
-  }
+  writeOwnerOnlyFile(tmp, `${token}\n`);
   try {
     fs.renameSync(tmp, file);
   } catch (err) {
@@ -141,16 +137,14 @@ export function loadOrCreateAdminToken(dataDir: string, envToken?: string): stri
     if (raced !== null) return raced;
     throw err;
   }
-  try {
-    fs.chmodSync(file, 0o600);
-  } catch {
-    // Same as the temp file: the mode is best-effort on Windows.
-  }
+  restrictOwnerOnly(file);
   return token;
 }
 
 function readTokenFile(file: string): string | null {
   try {
+    if (!fs.existsSync(file)) return null;
+    assertOwnerOnly(file);
     const text = fs.readFileSync(file, "utf8").trim();
     return text === "" ? null : text;
   } catch (err) {

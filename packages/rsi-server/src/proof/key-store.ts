@@ -2,6 +2,7 @@ import { createPrivateKey, createPublicKey, randomBytes } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { generateProofKeyPair, PROOF_KEY_ID_PATTERN } from "@prismshadow/rsi-protocol";
+import { assertOwnerOnly, restrictOwnerOnly, writeOwnerOnlyFile } from "../service/secure-file.js";
 
 const SIGNING_KEYS_DIR = "signing-keys";
 const ACTIVE_KEY_FILE = "active-key";
@@ -39,18 +40,9 @@ function publicMaterialFromPrivatePem(privateKeyPem: string): {
 
 function writeRestrictedAtomic(file: string, content: string): void {
   const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, content, { mode: 0o600, encoding: "utf8" });
-  try {
-    fs.chmodSync(tmp, 0o600);
-  } catch {
-    // Windows ignores POSIX chmod bits; owner ACL still applies.
-  }
+  writeOwnerOnlyFile(tmp, content);
   fs.renameSync(tmp, file);
-  try {
-    fs.chmodSync(file, 0o600);
-  } catch {
-    // Best-effort on Windows.
-  }
+  restrictOwnerOnly(file);
 }
 
 function makeKeyId(now: Date): string {
@@ -92,7 +84,9 @@ export class ProofKeyStore {
       if (!entry.isFile() || !entry.name.endsWith(".pem")) continue;
       const keyId = entry.name.slice(0, -4);
       if (!PROOF_KEY_ID_PATTERN.test(keyId)) continue;
-      const privateKeyPem = fs.readFileSync(path.join(dir, entry.name), "utf8").trim();
+      const keyPath = path.join(dir, entry.name);
+      assertOwnerOnly(keyPath);
+      const privateKeyPem = fs.readFileSync(keyPath, "utf8").trim();
       const { publicKeyPem, publicKeyBase64Url } = publicMaterialFromPrivatePem(privateKeyPem);
       keys.set(keyId, { keyId, privateKeyPem, publicKeyPem, publicKeyBase64Url });
     }
@@ -100,6 +94,7 @@ export class ProofKeyStore {
     let activeKeyId = "";
     const activePath = path.join(dir, ACTIVE_KEY_FILE);
     if (fs.existsSync(activePath)) {
+      assertOwnerOnly(activePath);
       const candidate = fs.readFileSync(activePath, "utf8").trim();
       if (keys.has(candidate)) activeKeyId = candidate;
     }
