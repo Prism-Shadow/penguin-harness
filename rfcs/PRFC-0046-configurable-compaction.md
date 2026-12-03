@@ -4,6 +4,7 @@
 
 - Feature Name: `session-compaction-policy`
 - Start Date: 2026-12-01
+- Category: Harness / Agent
 - Related: [PRFC-0045](./PRFC-0045-model-compaction-threshold.md) "Session Compaction Threshold", [PRFC-0043](./PRFC-0043-lossless-model-switch.md) "Session Model Switching", [PRFC-0024](./PRFC-0024-cli-modules.md) "CLI Modules", [PRFC-0018](./PRFC-0018-amsp.md) "AMSP and Agent API", [PRFC-0015](./PRFC-0015-agent-state.md) "Agent State", [PRFC-0009](./PRFC-0009-sandbox.md) "Agent Sandbox"
 
 ## Summary
