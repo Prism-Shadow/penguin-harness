@@ -173,6 +173,7 @@ import type {
 } from "@prismshadow/penguin-library-trace";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { MODELSCOPE_PROVIDER_ID } from "../model-catalog/catalog.js";
@@ -4466,6 +4467,7 @@ export class SessionsModule {
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traces!: Traces;
   @Use() private readonly traceStore!: TraceIndexStore;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly access!: Access;
   @Use(SandboxModule) private readonly sandbox!: Sandbox;
   /** The Sandbox card's presets live in the sandbox's settings group. */
@@ -4583,10 +4585,12 @@ export class SessionsModule {
       traces: this.traces,
       access: this.access,
       recordedChild: async (row) => {
-        await this.traceIndex.reconcileAgent(row.projectId, row.agentId);
+        const sid = this.scopeNodes.walk([{ kind: "project", id: row.projectId }])?.id;
+        if (sid === undefined) return false;
+        await this.traceIndex.reconcileAgent(sid, row.agentId);
         const trace = this.traceStore.getSession(row.sessionId);
         return (
-          trace?.projectId === row.projectId &&
+          trace?.scopeId === sid &&
           trace.agentId === row.agentId &&
           trace.metaRead &&
           trace.source === "subagent"
@@ -4625,6 +4629,7 @@ export class SessionsModule {
       sources,
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
+      scopeNodes: this.scopeNodes,
       proxyEnv: env.proxyEnv,
       controlEnv: env.controlEnv,
       notifyProjectUsers,

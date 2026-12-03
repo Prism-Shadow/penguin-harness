@@ -175,6 +175,14 @@ export function agentsRoutes(deps: AgentsRouteDeps): Hono<AppEnv> {
     const deletion = await deleteAgentEverywhere(
       {
         ...deps,
+        removeAgentTraces: (p, a) => {
+          const id = deps.scopeNodes.walk([{ kind: "project", id: p }])?.id;
+          if (id !== undefined) deps.traceIndex.removeAgent(id, a);
+        },
+        deleteAgentSchedules: (p, a) => {
+          const id = deps.scopeNodes.walk([{ kind: "project", id: p }])?.id;
+          if (id !== undefined) deps.schedulesRepo.deleteByAgent(id, a);
+        },
         deleteAgentErrors: (p, a) => {
           const id = deps.scopeNodes.walk([{ kind: "project", id: p }])?.id;
           if (id !== undefined) deps.errorsRepo.deleteByAgent(id, a);

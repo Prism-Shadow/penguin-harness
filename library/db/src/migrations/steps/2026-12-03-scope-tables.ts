@@ -16,6 +16,8 @@ export const scopeTables: Migration = {
       drafts: has(db, "scope_user_drafts"),
       usage: has(db, "scope_usage_records"),
       errors: has(db, "scope_error_records"),
+      schedules: has(db, "scope_schedule_state"),
+      trace: has(db, "scope_trace_files"),
     };
     db.exec(`
       CREATE TABLE IF NOT EXISTS scope_agent_api (
@@ -67,6 +69,28 @@ export const scopeTables: Migration = {
       ) STRICT;
       CREATE INDEX IF NOT EXISTS idx_scope_errors_scope_date ON scope_error_records(scope_id, date);
       CREATE INDEX IF NOT EXISTS idx_scope_errors_date ON scope_error_records(date);
+      CREATE TABLE IF NOT EXISTS scope_schedule_state (
+        scope_id INTEGER NOT NULL, agent_id TEXT NOT NULL, name TEXT NOT NULL,
+        creator_user_id TEXT, start_at_ms INTEGER NOT NULL, def_hash TEXT NOT NULL,
+        last_slot_ms INTEGER, last_fired_at TEXT, fired_once INTEGER NOT NULL DEFAULT 0,
+        missed INTEGER NOT NULL DEFAULT 0, invalid_reason TEXT,
+        PRIMARY KEY (scope_id, agent_id, name)
+      ) WITHOUT ROWID, STRICT;
+      CREATE TABLE IF NOT EXISTS scope_trace_files (
+        scope_id INTEGER NOT NULL, agent_id TEXT NOT NULL, session_id TEXT NOT NULL,
+        file_index INTEGER NOT NULL, date TEXT NOT NULL, size_bytes INTEGER NOT NULL, page_stats TEXT,
+        PRIMARY KEY (scope_id, agent_id, session_id, file_index)
+      ) WITHOUT ROWID, STRICT;
+      CREATE INDEX IF NOT EXISTS idx_scope_trace_files_scope_agent_date
+        ON scope_trace_files(scope_id, agent_id, date);
+      CREATE INDEX IF NOT EXISTS idx_scope_trace_files_session ON scope_trace_files(session_id);
+      CREATE TABLE IF NOT EXISTS scope_trace_sessions (
+        session_id TEXT PRIMARY KEY, scope_id INTEGER NOT NULL, agent_id TEXT NOT NULL,
+        source TEXT, workspace TEXT NOT NULL DEFAULT '', title TEXT,
+        provider TEXT, model_id TEXT, first_ts TEXT, meta_read INTEGER NOT NULL DEFAULT 0
+      ) WITHOUT ROWID, STRICT;
+      CREATE INDEX IF NOT EXISTS idx_scope_trace_sessions_scope_agent
+        ON scope_trace_sessions(scope_id, agent_id);
     `);
 
     if (!existed.api && has(db, "agent_api")) {
@@ -121,9 +145,41 @@ export const scopeTables: Migration = {
         WHERE e.project_id IS NULL OR d.target_id IS NOT NULL;
       `);
     }
+    if (!existed.schedules && has(db, "schedule_state")) {
+      db.exec(`
+        INSERT OR IGNORE INTO scope_schedule_state (
+          scope_id, agent_id, name, creator_user_id, start_at_ms, def_hash,
+          last_slot_ms, last_fired_at, fired_once, missed, invalid_reason
+        )
+        SELECT d.target_id, s.agent_id, s.name, s.creator_user_id, s.start_at_ms, s.def_hash,
+               s.last_slot_ms, s.last_fired_at, s.fired_once, s.missed, s.invalid_reason
+        FROM schedule_state s JOIN scope_dentries d ON d.kind = 'project' AND d.slug = s.project_id;
+      `);
+    }
+    if (!existed.trace && has(db, "trace_files")) {
+      db.exec(`
+        INSERT OR IGNORE INTO scope_trace_files (
+          scope_id, agent_id, session_id, file_index, date, size_bytes, page_stats
+        )
+        SELECT d.target_id, f.agent_id, f.session_id, f.file_index, f.date, f.size_bytes, f.page_stats
+        FROM trace_files f JOIN scope_dentries d ON d.kind = 'project' AND d.slug = f.project_id;
+      `);
+    }
+    if (!existed.trace && has(db, "trace_sessions")) {
+      db.exec(`
+        INSERT OR IGNORE INTO scope_trace_sessions (
+          session_id, scope_id, agent_id, source, workspace, title, provider, model_id, first_ts, meta_read
+        )
+        SELECT t.session_id, d.target_id, t.agent_id, t.source, t.workspace, t.title, t.provider, t.model_id, t.first_ts, t.meta_read
+        FROM trace_sessions t JOIN scope_dentries d ON d.kind = 'project' AND d.slug = t.project_id;
+      `);
+    }
   },
   down(db) {
     db.exec(`
+      DROP TABLE IF EXISTS scope_trace_sessions;
+      DROP TABLE IF EXISTS scope_trace_files;
+      DROP TABLE IF EXISTS scope_schedule_state;
       DROP TABLE IF EXISTS scope_error_records;
       DROP TABLE IF EXISTS scope_usage_records;
       DROP TABLE IF EXISTS scope_user_drafts;

@@ -26,7 +26,7 @@ function mapInode(r: Row): ScopeInode {
 @Component()
 export class ScopeNodesRepo implements ScopeNodes {
   @Use() private readonly db!: Db;
-  private rootInode!: ScopeInode;
+  private rootInode?: ScopeInode;
   private readonly inodes = new Map<number, ScopeInode>();
   /** Zero-allocation nested dcache: parentId -> kind -> slug -> targetId. */
   private readonly edges = new Map<number, Map<string, Map<string, number>>>();
@@ -93,8 +93,13 @@ export class ScopeNodesRepo implements ScopeNodes {
     }
   }
 
+  private readyRoot(): ScopeInode {
+    if (!this.rootInode) this.reload();
+    return this.rootInode!;
+  }
+
   root(): ScopeInode {
-    return this.rootInode;
+    return this.readyRoot();
   }
 
   private hydrateEdge(parentId: number, kind: string, slug: string): number | undefined {
@@ -114,7 +119,7 @@ export class ScopeNodesRepo implements ScopeNodes {
   }
 
   walk(containers: readonly ScopeContainer[]): ScopeInode | null {
-    let cur = this.rootInode.id;
+    let cur = this.readyRoot().id;
     for (let i = 0; i < containers.length; i++) {
       const c = containers[i]!;
       const next = this.hydrateEdge(cur, c.kind, c.id);
@@ -125,16 +130,17 @@ export class ScopeNodesRepo implements ScopeNodes {
   }
 
   path(id: number): ScopeContainer[] | null {
-    if (id === this.rootInode.id) return [];
+    const rid = this.readyRoot().id;
+    if (id === rid) return [];
     const out: ScopeContainer[] = [];
     let cur = id;
-    for (let depth = 0; cur !== this.rootInode.id && depth < 32; depth++) {
+    for (let depth = 0; cur !== rid && depth < 32; depth++) {
       const edge = this.primaryParent.get(cur);
       if (!edge) return null;
       out.push({ kind: edge.kind, id: edge.slug });
       cur = edge.parentId;
     }
-    return cur === this.rootInode.id ? out.reverse() : null;
+    return cur === rid ? out.reverse() : null;
   }
 
   subtreeIds(id: number): number[] {
@@ -168,7 +174,7 @@ export class ScopeNodesRepo implements ScopeNodes {
   }
 
   ensure(containers: readonly ScopeContainer[]): ScopeInode {
-    let cur = this.rootInode;
+    let cur = this.readyRoot();
     for (const { kind, id: slug } of containers) {
       const hit = this.hydrateEdge(cur.id, kind, slug);
       if (hit !== undefined) {
@@ -229,7 +235,7 @@ export class ScopeNodesRepo implements ScopeNodes {
     at = new Date().toISOString(),
   ): ScopeInode | null {
     const targetId = this.hydrateEdge(parentId, kind, slug);
-    if (targetId === undefined || targetId === this.rootInode.id) return null;
+    if (targetId === undefined || targetId === this.readyRoot().id) return null;
     const removed: ScopeDentry[] = [];
     const tombstoned: number[] = [];
     const delD = this.db.prepare(

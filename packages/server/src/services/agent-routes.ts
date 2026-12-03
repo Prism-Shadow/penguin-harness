@@ -118,6 +118,7 @@ export class AgentRoutes {
       workbenches: this.workbenches,
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
+      scopeNodes: this.scopeNodes,
       sessions: this.sessions,
       now: () => clock.now(),
     });

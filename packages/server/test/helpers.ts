@@ -40,6 +40,7 @@ import type { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/re
 import type { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import type { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import { ScopeNodesRepo } from "../src/services/scope-nodes.js";
 import type { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
 import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
 import type { QQScanTransport } from "@prismshadow/penguin-library-messaging/qq-scan";
@@ -737,6 +738,7 @@ export function makeTraceHarness(
     lookupPricing?: PricingLookup;
   } = {},
 ): {
+  scopeNodes: ScopeNodesRepo;
   traceIndex: TraceIndexService;
   service: TraceService;
   sources: SessionSources;
@@ -746,19 +748,21 @@ export function makeTraceHarness(
 } {
   const db = openDatabase(":memory:");
   const sources = opts.sources ?? new SessionSources();
+  const scopeNodes = wire(ScopeNodesRepo, { db });
   const repo = wire(TraceIndexRepo, { db });
-  const traceIndex = wire(TraceIndexService, { paths: { root }, repo, sources });
+  const traceIndex = wire(TraceIndexService, { paths: { root }, repo, scopeNodes, sources });
   const shardReads: string[] = [];
   const service = wire(TraceService, {
     paths: { root },
     index: traceIndex,
     store: repo,
+    scopeNodes,
     ...(opts.sessions !== undefined ? { sessions: opts.sessions } : {}),
     ...(opts.lookupPricing !== undefined ? { lookupPricing: opts.lookupPricing } : {}),
     sources,
     observeShardRead: (p: string) => shardReads.push(p),
   });
-  return { traceIndex, service, sources, shardReads, close: () => db.close() };
+  return { scopeNodes, traceIndex, service, sources, shardReads, close: () => db.close() };
 }
 
 /** Writes a Trace JSONL file directly (for building historical / discovery scenarios). */

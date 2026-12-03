@@ -24,7 +24,10 @@ import type {
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { ScheduleStateRow } from "./repos/schedules.js";
 import type { ScheduleDefinition } from "./schedule-file.js";
-import type { ApprovalReason as CoreApprovalReason } from "@prismshadow/penguin-core/interfaces";
+import type {
+  ApprovalReason as CoreApprovalReason,
+  ModelRefDto,
+} from "@prismshadow/penguin-core/interfaces";
 
 /** From packages/server: ApprovalMode (was api/types.ts). The contract names it, so the type lives with the contract. */
 export type ApprovalMode = "allow-all" | "deny-all" | "read-only" | "always-ask";
@@ -321,7 +324,6 @@ export interface SessionBackgroundTasks {
  * definition lives with the session contract (SessionInfo and the runtime port name it); the
  * agent API domain re-exports it unchanged.
  */
-import type { ModelRefDto } from "@prismshadow/penguin-core/interfaces";
 export type { ModelRefDto };
 
 /**
@@ -770,33 +772,31 @@ export abstract class SessionOrigins {
 /** Schedules: the mechanism SchedulesRepo implements. */
 @Interface()
 export abstract class Schedules {
-  abstract find(projectId: string, agentId: string, name: string): ScheduleStateRow | null;
-  abstract listByAgent(projectId: string, agentId: string): ScheduleStateRow[];
+  abstract find(scopeId: number, agentId: string, name: string): ScheduleStateRow | null;
+  abstract listByAgent(scopeId: number, agentId: string): ScheduleStateRow[];
   abstract registerOrSync(args: {
-    projectId: string;
+    scopeId: number;
     agentId: string;
     name: string;
     startAtMs: number;
     defHash: string;
-    /** Who vouches for the file as it stands: a person's own save; null for the token or a file found on disk. */
     creatorUserId: string | null;
-    /** A person's save through the schedules route: the creator is written even when nothing changed. */
     attested?: boolean;
   }): { row: ScheduleStateRow; fresh: boolean };
-  abstract markSlot(projectId: string, agentId: string, name: string, slotMs: number): void;
+  abstract markSlot(scopeId: number, agentId: string, name: string, slotMs: number): void;
   abstract markFired(
-    projectId: string,
+    scopeId: number,
     agentId: string,
     name: string,
     firedAt: string,
     oneShot: boolean,
   ): void;
-  abstract markMissed(projectId: string, agentId: string, name: string): void;
-  abstract markInvalid(projectId: string, agentId: string, name: string, reason: string): void;
-  abstract delete(projectId: string, agentId: string, name: string): void;
-  abstract deleteMissing(projectId: string, agentId: string, presentNames: string[]): string[];
-  abstract deleteByAgent(projectId: string, agentId: string): void;
-  abstract deleteByProject(projectId: string): void;
+  abstract markMissed(scopeId: number, agentId: string, name: string): void;
+  abstract markInvalid(scopeId: number, agentId: string, name: string, reason: string): void;
+  abstract delete(scopeId: number, agentId: string, name: string): void;
+  abstract deleteMissing(scopeId: number, agentId: string, presentNames: string[]): string[];
+  abstract deleteByAgent(scopeId: number, agentId: string): void;
+  abstract deleteByScopeIds(scopeIds: readonly number[]): void;
 }
 
 /** Scheduling: the mechanism Scheduler implements. */

@@ -2100,6 +2100,7 @@ export class SessionApiRoutes {
           listingOf: (row, view) => sessionService.listingOf(row, view),
         },
         traceStore: this.traceStore,
+        scopeNodes: this.scopeNodes,
         deleteSession: (row) =>
           deleteSessionTree(deletion, row, (sessionId) =>
             projectEvents.notifyProjectUsers(row.projectId, {

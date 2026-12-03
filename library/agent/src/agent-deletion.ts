@@ -22,8 +22,7 @@
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { settleWithin } from "@prismshadow/penguin-library-http/settle";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
-import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
-import type { TraceIndex } from "@prismshadow/penguin-library-trace";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { AgentConfig, AgentLifecycle } from "./contract.js";
 import type { AgentDeletionInfo, Employment } from "./types.js";
 import { refuseBuiltinDeletion } from "./agent-service.js";
@@ -53,8 +52,8 @@ export interface AgentDeletionDeps {
   workbenches: AgentDeletionWorkbenches;
   drafts: Pick<UserDraftsStore, "deleteBySessions">;
   sessionsRepo: Pick<SessionIndex, "listByAgent" | "deleteByAgent">;
-  traceIndex: Pick<TraceIndex, "removeAgent">;
-  schedulesRepo: Pick<Schedules, "deleteByAgent">;
+  removeAgentTraces: (projectId: string, agentId: string) => void;
+  deleteAgentSchedules: (projectId: string, agentId: string) => void;
   deleteAgentErrors: (projectId: string, agentId: string) => void;
   deleteAgentApi: (projectId: string, agentId: string) => void;
 }
@@ -153,12 +152,8 @@ async function removeOne(
   const sessionIds = deps.sessionsRepo.listByAgent(projectId, agentId).map((s) => s.sessionId);
   if (sessionIds.length > 0) deps.drafts.deleteBySessions(sessionIds);
   deps.sessionsRepo.deleteByAgent(projectId, agentId);
-  // Trace-index rows describe files that just left: drop them with the Agent.
-  deps.traceIndex.removeAgent(projectId, agentId);
-  // Per-Agent runtime state keyed on the now-removed sessions/agent: drop it so nothing is
-  // orphaned (session ids are never reused, so a leftover row is dead weight). Usage records
-  // are deliberately kept — historical stats survive Agent deletion (see deleteAgent).
-  deps.schedulesRepo.deleteByAgent(projectId, agentId);
+  deps.removeAgentTraces(projectId, agentId);
+  deps.deleteAgentSchedules(projectId, agentId);
   deps.deleteAgentErrors(projectId, agentId);
   // The Agent's API exposure goes with it: a later Agent created under the same id starts
   // off, and no key minted for this one opens it.

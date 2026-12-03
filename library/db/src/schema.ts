@@ -467,4 +467,46 @@ CREATE TABLE IF NOT EXISTS scope_error_records (     -- Scope-native error log k
 ) STRICT;
 CREATE INDEX IF NOT EXISTS idx_scope_errors_scope_date ON scope_error_records(scope_id, date);
 CREATE INDEX IF NOT EXISTS idx_scope_errors_date ON scope_error_records(date);
+CREATE TABLE IF NOT EXISTS scope_schedule_state (   -- Scope-native schedule runtime state (legacy schedule_state kept until 0.3.0)
+  scope_id        INTEGER NOT NULL,
+  agent_id        TEXT NOT NULL,
+  name            TEXT NOT NULL,
+  creator_user_id TEXT,
+  start_at_ms     INTEGER NOT NULL,
+  def_hash        TEXT NOT NULL,
+  last_slot_ms    INTEGER,
+  last_fired_at   TEXT,
+  fired_once      INTEGER NOT NULL DEFAULT 0,
+  missed          INTEGER NOT NULL DEFAULT 0,
+  invalid_reason  TEXT,
+  PRIMARY KEY (scope_id, agent_id, name)
+) WITHOUT ROWID, STRICT;
+CREATE TABLE IF NOT EXISTS scope_trace_files (      -- Scope-native DERIVED CACHE of Trace shards (legacy trace_files kept until 0.3.0)
+  scope_id   INTEGER NOT NULL,
+  agent_id   TEXT NOT NULL,
+  session_id TEXT NOT NULL,
+  file_index INTEGER NOT NULL,
+  date       TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL,
+  page_stats TEXT,
+  PRIMARY KEY (scope_id, agent_id, session_id, file_index)
+) WITHOUT ROWID, STRICT;
+CREATE INDEX IF NOT EXISTS idx_scope_trace_files_scope_agent_date
+  ON scope_trace_files(scope_id, agent_id, date);
+CREATE INDEX IF NOT EXISTS idx_scope_trace_files_session
+  ON scope_trace_files(session_id);
+CREATE TABLE IF NOT EXISTS scope_trace_sessions (   -- Scope-native DERIVED CACHE of Trace session head facts (legacy trace_sessions kept until 0.3.0)
+  session_id TEXT PRIMARY KEY,
+  scope_id   INTEGER NOT NULL,
+  agent_id   TEXT NOT NULL,
+  source     TEXT,
+  workspace  TEXT NOT NULL DEFAULT '',
+  title      TEXT,
+  provider   TEXT,
+  model_id   TEXT,
+  first_ts   TEXT,
+  meta_read  INTEGER NOT NULL DEFAULT 0
+) WITHOUT ROWID, STRICT;
+CREATE INDEX IF NOT EXISTS idx_scope_trace_sessions_scope_agent
+  ON scope_trace_sessions(scope_id, agent_id);
 `;

@@ -100,7 +100,7 @@ export function dropBrowserExtensions(db: DatabaseSync): void {
   db.exec("DROP TABLE IF EXISTS project_data_migrations;");
   // 2026-12-03-scope-vfs and 2026-12-03-scope-tables later still.
   db.exec(
-    "DROP TABLE IF EXISTS scope_error_records; DROP TABLE IF EXISTS scope_usage_records; DROP TABLE IF EXISTS scope_user_drafts; DROP TABLE IF EXISTS scope_agent_api_keys; DROP TABLE IF EXISTS scope_agent_api; DROP TABLE IF EXISTS scope_dentries; DROP TABLE IF EXISTS scope_inodes;",
+    "DROP TABLE IF EXISTS scope_trace_sessions; DROP TABLE IF EXISTS scope_trace_files; DROP TABLE IF EXISTS scope_schedule_state; DROP TABLE IF EXISTS scope_error_records; DROP TABLE IF EXISTS scope_usage_records; DROP TABLE IF EXISTS scope_user_drafts; DROP TABLE IF EXISTS scope_agent_api_keys; DROP TABLE IF EXISTS scope_agent_api; DROP TABLE IF EXISTS scope_dentries; DROP TABLE IF EXISTS scope_inodes;",
   );
 }
 

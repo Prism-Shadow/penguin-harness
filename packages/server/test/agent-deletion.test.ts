@@ -56,8 +56,8 @@ function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
     workbenches: { releaseAgent: async () => {} },
     drafts: rows,
     sessionsRepo: rows,
-    traceIndex: { removeAgent: () => {} },
-    schedulesRepo: rows,
+    removeAgentTraces: () => {},
+    deleteAgentSchedules: () => rows.deleteByAgent(),
     deleteAgentErrors: () => rows.deleteByAgent(),
     deleteAgentApi: () => rows.deleteByAgent(),
   };

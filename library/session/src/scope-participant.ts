@@ -17,10 +17,10 @@ export class SessionsScopeParticipant {
     this.participant = {
       onScopeDeleting: (scope, ctx) => {
         if (ctx.mode !== "purge") return;
+        const ids = ctx.subtreeIds ?? (ctx.scopeId !== undefined ? [ctx.scopeId] : []);
+        if (ids.length > 0) this.schedules.deleteByScopeIds(ids);
         const projectId = scopeContainerOf(scope, "project")?.id;
-        if (projectId === undefined) return;
-        this.sessions.deleteByProject(projectId);
-        this.schedules.deleteByProject(projectId);
+        if (projectId !== undefined) this.sessions.deleteByProject(projectId);
       },
     };
   }
