@@ -1,11 +1,12 @@
 /**
- * Agent State Git engine picker (Settings → General, admin only): selects which Git engine
+ * Agent State Engine picker (Settings → General, admin only): selects which Git engine
  * records and reads `agent_state.git` (`auto`, `agent-state-gix`, or `agent-state-gitcl`).
  *
  * Backed by the host's `agent-state-history` plugin-config group, so the server remains the
- * single source of truth for labels, options, persistence, auto-enabling the selected built-in
- * engine package, and the live engine version reported inside the dropdown options. Applies
- * immediately on change, matching the rest of General settings.
+ * single source of truth for persistence, auto-enabling the selected built-in engine package,
+ * and the live engine versions reported inside the dropdown options. Renders immediately on
+ * frame 1 (cached across dialog opens, with default options on the first open) so the row
+ * never pops in after the rest of General settings.
  */
 import { useEffect, useState } from "react";
 import type { PluginConfigEntry } from "@prismshadow/penguin-server/api";
@@ -13,6 +14,26 @@ import { PrefRow, Select } from "@prismshadow/penguin-ui";
 import * as api from "@prismshadow/penguin-web/internal";
 import { toastApiError, toneInk, useAuth, useLocale } from "@prismshadow/penguin-web/internal";
 import { AGENT_STATE_HISTORY_GROUP } from "./plugin-config-groups";
+
+const DEFAULT_TITLE = "Agent State Engine";
+const DEFAULT_TITLE_ZH = "Agent State 引擎";
+const DEFAULT_DESCRIPTION =
+  "Git engine that records and restores Agent Workbench versions. Auto uses in-process gitoxide by default; switch to host Git CLI when needed.";
+const DEFAULT_DESCRIPTION_ZH =
+  "用于记录与恢复 Agent 工作台版本的 Git 引擎。自动模式默认优先使用进程内 gitoxide，也可切换为本机 Git 命令行。";
+interface EngineOption {
+  readonly value: string;
+  readonly title?: string;
+  readonly titleZh?: string;
+}
+
+const DEFAULT_OPTIONS: readonly EngineOption[] = [
+  { value: "auto", title: "Auto", titleZh: "自动" },
+  { value: "agent-state-gix", title: "gitoxide", titleZh: "gitoxide" },
+  { value: "agent-state-gitcl", title: "Git CLI", titleZh: "本机 Git 命令行" },
+];
+
+let cachedEntry: PluginConfigEntry | null = null;
 
 function pickLocalized(zh: boolean, en: string | undefined, zhText: string | undefined): string {
   return (zh ? zhText : undefined) ?? en ?? "";
@@ -22,8 +43,13 @@ function findEntry(entries: readonly PluginConfigEntry[]): PluginConfigEntry | n
   return entries.find((e) => e.name === AGENT_STATE_HISTORY_GROUP) ?? null;
 }
 
-function versionsOf(entry: PluginConfigEntry): Record<string, string> {
-  const raw = entry.values.versions;
+function selectedOf(entry: PluginConfigEntry | null): string {
+  const current = entry?.values.engine;
+  return typeof current === "string" && current !== "" ? current : "auto";
+}
+
+function versionsOf(entry: PluginConfigEntry | null): Record<string, string> {
+  const raw = entry?.values.versions;
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return {};
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw)) {
@@ -48,8 +74,9 @@ export function AgentStateEngineRow() {
   const { locale } = useLocale();
   const isAdmin = user?.isAdmin === true;
 
-  const [entry, setEntry] = useState<PluginConfigEntry | null>(null);
-  const [selected, setSelected] = useState<string>("auto");
+  const [entry, setEntry] = useState<PluginConfigEntry | null>(() => cachedEntry);
+  const [missing, setMissing] = useState(false);
+  const [selected, setSelected] = useState<string>(() => selectedOf(cachedEntry));
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -60,34 +87,44 @@ export function AgentStateEngineRow() {
       .then((res) => {
         if (cancelled) return;
         const found = findEntry(res.plugins);
-        if (found === null) return;
+        cachedEntry = found;
+        if (found === null) {
+          setMissing(true);
+          return;
+        }
+        setMissing(false);
         setEntry(found);
-        const current = found.values.engine;
-        setSelected(typeof current === "string" && current !== "" ? current : "auto");
+        setSelected(selectedOf(found));
       })
       .catch(() => {
-        // Non-critical in General: omit the row if the server does not expose it.
+        if (!cancelled && cachedEntry === null) setMissing(true);
       });
     return () => {
       cancelled = true;
     };
   }, [isAdmin]);
 
-  if (!isAdmin || entry === null) return null;
+  if (!isAdmin || missing) return null;
 
   const zh = locale === "zh";
-  const prop = entry.configuration.properties.engine;
-  const options = prop?.type === "enum" ? prop.options : undefined;
-  if (options === undefined || options.length === 0) return null;
+  const prop = entry?.configuration.properties.engine;
+  const options: readonly EngineOption[] =
+    prop?.type === "enum" && prop.options !== undefined && prop.options.length > 0
+      ? prop.options
+      : DEFAULT_OPTIONS;
 
   const versions = versionsOf(entry);
-  const label = pickLocalized(zh, entry.configuration.title, entry.configuration.titleZh);
+  const label = pickLocalized(
+    zh,
+    entry?.configuration.title ?? DEFAULT_TITLE,
+    entry?.configuration.titleZh ?? DEFAULT_TITLE_ZH,
+  );
   const info = pickLocalized(
     zh,
-    entry.configuration.description,
-    entry.configuration.descriptionZh,
+    entry?.configuration.description ?? DEFAULT_DESCRIPTION,
+    entry?.configuration.descriptionZh ?? DEFAULT_DESCRIPTION_ZH,
   );
-  const firstNotice = entry.notices?.[0];
+  const firstNotice = entry?.notices?.[0];
   const noticeText =
     firstNotice !== undefined ? pickLocalized(zh, firstNotice.text, firstNotice.textZh) : undefined;
   const hint =
@@ -117,9 +154,9 @@ export function AgentStateEngineRow() {
           }
         }
         if (updated !== null) {
+          cachedEntry = updated;
           setEntry(updated);
-          const v = updated.values.engine;
-          setSelected(typeof v === "string" && v !== "" ? v : next);
+          setSelected(selectedOf(updated));
         }
       })
       .catch((err: unknown) => {
@@ -137,7 +174,7 @@ export function AgentStateEngineRow() {
         <Select
           size="sm"
           value={selected}
-          disabled={busy}
+          disabled={busy || entry === null}
           onChange={(e) => onChange(e.target.value)}
           aria-label={label}
         >

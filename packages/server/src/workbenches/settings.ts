@@ -40,8 +40,8 @@ function cleanEngineVersion(label: string): string {
       {
         id: "agent-state-history",
         order: 4,
-        title: "Agent State History",
-        titleZh: "Agent State 历史引擎",
+        title: "Agent State Engine",
+        titleZh: "Agent State 引擎",
         description:
           "Git engine that records and restores Agent Workbench versions. Auto uses in-process gitoxide by default; switch to host Git CLI when needed.",
         descriptionZh:
