@@ -141,7 +141,8 @@ export type {
   SemanticIdKindSource,
 } from "../services/semantic-id-kinds.js";
 export type { StartPage, StartPageSlots } from "../http/routes/start-page.js";
-export type { ProjectMachines, ProjectModels } from "./views.js";
+export type { MachineDial, ProjectMachines, ProjectModels } from "./views.js";
+export type { ProxyTarget } from "@prismshadow/penguin-library-machine/proxy";
 export type { MachineApi } from "@prismshadow/penguin-library-machine/machine-api";
 export type { WorkspaceFiles } from "../mechanisms/workspace.js";
 export { containedFile, isSafeRelPath, uiFileResponse } from "../http/static-files.js";
