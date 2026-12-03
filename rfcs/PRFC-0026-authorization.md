@@ -4,6 +4,7 @@
 
 - Feature Name: `authorization`
 - Start Date: 2026-11-20
+- Category: Harness / Runtime
 - PRFC PR: [#1875](https://github.com/Prism-Shadow/penguin-harness/pull/1875)
 - Implementation PR: —
 
