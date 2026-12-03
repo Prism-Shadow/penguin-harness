@@ -111,6 +111,8 @@ export interface ExperimentRoundState {
 
 export interface ExperimentState {
   rounds: Record<string, ExperimentRoundState>;
+  /** Per-experiment split snapshot; the benchmark-level split is only the initial template. */
+  split?: BenchmarkSplit;
 }
 
 export interface ExperimentEngineDeps {
@@ -274,6 +276,13 @@ export class ExperimentEngine {
         "runs_per_case must be an integer from 2 to 50.",
       );
     }
+    if (benchmark.split.diagnostic.length === 0 || benchmark.split.holdout.length === 0) {
+      throw new ConsoleError(
+        409,
+        "benchmark_too_small",
+        "A Benchmark needs at least one case in each split; import at least two cases.",
+      );
+    }
     const evalEnv: EvalEnvironment = body.eval_environment ?? "target_harness";
     const gatePolicy: GatePolicy = body.gate_policy ?? "score_strict";
     const runtime: ProofRuntime = {
@@ -284,7 +293,10 @@ export class ExperimentEngine {
 
     const expId = `exp_${randomBytes(10).toString("base64url")}`;
     const nowIso = this.deps.now().toISOString();
-    const state: ExperimentState = { rounds: { "1": emptyRoundState(1) } };
+    const state: ExperimentState = {
+      rounds: { "1": emptyRoundState(1) },
+      split: benchmark.split,
+    };
     const row: RsiExperimentRow = {
       expId,
       projectId: auth.projectId,
@@ -365,7 +377,9 @@ export class ExperimentEngine {
   ): Promise<{ etag: string; overview: Record<string, unknown> }> {
     const row = this.assertExperimentOwned(auth, expId);
     const source = this.assertSourceOwned(auth, row.sourceId);
-    const split = await this.deps.benchmarks.readSplit(row.projectId, row.benchmarkId);
+    const split =
+      this.stateOf(row).split ??
+      (await this.deps.benchmarks.readSplit(row.projectId, row.benchmarkId));
     const runs = this.deps.repo.listExperimentRuns(row.expId);
     const overview = this.buildOverview(row, source, split, runs);
     return { etag: computeEtag(overview), overview };
@@ -376,23 +390,29 @@ export class ExperimentEngine {
     expId: string,
     body: { diagnostic: unknown; holdout: unknown },
   ): Promise<BenchmarkSplit> {
-    const row = this.assertExperimentOwned(auth, expId);
-    if (row.splitLocked) {
-      throw new ConsoleError(
-        409,
-        "split_locked",
-        "Experiment split is locked after Stage 1 execution.",
+    return this.withExperimentLock(expId, async () => {
+      const row = this.assertExperimentOwned(auth, expId);
+      this.assertNoActiveRun(expId);
+      if (row.splitLocked) {
+        throw new ConsoleError(
+          409,
+          "split_locked",
+          "Experiment split is locked after Stage 1 execution.",
+        );
+      }
+      const nowIso = this.deps.now().toISOString();
+      const split = await this.deps.benchmarks.validateSplitFor(
+        row.projectId,
+        row.benchmarkId,
+        body,
+        nowIso,
       );
-    }
-    const nowIso = this.deps.now().toISOString();
-    const updatedSplit = await this.deps.benchmarks.updateSplit(
-      row.projectId,
-      row.benchmarkId,
-      body,
-      nowIso,
-    );
-    await this.saveExperiment(row, nowIso);
-    return updatedSplit;
+      const state = this.stateOf(row);
+      state.split = split;
+      row.state = state as unknown as Record<string, unknown>;
+      await this.saveExperiment(row, nowIso);
+      return split;
+    });
   }
 
   async startNextRound(auth: ConsoleAuthContext, expId: string): Promise<Record<string, unknown>> {
@@ -485,14 +505,17 @@ export class ExperimentEngine {
     round: number,
     body: DeployRoundBody,
   ): Promise<{ push: SkillsPushResponse; proof_sha256: string; gate_decision: string }> {
-    let row: RsiExperimentRow | null = null;
-    try {
-      row = this.assertExperimentOwned(auth, expId);
-      return await this.deployRoundInner(auth, row, round, body);
-    } catch (err) {
-      this.recordDeployAudit(auth, row, expId, round, body, err);
-      throw err;
-    }
+    return this.withExperimentLock(expId, async () => {
+      let row: RsiExperimentRow | null = null;
+      try {
+        row = this.assertExperimentOwned(auth, expId);
+        this.assertNoActiveRun(expId);
+        return await this.deployRoundInner(auth, row, round, body);
+      } catch (err) {
+        this.recordDeployAudit(auth, row, expId, round, body, err);
+        throw err;
+      }
+    });
   }
 
   private async deployRoundInner(
@@ -777,25 +800,27 @@ export class ExperimentEngine {
         );
         this.assertBenchmarkCurrent(exp, benchmark.content_sha256);
         const state = this.stateOf(exp);
+        const split = state.split ?? benchmark.split;
         const roundState = (state.rounds[String(runRow.round)] ??= emptyRoundState(runRow.round));
 
         roundState.stages[stage] = {
           status: "running",
           updated_at: this.deps.now().toISOString(),
         };
+        if (stage === "diagnose_eval") exp.splitLocked = true;
         exp.status = "running";
         await this.saveExperiment(exp, this.deps.now().toISOString());
 
         emit("stage.started", { exp_id: exp.expId, round: runRow.round, stage });
         try {
           if (stage === "diagnose_eval") {
-            await this.runDiagnoseEvalStage(exp, source, benchmark, roundState, emit);
+            await this.runDiagnoseEvalStage(exp, source, benchmark, split, roundState, emit);
           } else if (stage === "diagnose") {
             await this.runDiagnoseStage(exp, source, roundState);
           } else if (stage === "propose") {
-            await this.runProposeStage(exp, source, benchmark, roundState);
+            await this.runProposeStage(exp, source, benchmark, split, roundState);
           } else {
-            await this.runHoldoutEvalStage(exp, source, benchmark, roundState, emit);
+            await this.runHoldoutEvalStage(exp, source, benchmark, split, roundState, emit);
           }
           roundState.stages[stage] = {
             status: "completed",
@@ -871,19 +896,25 @@ export class ExperimentEngine {
     exp: RsiExperimentRow,
     source: RsiSourceRow,
     benchmark: Awaited<ReturnType<BenchmarkStore["getBenchmarkDetail"]>>,
+    split: BenchmarkSplit,
     roundState: ExperimentRoundState,
     emit: (event: string, data: Record<string, unknown>) => void,
   ): Promise<void> {
-    exp.splitLocked = true;
-    const diagCases = benchmark.cases.filter((c) => benchmark.split.diagnostic.includes(c.case_id));
-    const casesToRun = diagCases.length > 0 ? diagCases : benchmark.cases;
+    const diagCases = benchmark.cases.filter((c) => split.diagnostic.includes(c.case_id));
+    if (diagCases.length === 0) {
+      throw new ConsoleError(
+        409,
+        "stage_precondition_failed",
+        "The diagnostic split has no cases.",
+      );
+    }
     const baseEval = await this.requireDriver("evaluateSide")({
       experiment: exp,
       source,
       round: roundState.round,
       splitName: "diagnostic",
       side: "baseline",
-      cases: casesToRun,
+      cases: diagCases,
       skillBundle: null,
       onCaseDone: (caseId, score) =>
         emit("case.completed", {
@@ -959,6 +990,7 @@ export class ExperimentEngine {
     exp: RsiExperimentRow,
     source: RsiSourceRow,
     benchmark: Awaited<ReturnType<BenchmarkStore["getBenchmarkDetail"]>>,
+    split: BenchmarkSplit,
     roundState: ExperimentRoundState,
   ): Promise<void> {
     if (roundState.clusters === undefined) {
@@ -1004,15 +1036,21 @@ export class ExperimentEngine {
     roundState.candidate_diff = diffBundlePaths(baseBundle, proposed.skill_bundle);
     roundState.propose_rationale = proposed.rationale;
 
-    const diagCases = benchmark.cases.filter((c) => benchmark.split.diagnostic.includes(c.case_id));
-    const casesToRun = diagCases.length > 0 ? diagCases : benchmark.cases;
+    const diagCases = benchmark.cases.filter((c) => split.diagnostic.includes(c.case_id));
+    if (diagCases.length === 0) {
+      throw new ConsoleError(
+        409,
+        "stage_precondition_failed",
+        "The diagnostic split has no cases.",
+      );
+    }
     roundState.diagnostic_candidate = await this.requireDriver("evaluateSide")({
       experiment: exp,
       source,
       round: roundState.round,
       splitName: "diagnostic",
       side: "candidate",
-      cases: casesToRun,
+      cases: diagCases,
       skillBundle: proposed.skill_bundle,
     });
   }
@@ -1021,14 +1059,17 @@ export class ExperimentEngine {
     exp: RsiExperimentRow,
     source: RsiSourceRow,
     benchmark: Awaited<ReturnType<BenchmarkStore["getBenchmarkDetail"]>>,
+    split: BenchmarkSplit,
     roundState: ExperimentRoundState,
     emit: (event: string, data: Record<string, unknown>) => void,
   ): Promise<void> {
     if (roundState.candidate_bundle === undefined || roundState.candidate_hash === undefined) {
       throw new ConsoleError(409, "stage_precondition_failed", "Run propose before holdout_eval.");
     }
-    const holdoutCases = benchmark.cases.filter((c) => benchmark.split.holdout.includes(c.case_id));
-    const casesToRun = holdoutCases.length > 0 ? holdoutCases : benchmark.cases;
+    const holdoutCases = benchmark.cases.filter((c) => split.holdout.includes(c.case_id));
+    if (holdoutCases.length === 0) {
+      throw new ConsoleError(409, "stage_precondition_failed", "The holdout split has no cases.");
+    }
 
     const baseOut = await this.requireDriver("evaluateSide")({
       experiment: exp,
@@ -1036,7 +1077,7 @@ export class ExperimentEngine {
       round: roundState.round,
       splitName: "holdout",
       side: "baseline",
-      cases: casesToRun,
+      cases: holdoutCases,
       skillBundle: roundState.base_bundle ?? null,
       onCaseDone: (caseId, score) =>
         emit("case.completed", {
@@ -1053,7 +1094,7 @@ export class ExperimentEngine {
       round: roundState.round,
       splitName: "holdout",
       side: "candidate",
-      cases: casesToRun,
+      cases: holdoutCases,
       skillBundle: roundState.candidate_bundle,
       onCaseDone: (caseId, score) =>
         emit("case.completed", {
@@ -1278,12 +1319,17 @@ export class ExperimentEngine {
 
   private stateOf(row: RsiExperimentRow): ExperimentState {
     const raw = row.state as Partial<ExperimentState>;
-    return { rounds: raw.rounds ? { ...raw.rounds } : { "1": emptyRoundState(1) } };
+    return {
+      rounds: raw.rounds ? { ...raw.rounds } : { "1": emptyRoundState(1) },
+      ...(raw.split !== undefined ? { split: raw.split } : {}),
+    };
   }
 
   private async saveExperiment(row: RsiExperimentRow, nowIso: string): Promise<RsiExperimentRow> {
     const source = this.deps.repo.getSource(row.sourceId)!;
-    const split = await this.deps.benchmarks.readSplit(row.projectId, row.benchmarkId);
+    const split =
+      this.stateOf(row).split ??
+      (await this.deps.benchmarks.readSplit(row.projectId, row.benchmarkId));
     const runs = this.deps.repo.listExperimentRuns(row.expId);
     row.updatedAt = nowIso;
     const overview = this.buildOverview(row, source, split, runs);

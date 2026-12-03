@@ -6,6 +6,8 @@
  *   and serves lightweight overview with ETag / 304 without embedding full AMSP records.
  * - Given an experiment whose active run appears, GET /experiments/:id returns a new ETag and only
  *   then answers 304 for the new validator.
+ * - Given two experiments on one Benchmark, each PATCHed split is stored per experiment; empty
+ *   splits and one-case benchmarks are rejected, and split/deploy are refused during a run.
  * - Given an experiment referencing a Benchmark, re-importing the same id is refused with 409
  *   benchmark_in_use while an unreferenced Benchmark may be overwritten.
  * - Given a Benchmark changed on disk after experiment creation, stage runs, deploy, and
@@ -1176,6 +1178,207 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
     );
     expect(events.at(-1)?.event).toBe("run.failed");
     expect(events.at(-1)?.data).toMatchObject({ code: "benchmark_drift" });
+  });
+
+  it("keeps each experiment's split snapshot independent of the benchmark template", async () => {
+    const { stack, con } = await openGuardStack();
+    expect((await importGuardBenchmark(stack, con)).status).toBe(201);
+    const expA = await createGuardExperiment(stack, con);
+    const expB = await createGuardExperiment(stack, con);
+
+    const patchA = await stack.app.request(`/console/v1/experiments/${expA}/split`, {
+      method: "PATCH",
+      headers: bearer(con, true),
+      body: JSON.stringify({ diagnostic: ["CASE-001-a"], holdout: ["CASE-002-b"] }),
+    });
+    expect(patchA.status).toBe(200);
+    const patchB = await stack.app.request(`/console/v1/experiments/${expB}/split`, {
+      method: "PATCH",
+      headers: bearer(con, true),
+      body: JSON.stringify({ diagnostic: ["CASE-002-b"], holdout: ["CASE-001-a"] }),
+    });
+    expect(patchB.status).toBe(200);
+
+    const overview = async (expId: string) => {
+      const res = await stack.app.request(`/console/v1/experiments/${expId}`, {
+        headers: bearer(con),
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as {
+        experiment: { split: { diagnostic: string[]; holdout: string[] } };
+      };
+    };
+    expect((await overview(expA)).experiment.split).toMatchObject({
+      diagnostic: ["CASE-001-a"],
+      holdout: ["CASE-002-b"],
+    });
+    expect((await overview(expB)).experiment.split).toMatchObject({
+      diagnostic: ["CASE-002-b"],
+      holdout: ["CASE-001-a"],
+    });
+  });
+
+  it("rejects an empty split side without changing the benchmark template", async () => {
+    const { stack, con } = await openGuardStack();
+    expect((await importGuardBenchmark(stack, con)).status).toBe(201);
+    const expId = await createGuardExperiment(stack, con);
+
+    const emptyDiagnostic = await stack.app.request(`/console/v1/experiments/${expId}/split`, {
+      method: "PATCH",
+      headers: bearer(con, true),
+      body: JSON.stringify({ diagnostic: [], holdout: ["CASE-001-a", "CASE-002-b"] }),
+    });
+    expect(emptyDiagnostic.status).toBe(400);
+
+    const emptyHoldout = await stack.app.request(`/console/v1/experiments/${expId}/split`, {
+      method: "PATCH",
+      headers: bearer(con, true),
+      body: JSON.stringify({ diagnostic: ["CASE-001-a", "CASE-002-b"], holdout: [] }),
+    });
+    expect(emptyHoldout.status).toBe(400);
+
+    const fourCase = await stack.app.request("/console/v1/benchmarks/import", {
+      method: "POST",
+      headers: bearer(con, true),
+      body: JSON.stringify({
+        format: "official",
+        benchmark_id: "bench-four",
+        files: [
+          {
+            rel_path: "benchmark_config.toml",
+            content: 'id = "bench-four"\ntitle = "Four"\nstatus = "published"\nruns = 2\n',
+          },
+          { rel_path: "CASE-001-a/statement/README.md", content: "A\n" },
+          { rel_path: "CASE-002-b/statement/README.md", content: "B\n" },
+          { rel_path: "CASE-003-c/statement/README.md", content: "C\n" },
+          { rel_path: "CASE-004-d/statement/README.md", content: "D\n" },
+        ],
+      }),
+    });
+    expect(fourCase.status).toBe(201);
+    const fourCaseExp = await stack.app.request("/console/v1/experiments", {
+      method: "POST",
+      headers: bearer(con, true),
+      body: JSON.stringify({
+        source_id: "src-guard",
+        benchmark_id: "bench-four",
+        skill_name: "helper",
+      }),
+    });
+    expect(fourCaseExp.status).toBe(201);
+    const fourCaseExpId = ((await fourCaseExp.json()) as { experiment: { exp_id: string } })
+      .experiment.exp_id;
+    const unbalanced = await stack.app.request(`/console/v1/experiments/${fourCaseExpId}/split`, {
+      method: "PATCH",
+      headers: bearer(con, true),
+      body: JSON.stringify({
+        diagnostic: ["CASE-001-a", "CASE-002-b", "CASE-003-c"],
+        holdout: ["CASE-004-d"],
+      }),
+    });
+    expect(unbalanced.status).toBe(400);
+
+    const benchmark = await stack.app.request("/console/v1/benchmarks/bench-guard", {
+      headers: bearer(con),
+    });
+    expect(benchmark.status).toBe(200);
+    expect(
+      (await benchmark.json()) as {
+        benchmark: { split: { diagnostic: string[]; holdout: string[] } };
+      },
+    ).toMatchObject({
+      benchmark: {
+        split: { diagnostic: ["CASE-001-a"], holdout: ["CASE-002-b"] },
+      },
+    });
+  });
+
+  it("rejects creating an experiment on a one-case benchmark", async () => {
+    const { stack, con } = await openGuardStack();
+    const oneCase = await stack.app.request("/console/v1/benchmarks/import", {
+      method: "POST",
+      headers: bearer(con, true),
+      body: JSON.stringify({
+        format: "official",
+        benchmark_id: "bench-one",
+        files: [
+          {
+            rel_path: "benchmark_config.toml",
+            content: 'id = "bench-one"\ntitle = "One"\nstatus = "published"\nruns = 2\n',
+          },
+          { rel_path: "CASE-001-a/statement/README.md", content: "A\n" },
+        ],
+      }),
+    });
+    expect(oneCase.status).toBe(201);
+    const tooSmall = await stack.app.request("/console/v1/experiments", {
+      method: "POST",
+      headers: bearer(con, true),
+      body: JSON.stringify({
+        source_id: "src-guard",
+        benchmark_id: "bench-one",
+        skill_name: "helper",
+      }),
+    });
+    expect(tooSmall.status).toBe(409);
+    expect(await tooSmall.json()).toMatchObject({
+      error: { code: "benchmark_too_small" },
+    });
+  });
+
+  it("blocks split changes and deploy while a run is active", async () => {
+    const fake = fakeExperimentDrivers();
+    let releaseEvaluation!: () => void;
+    const evaluationGate = new Promise<void>((resolve) => {
+      releaseEvaluation = resolve;
+    });
+    let enteredEvaluation!: () => void;
+    const evaluationStarted = new Promise<void>((resolve) => {
+      enteredEvaluation = resolve;
+    });
+    let blockFirstEvaluation = true;
+
+    const { stack, con } = await openGuardStack({
+      async evaluateSide(ctx) {
+        if (blockFirstEvaluation) {
+          blockFirstEvaluation = false;
+          enteredEvaluation();
+          await evaluationGate;
+        }
+        return fake.evaluateSide(ctx);
+      },
+    });
+    expect((await importGuardBenchmark(stack, con)).status).toBe(201);
+    const expId = await createGuardExperiment(stack, con);
+    const runRes = await stack.app.request(
+      `/console/v1/experiments/${expId}/rounds/1/stages/auto/run`,
+      { method: "POST", headers: bearer(con) },
+    );
+    expect(runRes.status).toBe(202);
+    const { run_id: runId } = (await runRes.json()) as { run_id: string };
+    await evaluationStarted;
+
+    const lockedSplit = await stack.app.request(`/console/v1/experiments/${expId}/split`, {
+      method: "PATCH",
+      headers: bearer(con, true),
+      body: JSON.stringify({ diagnostic: ["CASE-001-a"], holdout: ["CASE-002-b"] }),
+    });
+    expect(lockedSplit.status).toBe(409);
+
+    const activeDeploy = await stack.app.request(
+      `/console/v1/experiments/${expId}/rounds/1/deploy`,
+      {
+        method: "POST",
+        headers: bearer(con, true),
+        body: JSON.stringify({ candidate_hash: "missing" }),
+      },
+    );
+    expect(activeDeploy.status).toBe(409);
+
+    releaseEvaluation();
+    await readSse(
+      await stack.app.request(`/console/v1/runs/${runId}/events`, { headers: bearer(con) }),
+    );
   });
 
   it("recomputes the overview ETag when an active run appears", async () => {

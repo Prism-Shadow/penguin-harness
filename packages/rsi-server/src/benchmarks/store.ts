@@ -125,6 +125,20 @@ function validateSplit(
       throw new BenchmarkError(400, "invalid_request", `Case ${id} cannot appear in both splits.`);
     }
   }
+  if (diagSet.size === 0 || holdSet.size === 0) {
+    throw new BenchmarkError(
+      400,
+      "invalid_request",
+      "Split must contain at least one case on each side.",
+    );
+  }
+  if (Math.abs(diagSet.size - holdSet.size) > 1) {
+    throw new BenchmarkError(
+      400,
+      "invalid_request",
+      "Diagnostic and holdout splits must be balanced (at most one case apart).",
+    );
+  }
   const expected = new Set(allCases);
   if (diagSet.size + holdSet.size !== expected.size) {
     throw new BenchmarkError(
@@ -376,7 +390,7 @@ export class BenchmarkStore {
     return summary.split;
   }
 
-  async updateSplit(
+  async validateSplitFor(
     projectId: string,
     benchmarkId: string,
     body: { diagnostic: unknown; holdout: unknown },
@@ -392,8 +406,17 @@ export class BenchmarkStore {
     }
     const caseIds = await listCaseIds(dir);
     const normalized = validateSplit(body, caseIds);
-    const next: BenchmarkSplit = { ...normalized, updated_at: nowIso };
-    const sidecarDir = path.join(dir, RSI_SIDECAR_DIR);
+    return { ...normalized, updated_at: nowIso };
+  }
+
+  async updateSplit(
+    projectId: string,
+    benchmarkId: string,
+    body: { diagnostic: unknown; holdout: unknown },
+    nowIso: string,
+  ): Promise<BenchmarkSplit> {
+    const next = await this.validateSplitFor(projectId, benchmarkId, body, nowIso);
+    const sidecarDir = path.join(this.benchDir(projectId, benchmarkId), RSI_SIDECAR_DIR);
     await mkdir(sidecarDir, { recursive: true });
     await writeFile(
       path.join(sidecarDir, SPLIT_FILE),
