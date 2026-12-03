@@ -283,7 +283,7 @@ describe("POST /switch-model", () => {
 
   const usageModels = (): string[] =>
     (
-      t.deps.db.prepare("SELECT model_id FROM usage_records ORDER BY id").all() as {
+      t.deps.db.prepare("SELECT model_id FROM scope_usage_records ORDER BY id").all() as {
         model_id: string;
       }[]
     ).map((r) => r.model_id);
@@ -767,7 +767,7 @@ describe("POST /switch-model", () => {
     expect(fake.modelId).toBe(A.modelId);
     expect(heard).toEqual([]);
     // The one record a person has to look at: the context could not be replaced.
-    expect(t.deps.errorsRepo.recent(PROJECT).map((r) => [r.code, r.kind])).toEqual([
+    expect(t.deps.errorsRepo.recent(t.deps.scopeId(PROJECT)).map((r) => [r.code, r.kind])).toEqual([
       ["compaction_failed", "unexpected"],
     ]);
 
@@ -849,7 +849,7 @@ describe("POST /switch-model", () => {
     // session_created event, nothing on record.
     expect(t.deps.sessionsRepo.listByProject(PROJECT).map((r) => r.sessionId)).toEqual([SID]);
     expect(feed.events.filter((e) => e.type === "session_created")).toEqual([]);
-    expect(t.deps.errorsRepo.recent(PROJECT).map((r) => r.code)).toEqual([]);
+    expect(t.deps.errorsRepo.recent(t.deps.scopeId(PROJECT)).map((r) => r.code)).toEqual([]);
   });
 
   it("200: a Session that never ran switches inside the request — no events, the fresh DTO carries the new model, the row too", async () => {
@@ -883,7 +883,7 @@ describe("POST /switch-model", () => {
     await waitFor(() => t.deps.manager.statusOf(SID) === "idle");
     expect(heard).toEqual([{ sessionId: SID, model: B, row: B }]);
     expect(row()).toMatchObject(B);
-    expect(t.deps.errorsRepo.recent(PROJECT).map((r) => r.code)).toEqual([
+    expect(t.deps.errorsRepo.recent(t.deps.scopeId(PROJECT)).map((r) => r.code)).toEqual([
       "session_model_listener_failed",
     ]);
 
@@ -946,7 +946,7 @@ describe("POST /switch-model", () => {
     );
     expect(employees.get("default_agent")!.model).toEqual(B);
     expect(employees.get("acme_ceo")).not.toHaveProperty("model");
-    expect(t.deps.errorsRepo.recent(PROJECT).map((r) => r.code)).toEqual([]);
+    expect(t.deps.errorsRepo.recent(t.deps.scopeId(PROJECT)).map((r) => r.code)).toEqual([]);
   });
 
   it("a stopped switch tells nobody", async () => {

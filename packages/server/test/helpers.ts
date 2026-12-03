@@ -39,6 +39,7 @@ import type { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-
 import type { ServerSettingsRepo } from "@prismshadow/penguin-library-setting/repos/server-settings";
 import type { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
 import type { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
 import type { MessagingBridge } from "@prismshadow/penguin-library-messaging/bridge";
 import type { QQScanTransport } from "@prismshadow/penguin-library-messaging/qq-scan";
@@ -240,6 +241,7 @@ export interface TestDeps {
   sessionSources: SessionSources;
   errors: ErrorRecorder;
   machines: MachinesService;
+  scopeId(projectId: string): number;
 }
 
 export function flattenForTests(boot: ServerBoot): TestDeps {
@@ -286,6 +288,9 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     sessionSources: api("SessionStoreModule", "SessionOrigins"),
     errors: api("ObservabilityModule", "Errors"),
     machines: api("MachinesModule", "machines"),
+    scopeId: (projectId: string) =>
+      api<ScopeNodes>("ScopeStoreModule", "ScopeNodes").ensure([{ kind: "project", id: projectId }])
+        .id,
   };
 }
 

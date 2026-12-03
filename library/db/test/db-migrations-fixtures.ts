@@ -98,9 +98,9 @@ export function dropBrowserExtensions(db: DatabaseSync): void {
   db.exec("DROP TABLE IF EXISTS plugin_module_preinstalls;");
   // 2026-11-26-project-data-migrations later still.
   db.exec("DROP TABLE IF EXISTS project_data_migrations;");
-  // 2026-12-03-scope-vfs and 2026-12-03-scope-agent-api later still.
+  // 2026-12-03-scope-vfs and 2026-12-03-scope-tables later still.
   db.exec(
-    "DROP TABLE IF EXISTS scope_agent_api_keys; DROP TABLE IF EXISTS scope_agent_api; DROP TABLE IF EXISTS scope_dentries; DROP TABLE IF EXISTS scope_inodes;",
+    "DROP TABLE IF EXISTS scope_error_records; DROP TABLE IF EXISTS scope_usage_records; DROP TABLE IF EXISTS scope_user_drafts; DROP TABLE IF EXISTS scope_agent_api_keys; DROP TABLE IF EXISTS scope_agent_api; DROP TABLE IF EXISTS scope_dentries; DROP TABLE IF EXISTS scope_inodes;",
   );
 }
 

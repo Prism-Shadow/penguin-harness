@@ -2073,7 +2073,11 @@ export class SessionApiRoutes {
     this.agentSessionsRoutes = agentSessionsRoutes(sessionsDeps);
     this.sessionsBatchRoutes = sessionsBatchRoutes(sessionsDeps);
     this.sessionsArchiveRoutes = sessionsArchiveRoutes(sessionsDeps);
-    this.usageRoutes = usageRoutes({ access, usageService: this.usage });
+    this.usageRoutes = usageRoutes({
+      access,
+      usageService: this.usage,
+      scopeNodes: this.scopeNodes,
+    });
     this.workspaceFilesRoutes = workspaceFilesRoutes({
       access,
       workspaceFiles: this.workspaceFiles,

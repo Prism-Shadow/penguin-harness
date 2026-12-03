@@ -22,7 +22,6 @@
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { settleWithin } from "@prismshadow/penguin-library-http/settle";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
-import type { ErrorLog } from "@prismshadow/penguin-library-observability";
 import type { Schedules, SessionIndex } from "@prismshadow/penguin-library-session";
 import type { TraceIndex } from "@prismshadow/penguin-library-trace";
 import type { AgentConfig, AgentLifecycle } from "./contract.js";
@@ -52,12 +51,11 @@ export interface AgentDeletionDeps {
   orgService: AgentEmployers;
   manager: AgentDeletionRuns;
   workbenches: AgentDeletionWorkbenches;
-  /** Users' unsent drafts, which go with the Agent's Sessions. */
-  drafts: Pick<UserDraftsStore, "deleteByAgent">;
-  sessionsRepo: Pick<SessionIndex, "deleteByAgent">;
+  drafts: Pick<UserDraftsStore, "deleteBySessions">;
+  sessionsRepo: Pick<SessionIndex, "listByAgent" | "deleteByAgent">;
   traceIndex: Pick<TraceIndex, "removeAgent">;
   schedulesRepo: Pick<Schedules, "deleteByAgent">;
-  errorsRepo: Pick<ErrorLog, "deleteByAgent">;
+  deleteAgentErrors: (projectId: string, agentId: string) => void;
   deleteAgentApi: (projectId: string, agentId: string) => void;
 }
 
@@ -152,8 +150,8 @@ async function removeOne(
   // One rename takes the folder out of every list and route; its contents are removed in
   // the background, which the answer reports and GET /agent-deletions/:id follows.
   const deletion = await deps.agentService.deleteAgent(projectId, agentId);
-  // Found through the Session index, so before its rows go.
-  deps.drafts.deleteByAgent(projectId, agentId);
+  const sessionIds = deps.sessionsRepo.listByAgent(projectId, agentId).map((s) => s.sessionId);
+  if (sessionIds.length > 0) deps.drafts.deleteBySessions(sessionIds);
   deps.sessionsRepo.deleteByAgent(projectId, agentId);
   // Trace-index rows describe files that just left: drop them with the Agent.
   deps.traceIndex.removeAgent(projectId, agentId);
@@ -161,7 +159,7 @@ async function removeOne(
   // orphaned (session ids are never reused, so a leftover row is dead weight). Usage records
   // are deliberately kept — historical stats survive Agent deletion (see deleteAgent).
   deps.schedulesRepo.deleteByAgent(projectId, agentId);
-  deps.errorsRepo.deleteByAgent(projectId, agentId);
+  deps.deleteAgentErrors(projectId, agentId);
   // The Agent's API exposure goes with it: a later Agent created under the same id starts
   // off, and no key minted for this one opens it.
   deps.deleteAgentApi(projectId, agentId);

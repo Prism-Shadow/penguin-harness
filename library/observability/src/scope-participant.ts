@@ -1,7 +1,6 @@
-/** Deletes usage and error records belonging to a deleting Project scope. */
+/** Purges Scope-native usage and error records when a Scope subtree is purged. */
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
-import { scopeContainerOf } from "@prismshadow/penguin-library-scope/scope";
 import type { ErrorLog, UsageStore } from "./observability.js";
 
 @Component({
@@ -17,12 +16,12 @@ export class ObservabilityScopeParticipant {
 
   setup() {
     this.participant = {
-      onScopeDeleting: (scope, ctx) => {
+      onScopeDeleting: (_scope, ctx) => {
         if (ctx.mode !== "purge") return;
-        const projectId = scopeContainerOf(scope, "project")?.id;
-        if (projectId === undefined) return;
-        this.usage.deleteByProject(projectId);
-        this.errors.deleteByProject(projectId);
+        const ids = ctx.subtreeIds ?? (ctx.scopeId !== undefined ? [ctx.scopeId] : []);
+        if (ids.length === 0) return;
+        this.usage.deleteByScopeIds(ids);
+        this.errors.deleteByScopeIds(ids);
       },
     };
   }

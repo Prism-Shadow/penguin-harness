@@ -39,7 +39,7 @@ export interface ErrorsRepoLimits {
 export interface ErrorRecordInsert {
   ts: string;
   date: string;
-  projectId: string | null;
+  scopeId: number | null;
   agentId: string | null;
   sessionId: string | null;
   source: string;
@@ -127,14 +127,14 @@ export class ErrorsRepo implements ErrorLog {
   insert(r: ErrorRecordInsert): void {
     this.db
       .prepare(
-        `INSERT INTO error_records
-           (ts, date, project_id, agent_id, session_id, source, kind, code, status, message)
+        `INSERT INTO scope_error_records
+           (ts, date, scope_id, agent_id, session_id, source, kind, code, status, message)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         r.ts,
         r.date,
-        r.projectId,
+        r.scopeId,
         r.agentId,
         r.sessionId,
         r.source,
@@ -151,13 +151,13 @@ export class ErrorsRepo implements ErrorLog {
 
   /** Capacity enforcement (see file header): compute the exact excess via COUNT, then delete the oldest rows in ascending id order. */
   private pruneOverflow(): void {
-    const row = this.db.prepare("SELECT COUNT(*) AS n FROM error_records").get()!;
+    const row = this.db.prepare("SELECT COUNT(*) AS n FROM scope_error_records").get()!;
     const excess = (row.n as number) - this.maxRows;
     if (excess <= 0) return;
     this.db
       .prepare(
-        `DELETE FROM error_records WHERE id IN (
-           SELECT id FROM error_records ORDER BY id ASC LIMIT :excess
+        `DELETE FROM scope_error_records WHERE id IN (
+           SELECT id FROM scope_error_records ORDER BY id ASC LIMIT :excess
          )`,
       )
       .run({ excess });
@@ -165,14 +165,13 @@ export class ErrorsRepo implements ErrorLog {
 
   /** WHERE fragment and named params: this Project (admins additionally get unattributed errors), plus optional date/agent filter. */
   private conds(
-    projectId: string,
+    scopeId: number,
     f: ErrorFilter,
-  ): { where: string; params: Record<string, string> } {
-    // Unattributed errors (login failures, process crashes, ...) are visible only to admins; otherwise it's a cross-tenant leak — see file header.
+  ): { where: string; params: Record<string, string | number> } {
     const conds = [
-      f.includeGlobal === true ? "(project_id = :pid OR project_id IS NULL)" : "project_id = :pid",
+      f.includeGlobal === true ? "(scope_id = :sid OR scope_id IS NULL)" : "scope_id = :sid",
     ];
-    const params: Record<string, string> = { pid: projectId };
+    const params: Record<string, string | number> = { sid: scopeId };
     if (f.from !== undefined) {
       conds.push("date >= :from");
       params.from = f.from;
@@ -202,25 +201,25 @@ export class ErrorsRepo implements ErrorLog {
   }
 
   /** Total count + how many are unexpected. */
-  summary(projectId: string, f: ErrorFilter = {}): ErrorSummary {
-    const { where, params } = this.conds(projectId, f);
+  summary(scopeId: number, f: ErrorFilter = {}): ErrorSummary {
+    const { where, params } = this.conds(scopeId, f);
     const row = this.db
       .prepare(
         `SELECT COUNT(*) AS total,
                 COALESCE(SUM(CASE WHEN kind = 'unexpected' THEN 1 ELSE 0 END), 0) AS unexpected
-         FROM error_records WHERE ${where}`,
+         FROM scope_error_records WHERE ${where}`,
       )
       .get(params)!;
     return { total: row.total as number, unexpected: row.unexpected as number };
   }
 
   /** The most frequent source · code (ties broken by code's lexicographic order); null if there are no errors. */
-  topCode(projectId: string, f: ErrorFilter = {}): ErrorCodeCount | null {
-    const { where, params } = this.conds(projectId, f);
+  topCode(scopeId: number, f: ErrorFilter = {}): ErrorCodeCount | null {
+    const { where, params } = this.conds(scopeId, f);
     const row = this.db
       .prepare(
         `SELECT source, code, kind, COUNT(*) AS count
-         FROM error_records WHERE ${where}
+         FROM scope_error_records WHERE ${where}
          GROUP BY source, code, kind
          ORDER BY count DESC, code ASC
          LIMIT 1`,
@@ -248,18 +247,18 @@ export class ErrorsRepo implements ErrorLog {
    * rows, not records.
    */
   recent(
-    projectId: string,
+    scopeId: number,
     f: ErrorFilter = {},
     limit = 20,
     offset = 0,
     utcOffsetMinutes?: number,
   ): ErrorItem[] {
-    const { where, params } = this.conds(projectId, f);
+    const { where, params } = this.conds(scopeId, f);
     const day = dayOf(utcOffsetMinutes);
     const rows = this.db
       .prepare(
         `SELECT MAX(ts) AS ts, MIN(ts) AS first_ts, COUNT(*) AS count, source, code, kind, message
-         FROM error_records WHERE ${where}
+         FROM scope_error_records WHERE ${where}
          GROUP BY ${day.sql}, source, code, kind, message
          ORDER BY MAX(id) DESC LIMIT :limit OFFSET :offset`,
       )
@@ -276,13 +275,13 @@ export class ErrorsRepo implements ErrorLog {
   }
 
   /** How many rows `recent` pages through for the same filter and day — what a pager counts. */
-  rowCount(projectId: string, f: ErrorFilter = {}, utcOffsetMinutes?: number): number {
-    const { where, params } = this.conds(projectId, f);
+  rowCount(scopeId: number, f: ErrorFilter = {}, utcOffsetMinutes?: number): number {
+    const { where, params } = this.conds(scopeId, f);
     const day = dayOf(utcOffsetMinutes);
     const row = this.db
       .prepare(
         `SELECT COUNT(*) AS n FROM (
-           SELECT 1 FROM error_records WHERE ${where}
+           SELECT 1 FROM scope_error_records WHERE ${where}
            GROUP BY ${day.sql}, source, code, kind, message
          )`,
       )
@@ -303,21 +302,22 @@ export class ErrorsRepo implements ErrorLog {
    * emptying instance-wide noise, not one tenant reaching into another. deleteByProject and
    * deleteByAgent keep leaving them alone — a cascade is not a person deciding to clear.
    */
-  deleteFiltered(projectId: string, f: ErrorFilter = {}): number {
-    const { where, params } = this.conds(projectId, f);
-    const res = this.db.prepare(`DELETE FROM error_records WHERE ${where}`).run(params);
+  deleteFiltered(scopeId: number, f: ErrorFilter = {}): number {
+    const { where, params } = this.conds(scopeId, f);
+    const res = this.db.prepare(`DELETE FROM scope_error_records WHERE ${where}`).run(params);
     return Number(res.changes);
   }
 
   /** Cascading cleanup on Agent deletion (unattributed errors carry no agent_id and are unaffected). */
-  deleteByAgent(projectId: string, agentId: string): void {
+  deleteByAgent(scopeId: number, agentId: string): void {
     this.db
-      .prepare("DELETE FROM error_records WHERE project_id = ? AND agent_id = ?")
-      .run(projectId, agentId);
+      .prepare("DELETE FROM scope_error_records WHERE scope_id = ? AND agent_id = ?")
+      .run(scopeId, agentId);
   }
 
-  /** Cascading cleanup on Project deletion (unattributed errors belong to no Project and are unaffected). */
-  deleteByProject(projectId: string): void {
-    this.db.prepare("DELETE FROM error_records WHERE project_id = ?").run(projectId);
+  deleteByScopeIds(scopeIds: readonly number[]): void {
+    if (scopeIds.length === 0) return;
+    const ph = scopeIds.map(() => "?").join(", ");
+    this.db.prepare(`DELETE FROM scope_error_records WHERE scope_id IN (${ph})`).run(...scopeIds);
   }
 }

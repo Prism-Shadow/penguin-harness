@@ -49,7 +49,7 @@ function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
       return { deletionId: `${agentId}-1`, agentId, phase: "counting", total: 0, removed: 0 };
     },
   };
-  const rows = { deleteByAgent: () => {} };
+  const rows = { deleteByAgent: () => {}, deleteBySessions: () => {}, listByAgent: () => [] };
   const deps = {
     manager,
     agentService,
@@ -58,7 +58,7 @@ function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
     sessionsRepo: rows,
     traceIndex: { removeAgent: () => {} },
     schedulesRepo: rows,
-    errorsRepo: rows,
+    deleteAgentErrors: () => rows.deleteByAgent(),
     deleteAgentApi: () => rows.deleteByAgent(),
   };
   return { deps, moved, deleting };

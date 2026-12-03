@@ -30,6 +30,8 @@ export class ScopeNodesRepo implements ScopeNodes {
   private readonly inodes = new Map<number, ScopeInode>();
   /** Zero-allocation nested dcache: parentId -> kind -> slug -> targetId. */
   private readonly edges = new Map<number, Map<string, Map<string, number>>>();
+  /** Primary reverse edge per inode for O(depth) ScopeNodes.path(id). */
+  private readonly primaryParent = new Map<number, ScopeDentry>();
 
   setup() {
     this.reload();
@@ -38,6 +40,7 @@ export class ScopeNodesRepo implements ScopeNodes {
   private reload(): void {
     this.inodes.clear();
     this.edges.clear();
+    this.primaryParent.clear();
     this.db
       .prepare(
         "INSERT OR IGNORE INTO scope_inodes (uid, kind, nlink, created_at) VALUES ('root', 'root', 1, ?)",
@@ -59,15 +62,22 @@ export class ScopeNodesRepo implements ScopeNodes {
     let bySlug = byKind.get(k);
     if (!bySlug) byKind.set(k, (bySlug = new Map()));
     bySlug.set(s, t);
+    if (!this.primaryParent.has(t))
+      this.primaryParent.set(t, { parentId: p, kind: k, slug: s, targetId: t });
   }
 
   private delEdge(p: number, k: string, s: string): void {
     const byKind = this.edges.get(p);
     const bySlug = byKind?.get(k);
-    if (!bySlug) return;
-    bySlug.delete(s);
-    if (bySlug.size === 0) byKind!.delete(k);
+    const targetId = bySlug?.get(s);
+    if (targetId === undefined) return;
+    bySlug!.delete(s);
+    if (bySlug!.size === 0) byKind!.delete(k);
     if (byKind!.size === 0) this.edges.delete(p);
+    const cur = this.primaryParent.get(targetId);
+    if (cur && cur.parentId === p && cur.kind === k && cur.slug === s) {
+      this.primaryParent.delete(targetId);
+    }
   }
 
   private tx<T>(fn: () => T): T {
@@ -87,15 +97,44 @@ export class ScopeNodesRepo implements ScopeNodes {
     return this.rootInode;
   }
 
+  private hydrateEdge(parentId: number, kind: string, slug: string): number | undefined {
+    const hit = this.edges.get(parentId)?.get(kind)?.get(slug);
+    if (hit !== undefined) return hit;
+    const dbHit = this.db
+      .prepare("SELECT target_id FROM scope_dentries WHERE parent_id = ? AND kind = ? AND slug = ?")
+      .get(parentId, kind, slug) as { target_id: number } | undefined;
+    if (dbHit === undefined) return undefined;
+    const tid = Number(dbHit.target_id);
+    if (!this.inodes.has(tid)) {
+      const row = this.db.prepare("SELECT * FROM scope_inodes WHERE id = ?").get(tid) as Row;
+      this.inodes.set(tid, mapInode(row));
+    }
+    this.putEdge(parentId, kind, slug, tid);
+    return tid;
+  }
+
   walk(containers: readonly ScopeContainer[]): ScopeInode | null {
     let cur = this.rootInode.id;
     for (let i = 0; i < containers.length; i++) {
       const c = containers[i]!;
-      const next = this.edges.get(cur)?.get(c.kind)?.get(c.id);
+      const next = this.hydrateEdge(cur, c.kind, c.id);
       if (next === undefined) return null;
       cur = next;
     }
     return this.inodes.get(cur) ?? null;
+  }
+
+  path(id: number): ScopeContainer[] | null {
+    if (id === this.rootInode.id) return [];
+    const out: ScopeContainer[] = [];
+    let cur = id;
+    for (let depth = 0; cur !== this.rootInode.id && depth < 32; depth++) {
+      const edge = this.primaryParent.get(cur);
+      if (!edge) return null;
+      out.push({ kind: edge.kind, id: edge.slug });
+      cur = edge.parentId;
+    }
+    return cur === this.rootInode.id ? out.reverse() : null;
   }
 
   subtreeIds(id: number): number[] {
@@ -118,34 +157,26 @@ export class ScopeNodesRepo implements ScopeNodes {
     return out;
   }
 
+  tombstonedIds(kind: string, slug: string): number[] {
+    const exact = `${kind}:${slug}`;
+    const rows = this.db
+      .prepare(
+        "SELECT id FROM scope_inodes WHERE deleted_at IS NOT NULL AND kind = ? AND (uid = ? OR uid LIKE ?)",
+      )
+      .all(kind, exact, `${exact}:%`) as { id: number }[];
+    return rows.map((r) => Number(r.id));
+  }
+
   ensure(containers: readonly ScopeContainer[]): ScopeInode {
     let cur = this.rootInode;
     for (const { kind, id: slug } of containers) {
-      const hit = this.edges.get(cur.id)?.get(kind)?.get(slug);
+      const hit = this.hydrateEdge(cur.id, kind, slug);
       if (hit !== undefined) {
         cur = this.inodes.get(hit)!;
         continue;
       }
-      const dbHit = this.db
-        .prepare(
-          "SELECT target_id FROM scope_dentries WHERE parent_id = ? AND kind = ? AND slug = ?",
-        )
-        .get(cur.id, kind, slug) as { target_id: number } | undefined;
-      if (dbHit !== undefined) {
-        const tid = Number(dbHit.target_id);
-        let inode = this.inodes.get(tid);
-        if (!inode) {
-          inode = mapInode(
-            this.db.prepare("SELECT * FROM scope_inodes WHERE id = ?").get(tid) as Row,
-          );
-          this.inodes.set(tid, inode);
-        }
-        this.putEdge(cur.id, kind, slug, tid);
-        cur = inode;
-        continue;
-      }
       const createdAt = new Date().toISOString();
-      const uid = `${kind}_${crypto.randomBytes(8).toString("hex")}`;
+      const uid = `${kind}:${slug}:${crypto.randomBytes(6).toString("hex")}`;
       const created = this.tx(() => {
         const id = Number(
           this.db
@@ -197,7 +228,7 @@ export class ScopeNodesRepo implements ScopeNodes {
     slug: string,
     at = new Date().toISOString(),
   ): ScopeInode | null {
-    const targetId = this.edges.get(parentId)?.get(kind)?.get(slug);
+    const targetId = this.hydrateEdge(parentId, kind, slug);
     if (targetId === undefined || targetId === this.rootInode.id) return null;
     const removed: ScopeDentry[] = [];
     const tombstoned: number[] = [];

@@ -219,7 +219,7 @@ describe("an HttpError from a plugin's own copy of the class", () => {
       details: { acmeId: "a1" },
     });
     const logged = t.deps.errorsRepo
-      .recent("default_project", { includeGlobal: true })
+      .recent(t.deps.scopeId("default_project"), { includeGlobal: true })
       .find((e) => e.code === "acme_missing");
     expect(logged).toMatchObject({ source: "http", kind: "expected" });
   });

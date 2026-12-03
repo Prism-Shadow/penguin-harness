@@ -340,11 +340,17 @@ export class ProjectService implements ProjectLifecycle {
         ? null
         : await this.scopeRegistry.layout(scope).catch(() => null);
     const liveInode = this.scopeNodes?.walk([{ kind: PROJECT_SCOPE_KIND, id: projectId }]) ?? null;
-    const scopeId = liveInode?.id;
+    const tombstoned =
+      liveInode === null && mode === "purge" && this.scopeNodes !== undefined
+        ? this.scopeNodes.tombstonedIds(PROJECT_SCOPE_KIND, projectId)
+        : [];
+    const scopeId = liveInode?.id ?? tombstoned[0];
     const subtreeIds =
       liveInode !== null && this.scopeNodes !== undefined
         ? this.scopeNodes.subtreeIds(liveInode.id)
-        : undefined;
+        : tombstoned.length > 0
+          ? tombstoned
+          : undefined;
     const fallbackLayout = layout ?? {
       dir: projectDir(this.root, projectId),
       runDir: projectRunDir(this.root, projectId),

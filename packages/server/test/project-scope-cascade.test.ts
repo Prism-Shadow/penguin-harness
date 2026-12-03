@@ -58,7 +58,7 @@ async function setupSeeded(opts?: Parameters<typeof createTestApp>[0]) {
   t.deps.tree.api<UsageStore>("ObservabilityModule", "UsageStore").insert({
     ts: AT,
     date: "2026-01-01",
-    projectId: PROJECT,
+    scopeId,
     agentId: AGENT,
     sessionId: SESSION,
     originSessionId: null,
@@ -72,7 +72,7 @@ async function setupSeeded(opts?: Parameters<typeof createTestApp>[0]) {
   t.deps.errorsRepo.insert({
     ts: AT,
     date: "2026-01-01",
-    projectId: PROJECT,
+    scopeId,
     agentId: AGENT,
     sessionId: SESSION,
     source: "process",
@@ -149,8 +149,8 @@ describe("Project ScopeLifecycle (soft-delete default + explicit purge)", () => 
         t.deps.tree.api<AgentApi>("AgentApiModule", "AgentApi").findKeyByHash("hash-1"),
       ).toBeNull();
       expect(count(t, "scope_agent_api_keys", "scope_id", scopeId)).toBe(1);
-      expect(count(t, "usage_records")).toBe(1);
-      expect(count(t, "error_records")).toBe(1);
+      expect(count(t, "scope_usage_records", "scope_id", scopeId)).toBe(1);
+      expect(count(t, "scope_error_records", "scope_id", scopeId)).toBe(1);
       expect(t.deps.sessionsRepo.listByProject(PROJECT)).toHaveLength(1);
       expect(count(t, "trace_sessions")).toBe(1);
       expect(t.deps.orgCacheRepo.deskSessions(PROJECT, "org-1")).toHaveLength(1);
@@ -186,7 +186,7 @@ describe("Project ScopeLifecycle (soft-delete default + explicit purge)", () => 
           ctx: expect.objectContaining({ reason: "user_delete", mode: "purge", scopeId }),
         }),
       ]);
-      expect(count(t, "usage_records")).toBe(1);
+      expect(count(t, "scope_usage_records", "scope_id", scopeId)).toBe(1);
       expect(count(t, "scope_agent_api_keys", "scope_id", scopeId)).toBe(0);
       expect(t.deps.sessionsRepo.listByProject(PROJECT)).toEqual([]);
       expect(count(t, "trace_sessions")).toBe(0);

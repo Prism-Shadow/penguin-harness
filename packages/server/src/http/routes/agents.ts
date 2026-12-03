@@ -64,8 +64,7 @@ export interface AgentsRouteDeps {
   sessionsRepo: SessionIndex;
   traceIndex: TraceIndex;
   workbenches: Pick<Workbenches, "releaseAgent">;
-  /** Users' unsent drafts, which go with the Agent's Sessions. */
-  drafts: Pick<UserDraftsStore, "deleteByAgent">;
+  drafts: Pick<UserDraftsStore, "deleteBySessions">;
 }
 
 /** Window size in days for the card's activity sparkline (last 30 days, including today). */
@@ -176,6 +175,10 @@ export function agentsRoutes(deps: AgentsRouteDeps): Hono<AppEnv> {
     const deletion = await deleteAgentEverywhere(
       {
         ...deps,
+        deleteAgentErrors: (p, a) => {
+          const id = deps.scopeNodes.walk([{ kind: "project", id: p }])?.id;
+          if (id !== undefined) deps.errorsRepo.deleteByAgent(id, a);
+        },
         deleteAgentApi: (p, a) => {
           const id = deps.scopeNodes.walk([{ kind: "project", id: p }])?.id;
           if (id !== undefined) deps.agentApi.deleteByAgent(id, a);

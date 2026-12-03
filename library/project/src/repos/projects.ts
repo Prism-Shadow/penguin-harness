@@ -53,7 +53,7 @@ export class ProjectsRepo implements Projects {
       )
       .get(rootId, projectId);
     if (existing !== undefined) return;
-    const uid = `project_${crypto.randomBytes(8).toString("hex")}`;
+    const uid = `project:${projectId}:${crypto.randomBytes(6).toString("hex")}`;
     const ins = this.db
       .prepare(
         "INSERT INTO scope_inodes (uid, kind, nlink, created_at) VALUES (?, 'project', 1, ?)",

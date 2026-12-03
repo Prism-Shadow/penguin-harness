@@ -685,7 +685,7 @@ describe("messaging binding routes and bridge", () => {
     for (const row of shared.deps.messagingRepo.listAll()) {
       shared.deps.messaging.unbindSession(row.sessionId);
     }
-    shared.deps.db.prepare("DELETE FROM error_records").run();
+    shared.deps.db.prepare("DELETE FROM scope_error_records").run();
   });
 
   it("GET reports unbound + disconnected before any PUT", async () => {
@@ -1224,7 +1224,7 @@ describe("messaging binding routes and bridge", () => {
     // The loss is recorded rather than swallowed (one row: the recorder dedupes a repeat of
     // the same code within its window).
     const errors = t.deps.db
-      .prepare("SELECT code FROM error_records WHERE source = 'messaging'")
+      .prepare("SELECT code FROM scope_error_records WHERE source = 'messaging'")
       .all() as Array<{ code: string }>;
     expect(errors).toEqual([{ code: "messaging_send_failed" }]);
   });
@@ -1510,7 +1510,7 @@ describe("messaging binding routes and bridge", () => {
     expect(fake.allSends()).toEqual([{ kind: "send", target: "oc_md_reject", text: RICH }]);
     // And it is a delivery, not a failure: nothing is recorded against the binding.
     expect(
-      t.deps.db.prepare("SELECT code FROM error_records WHERE source = 'messaging'").all(),
+      t.deps.db.prepare("SELECT code FROM scope_error_records WHERE source = 'messaging'").all(),
     ).toEqual([]);
   });
 
@@ -1524,7 +1524,9 @@ describe("messaging binding routes and bridge", () => {
     await waitFor(
       () =>
         (
-          t.deps.db.prepare("SELECT code FROM error_records WHERE source = 'messaging'").all() as {
+          t.deps.db
+            .prepare("SELECT code FROM scope_error_records WHERE source = 'messaging'")
+            .all() as {
             code: string;
           }[]
         ).length > 0,
@@ -2161,7 +2163,7 @@ describe("messaging binding routes and bridge", () => {
     const live = t.deps.messaging.statusOf(SID, "feishu");
     expect(live.state).toBe("connected");
     expect(live.lastConnectionError).toBeUndefined();
-    expect(t.deps.errorsRepo.recent(projectId).map((r) => r.code)).not.toContain(
+    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId)).map((r) => r.code)).not.toContain(
       "messaging_connect_failed",
     );
   });
@@ -2195,7 +2197,7 @@ describe("messaging binding routes and bridge", () => {
 
     // And the error record is attributed, which is what makes it reachable at all: the
     // project errors query serves unattributed records to admins only.
-    const recorded = t.deps.errorsRepo.recent(projectId);
+    const recorded = t.deps.errorsRepo.recent(t.deps.scopeId(projectId));
     expect(recorded.map((r) => r.code)).toContain("messaging_send_failed");
     // UNEXPECTED, even though the same refusal on the image download is expected: there the
     // chat is handed the scope names and the console link, here it is handed nothing — the
@@ -2456,21 +2458,23 @@ describe("messaging binding routes and bridge", () => {
    */
   const imageFetchErrors = (): string[] =>
     t.deps.db
-      .prepare("SELECT message FROM error_records WHERE code = 'messaging_image_fetch_failed'")
+      .prepare(
+        "SELECT message FROM scope_error_records WHERE code = 'messaging_image_fetch_failed'",
+      )
       .all()
       .map((r) => r.message as string);
 
   /** The same, for the file-download failures (a distinct code, so the two are separable). */
   const fileFetchErrors = (): string[] =>
     t.deps.db
-      .prepare("SELECT message FROM error_records WHERE code = 'messaging_file_fetch_failed'")
+      .prepare("SELECT message FROM scope_error_records WHERE code = 'messaging_file_fetch_failed'")
       .all()
       .map((r) => r.message as string);
 
   /** How the messaging failures recorded so far were classified, newest last (see error-kind.ts). */
   const messagingErrorKinds = (): Array<{ code: string; kind: string }> =>
     t.deps.db
-      .prepare("SELECT code, kind FROM error_records WHERE source = 'messaging' ORDER BY id")
+      .prepare("SELECT code, kind FROM scope_error_records WHERE source = 'messaging' ORDER BY id")
       .all() as Array<{ code: string; kind: string }>;
 
   /** One messaging error record in full, attribution included. */
@@ -2487,9 +2491,11 @@ describe("messaging binding routes and bridge", () => {
   const messagingErrorRecords = (): FiledError[] =>
     t.deps.db
       .prepare(
-        `SELECT code, kind, message, project_id AS projectId, agent_id AS agentId,
-                session_id AS sessionId
-         FROM error_records WHERE source = 'messaging' ORDER BY id`,
+        `SELECT e.code, e.kind, e.message, d.slug AS projectId, e.agent_id AS agentId,
+                e.session_id AS sessionId
+         FROM scope_error_records e
+         LEFT JOIN scope_dentries d ON d.target_id = e.scope_id AND d.kind = 'project'
+         WHERE e.source = 'messaging' ORDER BY e.id`,
       )
       .all() as FiledError[];
 
@@ -3356,9 +3362,9 @@ describe("an inbound message whose Task cannot start", () => {
     // Nothing was said in the chat — which is exactly why the status has to say it.
     expect(fake.allSends()).toHaveLength(0);
     // Filed under the Project, so the errors table can serve it to an ordinary member.
-    expect(t.deps.errorsRepo.recent("birder-default_project").map((r) => r.code)).toContain(
-      "messaging_inbound_failed",
-    );
+    expect(
+      t.deps.errorsRepo.recent(t.deps.scopeId("birder-default_project")).map((r) => r.code),
+    ).toContain("messaging_inbound_failed");
   });
 });
 

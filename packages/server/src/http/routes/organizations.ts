@@ -65,7 +65,10 @@ export class OrgRoutes {
       sessionsRepo: this.sessionsRepo,
       traceIndex: this.traceIndex,
       schedulesRepo: this.schedulesRepo,
-      errorsRepo: this.errorsRepo,
+      deleteAgentErrors: (p, a) => {
+        const id = this.scopeNodes.walk([{ kind: "project", id: p }])?.id;
+        if (id !== undefined) this.errorsRepo.deleteByAgent(id, a);
+      },
       deleteAgentApi: (p, a) => {
         const id = this.scopeNodes.walk([{ kind: "project", id: p }])?.id;
         if (id !== undefined) this.agentApi.deleteByAgent(id, a);

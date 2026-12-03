@@ -1,7 +1,6 @@
-/** Deletes chat and session drafts belonging to a deleting Project scope (before sessions are removed). */
+/** Drops unsent UI drafts belonging to any unlinked or purged Scope subtree. */
 import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
-import { scopeContainerOf } from "@prismshadow/penguin-library-scope/scope";
 import type { UserDraftsStore } from "./account-data.js";
 
 @Component({
@@ -16,9 +15,9 @@ export class DraftsScopeParticipant {
 
   setup() {
     this.participant = {
-      onScopeDeleting: (scope) => {
-        const projectId = scopeContainerOf(scope, "project")?.id;
-        if (projectId !== undefined) this.drafts.deleteByProject(projectId);
+      onScopeDeleting: (_scope, ctx) => {
+        const ids = ctx.subtreeIds ?? (ctx.scopeId !== undefined ? [ctx.scopeId] : []);
+        if (ids.length > 0) this.drafts.deleteByScopeIds(ids);
       },
     };
   }

@@ -420,4 +420,51 @@ CREATE TABLE IF NOT EXISTS scope_agent_api_keys ( -- Scope-native Agent API keys
   last_used_at TEXT
 ) WITHOUT ROWID, STRICT;
 CREATE INDEX IF NOT EXISTS idx_scope_agent_api_keys_scope_agent ON scope_agent_api_keys(scope_id, agent_id);
+CREATE TABLE IF NOT EXISTS scope_user_drafts (       -- Scope-native unsent drafts (legacy user_drafts kept until 0.3.0)
+  user_id    TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+  draft_key  TEXT NOT NULL,
+  session_id TEXT,
+  scope_id   INTEGER,
+  value_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, draft_key)
+) WITHOUT ROWID, STRICT;
+CREATE INDEX IF NOT EXISTS idx_scope_user_drafts_session
+  ON scope_user_drafts(session_id) WHERE session_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_scope_user_drafts_scope
+  ON scope_user_drafts(scope_id) WHERE scope_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS scope_usage_records (     -- Scope-native token usage keyed by INTEGER scope_id (legacy usage_records kept until 0.3.0)
+  id                INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts                TEXT NOT NULL,
+  date              TEXT NOT NULL,
+  scope_id          INTEGER NOT NULL,
+  agent_id          TEXT NOT NULL,
+  session_id        TEXT NOT NULL,
+  origin_session_id TEXT,
+  provider          TEXT NOT NULL,
+  model_id          TEXT NOT NULL,
+  cache_read        INTEGER NOT NULL,
+  cache_write       INTEGER NOT NULL,
+  output            INTEGER NOT NULL,
+  total             INTEGER NOT NULL,
+  status            TEXT NOT NULL DEFAULT 'completed',
+  purpose           TEXT
+) STRICT;
+CREATE INDEX IF NOT EXISTS idx_scope_usage_scope_date ON scope_usage_records(scope_id, date);
+CREATE INDEX IF NOT EXISTS idx_scope_usage_session_ts ON scope_usage_records(session_id, ts);
+CREATE TABLE IF NOT EXISTS scope_error_records (     -- Scope-native error log keyed by nullable INTEGER scope_id (legacy error_records kept until 0.3.0)
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts         TEXT NOT NULL,
+  date       TEXT NOT NULL,
+  scope_id   INTEGER,
+  agent_id   TEXT,
+  session_id TEXT,
+  source     TEXT NOT NULL,
+  kind       TEXT NOT NULL,
+  code       TEXT NOT NULL,
+  status     INTEGER,
+  message    TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS idx_scope_errors_scope_date ON scope_error_records(scope_id, date);
+CREATE INDEX IF NOT EXISTS idx_scope_errors_date ON scope_error_records(date);
 `;
