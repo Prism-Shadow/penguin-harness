@@ -114,6 +114,7 @@ export function consoleRoutes(deps: ConsoleDeps): Hono<ConsoleEnv> {
       agent_id: auth.agentId,
       scopes: [...auth.scopes],
       proof_keys: deps.proofKeys.listPublicKeys(),
+      features: { experiment_stages: deps.experiments.stageAvailability() },
     });
   });
 

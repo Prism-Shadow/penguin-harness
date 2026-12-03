@@ -7,6 +7,10 @@
  * - Given control_token supplied via admin or console source registration, the ciphertext is stored
  *   encrypted at rest in SQLite and never echoed back in responses (only has_control_token: true).
  * - Given source, token, and console operations, rsi_audit_log records actor, token_id, and action.
+ * - Given a console token on a server with experiment drivers, GET /console/v1/session reports
+ *   every stage the drivers can run.
+ * - Given a console token on a server without drivers, GET /console/v1/session reports every
+ *   experiment stage as unavailable.
  * - Given 1,000 expired old revisions plus latest and pinned revisions, runRevisionGcOnce purges all
  *   expired unpinned revisions and deletes unreferenced blobs within < 1,000 ms while preserving
  *   every latest and pinned revision.
@@ -320,6 +324,55 @@ describe("console tokens, multi-tenant isolation, and audit logs", () => {
         adapterServer.close((err) => (err ? reject(err) : resolve())),
       );
     }
+  });
+  it("reports every experiment stage its drivers can run", async () => {
+    const stack = await openStack();
+    stacks.push(stack);
+    const minted = await admin(stack.app, "/admin/v1/console-tokens", {
+      method: "POST",
+      body: JSON.stringify({ project_id: "p1", agent_id: "agent-a", name: "features" }),
+    });
+    const { secret } = (await minted.json()) as { secret: string };
+    const res = await stack.app.request("/console/v1/session", {
+      headers: bearerHeaders(secret),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      features: {
+        experiment_stages: {
+          diagnose_eval: true,
+          diagnose: true,
+          propose: true,
+          holdout_eval: true,
+          auto: true,
+        },
+      },
+    });
+  });
+
+  it("reports no experiment stages when the server has no drivers", async () => {
+    const stack = await openStack(() => NOW, { experimentDrivers: null });
+    stacks.push(stack);
+    const minted = await admin(stack.app, "/admin/v1/console-tokens", {
+      method: "POST",
+      body: JSON.stringify({ project_id: "p1", agent_id: "agent-a", name: "features-bare" }),
+    });
+    const { secret } = (await minted.json()) as { secret: string };
+    const res = await stack.app.request("/console/v1/session", {
+      headers: bearerHeaders(secret),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      features: {
+        experiment_stages: {
+          diagnose_eval: false,
+          diagnose: false,
+          propose: false,
+          holdout_eval: false,
+          auto: false,
+        },
+      },
+    });
   });
 });
 

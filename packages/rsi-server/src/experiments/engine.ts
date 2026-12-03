@@ -221,16 +221,20 @@ export class ExperimentEngine {
     this.drivers = deps.drivers ?? {};
   }
 
+  private hasDriver(name: keyof ExperimentDrivers): boolean {
+    return typeof this.drivers[name] === "function";
+  }
+
   private requireDriver<K extends keyof ExperimentDrivers>(name: K): ExperimentDrivers[K] {
     const driver = this.drivers[name];
-    if (driver === undefined) {
+    if (!this.hasDriver(name)) {
       throw new ConsoleError(
         501,
         "unsupported_capability",
         `Experiment driver "${name}" is not configured on this server.`,
       );
     }
-    return driver;
+    return driver as ExperimentDrivers[K];
   }
 
   async createExperiment(
@@ -310,6 +314,18 @@ export class ExperimentEngine {
       details: { exp_id: expId, benchmark_id: benchmark.benchmark_id, skill_name: body.skill_name },
     });
     return { ...overview, etag: saved.etag };
+  }
+
+  /** The stages this server can actually run with the drivers it was given. */
+  stageAvailability(): Record<ExperimentStage, boolean> {
+    const stages = {} as Record<StageSlotName, boolean>;
+    for (const stage of AUTO_STAGE_ORDER) {
+      stages[stage] = STAGE_REQUIRED_DRIVERS[stage].every((name) => this.hasDriver(name));
+    }
+    return {
+      ...stages,
+      auto: AUTO_STAGE_ORDER.every((stage) => stages[stage]),
+    };
   }
 
   listExperiments(auth: ConsoleAuthContext): Array<Record<string, unknown>> {
