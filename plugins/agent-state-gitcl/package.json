@@ -1,7 +1,6 @@
 {
   "name": "@penguinharness/agent-state-gitcl",
   "version": "0.1.0",
-  "private": true,
   "type": "module",
   "description": "The Git command line for PenguinHarness Agent State history: the host's own git writes workbench versions and reads them back, faster than the built-in engine as workbenches grow.",
   "keywords": [
@@ -38,8 +37,12 @@
     "dist",
     "README.md",
     "icon.svg",
-    "ifaces.json"
+    "ifaces.json",
+    "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",

@@ -33,6 +33,12 @@ const core = await import(
 );
 
 /** The code plugins this checkout stages under plugins/: `{ name, version, dir, files }`. */
+const builtinIndexNames = new Set(
+  JSON.parse(
+    fs.readFileSync(path.join(ROOT, "library", "plugin", "src", "builtin-index.json"), "utf8"),
+  ).map((e) => e.name),
+);
+
 function checkoutCodePlugins() {
   const out = [];
   for (const entry of fs.readdirSync(PLUGINS).sort()) {
@@ -47,9 +53,12 @@ function checkoutCodePlugins() {
     if (table === null) continue;
     const entryFile = core.packageEntry(dir);
     const preinstalled = core.libraryContributions(table, []).card?.preinstall === true;
-    if (!preinstalled && (!core.libraryParts(dir).modules || !core.hasLibraryContributions(table)))
-      continue;
+    const inBuiltinIndex = builtinIndexNames.has(pkg.name);
+    const required =
+      preinstalled || (core.libraryParts(dir).modules && core.hasLibraryContributions(table));
+    if (!required && !inBuiltinIndex) continue;
     if (entryFile === null || !fs.existsSync(entryFile)) {
+      if (!required) continue;
       throw new Error(`${pkg.name} is not built (no ${entryFile ?? "entry"}): run its build first`);
     }
     out.push({ name: pkg.name, version: pkg.version, dir, files: pkg.files ?? [] });

@@ -83,6 +83,21 @@
     "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"1.6\" />\n  <path d=\"m7 9 3 3-3 3\" />\n  <path d=\"M13 15h4\" />\n</svg>\n"
   },
   {
+    "name": "@penguinharness/agent-state-gitcl",
+    "title": "Git CLI for Agent State",
+    "titleZh": "Agent State Git 命令行",
+    "version": "0.1.0",
+    "description": "The Git command line for PenguinHarness Agent State history: the host's own git writes workbench versions and reads them back, faster than the built-in engine as workbenches grow.",
+    "descriptionZh": "PenguinHarness 的 Agent State 历史由本机已装的 git 命令行（纯 plumbing）写入与读回 Workbench 版本，与 gitoxide 引擎完全字节级互换。",
+    "shortDescription": "Record workbench versions with the host's git (plumbing).",
+    "shortDescriptionZh": "以本机 git 命令行（plumbing）记录 Workbench 版本。",
+    "authors": ["Prism Shadow"],
+    "license": "Apache-2.0",
+    "repository": "https://github.com/Prism-Shadow/penguin-harness",
+    "keywords": ["git", "cli", "agent-state", "workbench-history"],
+    "icon": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n  <rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"1.6\" />\n  <path d=\"m7 9 3 3-3 3\" />\n  <path d=\"M13 15h4\" />\n</svg>\n"
+  },
+  {
     "name": "@penguinharness/computer-use",
     "title": "Computer Use",
     "titleZh": "电脑操作",
