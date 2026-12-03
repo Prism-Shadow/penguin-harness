@@ -239,6 +239,7 @@ describe("official BenchmarkStore and PR #48 converter", () => {
         ],
       },
       NOW.toISOString(),
+      () => false,
     );
 
     expect(summary.benchmark_id).toBe("pr48-demo");
@@ -293,6 +294,7 @@ describe("official BenchmarkStore and PR #48 converter", () => {
           ],
         },
         NOW.toISOString(),
+        () => false,
       ),
     ).rejects.toMatchObject({ code: "executable_evaluator_forbidden", status: 400 });
 
@@ -311,6 +313,7 @@ describe("official BenchmarkStore and PR #48 converter", () => {
           ],
         },
         NOW.toISOString(),
+        () => false,
       ),
     ).rejects.toBeInstanceOf(BenchmarkError);
   });

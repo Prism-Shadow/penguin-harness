@@ -4,6 +4,8 @@
  * - Given an imported official Benchmark and bidirectional Source, POST /stages/auto/run returns
  *   202 + run_id, streams SSE events through run.completed, locks split (409 on subsequent PATCH),
  *   and serves lightweight overview with ETag / 304 without embedding full AMSP records.
+ * - Given an experiment referencing a Benchmark, re-importing the same benchmark id is refused with
+ *   409 benchmark_in_use; an unreferenced Benchmark may be overwritten.
  * - Given an approved round, POST /deploy validates candidate_hash, calls L2 /v1/skills/push with
  *   an Ed25519-signed VerificationProof verified using GET /admin/v1/proof-keys, records audit log,
  *   and POST /sources/:id/skills/rollback restores via L2 and audits.
@@ -232,23 +234,24 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
       const conOtherAgent = ((await conOtherAgentRes.json()) as { secret: string }).secret;
 
       // Import official 2-case benchmark.
+      const benchmarkPayload = {
+        format: "official",
+        benchmark_id: "bench-e2e",
+        files: [
+          {
+            rel_path: "benchmark_config.toml",
+            content: 'id = "bench-e2e"\ntitle = "E2E Bench"\nstatus = "published"\nruns = 2\n',
+          },
+          { rel_path: "CASE-001-a/statement/README.md", content: "Task A\n" },
+          { rel_path: "CASE-001-a/rubric/README.md", content: "100 pts: A\n" },
+          { rel_path: "CASE-002-b/statement/README.md", content: "Task B\n" },
+          { rel_path: "CASE-002-b/rubric/README.md", content: "100 pts: B\n" },
+        ],
+      };
       const importRes = await stack.app.request("/console/v1/benchmarks/import", {
         method: "POST",
         headers: bearer(con1, true),
-        body: JSON.stringify({
-          format: "official",
-          benchmark_id: "bench-e2e",
-          files: [
-            {
-              rel_path: "benchmark_config.toml",
-              content: 'id = "bench-e2e"\ntitle = "E2E Bench"\nstatus = "published"\nruns = 2\n',
-            },
-            { rel_path: "CASE-001-a/statement/README.md", content: "Task A\n" },
-            { rel_path: "CASE-001-a/rubric/README.md", content: "100 pts: A\n" },
-            { rel_path: "CASE-002-b/statement/README.md", content: "Task B\n" },
-            { rel_path: "CASE-002-b/rubric/README.md", content: "100 pts: B\n" },
-          ],
-        }),
+        body: JSON.stringify(benchmarkPayload),
       });
       expect(importRes.status).toBe(201);
 
@@ -703,6 +706,74 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
         require_signature: true,
       }),
     ).toEqual({ ok: true });
+  });
+
+  it("overwrites an unreferenced benchmark but refuses one an experiment references", async () => {
+    const stack = await openStack();
+    stacks.push(stack);
+    await admin(stack.app, "/admin/v1/sources", {
+      method: "POST",
+      body: JSON.stringify({
+        source_id: "src-guard",
+        project_id: "p1",
+        harness_type: "codex",
+        connection_modes: ["push"],
+      }),
+    });
+    const conRes = await admin(stack.app, "/admin/v1/console-tokens", {
+      method: "POST",
+      body: JSON.stringify({ project_id: "p1", name: "guard-console" }),
+    });
+    const con = ((await conRes.json()) as { secret: string }).secret;
+
+    const payload = {
+      format: "official",
+      benchmark_id: "bench-guard",
+      files: [
+        {
+          rel_path: "benchmark_config.toml",
+          content: 'id = "bench-guard"\ntitle = "Guard"\nstatus = "published"\nruns = 2\n',
+        },
+        { rel_path: "CASE-001-a/statement/README.md", content: "A\n" },
+        { rel_path: "CASE-002-b/statement/README.md", content: "B\n" },
+      ],
+    };
+    const importBenchmark = () =>
+      stack.app.request("/console/v1/benchmarks/import", {
+        method: "POST",
+        headers: bearer(con, true),
+        body: JSON.stringify(payload),
+      });
+    const benchmark = async () => {
+      const res = await stack.app.request("/console/v1/benchmarks/bench-guard", {
+        headers: bearer(con),
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as { benchmark: { content_sha256: string } };
+    };
+
+    expect((await importBenchmark()).status).toBe(201);
+    expect((await importBenchmark()).status).toBe(201);
+
+    const expRes = await stack.app.request("/console/v1/experiments", {
+      method: "POST",
+      headers: bearer(con, true),
+      body: JSON.stringify({
+        source_id: "src-guard",
+        benchmark_id: "bench-guard",
+        skill_name: "helper",
+      }),
+    });
+    expect(expRes.status).toBe(201);
+
+    const before = await benchmark();
+    const refused = await importBenchmark();
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({
+      error: { code: "benchmark_in_use" },
+    });
+    const after = await benchmark();
+    expect(after.benchmark.content_sha256).toBe(before.benchmark.content_sha256);
   });
 
   it("serializes experiment operations per experiment: concurrent stage run and next-round are refused", async () => {

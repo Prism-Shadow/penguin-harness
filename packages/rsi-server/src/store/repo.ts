@@ -659,6 +659,16 @@ export class RsiRepo {
     return r ? experimentOf(r) : null;
   }
 
+  hasExperimentsForBenchmark(projectId: string, benchmarkId: string): boolean {
+    return (
+      this.get(
+        "SELECT 1 AS hit FROM rsi_experiments WHERE project_id = ? AND benchmark_id = ? LIMIT 1",
+        projectId,
+        benchmarkId,
+      ) !== undefined
+    );
+  }
+
   listExperiments(opts: ListExperimentsOptions = {}): RsiExperimentRow[] {
     const clauses: string[] = [];
     const args: SQLInputValue[] = [];

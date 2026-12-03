@@ -380,6 +380,7 @@ export function consoleRoutes(deps: ConsoleDeps): Hono<ConsoleEnv> {
         auth.projectId,
         body,
         deps.now().toISOString(),
+        repo.hasExperimentsForBenchmark.bind(repo),
       );
       recordAudit(repo, deps.now, {
         projectId: auth.projectId,

@@ -167,6 +167,7 @@ export class BenchmarkStore {
     projectId: string,
     payload: unknown,
     nowIso: string,
+    isReferenced: (projectId: string, benchmarkId: string) => boolean,
   ): Promise<BenchmarkSummary> {
     if (typeof payload !== "object" || payload === null || Array.isArray(payload)) {
       throw new BenchmarkError(400, "invalid_request", "Import payload must be a JSON object.");
@@ -261,6 +262,13 @@ export class BenchmarkStore {
       );
 
       if (fs.existsSync(targetDir)) {
+        if (isReferenced(projectId, benchmarkId)) {
+          throw new BenchmarkError(
+            409,
+            "benchmark_in_use",
+            `Benchmark ${benchmarkId} is referenced by an experiment; import it under a new benchmark_id.`,
+          );
+        }
         await rm(targetDir, { recursive: true, force: true });
       }
       await rename(stageDir, targetDir);
