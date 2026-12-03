@@ -328,12 +328,15 @@ class MachineChannel {
 
   /** One frame from the machine. Never throws: what fails is answered or logged. */
   private async receive(text: string): Promise<void> {
-    let message: { type?: unknown; id?: unknown; command?: unknown };
+    let message: { type?: unknown; id?: unknown; command?: unknown } | null;
     try {
       message = JSON.parse(text) as typeof message;
     } catch {
       return;
     }
+    // Valid JSON need not be an envelope: `null` would throw on the field reads below, and the
+    // socket listener discards this promise, so that would surface as an unhandled rejection.
+    if (typeof message !== "object" || message === null) return;
     if (message.type !== "desktop-browser-command" || typeof message.id !== "string") return;
     const id = message.id;
     const command = message.command as DesktopBrowserCommand | undefined;

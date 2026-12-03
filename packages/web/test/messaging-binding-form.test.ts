@@ -17,14 +17,14 @@ import type {
   WeChatBindingInfo,
 } from "@prismshadow/penguin-server/api";
 import {
-  FEISHU_DEFAULT_DOMAIN,
   bindingsToForm,
   emptyMessagingForm,
   formDirty,
   formTestable,
   formToPut,
   formToTest,
-} from "../src/features/messaging/messaging-binding-form";
+} from "@prismshadow/penguin-library-messaging/web/messaging-binding-form";
+import { FEISHU_DEFAULT_DOMAIN } from "@prismshadow/penguin-library-messaging/web/channels/feishu/form";
 
 const STORED_FEISHU: FeishuBindingInfo = {
   channel: "feishu",

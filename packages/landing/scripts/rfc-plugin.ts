@@ -1,40 +1,18 @@
 /**
- * The Vite plugin behind the RFC index's GitHub PR status records (`virtual:penguin-rfc-prs`).
- *
- * At build time, `loadRfcPrStatuses()` reads the local cache (seeded from
- * `src/lib/rfc-pr-status.json`), refreshes open `request-for-comments` PRs at most once per 24
- * hours in a single batched GraphQL query (merged PRs are never fetched again), and falls back to
- * the offline snapshot when unauthenticated or offline.
+ * The Vite plugin behind the RFC index's GitHub PR status records (`virtual:penguin-rfc-prs`),
+ * powered by `artspec/vite` using zero-config repository auto-detection.
  */
 import type { Plugin } from "vite";
-import { loadRfcPrStatuses, SEED_FILE } from "./rfcs/pr-status.mjs";
-
-const VIRTUAL_ID = "virtual:penguin-rfc-prs";
-const RESOLVED_ID = `\0${VIRTUAL_ID}`;
+import { artspecRfcPlugin } from "artspec/vite";
 
 export function rfcPrStatus(options?: { offline?: boolean }): Plugin {
-  let cache: ReturnType<typeof loadRfcPrStatuses> | undefined;
-  return {
-    name: "penguin:rfc-prs",
-    resolveId(id) {
-      return id === VIRTUAL_ID ? RESOLVED_ID : null;
-    },
-    load(id) {
-      if (id !== RESOLVED_ID) return null;
-      this.addWatchFile?.(SEED_FILE);
-      cache ??= loadRfcPrStatuses({ offline: options?.offline ?? false });
-      return [
-        `export const updatedAt = ${JSON.stringify(cache.updatedAt)};`,
-        `export const prs = ${JSON.stringify(cache.prs)};`,
-      ].join("\n");
-    },
-    handleHotUpdate({ file, server }) {
-      if (file === SEED_FILE) {
-        cache = undefined;
-        const mod = server.moduleGraph.getModuleById(RESOLVED_ID);
-        if (mod) server.moduleGraph.invalidateModule(mod);
-        server.ws.send({ type: "full-reload" });
-      }
-    },
-  };
+  const offline =
+    options?.offline ??
+    (process.env.PENGUIN_RFCS_OFFLINE === "1" || process.env.ARTSPEC_OFFLINE === "1");
+  const force = process.env.PENGUIN_RFCS_REFRESH === "1" || process.env.ARTSPEC_REFRESH === "1";
+  return artspecRfcPlugin({
+    virtualId: "virtual:penguin-rfc-prs",
+    offline,
+    force,
+  }) as unknown as Plugin;
 }

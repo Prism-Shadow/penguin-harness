@@ -69,7 +69,7 @@ import type { ProjectCreateResponse, UsageErrorsPage, UsageResponse } from "../s
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { ErrorsRepo } from "@prismshadow/penguin-library-observability/repos/errors";
 import type { ErrorRecordInsert } from "@prismshadow/penguin-library-observability/repos/errors";
-import { HttpError } from "../src/http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import {
   DEDUP_KEYS_MAX,
   DEDUP_WINDOW_MS,
@@ -77,7 +77,7 @@ import {
   MESSAGE_MAX,
 } from "../src/runtime/error-recorder.js";
 import { messagingErrorKind } from "@prismshadow/penguin-library-messaging/error-kind";
-import { MessagingConnectionClosedError } from "@prismshadow/penguin-library-messaging/qq-api";
+import { MessagingConnectionClosedError } from "@prismshadow/penguin-library-messaging/connector";
 import { StreamErrorWatcher } from "../src/runtime/stream-error-watcher.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";

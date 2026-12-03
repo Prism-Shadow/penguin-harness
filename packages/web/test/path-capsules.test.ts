@@ -1,5 +1,5 @@
 /**
- * Data paths in a ticket's text (features/company/path-capsules.ts and path-capsule.tsx): which
+ * Data paths in a ticket's text (library/organization/src/web/company/path-capsules.ts and path-capsule.tsx): which
  * stretches are paths — the `<app_data_dir>` placeholder, an absolute path through this
  * Project's data directory, a code span holding one path — where one stops against the
  * punctuation and CJK around it, folder or file, and the capsules the ticket Markdown draws
@@ -21,10 +21,14 @@ import {
   spellAsWritten,
   splitPaths,
   type PathPiece,
-} from "../src/features/company/path-capsules";
+} from "@prismshadow/penguin-library-organization/web/company/path-capsules";
 import { Md } from "@prismshadow/penguin-ui";
 
-import { PathCapsulesProvider, PathMarkdown, PathText } from "../src/features/company/path-capsule";
+import {
+  PathCapsulesProvider,
+  PathMarkdown,
+  PathText,
+} from "@prismshadow/penguin-library-organization/web/company/path-capsule";
 import { S } from "../src/lib/strings";
 
 const scope = { projectId: "default_project" };
@@ -374,6 +378,22 @@ describe("an organization's conversation", () => {
     const html = render(null);
     expect(capsuleCount(html)).toBe(0);
     expect(html).toContain("[Report](&lt;app_data_dir&gt;/organizations/");
+  });
+
+  it("matches session IDs in inline code and prose and turns them into clickable /chat/<sessionId> links", () => {
+    const sid = "session-2026-11-19-09-52-07-48a86320";
+    const sid2 = "session-2026-11-04-18-51-18-e370e2f3";
+    const md = `Started \`${sid}\` and ${sid2}.`;
+    for (const pid of ["default_project", null]) {
+      const html = renderToStaticMarkup(
+        createElement(PathCapsulesProvider, {
+          projectId: pid,
+          children: createElement(Md, { text: md }),
+        }),
+      );
+      expect(html).toContain(`href="/chat/${sid}"`);
+      expect(html).toContain(`href="/chat/${sid2}"`);
+    }
   });
 });
 

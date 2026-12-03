@@ -6,19 +6,31 @@
 
 ## 本面的约定
 
-1. **一份 RFC 与它对应的 impl 改动不放在同一个 PR 里**，两者可独立合并。
-2. **RFC 一旦落地，就不应频繁修改。**
-3. **确需修改时，必须提升版本号（rev）**——形如 `v2.0.0`。
-4. **每次修改在文末以 `## Changes` 一节列出该版本的 change item**——`### v2.0.0` 下 `- Added…`／`- Removed…`／`- Updated…`。
+本目录由 [ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 统一管理。**撰写、修订或评审 RFC 时请务必使用内置的 [`artspec-rfcs`](../.agents/skills/artspec-rfcs/SKILL.md) Skill**，提交前可本地执行 `pnpm --filter @prismshadow/penguin-landing exec artspec check-rfcs --base origin/main` 校验。
+
+1. **一份 RFC 与它对应的 impl 改动不放在同一个 PR 里**，两者可独立合并——实现无需等待 RFC 先合入，Open RFC 同样可作为实现参考。
+2. **RFC 记录长期不变的设计，而非计划或源码快照**：不写实施计划、不整段照搬完整 `interface`，也不引用 GitHub 代码永久链接（`/blob/`、`/tree/`、`/commit/`）。
+3. **RFC 一旦落地，应保持稳定**；合入前请确认设计是否真正 ready。
+4. **单个 PR 在 `## Changes` 中最多新增一个 SemVer**：修改已落地 RFC 正文须提升 `### vX.Y.Z`，评审期间请原地修改该单一版本条目。
+5. **在 PR 描述中勾选 `artspec-rfcs` 确认框**：CI 会校验 RFC PR 描述中的 `- [x] 已按照 artspec-rfcs 书写 RFC`（或对应英文勾选框）。
 
 ## 一份文档的形状
 
-每份文档保留原标题行（`# PRFC-NNNN …`）、元数据列表与正文；节名沿用 Rust RFC 模板。每份 RFC 是一对——`PRFC-NNNN-slug.md` 英文与 `PRFC-NNNN-slug.zh.md` 中文，同一份设计的两语版本——两个文件顶部各有语言链接，可在两者之间切换；下面的索引链到英文文件。迁移只给每份文件加了两样东西：
+每份文档保留标题行（`# PRFC-NNNN …`）、元数据列表与正文；节名沿用 Rust RFC 模板（[TEMPLATE.md](TEMPLATE.md)）。每份 RFC 是一对——`PRFC-NNNN-slug.md` 英文与 `PRFC-NNNN-slug.zh.md` 中文，同一份设计的两语版本——两个文件顶部各有语言链接，可在两者之间切换；下面的索引链到英文文件。
 
-- 标题行下的**来源标记**：设计仓里的原文件名、它在设计仓的状态——落地于默认分支，或携带草案的 open/draft 设计 PR——以及当前 rev；
-- 文末的**`## Changes` 一节**：逐版本记录这份文档经历的每次修订，自 `v1.0.0` 起。
+- **头部只写不会变的事**：`Feature Name`、`Start Date`，可选的 `Related`（相关 RFC）。不写 PR 条目、不写 `Rev` 行、不写来源标记；CI 会拒绝它们。
+- **`## Invariants` 可选**（[PRFC-0022](PRFC-0022-rfc-invariant.zh.md)）：没有必须一直成立的性质的文档省略这一节。
+- **每份文档以 `## Changes` 收尾**：每次修订记为一个 SemVer `### vX.Y.Z` 标题，自 `v1.0.0` 起；中文版记录同样的版本。
 
-中文版的正文与设计仓的文字一致；英文版是同一版本的英译。有未合并修订的 RFC，正文保留已落地版本，来源标记记录未合项；设计仓定夺后，更新以一次 rev 提升连同其 change item 落到这里。
+## 网站计算的头部信息
+
+RFC 页面在正文之上显示三项信息，都不写在文档里：
+
+- **当前版本**——`## Changes` 下最高的 `### vX.Y.Z`。
+- **相关 PR**——每个修改该文档、带 `request-for-comments` 标签的 PR。PR 修改 `rfcs/PRFC-NNNN-*.md` 时，工作流自动打上已有的 `request-for-comments` 标签。
+- **更新时间**——这些 PR 中最近一次开启或合并到 `main` 的日期；关闭而未合并的 PR 不计。
+
+修改文档正文要提升版本；只改头部不需要。
 
 ## 编号
 

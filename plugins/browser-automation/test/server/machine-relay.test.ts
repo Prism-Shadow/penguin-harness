@@ -10,12 +10,13 @@
  *   partition, the page is held for that Session and machine, and the agent gets it back.
  * - The agent's action runs in the person's browser, and the hub's window shows it at work.
  * - The hub's panel opens a page for a machine's conversation once the machine vouches for the
- *   Session, and the machine's agents see it. A draft's pages go to the conversation its first
- *   send created on the machine.
+ *   Session, and the machine's agents see it — for an admin with access to its Project only. A
+ *   draft's pages go to the conversation its first send created on the machine.
  * - The admin switching to their Chrome re-dials the channel; with no Chrome paired the machine's
  *   agents hear exactly that.
  * - A machine that asks for more than its own pages — another page, a Project it does not serve,
- *   the person's cookies, a cookie command — is refused, and the shell never hears it.
+ *   the person's cookies, a cookie command — is refused, and the shell never hears it. A frame
+ *   that is not an envelope is dropped, and the channel answers on.
  */
 import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
@@ -34,6 +35,7 @@ import type {
   BuiltinBrowserTab,
 } from "@prismshadow/penguin-server/api";
 import type { AppEnv, UpgradeCaller } from "@prismshadow/penguin-server/plugin";
+import { HttpError } from "@prismshadow/penguin-server/plugin";
 import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
@@ -154,7 +156,14 @@ interface Pair {
  * The hub and one machine. The hub's window creates every page it is asked for (tab ids from
  * 21), and its shell answers every page as loaded, and a scan with "Orders".
  */
-async function pair(opts: { machinePort?: number; chrome?: boolean } = {}): Promise<Pair> {
+async function pair(
+  opts: {
+    machinePort?: number;
+    chrome?: boolean;
+    /** The Projects the hub's admin may reach (owned or granted); every one when absent. */
+    projects?: string[];
+  } = {},
+): Promise<Pair> {
   const shell = new FakeShell();
   shell.cdp = (_tabId, method, params) => {
     const expression = expressionOf(params);
@@ -202,7 +211,18 @@ async function pair(opts: { machinePort?: number; chrome?: boolean } = {}): Prom
   // The hub holds its own Sessions (none here but `local-…`); a `work-…` one is the machine's.
   const hubCall = routesApp(hub, {
     resourceAccess: {
-      access: { requireProjectAccess: () => undefined },
+      access: {
+        // The host's rule (ProjectAccess.requireProjectAccess): another's Project is a 404.
+        requireProjectAccess: (_userId: string, projectId: string) => {
+          if (opts.projects !== undefined && !opts.projects.includes(projectId)) {
+            throw new HttpError(
+              404,
+              "project_not_found",
+              "Project does not exist or you do not have access.",
+            );
+          }
+        },
+      },
       sessions: {
         findById: (id: string) =>
           (id.startsWith("local-") ? { sessionId: id, projectId: "work" } : null) as ReturnType<
@@ -424,6 +444,35 @@ describe("a machine's Session in the person's browser on the hub", () => {
     expect(nowhere.status).toBe(404);
   });
 
+  it("opens no page and clears no data for an admin without access to the Session's Project", async () => {
+    const p = await pair({ projects: ["elsewhere"] });
+    await linked(p);
+    p.shell.commands.length = 0;
+    const named = await p.hubCall("POST", "/tabs", {
+      url: "https://docs.example/",
+      sessionId: "work-2",
+      projectId: "work",
+      machineId: MACHINE,
+    });
+    const found = await p.hubCall("POST", "/tabs", {
+      url: "https://docs.example/a-link",
+      sessionId: "work-3",
+      projectId: "work",
+    });
+    const cleared = await p.hubCall("POST", "/clear-data", {
+      storages: ["cookies"],
+      sessionId: "work-3",
+      projectId: "work",
+    });
+    for (const refused of [named, found, cleared]) {
+      expect(refused.status).toBe(404);
+      expect((await errorOf(refused)).code).toBe("project_not_found");
+    }
+    expect(p.events.some((event) => event.type === "builtin_browser_open")).toBe(false);
+    expect(p.shell.commands.filter((command) => command.op !== "throttle")).toEqual([]);
+    expect(p.hub.tabs.list()).toEqual([]);
+  });
+
   it("follows the admin to their Chrome, and says when none is paired", async () => {
     const p = await pair({ chrome: true });
     await linked(p);
@@ -526,5 +575,38 @@ describe("what the hub refuses a machine", () => {
     expect(p.shell.commands.filter((command) => command.op !== "throttle")).toEqual([]);
     const tabs = await ask({ op: "tabs" });
     expect((tabs.result as { tabs: BuiltinBrowserTab[] }).tabs.map((t) => t.id)).toEqual([mineId]);
+  });
+
+  it("drops a frame that is valid JSON but no envelope, and answers the next command", async () => {
+    const rejections: unknown[] = [];
+    const onRejection = (reason: unknown) => rejections.push(reason);
+    process.on("unhandledRejection", onRejection);
+    cleanups.push(() => void process.off("unhandledRejection", onRejection));
+    const replies = new Map<string, { ok: boolean; result?: unknown }>();
+    let channel: WebSocket | null = null;
+    const wss = new WebSocketServer({ noServer: true });
+    cleanups.push(() => wss.close());
+    const port = await upgradeServer((req, socket, head, caller) => {
+      if (caller === null) return socket.destroy();
+      wss.handleUpgrade(req, socket, head, (ws) => {
+        channel = ws;
+        ws.on("message", (data) => {
+          const message = JSON.parse(String(data)) as { type: string; id: string; ok: boolean };
+          if (message.type === "desktop-browser-reply") replies.set(message.id, message);
+        });
+      });
+    });
+    await pair({ machinePort: port });
+    await until(() => channel !== null, "the hub to dial");
+    const send = (frame: string) => channel!.send(frame);
+
+    for (const frame of ["null", "7", '"hello"']) send(frame);
+    send(JSON.stringify({ type: "desktop-browser-command", id: "after", command: { op: "ping" } }));
+    await until(() => replies.has("after"), "the answer after the stray frames");
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(replies.get("after")).toMatchObject({ ok: true, result: {} });
+    expect([...replies.keys()]).toEqual(["after"]);
+    expect(rejections).toEqual([]);
   });
 });

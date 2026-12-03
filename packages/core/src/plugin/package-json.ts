@@ -23,13 +23,13 @@ export const PLUGIN_NAME_PATTERN = /^[A-Za-z0-9_-]+$/;
 export const PLUGIN_VERSION_PATTERN = /^\d{4}\.\d{2}\.\d{2}\.\d+$/;
 
 /** An npm package name, `name` or `@scope/name`: lower case, URL-safe (npm's own rule for new packages). */
-const NPM_PACKAGE_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
+export const NPM_PACKAGE_NAME = /^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/;
 
 /** npm refuses longer names. */
-const MAX_NPM_NAME_LENGTH = 214;
+export const MAX_NPM_NAME_LENGTH = 214;
 
 /** A release version: `1.2.3`, with an optional pre-release and build tag. */
-const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+export const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 /** A plugin's package.json, read and checked: npm's fields. */
 export interface NpmPackage {

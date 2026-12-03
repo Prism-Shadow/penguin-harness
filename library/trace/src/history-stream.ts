@@ -37,17 +37,35 @@ import type {
   MessagesPageRequest,
   MessagesResponse,
 } from "./trace.js";
+import { Interface } from "@prismshadow/penguin-core/kernel";
 import { MESSAGES_PAGE_MAX_BYTES } from "./trace-service.js";
 import { messagesPageQuery } from "./session-history.js";
 
 /**
  * What an HTTP stream is held against (packages/server `http/sse.ts`): the sign-in behind the
- * connection. The library only carries it — the registry is the server's (its `LiveStreams`).
+ * connection. The library declares the mechanism; the registry is the server's (its
+ * `LiveStreamRegistry`). The pinned key keeps the table entry the server already published —
+ * a hot update from an earlier build compares revocations under the same name.
  */
-export interface SseRevocation {
-  userId: string;
-  streams: { add(userId: string, end: () => void): () => void };
-  sessionIsLive(): boolean;
+@Interface("@prismshadow/penguin-server#LiveStreams")
+export abstract class LiveStreams {
+  /**
+   * Track a live stream for `userId`. The returned call removes it again and must run on
+   * every exit path of the connection — an entry left behind names a stream nobody can
+   * close, and its `end` would be called on a connection that is already gone.
+   */
+  abstract add(userId: string, end: () => void): () => void;
+  /** End every stream this user is holding open; returns how many were ended. */
+  abstract endForUser(userId: string): number;
+  /** How many streams this user is holding open. */
+  abstract countFor(userId: string): number;
+}
+
+@Interface("@prismshadow/penguin-server#SseRevocation")
+export abstract class SseRevocation {
+  abstract userId: string;
+  abstract streams: LiveStreams;
+  abstract sessionIsLive(): boolean;
 }
 
 /**

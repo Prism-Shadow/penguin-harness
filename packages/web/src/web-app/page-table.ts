@@ -49,7 +49,7 @@ export interface WebAppPage extends Omit<PageData, "nav"> {
   id: string;
   /**
    * `org`: a company-mode page the server contributed, with no row in the main nav; its path is
-   * relative to an organization (features/company/org-routes.tsx mounts it there).
+   * relative to an organization (library/organization/src/web/company/org-routes.tsx mounts it there).
    */
   nav: PageData["nav"] | "org";
   Component: ComponentType;
@@ -78,7 +78,7 @@ export function windowFrameOf(
   const { renderer } = page;
   if (page.app === undefined || !page.released || page.nav === "org" || renderer === undefined)
     return null;
-  return "iframe" in renderer ? renderer.iframe.src : null;
+  return renderer.iframe.src;
 }
 
 /** The route a page is mounted at: one that opens in the window answers every address under it. */
@@ -118,10 +118,10 @@ export function parentedPagesOf(pages: readonly WebAppPage[]): readonly WebAppPa
 }
 
 /**
- * Where home leads: company mode's `home` page (path `*`, features/company/home-redirect.tsx)
+ * Where home leads: company mode's `home` page (path `*`, library/organization/src/web/company/home-redirect.tsx)
  * answers `/`, a signed-in /login and every path nothing else matches by sending it to the
  * effective mode's home — development mode's conversations or company mode's organizations
- * (features/company/company-nav.ts `homePath`, which test/page-removal.test.ts holds to this
+ * (library/organization/src/web/company/company-nav.ts `homePath`, which test/page-removal.test.ts holds to this
  * list). The pages that answer these paths, the `*` page included, are the ones no removal can
  * take away: without them home would lead to a path that falls to home again.
  */
@@ -129,9 +129,9 @@ export const HOME_PATHS: readonly string[] = ["/chat", "/org"];
 
 /**
  * The table without the pages the given keys name, nor the pages whose route lies under one of
- * theirs (route-under.ts: `/benchmark/:benchmarkId` lies under `/benchmark`, and a trailing splat
- * answers the rest of the URL), so removing `benchmark` takes `benchmark-detail` with it but not
- * the other way round: what lives under a page's URL belongs to that page, and a removal names
+ * theirs (route-under.ts: `/agents/:agentId` lies under `/agents`, and a trailing splat answers
+ * the rest of the URL), so removing `agents` takes `agent-settings` with it but not the other
+ * way round: what lives under a page's URL belongs to that page, and a removal names
  * the page a user sees, not the routes behind it. A page at "/" or at a bare splat (home, `*`)
  * takes only itself. A page that answers one of HOME_PATHS stays whatever names it. Keys naming
  * no page are ignored; pages under a removed one by `parent` are left to parentedPagesOf, which

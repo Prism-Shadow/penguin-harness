@@ -80,7 +80,6 @@ export const zh = {
       businessAutomation: "业务自动化",
       scientificResearch: "科学研究",
       terminalTasks: "终端任务",
-      biomedicine: "生物医学",
       agentSelfEvolution: "Agent 自进化",
     },
     /** The confirmation an outside link in the catalogue rows asks before it opens. */
@@ -368,7 +367,7 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     penguin: {
       name: "PenguinHarness",
       mode: "已经搭好",
-      note: "Web App、Trace、内置 Benchmark 的评估中心、自进化工具包、Agent API、沙箱。",
+      note: "Web App、Trace、内置 Benchmark 的自进化工作台、自进化工具包、Agent API、沙箱。",
     },
   },
 
@@ -735,9 +734,15 @@ penguin run --message "分析 data.csv，输出季度销售额"`,
     collapseAll: "全部折叠",
     expandNode: (name: string) => `展开 ${name}`,
     collapseNode: (name: string) => `折叠 ${name}`,
+    /** An RFC page's computed header (RfcDocMeta). */
+    metaVersion: "当前版本",
+    metaUpdated: "更新时间",
+    metaPrs: "最新 PR",
+    metaNoPrs: "暂无",
     notes: [
       "**Pull Request**：每篇 RFC 后附承载它的 `request-for-comments` PR（图标对应 GitHub PR 的 `Merged`、`Open`、`Draft` 状态，后接 `#PR-number`）；已合入主仓 `rfcs/` 的文档点击标题进入站内正文。",
       "**唯一索引**：上方树图由 `rfcs/` 目录与 `request-for-comments` PR 状态在构建期自动生成。",
+      "**自动头部而非手写元数据**：RFC 页面列出所有修改该文档的 `request-for-comments` PR，更新时间取其中最近一次开启或合并的日期。",
     ],
     colFile: "文件",
     colContent: "内容",

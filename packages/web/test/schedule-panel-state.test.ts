@@ -1,5 +1,5 @@
 /**
- * The scheduled-tasks panel's pure rules (src/features/schedules/schedule-panel-state.ts and
+ * The scheduled-tasks panel's pure rules (library/session/src/web/schedules/schedule-panel-state.ts and
  * schedule-upsert.ts): which tasks belong to the conversation on screen, how the chips bucket
  * the display statuses, what the search matches, and the whole-file toggle body.
  */
@@ -13,8 +13,11 @@ import {
   matchesQuery,
   scheduleGlyph,
   sessionSchedules,
-} from "../src/features/schedules/schedule-panel-state";
-import { itemModelRef, toggleBody } from "../src/features/schedules/schedule-upsert";
+} from "@prismshadow/penguin-library-session/web/schedules/schedule-panel-state";
+import {
+  itemModelRef,
+  toggleBody,
+} from "@prismshadow/penguin-library-session/web/schedules/schedule-upsert";
 
 function item(overrides: Partial<ScheduleItem> & { name: string }): ScheduleItem {
   return {
