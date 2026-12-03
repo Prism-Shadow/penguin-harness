@@ -4,6 +4,7 @@
 
 - Feature Name: `session-compaction-threshold`
 - Start Date: 2026-12-01
+- Category: Harness / Agent
 - Related: [PRFC-0041](./PRFC-0041-tiered-cache-pricing.md) "Cache-Write and Tiered Model Pricing" ([Prism-Shadow/penguin-harness#1981](https://github.com/Prism-Shadow/penguin-harness/pull/1981))
 
 ## Summary
