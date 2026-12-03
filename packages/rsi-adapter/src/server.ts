@@ -10,10 +10,8 @@ import { createCodexStack } from "./drivers/codex/setup.js";
 import type { HarnessDriver } from "./drivers/types.js";
 import { createAdapterApp } from "./http/app.js";
 import { controlCredential } from "./http/gate.js";
-import { ingestSpoolFiles } from "./queue/spool.js";
+import { startCaptureDeliveryLoop } from "./queue/daemon.js";
 import { createSkillEngine } from "./skills/engine.js";
-
-const SPOOL_INGEST_INTERVAL_MS = 1_000;
 
 export interface StartedAdapter {
   url: string;
@@ -70,27 +68,35 @@ export async function startRsiAdapter(options: AdapterOptions = {}): Promise<Sta
   try {
     await engine.reconcile();
     const listening = await listen(app, config.host, config.port);
-    // Hook wake-ups arrive as files; the daemon commits them to the spool table. Losing one costs
-    // latency, not data, because the rollout watcher replays from its cursor.
-    const spoolTimer = setInterval(() => {
-      try {
-        ingestSpoolFiles({
-          queue: db.queue,
-          sourceId: config.sourceId,
-          stateDir: config.stateDir,
-        });
-      } catch {
-        // A transient file or database error must not stop the loop.
-      }
-    }, SPOOL_INGEST_INTERVAL_MS);
-    spoolTimer.unref();
+    // Hook files wake the capture loop; the durable queue and delivery backoff own retries.
+    const loop = startCaptureDeliveryLoop({
+      queue: db.queue,
+      driver,
+      sourceId: config.sourceId,
+      stateDir: config.stateDir,
+      assignRevision: (sessionId, content, metadata) =>
+        db.assignRevision(config.sourceId, sessionId, content, metadata),
+      ...(config.rsiServerUrl !== undefined ? { serverUrl: config.rsiServerUrl } : {}),
+      ...(config.ingestToken !== undefined ? { ingestToken: config.ingestToken } : {}),
+      connection: {
+        harness_type: driver.harnessType,
+        ...(driver.harnessVersion !== undefined ? { harness_version: driver.harnessVersion } : {}),
+        connection_modes: [...config.connectionModes],
+        access_level: config.accessLevel,
+        capabilities: driver.capabilities(),
+        default_visibility: config.visibility,
+      },
+      onError: (err) => {
+        console.error("[rsi-adapter] capture/delivery tick failed:", err);
+      },
+    });
     return {
       url: `http://${config.host}:${listening.port}`,
       host: config.host,
       port: listening.port,
       app,
       close: async () => {
-        clearInterval(spoolTimer);
+        await loop.close();
         await closeServer(listening.server);
         closeDriver();
         db.close();
