@@ -3,6 +3,7 @@
 - **Date:** 2026-12-03
 - **Type:** process
 - **Scope:** `ci`
+- **PR:** [#2042](https://github.com/Prism-Shadow/penguin-harness/pull/2042)
 
 [中文版](2026-12-03-ci-plan-server-source-readers.zh.md)
 
