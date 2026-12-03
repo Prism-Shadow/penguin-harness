@@ -95,6 +95,8 @@ export abstract class PluginModules {
    * (PRFC-0030) lists it in this server's own table of every Project again, whatever Project
    * its row names.
    */
+  /** Lists a verified built-in server plugin package on this server and hot-swaps if not loaded yet. */
+  abstract enableBuiltinPackage(pkg: string): Promise<boolean>;
   abstract decide(
     pkg: string,
     decision: "enable" | "decline",

@@ -570,7 +570,22 @@ async function bootTestApp(
   if (plugins === undefined) {
     const engine = await gitEngineForTests();
     if (engine !== null) {
-      replacements.push([AgentStateHistoryModule, { engines: { current: () => engine } }]);
+      replacements.push([
+        AgentStateHistoryModule,
+        {
+          engines: {
+            current: () => engine,
+            setPreferred: () => {},
+            status: () => ({
+              preferred: null,
+              active: { name: engine.name, label: engine.name },
+              ready: [{ name: engine.name, label: engine.name }],
+              failed: [],
+              pending: [],
+            }),
+          },
+        },
+      ]);
     }
   }
   try {

@@ -7,6 +7,10 @@
 name: Agent State Gix
 
 on:
+  push:
+    tags:
+      - "agent-state-gix/v*"
+      - "agent-state-gitcl/v*"
   pull_request:
     paths:
       - "plugins/agent-state-gix/**"
@@ -31,6 +35,7 @@ permissions:
 jobs:
   native:
     name: gix native (${{ matrix.target }})
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/agent-state-gix/v')
     strategy:
       fail-fast: false
       matrix:
@@ -175,6 +180,7 @@ jobs:
 
   collect:
     name: Collect gix backing packages
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/agent-state-gix/v')
     needs: native
     runs-on: ubuntu-latest
     steps:
@@ -198,3 +204,88 @@ jobs:
           path: gix-targets/*.tgz
           if-no-files-found: error
           retention-days: 7
+
+  release-gix:
+    name: Release agent-state-gix (GitHub)
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/agent-state-gix/v')
+    needs: collect
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Verify tag matches package.json and native/Cargo.toml
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#agent-state-gix/v}"
+          PKG_V="$(node -p 'require("./plugins/agent-state-gix/package.json").version')"
+          CRATE_V="$(sed -n 's/^version *= *"\([^"]*\)".*/\1/p' plugins/agent-state-gix/native/Cargo.toml | head -n 1)"
+          if [ "$PKG_V" != "$V" ] || [ "$CRATE_V" != "$V" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} expects version $V, found package.json=$PKG_V, Cargo.toml=$CRATE_V"
+            exit 1
+          fi
+      - name: Build and pack facade package
+        shell: bash
+        run: |
+          pnpm --filter @penguinharness/agent-state-gix... build
+          mkdir -p release-assets
+          pnpm --dir plugins/agent-state-gix pack --pack-destination "$PWD/release-assets"
+      - name: Download all 8 native backing tarballs
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact || 'agent-state-gix-targets' }}
+          path: release-assets
+      - name: Generate SHA256SUMS
+        shell: bash
+        run: |
+          cd release-assets
+          sha256sum -- *.tgz > SHA256SUMS
+          ls -la
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            release-assets/*.tgz
+            release-assets/SHA256SUMS
+
+  release-gitcl:
+    name: Release agent-state-gitcl (GitHub)
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/agent-state-gitcl/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ./.github/actions/setup
+      - name: Verify tag matches package.json
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#agent-state-gitcl/v}"
+          PKG_V="$(node -p 'require("./plugins/agent-state-gitcl/package.json").version')"
+          if [ "$PKG_V" != "$V" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} expects version $V, found package.json=$PKG_V"
+            exit 1
+          fi
+      - name: Build, test, and pack agent-state-gitcl
+        shell: bash
+        env:
+          PENGUIN_MUST_RUN: agent-state-gitcl
+        run: |
+          pnpm --filter @penguinharness/agent-state-gitcl... build
+          pnpm --filter @penguinharness/agent-state-gitcl test
+          mkdir -p release-assets
+          pnpm --dir plugins/agent-state-gitcl pack --pack-destination "$PWD/release-assets"
+          cd release-assets
+          sha256sum -- *.tgz > SHA256SUMS
+          ls -la
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            release-assets/*.tgz
+            release-assets/SHA256SUMS

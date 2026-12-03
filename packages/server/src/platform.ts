@@ -208,6 +208,10 @@ import {
 import { Workbenches } from "./mechanisms/workbenches.js";
 import { WorkbenchService } from "./workbenches/service.js";
 import { AgentStateHistoryModule } from "./workbenches/engines.js";
+import {
+  AgentStateHistorySettings,
+  AgentStateHistorySettingsStatus,
+} from "./workbenches/settings.js";
 import { WorkbenchRoutes } from "./workbenches/routes.js";
 import { ThemeRoutes } from "./http/routes/themes.js";
 import {
@@ -503,6 +507,12 @@ export class PluginIndexModule {}
 export class SandboxSettingsModule {}
 
 @Module({
+  children: [AgentStateHistorySettings, AgentStateHistorySettingsStatus],
+  exports: [],
+})
+export class AgentStateHistorySettingsModule {}
+
+@Module({
   children: [ErrorsRepo, ErrorRecorder, UsageRepo, UsageRecorder, UsageServiceProvider],
   exports: [ErrorLog, Errors, UsageStore, UsageRecording, UsageQueries],
 })
@@ -673,6 +683,7 @@ export class PluginModulesModule {}
     PluginModulesModule,
     SandboxModule,
     SandboxSettingsModule,
+    AgentStateHistorySettingsModule,
     TerminalModule,
     MachinesModule,
     TerminalRelay,

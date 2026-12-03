@@ -6,7 +6,8 @@
  *   each contribution answered.
  * - A source that answers null (a plugin built for an older contract), fails, or throws, leaves
  *   the deployment without an engine, and the log says which.
- * - Of several, the first in contribution order that is ready.
+ * - Under automatic selection, `agent-state-gix` wins when ready; otherwise the first in
+ *   contribution order that is ready. An explicit preference overrides both when ready.
  */
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -105,6 +106,35 @@ describe("the engine that records versions", () => {
     first.answer(engine);
     await settle();
     expect(choice.current()).toBe(engine);
+  });
+
+  it("prefers agent-state-gix by default and switches immediately via setPreferred", async () => {
+    const gitcl = named("git 2.39.5 (cli plumbing)");
+    const gix = named("gitoxide 0.91 (gitoxide)");
+    const { choice } = choose(
+      ["agent-state-gitcl.engine", () => gitcl],
+      ["agent-state-gix.engine", () => gix],
+    );
+    await settle();
+
+    // Auto defaults to agent-state-gix even when gitcl was contributed first.
+    expect(choice.current()).toBe(gix);
+    expect(choice.status().active).toEqual({
+      name: "agent-state-gix",
+      label: "gitoxide 0.91 (gitoxide)",
+    });
+
+    // Explicit preference switches to gitcl immediately.
+    choice.setPreferred("agent-state-gitcl");
+    expect(choice.current()).toBe(gitcl);
+    expect(choice.status().active).toEqual({
+      name: "agent-state-gitcl",
+      label: "git 2.39.5 (cli plumbing)",
+    });
+
+    // Returning to auto restores gix.
+    choice.setPreferred("auto");
+    expect(choice.current()).toBe(gix);
   });
 
   it("the error to ask with names why each contribution has none", async () => {
