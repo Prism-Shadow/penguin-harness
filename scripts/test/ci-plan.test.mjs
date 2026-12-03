@@ -26,7 +26,23 @@
  * - Given the gallery among the tested packages, when planning CI, then the one Linux job that
  *   tests it also runs its browser layout checks; without it, no job does.
  * - Given the web's inline boot script changes, when planning CI, then UI's copy guard runs.
- * - Given a plugin without declared consumers changes, when planning CI, then catalog readers run.
+ * - Given a plugin's source or build change, when planning CI, then the plugin and the server
+ *   suite run; a plugin that ships a web half checks the Web App's suite from that half alone;
+ *   a file both of a plugin's halves reach runs both sides through the plain graph; the `./cli`
+ *   inputs check the CLI's command graph alone; the server suites importing a plugin's
+ *   test/server helpers run the server app-side; the goal hooks' scripts run under core;
+ *   agent-state-git is checked by the desktop and its packed check runs in the runtime job;
+ *   a catalog-metadata change checks the landing hub and the server registry without the
+ *   browser smoke.
+ * - Given the web-plugin SDK's sources change, when planning CI, then the web side runs without
+ *   expanding the package's dependents into the server.
+ * - Given a library package's change, when planning CI, then a web-half change checks the web
+ *   side without the server, a server-half change checks the server side without the web or the
+ *   browser smoke, and a root barrel or manifest checks both sides; the server half reaches
+ *   behind every non-web subpath export too.
+ * - Given a library change, when planning CI, then the library packages run in their own Linux
+ *   shard (in halves when more than four are selected) and the rest shard keeps its must-runs
+ *   and the gallery's layout checks.
  * - Given a file moves between packages, when planning CI, then both owners are checked.
  * - Given a source file is deleted, when planning CI, then its surviving package is checked.
  * - Given a whole package disappears or moves, when planning CI, then all remaining packages run.
@@ -47,6 +63,17 @@
  * - Given a release requests full validation, when planning CI, then every package and OS runs,
  *   macOS and Windows with the browser and site packages in a shard of their own (on Windows,
  *   two halves of it), and the Windows server suite in shards that together cover it once.
+ * - Given a pull request, when planning CI, then macOS and Windows run only for OS-sensitive
+ *   input — an OS-coupled package's own sources, an OS-named or OS-branched file, a lockfile
+ *   change, the installer or runtime paths — while full validation and the ci:full label keep
+ *   every OS, as pushes to main and the nightly workflow do.
+ * - Given an installer-relevant input, when planning CI, then the installer jobs run only for
+ *   direct CLI changes and CLI relocks, the lockfile, the packaging scripts that stage what it
+ *   bundles, the download page's rules, and the install scripts — not for the packaging path at
+ *   large, nor for packages that merely resolve the CLI transitively.
+ * - Given a change to the core sources that speak to the model providers, when planning CI, then
+ *   the live provider e2e runs — and a package that merely resolves core, or the packaging path,
+ *   does not run it.
  */
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -61,6 +88,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { lockfileImporters } from "../ci-lockfile.mjs";
 import { planCI } from "../ci-plan.mjs";
@@ -90,6 +118,12 @@ importers:
       left-pad:
         specifier: ^1.0.0
         version: 1.0.0
+
+  packages/cli:
+    devDependencies:
+      esbuild:
+        specifier: ^0.25.0
+        version: 0.25.0
 
   packages/desktop:
     devDependencies:
@@ -123,6 +157,9 @@ packages:
   electron@40.0.0:
     resolution: {integrity: sha512-electron}
 
+  esbuild@0.25.0:
+    resolution: {integrity: sha512-esbuild}
+
   express@5.0.0:
     resolution: {integrity: sha512-express}
 
@@ -148,6 +185,8 @@ snapshots:
       left-pad: 1.0.0
 
   electron@40.0.0: {}
+
+  esbuild@0.25.0: {}
 
   express@5.0.0:
     dependencies:
@@ -185,7 +224,13 @@ describe("affected CI", { concurrency: false }, () => {
     mkdirSync(dirname(join(cwd, file)), { recursive: true });
     writeFileSync(join(cwd, file), contents);
   };
-  const addPackage = (short, dependencies = [], root = "packages", scripts = true) => {
+  const addPackage = (
+    short,
+    dependencies = [],
+    root = "packages",
+    scripts = true,
+    manifest = {},
+  ) => {
     const packageName = root === "plugins" ? `@penguinharness/${short}` : name(short);
     write(
       `${root}/${short}/package.json`,
@@ -203,6 +248,7 @@ describe("affected CI", { concurrency: false }, () => {
               },
             }
           : {}),
+        ...manifest,
       }),
     );
     write(`${root}/${short}/src/index.js`, "export const original = true;\n");
@@ -213,10 +259,10 @@ describe("affected CI", { concurrency: false }, () => {
     git("-c", "core.hooksPath=/dev/null", "commit", "--quiet", "--no-gpg-sign", "-m", "fixture");
     return git("rev-parse", "HEAD");
   };
-  const changed = (file) => {
+  const changed = (file, options = {}) => {
     write(file, "changed\n");
     commit();
-    return planCI({ cwd, base });
+    return planCI({ cwd, base, ...options });
   };
   /** The packages a job's `build` input selects, resolved by pnpm as the setup action passes it. */
   const built = (filters) =>
@@ -246,21 +292,103 @@ describe("affected CI", { concurrency: false }, () => {
       readFileSync(new URL("../../package.json", import.meta.url)),
     );
     write("package.json", JSON.stringify({ name: "ci-fixture", private: true, packageManager }));
-    write("pnpm-workspace.yaml", 'packages:\n  - "packages/*"\n  - "plugins/*"\n');
+    write("pnpm-workspace.yaml", 'packages:\n  - "packages/*"\n  - "plugins/*"\n  - "library/*"\n');
     allPackages = new Set([
       addPackage("core"),
-      addPackage("server", ["core"]),
+      addPackage("server", ["core", "session", "db"]),
       addPackage("cli", ["server"]),
       addPackage("desktop", ["cli"]),
       addPackage("ui", ["core"]),
-      addPackage("web", ["ui", "server"]),
+      addPackage("web", ["ui", "server", "session", "web-plugin", "panel"]),
       addPackage("ui-gallery", ["web"]),
       addPackage("docs"),
       addPackage("landing"),
+      addPackage("session", ["core"], "library", true, {
+        exports: {
+          ".": "./src/index.js",
+          "./catalog": "./dist/catalog/index.js",
+          "./web": "./src/web/index.js",
+        },
+      }),
+      addPackage("db", ["core"], "library"),
+      addPackage("terminal", ["core"], "library"),
+      addPackage("workspace", [], "library"),
+      addPackage("workbench", [], "library"),
+      addPackage("machine", [], "library"),
+      addPackage("http", [], "library"),
+      addPackage("plugin", [], "library"),
+      (() => {
+        const pkgName = "@prismshadow/penguin-library-cli";
+        write(
+          "library/cli/package.json",
+          JSON.stringify({ name: pkgName, scripts: { test: "echo ok" } }),
+        );
+        write("library/cli/src/index.js", "export const libCli = true;\n");
+        return pkgName;
+      })(),
+      addPackage("web-plugin"),
       addPackage("sandbox-example", ["core"], "plugins"),
       addPackage("catalog-only", [], "plugins", false),
+      addPackage("panel", [], "plugins", true, {
+        exports: {
+          ".": "./src/index.js",
+          "./web": "./src/web/index.js",
+          "./cli": "./src/cli/index.js",
+        },
+      }),
+      addPackage("goal", [], "plugins"),
+      addPackage("agent-state-git", [], "plugins"),
     ]);
+    // library/session carries the two halves the split is about: the web half under src/web,
+    // the server half behind the root barrel and a non-web subpath export, and shared modules
+    // each half reaches — one beside the other.
+    write(
+      "library/session/src/index.js",
+      'export { shared } from "./shared.js";\nexport { manager } from "./manager.js";\nexport { tsServer } from "./ts-server.js";\n',
+    );
+    write("library/session/src/ts-server.ts", "export const tsServer = true;\n");
+    write(
+      "library/session/src/web/App.js",
+      'import { shared } from "../shared.js";\nimport { dirHelper } from "../web-dir";\nexport const App = shared && dirHelper;\n',
+    );
+    write("library/session/src/web-dir/index.ts", "export const dirHelper = true;\n");
+    write(
+      "library/session/src/manager.js",
+      'import { shared } from "./shared.js";\nexport const manager = shared;\n',
+    );
+    write("library/session/src/shared.js", "export const shared = true;\n");
+    write("library/session/src/catalog/index.ts", 'export { data } from "./data.js";\n');
+    write("library/session/src/catalog/data.ts", "export const data = true;\n");
+    write("library/session/src/web/index.js", 'export { App } from "./App.js";\n');
+
+    write(
+      "library/session/src/web/Catalog.js",
+      'import { data } from "../catalog/index.js";\nexport const Catalog = data;\n',
+    );
+    // plugins/panel ships three halves its manifest exports: the root barrel and the CLI's
+    // inputs on the server side, the web half beside them, and a types module both halves read.
+    write(
+      "plugins/panel/src/index.js",
+      'import { panelTypes } from "./types.js";\nexport const original = panelTypes;\n',
+    );
+    write("plugins/panel/src/types.js", "export const panelTypes = true;\n");
+    write("plugins/panel/src/cli/index.js", "export const panelCli = true;\n");
+    write(
+      "plugins/panel/src/web/index.js",
+      'import { panelTypes } from "../types.js";\nexport const Card = panelTypes;\n',
+    );
+    write("plugins/goal/hooks/run.js", "export const hook = true;\n");
     write("packages/web/index.html", "<html></html>\n");
+    write("library/http/src/page-csp.ts", "export const WEB_APP_CSP = 'default-src';\n");
+    write(
+      "packages/web/vite.config.ts",
+      'import { WEB_APP_CSP } from "../../library/http/src/page-csp";\nexport default WEB_APP_CSP;\n',
+    );
+    write("library/workbench/src/page-sdk.ts", "export const pageSdkFile = 'sdk';\n");
+    write(
+      "packages/ui-gallery/src/mock/assets.ts",
+      'import { pageSdkFile } from "../../../../library/workbench/src/page-sdk";\nexport const a = pageSdkFile;\n',
+    );
     write("pnpm-lock.yaml", LOCKFILE);
     base = commit();
   });
@@ -315,6 +443,7 @@ describe("affected CI", { concurrency: false }, () => {
         "packaging",
         "runtime",
         "installer",
+        "live_provider",
         "e2e",
       ]) {
         assert.equal(plan[job], false, `${job} should not run for ${file}`);
@@ -382,7 +511,6 @@ describe("affected CI", { concurrency: false }, () => {
     for (const matrix of [plan.macos, plan.windows]) {
       assert.ok(!matrix.include.some((shard) => shard.shard === "sites"));
     }
-    assert.equal(plan.installer, true);
     assert.equal(plan.e2e, true);
   });
 
@@ -538,17 +666,561 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(members(plan.linux).has(name("site-consumer")));
   });
 
-  it("an undeclared plugin's file change checks the catalog readers and their consumers", () => {
-    const plan = changed("plugins/catalog-only/src/index.js");
+  it("a plugin's source change checks the plugin and the server suite, not the catalog sites", () => {
+    const plan = changed("plugins/sandbox-example/src/extra.js");
+    assert.equal(plan.full, false);
+    assert.deepEqual(
+      new Set(plan.packages),
+      new Set(["@penguinharness/sandbox-example", name("server")]),
+    );
     assert.equal(plan.plugins, true);
-    assert.ok(plan.packages.includes("@penguinharness/catalog-only"));
-    for (const reader of ["core", "docs", "landing", "server", "ui-gallery"]) {
-      assert.ok(members(plan.linux).has(name(reader)), `${reader} reads plugin catalogs`);
+    assert.equal(plan.e2e, true);
+    for (const reader of ["core", "docs", "landing", "ui-gallery"]) {
+      assert.ok(!plan.packages.includes(name(reader)), `${reader} does not read plugin sources`);
     }
     assert.ok(
-      !members(plan.linux).has("@penguinharness/catalog-only"),
-      "content has no test script",
+      members(plan.linux).has(name("server")),
+      "the server runs its registry and library suites",
     );
+  });
+
+  it("a plugin's web half checks the Web App's suite without the server", () => {
+    const plan = changed("plugins/panel/src/web/Card.js");
+    assert.equal(plan.full, false);
+    assert.deepEqual(
+      new Set(plan.packages),
+      new Set([
+        "@penguinharness/panel",
+        name("web"),
+        name("ui-gallery"),
+        name("desktop"),
+        name("landing"),
+      ]),
+    );
+    assert.equal(plan.plugins, true);
+    assert.equal(plan.e2e, true);
+    assert.ok(!plan.packages.includes(name("server")), "the server imports only the barrel");
+  });
+
+  it("a plugin's catalog metadata change checks the landing hub and the server registry", () => {
+    const plan = changed("plugins/sandbox-example/README.md");
+    assert.equal(plan.full, false);
+    assert.deepEqual(
+      new Set(plan.packages),
+      new Set(["@penguinharness/sandbox-example", name("server"), name("landing")]),
+    );
+    assert.equal(plan.plugins, true);
+    // No app behavior changed: the browser smoke does not run for a readme.
+    assert.equal(plan.e2e, false);
+    for (const reader of ["core", "docs", "ui-gallery"]) {
+      assert.ok(!plan.packages.includes(name(reader)), `${reader} reads no plugin readmes`);
+    }
+  });
+
+  it("a plugin's manifest change also rebuilds the Web App that generates its web table", () => {
+    const manifest = JSON.parse(readFileSync(join(cwd, "plugins/panel/package.json"), "utf8"));
+    write("plugins/panel/package.json", JSON.stringify({ ...manifest, version: "1.0.1" }));
+    commit();
+    const plan = planCI({ cwd, base });
+    assert.ok(plan.packages.includes(name("web")));
+    assert.ok(plan.packages.includes(name("landing")));
+    assert.equal(plan.packaging, true, "the plugin manifest feeds what npm packs");
+  });
+
+  it("removing a plugin's web export still checks the Web App that read it", () => {
+    const manifest = JSON.parse(readFileSync(join(cwd, "plugins/panel/package.json"), "utf8"));
+    delete manifest.exports["./web"];
+    rmSync(join(cwd, "plugins/panel/src/web/index.js"));
+    write("plugins/panel/package.json", JSON.stringify(manifest));
+    commit();
+    const plan = planCI({ cwd, base });
+    assert.ok(plan.packages.includes(name("web")), "the base manifest shipped a web half");
+    assert.ok(
+      plan.packages.includes(name("ui-gallery")),
+      "the web side brings the gallery that reads its table",
+    );
+  });
+
+  it("a file both of a plugin's halves reach runs both sides through the plain graph", () => {
+    const plan = changed("plugins/panel/src/types.js");
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes(name("server")), "the server half reaches it");
+    assert.ok(plan.packages.includes(name("web")), "and the web half reads it too");
+  });
+
+  it("removing a plugin's ./cli export still checks the CLI that read it", () => {
+    const manifest = JSON.parse(readFileSync(join(cwd, "plugins/panel/package.json"), "utf8"));
+    delete manifest.exports["./cli"];
+    write("plugins/panel/package.json", JSON.stringify(manifest));
+    commit();
+    const plan = planCI({ cwd, base });
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes(name("cli")), "removing ./cli checks the CLI");
+  });
+
+  it("a plugin's CLI build config selects the CLI suite", () => {
+    const plan = changed("plugins/panel/tsconfig.cli.json");
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes(name("cli")), "plugin CLI build config checks the CLI");
+    assert.ok(plan.packages.includes(name("server")));
+  });
+
+  it("TS .js-to-.ts substitution and bare directory index lookup resolve without fallback", () => {
+    const serverOnly = changed("library/session/src/ts-server.ts", { event: "pull_request" });
+    assert.equal(serverOnly.full, false);
+    assert.ok(serverOnly.packages.includes(name("server")));
+    assert.ok(
+      !serverOnly.packages.includes(name("web")),
+      "ts-server.ts must resolve as server-only, not fallback both",
+    );
+    git("reset", "--hard", "--quiet", base);
+    const webDir = changed("library/session/src/web-dir/index.ts", { event: "pull_request" });
+    assert.equal(webDir.full, false);
+    assert.ok(webDir.packages.includes(name("web")));
+    assert.ok(
+      !webDir.packages.includes(name("server")),
+      "web-dir/index.ts must resolve via bare dir import as web-only",
+    );
+  });
+
+  it("library files imported directly by web vite.config or ui-gallery select frontend coverage (MAJOR-2)", () => {
+    const csp = changed("library/http/src/page-csp.ts", { event: "pull_request" });
+    assert.equal(csp.full, false);
+    assert.ok(
+      csp.packages.includes(name("web")),
+      "page-csp.ts is imported by packages/web/vite.config.ts",
+    );
+    assert.equal(csp.e2e, true, "browser-smoke runs for web CSP changes");
+    git("reset", "--hard", "--quiet", base);
+    const sdk = changed("library/workbench/src/page-sdk.ts", { event: "pull_request" });
+    assert.equal(sdk.full, false);
+    assert.ok(
+      sdk.packages.includes(name("ui-gallery")),
+      "page-sdk.ts is imported by packages/ui-gallery",
+    );
+  });
+
+  it("a gallery-only import of an unrelated library file never suppresses Web coverage for src/web-reached files, and deleting a directly imported target keeps its importer (R5 MAJOR-2)", () => {
+    // Add a gallery-only direct import into library/session, then edit library/session/src/web-dir/index.ts
+    // which is reached from library/session/src/web/App.js. Web + browser-smoke must still run.
+    write("library/session/src/gallery-only.ts", "export const galleryOnly = 1;\n");
+    write(
+      "packages/ui-gallery/src/session-extra.ts",
+      'export { galleryOnly } from "../../../library/session/src/gallery-only.js";\n',
+    );
+    commit();
+    const galleryBase = git("rev-parse", "HEAD");
+    write("library/session/src/web-dir/index.ts", "export const webDir = 2;\n");
+    commit();
+    const webPlan = planCI({ cwd, base: galleryBase, event: "pull_request" });
+    assert.equal(webPlan.full, false);
+    assert.ok(
+      webPlan.packages.includes(name("web")),
+      "src/web-dir/index.ts is reached from src/web/App.js so Web must still run",
+    );
+    assert.equal(webPlan.e2e, true, "browser-smoke must still run for Web-reached library files");
+
+    // Editing the gallery-only file itself selects ui-gallery without forcing Web or server.
+    git("reset", "--hard", "--quiet", galleryBase);
+    write("library/session/src/gallery-only.ts", "export const galleryOnly = 2;\n");
+    commit();
+    const galleryOnlyPlan = planCI({ cwd, base: galleryBase, event: "pull_request" });
+    assert.equal(galleryOnlyPlan.full, false);
+    assert.ok(galleryOnlyPlan.packages.includes(name("ui-gallery")));
+    assert.ok(!galleryOnlyPlan.packages.includes(name("web")));
+
+    // R6 MAJOR-1: even if a directory index exists in HEAD, deleting the base file target keeps its importer.
+    git("reset", "--hard", "--quiet", base);
+    write("library/workbench/src/page-sdk/index.ts", "export const fallback = 1;\n");
+    commit();
+    const withBoth = git("rev-parse", "HEAD");
+    rmSync(join(cwd, "library/workbench/src/page-sdk.ts"));
+    commit();
+    const shadowedDelete = planCI({ cwd, base: withBoth, event: "pull_request" });
+    assert.equal(shadowedDelete.full, false);
+    assert.ok(
+      shadowedDelete.packages.includes(name("ui-gallery")),
+      "HEAD directory match must not hide deleted base file target",
+    );
+
+    // R6 MAJOR-2: cross-library subpath import from another library's src/web keeps Web + E2E coverage.
+    git("reset", "--hard", "--quiet", base);
+    write("library/session/src/limits.ts", "export const LIMIT = 1;\n");
+    const sessPkg = JSON.parse(readFileSync(join(cwd, "library/session/package.json"), "utf8"));
+    sessPkg.exports = { ...(sessPkg.exports ?? {}), "./limits": "./dist/limits.js" };
+    write("library/session/package.json", JSON.stringify(sessPkg));
+    write(
+      "library/http/src/web/limits-view.tsx",
+      `export { LIMIT } from "${name("session")}/limits";\n`,
+    );
+    commit();
+    const crossBase = git("rev-parse", "HEAD");
+    write("library/session/src/limits.ts", "export const LIMIT = 2;\n");
+    commit();
+    const crossPlan = planCI({ cwd, base: crossBase, event: "pull_request" });
+    assert.equal(crossPlan.full, false);
+    assert.ok(crossPlan.packages.includes(name("web")), "cross-library web import must select Web");
+    assert.equal(crossPlan.e2e, true, "cross-library web import must keep browser-smoke");
+
+    // R7 MAJOR-1: library file reached by Web transitively via a server browser-safe subpath
+    // re-export (e.g. packages/web -> @prismshadow/penguin-server/ticket-id -> library/organization/src/ticket-id.ts)
+    // must select Web, ui-gallery, and browser-smoke.
+    git("reset", "--hard", "--quiet", base);
+    write("library/session/src/ticket-id.ts", "export const parseTicketId = (s: string) => s;\n");
+    const sessPkg2 = JSON.parse(readFileSync(join(cwd, "library/session/package.json"), "utf8"));
+    sessPkg2.exports = { ...(sessPkg2.exports ?? {}), "./ticket-id": "./dist/ticket-id.js" };
+    write("library/session/package.json", JSON.stringify(sessPkg2));
+    write(
+      "packages/server/tsup.config.ts",
+      `export default { entry: { index: "src/index.ts", "ticket-id": "src/organization/ticket-id.ts" } };\n`,
+    );
+    write(
+      "packages/server/src/organization/ticket-id.ts",
+      `export { parseTicketId } from "${name("session")}/ticket-id";\n`,
+    );
+    const srvPkg = JSON.parse(readFileSync(join(cwd, "packages/server/package.json"), "utf8"));
+    srvPkg.exports = { ...(srvPkg.exports ?? {}), "./ticket-id": "./dist/ticket-id.js" };
+    write("packages/server/package.json", JSON.stringify(srvPkg));
+    write(
+      "packages/web/src/ticket-bridge.ts",
+      `export { parseTicketId } from "${name("server")}/ticket-id";\n`,
+    );
+    commit();
+    const bridgeBase = git("rev-parse", "HEAD");
+    write(
+      "library/session/src/ticket-id.ts",
+      "export const parseTicketId = (s: string) => s.trim();\n",
+    );
+    commit();
+    const bridgePlan = planCI({ cwd, base: bridgeBase, event: "pull_request" });
+    assert.equal(bridgePlan.full, false);
+    assert.ok(
+      bridgePlan.packages.includes(name("web")),
+      "transitive server subpath re-export must select Web",
+    );
+    assert.ok(
+      bridgePlan.packages.includes(name("ui-gallery")),
+      "transitive server subpath re-export must select ui-gallery",
+    );
+    assert.equal(
+      bridgePlan.e2e,
+      true,
+      "transitive server subpath re-export must run browser-smoke",
+    );
+    // R9 MAJOR-1: prove base-only tsup mapping and base bridge contents work WITHOUT relying on
+    // package.json dependents (packages/docs and library/workspace have zero web dependents).
+    git("reset", "--hard", "--quiet", base);
+    write("library/workspace/src/ticket-id.ts", "export const parseTicketId = (s: string) => s;\n");
+    const wsPkg = JSON.parse(readFileSync(join(cwd, "library/workspace/package.json"), "utf8"));
+    wsPkg.exports = { ...(wsPkg.exports ?? {}), "./ticket-id": "./dist/ticket-id.js" };
+    write("library/workspace/package.json", JSON.stringify(wsPkg));
+    write(
+      "packages/docs/tsup.config.ts",
+      `export default { entry: { index: "src/index.ts", "ticket-id": "src/organization/ticket-id.ts" } };\n`,
+    );
+    write(
+      "packages/docs/src/organization/ticket-id.ts",
+      `export { parseTicketId } from "${name("workspace")}/ticket-id";\n`,
+    );
+    const docsPkg = JSON.parse(readFileSync(join(cwd, "packages/docs/package.json"), "utf8"));
+    docsPkg.exports = { ...(docsPkg.exports ?? {}), "./ticket-id": "./dist/ticket-id.js" };
+    write("packages/docs/package.json", JSON.stringify(docsPkg));
+    write(
+      "packages/web/src/docs-ticket-bridge.ts",
+      `export { parseTicketId } from "${name("docs")}/ticket-id";\n`,
+    );
+    commit();
+    const docsBridgeBase = git("rev-parse", "HEAD");
+
+    // Control: editing packages/docs alone does NOT select Web via package.json dependents.
+    write(
+      "packages/docs/src/organization/ticket-id.ts",
+      "export const parseTicketId = (s: string) => s;\n",
+    );
+    commit();
+    const controlDocsPlan = planCI({ cwd, base: docsBridgeBase, event: "pull_request" });
+    assert.equal(controlDocsPlan.packages.includes(name("web")), false);
+
+    // Case A (base-only tsup mapping): removing the tsup entry on HEAD while editing the library leaf
+    // must still select Web + ui-gallery + browser-smoke via the base tsup.config.ts mapping.
+    git("reset", "--hard", "--quiet", docsBridgeBase);
+    write("packages/docs/tsup.config.ts", `export default { entry: { index: "src/index.ts" } };\n`);
+    write(
+      "library/workspace/src/ticket-id.ts",
+      "export const parseTicketId = (s: string) => s.trim();\n",
+    );
+    commit();
+    const removedTsupEntryPlan = planCI({ cwd, base: docsBridgeBase, event: "pull_request" });
+    assert.equal(removedTsupEntryPlan.full, false);
+    assert.ok(
+      removedTsupEntryPlan.packages.includes(name("web")),
+      "base-only tsup mapping must still select Web when HEAD drops the entry",
+    );
+    assert.ok(
+      removedTsupEntryPlan.packages.includes(name("ui-gallery")),
+      "base-only tsup mapping must still select ui-gallery",
+    );
+    assert.equal(removedTsupEntryPlan.e2e, true, "base-only tsup mapping must run browser-smoke");
+
+    // Case B (edited bridge): removing the re-export from the bridge on HEAD while editing the library
+    // leaf must still select Web + ui-gallery + browser-smoke via base bridge contents.
+    git("reset", "--hard", "--quiet", docsBridgeBase);
+    write(
+      "packages/docs/src/organization/ticket-id.ts",
+      "export const parseTicketId = (s: string) => s;\n",
+    );
+    write(
+      "library/workspace/src/ticket-id.ts",
+      "export const parseTicketId = (s: string) => s.toUpperCase();\n",
+    );
+    commit();
+    const editedBridgePlan = planCI({ cwd, base: docsBridgeBase, event: "pull_request" });
+    assert.equal(editedBridgePlan.full, false);
+    assert.ok(
+      editedBridgePlan.packages.includes(name("web")),
+      "edited bridge must still select Web via base bridge re-export",
+    );
+    assert.equal(editedBridgePlan.e2e, true, "edited bridge must still run browser-smoke");
+
+    // Case C (deleted bridge + removed tsup entry): deleting both on HEAD while editing the library
+    // leaf must still select Web + ui-gallery + browser-smoke via base tsup.config.ts + base bridge.
+    git("reset", "--hard", "--quiet", docsBridgeBase);
+    write("packages/docs/tsup.config.ts", `export default { entry: { index: "src/index.ts" } };\n`);
+    rmSync(join(cwd, "packages/docs/src/organization/ticket-id.ts"));
+    write(
+      "library/workspace/src/ticket-id.ts",
+      "export const parseTicketId = (s: string) => s.toLowerCase();\n",
+    );
+    commit();
+    const deletedBridgePlan = planCI({ cwd, base: docsBridgeBase, event: "pull_request" });
+    assert.equal(deletedBridgePlan.full, false);
+    assert.ok(
+      deletedBridgePlan.packages.includes(name("web")),
+      "deleted bridge + removed tsup entry must still select Web via base tree",
+    );
+    assert.equal(
+      deletedBridgePlan.e2e,
+      true,
+      "deleted bridge + removed tsup entry must run browser-smoke",
+    );
+
+    // R6 MAJOR-3: plugin workbench UI files compiled by ui-gallery must select ui-gallery.
+    git("reset", "--hard", "--quiet", base);
+    const wbUi = changed("plugins/catalog-only/workbenches/slides/ui/model-control.tsx", {
+      event: "pull_request",
+    });
+    assert.equal(wbUi.full, false);
+    assert.ok(wbUi.packages.includes(name("ui-gallery")), "workbench UI must select ui-gallery");
+
+    // Deleting a directly imported target preserves the base-tree edge to its importer.
+    git("reset", "--hard", "--quiet", base);
+    rmSync(join(cwd, "library/workbench/src/page-sdk.ts"));
+    commit();
+    const deletedSdk = planCI({ cwd, base, event: "pull_request" });
+    assert.equal(deletedSdk.full, false);
+    assert.ok(
+      deletedSdk.packages.includes(name("ui-gallery")),
+      "deleting page-sdk.ts must preserve base-tree edge to ui-gallery",
+    );
+  });
+
+  it("the CLI entry point writes GITHUB_OUTPUT and GITHUB_STEP_SUMMARY cleanly for push and PR events", () => {
+    write("library/workspace/src/workspace-files-service.ts", "export const x = 1;\n");
+    commit();
+    const scriptPath = join(dirname(fileURLToPath(import.meta.url)), "..", "ci-plan.mjs");
+    for (const ev of ["push", "pull_request"]) {
+      const out = join(tmpdir(), `penguin-ci-out-${process.pid}-${ev}.txt`);
+      const sum = join(tmpdir(), `penguin-ci-sum-${process.pid}-${ev}.md`);
+      execFileSync(process.execPath, [scriptPath], {
+        cwd,
+        env: {
+          ...process.env,
+          CI_BASE: base,
+          CI_FULL: "false",
+          CI_EVENT: ev,
+          GITHUB_OUTPUT: out,
+          GITHUB_STEP_SUMMARY: sum,
+        },
+        encoding: "utf8",
+      });
+      const output = readFileSync(out, "utf8");
+      assert.ok(output.includes("macos_tests=true"), `GITHUB_OUTPUT has macos_tests for ${ev}`);
+      assert.ok(
+        output.includes("live_provider=false"),
+        `GITHUB_OUTPUT has live_provider for ${ev}`,
+      );
+      const summary = readFileSync(sum, "utf8");
+      if (ev === "push") {
+        assert.ok(summary.includes("affected packages on this non-PR event"), summary);
+      } else {
+        assert.ok(summary.includes("OS-sensitive input changed"), summary);
+      }
+      rmSync(out, { force: true });
+      rmSync(sum, { force: true });
+    }
+  });
+
+  it("a plugin's singular workbench/ and plural workbenches/ catalog metadata both route to catalog readers", () => {
+    for (const rel of [
+      "plugins/catalog-only/workbench/support/package.json",
+      "plugins/catalog-only/workbenches/support/package.json",
+    ]) {
+      git("reset", "--hard", "--quiet", base);
+      const plan = changed(rel);
+      assert.equal(plan.full, false);
+      assert.ok(plan.packages.includes(name("landing")), rel);
+      assert.ok(plan.packages.includes(name("server")), rel);
+    }
+  });
+
+  it("a plugin's workbenches/ catalog metadata routes to catalog readers without full CI", () => {
+    const plan = changed("plugins/catalog-only/workbenches/support/package.json");
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes(name("landing")));
+    assert.ok(plan.packages.includes(name("server")));
+  });
+
+  it("a plugin's ./cli inputs check the CLI's command graph without the server", () => {
+    const plan = changed("plugins/panel/src/cli/run.js");
+    assert.equal(plan.full, false);
+    assert.deepEqual(new Set(plan.packages), new Set(["@penguinharness/panel", name("cli")]));
+    assert.equal(plan.e2e, false);
+  });
+
+  it("a plugin's test/server helpers run the server suites as app input", () => {
+    const plan = changed("plugins/sandbox-example/test/server/fixture.js");
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes(name("server")));
+    assert.equal(plan.e2e, true, "the server's behavior is under test through the helper");
+  });
+
+  it("the web-plugin SDK's sources run the web side without reaching the server", () => {
+    const plan = changed("packages/web-plugin/src/widget.js");
+    assert.equal(plan.full, false);
+    assert.deepEqual(
+      new Set(plan.packages),
+      names("web-plugin", "web", "ui-gallery", "desktop", "landing"),
+    );
+    assert.ok(!plan.packages.includes(name("server")), "no server-side package reads the SDK");
+    assert.equal(plan.installer, false);
+  });
+
+  it("the goal hooks' scripts run under core and server", () => {
+    const plan = changed("plugins/goal/hooks/run.js");
+    assert.equal(plan.full, false);
+    assert.deepEqual(
+      new Set(plan.packages),
+      new Set(["@penguinharness/goal", name("core"), name("server")]),
+    );
+    assert.equal(plan.plugins, true);
+  });
+
+  it("the desktop checks the agent-state-git plugin it packs and runs its packed check", () => {
+    const plan = changed("plugins/agent-state-git/test/packed.js");
+    assert.ok(plan.packages.includes(name("desktop")));
+    assert.equal(plan.runtime, true, "the runtime job executes the packed-CLI check");
+  });
+
+  it("the agent-state-git sources check the desktop, the server, and the packed check", () => {
+    const plan = changed("plugins/agent-state-git/src/native.js");
+    assert.ok(plan.packages.includes(name("desktop")));
+    assert.ok(plan.packages.includes(name("server")));
+    assert.equal(plan.runtime, true, "the runtime job verifies the packed plugin's sources");
+  });
+
+  it("the agent-state-git manifest checks the desktop, the server, and the packed check", () => {
+    git("reset", "--hard", "--quiet", base);
+    const pkg = JSON.parse(readFileSync(join(cwd, "plugins/agent-state-git/package.json"), "utf8"));
+    pkg.files = ["dist", "hooks"];
+    write("plugins/agent-state-git/package.json", JSON.stringify(pkg));
+    commit();
+    const plan = planCI({ cwd, base, event: "pull_request" });
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes(name("desktop")));
+    assert.ok(plan.packages.includes(name("server")));
+    assert.equal(plan.runtime, true, "the runtime job verifies what the manifest packs");
+  });
+
+  it("a library web-half change checks the web side without the server", () => {
+    const plan = changed("library/session/src/web/App.js");
+    assert.equal(plan.full, false);
+    assert.deepEqual(
+      new Set(plan.packages),
+      names("session", "web", "ui-gallery", "desktop", "landing"),
+    );
+    assert.equal(plan.e2e, true);
+    assert.ok(!plan.packages.includes(name("server")), "the server imports only the barrel");
+    assert.ok(!members(plan.linux).has(name("server")));
+  });
+
+  it("a library server-half change checks the server side without the web or the browser smoke", () => {
+    const plan = changed("library/session/src/manager.js");
+    assert.equal(plan.full, false);
+    assert.deepEqual(new Set(plan.packages), names("session", "server", "cli", "desktop"));
+    assert.equal(plan.e2e, false, "the library edge alone does not run the browser smoke");
+    assert.equal(plan.installer, false);
+    assert.ok(!members(plan.linux).has(name("web")));
+    assert.ok(!members(plan.linux).has(name("ui-gallery")));
+    assert.ok(members(plan.linux).has(name("server")));
+  });
+
+  it("a library file both halves read checks both sides", () => {
+    const plan = changed("library/session/src/shared.js");
+    assert.equal(plan.full, false);
+    assert.ok(plan.packages.includes(name("server")));
+    assert.ok(plan.packages.includes(name("web")));
+  });
+
+  it("a library file behind a non-web subpath export reaches the server and the web", () => {
+    const plan = changed("library/session/src/catalog/data.ts");
+    assert.equal(plan.full, false);
+    assert.ok(
+      plan.packages.includes(name("server")),
+      "the server half re-exports the ./catalog subpath",
+    );
+    assert.ok(plan.packages.includes(name("web")), "and the web half imports it beside it");
+  });
+
+  it("a library's root barrel and manifest check both sides", () => {
+    const barrel = changed("library/session/src/index.js");
+    assert.ok(barrel.packages.includes(name("server")));
+    assert.ok(barrel.packages.includes(name("web")));
+    git("reset", "--hard", "--quiet", base);
+    const manifest = JSON.parse(readFileSync(join(cwd, "library/session/package.json"), "utf8"));
+    write("library/session/package.json", JSON.stringify({ ...manifest, version: "1.0.1" }));
+    commit();
+    const plan = planCI({ cwd, base });
+    assert.ok(plan.packages.includes(name("server")));
+    assert.ok(plan.packages.includes(name("web")));
+    assert.equal(plan.packaging, true, "library manifests feed what npm packs");
+    assert.equal(plan.installer, false, "a library manifest stages nothing the installer bundles");
+  });
+
+  it("the library packages run in their own Linux shard", () => {
+    const plan = changed("library/session/src/manager.js");
+    const libraryShards = plan.linux.include.filter(
+      (entry) => entry.shard === "library" || entry.shard.startsWith("library-"),
+    );
+    assert.ok(
+      libraryShards.some((entry) => entry.packages.includes(name("session"))),
+      "the changed library package runs in its own shard",
+    );
+    const rest = plan.linux.include.find((entry) => entry.shard === "rest");
+    assert.equal(rest.must_run, "sandbox-bwrap,sandbox-dsh,agent-state-git");
+    assert.deepEqual(rest.packages, [name("desktop")]);
+    assert.ok(!rest.packages.includes(name("session")), "the library does not ride the rest shard");
+  });
+
+  it("a library web-half change keeps the rest shard's gallery guarantee beside the library shard", () => {
+    const plan = changed("library/session/src/web/App.js");
+    const rest = plan.linux.include.find((entry) => entry.shard === "rest");
+    assert.ok(rest.packages.includes(name("ui-gallery")), "the gallery stays in the rest shard");
+    assert.equal(rest.gallery, true, "and its layout checks run with it");
+    const libraryShards = plan.linux.include.filter(
+      (entry) => entry.shard === "library" || entry.shard.startsWith("library-"),
+    );
+    assert.ok(libraryShards.some((entry) => entry.packages.includes(name("session"))));
+    assert.ok(!rest.packages.includes(name("session")), "the library does not ride the rest shard");
   });
 
   it("a rename between existing packages checks both the old and new owners", () => {
@@ -587,6 +1259,81 @@ describe("affected CI", { concurrency: false }, () => {
     return planCI({ cwd, base });
   };
 
+  it("the installer jobs run for direct CLI changes, CLI relocks, and the install scripts alone", () => {
+    const direct = changed("packages/cli/src/extra.js");
+    assert.equal(direct.installer, true);
+    git("reset", "--hard", "--quiet", base);
+    const relock = lockChanged((lock) => lock.replace("sha512-esbuild}", "sha512-esbuild-2}"));
+    assert.ok(relock.packages.includes(name("cli")));
+    assert.equal(relock.installer, true, "the CLI the app ships re-resolved");
+    git("reset", "--hard", "--quiet", base);
+    const script = changed("packages/landing/public/install.ps1");
+    assert.equal(script.installer, true);
+    assert.equal(script.full, false);
+    assert.deepEqual(new Set(script.packages), names("landing"));
+  });
+
+  it("a server edit runs the browser smoke without the installer jobs", () => {
+    const plan = changed("packages/server/src/index.js");
+    assert.equal(plan.installer, false, "the CLI is only a transitive consumer here");
+    assert.equal(plan.e2e, true);
+  });
+
+  it("the landing download page's rules run the installer jobs", () => {
+    const plan = changed("packages/landing/src/lib/download-source.ts");
+    assert.equal(plan.full, false);
+    assert.equal(plan.installer, true, "the installer tests read the offered sources");
+    assert.equal(plan.e2e, false);
+  });
+
+  it("editing the live provider test file itself runs the live e2e without installer jobs", () => {
+    const plan = changed("packages/core/test/llm.e2e.test.ts", { event: "pull_request" });
+    assert.equal(plan.full, false);
+    assert.equal(plan.live_provider, true);
+    assert.equal(plan.installer, false);
+  });
+
+  it("the provider sources run the live e2e without the installer jobs", () => {
+    const plan = changed("packages/core/src/llm/provider.js");
+    assert.equal(plan.full, false);
+    assert.equal(plan.live_provider, true, "the live provider e2e runs for its own sources");
+    assert.equal(plan.installer, false, "the installer tests nothing about the providers");
+  });
+
+  it("a packages/core dependency relock runs the live provider check while unrelated relocks do not", () => {
+    git("reset", "--hard", "--quiet", base);
+    const corePkg = JSON.parse(readFileSync(join(cwd, "packages/core/package.json"), "utf8"));
+    corePkg.dependencies = { ...(corePkg.dependencies ?? {}), openai: "^4.0.0" };
+    write("packages/core/package.json", JSON.stringify(corePkg));
+    commit();
+    const corePlan = planCI({ cwd, base, event: "pull_request" });
+    assert.equal(corePlan.live_provider, true, "core manifest/dep change must run live_provider");
+
+    git("reset", "--hard", "--quiet", base);
+    write("pnpm-lock.yaml", LOCKFILE.replaceAll("1.0.0", "1.0.1"));
+    commit();
+    const coreLockPlan = planCI({ cwd, base, event: "pull_request" });
+    assert.equal(coreLockPlan.live_provider, true, "core lockfile relock must run live_provider");
+
+    git("reset", "--hard", "--quiet", base);
+    write("pnpm-lock.yaml", LOCKFILE.replaceAll("0.25.0", "0.25.1"));
+    commit();
+    const unrelatedPlan = planCI({ cwd, base, event: "pull_request" });
+    assert.equal(unrelatedPlan.live_provider, false, "unrelated relock must not run live_provider");
+  });
+
+  it("a packaging input alone skips the installer jobs and the cross-OS floor", () => {
+    const manifest = JSON.parse(readFileSync(join(cwd, "library/session/package.json"), "utf8"));
+    write("library/session/package.json", JSON.stringify({ ...manifest, version: "1.0.1" }));
+    commit();
+    const plan = planCI({ cwd, base });
+    assert.equal(plan.packaging, true, "the manifest feeds what npm packs");
+    assert.equal(plan.installer, false, "packaging alone stages nothing the installer bundles");
+    const pullRequest = planCI({ cwd, base, event: "pull_request" });
+    assert.equal(pullRequest.macos_tests, false);
+    assert.equal(pullRequest.windows_tests, false);
+  });
+
   it("a lockfile change inside one package's own entry checks that package, not the workspace", () => {
     // The landing starts to depend on a version the lockfile already holds: its entry alone moves.
     const plan = lockChanged((lock) =>
@@ -600,6 +1347,7 @@ describe("affected CI", { concurrency: false }, () => {
     assert.equal(plan.macos_tests, false);
     assert.equal(plan.windows_tests, false);
     assert.equal(plan.runtime, false);
+    assert.equal(plan.installer, true, "the lockfile decides what the installer bundles");
     assert.equal(plan.packaging, true, "the npm path builds with what the lockfile resolves");
   });
 
@@ -620,13 +1368,16 @@ describe("affected CI", { concurrency: false }, () => {
     assert.ok(!members(plan.linux).has(name("core")));
   });
 
-  it("a version only a plugin resolves checks the plugin and the packages that read plugins", () => {
+  it("a version only a plugin resolves checks the plugin and the server suite", () => {
     const plan = lockChanged((lock) => lock.replace("sha512-koffi}", "sha512-koffi-republished}"));
     assert.equal(plan.full, false);
-    assert.ok(plan.packages.includes("@penguinharness/sandbox-example"));
-    for (const reader of ["core", "server", "docs", "landing"]) {
-      assert.ok(plan.packages.includes(name(reader)), `${reader} reads the plugins`);
-    }
+    assert.deepEqual(
+      new Set(plan.packages),
+      new Set(["@penguinharness/sandbox-example", name("server")]),
+    );
+    assert.ok(!plan.packages.includes(name("core")));
+    assert.ok(!plan.packages.includes(name("landing")));
+    assert.ok(!plan.packages.includes(name("docs")));
   });
 
   it("a lockfile change to the root's toolchain validates the whole workspace", () => {
@@ -673,6 +1424,7 @@ describe("affected CI", { concurrency: false }, () => {
         "packaging",
         "runtime",
         "installer",
+        "live_provider",
         "e2e",
       ]) {
         assert.equal(plan[job], false, `${job} should not run`);
@@ -740,10 +1492,116 @@ describe("affected CI", { concurrency: false }, () => {
       "packaging",
       "runtime",
       "installer",
+      "live_provider",
       "e2e",
     ]) {
       assert.equal(plan[job], true, `${job} is required before release`);
     }
+  });
+
+  describe("cross-OS layering on pull requests", () => {
+    it("a pull request for the web or the sites skips macOS and Windows", () => {
+      const web = changed("packages/web/src/index.js", { event: "pull_request" });
+      assert.equal(web.macos_tests, false);
+      assert.equal(web.windows_tests, false);
+      assert.equal(web.tests, true);
+      git("reset", "--hard", "--quiet", base);
+      const docs = changed("packages/docs/src/index.js", { event: "pull_request" });
+      assert.equal(docs.macos_tests, false);
+      assert.equal(docs.windows_tests, false);
+    });
+
+    it("a pull request for an OS-coupled package keeps macOS and Windows", () => {
+      const core = changed("packages/core/src/index.js", { event: "pull_request" });
+      assert.equal(core.macos_tests, true);
+      assert.equal(core.windows_tests, true);
+      git("reset", "--hard", "--quiet", base);
+      const sandbox = changed("plugins/sandbox-example/src/index.js", { event: "pull_request" });
+      assert.equal(sandbox.macos_tests, true);
+      assert.equal(sandbox.windows_tests, true);
+    });
+
+    it("a pull request for the server keeps macOS and Windows only for OS-named files", () => {
+      const plain = changed("packages/server/src/session.js", { event: "pull_request" });
+      assert.equal(plain.macos_tests, false);
+      assert.equal(plain.windows_tests, false);
+      git("reset", "--hard", "--quiet", base);
+      const pty = changed("packages/server/src/terminal-pty.js", { event: "pull_request" });
+      assert.equal(pty.macos_tests, true);
+      assert.equal(pty.windows_tests, true);
+    });
+
+    it("a pull request for a library package skips macOS and Windows on either side", () => {
+      const serverSide = changed("library/session/src/manager.js", { event: "pull_request" });
+      assert.equal(serverSide.macos_tests, false);
+      assert.equal(serverSide.windows_tests, false);
+      git("reset", "--hard", "--quiet", base);
+      const webSide = changed("library/session/src/web/App.js", { event: "pull_request" });
+      assert.equal(webSide.macos_tests, false);
+      assert.equal(webSide.windows_tests, false);
+    });
+
+    it("a pull request for an OS-branched file keeps macOS and Windows", () => {
+      const pty = changed("library/terminal/src/pty.js", { event: "pull_request" });
+      assert.equal(pty.macos_tests, true);
+      assert.equal(pty.windows_tests, true);
+      git("reset", "--hard", "--quiet", base);
+      // The file's name says nothing about the OS; its content branches on it.
+      const files = changed("library/workspace/src/workspace-files-service.ts", {
+        event: "pull_request",
+      });
+      assert.equal(files.macos_tests, true);
+      assert.equal(files.windows_tests, true);
+      git("reset", "--hard", "--quiet", base);
+      const migrate = changed("library/workbench/src/migrate-state.ts", {
+        event: "pull_request",
+      });
+      assert.equal(migrate.macos_tests, true);
+      assert.equal(migrate.windows_tests, true);
+      for (const rel of [
+        "library/machine/src/checkout-image.ts",
+        "library/machine/src/commands.ts",
+        "library/cli/src/console-input.ts",
+        "library/plugin/src/install.ts",
+      ]) {
+        git("reset", "--hard", "--quiet", base);
+        const plan = changed(rel, { event: "pull_request" });
+        assert.equal(plan.macos_tests, true, rel);
+        assert.equal(plan.windows_tests, true, rel);
+      }
+      // Content-based OS branch detection: adding OR removing a process.platform branch keeps cross-OS
+      git("reset", "--hard", "--quiet", base);
+      write(
+        "library/session/src/manager.js",
+        'export const isWin = process.platform === "win32";\n',
+      );
+      commit();
+      const dynamicOs = planCI({ cwd, base, event: "pull_request" });
+      assert.equal(dynamicOs.macos_tests, true);
+      assert.equal(dynamicOs.windows_tests, true);
+      // Removing the sole process.platform branch from base must ALSO keep cross-OS checks (R5 MAJOR-3)
+      const withOsBranch = git("rev-parse", "HEAD");
+      write("library/session/src/manager.js", "export const isWin = false;\n");
+      commit();
+      const removedOs = planCI({ cwd, base: withOsBranch, event: "pull_request" });
+      assert.equal(removedOs.macos_tests, true, "removing OS branch must keep macOS checks");
+      assert.equal(removedOs.windows_tests, true, "removing OS branch must keep Windows checks");
+    });
+
+    it("a lockfile change keeps macOS and Windows on a pull request", () => {
+      write("pnpm-lock.yaml", LOCKFILE.replace("sha512-left-pad}", "sha512-left-pad-2}"));
+      commit();
+      const plan = planCI({ cwd, base, event: "pull_request" });
+      assert.equal(plan.macos_tests, true);
+      assert.equal(plan.windows_tests, true);
+    });
+
+    it("full validation and, with it, the ci:full label keep every OS", () => {
+      const plan = changed("packages/web/src/index.js", { event: "pull_request", full: true });
+      assert.equal(plan.macos_tests, true);
+      assert.equal(plan.windows_tests, true);
+      assert.equal(plan.packaging, true);
+    });
   });
 });
 
