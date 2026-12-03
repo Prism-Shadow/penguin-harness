@@ -14,7 +14,12 @@ import {
   type SkillsPushResponse,
   type VerificationProof,
 } from "@prismshadow/rsi-protocol";
-import type { BenchmarkCaseSummary, BenchmarkSplit, BenchmarkStore } from "../benchmarks/store.js";
+import type {
+  BenchmarkCaseSummary,
+  BenchmarkSplit,
+  BenchmarkStore,
+  BenchmarkSummary,
+} from "../benchmarks/store.js";
 import type { AdapterClient } from "../client/adapter-client.js";
 import type { ConsoleAuthContext } from "../http/console-auth.js";
 import { ConsoleError } from "../http/console-auth.js";
@@ -425,6 +430,8 @@ export class ExperimentEngine {
         }
       }
 
+      await this.loadCurrentBenchmark(row);
+
       const runId = `run_${randomBytes(10).toString("base64url")}`;
       const nowIso = this.deps.now().toISOString();
       const runRow: RsiExperimentRunRow = {
@@ -479,6 +486,7 @@ export class ExperimentEngine {
   ): Promise<{ push: SkillsPushResponse; proof_sha256: string; gate_decision: string }> {
     const row = this.assertExperimentOwned(auth, expId);
     const source = this.assertSourceOwned(auth, row.sourceId);
+    const benchmark = await this.loadCurrentBenchmark(row);
     const state = this.stateOf(row);
     const roundState = state.rounds[String(round)];
     if (roundState === undefined || roundState.candidate_bundle === undefined) {
@@ -522,10 +530,6 @@ export class ExperimentEngine {
           "Holdout evaluation is required before override.",
         );
       }
-      const benchmark = await this.deps.benchmarks.getBenchmarkSummary(
-        row.projectId,
-        row.benchmarkId,
-      );
       const overrideObj: ProofOverride = {
         approved_by: auth.actor,
         approved_at: this.deps.now().toISOString(),
@@ -668,6 +672,7 @@ export class ExperimentEngine {
     round: number,
   ): Promise<Record<string, unknown>> {
     const row = this.assertExperimentOwned(auth, expId);
+    await this.loadCurrentBenchmark(row);
     const roundState = this.stateOf(row).rounds[String(round)];
     if (
       roundState === undefined ||
@@ -740,6 +745,7 @@ export class ExperimentEngine {
           exp.projectId,
           exp.benchmarkId,
         );
+        this.assertBenchmarkCurrent(exp, benchmark.content_sha256);
         const state = this.stateOf(exp);
         const roundState = (state.rounds[String(runRow.round)] ??= emptyRoundState(runRow.round));
 
@@ -1179,6 +1185,25 @@ export class ExperimentEngine {
       );
     }
     return row;
+  }
+
+  private assertBenchmarkCurrent(exp: RsiExperimentRow, contentSha256: string): void {
+    if (contentSha256 !== exp.benchmarkContentSha256) {
+      throw new ConsoleError(
+        409,
+        "benchmark_drift",
+        "The Benchmark content changed after this experiment was created; import it under a new benchmark_id and create a new experiment.",
+      );
+    }
+  }
+
+  private async loadCurrentBenchmark(exp: RsiExperimentRow): Promise<BenchmarkSummary> {
+    const benchmark = await this.deps.benchmarks.getBenchmarkSummary(
+      exp.projectId,
+      exp.benchmarkId,
+    );
+    this.assertBenchmarkCurrent(exp, benchmark.content_sha256);
+    return benchmark;
   }
 
   private stateOf(row: RsiExperimentRow): ExperimentState {

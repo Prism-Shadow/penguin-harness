@@ -4,8 +4,10 @@
  * - Given an imported official Benchmark and bidirectional Source, POST /stages/auto/run returns
  *   202 + run_id, streams SSE events through run.completed, locks split (409 on subsequent PATCH),
  *   and serves lightweight overview with ETag / 304 without embedding full AMSP records.
- * - Given an experiment referencing a Benchmark, re-importing the same benchmark id is refused with
- *   409 benchmark_in_use; an unreferenced Benchmark may be overwritten.
+ * - Given an experiment referencing a Benchmark, re-importing the same id is refused with 409
+ *   benchmark_in_use while an unreferenced Benchmark may be overwritten.
+ * - Given a Benchmark changed on disk after experiment creation, stage runs, deploy, and
+ *   proof-bundle export return 409 benchmark_drift, and an auto run stops between stages.
  * - Given an approved round, POST /deploy validates candidate_hash, calls L2 /v1/skills/push with
  *   an Ed25519-signed VerificationProof verified using GET /admin/v1/proof-keys, records audit log,
  *   and POST /sources/:id/skills/rollback restores via L2 and audits.
@@ -16,8 +18,10 @@
  * - Given another Project's or another Agent's console token, reading experiment overview, SSE, or
  *   triggering deploy is denied (404 / 403).
  */
+import { writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 import {
   computeSkillBundleSha256,
   RsiError,
@@ -27,6 +31,7 @@ import {
 } from "@prismshadow/rsi-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import type { AdapterClient } from "../src/client/adapter-client.js";
+import type { ExperimentDrivers } from "../src/experiments/engine.js";
 import { ProofKeyStore } from "../src/proof/key-store.js";
 import {
   admin,
@@ -83,6 +88,72 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
   afterEach(async () => {
     while (stacks.length > 0) await stacks.pop()!.close();
   });
+
+  const guardPayload = {
+    format: "official",
+    benchmark_id: "bench-guard",
+    files: [
+      {
+        rel_path: "benchmark_config.toml",
+        content: 'id = "bench-guard"\ntitle = "Guard"\nstatus = "published"\nruns = 2\n',
+      },
+      { rel_path: "CASE-001-a/statement/README.md", content: "A\n" },
+      { rel_path: "CASE-002-b/statement/README.md", content: "B\n" },
+    ],
+  };
+
+  async function openGuardStack(drivers?: Partial<ExperimentDrivers>) {
+    const stack = await openStack(
+      () => NOW,
+      drivers === undefined ? {} : { experimentDrivers: drivers },
+    );
+    stacks.push(stack);
+    await admin(stack.app, "/admin/v1/sources", {
+      method: "POST",
+      body: JSON.stringify({
+        source_id: "src-guard",
+        project_id: "p1",
+        harness_type: "codex",
+        connection_modes: ["push"],
+      }),
+    });
+    const conRes = await admin(stack.app, "/admin/v1/console-tokens", {
+      method: "POST",
+      body: JSON.stringify({ project_id: "p1", name: "guard-console" }),
+    });
+    const con = ((await conRes.json()) as { secret: string }).secret;
+    return { stack, con };
+  }
+
+  function importGuardBenchmark(stack: Awaited<ReturnType<typeof openStack>>, con: string) {
+    return stack.app.request("/console/v1/benchmarks/import", {
+      method: "POST",
+      headers: bearer(con, true),
+      body: JSON.stringify(guardPayload),
+    });
+  }
+
+  async function readGuardBenchmark(stack: Awaited<ReturnType<typeof openStack>>, con: string) {
+    const res = await stack.app.request("/console/v1/benchmarks/bench-guard", {
+      headers: bearer(con),
+    });
+    expect(res.status).toBe(200);
+    return (await res.json()) as { benchmark: { content_sha256: string } };
+  }
+
+  async function createGuardExperiment(stack: Awaited<ReturnType<typeof openStack>>, con: string) {
+    const res = await stack.app.request("/console/v1/experiments", {
+      method: "POST",
+      headers: bearer(con, true),
+      body: JSON.stringify({
+        source_id: "src-guard",
+        benchmark_id: "bench-guard",
+        skill_name: "helper",
+      }),
+    });
+    expect(res.status).toBe(201);
+    return ((await res.json()) as { experiment: { exp_id: string } }).experiment.exp_id;
+  }
 
   it("runs full 4-stage auto loop via SSE, enforces ETag/split lock, verifies L2 push & rollback end-to-end, and isolates tenants", async () => {
     const proofKeys = ProofKeyStore.createEphemeral(() => NOW);
@@ -709,71 +780,91 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
   });
 
   it("overwrites an unreferenced benchmark but refuses one an experiment references", async () => {
-    const stack = await openStack();
-    stacks.push(stack);
-    await admin(stack.app, "/admin/v1/sources", {
-      method: "POST",
-      body: JSON.stringify({
-        source_id: "src-guard",
-        project_id: "p1",
-        harness_type: "codex",
-        connection_modes: ["push"],
-      }),
-    });
-    const conRes = await admin(stack.app, "/admin/v1/console-tokens", {
-      method: "POST",
-      body: JSON.stringify({ project_id: "p1", name: "guard-console" }),
-    });
-    const con = ((await conRes.json()) as { secret: string }).secret;
+    const { stack, con } = await openGuardStack();
+    expect((await importGuardBenchmark(stack, con)).status).toBe(201);
+    expect((await importGuardBenchmark(stack, con)).status).toBe(201);
 
-    const payload = {
-      format: "official",
-      benchmark_id: "bench-guard",
-      files: [
-        {
-          rel_path: "benchmark_config.toml",
-          content: 'id = "bench-guard"\ntitle = "Guard"\nstatus = "published"\nruns = 2\n',
-        },
-        { rel_path: "CASE-001-a/statement/README.md", content: "A\n" },
-        { rel_path: "CASE-002-b/statement/README.md", content: "B\n" },
-      ],
-    };
-    const importBenchmark = () =>
-      stack.app.request("/console/v1/benchmarks/import", {
-        method: "POST",
-        headers: bearer(con, true),
-        body: JSON.stringify(payload),
-      });
-    const benchmark = async () => {
-      const res = await stack.app.request("/console/v1/benchmarks/bench-guard", {
-        headers: bearer(con),
-      });
-      expect(res.status).toBe(200);
-      return (await res.json()) as { benchmark: { content_sha256: string } };
-    };
+    await createGuardExperiment(stack, con);
+    const before = await readGuardBenchmark(stack, con);
+    const refused = await importGuardBenchmark(stack, con);
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ error: { code: "benchmark_in_use" } });
+    const after = await readGuardBenchmark(stack, con);
+    expect(after.benchmark.content_sha256).toBe(before.benchmark.content_sha256);
+  });
 
-    expect((await importBenchmark()).status).toBe(201);
-    expect((await importBenchmark()).status).toBe(201);
+  it("refuses stage runs, deploy, and proof-bundle export when the benchmark drifts", async () => {
+    const { stack, con } = await openGuardStack();
+    expect((await importGuardBenchmark(stack, con)).status).toBe(201);
+    const expId = await createGuardExperiment(stack, con);
+    await writeFile(
+      path.join(
+        stack.dir,
+        "benchmarks",
+        "p1",
+        "bench-guard",
+        "CASE-001-a",
+        "statement",
+        "README.md",
+      ),
+      "changed on disk\n",
+    );
 
-    const expRes = await stack.app.request("/console/v1/experiments", {
+    const stageRes = await stack.app.request(
+      `/console/v1/experiments/${expId}/rounds/1/stages/diagnose_eval/run`,
+      { method: "POST", headers: bearer(con) },
+    );
+    expect(stageRes.status).toBe(409);
+    expect(await stageRes.json()).toMatchObject({ error: { code: "benchmark_drift" } });
+    expect(stack.repo.listExperimentRuns(expId)).toHaveLength(0);
+
+    const deployRes = await stack.app.request(`/console/v1/experiments/${expId}/rounds/1/deploy`, {
       method: "POST",
       headers: bearer(con, true),
-      body: JSON.stringify({
-        source_id: "src-guard",
-        benchmark_id: "bench-guard",
-        skill_name: "helper",
-      }),
+      body: JSON.stringify({ candidate_hash: "missing" }),
     });
-    expect(expRes.status).toBe(201);
+    expect(deployRes.status).toBe(409);
+    expect(await deployRes.json()).toMatchObject({ error: { code: "benchmark_drift" } });
 
-    const before = await benchmark();
-    const refused = await importBenchmark();
-    expect(refused.status).toBe(409);
-    expect(await refused.json()).toMatchObject({
-      error: { code: "benchmark_in_use" },
+    const bundleRes = await stack.app.request(
+      `/console/v1/experiments/${expId}/rounds/1/proof-bundle`,
+      { method: "POST", headers: bearer(con) },
+    );
+    expect(bundleRes.status).toBe(409);
+    expect(await bundleRes.json()).toMatchObject({ error: { code: "benchmark_drift" } });
+  });
+
+  it("stops an auto run when the benchmark changes between stages", async () => {
+    const fake = fakeExperimentDrivers();
+    let benchmarkDir = "";
+    const { stack, con } = await openGuardStack({
+      async evaluateSide(ctx) {
+        const out = await fake.evaluateSide(ctx);
+        if (ctx.splitName === "diagnostic" && ctx.side === "baseline") {
+          await writeFile(
+            path.join(benchmarkDir, "CASE-001-a", "statement", "README.md"),
+            "changed mid-run\n",
+          );
+        }
+        return out;
+      },
     });
-    const after = await benchmark();
-    expect(after.benchmark.content_sha256).toBe(before.benchmark.content_sha256);
+    benchmarkDir = path.join(stack.dir, "benchmarks", "p1", "bench-guard");
+
+    expect((await importGuardBenchmark(stack, con)).status).toBe(201);
+    const expId = await createGuardExperiment(stack, con);
+    const runRes = await stack.app.request(
+      `/console/v1/experiments/${expId}/rounds/1/stages/auto/run`,
+      { method: "POST", headers: bearer(con) },
+    );
+    expect(runRes.status).toBe(202);
+    const { run_id: runId } = (await runRes.json()) as { run_id: string };
+
+    const events = await readSse(
+      await stack.app.request(`/console/v1/runs/${runId}/events`, { headers: bearer(con) }),
+    );
+    expect(events.at(-1)?.event).toBe("run.failed");
+    expect(events.at(-1)?.data).toMatchObject({ code: "benchmark_drift" });
   });
 
   it("serializes experiment operations per experiment: concurrent stage run and next-round are refused", async () => {
