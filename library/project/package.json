@@ -105,18 +105,12 @@
     "build": "tsup"
   },
   "dependencies": {
-    "@prismshadow/amsp": "workspace:*",
     "@prismshadow/penguin-core": "workspace:*",
-    "@prismshadow/penguin-library-agent-api": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-auth": "workspace:*",
-    "@prismshadow/penguin-library-machine": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
-    "@prismshadow/penguin-library-organization": "workspace:*",
     "@prismshadow/penguin-library-session": "workspace:*",
-    "@prismshadow/penguin-library-trace": "workspace:*",
-    "@prismshadow/penguin-library-workbench": "workspace:*",
     "@prismshadow/penguin-ui": "workspace:*",
     "react": "^19.1.0",
     "react-router": "^8.3.0"

@@ -146,7 +146,11 @@ export function syncDeskCache(deps: OrgDeps, org: LoadedOrg): void {
     rows.push({ sessionId: desk.sessionId, agentId, current: true });
     for (const prev of desk.previous) rows.push({ sessionId: prev, agentId, current: false });
   }
-  deps.cache.syncDeskSessions(org.projectId, org.orgId, rows);
+  deps.cache.syncDeskSessions(
+    deps.scopeNodes.ensure([{ kind: "project", id: org.projectId }]).id,
+    org.orgId,
+    rows,
+  );
 }
 
 export type DeskTrigger = Omit<OrgTriggerOrigin, "org" | "employee" | "budget">;
@@ -295,7 +299,7 @@ export async function openTicketSession(
   // The task is away: the ticket may own the session now.
   await deps.store.writeTicket(org.dir, ticket.ticketId, ticket.column, ticket.doc);
   deps.cache.addTicketSession(
-    org.projectId,
+    deps.scopeNodes.ensure([{ kind: "project", id: org.projectId }]).id,
     org.orgId,
     ticket.ticketId,
     created.sessionId,

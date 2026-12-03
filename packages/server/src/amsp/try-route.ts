@@ -39,8 +39,8 @@ export function agentApiTryRoutes(deps: AgentApiTryRouteDeps): Hono<AppEnv> {
     // 404 for a Project the caller cannot reach, 403 `owner_required` for a member.
     deps.access.requireProjectOwner(c.var.user.userId, projectId);
     requireAgentApiOn(deps.settings);
-    await requireExposedAgent(deps, projectId, agentId);
-    c.set("amsp", { projectId, agentId, keyId: null, session: null });
+    const api = await requireExposedAgent(deps, projectId, agentId);
+    c.set("amsp", { scopeId: api.scopeId, projectId, agentId, keyId: null, session: null });
     return runStream(c, deps);
   });
 

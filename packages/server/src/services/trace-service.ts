@@ -8,6 +8,7 @@
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
 import type { ProjectConfigStore } from "@prismshadow/penguin-library-project";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-session";
 import type { TraceIndex, TraceIndexStore, Traces } from "@prismshadow/penguin-library-trace";
 import { TraceService } from "@prismshadow/penguin-library-trace/trace-service";
@@ -26,6 +27,7 @@ export class TraceServiceProvider {
   @Use() private readonly paths!: Paths;
   @Use() private readonly index!: TraceIndex;
   @Use() private readonly store!: TraceIndexStore;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly sessions?: SessionIndex;
   @Use() private readonly sources?: SessionOrigins;
   @Use() private readonly projectConfig?: ProjectConfigStore;
@@ -38,6 +40,7 @@ export class TraceServiceProvider {
       paths: this.paths,
       index: this.index,
       store: this.store,
+      scopeNodes: this.scopeNodes,
       sessions: this.sessions,
       sources: this.sources,
       projectConfig: this.projectConfig,

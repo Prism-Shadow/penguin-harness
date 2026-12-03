@@ -574,7 +574,7 @@ describe("telegram binding routes and connector loop", () => {
   afterEach(() => {
     // What the case bound goes with it, poll loop and all, and so does the error log it wrote.
     for (const row of t.deps.messagingRepo.listAll()) t.deps.messaging.unbindSession(row.sessionId);
-    t.deps.db.prepare("DELETE FROM error_records").run();
+    t.deps.db.prepare("DELETE FROM scope_error_records").run();
   });
 
   it("PUT saves the token only (masked, bot id extracted, disabled, no poll); blank keeps the stored token", async () => {
@@ -1299,7 +1299,7 @@ describe("telegram binding routes and connector loop", () => {
     expect(t.deps.messaging.statusOf(SID, "telegram").lastDeliveryError?.detail).toContain(
       "chat not found",
     );
-    expect(t.deps.errorsRepo.recent(projectId).map((r) => r.code)).toContain(
+    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId)).map((r) => r.code)).toContain(
       "messaging_send_failed",
     );
   });
@@ -1741,7 +1741,7 @@ describe("telegram binding routes and connector loop", () => {
     // Two requests, one delivery: the refusal cost a retry, not the message.
     expect(fake.allSendCalls()).toBe(2);
     expect(fake.allSends()).toEqual([{ chatId: "42424242", text: raw }]);
-    expect(t.deps.errorsRepo.recent(projectId).map((r) => r.code)).not.toContain(
+    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId)).map((r) => r.code)).not.toContain(
       "messaging_send_failed",
     );
   });

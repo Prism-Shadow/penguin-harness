@@ -21,7 +21,6 @@ import type {
   SessionOrigins,
 } from "@prismshadow/penguin-library-session";
 import type {
-  ServerEvent,
   Access,
   ProjectConfigStore,
   ProjectEvents,
@@ -57,6 +56,7 @@ import type {
   SessionsBatchResponse,
   SubagentMessageResponse,
   RetryNowResponse,
+  ServerEvent,
   TaskCreateResponse,
 } from "../../api/types.js";
 import { compactionThresholdFor } from "../../services/context-breakdown.js";
@@ -178,6 +178,7 @@ import type { AgentConfig, AgentLifecycle } from "../../mechanisms/agents.js";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { LiveStreams } from "@prismshadow/penguin-library-auth/live-streams";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
 import type { OrgService } from "../../runtime/organization/service.js";
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";
@@ -1944,6 +1945,7 @@ export class SessionApiRoutes {
   @Use() private readonly auth!: Auth;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly orgService!: OrgService;
   @Use() private readonly workbenches!: Workbenches;
   @Use() private readonly drafts!: UserDraftsStore;
@@ -2046,6 +2048,7 @@ export class SessionApiRoutes {
     });
     this.agentsRoutes = agentsRoutes({
       agentApi: this.agentApi,
+      scopeNodes: this.scopeNodes,
       agentConfigService,
       agentService: this.agents,
       errorsRepo: this.errorsRepo,
@@ -2070,7 +2073,11 @@ export class SessionApiRoutes {
     this.agentSessionsRoutes = agentSessionsRoutes(sessionsDeps);
     this.sessionsBatchRoutes = sessionsBatchRoutes(sessionsDeps);
     this.sessionsArchiveRoutes = sessionsArchiveRoutes(sessionsDeps);
-    this.usageRoutes = usageRoutes({ access, usageService: this.usage });
+    this.usageRoutes = usageRoutes({
+      access,
+      usageService: this.usage,
+      scopeNodes: this.scopeNodes,
+    });
     this.workspaceFilesRoutes = workspaceFilesRoutes({
       access,
       workspaceFiles: this.workspaceFiles,
@@ -2093,6 +2100,7 @@ export class SessionApiRoutes {
           listingOf: (row, view) => sessionService.listingOf(row, view),
         },
         traceStore: this.traceStore,
+        scopeNodes: this.scopeNodes,
         deleteSession: (row) =>
           deleteSessionTree(deletion, row, (sessionId) =>
             projectEvents.notifyProjectUsers(row.projectId, {

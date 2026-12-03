@@ -188,7 +188,7 @@ describe("AppData", () => {
     // Never created, and said where an administrator looks: the plugin's error record.
     expect(newer.appData).toBeUndefined();
     const recorded = t.deps.errorsRepo
-      .recent(PROJECT, { includeGlobal: true })
+      .recent(t.deps.scopeId(PROJECT), { includeGlobal: true })
       .filter((e) => e.code.startsWith("unsatisfied:"));
     expect(recorded.map((e) => e.code)).toEqual(["unsatisfied:@acme/newer"]);
     expect(recorded[0]!.message).toMatch(/requires\.appData/);

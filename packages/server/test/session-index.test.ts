@@ -777,11 +777,12 @@ describe("session-index", () => {
     const plainSession = await create();
     // The organization caches are the source: a desk row for the employee, a ticket row for
     // a session contributing to one of the organization's tickets.
-    t.deps.orgCacheRepo.syncDeskSessions(projectId, "acme", [
+    const scopeId = t.deps.scopeId(projectId);
+    t.deps.orgCacheRepo.syncDeskSessions(scopeId, "acme", [
       { sessionId: deskSession, agentId: "acme_ceo", current: true },
     ]);
     t.deps.orgCacheRepo.addTicketSession(
-      projectId,
+      scopeId,
       "acme",
       "2026-09-02-site",
       ticketSession,
@@ -835,7 +836,13 @@ describe("session-index", () => {
         lastActiveAt: createdAt,
       });
     }
-    t.deps.orgCacheRepo.addTicketSession(projectId, "acme", "2026-09-02-site", ticket, agentId);
+    t.deps.orgCacheRepo.addTicketSession(
+      t.deps.scopeId(projectId),
+      "acme",
+      "2026-09-02-site",
+      ticket,
+      agentId,
+    );
     const list = async (qs: string) => {
       const res = await api.get(`${base()}${qs}`);
       expect(res.status, qs).toBe(200);

@@ -12,13 +12,6 @@ export abstract class ProjectPaths {
   abstract root: string;
 }
 
-/** The preinstalled built-in modules a new Project lists (PRFC-0030). The server's `PluginModules` satisfies this structurally. */
-@Interface()
-export abstract class ProjectPreinstall {
-  /** Lists the Project's preinstalled built-in modules in its own plugin table, which may re-assemble the App. */
-  abstract preinstall(projectId: string): Promise<void>;
-}
-
 /** The seeds built-in plugins ship for their system apps' data, written once at creation. The server's `AppSeeds` satisfies this structurally. */
 @Interface()
 export abstract class ProjectAppSeeds {
@@ -54,15 +47,4 @@ export interface ProjectChannel {
 export abstract class ProjectChannels {
   /** The user's open user-channel stream, or undefined when none is open. */
   abstract peekUser(userId: string): ProjectChannel | undefined;
-}
-
-/**
- * Where a Project's own folder sits on the data root — the piece of the scope-based layout
- * (PRFC-0029) a ScopeProvider's `resolveLayout` answers with. The server's `DataLayout`
- * satisfies this structurally; the contract lives here because the provider that needs it
- * is this package's, and this package never imports the server.
- */
-@Interface()
-export abstract class ProjectLayoutPort {
-  abstract projectDir(projectId: string): string;
 }

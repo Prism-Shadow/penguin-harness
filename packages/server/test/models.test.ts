@@ -2920,7 +2920,7 @@ describe("preset sync: add new models / restore defaults", () => {
       usage.insert({
         ts: "2026-09-01T03:00:00.000Z",
         date: "2026-09-01",
-        projectId,
+        scopeId: t.deps.scopeId(projectId),
         agentId: "agent",
         sessionId: "session",
         originSessionId: null,

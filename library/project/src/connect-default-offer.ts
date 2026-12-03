@@ -18,7 +18,7 @@
  */
 import { providerInfo } from "@prismshadow/penguin-library-model/model-catalog/catalog";
 import type { DefaultModelOffer } from "@prismshadow/penguin-library-model";
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { ModelRefDto } from "@prismshadow/penguin-core/interfaces";
 
 /** What the rule reads of one write: the group, its key before and after, and the rows before. */
 export interface ConnectDefaultFacts {

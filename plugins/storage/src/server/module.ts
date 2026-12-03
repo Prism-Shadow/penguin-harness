@@ -33,6 +33,7 @@ import type {
   SessionActivity,
   SessionIndex,
   SessionServiceIface,
+  ScopeNodes,
   TraceIndex,
   TraceIndexStore,
 } from "@prismshadow/penguin-server/plugin";
@@ -74,6 +75,7 @@ export class StorageModule {
   @Use() private readonly sessionsRepo!: SessionIndex;
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traceStore!: TraceIndexStore;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly fileReveal!: FileReveal;
   @Bind("StorageModule.routes") routes!: Hono<AppEnv>;
   /** Ends this generation's measurements when it is disposed. */
@@ -117,6 +119,7 @@ export class StorageModule {
       sessions: this.sessionsRepo,
       allProjectIds: () => this.projects.listAll().map((row) => row.projectId),
       traceStore: this.traceStore,
+      scopeNodes: this.scopeNodes,
       listingOf: (row) => sessionService.listingOf(row),
       canAccess: (userId, projectId) => access.canAccess(userId, projectId),
       projectName: async (projectId) => (await this.projectConfig.getName(projectId)) ?? projectId,
@@ -129,6 +132,7 @@ export class StorageModule {
       listingOf: (row, view) => sessionService.listingOf(row, view),
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
+      scopeNodes: this.scopeNodes,
       sessionInUse: (sessionId) => activity.sessionInUse(sessionId),
       agentName,
       scratchpadBytes: (projectId, agentId, sessionId) =>

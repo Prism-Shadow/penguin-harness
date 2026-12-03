@@ -1,7 +1,9 @@
 /**
- * Repo for the projects table: an index of ownership
- * relationships; the display name lives in project_config.toml.
+ * Repo for the projects table: an index of ownership relationships; visibility is governed
+ * by live VFS mount edges in scope_dentries so soft-deleting (unlinking) a Project hides it
+ * without deleting the row or triggering ON DELETE CASCADE.
  */
+import crypto from "node:crypto";
 import type { ProjectRole, Projects } from "../project.js";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Db } from "@prismshadow/penguin-library-db";
@@ -28,32 +30,73 @@ function mapRow(r: Record<string, unknown>): ProjectRow {
 export class ProjectsRepo implements Projects {
   @Use() private readonly db!: Db;
 
+  private ensureProjectDentry(projectId: string, createdAt: string): void {
+    this.db
+      .prepare(
+        "INSERT OR IGNORE INTO scope_inodes (uid, kind, nlink, created_at) VALUES ('root', 'root', 1, ?)",
+      )
+      .run(createdAt);
+    const rootId = Number(
+      (this.db.prepare("SELECT id FROM scope_inodes WHERE uid = 'root'").get() as { id: number })
+        .id,
+    );
+    const hit = this.db
+      .prepare("SELECT 1 FROM scope_dentries WHERE parent_id = ? AND kind = 'project' AND slug = ?")
+      .get(rootId, projectId);
+    if (hit !== undefined) return;
+    const tid = Number(
+      this.db
+        .prepare(
+          "INSERT INTO scope_inodes (uid, kind, nlink, created_at) VALUES (?, 'project', 1, ?)",
+        )
+        .run(`project:${projectId}:${crypto.randomBytes(6).toString("hex")}`, createdAt)
+        .lastInsertRowid,
+    );
+    this.db
+      .prepare(
+        "INSERT OR IGNORE INTO scope_dentries (parent_id, kind, slug, target_id) VALUES (?, 'project', ?, ?)",
+      )
+      .run(rootId, projectId, tid);
+  }
+
   insert(row: ProjectRow): void {
     this.db
       .prepare("INSERT INTO projects (project_id, owner_user_id, created_at) VALUES (?, ?, ?)")
       .run(row.projectId, row.ownerUserId, row.createdAt);
+    this.ensureProjectDentry(row.projectId, row.createdAt);
   }
 
   findById(projectId: string): ProjectRow | null {
-    const r = this.db.prepare("SELECT * FROM projects WHERE project_id = ?").get(projectId);
+    const r = this.db
+      .prepare(
+        `SELECT p.* FROM projects p
+         JOIN scope_dentries d ON d.kind = 'project' AND d.slug = p.project_id
+         WHERE p.project_id = ?`,
+      )
+      .get(projectId);
     return r ? mapRow(r) : null;
   }
 
-  /** All Projects (used by the scheduler's reconciliation scan), ascending by creation time. */
+  /** All live Projects (used by the scheduler's reconciliation scan), ascending by creation time. */
   listAll(): ProjectRow[] {
     const rows = this.db
-      .prepare("SELECT * FROM projects ORDER BY created_at ASC, project_id ASC")
+      .prepare(
+        `SELECT p.* FROM projects p
+         JOIN scope_dentries d ON d.kind = 'project' AND d.slug = p.project_id
+         ORDER BY p.created_at ASC, p.project_id ASC`,
+      )
       .all();
     return rows.map((r) => mapRow(r as Record<string, unknown>));
   }
 
-  /** Projects owned by or shared with the current user (including their role), ascending by creation time. */
+  /** Live Projects owned by or shared with the current user (including their role). */
   listAccessible(userId: string): AccessibleProjectRow[] {
     const rows = this.db
       .prepare(
         `SELECT p.project_id, p.owner_user_id, p.created_at,
                 CASE WHEN p.owner_user_id = :uid THEN 'owner' ELSE 'member' END AS role
          FROM projects p
+         JOIN scope_dentries d ON d.kind = 'project' AND d.slug = p.project_id
          WHERE p.owner_user_id = :uid
             OR EXISTS (SELECT 1 FROM project_members m
                        WHERE m.project_id = p.project_id AND m.user_id = :uid)
@@ -66,15 +109,23 @@ export class ProjectsRepo implements Projects {
     }));
   }
 
-  /** All Projects owned by a given user (used for cascading cleanup when an admin deletes a user). */
+  /** All live Projects owned by a given user. */
   listByOwner(userId: string): ProjectRow[] {
     const rows = this.db
-      .prepare("SELECT * FROM projects WHERE owner_user_id = ? ORDER BY created_at ASC")
+      .prepare(
+        `SELECT p.* FROM projects p
+         JOIN scope_dentries d ON d.kind = 'project' AND d.slug = p.project_id
+         WHERE p.owner_user_id = ?
+         ORDER BY p.created_at ASC`,
+      )
       .all(userId);
     return rows.map(mapRow);
   }
 
   delete(projectId: string): void {
+    this.db
+      .prepare("DELETE FROM scope_dentries WHERE kind = 'project' AND slug = ?")
+      .run(projectId);
     this.db.prepare("DELETE FROM projects WHERE project_id = ?").run(projectId);
   }
 }

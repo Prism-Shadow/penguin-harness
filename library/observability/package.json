@@ -65,10 +65,10 @@
   "dependencies": {
     "@prismshadow/penguin-core": "workspace:*",
     "@prismshadow/penguin-library-agent-api": "workspace:*",
+    "@prismshadow/penguin-library-scope": "workspace:*",
     "@prismshadow/penguin-library-db": "workspace:*",
     "@prismshadow/penguin-library-http": "workspace:*",
     "@prismshadow/penguin-library-model": "workspace:*",
-    "@prismshadow/penguin-library-project": "workspace:*",
     "@prismshadow/penguin-library-trace": "workspace:*"
   },
   "devDependencies": {

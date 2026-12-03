@@ -30,6 +30,7 @@ import {
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SchedulesRepo } from "@prismshadow/penguin-library-session/repos/schedules";
+import { ScopeNodesRepo } from "../src/services/scope-nodes.js";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
 import type { ErrorRecordArgs } from "@prismshadow/penguin-library-observability";
@@ -50,6 +51,7 @@ describe("scheduler", () => {
   let root: string;
   let db: ReturnType<typeof openDatabase>;
   let repo: SchedulesRepo;
+  let sid: number;
   let sessions: SessionsRepo;
   let nowMs: number;
   let busy: Set<string>;
@@ -83,6 +85,8 @@ describe("scheduler", () => {
     });
     const projects = wire(ProjectsRepo, { db: db });
     projects.insert({ projectId: P, ownerUserId: "owner_a", createdAt: "2026-07-16T00:00:00Z" });
+    const scopeNodes = wire(ScopeNodesRepo, { db: db });
+    sid = scopeNodes.ensure([{ kind: "project", id: P }]).id;
     repo = wire(SchedulesRepo, { db: db });
     sessions = wire(SessionsRepo, { db: db });
     nowMs = T0;
@@ -96,6 +100,7 @@ describe("scheduler", () => {
     scheduler = wire(Scheduler, {
       paths: { root },
       repo,
+      scopeNodes,
       projects,
       sessions,
       runner: {
@@ -205,7 +210,7 @@ describe("scheduler", () => {
       projectConfigPath(root, P),
     ]);
     await scheduler.tickOnce(); // First look: populates the gate caches (this pass reads).
-    expect(repo.find(P, A, "cached")).not.toBeNull();
+    expect(repo.find(sid, A, "cached")).not.toBeNull();
 
     const fileReads = scheduler.files.counters.fileReads;
     const dirScans = scheduler.files.counters.dirScans;
@@ -230,7 +235,7 @@ describe("scheduler", () => {
       `session_id = "session-1"`,
     ]);
     await scheduler.tickOnce();
-    expect(repo.find(P, A, "added")).not.toBeNull();
+    expect(repo.find(sid, A, "added")).not.toBeNull();
     expect(scheduler.files.counters.dirScans).toBe(dirScans + 1);
   });
 
@@ -299,7 +304,7 @@ describe("scheduler", () => {
     await scheduler.tickOnce(); // The same slot doesn't fire twice.
     expect(started).toHaveLength(1);
 
-    const state = repo.find(P, A, "report");
+    const state = repo.find(sid, A, "report");
     expect(state?.lastFiredAt).toBe(iso(T0 + 30 * MIN));
   });
 
@@ -321,7 +326,7 @@ describe("scheduler", () => {
       if (event.type !== "schedule_fired") return;
       seenAtEvent = {
         inSchedule: inSchedule("future"),
-        hasRunState: repo.find(P, A, "future") !== null,
+        hasRunState: repo.find(sid, A, "future") !== null,
       };
     };
     nowMs = T0 + 11 * MIN;
@@ -334,7 +339,7 @@ describe("scheduler", () => {
     expect(await fs.readFile(path.join(expiredDir(), "future.toml"), "utf8")).toBe(
       lines.join("\n"),
     );
-    expect(repo.find(P, A, "future")).toBeNull();
+    expect(repo.find(sid, A, "future")).toBeNull();
     expect(await listed()).toEqual([]);
 
     nowMs = T0 + 60 * MIN;
@@ -353,7 +358,7 @@ describe("scheduler", () => {
     expect(await scheduler.listAgent(P, A)).toEqual({ entries: [], invalid: [] });
     expect(await archived()).toEqual(["stale.toml"]);
     expect(inSchedule("stale")).toBe(false);
-    expect(repo.find(P, A, "stale")).toBeNull();
+    expect(repo.find(sid, A, "stale")).toBeNull();
     expect(started).toHaveLength(0);
   });
 
@@ -375,7 +380,7 @@ describe("scheduler", () => {
     nowMs = T0 + 21 * MIN;
     await scheduler.tickOnce();
     expect(await archived()).toEqual(["window.toml"]);
-    expect(repo.find(P, A, "window")).toBeNull();
+    expect(repo.find(sid, A, "window")).toBeNull();
     expect(await listed()).toEqual([]);
   });
 
@@ -407,7 +412,7 @@ describe("scheduler", () => {
     expect(started.map((s) => s.sessionId)).toEqual(["session-1"]);
     expect(events.map((e) => e.event.type)).toEqual(["schedule_queued", "schedule_fired"]);
     expect(await archived()).toEqual(["late.toml"]);
-    expect(repo.find(P, A, "late")).toBeNull();
+    expect(repo.find(sid, A, "late")).toBeNull();
   });
 
   it("disabled and invalid tasks stay listed, even once their time has passed", async () => {
@@ -433,7 +438,7 @@ describe("scheduler", () => {
     await scheduler.tickOnce();
     expect(await listed()).toEqual(["ghost", "paused"]);
     expect(await archived()).toEqual([]);
-    expect(repo.find(P, A, "ghost")?.invalidReason).toBe("session_missing");
+    expect(repo.find(sid, A, "ghost")?.invalidReason).toBe("session_missing");
     expect(started).toHaveLength(0);
   });
 
@@ -549,7 +554,7 @@ describe("scheduler", () => {
     nowMs = T0 + 4 * MIN;
     await scheduler.tickOnce(); // Slot arrives: Session doesn't exist → invalidated.
     expect(errors.some((e) => e.code === "schedule_session_missing")).toBe(true);
-    expect(repo.find(P, A, "ghost")?.invalidReason).toBe("session_missing");
+    expect(repo.find(sid, A, "ghost")?.invalidReason).toBe("session_missing");
 
     nowMs = T0 + 9 * MIN;
     await scheduler.tickOnce(); // No further attempts while invalid.
@@ -566,7 +571,7 @@ describe("scheduler", () => {
     ]);
     nowMs = T0 + 14 * MIN;
     await scheduler.tickOnce();
-    expect(repo.find(P, A, "ghost")?.invalidReason).toBeNull();
+    expect(repo.find(sid, A, "ghost")?.invalidReason).toBeNull();
     expect(started.map((s) => s.sessionId)).toEqual(["session-2"]);
   });
 
@@ -582,11 +587,11 @@ describe("scheduler", () => {
     nowMs = T0 + 30 * MIN;
     await scheduler.tickOnce();
     expect(started).toHaveLength(0);
-    expect(repo.find(P, A, "off")).not.toBeNull();
+    expect(repo.find(sid, A, "off")).not.toBeNull();
 
     await fs.unlink(path.join(scheduleDir(root, P, A), "off.toml"));
     await scheduler.tickOnce();
-    expect(repo.find(P, A, "off")).toBeNull();
+    expect(repo.find(sid, A, "off")).toBeNull();
   });
 
   it("new-Session mode: every trigger opens a fresh session and sends (passing workspace through)", async () => {
@@ -649,7 +654,7 @@ describe("scheduler", () => {
     await scheduler.tickOnce();
     expect(created).toHaveLength(0);
     expect(started).toHaveLength(0);
-    expect(repo.find(P, A, "legacy")).toBeNull();
+    expect(repo.find(sid, A, "legacy")).toBeNull();
     const recorded = errors.filter((e) => e.code === "schedule_invalid_file");
     expect(recorded.length).toBeGreaterThan(0);
     expect((recorded[0]?.err as Error).message).toContain("given together");

@@ -313,7 +313,7 @@ describe("trace-service", () => {
           rows.insert({
             ts: at,
             date: at.slice(0, 10),
-            projectId: P,
+            scopeId: 1,
             agentId: A,
             sessionId: S,
             originSessionId: null,
@@ -328,10 +328,11 @@ describe("trace-service", () => {
         const center = wire(UsageService, {
           usage: rows,
           errors: wire(ErrorsRepo, { db }),
-          lookupPricing: lookup,
+          lookupPricing: (_sid: number, provider: string, modelId: string) =>
+            lookup(P, provider, modelId),
           clock: { now: () => new Date() },
         });
-        const res = await center.query(P, { groupBy: "session" });
+        const res = await center.query(1, { groupBy: "session" });
         const row = res.groups.find((g) => g.key === S);
         expect(row?.cost).toBeCloseTo(a.cost!, 12);
         for (const k of ["cacheRead", "cacheWrite", "output"] as const) {

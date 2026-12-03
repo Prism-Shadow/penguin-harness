@@ -449,7 +449,7 @@ describe("qq binding routes and the passive reply budget", () => {
   afterEach(() => {
     // What the case bound goes with it, gateway and all, and so does the error log it wrote.
     for (const row of t.deps.messagingRepo.listAll()) t.deps.messaging.unbindSession(row.sessionId);
-    t.deps.db.prepare("DELETE FROM error_records").run();
+    t.deps.db.prepare("DELETE FROM scope_error_records").run();
   });
 
   // —— Routes ——————————————————————————————————————————————————————————————
@@ -698,7 +698,9 @@ describe("qq binding routes and the passive reply budget", () => {
     );
     await fake.lastGateway().fire(c2cText("go", "msg_md_nobody"));
     await waitFor(() =>
-      t.deps.errorsRepo.recent(projectId).some((r) => r.code === "messaging_send_failed"),
+      t.deps.errorsRepo
+        .recent(t.deps.scopeId(projectId))
+        .some((r) => r.code === "messaging_send_failed"),
     );
     expect(fake.allSends()).toEqual([]);
   });
@@ -904,7 +906,7 @@ describe("qq binding routes and the passive reply budget", () => {
       fileName: "xx.md",
       data: "notes",
     });
-    expect(t.deps.errorsRepo.recent(projectId)).toEqual([]);
+    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId))).toEqual([]);
   });
 
   it("a picture is registered as file_type 1, in a group as well as a single chat", async () => {
@@ -949,7 +951,7 @@ describe("qq binding routes and the passive reply budget", () => {
     await waitFor(() => fake.allSends().length === 2);
     expect(fake.clients.flatMap((c) => c.uploads).map((u) => u.fileType)).toEqual([4]);
     expect(fake.allSends()[1]).toMatchObject({ fileInfo: "file_info_1" });
-    expect(t.deps.errorsRepo.recent(projectId)).toEqual([]);
+    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId))).toEqual([]);
   });
 
   it("a platform refusal leaves a note in the chat AND an error record, never a silent drop", async () => {
@@ -969,7 +971,9 @@ describe("qq binding routes and the passive reply budget", () => {
       "[File not sent 文件未发送: report.zip — Upload failed: 上传文件超过大小限制 (code 850031)]",
     );
     await waitFor(() =>
-      t.deps.errorsRepo.recent(projectId).some((r) => r.code === "messaging_file_send_failed"),
+      t.deps.errorsRepo
+        .recent(t.deps.scopeId(projectId))
+        .some((r) => r.code === "messaging_file_send_failed"),
     );
   });
 
@@ -988,7 +992,9 @@ describe("qq binding routes and the passive reply budget", () => {
     await fs.writeFile(path.join(ws, "xx.md"), "notes");
     await fake.lastGateway().fire(c2cText("go", "msg_full"));
     await waitFor(() =>
-      t.deps.errorsRepo.recent(projectId).some((r) => r.code === "messaging_file_send_failed"),
+      t.deps.errorsRepo
+        .recent(t.deps.scopeId(projectId))
+        .some((r) => r.code === "messaging_file_send_failed"),
     );
     await waitFor(() => fake.allSends().length === 4);
     expect(fake.clients.flatMap((c) => c.uploads)).toEqual([]);
@@ -998,7 +1004,9 @@ describe("qq binding routes and the passive reply budget", () => {
     expect(last.msgSeq).toBe(4);
     expect(last.content).toContain("five xx.md");
     expect(last.content).toContain("[File not sent 文件未发送: xx.md —");
-    expect(t.deps.errorsRepo.recent(projectId).map(({ kind }) => kind)).toEqual(["expected"]);
+    expect(t.deps.errorsRepo.recent(t.deps.scopeId(projectId)).map(({ kind }) => kind)).toEqual([
+      "expected",
+    ]);
   });
 
   // —— Nothing to reply to ——————————————————————————————————————————————————

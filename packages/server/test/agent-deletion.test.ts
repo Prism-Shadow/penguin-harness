@@ -49,17 +49,17 @@ function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
       return { deletionId: `${agentId}-1`, agentId, phase: "counting", total: 0, removed: 0 };
     },
   };
-  const rows = { deleteByAgent: () => {} };
+  const rows = { deleteByAgent: () => {}, deleteBySessions: () => {}, listByAgent: () => [] };
   const deps = {
     manager,
     agentService,
     workbenches: { releaseAgent: async () => {} },
     drafts: rows,
     sessionsRepo: rows,
-    traceIndex: { removeAgent: () => {} },
-    schedulesRepo: rows,
-    errorsRepo: rows,
-    agentApi: rows,
+    removeAgentTraces: () => {},
+    deleteAgentSchedules: () => rows.deleteByAgent(),
+    deleteAgentErrors: () => rows.deleteByAgent(),
+    deleteAgentApi: () => rows.deleteByAgent(),
   };
   return { deps, moved, deleting };
 }

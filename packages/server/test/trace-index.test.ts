@@ -56,10 +56,12 @@ function meta(sessionId: string, over: Partial<SessionMetaPayload> = {}): Sessio
 describe("trace-index", () => {
   let root: string;
   let h: ReturnType<typeof makeTraceHarness>;
+  let sid: number;
 
   beforeEach(async () => {
     root = await makeTempRoot();
     h = makeTraceHarness(root);
+    sid = h.scopeNodes.ensure([{ kind: "project", id: P }]).id;
   });
   afterEach(async () => {
     h.close();
@@ -72,8 +74,8 @@ describe("trace-index", () => {
       userText("你好，请检查代码"),
     ]);
     await backdate(tracesRoot(root), path.join(tracesRoot(root), "2026-07-05"));
-    await h.traceIndex.reconcileAgent(P, A);
-    const rows = h.traceIndex.repo.listFilesByAgent(P, A);
+    await h.traceIndex.reconcileAgent(sid, A);
+    const rows = h.traceIndex.repo.listFilesByAgent(sid, A);
     expect(
       rows.map((r) => ({ sessionId: r.sessionId, fileIndex: r.fileIndex, date: r.date })),
     ).toEqual([{ sessionId: S1, fileIndex: 1, date: "2026-07-05" }]);
@@ -92,8 +94,8 @@ describe("trace-index", () => {
     // only one date dir exists here. Without this the hot path could grow silently.
     const scans = h.traceIndex.counters.dirScans;
     const gate = h.traceIndex.counters.gateStats;
-    await h.traceIndex.reconcileAgent(P, A);
-    await h.traceIndex.reconcileAgent(P, A);
+    await h.traceIndex.reconcileAgent(sid, A);
+    await h.traceIndex.reconcileAgent(sid, A);
     expect(h.traceIndex.counters.dirScans).toBe(scans);
     expect(h.traceIndex.counters.headReads).toBe(1);
     expect(h.traceIndex.counters.gateStats).toBe(gate + 2 * (1 + 1));
@@ -103,8 +105,8 @@ describe("trace-index", () => {
       sessionMeta(meta(S2)),
       userText("second session"),
     ]);
-    await h.traceIndex.reconcileAgent(P, A);
-    expect(h.traceIndex.repo.listFilesByAgent(P, A)).toHaveLength(2);
+    await h.traceIndex.reconcileAgent(sid, A);
+    expect(h.traceIndex.repo.listFilesByAgent(sid, A)).toHaveLength(2);
     expect(h.traceIndex.counters.dirScans).toBe(scans + 1);
     expect(h.traceIndex.repo.getSession(S2)?.metaRead).toBe(true);
   });
@@ -119,14 +121,14 @@ describe("trace-index", () => {
       path.join(tracesRoot(root), "2026-07-05"),
       path.join(tracesRoot(root), "2026-07-06"),
     );
-    await h.traceIndex.reconcileAgent(P, A);
-    expect(h.traceIndex.repo.listFilesBySession(P, A, S1)).toHaveLength(1);
+    await h.traceIndex.reconcileAgent(sid, A);
+    expect(h.traceIndex.repo.listFilesBySession(sid, A, S1)).toHaveLength(1);
 
     // Compaction rotate: new shard in the OLD date dir (2026-07-05), not the newest (2026-07-06).
     await writeTraceFile(root, P, A, "2026-07-05", S1, 2, [userText("post-compaction turn")]);
-    await h.traceIndex.reconcileAgent(P, A);
+    await h.traceIndex.reconcileAgent(sid, A);
     // The gate must catch the change in the non-newest dir and register the new shard.
-    expect(h.traceIndex.repo.listFilesBySession(P, A, S1)).toHaveLength(2);
+    expect(h.traceIndex.repo.listFilesBySession(sid, A, S1)).toHaveLength(2);
 
     // The newest dir is gated FIRST and short-circuits: with the tree quiet again, a
     // change confined to the newest dir must settle the gate in one date-dir stat, so
@@ -136,11 +138,11 @@ describe("trace-index", () => {
       path.join(tracesRoot(root), "2026-07-05"),
       path.join(tracesRoot(root), "2026-07-06"),
     );
-    await h.traceIndex.reconcileAgent(P, A);
+    await h.traceIndex.reconcileAgent(sid, A);
     const gate = h.traceIndex.counters.gateStats;
     await writeTraceFile(root, P, A, "2026-07-06", S2, 2, [userText("newest dir moves")]);
-    await h.traceIndex.reconcileAgent(P, A);
-    expect(h.traceIndex.repo.listFilesBySession(P, A, S2)).toHaveLength(2);
+    await h.traceIndex.reconcileAgent(sid, A);
+    expect(h.traceIndex.repo.listFilesBySession(sid, A, S2)).toHaveLength(2);
     expect(h.traceIndex.counters.gateStats).toBe(gate + 2); // root + newest only
   });
 
@@ -156,16 +158,16 @@ describe("trace-index", () => {
       path.join(tracesRoot(root), "2026-07-01"),
       path.join(tracesRoot(root), "2026-07-05"),
     );
-    await h.traceIndex.reconcileAgent(P, A);
-    expect(h.traceIndex.repo.listFilesByAgent(P, A)).toHaveLength(2);
+    await h.traceIndex.reconcileAgent(sid, A);
+    expect(h.traceIndex.repo.listFilesByAgent(sid, A)).toHaveLength(2);
 
     // External writer appends a SECOND shard into the old dir: neither gated mtime
     // (root / newest dir) moves. Backdating the old dir again keeps its change invisible
     // even to a freshness-triggered re-diff — the pure gate blind spot.
     await writeTraceFile(root, P, A, "2026-07-01", OLD, 2, [userText("late arrival")]);
     await backdate(tracesRoot(root), path.join(tracesRoot(root), "2026-07-01"));
-    await h.traceIndex.reconcileAgent(P, A);
-    expect(h.traceIndex.repo.listFilesBySession(P, A, OLD)).toHaveLength(1); // gate blind spot
+    await h.traceIndex.reconcileAgent(sid, A);
+    expect(h.traceIndex.repo.listFilesBySession(sid, A, OLD)).toHaveLength(1); // gate blind spot
 
     // A consumer that misses must force-reconcile and retry rather than 404: the
     // service's listTraceFiles goes through locateAll, which does exactly that when the
@@ -177,7 +179,7 @@ describe("trace-index", () => {
     const files = await h.service.listTraceFiles(P, A, LATE);
     expect(files.map((f) => f.index)).toEqual([1]);
     // The forced pass also swept in the other blind-spot shard.
-    expect(h.traceIndex.repo.listFilesBySession(P, A, OLD)).toHaveLength(2);
+    expect(h.traceIndex.repo.listFilesBySession(sid, A, OLD)).toHaveLength(2);
   });
 
   it("import registers synchronously (rows + facts, no re-read); Session delete removes files and rows", async () => {
@@ -193,18 +195,18 @@ describe("trace-index", () => {
     expect(res).toEqual({ sessionId: IMP, index: 1, date: "2026-07-03" });
     // Registered without any head-read (the records were already in memory).
     expect(h.traceIndex.counters.headReads).toBe(headReads);
-    expect(h.traceIndex.repo.listFilesBySession(P, A, IMP)).toHaveLength(1);
+    expect(h.traceIndex.repo.listFilesBySession(sid, A, IMP)).toHaveLength(1);
     const facts = h.traceIndex.repo.getSession(IMP);
     expect(facts?.source).toBe("schedule");
     expect(facts?.workspace).toBe("/ws/imp");
     expect(facts?.title).toBe("imported prompt");
 
     await h.service.deleteSessionTraces(P, A, IMP);
-    expect(h.traceIndex.repo.listFilesBySession(P, A, IMP)).toEqual([]);
+    expect(h.traceIndex.repo.listFilesBySession(sid, A, IMP)).toEqual([]);
     expect(h.traceIndex.repo.getSession(IMP)).toBeNull();
     // The files are gone from disk too, and a fresh reconcile does not resurrect rows.
-    await h.traceIndex.reconcileAgent(P, A, { force: true });
-    expect(h.traceIndex.repo.listFilesBySession(P, A, IMP)).toEqual([]);
+    await h.traceIndex.reconcileAgent(sid, A, { force: true });
+    expect(h.traceIndex.repo.listFilesBySession(sid, A, IMP)).toEqual([]);
   });
 
   it("reads a cache row registered before the source was required: NULL as no recorded source, benchmark as cli", async () => {
@@ -214,7 +216,7 @@ describe("trace-index", () => {
     // index row's to say (readRecordedSource).
     const row = {
       sessionId: S1,
-      projectId: P,
+      scopeId: sid,
       agentId: A,
       workspace: "/ws/one",
       title: null,
@@ -232,16 +234,16 @@ describe("trace-index", () => {
   it("externally deleted files and date dirs fall out of the index on the next changed-dir pass", async () => {
     await writeTraceFile(root, P, A, "2026-07-05", S1, 1, [userText("a")]);
     await writeTraceFile(root, P, A, "2026-07-05", S1, 2, [userText("b")]);
-    await h.traceIndex.reconcileAgent(P, A);
-    expect(h.traceIndex.repo.listFilesBySession(P, A, S1)).toHaveLength(2);
+    await h.traceIndex.reconcileAgent(sid, A);
+    expect(h.traceIndex.repo.listFilesBySession(sid, A, S1)).toHaveLength(2);
 
     const dir = path.join(root, "projects", P, "agents", A, "traces", "2026-07-05");
     await fs.rm(path.join(dir, `${S1}_002.jsonl`));
-    await h.traceIndex.reconcileAgent(P, A); // the dir's mtime moved: rescanned
-    expect(h.traceIndex.repo.listFilesBySession(P, A, S1).map((r) => r.fileIndex)).toEqual([1]);
+    await h.traceIndex.reconcileAgent(sid, A); // the dir's mtime moved: rescanned
+    expect(h.traceIndex.repo.listFilesBySession(sid, A, S1).map((r) => r.fileIndex)).toEqual([1]);
 
     await fs.rm(dir, { recursive: true });
-    await h.traceIndex.reconcileAgent(P, A); // the root's mtime moved: date dir purged
-    expect(h.traceIndex.repo.listFilesByAgent(P, A)).toEqual([]);
+    await h.traceIndex.reconcileAgent(sid, A); // the root's mtime moved: date dir purged
+    expect(h.traceIndex.repo.listFilesByAgent(sid, A)).toEqual([]);
   });
 });

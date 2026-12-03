@@ -27,6 +27,8 @@ export interface ScopeProviderContribution {
 export interface ScopeLifecycleContribution {
   /** A display label the cascade's outcome and logs name the participant by. */
   label: string;
+  /** Optional ascending execution order (default 100; ties preserve contribution order). */
+  order?: number;
 }
 
 /**
@@ -65,6 +67,12 @@ export abstract class ScopeRegistry {
   abstract providers(): ReadonlyArray<Readonly<RegisteredScopeProvider>>;
   /** The provider owning one dimension, or undefined when none registered it. */
   abstract providerOf(kind: string): ScopeProvider | undefined;
+  /**
+   * The server's own bare scope (`{ serverId }`, no containers), from the ServerIdentity —
+   * the root every scope address hangs from. Null when no identity answered (the root's
+   * record could not be read or written): the caller treats that as "change nothing".
+   */
+  abstract rootScope(): Scope | null;
   /** Parses a canonical scope text and validates it against the registered dimensions. */
   abstract parse(text: string): Scope;
   /** Validates a scope: well-formed, and every dimension registered with the id well-formed for it. */
@@ -75,9 +83,20 @@ export abstract class ScopeRegistry {
   abstract layout(scope: Scope): Promise<ScopeLayout | null>;
 }
 
+/** The registry's root options, from the ServerIdentity the server assembly provides. */
+export interface ScopeRegistryRootOptions {
+  /** The server's own bare scope; null or absent when no identity answered. */
+  rootScope?: Scope | null;
+  /** The bare scope's layout — the data root itself; absent when no data root answered. */
+  rootLayout?: ScopeLayout | null;
+}
+
 /** The default registry: the registered providers, composed. */
 export class DefaultScopeRegistry implements ScopeRegistry {
-  constructor(private readonly entries: RegisteredScopeProvider[]) {
+  constructor(
+    private readonly entries: RegisteredScopeProvider[],
+    private readonly root: ScopeRegistryRootOptions = {},
+  ) {
     const seen = new Map<string, string>();
     for (const entry of entries) {
       const prior = seen.get(entry.kind);
@@ -97,6 +116,10 @@ export class DefaultScopeRegistry implements ScopeRegistry {
 
   providerOf(kind: string): ScopeProvider | undefined {
     return this.entries.find((entry) => entry.kind === kind)?.provider;
+  }
+
+  rootScope(): Scope | null {
+    return this.root.rootScope ?? null;
   }
 
   parse(text: string): Scope {
@@ -145,6 +168,9 @@ export class DefaultScopeRegistry implements ScopeRegistry {
 
   async layout(scope: Scope): Promise<ScopeLayout | null> {
     const containers = await this.resolveContainers(scope);
+    // The bare server root has no container to ask a provider for: its folder is the data
+    // root itself, which the server assembly answered for at registration.
+    if (containers.length === 0) return this.root.rootLayout ?? null;
     for (let i = containers.length - 1; i >= 0; i--) {
       const container = containers[i]!;
       const provider = this.providerOf(container.kind);

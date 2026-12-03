@@ -40,10 +40,10 @@ function provider(): ProjectScopeProvider {
   return new ProjectScopeProvider({ projects: fakeProjects(ROWS) });
 }
 
-function registryWithProject(withLayout?: { projectDir: (projectId: string) => string }) {
+function registryWithProject(root = "/data") {
   const scopeProvider = new ProjectScopeProvider({
     projects: fakeProjects(ROWS),
-    layout: withLayout,
+    root,
   });
   const registry = new DefaultScopeRegistry([
     {
@@ -93,18 +93,15 @@ describe("ProjectScopeProvider.resolve", () => {
 });
 
 describe("ProjectScopeProvider.resolveLayout", () => {
-  it("answers the Project folder from the layout port, container in hand", async () => {
-    const dirs = new Map<string, string>([["penguin", "/data/projects/penguin"]]);
-    const { scopeProvider } = registryWithProject({
-      projectDir: (projectId) => dirs.get(projectId) ?? "/data/projects/none",
-    });
+  it("answers the Project folder from the repo's path rule over the bound root", async () => {
+    const { scopeProvider } = registryWithProject("/data");
     expect(await scopeProvider.resolveLayout({ kind: "project", id: "penguin" }, [])).toEqual({
       dir: "/data/projects/penguin",
     });
   });
 
-  it("answers null when no layout port is wired", async () => {
-    expect(await provider().resolveLayout({ kind: "project", id: "penguin" }, [])).toBeNull();
+  it("answers null for a container of another kind", async () => {
+    expect(await provider().resolveLayout({ kind: "org", id: "acme" }, [])).toBeNull();
   });
 });
 
@@ -119,9 +116,7 @@ describe("through the registry and the lifecycle, as the tree composes them", ()
   });
 
   it("hands the parent prefix to resolve and layout: empty for the first container", async () => {
-    const { registry, scopeProvider } = registryWithProject({
-      projectDir: () => "/data/projects/penguin",
-    });
+    const { registry, scopeProvider } = registryWithProject("/data");
     const seen: unknown[] = [];
     const original = scopeProvider.resolve.bind(scopeProvider);
     (scopeProvider as { resolve: typeof original }).resolve = async (container, prefix) => {
@@ -186,7 +181,7 @@ describe("through the registry and the lifecycle, as the tree composes them", ()
   });
 
   it("still answers for the scope's layout through the same provider", async () => {
-    const { scopeProvider } = registryWithProject({ projectDir: () => "/data/projects/penguin" });
+    const { scopeProvider } = registryWithProject("/data");
     const scope: Scope = scopeOf(SERVER, [{ kind: "project", id: "penguin" }]);
     expect(await scopeProvider.resolveLayout(scope.containers[0]!, [])).toEqual({
       dir: "/data/projects/penguin",

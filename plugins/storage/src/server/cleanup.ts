@@ -36,6 +36,7 @@ import type {
   SessionCategory,
   SessionIndex,
   SessionRow,
+  ScopeNodes,
   TraceIndexStore,
 } from "@prismshadow/penguin-server/plugin";
 import type {
@@ -74,6 +75,7 @@ export interface StorageCleanupDeps {
   /** Every Project the index holds: each one's rows are read for the Workspaces they point at. */
   allProjectIds(): string[];
   traceStore: Pick<TraceIndexStore, "listFilesBySession">;
+  scopeNodes: Pick<ScopeNodes, "walk">;
   /** The listing rule's answer for a row (SessionService.listingOf): null for a subagent or desk. */
   listingOf(row: SessionRow): Promise<SessionCategory | null>;
   canAccess(userId: string, projectId: string): boolean;
@@ -215,7 +217,11 @@ export class StorageCleanupService {
     if (!isValidId(sessionId)) return null;
     const row = this.deps.sessions.findById(sessionId);
     if (row === null) {
-      if (this.deps.traceStore.listFilesBySession(projectId, agentId, sessionId).length > 0) {
+      const sid = this.deps.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
+      if (
+        sid !== undefined &&
+        this.deps.traceStore.listFilesBySession(sid, agentId, sessionId).length > 0
+      ) {
         return null;
       }
       return now - size.newestMs >= ORPHAN_GRACE_MS ? { reason: "orphan" } : null;

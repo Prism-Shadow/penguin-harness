@@ -9,6 +9,7 @@ import { agentTracesRoutes } from "../http/routes/agent-traces.js";
 import { agentApiRoutes } from "../http/routes/agent-api.js";
 import { agentAvatarRoutes } from "../http/routes/agent-avatar.js";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { AgentConfig, AgentLifecycle, Memory, Snapshots } from "../mechanisms/agents.js";
 import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
 import type { Settings } from "@prismshadow/penguin-library-setting";
@@ -71,6 +72,7 @@ export class AgentRoutes {
   @Use() private readonly snapshots!: Snapshots;
   @Use() private readonly traces!: Traces;
   @Use() private readonly agentApi!: AgentApi;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly clock!: Clock;
   @Use() private readonly settings!: Settings;
@@ -94,6 +96,7 @@ export class AgentRoutes {
     const clock = this.clock;
     this.apiRoutes = agentApiRoutes({
       agentApi: this.agentApi,
+      scopeNodes: this.scopeNodes,
       projectConfig: this.projectConfig,
       agentConfigService,
       access,
@@ -115,6 +118,7 @@ export class AgentRoutes {
       workbenches: this.workbenches,
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
+      scopeNodes: this.scopeNodes,
       sessions: this.sessions,
       now: () => clock.now(),
     });

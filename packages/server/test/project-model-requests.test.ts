@@ -114,7 +114,7 @@ describe("requests to a Project model outside a chat turn", () => {
   const rows = (): UsageRow[] =>
     t.deps.db
       .prepare(
-        "SELECT session_id, agent_id, purpose, cache_read, cache_write, output, status FROM usage_records WHERE purpose IS NOT NULL ORDER BY id",
+        "SELECT session_id, agent_id, purpose, cache_read, cache_write, output, status FROM scope_usage_records WHERE purpose IS NOT NULL ORDER BY id",
       )
       .all() as unknown as UsageRow[];
   const lastRow = (): UsageRow | undefined => rows().at(-1);
@@ -183,7 +183,7 @@ describe("requests to a Project model outside a chat turn", () => {
       },
     ]);
     const cost = await t.deps.usageService.costBySession(
-      PROJECT,
+      t.deps.scopeId(PROJECT),
       [sessionId],
       "2000-01-01T00:00:00.000Z",
       "2100-01-01T00:00:00.000Z",

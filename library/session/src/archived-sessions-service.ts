@@ -25,6 +25,7 @@
  * Moved from the server's services (services+http+cli restack S14) with the archive DTOs; the
  * server keeps the routes and re-exports the shapes.
  */
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionCategory, TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import { isPageSource } from "@prismshadow/amsp";
 import type { SessionSource } from "@prismshadow/amsp";
@@ -164,6 +165,7 @@ export interface ArchivedSessionsDeps {
   };
   /** The Trace index's per-Session facts: the first-prompt title of a row that has none. */
   traceStore: Pick<TraceIndexStore, "listSessionsByAgent">;
+  scopeNodes: Pick<ScopeNodes, "walk">;
   /** Deletes one Session the way DELETE /api/sessions/:id does (children and events included). */
   deleteSession(row: SessionRow): Promise<void>;
   /** A Session's run status: a filter's delete leaves a running one alone. */
@@ -634,13 +636,17 @@ export class ArchivedSessionsService {
     for (const agentId of agentIds) {
       const archived = await this.deps.sessionService.archivedRows(projectId, agentId, view);
       if (archived.length === 0) continue;
-      const titles = archived.some((a) => a.row.title === null)
-        ? new Map(
-            this.deps.traceStore
-              .listSessionsByAgent(projectId, agentId)
-              .map((facts) => [facts.sessionId, facts.title]),
-          )
-        : null;
+      const scopeId = archived.some((a) => a.row.title === null)
+        ? this.deps.scopeNodes.walk([{ kind: "project", id: projectId }])?.id
+        : undefined;
+      const titles =
+        scopeId !== undefined
+          ? new Map(
+              this.deps.traceStore
+                .listSessionsByAgent(scopeId, agentId)
+                .map((facts) => [facts.sessionId, facts.title]),
+            )
+          : null;
       for (const entry of archived) {
         out.push({
           ...entry,

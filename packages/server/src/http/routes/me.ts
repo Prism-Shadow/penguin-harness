@@ -41,6 +41,8 @@ import { cookieOptions, sessionCookieName } from "@prismshadow/penguin-library-a
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { badRequest, readJson, requireString } from "../validate.js";
 import { HttpError } from "../errors.js";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { ServerConfig } from "../../config.js";
 import type { DesktopService } from "../../services/desktop-service.js";
 
@@ -51,6 +53,8 @@ export interface MeRouteDeps {
   desktop: DesktopService | null;
   prefsRepo: UiPrefsStore;
   draftsRepo: UserDraftsStore;
+  scopeNodes: ScopeNodes;
+  sessionsRepo: Pick<SessionIndex, "findById">;
   backgroundImages: BackgroundImageStore;
   serverSettingsRepo: Settings;
   /** The `users` table itself, for the one route that writes a column no service owns (PUT /api/me/profile). */
@@ -368,7 +372,15 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
 
   /** Writes and removes drafts together; past the account's bound, its oldest other drafts go. */
   app.patch("/drafts", async (c) => {
-    const writes = parseDraftsPatch(await readJson(c));
+    const writes = parseDraftsPatch(await readJson(c)).map(({ projectId, ...w }) => {
+      const pid =
+        projectId ??
+        (w.sessionId ? (deps.sessionsRepo.findById(w.sessionId)?.projectId ?? null) : null);
+      const scopeId = pid
+        ? (deps.scopeNodes.walk([{ kind: "project", id: pid }])?.id ?? null)
+        : null;
+      return { ...w, scopeId };
+    });
     deps.draftsRepo.apply(c.var.user.userId, writes, {
       maxCount: DRAFTS_MAX_COUNT,
       maxChars: DRAFTS_MAX_TOTAL_CHARS,
@@ -397,6 +409,8 @@ export class MeRoutes {
   @Use() private readonly auth!: Auth;
   @Use() private readonly prefs!: UiPrefsStore;
   @Use() private readonly drafts!: UserDraftsStore;
+  @Use() private readonly scopeNodes!: ScopeNodes;
+  @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly backgroundImages!: BackgroundImageStore;
   @Use() private readonly settings!: Settings;
   @Use() private readonly users!: Users;
@@ -412,6 +426,8 @@ export class MeRoutes {
       desktop: this.desktop.current() as DesktopService | null,
       prefsRepo: this.prefs,
       draftsRepo: this.drafts,
+      scopeNodes: this.scopeNodes,
+      sessionsRepo: this.sessions,
       backgroundImages: this.backgroundImages,
       serverSettingsRepo: this.settings,
       usersRepo: this.users,

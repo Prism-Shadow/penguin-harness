@@ -8,6 +8,7 @@
 import { Module, Provide, Use } from "@prismshadow/penguin-core/kernel";
 import type { Paths } from "../hmr/capabilities.js";
 import type { SessionOrigins } from "@prismshadow/penguin-library-session";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { TraceIndex, TraceIndexStore } from "@prismshadow/penguin-library-trace";
 import { TraceIndexService } from "@prismshadow/penguin-library-trace/trace-index";
 
@@ -18,6 +19,7 @@ export { TraceIndexService, traceFilePath } from "@prismshadow/penguin-library-t
 export class TraceIndexServiceProvider {
   @Use() private readonly paths!: Paths;
   @Use() private readonly repo!: TraceIndexStore;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly sources?: SessionOrigins;
   @Provide() index!: TraceIndex;
   @Provide() service!: TraceIndexService;
@@ -27,6 +29,7 @@ export class TraceIndexServiceProvider {
     this.service = Object.assign(new TraceIndexService(), {
       paths: this.paths,
       repo: this.repo,
+      scopeNodes: this.scopeNodes,
       sources: this.sources,
     });
     this.index = this.service;

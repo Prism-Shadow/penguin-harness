@@ -15,6 +15,7 @@
  * Project's default reference, 400 if there is none); the new Session is
  * added to session-manager's active table (state idle).
  */
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type {
   SessionCategory,
   SessionCategoryCounts,
@@ -240,8 +241,8 @@ export interface SessionServiceDeps {
   sources: SessionOrigins;
   /** Trace-file index: discovery / adoption / stats serve from it (mtime-gated reconciler; no per-request walks). */
   traceIndex: TraceIndex;
-  /** The index rows themselves (files and sessions), for the reads the service does directly. */
   traceStore: TraceIndexStore;
+  scopeNodes: Pick<ScopeNodes, "ensure">;
   /**
    * Admin proxy-settings threading (same getter the session loader passes, see
    * createCoreSessionLoader): the runtime created here is adopted by the manager and
@@ -782,8 +783,9 @@ export class SessionService {
     // Trace activity from the index (one mtime-gated reconcile, then a pure DB read —
     // this used to walk the Agent's ENTIRE trace history on every agents-list request):
     // the date is the shard's date directory (local yyyy-mm-dd, core's writing convention).
-    await this.deps.traceIndex.reconcileAgent(projectId, agentId);
-    for (const f of this.deps.traceStore.listFilesByAgent(projectId, agentId)) {
+    const scopeId = this.deps.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
+    await this.deps.traceIndex.reconcileAgent(scopeId, agentId);
+    for (const f of this.deps.traceStore.listFilesByAgent(scopeId, agentId)) {
       mark(f.date, f.sessionId);
     }
     // DB index: the creation day also counts as active (a Session that hasn't run a Task yet produces no Trace).
@@ -971,16 +973,15 @@ export class SessionService {
    * source history itself when it needs it.
    */
   async latestTracePath(row: SessionRow): Promise<string | undefined> {
-    await this.deps.traceIndex.reconcileAgent(row.projectId, row.agentId);
-    let files = this.deps.traceStore.listFilesBySession(row.projectId, row.agentId, row.sessionId);
+    const scopeId = this.deps.scopeNodes.ensure([{ kind: "project", id: row.projectId }]).id;
+    await this.deps.traceIndex.reconcileAgent(scopeId, row.agentId);
+    let files = this.deps.traceStore.listFilesBySession(scopeId, row.agentId, row.sessionId);
     if (files.length === 0) {
-      // Index miss with disk possibly ahead: one forced diff, then retry (the consumers'
-      // rule — a stale index costs one extra scan, never a missing resume shard).
-      await this.deps.traceIndex.reconcileAgent(row.projectId, row.agentId, { force: true });
-      files = this.deps.traceStore.listFilesBySession(row.projectId, row.agentId, row.sessionId);
+      await this.deps.traceIndex.reconcileAgent(scopeId, row.agentId, { force: true });
+      files = this.deps.traceStore.listFilesBySession(scopeId, row.agentId, row.sessionId);
     }
     const latest = files.at(-1);
-    return latest === undefined ? undefined : traceFilePath(this.deps.root, latest);
+    return latest === undefined ? undefined : traceFilePath(this.deps.root, row.projectId, latest);
   }
 
   /**
@@ -990,9 +991,10 @@ export class SessionService {
    * row (`counts=1`) costs one directory walk total instead of one per Session.
    */
   private async discoverTraces(projectId: string, agentId: string): Promise<Set<string>> {
-    await this.deps.traceIndex.reconcileAgent(projectId, agentId);
+    const scopeId = this.deps.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
+    await this.deps.traceIndex.reconcileAgent(scopeId, agentId);
     const out = new Set<string>();
-    for (const f of this.deps.traceStore.listFilesByAgent(projectId, agentId)) {
+    for (const f of this.deps.traceStore.listFilesByAgent(scopeId, agentId)) {
       out.add(f.sessionId);
     }
     return out;

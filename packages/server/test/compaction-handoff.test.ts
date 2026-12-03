@@ -395,13 +395,15 @@ describe("a compaction's outcome on the whole app", { timeout: 30_000 }, () => {
   /** The model each billed request was attributed to, in billing order. */
   const billed = (): string[] =>
     (
-      t.deps.db.prepare("SELECT model_id FROM usage_records ORDER BY id").all() as {
+      t.deps.db.prepare("SELECT model_id FROM scope_usage_records ORDER BY id").all() as {
         model_id: string;
       }[]
     ).map((r) => r.model_id);
   /** The Project's errors panel: each row's source, code, kind and how many records it stands for. */
   const errorRows = () =>
-    t.deps.errorsRepo.recent(projectId).map((r) => [r.source, r.code, r.kind, r.count]);
+    t.deps.errorsRepo
+      .recent(t.deps.scopeId(projectId))
+      .map((r) => [r.source, r.code, r.kind, r.count]);
   /** Asks for a switch to the target; it streams (202), and the Session is idle once it ends. */
   async function switchToTarget(sessionId: string): Promise<void> {
     const res = await api.post(`/api/sessions/${sessionId}/switch-model`, TARGET);

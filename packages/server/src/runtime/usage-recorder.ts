@@ -23,7 +23,7 @@ import type {
   UsageRecording,
   UsageStore,
 } from "@prismshadow/penguin-library-observability";
-import type { Projects } from "@prismshadow/penguin-library-project";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 
 /** Attribution context for one record (top-level Session scope). */
 
@@ -44,7 +44,7 @@ export class UsageRecorder implements UsageRecording {
 
   @Use() private readonly usage!: UsageStore;
   @Use() private readonly clock!: Clock;
-  @Use() private readonly projects!: Projects;
+  @Use() private readonly scopeNodes!: ScopeNodes;
 
   /**
    * Standalone usage — a request beside the Session's own (its title, or a tool request through
@@ -102,7 +102,10 @@ export class UsageRecorder implements UsageRecording {
     // A request that outlived its Project's deletion (past the deletion's wait) is billed to
     // nothing: its row would outlive the Project, and count for a later one given its id.
     const billable = payload.type === "token_usage" || payload.type === "request_end";
-    if (billable && this.projects.findById(ctx.projectId) === null) return;
+    const scopeId = billable
+      ? this.scopeNodes.walk([{ kind: "project", id: ctx.projectId }])?.id
+      : undefined;
+    if (billable && scopeId === undefined) return;
     // Empty origin → main session's Model; otherwise look up the mapping, falling back to the main Session's Model (paired) on a miss.
     const ref =
       originSessionId === null
@@ -115,7 +118,7 @@ export class UsageRecorder implements UsageRecording {
     const base = {
       ts: now.toISOString(),
       date: formatLocalDate(now),
-      projectId: ctx.projectId,
+      scopeId: scopeId!,
       agentId: ctx.agentId,
       sessionId: ctx.sessionId,
       originSessionId,

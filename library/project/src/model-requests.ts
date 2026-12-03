@@ -28,7 +28,7 @@ import type {
   ProjectModelRequestEnd,
   StopReason,
 } from "@prismshadow/penguin-core";
-import type { ModelRefDto } from "@prismshadow/penguin-library-agent-api";
+import type { ModelRefDto } from "@prismshadow/penguin-core/interfaces";
 import type { ProjectConfigStore } from "./project.js";
 import type { UsageContext, UsageRecording } from "@prismshadow/penguin-library-observability";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";

@@ -37,8 +37,8 @@ it.each(["main", "child"])(
       lastActiveAt: "2026-10-26T00:00:00Z",
     });
     const usage = wire(UsageRepo, { db });
-    const projects = { findById: (projectId: string) => ({ projectId }) };
-    const recorder = wire(UsageRecorder, { usage, projects, clock: { now: () => new Date() } });
+    const scopeNodes = { walk: () => ({ id: 1 }) };
+    const recorder = wire(UsageRecorder, { usage, scopeNodes, clock: { now: () => new Date() } });
     let finishModel!: (result: SessionTitleResult) => void;
     const model = new Promise<SessionTitleResult>((resolve) => (finishModel = resolve));
     let titleFinished!: () => void;
@@ -63,7 +63,9 @@ it.each(["main", "child"])(
       });
       await finished;
       await recorder.record(ctx, origin(requestEnd("retryable", { errorCode: "network" })));
-      expect(db.prepare("SELECT status, total FROM usage_records ORDER BY rowid").all()).toEqual([
+      expect(
+        db.prepare("SELECT status, total FROM scope_usage_records ORDER BY rowid").all(),
+      ).toEqual([
         { status: "completed", total: 6 },
         { status: "retryable", total: 0 },
       ]);

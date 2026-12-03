@@ -23,7 +23,7 @@
  * import surface.
  */
 import { Component } from "@prismshadow/penguin-core/kernel";
-import { LiveStreams } from "@prismshadow/penguin-library-trace/history-stream";
+import { LiveStreams } from "@prismshadow/penguin-library-http/event-stream";
 
 export { LiveStreams };
 

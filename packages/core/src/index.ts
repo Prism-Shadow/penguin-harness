@@ -24,6 +24,9 @@ export * from "@prismshadow/amsp/records";
 export * from "@prismshadow/amsp/markers";
 export * from "./engine/rejected-images.js";
 export * from "./interfaces/index.js";
+
+/** Where the public AMSP agent-api group is mounted; the wire version is in the path. */
+export const AMSP_PREFIX = "/api/amsp/v1";
 // Build/harness identity: not an interface contract, so it sits outside interfaces/ (see version-info.ts).
 export type * from "./version-info.js";
 

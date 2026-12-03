@@ -3,11 +3,6 @@
   "compilerOptions": {
     "jsx": "react-jsx",
     "paths": {
-      "@prismshadow/penguin-library-agent-api": ["../agent-api/src/index.ts"],
-      "@prismshadow/penguin-library-agent-api/agent-api-repo": [
-        "../agent-api/src/agent-api-repo.ts"
-      ],
-      "@prismshadow/penguin-library-agent-api/agent-api": ["../agent-api/src/agent-api.ts"],
       "@prismshadow/penguin-library-db": ["../db/src/index.ts"],
       "@prismshadow/penguin-library-db/database": ["../db/src/database.ts"],
       "@prismshadow/penguin-library-db/schema": ["../db/src/schema.ts"],

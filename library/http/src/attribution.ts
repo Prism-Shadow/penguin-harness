@@ -4,8 +4,7 @@
  * it without dragging the runtime shell into its graph.
  */
 import type { Context } from "hono";
-import type { AppEnv } from "./app-env.js";
-import type { UserRow } from "@prismshadow/penguin-library-auth/repos/users";
+import type { AppEnv, UserRow } from "./app-env.js";
 
 /**
  * The one question attribution asks of Project access. A structural port rather than the

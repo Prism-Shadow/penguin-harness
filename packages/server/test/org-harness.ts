@@ -11,6 +11,7 @@ import type { ServerEvent } from "../src/api/types.js";
 import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MembersRepo } from "@prismshadow/penguin-library-project/repos/members";
 import { OrgCacheRepo } from "@prismshadow/penguin-library-organization/organizations";
+import { ScopeNodesRepo } from "../src/services/scope-nodes.js";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
 import { UsersRepo } from "@prismshadow/penguin-library-auth/repos/users";
@@ -37,6 +38,7 @@ export interface OrgHarness {
   projectId: string;
   store: OrgStore;
   cache: OrgCacheRepo;
+  scopeNodes: ScopeNodesRepo;
   sessions: SessionsRepo;
   service: OrganizationService;
   scheduler: OrganizationScheduler;
@@ -111,6 +113,7 @@ export async function makeOrgHarness(opts: {
   const projects = wire(ProjectsRepo, { db });
   projects.insert({ projectId, ownerUserId: owner, createdAt: "2026-08-01T00:00:00Z" });
   const sessions = wire(SessionsRepo, { db });
+  const scopeNodes = wire(ScopeNodesRepo, { db });
   const cache = wire(OrgCacheRepo, { db });
   const store = new OrgStore(root);
   const clock = { nowMs: opts.nowMs };
@@ -135,6 +138,7 @@ export async function makeOrgHarness(opts: {
     root,
     store,
     cache,
+    scopeNodes,
     projects,
     members: wire(MembersRepo, { db }),
     sessions,
@@ -226,7 +230,7 @@ export async function makeOrgHarness(opts: {
       acceptsNew: isNewSemanticId,
     },
     errors: { record: (e) => void errors.push(e) },
-    notifyProject: (_p, event) => void events.push(event),
+    notifyProject: (_p, event) => void events.push(event as ServerEvent),
     companyModeEnabled: () => flags.companyMode,
     now: () => clock.nowMs,
     log: () => {},
@@ -238,6 +242,7 @@ export async function makeOrgHarness(opts: {
     projectId,
     store,
     cache,
+    scopeNodes,
     sessions,
     service,
     scheduler,

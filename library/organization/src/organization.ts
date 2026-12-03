@@ -28,37 +28,37 @@ export type OrgTicketChange = "assigned" | "blocked" | "blocker_closed" | "done"
  */
 @Interface()
 export abstract class OrgCache {
-  abstract deskSessions(projectId: string, orgId: string): OrgSessionRow[];
+  abstract deskSessions(scopeId: number, orgId: string): OrgSessionRow[];
   abstract syncDeskSessions(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     rows: Array<{ sessionId: string; agentId: string; current: boolean }>,
   ): void;
-  abstract ticketSessions(projectId: string, orgId: string): OrgTicketSessionRow[];
+  abstract ticketSessions(scopeId: number, orgId: string): OrgTicketSessionRow[];
   abstract syncTicketSessions(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     rows: Array<{ ticketId: string; sessionId: string; agentId: string }>,
   ): void;
   abstract addTicketSession(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     ticketId: string,
     sessionId: string,
     agentId: string,
   ): void;
   abstract ownerOfSession(sessionId: string): OrgSessionOwner | null;
-  abstract orgIdsOfProject(projectId: string): Opaque<"OrgIdsBySession", Map<string, string>>;
+  abstract orgIdsOfScope(scopeId: number): Opaque<"OrgIdsBySession", Map<string, string>>;
   abstract setTriggerHop(sessionId: string, hop: number): void;
   abstract findCalendar(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     agentId: string,
     name: string,
   ): OrgCalendarStateRow | null;
-  abstract listCalendar(projectId: string, orgId: string): OrgCalendarStateRow[];
+  abstract listCalendar(scopeId: number, orgId: string): OrgCalendarStateRow[];
   abstract registerCalendar(args: {
-    projectId: string;
+    scopeId: number;
     orgId: string;
     agentId: string;
     name: string;
@@ -66,86 +66,81 @@ export abstract class OrgCache {
     defHash: string;
   }): { row: OrgCalendarStateRow; fresh: boolean };
   abstract markCalendarSlot(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     agentId: string,
     name: string,
     slotMs: number | null,
   ): void;
   abstract markCalendarFired(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     agentId: string,
     name: string,
     firedAt: string,
     oneShot: boolean,
   ): void;
-  abstract markCalendarMissed(
-    projectId: string,
-    orgId: string,
-    agentId: string,
-    name: string,
-  ): void;
+  abstract markCalendarMissed(scopeId: number, orgId: string, agentId: string, name: string): void;
   abstract markCalendarOutcome(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     agentId: string,
     name: string,
     outcome: OrgCalendarOutcome,
   ): void;
   abstract deleteMissingCalendar(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     present: Array<{ agentId: string; name: string }>,
   ): void;
-  abstract deleteCalendar(projectId: string, orgId: string, agentId: string, name: string): void;
+  abstract deleteCalendar(scopeId: number, orgId: string, agentId: string, name: string): void;
   abstract findTicketState(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     ticketId: string,
   ): OrgTicketStateRow | null;
   abstract upsertTicketState(row: OrgTicketStateRow): void;
-  abstract deleteMissingTicketState(projectId: string, orgId: string, presentIds: string[]): void;
-  abstract channelOffset(projectId: string, orgId: string, channelId: string, date: string): number;
+  abstract deleteMissingTicketState(scopeId: number, orgId: string, presentIds: string[]): void;
+  abstract channelOffset(scopeId: number, orgId: string, channelId: string, date: string): number;
   abstract setChannelOffset(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     channelId: string,
     date: string,
     offset: number,
   ): void;
   abstract readCursor(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     channelId: string,
     userId: string,
   ): string | null;
   abstract setReadCursor(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     channelId: string,
     userId: string,
     lastReadId: string,
   ): void;
   abstract budgetState(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     agentId: string,
     period: string,
   ): OrgBudgetStateRow | null;
-  abstract listBudgetStates(projectId: string, orgId: string, period: string): OrgBudgetStateRow[];
+  abstract listBudgetStates(scopeId: number, orgId: string, period: string): OrgBudgetStateRow[];
   abstract markBudget(
-    projectId: string,
+    scopeId: number,
     orgId: string,
     agentId: string,
     period: string,
     patch: { warnedAt?: string | null; pausedAt?: string | null },
   ): void;
   abstract queueDeskNotice(row: Omit<OrgDeskNoticeRow, "seq">): void;
-  abstract takeDeskNotices(projectId: string, orgId: string, agentId: string): OrgDeskNoticeRow[];
-  abstract deleteDeskNotices(projectId: string, orgId: string, agentId: string): void;
-  abstract deleteOrg(projectId: string, orgId: string): void;
-  abstract deleteProject(projectId: string): void;
+  abstract takeDeskNotices(scopeId: number, orgId: string, agentId: string): OrgDeskNoticeRow[];
+  abstract deleteDeskNotices(scopeId: number, orgId: string, agentId: string): void;
+  abstract deleteOrg(scopeId: number, orgId: string): void;
+  abstract deleteByScopeIds(scopeIds: readonly number[]): void;
 }
 
 // ---------------------------------------------------------------------------

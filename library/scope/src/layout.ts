@@ -10,6 +10,8 @@
 export interface ScopeLayout {
   /** The scope's own folder under the data root, absolute. */
   dir: string;
+  /** Optional short runtime directory (sockets, locks) for this scope. */
+  runDir?: string;
   /** Whether the folder exists on disk, when the provider checked. */
   exists?: boolean;
 }

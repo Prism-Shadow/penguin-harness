@@ -55,7 +55,6 @@ import type {
 } from "@prismshadow/penguin-library-session";
 import type {
   Access,
-  ServerEvent,
   ProjectConfigStore,
   ProjectEvents,
 } from "@prismshadow/penguin-library-project";
@@ -130,7 +129,10 @@ import {
   type ClassCtx,
   type Json,
   type Opaque,
+  Bind,
 } from "@prismshadow/penguin-core/kernel";
+import type { ScopeLifecycleParticipant } from "@prismshadow/penguin-library-scope/lifecycle";
+import { scopeContainerOf } from "@prismshadow/penguin-library-scope/scope";
 import { Sandbox, SandboxModule } from "../sandbox/service.js";
 import { agentWritableRoots } from "@prismshadow/penguin-library-workbench/data-dirs";
 import { SANDBOX_GROUP } from "../sandbox/settings-store.js";
@@ -154,7 +156,12 @@ import { agentNoProxy } from "../net/proxy.js";
 import type { SandboxService } from "../sandbox/service.js";
 import type { SandboxSettings } from "@prismshadow/penguin-core/plugin";
 import type { SessionSource } from "@prismshadow/amsp";
-import type { SessionCategory, SessionCategoryCounts, SessionInfo } from "../api/types.js";
+import type {
+  ServerEvent,
+  SessionCategory,
+  SessionCategoryCounts,
+  SessionInfo,
+} from "../api/types.js";
 import type { ListingView } from "@prismshadow/penguin-library-trace/listing";
 import type { AuthState, Channels, Clock, Config, Log } from "../hmr/capabilities.js";
 import type {
@@ -166,6 +173,7 @@ import type {
 } from "@prismshadow/penguin-library-trace";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { MessagingBindings } from "@prismshadow/penguin-library-messaging";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { OrgCache } from "@prismshadow/penguin-library-organization";
 import { enabledMessagingChannel } from "@prismshadow/penguin-library-messaging/enabled-channel";
 import { MODELSCOPE_PROVIDER_ID } from "../model-catalog/catalog.js";
@@ -4459,6 +4467,7 @@ export class SessionsModule {
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traces!: Traces;
   @Use() private readonly traceStore!: TraceIndexStore;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly access!: Access;
   @Use(SandboxModule) private readonly sandbox!: Sandbox;
   /** The Sandbox card's presets live in the sandbox's settings group. */
@@ -4576,10 +4585,12 @@ export class SessionsModule {
       traces: this.traces,
       access: this.access,
       recordedChild: async (row) => {
-        await this.traceIndex.reconcileAgent(row.projectId, row.agentId);
+        const sid = this.scopeNodes.walk([{ kind: "project", id: row.projectId }])?.id;
+        if (sid === undefined) return false;
+        await this.traceIndex.reconcileAgent(sid, row.agentId);
         const trace = this.traceStore.getSession(row.sessionId);
         return (
-          trace?.projectId === row.projectId &&
+          trace?.scopeId === sid &&
           trace.agentId === row.agentId &&
           trace.metaRead &&
           trace.source === "subagent"
@@ -4618,6 +4629,7 @@ export class SessionsModule {
       sources,
       traceIndex: this.traceIndex,
       traceStore: this.traceStore,
+      scopeNodes: this.scopeNodes,
       proxyEnv: env.proxyEnv,
       controlEnv: env.controlEnv,
       notifyProjectUsers,
@@ -4628,7 +4640,10 @@ export class SessionsModule {
       // has not been projected yet reads as an ordinary Session for one pass — never as the
       // wrong organization.
       orgIdOfSession: (sessionId) => orgCache.ownerOfSession(sessionId)?.orgId,
-      orgIdsOfProject: (projectId) => orgCache.orgIdsOfProject(projectId),
+      orgIdsOfProject: (projectId) => {
+        const sid = this.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
+        return sid === undefined ? new Map() : orgCache.orgIdsOfScope(sid);
+      },
       pathPrepend: env.pathPrepend,
       confineSpawn: env.confineSpawn,
       assembly,
@@ -4702,5 +4717,36 @@ export abstract class TitleGenerators {
 export class DefaultTitleGenerators implements TitleGenerators {
   create(deps: ConstructorParameters<typeof TitleGenerator>[0]): TitleNotifier {
     return new TitleGenerator(deps);
+  }
+}
+
+const ABORT_PROJECT_SETTLE_TIMEOUT_MS = 5_000;
+
+/** Aborts active runs for a scope before any deleting-phase storage cleanup runs. */
+@Component({
+  name: "SessionRunsScopeParticipant",
+  contributes: {
+    "ScopeModule.lifecycle": [{ id: "session.runs", label: "session runs", order: 10 }],
+  },
+})
+export class SessionRunsScopeParticipant {
+  @Use() private readonly sessions!: Sessions;
+  @Bind("session.runs") participant!: ScopeLifecycleParticipant;
+
+  setup() {
+    this.participant = {
+      onScopeDeleting: async (scope) => {
+        const projectId = scopeContainerOf(scope, "project")?.id;
+        if (projectId === undefined) return;
+        const runnings = this.sessions.abortProject(projectId);
+        if (runnings.length === 0) return;
+        await Promise.race([
+          Promise.allSettled(runnings).then(() => undefined),
+          new Promise<void>((resolve) =>
+            setTimeout(resolve, ABORT_PROJECT_SETTLE_TIMEOUT_MS).unref?.(),
+          ),
+        ]);
+      },
+    };
   }
 }

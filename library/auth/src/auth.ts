@@ -40,7 +40,8 @@ export abstract class AuthSessions {
 }
 
 /** From packages/server: SessionVia (was auth/service.ts). The contract names it, so the type lives with the contract. */
-export type SessionVia = "password" | "desktop" | "setup" | "remote" | "token";
+import type { SessionVia } from "@prismshadow/penguin-library-http/app-env";
+export type { SessionVia };
 
 /** Auth: the mechanism AuthService implements. */
 @Interface()

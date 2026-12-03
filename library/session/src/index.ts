@@ -64,3 +64,4 @@ export type {
   SessionBackgroundEvent,
   SessionApprovalsEvent,
 } from "./ports.js";
+export { SessionsScopeParticipant } from "./scope-participant.js";

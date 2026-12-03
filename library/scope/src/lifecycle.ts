@@ -19,20 +19,36 @@
  *     cleanup is best-effort, one participant's broken sweep must not hide the others' work.
  */
 import { Interface } from "@prismshadow/penguin-core/kernel";
+import type { ScopeLayout } from "./layout.js";
 import type { Scope } from "./scope.js";
 
 /** Why a scope is going away. */
 export type ScopeDeletionReason = "user_delete" | "admin_destroy" | "cascade" | "purge";
 
+/**
+ * "soft" (default): stop active runs, clear ephemeral UI state, and tombstone the scope while
+ * retaining durable domain data and disk files. "purge": irreversibly wipe domain rows and files.
+ */
+export type ScopeDeletionMode = "soft" | "purge";
+
 /** What a cascade hands its participants. */
 export interface ScopeLifecycleContext {
   reason: ScopeDeletionReason;
+  mode?: ScopeDeletionMode;
+  /** Immutable VFS inode id of the scope being deleted (when mounted in scope_inodes). */
+  scopeId?: number;
+  /** Immutable inode ids of the scope and all live descendants being torn down. */
+  subtreeIds?: readonly number[];
+  /** Resolved filesystem layout for this scope (dir and optional runDir). */
+  layout?: ScopeLayout | null;
   /** Progress lines, when the caller wants them. */
   log?(line: string): void;
 }
 
 /** One domain's stake in a scope's deletion. Either hook may be left off. */
 export interface ScopeLifecycleParticipant {
+  /** Runs when a new scope is created or adopted (in order). */
+  onScopeCreated?(scope: Scope): void | Promise<void>;
   /** Runs before the scope's data is removed; throwing aborts the cascade. */
   onScopeDeleting?(scope: Scope, ctx: ScopeLifecycleContext): void | Promise<void>;
   /** Runs after removal, best-effort; failures are collected in the outcome. */
@@ -76,6 +92,8 @@ export abstract class ScopeLifecycle {
    * one step that actually removes the scope's data — then the deleted phase in reverse with
    * failures collected. Never throws — the outcome carries what went wrong.
    */
+  /** Runs each participant's `onScopeCreated` hook in order after a scope is created or adopted. */
+  abstract notifyCreated(scope: Scope): Promise<void>;
   abstract deleteScope(
     scope: Scope,
     ctx: ScopeLifecycleContext,
@@ -87,6 +105,7 @@ export abstract class ScopeLifecycle {
 export interface RegisteredLifecycleParticipant {
   id: string;
   label: string;
+  order?: number;
   participant: ScopeLifecycleParticipant;
 }
 
@@ -105,6 +124,13 @@ export class DefaultScopeLifecycle implements ScopeLifecycle {
 
   participants(): ScopeLifecycleParticipantInfo[] {
     return this.entries.map(({ id, label }) => ({ id, label }));
+  }
+
+  async notifyCreated(scope: Scope): Promise<void> {
+    for (const { participant } of this.entries) {
+      if (participant.onScopeCreated === undefined) continue;
+      await participant.onScopeCreated(scope);
+    }
   }
 
   async deleteScope(

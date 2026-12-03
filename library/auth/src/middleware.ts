@@ -18,7 +18,7 @@ import type { SessionVia, Auth } from "./auth.js";
 import type { Context, MiddlewareHandler } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { parse } from "hono/utils/cookie";
-import { AMSP_PREFIX } from "@prismshadow/penguin-library-agent-api";
+import { AMSP_PREFIX } from "@prismshadow/penguin-core";
 import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
 import {

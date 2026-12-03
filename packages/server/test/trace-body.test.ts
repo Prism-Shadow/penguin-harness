@@ -142,7 +142,7 @@ describe("trace-body", () => {
     const traversal = `../../${ownerProject}/agents/${AGENT}`;
     const index = t.deps.traceIndex as unknown as {
       seen: Map<string, unknown>;
-      repo: { listFilesByAgent(p: string, a: string): unknown[] };
+      repo: { listFilesByAgent(s: number, a: string): unknown[] };
     };
     // What a request may leave behind is part of the answer: an index row, or a reconcile gate
     // remembered under an id the caller chose.
@@ -156,7 +156,7 @@ describe("trace-body", () => {
     );
     expect(res.status).toBe(404);
     expect(await res.text()).not.toContain("owner-only");
-    expect(index.repo.listFilesByAgent(outsiderProject, traversal)).toEqual([]);
+    expect(index.repo.listFilesByAgent(t.deps.scopeId(outsiderProject), traversal)).toEqual([]);
     expect(
       [...index.seen.keys()].filter((k) => !seenBefore.includes(k) && k.includes("..")),
     ).toEqual([]);
