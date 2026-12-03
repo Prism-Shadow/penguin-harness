@@ -42,11 +42,12 @@
               [独立插件 rsi-experiment-workbench / CLI]
 ```
 
-四个包各自只承担单一职责。
+五个包各自只承担单一职责。
 
 | 包路径 | npm 包名 | 可见性 | 职责 |
 | --- | --- | --- | --- |
 | `packages/rsi-protocol` | `@prismshadow/rsi-protocol` | `private: true` | 共享纯协议类型、RFC 8785 JCS、6 种域分离 SHA-256、8 步 `VerificationProof` 校验、五域可见性过滤、SkillBundle 校验与 `revision` 仲裁（零第三方运行时依赖） |
+| `packages/rsi-eval-cell` | `@prismshadow/rsi-eval-cell` | `private: true` | 共享隔离评测 cell：Docker `codex exec`、work/CODEX_HOME/tmp 三根目录、artifact 摘要、外部进程终止与摘要 helper；由 L2 adapter 与 L3 platform mirror Runner 复用 |
 | `packages/rsi-server` | `@prismshadow/rsi-server` | `private: true` | L3 独立平台进程，提供 `POST /v1/traces/push`、`/admin/v1/*` 与 `/healthz`，独占 `rsi.db` 与内容寻址 `blobs/` |
 | `packages/rsi-adapter` | `@prismshadow/rsi-adapter` | `private: true` | L2 独立来源机进程，提供 10 个 Adapter 协议方法与通用 Skill 原子写回/回滚引擎，首期内置 `penguin` 驱动，M2 直接新增 `codex` 驱动 |
 | `packages/server` | `@prismshadow/penguin-server` | 现有主服务 | 零改动，不依赖任何 RSI 包，不挂载任何 RSI 路由，不持有任何 `rsi_*` 表 |
