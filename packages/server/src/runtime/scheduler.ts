@@ -508,7 +508,7 @@ export class Scheduler implements Scheduling {
     const key = this.keyOf(projectId, agentId, def.name);
     if (def.sessionId !== undefined) {
       const row = this.sessions.findById(def.sessionId);
-      if (!row || row.projectId !== projectId || row.agentId !== agentId) {
+      if (!row || row.scopeId !== state.scopeId || row.agentId !== agentId) {
         this.errors.record({
           source: "schedule",
           err: new Error(

@@ -142,7 +142,7 @@ describe("the system Agent", () => {
     });
     expect(run.status).toBe(409);
     expect(await codeOf(run)).toBe("system_agent_no_sessions");
-    expect(t.deps.sessionsRepo.listByAgent(P, SYSTEM_AGENT_ID)).toEqual([]);
+    expect(t.deps.sessionsRepo.listByAgent(t.deps.scopeId(P), SYSTEM_AGENT_ID)).toEqual([]);
   });
 
   it("has no Agent API settings to read or change", async () => {

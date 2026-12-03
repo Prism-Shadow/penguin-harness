@@ -25,7 +25,7 @@ import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sess
 import { HttpError } from "../http/errors.js";
 import type { AgentApi, AgentApiRow } from "@prismshadow/penguin-library-agent-api/agent-api";
 import type { AgentConfig } from "../mechanisms/agents.js";
-import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import { sessionProjectId, type SessionIndex } from "@prismshadow/penguin-library-session";
 import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import { hashAgentApiKey } from "./keys.js";
@@ -127,12 +127,13 @@ export function requireApiSession(
   if (!isValidId(sessionId)) throw sessionNotFound();
   const row = deps.sessions.findById(sessionId);
   if (row === null || row.client !== "api") throw sessionNotFound();
-  const scopeId = deps.scopeNodes.walk([{ kind: "project", id: row.projectId }])?.id;
-  if (scopeId === undefined) throw sessionNotFound();
+  const projectId = sessionProjectId(deps.scopeNodes, row);
+  if (projectId === undefined) throw sessionNotFound();
+  const scopeId = row.scopeId;
   const api = deps.agentApi.get(scopeId, row.agentId);
   if (api === null || !api.enabled) throw sessionNotFound();
   const keyId = authenticate(deps, header, api, sessionNotFound);
-  return { scopeId, projectId: row.projectId, agentId: row.agentId, keyId, session: row };
+  return { scopeId, projectId, agentId: row.agentId, keyId, session: row };
 }
 
 export function amspGate(prefix: string, deps: AmspGateDeps): MiddlewareHandler<AmspEnv> {

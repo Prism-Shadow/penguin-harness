@@ -47,7 +47,13 @@ import {
 import { AgentClient, RunCollector, readAmsp } from "@prismshadow/amsp";
 import type { AmspFrame, AmspRecord, RunResult } from "@prismshadow/amsp";
 import type { AgentApiKeyCreateResponse, MessagesResponse } from "../src/api/types.js";
-import { adoptSession, fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import {
+  adoptSession,
+  fakeSession,
+  sessionRow,
+  uniqueSessionId,
+  insertSession,
+} from "./fixtures/session.js";
 import { apiClient, createTestApp, loginAdmin, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, startMockLLM } from "./live-session.js";
@@ -461,7 +467,7 @@ describe("AMSP on the wire", () => {
 
   it("a history page's images point at the key door's own trace-image route, which answers the bytes", async () => {
     const sessionId = uniqueSessionId();
-    t.deps.sessionsRepo.insert(sessionRow(sessionId, { projectId: P, agentId: A, client: "api" }));
+    insertSession(t.deps, sessionId, { projectId: P, agentId: A, client: "api" });
     const png =
       "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
     await writeTraceFile(t.root, P, A, "2026-10-23", sessionId, 1, [

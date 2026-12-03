@@ -162,7 +162,7 @@ export async function makeOrgHarness(opts: {
         const createdAt = new Date(clock.nowMs).toISOString();
         sessions.insert({
           sessionId,
-          projectId: args.projectId,
+          scopeId: scopeNodes.ensure([{ kind: "project", id: args.projectId }]).id,
           agentId: args.agentId,
           provider: args.provider ?? "custom",
           modelId: args.modelId ?? "m-bench",

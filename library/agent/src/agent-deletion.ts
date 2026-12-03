@@ -22,7 +22,11 @@
 import { HttpError } from "@prismshadow/penguin-library-http";
 import { settleWithin } from "@prismshadow/penguin-library-http/settle";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
-import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import {
+  scopeIdOfProject,
+  type ScopePathLookup,
+  type SessionIndex,
+} from "@prismshadow/penguin-library-session";
 import type { AgentConfig, AgentLifecycle } from "./contract.js";
 import type { AgentDeletionInfo, Employment } from "./types.js";
 import { refuseBuiltinDeletion } from "./agent-service.js";
@@ -52,6 +56,7 @@ export interface AgentDeletionDeps {
   workbenches: AgentDeletionWorkbenches;
   drafts: Pick<UserDraftsStore, "deleteBySessions">;
   sessionsRepo: Pick<SessionIndex, "listByAgent" | "deleteByAgent">;
+  scopeNodes: Pick<ScopePathLookup, "walk">;
   removeAgentTraces: (projectId: string, agentId: string) => void;
   deleteAgentSchedules: (projectId: string, agentId: string) => void;
   deleteAgentErrors: (projectId: string, agentId: string) => void;
@@ -149,9 +154,13 @@ async function removeOne(
   // One rename takes the folder out of every list and route; its contents are removed in
   // the background, which the answer reports and GET /agent-deletions/:id follows.
   const deletion = await deps.agentService.deleteAgent(projectId, agentId);
-  const sessionIds = deps.sessionsRepo.listByAgent(projectId, agentId).map((s) => s.sessionId);
+  const scopeId = scopeIdOfProject(deps.scopeNodes, projectId);
+  const sessionIds =
+    scopeId === undefined
+      ? []
+      : deps.sessionsRepo.listByAgent(scopeId, agentId).map((s) => s.sessionId);
   if (sessionIds.length > 0) deps.drafts.deleteBySessions(sessionIds);
-  deps.sessionsRepo.deleteByAgent(projectId, agentId);
+  if (scopeId !== undefined) deps.sessionsRepo.deleteByAgent(scopeId, agentId);
   deps.removeAgentTraces(projectId, agentId);
   deps.deleteAgentSchedules(projectId, agentId);
   deps.deleteAgentErrors(projectId, agentId);

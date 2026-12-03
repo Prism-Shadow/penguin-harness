@@ -16,7 +16,7 @@ import { approvalDecision, assistantText, toolCall, userText } from "@prismshado
 import type { ApproveFn, AmspRecord } from "@prismshadow/penguin-core";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type { RunOpts, RuntimeSession } from "../src/runtime/session-manager.js";
-import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { fakeSession, sessionRow, uniqueSessionId, scopedSessionRow } from "./fixtures/session.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -90,7 +90,10 @@ describe("sse-stream", () => {
     SID = uniqueSessionId();
     // streamer's own initial Project (default_project belongs to admin; others get 404 via
     // the index lookup).
-    row = sessionRow(SID, { projectId: "streamer-default_project", approvalMode: "always-ask" });
+    row = scopedSessionRow(t.deps, SID, {
+      projectId: "streamer-default_project",
+      approvalMode: "always-ask",
+    });
     t.deps.sessionsRepo.insert(row);
   });
 

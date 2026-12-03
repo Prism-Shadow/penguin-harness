@@ -17,6 +17,9 @@
  * - `./repos` (and per-file) - the storing components.
  */
 export {
+  scopeIdOfProject,
+  sessionProjectId,
+  type ScopePathLookup,
   SessionIndex,
   SessionDrivers,
   SessionOrigins,

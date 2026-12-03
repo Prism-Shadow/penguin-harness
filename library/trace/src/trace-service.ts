@@ -108,7 +108,11 @@ import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { elideHistoryRecord } from "@prismshadow/penguin-core/interfaces";
 import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { TracePricing, TracePaths } from "./ports.js";
-import type { SessionIndex, SessionOrigins } from "@prismshadow/penguin-library-session";
+import {
+  scopeIdOfProject,
+  type SessionIndex,
+  type SessionOrigins,
+} from "@prismshadow/penguin-library-session";
 
 const TRACE_FILE_RE = /^(.+)_(\d{3})\.jsonl$/;
 
@@ -334,7 +338,7 @@ export function toolExecutionInterval(span: TraceToolSpan): [number, number] | n
  * the Agent.
  */
 export interface TraceSessionIndex {
-  listByAgent(projectId: string, agentId: string): SessionRow[];
+  listByAgent(scopeId: number, agentId: string): SessionRow[];
   /** One row by id, from anywhere in the install — the import path's uniqueness check (see importTraceFile). Optional, like the index itself: narrow tests stub only what they read. */
   findById?(sessionId: string): SessionRow | null;
   /** Registers an imported Trace as a Session of the receiving Agent (see importTraceFile); optional for the same reason. */
@@ -527,7 +531,8 @@ export class TraceService implements Traces {
         // A fork copies the source pointers verbatim. An equal/invalid timestamp alone cannot prove ownership.
         if (!(Date.parse(pointer.timestamp) > Date.parse(parent.createdAt))) continue;
         const row = this.sessions?.findById(pointer.sessionId);
-        if (row && row.projectId !== projectId) continue;
+        const targetScopeId = scopeIdOfProject(this.scopeNodes, projectId);
+        if (row && targetScopeId !== undefined && row.scopeId !== targetScopeId) continue;
         const position = file.index + "." + pointer.ordinal;
         if (!turnKey) turnKey = position;
         const agent =
@@ -2151,7 +2156,10 @@ export class TraceService implements Traces {
     // One indexed query per source: the Agent's DB rows (title / archived / workspace /
     // client) and the registration-time facts.
     const rows = new Map(
-      (this.sessions?.listByAgent(projectId, agentId) ?? []).map((r) => [r.sessionId, r]),
+      (() => {
+        const sid = scopeIdOfProject(this.scopeNodes, projectId);
+        return sid === undefined ? [] : (this.sessions?.listByAgent(sid, agentId) ?? []);
+      })().map((r) => [r.sessionId, r]),
     );
     const scopeId = this.scopeIdOf(projectId);
     const factsBySession = new Map(
@@ -2392,9 +2400,10 @@ export class TraceService implements Traces {
     if (!facts?.metaRead || facts.provider === null || facts.modelId === null) return;
     this.sources?.set(sessionId, facts.source);
     const createdAt = sessionIdCreatedAt(sessionId) ?? facts.firstTs ?? new Date().toISOString();
+    const scopeId = this.scopeNodes.ensure([{ kind: "project", id: projectId }]).id;
     sessions.insertOrIgnore?.({
       sessionId,
-      projectId,
+      scopeId,
       agentId,
       provider: facts.provider,
       modelId: facts.modelId,

@@ -1361,9 +1361,16 @@ describe("Session and Project isolation", () => {
       human: true,
       resourceAccess: {
         access: { requireProjectAccess: allowed },
+        scopeNodes: {
+          walk: (scope) =>
+            scope.length === 1 && scope[0]?.kind === "project" && scope[0]?.id === "work"
+              ? { id: 1 }
+              : null,
+          path: (id) => (id === 1 ? [{ kind: "project", id: "work" }] : null),
+        },
         sessions: {
           findById: (id) =>
-            ({ sessionId: id, projectId: "work" }) as NonNullable<
+            ({ sessionId: id, scopeId: 1 }) as NonNullable<
               ReturnType<import("@prismshadow/penguin-server/plugin").SessionIndex["findById"]>
             >,
         },
@@ -1381,11 +1388,18 @@ describe("Session and Project isolation", () => {
 
   it("keeps child pages in their own group and closes only the selected group's guests", async () => {
     const row = (id: string) =>
-      id === "parent" || id === "child" ? { sessionId: id, projectId: "project" } : null;
+      id === "parent" || id === "child" ? { sessionId: id, scopeId: 1 } : null;
     const h = mount({
       human: true,
       resourceAccess: {
         access: { requireProjectAccess: vi.fn() },
+        scopeNodes: {
+          walk: (scope) =>
+            scope.length === 1 && scope[0]?.kind === "project" && scope[0]?.id === "project"
+              ? { id: 1 }
+              : null,
+          path: (id) => (id === 1 ? [{ kind: "project", id: "project" }] : null),
+        },
         sessions: {
           findById: (id) =>
             row(id) as ReturnType<
@@ -1540,9 +1554,17 @@ describe("Session and Project isolation", () => {
 describe("a Session on a machine", () => {
   const sessionsOn = (projectId: string) => ({
     access: { requireProjectAccess: vi.fn() },
+    scopeNodes: {
+      walk: (scope: ReadonlyArray<{ kind: string; id: string }>) =>
+        scope.length === 1 && scope[0]?.kind === "project" && scope[0]?.id === projectId
+          ? { id: 1 }
+          : null,
+      path: (id: number) => (id === 1 ? [{ kind: "project", id: projectId }] : null),
+      ensure: () => ({ id: 1 }),
+    },
     sessions: {
       findById: (id: string) =>
-        ({ sessionId: id, projectId }) as NonNullable<
+        ({ sessionId: id, scopeId: 1 }) as NonNullable<
           ReturnType<import("@prismshadow/penguin-server/plugin").SessionIndex["findById"]>
         >,
     },

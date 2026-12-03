@@ -373,12 +373,11 @@ export function meRoutes(deps: MeRouteDeps): Hono<AppEnv> {
   /** Writes and removes drafts together; past the account's bound, its oldest other drafts go. */
   app.patch("/drafts", async (c) => {
     const writes = parseDraftsPatch(await readJson(c)).map(({ projectId, ...w }) => {
-      const pid =
-        projectId ??
-        (w.sessionId ? (deps.sessionsRepo.findById(w.sessionId)?.projectId ?? null) : null);
-      const scopeId = pid
-        ? (deps.scopeNodes.walk([{ kind: "project", id: pid }])?.id ?? null)
-        : null;
+      const scopeId = projectId
+        ? (deps.scopeNodes.walk([{ kind: "project", id: projectId }])?.id ?? null)
+        : w.sessionId
+          ? (deps.sessionsRepo.findById(w.sessionId)?.scopeId ?? null)
+          : null;
       return { ...w, scopeId };
     });
     deps.draftsRepo.apply(c.var.user.userId, writes, {

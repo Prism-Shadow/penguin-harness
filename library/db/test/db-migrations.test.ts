@@ -45,12 +45,19 @@ function openWithRows(): DatabaseSync {
       VALUES ('owner', 'h', 1, '2026-09-20T00:00:00.000Z', 'Owner');
     INSERT INTO projects (project_id, owner_user_id, created_at)
       VALUES ('p1', 'owner', '2026-09-20T00:00:00.000Z');
+    INSERT INTO scope_inodes (id, uid, kind, nlink, created_at)
+      VALUES (1, 'root', 'root', 1, '2026-09-20T00:00:00.000Z'),
+             (2, 'proj_p1', 'project', 1, '2026-09-20T00:00:00.000Z');
+    INSERT INTO scope_dentries (parent_id, kind, slug, target_id)
+      VALUES (1, 'project', 'p1', 2);
     INSERT INTO model_promotions (project_id, provider, model_id, discount, updated_at)
       VALUES ('p1', 'tokendance', 'm1', 0.5, '2026-09-20T00:00:00.000Z');
     INSERT INTO messaging_bindings (session_id, channel, account_id, config_json, created_at, updated_at, render_markdown)
       VALUES ('s1', 'telegram', 'a1', '{}', '2026-09-20T00:00:00.000Z', '2026-09-20T00:00:00.000Z', 0);
     INSERT INTO org_channel_reads (project_id, org_id, channel_id, user_id, last_read_id)
       VALUES ('p1', 'acme', 'default_channel', 'owner', 'msg-1');
+    INSERT INTO scope_org_channel_reads (scope_id, org_id, channel_id, user_id, last_read_id)
+      VALUES (2, 'acme', 'default_channel', 'owner', 'msg-1');
     INSERT INTO machines (address, machine_id, session_pid, platform)
       VALUES ('ssh:nas', 'm1', 42, 'linux');
     INSERT INTO browser_extensions (extension_id, user_id, token_hash, name, version, created_at)

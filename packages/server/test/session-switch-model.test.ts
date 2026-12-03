@@ -223,7 +223,7 @@ describe("POST /switch-model", () => {
   const adopt = (fake: RuntimeSession): void => {
     const inserted: SessionRow = {
       sessionId: SID,
-      projectId: PROJECT,
+      scopeId: t.deps.scopeId(PROJECT),
       agentId: "default_agent",
       provider: A.provider,
       modelId: A.modelId,
@@ -847,7 +847,9 @@ describe("POST /switch-model", () => {
     expect(update.origin).toBeUndefined();
     // …and the drive read it as the main session's own record: no child row, no
     // session_created event, nothing on record.
-    expect(t.deps.sessionsRepo.listByProject(PROJECT).map((r) => r.sessionId)).toEqual([SID]);
+    expect(
+      t.deps.sessionsRepo.listByScope(t.deps.scopeId(PROJECT)).map((r) => r.sessionId),
+    ).toEqual([SID]);
     expect(feed.events.filter((e) => e.type === "session_created")).toEqual([]);
     expect(t.deps.errorsRepo.recent(t.deps.scopeId(PROJECT)).map((r) => r.code)).toEqual([]);
   });
@@ -964,7 +966,7 @@ describe("POST /switch-model", () => {
     const index = (): void => {
       t.deps.sessionsRepo.insert({
         sessionId: SID,
-        projectId: PROJECT,
+        scopeId: t.deps.scopeId(PROJECT),
         agentId: "default_agent",
         provider: A.provider,
         modelId: A.modelId,
@@ -1119,7 +1121,7 @@ describe("POST /switch-model on a Session the ordinary load refuses", () => {
     api = apiClient(t.app, cookie);
     t.deps.sessionsRepo.insert({
       sessionId: SID,
-      projectId: "stranded-default_project",
+      scopeId: t.deps.scopeId("stranded-default_project"),
       agentId: "default_agent",
       provider: A.provider,
       modelId: A.modelId,

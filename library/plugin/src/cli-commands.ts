@@ -57,7 +57,12 @@ import type {
 import { effectivePluginTable, isValidId } from "@prismshadow/penguin-core";
 import type { Users } from "@prismshadow/penguin-library-auth";
 import type { Access, ProjectConfigStore } from "@prismshadow/penguin-library-project";
-import type { SessionDrivers, SessionIndex } from "@prismshadow/penguin-library-session";
+import {
+  scopeIdOfProject,
+  type ScopePathLookup,
+  type SessionDrivers,
+  type SessionIndex,
+} from "@prismshadow/penguin-library-session";
 import type {
   PluginCliCommandOutputFile,
   PluginCliCommandRunRequest,
@@ -414,6 +419,7 @@ export interface PluginCliCommandRouteDeps {
   commands: PluginCliCommands;
   access: Pick<Access, "requireProjectAccess" | "canAccess">;
   sessions: Pick<SessionIndex, "findById">;
+  scopeNodes: Pick<ScopePathLookup, "walk">;
   users: Pick<Users, "findById">;
   drivers: Pick<SessionDrivers, "runDriverOf">;
 }
@@ -462,7 +468,11 @@ export function pluginCliCommandRoutes(deps: PluginCliCommandRouteDeps): Hono<Ap
     if (body.sessionId !== undefined) {
       const sessionId = requireString(body, "sessionId", { minLen: 1, maxLen: 128 });
       const row = deps.sessions.findById(sessionId);
-      if (caller.projectId === undefined || row === null || row.projectId !== caller.projectId) {
+      const scopeId =
+        caller.projectId === undefined
+          ? undefined
+          : scopeIdOfProject(deps.scopeNodes, caller.projectId);
+      if (scopeId === undefined || row === null || row.scopeId !== scopeId) {
         throw new HttpError(404, "session_not_found", "Session does not exist in this Project.");
       }
       caller.sessionId = sessionId;

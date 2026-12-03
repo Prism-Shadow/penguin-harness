@@ -5,6 +5,9 @@ const has = (db: DatabaseSync, table: string): boolean =>
   db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table) !==
   undefined;
 
+const hasRows = (db: DatabaseSync, table: string): boolean =>
+  has(db, table) && db.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get() !== undefined;
+
 export const scopeTables: Migration = {
   name: "2026-12-03-scope-tables",
   // Additive: new INTEGER scope_id tables backfilled from legacy project_id tables.
@@ -12,13 +15,14 @@ export const scopeTables: Migration = {
   swapSafe: true,
   up(db) {
     const existed = {
-      api: has(db, "scope_agent_api"),
-      drafts: has(db, "scope_user_drafts"),
-      usage: has(db, "scope_usage_records"),
-      errors: has(db, "scope_error_records"),
-      schedules: has(db, "scope_schedule_state"),
-      trace: has(db, "scope_trace_files"),
-      org: has(db, "scope_org_sessions"),
+      api: hasRows(db, "scope_agent_api"),
+      drafts: hasRows(db, "scope_user_drafts"),
+      usage: hasRows(db, "scope_usage_records"),
+      errors: hasRows(db, "scope_error_records"),
+      schedules: hasRows(db, "scope_schedule_state"),
+      trace: hasRows(db, "scope_trace_files"),
+      sessions: hasRows(db, "scope_sessions"),
+      org: hasRows(db, "scope_org_sessions"),
     };
     db.exec(`
       CREATE TABLE IF NOT EXISTS scope_agent_api (
@@ -122,6 +126,18 @@ export const scopeTables: Migration = {
         scope_id INTEGER NOT NULL, org_id TEXT NOT NULL, agent_id TEXT NOT NULL, period TEXT NOT NULL,
         warned_at TEXT, paused_at TEXT, PRIMARY KEY (scope_id, org_id, agent_id, period)
       ) WITHOUT ROWID, STRICT;
+      CREATE TABLE IF NOT EXISTS scope_sessions (
+        session_id TEXT PRIMARY KEY, scope_id INTEGER NOT NULL, agent_id TEXT NOT NULL,
+        provider TEXT NOT NULL, model_id TEXT NOT NULL, workspace TEXT NOT NULL,
+        approval_mode TEXT NOT NULL DEFAULT 'allow-all', thinking_level TEXT,
+        title TEXT, archived_at TEXT, kept_at TEXT, client TEXT,
+        has_trace INTEGER NOT NULL DEFAULT 0, fork_count INTEGER NOT NULL DEFAULT 0,
+        sandbox TEXT, last_active_at TEXT, created_at TEXT NOT NULL
+      ) WITHOUT ROWID, STRICT;
+      CREATE INDEX IF NOT EXISTS idx_scope_sessions_scope_agent_created
+        ON scope_sessions(scope_id, agent_id, created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_scope_sessions_scope
+        ON scope_sessions(scope_id);
       CREATE TABLE IF NOT EXISTS scope_org_desk_notices (
         seq INTEGER PRIMARY KEY AUTOINCREMENT, scope_id INTEGER NOT NULL, org_id TEXT NOT NULL,
         agent_id TEXT NOT NULL, ticket_id TEXT NOT NULL, change TEXT NOT NULL, at TEXT NOT NULL
@@ -209,6 +225,19 @@ export const scopeTables: Migration = {
         FROM trace_sessions t JOIN scope_dentries d ON d.kind = 'project' AND d.slug = t.project_id;
       `);
     }
+    if (!existed.sessions && has(db, "sessions")) {
+      db.exec(`
+        INSERT OR IGNORE INTO scope_sessions (
+          session_id, scope_id, agent_id, provider, model_id, workspace, approval_mode,
+          thinking_level, title, archived_at, kept_at, client, has_trace, fork_count,
+          sandbox, last_active_at, created_at
+        )
+        SELECT s.session_id, d.target_id, s.agent_id, s.provider, s.model_id, s.workspace,
+               s.approval_mode, s.thinking_level, s.title, s.archived_at, s.kept_at, s.client,
+               s.has_trace, s.fork_count, s.sandbox, s.last_active_at, s.created_at
+        FROM sessions s JOIN scope_dentries d ON d.kind = 'project' AND d.slug = s.project_id;
+      `);
+    }
     if (!existed.org && has(db, "org_sessions")) {
       db.exec(`
         INSERT OR IGNORE INTO scope_org_sessions (session_id, scope_id, org_id, agent_id, current, trigger_hop)
@@ -248,6 +277,7 @@ export const scopeTables: Migration = {
       DROP TABLE IF EXISTS scope_org_calendar_state;
       DROP TABLE IF EXISTS scope_org_ticket_sessions;
       DROP TABLE IF EXISTS scope_org_sessions;
+      DROP TABLE IF EXISTS scope_sessions;
       DROP TABLE IF EXISTS scope_trace_sessions;
       DROP TABLE IF EXISTS scope_trace_files;
       DROP TABLE IF EXISTS scope_schedule_state;

@@ -30,7 +30,11 @@ import { eventStream } from "@prismshadow/penguin-library-http/event-stream";
 import type { EventSink } from "@prismshadow/penguin-library-http/event-stream";
 import { FRAME_TEXT_BUDGET } from "@prismshadow/penguin-library-http/socket-line-frames";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import {
+  sessionProjectId,
+  type ScopePathLookup,
+  type SessionIndex,
+} from "@prismshadow/penguin-library-session";
 import { readableSession } from "@prismshadow/penguin-library-session/access";
 import type {
   HistoryProgress,
@@ -226,8 +230,11 @@ async function serveHistory(
   let window = held;
   if (window === null) {
     const envelope = captureHistoryEnvelope(deps, row.sessionId, query.read.kind);
+    const projectId = sessionProjectId(deps.scopeNodes, row);
+    if (projectId === undefined)
+      throw new HttpError(404, "session_not_found", "Session does not exist.");
     const read = await deps.traces.readHistoryWindow(
-      row.projectId,
+      projectId,
       row.agentId,
       row.sessionId,
       query.read,
@@ -254,6 +261,7 @@ async function serveHistory(
 
 export interface HistoryRouteDeps {
   sessions: Pick<SessionIndex, "findById">;
+  scopeNodes: Pick<ScopePathLookup, "path">;
   access: Pick<TraceAccess, "requireProjectAccess">;
   traces: Pick<Traces, "readHistoryWindow">;
   manager: SessionHistoryDeps["manager"];
@@ -286,6 +294,7 @@ export function historyRoutes(deps: HistoryRouteDeps): Hono<AppEnv> {
           deps.sessions.findById(c.req.param("sessionId")),
           c.var.user,
           deps.access,
+          deps.scopeNodes,
         );
         const query = parseHistoryQuery((name) => c.req.query(name));
         await serveHistory(out, deps, windows, row, query, lastEventId, c.var.user.userId);
@@ -314,6 +323,7 @@ async function readLine(path: string, start: number, end: number): Promise<Buffe
 
 export interface HistoryLinesRouteDeps extends HistoryLinesDeps {
   sessions: Pick<SessionIndex, "findById">;
+  scopeNodes: Pick<ScopePathLookup, "path">;
   access: Pick<TraceAccess, "requireProjectAccess">;
   log?: (line: string) => void;
 }
@@ -359,7 +369,7 @@ export function historyLinesRoutes(deps: HistoryLinesRouteDeps): Hono<AppEnv> {
   const resolveSession = (c: Context<AppEnv>): SessionRow => {
     const sessionId = c.req.param("sessionId");
     const row = sessionId ? deps.sessions.findById(sessionId) : null;
-    return readableSession(row, c.var.user, deps.access);
+    return readableSession(row, c.var.user, deps.access, deps.scopeNodes);
   };
 
   app.get("/:sessionId/history-lines", (c) => {
@@ -396,7 +406,9 @@ export function historyLinesRoutes(deps: HistoryLinesRouteDeps): Hono<AppEnv> {
     if (ref === null || !isValidId(ref.agentId) || !isValidId(ref.sessionId)) throw notFound();
     // Then the ref's Session must be this one or one of its descendants: the files listed are
     // those this Session's own Traces lead to, and only they are read.
-    const files = await deps.traces.historyTraceFiles(row.projectId, row.agentId, row.sessionId);
+    const projectId = sessionProjectId(deps.scopeNodes, row);
+    if (projectId === undefined) throw notFound();
+    const files = await deps.traces.historyTraceFiles(projectId, row.agentId, row.sessionId);
     const file = files.find(
       (f) =>
         f.agentId === ref.agentId && f.sessionId === ref.sessionId && f.fileIndex === ref.fileIndex,

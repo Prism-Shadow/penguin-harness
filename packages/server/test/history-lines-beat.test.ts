@@ -17,7 +17,7 @@ import type { HistoryLinesRouteDeps } from "@prismshadow/penguin-library-trace/r
 import { HISTORY_LINES_BEAT_MS } from "../src/services/history-lines.js";
 import { initialScanState } from "../src/services/message-window.js";
 import type { HistoryWindowRead } from "@prismshadow/penguin-library-trace";
-import { sessionRow } from "./fixtures/session.js";
+import { sessionRow, fakeScopeNodes } from "./fixtures/session.js";
 
 describe("history-lines while it plans", () => {
   beforeEach(() => {
@@ -29,8 +29,9 @@ describe("history-lines while it plans", () => {
 
   it("beats from the start, and the window follows the plan", async () => {
     let release: (read: HistoryWindowRead) => void = () => undefined;
-    const row: SessionRow = sessionRow("s1", { projectId: "p", agentId: "a" });
+    const row: SessionRow = sessionRow("s1", { scopeId: 1, agentId: "a" });
     const deps: HistoryLinesRouteDeps = {
+      scopeNodes: fakeScopeNodes("p"),
       traces: {
         readHistoryWindow: () => new Promise((resolve) => (release = resolve)),
         historyTraceFiles: async () => [],

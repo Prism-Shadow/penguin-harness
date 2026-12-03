@@ -29,6 +29,7 @@
  * restack S10): the request vocabulary and the checks speak library vocabulary; the session
  * runtime it drives reaches it as structural ports the server's assembly binds.
  */
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import {
   buildSkillsMessage,
   CHAT_APPROVAL_MODES,
@@ -40,10 +41,11 @@ import type { ThinkingLevelName } from "@prismshadow/penguin-core";
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import { badRequest } from "@prismshadow/penguin-library-http/validate";
 import type { Access, ProjectEvents } from "@prismshadow/penguin-library-project";
-import type {
-  ApprovalMode,
-  SessionDrivers,
-  SessionIndex,
+import {
+  sessionProjectId,
+  type ApprovalMode,
+  type SessionDrivers,
+  type SessionIndex,
 } from "@prismshadow/penguin-library-session";
 import { sessionTitle } from "@prismshadow/penguin-library-session/session-title";
 import type { Traces } from "@prismshadow/penguin-library-trace";
@@ -136,6 +138,7 @@ export class HostAgentTasks {
   @Use() private readonly manager!: AgentTaskRunner;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly sessionIndex!: SessionIndex;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly projectEvents!: ProjectEvents;
   @Use() private readonly traces!: Traces;
   @Use() private readonly outcome!: AgentTaskOutcome;
@@ -175,11 +178,13 @@ export class HostAgentTasks {
 
   async status(userId: string, sessionId: string): Promise<AgentTaskStatus | null> {
     const row = this.sessionIndex.findById(sessionId);
-    if (row === null || !this.access.canAccess(userId, row.projectId)) return null;
+    const projectId = row === null ? undefined : sessionProjectId(this.scopeNodes, row);
+    if (row === null || projectId === undefined || !this.access.canAccess(userId, projectId))
+      return null;
     const state = this.manager.statusOf(sessionId);
     const pendingApprovals = this.manager.pendingApprovalCount(sessionId);
     if (state !== "idle") return { status: "running", title: row.title, pendingApprovals };
-    const messages = await this.traces.readMessages(row.projectId, row.agentId, sessionId);
+    const messages = await this.traces.readMessages(projectId, row.agentId, sessionId);
     // A task that begins while the Trace is read is running, whatever its predecessor said.
     const result = this.outcome.result(this.manager.statusOf(sessionId), messages);
     return {

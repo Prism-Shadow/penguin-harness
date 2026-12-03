@@ -15,6 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentDeletionInfo } from "../src/api/types.js";
 import { HttpError } from "../src/http/errors.js";
 import { removeAgents } from "../src/services/agent-deletion.js";
+import { fakeScopeNodes } from "./fixtures/session.js";
 
 const PROJECT = "olivia-default_project";
 /** The one wait the module gives aborted runs, at most (its own constant is not exported). */
@@ -54,6 +55,7 @@ function world(opts: { runEndsAfterMs?: number; busy?: string[] } = {}) {
     manager,
     agentService,
     workbenches: { releaseAgent: async () => {} },
+    scopeNodes: fakeScopeNodes(PROJECT),
     drafts: rows,
     sessionsRepo: rows,
     removeAgentTraces: () => {},

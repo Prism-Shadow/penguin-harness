@@ -86,13 +86,16 @@ import { SessionManager, FOLLOW_UP_QUEUE_LIMIT } from "../src/runtime/session-ma
 import type { RuntimeSession, SessionLoader } from "../src/runtime/session-manager.js";
 import { SessionSources } from "../src/runtime/session-sources.js";
 import type { TitleRequest } from "../src/runtime/title-generator.js";
-import { fakeSession } from "./fixtures/session.js";
+import { fakeSession, fakeScopeNodes } from "./fixtures/session.js";
 import { waitFor } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
 
+const SCOPE_NODES = fakeScopeNodes("p1");
+const P2_SCOPE_ID = SCOPE_NODES.ensure([{ kind: "project", id: "p2" }]).id;
+
 const ROW: SessionRow = {
   sessionId: "session-1",
-  projectId: "p1",
+  scopeId: 1,
   agentId: "a1",
   modelId: "m1",
   provider: "custom",
@@ -181,6 +184,7 @@ describe("session-manager", () => {
     now?: () => Date,
   ): SessionManager =>
     new SessionManager({
+      scopeNodes: SCOPE_NODES,
       sessions,
       channels,
       sources,
@@ -306,6 +310,7 @@ describe("session-manager", () => {
     const logs: string[] = [];
     const recordedErrors: ErrorRecordArgs[] = [];
     const manager = new SessionManager({
+      scopeNodes: SCOPE_NODES,
       sessions: brokenTouchRepo(sessions),
       channels,
       sources,
@@ -1048,6 +1053,7 @@ describe("session-manager", () => {
     });
     const notified: Array<{ ctx: UsageContext; req: TitleRequest }> = [];
     const manager = new SessionManager({
+      scopeNodes: SCOPE_NODES,
       sessions,
       channels,
       sources,
@@ -1379,6 +1385,7 @@ describe("session-manager", () => {
     const fake = parkedRunSession(order);
     const counts: number[] = [];
     const manager = new SessionManager({
+      scopeNodes: SCOPE_NODES,
       sessions,
       channels,
       sources,
@@ -1515,6 +1522,7 @@ describe("session-manager", () => {
     };
     const published: ServerEvent[] = [];
     const manager = new SessionManager({
+      scopeNodes: SCOPE_NODES,
       sessions,
       channels,
       sources,
@@ -1566,7 +1574,7 @@ describe("session-manager", () => {
     // Two Agents with cached runtimes in p1, one in p2 — a models/credential update to p1
     // must reach BOTH of p1's Agents (collected from the active table) and leave p2 alone.
     const rowA2: SessionRow = { ...ROW, sessionId: "session-2", agentId: "a2" };
-    const rowP2: SessionRow = { ...ROW, sessionId: "session-3", projectId: "p2" };
+    const rowP2: SessionRow = { ...ROW, sessionId: "session-3", scopeId: P2_SCOPE_ID };
     sessions.insert(rowA2);
     sessions.insert(rowP2);
     let loads = 0;
@@ -1681,6 +1689,7 @@ describe("session-manager", () => {
       },
     });
     const manager = new SessionManager({
+      scopeNodes: SCOPE_NODES,
       sessions,
       channels,
       sources,
@@ -1732,6 +1741,7 @@ describe("session-manager", () => {
       },
     });
     const manager = new SessionManager({
+      scopeNodes: SCOPE_NODES,
       sessions,
       channels,
       sources,
@@ -1791,6 +1801,7 @@ describe("session-manager", () => {
       },
     });
     const manager = new SessionManager({
+      scopeNodes: SCOPE_NODES,
       sessions,
       channels,
       sources,

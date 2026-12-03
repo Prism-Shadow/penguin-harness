@@ -104,7 +104,7 @@ async function picked(
   const scopeId = deps.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
   if (scopeId === undefined) return { chosen: [], all };
   await deps.traceIndex.reconcileAgent(scopeId, agentId);
-  const rows = new Map(deps.sessions.listByAgent(projectId, agentId).map((r) => [r.sessionId, r]));
+  const rows = new Map(deps.sessions.listByAgent(scopeId, agentId).map((r) => [r.sessionId, r]));
   for (const f of deps.traceStore.listFilesByAgent(scopeId, agentId)) {
     const s = all.get(f.sessionId) ?? {
       sessionId: f.sessionId,

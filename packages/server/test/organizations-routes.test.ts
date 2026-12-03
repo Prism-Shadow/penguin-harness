@@ -665,7 +665,7 @@ describe("organization sessions route over the real service", () => {
       ] as const) {
         t.deps.sessionsRepo.insert({
           sessionId,
-          projectId,
+          scopeId: t.deps.scopeId(projectId),
           agentId,
           provider: "custom",
           modelId: "m-org",
@@ -774,7 +774,7 @@ describe("organization sessions route over the real service", () => {
         const stamp = `${sessionId.slice(8, 18)}T09:00:00.000Z`;
         t.deps.sessionsRepo.insert({
           sessionId,
-          projectId,
+          scopeId: t.deps.scopeId(projectId),
           agentId,
           provider: "custom",
           modelId: "m-org",

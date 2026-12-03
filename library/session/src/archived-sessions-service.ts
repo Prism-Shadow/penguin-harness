@@ -30,7 +30,13 @@ import type { SessionCategory, TraceIndexStore } from "@prismshadow/penguin-libr
 import { isPageSource } from "@prismshadow/amsp";
 import type { SessionSource } from "@prismshadow/amsp";
 import { HttpError, badRequest } from "@prismshadow/penguin-library-http/errors";
-import type { SessionIndex, SessionInfo, SessionStatus } from "./session.js";
+import {
+  scopeIdOfProject,
+  sessionProjectId,
+  type SessionIndex,
+  type SessionInfo,
+  type SessionStatus,
+} from "./session.js";
 import type { ProjectSummary, SessionServiceEvent } from "./ports.js";
 import type { SessionRow } from "./repos/sessions.js";
 import type { ListingView } from "./listing.js";
@@ -155,7 +161,7 @@ export interface ArchivedSessionsDeps {
   listProjects(userId: string): Promise<ProjectSummary[]>;
   /** Whether the user may open the Project (owner or member). */
   canAccess(userId: string, projectId: string): boolean;
-  sessions: Pick<SessionIndex, "listByProject" | "findById" | "setListing">;
+  sessions: Pick<SessionIndex, "listByScope" | "findById" | "setListing">;
   sessionService: {
     /** One Agent's archived rows, classified as the Session list classifies them for `view`. */
     archivedRows(projectId: string, agentId: string, view: ListingView): Promise<ArchivedRow[]>;
@@ -165,7 +171,7 @@ export interface ArchivedSessionsDeps {
   };
   /** The Trace index's per-Session facts: the first-prompt title of a row that has none. */
   traceStore: Pick<TraceIndexStore, "listSessionsByAgent">;
-  scopeNodes: Pick<ScopeNodes, "walk">;
+  scopeNodes: Pick<ScopeNodes, "walk" | "path">;
   /** Deletes one Session the way DELETE /api/sessions/:id does (children and events included). */
   deleteSession(row: SessionRow): Promise<void>;
   /** A Session's run status: a filter's delete leaves a running one alone. */
@@ -292,11 +298,13 @@ export class ArchivedSessionsService {
     const entries = servers === "machines" ? [] : await this.matching(caller, query);
     const byKey = new Map<string, ArchivedSessionGroup>();
     for (const { row, projectName, workspace } of entries) {
-      const key = `${row.projectId}\0${workspace}`;
+      const projectId = sessionProjectId(this.deps.scopeNodes, row);
+      if (projectId === undefined) continue;
+      const key = `${projectId}\0${workspace}`;
       const group = byKey.get(key);
       if (group === undefined) {
         byKey.set(key, {
-          projectId: row.projectId,
+          projectId,
           projectName,
           workspace,
           count: 1,
@@ -486,10 +494,12 @@ export class ArchivedSessionsService {
       );
     }
     for (const row of archived) {
-      this.deps.notifyProjectUsers(row.projectId, {
+      const projectId = sessionProjectId(this.deps.scopeNodes, row);
+      if (projectId === undefined) continue;
+      this.deps.notifyProjectUsers(projectId, {
         type: "session_archived",
         sessionId: row.sessionId,
-        projectId: row.projectId,
+        projectId,
         agentId: row.agentId,
         archived: false,
       });
@@ -560,7 +570,12 @@ export class ArchivedSessionsService {
     if ("sessionIds" in target) {
       for (const sessionId of new Set(target.sessionIds)) {
         const row = this.deps.sessions.findById(sessionId);
-        if (row === null || !this.deps.canAccess(caller.userId, row.projectId)) {
+        const projectId = row === null ? undefined : sessionProjectId(this.deps.scopeNodes, row);
+        if (
+          row === null ||
+          projectId === undefined ||
+          !this.deps.canAccess(caller.userId, projectId)
+        ) {
           missing.push(sessionId);
         } else rows.push(row);
       }
@@ -631,7 +646,9 @@ export class ArchivedSessionsService {
     projectName: string,
     view: ListingView,
   ): Promise<ArchivedEntry[]> {
-    const agentIds = new Set(this.deps.sessions.listByProject(projectId).map((r) => r.agentId));
+    const sid = scopeIdOfProject(this.deps.scopeNodes, projectId);
+    if (sid === undefined) return [];
+    const agentIds = new Set(this.deps.sessions.listByScope(sid).map((r) => r.agentId));
     const out: ArchivedEntry[] = [];
     for (const agentId of agentIds) {
       const archived = await this.deps.sessionService.archivedRows(projectId, agentId, view);

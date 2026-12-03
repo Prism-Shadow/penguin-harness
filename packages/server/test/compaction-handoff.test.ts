@@ -76,6 +76,7 @@ import { apiClient, createTestApp, makeTempRoot, provisionUser, waitFor } from "
 import type { TestApp } from "./helpers.js";
 import { MOCK_MODEL_ID, requestText, startMockLLM, userTexts } from "./live-session.js";
 import type { MockLLM, MockReply } from "./live-session.js";
+import { fakeScopeNodes } from "./fixtures/session.js";
 
 const PROJECT = "p1";
 const AGENT = "handoff_agent";
@@ -128,9 +129,10 @@ describe("a compaction that hands files to the next context", { timeout: 30_000 
     const session = await agent.createSession({ workspaceDir: workspace });
     sessionId = session.sessionId;
     const now = new Date().toISOString();
+    const scopeNodes = fakeScopeNodes(PROJECT);
     const row: SessionRow = {
       sessionId,
-      projectId: PROJECT,
+      scopeId: 1,
       agentId: AGENT,
       modelId: MOCK_MODEL_ID,
       provider: "custom",
@@ -145,10 +147,11 @@ describe("a compaction that hands files to the next context", { timeout: 30_000 
     sessions.insert(row);
     channels = new ChannelHub();
     manager = new SessionManager({
+      scopeNodes,
       sessions,
       channels,
       sources: new SessionSources(),
-      loader: createCoreSessionLoader(root),
+      loader: createCoreSessionLoader(root, undefined, { scopeNodes }),
       recorder: { record: async () => {} },
       log: () => {},
     });

@@ -59,6 +59,8 @@ import {
   HttpError,
   badRequest,
   errorBody,
+  scopeIdOfProject,
+  sessionProjectId,
   closeSessionResources,
   countSessionResources,
   type AppEnv,
@@ -190,7 +192,10 @@ export function builtinBrowserRoutes(
         : own;
     if (sessionId !== undefined && deps.resourceAccess) {
       const project =
-        deps.resourceAccess.sessions.findById(sessionId)?.projectId ?? draftProject(sessionId);
+        (() => {
+          const r = deps.resourceAccess.sessions.findById(sessionId);
+          return r ? sessionProjectId(deps.resourceAccess.scopeNodes, r) : undefined;
+        })() ?? draftProject(sessionId);
       if (!project) throw new HttpError(404, "session_not_found", "Session is unavailable.");
       deps.resourceAccess.access.requireProjectAccess(actor.userId, project);
     }
@@ -271,7 +276,8 @@ export function builtinBrowserRoutes(
       requireHuman(c);
       const actor = actorOf(c, sessionId);
       management.access.requireProjectAccess(actor.userId, projectId);
-      if (management.sessions.findById(sessionId)?.projectId !== projectId)
+      const scopeId = scopeIdOfProject(management.scopeNodes, projectId);
+      if (scopeId === undefined || management.sessions.findById(sessionId)?.scopeId !== scopeId)
         throw new HttpError(404, "session_not_found", "Session is unavailable.");
       return actor;
     };
@@ -331,8 +337,10 @@ export function builtinBrowserRoutes(
       management.access.requireProjectAccess(actor.userId, projectId);
       if (
         sessionId !== undefined &&
-        (management.sessions.findById(sessionId)?.projectId ?? draftProject(sessionId)) !==
-          projectId
+        ((() => {
+          const r = management.sessions.findById(sessionId);
+          return r ? sessionProjectId(management.scopeNodes, r) : undefined;
+        })() ?? draftProject(sessionId)) !== projectId
       ) {
         throw new HttpError(404, "session_not_found", "Session is unavailable.");
       }
@@ -354,9 +362,11 @@ export function builtinBrowserRoutes(
     const actor = actorOf(c, sessionId);
     if (management) {
       const target = management.sessions.findById(sessionId);
+      const sourceRow = management.sessions.findById(fromSessionId);
       const sourceProject =
-        management.sessions.findById(fromSessionId)?.projectId ?? draftProject(fromSessionId);
-      if (!target || target.projectId !== sourceProject)
+        (sourceRow ? sessionProjectId(management.scopeNodes, sourceRow) : undefined) ??
+        draftProject(fromSessionId);
+      if (!target || sessionProjectId(management.scopeNodes, target) !== sourceProject)
         throw new HttpError(404, "session_not_found", "Session is unavailable.");
     }
     browser.adoptSession(actor, fromSessionId, sessionId);

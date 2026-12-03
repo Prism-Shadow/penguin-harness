@@ -84,6 +84,7 @@ import { UiPrefsRepo } from "@prismshadow/penguin-library-setting/repos/ui-prefs
 import { UserDraftsRepo } from "@prismshadow/penguin-library-auth/repos/user-drafts";
 import { BackgroundImagesRepo } from "@prismshadow/penguin-library-auth/repos/background-images";
 import { SessionsRepo } from "@prismshadow/penguin-library-session/repos/sessions";
+import { ProjectSessionLookup, SessionLookup } from "./plugin/views.js";
 import { ProjectsRepo } from "@prismshadow/penguin-library-project/repos/projects";
 import { ModelPromotionsRepo } from "@prismshadow/penguin-library-model/repos/model-promotions";
 import { ModelProviderAuthTokensRepo } from "@prismshadow/penguin-library-model/repos/model-provider-auth-tokens";
@@ -432,13 +433,14 @@ export class ModelAuthModule {}
 @Module({
   children: [
     SessionsRepo,
+    ProjectSessionLookup,
     SessionSources,
     SessionDriverRegistry,
     AgentStateStore,
     SchedulesRepo,
     SessionsScopeParticipant,
   ],
-  exports: [SessionIndex, SessionOrigins, SessionDrivers, AgentState, Schedules],
+  exports: [SessionIndex, SessionLookup, SessionOrigins, SessionDrivers, AgentState, Schedules],
 })
 export class SessionStoreModule {}
 

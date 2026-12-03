@@ -11,10 +11,12 @@
  */
 import { Component, Use } from "@prismshadow/penguin-core/kernel";
 import type { Projects } from "@prismshadow/penguin-library-project";
-import type {
-  AgentState,
-  SessionDrivers,
-  SessionIndex,
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import {
+  sessionProjectId,
+  type AgentState,
+  type SessionDrivers,
+  type SessionIndex,
 } from "@prismshadow/penguin-library-session";
 
 /** The Sessions remembered; the oldest notes go first beyond it. */
@@ -24,6 +26,7 @@ const MAX_NOTED = 10_000;
 export class SessionDriverRegistry implements SessionDrivers {
   @Use() private readonly sessions!: SessionIndex;
   @Use() private readonly projects!: Projects;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly state!: AgentState;
   private readonly noted = new Map<string, string>();
 
@@ -42,7 +45,10 @@ export class SessionDriverRegistry implements SessionDrivers {
     if (noted !== undefined) return noted;
     const row = this.sessions.findById(sessionId);
     if (row === null) return null;
-    return this.projects.findById(row.projectId)?.ownerUserId ?? null;
+    const projectId = sessionProjectId(this.scopeNodes, row);
+    return projectId === undefined
+      ? null
+      : (this.projects.findById(projectId)?.ownerUserId ?? null);
   }
 
   runDriverOf(sessionId: string): string | null {

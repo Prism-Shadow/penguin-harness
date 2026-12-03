@@ -18,7 +18,12 @@
  * event hub directly; the rows and the listing writes use the sessions library's own shapes
  * (type-only imports through the tsconfig source mapping, no runtime dependency).
  */
-import type { SessionIndex, SessionServiceEvent } from "@prismshadow/penguin-library-session";
+import {
+  scopeIdOfProject,
+  type ScopePathLookup,
+  type SessionIndex,
+  type SessionServiceEvent,
+} from "@prismshadow/penguin-library-session";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { matchesWorkspaceGroup } from "./workspace-group.js";
 
@@ -32,7 +37,8 @@ import type { ListingView } from "@prismshadow/penguin-library-session/listing";
 
 /** What archiving a Workspace group reaches. */
 export interface WorkspaceArchiveDeps {
-  sessions: Pick<SessionIndex, "listByProject" | "setListing">;
+  sessions: Pick<SessionIndex, "listByScope" | "setListing">;
+  scopeNodes: Pick<ScopePathLookup, "walk">;
   /** One Agent's active rows, classified as the Session list classifies them for `view`. */
   activeRows(projectId: string, agentId: string, view: ListingView): Promise<SessionRow[]>;
   notifyProjectUsers(projectId: string, event: SessionServiceEvent): void;
@@ -51,7 +57,9 @@ export async function archiveWorkspaceGroup(
   workspaceGroup: string,
   view: ListingView,
 ): Promise<number> {
-  const agentIds = new Set(deps.sessions.listByProject(projectId).map((row) => row.agentId));
+  const sid = scopeIdOfProject(deps.scopeNodes, projectId);
+  if (sid === undefined) return 0;
+  const agentIds = new Set(deps.sessions.listByScope(sid).map((row) => row.agentId));
   const matched: SessionRow[] = [];
   for (const agentId of agentIds) {
     for (const row of await deps.activeRows(projectId, agentId, view)) {

@@ -43,7 +43,7 @@ import type {
   QQScanTransport,
 } from "@prismshadow/penguin-library-messaging/qq-scan";
 import { stubFetch } from "./fixtures/fetch.js";
-import { sessionRow } from "./fixtures/session.js";
+import { sessionRow, insertSession } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -348,7 +348,7 @@ describe("qq scan routes", () => {
     t = await createTestApp({ qqScanTransport: transport });
     const { cookie } = await provisionUser(t.app, "birder");
     api = apiClient(t.app, cookie);
-    t.deps.sessionsRepo.insert(sessionRow(SID, { projectId: PROJECT }));
+    insertSession(t.deps, SID, { projectId: PROJECT });
   });
   afterEach(async () => {
     await t.cleanup();
@@ -425,7 +425,7 @@ describe("qq scan routes", () => {
 
     // The task id is not the authorization, and it is not a bearer handle either: the same
     // owner polling their OWN second Session with it gets nothing.
-    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId: PROJECT }));
+    insertSession(t.deps, SID2, { projectId: PROJECT });
     const mine = (await (await api.post(SCAN(SID), {})).json()) as QQScanStartResponse;
     const crossed = await api.post(`${SCAN(SID2)}/poll`, { taskId: mine.taskId });
     expect(crossed.status).toBe(404);
@@ -481,7 +481,7 @@ describe("qq scan routes", () => {
     const start = (await (await api.post(SCAN(SID), {})).json()) as QQScanStartResponse;
 
     // Another Session holds the very account this scan is about to land on...
-    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId: PROJECT }));
+    insertSession(t.deps, SID2, { projectId: PROJECT });
     t.deps.messagingRepo.upsert({
       sessionId: SID2,
       channel: "qq",

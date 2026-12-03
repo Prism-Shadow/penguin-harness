@@ -25,7 +25,7 @@ import {
 } from "@prismshadow/penguin-core";
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { HistoryMessage, MessagesResponse } from "../src/api/types.js";
-import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { sessionRow, uniqueSessionId, insertSession } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -53,7 +53,7 @@ describe("images by reference", () => {
     api = apiClient(t.app, (await provisionUser(t.app, "imager")).cookie);
     outsider = apiClient(t.app, (await provisionUser(t.app, "outsider")).cookie);
     SID = uniqueSessionId();
-    t.deps.sessionsRepo.insert(sessionRow(SID, { projectId: PROJECT }));
+    insertSession(t.deps, SID, { projectId: PROJECT });
     await writeTraceFile(t.root, PROJECT, "default_agent", "2026-09-01", SID, 1, [
       sessionMeta({
         session_id: SID,

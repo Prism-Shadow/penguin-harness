@@ -103,7 +103,13 @@ import {
 import { FakeFeishuSdk } from "./fixtures/feishu.js";
 import { fakeFetch, jsonResponse } from "./fixtures/fetch.js";
 import { forwardingTo } from "./fixtures/forwarding.js";
-import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import {
+  fakeSession,
+  sessionRow,
+  uniqueSessionId,
+  insertSession,
+  scopedSessionRow,
+} from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -567,7 +573,7 @@ describe("telegram binding routes and connector loop", () => {
     });
     SID = uniqueSessionId();
     SID2 = uniqueSessionId();
-    const row = sessionRow(SID, { projectId });
+    const row = scopedSessionRow(t.deps, SID, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, echoFakeSession(SID, runs));
   });
@@ -647,7 +653,7 @@ describe("telegram binding routes and connector loop", () => {
   });
 
   it("a token swap cannot re-point an ENABLED binding at a bot another Session has enabled", async () => {
-    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
+    insertSession(t.deps, SID2, { projectId });
     // Two Sessions, each polling its own bot.
     await bindEnabled(SID);
     await bindEnabled(SID2, "7000000002:test-secret-BBBB-2222");
@@ -705,7 +711,7 @@ describe("telegram binding routes and connector loop", () => {
   });
 
   it("the account is the bot id: a rotated secret saves freely and collides only on enable", async () => {
-    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId }));
+    insertSession(t.deps, SID2, { projectId });
     await bindEnabled(SID);
     // Different secret half, same id half: the identity is the id, not the whole token. It
     // saves without a murmur — saving is never exclusive across Sessions...
@@ -1124,7 +1130,7 @@ describe("telegram binding routes and connector loop", () => {
   it("remembers the topic, and every later message of the run reaches it", async () => {
     // Three completed messages in ONE run: the first threads onto the inbound message, the
     // two after it are plain sends — which is precisely where the topic used to be lost.
-    const row = sessionRow(SID2, { projectId });
+    const row = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, ["first", "second", "third"]));
     await bindEnabled(SID2);
@@ -1162,7 +1168,7 @@ describe("telegram binding routes and connector loop", () => {
     // reply anchor. Addressed at delivery time, the WHOLE answer to the first question would
     // land in their topic, quoted onto their message — the every-message relay can misplace
     // the tail of a reply that way, never the entire thing.
-    const row = sessionRow(SID2, { projectId });
+    const row = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     let release!: () => void;
     const gate = new Promise<void>((resolve) => {
@@ -1210,7 +1216,7 @@ describe("telegram binding routes and connector loop", () => {
   });
 
   it("sends the approval notice and the test message into the remembered topic", async () => {
-    const row = sessionRow(SID2, { projectId });
+    const row = scopedSessionRow(t.deps, SID2, { projectId });
     // The approval only becomes an event when something is actually asked.
     row.approvalMode = "always-ask";
     t.deps.sessionsRepo.insert(row);
@@ -1239,7 +1245,7 @@ describe("telegram binding routes and connector loop", () => {
   it("a topic that has been deleted degrades to a plain send instead of losing the reply", async () => {
     // Three completed messages in one run: the topic is gone for every one of them, which is
     // what the trace has to survive without turning into a line per send.
-    const row = sessionRow(SID2, { projectId });
+    const row = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, multiMessageFakeSession(SID2, ["first", "second", "third"]));
     await bindEnabled(SID2);
@@ -1595,7 +1601,7 @@ describe("telegram binding routes and connector loop", () => {
     const ws = await fs.mkdtemp(path.join(t.root, "ws-"));
     await fs.writeFile(path.join(ws, "chart.png"), PHOTO_BYTES);
     await fs.writeFile(path.join(ws, "notes.md"), "hello");
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     row2.workspace = ws;
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(
@@ -1619,7 +1625,7 @@ describe("telegram binding routes and connector loop", () => {
   });
 
   it("relays each completed assistant message separately, in order, as it completes", async () => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     let release = () => {};
     const gate = new Promise<void>((r) => {
@@ -1641,7 +1647,7 @@ describe("telegram binding routes and connector loop", () => {
   });
 
   it("in a group only the run's first message carries the reply ref", async () => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, multiMessageFakeSession(SID2, ["first", "second"]));
     await bindEnabled(SID2, "7000000004:test-secret-FFFF-6666");
@@ -1660,7 +1666,7 @@ describe("telegram binding routes and connector loop", () => {
   });
 
   it("chunks a long reply under the shared 4000-char cap (inside Telegram's 4096 limit)", async () => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, echoFakeSession(SID2, runs, "x".repeat(9000)));
     await bindEnabled(SID2, "7000000002:test-secret-DDDD-4444");
@@ -1676,7 +1682,7 @@ describe("telegram binding routes and connector loop", () => {
 
   /** SID2 replying with one fixed text, bound and connected, ready to be messaged. */
   const bindReplying = async (text: string, token: string, put: Record<string, unknown> = {}) => {
-    const row2 = sessionRow(SID2, { projectId });
+    const row2 = scopedSessionRow(t.deps, SID2, { projectId });
     t.deps.sessionsRepo.insert(row2);
     t.deps.manager.adopt(row2, echoFakeSession(SID2, runs, text));
     expect((await api.put(BASE(SID2), { botToken: token, ...put })).status).toBe(200);

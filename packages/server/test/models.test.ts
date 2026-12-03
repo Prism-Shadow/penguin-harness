@@ -102,7 +102,7 @@ import { UsageRepo } from "@prismshadow/penguin-library-observability/repos/usag
 import { ProjectConfigService } from "../src/services/project-config-service.js";
 import type { ChannelEvent } from "../src/runtime/channel.js";
 import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
-import { fakeSession, sessionRow } from "./fixtures/session.js";
+import { fakeSession, sessionRow, scopedSessionRow } from "./fixtures/session.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 import { wire } from "@prismshadow/penguin-core/kernel";
@@ -2976,7 +2976,9 @@ describe("models update reaches loaded sessions (invalidation + live unlock)", (
   let loads: number;
 
   const insertSession = (sessionId: string, project: string): void => {
-    t.deps.sessionsRepo.insert(sessionRow(sessionId, { projectId: project, workspace: t.root }));
+    t.deps.sessionsRepo.insert(
+      scopedSessionRow(t.deps, sessionId, { projectId: project, workspace: t.root }),
+    );
   };
 
   const putModels = (apiKey: string) =>

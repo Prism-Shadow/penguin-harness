@@ -273,7 +273,7 @@ export class OrganizationService {
         return agentPrincipal(owner.agentId);
       }
       const row = this.deps.sessions.findById(actor.sessionId);
-      if (row && row.projectId === org.projectId && org.byId.has(row.agentId))
+      if (row && row.scopeId === this.scopeIdOf(org.projectId) && org.byId.has(row.agentId))
         return agentPrincipal(row.agentId);
     }
     return userPrincipal(actor.userId);
@@ -2002,7 +2002,7 @@ export class OrganizationService {
       const org = await this.requireValidOrg(projectId, orgId);
       const t = await this.requireTicket(org, ticketId);
       const row = this.deps.sessions.findById(sessionId);
-      if (!row || row.projectId !== projectId)
+      if (!row || row.scopeId !== this.scopeIdOf(projectId))
         throw new HttpError(404, "session_not_found", `Session does not exist: ${sessionId}`);
       // Spend is summed along the reporting line, so a session of an Agent nobody employs
       // would land on the ticket's total and in no employee's cumulative — invisible to the
@@ -2542,7 +2542,7 @@ export class OrganizationService {
           hop = owner.triggerHop + 1;
         } else {
           const row = this.deps.sessions.findById(req.sessionId);
-          if (row && row.projectId === projectId && org.byId.has(row.agentId)) {
+          if (row && row.scopeId === this.scopeIdOf(projectId) && org.byId.has(row.agentId)) {
             sender = agentPrincipal(row.agentId);
             hop = 1;
           }

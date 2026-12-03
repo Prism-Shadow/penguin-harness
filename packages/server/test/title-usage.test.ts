@@ -29,7 +29,11 @@ it.each(["main", "child"])(
     const titleCtx = { ...ctx, sessionId: kind === "child" ? "child" : "main" };
     const sessions = wire(SessionsRepo, { db });
     sessions.insert({
-      ...titleCtx,
+      sessionId: titleCtx.sessionId,
+      scopeId: 1,
+      agentId: titleCtx.agentId,
+      provider: titleCtx.provider,
+      modelId: titleCtx.modelId,
       workspace: "/tmp/workspace",
       approvalMode: "always-ask",
       title: null,

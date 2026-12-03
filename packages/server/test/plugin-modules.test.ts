@@ -157,7 +157,7 @@ describe("a plugin's server module, installed with the plugin on an Agent", () =
     const at = new Date().toISOString();
     return {
       sessionId: SID,
-      projectId: "default_project",
+      scopeId: t.deps.scopeId("default_project"),
       agentId: "default_agent",
       provider: "custom",
       modelId: "m1",

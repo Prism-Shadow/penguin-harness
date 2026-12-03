@@ -112,7 +112,7 @@ describe("session source", () => {
     if (opts.indexed !== false) {
       t.deps.sessionsRepo.insert({
         sessionId,
-        projectId,
+        scopeId: t.deps.scopeId(projectId),
         agentId,
         provider: "custom",
         modelId: "m-x",
@@ -311,7 +311,7 @@ describe("session source", () => {
       const stamp = "2026-07-21T09:00:00.000Z";
       t.deps.sessionsRepo.insert({
         sessionId,
-        projectId,
+        scopeId: t.deps.scopeId(projectId),
         agentId,
         provider: "anthropic",
         modelId: "claude-sonnet-4-6",

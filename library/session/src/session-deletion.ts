@@ -20,7 +20,12 @@ import path from "node:path";
 import { scratchpadDir } from "@prismshadow/penguin-core";
 import type { Traces } from "@prismshadow/penguin-library-trace";
 import type { UserDraftsStore } from "@prismshadow/penguin-library-auth";
-import type { SessionIndex, SessionOrigins } from "./session.js";
+import {
+  sessionProjectId,
+  type ScopePathLookup,
+  type SessionIndex,
+  type SessionOrigins,
+} from "./session.js";
 
 /** What deleting a Session reaches. */
 export interface SessionDeletionDeps {
@@ -33,6 +38,7 @@ export interface SessionDeletionDeps {
   };
   traces: Pick<Traces, "subagentChildren" | "deleteSessionTraces">;
   sessions: Pick<SessionIndex, "findById" | "deleteById">;
+  scopeNodes: Pick<ScopePathLookup, "path">;
   /** Closes and drops the Session's messaging bindings (no-op when unbound). */
   unbindMessaging(sessionId: string): void;
   sources: Pick<SessionOrigins, "delete">;
@@ -43,7 +49,7 @@ export interface SessionDeletionDeps {
 /** The Session to delete: its id, where its files live, and when it was created. */
 export interface DeletedSession {
   sessionId: string;
-  projectId: string;
+  scopeId: number;
   agentId: string;
   /** ISO time; a `subagent` pointer recorded before it was copied in by a fork. */
   createdAt: string;
@@ -77,6 +83,7 @@ async function deleteOne(
   visited: Set<string>,
   depth: number,
 ): Promise<void> {
+  const projectId = sessionProjectId(deps.scopeNodes, row);
   const runnings = deps.manager.beginSessionDeletion(row.sessionId);
   try {
     // Interrupt cleanup writes the Trace asynchronously: wait for it (capped) before reading
@@ -87,32 +94,22 @@ async function deleteOne(
         new Promise<void>((resolve) => setTimeout(resolve, RUN_SETTLE_MS).unref?.()),
       ]);
     }
-    if (depth < MAX_CHILD_DEPTH) {
-      const children = await deps.traces.subagentChildren(
-        row.projectId,
-        row.agentId,
-        row.sessionId,
-      );
+    if (projectId !== undefined && depth < MAX_CHILD_DEPTH) {
+      const children = await deps.traces.subagentChildren(projectId, row.agentId, row.sessionId);
       for (const child of children) {
         if (visited.has(child.sessionId)) continue;
-        // A pointer older than this Session came in with a fork's copy of its source's
-        // history: the child is the source's. An unreadable time proves nothing either way,
-        // and a child left behind costs less than one deleted from under another Session.
         if (!(Date.parse(child.spawnedAt) >= Date.parse(row.createdAt))) continue;
         visited.add(child.sessionId);
-        // The index row is the better witness of where the child lives; a child that never
-        // got one (a Trace another process wrote) is found through the Trace index instead.
         const childRow = deps.sessions.findById(child.sessionId);
-        if (childRow !== null && childRow.projectId !== row.projectId) continue;
+        if (childRow !== null && childRow.scopeId !== row.scopeId) continue;
         const agentId = childRow?.agentId ?? child.agentId;
         if (agentId === null) continue;
         await deleteOne(
           deps,
           {
             sessionId: child.sessionId,
-            projectId: row.projectId,
+            scopeId: row.scopeId,
             agentId,
-            // A child with no row was created when its pointer was recorded.
             createdAt: childRow?.createdAt ?? child.spawnedAt,
           },
           onDeleted,
@@ -121,13 +118,13 @@ async function deleteOne(
         );
       }
     }
-    await deps.traces.deleteSessionTraces(row.projectId, row.agentId, row.sessionId);
-    // The session-level scratchpad (model temp files + input images saved to disk for
-    // image-unsupported models) goes with the Session.
-    await fs.rm(path.join(scratchpadDir(deps.root, row.projectId, row.agentId), row.sessionId), {
-      recursive: true,
-      force: true,
-    });
+    if (projectId !== undefined) {
+      await deps.traces.deleteSessionTraces(projectId, row.agentId, row.sessionId);
+      await fs.rm(path.join(scratchpadDir(deps.root, projectId, row.agentId), row.sessionId), {
+        recursive: true,
+        force: true,
+      });
+    }
     deps.sessions.deleteById(row.sessionId);
     // A bound Session takes its messaging bindings with it: close the channel connection and
     // drop every channel's row (bulk Agent/Project deletes are reconciled by the bridge's next

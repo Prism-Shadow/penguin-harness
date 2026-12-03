@@ -102,6 +102,12 @@ function seedPreLastActiveDb(dbPath: string, seed: (db: DatabaseSync) => void): 
     db.exec("ALTER TABLE sessions DROP COLUMN last_active_at");
     db.exec("DROP INDEX IF EXISTS idx_usage_session_ts");
     db.exec("CREATE INDEX IF NOT EXISTS idx_usage_session ON usage_records(session_id)");
+    db.prepare(
+      "INSERT OR IGNORE INTO users (user_id, password_hash, created_at) VALUES ('u1', 'x', '2026-01-01T00:00:00.000Z')",
+    ).run();
+    db.prepare(
+      "INSERT OR IGNORE INTO projects (project_id, owner_user_id, created_at) VALUES ('p1', 'u1', '2026-01-01T00:00:00.000Z')",
+    ).run();
     seed(db);
   });
 }
@@ -114,11 +120,30 @@ function rawLastActive(db: DatabaseSync, sessionId: string): unknown {
   return r?.v;
 }
 
+/** Reads the stored cell directly from scope_sessions, bypassing mapRow's coalesce. */
+function rawScopeLastActive(db: DatabaseSync, sessionId: string): unknown {
+  const r = db
+    .prepare("SELECT last_active_at AS v FROM scope_sessions WHERE session_id = ?")
+    .get(sessionId) as { v: unknown } | undefined;
+  return r?.v;
+}
+
 describe("openDatabase column upgrade", () => {
   it("adds client/has_trace to a sessions table formed before the columns existed", () => {
     const dbPath = path.join(dir, "web.db");
     // A database formed by the pre-#139 schema: sessions without client / has_trace.
     seedDatabase(dbPath, (old) => {
+      old.exec(`CREATE TABLE projects (
+        project_id    TEXT PRIMARY KEY,
+        owner_user_id TEXT NOT NULL,
+        created_at    TEXT NOT NULL
+      );`);
+      old
+        .prepare(
+          `INSERT INTO projects (project_id, owner_user_id, created_at)
+         VALUES ('p1', 'u1', '2026-01-01T00:00:00.000Z')`,
+        )
+        .run();
       old.exec(`CREATE TABLE sessions (
         session_id    TEXT PRIMARY KEY,
         project_id    TEXT NOT NULL,
@@ -142,6 +167,13 @@ describe("openDatabase column upgrade", () => {
     const db = openDatabase(dbPath);
     try {
       const repo = wire(SessionsRepo, { db: db });
+      const scopeId = (
+        db
+          .prepare(
+            "SELECT target_id FROM scope_dentries WHERE parent_id = 1 AND kind = 'project' AND slug = 'p1'",
+          )
+          .get() as { target_id: number }
+      ).target_id;
       // The legacy row reads back with the grandfathered defaults: client NULL (treated as
       // web — it stays in the default list) and has_trace false.
       const legacy = repo.findById("session-legacy");
@@ -153,11 +185,11 @@ describe("openDatabase column upgrade", () => {
       ).toEqual({ fork_count: 0 });
       // last_active_at is ALTERed in too; with no usage_records the backfill falls to created_at.
       expect(legacy!.lastActiveAt).toBe("2026-01-01T00:00:00.000Z");
-      expect(repo.listByAgent("p1", "a1").map((r) => r.sessionId)).toEqual(["session-legacy"]);
+      expect(repo.listByAgent(scopeId, "a1").map((r) => r.sessionId)).toEqual(["session-legacy"]);
       // The upgraded table accepts writes to the new columns.
       repo.insert({
         sessionId: "session-new",
-        projectId: "p1",
+        scopeId,
         agentId: "a1",
         provider: "custom",
         modelId: "m1",
@@ -172,7 +204,7 @@ describe("openDatabase column upgrade", () => {
       expect(repo.findById("session-new")!.client).toBe("cli");
       // Listing carries every row whichever client created it — the client column is
       // provenance, not a filter.
-      expect(repo.listByAgent("p1", "a1").map((r) => r.sessionId)).toEqual([
+      expect(repo.listByAgent(scopeId, "a1").map((r) => r.sessionId)).toEqual([
         "session-new",
         "session-legacy",
       ]);
@@ -302,6 +334,7 @@ describe("openDatabase column upgrade", () => {
     // pins that the migration is scoped to the open that actually adds the column (a
     // `sessions` full scan on every open forever is the cost of getting this wrong).
     first.exec("UPDATE sessions SET last_active_at = NULL");
+    first.exec("UPDATE scope_sessions SET last_active_at = NULL");
     first.close();
 
     const db = openDatabase(dbPath);
@@ -322,7 +355,7 @@ describe("SessionsRepo last_active_at writes", () => {
   let db: DatabaseSync;
   let repo: SessionsRepo;
   const base = {
-    projectId: "p1",
+    scopeId: 1,
     agentId: "a1",
     provider: "custom",
     modelId: "m1",
@@ -350,11 +383,11 @@ describe("SessionsRepo last_active_at writes", () => {
     repo.insert({ ...base, sessionId: "s-missing" } as SessionRow);
     repo.insertOrIgnore({ ...base, sessionId: "s-missing-ignore" } as SessionRow);
     for (const id of ["s-insert", "s-ignore", "s-missing", "s-missing-ignore"]) {
-      expect(rawLastActive(db, id)).toBe(base.createdAt);
+      expect(rawScopeLastActive(db, id)).toBe(base.createdAt);
     }
     // An explicit value is stored as given, not overwritten by the default.
     repo.insert({ ...base, sessionId: "s-explicit", lastActiveAt: "2026-06-01T00:00:00.000Z" });
-    expect(rawLastActive(db, "s-explicit")).toBe("2026-06-01T00:00:00.000Z");
+    expect(rawScopeLastActive(db, "s-explicit")).toBe("2026-06-01T00:00:00.000Z");
   });
 
   it("markDriven and touchLastActive only ever move the stamp forward", () => {
@@ -397,6 +430,12 @@ describe("openDatabase table and index upgrades", () => {
     seedDatabase(dbPath, (db) => {
       db.exec(SCHEMA_SQL);
       db.exec("DROP TABLE messaging_bindings");
+      db.prepare(
+        "INSERT OR IGNORE INTO users (user_id, password_hash, created_at) VALUES ('u1', 'x', '2026-01-01T00:00:00.000Z')",
+      ).run();
+      db.prepare(
+        "INSERT OR IGNORE INTO projects (project_id, owner_user_id, created_at) VALUES ('p1', 'u1', '2026-01-01T00:00:00.000Z')",
+      ).run();
       seed(db);
     });
   }
@@ -757,11 +796,20 @@ describe("openDatabase tolerates a database from a newer build", () => {
    * splice that silently stops splicing leaves a test that passes forever and asserts nothing.
    */
   function schemaWithExtraSessionsColumn(ddl: string): string {
-    const anchor = "  last_active_at TEXT,";
-    if (!SCHEMA_SQL.includes(anchor)) {
-      throw new Error(`sessions anchor missing from SCHEMA_SQL: ${anchor}`);
+    const tableStart = SCHEMA_SQL.indexOf("CREATE TABLE IF NOT EXISTS scope_sessions");
+    if (tableStart === -1) {
+      throw new Error("scope_sessions missing from SCHEMA_SQL");
     }
-    return SCHEMA_SQL.replace(anchor, `${anchor}\n  ${ddl},`);
+    const anchor = "  last_active_at TEXT,";
+    const anchorIdx = SCHEMA_SQL.indexOf(anchor, tableStart);
+    if (anchorIdx === -1) {
+      throw new Error(`scope_sessions anchor missing from SCHEMA_SQL: ${anchor}`);
+    }
+    return (
+      SCHEMA_SQL.slice(0, anchorIdx) +
+      `${anchor}\n  ${ddl},` +
+      SCHEMA_SQL.slice(anchorIdx + anchor.length)
+    );
   }
 
   it("leaves unknown tables, columns and indexes intact across an open", async () => {
@@ -769,7 +817,7 @@ describe("openDatabase tolerates a database from a newer build", () => {
     const current = openDatabase(dbPath);
     wire(SessionsRepo, { db: current }).insert({
       sessionId: "s1",
-      projectId: "p1",
+      scopeId: 1,
       agentId: "a1",
       provider: "custom",
       modelId: "m1",
@@ -787,8 +835,8 @@ describe("openDatabase tolerates a database from a newer build", () => {
     current.exec(`
       CREATE TABLE future_feature (id TEXT PRIMARY KEY, payload TEXT NOT NULL);
       INSERT INTO future_feature (id, payload) VALUES ('f1', 'written by a newer build');
-      ALTER TABLE sessions ADD COLUMN future_flag INTEGER NOT NULL DEFAULT 7;
-      CREATE INDEX idx_future_flag ON sessions(future_flag);
+      ALTER TABLE scope_sessions ADD COLUMN future_flag INTEGER NOT NULL DEFAULT 7;
+      CREATE INDEX idx_future_flag ON scope_sessions(future_flag);
     `);
     current.close();
 
@@ -800,7 +848,7 @@ describe("openDatabase tolerates a database from a newer build", () => {
       });
       // So is the unknown column and the index over it.
       expect(
-        reopened.prepare("SELECT future_flag FROM sessions WHERE session_id = 's1'").get(),
+        reopened.prepare("SELECT future_flag FROM scope_sessions WHERE session_id = 's1'").get(),
       ).toEqual({ future_flag: 7 });
       expect(
         reopened
@@ -815,7 +863,7 @@ describe("openDatabase tolerates a database from a newer build", () => {
       expect(repo.findById("s1")!.lastActiveAt).toBe("2026-05-01T00:00:00.000Z");
       repo.insert({
         sessionId: "s2",
-        projectId: "p1",
+        scopeId: 1,
         agentId: "a1",
         provider: "custom",
         modelId: "m1",
@@ -825,7 +873,7 @@ describe("openDatabase tolerates a database from a newer build", () => {
         createdAt: "2026-05-02T00:00:00.000Z",
         lastActiveAt: "2026-05-02T00:00:00.000Z",
       });
-      expect(repo.listByAgent("p1", "a1").map((r) => r.sessionId)).toEqual(["s2", "s1"]);
+      expect(repo.listByAgent(1, "a1").map((r) => r.sessionId)).toEqual(["s2", "s1"]);
     } finally {
       reopened.close();
     }
@@ -849,7 +897,7 @@ describe("openDatabase tolerates a database from a newer build", () => {
       expect(() =>
         wire(SessionsRepo, { db: opened }).insert({
           sessionId: "s1",
-          projectId: "p1",
+          scopeId: 1,
           agentId: "a1",
           provider: "custom",
           modelId: "m1",
@@ -859,7 +907,7 @@ describe("openDatabase tolerates a database from a newer build", () => {
           createdAt: "2026-05-01T00:00:00.000Z",
           lastActiveAt: "2026-05-01T00:00:00.000Z",
         }),
-      ).toThrow(/NOT NULL constraint failed: sessions\.future_required/);
+      ).toThrow(/NOT NULL constraint failed: scope_sessions\.future_required/);
     } finally {
       opened.close();
     }
@@ -870,7 +918,7 @@ describe("openDatabase tolerates a database from a newer build", () => {
     const newerIndexed = openDatabase(withUniqueIndex);
     try {
       newerIndexed.exec(
-        "CREATE UNIQUE INDEX idx_future_one_session_per_agent ON sessions(project_id, agent_id)",
+        "CREATE UNIQUE INDEX idx_future_one_session_per_agent ON scope_sessions(scope_id, agent_id)",
       );
     } finally {
       newerIndexed.close();
@@ -879,7 +927,7 @@ describe("openDatabase tolerates a database from a newer build", () => {
     try {
       const repo = wire(SessionsRepo, { db: reopenedIndexed });
       const row = {
-        projectId: "p1",
+        scopeId: 1,
         agentId: "a1",
         provider: "custom",
         modelId: "m1",

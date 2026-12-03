@@ -166,6 +166,29 @@ export interface SessionSandbox {
 /** The approval vocabulary a decision cites (core's type, aliased here so the contract names it). */
 export type ApprovalReason = CoreApprovalReason;
 
+/** Structural slice of ScopeNodes used at edges converting between scopeId and projectId. */
+export interface ScopePathLookup {
+  path(scopeId: number): ReadonlyArray<{ kind: string; id: string }> | null;
+  walk(scope: ReadonlyArray<{ kind: string; id: string }>): { id: number } | null;
+  ensure(scope: ReadonlyArray<{ kind: string; id: string }>): { id: number };
+}
+
+/** Resolves the enclosing projectId of a Scope-native row via its ScopePathLookup, if any. */
+export function sessionProjectId(
+  scopeNodes: Pick<ScopePathLookup, "path">,
+  row: { scopeId: number },
+): string | undefined {
+  return scopeNodes.path(row.scopeId)?.find((c) => c.kind === "project")?.id;
+}
+
+/** Resolves an existing project scope's numeric id without allocating one. */
+export function scopeIdOfProject(
+  scopeNodes: Pick<ScopePathLookup, "walk">,
+  projectId: string,
+): number | undefined {
+  return scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
+}
+
 /** SessionIndex: the mechanism SessionsRepo implements. */
 @Interface()
 export abstract class SessionIndex {
@@ -177,9 +200,9 @@ export abstract class SessionIndex {
   abstract markDriven(sessionId: string, at: string): void;
   abstract touchLastActive(sessionId: string, at: string): void;
   abstract findById(sessionId: string): SessionRow | null;
-  abstract listByAgent(projectId: string, agentId: string): SessionRow[];
-  abstract listByProject(projectId: string): SessionRow[];
-  abstract findBySuffix(projectId: string, suffix: string): SessionRow[];
+  abstract listByAgent(scopeId: number, agentId: string): SessionRow[];
+  abstract listByScope(scopeId: number): SessionRow[];
+  abstract findBySuffix(scopeId: number, suffix: string): SessionRow[];
   abstract updateApprovalMode(sessionId: string, mode: ApprovalMode): void;
   abstract updateSandbox(sessionId: string, sandbox: SandboxSettings): void;
   abstract updateThinkingLevel(sessionId: string, level: ThinkingLevelName): void;
@@ -192,8 +215,8 @@ export abstract class SessionIndex {
     at: string,
   ): void;
   abstract replaceId(oldSessionId: string, newSessionId: string): void;
-  abstract deleteByAgent(projectId: string, agentId: string): void;
-  abstract deleteByProject(projectId: string): void;
+  abstract deleteByAgent(scopeId: number, agentId: string): void;
+  abstract deleteByScopeIds(scopeIds: readonly number[]): void;
   abstract deleteById(sessionId: string): void;
 }
 

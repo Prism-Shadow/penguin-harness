@@ -32,7 +32,7 @@ import type {
 import type { MessagingScanFlow } from "@prismshadow/penguin-library-messaging/scan-routes";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { handleError } from "../src/http/errors.js";
-import { sessionRow } from "./fixtures/session.js";
+import { sessionRow, insertSession } from "./fixtures/session.js";
 import { createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -107,7 +107,7 @@ describe("the scan routes a contributed flow gets", () => {
   beforeEach(async () => {
     t = await createTestApp();
     const { user } = await provisionUser(t.app, "birder");
-    t.deps.sessionsRepo.insert(sessionRow(SID, { projectId: PROJECT }));
+    insertSession(t.deps, SID, { projectId: PROJECT });
     telegram = new ToyFlowWithCode();
     feishu = new ToyFlow();
     const scanFlows: MessagingScanFlow[] = [
@@ -128,6 +128,7 @@ describe("the scan routes a contributed flow gets", () => {
         messaging: t.deps.messaging,
         messagingRepo: t.deps.messagingRepo,
         access: t.deps.access,
+        scopeNodes: t.deps.scopeNodes,
         sessionsRepo: t.deps.sessionsRepo,
         scanFlows,
       }),
@@ -188,7 +189,7 @@ describe("the scan routes a contributed flow gets", () => {
     expect(await progress.json()).toEqual({ status: "scanned" });
 
     // Another Session's task, through that Session's own path, is as unknown as a made-up one.
-    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId: PROJECT }));
+    insertSession(t.deps, SID2, { projectId: PROJECT });
     for (const res of [
       await post(`${scanPath("telegram", SID2)}/poll`, { taskId }),
       await post(`${scanPath("telegram")}/poll`, { taskId: "made-up" }),

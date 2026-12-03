@@ -31,8 +31,9 @@ import { HEARTBEAT_MS } from "../http/sse.js";
 import { badRequest, readJson } from "../http/validate.js";
 import { DEFAULT_API_CONCURRENT_RUNS } from "@prismshadow/penguin-library-agent-api";
 import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { Errors } from "@prismshadow/penguin-library-observability";
-import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import { scopeIdOfProject, type SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { ChannelEvent } from "../runtime/channel.js";
 import type { SessionManager } from "../runtime/session-manager.js";
@@ -49,6 +50,7 @@ export interface RunStreamDeps {
   manager: Pick<SessionManager, "startTask" | "abortTask" | "statusOf" | "activeCountForAgent">;
   sessionService: Pick<SessionService, "createSession">;
   sessions: Pick<SessionIndex, "findById">;
+  scopeNodes: Pick<ScopeNodes, "walk">;
   agentApi: AgentApi;
   settings: Pick<Settings, "getAttachmentLimitsMb">;
   channels: Pick<Channels, "get">;
@@ -139,7 +141,7 @@ export async function runStream(c: Context<AmspEnv>, deps: RunStreamDeps): Promi
     if (
       row === null ||
       row.client !== "api" ||
-      row.projectId !== projectId ||
+      row.scopeId !== scopeIdOfProject(deps.scopeNodes, projectId) ||
       row.agentId !== agentId
     ) {
       throw sessionNotFound();

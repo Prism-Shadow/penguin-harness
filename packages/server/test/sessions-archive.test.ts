@@ -78,7 +78,7 @@ describe("POST /api/projects/:projectId/sessions/archive", () => {
     const agentId = opts.agentId ?? AGENT;
     t.deps.sessionsRepo.insert({
       sessionId,
-      projectId,
+      scopeId: t.deps.scopeId(projectId),
       agentId,
       provider: "custom",
       modelId: "m-x",

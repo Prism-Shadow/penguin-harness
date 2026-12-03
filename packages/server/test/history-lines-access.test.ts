@@ -14,7 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sessionMeta, toolCallOutput, userText } from "@prismshadow/penguin-core";
 import { encodeBodyRef } from "@prismshadow/penguin-core/interfaces";
 import type { ProjectCreateResponse } from "../src/api/types.js";
-import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { sessionRow, uniqueSessionId, insertSession } from "./fixtures/session.js";
 import { apiClient, createTestApp, loginAdmin, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -36,7 +36,7 @@ describe("refusals on a Session's routes", () => {
       await owner.post("/api/projects", { projectId: "keeper-hist", name: "keeper-hist" })
     ).json()) as ProjectCreateResponse;
     const project = created.project.projectId;
-    t.deps.sessionsRepo.insert(sessionRow(sid, { projectId: project, agentId: AGENT }));
+    insertSession(t.deps, sid, { projectId: project, agentId: AGENT });
     await writeTraceFile(t.root, project, AGENT, "2026-09-01", sid, 1, [
       sessionMeta({
         session_id: sid,

@@ -364,13 +364,16 @@ describe("Agent API settings", () => {
       }),
       { projectId: "default_project", agentId: "default_agent", client: "api" },
     );
-    const sessions = t.deps.sessionsRepo.listByAgent("default_project", "default_agent").length;
+    const sessions = t.deps.sessionsRepo.listByAgent(
+      t.deps.scopeId("default_project"),
+      "default_agent",
+    ).length;
     await humanRequired(await token.post(`${mine}/try`, { input: "hi" }));
     await humanRequired(await token.post(`${mine}/try`, { session_id: sessionId, input: "hi" }));
     expect(runs).toBe(0);
-    expect(t.deps.sessionsRepo.listByAgent("default_project", "default_agent")).toHaveLength(
-      sessions,
-    );
+    expect(
+      t.deps.sessionsRepo.listByAgent(t.deps.scopeId("default_project"), "default_agent"),
+    ).toHaveLength(sessions);
     const tried = await admin.post(`${mine}/try`, { session_id: sessionId, input: "hi" });
     expect(tried.status).toBe(200);
     await tried.text();

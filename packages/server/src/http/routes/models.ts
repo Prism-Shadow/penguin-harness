@@ -29,7 +29,8 @@ import { HttpError } from "../errors.js";
 import { isHttpUrl } from "../../services/protocol-detect.js";
 import type { ChannelHub } from "../../runtime/channel.js";
 import type { SessionManager } from "../../runtime/session-manager.js";
-import type { SessionIndex } from "@prismshadow/penguin-library-session";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
+import { scopeIdOfProject, type SessionIndex } from "@prismshadow/penguin-library-session";
 import type { Machines } from "../../machines/service.js";
 import { ModelBalances } from "../../services/model-balance.js";
 import { toolBindingKeyFault } from "../../services/tool-binding-key.js";
@@ -46,6 +47,7 @@ export interface ModelsRouteDeps {
   projectConfigService: ProjectConfigStore;
   access: Access;
   sessionsRepo: SessionIndex;
+  scopeNodes: Pick<ScopeNodes, "walk">;
   /** The plugins' bindings: the request the connection test sends a tool model (absent: the chat probe for every model). */
   toolModelBindings?: Pick<ToolModelBindings, "testRequest">;
 }
@@ -58,8 +60,10 @@ export interface ModelsRouteDeps {
  * change the same credentials by a different path.
  */
 export function publishCredentialsUpdated(deps: ModelsRouteDeps, projectId: string): void {
+  const scopeId = scopeIdOfProject(deps.scopeNodes, projectId);
+  if (scopeId === undefined) return;
   const event: ServerEvent = { type: "credentials_updated" };
-  for (const row of deps.sessionsRepo.listByProject(projectId)) {
+  for (const row of deps.sessionsRepo.listByScope(scopeId)) {
     deps.channels.peek(row.sessionId)?.publish(event, "server_event");
   }
 }

@@ -37,7 +37,7 @@ import type { HistoryWindow } from "../src/services/history-stream.js";
 import { FRAME_TEXT_BUDGET } from "../src/socket/line-frames.js";
 import { eventReader, windowRecords } from "./fixtures/history-stream.js";
 import type { StreamEvent } from "./fixtures/history-stream.js";
-import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { sessionRow, uniqueSessionId, scopedSessionRow } from "./fixtures/session.js";
 import { createTestApp, loginAdmin, waitFor, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -49,9 +49,9 @@ const AGENT = "default_agent";
 beforeAll(async () => {
   t = await createTestApp();
   cookie = (await loginAdmin(t.app)).cookie;
-  const row = sessionRow(SID);
+  const row = scopedSessionRow(t.deps, SID);
   t.deps.sessionsRepo.insert(row);
-  await writeTraceFile(t.root, row.projectId, AGENT, "2026-10-29", SID, 1, [
+  await writeTraceFile(t.root, "default_project", AGENT, "2026-10-29", SID, 1, [
     sessionMeta({
       session_id: SID,
       provider: "custom",
@@ -176,9 +176,9 @@ describe("the history stream of a local Session", () => {
 
   it("never continues another Session's window, or another query's, under a resume id", async () => {
     const other = uniqueSessionId();
-    const row = sessionRow(other);
+    const row = scopedSessionRow(t.deps, other);
     t.deps.sessionsRepo.insert(row);
-    await writeTraceFile(t.root, row.projectId, AGENT, "2026-10-29", other, 1, [
+    await writeTraceFile(t.root, "default_project", AGENT, "2026-10-29", other, 1, [
       userText("the other conversation"),
       assistantText("plain"),
     ]);

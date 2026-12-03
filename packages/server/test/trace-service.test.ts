@@ -103,7 +103,7 @@ function metaPayload(over: Partial<SessionMetaPayload> = {}): SessionMetaPayload
 /** A sessions-table row for the paginated listing's index fake (only the listing-relevant fields vary per test). */
 function dbRow(over: Partial<SessionRow> & { sessionId: string }): SessionRow {
   return {
-    projectId: P,
+    scopeId: 1,
     agentId: A,
     provider: "custom",
     modelId: "m1",

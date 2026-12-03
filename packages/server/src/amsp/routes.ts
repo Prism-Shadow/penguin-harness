@@ -50,7 +50,7 @@ import { amspSessionStream } from "./session-stream.js";
 export interface AmspRouteDeps
   extends
     Omit<AmspGateDeps, "settings" | "agentConfig">,
-    Omit<RunStreamDeps, "settings" | "manager"> {
+    Omit<RunStreamDeps, "settings" | "manager" | "scopeNodes"> {
   settings: Pick<Settings, "getAgentApiEnabled" | "getAttachmentLimitsMb">;
   agentConfig: Pick<AgentConfig, "exists" | "readCardMeta">;
   traceService: SessionHistoryDeps["traceService"];

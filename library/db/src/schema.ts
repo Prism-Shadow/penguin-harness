@@ -578,6 +578,29 @@ CREATE TABLE IF NOT EXISTS scope_org_budget_state (
   paused_at TEXT,
   PRIMARY KEY (scope_id, org_id, agent_id, period)
 ) WITHOUT ROWID, STRICT;
+CREATE TABLE IF NOT EXISTS scope_sessions (         -- Scope-native Session index (legacy sessions kept until 0.3.0)
+  session_id     TEXT PRIMARY KEY,
+  scope_id       INTEGER NOT NULL,
+  agent_id       TEXT NOT NULL,
+  provider       TEXT NOT NULL,
+  model_id       TEXT NOT NULL,
+  workspace      TEXT NOT NULL,
+  approval_mode  TEXT NOT NULL DEFAULT 'allow-all',
+  thinking_level TEXT,
+  title          TEXT,
+  archived_at    TEXT,
+  kept_at        TEXT,
+  client         TEXT,
+  has_trace      INTEGER NOT NULL DEFAULT 0,
+  fork_count     INTEGER NOT NULL DEFAULT 0,
+  sandbox        TEXT,
+  last_active_at TEXT,
+  created_at     TEXT NOT NULL
+) WITHOUT ROWID, STRICT;
+CREATE INDEX IF NOT EXISTS idx_scope_sessions_scope_agent_created
+  ON scope_sessions(scope_id, agent_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_scope_sessions_scope
+  ON scope_sessions(scope_id);
 CREATE TABLE IF NOT EXISTS scope_org_desk_notices (
   seq       INTEGER PRIMARY KEY AUTOINCREMENT,
   scope_id  INTEGER NOT NULL,

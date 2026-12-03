@@ -26,7 +26,7 @@ import type { AmspRecord } from "@prismshadow/penguin-core";
 import type { HistoryLinesWindow } from "../src/api/types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { historyLinesRoutes } from "@prismshadow/penguin-library-trace/routes";
-import { sessionRow } from "./fixtures/session.js";
+import { sessionRow, fakeScopeNodes } from "./fixtures/session.js";
 import { makeTempRoot, makeTraceHarness, writeTraceFile } from "./helpers.js";
 
 const P = "project-h";
@@ -72,7 +72,7 @@ describe("a running Task's held inputs on the machine leg", () => {
   });
 
   it("offers only the held inputs the window does not hold; the image rides as a stub", async () => {
-    const row = sessionRow(S, { projectId: P, agentId: A });
+    const row = sessionRow(S, { scopeId: 1, agentId: A });
     const app = new Hono<AppEnv>();
     app.use("*", async (c, next) => {
       c.set("user", { userId: "u" } as never);
@@ -81,6 +81,7 @@ describe("a running Task's held inputs on the machine leg", () => {
     app.route(
       "/api/sessions",
       historyLinesRoutes({
+        scopeNodes: fakeScopeNodes(P),
         traces: harness.service,
         sessions: { findById: (id) => (id === S ? row : null) },
         access: { requireProjectAccess: () => ({}) as never },

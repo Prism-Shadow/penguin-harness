@@ -136,7 +136,7 @@ describe("scheduler", () => {
   function insertSession(sessionId: string): void {
     sessions.insert({
       sessionId,
-      projectId: P,
+      scopeId: sid,
       agentId: A,
       modelId: "m1",
       provider: "custom",

@@ -63,6 +63,7 @@ export class OrgRoutes {
       workbenches: this.workbenches,
       drafts: this.drafts,
       sessionsRepo: this.sessionsRepo,
+      scopeNodes: this.scopeNodes,
       removeAgentTraces: (p, a) => {
         const id = this.scopeNodes.walk([{ kind: "project", id: p }])?.id;
         if (id !== undefined) this.traceIndex.removeAgent(id, a);

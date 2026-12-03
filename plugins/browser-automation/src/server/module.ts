@@ -37,23 +37,27 @@ import type {
 import { BrowserExtensionsRepo } from "@prismshadow/penguin-library-machine/browser-extensions";
 import { readResourceLimit } from "@prismshadow/penguin-library-setting/resource-limits";
 import { BROWSER_EXTENSIONS_KEY } from "@prismshadow/penguin-library-setting/repos/server-settings";
-import { ensureInstallId, shellPortOf, userChannelKey } from "@prismshadow/penguin-server/plugin";
-import type {
-  Access,
-  AppEnv,
-  Channels,
-  Clock,
-  Config,
-  Db,
-  Desktop,
-  Log,
-  Paths,
-  SessionDrivers,
-  SessionIndex,
-  Settings,
-  UiPrefsStore,
-  Users,
-  WebSocketUpgrade,
+import {
+  ensureInstallId,
+  shellPortOf,
+  userChannelKey,
+  type Access,
+  type AppEnv,
+  type Channels,
+  type Clock,
+  type Config,
+  type Db,
+  type Desktop,
+  type Log,
+  type Paths,
+  type SessionDrivers,
+  sessionProjectId,
+  type ScopeNodes,
+  type SessionIndex,
+  type Settings,
+  type UiPrefsStore,
+  type Users,
+  type WebSocketUpgrade,
 } from "@prismshadow/penguin-server/plugin";
 import type { BrowserExtensionAdmission } from "./extension-hub.js";
 import type { ExtensionSocket } from "./extension-link.js";
@@ -184,6 +188,7 @@ export class BuiltinBrowserRoutes {
   @Use() private readonly prefs!: UiPrefsStore;
   @Use() private readonly drivers!: SessionDrivers;
   @Use() private readonly sessions!: SessionIndex;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly access!: Access;
   @Use() private readonly config!: Config;
   @Provide() gate!: BrowserExtensionGate;
@@ -220,7 +225,10 @@ export class BuiltinBrowserRoutes {
       port,
       root: this.paths.root,
       maxOpen: () => readResourceLimit(settings, "browserMaxOpen"),
-      projectOf: (sessionId) => this.sessions.findById(sessionId)?.projectId ?? null,
+      projectOf: (sessionId) => {
+        const row = this.sessions.findById(sessionId);
+        return row === null ? null : (sessionProjectId(this.scopeNodes, row) ?? null);
+      },
       publish: (event) => {
         try {
           for (const user of users.list()) if (user.isAdmin) publishTo(user.userId, event);
@@ -251,7 +259,7 @@ export class BuiltinBrowserRoutes {
       now: () => clock.now().getTime(),
     });
     this.routes = builtinBrowserRoutes(browser, {
-      resourceAccess: { access: this.access, sessions: this.sessions },
+      resourceAccess: { access: this.access, sessions: this.sessions, scopeNodes: this.scopeNodes },
       // The human an agent's session acts for, as the browser knows people: by id and role.
       driverOf: (sessionId) => {
         const userId = drivers.driverOf(sessionId);

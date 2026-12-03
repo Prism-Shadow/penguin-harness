@@ -242,6 +242,7 @@ export interface TestDeps {
   sessionSources: SessionSources;
   errors: ErrorRecorder;
   machines: MachinesService;
+  scopeNodes: ScopeNodes;
   scopeId(projectId: string): number;
 }
 
@@ -289,6 +290,7 @@ export function flattenForTests(boot: ServerBoot): TestDeps {
     sessionSources: api("SessionStoreModule", "SessionOrigins"),
     errors: api("ObservabilityModule", "Errors"),
     machines: api("MachinesModule", "machines"),
+    scopeNodes: api<ScopeNodes>("ScopeStoreModule", "ScopeNodes"),
     scopeId: (projectId: string) =>
       api<ScopeNodes>("ScopeStoreModule", "ScopeNodes").ensure([{ kind: "project", id: projectId }])
         .id,

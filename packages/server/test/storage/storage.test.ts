@@ -154,7 +154,7 @@ describe("the Storage page", () => {
     const workspace = opts.workspace ?? "/tmp/storage-ws";
     t.deps.sessionsRepo.insert({
       sessionId,
-      projectId,
+      scopeId: t.deps.scopeId(projectId),
       agentId: A,
       provider: "custom",
       modelId: "m-x",

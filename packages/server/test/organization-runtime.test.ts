@@ -214,7 +214,7 @@ describe("organization runtime", () => {
           const createdAt = new Date(nowMs).toISOString();
           sessions.insert({
             sessionId,
-            projectId: args.projectId,
+            scopeId: scopeNodes.ensure([{ kind: "project", id: args.projectId }]).id,
             agentId: args.agentId,
             provider: args.provider ?? "custom",
             modelId: args.modelId ?? "m-bench",
@@ -1071,7 +1071,10 @@ describe("organization runtime", () => {
 
       // What an organization that predates the marker looks like: its files still name the
       // sessions, so the next reconcile pass stamps them.
-      db.prepare("UPDATE sessions SET client = NULL WHERE session_id IN (?, ?)").run(ceoDesk, work);
+      db.prepare("UPDATE scope_sessions SET client = NULL WHERE session_id IN (?, ?)").run(
+        ceoDesk,
+        work,
+      );
       expect(sessions.findById(ceoDesk)?.client).toBeNull();
       await scheduler.reconcile(P, ORG);
       expect(sessions.findById(ceoDesk)?.client).toBe("org");
@@ -1917,7 +1920,7 @@ describe("organization runtime", () => {
       const at = new Date(nowMs).toISOString();
       sessions.insert({
         sessionId: stranger,
-        projectId: P,
+        scopeId,
         agentId: "outsider",
         provider: "custom",
         modelId: "m-bench",
@@ -3149,7 +3152,7 @@ describe("organization runtime", () => {
       // is what sent a click into somebody else's conversation, and what a messaging binding
       // answered "Session does not exist" for. The pass opens a fresh one.
       const gone = hired.desk!.sessionId;
-      sessions.deleteByAgent(P, HR);
+      sessions.deleteByAgent(scopeId, HR);
       expect(sessions.findById(gone)).toBeNull();
       expect((await service.sessions(P, ORG)).desks.map((d) => d.agentId)).not.toContain(HR);
       const stale = (await service.chart(P, ORG)).employees.find((e) => e.agentId === HR);
@@ -3213,7 +3216,7 @@ describe("organization runtime", () => {
       await service.hire(P, ORG, { newAgent: { agentId: HR }, title: "HR", reportsTo: CEO });
       // Deleted the way the Agent route deletes one: the Agent, and every Session row it had.
       existingAgents.delete(HR);
-      sessions.deleteByAgent(P, HR);
+      sessions.deleteByAgent(scopeId, HR);
 
       const chart = await service.chart(P, ORG);
       const orphan = chart.employees.find((e) => e.agentId === HR);

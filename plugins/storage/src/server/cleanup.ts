@@ -27,7 +27,7 @@ import fs from "node:fs";
 import fsp from "node:fs/promises";
 import path from "node:path";
 import { isValidId } from "@prismshadow/penguin-core/plugin";
-import { badRequest } from "@prismshadow/penguin-server/plugin";
+import { badRequest, scopeIdOfProject } from "@prismshadow/penguin-server/plugin";
 import type {
   DataLayout,
   DeletingFolders,
@@ -71,7 +71,7 @@ export interface StorageCleanupDeps {
   activity: Pick<SessionActivity, "sessionInUse"> & CacheGuards;
   /** Where a removed folder waits while the host removes its contents. */
   folders: Pick<DeletingFolders, "moveAside" | "purge" | "resume" | "deletingDirIn">;
-  sessions: Pick<SessionIndex, "findById" | "listByProject">;
+  sessions: Pick<SessionIndex, "findById" | "listByScope">;
   /** Every Project the index holds: each one's rows are read for the Workspaces they point at. */
   allProjectIds(): string[];
   traceStore: Pick<TraceIndexStore, "listFilesBySession">;
@@ -189,7 +189,9 @@ export class StorageCleanupService {
     const refs: string[] = [];
     const seen = new Set<string>();
     for (const projectId of this.deps.allProjectIds()) {
-      for (const row of this.deps.sessions.listByProject(projectId)) {
+      const sid = this.deps.scopeNodes.walk([{ kind: "project", id: projectId }])?.id;
+      if (sid === undefined) continue;
+      for (const row of this.deps.sessions.listByScope(sid)) {
         const workspace = row.workspace.trim();
         if (workspace === "") continue;
         const resolved = path.resolve(workspace);
@@ -227,7 +229,8 @@ export class StorageCleanupService {
       return now - size.newestMs >= ORPHAN_GRACE_MS ? { reason: "orphan" } : null;
     }
     // A Session of another Agent that happens to share the id is not this folder's.
-    if (row.projectId !== projectId || row.agentId !== agentId) return null;
+    const sid = scopeIdOfProject(this.deps.scopeNodes, projectId);
+    if (sid === undefined || row.scopeId !== sid || row.agentId !== agentId) return null;
     if (this.deps.activity.sessionInUse(sessionId)) return null;
     const lastActive = Date.parse(row.lastActiveAt);
     if (!(lastActive < now - idleDays * DAY_MS)) return null;

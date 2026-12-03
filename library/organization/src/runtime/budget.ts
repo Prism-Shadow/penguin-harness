@@ -50,7 +50,8 @@ export function orgSessionOwners(
     for (const sessionId of t.doc.sessions) {
       if (owners.has(sessionId)) continue;
       const row = deps.sessions.findById(sessionId);
-      if (row && row.projectId === org.projectId) owners.set(sessionId, row.agentId);
+      const scopeId = deps.scopeNodes.ensure([{ kind: "project", id: org.projectId }]).id;
+      if (row && row.scopeId === scopeId) owners.set(sessionId, row.agentId);
     }
   }
   return owners;

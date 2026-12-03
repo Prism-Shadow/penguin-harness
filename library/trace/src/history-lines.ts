@@ -40,6 +40,7 @@ import {
   partFrames,
 } from "@prismshadow/penguin-library-http/socket-line-frames";
 import type { LineFrame, PartFrame } from "@prismshadow/penguin-library-http/socket-line-frames";
+import { sessionProjectId, type ScopePathLookup } from "@prismshadow/penguin-library-session";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import type {
   HistoryFileFact,
@@ -87,6 +88,7 @@ const READ_CHUNK = 1024 * 1024;
 const NEWLINE = 0x0a;
 
 export interface HistoryLinesDeps {
+  scopeNodes: Pick<ScopePathLookup, "path">;
   traces: Pick<Traces, "readHistoryWindow" | "historyTraceFiles">;
   manager: HistorySessions;
   channels: HistoryChannels;
@@ -287,7 +289,10 @@ export async function planHistoryLines(
   row: SessionRow,
   q: HistoryLinesQuery,
 ): Promise<HistoryLinesPlan> {
-  const { projectId, agentId, sessionId } = row;
+  const projectId = sessionProjectId(deps.scopeNodes, row);
+  if (projectId === undefined)
+    throw new HttpError(404, "session_not_found", "Session does not exist.");
+  const { agentId, sessionId } = row;
   // The envelope first, before any file is read (captureHistoryEnvelope's contract).
   const envelope = captureHistoryEnvelope(
     deps,

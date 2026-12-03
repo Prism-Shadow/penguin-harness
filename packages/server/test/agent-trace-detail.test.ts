@@ -124,7 +124,7 @@ describe("agent-trace-detail", () => {
     // A sessions-table title (one batched lookup for the page) wins over the fallback.
     t.deps.sessionsRepo.insert({
       sessionId: UNMANAGED,
-      projectId,
+      scopeId: t.deps.scopeId(projectId),
       agentId: "default_agent",
       provider: "custom",
       modelId: "sub-model",

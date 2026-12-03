@@ -29,6 +29,8 @@ import {
   type Clock,
   type Log,
   type ScopeNodes,
+  scopeIdOfProject,
+  sessionProjectId,
   type SessionIndex,
   type SessionServiceIface,
   type Sessions,
@@ -161,9 +163,9 @@ export class TaskManagerModule {
             return null;
           });
         if (listed === null) return [];
+        const scopeId = scopeIdOfProject(scopeNodes, projectId);
         const archivedIds = new Set(
-          sessionsRepo
-            .listByAgent(projectId, agentId)
+          (scopeId === undefined ? [] : sessionsRepo.listByAgent(scopeId, agentId))
             .filter((row) => row.archivedAt !== null && row.archivedAt !== undefined)
             .map((row) => row.sessionId),
         );
@@ -220,11 +222,13 @@ export class TaskManagerModule {
       processesOf: (sessionId) => sessions.listProcesses(sessionId) as ProcessSeed[],
       canAccessSession: (userId, sessionId) => {
         const row = sessionsRepo.findById(sessionId);
-        return row !== null && access.canAccess(userId, row.projectId);
+        const projectId = row === null ? undefined : sessionProjectId(scopeNodes, row);
+        return row !== null && projectId !== undefined && access.canAccess(userId, projectId);
       },
       killSession: (userId, sessionId) => {
         const row = sessionsRepo.findById(sessionId);
-        if (!row || !access.canAccess(userId, row.projectId)) return false;
+        const projectId = row === null ? undefined : sessionProjectId(scopeNodes, row);
+        if (!row || projectId === undefined || !access.canAccess(userId, projectId)) return false;
         for (const pending of sessions.pendingApprovals(sessionId)) {
           sessions.decideApproval(sessionId, pending.toolCall.payload.tool_call_id, "deny");
         }
@@ -240,7 +244,7 @@ export class TaskManagerModule {
         channels.get(userChannelKey(userId)).publish({
           type: "session_archived",
           sessionId: row.sessionId,
-          projectId: row.projectId,
+          projectId,
           agentId: row.agentId,
           archived: true,
         });

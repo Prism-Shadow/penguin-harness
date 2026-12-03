@@ -80,7 +80,13 @@ import { openDatabase } from "@prismshadow/penguin-library-db";
 import { MessagingBindingsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-bindings";
 import { MessagingConversationsRepo } from "@prismshadow/penguin-library-messaging/repos/messaging-conversations";
 import { forwardingTo } from "./fixtures/forwarding.js";
-import { fakeSession, sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import {
+  fakeSession,
+  sessionRow,
+  uniqueSessionId,
+  insertSession,
+  scopedSessionRow,
+} from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -388,7 +394,7 @@ describe("wechat binding routes and the long poll", () => {
     runs = [];
     SID = uniqueSessionId();
     SID2 = uniqueSessionId();
-    const row = sessionRow(SID, { projectId: PROJECT });
+    const row = scopedSessionRow(t.deps, SID, { projectId: PROJECT });
     t.deps.sessionsRepo.insert(row);
     t.deps.manager.adopt(row, echoFakeSession(SID, runs));
   });
@@ -463,8 +469,11 @@ describe("wechat binding routes and the long poll", () => {
   });
 
   it("the bot id is the account: saving never collides, enabling does", async () => {
-    t.deps.sessionsRepo.insert(sessionRow(SID2, { projectId: PROJECT }));
-    t.deps.manager.adopt(sessionRow(SID2, { projectId: PROJECT }), echoFakeSession(SID2, []));
+    insertSession(t.deps, SID2, { projectId: PROJECT });
+    t.deps.manager.adopt(
+      scopedSessionRow(t.deps, SID2, { projectId: PROJECT }),
+      echoFakeSession(SID2, []),
+    );
     await bindEnabled(SID);
     // The same bot saved on a second Session is fine; only the connection is exclusive.
     t.deps.messagingRepo.upsert({

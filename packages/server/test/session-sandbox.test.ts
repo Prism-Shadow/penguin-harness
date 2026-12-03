@@ -59,7 +59,7 @@ const SERVED = { ...NO_BACKEND, presets: DEFAULT_PRESETS, switchOn: true };
 
 const ROW: SessionRow = {
   sessionId: "session-1",
-  projectId: "p",
+  scopeId: 1,
   agentId: "a",
   provider: "prov",
   modelId: "m",

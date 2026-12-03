@@ -23,6 +23,7 @@ import { readResourceLimit } from "@prismshadow/penguin-library-setting/resource
 import type { Settings } from "@prismshadow/penguin-library-setting";
 import type { Auth } from "@prismshadow/penguin-library-auth";
 import type { Access } from "@prismshadow/penguin-library-project";
+import type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 import type { SessionIndex } from "@prismshadow/penguin-library-session";
 import type { RemoteTerminals } from "@prismshadow/penguin-library-machine/terminal-relay";
 import { unpackedAssetsDir } from "../hmr/asset-archives.js";
@@ -58,6 +59,7 @@ export class TerminalModule {
   @Use() private readonly auth!: Auth;
   @Use() private readonly access!: Access;
   @Use() private readonly sessions!: SessionIndex;
+  @Use() private readonly scopeNodes!: ScopeNodes;
   @Use() private readonly settings!: Settings;
   /** Answers `get` for a pty on a machine (the machines domain's terminal relay). */
   @Use() private readonly remote!: RemoteTerminals;
@@ -92,6 +94,7 @@ export class TerminalModule {
     this.routes = terminalRoutes(terminals, identityFrom(this.auth), {
       access: this.access,
       sessions: this.sessions,
+      scopeNodes: this.scopeNodes,
     });
   }
 

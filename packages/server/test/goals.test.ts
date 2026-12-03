@@ -50,7 +50,7 @@ import type { ChannelEvent } from "../src/runtime/channel.js";
 import { SessionManager, createCoreSessionLoader } from "../src/runtime/session-manager.js";
 import type { RuntimeSession } from "../src/runtime/session-manager.js";
 import { SessionSources } from "../src/runtime/session-sources.js";
-import { fakeSession } from "./fixtures/session.js";
+import { fakeSession, fakeScopeNodes } from "./fixtures/session.js";
 import { makeTempRoot, removeTempRoot, waitFor } from "./helpers.js";
 import {
   MOCK_MODEL_ID,
@@ -62,9 +62,11 @@ import {
 } from "./live-session.js";
 import type { MockLLM } from "./live-session.js";
 
+const SCOPE_NODES = fakeScopeNodes("p1");
+
 const ROW: SessionRow = {
   sessionId: "session-1",
-  projectId: "p1",
+  scopeId: 1,
   agentId: "a1",
   modelId: "m1",
   provider: "custom",
@@ -160,6 +162,7 @@ describe("SessionManager.startGoal", () => {
     opts: { root?: string; loads?: { count: number } } = {},
   ): SessionManager {
     return new SessionManager({
+      scopeNodes: SCOPE_NODES,
       sessions,
       channels,
       sources: new SessionSources(),
@@ -344,7 +347,7 @@ describe("SessionManager.startGoal", () => {
 
   it("409s goal_plugin_not_installed when the package is there but its Session has no goal user_prompt hook", async () => {
     const root = await makeTempRoot();
-    const goalDir = path.join(hooksDir(root, ROW.projectId, ROW.agentId), "goal");
+    const goalDir = path.join(hooksDir(root, "p1", ROW.agentId), "goal");
     await fs.mkdir(goalDir, { recursive: true });
     await fs.writeFile(path.join(goalDir, "hooks.json"), "{}\n");
     const session = goalFakeSession(() => []);
@@ -496,9 +499,10 @@ for (const { installed, legacy } of [
         const session = await agent.createSession({ workspaceDir: workspace });
         sessionId = session.sessionId;
         const now = new Date().toISOString();
+        const scopeNodes = fakeScopeNodes(PROJECT);
         const row: SessionRow = {
           sessionId,
-          projectId: PROJECT,
+          scopeId: 1,
           agentId: AGENT,
           modelId: MOCK_MODEL_ID,
           provider: "custom",
@@ -513,10 +517,11 @@ for (const { installed, legacy } of [
         sessions.insert(row);
         channels = new ChannelHub();
         manager = new SessionManager({
+          scopeNodes,
           sessions,
           channels,
           sources: new SessionSources(),
-          loader: createCoreSessionLoader(root),
+          loader: createCoreSessionLoader(root, undefined, { scopeNodes }),
           recorder: { record: async () => {} },
           log: () => {},
         });

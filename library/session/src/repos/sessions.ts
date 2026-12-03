@@ -10,7 +10,7 @@ import type { Db } from "@prismshadow/penguin-library-db";
 
 export interface SessionRow {
   sessionId: string;
-  projectId: string;
+  scopeId: number;
   agentId: string;
   /**
    * Provider group of the session's **current** model (pairs with `modelId` to form the model
@@ -101,7 +101,7 @@ function parseSandbox(raw: unknown): SandboxSettings | null {
 function mapRow(r: Record<string, unknown>): SessionRow {
   return {
     sessionId: r.session_id as string,
-    projectId: r.project_id as string,
+    scopeId: r.scope_id as number,
     agentId: r.agent_id as string,
     provider: r.provider as string,
     modelId: r.model_id as string,
@@ -144,7 +144,7 @@ export class SessionsRepo implements SessionIndex {
     try {
       const source = this.db
         .prepare(
-          `UPDATE sessions SET fork_count = fork_count + 1 WHERE session_id = ?
+          `UPDATE scope_sessions SET fork_count = fork_count + 1 WHERE session_id = ?
            RETURNING title, fork_count`,
         )
         .get(sourceSessionId) as { title: string | null; fork_count: number } | undefined;
@@ -174,12 +174,12 @@ export class SessionsRepo implements SessionIndex {
   private runInsert(verb: "INSERT" | "INSERT OR IGNORE", row: SessionRow): void {
     this.db
       .prepare(
-        `${verb} INTO sessions (session_id, project_id, agent_id, provider, model_id, workspace, approval_mode, title, client, has_trace, last_active_at, created_at, sandbox, thinking_level)
+        `${verb} INTO scope_sessions (session_id, scope_id, agent_id, provider, model_id, workspace, approval_mode, title, client, has_trace, last_active_at, created_at, sandbox, thinking_level)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, ?), ?, ?, ?)`,
       )
       .run(
         row.sessionId,
-        row.projectId,
+        row.scopeId,
         row.agentId,
         row.provider,
         row.modelId,
@@ -207,7 +207,7 @@ export class SessionsRepo implements SessionIndex {
    */
   markOrgClient(sessionIds: readonly string[]): void {
     const stmt = (n: number): string =>
-      `UPDATE sessions SET client = 'org' WHERE session_id IN (${Array.from({ length: n }, () => "?").join(", ")}) AND client IS NOT 'org'`;
+      `UPDATE scope_sessions SET client = 'org' WHERE session_id IN (${Array.from({ length: n }, () => "?").join(", ")}) AND client IS NOT 'org'`;
     for (let i = 0; i < sessionIds.length; i += 400) {
       const chunk = sessionIds.slice(i, i + 400);
       this.db.prepare(stmt(chunk.length)).run(...chunk);
@@ -216,7 +216,7 @@ export class SessionsRepo implements SessionIndex {
 
   /** Flip the has_trace cache once a Trace record exists (discovery hydration); idempotent. */
   markHasTrace(sessionId: string): void {
-    this.db.prepare("UPDATE sessions SET has_trace = 1 WHERE session_id = ?").run(sessionId);
+    this.db.prepare("UPDATE scope_sessions SET has_trace = 1 WHERE session_id = ?").run(sessionId);
   }
 
   /**
@@ -228,7 +228,7 @@ export class SessionsRepo implements SessionIndex {
   markDriven(sessionId: string, at: string): void {
     this.db
       .prepare(
-        `UPDATE sessions SET has_trace = 1, last_active_at = MAX(COALESCE(last_active_at, ''), ?)
+        `UPDATE scope_sessions SET has_trace = 1, last_active_at = MAX(COALESCE(last_active_at, ''), ?)
          WHERE session_id = ?`,
       )
       .run(at, sessionId);
@@ -238,14 +238,14 @@ export class SessionsRepo implements SessionIndex {
   touchLastActive(sessionId: string, at: string): void {
     this.db
       .prepare(
-        `UPDATE sessions SET last_active_at = MAX(COALESCE(last_active_at, ''), ?)
+        `UPDATE scope_sessions SET last_active_at = MAX(COALESCE(last_active_at, ''), ?)
          WHERE session_id = ?`,
       )
       .run(at, sessionId);
   }
 
   findById(sessionId: string): SessionRow | null {
-    const r = this.db.prepare("SELECT * FROM sessions WHERE session_id = ?").get(sessionId);
+    const r = this.db.prepare("SELECT * FROM scope_sessions WHERE session_id = ?").get(sessionId);
     return r ? mapRow(r) : null;
   }
 
@@ -254,57 +254,61 @@ export class SessionsRepo implements SessionIndex {
    * idx_sessions_agent_created). Never filtered by `client` — every row is listed
    * whichever client created it.
    */
-  listByAgent(projectId: string, agentId: string): SessionRow[] {
+  listByAgent(scopeId: number, agentId: string): SessionRow[] {
     const rows = this.db
       .prepare(
-        `SELECT * FROM sessions WHERE project_id = ? AND agent_id = ?
+        `SELECT * FROM scope_sessions WHERE scope_id = ? AND agent_id = ?
          ORDER BY created_at DESC, session_id DESC`,
       )
-      .all(projectId, agentId);
+      .all(scopeId, agentId);
     return rows.map(mapRow);
   }
 
-  listByProject(projectId: string): SessionRow[] {
-    const rows = this.db.prepare("SELECT * FROM sessions WHERE project_id = ?").all(projectId);
+  listByScope(scopeId: number): SessionRow[] {
+    const rows = this.db.prepare("SELECT * FROM scope_sessions WHERE scope_id = ?").all(scopeId);
     return rows.map(mapRow);
   }
 
   /** The Session's original case and punctuation matter; the suffix is literal SQL data. */
-  findBySuffix(projectId: string, suffix: string): SessionRow[] {
+  findBySuffix(scopeId: number, suffix: string): SessionRow[] {
     return this.db
-      .prepare("SELECT * FROM sessions WHERE project_id = ? AND substr(session_id, -length(?)) = ?")
-      .all(projectId, suffix, suffix)
+      .prepare(
+        "SELECT * FROM scope_sessions WHERE scope_id = ? AND substr(session_id, -length(?)) = ?",
+      )
+      .all(scopeId, suffix, suffix)
       .map(mapRow);
   }
 
   updateApprovalMode(sessionId: string, mode: ApprovalMode): void {
     this.db
-      .prepare("UPDATE sessions SET approval_mode = ? WHERE session_id = ?")
+      .prepare("UPDATE scope_sessions SET approval_mode = ? WHERE session_id = ?")
       .run(mode, sessionId);
   }
 
   /** Replace the Session's sandbox policy snapshot (applies from its next command). */
   updateSandbox(sessionId: string, sandbox: SandboxSettings): void {
     this.db
-      .prepare("UPDATE sessions SET sandbox = ? WHERE session_id = ?")
+      .prepare("UPDATE scope_sessions SET sandbox = ? WHERE session_id = ?")
       .run(JSON.stringify(sandbox), sessionId);
   }
 
   /** Pin the session's thinking level (runs without one of their own then use it). */
   updateThinkingLevel(sessionId: string, level: ThinkingLevelName): void {
     this.db
-      .prepare("UPDATE sessions SET thinking_level = ? WHERE session_id = ?")
+      .prepare("UPDATE scope_sessions SET thinking_level = ? WHERE session_id = ?")
       .run(level, sessionId);
   }
 
   updateTitle(sessionId: string, title: string): void {
-    this.db.prepare("UPDATE sessions SET title = ? WHERE session_id = ?").run(title, sessionId);
+    this.db
+      .prepare("UPDATE scope_sessions SET title = ? WHERE session_id = ?")
+      .run(title, sessionId);
   }
 
   /** The session's current model after an in-session switch (or a reconcile against its Trace). */
   updateModel(sessionId: string, provider: string, modelId: string): void {
     this.db
-      .prepare("UPDATE sessions SET provider = ?, model_id = ? WHERE session_id = ?")
+      .prepare("UPDATE scope_sessions SET provider = ?, model_id = ? WHERE session_id = ?")
       .run(provider, modelId, sessionId);
   }
 
@@ -317,7 +321,7 @@ export class SessionsRepo implements SessionIndex {
    */
   updateTitleIfNull(sessionId: string, title: string): void {
     this.db
-      .prepare("UPDATE sessions SET title = ? WHERE session_id = ? AND title IS NULL")
+      .prepare("UPDATE scope_sessions SET title = ? WHERE session_id = ? AND title IS NULL")
       .run(title, sessionId);
   }
 
@@ -335,7 +339,7 @@ export class SessionsRepo implements SessionIndex {
       const chunk = sessionIds.slice(i, i + 400);
       this.db
         .prepare(
-          `UPDATE sessions SET ${set} WHERE session_id IN (${chunk.map(() => "?").join(", ")})`,
+          `UPDATE scope_sessions SET ${set} WHERE session_id IN (${chunk.map(() => "?").join(", ")})`,
         )
         .run(at, ...chunk);
     }
@@ -344,21 +348,25 @@ export class SessionsRepo implements SessionIndex {
   /** Self-healing: after rebuilding a broken Session with no Trace, update the primary key to the new id. */
   replaceId(oldSessionId: string, newSessionId: string): void {
     this.db
-      .prepare("UPDATE sessions SET session_id = ? WHERE session_id = ?")
+      .prepare("UPDATE scope_sessions SET session_id = ? WHERE session_id = ?")
       .run(newSessionId, oldSessionId);
   }
 
-  deleteByAgent(projectId: string, agentId: string): void {
+  deleteByAgent(scopeId: number, agentId: string): void {
     this.db
-      .prepare("DELETE FROM sessions WHERE project_id = ? AND agent_id = ?")
-      .run(projectId, agentId);
+      .prepare("DELETE FROM scope_sessions WHERE scope_id = ? AND agent_id = ?")
+      .run(scopeId, agentId);
   }
 
-  deleteByProject(projectId: string): void {
-    this.db.prepare("DELETE FROM sessions WHERE project_id = ?").run(projectId);
+  deleteByScopeIds(scopeIds: readonly number[]): void {
+    if (scopeIds.length === 0) return;
+    const placeholders = scopeIds.map(() => "?").join(", ");
+    this.db
+      .prepare(`DELETE FROM scope_sessions WHERE scope_id IN (${placeholders})`)
+      .run(...scopeIds);
   }
 
   deleteById(sessionId: string): void {
-    this.db.prepare("DELETE FROM sessions WHERE session_id = ?").run(sessionId);
+    this.db.prepare("DELETE FROM scope_sessions WHERE session_id = ?").run(sessionId);
   }
 }

@@ -25,7 +25,7 @@ import { MachineSockets } from "@prismshadow/penguin-library-machine/machine-soc
 import { machinesProxy } from "@prismshadow/penguin-library-machine/proxy";
 import { attachTerminalWebSocket } from "@prismshadow/penguin-library-terminal/ws";
 import { fakeMachinesNode } from "./fixtures/machines.js";
-import { sessionRow } from "./fixtures/session.js";
+import { sessionRow, insertSession } from "./fixtures/session.js";
 import { createTestApp, loginAdmin, waitFor } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -92,7 +92,7 @@ function listen(app: TestApp): Promise<{ server: ReturnType<typeof serve>; port:
 beforeAll(async () => {
   machine = await createTestApp();
   cookie = (await loginAdmin(machine.app)).cookie;
-  machine.deps.sessionsRepo.insert(sessionRow(SID));
+  insertSession(machine.deps, SID);
   const current = await listen(machine);
   server = current.server;
   const port = current.port;

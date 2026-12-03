@@ -42,7 +42,7 @@ import type {
   WeChatTransport,
 } from "@prismshadow/penguin-library-messaging/wechat-api";
 import { jsonResponse, stubFetch } from "./fixtures/fetch.js";
-import { sessionRow } from "./fixtures/session.js";
+import { sessionRow, insertSession } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -402,7 +402,7 @@ describe("wechat scan routes", () => {
     });
     const { cookie } = await provisionUser(t.app, "birder");
     api = apiClient(t.app, cookie);
-    t.deps.sessionsRepo.insert(sessionRow(SID, { projectId: PROJECT }));
+    insertSession(t.deps, SID, { projectId: PROJECT });
   });
   afterEach(async () => {
     await t.cleanup();

@@ -120,7 +120,7 @@ describe("deleting an organization", () => {
   function insertSession(sessionId: string, agentId: string): void {
     t.deps.sessionsRepo.insert({
       sessionId,
-      projectId: PROJECT,
+      scopeId: t.deps.scopeId(PROJECT),
       agentId,
       provider: "custom",
       modelId: "m-org",

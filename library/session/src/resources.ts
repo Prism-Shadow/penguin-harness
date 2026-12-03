@@ -1,14 +1,14 @@
-import type { SessionIndex } from "./session.js";
+import { scopeIdOfProject, type ScopePathLookup, type SessionIndex } from "./session.js";
 import { badRequest } from "@prismshadow/penguin-library-http/errors";
 
 /**
- * The two capabilities a session's resources are counted and closed against, declared here
- * as a port (the server's Access and SessionIndex satisfy it structurally): the project
- * access rule, and the Session lookups the resources' Session ids resolve through.
+ * The capabilities a session's resources are counted and closed against, declared here
+ * as a port: the project access rule, the Scope registry, and the Session lookups.
  */
 export interface SessionResourceAccess {
   access: { requireProjectAccess(userId: string, projectId: string): unknown };
   sessions: Pick<SessionIndex, "findById">;
+  scopeNodes: Pick<ScopePathLookup, "walk" | "path">;
 }
 
 interface Resource<Id> {
@@ -23,9 +23,11 @@ export function countSessionResources<Id>(
   list: () => readonly Resource<Id>[],
 ): { counts: Record<string, number> } {
   auth.access.requireProjectAccess(userId, projectId);
+  const scopeId = scopeIdOfProject(auth.scopeNodes, projectId);
   const counts = new Map<string, number>();
+  if (scopeId === undefined) return { counts: {} };
   for (const { sessionId } of list()) {
-    if (sessionId && auth.sessions.findById(sessionId)?.projectId === projectId) {
+    if (sessionId && auth.sessions.findById(sessionId)?.scopeId === scopeId) {
       counts.set(sessionId, (counts.get(sessionId) ?? 0) + 1);
     }
   }
@@ -47,10 +49,11 @@ export async function closeSessionResources<Id>(
   ) {
     throw badRequest("sessionIds must be a list of non-empty Session IDs.");
   }
+  const scopeId = scopeIdOfProject(auth.scopeNodes, projectId);
   const resources = list();
   const results = [];
   for (const sessionId of new Set(selected)) {
-    if (auth.sessions.findById(sessionId)?.projectId !== projectId) {
+    if (scopeId === undefined || auth.sessions.findById(sessionId)?.scopeId !== scopeId) {
       results.push({ sessionId, closed: 0, error: "session_not_found" });
       continue;
     }
@@ -62,7 +65,6 @@ export async function closeSessionResources<Id>(
         auth.access.requireProjectAccess(userId, projectId);
         if ((await close(resource.id, sessionId)) !== false) closed++;
       } catch {
-        // A parallel close is already complete. A resource moved to another Session is never retried.
         failed ||= list().some(
           (current) => current.id === resource.id && current.sessionId === sessionId,
         );

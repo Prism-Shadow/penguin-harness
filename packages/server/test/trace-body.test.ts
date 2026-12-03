@@ -23,7 +23,7 @@ import {
 import type { AmspRecord } from "@prismshadow/penguin-core";
 import { encodeBodyRef } from "@prismshadow/penguin-core/interfaces";
 import type { HistoryRecords, ProjectCreateResponse } from "../src/api/types.js";
-import { sessionRow, uniqueSessionId } from "./fixtures/session.js";
+import { sessionRow, uniqueSessionId, insertSession } from "./fixtures/session.js";
 import { apiClient, createTestApp, provisionUser, writeTraceFile } from "./helpers.js";
 import type { TestApp } from "./helpers.js";
 
@@ -92,7 +92,7 @@ describe("trace-body", () => {
       }),
     ]);
     // The outsider's own Session, which spawned `child`, and a Session it never spawned.
-    t.deps.sessionsRepo.insert(sessionRow(own, { projectId: outsiderProject, agentId: AGENT }));
+    insertSession(t.deps, own, { projectId: outsiderProject, agentId: AGENT });
     await writeTraceFile(t.root, outsiderProject, AGENT, DATE, own, 1, [
       meta(own),
       userText("q"),

@@ -36,7 +36,7 @@ async function setupSeeded(opts?: Parameters<typeof createTestApp>[0]) {
 
   t.deps.sessionsRepo.insert({
     sessionId: SESSION,
-    projectId: PROJECT,
+    scopeId,
     agentId: AGENT,
     provider: "anthropic",
     modelId: "claude-sonnet-4-6",
@@ -151,7 +151,7 @@ describe("Project ScopeLifecycle (soft-delete default + explicit purge)", () => 
       expect(count(t, "scope_agent_api_keys", "scope_id", scopeId)).toBe(1);
       expect(count(t, "scope_usage_records", "scope_id", scopeId)).toBe(1);
       expect(count(t, "scope_error_records", "scope_id", scopeId)).toBe(1);
-      expect(t.deps.sessionsRepo.listByProject(PROJECT)).toHaveLength(1);
+      expect(t.deps.sessionsRepo.listByScope(scopeId)).toHaveLength(1);
       expect(count(t, "scope_trace_sessions", "scope_id", scopeId)).toBe(1);
       expect(t.deps.orgCacheRepo.deskSessions(scopeId, "org-1")).toHaveLength(1);
       expect(existsSync(projectDir(t.root, PROJECT))).toBe(true);
@@ -188,7 +188,7 @@ describe("Project ScopeLifecycle (soft-delete default + explicit purge)", () => 
       ]);
       expect(count(t, "scope_usage_records", "scope_id", scopeId)).toBe(1);
       expect(count(t, "scope_agent_api_keys", "scope_id", scopeId)).toBe(0);
-      expect(t.deps.sessionsRepo.listByProject(PROJECT)).toEqual([]);
+      expect(t.deps.sessionsRepo.listByScope(scopeId)).toEqual([]);
       expect(count(t, "scope_trace_sessions", "scope_id", scopeId)).toBe(0);
       expect(t.deps.orgCacheRepo.deskSessions(scopeId, "org-1")).toEqual([]);
       expect(t.deps.projectService.accessibleProjectIds(user.userId)).not.toContain(PROJECT);

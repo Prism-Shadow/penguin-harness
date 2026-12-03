@@ -126,9 +126,10 @@ function ownedSessions(
   org: LoadedOrg,
   tickets: readonly LoadedTicket[],
 ): { desks: SessionRow[]; tickets: Array<{ ticketId: string; row: SessionRow }> } {
+  const scopeId = scopeIdOf(deps, org.projectId);
   const rowOf = (sessionId: string): SessionRow | null => {
     const row = deps.sessions.findById(sessionId);
-    return row !== null && row.projectId === org.projectId ? row : null;
+    return row !== null && row.scopeId === scopeId ? row : null;
   };
   const desks: SessionRow[] = [];
   for (const desk of Object.values(org.desks)) {

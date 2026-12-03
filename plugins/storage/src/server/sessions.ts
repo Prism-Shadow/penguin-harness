@@ -30,7 +30,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 export interface StorageSessionsDeps {
   /** The Projects the user can open, with their display names. */
   listProjects(userId: string): Promise<ProjectSummary[]>;
-  sessions: Pick<SessionIndex, "listByProject">;
+  sessions: Pick<SessionIndex, "listByScope">;
   /** The listing rule's answer for a row (SessionService.listingOf). */
   listingOf(row: SessionRow, view: ListingView): Promise<SessionCategory | null>;
   traceIndex: Pick<TraceIndex, "reconcileScope">;
@@ -73,9 +73,9 @@ export class StorageSessionsService {
     for (const project of inScope) {
       const sid = this.deps.scopeNodes.walk([{ kind: "project", id: project.projectId }])?.id;
       if (sid !== undefined) await this.deps.traceIndex.reconcileScope(sid);
-      const rows = this.deps.sessions
-        .listByProject(project.projectId)
-        .filter((row) => query.agentId === undefined || row.agentId === query.agentId);
+      const rows = (sid === undefined ? [] : this.deps.sessions.listByScope(sid)).filter(
+        (row) => query.agentId === undefined || row.agentId === query.agentId,
+      );
       const byAgent = new Map<string, SessionRow[]>();
       for (const row of rows) {
         const list = byAgent.get(row.agentId) ?? [];

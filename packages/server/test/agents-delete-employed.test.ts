@@ -55,7 +55,7 @@ describe("deleting an Agent an organization employs", () => {
     const sessionId = `session-2026-10-10-09-00-00-0abc${String(sessionSeq).padStart(4, "0")}`;
     t.deps.sessionsRepo.insert({
       sessionId,
-      projectId: PROJECT,
+      scopeId: t.deps.scopeId(PROJECT),
       agentId,
       provider: "custom",
       modelId: "m-dev",

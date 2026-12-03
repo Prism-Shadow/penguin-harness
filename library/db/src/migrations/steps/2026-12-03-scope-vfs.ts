@@ -6,10 +6,12 @@ export const scopeVfs: Migration = {
   // untouched, so predecessor builds survive a rollback safely.
   swapSafe: true,
   up(db) {
-    const alreadyExisted =
+    const hadInodes =
       db
         .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'scope_inodes'")
-        .get() !== undefined;
+        .get() !== undefined &&
+      db.prepare("SELECT 1 FROM scope_inodes LIMIT 1").get() !== undefined;
+    const alreadyExisted = hadInodes;
     db.exec(`
       CREATE TABLE IF NOT EXISTS scope_inodes (
         id         INTEGER PRIMARY KEY AUTOINCREMENT,
