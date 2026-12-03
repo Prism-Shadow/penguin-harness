@@ -4,6 +4,7 @@
 
 - Feature Name: `module_compile`
 - Start Date: 2026-10-25
+- Category: PRFC-0001
 - Rev: v2.3.0
 
 ## Summary
