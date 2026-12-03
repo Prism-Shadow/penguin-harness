@@ -117,6 +117,7 @@ export interface CodemodeResult {
   status: CodemodeStatus;
   output: JsonValue;
   output_truncated: boolean;
+  files_applied?: number;
   completed_calls?: CodemodeCallSummary[];
   warnings?: CodemodeWarningPayload[];
   error?: CodemodeErrorPayload;

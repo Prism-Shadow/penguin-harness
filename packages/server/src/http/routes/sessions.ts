@@ -65,6 +65,8 @@ import { SESSION_ROUTES_BASE } from "../../services/trace-images.js";
 import { readableSession } from "../session-access.js";
 import { amspSessionStream } from "../../amsp/session-stream.js";
 import { pendingApprovals } from "../../amsp/approvals.js";
+import { NESTED_APPROVALS_CAPABILITY } from "@prismshadow/amsp";
+import { codemodeApprovalOf, subscribeNestedApprovals } from "../../runtime/codemode-clients.js";
 import { PREVIEW_TOKEN_TTL_MS, resolvePreviewTarget } from "../../services/preview-token.js";
 import type { AppEnv } from "../../auth/middleware.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
@@ -1148,15 +1150,21 @@ export function sessionsRoutes(deps: SessionsRouteDeps): Hono<AppEnv> {
         ...(pendingFollowUps.length > 0 ? { pendingFollowUps } : {}),
         ...(subagents.length > 0 ? { subagents } : {}),
       },
-      ...deps.manager.pendingApprovals(row.sessionId).map((p) => ({
-        type: "approval_request" as const,
-        toolCall: p.toolCall,
-        ...(p.origin !== undefined ? { origin: p.origin } : {}),
-        ...(p.reason !== undefined ? { reason: p.reason } : {}),
-      })),
+      ...deps.manager.pendingApprovals(row.sessionId).map((p) => {
+        const codemode = codemodeApprovalOf(p.toolCall);
+        return {
+          type: "approval_request" as const,
+          toolCall: p.toolCall,
+          ...(p.origin !== undefined ? { origin: p.origin } : {}),
+          ...(p.reason !== undefined ? { reason: p.reason } : {}),
+          ...(codemode ? { codemode } : {}),
+        };
+      }),
     ];
+    const nested = c.req.query("capabilities")?.split(",").includes(NESTED_APPROVALS_CAPABILITY);
     return sseEndpoint(c, channel, {
       initialEvents,
+      ...(nested ? { onSubscribe: () => subscribeNestedApprovals(channel) } : {}),
       revocation: streamRevocation(c, c.var.user, deps),
       authorize: () => {
         resolveSession(c);

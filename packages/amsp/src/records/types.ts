@@ -344,6 +344,9 @@ export interface ApprovalDecisionPayload {
   type: "approval_decision";
   decision: ApprovalDecision;
   tool_call_id: string;
+  execution_id?: string;
+  parent_tool_call_id?: string;
+  tool_name?: string;
 }
 
 /**

@@ -1664,11 +1664,14 @@ export class ContextEngine {
           ? {
               approveCodemodeTool: async (child, context) => {
                 try {
-                  const hooked = await preToolUse?.(child);
+                  if (context?.codemode?.phase === "review") return await approve(child, context);
+                  const hooked = await preToolUse?.(child, {
+                    codemode: true,
+                    signal: context?.signal,
+                  });
                   if (context?.signal?.aborted) return "deny";
-                  if (hooked?.decision === "deny" || hooked?.decision === "allow") {
-                    return hooked.decision;
-                  }
+                  if (hooked?.decision === "deny") return "deny";
+                  if (hooked?.decision === "allow" && !context?.codemode?.phase) return "allow";
                   return await approve(child, context);
                 } catch {
                   return "deny";

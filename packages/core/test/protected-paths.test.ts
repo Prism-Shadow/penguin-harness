@@ -4,6 +4,7 @@ import * as path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   CODEMODE_SKILL_NAME,
+  Writer,
   assembleSystemPrompt,
   bundledCodemodeSkillContent,
   defaultSystemConfig,
@@ -155,7 +156,7 @@ describe("protectedPathHit & M1 foundation contracts", () => {
     );
   });
 
-  it("preserves ApprovalContext fields on command-policy ask veto", async () => {
+  it("preserves ApprovalContext fields on command-policy ask veto and exposes Writer.codemodeDir", async () => {
     let capturedContext: ApprovalContext | undefined;
     const wrapped = withCommandPolicy(
       async (_tc, ctx) => {
@@ -191,5 +192,15 @@ describe("protectedPathHit & M1 foundation contracts", () => {
       signal: controller.signal,
       reason: { kind: "policy", rule: "ask-git-push" },
     });
+
+    const writer = new Writer({
+      tracesDir: tmpDir,
+      sessionId: "session-2026-12-02-abc",
+      dateDir: "2026-12-02",
+    });
+    expect(writer.dateDir).toBe("2026-12-02");
+    expect(writer.codemodeDir()).toBe(
+      path.join(tmpDir, "2026-12-02", "session-2026-12-02-abc.codemode"),
+    );
   });
 });

@@ -103,10 +103,12 @@ function isRecordable(msg: AmspRecord): boolean {
  * (context_engine, Session) already treat Trace writes as best-effort and log the surfaced
  * error.
  */
+const SAFE_TRACE_TOKEN_PATTERN = /^[A-Za-z0-9_-]{1,128}$/;
+
 export class Writer {
   private readonly tracesDir: string;
   private readonly sessionId: string;
-  private readonly dateDir: string;
+  readonly dateDir: string;
   /** Current Trace index, starting at 1; incremented by `rotate()`. */
   private index = 1;
   /** Index whose file is prepared (date directory created, pre-existing tail probed); avoids redoing either per append. */
@@ -127,6 +129,19 @@ export class Writer {
   currentPath(): string {
     const fileName = `${this.sessionId}_${formatIndex(this.index)}.jsonl`;
     return join(this.tracesDir, this.dateDir, fileName);
+  }
+
+  /**
+   * Absolute path of this Session's CodeMode sidecar trace directory
+   * (`<tracesDir>/<dateDir>/<sessionId>.codemode`, PRFC-0044 §4.6).
+   */
+  codemodeDir(): string {
+    if (!SAFE_TRACE_TOKEN_PATTERN.test(this.sessionId)) {
+      throw new Error(
+        `Invalid sessionId for codemode sidecar directory: ${JSON.stringify(this.sessionId)}`,
+      );
+    }
+    return join(this.tracesDir, this.dateDir, `${this.sessionId}.codemode`);
   }
 
   /**

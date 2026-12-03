@@ -69,6 +69,11 @@ import {
 import { SandboxedFsHost, fsWorkerArgv } from "./tools/fs-worker.js";
 import { lazyToolFs, localFsPort } from "./tools/fs-port.js";
 import type { ToolFs } from "./tools/fs-port.js";
+import {
+  CodemodeFilePlan,
+  isCodemodeFileTool,
+  isCodemodePlanningTool,
+} from "../codemode/file-plan.js";
 import { McpToolProvider } from "./mcp/provider.js";
 import { CommandSessionManager } from "./tools/command/index.js";
 import { SubagentSessionManager } from "./tools/subagent/index.js";
@@ -170,6 +175,8 @@ export class Environment implements EnvironmentInterface {
   private tools!: Map<string, BuiltinTool>;
   /** Frozen CodeMode tool catalog snapshot for the running context; invalidated on `equip` / `reconfigure`. */
   private codemodeCatalog: CodemodeToolCatalog | null = null;
+  private readonly lifetime = new AbortController();
+  private sequentialCalls: Promise<unknown> = Promise.resolve();
   /** Cached frozen `ToolDefinition[]` returned by `listTools()` for the current context once MCP discovery settles. */
   private frozenListedTools: ToolDefinition[] | null = null;
   /** MCP Server bridge of the running context (null when its config lists no servers): lazily connects and exposes `mcp__<server>__<tool>` entries. */
@@ -305,6 +312,10 @@ export class Environment implements EnvironmentInterface {
     return unchanged ? localFsPort : this.fsHost.portFor(confined);
   }
 
+  createCodemodeFilePlan(): CodemodeFilePlan {
+    return new CodemodeFilePlan(this.workspaceDir, () => this.fileSystem());
+  }
+
   /**
    * Re-equips the Environment for a new model context (the composition layer calls it when a
    * compaction opens one): the toolset — builtin entries and MCP Servers — and the vault are
@@ -374,6 +385,7 @@ export class Environment implements EnvironmentInterface {
 
   /** Releases runtime resources held by Environment: finalizes all managed background sessions (command and subagent), closes MCP clients (stdio server processes included) and stops the file tools' sandboxed helper. Idempotent. */
   dispose(): Promise<void> {
+    this.lifetime.abort();
     // Suppress completion reports first: dispose kills the remaining background sessions, and
     // their exits must not masquerade as task completions after the Session has ended.
     this.bgDisposed = true;
@@ -384,6 +396,16 @@ export class Environment implements EnvironmentInterface {
     this.mcp?.closeQuietly();
     this.fsHost.dispose();
     return settled;
+  }
+
+  get disposalSignal(): AbortSignal {
+    return this.lifetime.signal;
+  }
+
+  serializeTool<T>(run: () => Promise<T>): Promise<T> {
+    const result = this.sequentialCalls.then(run, run);
+    this.sequentialCalls = result;
+    return result;
   }
 
   // Background completion reports: a single listener (the owning Session), with events fired
@@ -685,7 +707,21 @@ export class Environment implements EnvironmentInterface {
     }
     const names = this.toolConfig.codemodeToolNames;
     return buildCodemodeToolCatalog(
-      [...assembledDefs, ...mcpDefs].filter((tool) => names?.includes(tool.name) ?? true),
+      [...assembledDefs, ...mcpDefs]
+        .filter((tool) => isCodemodePlanningTool(tool.name) && (names?.includes(tool.name) ?? true))
+        .map((tool) =>
+          isCodemodeFileTool(tool.name)
+            ? {
+                ...tool,
+                description: `Stage a file change for review. ${tool.name === "edit_file" ? "Replace matching text." : "Create or overwrite a text file."}`,
+                outputSchema: {
+                  type: "object",
+                  properties: { planned: { const: true } },
+                  required: ["planned"],
+                },
+              }
+            : tool,
+        ),
     );
   }
 
@@ -899,7 +935,12 @@ export class Environment implements EnvironmentInterface {
           status?: string;
           output?: string;
         };
-        if (p.type === "codemode_begin" || p.type === "codemode_end") {
+        if (
+          p.type === "codemode_begin" ||
+          p.type === "codemode_end" ||
+          p.type === "approval_decision" ||
+          p.type === "hook"
+        ) {
           yield out;
           continue;
         }

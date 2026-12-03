@@ -57,6 +57,8 @@ const CODEMODE_DESCRIPTION_HEADER =
   "Execute a JavaScript orchestration script in an isolated QuickJS-WASM sandbox with direct access " +
   'to this Session\'s tools (`tools.<name>(args)` or `tools["<name>"](args)`), read-only `input`, ' +
   "and discovery helpers (`ALL_TOOLS`, `searchTools(query, limit?)`, `describeTool(name)`). " +
+  "Await every file change you stage with edit_file or write_file. After the script returns, " +
+  "the user reviews the complete diff before files are written. read_file reads the current filesystem. " +
   "Top-level `await` and `return` are supported; return a finite JSON value.";
 
 /**

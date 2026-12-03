@@ -34,6 +34,7 @@ import type {
   AmspRecord,
   ToolCallPayload,
 } from "@prismshadow/penguin-core";
+import { linkCodemodeApproval } from "./codemode-clients.js";
 
 // The Approvals contract and PendingApproval moved to @prismshadow/penguin-library-session
 // (the AgentState closed shape reaches them); re-exported here for the existing import paths.
@@ -153,6 +154,8 @@ export function makeApprove(args: {
   toolPermission: (name: string) => "r" | "rw" | undefined;
   registry: Approvals;
   publishRequest: (pending: PendingApproval) => void;
+  nestedApprovalSignal?: () => AbortSignal | undefined;
+  publishWithdrawal?: (toolCall: AmspRecord<ToolCallPayload>) => void;
   /**
    * Whether nobody is watching this Session — an organization's desk, ticket and spawned
    * sessions, the only unattended ones the server drives. Re-read per decision like the
@@ -167,29 +170,68 @@ export function makeApprove(args: {
   unattended?: () => boolean;
 }): ApproveFn {
   const { getMode, toolPermission, registry, publishRequest, unattended } = args;
-  const manual = (
+  const manual = async (
     toolCall: AmspRecord<ToolCallPayload>,
     context?: Parameters<ApproveFn>[1],
   ): Promise<ApprovalDecision> => {
-    if (context?.codemode) {
-      if (context.outcome) {
+    const nested = context?.codemode;
+    const client = nested ? args.nestedApprovalSignal?.() : undefined;
+    const unavailable = () => {
+      if (context?.outcome) {
         context.outcome.code = "approval_unavailable";
         context.outcome.message = "No client can answer the tool approval.";
       }
-      return Promise.resolve("deny");
+      return "deny" as const;
+    };
+    if (nested && (!client || client.aborted || unattended?.() === true)) {
+      return unavailable();
     }
-    if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
+    if (unattended?.() === true || context?.signal?.aborted) return "deny";
+    if (nested)
+      linkCodemodeApproval(toolCall, {
+        execution_id: nested.executionId,
+        ...(nested.parentToolCallId ? { parent_tool_call_id: nested.parentToolCallId } : {}),
+      });
     const reason = context?.reason;
     const promise = registry.wait(toolCall, reason);
-    publishRequest({
-      toolCall,
-      ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
-      ...(reason !== undefined ? { reason } : {}),
-    });
-    return promise;
+    const withdraw = () => {
+      if (registry.decide(toolCall.payload.tool_call_id, "deny"))
+        args.publishWithdrawal?.(toolCall);
+    };
+    client?.addEventListener("abort", withdraw, { once: true });
+    context?.signal?.addEventListener("abort", withdraw, { once: true });
+    try {
+      publishRequest({
+        toolCall,
+        ...(toolCall.origin !== undefined ? { origin: toolCall.origin } : {}),
+        ...(reason !== undefined ? { reason } : {}),
+      });
+      const decision = await promise;
+      return client?.aborted ? unavailable() : decision;
+    } finally {
+      client?.removeEventListener("abort", withdraw);
+      context?.signal?.removeEventListener("abort", withdraw);
+    }
   };
   return async (toolCall, context) => {
     const mode = getMode();
+    const phase = context?.codemode?.phase;
+    if (phase) {
+      if (mode === "deny-all" || context?.signal?.aborted) return "deny";
+      if (phase === "review") return manual(toolCall, context);
+      if (
+        phase === "prepare_write" ||
+        (mode !== "always-ask" && !context?.reason && toolPermission(toolCall.payload.name) === "r")
+      ) {
+        return "allow";
+      }
+      if (context?.outcome) {
+        context.outcome.code = "approval_unavailable";
+        context.outcome.message =
+          "This read requires approval. Read it separately before preparing the CodeMode plan.";
+      }
+      return "deny";
+    }
     // The Project's security policy wants a person: the mode's automatic yes does not apply.
     if (context?.reason !== undefined) {
       return mode === "deny-all" ? "deny" : manual(toolCall, context);

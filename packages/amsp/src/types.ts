@@ -50,6 +50,24 @@ export type InputItem =
 export interface RunRequest {
   session_id?: string;
   input: string | InputItem[];
+  client_capabilities?: string[];
+}
+
+export const NESTED_APPROVALS_CAPABILITY = "nested_approvals";
+export const CODEMODE_FILE_PLAN_NAME = "codemode_file_plan";
+
+export interface CodemodeFilePlanPreview {
+  changes: {
+    path: string;
+    action: "create" | "edit";
+    diff: string;
+    newline?: "added" | "removed";
+  }[];
+}
+
+export interface CodemodeApprovalRef {
+  execution_id: string;
+  parent_tool_call_id?: string;
 }
 
 /** `POST …/sessions/:id/tasks`: a run on an API Session that does not hold the connection. */
@@ -90,6 +108,7 @@ export interface SessionResponse {
 export interface PendingApproval {
   tool_call: ToolCallPayload;
   origin?: MessageOrigin[];
+  codemode?: CodemodeApprovalRef;
 }
 
 /** `GET …/sessions/:id/approvals[?wait=<1–60>]`: the calls waiting for a decision now. */

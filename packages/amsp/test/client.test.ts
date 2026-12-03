@@ -40,6 +40,7 @@
  * - Given a call cut short (written whole, then its Request ends without completing), the look
  *   it opened closes at that `request_end`.
  * - Given a call someone else answered first (`approval_not_found`), the run goes on.
+ * - Given a CodeMode execution with a reviewer, the file plan is answered after outer approval.
  *
  * The rest: `agent()`, `session()`, `messages()` with a page, `approvals()` with a wait,
  * `abort()` and `approve()` reach their routes; `parseArguments` reads a call's arguments.
@@ -47,6 +48,8 @@
 import { describe, expect, it } from "vitest";
 import { AgentClient, AmspHttpError, AmspStreamError, parseArguments } from "../src/index.js";
 import type { AmspRecord, RunResult, ToolCallPayload } from "../src/index.js";
+import { CODEMODE_FILE_PLAN_NAME, NESTED_APPROVALS_CAPABILITY } from "../src/types.js";
+import { codemodeBegin, codemodeEnd, toolCall as recordToolCall } from "../src/records/builders.js";
 import {
   BASE_URL,
   control,
@@ -450,6 +453,52 @@ describe("approvals", () => {
   const pending = (id: string, origin?: string[]) => ({
     tool_call: call(id).payload as ToolCallPayload,
     ...(origin ? { origin } : {}),
+  });
+
+  it("answers the file plan after the enclosing call has been approved", async () => {
+    const fake = createFetchFake();
+    const ref = { execution_id: "cm_fixture", parent_tool_call_id: "outer" };
+    const planId = "cm_fixture_plan";
+    const plan = recordToolCall({
+      name: CODEMODE_FILE_PLAN_NAME,
+      toolCallId: planId,
+      arguments: '{"changes":[{"path":"file.txt","action":"create","diff":"+text"}]}',
+    });
+    fake.json("GET", APPROVALS, 200, { approvals: [{ tool_call: plan.payload, codemode: ref }] });
+    fake.json("GET", `${APPROVALS}&omit=${planId}`, 200, { approvals: [] }, never());
+    fake.empty("POST", answerPath(planId), 204);
+    fake.stream("POST", RUNS, [
+      ...opening(),
+      frame(taskBegin(), "cm-1"),
+      frame(decision("outer", "allow"), "cm-2"),
+      frame(codemodeBegin({ ...ref, entrypoint: "tool" }), "cm-3"),
+      () => fake.requested("POST", answerPath(planId)),
+      frame(
+        codemodeEnd({
+          ...ref,
+          entrypoint: "tool",
+          status: "completed",
+          call_count: 1,
+          output_truncated: false,
+        }),
+        "cm-4",
+      ),
+      frame(taskEnd(), "cm-5"),
+      DONE,
+    ]);
+    const reviewed: unknown[] = [];
+    const result = await clientOf(fake).run({
+      input: "x",
+      onApproval: (call, origin, ctx) => {
+        reviewed.push({ call, origin, codemode: ctx.codemode });
+        return "allow";
+      },
+    });
+    expect(result.status).toBe("completed");
+    expect(reviewed).toEqual([{ call: plan.payload, origin: undefined, codemode: ref }]);
+    expect(fake.calls[0]!.body).toMatchObject({
+      client_capabilities: [NESTED_APPROVALS_CAPABILITY],
+    });
   });
 
   it("looks once for an undecided call, asks the callback once and posts its answer", async () => {

@@ -19,6 +19,7 @@
  */
 import { useMemo } from "react";
 import { DETACHED_TOOL_NOTE_PREFIX } from "@prismshadow/penguin-core/interfaces";
+import { CODEMODE_FILE_PLAN_NAME } from "@prismshadow/amsp";
 import { ToolCallCard, useElapsedPast } from "@prismshadow/penguin-ui";
 
 import {
@@ -36,6 +37,7 @@ import type { ToolCallItem } from "@prismshadow/penguin-web/internal";
 
 import { agentIdFromRunSubagentArgs } from "./agent-topology";
 import { ElidedBodyNote, hasElidedNote } from "./elided-body";
+import { CodemodeFileApproval } from "./codemode-file-approval";
 import { toolActivity } from "./tool-activity";
 import { SessionSubagentChip } from "./subagent-chip";
 import type { StreamRenderContext } from "./message-stream";
@@ -291,6 +293,15 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   const { toolAliases } = useTheme();
   // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
   const pending = ctx.pendingApprovals.get(approvalKey(ctx.origin, item.toolCallId));
+  const codemodePending =
+    item.name === "codemode"
+      ? [...ctx.pendingApprovals.values()].filter(
+          (approval) =>
+            approval.codemode?.parent_tool_call_id === item.toolCallId &&
+            approvalKey(approval.origin, item.toolCallId) ===
+              approvalKey(ctx.origin, item.toolCallId),
+        )
+      : [];
 
   // Display-only, and confined to the name props below: every name-keyed decision on this card
   // (DESCRIBED_TOOLS, FILE_TOOLS, the argument previews, the subagent chip) and everywhere else in
@@ -405,14 +416,45 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
       // A bound subagent: a shortcut row into the subagents panel, shown whatever the card's
       // collapsed state (the nested conversation itself no longer renders inline).
       footer={
-        item.subagent ? (
-          <SessionSubagentChip
-            sessionId={item.subagentSessionId ?? ""}
-            model={item.subagent}
-            running={!item.outputComplete}
-            agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
-            ctx={ctx}
-          />
+        item.subagent || codemodePending.length > 0 ? (
+          <>
+            {item.subagent && (
+              <SessionSubagentChip
+                sessionId={item.subagentSessionId ?? ""}
+                model={item.subagent}
+                running={!item.outputComplete}
+                agentId={agentIdFromRunSubagentArgs(item.argumentsText)}
+                ctx={ctx}
+              />
+            )}
+            {codemodePending.map(({ toolCall }) =>
+              toolCall.payload.name === CODEMODE_FILE_PLAN_NAME ? (
+                <CodemodeFileApproval
+                  key={toolCall.payload.tool_call_id}
+                  callId={toolCall.payload.tool_call_id}
+                  args={toolCall.payload.arguments}
+                  ctx={ctx}
+                />
+              ) : (
+                <SessionToolCall
+                  key={toolCall.payload.tool_call_id}
+                  ctx={ctx}
+                  item={{
+                    kind: "tool_call",
+                    id: item.id,
+                    toolCallId: toolCall.payload.tool_call_id,
+                    name: toolCall.payload.name,
+                    argumentsText: toolCall.payload.arguments,
+                    callStreaming: false,
+                    callComplete: true,
+                    output: "",
+                    outputStreaming: false,
+                    outputComplete: false,
+                  }}
+                />
+              ),
+            )}
+          </>
         ) : undefined
       }
     />

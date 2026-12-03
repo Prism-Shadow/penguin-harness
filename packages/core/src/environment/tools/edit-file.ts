@@ -59,6 +59,50 @@ function countOccurrences(haystack: string, needle: string): number {
   return count;
 }
 
+/** Computes an edit against a supplied snapshot. Used by direct edits and CodeMode previews. */
+export function replaceFileText(
+  content: string,
+  filePath: string,
+  oldString: string,
+  newString: string,
+  replaceAll: boolean,
+  maxBytes = Number.POSITIVE_INFINITY,
+): { kind: "fatal"; text: string } | { kind: "ok"; next: string; replaced: number } {
+  const occurrences = countOccurrences(content, oldString);
+  if (occurrences === 0) {
+    const crlfHint = content.includes("\r\n")
+      ? " Note: the file uses CRLF (\\r\\n) line endings — a multi-line old_string must include the \\r characters."
+      : "";
+    return {
+      kind: "fatal",
+      text: `old_string not found in "${filePath}". Make sure it matches the file content exactly, including whitespace and indentation.${crlfHint}`,
+    };
+  }
+  if (occurrences > 1 && !replaceAll) {
+    return {
+      kind: "fatal",
+      text: `old_string occurs ${occurrences} times in "${filePath}". Add surrounding context to make it unique, or set replace_all to true to replace every occurrence.`,
+    };
+  }
+  const replaced = replaceAll ? occurrences : 1;
+  if (
+    Number.isFinite(maxBytes) &&
+    Buffer.byteLength(content) +
+      replaced * (Buffer.byteLength(newString) - Buffer.byteLength(oldString)) >
+      maxBytes
+  ) {
+    return { kind: "fatal", text: `The edited file exceeds the ${maxBytes}-byte preview limit.` };
+  }
+  const start = content.indexOf(oldString);
+  return {
+    kind: "ok",
+    next: replaceAll
+      ? content.split(oldString).join(newString)
+      : content.slice(0, start) + newString + content.slice(start + oldString.length),
+    replaced,
+  };
+}
+
 /** What the locked section leaves for the generator to report once the file's lock is released. */
 type EditOutcome =
   | { kind: "fatal"; text: string }
@@ -111,31 +155,10 @@ async function applyEdit(params: {
   }
   if (signal?.aborted) return { kind: "aborted" };
 
-  const occurrences = countOccurrences(content, oldString);
-  if (occurrences === 0) {
-    // A CRLF file is the classic silent mismatch: text copied from read_file's display
-    // has bare \n while the file has \r\n — say so explicitly.
-    const crlfHint = content.includes("\r\n")
-      ? " Note: the file uses CRLF (\\r\\n) line endings — a multi-line old_string must include the \\r characters."
-      : "";
-    return {
-      kind: "fatal",
-      text: `old_string not found in "${filePath}". Make sure it matches the file content exactly, including whitespace and indentation.${crlfHint}`,
-    };
-  }
-  if (occurrences > 1 && !replaceAll) {
-    return {
-      kind: "fatal",
-      text: `old_string occurs ${occurrences} times in "${filePath}". Add surrounding context to make it unique, or set replace_all to true to replace every occurrence.`,
-    };
-  }
-
-  const replaceStart = content.indexOf(oldString);
-  const newContent = replaceAll
-    ? content.split(oldString).join(newString)
-    : content.slice(0, replaceStart) + newString + content.slice(replaceStart + oldString.length);
+  const replacement = replaceFileText(content, filePath, oldString, newString, replaceAll);
+  if (replacement.kind === "fatal") return replacement;
   try {
-    await fs.writeFileAtomic(resolved, Buffer.from(newContent, "utf8"), {
+    await fs.writeFileAtomic(resolved, Buffer.from(replacement.next, "utf8"), {
       ...(fileMode !== undefined ? { mode: fileMode } : {}),
       followSymlinks: true,
     });
@@ -147,7 +170,7 @@ async function applyEdit(params: {
     };
   }
 
-  return { kind: "ok", content, replaced: replaceAll ? occurrences : 1 };
+  return { kind: "ok", content, replaced: replacement.replaced };
 }
 
 /**

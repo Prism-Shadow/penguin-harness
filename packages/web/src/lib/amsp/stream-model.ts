@@ -1999,6 +1999,7 @@ function handleEvent(model: StreamModel, p: EventPayload, tsMs?: number, nowMs?:
       return;
     }
     case "approval_decision": {
+      if (p.execution_id) return;
       const card = model.toolCards.get(p.tool_call_id);
       if (card) {
         card.decision = p.decision;

@@ -3,12 +3,17 @@
  * - The same script accepts a package subset and reports a Session approval denial for one read.
  * - A stale tool call after CodeMode is turned off receives a result without admitting a run.
  * - Serialized input reaches the exact UTF-8 byte boundary without creating a run above it.
+ * - An edit computed from a read and a new file are reviewed together before either changes disk.
+ * - Rejecting an entire plan or changing one target before approval leaves other files untouched.
+ * - Turning CodeMode off while a file plan is waiting discards the batch even if it is approved.
+ * - A script failure after staging leaves the filesystem untouched and asks for no review.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { type AmspRecord, userText } from "@prismshadow/amsp/records";
+import { CODEMODE_FILE_PLAN_NAME, type CodemodeFilePlanPreview } from "@prismshadow/amsp";
 import { parse, stringify } from "yaml";
 import { createAgent } from "../../src/agent.js";
 import { CodemodeWorkerPool } from "../../src/codemode/pool.js";
@@ -117,6 +122,8 @@ async function runBatch(
     input?: unknown;
     script?: string;
     offBeforeCall?: boolean;
+    offBeforeApply?: boolean;
+    workspaceDir?: string;
     approve?: ApproveFn;
   } = {},
 ) {
@@ -145,14 +152,18 @@ async function runBatch(
   });
   vi.stubGlobal("fetch", fetchModel);
   const session = await agent.createSession({
-    workspaceDir: repository,
+    workspaceDir: options.workspaceDir ?? repository,
     apiKey: "test-key",
     thinkingLevel: "none",
   });
   const records: AmspRecord[] = [];
   try {
     for await (const record of session.run([userText("Read the Node requirements.")], {
-      approve: options.approve ?? (async () => "allow"),
+      approve: async (call, context) => {
+        const decision = options.approve ? await options.approve(call, context) : "allow";
+        if (options.offBeforeApply && context?.codemode?.phase === "review") await setMode("off");
+        return decision;
+      },
       signal: AbortSignal.timeout(5_000),
     }))
       records.push(record);
@@ -175,6 +186,81 @@ async function runBatch(
   ).join("\n");
   return { payloads, output, result: JSON.parse(output), fetchModel, trace };
 }
+
+const filePlanScript = `
+const existing = await tools.read_file({file_path: "existing.txt"});
+await tools.edit_file({file_path: "existing.txt", old_string: existing.content.trim(), new_string: "new"});
+await tools.write_file({file_path: "nested/created.txt", content: "created\\n"});
+return "ready";`;
+
+it.each([
+  { action: "approve", status: "completed", existing: "new\n" },
+  { action: "deny", status: "fatal", existing: "old\n", error: "approval_denied" },
+  { action: "external edit", status: "fatal", existing: "outside\n", error: "plan_stale" },
+  { action: "disable", status: "fatal", existing: "old\n", error: "codemode_disabled" },
+] as const)(
+  "handles $action only after the whole file plan is visible",
+  async ({ action, status, existing, ...failure }) => {
+    const workspaceDir = path.join(root, "workspace");
+    await fs.mkdir(workspaceDir);
+    const target = path.join(workspaceDir, "existing.txt");
+    await fs.writeFile(target, "old\n");
+    const created = path.join(workspaceDir, "nested", "created.txt");
+    const reviews: CodemodeFilePlanPreview[] = [];
+    const run = await runBatch({
+      workspaceDir,
+      script: filePlanScript,
+      offBeforeApply: action === "disable",
+      approve: async (call, context) => {
+        if (context?.codemode?.phase !== "review") return "allow";
+        expect(call.payload.name).toBe(CODEMODE_FILE_PLAN_NAME);
+        reviews.push(JSON.parse(call.payload.arguments));
+        expect(await fs.readFile(target, "utf8")).toBe("old\n");
+        await expect(fs.stat(path.dirname(created))).rejects.toMatchObject({ code: "ENOENT" });
+        if (action === "external edit") await fs.writeFile(target, "outside\n");
+        return action === "deny" ? "deny" : "allow";
+      },
+    });
+    expect(reviews).toHaveLength(1);
+    expect(reviews[0]!.changes).toMatchObject([
+      {
+        path: expect.stringContaining("existing.txt"),
+        action: "edit",
+        diff: expect.stringContaining("-old\n+new"),
+      },
+      {
+        path: expect.stringContaining("created.txt"),
+        action: "create",
+        diff: expect.stringContaining("+created"),
+      },
+    ]);
+    expect(run.result.status).toBe(status);
+    expect(await fs.readFile(target, "utf8")).toBe(existing);
+    if (status === "completed") {
+      expect(run.result).toMatchObject({ files_applied: 2, output: "ready" });
+      expect(await fs.readFile(created, "utf8")).toBe("created\n");
+    } else {
+      expect(run.result.error.code).toBe(failure.error);
+      await expect(fs.stat(path.dirname(created))).rejects.toMatchObject({ code: "ENOENT" });
+    }
+  },
+);
+
+it("discards staged changes when the script fails before review", async () => {
+  const approve = vi.fn<ApproveFn>().mockResolvedValue("allow");
+  const run = await runBatch({
+    workspaceDir: root,
+    script:
+      'await tools.write_file({file_path: "new.txt", content: "staged"}); throw new Error("failed after staging");',
+    approve,
+  });
+  expect(run.result.error.code).toBe("script_error");
+  expect(approve.mock.calls.map(([, context]) => context?.codemode?.phase)).toEqual([
+    undefined,
+    "prepare_write",
+  ]);
+  await expect(fs.stat(path.join(root, "new.txt"))).rejects.toMatchObject({ code: "ENOENT" });
+});
 
 async function readExpected(names: string[]) {
   return Promise.all(

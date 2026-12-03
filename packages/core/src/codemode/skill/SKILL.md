@@ -1,15 +1,15 @@
 ---
 name: codemode
-description: Read several files in one CodeMode script and return the JSON fields or summaries needed for the task.
-short_description: Read several files and return compact JSON.
-short_description_zh: 批量读取文件并返回精简的 JSON 结果。
-version: 2026.12.02.1
+description: Read files and stage related file changes in one CodeMode script.
+short_description: Read files or prepare one batch of file changes.
+short_description_zh: 批量读取文件，或准备一批待审的文件改动。
+version: 2026.12.03.1
 ---
 
 # CodeMode
 
-Use the built-in `codemode` tool for batch reads and comparisons. Pass `description`, `code`, and optionally `input`. Keep the description short and write it in the user's language.
+Use `codemode({ description, code, input })` when a script can read several files and return the fields needed for the task. `input` is a read-only JSON object. Check each read's `kind` and `truncated` fields before parsing its content. Use `Promise.allSettled` when a failed read should leave other results available.
 
-In the script, `input` is a read-only JSON object and `tools.read_file` uses the current Session's permissions. Check each result's `kind` and `truncated` fields before parsing its content. Use `Promise.allSettled` when one refused or failed read should leave the other results available.
+Use `tools.edit_file` and `tools.write_file` to stage concrete UTF-8 file changes. Await every call. A write returns `{ planned: true }` when the host has staged it. The script can compose several edits to the same file. Reads still see the current filesystem. When the script returns, the host asks once for approval of the complete diff. The result reports `files_applied` after the host applies the changes.
 
-Await each read and return a JSON value containing the fields needed for the task. For a single file whose full content the model needs, use `read_file` directly.
+A read that requires separate approval returns `approval_unavailable` during preparation. Read it directly before preparing the plan. For a single file whose full content the model needs, use `read_file` directly.

@@ -70,6 +70,7 @@ export interface ApprovalContext {
     executionId: string;
     entrypoint: "tool" | "cli";
     parentToolCallId?: string;
+    phase?: "prepare_read" | "prepare_write" | "review";
   };
   /** Per-call abort signal so a cancelled or timed-out CodeMode call can withdraw its pending approval. */
   signal?: AbortSignal;
@@ -123,6 +124,7 @@ export interface PreToolUseOutcome {
  */
 export type PreToolUseFn = (
   toolCall: AmspRecord<ToolCallPayload>,
+  context?: { codemode?: boolean; signal?: AbortSignal | undefined },
 ) => Promise<PreToolUseOutcome | null>;
 
 /**

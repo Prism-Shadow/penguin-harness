@@ -25,6 +25,7 @@
  */
 import { isValidId } from "@prismshadow/penguin-core";
 import type { Context } from "hono";
+import { NESTED_APPROVALS_CAPABILITY } from "@prismshadow/amsp";
 import { streamSSE } from "hono/streaming";
 import type { Channels, Log } from "../hmr/capabilities.js";
 import { HEARTBEAT_MS } from "../http/sse.js";
@@ -170,7 +171,10 @@ export async function runStream(c: Context<AmspEnv>, deps: RunStreamDeps): Promi
     }
     if (keyId !== null) deps.agentApi.touchKey(keyId, deps.now().toISOString());
     unsubscribe = deps.channels.get(sessionId).subscribe((evt) => inbox.push(evt));
-    await deps.manager.startTask(sessionId, input);
+    const nestedApprovals =
+      Array.isArray(body.client_capabilities) &&
+      body.client_capabilities.includes(NESTED_APPROVALS_CAPABILITY);
+    await deps.manager.startTask(sessionId, input, { nestedApprovals });
   } catch (err) {
     unsubscribe();
     throw err;

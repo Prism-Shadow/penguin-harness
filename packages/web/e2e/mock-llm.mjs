@@ -309,6 +309,23 @@ const server = http.createServer((req, res) => {
     // Keyed on the LAST message, since the history keeps every earlier request of the
     // conversation: the user's own text names the command, and its tool_result ends the turn.
     const lastMessage = JSON.stringify(messages[messages.length - 1] ?? {});
+    const codeModeFixture = /codemode file plan fixture ([A-Za-z0-9_-]+)/.exec(lastMessage);
+    if (codeModeFixture) {
+      const input = JSON.parse(Buffer.from(codeModeFixture[1], "base64url").toString("utf8"));
+      const code = `
+        await tools.edit_file({ file_path: input.target, old_string: "pending deletion\\n", new_string: "" });
+        await tools.write_file({ file_path: input.created, content: "plan applied\\n" });
+        return "Prepared file changes";
+      `;
+      block(res, 0, { type: "tool_use", id: "toolu_codemode_plan", name: "codemode", input: {} }, [
+        {
+          type: "input_json_delta",
+          partial_json: JSON.stringify({ description: "Review two file changes", code, input }),
+        },
+      ]);
+      messageStop(res, "tool_use", 12);
+      return;
+    }
     const rewrite = /files rewrite test ([^"\\]+)/.exec(lastMessage);
     if (rewrite) {
       block(

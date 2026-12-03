@@ -36,7 +36,9 @@ export interface CodemodeNestedToolCallContext {
   readonly args: { [key: string]: JsonValue };
   readonly canonicalArgsJson: string;
   readonly signal: AbortSignal;
-  readonly onPhaseChange: (phase: "awaiting_approval" | "executing_io") => void;
+  readonly onPhaseChange: (
+    phase: "queued_concurrency" | "awaiting_approval" | "executing_io",
+  ) => void;
 }
 
 export type CodemodeToolDispatchOutcome =
