@@ -139,6 +139,11 @@ export function resolveConfig(opts: RsiServerOptions = {}): RsiServerConfig {
   const experimentModelApiKey =
     opts.experimentModelApiKey ?? envString("RSI_EXPERIMENT_MODEL_API_KEY");
   const experimentModel = opts.experimentModel ?? envString("RSI_EXPERIMENT_MODEL");
+  if ((experimentModelUrl === undefined) !== (experimentModel === undefined)) {
+    throw new Error(
+      "experimentModelUrl and experimentModel must be set together (or RSI_EXPERIMENT_MODEL_URL and RSI_EXPERIMENT_MODEL).",
+    );
+  }
   const experimentModelTimeoutMs = parseIntMin(
     opts.experimentModelTimeoutMs ?? envString("RSI_EXPERIMENT_MODEL_TIMEOUT_MS"),
     opts.experimentModelTimeoutMs !== undefined

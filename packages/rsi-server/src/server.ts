@@ -10,6 +10,8 @@ import { openRsiDatabase, type SqliteDatabase } from "./db.js";
 import { ExperimentEngine, type ExperimentDrivers } from "./experiments/engine.js";
 import { RunEventBus } from "./experiments/events.js";
 import { loadExperimentDrivers } from "./experiments/drivers/loader.js";
+import { createReferenceExperimentDrivers } from "./experiments/drivers/reference.js";
+import { createExperimentModelClient } from "./experiments/model/client.js";
 import { backfillExperimentSplits } from "./experiments/backfill.js";
 import { recoverInterruptedRuns } from "./experiments/recovery.js";
 import { createRsiApp } from "./http/app.js";
@@ -110,7 +112,20 @@ export async function startRsiServer(opts: StartRsiServerOptions = {}): Promise<
             proofKeys,
             now,
           })
-        : undefined);
+        : config.experimentModelUrl !== undefined && config.experimentModel !== undefined
+          ? createReferenceExperimentDrivers({
+              adapterClient,
+              benchmarks,
+              model: createExperimentModelClient({
+                url: config.experimentModelUrl,
+                model: config.experimentModel,
+                ...(config.experimentModelApiKey !== undefined
+                  ? { apiKey: config.experimentModelApiKey }
+                  : {}),
+                timeoutMs: config.experimentModelTimeoutMs,
+              }),
+            })
+          : undefined);
     await backfillExperimentSplits(repo, benchmarks, now().toISOString());
     recoverInterruptedRuns(
       repo,

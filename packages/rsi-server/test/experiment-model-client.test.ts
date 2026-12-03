@@ -2,10 +2,17 @@
  * OpenAI-compatible experiment model client:
  * - Given a JSON chat completion, completeJson returns the parsed object and sends model/messages.
  * - Given fenced JSON content, it still parses; given non-2xx, non-JSON, or invalid content, it fails.
+ * - Given both model settings, serve loads the reference drivers and reports every stage; given only
+ *   one of URL/model, configuration fails.
  */
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { resolveConfig } from "../src/config.js";
 import { createExperimentModelClient } from "../src/experiments/model/client.js";
+import { startRsiServer } from "../src/server.js";
+import { admin } from "./helpers.js";
 
 function response(content: string, status = 200): Response {
   return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
@@ -150,6 +157,65 @@ describe("experiment model client", () => {
       else process.env.RSI_EXPERIMENT_MODEL_API_KEY = previous.key;
       if (previous.model === undefined) delete process.env.RSI_EXPERIMENT_MODEL;
       else process.env.RSI_EXPERIMENT_MODEL = previous.model;
+    }
+  });
+
+  it("requires the model URL and model together", () => {
+    const previousUrl = process.env.RSI_EXPERIMENT_MODEL_URL;
+    const previousModel = process.env.RSI_EXPERIMENT_MODEL;
+    delete process.env.RSI_EXPERIMENT_MODEL_URL;
+    delete process.env.RSI_EXPERIMENT_MODEL;
+    try {
+      expect(() => resolveConfig({ experimentModelUrl: "http://model.local/v1" })).toThrow(
+        /set together/,
+      );
+      expect(() => resolveConfig({ experimentModel: "judge" })).toThrow(/set together/);
+    } finally {
+      if (previousUrl === undefined) delete process.env.RSI_EXPERIMENT_MODEL_URL;
+      else process.env.RSI_EXPERIMENT_MODEL_URL = previousUrl;
+      if (previousModel === undefined) delete process.env.RSI_EXPERIMENT_MODEL;
+      else process.env.RSI_EXPERIMENT_MODEL = previousModel;
+    }
+  });
+
+  it("starts reference drivers when the model settings are present", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "rsi-model-drivers-"));
+    const started = await startRsiServer({
+      host: "127.0.0.1",
+      port: 0,
+      dataDir: dir,
+      adminToken: "model-admin",
+      experimentModelUrl: "http://model.local/v1",
+      experimentModel: "judge",
+    });
+    try {
+      const minted = await admin(
+        started.app,
+        "/admin/v1/console-tokens",
+        {
+          method: "POST",
+          body: JSON.stringify({ project_id: "p1", name: "model-wb" }),
+        },
+        "model-admin",
+      );
+      const secret = ((await minted.json()) as { secret: string }).secret;
+      const session = await started.app.request("/console/v1/session", {
+        headers: { authorization: `Bearer ${secret}` },
+      });
+      expect(await session.json()).toMatchObject({
+        features: {
+          experiment_stages: {
+            diagnose_eval: true,
+            diagnose: true,
+            propose: true,
+            holdout_eval: true,
+            auto: true,
+          },
+        },
+      });
+    } finally {
+      await started.close();
+      await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 });
