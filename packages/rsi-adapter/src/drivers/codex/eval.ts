@@ -14,6 +14,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -53,6 +54,7 @@ export interface IsolationReport {
 export interface IsolationProbes {
   docker?: () => boolean;
   bubblewrap?: () => boolean;
+  image?: (image: string) => boolean;
 }
 
 function probeDocker(): boolean {
@@ -63,6 +65,19 @@ function probeDocker(): boolean {
       windowsHide: true,
     });
     return result.status === 0 && (result.stdout ?? "").trim() !== "";
+  } catch {
+    return false;
+  }
+}
+
+function probeImage(image: string): boolean {
+  try {
+    const result = spawnSync("docker", ["image", "inspect", image], {
+      encoding: "utf8",
+      timeout: 5_000,
+      windowsHide: true,
+    });
+    return result.status === 0;
   } catch {
     return false;
   }
@@ -79,12 +94,16 @@ function probeBubblewrap(): boolean {
 }
 
 /** Which isolation backend this host can actually offer right now. */
-export function inspectIsolation(probes: IsolationProbes = {}): IsolationReport {
+export function inspectIsolation(
+  probes: IsolationProbes = {},
+  image = DEFAULT_EVAL_IMAGE,
+): IsolationReport {
   const docker = (probes.docker ?? probeDocker)();
+  const imageReady = docker && (probes.image ?? probeImage)(image);
   // Docker is the only backend this build runs; do not spend a second probe on a diagnostic
   // once Docker already answers.
   const bubblewrap = docker ? false : (probes.bubblewrap ?? probeBubblewrap)();
-  return { docker, bubblewrap, backend: docker ? "docker" : null };
+  return { docker, bubblewrap, backend: imageReady ? "docker" : null };
 }
 
 export interface EvalBackendCommand {
@@ -109,6 +128,7 @@ export function dockerEvalCommand(input: {
   home: string;
   tmp: string;
   codexBinary?: string;
+  user?: string;
 }): EvalBackendCommand {
   return {
     command: "docker",
@@ -123,7 +143,7 @@ export function dockerEvalCommand(input: {
       "--memory=1536m",
       "--cpus=2",
       "--user",
-      "65532:65532",
+      input.user ?? "65532:65532",
       "-v",
       `${input.work}:/work`,
       "-v",
@@ -153,10 +173,19 @@ export function dockerEvalCommand(input: {
   };
 }
 
+function containerUser(): string {
+  if (process.platform === "win32" || typeof process.getuid !== "function") return "65532:65532";
+  const uid = process.getuid();
+  // A non-root host uid can read its own 0600 cell inputs and write its own cell roots.
+  if (uid === 0) return "65532:65532";
+  return `${uid}:${process.getgid?.() ?? 65532}`;
+}
+
 export function dockerBackend(image = DEFAULT_EVAL_IMAGE): EvalBackend {
   return {
     kind: "docker",
-    command: ({ work, home, tmp }) => dockerEvalCommand({ image, work, home, tmp }),
+    command: ({ work, home, tmp }) =>
+      dockerEvalCommand({ image, work, home, tmp, user: containerUser() }),
   };
 }
 
@@ -202,7 +231,7 @@ export function writeUnderRoot(root: string, relPath: string, bytes: Buffer): vo
     });
   }
   mkdirSync(path.dirname(target), { recursive: true });
-  writeFileSync(target, bytes, { mode: 0o600 });
+  writeFileSync(target, bytes, { mode: process.platform === "win32" ? 0o600 : 0o644 });
 }
 
 /** Files the run left behind, measured and hashed, skipping tool metadata directories. */
@@ -321,6 +350,10 @@ export async function runEvaluation(input: RunEvaluationInput): Promise<EvalRunR
   for (const dir of [paths.work, paths.home, paths.tmp, paths.archive]) {
     mkdirSync(dir, { recursive: true });
   }
+  if (process.platform !== "win32") {
+    // The cell may run as a different uid (root host -> 65532); keep its roots writable.
+    for (const dir of [paths.work, paths.home, paths.tmp]) chmodSync(dir, 0o777);
+  }
 
   try {
     for (const file of request.workspace_files ?? []) {
@@ -348,8 +381,10 @@ export async function runEvaluation(input: RunEvaluationInput): Promise<EvalRunR
 
     if (input.codexHomeSource !== undefined) {
       const auth = path.join(input.codexHomeSource, "auth.json");
+      const target = path.join(paths.home, "auth.json");
       if (existsSync(auth)) {
-        copyFileSync(auth, path.join(paths.home, "auth.json"));
+        copyFileSync(auth, target);
+        if (process.platform !== "win32") chmodSync(target, 0o644);
       }
     }
 

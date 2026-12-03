@@ -1,7 +1,8 @@
 /**
  * The isolated evaluation cell.
  *
- * - `inspectIsolation` offers Docker, else bubblewrap, else nothing; there is no host fallback.
+ * - `inspectIsolation` offers Docker only when both the daemon and the eval image are present;
+ *   bubblewrap is a diagnostic only, and there is no host fallback.
  * - The Docker plan is read-only, capability-free, bounded and mounts only the run's own roots.
  * - Given a working CLI that writes a file and reports `thread.started`, a run returns the
  *   session id, the artifact digest and the candidate Skill hashes, archives the raw JSONL, and
@@ -12,13 +13,16 @@
  * - A workspace path that resolves outside its root is refused.
  */
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { computeSkillBundleSha256, RsiError } from "@prismshadow/rsi-protocol";
+import { resolveConfig } from "../src/config.js";
 import {
   collectArtifacts,
+  DEFAULT_EVAL_IMAGE,
+  dockerBackend,
   dockerEvalCommand,
   inspectIsolation,
   runEvaluation,
@@ -58,6 +62,7 @@ describe("isolation probing", () => {
         bubblewrap: () => {
           throw new Error("the bubblewrap probe must not run");
         },
+        image: () => true,
       }),
     ).toEqual({
       docker: true,
@@ -75,6 +80,41 @@ describe("isolation probing", () => {
       bubblewrap: false,
       backend: null,
     });
+  });
+
+  it("does not offer Docker when the eval image is missing", () => {
+    expect(inspectIsolation({ docker: () => true, image: () => false })).toEqual({
+      docker: true,
+      bubblewrap: false,
+      backend: null,
+    });
+  });
+});
+
+describe("eval image configuration", () => {
+  it("keeps the built-in image version in sync with the build version file", () => {
+    const version = readFileSync(
+      path.resolve(process.cwd(), "../../docker/rsi-codex-cell/VERSION"),
+      "utf8",
+    ).trim();
+    expect(DEFAULT_EVAL_IMAGE).toBe(`rsi-codex-cell:${version}`);
+  });
+
+  it("uses the host uid on non-root POSIX and 65532 otherwise", () => {
+    const plan = dockerBackend("img").command({ work: "w", home: "h", tmp: "t" });
+    const userIndex = plan.args.indexOf("--user");
+    const expected =
+      process.platform !== "win32" && typeof process.getuid === "function" && process.getuid() !== 0
+        ? `${process.getuid()}:${process.getgid?.() ?? 65532}`
+        : "65532:65532";
+    expect(plan.args[userIndex + 1]).toBe(expected);
+    expect(dockerEvalCommand({ work: "w", home: "h", tmp: "t", user: "1000:1001" }).args).toContain(
+      "1000:1001",
+    );
+  });
+
+  it("reads the eval image from options", () => {
+    expect(resolveConfig({ driver: "codex", evalImage: "custom:1" }).evalImage).toBe("custom:1");
   });
 });
 

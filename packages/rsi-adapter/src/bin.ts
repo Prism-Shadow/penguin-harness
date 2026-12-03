@@ -24,6 +24,7 @@ Options:
   --driver                   Harness driver (penguin|codex, default penguin)
   --profile                  Profile subdirectory for state isolation
   --codex-home               Codex CLI home directory (default ~/.codex)
+  --eval-image               Isolated eval cell image (default: the built-in cell image)
   --host                     Listen address (default 127.0.0.1)
   --port                     Listen port (default 7374)
   --state-dir                Adapter state directory
@@ -325,6 +326,7 @@ function optionsFrom(flags: Flags): AdapterOptions {
     ...(flags.driver !== undefined ? { driver: flags.driver as AdapterDriverKind } : {}),
     ...(flags.profile !== undefined ? { profile: flags.profile } : {}),
     ...(flags["codex-home"] !== undefined ? { codexHome: flags["codex-home"] } : {}),
+    ...(flags["eval-image"] !== undefined ? { evalImage: flags["eval-image"] } : {}),
     ...(flags.host !== undefined ? { host: flags.host } : {}),
     ...(port !== undefined ? { port } : {}),
     ...(flags["state-dir"] !== undefined ? { stateDir: flags["state-dir"] } : {}),

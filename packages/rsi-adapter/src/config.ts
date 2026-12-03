@@ -64,6 +64,7 @@ export interface AdapterOptions {
   trustedProofKeys?: Readonly<Record<string, ProofPublicKeyInput>>;
   trustedProofKeysFile?: string;
   requireProofSignature?: boolean;
+  evalImage?: string;
 }
 
 export interface AdapterConfig {
@@ -88,6 +89,7 @@ export interface AdapterConfig {
   harnessVersion?: string;
   trustedProofKeys?: Readonly<Record<string, ProofPublicKeyInput>>;
   requireProofSignature?: boolean;
+  evalImage?: string;
 }
 
 export function resolveConfig(
@@ -157,6 +159,7 @@ export function resolveConfig(
     harnessVersion: options.harnessVersion,
     ...(trustedProofKeys !== undefined ? { trustedProofKeys } : {}),
     ...(requireProofSignature !== undefined ? { requireProofSignature } : {}),
+    evalImage: blankToUndefined(options.evalImage ?? env.RSI_EVAL_IMAGE),
   };
 }
 

@@ -30,7 +30,8 @@ export function createCodexStack(
   db: AdapterDatabase,
   options: CodexStackOptions = {},
 ): CodexStack {
-  const isolation = options.isolation ?? inspectIsolation();
+  const image = config.evalImage;
+  const isolation = options.isolation ?? inspectIsolation({}, image);
   const hooks = createCodexHooks({
     db,
     sourceId: config.sourceId,
@@ -62,7 +63,7 @@ export function createCodexStack(
     sourceId: config.sourceId,
     stateDir: config.stateDir,
     // Bubblewrap is probed but not implemented in this PR; only Docker is an execution backend.
-    backend: isolation.backend === "docker" ? dockerBackend() : null,
+    backend: isolation.backend === "docker" ? dockerBackend(image) : null,
     codexHomeSource: config.codexHome,
   });
   const driver = new CodexDriver({
