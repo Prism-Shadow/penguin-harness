@@ -13,7 +13,7 @@
 ## 目录与配置
 
 - 为 `.project_config.toml` 的 `[[models]]` 条目、`GET` / `PUT /models` 接口与机器模型同步新增 `thinking_levels`（支持 `"none"`、`"low"`、`"medium"`、`"high"`、`"xhigh"`、`"max"`）。
-- 为内置模型目录中的所有推理预设显式补齐 `thinkingLevels`，区分非思考模型（`[]`）、强制思考模型与可关闭思考模型；直连官方厂商默认端点、匹配模板的 vLLM 模型及 `mistral.ai` 上的 Mistral `magistral` 继承协议基线，而通用中转协议（`openai-chat`、`openai-responses`、`ant-messages`、`google-genai`、`mmsp`）上未收录的自定义模型及指向自定义 `base_url` 的官方客户端均默认为 `[]`（按需显式开启）。已有 Project 中在引入 `thinking_levels` 前写入的网关预置条目将解析为 `[]`，需按模型配置或通过**恢复默认**补齐。
+- 为内置模型目录中的所有推理预设显式补齐 `thinkingLevels`，区分非思考模型（`[]`）、强制思考模型与可关闭思考模型；直连官方厂商默认端点、匹配模板的 vLLM 模型及 `mistral.ai` 上的 Mistral `magistral` 继承协议基线，而通用中转协议（`openai-chat`、`openai-responses`、`ant-messages`、`google-genai`、`mmsp`）上未收录的自定义模型及指向自定义 `base_url` 的官方客户端均默认为 `[]`（按需显式开启）。引入 `thinking_levels` 前保存的文件经一次性回填保留各模型原有的思考行为，见[数据兼容](2026-12-03-backward-compatibility.zh.md)。
 
 ## 运行时解析与会话持久化
 

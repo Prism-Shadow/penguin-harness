@@ -278,8 +278,21 @@ export interface ProjectConfig {
    * (parseProviderTable).
    */
   providers?: ProviderTable;
+  /**
+   * Stamp of the server's one-time `thinking_levels` backfill (THINKING_LEVELS_BACKFILLED_KEY):
+   * carried through the typed loader so a write from here does not re-arm the migration. Temporary.
+   */
+  thinking_levels_backfilled?: true;
   models: ModelEntry[];
 }
+
+/**
+ * Top-level key the server's one-time `thinking_levels` backfill (the project library's
+ * migrateThinkingLevels) stamps on a file once it has run. Core only carries it through
+ * projectConfigFromTable, so saveProjectConfig never drops it. Removed with that migration at the
+ * 0.3.0 release preparation (changelog/unreleased/2026-12-03-backward-compatibility.md).
+ */
+export const THINKING_LEVELS_BACKFILLED_KEY = "thinking_levels_backfilled";
 
 /**
  * Returns the Project's default config: the factory command policy, and no providers, models or
@@ -904,6 +917,9 @@ export function projectConfigFromTable(
     ...(commandPolicy !== undefined ? { command_policy: commandPolicy } : {}),
     ...(plugins !== undefined ? { plugins } : {}),
     ...(providers !== undefined ? { providers } : {}),
+    ...(parsed[THINKING_LEVELS_BACKFILLED_KEY] === true
+      ? { [THINKING_LEVELS_BACKFILLED_KEY]: true as const }
+      : {}),
     models: ((parsed.models as unknown[] | undefined) ?? []).map((m) => assertModelEntry(file, m)),
   };
 }

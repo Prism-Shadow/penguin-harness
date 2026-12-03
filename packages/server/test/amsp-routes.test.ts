@@ -442,6 +442,8 @@ describe("Agent API: runs", () => {
           apiKey: "sk-mock",
           baseUrl: mock.url,
           contextWindow: 200_000,
+          // Relay rows offer thinking only once their owner opts in (PRFC-0040).
+          thinkingLevels: ["low", "medium", "high"],
         },
         {
           provider: "custom",
@@ -449,6 +451,7 @@ describe("Agent API: runs", () => {
           apiKey: "sk-mock",
           baseUrl: mock.url,
           contextWindow: 200_000,
+          thinkingLevels: ["low", "medium", "high"],
         },
       ],
     });

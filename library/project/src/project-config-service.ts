@@ -85,6 +85,7 @@ import {
   listEndpointModels as coreListEndpointModels,
   defaultProjectConfig,
   effectiveConnection,
+  THINKING_LEVELS_BACKFILLED_KEY,
   groupKeyReaches,
   imageUrlMessage,
   listProjectDirs,
@@ -155,7 +156,7 @@ import type {
 } from "@prismshadow/penguin-library-model/platform-auth-flow";
 import { detectModelProtocol } from "./protocol-detect.js";
 import { testToolModel } from "@prismshadow/penguin-library-model/tool-model-test";
-import { migratePenguinGoRoutes } from "./project-config-migrations.js";
+import { migratePenguinGoRoutes, migrateThinkingLevels } from "./project-config-migrations.js";
 import { presetProjectConfig } from "./project-config-seed.js";
 import {
   VISION_PROBE_IMAGE,
@@ -989,19 +990,22 @@ export class ProjectConfigService implements ProjectConfigStore {
       return null;
     }
     const table = parseProjectConfigToml(raw);
-    // The one-time migrations, both run on every call (`||` would skip the second whenever the
-    // first changed something): core's first (MMSP 0.5.0's client types, the group-level hoist),
-    // then the server's, which needs the catalog (project-config-migrations.ts): Penguin Go's
-    // pre-MMSP routes.
+    // The one-time migrations, all run on every call (`||` would skip the later ones whenever an
+    // earlier one changed something): core's first (MMSP 0.5.0's client types, the group-level
+    // hoist), then the server's, which need the catalog (project-config-migrations.ts): Penguin
+    // Go's pre-MMSP routes, then the PRFC-0040 `thinking_levels` backfill, which reads the routes
+    // the first two settled.
     const migrated = migrateProjectConfigTable(table);
     const routed = migratePenguinGoRoutes(table) > 0;
-    if (migrated || routed) {
-      // A file from before MMSP 0.5.0 or before group-level connections, or one with pre-MMSP
-      // Penguin Go routes: rewritten once, before it is served; the next read parses the
-      // rewritten file (writeRaw drops the cache). Every file writeRaw renders carries a
-      // `[providers]` table, which is what keeps the key hoist from ever running on it again,
-      // and none of those routes, so the next read migrates nothing. All of them go at the 0.3.0
-      // release preparation.
+    const thinking = migrateThinkingLevels(table);
+    if (migrated || routed || thinking) {
+      // A file from before MMSP 0.5.0 or before group-level connections, one with pre-MMSP
+      // Penguin Go routes, or one from before PRFC-0040's `thinking_levels`: rewritten once,
+      // before it is served; the next read parses the rewritten file (writeRaw drops the cache).
+      // Every file writeRaw renders carries a `[providers]` table, which is what keeps the key
+      // hoist from ever running on it again, none of those routes, and the
+      // `thinking_levels_backfilled` stamp, so the next read migrates nothing. All of them go at
+      // the 0.3.0 release preparation.
       await this.writeRaw(projectId, table);
       return table;
     }
@@ -1024,7 +1028,11 @@ export class ProjectConfigService implements ProjectConfigStore {
   /**
    * Writes the whole object to disk: the file inlines secrets like api_key, always
    * written with mode 0600, and replaced atomically so a crash mid-write cannot
-   * truncate it — matching core's saveProjectConfig behavior.
+   * truncate it — matching core's saveProjectConfig behavior. Every file it writes carries the
+   * `thinking_levels_backfilled` stamp: this server only writes a file after its read (and the
+   * startup sweep) has run the one-time backfill, so what it writes is already on PRFC-0040's
+   * semantics (migrateThinkingLevels). The stamp goes with that migration at the 0.3.0 release
+   * preparation.
    */
   async writeRaw(projectId: string, data: RawTable): Promise<void> {
     const file = this.filePath(projectId);
@@ -1032,10 +1040,14 @@ export class ProjectConfigService implements ProjectConfigStore {
     // Rendering goes through core's single writer: paired references become inline
     // tables, models is placed last — matching the CLI's output format exactly
     // (the same file should never have two formats).
-    await atomicWriteFile(file, renderProjectConfigToml(data), {
-      mode: 0o600,
-      followSymlinks: true,
-    });
+    await atomicWriteFile(
+      file,
+      renderProjectConfigToml({ ...data, [THINKING_LEVELS_BACKFILLED_KEY]: true }),
+      {
+        mode: 0o600,
+        followSymlinks: true,
+      },
+    );
     // Every service write funnels through here: invalidate synchronously so the next
     // read re-parses (external writers are caught by readTable's stat instead).
     this.cache.delete(projectId);

@@ -191,6 +191,35 @@ export function presetThinkingLevelsFor(
   clientType?: string,
   baseUrl?: string,
 ): ThinkingLevelName[] | undefined {
+  const route = catalogThinkingRoute(provider, modelId, clientType, baseUrl);
+  if (route === undefined) return undefined;
+  const baseline = protocolThinkingLevels(modelId, route.clientType, route.baseUrl);
+  return sameThinkingLevels(route.levels, baseline) ? undefined : route.levels;
+}
+
+/**
+ * The catalog's declared thinking levels for a row that still reaches the endpoint and protocol its
+ * catalog preset was declared for — whether or not they equal the protocol baseline — or
+ * `undefined` when the pair is not a catalog preset with declared `thinkingLevels`, or the caller
+ * diverged onto a different routed protocol or a third-party proxy endpoint.
+ */
+export function catalogThinkingLevelsFor(
+  provider: string,
+  modelId: string,
+  clientType?: string,
+  baseUrl?: string,
+): ThinkingLevelName[] | undefined {
+  return catalogThinkingRoute(provider, modelId, clientType, baseUrl)?.levels;
+}
+
+function catalogThinkingRoute(
+  provider: string,
+  modelId: string,
+  clientType?: string,
+  baseUrl?: string,
+):
+  | { levels: ThinkingLevelName[]; clientType: string | undefined; baseUrl: string | undefined }
+  | undefined {
   const m = catalogEntryFor(provider, modelId);
   if (m?.thinkingLevels === undefined) return undefined;
   const catalogClientType = canonicalClientType(m.clientType ?? providerClientType(provider));
@@ -213,11 +242,11 @@ export function presetThinkingLevelsFor(
   ) {
     return undefined;
   }
-  const effBaseUrl = callerBaseUrl ?? catalogBaseUrl;
-  const baseline = protocolThinkingLevels(modelId, effClientType, effBaseUrl);
-  return sameThinkingLevels(m.thinkingLevels, baseline)
-    ? undefined
-    : normalizeThinkingLevels(m.thinkingLevels);
+  return {
+    levels: normalizeThinkingLevels(m.thinkingLevels),
+    clientType: effClientType,
+    baseUrl: callerBaseUrl ?? catalogBaseUrl,
+  };
 }
 
 /**

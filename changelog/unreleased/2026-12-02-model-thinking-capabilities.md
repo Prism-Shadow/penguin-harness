@@ -13,7 +13,7 @@ Implemented per-model thinking capability declarations, single-pass preference r
 ## Catalog and configuration
 
 - Added `thinking_levels` (`"none"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"`) to `.project_config.toml` `[[models]]` entries, `GET` / `PUT /models`, and machine model synchronization.
-- Populated explicit `thinkingLevels` across built-in catalog reasoning presets to distinguish non-thinking (`[]`), mandatory-thinking, and toggleable-thinking models; direct official vendor endpoints, matched vLLM chat-template profiles, and Mistral `magistral` on `mistral.ai` inherit their baselines, while uncataloged models on generic relay protocols (`openai-chat`, `openai-responses`, `ant-messages`, `google-genai`, `mmsp`) and official clients pointed at a custom `base_url` default to `[]` (opt-in). Existing Projects with gateway presets seeded before `thinking_levels` resolve those rows to `[]` until configured per model or reset with **Restore defaults**.
+- Populated explicit `thinkingLevels` across built-in catalog reasoning presets to distinguish non-thinking (`[]`), mandatory-thinking, and toggleable-thinking models; direct official vendor endpoints, matched vLLM chat-template profiles, and Mistral `magistral` on `mistral.ai` inherit their baselines, while uncataloged models on generic relay protocols (`openai-chat`, `openai-responses`, `ant-messages`, `google-genai`, `mmsp`) and official clients pointed at a custom `base_url` default to `[]` (opt-in). Files saved before `thinking_levels` keep each model's earlier thinking through a one-time backfill; see [Data compatibility](2026-12-03-backward-compatibility.md).
 
 ## Runtime resolution and session persistence
 

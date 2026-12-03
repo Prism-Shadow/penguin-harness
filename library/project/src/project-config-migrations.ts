@@ -1,14 +1,28 @@
 /**
- * The one-time migration a `.project_config.toml` goes through in the server's read path only
+ * The one-time migrations a `.project_config.toml` goes through in the server's read path only
  * (ProjectConfigService.readTable, and the startup sweep that runs it once per Project), after
- * core's own (migrateProjectConfigTable): the one that needs the built-in catalog, which core's
- * loader does not run, so a file read by the CLI or the SDK alone is not migrated by it.
- * Temporary, like core's: it names its removal.
+ * core's own (migrateProjectConfigTable): the ones that need the built-in catalog, which core's
+ * loader does not run, so a file read by the CLI or the SDK alone is not migrated by them.
+ * Temporary, like core's: each names its removal.
  */
+import {
+  THINKING_LEVELS_BACKFILLED_KEY,
+  effectiveConnection,
+  parseProviderTable,
+  providerConnectionShape,
+} from "@prismshadow/penguin-core";
+import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
+import { POSITIVE_THINKING_LEVELS } from "@prismshadow/penguin-core/interfaces";
 import {
   PENGUIN_GO_BASE_URL,
   PENGUIN_GO_PROVIDER_ID,
 } from "@prismshadow/penguin-library-model/model-catalog/catalog";
+import {
+  CLIENT_PROTOCOLS,
+  protocolThinkingLevels,
+  routedClientType,
+} from "@prismshadow/penguin-library-model/model-catalog/client-protocols";
+import { catalogThinkingLevelsFor } from "@prismshadow/penguin-library-model/model-catalog/seed";
 
 /** A TOML table: a plain object, not an array. */
 function isTable(value: unknown): value is Record<string, unknown> {
@@ -111,4 +125,92 @@ export function migratePenguinGoRoutes(table: Record<string, unknown>, endpoint?
   }
   if (updated > 0) table.models = models;
   return updated;
+}
+
+/**
+ * Generic chat clients that put a thinking level on the wire before PRFC-0040: every model on
+ * them was offered all five positive tiers and sent `"medium"` unless told otherwise. The
+ * official vendor clients sent one too (clamped by the client itself) and are handled from
+ * CLIENT_PROTOCOLS; `openai-chat` sent none, and the non-chat clients never carried one.
+ */
+const LEGACY_THINKING_CLIENTS: ReadonlySet<string> = new Set([
+  "openai-responses",
+  "ant-messages",
+  "google-genai",
+  "mmsp",
+  "openai-chat-vllm-adapter",
+]);
+
+/** The levels a row behaved as having before PRFC-0040, or `[]` where it sent no thinking level. */
+function legacyThinkingLevels(routed: string | null): ThinkingLevelName[] {
+  if (routed === null) return [];
+  if (LEGACY_THINKING_CLIENTS.has(routed)) return [...POSITIVE_THINKING_LEVELS];
+  if (routed.endsWith("-official")) return [...(CLIENT_PROTOCOLS[routed]?.thinkingLevels ?? [])];
+  return [];
+}
+
+/**
+ * Writes `thinking_levels` onto the `[[models]]` rows of a file from before PRFC-0040, so no
+ * model loses the thinking it had when the opt-in `[]` default for relays took effect. A row that
+ * already stores `thinking_levels` (any value, `[]` included) is left alone. For the rest:
+ *
+ * - a catalog preset still on its catalog route gets the catalog's levels (what Restore defaults
+ *   writes), stored only where they differ from the protocol baseline;
+ * - any other row whose protocol baseline is `[]` but whose client sent a thinking level before
+ *   gets that behavior back (legacyThinkingLevels): all five positive tiers on the generic chat
+ *   clients and the vLLM adapter, the client's own clamped set on an official client at a custom
+ *   `base_url`. `openai-chat` rows and non-chat rows keep `[]`: nothing was sent for them before.
+ *
+ * Runs once per file: it stamps `thinking_levels_backfilled = true` at the top level, and a file
+ * carrying the stamp is never touched again, so a row added or cleared afterwards keeps the
+ * opt-in default. ProjectConfigService.writeRaw stamps every file it writes (new Projects
+ * included), and core's typed loader carries the key through, so a CLI write does not re-arm it.
+ * Returns whether the table changed (a file with nothing to backfill still gains the stamp).
+ *
+ * Removal: at the 0.3.0 release preparation, by whoever prepares it, together with
+ * migratePenguinGoRoutes' no-`endpoint` path (same condition: the release notes tell users to
+ * open each Project once on 0.2.x first). Takes out this function, its call in
+ * ProjectConfigService.readTable, the stamp in ProjectConfigService.writeRaw, core's
+ * THINKING_LEVELS_BACKFILLED_KEY passthrough, and the server `thinking-levels-backfill.test.ts`
+ * suite; see changelog/unreleased/2026-12-03-backward-compatibility.md. A leftover stamp in a
+ * file is harmless after removal (core's loader then drops it on the next typed write).
+ */
+export function migrateThinkingLevels(table: Record<string, unknown>): boolean {
+  if (table[THINKING_LEVELS_BACKFILLED_KEY] === true) return false;
+  const groups = parseProviderTable(table.providers) ?? {};
+  if (Array.isArray(table.models)) {
+    table.models = table.models.map((value) => {
+      if (!isTable(value) || value.thinking_levels !== undefined) return value;
+      if (typeof value.provider !== "string" || typeof value.model_id !== "string") return value;
+      const eff = effectiveConnection(
+        {
+          provider: value.provider,
+          modelId: value.model_id,
+          ...(typeof value.client_type === "string" ? { clientType: value.client_type } : {}),
+          ...(typeof value.base_url === "string" ? { baseUrl: value.base_url } : {}),
+        },
+        providerConnectionShape(groups[value.provider]),
+      );
+      const baseline = protocolThinkingLevels(value.model_id, eff.clientType, eff.baseUrl);
+      const catalog = catalogThinkingLevelsFor(
+        value.provider,
+        value.model_id,
+        eff.clientType,
+        eff.baseUrl,
+      );
+      const levels =
+        catalog ??
+        (baseline.length > 0
+          ? baseline
+          : legacyThinkingLevels(routedClientType(value.model_id, eff.clientType ?? null)));
+      if (sameLevels(levels, baseline)) return value;
+      return { ...value, thinking_levels: levels };
+    });
+  }
+  table[THINKING_LEVELS_BACKFILLED_KEY] = true;
+  return true;
+}
+
+function sameLevels(a: readonly ThinkingLevelName[], b: readonly ThinkingLevelName[]): boolean {
+  return a.length === b.length && a.every((level, i) => level === b[i]);
 }

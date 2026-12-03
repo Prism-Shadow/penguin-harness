@@ -68,6 +68,9 @@ describe("scheduler", () => {
     // (provider, model_id) pair for it to match.
     await saveProjectConfig(root, P, {
       default_model: { provider: "custom", model_id: "m-bench" },
+      // A file of this release: the server's one-time thinking_levels backfill must not rewrite
+      // it mid-test (that write would reset the mtime the stat gate is measured against).
+      thinking_levels_backfilled: true,
       models: [{ provider: "custom", model_id: "m-bench" }],
     });
     db = openDatabase(":memory:");
