@@ -17,6 +17,7 @@ export interface RsiServerConfig {
   adapterCaCertPath?: string;
   gcTtlDays: number;
   gcIntervalMs: number;
+  experimentDriversModule?: string;
 }
 
 export interface RsiServerOptions {
@@ -32,6 +33,7 @@ export interface RsiServerOptions {
   adapterCaCertPath?: string;
   gcTtlDays?: number;
   gcIntervalMs?: number;
+  experimentDriversModule?: string;
 }
 
 const DEFAULT_HOST = "127.0.0.1";
@@ -121,6 +123,10 @@ export function resolveConfig(opts: RsiServerOptions = {}): RsiServerConfig {
     0,
     DEFAULT_GC_INTERVAL_MS,
   );
+  const rawDriversModule =
+    opts.experimentDriversModule ?? envString("RSI_EXPERIMENT_DRIVERS_MODULE");
+  const experimentDriversModule =
+    rawDriversModule === undefined ? undefined : path.resolve(rawDriversModule);
   return {
     host,
     port,
@@ -134,5 +140,6 @@ export function resolveConfig(opts: RsiServerOptions = {}): RsiServerConfig {
     ...(adapterCaCertPath !== undefined ? { adapterCaCertPath } : {}),
     gcTtlDays,
     gcIntervalMs,
+    ...(experimentDriversModule !== undefined ? { experimentDriversModule } : {}),
   };
 }

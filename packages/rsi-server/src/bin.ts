@@ -47,7 +47,7 @@ function dataDirOf(flags: Map<string, string>): string | undefined {
 function usage(): string {
   return [
     "usage: penguin-rsi-server <command> [options]",
-    "  serve  [--host <host>] [--port <port>] [--data-dir <dir>]",
+    "  serve  [--host <host>] [--port <port>] [--data-dir <dir>] [--experiment-drivers <module>]",
     "  status [--data-dir <dir>]",
     "  token  [--data-dir <dir>]",
   ].join("\n");
@@ -69,6 +69,9 @@ export async function runCli(argv: string[], io: CliIo = consoleIo): Promise<num
       ...(flag(flags, "host") !== undefined ? { host: flag(flags, "host") } : {}),
       ...(portText !== undefined ? { port: Number(portText) } : {}),
       ...(dataDirOf(flags) !== undefined ? { dataDir: dataDirOf(flags) } : {}),
+      ...(flag(flags, "experiment-drivers") !== undefined
+        ? { experimentDriversModule: flag(flags, "experiment-drivers") }
+        : {}),
     });
     io.stdout(`listening ${started.url}`);
     io.stdout(`data ${started.dataDir}`);
