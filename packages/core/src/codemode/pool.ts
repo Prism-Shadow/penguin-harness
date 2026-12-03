@@ -1,4 +1,5 @@
 import os from "node:os";
+import path from "node:path";
 import { Worker } from "node:worker_threads";
 import { loadCodemodeAssets, setCodemodeAssetsDir } from "./assets.js";
 import type { DualClockBudget } from "./budget.js";
@@ -70,6 +71,7 @@ export interface PoolExecutionRunOutcome {
 
 interface ManagedWorker {
   readonly workerId: number;
+  readonly assetGeneration: number;
   readonly worker: Worker;
   readonly interruptBuffer: SharedArrayBuffer;
   readonly interruptView: Int32Array;
@@ -160,6 +162,8 @@ export class CodemodeWorkerPool {
   private readonly initialSlotQueue: SlotWaiter[] = [];
 
   private disposed = false;
+  private assetsDir: string | null = null;
+  private assetGeneration = 0;
 
   constructor(options: CodemodeWorkerPoolOptions = {}) {
     this.maxActiveWorkers = options.maxActiveWorkers ?? resolveDefaultMaxActiveWorkers();
@@ -170,7 +174,13 @@ export class CodemodeWorkerPool {
   }
 
   setAssetsDir(dir: string | null | undefined): void {
-    setCodemodeAssetsDir(dir);
+    const resolved = dir ? path.resolve(dir) : null;
+    setCodemodeAssetsDir(resolved);
+    if (this.assetsDir === resolved) return;
+    this.assetsDir = resolved;
+    this.assetGeneration++;
+    // Runs already using the old Worker can finish, but subsequent runs use the new assets.
+    for (const worker of this.idleWarmWorkers.splice(0)) void worker.terminate();
   }
 
   getStats(): {
@@ -264,6 +274,10 @@ export class CodemodeWorkerPool {
       let managed: ManagedWorker;
       try {
         managed = await this.acquireOrBootWorker();
+        if (this.disposed) {
+          await managed.terminate();
+          throw { code: "aborted", message: "CodeMode worker pool disposed" };
+        }
       } catch (bootErr) {
         this.releaseActiveSlot();
         const errPayload =
@@ -275,7 +289,7 @@ export class CodemodeWorkerPool {
               };
         return {
           ok: false,
-          status: "fatal",
+          status: errPayload.code === "aborted" ? "aborted" : "fatal",
           error: errPayload,
           activeJsMs: request.budget.getActiveJsMs(),
           consoleTruncated: false,
@@ -331,6 +345,7 @@ export class CodemodeWorkerPool {
 
         const shouldDestroy =
           this.disposed ||
+          managed.assetGeneration !== this.assetGeneration ||
           managed.tainted ||
           !outcome.ok ||
           managed.hostInterruptFlag !== INT_FLAG_NONE ||
@@ -886,7 +901,9 @@ export class CodemodeWorkerPool {
   }
 
   private async bootNewWorker(): Promise<ManagedWorker> {
+    const assetGeneration = this.assetGeneration;
     const assets = await loadCodemodeAssets();
+    if (this.disposed) throw { code: "aborted", message: "CodeMode worker pool disposed" };
     const workerId = this.nextWorkerId++;
     const interruptBuffer = new SharedArrayBuffer(4);
     const interruptView = new Int32Array(interruptBuffer);
@@ -921,6 +938,7 @@ export class CodemodeWorkerPool {
 
     const managed: ManagedWorker = {
       workerId,
+      assetGeneration,
       worker,
       interruptBuffer,
       interruptView,

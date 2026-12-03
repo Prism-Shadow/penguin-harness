@@ -31,7 +31,7 @@ import {
 } from "@prismshadow/penguin-web/internal";
 import type { ChatItem } from "@prismshadow/penguin-web/internal";
 
-import { toolHeaderDetails } from "./tool-call-card";
+import { pendingCodemodeApprovals, toolHeaderDetails } from "./tool-call-card";
 import { toolActivity } from "./tool-activity";
 import { MessageItem } from "./message-item";
 import type { StreamRenderContext } from "./message-stream";
@@ -70,7 +70,9 @@ function hasWaitingRetry(items: ChatItem[]): boolean {
 function needsAction(item: ChatItem, ctx: StreamRenderContext): boolean {
   if (item.kind === "reconnect") return !item.gaveUp && !item.retrying;
   return (
-    item.kind === "tool_call" && ctx.pendingApprovals.has(approvalKey(ctx.origin, item.toolCallId))
+    item.kind === "tool_call" &&
+    (ctx.pendingApprovals.has(approvalKey(ctx.origin, item.toolCallId)) ||
+      pendingCodemodeApprovals(item, ctx).length > 0)
   );
 }
 

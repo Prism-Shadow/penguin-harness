@@ -317,13 +317,25 @@ const server = http.createServer((req, res) => {
         await tools.write_file({ file_path: input.created, content: "plan applied\\n" });
         return "Prepared file changes";
       `;
-      block(res, 0, { type: "tool_use", id: "toolu_codemode_plan", name: "codemode", input: {} }, [
+      const name = input.command === undefined ? "codemode" : "exec_command";
+      const args =
+        input.command === undefined
+          ? { description: "Review two file changes", code, input }
+          : { cmd: input.command, yield_time_ms: 10000 };
+      block(res, 0, { type: "tool_use", id: "toolu_codemode_plan", name, input: {} }, [
         {
           type: "input_json_delta",
-          partial_json: JSON.stringify({ description: "Review two file changes", code, input }),
+          partial_json: JSON.stringify(args),
         },
       ]);
       messageStop(res, "tool_use", 12);
+      return;
+    }
+    if (flat.includes("codemode file plan fixture") && lastMessage.includes("tool_result")) {
+      block(res, 0, { type: "text", text: "" }, [
+        { type: "text_delta", text: "The plan is complete." },
+      ]);
+      messageStop(res, "end_turn", 8);
       return;
     }
     const rewrite = /files rewrite test ([^"\\]+)/.exec(lastMessage);

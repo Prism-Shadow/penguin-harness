@@ -40,7 +40,9 @@ function New-FixtureArchive([string]$Name, [bool]$Fails = $false) {
   $SourceDir = Join-Path $WorkDir "$Name-source"
   $PenguinDir = Join-Path $SourceDir "penguin"
   New-Item -ItemType Directory -Path (Join-Path $PenguinDir "bin") -Force | Out-Null
-  New-Item -ItemType Directory -Path (Join-Path $PenguinDir "lib") -Force | Out-Null
+  New-Item -ItemType Directory -Path (Join-Path $PenguinDir "lib\dist\codemode") -Force | Out-Null
+  "// codemode worker fixture" | Set-Content -LiteralPath (Join-Path $PenguinDir "lib\dist\codemode\worker.js") -Encoding ascii
+  [IO.File]::WriteAllBytes((Join-Path $PenguinDir "lib\dist\codemode\emscripten-module.wasm"), [byte[]]@(0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00))
   $VersionLines = if ($Fails) {
     @("echo fixture runtime failure 1>&2", "exit /b 42")
   } else {
@@ -241,6 +243,8 @@ try {
   Assert-True $Failed "failing Windows upgrade unexpectedly succeeded"
   $Version = & (Join-Path $InstallDir "bin\penguin.cmd") --version
   Assert-True ($Version -eq "fixture-old") "previous Windows installation was not restored"
+  Assert-True (Test-Path -LiteralPath (Join-Path $InstallDir "lib\dist\codemode\worker.js")) "codemode worker.js missing after Windows install rollback"
+  Assert-True (Test-Path -LiteralPath (Join-Path $InstallDir "lib\dist\codemode\emscripten-module.wasm")) "codemode wasm missing after Windows install rollback"
 
   # --- A second installation beside the first leaves `penguin` with the first: with
   #     -NoModifyPath its bin directory is not put on the Path. ---

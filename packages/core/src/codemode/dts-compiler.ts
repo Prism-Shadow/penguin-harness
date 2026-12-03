@@ -67,9 +67,7 @@ export function escapeJsDoc(text: string): string {
  * Formats one or more paragraphs into an indented JSDoc comment block (`/** ... *\/`).
  */
 export function formatJsDocBlock(paragraphs: readonly string[], indent = ""): string {
-  const cleaned = paragraphs
-    .map((p) => escapeJsDoc(p.trim()))
-    .filter((p) => p.length > 0);
+  const cleaned = paragraphs.map((p) => escapeJsDoc(p.trim())).filter((p) => p.length > 0);
   if (cleaned.length === 0) return "";
   const lines: string[] = [];
   for (let i = 0; i < cleaned.length; i += 1) {
@@ -132,10 +130,7 @@ function decodeJsonPointerSegment(segment: string): string {
  */
 function resolveLocalRef(rootSchema: unknown, ref: string): unknown {
   if (!ref.startsWith("#/")) return undefined;
-  const pathSegments = ref
-    .slice(2)
-    .split("/")
-    .map(decodeJsonPointerSegment);
+  const pathSegments = ref.slice(2).split("/").map(decodeJsonPointerSegment);
   let current: unknown = rootSchema;
   for (const segment of pathSegments) {
     if (Array.isArray(current)) {
@@ -211,10 +206,7 @@ interface CompileState {
 /**
  * Compiles a JSON Schema into a deterministic TypeScript type expression.
  */
-export function compileJsonSchemaToTs(
-  schema: unknown,
-  options?: CompileSchemaOptions,
-): string {
+export function compileJsonSchemaToTs(schema: unknown, options?: CompileSchemaOptions): string {
   const state: CompileState = {
     rootSchema: options?.rootSchema !== undefined ? options.rootSchema : schema,
     maxRefExpansions: options?.maxRefExpansions ?? MAX_REF_EXPANSIONS,
@@ -434,8 +426,7 @@ function compileObjectSchema(
   for (const key of propKeys) {
     const propSchema = properties![key];
     if (state.includePropertyComments && isPlainObject(propSchema)) {
-      const desc =
-        typeof propSchema["description"] === "string" ? propSchema["description"] : "";
+      const desc = typeof propSchema["description"] === "string" ? propSchema["description"] : "";
       if (desc.trim().length > 0) {
         lines.push(...formatPropertyComments(desc, innerIndent));
       }
@@ -517,8 +508,7 @@ export function compileToolDeclaration(
         maxDepth?: number;
       },
 ): CompiledToolDeclaration {
-  const options =
-    typeof modeOrOptions === "string" ? { mode: modeOrOptions } : modeOrOptions;
+  const options = typeof modeOrOptions === "string" ? { mode: modeOrOptions } : modeOrOptions;
   const mode = options?.mode ?? "inline";
   const indent = options?.indent ?? (mode === "inline" ? "  " : "");
   const maxInlineInputChars = options?.maxInlineInputChars ?? MAX_INLINE_INPUT_DECLARATION_CHARS;
@@ -761,11 +751,7 @@ export function selectInlineToolsByNamespace(
       omittedToolNames.push(item.name);
     }
     const status: NamespaceSelectionSummary["status"] =
-      chosen.length === totalQueue.length
-        ? "all"
-        : chosen.length === 0
-          ? "none"
-          : "partial";
+      chosen.length === totalQueue.length ? "all" : chosen.length === 0 ? "none" : "partial";
     namespaces.push({
       namespace: ns,
       totalTools: totalQueue.length,
@@ -864,7 +850,9 @@ export function compileCodemodeDts(
 
   lines.push("}");
   lines.push("");
-  lines.push("/** Session tools indexed by exact tool name (`tools.read_file(...)` or `tools[\"mcp__...\"](...)`). */");
+  lines.push(
+    '/** Session tools indexed by exact tool name (`tools.read_file(...)` or `tools["mcp__..."](...)`). */',
+  );
   lines.push("declare const tools: Readonly<SessionTools>;");
 
   const dts = lines.join("\n");

@@ -317,9 +317,7 @@ export function projectMcpCallToolResult(
       error: { code: "mcp_tool_error" | "result_too_large"; message: string };
     } {
   const result =
-    typeof resultOrToolName === "string"
-      ? (toolNameOrResult as CallToolResult)
-      : resultOrToolName;
+    typeof resultOrToolName === "string" ? (toolNameOrResult as CallToolResult) : resultOrToolName;
   const toolName =
     typeof resultOrToolName === "string"
       ? resultOrToolName
@@ -346,9 +344,7 @@ export function projectMcpCallToolResult(
     if (blocks.length === 0) {
       structured = "";
     } else if (
-      blocks.every(
-        (b) => isPlainRecord(b) && b["type"] === "text" && typeof b["text"] === "string",
-      )
+      blocks.every((b) => isPlainRecord(b) && b["type"] === "text" && typeof b["text"] === "string")
     ) {
       structured = blocks.map((b) => (b as { text: string }).text).join("\n");
     } else {
@@ -823,8 +819,7 @@ export class McpToolProvider {
           });
         const rendered = renderCallToolResult(result);
         const projected = projectMcpCallToolResult(result, name);
-        const failed =
-          result.isError === true || (ctx.projection === "codemode" && !projected.ok);
+        const failed = result.isError === true || (ctx.projection === "codemode" && !projected.ok);
         const text =
           rendered.text === "" && failed && rendered.images.length === 0
             ? !projected.ok
@@ -841,9 +836,7 @@ export class McpToolProvider {
         return {
           status: failed ? "fatal" : "completed",
           ...(rendered.images.length > 0 ? { images: rendered.images } : {}),
-          ...(projected.ok
-            ? { structured: projected.structured }
-            : { error: projected.error }),
+          ...(projected.ok ? { structured: projected.structured } : { error: projected.error }),
         };
       },
     };

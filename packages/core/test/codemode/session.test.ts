@@ -6,8 +6,10 @@
  * - An edit computed from a read and a new file are reviewed together before either changes disk.
  * - Rejecting an entire plan or changing one target before approval leaves other files untouched.
  * - Turning CodeMode off while a file plan is waiting discards the batch even if it is approved.
+ * - A diff exposes edits past the direct tool's display limit and preserves line-ending changes.
  * - A script failure after staging leaves the filesystem untouched and asks for no review.
  * - An approved foreground command runs the manifest script in its own Session through a one-use lease.
+ * - In one Session, the built-in tool and the CLI agree on successful and denied reads.
  */
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -58,6 +60,9 @@ let pool: CodemodeWorkerPool;
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(os.tmpdir(), "penguin-codemode-session-"));
   pool = new CodemodeWorkerPool({ maxWarmWorkers: 0 });
+  if (process.env.PENGUIN_TEST_CODEMODE_ASSETS) {
+    pool.setAssetsDir(process.env.PENGUIN_TEST_CODEMODE_ASSETS);
+  }
   await saveProjectConfig(root, DEFAULT_PROJECT_ID, {
     default_model: { provider: model.provider, model_id: model.model_id },
     providers: { fixture: { base_url: "https://provider.example/v1", client_type: "openai-chat" } },
@@ -68,6 +73,7 @@ beforeEach(async () => {
 afterEach(async () => {
   vi.unstubAllGlobals();
   await pool.dispose();
+  if (process.env.PENGUIN_TEST_CODEMODE_ASSETS) pool.setAssetsDir(null);
   await fs.rm(root, { recursive: true, force: true });
 });
 
@@ -126,6 +132,7 @@ async function runBatch(
     offBeforeApply?: boolean;
     workspaceDir?: string;
     command?: string;
+    followupCommands?: string[];
     approve?: ApproveFn;
   } = {},
 ) {
@@ -140,20 +147,6 @@ async function runBatch(
   const fetchModel = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) =>
     providerReply(),
   );
-  fetchModel.mockImplementationOnce(async () => {
-    if (options.offBeforeCall) await setMode("off");
-    return providerReply({
-      id: "cm-fixture",
-      name: options.command ? "exec_command" : "codemode",
-      arguments: options.command
-        ? JSON.stringify({ cmd: options.command, yield_time_ms: 7000 })
-        : JSON.stringify({
-            description: "Read Node requirements",
-            code: options.script ?? code,
-            input: options.input,
-          }),
-    });
-  });
   vi.stubGlobal("fetch", fetchModel);
   const session = await agent.createSession({
     workspaceDir: options.workspaceDir ?? repository,
@@ -161,16 +154,36 @@ async function runBatch(
     thinkingLevel: "none",
   });
   const records: AmspRecord[] = [];
+  const followups: AmspRecord[][] = [];
   try {
-    for await (const record of session.run([userText("Read the Node requirements.")], {
-      approve: async (call, context) => {
-        const decision = options.approve ? await options.approve(call, context) : "allow";
-        if (options.offBeforeApply && context?.codemode?.phase === "review") await setMode("off");
-        return decision;
-      },
-      signal: AbortSignal.timeout(options.command ? 12_000 : 5_000),
-    }))
-      records.push(record);
+    const commands = [options.command, ...(options.followupCommands ?? [])];
+    for (const [index, command] of commands.entries()) {
+      fetchModel.mockImplementationOnce(async () => {
+        if (options.offBeforeCall) await setMode("off");
+        return providerReply({
+          id: index === 0 ? "cm-fixture" : `cm-followup-${index}`,
+          name: command ? "exec_command" : "codemode",
+          arguments: command
+            ? JSON.stringify({ cmd: command, yield_time_ms: 7000 })
+            : JSON.stringify({
+                description: "Read Node requirements",
+                code: options.script ?? code,
+                input: options.input,
+              }),
+        });
+      });
+      const turn = index === 0 ? records : [];
+      for await (const record of session.run([userText("Read the Node requirements.")], {
+        approve: async (call, context) => {
+          const decision = options.approve ? await options.approve(call, context) : "allow";
+          if (options.offBeforeApply && context?.codemode?.phase === "review") await setMode("off");
+          return decision;
+        },
+        signal: AbortSignal.timeout(command ? 12_000 : 5_000),
+      }))
+        turn.push(record);
+      if (index !== 0) followups.push(turn);
+    }
   } finally {
     session.dispose();
   }
@@ -193,6 +206,7 @@ async function runBatch(
     output,
     result: JSON.parse(options.command ? output.split("\n")[0]! : output),
     fetchModel,
+    followups,
     trace,
   };
 }
@@ -230,6 +244,67 @@ const invoke = async () => (await fetch("http://127.0.0.1:" + port + "/codemode"
 });
 
 const packagedCli = process.env.PENGUIN_TEST_CODEMODE_CLI;
+it.runIf(packagedCli !== undefined)(
+  "preserves partial results and exit codes across the built-in and CLI entries in one Session",
+  async () => {
+    const script = path.join(root, "requirements.js");
+    const input = path.join(root, "packages.json");
+    const runner = path.join(root, "invoke.cjs");
+    await fs.writeFile(script, code);
+    await fs.writeFile(input, JSON.stringify({ packages }));
+    await fs.writeFile(
+      runner,
+      `
+const { spawnSync } = require("node:child_process");
+const args = {
+  file: ["--file", ${JSON.stringify(script)}, "--input-file", ${JSON.stringify(input)}],
+  stdin: ["-", "--input-json", ${JSON.stringify(JSON.stringify({ packages }))}],
+  invalid: ["-", "--input-json", "[]"],
+};
+const result = spawnSync(process.execPath, [${JSON.stringify(packagedCli)}, "codemode", ...args[process.argv[2]], "--json"], {
+  input: ${JSON.stringify(code)},
+  encoding: "utf8",
+});
+console.log(JSON.stringify({ status: result.status, stdout: result.stdout, stderr: result.stderr }));
+`,
+    );
+    const quote = (file: string) => `"${file.replaceAll("\\", "/")}"`;
+    const launch = `${process.platform === "win32" ? "& " : ""}${quote(process.execPath)} ${quote(runner)}`;
+    const batch = await runBatch({
+      followupCommands: ["file", "stdin", "invalid"].map((entry) => `${launch} ${entry}`),
+      approve: async (call) =>
+        call.payload.name === "read_file" &&
+        JSON.parse(call.payload.arguments).file_path === "packages/desktop/package.json"
+          ? "deny"
+          : "allow",
+    });
+    expect(batch.result).toMatchObject({ status: "completed", output_truncated: false });
+    expect(batch.result.output).toHaveLength(3);
+    expect(batch.result.output[2]).toEqual({ pkg: "desktop", issue: "approval_denied" });
+    for (const [index, turn] of batch.followups.entries()) {
+      const payloads = turn.flatMap(({ payload }) => ("type" in payload ? [payload] : []));
+      const output = payloads.find((payload) => payload.type === "tool_call_output");
+      if (output?.type !== "tool_call_output") throw new Error("Expected a CLI result");
+      const processResult = JSON.parse(output.output.split("\n")[0]!);
+      if (index === 2) {
+        expect(processResult).toMatchObject({ status: 2, stdout: "" });
+        expect(payloads.some(({ type }) => type === "codemode_begin")).toBe(false);
+      } else {
+        expect(processResult.status).toBe(0);
+        expect(JSON.parse(processResult.stdout)).toMatchObject({
+          status: batch.result.status,
+          output: batch.result.output,
+          output_truncated: batch.result.output_truncated,
+        });
+        expect(payloads.find(({ type }) => type === "codemode_begin")).toMatchObject({
+          entrypoint: "cli",
+          parent_tool_call_id: `cm-followup-${index + 1}`,
+        });
+      }
+    }
+    expect(batch.fetchModel).toHaveBeenCalledTimes(8);
+  },
+);
 it.runIf(packagedCli !== undefined).each(["file", "stdin"] as const)(
   "uses the built CLI to run the manifest script from %s in the originating Session",
   async (source) => {
@@ -265,6 +340,21 @@ const existing = await tools.read_file({file_path: "existing.txt"});
 await tools.edit_file({file_path: "existing.txt", old_string: existing.content.trim(), new_string: "new"});
 await tools.write_file({file_path: "nested/created.txt", content: "created\\n"});
 return "ready";`;
+
+it("shows the changed tail of a long line before accepting its rewrite", async () => {
+  const prefix = "x".repeat(2_001);
+  await fs.writeFile(path.join(root, "long.txt"), `${prefix}old\r\n`);
+  const reviews: CodemodeFilePlanPreview[] = [];
+  await runBatch({
+    workspaceDir: root,
+    script: `await tools.write_file({ file_path: "long.txt", content: ${JSON.stringify(`${prefix}new\n`)} });`,
+    approve: async (call, context) => {
+      if (context?.codemode?.phase === "review") reviews.push(JSON.parse(call.payload.arguments));
+      return "allow";
+    },
+  });
+  expect(reviews[0]?.changes[0]?.diff).toContain(`-${prefix}old\\u000d\n+${prefix}new`);
+});
 
 it.each([
   { action: "approve", status: "completed", existing: "new\n" },

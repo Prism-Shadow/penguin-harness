@@ -100,7 +100,8 @@ import {
 import { pluginsPrefix } from "../plugin/install.js";
 import { serverPackageDir } from "../plugin/library-host.js";
 import { pushedLibraryDir } from "./asset-archives.js";
-import type { CodemodePool } from "../codemode/pool-module.js";
+import { CODEMODE_RESOURCE_GROUP, type CodemodePool } from "../codemode/pool-module.js";
+import type { CodemodeWorkerPool } from "@prismshadow/penguin-core/codemode";
 import { UnsatisfiedPluginsError, bootWithoutUnsatisfied } from "../plugin/unsatisfied.js";
 import type { PluginSelection } from "../plugin/unsatisfied.js";
 import { takePushSlip } from "./push-plugins.js";
@@ -244,6 +245,7 @@ interface ParkedInterfaces extends Interfaces {
    */
   [SESSION_GROUP]: MembersOf<HeldSession>;
   agent: MembersOf<HandedAgentState>;
+  [CODEMODE_RESOURCE_GROUP]: MembersOf<CodemodeWorkerPool>;
 }
 
 /**
@@ -327,6 +329,7 @@ export const DECLARED_RESOURCES: ParkedInterfaces = {
   // here (its sessions closed) and the machines are re-held fresh.
   [SESSION_GROUP]: ["hold", "held", "retarget", "adopt", "run", "session", "close"],
   agent: ["state", "shape", "stopped"],
+  [CODEMODE_RESOURCE_GROUP]: ["runExecution", "setAssetsDir", "getStats", "dispose"],
 };
 
 /**
@@ -437,6 +440,15 @@ async function createInner(
     (agentStateShape === null || handed.shape !== agentStateShape)
   ) {
     doomedGroups.push("agent");
+  }
+  // Live Sessions hold their executor's pool. Both groups must move to the successor together.
+  if (
+    doomedGroups.includes("agent") ||
+    doomedGroups.includes(CODEMODE_RESOURCE_GROUP) ||
+    (handed !== undefined && inherited?.[CODEMODE_RESOURCE_GROUP] === undefined)
+  ) {
+    if (!doomedGroups.includes("agent")) doomedGroups.push("agent");
+    if (!doomedGroups.includes(CODEMODE_RESOURCE_GROUP)) doomedGroups.push(CODEMODE_RESOURCE_GROUP);
   }
   // The delivered machine sessions, by structure too: the leaving build registered the
   // closed shape of MachineSession beside them; equal means the objects answer the calls
@@ -670,6 +682,7 @@ async function createInner(
   // doc) so the NEXT App reads this build's.
   for (const group of doomedGroups) ctx.resources.disposeGroup?.(group);
   ctx.resources.register(RESOURCE_IFACES_RESOURCE_ID, DECLARED_RESOURCES);
+  business?.api<CodemodePool>("CodemodePoolModule", "codemodePool").commit(ctx.resources);
   // What THIS build's machine sessions look like, for the next build to compare against —
   // in the sessions' own group, so it is disposed with them. The sessions themselves are
   // registered by the transport as each is held.

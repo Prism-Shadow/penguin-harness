@@ -287,14 +287,7 @@ export const INPUT_SUBAGENT_OUTPUT_SCHEMA: Record<string, unknown> = {
           description: "Number of pending tool approval requests queued on the child session.",
         },
       },
-      required: [
-        "action",
-        "running",
-        "subagent_id",
-        "session_id",
-        "summary",
-        "pending_approvals",
-      ],
+      required: ["action", "running", "subagent_id", "session_id", "summary", "pending_approvals"],
       additionalProperties: false,
     },
     {
@@ -429,9 +422,7 @@ export function isToolEligibleForCodemodeCatalog(
 
   if (options?.disabledTools) {
     const disabled =
-      options.disabledTools instanceof Set
-        ? options.disabledTools
-        : new Set(options.disabledTools);
+      options.disabledTools instanceof Set ? options.disabledTools : new Set(options.disabledTools);
     if (disabled.has(tool.name)) return false;
   }
 
@@ -546,9 +537,7 @@ export function searchCodemodeCatalog(
   limit = 20,
 ): readonly CodemodeToolCatalogSummary[] {
   const maxItems =
-    typeof limit === "number" && Number.isFinite(limit) && limit > 0
-      ? Math.floor(limit)
-      : 20;
+    typeof limit === "number" && Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 20;
   const trimmed = typeof query === "string" ? query.trim().toLowerCase() : "";
   if (trimmed.length === 0) {
     return Object.freeze(catalog.ALL_TOOLS.slice(0, maxItems));
@@ -658,11 +647,7 @@ export function levenshteinDistance(a: string, b: string): number {
     const chA = a.charCodeAt(i - 1);
     for (let j = 1; j <= b.length; j += 1) {
       const cost = chA === b.charCodeAt(j - 1) ? 0 : 1;
-      curr[j] = Math.min(
-        prev[j]! + 1,
-        curr[j - 1]! + 1,
-        prev[j - 1]! + cost,
-      );
+      curr[j] = Math.min(prev[j]! + 1, curr[j - 1]! + 1, prev[j - 1]! + cost);
     }
     for (let j = 0; j <= b.length; j += 1) {
       prev[j] = curr[j]!;
@@ -678,8 +663,7 @@ export function levenshteinDistance(a: string, b: string): number {
  */
 export function suggestSimilarToolNames(
   candidatesOrCatalog:
-    | readonly string[]
-    | { readonly entries: ReadonlyArray<{ readonly name: string }> },
+    readonly string[] | { readonly entries: ReadonlyArray<{ readonly name: string }> },
   unknownName: string,
   maxSuggestions = 3,
 ): string[] {
@@ -697,8 +681,7 @@ export function suggestSimilarToolNames(
     const lower = name.toLowerCase();
     const rawDist = levenshteinDistance(target, lower);
     // Reward shared substring or prefix so `read` strongly matches `read_file`
-    const substringBonus =
-      lower.includes(target) || target.includes(lower) ? -2 : 0;
+    const substringBonus = lower.includes(target) || target.includes(lower) ? -2 : 0;
     return {
       name,
       score: rawDist + substringBonus,
@@ -722,15 +705,12 @@ export function suggestSimilarToolNames(
  */
 export function formatUnknownToolError(
   candidatesOrCatalog:
-    | readonly string[]
-    | { readonly entries: ReadonlyArray<{ readonly name: string }> },
+    readonly string[] | { readonly entries: ReadonlyArray<{ readonly name: string }> },
   unknownName: string,
 ): string {
   const suggestions = suggestSimilarToolNames(candidatesOrCatalog, unknownName, 3);
   const suggestionPart =
-    suggestions.length > 0
-      ? ` Did you mean: ${suggestions.map((s) => `"${s}"`).join(", ")}?`
-      : "";
+    suggestions.length > 0 ? ` Did you mean: ${suggestions.map((s) => `"${s}"`).join(", ")}?` : "";
   return (
     `Unknown tool "${unknownName}".${suggestionPart} ` +
     `Use ALL_TOOLS, searchTools(query), or describeTool(name) to inspect available tools.`

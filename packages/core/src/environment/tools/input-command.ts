@@ -40,11 +40,7 @@ import { CODEMODE_COMMAND_OUTPUT_CAP_CHARS } from "./exec-command.js";
 export const INPUT_COMMAND_NAME = "input_command";
 
 function resolveCodemodeOutputCap(maxOutputLength: number | undefined): number {
-  if (
-    maxOutputLength !== undefined &&
-    maxOutputLength > 0 &&
-    maxOutputLength !== 16000
-  ) {
+  if (maxOutputLength !== undefined && maxOutputLength > 0 && maxOutputLength !== 16000) {
     return Math.min(maxOutputLength, CODEMODE_COMMAND_OUTPUT_CAP_CHARS);
   }
   return CODEMODE_COMMAND_OUTPUT_CAP_CHARS;

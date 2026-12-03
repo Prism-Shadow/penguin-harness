@@ -34,22 +34,24 @@ it("rejects a credential issued for a different foreground command", async () =>
 });
 
 it("aborts admitted work when the client disconnects", async () => {
-  const started = Promise.withResolvers<AbortSignal>();
-  const cancelled = Promise.withResolvers<void>();
+  let started!: (signal: AbortSignal) => void;
+  let cancelled!: () => void;
+  const startedSignal = new Promise<AbortSignal>((resolve) => (started = resolve));
+  const cancelledSignal = new Promise<void>((resolve) => (cancelled = resolve));
   const lease = await openCodemodeCliLease(async (_request, signal) => {
-    started.resolve(signal);
+    started(signal);
     await new Promise<void>((resolve) =>
       signal.addEventListener("abort", () => resolve(), { once: true }),
     );
-    cancelled.resolve();
+    cancelled();
     return { ...completed, status: "aborted" };
   });
   const client = new AbortController();
   try {
     const error = submit(lease.value, client.signal).catch((reason: unknown) => reason);
-    const signal = await started.promise;
+    const signal = await startedSignal;
     client.abort();
-    await cancelled.promise;
+    await cancelledSignal;
     expect(signal.aborted).toBe(true);
     expect(await error).toMatchObject({ name: "AbortError" });
   } finally {

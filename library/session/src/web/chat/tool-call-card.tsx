@@ -289,19 +289,21 @@ function extractStringField(argsJson: string, field: string): PartialField | nul
   return { value: out, complete: false };
 }
 
+export function pendingCodemodeApprovals(item: ToolCallItem, ctx: StreamRenderContext) {
+  if (item.name !== "codemode" && item.name !== "exec_command") return [];
+  const parentKey = approvalKey(ctx.origin, item.toolCallId);
+  return [...ctx.pendingApprovals.values()].filter(
+    (approval) =>
+      approval.codemode?.parent_tool_call_id === item.toolCallId &&
+      approvalKey(approval.origin, item.toolCallId) === parentKey,
+  );
+}
+
 export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: StreamRenderContext }) {
   const { toolAliases } = useTheme();
-  // Matched by the current origin chain + toolCallId: prevents parent/child session tool_call_id collisions from lighting each other up.
+  // Match the origin chain as well as the call id.
   const pending = ctx.pendingApprovals.get(approvalKey(ctx.origin, item.toolCallId));
-  const codemodePending =
-    item.name === "codemode" || item.name === "exec_command"
-      ? [...ctx.pendingApprovals.values()].filter(
-          (approval) =>
-            approval.codemode?.parent_tool_call_id === item.toolCallId &&
-            approvalKey(approval.origin, item.toolCallId) ===
-              approvalKey(ctx.origin, item.toolCallId),
-        )
-      : [];
+  const codemodePending = pendingCodemodeApprovals(item, ctx);
 
   // Display-only, and confined to the name props below: every name-keyed decision on this card
   // (DESCRIBED_TOOLS, FILE_TOOLS, the argument previews, the subagent chip) and everywhere else in
@@ -327,7 +329,8 @@ export function SessionToolCall({ item, ctx }: { item: ToolCallItem; ctx: Stream
   // A child's inline image that came folded has no picture to draw until it is fetched.
   const images = item.images?.filter((src) => src !== "") ?? [];
   // Executing = the call has finished streaming, output hasn't arrived yet, and it's not waiting on approval (approval wait time doesn't count toward execution).
-  const executing = item.callComplete && !item.outputComplete && !pending;
+  const executing =
+    item.callComplete && !item.outputComplete && !pending && !codemodePending.length;
   // Whether the execution segment has run long enough for the "move to background" action (one
   // re-render at that moment, none before or after). Local-first on the start time: this end's
   // own answer time is there the instant the pending approval clears, while the server's

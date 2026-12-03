@@ -63,14 +63,7 @@ export async function buildCodemodeAssets(
 ) {
   const root = path.resolve(repoRoot);
   const outDir = resolveTargetDir(destDir);
-  const workerEntry = path.join(
-    root,
-    "packages",
-    "core",
-    "src",
-    "codemode",
-    "worker.ts",
-  );
+  const workerEntry = path.join(root, "packages", "core", "src", "codemode", "worker.ts");
   if (!fs.existsSync(workerEntry)) {
     throw new Error(`CodeMode worker source is missing at ${workerEntry}`);
   }
@@ -86,6 +79,7 @@ export async function buildCodemodeAssets(
 
   const esbuild = resolveEsbuild(root);
   await esbuild.build({
+    absWorkingDir: root,
     entryPoints: [workerEntry],
     outfile: workerOut,
     bundle: true,
@@ -126,26 +120,7 @@ export async function buildCodemodeAssets(
  */
 export async function codemodePayload(repoRoot = DEFAULT_REPO_ROOT) {
   const root = path.resolve(repoRoot);
-  const stageDir = path.join(
-    root,
-    "packages",
-    "core",
-    "dist",
-    CODEMODE_DIR_NAME,
-  );
+  const stageDir = path.join(root, "packages", "core", "dist", CODEMODE_DIR_NAME);
   const built = await buildCodemodeAssets(root, stageDir);
-  const entries = [...built.entries];
-  Object.defineProperty(entries, "entries", {
-    value: entries,
-    enumerable: false,
-  });
-  Object.defineProperty(entries, "dir", {
-    value: built.dir,
-    enumerable: false,
-  });
-  Object.defineProperty(entries, "cleanup", {
-    value: async () => {},
-    enumerable: false,
-  });
-  return entries;
+  return built.entries;
 }

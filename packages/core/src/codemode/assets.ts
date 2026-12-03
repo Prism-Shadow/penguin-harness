@@ -34,7 +34,6 @@ function setGlobalAssetsDir(dir: string | null): void {
 }
 
 let configuredAssetsDir: string | null = getGlobalAssetsDir();
-let cachedAssets: LoadedCodemodeAssets | null = null;
 let cachedAssetsPromise: Promise<LoadedCodemodeAssets> | null = null;
 
 /**
@@ -50,7 +49,6 @@ export function setCodemodeAssetsDir(dir: string | null | undefined): void {
     return;
   }
   configuredAssetsDir = normalized;
-  cachedAssets = null;
   cachedAssetsPromise = null;
 }
 
@@ -61,7 +59,6 @@ export function getCodemodeAssetsDir(): string | null {
 export function resetCodemodeAssetCacheForTests(): void {
   setGlobalAssetsDir(null);
   configuredAssetsDir = null;
-  cachedAssets = null;
   cachedAssetsPromise = null;
 }
 
@@ -136,7 +133,6 @@ function syncFromGlobalAssetsDir(): void {
   const globalDir = getGlobalAssetsDir();
   if (globalDir !== configuredAssetsDir) {
     configuredAssetsDir = globalDir;
-    cachedAssets = null;
     cachedAssetsPromise = null;
   }
 }
@@ -237,7 +233,7 @@ async function loadAssetsInternal(): Promise<LoadedCodemodeAssets> {
   );
   const wasmModule = await WebAssembly.compile(new Uint8Array(wasmBytes));
 
-  const loaded: LoadedCodemodeAssets = Object.freeze({
+  return Object.freeze({
     protocolVersion: CODEMODE_PROTOCOL_VERSION,
     workerDataUrl,
     workerSourceBase64,
@@ -245,9 +241,6 @@ async function loadAssetsInternal(): Promise<LoadedCodemodeAssets> {
     wasmBytes,
     sourceDir,
   });
-
-  cachedAssets = loaded;
-  return loaded;
 }
 
 /**
@@ -257,14 +250,12 @@ async function loadAssetsInternal(): Promise<LoadedCodemodeAssets> {
  */
 export async function loadCodemodeAssets(): Promise<LoadedCodemodeAssets> {
   syncFromGlobalAssetsDir();
-  if (cachedAssets) {
-    return cachedAssets;
-  }
   if (!cachedAssetsPromise) {
-    cachedAssetsPromise = loadAssetsInternal().catch((err) => {
-      cachedAssetsPromise = null;
+    const loading = loadAssetsInternal().catch((err) => {
+      if (cachedAssetsPromise === loading) cachedAssetsPromise = null;
       throw err;
     });
+    cachedAssetsPromise = loading;
   }
   return cachedAssetsPromise;
 }

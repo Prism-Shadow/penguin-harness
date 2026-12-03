@@ -1,7 +1,10 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
 // Inlines this checkout's git identity into the artifact — see the helper's module doc:
 // the penguin binary bundles core, and a shipped bundle has no path back to the checkout it came from.
 import { buildGitDefine } from "../../scripts/build-git-stamp.mjs";
+import { buildCodemodeAssets } from "../../scripts/codemode-payload.mjs";
 
 export default defineConfig({
   entry: ["src/penguin.ts", "src/penguin-hmr.ts"],
@@ -28,4 +31,9 @@ export default defineConfig({
   noExternal: ["@prismshadow/penguin-core", /^@penguinharness\/[^/]+\/cli$/],
   banner: { js: "#!/usr/bin/env node" },
   define: buildGitDefine(),
+  onSuccess: async () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const repo = path.join(here, "..", "..");
+    await buildCodemodeAssets(repo, path.join(here, "dist", "codemode"));
+  },
 });
