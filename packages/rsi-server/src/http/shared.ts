@@ -4,6 +4,7 @@ import {
   ACCESS_LEVELS,
   DOMAIN_NAMES,
   HARNESS_TYPES,
+  RsiError,
   type VisibilityMap,
 } from "@prismshadow/rsi-protocol";
 import { validateAdapterUrl, type SsrfPolicy } from "../client/ssrf.js";
@@ -25,6 +26,7 @@ import type {
   RsiSourceRow,
   RsiTokenRow,
 } from "../store/types.js";
+import { ConsoleError } from "./console-auth.js";
 import { isJsonContentType } from "./edge.js";
 
 export const SOURCE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -297,4 +299,9 @@ export function recordAudit(
     createdAt: now().toISOString(),
     ...entry,
   });
+}
+
+export function errorCodeOf(err: unknown): string {
+  if (err instanceof ConsoleError || err instanceof RsiError) return err.code;
+  return "internal";
 }

@@ -27,6 +27,7 @@ import {
 import {
   MAX_PAGE,
   NAME_ID_PATTERN,
+  errorCodeOf,
   nameId,
   parseNonNegativeInt,
   pinView,
@@ -246,35 +247,95 @@ export function consoleRoutes(deps: ConsoleDeps): Hono<ConsoleEnv> {
 
   app.post(
     "/sources/:sourceId/skills/rollback",
-    requireConsoleAuth(gateDeps, { scope: "skills:rollback" }),
+    requireConsoleAuth(gateDeps, {
+      scope: "skills:rollback",
+      onDenied: ({ token }) => {
+        recordAudit(repo, deps.now, {
+          projectId: token.projectId,
+          sourceId: null,
+          actor: `token:${token.tokenId}`,
+          tokenId: token.tokenId,
+          action: "skill.rollback",
+          proofSha256: null,
+          backupId: null,
+          result: "denied",
+          details: { code: "permission_denied", scope: "skills:rollback" },
+        });
+      },
+    }),
     async (c) => {
       const auth = c.get("consoleAuth");
       const source = repo.getSource(sourceIdValue(c.req.param("sourceId") ?? "", fail));
       assertConsoleSourceAccess(auth, source);
       if (!source.connectionModes.includes("pull")) {
+        recordAudit(repo, deps.now, {
+          projectId: auth.projectId,
+          sourceId: source.sourceId,
+          actor: auth.actor,
+          tokenId: auth.token.tokenId,
+          action: "skill.rollback",
+          proofSha256: null,
+          backupId: null,
+          result: "denied",
+          details: { code: "push_only_source" },
+        });
         fail(
           409,
           "push_only_source",
           "This source is push-only; run rollback directly on the host adapter.",
         );
       }
-      const body = await readJsonObject(c, fail);
-      const backupId = requireString(body, "backup_id", fail, 256);
-      const expected = requireStringMap(body, "expected_current_hashes");
-      const names =
-        body.names === undefined
-          ? undefined
-          : parseShortStrings(
-              body.names,
-              "names",
-              (message) => new ConsoleError(400, "invalid_request", message),
-            );
-      const res = await deps.adapterClient.rollbackSkills(source, {
-        ...(source.agentId !== null ? { agent_id: source.agentId } : {}),
-        backup_id: backupId,
-        expected_current_hashes: expected,
-        ...(names !== undefined ? { names } : {}),
-      });
+      let backupId: string;
+      let expected: Record<string, string>;
+      let names: string[] | undefined;
+      try {
+        const body = await readJsonObject(c, fail);
+        backupId = requireString(body, "backup_id", fail, 256);
+        expected = requireStringMap(body, "expected_current_hashes");
+        names =
+          body.names === undefined
+            ? undefined
+            : parseShortStrings(
+                body.names,
+                "names",
+                (message) => new ConsoleError(400, "invalid_request", message),
+              );
+      } catch (err) {
+        recordAudit(repo, deps.now, {
+          projectId: auth.projectId,
+          sourceId: source.sourceId,
+          actor: auth.actor,
+          tokenId: auth.token.tokenId,
+          action: "skill.rollback",
+          proofSha256: null,
+          backupId: null,
+          result: "denied",
+          details: { code: errorCodeOf(err) },
+        });
+        throw err;
+      }
+      let res: Awaited<ReturnType<AdapterClient["rollbackSkills"]>>;
+      try {
+        res = await deps.adapterClient.rollbackSkills(source, {
+          ...(source.agentId !== null ? { agent_id: source.agentId } : {}),
+          backup_id: backupId,
+          expected_current_hashes: expected,
+          ...(names !== undefined ? { names } : {}),
+        });
+      } catch (err) {
+        recordAudit(repo, deps.now, {
+          projectId: auth.projectId,
+          sourceId: source.sourceId,
+          actor: auth.actor,
+          tokenId: auth.token.tokenId,
+          action: "skill.rollback",
+          proofSha256: null,
+          backupId,
+          result: "failed",
+          details: { code: errorCodeOf(err) },
+        });
+        throw err;
+      }
       recordAudit(repo, deps.now, {
         projectId: auth.projectId,
         sourceId: source.sourceId,
@@ -582,28 +643,67 @@ export function consoleRoutes(deps: ConsoleDeps): Hono<ConsoleEnv> {
 
   app.post(
     "/experiments/:expId/rounds/:round/deploy",
-    requireConsoleAuth(gateDeps, { scope: "skills:deploy_approved" }),
+    requireConsoleAuth(gateDeps, {
+      scope: "skills:deploy_approved",
+      onDenied: ({ token }) => {
+        recordAudit(repo, deps.now, {
+          projectId: token.projectId,
+          sourceId: null,
+          actor: `token:${token.tokenId}`,
+          tokenId: token.tokenId,
+          action: "experiment.deploy",
+          proofSha256: null,
+          backupId: null,
+          result: "denied",
+          details: { code: "permission_denied", scope: "skills:deploy_approved" },
+        });
+      },
+    }),
     async (c) => {
       const auth = c.get("consoleAuth");
       const round = parseNonNegativeInt(c.req.param("round") ?? "");
       if (round === null || round < 1) {
         fail(400, "invalid_request", "round must be a positive integer.");
       }
-      const body = await readJsonObject(c, fail);
-      const candidateHash = requireString(body, "candidate_hash", fail, 128);
-      const rolloutStage =
-        body.rollout_stage === undefined
-          ? undefined
-          : requireEnum(body, "rollout_stage", ROLLOUT_STAGES, fail);
-      const requestId =
-        body.request_id === undefined ? undefined : requireString(body, "request_id", fail, 256);
-      const override = parseDeployOverride(body.override);
+      const expId = c.req.param("expId") ?? "";
+      let parsed: {
+        candidateHash: string;
+        rolloutStage?: "canary" | "full";
+        requestId?: string;
+        override?: ReturnType<typeof parseDeployOverride>;
+      };
+      try {
+        const body = await readJsonObject(c, fail);
+        parsed = {
+          candidateHash: requireString(body, "candidate_hash", fail, 128),
+          ...(body.rollout_stage === undefined
+            ? {}
+            : { rolloutStage: requireEnum(body, "rollout_stage", ROLLOUT_STAGES, fail) }),
+          ...(body.request_id === undefined
+            ? {}
+            : { requestId: requireString(body, "request_id", fail, 256) }),
+          ...(body.override === undefined ? {} : { override: parseDeployOverride(body.override) }),
+        };
+      } catch (err) {
+        recordAudit(repo, deps.now, {
+          projectId: auth.projectId,
+          sourceId: null,
+          actor: auth.actor,
+          tokenId: auth.token.tokenId,
+          action: "experiment.deploy",
+          proofSha256: null,
+          backupId: null,
+          result: "denied",
+          details: { exp_id: expId, round, code: errorCodeOf(err) },
+        });
+        throw err;
+      }
 
-      const res = await deps.experiments.deployRound(auth, c.req.param("expId") ?? "", round, {
-        candidate_hash: candidateHash,
-        ...(rolloutStage !== undefined ? { rollout_stage: rolloutStage } : {}),
-        ...(requestId !== undefined ? { request_id: requestId } : {}),
-        ...(override !== undefined ? { override } : {}),
+      const res = await deps.experiments.deployRound(auth, expId, round, {
+        candidate_hash: parsed.candidateHash,
+        ...(parsed.rolloutStage !== undefined ? { rollout_stage: parsed.rolloutStage } : {}),
+        ...(parsed.requestId !== undefined ? { request_id: parsed.requestId } : {}),
+        ...(parsed.override !== undefined ? { override: parsed.override } : {}),
       });
       return c.json(res);
     },

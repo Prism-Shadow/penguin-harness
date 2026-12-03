@@ -15,8 +15,11 @@
  *   and POST /sources/:id/skills/rollback restores via L2 and audits.
  * - Given regressions on holdout evaluation, deploy with skills:deploy_approved is refused (422)
  *   until a token with skills:override supplies an override reason.
- * - Given a push-only Source, deploy returns 409 push_only_source and POST /proof-bundle exports a
- *   signed SkillBundle + VerificationProof package.
+ * - Given a denied deploy/override and a failed rollback, audit rows record denied/failed with the
+ *   error code and override details; a successful override records its reason and acknowledged
+ *   regressions, and run events carry the acting actor and token id.
+ * - Given a push-only Source, deploy and rollback return 409 push_only_source, rollback is audited
+ *   as denied, and POST /proof-bundle exports a signed SkillBundle + VerificationProof package.
  * - Given another Project's or another Agent's console token, reading experiment overview, SSE, or
  *   triggering deploy is denied (404 / 403).
  */
@@ -235,6 +238,21 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
           return;
         }
         if (req.url === "/v1/skills/rollback") {
+          if (body.backup_id === "missing-backup") {
+            res.writeHead(404, { "content-type": "application/json" });
+            res.end(
+              JSON.stringify({
+                error: {
+                  code: "backup_not_found",
+                  message: "No such backup.",
+                  phase: "rollback",
+                  retryable: false,
+                  repair_hint: "backup",
+                },
+              }),
+            );
+            return;
+          }
           rolledBackIds.push(String(body.backup_id));
           res.writeHead(200, { "content-type": "application/json" });
           res.end(
@@ -292,7 +310,49 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
         method: "POST",
         body: JSON.stringify({ project_id: "p1", agent_id: "agent-1", name: "con-1" }),
       });
-      const con1 = ((await con1Res.json()) as { secret: string }).secret;
+      const con1Body = (await con1Res.json()) as {
+        secret: string;
+        token: { token_id: string };
+      };
+      const con1 = con1Body.secret;
+      const con1TokenId = con1Body.token.token_id;
+
+      const conOverrideRes = await admin(stack.app, "/admin/v1/console-tokens", {
+        method: "POST",
+        body: JSON.stringify({
+          project_id: "p1",
+          agent_id: "agent-1",
+          name: "con-override",
+          scopes: [
+            "experiment:read",
+            "experiment:run",
+            "skills:deploy_approved",
+            "skills:override",
+          ],
+        }),
+      });
+      const conOverrideBody = (await conOverrideRes.json()) as {
+        secret: string;
+        token: { token_id: string };
+      };
+      const conOverride = conOverrideBody.secret;
+      const conOverrideTokenId = conOverrideBody.token.token_id;
+
+      const conReadOnlyRes = await admin(stack.app, "/admin/v1/console-tokens", {
+        method: "POST",
+        body: JSON.stringify({
+          project_id: "p1",
+          agent_id: "agent-1",
+          name: "con-read-only",
+          scopes: ["experiment:read"],
+        }),
+      });
+      const conReadOnlyBody = (await conReadOnlyRes.json()) as {
+        secret: string;
+        token: { token_id: string };
+      };
+      const conReadOnly = conReadOnlyBody.secret;
+      const conReadOnlyTokenId = conReadOnlyBody.token.token_id;
 
       const conOtherProjRes = await admin(stack.app, "/admin/v1/console-tokens", {
         method: "POST",
@@ -369,6 +429,10 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
       expect(names).toContain("run.started");
       expect(names).toContain("proof.issued");
       expect(names.at(-1)).toBe("run.completed");
+      expect(sseEvents.find((e) => e.event === "run.started")?.data).toMatchObject({
+        actor: `token:${con1TokenId}`,
+        token_id: con1TokenId,
+      });
 
       // Lightweight overview supports ETag + 304 and excludes full AMSP records.
       const ovRes = await stack.app.request(`/console/v1/experiments/${expId}`, {
@@ -436,6 +500,83 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
       );
       expect(badDeploy.status).toBe(409);
 
+      // A token without skills:override is refused and the attempt is audited.
+      const deniedOverride = await stack.app.request(
+        `/console/v1/experiments/${expId}/rounds/1/deploy`,
+        {
+          method: "POST",
+          headers: bearer(con1, true),
+          body: JSON.stringify({
+            candidate_hash: candidateHash,
+            override: { reason: "force" },
+          }),
+        },
+      );
+      expect(deniedOverride.status).toBe(403);
+
+      const missingDeployScope = await stack.app.request(
+        `/console/v1/experiments/${expId}/rounds/1/deploy`,
+        {
+          method: "POST",
+          headers: bearer(conReadOnly, true),
+          body: JSON.stringify({ candidate_hash: candidateHash }),
+        },
+      );
+      expect(missingDeployScope.status).toBe(403);
+
+      const missingRollbackScope = await stack.app.request(
+        "/console/v1/sources/src-bi/skills/rollback",
+        {
+          method: "POST",
+          headers: bearer(conReadOnly, true),
+          body: JSON.stringify({
+            backup_id: "bak_e2e_1",
+            expected_current_hashes: { "review-helper": candidateHash },
+          }),
+        },
+      );
+      expect(missingRollbackScope.status).toBe(403);
+
+      const malformedDeploy = await stack.app.request(
+        `/console/v1/experiments/${expId}/rounds/1/deploy`,
+        {
+          method: "POST",
+          headers: bearer(con1, true),
+          body: JSON.stringify({}),
+        },
+      );
+      expect(malformedDeploy.status).toBe(400);
+
+      const malformedRollback = await stack.app.request(
+        "/console/v1/sources/src-bi/skills/rollback",
+        {
+          method: "POST",
+          headers: bearer(con1, true),
+          body: JSON.stringify({}),
+        },
+      );
+      expect(malformedRollback.status).toBe(400);
+
+      const crossAgentDeploy = await stack.app.request(
+        `/console/v1/experiments/${expId}/rounds/1/deploy`,
+        {
+          method: "POST",
+          headers: bearer(conOtherAgent, true),
+          body: JSON.stringify({ candidate_hash: candidateHash }),
+        },
+      );
+      expect(crossAgentDeploy.status).toBe(403);
+
+      const crossProjectDeploy = await stack.app.request(
+        `/console/v1/experiments/${expId}/rounds/1/deploy`,
+        {
+          method: "POST",
+          headers: bearer(conOtherProj, true),
+          body: JSON.stringify({ candidate_hash: candidateHash }),
+        },
+      );
+      expect(crossProjectDeploy.status).toBe(404);
+
       const deployRes = await stack.app.request(
         `/console/v1/experiments/${expId}/rounds/1/deploy`,
         {
@@ -452,6 +593,23 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
       expect(pushedRecords).toHaveLength(1);
       expect(pushedRecords[0]?.verification.signature?.alg).toBe("ed25519");
 
+      const overrideDeploy = await stack.app.request(
+        `/console/v1/experiments/${expId}/rounds/1/deploy`,
+        {
+          method: "POST",
+          headers: bearer(conOverride, true),
+          body: JSON.stringify({
+            candidate_hash: candidateHash,
+            rollout_stage: "full",
+            override: {
+              reason: "approved-risk",
+              acknowledged_regressions: ["CASE-002-b"],
+            },
+          }),
+        },
+      );
+      expect(overrideDeploy.status).toBe(200);
+
       // Rollback proxies through L2 and records audit log.
       const rbRes = await stack.app.request("/console/v1/sources/src-bi/skills/rollback", {
         method: "POST",
@@ -464,12 +622,133 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
       expect(rbRes.status).toBe(200);
       expect(rolledBackIds).toEqual(["bak_e2e_1"]);
 
+      const failedRollback = await stack.app.request("/console/v1/sources/src-bi/skills/rollback", {
+        method: "POST",
+        headers: bearer(con1, true),
+        body: JSON.stringify({
+          backup_id: "missing-backup",
+          expected_current_hashes: { "review-helper": candidateHash },
+        }),
+      });
+      expect(failedRollback.status).toBe(404);
+
       const auditRes = await admin(stack.app, "/admin/v1/audit-logs?project_id=p1");
-      const actions = (
-        (await auditRes.json()) as { audit_logs: Array<{ action: string }> }
-      ).audit_logs.map((a) => a.action);
+      const auditJson = (await auditRes.json()) as {
+        audit_logs: Array<{
+          action: string;
+          result: string;
+          actor: string;
+          token_id: string | null;
+          details: Record<string, unknown> | null;
+        }>;
+      };
+      const actions = auditJson.audit_logs.map((a) => a.action);
       expect(actions).toContain("experiment.deploy");
       expect(actions).toContain("skill.rollback");
+      expect(auditJson.audit_logs).toContainEqual(
+        expect.objectContaining({
+          action: "skill.rollback",
+          result: "failed",
+          token_id: con1TokenId,
+          details: expect.objectContaining({ code: "backup_not_found" }),
+        }),
+      );
+      expect(auditJson.audit_logs).toContainEqual(
+        expect.objectContaining({
+          action: "experiment.deploy",
+          result: "denied",
+          token_id: con1TokenId,
+          details: expect.objectContaining({ code: "candidate_hash_mismatch" }),
+        }),
+      );
+      expect(auditJson.audit_logs).toContainEqual(
+        expect.objectContaining({
+          action: "experiment.override",
+          result: "denied",
+          token_id: con1TokenId,
+          details: expect.objectContaining({ override_reason: "force" }),
+        }),
+      );
+      expect(auditJson.audit_logs).toContainEqual(
+        expect.objectContaining({
+          action: "experiment.deploy",
+          result: "denied",
+          token_id: conReadOnlyTokenId,
+          details: expect.objectContaining({ scope: "skills:deploy_approved" }),
+        }),
+      );
+      expect(auditJson.audit_logs).toContainEqual(
+        expect.objectContaining({
+          action: "skill.rollback",
+          result: "denied",
+          token_id: conReadOnlyTokenId,
+          details: expect.objectContaining({ scope: "skills:rollback" }),
+        }),
+      );
+      expect(auditJson.audit_logs).toContainEqual(
+        expect.objectContaining({
+          action: "experiment.deploy",
+          result: "denied",
+          token_id: con1TokenId,
+          details: expect.objectContaining({ code: "invalid_request" }),
+        }),
+      );
+      expect(auditJson.audit_logs).toContainEqual(
+        expect.objectContaining({
+          action: "skill.rollback",
+          result: "denied",
+          token_id: con1TokenId,
+          details: expect.objectContaining({ code: "invalid_request" }),
+        }),
+      );
+      expect(auditJson.audit_logs).toContainEqual(
+        expect.objectContaining({
+          action: "experiment.deploy",
+          result: "denied",
+          details: expect.objectContaining({
+            code: "permission_denied",
+            exp_id: expId,
+          }),
+        }),
+      );
+
+      const p2Audit = (await (
+        await admin(stack.app, "/admin/v1/audit-logs?project_id=p2")
+      ).json()) as {
+        audit_logs: Array<{
+          action: string;
+          result: string;
+          details: Record<string, unknown> | null;
+        }>;
+      };
+      expect(p2Audit.audit_logs).toContainEqual(
+        expect.objectContaining({
+          action: "experiment.deploy",
+          result: "denied",
+          details: expect.objectContaining({ code: "experiment_not_found" }),
+        }),
+      );
+      expect(auditJson.audit_logs).toContainEqual(
+        expect.objectContaining({
+          action: "experiment.deploy",
+          result: "deployed",
+          actor: `token:${con1TokenId}`,
+          token_id: con1TokenId,
+        }),
+      );
+      expect(auditJson.audit_logs).toContainEqual(
+        expect.objectContaining({
+          action: "experiment.override",
+          result: "deployed",
+          actor: `token:${conOverrideTokenId}`,
+          token_id: conOverrideTokenId,
+          details: expect.objectContaining({
+            override_reason: "approved-risk",
+            acknowledged_regressions: ["CASE-002-b"],
+            rollout_stage: "full",
+          }),
+        }),
+      );
     } finally {
       await new Promise<void>((resolve, reject) =>
         l2Server.close((err) => (err ? reject(err) : resolve())),
@@ -752,6 +1031,19 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
     );
     expect(deployPushRes.status).toBe(409);
 
+    const pushRollback = await stackPush.app.request(
+      "/console/v1/sources/src-push-only/skills/rollback",
+      {
+        method: "POST",
+        headers: bearer(conPush, true),
+        body: JSON.stringify({
+          backup_id: "missing-backup",
+          expected_current_hashes: { helper: "absent" },
+        }),
+      },
+    );
+    expect(pushRollback.status).toBe(409);
+
     const bundleRes = await stackPush.app.request(
       `/console/v1/experiments/${expPushId}/rounds/1/proof-bundle`,
       { method: "POST", headers: bearer(conPush) },
@@ -779,6 +1071,23 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
         require_signature: true,
       }),
     ).toEqual({ ok: true });
+
+    const pushAudit = (await (
+      await admin(stackPush.app, "/admin/v1/audit-logs?project_id=p1")
+    ).json()) as {
+      audit_logs: Array<{
+        action: string;
+        result: string;
+        details: Record<string, unknown> | null;
+      }>;
+    };
+    expect(pushAudit.audit_logs).toContainEqual(
+      expect.objectContaining({
+        action: "skill.rollback",
+        result: "denied",
+        details: expect.objectContaining({ code: "push_only_source" }),
+      }),
+    );
   });
 
   it("overwrites an unreferenced benchmark but refuses one an experiment references", async () => {

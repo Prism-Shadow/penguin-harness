@@ -32,9 +32,15 @@ export interface ConsoleGateDeps {
   now: () => Date;
 }
 
+export interface ConsoleDeniedContext {
+  token: RsiTokenRow;
+  scope: ConsoleScope;
+  code: string;
+}
+
 export function requireConsoleAuth(
   deps: ConsoleGateDeps,
-  opts: { scope: ConsoleScope },
+  opts: { scope: ConsoleScope; onDenied?: (ctx: ConsoleDeniedContext) => void },
 ): MiddlewareHandler<ConsoleEnv> {
   return async (c, next) => {
     const secret = bearerToken(c.req.header("authorization"));
@@ -51,9 +57,11 @@ export function requireConsoleAuth(
       throw new ConsoleError(401, "unauthorized", "A valid console Bearer token is required.");
     }
     if (token.role !== "console") {
+      opts.onDenied?.({ token, scope: opts.scope, code: "permission_denied" });
       throw new ConsoleError(403, "permission_denied", "This route takes a console token.");
     }
     if (!token.scopes.includes(opts.scope)) {
+      opts.onDenied?.({ token, scope: opts.scope, code: "permission_denied" });
       throw new ConsoleError(403, "permission_denied", `The token lacks the ${opts.scope} scope.`);
     }
     deps.touchToken(token.tokenId, now.toISOString());

@@ -23,7 +23,7 @@ import type {
 import type { AdapterClient } from "../client/adapter-client.js";
 import type { ConsoleAuthContext } from "../http/console-auth.js";
 import { ConsoleError } from "../http/console-auth.js";
-import { recordAudit } from "../http/shared.js";
+import { errorCodeOf, recordAudit } from "../http/shared.js";
 import { issueVerificationProof, type CaseScoreComparison } from "../proof/issuer.js";
 import type { ProofKeyStore } from "../proof/key-store.js";
 import type { RsiRepo } from "../store/repo.js";
@@ -215,6 +215,13 @@ function coverageWarningsOf(source: RsiSourceRow, coverage?: ProofDataCoverage):
     }
   }
   return [...new Set(warnings)];
+}
+
+interface DeployRoundBody {
+  candidate_hash: string;
+  rollout_stage?: "canary" | "full";
+  request_id?: string;
+  override?: { reason: string; acknowledged_regressions?: string[] };
 }
 
 export class ExperimentEngine {
@@ -476,14 +483,24 @@ export class ExperimentEngine {
     auth: ConsoleAuthContext,
     expId: string,
     round: number,
-    body: {
-      candidate_hash: string;
-      rollout_stage?: "canary" | "full";
-      request_id?: string;
-      override?: { reason: string; acknowledged_regressions?: string[] };
-    },
+    body: DeployRoundBody,
   ): Promise<{ push: SkillsPushResponse; proof_sha256: string; gate_decision: string }> {
-    const row = this.assertExperimentOwned(auth, expId);
+    let row: RsiExperimentRow | null = null;
+    try {
+      row = this.assertExperimentOwned(auth, expId);
+      return await this.deployRoundInner(auth, row, round, body);
+    } catch (err) {
+      this.recordDeployAudit(auth, row, expId, round, body, err);
+      throw err;
+    }
+  }
+
+  private async deployRoundInner(
+    auth: ConsoleAuthContext,
+    row: RsiExperimentRow,
+    round: number,
+    body: DeployRoundBody,
+  ): Promise<{ push: SkillsPushResponse; proof_sha256: string; gate_decision: string }> {
     const source = this.assertSourceOwned(auth, row.sourceId);
     const benchmark = await this.loadCurrentBenchmark(row);
     const state = this.stateOf(row);
@@ -655,7 +672,19 @@ export class ExperimentEngine {
       proofSha256: proof.proof_sha256,
       backupId: pushRes.backup_id ?? null,
       result: "deployed",
-      details: { exp_id: row.expId, round, candidate_hash: roundState.candidate_hash },
+      details: {
+        exp_id: row.expId,
+        round,
+        candidate_hash: roundState.candidate_hash,
+        gate_decision: proof.gate_decision,
+        rollout_stage: body.rollout_stage ?? "canary",
+        ...(isOverride
+          ? {
+              override_reason: body.override?.reason ?? null,
+              acknowledged_regressions: body.override?.acknowledged_regressions ?? [],
+            }
+          : {}),
+      },
     });
 
     return {
@@ -732,6 +761,8 @@ export class ExperimentEngine {
         exp_id: runRow.expId,
         round: runRow.round,
         stage: requestedStage,
+        actor: auth.actor,
+        token_id: auth.token.tokenId,
       });
 
       const stagesToRun: readonly StageSlotName[] =
@@ -828,6 +859,8 @@ export class ExperimentEngine {
         stage: requestedStage,
         code,
         message,
+        actor: auth.actor,
+        token_id: auth.token.tokenId,
       });
     } finally {
       this.deps.eventBus.complete(runRow.runId);
@@ -1193,6 +1226,44 @@ export class ExperimentEngine {
         "benchmark_drift",
         "The Benchmark content changed after this experiment was created; import it under a new benchmark_id and create a new experiment.",
       );
+    }
+  }
+
+  private recordDeployAudit(
+    auth: ConsoleAuthContext,
+    row: RsiExperimentRow | null,
+    expId: string,
+    round: number,
+    body: DeployRoundBody,
+    err: unknown,
+  ): void {
+    const denied =
+      (err instanceof ConsoleError &&
+        (err.status === 403 || err.status === 404 || err.status === 409 || err.status === 422)) ||
+      (err instanceof RsiError && err.status === 422);
+    const code = errorCodeOf(err);
+    try {
+      recordAudit(this.deps.repo, this.deps.now, {
+        projectId: row?.projectId ?? auth.projectId,
+        sourceId: row?.sourceId ?? null,
+        actor: auth.actor,
+        tokenId: auth.token.tokenId,
+        action: body.override !== undefined ? "experiment.override" : "experiment.deploy",
+        proofSha256: null,
+        backupId: null,
+        result: denied ? "denied" : "failed",
+        details: {
+          exp_id: expId,
+          round,
+          candidate_hash: body.candidate_hash,
+          code,
+          override_reason: body.override?.reason ?? null,
+          acknowledged_regressions: body.override?.acknowledged_regressions ?? [],
+          rollout_stage: body.rollout_stage ?? "canary",
+        },
+      });
+    } catch {
+      // Auditing must not mask the deploy failure.
     }
   }
 
