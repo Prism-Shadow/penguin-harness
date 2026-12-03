@@ -1283,12 +1283,15 @@ export function buildUniConfig(config: GenerativeModelConfig): UniConfig {
   if (config.fastMode === true) {
     uniConfig.fast_mode = true;
   }
-  // Thought summaries, always requested. Two things ride on it: the user gets to watch the
-  // model reason, and — because the request timeout is an idle budget between upstream events
-  // — a reasoning phase that reaches the wire keeps resetting that timer instead of counting
-  // as one long silence. No model rejects the flag (unlike fast_mode): MMSP maps it where
-  // it exists and drops it where it doesn't, so the only cost of asking is on families that
-  // answer with a summarized thinking stream (Claude) instead of the raw one.
-  uniConfig.thinking_summary = true;
+  // Thought summaries, requested unless explicitly suppressed (non-thinking models with
+  // `thinking_levels: []` pass `thinkingSummary: false`). Two things ride on requesting them:
+  // the user gets to watch the model reason, and — because the request timeout is an idle budget
+  // between upstream events — a reasoning phase that reaches the wire keeps resetting that timer
+  // instead of counting as one long silence. Omitting the flag when thinking is unsupported
+  // prevents relays (notably `ant-messages`) from synthesizing `thinking: { type: "adaptive",
+  // display: "summarized" }` on non-reasoning models.
+  if (config.thinkingSummary !== false) {
+    uniConfig.thinking_summary = true;
+  }
   return uniConfig;
 }

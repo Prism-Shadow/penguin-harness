@@ -5,6 +5,7 @@
  * on "Add new models" and on "Restore defaults". Reference values: nothing reads them when a
  * request is built.
  */
+import { environmentCredential, routedClientType } from "@prismshadow/mmsp/credentials";
 import type { ModelEntry, ModelRef, ProviderTable } from "@prismshadow/penguin-core";
 import {
   type ThinkingLevelName,
@@ -180,8 +181,9 @@ function catalogModelEntry(
 /**
  * Thinking capability list to persist when seeding or re-adding a built-in catalog preset without an
  * explicit `thinkingLevels` override: returns the normalized catalog list when it differs from the
- * effective protocol baseline, or `undefined` when inheritance already matches (or the pair is not a
- * catalog preset with declared `thinkingLevels`).
+ * effective protocol baseline, or `undefined` when inheritance already matches, the pair is not a
+ * catalog preset with declared `thinkingLevels`, or the caller diverged onto a different protocol or
+ * third-party proxy endpoint.
  */
 export function presetThinkingLevelsFor(
   provider: string,
@@ -193,15 +195,25 @@ export function presetThinkingLevelsFor(
   if (m?.thinkingLevels === undefined) return undefined;
   const catalogClientType = canonicalClientType(m.clientType ?? providerClientType(provider));
   const callerClientType = canonicalClientType(clientType);
-  if (
-    callerClientType !== undefined &&
-    catalogClientType !== undefined &&
-    !sameClientType(callerClientType, catalogClientType)
-  ) {
+  const catalogRouted = routedClientType(modelId, catalogClientType ?? null);
+  const callerRouted = routedClientType(modelId, callerClientType ?? null);
+  if (callerRouted !== catalogRouted) {
     return undefined;
   }
   const effClientType = callerClientType ?? catalogClientType;
-  const effBaseUrl = baseUrl ?? m.baseUrl ?? providerInfo(provider)?.gatewayBaseUrl;
+  const catalogBaseUrl = m.baseUrl ?? providerInfo(provider)?.gatewayBaseUrl;
+  const callerBaseUrl = baseUrl?.trim() || undefined;
+  if (catalogBaseUrl !== undefined) {
+    if (callerBaseUrl === undefined || !sameEndpoint(callerBaseUrl, catalogBaseUrl)) {
+      return undefined;
+    }
+  } else if (
+    callerBaseUrl !== undefined &&
+    (catalogRouted === null || environmentCredential(catalogRouted, callerBaseUrl)?.kind !== "env")
+  ) {
+    return undefined;
+  }
+  const effBaseUrl = callerBaseUrl ?? catalogBaseUrl;
   const baseline = protocolThinkingLevels(modelId, effClientType, effBaseUrl);
   return sameThinkingLevels(m.thinkingLevels, baseline)
     ? undefined

@@ -10,7 +10,7 @@
  * and nothing of the catalog, so the catalog, the environment-key previews and the browser may
  * all read it.
  */
-import { routedClientType } from "@prismshadow/mmsp/credentials";
+import { environmentCredential, routedClientType } from "@prismshadow/mmsp/credentials";
 import type { ThinkingLevelName } from "@prismshadow/penguin-core/interfaces";
 import { normalizeThinkingLevels } from "@prismshadow/penguin-core/interfaces";
 
@@ -97,7 +97,7 @@ export const CLIENT_PROTOCOLS: Readonly<
   "openai-responses": {
     path: "/responses",
     fastMode: "openai",
-    thinkingLevels: ["low", "medium", "high"],
+    thinkingLevels: [],
   },
   "openai-chat": { path: "/chat/completions", fastMode: "openai", thinkingLevels: [] },
   "openai-chat-vllm-adapter": {
@@ -116,18 +116,18 @@ export const CLIENT_PROTOCOLS: Readonly<
   "ant-messages": {
     path: "/v1/messages",
     fastMode: "anthropic",
-    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
+    thinkingLevels: [],
   },
   "google-genai": {
     path: "/v1beta/models",
-    thinkingLevels: ["low", "medium", "high"],
+    thinkingLevels: [],
   },
-  // An MMSP server: the client posts to {base}/stream. It forwards `fast_mode` to the server,
-  // whose upstream client decides, so the harness offers no toggle it cannot vouch for; `UniConfig`
-  // forwards all thinking tiers verbatim unless a row pins its upstream model's subset.
+  // An MMSP server: the client posts to {base}/stream. It forwards `fast_mode` and
+  // `thinking_level` to the server, whose upstream client decides, so uncataloged rows default to
+  // `[]` unless the catalog or user explicitly declares the upstream model's supported tiers.
   mmsp: {
     path: "/stream",
-    thinkingLevels: ["none", "low", "medium", "high", "xhigh", "max"],
+    thinkingLevels: [],
   },
 };
 
@@ -143,8 +143,17 @@ function isMistralHost(baseUrl?: string): boolean {
 
 /**
  * Protocol-baseline thinking levels for a model entry when no explicit `thinking_levels` array is
- * stored on disk, derived from MMSP's routed client type (and, on `openai-chat-vllm-adapter`, its
- * matched chat-template profile, or Mistral's host plugin on `openai-chat`).
+ * stored on disk, derived from MMSP's routed client type:
+ *
+ * - Official vendor clients (`openai-official`, `anthropic-official`, `google-official`,
+ *   `zai-official`, `moonshot-official`, `deepseek-official`, `minimax-official`) expose their
+ *   vendor baseline only when targeting the official default endpoint (no `baseUrl`, or a `baseUrl`
+ *   matching MMSP's official default endpoint via `environmentCredential`). When aimed at a custom
+ *   third-party proxy `baseUrl`, they return `[]` so relays never receive guessed thinking knobs.
+ * - Generic / third-party relay protocols (`openai-chat`, `openai-responses`, `ant-messages`,
+ *   `google-genai`, `mmsp`, and unmatched `openai-chat-vllm-adapter`) default to `[]` (opt-in),
+ *   except matched vLLM chat-template profiles on `openai-chat-vllm-adapter` and Mistral's
+ *   `magistral` models on `mistral.ai`.
  */
 export function protocolThinkingLevels(
   modelId: string,
@@ -164,7 +173,15 @@ export function protocolThinkingLevels(
     return ["low", "high", "xhigh", "max"];
   }
   const levels = CLIENT_PROTOCOLS[routed]?.thinkingLevels;
-  return levels ? [...levels] : [];
+  if (!levels || levels.length === 0) return [];
+  const trimmedBaseUrl = baseUrl?.trim() || undefined;
+  if (
+    trimmedBaseUrl !== undefined &&
+    environmentCredential(routed, trimmedBaseUrl)?.kind !== "env"
+  ) {
+    return [];
+  }
+  return [...levels];
 }
 
 /**

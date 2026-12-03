@@ -909,15 +909,16 @@ describe("config helpers", () => {
     expect("fast_mode" in unset).toBe(false);
   });
 
-  it("always asks for thought summaries (they keep a reasoning phase on the wire)", () => {
-    // Unconditional, unlike fast_mode: no client rejects the flag — MMSP maps it where the
-    // provider has one and drops it where it doesn't. Beyond showing the user the reasoning,
-    // it keeps events arriving while the model thinks, which is what the request timeout (an
-    // idle budget between upstream events) actually measures.
+  it("requests thought summaries by default and omits thinking_summary when thinkingSummary is false", () => {
+    // Requested by default so reasoning streams reach the wire and keep resetting the idle timer.
     expect(buildUniConfig({ modelId: "m", tools: [] }).thinking_summary).toBe(true);
     expect(
       buildUniConfig({ modelId: "m", tools: [], thinkingLevel: "none" }).thinking_summary,
     ).toBe(true);
+    // Suppressed for non-thinking models (`thinking_levels: []`): the key must stay off the wire
+    // so third-party relays (notably `ant-messages`) never synthesize an adaptive thinking block.
+    const suppressed = buildUniConfig({ modelId: "m", tools: [], thinkingSummary: false });
+    expect("thinking_summary" in suppressed).toBe(false);
   });
 });
 

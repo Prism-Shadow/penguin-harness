@@ -160,6 +160,7 @@ interface GenerativeModelConfig {
   maxTokens?: number;
   fastMode?: boolean;              // per-model fast mode (MMSP fast_mode; premium faster tier), off by default
   thinkingLevel?: ThinkingLevelName;   // construction default (a per-request parameter can override); "none" | "low" | "medium" | "high" | "xhigh" | "max"
+  thinkingSummary?: boolean;       // request thought summaries (default true); false omits thinking_summary on non-thinking models (thinking_levels: [])
   requestTimeoutMs?: number;       // Request idle budget: the longest wait for the next upstream event, default 600000; <=0 disables
   sessionId?: string;              // the Session's id, sent only to endpoints whose attribution header names the conversation
   toolCallIds?: ToolCallIdAllocator;   // Session-level tool_call_id registry (pass the same instance across compaction)
@@ -179,7 +180,7 @@ interface GenerativeModelConfig {
 - The `stop` event carries the request's Token usage and finish reason. A response that finishes on `length` (cut off at the output cap) ends `retryable` with `errorCode` `output_truncated`, and one that finishes on `unknown` ends `retryable` coded `malformed`; either is taken back out of the stateful history and still metered. A stream that ends without a `stop` event is `retryable`.
 - An item still streaming when the request ends early is closed with what had arrived; a tool call closed this way is marked with `markInterruptedToolCall`.
 
-**Thought summaries.** Every request asks the gateway for thought summaries (`thinking_summary`). No provider rejects the flag: the gateway drops it for families without such a feature, and the Claude family reads it as summarized thinking. Besides letting the reader watch the model reason, it keeps events arriving during a reasoning phase.
+**Thought summaries.** Requests ask the gateway for thought summaries (`thinking_summary`) unless `thinkingSummary` is `false` (which `Agent` sets for models whose `thinking_levels` is `[]`, so third-party relays such as `ant-messages` do not synthesize a `thinking` block on non-reasoning models). Where requested, the gateway drops the flag for families without such a feature, and the Claude family reads it as summarized thinking. Besides letting the reader watch the model reason, it keeps events arriving during a reasoning phase.
 
 **Idle timeout.** Those events are what `requestTimeoutMs` measures. The timer runs only while awaiting the next upstream event and resets on each one. It never counts consumer-side time such as yielding, approvals or Trace writes. It bounds silence, not the length of a response.
 

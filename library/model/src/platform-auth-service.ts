@@ -9,6 +9,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { userAgent } from "@prismshadow/penguin-core";
+import { parseThinkingLevels } from "@prismshadow/penguin-core/interfaces";
 import { Interface } from "@prismshadow/penguin-core/kernel";
 import { PENGUIN_GO_PROVIDER_ID } from "./model-catalog/catalog.js";
 import { HttpError } from "@prismshadow/penguin-library-http";
@@ -211,11 +212,14 @@ function platformCatalog(value: unknown, requireEnvelope: boolean): PlatformMode
     }
     const billed = platformPricing(model.pricing, "effective");
     const promotion = platformPromotion(model, billed);
+    const thinkingLevels =
+      model.thinkingLevels !== undefined ? parseThinkingLevels(model.thinkingLevels) : undefined;
     return {
       modelId,
       displayName,
       contextWindow: Number(contextWindow),
       supportsVision: model.supportsVision,
+      ...(thinkingLevels !== undefined ? { thinkingLevels } : {}),
       // A Project stores the list price; the promotion travels apart, as the fraction.
       pricing: promotion?.listPricing ?? billed,
       ...(promotion !== undefined ? { discount: promotion.discount } : {}),

@@ -75,13 +75,21 @@ vi.mock("../src/environment/index.js", async (importOriginal) => {
 });
 
 const capturedLLMConfigs = vi.hoisted(() => ({
-  list: [] as Array<{ modelId: string; thinkingLevel?: ThinkingLevelName }>,
+  list: [] as Array<{
+    modelId: string;
+    thinkingLevel?: ThinkingLevelName;
+    thinkingSummary?: boolean;
+  }>,
 }));
 
 const scriptedProvider = vi.hoisted(() => {
   const state = {
     replies: null as string[] | null,
-    requests: [] as Array<{ modelId: string; thinkingLevel?: ThinkingLevelName }>,
+    requests: [] as Array<{
+      modelId: string;
+      thinkingLevel?: ThinkingLevelName;
+      thinkingSummary?: boolean;
+    }>,
     beforeStream: null as
       | ((meta: {
           modelId: string;
@@ -92,13 +100,13 @@ const scriptedProvider = vi.hoisted(() => {
   };
   const install = (
     model: unknown,
-    config: { modelId: string; thinkingLevel?: ThinkingLevelName },
+    config: { modelId: string; thinkingLevel?: ThinkingLevelName; thinkingSummary?: boolean },
   ): void => {
     const client = (model as { client: { _client: { _streamingResponseInternal: unknown } } })
       .client._client;
     client._streamingResponseInternal = async function* (options: {
       thinkingLevel?: string;
-      config?: { thinking_level?: string };
+      config?: { thinking_level?: string; thinking_summary?: boolean };
       signal?: AbortSignal;
     }) {
       const wireLevel =
@@ -108,6 +116,7 @@ const scriptedProvider = vi.hoisted(() => {
       state.requests.push({
         modelId: config.modelId,
         thinkingLevel: wireLevel,
+        thinkingSummary: options.config?.thinking_summary,
       });
       if (state.beforeStream !== null) {
         await state.beforeStream({
@@ -157,6 +166,9 @@ vi.mock("../src/llm/index.js", async (importOriginal) => {
       const summary = {
         modelId: config.modelId,
         thinkingLevel: config.thinkingLevel,
+        ...(config.thinkingSummary !== undefined
+          ? { thinkingSummary: config.thinkingSummary }
+          : {}),
       };
       capturedLLMConfigs.list.push(summary);
       if (scriptedProvider.state.replies !== null || scriptedProvider.state.beforeStream !== null) {
@@ -387,11 +399,12 @@ describe("PRFC-0040 Agent & Session runtime thinking resolution", () => {
         thinkingLevel: "none",
       });
 
-      // Explicit `thinking_levels = []` in .project_config.toml overrides protocol hook and omits thinking.
+      // Explicit `thinking_levels = []` in .project_config.toml overrides protocol hook and omits thinking + summary.
       await drain(sPinnedPlain.run([userText("run 3")]));
       expect(capturedLLMConfigs.list.at(-1)).toEqual({
         modelId: "plain-non-reasoner",
         thinkingLevel: undefined,
+        thinkingSummary: false,
       });
 
       // Hook-derived `["low", "high"]` clamps `"medium"` upward to `"high"`.
@@ -482,6 +495,7 @@ describe("PRFC-0040 Agent & Session runtime thinking resolution", () => {
       expect(scriptedProvider.state.requests[0]).toEqual({
         modelId: "wide-model",
         thinkingLevel: "xhigh",
+        thinkingSummary: true,
       });
       expect(session.modelId).toBe("capped-model");
       expect(session.thinkingLevel).toBe("high");
@@ -626,6 +640,7 @@ describe("PRFC-0040 Agent & Session runtime thinking resolution", () => {
         expect(scriptedProvider.state.requests.at(-1)).toEqual({
           modelId: "child-mandatory",
           thinkingLevel: "high",
+          thinkingSummary: true,
         });
       } finally {
         childCleared.dispose();
@@ -711,17 +726,29 @@ describe("PRFC-0040 Agent & Session runtime thinking resolution", () => {
       zeroTurn.dispose();
     }
 
-    // 3. Bare/title LLM construction on a `thinking_levels = []` model omits `thinkingLevel` rather than hardcoding `"none"`.
+    // 3. Bare/title LLM construction (during createSession validation) and live turns on a
+    // `thinking_levels = []` model omit BOTH `thinking_level` and `thinking_summary` on the wire
+    // so third-party relays (e.g. `ant-messages`) never synthesize an adaptive thinking block.
     capturedLLMConfigs.list.length = 0;
     const plainSession = await agent.createSession({
       workspaceDir: ws,
       provider: "custom",
       modelId: "plain-chat",
     });
-    plainSession.dispose();
-    expect(capturedLLMConfigs.list).toContainEqual({
+    expect(capturedLLMConfigs.list.at(-1)).toEqual({
       modelId: "plain-chat",
       thinkingLevel: undefined,
+      thinkingSummary: false,
     });
+    try {
+      scriptedProvider.state.replies = ["plain reply"];
+      await drain(plainSession.run([userText("hello plain")]));
+      const plainWire = scriptedProvider.state.requests.at(-1);
+      expect(plainWire?.modelId).toBe("plain-chat");
+      expect(plainWire?.thinkingLevel).toBeUndefined();
+      expect(plainWire?.thinkingSummary).toBeUndefined();
+    } finally {
+      plainSession.dispose();
+    }
   });
 });

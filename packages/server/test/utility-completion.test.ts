@@ -37,12 +37,31 @@ async function* streamOf(
 }
 
 describe("utilityCompletionConfig", () => {
-  it("turns thinking off and asks for the shared meta budget, not a budget the size of an id", () => {
-    const config = utilityCompletionConfig("m-bench", { api_key: "sk-1" });
-    expect(config.thinkingLevel).toBe("none");
-    expect(config.maxTokens).toBe(300);
-    expect(config.apiKey).toBe("sk-1");
-    expect(config.tools).toEqual([]);
+  it("turns thinking off on toggleable models, omits thinking and summary on non-thinking/relay models, and asks for the shared meta budget", () => {
+    const toggleable = utilityCompletionConfig("m-bench", {
+      api_key: "sk-1",
+      thinking_levels: ["none", "low", "high"],
+    });
+    expect(toggleable.thinkingLevel).toBe("none");
+    expect(toggleable.thinkingSummary).toBeUndefined();
+    expect(toggleable.maxTokens).toBe(300);
+    expect(toggleable.apiKey).toBe("sk-1");
+    expect(toggleable.tools).toEqual([]);
+
+    const unrouted = utilityCompletionConfig("m-bench", { api_key: "sk-1" });
+    expect(unrouted.thinkingLevel).toBeUndefined();
+    expect(unrouted.thinkingSummary).toBe(false);
+    expect(unrouted.maxTokens).toBe(300);
+    expect(unrouted.apiKey).toBe("sk-1");
+    expect(unrouted.tools).toEqual([]);
+
+    const customRelay = utilityCompletionConfig("custom-ant", {
+      api_key: "sk-1",
+      base_url: "https://relay.example/anthropic",
+      client_type: "ant-messages",
+    });
+    expect(customRelay.thinkingLevel).toBeUndefined();
+    expect(customRelay.thinkingSummary).toBe(false);
   });
 
   it("still honours a per-model cap pinned below the budget, and the entry's protocol", () => {

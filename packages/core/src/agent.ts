@@ -729,7 +729,7 @@ export class Agent {
     // record it (each request's `request_begin` records the level it went out at).
     const supportedThinkingLevels = this.resolveSupportedThinkingLevels(
       modelEntry,
-      projectConfig,
+      this.projectConfig,
       sameModelRef(modelEntry, spec.creationRef) ? spec.credentialOverride : {},
     );
     const configuredPreference = this.configuredThinkingLevel(state, projectConfig);
@@ -1612,16 +1612,21 @@ export class Agent {
         // session model (a keyless entry pointed away from its vendor is refused), and a
         // refusal is a failed read_file, not a failed Session.
         createLLM: () => {
-          const metaThinking = clampThinkingLevel(
-            "none",
-            this.resolveSupportedThinkingLevels(visionEntry, this.projectConfig, {}),
+          const supported = this.resolveSupportedThinkingLevels(
+            visionEntry,
+            this.projectConfig,
+            {},
           );
+          const metaThinking = clampThinkingLevel("none", supported);
           return new GenerativeModel({
             modelId: visionEntry.model_id,
             ...entryCredential(visionEntry, this.projectConfig, {}),
             ...apiKeyResolverFor(visionEntry),
             tools: [],
             ...(metaThinking !== undefined ? { thinkingLevel: metaThinking } : {}),
+            ...(supported !== undefined && supported.length === 0
+              ? { thinkingSummary: false }
+              : {}),
             // The describing budget, tightened by the vision entry's own pinned cap when smaller.
             maxTokens: metaMaxTokens(2048, visionEntry.max_tokens),
             // Same window derivation as ordinary requests (a formality here: the meta
@@ -1714,6 +1719,10 @@ export class Agent {
         // model that rejects it.
         ...(entry.fast_mode === true ? { fastMode: true } : {}),
         ...(context.thinkingLevel !== undefined ? { thinkingLevel: context.thinkingLevel } : {}),
+        ...(context.supportedThinkingLevels !== undefined &&
+        context.supportedThinkingLevels.length === 0
+          ? { thinkingSummary: false }
+          : {}),
         sessionId,
         ...(context.requestTimeoutMs !== undefined
           ? { requestTimeoutMs: context.requestTimeoutMs }
@@ -1819,19 +1828,18 @@ export class Agent {
     // running context's Model/credentials (or the given entry's), no tools, no system prompt,
     // thinking disabled, a small output cap, and an independent timeout.
     const createBareLLM = (entry: ModelEntry = current.modelEntry): GenerativeModel => {
-      const metaThinking = clampThinkingLevel(
-        "none",
-        this.resolveSupportedThinkingLevels(
-          entry,
-          this.projectConfig,
-          sameModelRef(entry, spec.creationRef) ? spec.credentialOverride : {},
-        ),
+      const supported = this.resolveSupportedThinkingLevels(
+        entry,
+        this.projectConfig,
+        sameModelRef(entry, spec.creationRef) ? spec.credentialOverride : {},
       );
+      const metaThinking = clampThinkingLevel("none", supported);
       return new GenerativeModel({
         modelId: entry.model_id,
         ...credentialsFor(entry),
         tools: [],
         ...(metaThinking !== undefined ? { thinkingLevel: metaThinking } : {}),
+        ...(supported !== undefined && supported.length === 0 ? { thinkingSummary: false } : {}),
         // The meta budget, tightened by the entry's pinned per-model cap when smaller.
         maxTokens: metaMaxTokens(300, entry.max_tokens),
         // Same window derivation as ordinary requests (a formality here: the meta budget

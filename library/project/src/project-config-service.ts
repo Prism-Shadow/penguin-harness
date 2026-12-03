@@ -607,9 +607,25 @@ function presetAdditions(raw: RawTable): { providers: RawTable; added: ModelEntr
         : {}),
     };
   }
-  const added = presetModelEntries(reference).filter(
-    (m) => !stored.has(refKey(m.provider, m.model_id)),
-  );
+  const effectiveTables = providerTableOf({ providers });
+  const added = presetModelEntries(reference)
+    .filter((m) => !stored.has(refKey(m.provider, m.model_id)))
+    .map((m) => {
+      if (m.thinking_levels === undefined) return m;
+      const eff = effectiveConnection(
+        {
+          provider: m.provider,
+          modelId: m.model_id,
+          ...(m.client_type !== undefined ? { clientType: m.client_type } : {}),
+          ...(m.base_url !== undefined ? { baseUrl: m.base_url } : {}),
+        },
+        providerConnectionShape(effectiveTables[m.provider]),
+      );
+      const seeded = presetThinkingLevelsFor(m.provider, m.model_id, eff.clientType, eff.baseUrl);
+      if (seeded !== undefined) return { ...m, thinking_levels: seeded };
+      const { thinking_levels: _omitted, ...rest } = m;
+      return rest;
+    });
   return { providers, added };
 }
 
@@ -807,6 +823,7 @@ export function utilityCompletionConfig(
     ...(clientType ? { clientType } : {}),
     tools: [],
     ...(metaThinking !== undefined ? { thinkingLevel: metaThinking } : {}),
+    ...(supportedThinking.length === 0 ? { thinkingSummary: false } : {}),
     maxTokens: metaMaxTokens(UTILITY_COMPLETION_BUDGET, optNum(entry.max_tokens)),
     requestTimeoutMs: UTILITY_COMPLETION_TIMEOUT_MS,
   };
@@ -1368,15 +1385,13 @@ export class ProjectConfigService implements ProjectConfigStore {
       // failed", not a 500.
       const { clientType, ...credential } = draftCredential(raw, req);
       const storedThinking = parseThinkingLevels(entry.thinking_levels);
-      const probeThinking = clampThinkingLevel(
-        "low",
-        effectiveThinkingLevels({
-          modelId: req.modelId,
-          ...(clientType ? { clientType } : {}),
-          ...(credential.baseUrl ? { baseUrl: credential.baseUrl } : {}),
-          ...(storedThinking !== undefined ? { thinkingLevels: storedThinking } : {}),
-        }),
-      );
+      const supportedThinking = effectiveThinkingLevels({
+        modelId: req.modelId,
+        ...(clientType ? { clientType } : {}),
+        ...(credential.baseUrl ? { baseUrl: credential.baseUrl } : {}),
+        ...(storedThinking !== undefined ? { thinkingLevels: storedThinking } : {}),
+      });
+      const probeThinking = clampThinkingLevel("low", supportedThinking);
       const llm = new GenerativeModel({
         modelId: req.modelId,
         ...credential,
@@ -1391,6 +1406,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         // The lowest real level, not "none": several reasoning endpoints reject a request
         // that disables thinking outright, and a probe must not fail on the knob it sends.
         ...(probeThinking !== undefined ? { thinkingLevel: probeThinking } : {}),
+        ...(supportedThinking.length === 0 ? { thinkingSummary: false } : {}),
         maxTokens: VISION_PROBE_MAX_TOKENS,
         requestTimeoutMs: VISION_PROBE_TIMEOUT_MS,
       });
@@ -1503,15 +1519,13 @@ export class ProjectConfigService implements ProjectConfigStore {
       // else the client's defaults, exactly as it would once saved.
       const { clientType, ...credential } = draftCredential(raw, req);
       const storedThinking = parseThinkingLevels(entry.thinking_levels);
-      const probeThinking = clampThinkingLevel(
-        "low",
-        effectiveThinkingLevels({
-          modelId: req.modelId,
-          ...(clientType ? { clientType } : {}),
-          ...(credential.baseUrl ? { baseUrl: credential.baseUrl } : {}),
-          ...(storedThinking !== undefined ? { thinkingLevels: storedThinking } : {}),
-        }),
-      );
+      const supportedThinking = effectiveThinkingLevels({
+        modelId: req.modelId,
+        ...(clientType ? { clientType } : {}),
+        ...(credential.baseUrl ? { baseUrl: credential.baseUrl } : {}),
+        ...(storedThinking !== undefined ? { thinkingLevels: storedThinking } : {}),
+      });
+      const probeThinking = clampThinkingLevel("low", supportedThinking);
       const llm = new GenerativeModel({
         modelId: req.modelId,
         ...credential,
@@ -1527,6 +1541,7 @@ export class ProjectConfigService implements ProjectConfigStore {
         // The lowest real level, not "none": several reasoning endpoints reject a request
         // that disables thinking outright, and a probe must not fail on the knob it sends.
         ...(probeThinking !== undefined ? { thinkingLevel: probeThinking } : {}),
+        ...(supportedThinking.length === 0 ? { thinkingSummary: false } : {}),
         // Speed mode pairs a raised cap with a prompt that keeps generating (see
         // SPEED_PROBE_PROMPT), so the stream lasts long enough for TTFT/TPS to describe
         // decoding rather than one round trip; the plain connectivity test keeps the
@@ -2514,13 +2529,29 @@ export class ProjectConfigService implements ProjectConfigStore {
     for (const model of catalog.models) {
       if (known.has(model.modelId)) continue;
       known.add(model.modelId);
-      const seededThinking =
-        model.thinkingLevels ?? catalogEntryFor(provider, model.modelId)?.thinkingLevels;
-      const baselineThinking = protocolThinkingLevels(
-        model.modelId,
-        model.clientType,
-        model.baseUrl,
-      );
+      const ownClientType =
+        group?.client_type === undefined ||
+        platformClientType === undefined ||
+        !sameClientType(model.clientType, platformClientType)
+          ? model.clientType
+          : undefined;
+      const ownBaseUrl =
+        group?.base_url === undefined ||
+        platformBaseUrl === undefined ||
+        !sameEndpoint(model.baseUrl, platformBaseUrl)
+          ? model.baseUrl
+          : undefined;
+      const effBaseUrl = ownBaseUrl ?? group?.base_url;
+      const effClientType = ownClientType ?? group?.client_type;
+      const matchesPlatformEndpoint =
+        effBaseUrl !== undefined &&
+        sameEndpoint(effBaseUrl, model.baseUrl) &&
+        effClientType !== undefined &&
+        sameClientType(effClientType, model.clientType);
+      const seededThinking = matchesPlatformEndpoint
+        ? (model.thinkingLevels ?? catalogEntryFor(provider, model.modelId)?.thinkingLevels)
+        : undefined;
+      const baselineThinking = protocolThinkingLevels(model.modelId, effClientType, effBaseUrl);
       const ownThinkingLevels =
         seededThinking !== undefined && !sameThinkingLevels(seededThinking, baselineThinking)
           ? normalizeThinkingLevels(seededThinking)
@@ -2533,16 +2564,8 @@ export class ProjectConfigService implements ProjectConfigStore {
         vision: model.supportsVision,
         pricing: platformPricingTable(model.pricing),
         ...(ownThinkingLevels !== undefined ? { thinking_levels: ownThinkingLevels } : {}),
-        ...(group?.client_type === undefined ||
-        platformClientType === undefined ||
-        !sameClientType(model.clientType, platformClientType)
-          ? { client_type: model.clientType }
-          : {}),
-        ...(group?.base_url === undefined ||
-        platformBaseUrl === undefined ||
-        !sameEndpoint(model.baseUrl, platformBaseUrl)
-          ? { base_url: model.baseUrl }
-          : {}),
+        ...(ownClientType !== undefined ? { client_type: ownClientType } : {}),
+        ...(ownBaseUrl !== undefined ? { base_url: ownBaseUrl } : {}),
       });
     }
 

@@ -135,7 +135,7 @@ client_type = "openai-image"
 
 - `client_type`：自定义端点使用通用协议客户端：`openai-responses`、`ant-messages`、`openai-chat`、`google-genai`（Google 的 generateContent）或 `mmsp`（MMSP 服务器）。Web 对话框能根据 base URL 检测前四种协议。MMSP 需要手动选择。0.4.2 之前的写法 `openai` 是 `openai-chat` 的废弃别名，读取时会规范化。MMSP 的其他客户端类型同样可用：厂商的官方客户端（`openai-official`、`anthropic-official`、`google-official`、`zai-official`、`moonshot-official`、`deepseek-official`、`minimax-official`），以及其余通用客户端（`openai-chat-vllm-adapter`、`openai-embedding`）。`gemini-official` 是 MMSP 0.5.2 之前 `google-official` 的名称，仍然可用，并按原样保留。不设置时，模型 id 路由到它开头的厂商系列（`gpt-`、`text-embedding-`、`claude-`、`gemini-`、`glm-`、`kimi-`、`deepseek-`、`minimax-`）的官方客户端；其他系列的 id 必须设置 `client_type`。
 - `fast_mode`：只持久化 `true`。只有 MMSP 客户端能支持快速模式的模型才会提供这个选项，其他模型会拒绝携带它的请求。见[模型](/models#快速模式)。
-- `thinking_levels`：`["none", "low", "medium", "high", "xhigh", "max"]` 的有序去重子集；`[]` 表示模型不暴露可配置的思考等级。省略时继承解析出的 MMSP 协议默认档位。见[思考等级](/models#思考等级)。
+- `thinking_levels`：`["none", "low", "medium", "high", "xhigh", "max"]` 的有序去重子集；`[]` 表示模型不暴露可配置的思考等级（请求时同时省略 `thinking_level` 与 `thinking_summary`）。省略时，直连官方默认端点继承厂商协议基线（匹配内置模板的 vLLM 模型及 `mistral.ai` 上的 Mistral `magistral` 模型继承对应基线），而通用中转协议（`openai-chat`、`openai-responses`、`ant-messages`、`google-genai`、`mmsp`）与指向自定义 `base_url` 的官方客户端默认均为 `[]`。见[思考等级](/models#思考等级)。
 - `pricing`：这里记的是牌价。正在进行的促销不写入这个文件：服务端把它保存在 `web.db` 里，计算成本时再从牌价中扣除。见[价格与促销](/models#价格与促销)。
 - `base_url`：新建 Project 时，各网关的端点存在其分组上；预置条目只在与分组不同时才存自己的（OpenCode Go 的 Anthropic Messages 条目、custom 里的 Atria Dawn）。使用模型时不会补上缺少的值：直连厂商的条目没有 base URL，请求发往厂商的缺省端点，或它的 `*_BASE_URL` 变量。
 - `api_key`：为空时使用分组密钥，除非条目自己的 `base_url` 与分组的不同 origin（见[分组连接信息](#分组连接信息)）。两者都没有时，只有解析不出 `base_url`、或解析出的是客户端缺省端点时，才使用客户端自己的环境变量（见[供应商凭证变量](#供应商凭证变量)）；其余条目需要自己的或分组的 key。

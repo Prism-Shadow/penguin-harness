@@ -374,7 +374,7 @@ PenguinHarness 升级可能往内置目录里增加预置模型。只要目录�
 
 思考等级决定模型在回答前思考多少，共有六档标准值：`none | low | medium | high | xhigh | max`。
 
-每条模型配置都声明自己支持的档位（`.project_config.toml` 里的 `thinking_levels`、模型弹窗**详细配置**折叠区里的**思考等级**，或 `penguin config model add` 的 `--thinking-levels`）。预置模型按内置目录写入，自定义模型未专门设置时继承其解析出的 MMSP 协议默认档位（不支持配置思考的模型或协议为 `[]`）。只有支持关闭思考的模型才会提供 `none`。
+每条模型配置都声明自己支持的档位（`.project_config.toml` 里的 `thinking_levels`、模型弹窗**详细配置**折叠区里的**思考等级**，或 `penguin config model add` 的 `--thinking-levels`）。预置模型按内置目录写入支持的档位。省略 `thinking_levels` 时，直连官方厂商默认端点继承厂商协议基线（匹配内置聊天模板的 vLLM 模型及 `mistral.ai` 上的 Mistral `magistral` 模型继承对应基线），而通用/中转协议（`openai-chat`、`openai-responses`、`ant-messages`、`google-genai`、`mmsp`）上未收录的自定义模型，以及指向自定义 `base_url` 的官方客户端，默认均为 `[]`（按需显式开启），避免向第三方中转发送猜测的思考参数。`thinking_levels` 为 `[]` 时，`thinking_level` 与 `thinking_summary` 都不会发到线上。在引入 `thinking_levels` 之前创建的 Project 中，尚未写入 `thinking_levels` 的网关预置条目会解析为 `[]`，可在模型弹窗里逐条配置**思考等级**或点击**恢复默认**补齐。只有支持关闭思考的模型才会提供 `none`。
 
 新建 Agent 在 `system_config.yaml` 里不预置 `model.thinking_level`（参见 [Agent 配置](/configuration#agent-配置)）。每次请求按 `Session → Agent → Project [default_chat]` 取第一个已设置的偏好，再按当前模型的 `thinking_levels` 做一次收敛：
 

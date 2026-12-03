@@ -29,6 +29,16 @@ import {
   effectiveThinkingLevels,
   protocolThinkingLevels,
 } from "@prismshadow/penguin-library-model/model-catalog/client-protocols";
+import {
+  MODEL_CATALOG,
+  providerClientType,
+  providerInfo,
+} from "@prismshadow/penguin-library-model/model-catalog/catalog";
+import {
+  catalogModelEntries,
+  presetProviderTable,
+  presetThinkingLevelsFor,
+} from "@prismshadow/penguin-library-model/model-catalog/seed";
 import { planModelSync } from "@prismshadow/penguin-library-machine/models-sync";
 import type {
   ErrorBody,
@@ -72,40 +82,48 @@ async function runConfigModel(args: string[]): Promise<{ out: string; err: strin
 }
 
 describe("protocolThinkingLevels & effectiveThinkingLevels", () => {
-  it("resolves protocol baselines, Mistral host exception, and vLLM profiles", () => {
-    expect(protocolThinkingLevels("custom-resp", "openai-responses")).toEqual([
+  it("defaults generic relays and custom-baseUrl official routes to [], keeps official defaults, vLLM profiles, Mistral host, and explicit opt-in", () => {
+    // Generic / third-party relay protocols default to opt-in `[]`.
+    expect(protocolThinkingLevels("custom-resp", "openai-responses")).toEqual([]);
+    expect(protocolThinkingLevels("custom-chat", "openai-chat")).toEqual([]);
+    expect(protocolThinkingLevels("custom-genai", "google-genai")).toEqual([]);
+    expect(protocolThinkingLevels("custom-ant", "ant-messages")).toEqual([]);
+    expect(protocolThinkingLevels("custom-mmsp", "mmsp")).toEqual([]);
+    expect(protocolThinkingLevels("text-embedding-3-large", "openai-embedding")).toEqual([]);
+
+    // Official vendor clients keep their vendor baseline on unset or official default endpoints,
+    // and fall back to `[]` when pointed at a custom third-party proxy `baseUrl`.
+    expect(protocolThinkingLevels("gpt-6-astra")).toEqual([
       "low",
       "medium",
       "high",
+      "xhigh",
+      "max",
     ]);
-    expect(protocolThinkingLevels("custom-chat", "openai-chat")).toEqual([]);
+    expect(
+      protocolThinkingLevels("gpt-6-astra", "openai-official", "https://api.openai.com/v1/"),
+    ).toEqual(["low", "medium", "high", "xhigh", "max"]);
+    expect(
+      protocolThinkingLevels("gpt-6-astra", "openai-official", "https://proxy.example.com/v1"),
+    ).toEqual([]);
+    expect(
+      protocolThinkingLevels("claude-opus-5-5", "anthropic-official", "https://proxy.example.com"),
+    ).toEqual([]);
+    expect(
+      protocolThinkingLevels(
+        "gemini-4-argon",
+        "google-official",
+        "https://opencode.ai/inference/go/google",
+      ),
+    ).toEqual([]);
+    expect(
+      protocolThinkingLevels("deepseek-flash", "deepseek-official", "https://relay.example.com"),
+    ).toEqual([]);
+
+    // Mistral host exception on `openai-chat` and matched vLLM chat-template profiles.
     expect(
       protocolThinkingLevels("magistral-medium", "openai-chat", "https://api.mistral.ai/v1"),
     ).toEqual(["low", "high", "xhigh", "max"]);
-    expect(protocolThinkingLevels("custom-genai", "google-genai")).toEqual([
-      "low",
-      "medium",
-      "high",
-    ]);
-    expect(protocolThinkingLevels("custom-ant", "ant-messages")).toEqual([
-      "none",
-      "low",
-      "medium",
-      "high",
-      "xhigh",
-      "max",
-    ]);
-    expect(protocolThinkingLevels("custom-mmsp", "mmsp")).toEqual([
-      "none",
-      "low",
-      "medium",
-      "high",
-      "xhigh",
-      "max",
-    ]);
-    expect(protocolThinkingLevels("text-embedding-3-large", "openai-embedding")).toEqual([]);
-
-    // vLLM chat-template profiles
     expect(protocolThinkingLevels("Qwen/Qwen3.5-9B", "openai-chat-vllm-adapter")).toEqual([
       "none",
       "medium",
@@ -123,7 +141,14 @@ describe("protocolThinkingLevels & effectiveThinkingLevels", () => {
       [],
     );
 
-    // Explicit per-row overrides (including `[]`) win over protocol baselines and normalize order.
+    // Explicit user opt-in (including `[]`) wins over protocol baselines and normalizes order.
+    expect(
+      effectiveThinkingLevels({
+        modelId: "custom-resp",
+        clientType: "openai-responses",
+        thinkingLevels: ["high", "low"],
+      }),
+    ).toEqual(["low", "high"]);
     expect(
       effectiveThinkingLevels({
         modelId: "custom-resp",
@@ -133,11 +158,119 @@ describe("protocolThinkingLevels & effectiveThinkingLevels", () => {
     ).toEqual(["none", "low", "xhigh"]);
     expect(
       effectiveThinkingLevels({
-        modelId: "custom-resp",
-        clientType: "openai-responses",
+        modelId: "gpt-6-astra",
+        clientType: "openai-official",
         thinkingLevels: [],
       }),
     ).toEqual([]);
+  });
+
+  it("preserves exact thinkingLevels on every seeded catalog reasoning model and does not seed onto custom proxies", () => {
+    const groups = presetProviderTable();
+    const seeded = catalogModelEntries(groups);
+    for (let i = 0; i < MODEL_CATALOG.length; i += 1) {
+      const cat = MODEL_CATALOG[i]!;
+      const row = seeded[i]!;
+      const group = groups[row.provider];
+      const resolved = effectiveThinkingLevels({
+        modelId: row.model_id,
+        clientType: row.client_type ?? group?.client_type,
+        baseUrl: row.base_url ?? group?.base_url,
+        ...(row.thinking_levels !== undefined ? { thinkingLevels: row.thinking_levels } : {}),
+      });
+      if (cat.thinkingLevels !== undefined) {
+        expect(resolved, `${cat.provider}/${cat.modelId}`).toEqual([...cat.thinkingLevels]);
+      } else {
+        expect(resolved, `${cat.provider}/${cat.modelId}`).toEqual([]);
+      }
+      // Also verify every catalog model routed through a gateway/custom-endpoint retains explicit tiers.
+      const ct = cat.clientType ?? providerClientType(cat.provider);
+      const bu = cat.baseUrl ?? providerInfo(cat.provider)?.gatewayBaseUrl;
+      if (cat.provider === "opencode-go" && cat.modelId === "gemini-4-argon") {
+        expect(row.thinking_levels).toEqual(["low", "medium", "high"]);
+        expect(protocolThinkingLevels(cat.modelId, ct, bu)).toEqual([]);
+      }
+    }
+
+    // Spot-check key gateway/relay reasoning presets explicitly so deleting declarations cannot pass.
+    const resolvedByKey = new Map<string, readonly string[]>();
+    for (let i = 0; i < MODEL_CATALOG.length; i += 1) {
+      const cat = MODEL_CATALOG[i]!;
+      const row = seeded[i]!;
+      const group = groups[row.provider];
+      resolvedByKey.set(
+        `${cat.provider}/${cat.modelId}`,
+        effectiveThinkingLevels({
+          modelId: row.model_id,
+          clientType: row.client_type ?? group?.client_type,
+          baseUrl: row.base_url ?? group?.base_url,
+          ...(row.thinking_levels !== undefined ? { thinkingLevels: row.thinking_levels } : {}),
+        }),
+      );
+    }
+    expect(resolvedByKey.get("openrouter/google/gemini-4-argon")).toEqual([
+      "low",
+      "medium",
+      "high",
+    ]);
+    expect(resolvedByKey.get("opencode-go/gemini-4-argon")).toEqual(["low", "medium", "high"]);
+    expect(resolvedByKey.get("opencode-go/claude-haiku-5-5")).toEqual([
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+    expect(resolvedByKey.get("tokendance/hy4")).toEqual(["low", "medium", "high"]);
+    expect(resolvedByKey.get("custom/Atria-Dawn")).toEqual([
+      "none",
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+
+    // Re-adding a catalog model pointed at a third-party proxy or different routed client does not
+    // auto-seed vendor tiers; supported aliases routing to the same client still match.
+    expect(
+      presetThinkingLevelsFor(
+        "openai",
+        "gpt-6-luna",
+        "openai-official",
+        "https://proxy.example.com/v1",
+      ),
+    ).toBeUndefined();
+    expect(presetThinkingLevelsFor("openai", "gpt-6-astra", "ant-messages")).toBeUndefined();
+    expect(
+      presetThinkingLevelsFor("openrouter", "google/gemini-4-argon", "openai-responses"),
+    ).toBeUndefined();
+    expect(
+      presetThinkingLevelsFor(
+        "openrouter",
+        "google/gemini-4-argon",
+        "openai-responses",
+        "https://proxy.example.com/v1",
+      ),
+    ).toBeUndefined();
+    expect(
+      presetThinkingLevelsFor(
+        "opencode-go",
+        "gemini-4-argon",
+        "gemini-official",
+        "https://opencode.ai/inference/go/google",
+      ),
+    ).toEqual(["low", "medium", "high"]);
+    // Pointed at its catalog endpoint, OpenRouter's reasoning preset seeds its explicit tiers.
+    expect(
+      presetThinkingLevelsFor(
+        "openrouter",
+        "google/gemini-4-argon",
+        "openai-responses",
+        "https://openrouter.ai/api/v1",
+      ),
+    ).toEqual(["low", "medium", "high"]);
   });
 });
 
@@ -217,7 +350,7 @@ describe("PRFC-0040 server HTTP & CLI thinking capabilities", () => {
     expect(hybrid2.configuredThinkingLevels).toEqual(["none", "low", "high"]);
     expect(hybrid2.thinkingLevels).toEqual(["none", "low", "high"]);
 
-    // `thinkingLevels: null` deletes `thinking_levels` from `.project_config.toml` and restores protocol baseline.
+    // `thinkingLevels: null` deletes `thinking_levels` from `.project_config.toml` and restores protocol baseline (`[]` on `openai-responses`).
     const put3 = await owner.put(`/api/projects/${projectId}/models`, {
       models: [
         {
@@ -232,7 +365,7 @@ describe("PRFC-0040 server HTTP & CLI thinking capabilities", () => {
     expect(put3.status).toBe(200);
     const hybrid3 = ((await put3.json()) as ModelsResponse).models[0]!;
     expect(hybrid3.configuredThinkingLevels).toBeUndefined();
-    expect(hybrid3.thinkingLevels).toEqual(["low", "medium", "high"]);
+    expect(hybrid3.thinkingLevels).toEqual([]);
     expect(hybrid3.supportsThinkingOff).toBe(false);
 
     const tomlPath = path.join(t.root, "projects", projectId, ".project_config.toml");

@@ -66,6 +66,13 @@ export interface GenerativeModelConfig {
   /** Construction-time default thinking level; a per-request `GenerativeModelParameters.thinkingLevel` overrides it for that request. */
   thinkingLevel?: ThinkingLevelName;
   /**
+   * Whether to request thought summaries (`UniConfig.thinking_summary`). Defaults to `true`
+   * (omitted → requested). Set to `false` when the active model exposes no thinking levels
+   * (`thinking_levels: []`) so `thinking_summary` stays off the wire and third-party relays
+   * (e.g. `ant-messages`) never synthesize an adaptive thinking block.
+   */
+  thinkingSummary?: boolean;
+  /**
    * Idle budget (ms) for an LLM Request: the longest wait for the NEXT upstream event, not a
    * cap on the request's total duration — the timer runs only while awaiting upstream, resets
    * on every event, and excludes consumer-side time (yielding, approvals, Trace writes). It

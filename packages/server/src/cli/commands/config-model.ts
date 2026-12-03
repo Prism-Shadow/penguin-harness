@@ -214,7 +214,7 @@ export function registerConfigModelCommand(model: Command, t: Messages): void {
                 provider,
                 modelId,
                 used.clientType,
-                patch.base_url === null ? undefined : (patch.base_url ?? used.baseUrl),
+                patch.base_url === null ? group?.baseUrl : (patch.base_url ?? used.baseUrl),
               )
             : undefined;
       const cfg = await addModel(

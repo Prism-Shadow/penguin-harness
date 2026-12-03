@@ -285,7 +285,7 @@ describe("ModelsPage ModelDialog thinking capability editor", () => {
       displayName: "Atlas",
       contextWindow: 128_000,
       clientType: "openai-responses",
-      thinkingLevels: ["low", "medium", "high"],
+      thinkingLevels: [],
       supportsThinkingOff: false,
       credential: { baseUrl: "https://atlas.example/v1" },
       effective: { baseUrlSource: "model", clientTypeSource: "model", apiKeySource: "none" },
@@ -302,7 +302,8 @@ describe("ModelsPage ModelDialog thinking capability editor", () => {
     expect("thinkingLevels" in server1.puts[0]!.models[0]!).toBe(false);
     await unmountAll();
 
-    // 2. Toggling `"none"` on and `"medium"` off inside Details writes canonical `["none", "low", "high"]`.
+    // 2. Opting in on a custom `openai-responses` model (baseline `[]`): toggling `"high"` and
+    // `"low"` on inside Details writes canonical `["low", "high"]`.
     const server2 = await mountModels([baseModel]);
     await click(card("Atlas")!);
     await waitFor(() => dialogs().length === 1);
@@ -317,11 +318,11 @@ describe("ModelsPage ModelDialog thinking capability editor", () => {
         (cb) => cb.closest("label")?.textContent?.trim() === labelText,
       )!;
     };
-    await click(checkboxFor("none"));
-    await click(checkboxFor("medium"));
+    await click(checkboxFor("high"));
+    await click(checkboxFor("low"));
     await click(button(en.common.save));
     await waitFor(() => server2.puts.length === 1);
-    expect(server2.puts[0]!.models[0]!.thinkingLevels).toEqual(["none", "low", "high"]);
+    expect(server2.puts[0]!.models[0]!.thinkingLevels).toEqual(["low", "high"]);
     await unmountAll();
 
     // 3. On a row with `configuredThinkingLevels`, clicking `Reset to protocol default` sends `thinkingLevels: null`.

@@ -12,14 +12,14 @@ Implemented per-model thinking capability declarations, single-pass preference r
 
 ## Catalog and configuration
 
-- Added `thinking_levels` (`"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"`) to `.project_config.toml` `[[models]]` entries, `GET` / `PUT /models`, and machine model synchronization.
-- Populated `thinkingLevels` across built-in catalog presets to distinguish non-thinking (`[]`), mandatory-thinking, and toggleable-thinking models, falling back to `protocolThinkingLevels` when custom models omit `thinking_levels` or use a non-catalog `clientType`.
+- Added `thinking_levels` (`"none"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"`) to `.project_config.toml` `[[models]]` entries, `GET` / `PUT /models`, and machine model synchronization.
+- Populated explicit `thinkingLevels` across built-in catalog reasoning presets to distinguish non-thinking (`[]`), mandatory-thinking, and toggleable-thinking models; direct official vendor endpoints, matched vLLM chat-template profiles, and Mistral `magistral` on `mistral.ai` inherit their baselines, while uncataloged models on generic relay protocols (`openai-chat`, `openai-responses`, `ant-messages`, `google-genai`, `mmsp`) and official clients pointed at a custom `base_url` default to `[]` (opt-in). Existing Projects with gateway presets seeded before `thinking_levels` resolve those rows to `[]` until configured per model or reset with **Restore defaults**.
 
 ## Runtime resolution and session persistence
 
-- Resolved the first configured thinking preference across `Session -> Agent -> Project` and clamped it once against the active model's supported set (`clampThinkingLevel`), without falling back to lower tiers when `"none"` clamps to the lowest mandatory level or when positive levels clamp to `undefined` on non-thinking models.
+- Resolved the first configured thinking preference across `Session -> Agent -> Project` and clamped it once against the active model's supported set (`clampThinkingLevel`), without falling back to lower tiers when `"none"` clamps to `undefined` on mandatory-thinking models or when positive levels clamp to `undefined` on non-thinking models.
 - Persisted distinct session pin states in SQLite, kernel trace records, and HTTP/AMSP payloads for unpinned (`undefined`), explicit thinking suppression (`"none"` / `thinkingSuppressed`), and subagent parent-inheritance overrides (`"inherit"` / `thinkingInherited`).
-- Deferred session pin clamping across compacting model switches until outgoing-model summarization committed, kept the `run_subagent` tool schema static, and omitted wire `thinkingLevel` when a live pin cleared a construction default.
+- Deferred session pin clamping across compacting model switches until outgoing-model summarization committed, kept the `run_subagent` tool schema static, omitted wire `thinking_level` when a live pin cleared a construction default, and omitted both `thinking_level` and `thinking_summary` on the wire for models with `thinking_levels: []`.
 
 ## Web, workbench, CLI, and documentation
 

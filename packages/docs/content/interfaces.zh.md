@@ -160,6 +160,7 @@ interface GenerativeModelConfig {
   maxTokens?: number;
   fastMode?: boolean;              // per-model fast mode (MMSP fast_mode; premium faster tier), off by default
   thinkingLevel?: ThinkingLevelName;   // construction default (a per-request parameter can override); "none" | "low" | "medium" | "high" | "xhigh" | "max"
+  thinkingSummary?: boolean;       // request thought summaries (default true); false omits thinking_summary on non-thinking models (thinking_levels: [])
   requestTimeoutMs?: number;       // Request idle budget: the longest wait for the next upstream event, default 600000; <=0 disables
   sessionId?: string;              // the Session's id, sent only to endpoints whose attribution header names the conversation
   toolCallIds?: ToolCallIdAllocator;   // Session-level tool_call_id registry (pass the same instance across compaction)
@@ -179,7 +180,7 @@ interface GenerativeModelConfig {
 - `stop` 事件带来这次请求的 Token 用量和结束原因。结束原因为 `length`（在输出上限处被截断）的响应以 `retryable` 结束，`errorCode` 为 `output_truncated`；结束原因为 `unknown` 的响应同样以 `retryable` 结束，错误码为 `malformed`。两者都会移出有状态的历史，并照常计量。没有收到 `stop` 事件就中断的流按 `retryable` 处理。
 - 请求提前结束时仍在流式输出的条目，以已到达的内容收束；这样收束的工具调用以 `markInterruptedToolCall` 标记。
 
-**思考摘要。** 每次请求都会向网关索取思考摘要（`thinking_summary`）。没有供应商会拒绝这个标记：对没有这项能力的模型家族，网关直接丢弃它；Claude 家族则把它理解为摘要式思考。除了让读者看到模型如何推理，它还能让推理阶段持续有事件到达。
+**思考摘要。** 请求默认向网关索取思考摘要（`thinking_summary`），但 `thinkingSummary` 为 `false` 时省略该字段（`Agent` 对 `thinking_levels` 为 `[]` 的模型将其设为 `false`，避免 `ant-messages` 等第三方中转为非思考模型合成 `thinking` 请求块）。索取时，对没有这项能力的模型家族，网关直接丢弃它；Claude 家族则把它理解为摘要式思考。除了让读者看到模型如何推理，它还能让推理阶段持续有事件到达。
 
 **空闲超时。** `requestTimeoutMs` 度量的正是这些事件。计时器只在等待下一个上游事件时运行，每收到一个事件就重置一次。产出、审批、Trace 写入这些消费侧耗时一律不计。它限制的是静默时长，不是响应长度。
 
