@@ -229,6 +229,9 @@ export function builtinBrowserRoutes(
       throw adminRequired();
     }
     if (lookup === undefined || projectId === undefined) return null;
+    // Being an admin is not access to every Project: the Project must be the caller's, owned or
+    // granted, as for this server's own Sessions — before any machine is asked about it.
+    deps.resourceAccess?.access.requireProjectAccess(c.var.user.userId, projectId);
     return lookup(projectId, sessionId, named);
   };
   const sessionNotFound = () => new HttpError(404, "session_not_found", "Session is unavailable.");
