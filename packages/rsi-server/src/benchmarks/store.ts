@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { isUtf8 } from "node:buffer";
 import fs from "node:fs";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -38,6 +39,15 @@ export interface BenchmarkCaseSummary {
   workspace_files: string[];
 }
 
+export interface BenchmarkWorkspaceFile {
+  rel_path: string;
+  encoding: "utf8" | "base64" | null;
+  content: string;
+  bytes: number;
+  /** True when the file exceeded the per-file or total content cap. */
+  truncated?: boolean;
+}
+
 export interface BenchmarkSummary {
   benchmark_id: string;
   project_id: string;
@@ -67,6 +77,8 @@ export type BenchmarkImportPayload = OfficialBenchmarkImportPayload | Pr48Benchm
 
 const SPLIT_FILE = "split.json";
 const EXPERIMENTS_SIDECAR_DIR = "experiments";
+const MAX_WORKSPACE_FILE_BYTES = 256 * 1024;
+const MAX_WORKSPACE_TOTAL_BYTES = 2 * 1024 * 1024;
 
 function defaultSplit(caseIds: readonly string[], nowIso: string): BenchmarkSplit {
   const ordered = [...caseIds].sort();
@@ -364,6 +376,7 @@ export class BenchmarkStore {
   ): Promise<{
     benchmark_id: string;
     case: BenchmarkCaseSummary;
+    workspace: BenchmarkWorkspaceFile[];
     evaluations: Array<{
       time: string;
       version: number | string;
@@ -394,7 +407,12 @@ export class BenchmarkStore {
         },
       ];
     });
-    return { benchmark_id: benchmarkId, case: found, evaluations: caseEvals };
+    return {
+      benchmark_id: benchmarkId,
+      case: found,
+      workspace: await readCaseWorkspace(this.benchDir(projectId, benchmarkId), caseId),
+      evaluations: caseEvals,
+    };
   }
 
   async readSplit(projectId: string, benchmarkId: string): Promise<BenchmarkSplit> {
@@ -571,6 +589,58 @@ async function readCaseSummary(benchDir: string, caseId: string): Promise<Benchm
     rubric,
     workspace_files: workspaceFiles.sort(),
   };
+}
+
+async function readCaseWorkspace(
+  benchDir: string,
+  caseId: string,
+): Promise<BenchmarkWorkspaceFile[]> {
+  const workspaceDir = path.join(benchDir, caseId, "workspace");
+  if (!fs.existsSync(workspaceDir)) return [];
+  const relFiles: string[] = [];
+  await collectRelFiles(workspaceDir, "", relFiles);
+  const files: BenchmarkWorkspaceFile[] = [];
+  let total = 0;
+  for (const rel of relFiles.sort()) {
+    const full = path.join(workspaceDir, ...rel.split("/"));
+    const info = await stat(full);
+    if (!info.isFile()) continue;
+    if (info.size > MAX_WORKSPACE_FILE_BYTES || total + info.size > MAX_WORKSPACE_TOTAL_BYTES) {
+      const encodedBytes = Math.ceil(info.size / 3) * 4;
+      total += encodedBytes;
+      files.push({
+        rel_path: rel,
+        encoding: null,
+        content: "",
+        bytes: info.size,
+        truncated: true,
+      });
+      continue;
+    }
+    const bytes = await readFile(full);
+    const utf8 = isUtf8(bytes);
+    const content = utf8 ? bytes.toString("utf8") : bytes.toString("base64");
+    const encodedBytes = Buffer.byteLength(content, "utf8");
+    if (total + encodedBytes > MAX_WORKSPACE_TOTAL_BYTES) {
+      total += encodedBytes;
+      files.push({
+        rel_path: rel,
+        encoding: null,
+        content: "",
+        bytes: bytes.length,
+        truncated: true,
+      });
+      continue;
+    }
+    total += encodedBytes;
+    files.push({
+      rel_path: rel,
+      encoding: utf8 ? "utf8" : "base64",
+      content,
+      bytes: bytes.length,
+    });
+  }
+  return files;
 }
 
 async function readOptionalText(filePath: string): Promise<string> {

@@ -5,12 +5,15 @@
  *   GET /admin/v1/proof-keys without leaking private keys.
  * - Given symmetric high-scoring evaluations with full 5-domain coverage and runs_per_case >= 2,
  *   issueVerificationProof issues an Ed25519-signed approved Proof verified by rsi-protocol;
- *   draft benchmarks, runs < 2, asymmetric sessions, incomplete coverage, and unacknowledged
- *   regressions are refused, while a complete override issues override_by_user.
+ *   draft benchmarks, runs < 2, asymmetric sessions/domains, missing per-case runs, incomplete
+ *   runtime, incomplete coverage, and unacknowledged regressions are refused, while a complete
+ *   override issues override_by_user.
  * - Given an official Benchmark package or a PR #48 legacy package (0..1 scale), BenchmarkStore
  *   stores official benchmark_config.toml + CASE-* + scoreboard.yaml (0..100), writes .rsi/
  *   sidecars without changing computeBenchmarkContentSha256, and forbids executable scripts
  *   like eval/run_eval.mjs.
+ * - Benchmark case detail returns initial workspace content as UTF-8 or base64 with byte counts,
+ *   marking files over the per-file/total cap as truncated.
  */
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
@@ -389,6 +392,55 @@ describe("official BenchmarkStore and PR #48 converter", () => {
         () => false,
       ),
     ).rejects.toBeInstanceOf(BenchmarkError);
+  });
+
+  it("returns initial workspace files with encoding, binary fallback, and caps", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "rsi-bench-"));
+    dirs.push(dir);
+    const store = new BenchmarkStore(dir);
+    const binary = Buffer.from([0xff, 0x00, 0xfe]).toString("base64");
+    const large = "x".repeat(300 * 1024);
+    await store.importBenchmark(
+      "p1",
+      {
+        format: "official",
+        benchmark_id: "bench-workspace",
+        files: [
+          {
+            rel_path: "benchmark_config.toml",
+            content:
+              'id = "bench-workspace"\ntitle = "Workspace"\nstatus = "published"\nruns = 2\n',
+          },
+          { rel_path: "CASE-001-a/statement/README.md", content: "Task\n" },
+          { rel_path: "CASE-001-a/workspace/notes.txt", content: "hello\n" },
+          { rel_path: "CASE-001-a/workspace/blob.bin", encoding: "base64", content: binary },
+          { rel_path: "CASE-001-a/workspace/large.txt", content: large },
+        ],
+      },
+      NOW.toISOString(),
+      () => false,
+    );
+
+    const detail = await store.getCaseDetail("p1", "bench-workspace", "CASE-001-a");
+    expect(detail.workspace).toContainEqual({
+      rel_path: "notes.txt",
+      encoding: "utf8",
+      content: "hello\n",
+      bytes: 6,
+    });
+    expect(detail.workspace).toContainEqual({
+      rel_path: "blob.bin",
+      encoding: "base64",
+      content: binary,
+      bytes: 3,
+    });
+    expect(detail.workspace).toContainEqual({
+      rel_path: "large.txt",
+      encoding: null,
+      content: "",
+      bytes: 300 * 1024,
+      truncated: true,
+    });
   });
 
   it("rejects invalid official file content, encoding, and too many files", async () => {
