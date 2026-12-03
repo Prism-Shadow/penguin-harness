@@ -4,6 +4,7 @@
 
 - Feature Name: `canonical-api-routing`
 - Start Date: 2026-12-01
+- Category: Harness / Runtime
 - Related: [PRFC-0029](PRFC-0029-resource-identity.md), [PRFC-0031](PRFC-0031-api-transport.md)
 
 ## Summary

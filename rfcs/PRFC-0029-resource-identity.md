@@ -4,6 +4,7 @@
 
 - Feature Name: `resource-identity`
 - Start Date: 2026-12-01
+- Category: Harness / Runtime
 - Related: [PRFC-0023](PRFC-0023-harness-meta.md), [PRFC-0030](PRFC-0030-canonical-api-routing.md), [PRFC-0031](PRFC-0031-api-transport.md)
 
 ## Summary

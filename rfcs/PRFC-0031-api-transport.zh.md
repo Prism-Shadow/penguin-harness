@@ -4,6 +4,7 @@
 
 - Feature Name: `api-transport`
 - Start Date: 2026-12-01
+- Category: Harness / Runtime
 - Related: [PRFC-0029](PRFC-0029-resource-identity.zh.md), [PRFC-0030](PRFC-0030-canonical-api-routing.zh.md)
 
 ## Summary
