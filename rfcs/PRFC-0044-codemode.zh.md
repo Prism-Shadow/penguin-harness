@@ -4,6 +4,7 @@
 
 - Feature Name: `codemode-sandbox`
 - Start Date: 2026-11-29
+- Category: Harness / Agent
 - Related: [PRFC-0001 Module](./PRFC-0001-module.zh.md), [PRFC-0002 HMR](./PRFC-0002-hmr.zh.md), [PRFC-0003 Plugin](./PRFC-0003-plugin.zh.md), [PRFC-0009 Agent Sandbox](./PRFC-0009-sandbox.zh.md), [PRFC-0015 Agent State](./PRFC-0015-agent-state.zh.md), [PRFC-0018 AMSP and Agent API](./PRFC-0018-amsp.zh.md), [PRFC-0019 RSI Toolkits](./PRFC-0019-rsi-toolkits.zh.md), [PRFC-0020 Agent Workbench](./PRFC-0020-agent-workbench.zh.md), [PRFC-0021 Distro Channels](./PRFC-0021-distros.zh.md), [PRFC-0022 RFC Invariant](./PRFC-0022-rfc-invariant.zh.md), [PRFC-0024 CLI Modules](./PRFC-0024-cli-modules.zh.md)
 
 ## Summary
