@@ -3,6 +3,7 @@
 - **Date:** 2026-12-03
 - **Type:** feature
 - **Scope:** `landing`
+- **PR:** [#2043](https://github.com/Prism-Shadow/penguin-harness/pull/2043)
 - **Issue:** [Community #156](https://github.com/Prism-Shadow/penguin-harness-community/issues/156)
 
 [中文版](2026-12-03-frontierharness-comparison.zh.md)
