@@ -1,0 +1,155 @@
+/**
+ * OpenAI-compatible experiment model client:
+ * - Given a JSON chat completion, completeJson returns the parsed object and sends model/messages.
+ * - Given fenced JSON content, it still parses; given non-2xx, non-JSON, or invalid content, it fails.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { resolveConfig } from "../src/config.js";
+import { createExperimentModelClient } from "../src/experiments/model/client.js";
+
+function response(content: string, status = 200): Response {
+  return new Response(JSON.stringify({ choices: [{ message: { content } }] }), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe("experiment model client", () => {
+  it("posts the model and messages and parses JSON content", async () => {
+    const requests: Array<{ url: string; init: RequestInit }> = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      requests.push({ url, init });
+      return response('{"score":80,"reason":"ok"}');
+    });
+    const client = createExperimentModelClient({
+      url: "http://model.local/v1",
+      model: "judge",
+      apiKey: "secret",
+      timeoutMs: 5_000,
+    });
+
+    await expect(
+      client.completeJson<{ score: number; reason: string }>({
+        system: "grade",
+        user: "case",
+      }),
+    ).resolves.toEqual({ score: 80, reason: "ok" });
+
+    expect(requests[0]?.url).toBe("http://model.local/v1/chat/completions");
+    expect(requests[0]?.init.headers).toMatchObject({
+      authorization: "Bearer secret",
+      "content-type": "application/json",
+    });
+    expect(JSON.parse(String(requests[0]?.init.body))).toMatchObject({
+      model: "judge",
+      messages: [
+        { role: "system", content: "grade" },
+        { role: "user", content: "case" },
+      ],
+    });
+  });
+
+  it("does not append chat/completions twice", async () => {
+    let calledUrl = "";
+    vi.stubGlobal("fetch", async (url: string) => {
+      calledUrl = url;
+      return response('{"score":90}');
+    });
+    const client = createExperimentModelClient({
+      url: "http://model.local/v1/chat/completions",
+      model: "judge",
+      timeoutMs: 5_000,
+    });
+    await client.completeJson({ system: "s", user: "u" });
+    expect(calledUrl).toBe("http://model.local/v1/chat/completions");
+  });
+
+  it("accepts fenced JSON content", async () => {
+    vi.stubGlobal("fetch", async () => response('```json\n{"score":90}\n```'));
+    const client = createExperimentModelClient({
+      url: "http://model.local",
+      model: "judge",
+      timeoutMs: 5_000,
+    });
+    await expect(client.completeJson({ system: "s", user: "u" })).resolves.toEqual({ score: 90 });
+  });
+
+  it("fails on a non-2xx response", async () => {
+    vi.stubGlobal("fetch", async () => new Response("nope", { status: 502 }));
+    const client = createExperimentModelClient({
+      url: "http://model.local",
+      model: "judge",
+      timeoutMs: 5_000,
+    });
+    await expect(client.completeJson({ system: "s", user: "u" })).rejects.toThrow(/HTTP 502/);
+  });
+
+  it("fails on a non-JSON HTTP body", async () => {
+    vi.stubGlobal("fetch", async () => new Response("not json", { status: 200 }));
+    const client = createExperimentModelClient({
+      url: "http://model.local",
+      model: "judge",
+      timeoutMs: 5_000,
+    });
+    await expect(client.completeJson({ system: "s", user: "u" })).rejects.toThrow(
+      /non-JSON HTTP body/,
+    );
+  });
+
+  it("fails on invalid JSON content", async () => {
+    vi.stubGlobal("fetch", async () => response("not json"));
+    const client = createExperimentModelClient({
+      url: "http://model.local",
+      model: "judge",
+      timeoutMs: 5_000,
+    });
+    await expect(client.completeJson({ system: "s", user: "u" })).rejects.toThrow(
+      /invalid JSON content/,
+    );
+  });
+
+  it("fails when the completion has no message content", async () => {
+    vi.stubGlobal(
+      "fetch",
+      async () => new Response(JSON.stringify({ choices: [] }), { status: 200 }),
+    );
+    const client = createExperimentModelClient({
+      url: "http://model.local",
+      model: "judge",
+      timeoutMs: 5_000,
+    });
+    await expect(client.completeJson({ system: "s", user: "u" })).rejects.toThrow(
+      /no message content/,
+    );
+  });
+
+  it("reads model settings from env and rejects a sub-second timeout", () => {
+    const previous = {
+      url: process.env.RSI_EXPERIMENT_MODEL_URL,
+      key: process.env.RSI_EXPERIMENT_MODEL_API_KEY,
+      model: process.env.RSI_EXPERIMENT_MODEL,
+    };
+    process.env.RSI_EXPERIMENT_MODEL_URL = "http://model.local/v1";
+    process.env.RSI_EXPERIMENT_MODEL_API_KEY = "env-secret";
+    process.env.RSI_EXPERIMENT_MODEL = "env-judge";
+    try {
+      expect(resolveConfig({})).toMatchObject({
+        experimentModelUrl: "http://model.local/v1",
+        experimentModelApiKey: "env-secret",
+        experimentModel: "env-judge",
+      });
+      expect(() => resolveConfig({ experimentModelTimeoutMs: 10 })).toThrow(/>= 1000/);
+    } finally {
+      if (previous.url === undefined) delete process.env.RSI_EXPERIMENT_MODEL_URL;
+      else process.env.RSI_EXPERIMENT_MODEL_URL = previous.url;
+      if (previous.key === undefined) delete process.env.RSI_EXPERIMENT_MODEL_API_KEY;
+      else process.env.RSI_EXPERIMENT_MODEL_API_KEY = previous.key;
+      if (previous.model === undefined) delete process.env.RSI_EXPERIMENT_MODEL;
+      else process.env.RSI_EXPERIMENT_MODEL = previous.model;
+    }
+  });
+});

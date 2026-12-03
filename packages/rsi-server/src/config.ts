@@ -18,6 +18,10 @@ export interface RsiServerConfig {
   gcTtlDays: number;
   gcIntervalMs: number;
   experimentDriversModule?: string;
+  experimentModelUrl?: string;
+  experimentModelApiKey?: string;
+  experimentModel?: string;
+  experimentModelTimeoutMs: number;
 }
 
 export interface RsiServerOptions {
@@ -34,6 +38,10 @@ export interface RsiServerOptions {
   gcTtlDays?: number;
   gcIntervalMs?: number;
   experimentDriversModule?: string;
+  experimentModelUrl?: string;
+  experimentModelApiKey?: string;
+  experimentModel?: string;
+  experimentModelTimeoutMs?: number;
 }
 
 const DEFAULT_HOST = "127.0.0.1";
@@ -127,6 +135,18 @@ export function resolveConfig(opts: RsiServerOptions = {}): RsiServerConfig {
     opts.experimentDriversModule ?? envString("RSI_EXPERIMENT_DRIVERS_MODULE");
   const experimentDriversModule =
     rawDriversModule === undefined ? undefined : path.resolve(rawDriversModule);
+  const experimentModelUrl = opts.experimentModelUrl ?? envString("RSI_EXPERIMENT_MODEL_URL");
+  const experimentModelApiKey =
+    opts.experimentModelApiKey ?? envString("RSI_EXPERIMENT_MODEL_API_KEY");
+  const experimentModel = opts.experimentModel ?? envString("RSI_EXPERIMENT_MODEL");
+  const experimentModelTimeoutMs = parseIntMin(
+    opts.experimentModelTimeoutMs ?? envString("RSI_EXPERIMENT_MODEL_TIMEOUT_MS"),
+    opts.experimentModelTimeoutMs !== undefined
+      ? "experimentModelTimeoutMs"
+      : "RSI_EXPERIMENT_MODEL_TIMEOUT_MS",
+    1_000,
+    120_000,
+  );
   return {
     host,
     port,
@@ -141,5 +161,9 @@ export function resolveConfig(opts: RsiServerOptions = {}): RsiServerConfig {
     gcTtlDays,
     gcIntervalMs,
     ...(experimentDriversModule !== undefined ? { experimentDriversModule } : {}),
+    ...(experimentModelUrl !== undefined ? { experimentModelUrl } : {}),
+    ...(experimentModelApiKey !== undefined ? { experimentModelApiKey } : {}),
+    ...(experimentModel !== undefined ? { experimentModel } : {}),
+    experimentModelTimeoutMs,
   };
 }
