@@ -99,6 +99,7 @@ import {
   isConversationAgent,
   apiErrorText,
   useDocumentTitle,
+  usePaneFocus,
   bulkOutcome,
   failedList,
   firstFailure,
@@ -253,6 +254,7 @@ export function pluginUpdatePlan(
 
 export function PluginsPage() {
   useDocumentTitle(S.nav.plugins);
+  const paneFocused = usePaneFocus();
   const navigate = useNavigate();
   const { locale } = useLocale();
   const { user } = useAuth();
@@ -1248,11 +1250,14 @@ export function PluginsPage() {
       layout: layout === "list" ? "row" : "cover",
       currentAgentId: current?.key,
       // The first row of that name, should two packages share one: one detail at a time.
-      detailOpen: row === openRow,
+      // Only open while this page owns focus: `<PageSlot>` hides inactive pages inside React
+      // `<Activity mode="hidden">`, which does not hide modals portaled to `document.body`.
+      detailOpen: paneFocused && row === openRow,
       onDetailOpenChange: (open) => (open ? openDetail(row) : closeDetail()),
       art: artOf(market, row),
       selected: isSelected(market, row),
-      onOpenApp: (appId) => void navigate(appWindowPath(appId)),
+      onOpenApp: (appId) =>
+        void navigate(appWindowPath(appId), { replace: openName !== null && openedHere }),
       row,
       status: statusOf(row),
       usage: usages.get(row.key) ?? null,
@@ -1730,7 +1735,7 @@ export function PluginsPage() {
         </p>
       )}
       {/* The plugin a link names, when its card is not in the grid: its dialogs alone. */}
-      {openRow !== undefined && !visible.includes(openRow) && (
+      {paneFocused && openRow !== undefined && !visible.includes(openRow) && (
         <PluginCard key={`open:${openRow.key}`} {...cardProps(openRow)} surface="none" />
       )}
 

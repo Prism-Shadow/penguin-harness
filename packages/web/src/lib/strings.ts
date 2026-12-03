@@ -3777,7 +3777,7 @@ export const zh = {
     showIncompatible: "显示全部",
     /** The ranking beside the grid: its heading, its two boards, and each figure in full words. */
     openApp: "打开",
-    openAppHint: "在应用中心打开",
+    openAppHint: "打开工作台",
     /** The detail's sections: its screenshots, what it installs, and its quick start. */
     detailScreenshots: "截图",
     detailIncludes: "包含内容",

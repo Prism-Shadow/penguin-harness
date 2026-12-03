@@ -3607,7 +3607,7 @@ export const en: Strings = {
     showIncompatible: "Show all",
     /** The ranking beside the grid: its heading, its two boards, and each figure in full words. */
     openApp: "Open",
-    openAppHint: "Open in the App Center",
+    openAppHint: "Open workbench",
     /** The detail's sections: its screenshots, what it installs, and its quick start. */
     detailScreenshots: "Screenshots",
     detailIncludes: "What it installs",
