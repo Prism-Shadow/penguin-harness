@@ -7,6 +7,7 @@
 
 - Feature Name: `telemetry`
 - Start Date: 2026-09-03
+- Category: Harness / Observability
 - PRFC PR: [Prism-Shadow/penguin-harness-design#113](https://github.com/Prism-Shadow/penguin-harness-design/pull/113)
 - Implementation PR: Not started
 - Dependencies: PRFC-0001 "Module", PRFC-0005 "Depend on mechanisms, not implementations"
