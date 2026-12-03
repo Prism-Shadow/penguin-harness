@@ -11,6 +11,7 @@ import { NodeStreamableHTTPServerTransport } from "@modelcontextprotocol/node";
 import { z } from "zod";
 import { VERSION } from "../src/index.js";
 import { Environment } from "../src/environment/index.js";
+import { createCodemodeToolDefinition } from "../src/environment/tools/codemode.js";
 import { rmEventually } from "./rm-eventually.js";
 import { McpToolProvider, renderCallToolResult } from "../src/environment/mcp/provider.js";
 import { Session } from "../src/session.js";
@@ -972,6 +973,29 @@ describe("Session first-run bootstrap events", () => {
       expect(provider.connectResults()[0]).toMatchObject({ server: "fx", status: "completed" });
     } finally {
       await provider.close();
+    }
+  });
+
+  it("refreshes the CodeMode catalog after a cancelled MCP discovery reconnects", async () => {
+    const env = new Environment({
+      workspaceDir: tmpdir(),
+      toolConfig: { customTools: [createCodemodeToolDefinition([])], mcpServers: [fixtureEntry()] },
+    });
+    try {
+      expect(env.listCodemodeCatalog().ALL_TOOLS).toEqual([]);
+      const first = env.listTools();
+      env.cancelMcpConnect();
+      await expect(first).rejects.toThrow(/cancelled/);
+      const directTools = await env.listTools();
+      const catalog = await env.ensureCodemodeCatalog();
+      const expected = directTools
+        .filter((tool) => tool.name !== "codemode")
+        .map((tool) => tool.name)
+        .sort();
+      expect(expected.length).toBeGreaterThan(0);
+      expect(catalog.ALL_TOOLS.map((tool) => tool.name).sort()).toEqual(expected);
+    } finally {
+      await env.dispose();
     }
   });
 

@@ -106,6 +106,7 @@ import { cliShimDir } from "../services/cli-shim.js";
 import { HttpError, isMissingCredential, modelCredentialMissing } from "../http/errors.js";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
 import { ApprovalRegistry, makeApprove } from "./approvals.js";
+import { CodemodePool } from "../codemode/pool-module.js";
 import { goalOutcomeOf, goalProgressOf } from "./goal-events.js";
 import { InputEcho } from "./input-echo.js";
 import type { SessionActivity } from "./session-activity.js";
@@ -4395,6 +4396,7 @@ export class SessionsModule {
   @Use() private readonly recorder!: UsageRecording;
   @Use() private readonly errors!: Errors;
   @Use() private readonly modelScopeAuth!: ModelScopeAuth;
+  @Use() private readonly codemodePool!: CodemodePool;
   @Use() private readonly projectConfig!: ProjectConfigStore;
   @Use() private readonly traceIndex!: TraceIndex;
   @Use() private readonly traces!: Traces;
@@ -4426,6 +4428,7 @@ export class SessionsModule {
     const modelScopeAuth = this.modelScopeAuth;
 
     const assembly: AgentAssembly = {
+      codemodePool: this.codemodePool.pool,
       // ModelScope's group key is an access token the bridge refreshes, so each request reads
       // it fresh. A model with a key of its own keeps that key (undefined = the credential
       // the client was built with stands); the rest use the group key, refreshed first, and a

@@ -43,6 +43,8 @@ import {
   isValidVaultKey,
   loadAgentVault,
   resetSystemConfigToDefaults,
+  resolveCodemodeMode,
+  ensureCodemodeSkillInstalled,
   resolveMCPServer,
   saveAgentVault,
   systemConfigPath,
@@ -62,6 +64,7 @@ import type {
   AgentCompactionConfigDto,
   AgentMemoryConfigDto,
   AgentHooksConfigDto,
+  AgentCodemodeConfigDto,
   AgentSchedulesConfigDto,
   AgentSkillsConfigDto,
   AgentVaultConfigDto,
@@ -86,6 +89,8 @@ import type { AgentConfig } from "./contract.js";
 import { refuseSystemAgentChange } from "./system-agent.js";
 
 const COMPACTION_MODES = ["summarize", "discard"] as const;
+const CODEMODE_MODES = ["off", "on"] as const;
+const CODEMODE_VISIBILITIES = ["all", "direct-only", "codemode-only"] as const;
 
 function asRecord(v: unknown): Record<string, unknown> {
   return v !== null && typeof v === "object" && !Array.isArray(v)
@@ -220,6 +225,7 @@ export class AgentConfigService implements AgentConfig {
     const skills = asRecord(parsed.skills);
     const schedules = asRecord(parsed.schedules);
     const hooks = asRecord(parsed.hooks);
+    const codemode = asRecord(parsed.codemode);
     const tools = asRecord(parsed.tools);
 
     let agentsMd = "";
@@ -298,6 +304,9 @@ export class AgentConfigService implements AgentConfig {
     // The hook switch has no prompt half and no template fact: hook packages are scripts run
     // at the loop's hook points, never text in the context.
     const hooksDto: AgentHooksConfigDto = { enabled: hooks.enabled !== false };
+    const codemodeDto: AgentCodemodeConfigDto = {
+      mode: resolveCodemodeMode(codemode as { mode?: "off" | "on" }),
+    };
     // Kernel stamp: reported literally (null = predates the mechanism), with the current
     // generation and the outdated verdict beside it, so the client renders the update hint
     // without knowing core's KERNEL_VERSION.
@@ -320,6 +329,7 @@ export class AgentConfigService implements AgentConfig {
       skills: skillsDto,
       schedules: schedulesDto,
       hooks: hooksDto,
+      codemode: codemodeDto,
       toolsBuiltin: Array.isArray(tools.builtin) ? (tools.builtin as ToolDefinitionConfig[]) : [],
       mcpServers: Array.isArray(tools.mcpServers) ? (tools.mcpServers as MCPServerConfig[]) : [],
     };
@@ -424,6 +434,9 @@ export class AgentConfigService implements AgentConfig {
     const doc = parseDocument(await fs.readFile(yamlPath, "utf8"));
     AgentConfigService.applyConfigFields(doc, config);
     await atomicWriteFile(yamlPath, doc.toString(), { followSymlinks: true });
+    if (config.codemode?.mode === "on" && !(await this.isSystemAgent(projectId, agentId))) {
+      await ensureCodemodeSkillInstalled(this.root, projectId, agentId);
+    }
   }
 
   /** A config write's checks and edits on `doc`: each provided key is checked (400) and set. */
@@ -516,6 +529,10 @@ export class AgentConfigService implements AgentConfig {
     // it off a new Session assembles no hooks, while the packages stay installed on disk.
     if (cfg.hooks !== undefined) {
       setIfProvided(["hooks", "enabled"], optionalBoolean(asRecord(cfg.hooks), "enabled"));
+    }
+    if (cfg.codemode !== undefined) {
+      const codemode = asRecord(cfg.codemode);
+      setIfProvided(["codemode", "mode"], optionalEnum(codemode, "mode", CODEMODE_MODES));
     }
     if (cfg.toolsBuiltin !== undefined) {
       doc.setIn(["tools", "builtin"], validateToolsBuiltin(cfg.toolsBuiltin));
@@ -627,6 +644,27 @@ function validateToolsBuiltin(value: unknown): ToolDefinitionConfig[] {
       throw badRequest(`toolsBuiltin[${i}].forModel must be one of vision / text-only.`);
     }
     optionalBoolean(t, "call_description", `toolsBuiltin[${i}].call_description`);
+    optionalBoolean(t, "codemodeExcluded", `toolsBuiltin[${i}].codemodeExcluded`);
+    optionalBoolean(t, "sequential", `toolsBuiltin[${i}].sequential`);
+    if (
+      t.codemodeVisibility !== undefined &&
+      !CODEMODE_VISIBILITIES.includes(
+        t.codemodeVisibility as (typeof CODEMODE_VISIBILITIES)[number],
+      )
+    ) {
+      throw badRequest(
+        `toolsBuiltin[${i}].codemodeVisibility must be one of all / direct-only / codemode-only.`,
+      );
+    }
+    if (
+      t.outputSchema !== undefined &&
+      (t.outputSchema === null ||
+        typeof t.outputSchema !== "object" ||
+        Array.isArray(t.outputSchema))
+    ) {
+      throw badRequest(`toolsBuiltin[${i}].outputSchema must be an object.`);
+    }
+    optionalString(t, "guidance", { label: `toolsBuiltin[${i}].guidance` });
     optionalNumber(t, "timeoutMs", {
       integer: true,
       positiveOrMinusOne: true,

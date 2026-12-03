@@ -8,7 +8,7 @@
  * no changes needed to Environment.
  */
 import type { AmspRecord, ToolStatus } from "@prismshadow/amsp/records";
-import type { ApproveFn, ToolDefinitionConfig } from "../../interfaces/index.js";
+import type { ApproveFn, JsonValue, ToolDefinitionConfig } from "../../interfaces/index.js";
 import type { ToolFs } from "./fs-port.js";
 
 /**
@@ -33,12 +33,17 @@ export interface ToolExecutionContext {
   detachSignal?: AbortSignal;
   /** The parent Agent's approval callback; run_subagent passes it through to the child Session so it inherits the parent's approval mode (unused by most tools). */
   approve?: ApproveFn;
+  approveCodemodeTool?: ApproveFn;
   /**
    * The file system the file tools work through (see fs-port.ts): the Session's sandboxed
    * helper for a confined Session, this process for an unconfined one, decided on first
    * use. Absent = this process.
    */
   fs?: ToolFs;
+  /** Projection mode: `"direct"` (default) or `"codemode"` (single-execution structured projection, PRFC-0044 §4.5). */
+  projection?: "direct" | "codemode";
+  /** Active CodeMode execution metadata when invoked from inside a CodeMode script. */
+  codemodeContext?: { readonly executionId: string; readonly depth: number };
 }
 
 /**
@@ -63,6 +68,10 @@ export interface ToolResult {
    * count toward text truncation).
    */
   images?: string[];
+  /** Structured JSON payload returned in CodeMode projection (PRFC-0044 §4.5). */
+  structured?: JsonValue;
+  /** Structured error code and message returned when a tool fails in CodeMode projection. */
+  error?: { code: string; message: string };
 }
 
 /**

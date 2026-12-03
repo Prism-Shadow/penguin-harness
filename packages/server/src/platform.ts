@@ -122,6 +122,7 @@ import { ProjectsRoutes } from "./http/routes/dirs.js";
 import { SandboxModule } from "./sandbox/service.js";
 import { SandboxSettings } from "./sandbox/settings-store.js";
 import { SandboxSettingsStatus } from "./sandbox/settings-status.js";
+import { CodemodePoolModule } from "./codemode/pool-module.js";
 import { SchedulerRoutes } from "./http/routes/schedules.js";
 import { Machines, MachinesModule } from "./machines/service.js";
 import { OrganizationModule, OrgScheduler, OrgService } from "./runtime/organization/service.js";
@@ -658,6 +659,7 @@ export class PluginModulesModule {}
     PluginModulesModule,
     SandboxModule,
     SandboxSettingsModule,
+    CodemodePoolModule,
     TerminalModule,
     MachinesModule,
     TerminalRelay,

@@ -12,7 +12,9 @@
  * come from `system_config.yaml`.
  */
 import fs from "node:fs/promises";
+import * as fsSync from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { isMap, isSeq, parseDocument, parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import type { YAMLSeq } from "yaml";
 import { libraryPluginPackage, loadPreinstalledPlugins } from "../plugin/library-reader.js";
@@ -72,6 +74,7 @@ import {
   agentStateVersion,
   defaultAgentsMd,
   defaultSystemConfig,
+  resolveCodemodeMode,
   OS_VERSION_PLACEHOLDER,
   PLATFORM_PLACEHOLDER,
   PROJECT_DIR_PLACEHOLDER,
@@ -193,12 +196,19 @@ export async function loadAgentState(opts?: {
         `Invalid Agent State config: ${configPath} is empty, corrupted, or missing the system_prompt field.`,
       );
     }
+    const systemConfig = parsed as SystemConfig;
+    if (
+      resolveCodemodeMode(systemConfig.codemode) === "on" &&
+      !isSystemAgentConfig(agentId, systemConfig)
+    ) {
+      await ensureCodemodeSkillInstalled(root, projectId, agentId);
+    }
     return {
       root,
       projectId,
       agentId,
       stateDir,
-      systemConfig: parsed as SystemConfig,
+      systemConfig,
       agentsMd: await readAgentsMd(root, projectId, agentId),
     };
   }
@@ -259,6 +269,12 @@ export async function loadAgentState(opts?: {
   // (the load/init decision point). If this fails partway (disk full / crash), the next run
   // still takes the init path and self-heals, so no half-initialized state with missing Skills is left behind.
   await atomicWriteFile(configPath, stringifyYaml(systemConfig), { followSymlinks: true });
+  if (
+    resolveCodemodeMode(systemConfig.codemode) === "on" &&
+    !isSystemAgentConfig(agentId, systemConfig)
+  ) {
+    await ensureCodemodeSkillInstalled(root, projectId, agentId);
+  }
 
   return { root, projectId, agentId, stateDir, systemConfig, agentsMd };
 }
@@ -1110,6 +1126,84 @@ export function skillMetadataSection(skills: SkillMetadata[]): string {
     .join("\n");
 }
 
+/** The canonical name of the bundled CodeMode Skill (PRFC-0044 §4.1). */
+export const CODEMODE_SKILL_NAME = "codemode";
+
+const EMBEDDED_CODEMODE_SKILL_MD = `---
+name: codemode
+description: Read several files in one CodeMode script and return the JSON fields or summaries needed for the task.
+short_description: Read several files and return compact JSON.
+short_description_zh: 批量读取文件并返回精简的 JSON 结果。
+version: 2026.12.02.1
+---
+
+# CodeMode
+
+Use the built-in \`codemode\` tool for batch reads and comparisons. Pass \`description\`, \`code\`, and optionally \`input\`. Keep the description short and write it in the user's language.
+
+In the script, \`input\` is a read-only JSON object and \`tools.read_file\` uses the current Session's permissions. Check each result's \`kind\` and \`truncated\` fields before parsing its content. Use \`Promise.allSettled\` when one refused or failed read should leave the other results available.
+
+Await each read and return a JSON value containing the fields needed for the task. For a single file whose full content the model needs, use \`read_file\` directly.
+`;
+
+/**
+ * Returns the bundled `codemode` SKILL.md content (reading `codemode/skill/SKILL.md` from the
+ * core source tree when available, and falling back to the embedded copy in single-file bundles).
+ */
+export function bundledCodemodeSkillContent(): string {
+  try {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    for (const rel of ["../codemode/skill/SKILL.md", "../src/codemode/skill/SKILL.md"]) {
+      const candidate = path.resolve(here, rel);
+      if (fsSync.existsSync(candidate)) {
+        return fsSync.readFileSync(candidate, "utf8");
+      }
+    }
+  } catch {
+    // Bundled or non-file URL environment: fall back to embedded constant.
+  }
+  return EMBEDDED_CODEMODE_SKILL_MD;
+}
+
+/**
+ * Idempotently installs the bundled `codemode` Skill to `agent_state/skills/codemode/SKILL.md`
+ * without overwriting an existing user-modified file. Returns `true` if the file was newly
+ * written, `false` if it already existed on disk.
+ */
+export async function ensureCodemodeSkillInstalled(
+  root: string,
+  projectId: string = DEFAULT_PROJECT_ID,
+  agentId: string = DEFAULT_AGENT_ID,
+): Promise<boolean> {
+  assertValidId("project_id", projectId);
+  assertValidId("agent_id", agentId);
+  const skillDir = path.join(skillsDir(root, projectId, agentId), CODEMODE_SKILL_NAME);
+  const skillFile = path.join(skillDir, "SKILL.md");
+  if (await fileExists(skillFile)) {
+    return false;
+  }
+  await fs.mkdir(skillDir, { recursive: true });
+  const content = bundledCodemodeSkillContent();
+  await atomicWriteFile(skillFile, content.endsWith("\n") ? content : `${content}\n`, {
+    followSymlinks: true,
+  });
+  return true;
+}
+
+/**
+ * Filters installed Skills for prompt metadata injection (`{{SKILL_METADATA}}`, PRFC-0044 §4.1):
+ * - Returns `[]` when `config.skills?.enabled === false`.
+ * - Retains `name === "codemode"` only when `resolveCodemodeMode(config.codemode) === "on"`.
+ */
+export function visibleSkillsForPrompt(
+  skills: readonly SkillMetadata[],
+  config: SystemConfig,
+): readonly SkillMetadata[] {
+  if (config.skills?.enabled === false) return [];
+  if (resolveCodemodeMode(config.codemode) === "on") return skills;
+  return skills.filter((s) => s.name !== CODEMODE_SKILL_NAME);
+}
+
 /**
  * Task names of the Agent's schedule files: the `agent_state/schedule/*.toml` basenames minus
  * the extension, sorted by name (the stable order Prompt injection wants); [] when the
@@ -1235,14 +1329,18 @@ export function assembleSystemPrompt(
   // the wild — same horizon as LEGACY_VAULT_SECTION / LEGACY_SKILLS_SECTION.
   const inlineVaultKeys =
     state.systemConfig.vault?.enabled === false ? "" : vaultKeysList(vaultKeys ?? []);
+  const visibleSkills =
+    skillMetadata === undefined
+      ? undefined
+      : [...visibleSkillsForPrompt(skillMetadata, state.systemConfig)];
   const inlineSkillMetadata =
-    state.systemConfig.skills?.enabled === false ? "" : skillMetadataSection(skillMetadata ?? []);
+    state.systemConfig.skills?.enabled === false ? "" : skillMetadataSection(visibleSkills ?? []);
   // The single-pass replacement values for the four section placeholders (see the doc comment
   // above for why they expand last and are never rescanned).
   const sections: Record<string, string> = {
     [MEMORY_PLACEHOLDER]: memorySection(state.systemConfig.memory, memory),
     [VAULT_PLACEHOLDER]: vaultSection(state.systemConfig.vault, vaultKeys),
-    [SKILLS_PLACEHOLDER]: skillsSection(state.systemConfig.skills, skillMetadata),
+    [SKILLS_PLACEHOLDER]: skillsSection(state.systemConfig.skills, visibleSkills),
     [SCHEDULES_PLACEHOLDER]: schedulesSection(state.systemConfig.schedules, scheduleNames),
   };
   const assembled = template

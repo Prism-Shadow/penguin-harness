@@ -10,8 +10,14 @@ import {
   usePreinstallExclusions,
   usePushedPluginLibrary,
 } from "@prismshadow/penguin-core";
+import {
+  disposeDefaultCodemodeWorkerPool,
+  resetCodemodeAssetCacheForTests,
+} from "@prismshadow/penguin-core/codemode";
 import { serverPackageDir } from "../../src/plugin/library-host.js";
 
+resetCodemodeAssetCacheForTests();
+void disposeDefaultCodemodeWorkerPool();
 usePushedPluginLibrary(null);
 useInstalledPluginPrefix(null);
 useLibraryHost(serverPackageDir());

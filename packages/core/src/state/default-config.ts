@@ -209,6 +209,26 @@ export interface HooksConfig {
   enabled?: boolean;
 }
 
+/**
+ * CodeMode orchestration mode (the `codemode.mode` field of `system_config.yaml`, PRFC-0044).
+ * Defaults to `"off"`; only the strict string `"on"` enables CodeMode.
+ */
+export type CodemodeMode = "off" | "on";
+
+/**
+ * CodeMode configuration section (`codemode` in `system_config.yaml`).
+ */
+export interface CodemodeConfig {
+  mode?: CodemodeMode;
+}
+
+/**
+ * Resolves the effective CodeMode mode: missing, null, or invalid values always resolve to `"off"`.
+ */
+export function resolveCodemodeMode(config?: CodemodeConfig | null): CodemodeMode {
+  return config?.mode === "on" ? "on" : "off";
+}
+
 /** Stands in for an index placeholder when the `MEMORY.md` does not exist yet or is blank — the model is told the store is empty rather than being handed nothing. */
 export const MEMORY_INDEX_EMPTY_NOTE = "(the index is empty — nothing has been saved yet)";
 
@@ -448,6 +468,8 @@ export interface SystemConfig {
   schedules?: SchedulesConfig;
   /** Whether new Sessions run the installed hook packages (enabled by default; nothing prompt-side). */
   hooks?: HooksConfig;
+  /** CodeMode orchestration switch (defaults to `{ mode: "off" }`; see PRFC-0044). */
+  codemode?: CodemodeConfig;
   tools?: {
     /** Built-in system tool configuration (per-entry fields incl. the `call_description` toggle live on ToolDefinitionConfig). */
     builtin?: ToolDefinitionConfig[];
@@ -1036,6 +1058,9 @@ export function defaultSystemConfig(): SystemConfig {
     schedules: {
       enabled: true,
       prompt: DEFAULT_SCHEDULES_PROMPT,
+    },
+    codemode: {
+      mode: "off",
     },
     tools: {
       builtin: defaultBuiltinTools(),

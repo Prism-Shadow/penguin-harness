@@ -23,6 +23,12 @@ import { EXEC_COMMAND_NAME, createExecCommandTool } from "./exec-command.js";
 import { INPUT_COMMAND_NAME, createInputCommandTool } from "./input-command.js";
 import { SUBAGENT_NAME, createSubagentTool } from "./run-subagent.js";
 import { INPUT_SUBAGENT_NAME, createInputSubagentTool } from "./input-subagent.js";
+import {
+  CODEMODE_TOOL_NAME,
+  createCodemodeTool,
+  createCodemodeToolDefinition,
+} from "./codemode.js";
+import { type CodemodeConfig, resolveCodemodeMode } from "../../state/default-config.js";
 
 /**
  * A factory that constructs a BuiltinTool instance from a tool config entry; optionally
@@ -44,4 +50,35 @@ export const BUILTIN_TOOL_FACTORIES: Record<string, BuiltinToolFactory> = {
   [INPUT_COMMAND_NAME]: createInputCommandTool,
   [SUBAGENT_NAME]: createSubagentTool,
   [INPUT_SUBAGENT_NAME]: createInputSubagentTool,
+  [CODEMODE_TOOL_NAME]: createCodemodeTool,
 };
+
+/**
+ * Assembles the effective builtin tool definitions for a model context given `codemode` config:
+ * - When `resolveCodemodeMode(options?.codemode) === "off"` (the default), any `codemode` entry
+ *   is omitted and the remaining tool list is returned unchanged (preserving 100% byte-identical
+ *   tool schemas when CodeMode is off).
+ * - When `resolveCodemodeMode(options?.codemode) === "on"`, synthesizes the `codemode` tool
+ *   definition with its compiled `.d.ts` contract block from the session catalog.
+ */
+export function resolveToolsWithCodemode(
+  tools: readonly ToolDefinitionConfig[],
+  options?: {
+    codemode?: CodemodeConfig | null;
+    mcpTools?: readonly ToolDefinitionConfig[];
+    atMaxSubagentDepth?: boolean;
+    codemodeToolNames?: readonly string[];
+  },
+): ToolDefinitionConfig[] {
+  const mode = resolveCodemodeMode(options?.codemode);
+  const withoutCodemode = tools.filter((t) => t.name !== CODEMODE_TOOL_NAME);
+  if (mode !== "on") {
+    return withoutCodemode;
+  }
+  const existingOverride = tools.find((t) => t.name === CODEMODE_TOOL_NAME);
+  const catalogSource = [...withoutCodemode, ...(options?.mcpTools ?? [])].filter(
+    (tool) => options?.codemodeToolNames?.includes(tool.name) ?? true,
+  );
+  const codemodeDef = createCodemodeToolDefinition(catalogSource, existingOverride);
+  return [...withoutCodemode, codemodeDef];
+}

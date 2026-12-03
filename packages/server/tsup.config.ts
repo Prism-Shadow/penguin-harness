@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "tsup";
 import { FAR_SIDE_SCRIPTS } from "../../scripts/far-side-scripts.mjs";
 import { copyMarketCovers } from "../../scripts/market-covers.mjs";
+import { buildCodemodeAssets } from "../../scripts/codemode-payload.mjs";
 
 const jsOnly = process.env.PENGUIN_BUILD_JS_ONLY === "1";
 
@@ -119,5 +120,6 @@ export default defineConfig({
     // The built-in plugins' market covers, read beside the bundle the same way
     // (scripts/market-covers.mjs); an empty or missing folder fails the build.
     copyMarketCovers(repo, path.join(here, "dist"));
+    await buildCodemodeAssets(repo, path.join(here, "dist", "codemode"));
   },
 });

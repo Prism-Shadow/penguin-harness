@@ -34,6 +34,7 @@ import type { FsPort } from "./fs-port.js";
 import { buildReplacementHunks, renderHunk } from "./diff.js";
 import { missingPathHint } from "./path-hint.js";
 import { describeArgumentError } from "./tool-arguments.js";
+import { EDIT_FILE_OUTPUT_SCHEMA } from "../../codemode/catalog.js";
 
 /** Tool name constant (used only within this tool module, never exposed to Environment). */
 export const EDIT_FILE_NAME = "edit_file";
@@ -156,9 +157,14 @@ async function applyEdit(params: {
  * from ToolConfig (description/arguments/permissions/limits).
  */
 export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinTool {
+  const enrichedDefinition: ToolDefinitionConfig = {
+    ...definition,
+    outputSchema: definition.outputSchema ?? EDIT_FILE_OUTPUT_SCHEMA,
+    sequential: definition.sequential ?? true,
+  };
   return {
-    name: definition.name,
-    definition,
+    name: enrichedDefinition.name,
+    definition: enrichedDefinition,
     async *execute(
       args: Record<string, unknown>,
       ctx: ToolExecutionContext,
@@ -169,43 +175,48 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
 
       const filePath = args["file_path"];
       if (typeof filePath !== "string" || filePath.length === 0) {
-        yield delta(
-          describeArgumentError(definition, args, { argument: "file_path", kind: "missing" }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "file_path",
+          kind: "missing",
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       const oldString = args["old_string"];
       if (typeof oldString !== "string") {
-        yield delta(
-          describeArgumentError(definition, args, { argument: "old_string", kind: "missing" }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "old_string",
+          kind: "missing",
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       if (oldString.length === 0) {
-        yield delta(
-          describeArgumentError(
-            definition,
-            args,
-            { argument: "old_string", kind: "missing" },
-            {
-              hint: `${definition.name} replaces existing text; to create a file or rewrite it wholesale, use write_file.`,
-            },
-          ),
+        const message = describeArgumentError(
+          definition,
+          args,
+          { argument: "old_string", kind: "missing" },
+          {
+            hint: `${definition.name} replaces existing text; to create a file or rewrite it wholesale, use write_file.`,
+          },
         );
-        return { status: "fatal" };
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       const newString = args["new_string"];
       if (typeof newString !== "string") {
-        yield delta(
-          describeArgumentError(definition, args, { argument: "new_string", kind: "missing" }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "new_string",
+          kind: "missing",
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       if (oldString === newString) {
-        yield delta(
-          "old_string and new_string are identical — nothing to change. Make new_string the desired replacement text.",
-        );
-        return { status: "fatal" };
+        const message =
+          "old_string and new_string are identical — nothing to change. Make new_string the desired replacement text.";
+        yield delta(message);
+        return { status: "fatal", error: { code: "identical_strings", message } };
       }
       const replaceAll = args["replace_all"] === true;
 
@@ -243,7 +254,7 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
       if (outcome.kind === "aborted") return { status: "aborted" };
       if (outcome.kind === "fatal") {
         yield delta(outcome.text);
-        return { status: "fatal" };
+        return { status: "fatal", error: { code: "edit_failed", message: outcome.text } };
       }
       const { content, replaced } = outcome;
 
@@ -264,12 +275,14 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
       const out: string[] = [
         `Replaced ${replaced} occurrence${replaced === 1 ? "" : "s"} in "${filePath}".`,
       ];
+      const diffParts: string[] = [];
       let used = out[0]!.length;
       let shownSites = 0;
       for (const { hunk, sites } of hunks) {
         const rendered = renderHunk(hunk);
         if (used + 1 + rendered.length > budget - NOTE_RESERVE) break;
         out.push(rendered);
+        diffParts.push(rendered);
         used += 1 + rendered.length;
         shownSites += sites;
       }
@@ -277,8 +290,16 @@ export function createEditFileTool(definition: ToolDefinitionConfig): BuiltinToo
       if (omitted > 0) {
         out.push(`…and ${omitted} more replacement${omitted === 1 ? "" : "s"}`);
       }
+      const diffText = diffParts.join("\n");
       yield delta(out.join("\n"));
-      return;
+      return {
+        structured: {
+          file_path: filePath,
+          replaced,
+          ...(diffText.length > 0 ? { diff: diffText } : {}),
+          ...(omitted > 0 ? { omitted_replacements: omitted } : {}),
+        },
+      };
     },
   };
 }

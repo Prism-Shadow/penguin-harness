@@ -45,6 +45,7 @@ import {
   resolveRoot,
   relocatedSystemPrompt,
   relocatedWorkspace,
+  resolveCodemodeMode,
   sameModelRef,
   sessionScratchpadDir,
   systemConfigPath,
@@ -65,6 +66,10 @@ import {
 } from "./llm/index.js";
 import { unreachableModel } from "./llm/unreachable-model.js";
 import { Environment } from "./environment/index.js";
+import { resolveToolsWithCodemode } from "./environment/tools/registry.js";
+import { CodemodeExecutor, type CodemodeExecutionPool } from "./codemode/executor.js";
+import { SESSION_CODEMODE_TOOLS, sessionCodemodeTool } from "./codemode/session-tool.js";
+import type { Opaque } from "./kernel/markers.js";
 import {
   Writer,
   findLatestTraceFile,
@@ -191,6 +196,8 @@ export interface CreateAgentOptions {
  * in its config; this is what the HOSTING PROCESS adds on top, for every Agent.
  */
 export interface AgentAssembly {
+  /** A host-owned pool shared by the Sessions it creates. */
+  codemodePool?: Opaque<"CodemodeWorkerPool", CodemodeExecutionPool>;
   /**
    * Sections appended to the assembled system prompt, in order, each as `# <title>` +
    * text. Empty = the prompt is exactly the Agent's own.
@@ -666,7 +673,14 @@ export class Agent {
           d.name !== "kill_subagent",
       );
     }
-    const toolConfig: ToolConfig = { ...baseToolConfig, customTools };
+    const toolConfig: ToolConfig = {
+      ...baseToolConfig,
+      customTools: resolveToolsWithCodemode(customTools, {
+        ...(state.systemConfig.codemode ? { codemode: state.systemConfig.codemode } : {}),
+        codemodeToolNames: SESSION_CODEMODE_TOOLS,
+      }),
+      codemodeToolNames: SESSION_CODEMODE_TOOLS,
+    };
 
     // The context's base thinking level — the Session's tri-state pin: a value wins over
     // every config; `null` — how subagent spawning says "the parent has none" — suppresses
@@ -1458,7 +1472,9 @@ export class Agent {
     // createSession. Vault environment variables are injected into command subprocesses; a
     // child Agent loads **its own** vault via createAgent rather than inheriting the
     // parent's.
-    const environment = new Environment({
+    const configPath = systemConfigPath(root, projectId, this.state.agentId);
+    const pool = this.assembly?.codemodePool;
+    const environment: Environment = new Environment({
       workspaceDir,
       toolConfig: initial.toolConfig,
       // The Session's generic scratchpad root; Environment derives its truncated-tool-output
@@ -1469,7 +1485,23 @@ export class Agent {
         this.state.agentId,
         sessionId,
       ),
-      services: { subagentRunner, ...(visionDescriber ? { visionDescriber } : {}) },
+      services: {
+        subagentRunner,
+        ...(visionDescriber ? { visionDescriber } : {}),
+        codemodeExecutor: sessionCodemodeTool({
+          environment: () => environment,
+          executor: new CodemodeExecutor(pool ? { pool } : undefined),
+          readMode: async () => {
+            const config = parseYaml(await fs.readFile(configPath, "utf8")) as SystemConfig | null;
+            if (!config || typeof config !== "object" || Array.isArray(config)) {
+              throw new Error("Invalid Agent State config");
+            }
+            return resolveCodemodeMode(config.codemode);
+          },
+          vault: () => current.vault,
+          hostPaths: [root, workspaceDir],
+        }),
+      },
       ...(Object.keys(initial.vault).length > 0 ? { vault: initial.vault } : {}),
       ...(this.proxyEnv ? { proxyEnv: this.proxyEnv } : {}),
       // The control-env policy is bound to THIS Session's coordinates here (sessionId is

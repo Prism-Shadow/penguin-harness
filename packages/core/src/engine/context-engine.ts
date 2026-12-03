@@ -1539,7 +1539,7 @@ export class ContextEngine {
             }
             // Approved calls run concurrently, without blocking further consumption of the
             // LLM stream or approval of the next tool.
-            await this.decideAndRun(tc, queue, toolOutputs, approve, signal, hooked);
+            await this.decideAndRun(tc, queue, toolOutputs, approve, signal, hooked, preToolUse);
           }
         }
       } finally {
@@ -1590,6 +1590,7 @@ export class ContextEngine {
     approve: ApproveFn,
     signal: AbortSignal | undefined,
     hooked: PreToolUseOutcome | null = null,
+    preToolUse?: PreToolUseFn,
   ): Promise<void> {
     const toolCallId = tc.payload.tool_call_id;
     let decision: ApprovalDecision;
@@ -1609,7 +1610,7 @@ export class ContextEngine {
     await this.write(decisionMsg);
     if (decision === "allow") {
       queue.addProducer();
-      void this.executeOne(tc, queue, outputs, signal, approve).finally(() => {
+      void this.executeOne(tc, queue, outputs, signal, approve, preToolUse).finally(() => {
         queue.removeProducer();
       });
       return;
@@ -1649,6 +1650,7 @@ export class ContextEngine {
     toolOutputs: AmspRecord[],
     signal?: AbortSignal,
     approve?: ApproveFn,
+    preToolUse?: PreToolUseFn,
   ): Promise<void> {
     let completed = false;
     try {
@@ -1658,6 +1660,22 @@ export class ContextEngine {
         // Pass through the parent approval callback: run_subagent uses this so the child
         // Session inherits the parent Agent's approval mode.
         ...(approve ? { approve } : {}),
+        ...(toolCall.payload.name === "codemode" && approve
+          ? {
+              approveCodemodeTool: async (child, context) => {
+                try {
+                  const hooked = await preToolUse?.(child);
+                  if (context?.signal?.aborted) return "deny";
+                  if (hooked?.decision === "deny" || hooked?.decision === "allow") {
+                    return hooked.decision;
+                  }
+                  return await approve(child, context);
+                } catch {
+                  return "deny";
+                }
+              },
+            }
+          : {}),
       })) {
         queue.push(out);
         // Nested-session messages carrying an origin: forwarded to the frontend as a stream;
@@ -2373,6 +2391,9 @@ function compactionRefusal(
   toolCall: AmspRecord<ToolCallPayload>,
   gate: CompactionToolGate | undefined,
 ): string | null {
+  if (toolCall.payload.name === "codemode") {
+    return "compaction_in_progress: CodeMode is unavailable while compacting.";
+  }
   if (gate === undefined) return "the compaction request expects a summary, not tool calls";
   try {
     const verdict = gate(toolCall);

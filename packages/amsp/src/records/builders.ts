@@ -9,6 +9,8 @@ import type {
   AbortPayload,
   ApprovalDecision,
   ApprovalDecisionPayload,
+  CodemodeBeginPayload,
+  CodemodeEndPayload,
   CompactionBeginPayload,
   CompactionEndPayload,
   CompactionMode,
@@ -64,6 +66,18 @@ function model<P extends ModelMessage["payload"]>(payload: P): AmspRecord<P> {
 
 function event<P extends EventMessage["payload"]>(payload: P): AmspRecord<P> {
   return { timestamp: nowIso(), type: "event_msg", payload };
+}
+
+export function codemodeBegin(
+  payload: Omit<CodemodeBeginPayload, "type">,
+): AmspRecord<CodemodeBeginPayload> {
+  return event({ ...payload, type: "codemode_begin" });
+}
+
+export function codemodeEnd(
+  payload: Omit<CodemodeEndPayload, "type">,
+): AmspRecord<CodemodeEndPayload> {
+  return event({ ...payload, type: "codemode_end" });
 }
 
 // session_meta ---------------------------------------------------------------

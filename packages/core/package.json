@@ -49,6 +49,10 @@
       "types": "./dist/kernel/index.d.ts",
       "import": "./dist/kernel/index.js",
       "default": "./dist/kernel/index.js"
+    },
+    "./codemode": {
+      "types": "./dist/codemode/index.d.ts",
+      "import": "./dist/codemode/index.js"
     }
   },
   "main": "./dist/index.js",
@@ -63,10 +67,12 @@
     "build": "tsup"
   },
   "dependencies": {
+    "@jitl/quickjs-ng-wasmfile-release-sync": "^0.32.0",
     "@modelcontextprotocol/client": "^2.3.1",
     "@prismshadow/amsp": "workspace:*",
     "@prismshadow/mmsp": "^0.5.12",
     "arktype": "^2.2.3",
+    "quickjs-emscripten-core": "^0.32.0",
     "smol-toml": "^1.9.1",
     "yaml": "^2.5.0"
   },

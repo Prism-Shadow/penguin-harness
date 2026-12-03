@@ -33,9 +33,22 @@ import {
 } from "./command/index.js";
 import { clampYield } from "./background/index.js";
 import { describeArgumentError } from "./tool-arguments.js";
+import { INPUT_COMMAND_OUTPUT_SCHEMA } from "../../codemode/catalog.js";
+import { CODEMODE_COMMAND_OUTPUT_CAP_CHARS } from "./exec-command.js";
 
 /** Tool name constant. */
 export const INPUT_COMMAND_NAME = "input_command";
+
+function resolveCodemodeOutputCap(maxOutputLength: number | undefined): number {
+  if (
+    maxOutputLength !== undefined &&
+    maxOutputLength > 0 &&
+    maxOutputLength !== 16000
+  ) {
+    return Math.min(maxOutputLength, CODEMODE_COMMAND_OUTPUT_CAP_CHARS);
+  }
+  return CODEMODE_COMMAND_OUTPUT_CAP_CHARS;
+}
 
 /** Ctrl-C: the ETX control character (U+0003). Received alone, it sends SIGINT to the process group instead of writing the byte into stdin (so the command policy exempts it — it is not typed text). */
 export const INTERRUPT = String.fromCharCode(3); // U+0003 (ETX)
@@ -45,9 +58,14 @@ export function createInputCommandTool(
   services?: EnvironmentServices,
 ): BuiltinTool {
   const manager = services?.commandSessions;
+  const enrichedDefinition: ToolDefinitionConfig = {
+    ...definition,
+    outputSchema: definition.outputSchema ?? INPUT_COMMAND_OUTPUT_SCHEMA,
+    sequential: definition.sequential ?? false,
+  };
   return {
     name: INPUT_COMMAND_NAME,
-    definition,
+    definition: enrichedDefinition,
     async *execute(
       args: Record<string, unknown>,
       ctx: ToolExecutionContext,
@@ -57,30 +75,36 @@ export function createInputCommandTool(
         partialToolCallOutput({ eventType: "delta", output, toolCallId });
 
       if (!manager) {
-        yield delta("[input_command unavailable: no command session manager configured]");
-        return { status: "fatal" };
+        const message = "[input_command unavailable: no command session manager configured]";
+        yield delta(message);
+        return { status: "fatal", error: { code: "service_unavailable", message } };
       }
 
       const processId = args["process_id"];
       if (typeof processId !== "string" || processId.length === 0) {
-        yield delta(
-          describeArgumentError(definition, args, { argument: "process_id", kind: "missing" }),
-        );
-        return { status: "fatal" };
+        const message = describeArgumentError(definition, args, {
+          argument: "process_id",
+          kind: "missing",
+        });
+        yield delta(message);
+        return { status: "fatal", error: { code: "invalid_arguments", message } };
       }
       const session = manager.get(processId);
       if (!session) {
-        yield delta(
-          `[input_command error: unknown process_id ${processId} (the session may have exited and been cleared)]`,
-        );
-        return { status: "fatal" };
+        const message = `[input_command error: unknown process_id ${processId} (the session may have exited and been cleared)]`;
+        yield delta(message);
+        return { status: "fatal", error: { code: "unknown_process_id", message } };
       }
+
+      const outputCap = resolveCodemodeOutputCap(definition.maxOutputLength);
 
       // Termination path (kill: true): disarm the report, drain, kill the group, drop the row.
       if (args["kill"] === true) {
         session.clearExitWatchers();
         const pending = session.drainPending();
         if (pending) yield delta(pending);
+        const pendingTruncated = pending.length > outputCap;
+        const cappedPending = pendingTruncated ? pending.slice(0, outputCap) : pending;
         const wasRunning = session.running;
         const exit = session.exit;
         manager.kill(processId);
@@ -88,6 +112,15 @@ export function createInputCommandTool(
           return {
             status: "completed",
             note: `[process ${processId} killed (SIGTERM to the process group, SIGKILL after a grace period)]`,
+            structured: {
+              running: false,
+              process_id: processId,
+              output: cappedPending,
+              truncated: pendingTruncated,
+              exit_code: exit?.code ?? null,
+              signal: exit?.signal ?? "SIGTERM",
+              killed: true,
+            },
           };
         }
         // Same vocabulary the completion report uses: a stop signal ended it on purpose,
@@ -100,6 +133,15 @@ export function createInputCommandTool(
         return {
           status: "completed",
           note: `[process ${processId} had already exited (${status}); session removed]`,
+          structured: {
+            running: false,
+            process_id: processId,
+            output: cappedPending,
+            truncated: pendingTruncated,
+            exit_code: exit?.code ?? null,
+            signal: exit?.signal ?? null,
+            killed: true,
+          },
         };
       }
 
@@ -120,28 +162,62 @@ export function createInputCommandTool(
       if (!empty) {
         if (chars === INTERRUPT) session.interrupt();
         else if (chars.includes(INTERRUPT)) {
-          yield delta(
-            '[input_command error: chars mixes U+0003 (Ctrl-C) with other content; send "\\u0003" alone to interrupt]',
-          );
-          return { status: "fatal" };
+          const message =
+            '[input_command error: chars mixes U+0003 (Ctrl-C) with other content; send "\\u0003" alone to interrupt]';
+          yield delta(message);
+          return { status: "fatal", error: { code: "invalid_interrupt", message } };
         } else session.write(chars);
       }
 
-      for await (const chunk of session.collect(yieldMs, signal)) yield delta(chunk);
+      let collectedOutput = "";
+      let outputTruncated = false;
+      for await (const chunk of session.collect(yieldMs, signal)) {
+        if (!outputTruncated) {
+          const remaining = outputCap - collectedOutput.length;
+          if (chunk.length <= remaining) {
+            collectedOutput += chunk;
+          } else {
+            if (remaining > 0) collectedOutput += chunk.slice(0, remaining);
+            outputTruncated = true;
+          }
+        }
+        yield delta(chunk);
+      }
 
       if (signal?.aborted) return { status: "aborted" };
       if (session.running) {
         return {
           status: "completed",
           note: `[process still running with process_id ${processId}]`,
+          structured: {
+            running: true,
+            process_id: processId,
+            output: collectedOutput,
+            truncated: outputTruncated,
+          },
         };
       }
       // Already exited: clean up the registry and report the exit status.
       manager.remove(processId);
       if (session.error) {
-        return { status: "fatal", note: `[spawn error: ${session.error.message}]` };
+        return {
+          status: "fatal",
+          note: `[spawn error: ${session.error.message}]`,
+          error: { code: "spawn_error", message: session.error.message },
+        };
       }
-      return resultForExit(session.exit);
+      const exitResult = resultForExit(session.exit);
+      return {
+        ...exitResult,
+        structured: {
+          running: false,
+          process_id: processId,
+          output: collectedOutput,
+          truncated: outputTruncated,
+          exit_code: session.exit?.code ?? null,
+          signal: session.exit?.signal ?? null,
+        },
+      };
     },
   };
 }

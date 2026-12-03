@@ -169,9 +169,17 @@ export function makeApprove(args: {
   const { getMode, toolPermission, registry, publishRequest, unattended } = args;
   const manual = (
     toolCall: AmspRecord<ToolCallPayload>,
-    reason?: ApprovalReason,
+    context?: Parameters<ApproveFn>[1],
   ): Promise<ApprovalDecision> => {
+    if (context?.codemode) {
+      if (context.outcome) {
+        context.outcome.code = "approval_unavailable";
+        context.outcome.message = "No client can answer the tool approval.";
+      }
+      return Promise.resolve("deny");
+    }
     if (unattended?.() === true) return Promise.resolve<ApprovalDecision>("deny");
+    const reason = context?.reason;
     const promise = registry.wait(toolCall, reason);
     publishRequest({
       toolCall,
@@ -184,7 +192,7 @@ export function makeApprove(args: {
     const mode = getMode();
     // The Project's security policy wants a person: the mode's automatic yes does not apply.
     if (context?.reason !== undefined) {
-      return mode === "deny-all" ? "deny" : manual(toolCall, context.reason);
+      return mode === "deny-all" ? "deny" : manual(toolCall, context);
     }
     switch (mode) {
       case "allow-all":
@@ -194,10 +202,10 @@ export function makeApprove(args: {
       case "read-only":
         // Auto-approve read-only tools; route read-write/unknown tools to manual approval (matches CLI semantics).
         if (toolPermission(toolCall.payload.name) === "r") return "allow";
-        return manual(toolCall);
+        return manual(toolCall, context);
       case "always-ask":
       default:
-        return manual(toolCall);
+        return manual(toolCall, context);
     }
   };
 }

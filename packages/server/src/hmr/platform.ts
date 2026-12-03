@@ -100,6 +100,7 @@ import {
 import { pluginsPrefix } from "../plugin/install.js";
 import { serverPackageDir } from "../plugin/library-host.js";
 import { pushedLibraryDir } from "./asset-archives.js";
+import type { CodemodePool } from "../codemode/pool-module.js";
 import { UnsatisfiedPluginsError, bootWithoutUnsatisfied } from "../plugin/unsatisfied.js";
 import type { PluginSelection } from "../plugin/unsatisfied.js";
 import { takePushSlip } from "./push-plugins.js";
@@ -748,6 +749,7 @@ async function createInner(
     // effect cannot await — exposed for index.ts's shutdown to call before disposing.
     shutdown: async () => {
       if (manager !== null) await manager.shutdown(DRAIN_GRACE_MS);
+      await business?.api<CodemodePool>("CodemodePoolModule", "codemodePool").dispose();
     },
     drained: () => undefined,
   };
