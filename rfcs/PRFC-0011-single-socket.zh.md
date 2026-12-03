@@ -7,6 +7,7 @@
 
 - Feature Name: `single_socket`
 - Start Date: 2026-09-07
+- Category: Harness / Runtime
 - PRFC PR: [Prism-Shadow/penguin-harness-design#126](https://github.com/Prism-Shadow/penguin-harness-design/pull/126)
 - Implementation PR: [Prism-Shadow/penguin-harness#642](https://github.com/Prism-Shadow/penguin-harness/pull/642)（已关闭，由 [#912](https://github.com/Prism-Shadow/penguin-harness/pull/912) 接替）
 - 相关: PRFC-0013（HMR v1）cookie 门按组挂载的修订（[route-group-gate](https://github.com/Prism-Shadow/penguin-harness-design/pull/195)）、[per-Session credential 设计](https://github.com/Prism-Shadow/penguin-harness-design/pull/235)（`requireHuman` 的结构性后继）；本篇的鉴权修订原拟另立 PRFC-0021（[#332](https://github.com/Prism-Shadow/penguin-harness-design/pull/332)，已关闭），现收编进本篇，不留作另一份规范

@@ -7,6 +7,7 @@
 
 - Feature Name: `single_socket`
 - Start Date: 2026-09-07
+- Category: Harness / Runtime
 - PRFC PR: [Prism-Shadow/penguin-harness-design#126](https://github.com/Prism-Shadow/penguin-harness-design/pull/126)
 - Implementation PR: [Prism-Shadow/penguin-harness#642](https://github.com/Prism-Shadow/penguin-harness/pull/642) (closed, superseded by [#912](https://github.com/Prism-Shadow/penguin-harness/pull/912))
 - Related: the PRFC-0013 (HMR v1) revision that mounts the cookie gate per route group ([route-group-gate](https://github.com/Prism-Shadow/penguin-harness-design/pull/195)); the [per-Session credential design](https://github.com/Prism-Shadow/penguin-harness-design/pull/235) (the structural successor of `requireHuman`); the auth revision in this document was originally slated as a separate PRFC-0021 ([#332](https://github.com/Prism-Shadow/penguin-harness-design/pull/332), closed), and has now been folded into this document instead of remaining a separate specification
