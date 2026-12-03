@@ -16,7 +16,7 @@ import { Bind, Component, Use } from "@prismshadow/penguin-core/kernel";
 import { authMiddleware } from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Auth } from "@prismshadow/penguin-library-auth";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { publicOriginOf } from "@prismshadow/penguin-library-http/public-origin";
 import { Channels, Config, Hmr, HmrControl } from "./capabilities.js";
 import { acceptsLeavingOut, answerPush, openPushSlip } from "./push-plugins.js";

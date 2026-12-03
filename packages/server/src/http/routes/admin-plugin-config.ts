@@ -22,7 +22,7 @@ import { requireHuman } from "@prismshadow/penguin-library-auth/middleware";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import { PluginConfigError } from "@prismshadow/penguin-library-plugin/config";
 import type { PluginConfigAdmin } from "@prismshadow/penguin-library-plugin/config-page";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { badRequest, readJson, requireString } from "../validate.js";
 

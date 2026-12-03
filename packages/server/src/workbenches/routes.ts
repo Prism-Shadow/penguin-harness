@@ -65,7 +65,7 @@ import type {
 } from "../api/types.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Paths } from "../hmr/capabilities.js";
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { iconResponse } from "@prismshadow/penguin-library-http/icon-response";
 import { mediaType } from "@prismshadow/penguin-library-http/media-type";
 import { badRequest, readJson, requireString, requireValidId } from "../http/validate.js";

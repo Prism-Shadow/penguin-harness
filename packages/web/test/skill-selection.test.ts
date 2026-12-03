@@ -8,7 +8,7 @@ import {
   addSkillNames,
   removeSkillNames,
   toggleSkillName,
-} from "../src/features/skills/skill-selection";
+} from "@prismshadow/penguin-library-agent/web/skills/skill-selection";
 
 describe("skill selection arithmetic", () => {
   it("toggle adds an absent name at the end and drops a present one, keeping the rest in order", () => {

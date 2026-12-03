@@ -56,7 +56,7 @@ vi.mock("../src/lib/use-update-badges", () => ({
   useUpdateBadges: () => fixture.badges,
   navNoteFor: () => null,
 }));
-vi.mock("../src/features/schedules", () => ({
+vi.mock("@prismshadow/penguin-library-session/web/schedules", () => ({
   useProjectSchedules: () => ({ items: null }),
   pendingScheduleSessions: () => new Set(),
   useSchedulesAcross: () => null,

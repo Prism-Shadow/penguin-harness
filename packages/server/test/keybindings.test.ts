@@ -16,7 +16,7 @@ import {
   KEYBINDINGS_SECTION_MAX,
   validateKeybindings,
 } from "@prismshadow/penguin-library-setting/keybindings";
-import { HttpError } from "../src/http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 
 const rejects = (value: unknown, pattern: RegExp): void => {
   try {

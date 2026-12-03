@@ -26,7 +26,7 @@ import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { Channels, Clock, Config, Hmr, Paths } from "../../hmr/capabilities.js";
 import { PACK_RULES, packRuleHits } from "@prismshadow/penguin-ui/pack-rules";
 import { ThemeStore } from "@prismshadow/penguin-library-setting/theme-store";
-import { HttpError } from "../errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 
 export interface ThemeRouteDeps {
   store: ThemeStore;

@@ -59,21 +59,24 @@ import type {
   RetryNowResponse,
   TaskCreateResponse,
 } from "../../api/types.js";
-import { compactionThresholdFor } from "../../services/context-breakdown.js";
-import { sessionMessages, sessionTraceImage } from "../../services/session-history.js";
-import { SESSION_ROUTES_BASE } from "../../services/trace-images.js";
-import { readableSession } from "../session-access.js";
+import { compactionThresholdFor } from "@prismshadow/penguin-library-trace/context-breakdown";
+import {
+  sessionMessages,
+  sessionTraceImage,
+} from "@prismshadow/penguin-library-trace/session-history";
+import { SESSION_ROUTES_BASE } from "@prismshadow/penguin-library-trace/trace-images";
+import { readableSession } from "@prismshadow/penguin-library-session/access";
 import { amspSessionStream } from "../../amsp/session-stream.js";
 import { pendingApprovals } from "../../amsp/approvals.js";
 import { PREVIEW_TOKEN_TTL_MS, resolvePreviewTarget } from "../../services/preview-token.js";
 import type { AppEnv } from "@prismshadow/penguin-library-auth/middleware";
 import type { SessionRow } from "@prismshadow/penguin-library-session/repos/sessions";
-import { assertWorkspaceAllowed } from "../../services/workspace-guard.js";
+import { assertWorkspaceAllowed } from "@prismshadow/penguin-library-workspace/workspace-guard";
 import { isGoalOutcome } from "../../runtime/goal-events.js";
-import { deleteSessionTree } from "../../services/session-deletion.js";
-import type { SessionDeletionDeps } from "../../services/session-deletion.js";
-import { archiveWorkspaceGroup } from "../../services/workspace-archive.js";
-import { HttpError } from "../errors.js";
+import { deleteSessionTree } from "@prismshadow/penguin-library-session/session-deletion";
+import type { SessionDeletionDeps } from "@prismshadow/penguin-library-session/session-deletion";
+import { archiveWorkspaceGroup } from "@prismshadow/penguin-library-workspace/workspace-archive";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import { sseEndpoint, streamRevocation } from "../sse.js";
 import {
   badRequest,
@@ -101,7 +104,7 @@ import type {
   SessionListOrder,
   SessionListPaging,
   SessionService,
-} from "../../services/session-service.js";
+} from "@prismshadow/penguin-library-session/session-service";
 
 /** What this route group reaches — bound by its module (src/modules). */
 export interface SessionsRouteDeps {
@@ -166,7 +169,7 @@ import { commandPolicyRoutes } from "./command-policy.js";
 import { usageRoutes } from "./usage.js";
 import { registerWorkspaceFileRoutes, workspaceFilesRoutes } from "./workspace-files.js";
 import { archivedSessionsRoutes } from "./archived-sessions.js";
-import { ArchivedSessionsService } from "../../services/archived-sessions-service.js";
+import { ArchivedSessionsService } from "@prismshadow/penguin-library-session/archived-sessions-service";
 import { PreviewTokens } from "./preview.js";
 import type { ModelOAuth } from "@prismshadow/penguin-library-model";
 import type { PlatformAuth } from "../../services/platform-auth-service.js";
@@ -181,7 +184,7 @@ import type { AgentApi } from "@prismshadow/penguin-library-agent-api";
 import type { Workbenches } from "../../mechanisms/workbenches.js";
 import type { OrgService } from "../../runtime/organization/service.js";
 import type { ToolModelBindings } from "../../services/tool-model-bindings.js";
-import { sessionTitle } from "../session-title.js";
+import { sessionTitle } from "@prismshadow/penguin-library-session/session-title";
 
 /** Max path count and per-path length for a single files/stat check (message file-card candidates never exceed this scale). */
 const STAT_MAX_PATHS = 100;

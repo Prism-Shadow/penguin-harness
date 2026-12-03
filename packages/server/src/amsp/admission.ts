@@ -3,7 +3,7 @@
  * Agent already running its limit of Sessions is refused 429 with `Retry-After`. The runs route,
  * the Try it route and the tasks route share one count per manager.
  */
-import { HttpError } from "../http/errors.js";
+import { HttpError } from "@prismshadow/penguin-library-http/errors";
 import type { SessionManager } from "../runtime/session-manager.js";
 
 /** What admission reads of the manager. */
