@@ -7,6 +7,7 @@
 
 - Feature Name: `plugin-scope`
 - Start Date: 2026-09-02
+- Category: PRFC-0003
 - PRFC PR: [Prism-Shadow/penguin-harness-design#104](https://github.com/Prism-Shadow/penguin-harness-design/pull/104)
 - Implementation PR: machine 一级为 [Prism-Shadow/penguin-harness#769](https://github.com/Prism-Shadow/penguin-harness/pull/769)（设置分组）；project 一级未开始
 - 机队一致性与热加载：原 PRFC-0010 线（[#124](https://github.com/Prism-Shadow/penguin-harness-design/pull/124)、[#180](https://github.com/Prism-Shadow/penguin-harness-design/pull/180)；实现 [Prism-Shadow/penguin-harness#627](https://github.com/Prism-Shadow/penguin-harness/pull/627)、[#778](https://github.com/Prism-Shadow/penguin-harness/pull/778)）并入本文，编号 0010 让出

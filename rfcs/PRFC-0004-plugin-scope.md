@@ -7,6 +7,7 @@
 
 - Feature Name: `plugin-scope`
 - Start Date: 2026-09-02
+- Category: PRFC-0003
 - PRFC PR: [Prism-Shadow/penguin-harness-design#104](https://github.com/Prism-Shadow/penguin-harness-design/pull/104)
 - Implementation PR: Machine level at [Prism-Shadow/penguin-harness#769](https://github.com/Prism-Shadow/penguin-harness/pull/769) (settings groups); project level not started
 - Fleet parity and hot loading: Original PRFC-0010 line ([#124](https://github.com/Prism-Shadow/penguin-harness-design/pull/124), [#180](https://github.com/Prism-Shadow/penguin-harness-design/pull/180); implementation [Prism-Shadow/penguin-harness#627](https://github.com/Prism-Shadow/penguin-harness/pull/627), [#778](https://github.com/Prism-Shadow/penguin-harness/pull/778)) merged into this document, number 0010 released
