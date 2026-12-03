@@ -38,7 +38,8 @@
     "README.md",
     "icon.svg",
     "ifaces.json",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "publishConfig": {
     "access": "public"

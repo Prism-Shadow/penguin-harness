@@ -206,16 +206,19 @@ jobs:
           retention-days: 7
 
   release-gix:
-    name: Release agent-state-gix (GitHub)
+    name: Release agent-state-gix (monthly pre-release)
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/agent-state-gix/v')
     needs: collect
     runs-on: ubuntu-latest
+    concurrency:
+      group: monthly-plugin-release
+      cancel-in-progress: false
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
-      - name: Verify tag matches package.json and native/Cargo.toml
+      - name: Verify tag matches package.json, native/Cargo.toml, and CHANGELOG.md
         shell: bash
         run: |
           V="${GITHUB_REF_NAME#agent-state-gix/v}"
@@ -225,6 +228,7 @@ jobs:
             echo "::error::Tag ${GITHUB_REF_NAME} expects version $V, found package.json=$PKG_V, Cargo.toml=$CRATE_V"
             exit 1
           fi
+          node scripts/plugin-changelog.mjs extract plugins/agent-state-gix "$V" --out "${{ runner.temp }}/release-notes.md"
       - name: Build and pack facade package
         shell: bash
         run: |
@@ -236,11 +240,12 @@ jobs:
         with:
           name: ${{ inputs.artifact || 'agent-state-gix-targets' }}
           path: release-assets
-      - name: Generate SHA256SUMS
+      - name: Generate per-package SHA256SUMS
         shell: bash
         run: |
+          V="${GITHUB_REF_NAME#agent-state-gix/v}"
           cd release-assets
-          sha256sum -- *.tgz > SHA256SUMS
+          sha256sum -- *.tgz > "SHA256SUMS.agent-state-gix-${V}"
           ls -la
       - name: Upload release bundle artifact
         uses: actions/upload-artifact@v4
@@ -248,45 +253,38 @@ jobs:
           name: agent-state-gix-release
           path: |
             release-assets/*.tgz
-            release-assets/SHA256SUMS
+            release-assets/SHA256SUMS.*
           if-no-files-found: error
           retention-days: 90
-      - name: Publish GitHub Release to Prism-Shadow/penguin-harness-plugins
-        if: env.HAS_PLUGINS_TOKEN == 'true'
-        env:
-          HAS_PLUGINS_TOKEN: ${{ secrets.PLUGINS_RELEASE_TOKEN != '' }}
-        uses: softprops/action-gh-release@v3
-        with:
-          repository: Prism-Shadow/penguin-harness-plugins
-          token: ${{ secrets.PLUGINS_RELEASE_TOKEN }}
-          tag_name: ${{ github.ref_name }}
-          name: ${{ github.ref_name }}
-          make_latest: false
-          body: >-
-            Published from `${{ github.repository }}@${{ github.ref_name }}`
-            (commit `${{ github.sha }}`). Includes `@penguinharness/agent-state-gix`
-            facade tarball, all 8 platform native backing tarballs, and `SHA256SUMS`.
-          files: |
-            release-assets/*.tgz
-            release-assets/SHA256SUMS
-      - name: Note missing PLUGINS_RELEASE_TOKEN
-        if: env.HAS_PLUGINS_TOKEN != 'true'
-        env:
-          HAS_PLUGINS_TOKEN: ${{ secrets.PLUGINS_RELEASE_TOKEN != '' }}
+      - name: Publish to monthly rolling pre-release (plugins/YYYY-MM)
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "::notice::PLUGINS_RELEASE_TOKEN is not configured; skipped publishing Release to Prism-Shadow/penguin-harness-plugins. Packed tarballs are available in the agent-state-gix-release workflow artifact."
+          V="${GITHUB_REF_NAME#agent-state-gix/v}"
+          YM="$(date -u +%Y-%m)"
+          MONTHLY_TAG="plugins/${YM}"
+          if ! gh release view "$MONTHLY_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$MONTHLY_TAG"               --repo "$GITHUB_REPOSITORY"               --prerelease               --latest=false               --title "Plugin Releases (${YM})"               --notes "Rolling monthly pre-release collecting independently versioned plugin packages published in **${YM}**."               --target "$GITHUB_SHA"
+          fi
+          gh release upload "$MONTHLY_TAG" release-assets/*.tgz release-assets/SHA256SUMS.*             --repo "$GITHUB_REPOSITORY"             --clobber
+          gh release view "$MONTHLY_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "${{ runner.temp }}/existing-body.md"
+          node scripts/plugin-changelog.mjs merge-monthly             --pkg agent-state-gix             --version "$V"             --tag "$GITHUB_REF_NAME"             --month "$YM"             --notes "${{ runner.temp }}/release-notes.md"             --existing "${{ runner.temp }}/existing-body.md"             --repo "$GITHUB_REPOSITORY"             --out "${{ runner.temp }}/merged-body.md"
+          gh release edit "$MONTHLY_TAG"             --repo "$GITHUB_REPOSITORY"             --prerelease             --latest=false             --notes-file "${{ runner.temp }}/merged-body.md"
 
   release-gitcl:
-    name: Release agent-state-gitcl (GitHub)
+    name: Release agent-state-gitcl (monthly pre-release)
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/agent-state-gitcl/v')
     runs-on: ubuntu-latest
+    concurrency:
+      group: monthly-plugin-release
+      cancel-in-progress: false
     permissions:
-      contents: read
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - uses: ./.github/actions/setup
-      - name: Verify tag matches package.json
+      - name: Verify tag matches package.json and CHANGELOG.md
         shell: bash
         run: |
           V="${GITHUB_REF_NAME#agent-state-gitcl/v}"
@@ -295,6 +293,7 @@ jobs:
             echo "::error::Tag ${GITHUB_REF_NAME} expects version $V, found package.json=$PKG_V"
             exit 1
           fi
+          node scripts/plugin-changelog.mjs extract plugins/agent-state-gitcl "$V" --out "${{ runner.temp }}/release-notes.md"
       - name: Build, test, and pack agent-state-gitcl
         shell: bash
         env:
@@ -304,8 +303,9 @@ jobs:
           pnpm --filter @penguinharness/agent-state-gitcl test
           mkdir -p release-assets
           pnpm --dir plugins/agent-state-gitcl pack --pack-destination "$PWD/release-assets"
+          V="${GITHUB_REF_NAME#agent-state-gitcl/v}"
           cd release-assets
-          sha256sum -- *.tgz > SHA256SUMS
+          sha256sum -- *.tgz > "SHA256SUMS.agent-state-gitcl-${V}"
           ls -la
       - name: Upload release bundle artifact
         uses: actions/upload-artifact@v4
@@ -313,31 +313,21 @@ jobs:
           name: agent-state-gitcl-release
           path: |
             release-assets/*.tgz
-            release-assets/SHA256SUMS
+            release-assets/SHA256SUMS.*
           if-no-files-found: error
           retention-days: 90
-      - name: Publish GitHub Release to Prism-Shadow/penguin-harness-plugins
-        if: env.HAS_PLUGINS_TOKEN == 'true'
-        env:
-          HAS_PLUGINS_TOKEN: ${{ secrets.PLUGINS_RELEASE_TOKEN != '' }}
-        uses: softprops/action-gh-release@v3
-        with:
-          repository: Prism-Shadow/penguin-harness-plugins
-          token: ${{ secrets.PLUGINS_RELEASE_TOKEN }}
-          tag_name: ${{ github.ref_name }}
-          name: ${{ github.ref_name }}
-          make_latest: false
-          body: >-
-            Published from `${{ github.repository }}@${{ github.ref_name }}`
-            (commit `${{ github.sha }}`). Includes `@penguinharness/agent-state-gitcl`
-            tarball and `SHA256SUMS`.
-          files: |
-            release-assets/*.tgz
-            release-assets/SHA256SUMS
-      - name: Note missing PLUGINS_RELEASE_TOKEN
-        if: env.HAS_PLUGINS_TOKEN != 'true'
-        env:
-          HAS_PLUGINS_TOKEN: ${{ secrets.PLUGINS_RELEASE_TOKEN != '' }}
+      - name: Publish to monthly rolling pre-release (plugins/YYYY-MM)
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "::notice::PLUGINS_RELEASE_TOKEN is not configured; skipped publishing Release to Prism-Shadow/penguin-harness-plugins. Packed tarball is available in the agent-state-gitcl-release workflow artifact."
+          V="${GITHUB_REF_NAME#agent-state-gitcl/v}"
+          YM="$(date -u +%Y-%m)"
+          MONTHLY_TAG="plugins/${YM}"
+          if ! gh release view "$MONTHLY_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$MONTHLY_TAG"               --repo "$GITHUB_REPOSITORY"               --prerelease               --latest=false               --title "Plugin Releases (${YM})"               --notes "Rolling monthly pre-release collecting independently versioned plugin packages published in **${YM}**."               --target "$GITHUB_SHA"
+          fi
+          gh release upload "$MONTHLY_TAG" release-assets/*.tgz release-assets/SHA256SUMS.*             --repo "$GITHUB_REPOSITORY"             --clobber
+          gh release view "$MONTHLY_TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "${{ runner.temp }}/existing-body.md"
+          node scripts/plugin-changelog.mjs merge-monthly             --pkg agent-state-gitcl             --version "$V"             --tag "$GITHUB_REF_NAME"             --month "$YM"             --notes "${{ runner.temp }}/release-notes.md"             --existing "${{ runner.temp }}/existing-body.md"             --repo "$GITHUB_REPOSITORY"             --out "${{ runner.temp }}/merged-body.md"
+          gh release edit "$MONTHLY_TAG"             --repo "$GITHUB_REPOSITORY"             --prerelease             --latest=false             --notes-file "${{ runner.temp }}/merged-body.md"
