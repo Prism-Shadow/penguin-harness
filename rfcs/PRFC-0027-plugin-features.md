@@ -4,6 +4,7 @@
 
 - Feature Name: `plugin-features`
 - Start Date: 2026-11-29
+- Category: PRFC-0003
 - Related: [PRFC-0001](./PRFC-0001-module.md) (Module), [PRFC-0003](./PRFC-0003-plugin.md) (Plugin), [PRFC-0005](./PRFC-0005-plugin-versioning.md) (Plugin Versioning), [PRFC-0022](./PRFC-0022-rfc-invariant.md) (RFC Invariants)
 
 ## Summary
