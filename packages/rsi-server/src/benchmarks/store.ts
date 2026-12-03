@@ -202,6 +202,9 @@ export class BenchmarkStore {
       if (!Array.isArray(obj.files) || obj.files.length === 0) {
         throw new BenchmarkError(400, "invalid_request", "files must be a non-empty array.");
       }
+      if (obj.files.length > 500) {
+        throw new BenchmarkError(400, "invalid_request", "files must not exceed 500 entries.");
+      }
       benchmarkId = rawId;
       decodedFiles = [];
       for (const item of obj.files) {
@@ -209,6 +212,16 @@ export class BenchmarkStore {
           throw new BenchmarkError(400, "invalid_request", "Each file entry must be an object.");
         }
         const f = item as BenchmarkFileInput;
+        if (typeof f.content !== "string") {
+          throw new BenchmarkError(400, "invalid_request", "Each file content must be a string.");
+        }
+        if (f.encoding !== undefined && f.encoding !== "utf8" && f.encoding !== "base64") {
+          throw new BenchmarkError(
+            400,
+            "invalid_request",
+            "Each file encoding must be utf8 or base64.",
+          );
+        }
         assertNoExecutableEvaluator(f.rel_path);
         const bytes =
           f.encoding === "base64"

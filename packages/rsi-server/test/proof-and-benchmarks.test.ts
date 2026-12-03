@@ -317,4 +317,59 @@ describe("official BenchmarkStore and PR #48 converter", () => {
       ),
     ).rejects.toBeInstanceOf(BenchmarkError);
   });
+
+  it("rejects invalid official file content, encoding, and too many files", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "rsi-bench-"));
+    dirs.push(dir);
+    const store = new BenchmarkStore(dir);
+    const now = NOW.toISOString();
+
+    await expect(
+      store.importBenchmark(
+        "p1",
+        {
+          format: "official",
+          benchmark_id: "bad-content",
+          files: [{ rel_path: "benchmark_config.toml" }],
+        },
+        now,
+        () => false,
+      ),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+
+    await expect(
+      store.importBenchmark(
+        "p1",
+        {
+          format: "official",
+          benchmark_id: "bad-encoding",
+          files: [
+            {
+              rel_path: "benchmark_config.toml",
+              content: 'id = "bad-encoding"\ntitle = "Bad"\nstatus = "published"\n',
+              encoding: "binary",
+            },
+          ],
+        },
+        now,
+        () => false,
+      ),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+
+    await expect(
+      store.importBenchmark(
+        "p1",
+        {
+          format: "official",
+          benchmark_id: "too-many",
+          files: Array.from({ length: 501 }, (_, index) => ({
+            rel_path: `CASE-${index}/statement/README.md`,
+            content: "x",
+          })),
+        },
+        now,
+        () => false,
+      ),
+    ).rejects.toMatchObject({ code: "invalid_request", status: 400 });
+  });
 });

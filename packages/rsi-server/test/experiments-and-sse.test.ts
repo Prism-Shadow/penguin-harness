@@ -191,6 +191,11 @@ describe("experiments, SSE, writeback gates, and multi-tenant isolation", () => 
         }
         const raw = Buffer.concat(chunks).toString("utf8");
         const body = raw === "" ? {} : (JSON.parse(raw) as Record<string, unknown>);
+        if (req.url === "/v1/info") {
+          res.writeHead(200, { "content-type": "application/json" });
+          res.end(JSON.stringify({ source_id: "src-bi" }));
+          return;
+        }
         if (req.url === "/v1/skills/pull") {
           res.writeHead(200, { "content-type": "application/json" });
           res.end(JSON.stringify({ pulled_at: NOW.toISOString(), skills: [baseBundle] }));

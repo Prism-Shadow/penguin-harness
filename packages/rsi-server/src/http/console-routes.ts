@@ -58,6 +58,13 @@ export interface ConsoleDeps {
 const EVAL_ENVIRONMENTS: readonly EvalEnvironment[] = ["target_harness", "platform_mirror"];
 const GATE_POLICIES: readonly GatePolicy[] = ["score_strict", "pareto"];
 const ROLLOUT_STAGES = ["canary", "full"] as const;
+const JSON_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
+const limitJsonBody = bodyLimit({
+  maxSize: JSON_BODY_LIMIT_BYTES,
+  onError: () => {
+    throw new ConsoleError(413, "payload_too_large", "The request body must not exceed 2 MiB.");
+  },
+});
 
 function fail(status: number, code: string, message: string): never {
   throw new ConsoleError(status, code, message);
@@ -130,6 +137,7 @@ export function consoleRoutes(deps: ConsoleDeps): Hono<ConsoleEnv> {
 
   app.put(
     "/sources/:sourceId",
+    limitJsonBody,
     requireConsoleAuth(gateDeps, { scope: "sources:manage" }),
     async (c) => {
       const auth = c.get("consoleAuth");
@@ -241,12 +249,13 @@ export function consoleRoutes(deps: ConsoleDeps): Hono<ConsoleEnv> {
       const auth = c.get("consoleAuth");
       const source = repo.getSource(c.req.param("sourceId") ?? "");
       assertConsoleSourceAccess(auth, source);
-      return c.json(await checkSourceHealth(source, deps.adapterClient));
+      return c.json(await checkSourceHealth(source, deps.adapterClient, repo));
     },
   );
 
   app.post(
     "/sources/:sourceId/skills/rollback",
+    limitJsonBody,
     requireConsoleAuth(gateDeps, {
       scope: "skills:rollback",
       onDenied: ({ token }) => {
@@ -490,38 +499,43 @@ export function consoleRoutes(deps: ConsoleDeps): Hono<ConsoleEnv> {
     return c.json({ experiments: deps.experiments.listExperiments(auth) });
   });
 
-  app.post("/experiments", requireConsoleAuth(gateDeps, { scope: "experiment:run" }), async (c) => {
-    const auth = c.get("consoleAuth");
-    const body = await readJsonObject(c, fail);
-    const sourceId = sourceIdValue(requireString(body, "source_id", fail, 128), fail);
-    const benchmarkId = requireString(body, "benchmark_id", fail, 128);
-    const skillName = nameId(requireString(body, "skill_name", fail, 128), "skill_name", fail);
-    const evalEnv =
-      body.eval_environment === undefined
-        ? undefined
-        : requireEnum(body, "eval_environment", EVAL_ENVIRONMENTS, fail);
-    const gatePolicy =
-      body.gate_policy === undefined
-        ? undefined
-        : requireEnum(body, "gate_policy", GATE_POLICIES, fail);
-    const runsPerCase =
-      body.runs_per_case === undefined
-        ? undefined
-        : typeof body.runs_per_case === "number"
-          ? body.runs_per_case
-          : fail(400, "invalid_request", "runs_per_case must be an integer.");
-    const runtime = parseRuntime(body.runtime);
-    const created = await deps.experiments.createExperiment(auth, {
-      source_id: sourceId,
-      benchmark_id: benchmarkId,
-      skill_name: skillName,
-      ...(evalEnv !== undefined ? { eval_environment: evalEnv } : {}),
-      ...(gatePolicy !== undefined ? { gate_policy: gatePolicy } : {}),
-      ...(runsPerCase !== undefined ? { runs_per_case: runsPerCase } : {}),
-      ...(runtime !== undefined ? { runtime } : {}),
-    });
-    return c.json({ experiment: created }, 201);
-  });
+  app.post(
+    "/experiments",
+    limitJsonBody,
+    requireConsoleAuth(gateDeps, { scope: "experiment:run" }),
+    async (c) => {
+      const auth = c.get("consoleAuth");
+      const body = await readJsonObject(c, fail);
+      const sourceId = sourceIdValue(requireString(body, "source_id", fail, 128), fail);
+      const benchmarkId = requireString(body, "benchmark_id", fail, 128);
+      const skillName = nameId(requireString(body, "skill_name", fail, 128), "skill_name", fail);
+      const evalEnv =
+        body.eval_environment === undefined
+          ? undefined
+          : requireEnum(body, "eval_environment", EVAL_ENVIRONMENTS, fail);
+      const gatePolicy =
+        body.gate_policy === undefined
+          ? undefined
+          : requireEnum(body, "gate_policy", GATE_POLICIES, fail);
+      const runsPerCase =
+        body.runs_per_case === undefined
+          ? undefined
+          : typeof body.runs_per_case === "number"
+            ? body.runs_per_case
+            : fail(400, "invalid_request", "runs_per_case must be an integer.");
+      const runtime = parseRuntime(body.runtime);
+      const created = await deps.experiments.createExperiment(auth, {
+        source_id: sourceId,
+        benchmark_id: benchmarkId,
+        skill_name: skillName,
+        ...(evalEnv !== undefined ? { eval_environment: evalEnv } : {}),
+        ...(gatePolicy !== undefined ? { gate_policy: gatePolicy } : {}),
+        ...(runsPerCase !== undefined ? { runs_per_case: runsPerCase } : {}),
+        ...(runtime !== undefined ? { runtime } : {}),
+      });
+      return c.json({ experiment: created }, 201);
+    },
+  );
 
   app.get(
     "/experiments/:expId",
@@ -542,6 +556,7 @@ export function consoleRoutes(deps: ConsoleDeps): Hono<ConsoleEnv> {
 
   app.patch(
     "/experiments/:expId/split",
+    limitJsonBody,
     requireConsoleAuth(gateDeps, { scope: "experiment:run" }),
     async (c) => {
       const auth = c.get("consoleAuth");
@@ -643,6 +658,7 @@ export function consoleRoutes(deps: ConsoleDeps): Hono<ConsoleEnv> {
 
   app.post(
     "/experiments/:expId/rounds/:round/deploy",
+    limitJsonBody,
     requireConsoleAuth(gateDeps, {
       scope: "skills:deploy_approved",
       onDenied: ({ token }) => {
@@ -788,29 +804,55 @@ function parseDeployOverride(
   };
 }
 
-async function checkSourceHealth(source: RsiSourceRow, adapterClient: AdapterClient) {
-  if (!source.connectionModes.includes("pull") || source.endpointUrl === null) {
+async function checkSourceHealth(
+  source: RsiSourceRow,
+  adapterClient: AdapterClient,
+  repo: RsiRepo,
+) {
+  if (!source.connectionModes.includes("pull")) {
+    const latest = repo.listSessions({ sourceId: source.sourceId, limit: 1, offset: 0 }).items[0];
     return {
       ok: true,
       mode: "push" as const,
-      last_updated_at: source.updatedAt,
+      last_synced_at: latest?.updatedAt ?? null,
+      sync_state: latest?.syncState ?? null,
     };
   }
-  try {
-    const info = await adapterClient.getInfo(source);
-    return {
-      ok: true,
-      mode: "pull" as const,
-      info,
-    };
-  } catch (err) {
-    const code =
-      err instanceof RsiError || err instanceof SsrfError ? err.code : "source_unavailable";
-    const message = err instanceof Error ? err.message : String(err);
+  if (source.endpointUrl === null) {
     return {
       ok: false,
       mode: "pull" as const,
-      error: { code, message },
+      error: {
+        code: "source_unavailable",
+        message: "Source is configured for pull but has no endpoint_url.",
+      },
     };
   }
+  const [infoRes, skillsRes] = await Promise.allSettled([
+    adapterClient.getInfo(source),
+    adapterClient.pullSkills(source, {}),
+  ]);
+  if (infoRes.status === "rejected") {
+    return healthError("pull", infoRes.reason);
+  }
+  const info = infoRes.value;
+  if (skillsRes.status === "rejected") {
+    return { ...healthError("pull", skillsRes.reason), info };
+  }
+  return {
+    ok: true,
+    mode: "pull" as const,
+    info,
+    active_skills: skillsRes.value.skills.slice(0, 50).map((skill) => ({
+      name: skill.name,
+      content_sha256: skill.content_sha256,
+    })),
+  };
+}
+
+function healthError(mode: "pull", err: unknown) {
+  const code =
+    err instanceof RsiError || err instanceof SsrfError ? err.code : "source_unavailable";
+  const message = err instanceof Error ? err.message : String(err);
+  return { ok: false, mode, error: { code, message } };
 }
