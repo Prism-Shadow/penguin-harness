@@ -27,7 +27,7 @@ Penguin 已经有 Session 级工具权限、MCP 连接、审批和 Trace。脚�
 
 ### 在当前 Session 启用
 
-Agent 的 `agent_state/system_config.yaml` 接受以下设置。省略或显式设为 `"off"` 时，模型看到原有工具目录和提示词，内置 `codemode` 不出现在该目录中。设为 `"on"` 后，模型保留直接工具，并多看到一个 `codemode`。宿主在两条入口的执行时都会再次核对有效开关。CodeMode 关闭时，拒绝发生在准入之前：宿主不分配 `execution_id`，也不发出 `CodemodeResult`。CLI 执行以退出码 1 结束，stdout 保持为空，stderr 写入稳定错误码 `codemode_disabled` 和一条可展示说明。若内置 `codemode` 调用仍到达宿主，其配对的 `tool_call_output` 为 `fatal`，正文携带相同错误码和同一句说明。只有 CodeMode 已启用且现有 Skill 提示开关打开时，才把该 Skill 的元数据纳入模型提示词。子 Session 遵循自己的有效配置、工具权限和子代理深度限制。
+Agent 的 `agent_state/system_config.yaml` 接受以下设置。省略或显式设为 `"off"` 时，模型看到原有工具目录和提示词，内置 `codemode` 不出现在该目录中。设为 `"on"` 后，模型保留直接工具，并多看到一个 `codemode`。宿主在两条入口的执行时以及应用已审阅的文件变更计划前都会再次核对有效开关。CodeMode 在准入前关闭时，宿主不分配 `execution_id` 且不启动 Worker：CLI 执行以退出码 1 结束，stdout 保持为空，stderr 写入 `codemode_disabled` 说明；若内置 `codemode` 调用仍到达宿主，其配对的 `tool_call_output` 为 `fatal`，携带错误码 `codemode_disabled` 且不含 `execution_id`。只有 CodeMode 已启用且现有 Skill 提示开关打开时，才把该 Skill 的元数据纳入模型提示词。子 Session 遵循自己的有效配置、工具权限和子代理深度限制。
 
 ```yaml
 codemode:
@@ -69,7 +69,9 @@ return results.map((result, i) => {
 });
 ```
 
-脚本支持顶层 `await` 和 `return`。正常结束时，有限大小的 JSON 值随 `output` 返回，省略返回值时为 `null`。脚本在部分调用完成后失败时，结果还会列出这些已完成的调用；正常结束时仍有未等待的调用，则以 `detached_promises` 警告报告并取消。示例只把三个包的结论带回模型。可调用的工具及返回类型由当前 Session 提供。遇到需要模型解释或用户选择的步骤，先返回相关证据。已经确定的操作若触发工具审批，Session 可以挂起该调用，得到答复后继续。
+脚本支持顶层 `await` 和 `return`。正常结束时，有限大小的 JSON 值随 `output` 返回，省略返回值时为 `null`。脚本在部分调用完成后失败时，结果还会列出这些已完成的调用。正常结束时仍有未等待的调用，则以 `detached_promises` 警告报告并取消。示例只把三个包的结论带回模型。可调用的工具及返回类型由当前 Session 提供。遇到需要模型解释或用户选择的步骤，先返回相关证据。
+
+修改文件时，先等待 `tools.edit_file` 或 `tools.write_file` 完成变更登记。脚本结束后，Web App 在同一张审批卡展示所有受影响的文件和完整 diff。用户点击「批准并执行」后，宿主才应用这批变更。
 
 ### 哪些数据放进 `input`
 
@@ -102,7 +104,7 @@ Skill 讲使用方法。工具名、参数、返回字段和能否执行均由�
 - **定位与授权。** Agent 子进程已有 `PENGUIN_PROJECT_ID`、`PENGUIN_AGENT_ID` 和 `PENGUIN_SESSION_ID`，用于定位。宿主从可信上下文核对 Project 权限、Session 归属和本次运行的调用身份。CLI 还须证明请求来自本次运行及其外层工具调用，例如通过宿主签发的短期凭据或等价的受信通道。通用 `PENGUIN_API_TOKEN`、调用方提供的 ID 或 `input` 中的值均不能证明这一点。首版 CLI 只向自己的活跃运行提交脚本。
 - **在原运行内执行。** CLI 复用原运行的工具目录、审批回调、取消信号和执行阶段。从 `exec_command` 发起的调用可在该命令等待时进入执行器，避免排在正在等它的那一轮之后。外层 Shell 仍按普通调用审批。CodeMode 内部启动的工具进程继承宿主记录的来源，同一条 CodeMode 调用链再次进入时会被拒绝。
 - **交付结果。** 准入通过之后，宿主才分配 `execution_id`，下列结构方才适用。内置工具把 `CodemodeResult` 放入配对的 `tool_call_output`。CLI 的 `--json` 向 stdout 写一个同样结构的 JSON 对象，诊断写 stderr。默认输出供人阅读。`completed` 退出 0，`aborted` 或 `fatal` 退出 1。参数错误（如文件和 `-` 同时给出）退出 2。准入前的拒绝退出 1，向 stderr 报告稳定错误码和可展示说明，stdout 保持为空，不分配 `execution_id`。CLI 收到 Ctrl+C 时取消本次执行。断线后不自动重发脚本。
-- **CodeMode 关闭时。** 省略 `codemode.mode` 或设为 `"off"` 时，内置工具不出现在面向模型的目录中；宿主仍在执行时再次核对有效开关。关闭导致的拒绝仅限准入前：无 `execution_id`、无 `CodemodeResult`、不启动 Worker。CLI 以退出码 1 结束，stderr 为 `codemode_disabled` 和说明句「此 Session 未启用 CodeMode。」，stdout 为空。若内置 `codemode` 调用仍到达宿主（例如陈旧提示词），配对的 `tool_call_output` 为 `fatal`，正文携带 `codemode_disabled` 和同一句说明。两条路径均不得伪造 `execution_id` 或序列化 `CodemodeResult`。
+- **CodeMode 关闭时。** 省略 `codemode.mode` 或设为 `"off"` 时，内置工具不出现在面向模型的目录中；宿主仍在执行时及应用文件变更计划前再次核对有效开关。准入前的关闭拒绝不分配 `execution_id`、不发出 `codemode_begin` 或 `codemode_end`，也不启动 Worker：CLI 以退出码 1 结束，stderr 输出 `codemode_disabled` 说明且 stdout 为空；若陈旧内置 `codemode` 调用到达宿主，配对的 `tool_call_output` 为 `fatal`，携带 `codemode_disabled` 且不含 `execution_id`。
 
 CLI 的脚本来源必须为文件或标准输入二选一。参数来源可以省略，或从 `--input-json`、`--input-file` 中选一种。两个入口只接受 JSON 对象作为 `input`，省略时绑定为空对象 `{}`，在本次执行内提供只读视图。两种文件选项都在调用方的文件访问范围内解析，并沿用受保护路径规则。参数中的 ID 或路径只是数据，脚本使用它们取数时照常经过会话工具审批。宿主在启动 Worker 前校验 `input` 的类型和 UTF-8 序列化长度，按本 RFC 规定的 512 KB 上限执行。CLI 的 JSON 语法错误、根类型错误、超限或参数来源冲突均在准入前退出 2，内置工具报告参数错误。此时不派发子调用。
 
@@ -122,10 +124,11 @@ interface CodemodeCallSummary {
 }
 
 interface CodemodeResult {
-  execution_id: string;
+  execution_id?: string;
   status: "completed" | "aborted" | "fatal";
   output: JsonValue;
   output_truncated: boolean;
+  files_applied?: number;
   completed_calls?: CodemodeCallSummary[];
   warnings?: { code: string; message: string }[];
   error?: { code: string; message: string };
@@ -134,7 +137,7 @@ interface CodemodeResult {
 
 `output` 是脚本返回的 JSON 值。顶层无返回值映射为 `null`，其他不能无损表示为 JSON 的值以 `invalid_result` 结束。超出上下文预算时，宿主返回有效的 JSON 预览并标记 `output_truncated: true`。超过硬上限则以 `fatal` 和 `result_too_large` 收尾。取消或外层审批拒绝记为 `aborted`，未捕获的脚本错误记为 `fatal`。这两类失败均返回 `output: null`，`error` 给出稳定错误码和可展示的说明。失败的执行还会返回有界的 `completed_calls`，列出失败前已结束的调用。该摘要让模型知道哪些调用已经完成，避免重复执行；由于不携带工具参数或原始中间载荷，它不能替代重新读取这些结果。每次独立提交都有自己的执行 ID。
 
-`detached_promises` 不是失败。脚本在仍有未等待调用在途时返回，结果为 `status: "completed"`、正常 `output`，并附带一条 `warnings`，其 `code` 为 `detached_promises`。宿主取消在途调用，把它们记为 `cancelled`，由侧文件保留这一事实；这些被取消的调用不进入 `completed_calls`。稳定错误码包含 `codemode_disabled`，它仅在准入前使用，不出现在 `CodemodeResult` 内。`CodemodeResult.error` 与子调用拒绝使用的稳定错误码包括 `invalid_result`、`result_too_large`、`stalled_promise`、`approval_denied`、`approval_unavailable`、`sandbox_fault` 和 `worker_exited`；`detached_promises` 是上述完成场景对应的警告码。
+`detached_promises` 不是失败。脚本在仍有未等待调用在途时返回，结果为 `status: "completed"`、正常 `output`，并附带一条 `warnings`，其 `code` 为 `detached_promises`。宿主取消在途调用，把它们记为 `cancelled`，由侧文件保留这一事实；这些被取消的调用不进入 `completed_calls`。`CodemodeResult.error` 与子调用拒绝使用的稳定错误码包括 `codemode_disabled`、`invalid_result`、`result_too_large`、`stalled_promise`、`approval_denied`、`approval_unavailable`、`plan_stale`、`plan_incomplete`、`sandbox_fault` 和 `worker_exited`；`detached_promises` 是上述完成场景对应的警告码。
 
 按上例的包清单内容，两种入口应产生这样的执行结果。`cm_example` 代表本次分配的 ID。
 
@@ -155,7 +158,7 @@ interface CodemodeResult {
 
 每次执行在 `node:worker_threads` 中创建新的 QuickJS-NG WASM 实例。宿主可复用已编译的 WASM 模块和 Worker。脚本只有 JS 标准计算能力和显式注入的会话接口。文件、Shell 和 MCP 操作仍由 Session 的 Environment 执行，沿用 Agent Sandbox 和 Vault 的边界。Worker 使用空环境，脚本无法访问宿主文件系统、网络、模块加载器或环境变量。[Agent Sandbox](./PRFC-0009-sandbox.zh.md#约束什么)
 
-脚本体包在严格模式的异步函数内，报错行号映射回提交的正文。调用 `tools` 时，Worker 在发送消息前校验入参字节数，通过 `vm.newPromise()` 把 `deferred.handle` 返回给脚本。宿主答复后，Worker 结算对应的 Promise，再通过 `vm.executePendingJobs()` 推进脚本。并发请求可乱序完成，一项审批可以单独挂起。[quickjs-wasi 异步接口](https://github.com/vercel-labs/quickjs-wasi#promises-and-async-host-functions)
+脚本体包在严格模式的异步函数内，报错行号映射回提交的正文。调用 `tools` 时，Worker 在发送消息前校验入参字节数，通过 `vm.newPromise()` 把 `deferred.handle` 返回给脚本。宿主答复后，Worker 结算对应的 Promise，再通过 `vm.executePendingJobs()` 推进脚本。并发读取可乱序完成。VM 结束后开始文件计划审批。[quickjs-wasi 异步接口](https://github.com/vercel-labs/quickjs-wasi#promises-and-async-host-functions)
 
 宿主把取消送入 VM，而不只作用于 Worker 线程。共享中断字由 QuickJS 的中断处理器轮询；Worker 在 100 ms 内仍未退出时，宿主终止它，并在退出后才归还槽位。Worker 在脚本结算前退出时收敛为 `worker_exited`，不会让执行一直悬挂。复用 Worker 必须从全新的 VM 和 prelude 开始：待决 Promise、沙箱状态快照、工具闭包和脚本状态都不得跨执行保留。脚本启动后以及每次宿主答复后（即每次 VM drain），如果脚本仍在等待 Promise、没有待决工具调用，且 VM 没有定时器或 I/O，执行以 `stalled_promise` 失败，而不是空等 300 秒上限。
 
@@ -164,7 +167,7 @@ prelude（VM 内的引导脚本）冻结内建对象（tools、console 和发现
 | 预算 | 建议默认值 | 执行规则 |
 | --- | --- | --- |
 | 实例内存、活动 JS 时间 | 256 MiB、30 秒 | 宿主监督活动执行片段。发出中断后超过 100 ms 仍未退出就终止 Worker，收到退出通知后才归还槽位 |
-| 脚本执行时间 | 300 秒 | 工具 I/O、可运行的 JS 和排队时间均计入。仅在剩余工作全部等待人工审批时暂停，重叠等待按经过的时间累计一次 |
+| 脚本执行时间 | 300 秒 | 工具 I/O、可运行的 JS 和排队时间均计入。文件变更审批在 Worker 返回后进行 |
 | 活动和停放的 Worker | 每进程分别为 4、32 | 等待时释放活动配额。停放和重新取得配额均有界，容量耗尽时返回明确错误。部署可按内存调低上限 |
 | 工具桥接 | 每次执行最多 200 次，最多 8 次同时在途 | 参数上限 512 KB，单次工具结果上限 2 MiB。排队、审批和派发都响应会话取消 |
 | 源码和输出 | 256 KiB 源码，16 MiB 结果硬上限，10,000 个估算 Token 的上下文预算 | 预处理前校验源码，跨线程前校验序列化载荷。调试输出另设 256 KiB 字符和 100,000 条上限，只进执行诊断 |
@@ -177,7 +180,7 @@ Worker 入口和 WASM 是执行宿主的离线资产。随 CLI 打包的宿主�
 
 工具注册、直接调用和脚本调用共用 Session 解析后的定义。`tools` 按工具的真实 ID 索引，带连字符等特殊字符的名称用 `tools["…"]` 访问。`ALL_TOOLS` 以 `{ name, description }` 列出全部脚本可见工具。`searchTools(query)` 对同一目录排序并返回名称与简介，`describeTool(name)` 按需返回参数和结果的 `.d.ts` 声明。搜索结果与实际调用采用同一个名字。禁用、仅限直接调用的工具和 `codemode` 自身都不进入脚本目录。在子代理深度上限处，和直接工具一样移除 `run_subagent`、`input_subagent`。
 
-内置工具只执行一次操作。普通调用保留现有流式文本，结构化路径把同一次操作的数据投影给 JS。以下为 `read_file` 的共同字段。`file_path` 沿用现有参数。生成的声明与 `selectBuiltinToolsForModel` 一致：能看图文的模型省略 `prompt`，纯文本模型保留 `prompt`，该参数是发给项目视觉模型的问题。
+普通调用保留现有流式文本。CodeMode 把 `read_file` 的结构化结果交给 JS，文件变更调用则确认变更已登记。以下为 `read_file` 的共同字段。`file_path` 沿用现有参数。生成的声明与 `selectBuiltinToolsForModel` 一致：能看图文的模型省略 `prompt`，纯文本模型保留 `prompt`，该参数是发给项目视觉模型的问题。
 
 ```ts
 interface SessionTools {
@@ -191,10 +194,7 @@ interface SessionTools {
 | 工具 | 给脚本的结果 |
 | --- | --- |
 | `read_file` | 文本不带行号前缀，分页或工具自身裁剪以 `truncated` 标明，能继续分页时返回 `nextOffset`。图片返回类型和 MIME。首版需要把图片交给模型时直接使用现有读图工具 |
-| `edit_file`、`write_file` | 返回实际路径与操作结果。编辑可附差异摘要，写入返回字节数。失败拒绝对应 Promise |
-| `exec_command`、`input_command` | `output` 是合并的标准输出和错误输出。`running: true` 时带 `process_id`，传给 `input_command` 继续。结束时返回退出状态。裁剪有显式标记 |
-| `run_subagent`、`input_subagent` | 进行中返回 `running: true` 和 `subagent_id`，可传给 `input_subagent`。结束时返回终态和摘要。子 Session 的权限、来源链和用量照常归属 |
-| MCP 工具 | `isError` 拒绝对应 Promise。成功时优先取 `structuredContent`，纯文本块合并为字符串，混合内容保留块结构。远端 `outputSchema` 仅作提示。超限的结构化结果明确报错，避免悄悄改变 JSON 形状 |
+| `edit_file`、`write_file` | 校验并登记新内容后返回 `{ planned: true }`。校验失败时拒绝对应 Promise |
 
 保留 AMSP 线格式 `ToolDefinition` 的现有字段。供代码使用的 `outputSchema` 和可见性信息留在本地 `ToolDefinitionConfig`。
 
@@ -211,22 +211,15 @@ interface SessionTools {
 
 ### 4. 子调用的审批与取消
 
-两个入口都把外层 `codemode` 交给当前运行的审批路径。每次 `tools` 调用再以真实工具名、实参和独立调用 ID 进入同一条 Session 路径，再交给 Environment。共用入口设在 Session 作出审批决定之前，`Environment.executeTool` 负责执行已获准的操作。两个入口由此复用已经接入 `[command_policy]` 和 `pre_tool_use` 的审批能力。`ApprovalContext` 只携带可选的原因等元数据。缺少有权作决定的回调时拒绝执行。项目命令策略要求 `ask` 或 `deny` 时，Hook 的 `allow` 不能覆盖。拒绝原因按现有规则脱敏。
+两个入口都把外层 `codemode` 作为只读操作，交给当前运行的审批路径。准备计划期间，Worker 能用 `read_file` 执行当前 Session 已允许的读取。遇到需要人工批准的读取，返回 `approval_unavailable`，Agent 可先单独发起读取，再准备计划。`read_file` 读取当前文件系统。
 
-执行期 Hook 与审批遵循默认拒绝（fail-closed）。后置 Hook 若替换了模型可见内容，必须同时提供结构化投影，否则结构化结果被丢弃；Hook 自身失败时，该子调用被拒绝，而不是返回未修改的结果。审批绑定最终校验后的参数快照：调用 ID、审批卡、侧文件和 Trace 都记录这份快照，而不是脚本在校验前提供的参数。当目录把某个工具标记为顺序执行时，桥接层把它与同一次执行的其它子调用串行化，并在等待无关调用前释放队列槽位，避免脚本自我死锁。子调用产生的工具用量统一计入外层 `codemode` 执行一次。
+宿主校验并收集具体的 `edit_file` 和 `write_file` 操作，用已校验的参数交给 Session 策略和工具前 Hook 检查。Hook 拒绝或失败时阻止对应操作。登记成功返回 `{ planned: true }`。同一文件的连续修改在内存中合并。Shell、子代理和 MCP 工具需要先具备可审阅的操作预览，再进入 CodeMode 目录。
 
-下表列出 Hook 未给出决定时的默认结果。外层编排本身按只读分类。内层使用 Session 的 `toolPermission`，包括管理员对 MCP 的权限覆盖。
+脚本成功返回后，宿主释放 Worker。计划有变更时，宿主为完整 diff 发出一次审批，展示删除的内容和新增文件。`allow-all` 模式下也须明确批准这一批。没有可用审批者时返回 `approval_unavailable`，拒绝时返回 `approval_denied`。脚本失败会丢弃已登记的变更。有未等待调用的脚本无法提交文件变更计划。
 
-| 模式 | 外层编排及只读工具 | 写入、Shell 或未知权限 |
-| --- | --- | --- |
-| `allow-all` | 允许 | 允许，仍服从项目命令策略 |
-| `read-only` | 允许 | 交给人工审批，包括普通轮次中写 scratchpad 的 `write_file` |
-| `always-ask` | 逐次询问 | 逐次询问 |
-| `deny-all` | 拒绝 | 拒绝 |
+审批绑定实际预览的路径和内容。应用前，宿主核对有效的 CodeMode 开关及各目标路径、原始内容和权限位。计划待审期间关闭 CodeMode 返回 `codemode_disabled`，目标变化时返回 `plan_stale`。各文件分别原子替换。如果因 I/O 错误或取消而中途停止，`files_applied` 回传已经写入的文件数。取消也会撤回待审计划。压缩轮次继续走直接文件工具的交接路径，并拒绝 CodeMode。
 
-多个独立调用同时待审时，每张卡有自己的 `tool_call_id` 和 `execution_id`。拒绝其中一项会以 `approval_denied` 拒绝对应 Promise，脚本可从异常的 `code` 读取该决定。脚本用 `Promise.allSettled` 处理了单项失败后，外层仍可为 `completed`，该项的失败原因保留在 `output`。取消 Session 会取消全部尚在排队、审批或执行的调用。上下文压缩轮次保持现有的直接 `read_file` 和限于本 Session scratchpad 的 `write_file`、`edit_file` 交接路径。此阶段对两个 CodeMode 入口都拒绝准入。
-
-现有 AMSP 客户端从模型的 `tool_call` 开始轮询审批，收到对应外层 `approval_decision` 后可能停止。新版 SDK 和 Web 在 `codemode_begin` 到 `codemode_end` 之间保持对嵌套审批的订阅，沿用 `GET /sessions/:sessionId/approvals` 及按内层调用 ID 回答的接口。宿主须从实际运行的审批客户端确认其支持嵌套请求。只有旧客户端或无人可答时，需要人工决定的子调用立即返回 `approval_unavailable`。这个行为应以旧 SDK 和并发审批两条集成场景验证。[AMSP and Agent API](./PRFC-0018-amsp.zh.md#guide-level-explanation)
+新版 SDK 和 Web 在 `codemode_begin` 到 `codemode_end` 期间保持审批通道。整批变更沿用现有审批接口，并持有独立 ID 关联外层调用。主 Trace 可回放批准或拒绝的决定。[AMSP and Agent API](./PRFC-0018-amsp.zh.md#guide-level-explanation)
 
 ### 5. Trace、恢复与验收
 
@@ -241,10 +234,10 @@ interface SessionTools {
 
 进程中断可能留下只有开始、没有结束的执行。恢复时显示中断，已写入的文件或已完成的 MCP 操作仍然有效。局部变量随本次执行结束释放。后续轮次按先前返回的 `case_id`、`session_id` 或路径，经已授权工具定点读取。`execution_id` 用于查执行记录，不能用来取回一个仍存活的 JS 对象。
 
-实现与 RFC 分开合入。首版验收覆盖以下可观察的行为。
+首版验收覆盖以下可观察的行为。
 
 1. **两个入口，三种源码来源。** 在同一 Session 用内置工具、CLI 文件和标准输入运行包清单示例。先省略 `input`，再把同一对象分别作为内置参数、`--input-json` 和 `--input-file` 提交。比较 `output`、终态、截断和嵌套审批，覆盖成功与部分拒绝。各次执行的 ID 可以不同。错误的参数类型、参数来源冲突及超过 512 KB 的输入均不得启动子调用。
-2. **权限与终止。** CodeMode 关闭或省略时，确认内置工具不在目录中；两条入口均在准入前拒绝，CLI 的 stderr 或内置 `tool_call_output` 的 fatal 正文携带 `codemode_disabled` 与「此 Session 未启用 CodeMode。」，CLI 的 stdout 为空，且不产生 `execution_id` 或 `CodemodeResult`；运行中关闭开关时，执行时再次核对应得到相同拒绝。另覆盖跨 Project、缺少当前活跃运行的可信绑定、CLI 递归、旧审批客户端、并发等待和 Session 取消。被拒调用不得执行。兼容 HMR 后可回答原审批，销毁 Environment 后所有待审项均结束。
+2. **权限与终止。** CodeMode 关闭或省略时，确认内置工具不在目录中；两条入口均在准入前以 `codemode_disabled` 拒绝且不分配 `execution_id`（CLI 的 stdout 为空，内置 `tool_call_output` 为 `fatal`）；运行中或文件变更计划待审期间关闭开关时，再次核对同样以 `codemode_disabled` 拒绝。另覆盖跨 Project、缺少当前活跃运行的可信绑定、CLI 递归、旧审批客户端、完整 diff 的审批与拒绝、过期目标和 Session 取消。被拒调用不得执行。兼容 HMR 后可回答原审批，销毁 Environment 后所有待审项均结束。
 3. **Trace 与发布产物。** 两条入口均可按执行 ID 找到子调用。中间文件内容不进入模型历史，单文件导入可重放主对话，离线发行产物可以完成同一次读取。
 4. **上下文和运行效率。** 在 Harbor 对同一模型、工具和输入比较直接调用与 CodeMode，分开报告单次读取、批量过滤和多页关联。逐项核对答案和证据，再比较进入模型的工具输出字节、模型输入 Token、模型请求次数与经过的时间。批量场景输入 Token 下降 30% 是待检验目标，工具调用次数与总耗时须实测。
 
@@ -313,7 +306,7 @@ Agent 要回答“这一版在哪些题上退步了”。第一次可以临时�
 
 - 编排需要先写脚本、读取声明、处理部分失败。短任务可能多花 Token。首版默认关闭，启用后仍可直接调用工具。
 - 同一脚本经 Agent 的 Shell 启动时，可能多一次 `exec_command` 审批，也会遇到终端自己的输出长度限制。若 Shell 先返回 `process_id`，用 `input_command` 继续读取同一进程直至退出。内置入口更适合对话里的批量读取。两个入口的执行结果可以在 Shell 包装之前比较。
-- 操作已经写入磁盘或在 MCP 服务端完成后，另一步仍可能失败。脚本应返回已完成项和失败项的定位信息。重试前先核对外部状态。
+- 应用多个文件变更时，可能因 I/O 错误或取消而中途停止。重试前先核对已写入的文件数和文件系统状态。
 - 每个内置工具需要维护结构化返回与声明之间的一致性。发布验证必须能发现工具实际返回的字段与模型读到的声明出现偏差。
 
 ## Rationale and alternatives
@@ -323,7 +316,7 @@ Agent 要回答“这一版在哪些题上退步了”。第一次可以临时�
 | --- | --- |
 | 内置工具和 CLI 共用 Session 执行器 | 工具目录、上下文和审批都在运行中的 Session。复用同一条路径，才能让一份脚本在对话和终端中得到相同的决定 |
 | 采用 QuickJS-NG WASM Worker | WASM 可随 Node 宿主离线分发。Worker 支持取消与故障隔离。`isolated-vm` 需要维护原生 ABI，`node:vm` 缺少所需的隔离边界，额外的容器会重复现有 Agent Sandbox 的部署工作 |
-| 每次提交创建实例，审批期间保留待决 Promise | 并行读取和逐项审批可以继续使用普通 JS 的异步语义。按日志重新执行到审批点，需要另行解决写入和 MCP 操作的幂等性 |
+| 先准备文件变更，再审批 | 用户一次看完 diff，再批准对应批次。审批开始前已释放 Worker |
 | JS 按真实工具名访问 | 内置工具与 MCP 可以使用一种调用方式。名称有特殊字符时使用方括号即可，方便将错误、审批和 Trace 对回目录里的工具 |
 
 ## Prior art
