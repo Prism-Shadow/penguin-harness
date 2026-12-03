@@ -64,6 +64,7 @@ export type { PendingApproval } from "../runtime/approvals.js";
 // A plugin that shows what an Agent's apps run reads the Workbench listing for each page's id
 // (`WorkbenchInfo.pageId`), and the usage rows and priced totals for what a page's Sessions cost.
 export type { Workbenches } from "../mechanisms/workbenches.js";
+export type { ScopeNodes } from "@prismshadow/penguin-library-scope";
 export type { UsageStore, UsageQueries } from "@prismshadow/penguin-library-observability";
 export type { AgentService } from "../services/agent-service.js";
 export type { AgentLifecycle } from "../mechanisms/agents.js";

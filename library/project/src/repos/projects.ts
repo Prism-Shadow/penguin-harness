@@ -31,39 +31,32 @@ export class ProjectsRepo implements Projects {
   @Use() private readonly db!: Db;
 
   private ensureProjectDentry(projectId: string, createdAt: string): void {
-    const rootRow = this.db.prepare("SELECT id FROM scope_inodes WHERE uid = 'root'").get() as
-      { id: number } | undefined;
-    let rootId: number;
-    if (rootRow === undefined) {
-      const res = this.db
-        .prepare(
-          "INSERT OR IGNORE INTO scope_inodes (uid, kind, nlink, created_at) VALUES ('root', 'root', 1, ?)",
-        )
-        .run(createdAt);
-      rootId =
-        Number(res.lastInsertRowid) ||
-        (this.db.prepare("SELECT id FROM scope_inodes WHERE uid = 'root'").get() as { id: number })
-          .id;
-    } else {
-      rootId = Number(rootRow.id);
-    }
-    const existing = this.db
+    this.db
       .prepare(
-        "SELECT target_id FROM scope_dentries WHERE parent_id = ? AND kind = 'project' AND slug = ?",
+        "INSERT OR IGNORE INTO scope_inodes (uid, kind, nlink, created_at) VALUES ('root', 'root', 1, ?)",
       )
+      .run(createdAt);
+    const rootId = Number(
+      (this.db.prepare("SELECT id FROM scope_inodes WHERE uid = 'root'").get() as { id: number })
+        .id,
+    );
+    const hit = this.db
+      .prepare("SELECT 1 FROM scope_dentries WHERE parent_id = ? AND kind = 'project' AND slug = ?")
       .get(rootId, projectId);
-    if (existing !== undefined) return;
-    const uid = `project:${projectId}:${crypto.randomBytes(6).toString("hex")}`;
-    const ins = this.db
-      .prepare(
-        "INSERT INTO scope_inodes (uid, kind, nlink, created_at) VALUES (?, 'project', 1, ?)",
-      )
-      .run(uid, createdAt);
+    if (hit !== undefined) return;
+    const tid = Number(
+      this.db
+        .prepare(
+          "INSERT INTO scope_inodes (uid, kind, nlink, created_at) VALUES (?, 'project', 1, ?)",
+        )
+        .run(`project:${projectId}:${crypto.randomBytes(6).toString("hex")}`, createdAt)
+        .lastInsertRowid,
+    );
     this.db
       .prepare(
         "INSERT OR IGNORE INTO scope_dentries (parent_id, kind, slug, target_id) VALUES (?, 'project', ?, ?)",
       )
-      .run(rootId, projectId, Number(ins.lastInsertRowid));
+      .run(rootId, projectId, tid);
   }
 
   insert(row: ProjectRow): void {
