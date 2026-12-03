@@ -1,0 +1,43 @@
+{
+  "name": "rsi-experiment-workbench",
+  "version": "1.0.0",
+  "type": "module",
+  "penguin": {
+    "version": "2026.12.03.1",
+    "appCenter": {
+      "show": true,
+      "title": "RSI Experiment Workbench",
+      "titleZh": "RSI 实验工作台",
+      "icon": "ui/icon.svg"
+    },
+    "modules": [
+      {
+        "name": "Workbench",
+        "requires": {
+          "host": {
+            "iface": "@prismshadow/penguin-server#WorkbenchHost",
+            "from": "Host"
+          }
+        },
+        "provides": {
+          "main": "@prismshadow/penguin-server#WorkbenchMain"
+        },
+        "contributes": {
+          "WebModule.sessionTabs": [
+            {
+              "id": "rsi-experiment.main",
+              "key": "main",
+              "title": "RSI Experiment Workbench",
+              "titleZh": "RSI 实验工作台",
+              "renderer": {
+                "iframe": {
+                  "src": "ui/index.html"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
