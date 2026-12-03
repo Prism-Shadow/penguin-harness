@@ -4,6 +4,7 @@
 
 - Feature Name: `rsi-api`
 - Start Date: 2026-11-27
+- Category: PRFC-0019
 
 ## Summary
 [summary]: #summary
