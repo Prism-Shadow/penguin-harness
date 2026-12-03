@@ -4,6 +4,10 @@ import type { LookupFunction } from "node:net";
 import {
   RSI_ERROR_META,
   RsiError,
+  type EvalJob,
+  type EvalJobAccepted,
+  type EvalRunRequest,
+  type EvalRunResult,
   type HarnessInfo,
   type RsiErrorCode,
   type RsiErrorPhase,
@@ -25,6 +29,7 @@ import {
 const DEFAULT_TIMEOUT_MS = 15_000;
 const DEFAULT_MAX_RESPONSE_BYTES = 20 * 1024 * 1024;
 const TRACE_PULL_MAX_RESPONSE_BYTES = 68 * 1024 * 1024;
+const EVAL_MAX_RESPONSE_BYTES = 32 * 1024 * 1024;
 
 export interface AdapterClientOptions {
   masterKey: Buffer;
@@ -95,13 +100,41 @@ export class AdapterClient {
     );
   }
 
+  async runEval(
+    source: RsiSourceRow,
+    body: EvalRunRequest,
+  ): Promise<EvalRunResult | EvalJobAccepted> {
+    return this.request<EvalRunResult | EvalJobAccepted>(
+      source,
+      "POST",
+      "/v1/eval/run",
+      "eval",
+      body,
+      EVAL_MAX_RESPONSE_BYTES,
+      { requireControlToken: true, requireEvalCapability: true },
+    );
+  }
+
+  async getEvalJob(source: RsiSourceRow, jobId: string): Promise<EvalJob> {
+    return this.request<EvalJob>(
+      source,
+      "GET",
+      `/v1/eval/jobs/${encodeURIComponent(jobId)}`,
+      "eval",
+      undefined,
+      EVAL_MAX_RESPONSE_BYTES,
+      { requireControlToken: true, requireEvalCapability: true },
+    );
+  }
+
   private async request<T>(
     source: RsiSourceRow,
     method: "GET" | "POST",
     routePath: string,
     phase: RsiErrorPhase,
-    body?: Record<string, unknown>,
+    body?: unknown,
     maxBytes = DEFAULT_MAX_RESPONSE_BYTES,
+    options: { requireControlToken?: boolean; requireEvalCapability?: boolean } = {},
   ): Promise<T> {
     if (!source.connectionModes.includes("pull")) {
       throw new RsiError(
@@ -114,6 +147,23 @@ export class AdapterClient {
       throw new RsiError(
         "source_unavailable",
         `Source ${source.sourceId} has no endpoint_url configured.`,
+        { phase },
+      );
+    }
+    if (
+      options.requireControlToken === true &&
+      (source.controlTokenEnc === null || source.controlTokenEnc === undefined)
+    ) {
+      throw new RsiError(
+        "unauthorized",
+        `Source ${source.sourceId} has no control token for ${phase}.`,
+        { phase },
+      );
+    }
+    if (options.requireEvalCapability === true && !source.capabilities.eval.run) {
+      throw new RsiError(
+        "unsupported_capability",
+        `Source ${source.sourceId} does not offer eval.run.`,
         { phase },
       );
     }

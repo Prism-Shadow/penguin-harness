@@ -12,6 +12,12 @@
  * - Given a real loopback adapter endpoint, AdapterClient decrypts the control token, attaches
  *   Bearer auth, parses /v1/info, maps RsiErrorEnvelope back to RsiError, and refuses
  *   push-only sources without making a network call.
+ * - Given a pull-capable source, AdapterClient posts eval.run with the decrypted control token,
+ *   receives a 202 job id, and polls eval.jobs until the completed result.
+ * - Given a wrong eval control token, the adapter's 401 maps to RsiError unauthorized for both
+ *   eval.run and eval.jobs.
+ * - Given a source without a control token, without the eval capability, or push-only, eval calls
+ *   are refused before any network request.
  */
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
@@ -21,7 +27,7 @@ import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { RsiError, type HarnessCapabilities } from "@prismshadow/rsi-protocol";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, afterAll, describe, expect, it } from "vitest";
 import { AdapterClient } from "../src/client/adapter-client.js";
 import {
   assertAllowedIp,
@@ -101,6 +107,108 @@ describe("control token crypto and master key lifecycle", () => {
 });
 
 describe("SSRF guard and AdapterClient", () => {
+  let server: ReturnType<typeof createServer>;
+  let port = 0;
+  let evalRunMethod = "";
+  let evalJobMethod = "";
+  let evalRunAuth: string | undefined;
+  let evalJobAuth: string | undefined;
+
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      if (req.url === "/v1/info") {
+        if (req.headers.authorization !== "Bearer adapter-secret") {
+          res.writeHead(401, { "content-type": "application/json" });
+          res.end(
+            JSON.stringify({
+              error: {
+                code: "unauthorized",
+                message: "missing token",
+                phase: "discovery",
+                retryable: false,
+                repair_hint: "token",
+              },
+            }),
+          );
+          return;
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            protocol_version: "v1",
+            source_id: "src-pull",
+            harness_type: "penguin",
+            connection_modes: ["push", "pull"],
+            access_level: "white_box",
+            capabilities: CAPS,
+            default_visibility: AVAILABLE,
+          }),
+        );
+        return;
+      }
+      if (req.url === "/v1/skills/pull") {
+        res.writeHead(302, { location: "http://169.254.169.254/latest/meta-data" });
+        res.end();
+        return;
+      }
+      if (req.url === "/v1/eval/run") {
+        evalRunMethod = req.method ?? "";
+        evalRunAuth = req.headers.authorization;
+        if (req.headers.authorization !== "Bearer adapter-secret") {
+          res.writeHead(401, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: { code: "unauthorized", message: "missing token" } }));
+          return;
+        }
+        res.writeHead(202, { "content-type": "application/json" });
+        res.end(JSON.stringify({ job_id: "job-1", state: "queued" }));
+        return;
+      }
+      if (req.url === "/v1/eval/jobs/job-1") {
+        evalJobMethod = req.method ?? "";
+        evalJobAuth = req.headers.authorization;
+        if (req.headers.authorization !== "Bearer adapter-secret") {
+          res.writeHead(401, { "content-type": "application/json" });
+          res.end(JSON.stringify({ error: { code: "unauthorized", message: "missing token" } }));
+          return;
+        }
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            job_id: "job-1",
+            state: "completed",
+            created_at: "2026-12-03T00:00:00.000Z",
+            updated_at: "2026-12-03T00:00:01.000Z",
+            result: {
+              status: "completed",
+              session_id: "eval-session-1",
+              duration_ms: 1000,
+              artifacts: [],
+              candidate_hashes: {},
+            },
+          }),
+        );
+        return;
+      }
+      res.writeHead(404);
+      res.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve, reject) =>
+      server.close((err) => (err ? reject(err) : resolve())),
+    );
+  });
+
+  beforeEach(() => {
+    evalRunMethod = "";
+    evalJobMethod = "";
+    evalRunAuth = undefined;
+    evalJobAuth = undefined;
+  });
+
   it("blocks metadata, link-local, private CIDRs, IPv4-mapped IPv6, credentials, and plain remote HTTP", () => {
     for (const ip of [
       "169.254.169.254",
@@ -164,86 +272,125 @@ describe("SSRF guard and AdapterClient", () => {
 
   it("sends decrypted bearer tokens via pinned loopback lookup, rejects 3xx redirects, maps RsiError, and guards push-only sources", async () => {
     const masterKey = randomBytes(32);
-    const server = createServer((req, res) => {
-      if (req.url === "/v1/info") {
-        if (req.headers.authorization !== "Bearer adapter-secret") {
-          res.writeHead(401, { "content-type": "application/json" });
-          res.end(
-            JSON.stringify({
-              error: {
-                code: "unauthorized",
-                message: "missing token",
-                phase: "discovery",
-                retryable: false,
-                repair_hint: "token",
-              },
-            }),
-          );
-          return;
-        }
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
-            protocol_version: "v1",
-            source_id: "src-pull",
-            harness_type: "penguin",
-            connection_modes: ["push", "pull"],
-            access_level: "white_box",
-            capabilities: CAPS,
-            default_visibility: AVAILABLE,
-          }),
-        );
-        return;
-      }
-      if (req.url === "/v1/skills/pull") {
-        res.writeHead(302, { location: "http://169.254.169.254/latest/meta-data" });
-        res.end();
-        return;
-      }
-      res.writeHead(404);
-      res.end();
+    const client = new AdapterClient({ masterKey });
+    const pullSrc = source("src-pull", "p1", {
+      connectionModes: ["push", "pull"],
+      endpointUrl: `http://127.0.0.1:${port}`,
+      controlTokenEnc: encryptControlToken(masterKey, "src-pull", "adapter-secret"),
     });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const port = (server.address() as AddressInfo).port;
-    try {
-      const client = new AdapterClient({ masterKey });
-      const pullSrc = source("src-pull", "p1", {
-        connectionModes: ["push", "pull"],
-        endpointUrl: `http://127.0.0.1:${port}`,
-        controlTokenEnc: encryptControlToken(masterKey, "src-pull", "adapter-secret"),
-      });
 
-      const info = await client.getInfo(pullSrc);
-      expect(info.source_id).toBe("src-pull");
+    const info = await client.getInfo(pullSrc);
+    expect(info.source_id).toBe("src-pull");
 
-      const wrongAuthSrc = source("src-pull", "p1", {
-        connectionModes: ["push", "pull"],
-        endpointUrl: `http://127.0.0.1:${port}`,
-        controlTokenEnc: encryptControlToken(masterKey, "src-pull", "wrong-secret"),
-      });
-      await expect(client.getInfo(wrongAuthSrc)).rejects.toMatchObject({
-        name: "RsiError",
-        code: "unauthorized",
-        status: 401,
-      });
+    const wrongAuthSrc = source("src-pull", "p1", {
+      connectionModes: ["push", "pull"],
+      endpointUrl: `http://127.0.0.1:${port}`,
+      controlTokenEnc: encryptControlToken(masterKey, "src-pull", "wrong-secret"),
+    });
+    await expect(client.getInfo(wrongAuthSrc)).rejects.toMatchObject({
+      name: "RsiError",
+      code: "unauthorized",
+      status: 401,
+    });
 
-      await expect(client.pullSkills(pullSrc, {})).rejects.toMatchObject({
-        name: "SsrfError",
-        code: "redirect_disallowed",
-      });
+    await expect(client.pullSkills(pullSrc, {})).rejects.toMatchObject({
+      name: "SsrfError",
+      code: "redirect_disallowed",
+    });
 
-      const pushOnly = source("src-push", "p1", {
-        connectionModes: ["push"],
-        endpointUrl: `http://127.0.0.1:${port}`,
-      });
-      await expect(client.getInfo(pushOnly)).rejects.toBeInstanceOf(RsiError);
-      await expect(client.getInfo(pushOnly)).rejects.toMatchObject({
-        code: "unsupported_capability",
-      });
-    } finally {
-      await new Promise<void>((resolve, reject) =>
-        server.close((err) => (err ? reject(err) : resolve())),
-      );
-    }
+    const pushOnly = source("src-push", "p1", {
+      connectionModes: ["push"],
+      endpointUrl: `http://127.0.0.1:${port}`,
+    });
+    await expect(client.getInfo(pushOnly)).rejects.toBeInstanceOf(RsiError);
+    await expect(client.getInfo(pushOnly)).rejects.toMatchObject({
+      code: "unsupported_capability",
+    });
+  });
+
+  it("runs and polls eval jobs through the authenticated adapter channel", async () => {
+    const masterKey = randomBytes(32);
+    const client = new AdapterClient({ masterKey });
+    const evalCaps: HarnessCapabilities = { ...CAPS, eval: { run: true } };
+    const evalSrc = source("src-eval", "p1", {
+      connectionModes: ["push", "pull"],
+      endpointUrl: `http://127.0.0.1:${port}`,
+      controlTokenEnc: encryptControlToken(masterKey, "src-eval", "adapter-secret"),
+      capabilities: evalCaps,
+    });
+
+    const accepted = await client.runEval(evalSrc, {
+      case_id: "CASE-001",
+      prompt: "Do the task.",
+      async: true,
+    });
+    expect(accepted).toEqual({ job_id: "job-1", state: "queued" });
+    const job = await client.getEvalJob(evalSrc, "job-1");
+    expect(job).toMatchObject({
+      job_id: "job-1",
+      state: "completed",
+      result: { status: "completed", session_id: "eval-session-1" },
+    });
+    expect(evalRunMethod).toBe("POST");
+    expect(evalJobMethod).toBe("GET");
+    expect(evalRunAuth).toBe("Bearer adapter-secret");
+    expect(evalJobAuth).toBe("Bearer adapter-secret");
+  });
+
+  it("maps a wrong eval token to unauthorized", async () => {
+    const masterKey = randomBytes(32);
+    const client = new AdapterClient({ masterKey });
+    const evalCaps: HarnessCapabilities = { ...CAPS, eval: { run: true } };
+    const wrongAuthSrc = source("src-eval", "p1", {
+      connectionModes: ["push", "pull"],
+      endpointUrl: `http://127.0.0.1:${port}`,
+      controlTokenEnc: encryptControlToken(masterKey, "src-eval", "wrong-secret"),
+      capabilities: evalCaps,
+    });
+
+    await expect(
+      client.runEval(wrongAuthSrc, { case_id: "CASE-001", prompt: "Do the task." }),
+    ).rejects.toMatchObject({ name: "RsiError", code: "unauthorized", status: 401 });
+    await expect(client.getEvalJob(wrongAuthSrc, "job-1")).rejects.toMatchObject({
+      name: "RsiError",
+      code: "unauthorized",
+      status: 401,
+    });
+    expect(evalRunMethod).toBe("POST");
+    expect(evalJobMethod).toBe("GET");
+  });
+
+  it("refuses eval before dispatch without a control token, eval capability, or pull mode", async () => {
+    const masterKey = randomBytes(32);
+    const client = new AdapterClient({ masterKey });
+    const evalCaps: HarnessCapabilities = { ...CAPS, eval: { run: true } };
+
+    const noTokenSrc = source("src-eval", "p1", {
+      connectionModes: ["push", "pull"],
+      endpointUrl: `http://127.0.0.1:${port}`,
+      capabilities: evalCaps,
+    });
+    await expect(
+      client.runEval(noTokenSrc, { case_id: "CASE-001", prompt: "Do the task." }),
+    ).rejects.toMatchObject({ name: "RsiError", code: "unauthorized" });
+
+    const noEvalSrc = source("src-eval", "p1", {
+      connectionModes: ["push", "pull"],
+      endpointUrl: `http://127.0.0.1:${port}`,
+      controlTokenEnc: encryptControlToken(masterKey, "src-eval", "adapter-secret"),
+      capabilities: CAPS,
+    });
+    await expect(
+      client.runEval(noEvalSrc, { case_id: "CASE-001", prompt: "Do the task." }),
+    ).rejects.toMatchObject({ code: "unsupported_capability" });
+
+    const pushOnly = source("src-eval-push", "p1", {
+      connectionModes: ["push"],
+      endpointUrl: `http://127.0.0.1:${port}`,
+    });
+    await expect(
+      client.runEval(pushOnly, { case_id: "CASE-001", prompt: "Do the task." }),
+    ).rejects.toMatchObject({ code: "unsupported_capability" });
+    expect(evalRunMethod).toBe("");
   });
 });
